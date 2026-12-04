@@ -53,6 +53,13 @@ namespace kiln::material3 {
                                                                          : (m_Rtl ? float(m_Width) - position.x : position.x);
         m_PressOffset = to - m_RawOffset;
     }
+    rt::Task<> SliderState::Drag(kiln::Function<rt::Task<>(const foundation::DragScope&)> block) {
+        SetDragging(true);
+        foundation::DragScope scope{ [this](float px) { DispatchRawDelta(px); } };
+        co_await block(scope);
+        SetDragging(false);
+    }
+
     void SliderState::DispatchRawDelta(float delta, const kiln::Function<void(float)>& onChange) {
         const bool vertical = m_Orientation == foundation::Orientation::Vertical;
         const float half = float(vertical ? ThumbHeight() : ThumbWidth()) / 2;

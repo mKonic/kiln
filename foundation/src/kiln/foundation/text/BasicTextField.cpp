@@ -956,7 +956,7 @@ namespace kiln::foundation {
                 // roundToNext; scrollBy respects the max value set above.
                 const float target = std::isnan(difference) || std::isinf(difference) ? difference
                                      : difference > 0 ? std::ceil(difference) : std::floor(difference);
-                const float scrolled = scroll.ConsumeScrollDelta(target);
+                const float scrolled = scroll.ScrollBy(target);
                 if (!shouldBringIntoView) return;
                 Rect bring = raw;
                 if (currSelection.Collapsed() && raw.Width() <= 0 && std::abs(target - scrolled) >= 1) bring.right = raw.right + 1;

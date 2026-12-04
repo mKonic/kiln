@@ -748,6 +748,21 @@ namespace {
         } });
         // A dialog's or a popup's window covers only its content: popups there are windows.
         if (w->id != 0) InstallPopupHost(env, w);
+        {
+            // LayoutCoordinates.localToScreen: the view's location on the screen.
+            jclass vc = env->GetObjectClass(w->view);
+            static jmethodID origin = env->GetMethodID(vc, "popupWindowOrigin", "()[I");
+            env->DeleteLocalRef(vc);
+            w->owner->SetScreenOrigin([w] {
+                JNIEnv* e = MainEnv();
+                jint v[2] = { 0, 0 };
+                if (auto a = static_cast<jintArray>(e->CallObjectMethod(w->view, origin))) {
+                    e->GetIntArrayRegion(a, 0, 2, v);
+                    e->DeleteLocalRef(a);
+                }
+                return kiln::ui::IntOffset{ v[0], v[1] };
+            });
+        }
         jobject view = w->view;
         InstallTextInputHost(env, w);
         InstallExternalSurfaceHost(env, w);
@@ -1797,7 +1812,7 @@ namespace {
     // view pixels, which are surface pixels here (the SurfaceView fills the KilnView).
     void TouchEvent(JNIEnv* env, jclass, jint win, jint action, jint actionIndex, jlong eventTime, jintArray ids,
                     jfloatArray xy, jintArray tools, jint buttons, jint metaState, jint classification, jfloat hscroll, jfloat vscroll,
-                    jlongArray historyTimes, jfloatArray historyXy, jfloatArray pan, jint source) {
+                    jlongArray historyTimes, jfloatArray historyXy, jfloatArray pan, jint source, jfloatArray pressures) {
         WinScope ws(win);
         if (!ws) return;
         if (!g_Host) return;
@@ -1815,10 +1830,12 @@ namespace {
         jint* id = env->GetIntArrayElements(ids, nullptr);
         jfloat* p = env->GetFloatArrayElements(xy, nullptr);
         jint* tool = env->GetIntArrayElements(tools, nullptr);
+        jfloat* pressure = pressures ? env->GetFloatArrayElements(pressures, nullptr) : nullptr;
         for (jsize i = 0; i < n; ++i) {
             kiln::ui::RawPointer rp;
             rp.id = id[i];
             rp.position = { p[2 * i], p[2 * i + 1] };
+            if (pressure) rp.pressure = pressure[i];
             // TOOL_TYPE_FINGER 1, STYLUS 2, MOUSE 3, ERASER 4
             rp.type = tool[i] == 1 ? kiln::ui::PointerType::Touch : tool[i] == 2 ? kiln::ui::PointerType::Stylus
                     : tool[i] == 3 ? kiln::ui::PointerType::Mouse : tool[i] == 4 ? kiln::ui::PointerType::Eraser
@@ -1842,6 +1859,7 @@ namespace {
             env->ReleaseLongArrayElements(historyTimes, ht, JNI_ABORT);
             env->ReleaseFloatArrayElements(historyXy, hx, JNI_ABORT);
         }
+        if (pressure) env->ReleaseFloatArrayElements(pressures, pressure, JNI_ABORT);
         env->ReleaseIntArrayElements(ids, id, JNI_ABORT);
         env->ReleaseFloatArrayElements(xy, p, JNI_ABORT);
         env->ReleaseIntArrayElements(tools, tool, JNI_ABORT);
@@ -3383,7 +3401,7 @@ namespace {
     void SetViewConfiguration(JNIEnv*, jclass, jlong longPress, jlong doubleTap, jfloat touchSlop,
                               jfloat maxFling, jfloat minFling, jfloat handwritingSlop, jfloat handwritingLineMargin) {
         if (!g_Host) return;
-        auto& c = g_Host->app->GetOwner().Config();
+        kiln::ui::ViewConfiguration c = g_Host->app->GetOwner().Config();
         c.longPressTimeoutMillis = longPress;
         c.doubleTapTimeoutMillis = doubleTap;
         c.touchSlop = touchSlop;
@@ -3391,6 +3409,7 @@ namespace {
         c.minimumFlingVelocity = minFling;
         c.handwritingSlop = handwritingSlop;
         c.handwritingGestureLineMargin = handwritingLineMargin;
+        g_Host->app->GetOwner().SetViewConfiguration(c);
     }
 
     void SurfaceCreated(JNIEnv* env, jclass, jint win, jobject surface) {
@@ -3843,7 +3862,7 @@ extern "C" JNIEXPORT jint kiln_jni_onload(JavaVM* vm) {
         { "clearInputDevices", "(I)V", reinterpret_cast<void*>(&ClearInputDevices) },
         { "setAccessibilityServices", "(ZZZZ)V", reinterpret_cast<void*>(&SetAccessibilityServices) },
         { "setLayoutDirection", "(Z)V", reinterpret_cast<void*>(&SetLayoutDirection) },
-        { "touchEvent", "(IIIJ[I[F[IIIIFF[J[F[FI)V", reinterpret_cast<void*>(&TouchEvent) },
+        { "touchEvent", "(IIIJ[I[F[IIIIFF[J[F[FI[F)V", reinterpret_cast<void*>(&TouchEvent) },
         { "keyEvent", "(IIIIIIJI)Z", reinterpret_cast<void*>(&KeyEvent) },
         { "keyEventPreIme", "(IIIIIIJI)Z", reinterpret_cast<void*>(&KeyEventPreIme) },
         { "rotary", "(IFFJI)Z", reinterpret_cast<void*>(&Rotary) },

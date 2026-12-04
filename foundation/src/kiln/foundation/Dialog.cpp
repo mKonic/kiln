@@ -43,6 +43,7 @@ namespace kiln::foundation {
                 const DialogState* s = nullptr;
                 bool IsWindowFocused() const override { return s->owner->IsContentWindowFocused(); }
                 ui::IntSize ContainerSize() const override { return s->owner->ObservedWindowSize(); }
+                ui::DpSize ContainerDpSize() const override { return s->owner->ObservedDensity().ToDpSize(ui::ToSize(s->owner->ObservedWindowSize())); }
             } windowInfo;
             struct WindowImpl final : ui::Window {
                 DialogState* s = nullptr;

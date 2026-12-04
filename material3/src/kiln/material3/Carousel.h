@@ -32,6 +32,8 @@ namespace kiln::material3 {
         int CurrentItem() const { return m_Pager.CurrentPage(); }
         bool IsScrollInProgress() const { return m_Pager.IsScrollInProgress(); }
         void ScrollToItem(int item) { m_Pager.ScrollToPage(item, 0); }
+        // dispatchRawDelta: scrolls by `delta` px outside a scroll; returns what it used.
+        float DispatchRawDelta(float delta) { return m_Pager.ConsumeScrollDelta(delta); }
         // Animates to the item's own snapped position (items near the ends snap elsewhere),
         // jumping close first when it is far.
         rt::Task<> AnimateScrollToItem(int item, anim::SpecPtr animationSpec = anim::Spring());

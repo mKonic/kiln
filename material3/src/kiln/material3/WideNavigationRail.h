@@ -94,6 +94,10 @@ namespace kiln::material3 {
         bool shouldDismissOnBackPress = true;   // back (with its predictive animation) collapses the rail
         bool operator==(const ModalWideNavigationRailProperties&) const = default;
     };
+    namespace WideNavigationRailDefaults {
+        // ModalExpandedProperties: the expanded modal rail's default window properties.
+        inline ModalWideNavigationRailProperties ModalExpandedProperties() { return {}; }
+    }
 
     struct ModalWideNavigationRailOptions {
         std::shared_ptr<WideNavigationRailState> state;   // unset: RememberWideNavigationRailState()

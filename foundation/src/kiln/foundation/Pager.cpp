@@ -19,6 +19,7 @@ namespace kiln::foundation {
     PagerState::PagerState(int currentPage, float fraction, kiln::Function<int()> pageCount)
         : LazyStateBase(std::max(0, currentPage), 0), m_PageCountFn(std::move(pageCount)),
           m_Current(std::max(0, currentPage)), m_Settled(std::max(0, currentPage)) {
+        m_OwnScrollDirection = true;
         // The first measure rests the page at its snap position, `fraction` pages past it; the
         // fraction reads back before the first layout.
         m_PendingFraction = std::clamp(fraction, -0.5f, 0.5f);
@@ -26,8 +27,10 @@ namespace kiln::foundation {
     }
 
     float PagerState::ConsumeScrollDelta(float delta) {
-        if (delta != 0) m_LastForward = delta > 0;
-        return LazyStateBase::ConsumeScrollDelta(delta);
+        // performScroll: the direction of an applied delta, raw ones too.
+        const float consumed = LazyStateBase::ConsumeScrollDelta(delta);
+        if (consumed != 0) SetLastScrolled(consumed > 0, consumed < 0);
+        return consumed;
     }
 
     // calculateNewCurrentPage / currentPageOffsetFraction (PagerMeasure.kt): the page closest to
@@ -66,7 +69,7 @@ namespace kiln::foundation {
         else if (m_ProgrammaticTarget.Get() != -1) page = m_ProgrammaticTarget.Get();
         else {
             const float threshold = m_PageSize == 0 ? 0.5f : std::min(kPositionThresholdDp * m_Density, m_PageSize / 2.0f) / float(m_PageSize);
-            if (std::abs(m_Fraction.Get()) >= threshold) page = m_LastForward ? m_Index.Get() + 1 : m_Index.Get();
+            if (std::abs(m_Fraction.Get()) >= threshold) page = m_LastForward.Get() ? m_Index.Get() + 1 : m_Index.Get();
             else page = current;
         }
         return std::clamp(page, 0, std::max(0, PageCount() - 1));
@@ -74,6 +77,10 @@ namespace kiln::foundation {
 
     void PagerState::ScrollToPage(int page, float fraction) {
         StopScroll();
+        UpdateCurrentPage(page, fraction);
+    }
+
+    void PagerState::UpdateCurrentPage(int page, float fraction) {
         m_Index.Set(std::clamp(page, 0, std::max(0, PageCount() - 1)));
         m_Offset.Set(0);
         m_PendingFraction = std::clamp(fraction, -0.5f, 0.5f);
@@ -108,7 +115,7 @@ namespace kiln::foundation {
         float previous = 0;
         co_await a.AnimateTo(anim::Vec{ displacement, 0, 0, 0 }, std::move(spec), {}, [&](const anim::Vec& v) {
             if (stopped) return;
-            previous += ConsumeScrollDelta(v[0] - previous);
+            previous += ScrollBy(v[0] - previous);
         });
         if (session.Current()) m_ProgrammaticTarget.Set(-1);
     }
@@ -218,7 +225,7 @@ namespace kiln::foundation {
                 const float coerced = std::clamp(Main(available), lo, hi);
                 // reverseLayout flips the sign across, as RTL does (ScrollableDefaults.reverseDirection).
                 const bool flip = orientation == Orientation::Horizontal && (rtl != st->ReverseLayout());
-                const float consumed = flip ? st->ConsumeScrollDelta(coerced) : -st->ConsumeScrollDelta(-coerced);
+                const float consumed = flip ? st->ScrollBy(coerced) : -st->ScrollBy(-coerced);
                 return orientation == Orientation::Horizontal ? Offset{ consumed, available.y } : Offset{ available.x, consumed };
             }
             // A child's fling leftover: Compose cancels the child's fling; here it is swallowed so

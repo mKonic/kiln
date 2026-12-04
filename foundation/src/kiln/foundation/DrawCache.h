@@ -6,6 +6,7 @@
 // runs every frame with them.
 
 #include "kiln/foundation/GraphicsLayer.h"
+#include "kiln/graphics/shadow/ShadowContext.h"
 #include <kiln/Function.h>
 
 #include <functional>
@@ -38,6 +39,9 @@ namespace kiln::foundation {
         // obtainGraphicsLayer: a layer the cache owns (released when the cache is rebuilt or
         // the node detaches).
         layer::GraphicsLayerPtr ObtainGraphicsLayer();
+        // obtainShadowContext: the window's ShadowContext, for drop / inner shadow painters
+        // that share its cached masks (a private one outside a window).
+        std::shared_ptr<gfx::shadow::ShadowContext> ObtainShadowContext();
         // GraphicsLayer.record in the cache: records `block` with the scope being drawn (so it
         // can draw the content), at the cache's size unless given.
         void Record(layer::GraphicsLayer& layer, const kiln::Function<void(ui::ContentDrawScope&)>& block, std::optional<IntSize> size = std::nullopt);
@@ -49,6 +53,7 @@ namespace kiln::foundation {
         BuildDrawCacheParams m_Params;
         ui::ContentDrawScope* m_Content = nullptr;
         layer::GraphicsContext* m_Graphics = nullptr;
+        std::shared_ptr<gfx::shadow::ShadowContext> m_Shadows;
         std::vector<layer::GraphicsLayerPtr> m_Layers;
         std::optional<DrawResult> m_Result;
     };

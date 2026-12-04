@@ -50,6 +50,16 @@ namespace kiln::foundation {
         virtual Density GetDensity() const = 0;
         // Inside a scrollable container (hasScrollableContainer): press feedback waits TapTimeout.
         virtual bool InScrollableContainer() const { return false; }
+        // extendedTouchPadding: how far past each side touches still reach this handler (half
+        // what the size falls short of the minimum touch target).
+        ui::Size ExtendedTouchPadding() const {
+            const float m = GetDensity().ToPx(Config().minimumTouchTargetSize);
+            return { std::max(0.0f, m - float(m_Size.width)) / 2, std::max(0.0f, m - float(m_Size.height)) / 2 };
+        }
+        // interceptOutOfBoundsChildEvents: also get the events of children hit outside this
+        // node's bounds.
+        virtual bool InterceptOutOfBoundsChildEvents() const { return m_InterceptOutOfBounds; }
+        void SetInterceptOutOfBoundsChildEvents(bool intercept) { m_InterceptOutOfBounds = intercept; }
 
     protected:
         virtual void Suspend(std::coroutine_handle<> h, PointerEventPass pass, std::int64_t timeout,
@@ -57,6 +67,7 @@ namespace kiln::foundation {
         virtual std::optional<PointerEvent> TakeEvent() = 0;
         IntSize m_Size;
         PointerEvent m_Current;
+        bool m_InterceptOutOfBounds = false;
     };
 
     using PointerInputHandler = kiln::Function<rt::Task<>(PointerInputScope&)>;
@@ -95,6 +106,8 @@ namespace kiln::foundation {
         const ViewConfiguration& Config() const override;
         Density GetDensity() const override;
         bool InScrollableContainer() const override;
+        bool InterceptOutOfBoundsChildEvents() const override { return m_InterceptOutOfBounds; }
+        void OnViewConfigurationChange() override { ResetPointerInputHandler(); }
 
     protected:
         void Suspend(std::coroutine_handle<> h, PointerEventPass pass, std::int64_t timeout, const std::shared_ptr<rt::JobState>& job) override;

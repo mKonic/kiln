@@ -58,6 +58,7 @@ namespace kiln::foundation {
             static_cast<ui::Density&>(m_Scope) = now.density;
             m_Scope.m_Content = &s;
             m_Scope.m_Graphics = Owner() ? &layer::RequireGraphicsContext(*this) : nullptr;
+            if (auto* owner = Owner() ? Owner()->GetOwner() : nullptr) m_Scope.m_Shadows = owner->Shadows();
             m_Scope.m_Result.reset();
             ObserveReads([&] { if (m_Block) m_Block(m_Scope); });
             m_Scope.m_Content = nullptr;
@@ -65,6 +66,11 @@ namespace kiln::foundation {
             m_Valid = true;
         }
         m_Scope.m_Result->Draw(s);
+    }
+
+    std::shared_ptr<gfx::shadow::ShadowContext> CacheDrawScope::ObtainShadowContext() {
+        if (!m_Shadows) m_Shadows = std::make_shared<gfx::shadow::ShadowContext>();
+        return m_Shadows;
     }
 
     namespace {

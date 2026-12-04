@@ -621,3 +621,31 @@ TEST(CursorPressOutsideTheFocusedItemClearsFocus) {
     press({ 250, 250 }, true, PointerType::Mouse);   // outside with a mouse: cleared
     CHECK(!h.owner.ActiveFocus());
 }
+
+// CaptureFocusTest / FreeFocusTest: capture needs the requester's target to have focus;
+// captured focus refuses to move until freed.
+TEST(FocusRequesterCaptureAndFree) {
+    Harness h;
+    FocusRequester ra, rb;
+    FocusState sa = FocusState::Inactive, sb = FocusState::Inactive;
+    h.Run([&] {
+        Row(Modifier{}, [&] {
+            Box(Focusable(FocusRequesterModifier(SizeMod(Modifier{}, Dp(40), Dp(40)), ra), Focusability::Always, [&](FocusState s) { sa = s; }));
+            Box(Focusable(FocusRequesterModifier(SizeMod(Modifier{}, Dp(40), Dp(40)), rb), Focusability::Always, [&](FocusState s) { sb = s; }));
+        });
+    });
+    CHECK(!ra.CaptureFocus());            // not focused
+    CHECK(!ra.FreeFocus());
+    CHECK(ra.RequestFocus());
+    CHECK(ra.FreeFocus());                // active: already free
+    CHECK(ra.CaptureFocus());
+    CHECK(sa == FocusState::Captured);
+    CHECK(ra.CaptureFocus());             // already captured
+    CHECK(!rb.RequestFocus());            // captured focus does not move
+    CHECK(sa == FocusState::Captured);
+    CHECK(sb == FocusState::Inactive);
+    CHECK(ra.FreeFocus());
+    CHECK(sa == FocusState::Active);
+    CHECK(rb.RequestFocus());
+    CHECK(sb == FocusState::Active);
+}

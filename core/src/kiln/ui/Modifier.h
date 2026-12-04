@@ -158,6 +158,10 @@ namespace kiln::ui {
         // onReset: the node's layout node is being kept for reuse by other content (a lazy item
         // scrolled away). Drop state that belongs to the old content; detach follows.
         virtual void OnReset() {}
+        // onDensityChange / onLayoutDirectionChange: the node's layout node now uses another
+        // density or layout direction (the window's, or one provided above it).
+        virtual void OnDensityChange() {}
+        virtual void OnLayoutDirectionChange() {}
         virtual LayoutModifier* AsLayout() { return nullptr; }
         virtual DrawModifier* AsDraw() { return nullptr; }
         // True when the node clips what is drawn under it to its bounds (graphicsLayer clip):
@@ -278,6 +282,18 @@ namespace kiln::ui {
         Modifier With(Params p) const { return Then(Modifier(std::make_shared<ElementOf<NodeT, Params>>(std::move(p)))); }
         const std::vector<std::shared_ptr<const ModifierElement>>& Elements() const { return m_Elements; }
         bool Empty() const { return m_Elements.empty(); }
+        // foldIn: `op(acc, element)` over the elements outermost first; foldOut: `op(element,
+        // acc)` innermost first.
+        template<typename R, typename F>
+        R FoldIn(R initial, F&& op) const {
+            for (const auto& e : m_Elements) initial = op(std::move(initial), *e);
+            return initial;
+        }
+        template<typename R, typename F>
+        R FoldOut(R initial, F&& op) const {
+            for (auto it = m_Elements.rbegin(); it != m_Elements.rend(); ++it) initial = op(**it, std::move(initial));
+            return initial;
+        }
 
     private:
         std::vector<std::shared_ptr<const ModifierElement>> m_Elements;

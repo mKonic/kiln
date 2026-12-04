@@ -218,6 +218,11 @@ namespace kiln::ui {
         // window's.
         LayoutDirection GetLayoutDirection() const;
         void SetLayoutDirection(std::optional<LayoutDirection> direction);
+        // Calls onDensityChange / onLayoutDirectionChange on this node's modifier nodes and on
+        // those below it that inherit the value.
+        void NotifyDensityChange();
+        void NotifyLayoutDirectionChange();
+        void NotifyViewConfigurationChange();
         // The density this node measures and draws with: LocalDensity where a composition
         // provides one, else the owner's.
         Density NodeDensity() const;
@@ -410,13 +415,17 @@ namespace kiln::ui {
         // Retained drawing on (the default) or off (every frame re-runs every draw; A/B checks).
         static void SetDrawRetention(bool on);
         static bool DrawRetention();
-        void SetDensity(Density d) { m_Density = d; m_ObservedDensity.Set(d); RequestFullRemeasure(); }
+        void SetDensity(Density d);
         Density GetDensity() const { return m_Density; }
         // The density as observable state: LocalDensity provides it to compositions.
         const Density& ObservedDensity() const { return m_ObservedDensity.Get(); }
-        void SetDirection(LayoutDirection d) { m_Direction = d; RequestFullRemeasure(); }
+        void SetDirection(LayoutDirection d);
         LayoutDirection Direction() const { return m_Direction; }
         IntSize WindowSize() const { return m_Window; }
+        // Where the window's top-left is on the screen (the host's view location); the origin
+        // without a host.
+        void SetScreenOrigin(kiln::Function<IntOffset()> fn) { m_ScreenOrigin = std::move(fn); }
+        IntOffset ScreenOrigin() const { return m_ScreenOrigin ? m_ScreenOrigin() : IntOffset{}; }
         // The window size as observable state (LocalWindowInfo.containerSize): compositions
         // that read it recompose when the window resizes.
         const IntSize& ObservedWindowSize() const { return m_ObservedWindow.Get(); }
@@ -440,6 +449,9 @@ namespace kiln::ui {
         // Pointer input: hit test on press, dispatch in three passes along the kept path.
         void ProcessPointer(const RawPointerEvent& event);
         ViewConfiguration& Config() { return m_Config; }
+        // Replaces the configuration; on a change, pointer input nodes hear of it
+        // (PointerInputModifierNode.onViewConfigurationChange).
+        void SetViewConfiguration(const ViewConfiguration& config);
         InputDevices& Devices() { return m_InputDevices; }
 
         // Focus (FocusOwnerImpl). Host hooks: ask the platform to focus the host view.
@@ -988,7 +1000,12 @@ namespace kiln::ui {
         bool SearchBeyondBounds(FocusTargetNode& t, FocusDirection dir, const kiln::Function<bool()>& search);
         std::vector<FocusTargetNode*> SortedChildren(const FocusTargetNode& t) const;
         FocusTargetNode* ActiveChild(const FocusTargetNode& t) const;
-        struct HitEntry { LayoutNode* node; PointerInputModifier* mod; bool inBounds = true; };
+    public:
+        // A hit-path step. inBounds: the point is inside the modifier's bounds; nearby: inside
+        // its minimum touch target or expanded touch bounds instead.
+        struct HitEntry { LayoutNode* node; PointerInputModifier* mod; bool inBounds = true; bool nearby = false; };
+
+    private:
         void HitTest(LayoutNode& n, const LayoutNode::Mat3& parentInner, Offset p, PointerType type, std::vector<HitEntry>& path,
                      std::vector<HitEntry>& near, float& nearDistance, std::vector<HitEntry>& ancestors);
         // Hit testing with the popups' rules (see Popup.h); `press` lets outside presses dismiss.
@@ -1020,6 +1037,7 @@ namespace kiln::ui {
         std::set<LayoutNode*, ByDepth> m_MeasureDirty, m_LayoutDirty;
         std::set<LayoutNode*> m_CoordinateReaders;   // nodes whose placement read their coordinates
         IntSize m_Window;
+        kiln::Function<IntOffset()> m_ScreenOrigin;
         std::optional<gfx::ShadowLight> m_ShadowLight;
         std::shared_ptr<gfx::shadow::ShadowContext> m_ShadowContext = std::make_shared<gfx::shadow::ShadowContext>();
         ViewConfiguration m_Config;

@@ -14765,3 +14765,46 @@ TEST(WindowAdaptiveInfoFollowsTheFoldsTheHostReports) {
     CHECK(!info.windowPosture.isTabletop && info.windowPosture.SeparatingVerticalHingeBounds() == std::vector<ui::Rect>{ hinge });
     CHECK(info.windowPosture.OccludingVerticalHingeBounds().size() == 1);
 }
+
+// TextFieldDefaults.decorator over a BasicTextField: the label and leading icon are laid out
+// around the inner field, as in TextField.
+TEST(TextFieldDefaultsDecoratorDecoratesABasicTextField) {
+    for (bool outlined : { false, true }) {
+        PhoneHarness h;
+        foundation::TextFieldState state;
+        Themed(h, [&] {
+            auto& c = *rt::Composition::Current();
+            auto source = c.Remember<std::shared_ptr<foundation::MutableInteractionSource>>([] { return std::make_shared<foundation::MutableInteractionSource>(); });
+            TextFieldOptions o;
+            o.label = [](const TextFieldLabelScope&) { Text("Label", Tag({}, "label")); };
+            o.leadingIcon = [] { Box(Tag(SizeMod({}, 24_dp, 24_dp), "lead")); };
+            foundation::BasicTextFieldOptions b;
+            b.interactionSource = source;
+            b.decorator = outlined ? OutlinedTextFieldDefaults::Decorator(state, source, o) : TextFieldDefaults::Decorator(state, source, o);
+            foundation::BasicTextField(state, Tag(Width({}, 280_dp), "field"), std::move(b));
+        });
+        h.AdvanceTimeBy(500);
+        const auto field = UnclippedBoundsDp(h, "field"), label = UnclippedBoundsDp(h, "label"), lead = UnclippedBoundsDp(h, "lead");
+        CHECK(field && label && lead);
+        if (field && label && lead) {
+            CHECK(lead->left >= field->left && lead->right <= label->left + 1);   // the icon starts, the label follows
+            CHECK(Near(field->Width(), 280));
+        }
+    }
+}
+
+// SliderState.drag: dragging while the block runs; dragBy moves along the track.
+TEST(SliderStateDragFromCode) {
+    SliderState state(0.0f);
+    state.UpdateDimensions(104, 44, 4, 44);
+    bool draggingInside = false;
+    auto job = rt::Launch(rt::Dispatcher::Main(), state.Drag([&](const foundation::DragScope& s) -> rt::Task<> {
+        draggingInside = state.IsDragging();
+        s.DragBy(52);
+        co_return;
+    }));
+    rt::Dispatcher::Main().RunPending();
+    CHECK(draggingInside);
+    CHECK(!state.IsDragging());
+    CHECK(std::abs(state.Value() - 0.5f) < 0.01f);
+}

@@ -3,6 +3,9 @@
 
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Scroll.h"
+#include "kiln/foundation/Scrollable2D.h"
+#include "kiln/foundation/MutatorMutex.h"
+#include "kiln/foundation/text/input/Transformations.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/material3/ListItem.h"
 #include "kiln/material3/Slider.h"
@@ -10,6 +13,7 @@
 #include "kiln/material3/Surface.h"
 
 #include <cmath>
+#include <limits>
 
 using namespace kiln;
 using namespace kiln::foundation;
@@ -804,4 +808,45 @@ TEST(OverscrollWrappersSplitEventsFromTheVisual) {
     // Only the visual wrapper draws (the inner effect's edges).
     CHECK(events->Visual() == nullptr);
     CHECK(visual->Visual() == inner.get());
+}
+
+// DefaultScrollableState: scrollBy notes the direction (lastScrolledForward / Backward);
+// dispatchRawDelta does not.
+TEST(ScrollStateRemembersTheLastScrollDirection) {
+    kiln::foundation::ScrollState s;
+    s.SetBounds(500, 100, 600, false);
+    CHECK(!s.LastScrolledForward());
+    CHECK(!s.LastScrolledBackward());
+    s.ScrollTo(100);
+    CHECK(s.LastScrolledForward());
+    CHECK(!s.LastScrolledBackward());
+    s.ScrollBy(-30);
+    CHECK(!s.LastScrolledForward());
+    CHECK(s.LastScrolledBackward());
+    s.ConsumeScrollDelta(20);   // raw: no scroll action
+    CHECK(s.LastScrolledBackward());
+    CHECK_EQ(s.Value(), 90);
+    CHECK_EQ(s.ScrollBy(std::numeric_limits<float>::quiet_NaN()), 0.0f);
+}
+
+// MutatorMutex.tryMutate, Scrollable2DState.canScroll, KeyboardOptions.merge.
+TEST(FoundationSmallMembers) {
+    kiln::foundation::MutatorMutex mutex;
+    int runs = 0;
+    CHECK(mutex.TryMutate([&] { ++runs; }));
+    const std::uint64_t held = mutex.Acquire(kiln::foundation::MutatePriority::Default, {});
+    CHECK(!mutex.TryMutate([&] { ++runs; }));
+    mutex.Release(held);
+    CHECK(mutex.TryMutate([&] { ++runs; }));
+    CHECK_EQ(runs, 2);
+    kiln::foundation::Scrollable2DState s2([](Offset d) { return d; });
+    CHECK(s2.CanScroll({ 1, 0 }));
+    kiln::foundation::KeyboardOptions a, b;
+    a.keyboardType = KeyboardType::Number;
+    a.autoCorrectEnabled = false;
+    b.keyboardType = KeyboardType::Email;
+    const auto m = a.Merge(b);
+    CHECK(m.keyboardType == KeyboardType::Email);
+    CHECK(m.autoCorrectEnabled == std::optional<bool>(false));
+    CHECK(a.Merge(std::nullopt) == a);
 }

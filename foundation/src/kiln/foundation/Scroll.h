@@ -31,7 +31,20 @@ namespace kiln::foundation {
     public:
         virtual ~ScrollableState() = default;
         // Consumes up to `delta` in scroll direction, returns what was consumed.
+        // (dispatchRawDelta: a raw delta, outside any scroll, does not count as a scroll action.)
         virtual float ConsumeScrollDelta(float delta) = 0;
+        // ScrollScope.scrollBy: what scrolls (gestures, flings, animated and programmatic
+        // scrolls) go through; it notes the direction for LastScrolledForward / Backward.
+        float ScrollBy(float pixels) {
+            if (pixels != pixels) return 0;
+            const float consumed = ConsumeScrollDelta(pixels);
+            if (!m_OwnScrollDirection) SetLastScrolled(consumed > 0, consumed < 0);
+            return consumed;
+        }
+        // lastScrolledForward / lastScrolledBackward: the direction of the running or last
+        // scroll action (observable).
+        bool LastScrolledForward() const { return m_LastForward.Get(); }
+        bool LastScrolledBackward() const { return m_LastBackward.Get(); }
         virtual bool CanScrollForward() const { return true; }
         virtual bool CanScrollBackward() const { return true; }
         bool IsScrollInProgress() const { return m_InProgress.Get(); }
@@ -50,6 +63,7 @@ namespace kiln::foundation {
             ++m_ScrollToken;   // its EndScroll no longer matches
             stop();
             SetScrollInProgress(false);
+            OnScrollEnded();
         }
         bool HasRunningScroll() const { return bool(m_Stop); }
         void SetScrollInProgress(bool v) { if (m_InProgress.Peek() != v) m_InProgress.Set(v); }   // used by the gesture code
@@ -69,11 +83,21 @@ namespace kiln::foundation {
             if (token != m_ScrollToken) return;
             m_Stop = nullptr;
             SetScrollInProgress(false);
+            OnScrollEnded();
         }
 
     protected:
         friend class ScrollingLogic;
+        // After a scroll { } block ends (finished or stopped).
+        virtual void OnScrollEnded() {}
         rt::State<bool> m_InProgress{ false };
+        rt::State<bool> m_LastForward{ false }, m_LastBackward{ false };
+        // A state that notes the direction where it applies deltas (PagerState.performScroll).
+        bool m_OwnScrollDirection = false;
+        void SetLastScrolled(bool forward, bool backward) {
+            if (m_LastForward.Peek() != forward) m_LastForward.Set(forward);
+            if (m_LastBackward.Peek() != backward) m_LastBackward.Set(backward);
+        }
         kiln::Function<void()> m_Stop;
         std::uint64_t m_ScrollToken = 0;
         std::shared_ptr<const char> m_Alive = std::make_shared<const char>(0);
@@ -107,7 +131,7 @@ namespace kiln::foundation {
         float ConsumeScrollDelta(float delta) override;
         bool CanScrollForward() const override { return m_Value.Peek() < m_Max.Peek(); }
         bool CanScrollBackward() const override { return m_Value.Peek() > 0; }
-        void ScrollTo(int value) { ConsumeScrollDelta(float(value - m_Value.Peek())); }
+        void ScrollTo(int value) { ScrollBy(float(value - m_Value.Peek())); }
         rt::Task<> AnimateScrollTo(int value, anim::SpecPtr spec = anim::Spring());
 
         const ScrollIndicatorState* ScrollIndicator() const override { return &m_Indicator; }

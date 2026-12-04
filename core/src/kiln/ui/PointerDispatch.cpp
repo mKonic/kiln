@@ -1,4 +1,5 @@
 #include "kiln/ui/LayoutNode.h"
+#include "kiln/ui/Locals.h"
 #include <kiln/Function.h>
 
 #include <algorithm>
@@ -38,6 +39,39 @@ namespace kiln::ui {
         };
     }
 
+    namespace {
+        // The hit path through the first `count` ancestors: a modifier the point is outside of
+        // (a child placed past its bounds was hit) takes part only when it is
+        // interceptOutOfBoundsChildEvents (NodeCoordinator.speculativeHit / outOfBoundsHit), or
+        // on a near-hit path, when the point is in its minimum touch target.
+        std::vector<Owner::HitEntry> HitPath(const std::vector<Owner::HitEntry>& ancestors, std::size_t count, bool nearPath) {
+            std::vector<Owner::HitEntry> path;
+            path.reserve(count);
+            for (std::size_t i = 0; i < count; ++i) {
+                const Owner::HitEntry& e = ancestors[i];
+                if (e.inBounds || (nearPath && e.nearby) || i + 1 == count || e.mod->InterceptOutOfBoundsChildEvents()) path.push_back(e);
+            }
+            return path;
+        }
+    }
+
+    namespace {
+        bool IsSelfOrDescendant(const LayoutNode* node, const LayoutNode* ancestor) {
+            for (; node; node = node->Parent())
+                if (node == ancestor) return true;
+            return false;
+        }
+        // shouldSharePointerInputWithSiblings: any pointer input modifier of the node shares.
+        bool SharesWithSiblings(const LayoutNode& n, const LayoutNode::Mat3& parentInner) {
+            std::vector<LayoutNode::HitStep> steps;
+            LayoutNode::Mat3 inner;
+            n.HitSteps(parentInner, steps, inner);
+            for (const LayoutNode::HitStep& s : steps)
+                if (s.mod && s.mod->SharePointerInputWithSiblings()) return true;
+            return false;
+        }
+    }
+
     void Owner::HitTest(LayoutNode& n, const Mat3& parentInner, Offset p, PointerType type, std::vector<HitEntry>& path,
                         std::vector<HitEntry>& near, float& nearDistance, std::vector<HitEntry>& ancestors) {
         if (!n.IsPlaced() && &n != m_Root.get()) return;
@@ -65,7 +99,8 @@ namespace kiln::ui {
                     if (local.x >= expanded.left && local.x < expanded.right && local.y >= expanded.top && local.y < expanded.bottom &&
                         (0 < nearDistance || (nearDistance == 0 && !near.empty() && near.back().node == &n))) {
                         nearDistance = 0;
-                        near = ancestors;
+                        ancestors.back().nearby = true;
+                        near = HitPath(ancestors, ancestors.size(), true);
                     }
                 }
             }
@@ -80,7 +115,8 @@ namespace kiln::ui {
                     // Later modifiers of the node at the same distance extend its path.
                     if (d < nearDistance || (d == nearDistance && !near.empty() && near.back().node == &n)) {
                         nearDistance = d;
-                        near = ancestors;
+                        ancestors.back().nearby = true;
+                        near = HitPath(ancestors, ancestors.size(), true);
                     }
                 }
             }
@@ -91,15 +127,31 @@ namespace kiln::ui {
         std::stable_sort(order.begin(), order.end(), [](const LayoutNode* a, const LayoutNode* b) {
             return a->ZIndex() < b->ZIndex();
         });
+        // A hit child whose pointer input shares with siblings lets the ones under it be hit
+        // too: their hits continue the accepted path (InnerNodeCoordinator.hitTestChild,
+        // HitTestResult.acceptHits).
+        std::vector<HitEntry> accepted;
         for (auto it = order.rbegin(); it != order.rend(); ++it) {
             const std::size_t before = path.size();
             HitTest(**it, inner, p, type, path, near, nearDistance, ancestors);
-            if (path.size() > before) break;
+            if (path.size() == before) continue;
+            if (!accepted.empty()) {
+                // Keep the accepted path and append this child's own part of the new one.
+                std::size_t k = 0;
+                while (k < path.size() && !IsSelfOrDescendant(path[k].node, *it)) ++k;
+                accepted.insert(accepted.end(), path.begin() + std::ptrdiff_t(k), path.end());
+                path.swap(accepted);
+                accepted.clear();
+            }
+            if (!SharesWithSiblings(**it, inner)) break;
+            accepted.swap(path);
+            path.clear();
         }
+        if (!accepted.empty()) path.swap(accepted);
         // No child hit: the path ends at this node's last modifier the point is inside.
         if (path.empty())
             for (std::size_t i = ancestors.size(); i > ancestorsBefore; --i)
-                if (ancestors[i - 1].inBounds) { path.assign(ancestors.begin(), ancestors.begin() + std::ptrdiff_t(i)); break; }
+                if (ancestors[i - 1].inBounds) { path = HitPath(ancestors, i, false); break; }
         ancestors.resize(ancestorsBefore);
     }
 
@@ -149,6 +201,8 @@ namespace kiln::ui {
             m_Pointers.clear();
             return;
         }
+        // AndroidComposeView: windowInfo.keyboardModifiers from every motion event.
+        GlobalKeyboardModifiers().Set({ raw.metaState });
 
         // Hover (a mouse or stylus that is not pressed) is hit-tested on every event: handlers that
         // left the path get Exit, new ones Enter (HitPathTracker / PointerInputEventProcessor).
@@ -261,6 +315,7 @@ namespace kiln::ui {
                 c.scrollDelta = rp->scrollDelta;
                 c.panOffset = rp->panOffset;
                 c.scaleFactor = rp->scaleFactor;
+                c.pressure = rp->pressure;
                 for (const HistoricalChange& h : rp->historical) c.historical.push_back({ h.uptimeMillis, toLocal(h.position), h.panOffset, h.scaleFactor, h.position });
                 c.consumed = consumed[id];
                 ev.changes.push_back(c);

@@ -1,4 +1,5 @@
 #include "kiln/ui/LayoutNode.h"
+#include "kiln/ui/Locals.h"
 #include <kiln/Function.h>
 
 #include <algorithm>
@@ -63,6 +64,32 @@ namespace kiln::ui {
 
     bool FocusRequester::RequestFocus(FocusDirection d) {
         return FindFocusTarget([d](FocusTargetNode& t) { return t.RequestFocus(d); });
+    }
+
+    // FocusTargetNode.captureFocus / freeFocus.
+    bool FocusRequester::CaptureFocus() {
+        return FindFocusTarget([](FocusTargetNode& t) {
+            switch (t.State()) {
+                case FocusState::Active: {
+                    Owner* o = t.Owner() ? t.Owner()->GetOwner() : nullptr;
+                    return o && o->CaptureFocus();
+                }
+                case FocusState::Captured: return true;
+                default: return false;
+            }
+        });
+    }
+    bool FocusRequester::FreeFocus() {
+        return FindFocusTarget([](FocusTargetNode& t) {
+            switch (t.State()) {
+                case FocusState::Active: return true;
+                case FocusState::Captured: {
+                    Owner* o = t.Owner() ? t.Owner()->GetOwner() : nullptr;
+                    return o && o->FreeFocus();
+                }
+                default: return false;
+            }
+        });
     }
 
     namespace {
@@ -929,6 +956,7 @@ namespace kiln::ui {
     }
 
     bool Owner::DispatchKeyEvent(const KeyEvent& e) {
+        GlobalKeyboardModifiers().Set({ e.metaState });   // AndroidComposeView.dispatchKeyEvent
         // A key going up that was never seen going down is dropped (FocusOwnerImpl.validateKeyEvent).
         if (e.type == KeyEventType::KeyDown) {
             if (std::find(m_KeysDown.begin(), m_KeysDown.end(), e.keyCode) == m_KeysDown.end()) m_KeysDown.push_back(e.keyCode);

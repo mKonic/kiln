@@ -52,6 +52,8 @@ namespace kiln::anim {
         void Stop();
         // Values outside the bounds stop the animation at the bound (BoundReached).
         void UpdateBounds(std::optional<Vec> lower, std::optional<Vec> upper) { m_Lower = lower; m_Upper = upper; }
+        const std::optional<Vec>& LowerBound() const { return m_Lower; }
+        const std::optional<Vec>& UpperBound() const { return m_Upper; }
 
     private:
         Vec Clamp(const Vec& v, bool& clamped) const;

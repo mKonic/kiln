@@ -108,6 +108,14 @@ namespace kiln::anim {
         bool IsRunning() const { return m_Running; }
         // cancelAnimation: ends the animation after this frame (its state keeps the value).
         void CancelAnimation() { m_Running = false; }
+        int dims = 1;
+        // toAnimationState: a state holding this frame's value, velocity and frame times.
+        std::unique_ptr<AnimationState> ToAnimationState() const {
+            auto s = std::make_unique<AnimationState>(value, velocity, dims);
+            s->SetFrameTimes(lastFrameTimeNanos, finishedTimeNanos);
+            s->SetRunning(m_Running);
+            return s;
+        }
 
     private:
         friend struct AnimationRunner;

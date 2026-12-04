@@ -13,6 +13,7 @@ namespace kiln::anim {
             scope.value = state.Value();
             scope.velocity = state.Velocity();
             scope.targetValue = animation->TargetValue();
+            scope.dims = state.Dims();
             state.SetRunning(true);
             std::int64_t start = -1;
             for (;;) {

@@ -34,6 +34,16 @@ namespace kiln::foundation {
             m_Interrupt = nullptr;
         }
         bool IsHeld(std::uint64_t token) const { return token != 0 && token == m_Token; }
+        // tryMutate: runs `block` holding the mutex if nothing holds it; false (block not run)
+        // when a mutation is in progress.
+        template<typename F>
+        bool TryMutate(F&& block) {
+            if (m_Token != 0) return false;
+            const std::uint64_t token = Acquire(MutatePriority::Default, {});
+            block();
+            Release(token);
+            return true;
+        }
 
     private:
         kiln::Function<void()> m_Interrupt;

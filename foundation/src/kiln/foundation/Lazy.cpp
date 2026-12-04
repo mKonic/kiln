@@ -782,7 +782,7 @@ namespace kiln::foundation {
                 if (!Visible(index)) {
                     const float coerced = target > 0 ? std::min(value, target) : std::max(value, target);
                     const float delta = coerced - prev;
-                    const float consumed = ConsumeScrollDelta(delta);
+                    const float consumed = ScrollBy(delta);
                     if (!Visible(index) && !overshot()) {
                         if (std::abs(delta - consumed) > 0.5f) { loop = false; a.Stop(); return; }   // hit the end
                         prev += delta;
@@ -820,7 +820,7 @@ namespace kiln::foundation {
                 const float value = vv[0];
                 const float coerced = target > 0 ? std::min(value, target) : std::max(value, target);
                 const float delta = coerced - prev;
-                const float consumed = ConsumeScrollDelta(delta);
+                const float consumed = ScrollBy(delta);
                 if (std::abs(delta - consumed) > 0.5f || coerced != value) a.Stop();
                 prev += delta;
             });

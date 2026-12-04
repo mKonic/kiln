@@ -51,7 +51,7 @@ namespace kiln::foundation {
         co_await a.AnimateTo(anim::Vec{ value, 0, 0, 0 }, std::move(spec), {}, [&](const anim::Vec& v) {
             if (stopped) return;
             const float delta = v[0] - previous;
-            const float used = state.ConsumeScrollDelta(delta);
+            const float used = state.ScrollBy(delta);
             previous += delta;
             consumed += used;
             if (std::abs(delta - used) > 0.5f) a.Stop();   // reached an edge
@@ -93,7 +93,7 @@ namespace kiln::foundation {
         Offset DispatchNested(Offset delta, NestedScrollSource src) {
             const Offset pre = node ? node->DispatchPreScroll(delta, src) : Offset{};
             const Offset left = delta - pre;
-            const float selfConsumed = Reverse(state->ConsumeScrollDelta(Reverse(Axis(left))));
+            const float selfConsumed = Reverse(state->ScrollBy(Reverse(Axis(left))));
             const Offset self = Single(selfConsumed);
             if (node) node->DispatchOnScrollChanged(self);
             const Offset post = node ? node->DispatchPostScroll(self, left - self, src) : Offset{};
@@ -103,7 +103,7 @@ namespace kiln::foundation {
         // A child's leftover reaches us: scroll it unless we are scrolling ourselves.
         Offset OnPostScroll(Offset, Offset available, NestedScrollSource) override {
             if (state->IsScrollInProgress()) return {};
-            return Single(Reverse(state->ConsumeScrollDelta(Reverse(Axis(available)))));
+            return Single(Reverse(state->ScrollBy(Reverse(Axis(available)))));
         }
         // A child's leftover fling: fling it here, in this node's own (cancellable) job.
         rt::Task<Offset> OnPostFling(Offset, Offset available) override {
@@ -295,7 +295,7 @@ namespace kiln::foundation {
                 const float sign = params.logic->reverse ? 1.0f : -1.0f;
                 auto scroll = [&](float d) {
                     // Content coordinates to the state's: reverseDirection containers scroll forward.
-                    const float consumed = state->ConsumeScrollDelta(sign * d) * sign;
+                    const float consumed = state->ScrollBy(sign * d) * sign;
                     // Children must sit where the scroll put them before the next rect is read.
                     if (!state->LaysOutOnScroll() && Owner()) Owner()->ForceRemeasure();
                     return std::abs(consumed) + 0.01f >= std::abs(d);
@@ -711,7 +711,7 @@ namespace kiln::foundation {
                                                  bool inCapture) {
             const float amount = logic->Axis(offset);
             if (amount == 0 || alive.expired() || !logic->state) co_return Offset{};
-            if (inCapture) co_return logic->Single(logic->state->ConsumeScrollDelta(amount));
+            if (inCapture) co_return logic->Single(logic->state->ScrollBy(amount));
             const float consumed = co_await AnimateScrollBy(*logic->state, amount);
             co_return logic->Single(consumed);
         }

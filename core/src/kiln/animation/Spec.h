@@ -7,6 +7,7 @@
 #include "kiln/animation/Easing.h"
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <limits>
@@ -34,6 +35,10 @@ namespace kiln::anim {
         virtual Vec VelocityAt(std::int64_t playNanos, const Vec& from, const Vec& to, const Vec& v0, int dims) const = 0;
         virtual std::int64_t DurationNanos(const Vec& from, const Vec& to, const Vec& v0, int dims) const = 0;
         virtual bool Infinite() const { return false; }
+        // getEndVelocity: the velocity at the end of the duration.
+        Vec EndVelocity(const Vec& from, const Vec& to, const Vec& v0, int dims) const {
+            return VelocityAt(DurationNanos(from, to, v0, dims), from, to, v0, dims);
+        }
     };
     using SpecPtr = std::shared_ptr<const AnimationSpec>;
 
@@ -76,7 +81,14 @@ namespace kiln::anim {
     // ArcMode (keyframe `using arcMode`): from a keyframe on, pairs of components (x, y) travel a
     // quarter ellipse instead of a line, curving below or above the straight path.
     enum class ArcMode : std::uint8_t { Linear = 0, Below = 4, Above = 5 };
-    struct Keyframe { int timeMillis; Vec value; Easing easing = Linear(); ArcMode arcMode = ArcMode::Linear; };
+    struct Keyframe {
+        int timeMillis; Vec value; Easing easing = Linear(); ArcMode arcMode = ArcMode::Linear;
+        // `value atFraction fraction`: at that fraction of the duration, rounded to a millisecond.
+        static Keyframe AtFraction(int durationMillis, float fraction, Vec value, Easing easing = Linear(),
+                                   ArcMode arcMode = ArcMode::Linear) {
+            return { int(std::lround(durationMillis * fraction)), value, std::move(easing), arcMode };
+        }
+    };
     SpecPtr Keyframes(int durationMillis, std::vector<Keyframe> keyframes, int delayMillis = 0);
     // ArcAnimationSpec: from start to target along a quarter ellipse (per component pair).
     SpecPtr ArcAnimation(ArcMode mode = ArcMode::Below, int durationMillis = DefaultDurationMillis, int delayMillis = 0,

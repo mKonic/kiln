@@ -22,6 +22,8 @@ namespace kiln::ui {
         float CalculateVelocity() const;                    // units per second
         float CalculateVelocity(float maximum) const;      // clamped to ±maximum, NaN -> 0
         void Reset();
+        // isDataDifferential: values are deltas (summed into a position), not positions.
+        bool IsDataDifferential() const { return m_Differential; }
 
     private:
         struct Sample { std::int64_t time; float value; };

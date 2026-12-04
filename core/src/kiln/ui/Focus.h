@@ -193,6 +193,11 @@ namespace kiln::ui {
         // is gone).
         bool SaveFocusedChild();
         bool RestoreFocusedChild();
+        // captureFocus / freeFocus: hold focus on this requester's focused target (moves away
+        // and clears are refused until freed). True when it is (or is no longer) captured;
+        // false when the target does not have focus itself.
+        bool CaptureFocus();
+        bool FreeFocus();
         void Add(const ModifierNode* anchor) { m_Anchors.push_back(anchor); }
         // findFocusTarget: offers each target below its nodes to `onFound` until one is taken.
         bool FindFocusTarget(const kiln::Function<bool(FocusTargetNode&)>& onFound) {

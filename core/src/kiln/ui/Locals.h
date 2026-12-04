@@ -6,6 +6,7 @@
 #include "kiln/runtime/TaskDispatchers.h"
 #include "kiln/ui/Geometry.h"
 #include "kiln/ui/NestedScroll.h"
+#include "kiln/ui/Pointer.h"
 
 #include <cstdint>
 #include <memory>
@@ -130,12 +131,22 @@ namespace kiln::ui {
 
     // WindowInfo / LocalWindowInfo: whether the host window has input focus, and its size
     // (observable). Null (no host) counts as focused.
+    // WindowInfoImpl.GlobalKeyboardModifiers: one observable state shared by every window, set
+    // from each pointer and key event's meta state.
+    inline rt::State<PointerKeyboardModifiers>& GlobalKeyboardModifiers() {
+        static auto* state = new rt::State<PointerKeyboardModifiers>(PointerKeyboardModifiers{});
+        return *state;
+    }
     class WindowInfo {
     public:
         virtual ~WindowInfo() = default;
         virtual bool IsWindowFocused() const = 0;
         // containerSize: the window's size in pixels; reading it recomposes on resize.
         virtual IntSize ContainerSize() const = 0;
+        // containerDpSize: the same size in dp (Unspecified when the host does not know it).
+        virtual DpSize ContainerDpSize() const { return DpSize::Unspecified(); }
+        // keyboardModifiers: the modifier keys held, from the latest input event (observable).
+        virtual PointerKeyboardModifiers KeyboardModifiers() const { return GlobalKeyboardModifiers().Get(); }
     };
     inline rt::Local<const WindowInfo*> LocalWindowInfo{ nullptr };
     inline bool IsWindowFocused(const WindowInfo* w) { return !w || w->IsWindowFocused(); }

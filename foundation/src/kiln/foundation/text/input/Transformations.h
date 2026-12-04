@@ -30,6 +30,8 @@ namespace kiln::foundation {
         std::vector<std::string> hintLocales;
         std::optional<ui::PlatformImeOptions> platformImeOptions;
         KeyboardOptions FillUnspecifiedValuesWith(const KeyboardOptions& o) const;
+        // merge(other): other's values where it sets them, else these.
+        KeyboardOptions Merge(const std::optional<KeyboardOptions>& other) const { return other ? other->FillUnspecifiedValuesWith(*this) : *this; }
         // The options with the defaults for what is unset (and single line when asked).
         ui::ImeOptions ToImeOptions(bool singleLine) const;
         bool operator==(const KeyboardOptions&) const = default;

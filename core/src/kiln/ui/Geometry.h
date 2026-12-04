@@ -277,6 +277,10 @@ namespace kiln::ui {
         static constexpr AlignmentV Bottom() { return { 1 }; }
         bool operator==(const AlignmentV&) const = default;
     };
+    // Alignment.Horizontal + Alignment.Vertical (BiasAlignment.Horizontal.plus): the 2D
+    // alignment combining both biases (an absolute horizontal one stays absolute).
+    constexpr Alignment operator+(AlignmentH h, AlignmentV v) { return { h.bias, v.bias, h.absolute }; }
+    constexpr Alignment operator+(AlignmentV v, AlignmentH h) { return h + v; }
 
     // ARGB colour, 8 bits per channel (sRGB). Wide-gamut colour comes with the renderer work.
     struct Color {

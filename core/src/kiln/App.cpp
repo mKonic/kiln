@@ -250,6 +250,7 @@ namespace kiln {
             explicit HostWindowInfo(ui::Owner* o) : owner(o) {}
             bool IsWindowFocused() const override { return owner->IsContentWindowFocused(); }
             ui::IntSize ContainerSize() const override { return owner->ObservedWindowSize(); }
+            ui::DpSize ContainerDpSize() const override { return owner->ObservedDensity().ToDpSize(ui::ToSize(owner->ObservedWindowSize())); }
         };
         std::shared_ptr<const ui::WindowInfo> windowInfo = std::make_shared<HostWindowInfo>(&m_Owner);
         ui::Owner* owner = &m_Owner;

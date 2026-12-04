@@ -478,3 +478,32 @@ TEST(PagerReverseLayoutPagesTheOtherWay) {
     h.Frames(60);
     CHECK_EQ(state.CurrentPage(), 0);
 }
+
+// PagerState.updateTargetPage / updateCurrentPage inside a custom scroll, getOffsetDistanceInPages,
+// and lastScrolledForward / Backward from applied deltas.
+TEST(PagerCustomScrollScope) {
+    Harness h;
+    PagerState state(0, 0, [] { return 20; });
+    h.Run([&] {
+        HorizontalPager(FillMax(Modifier{}, Axis::Both), state, [](int) { Box(FillMax(Modifier{}, Axis::Both)); });
+    });
+    {
+        ScrollSession session(state, [] {});
+        state.UpdateTargetPage(5);
+        CHECK_EQ(state.TargetPage(), 5);
+        state.UpdateCurrentPage(3);
+        h.Pump();
+        CHECK(state.IsScrollInProgress());   // jumping does not end the scroll
+        CHECK_EQ(state.CurrentPage(), 3);
+        CHECK_EQ(state.GetOffsetDistanceInPages(5), 2.0f);
+        state.ScrollBy(30);
+        h.Pump();
+        CHECK(state.LastScrolledForward());
+        CHECK(!state.LastScrolledBackward());
+    }
+    CHECK(!state.IsScrollInProgress());
+    CHECK_EQ(state.TargetPage(), state.CurrentPage());
+    state.ConsumeScrollDelta(-10);   // raw deltas count for a pager
+    CHECK(state.LastScrolledBackward());
+    CHECK_EQ(state.GetOffsetDistanceInPages(state.CurrentPage()), -state.CurrentPageOffsetFraction());
+}

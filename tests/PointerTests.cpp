@@ -469,7 +469,7 @@ TEST(HitTestUsesTheModifiersOwnCoordinator) {
     CHECK_EQ(presses[0].y, 15.0f);
 }
 
-TEST(HitTestKeepsParentsOfAnOverflowingChild) {
+TEST(HitTestSkipsParentsOfAnOverflowingChild) {
     Harness h;
     std::vector<Offset> parent, child;
     h.Run([&] {
@@ -481,16 +481,17 @@ TEST(HitTestKeepsParentsOfAnOverflowingChild) {
             });
         });
     });
-    // Outside the parent, on its child: both see it (speculativeHit), in their own spaces.
+    // Outside the parent, on its child: only the child sees it (outOfBoundsHit; the parent
+    // would need interceptOutOfBoundsChildEvents), in its own space.
     Mouse(h, PointerEventType::Press, 60, 10, true, 0);
     CHECK_EQ(child.size(), 1u);
-    CHECK_EQ(parent.size(), 1u);
-    CHECK_EQ(parent[0].x, 60.0f);
+    CHECK_EQ(parent.size(), 0u);
     CHECK_EQ(child[0].x, 10.0f);
     Mouse(h, PointerEventType::Release, 60, 10, false, 10);
     // Outside both: nobody.
     Mouse(h, PointerEventType::Press, 60, 60, true, 100);
-    CHECK_EQ(parent.size(), 1u);
+    CHECK_EQ(parent.size(), 0u);
+    CHECK_EQ(child.size(), 1u);
 }
 
 TEST(HitTestFollowsPerspectiveLayers) {
@@ -576,4 +577,127 @@ TEST(PointerButtonsFoldStylusButtons) {
     CHECK(side.IsPressed(4));
     CHECK_EQ(side.IndexOfFirstPressed(), 1);
     CHECK_EQ(side.IndexOfLastPressed(), 4);
+}
+
+namespace {
+    rt::Task<> LogEvents(PointerInputScope& s, std::string name, std::vector<std::string>& log, bool intercept) {
+        s.SetInterceptOutOfBoundsChildEvents(intercept);
+        for (;;) { co_await s.AwaitPointerEvent(); log.push_back(name); }
+    }
+    rt::Task<> ReadPadding(PointerInputScope& s, Size& out) {
+        for (;;) { co_await s.AwaitPointerEvent(); out = s.ExtendedTouchPadding(); }
+    }
+}
+
+// LayoutNodeTest.hitTest_pointerInputFilterHit_outsideParent{,_interceptOutOfBoundsChildEvents}:
+// a child placed past its parent's bounds is hit alone, unless the parent intercepts.
+TEST(PointerOutOfBoundsChildSkipsParentUnlessIntercepting) {
+    for (bool intercept : { false, true }) {
+        Harness h;
+        std::vector<std::string> log;
+        h.Run([&] {
+            Box(FillMax(Modifier{}, Axis::Both), Alignment::TopStart(), false, [&] {
+                Box(PointerInput(SizeMod(Modifier{}, Dp(10), Dp(10)), rt::Keys(1),
+                                 [&, intercept](PointerInputScope& s) { return LogEvents(s, "outer", log, intercept); }),
+                    Alignment::TopStart(), false, [&] {
+                    Box(PointerInput(OffsetMod(SizeMod(Modifier{}, Dp(10), Dp(10)), Dp(60), Dp(60)), rt::Keys(1),
+                                     [&](PointerInputScope& s) { return LogEvents(s, "inner", log, false); }));
+                });
+            });
+        });
+        // The handlers start on their first event: a press inside the parent starts it.
+        h.Touch(PointerEventType::Press, 5, 5, true, 0);
+        h.Touch(PointerEventType::Release, 5, 5, false, 10);
+        log.clear();
+        h.Touch(PointerEventType::Press, 65, 65, true, 20);
+        std::vector<std::string> expect = intercept ? std::vector<std::string>{ "inner", "outer" } : std::vector<std::string>{ "inner" };
+        CHECK(log == expect);
+        h.Touch(PointerEventType::Release, 65, 65, false, 30);
+    }
+}
+
+TEST(PointerInputScopeExtendedTouchPadding) {
+    Harness h;
+    Size padding{ -1, -1 };
+    h.Run([&] {
+        Box(FillMax(Modifier{}, Axis::Both), Alignment::TopStart(), false, [&] {
+            Box(PointerInput(SizeMod(Modifier{}, Dp(40), Dp(60)), rt::Keys(1), [&](PointerInputScope& s) { return ReadPadding(s, padding); }));
+        });
+    });
+    h.Touch(PointerEventType::Press, 5, 5, true, 0);
+    CHECK_EQ(padding.width, 4.f);    // (48 - 40) / 2
+    CHECK_EQ(padding.height, 0.f);
+}
+
+namespace {
+    rt::Task<> CountStarts(PointerInputScope& s, int& starts) {
+        ++starts;
+        for (;;) co_await s.AwaitPointerEvent();
+    }
+}
+
+// SuspendingPointerInputModifierNodeImpl.onViewConfigurationChange restarts the handler; an
+// unchanged configuration leaves it running.
+TEST(PointerInputRestartsOnViewConfigurationChange) {
+    Harness h;
+    int starts = 0;
+    h.Run([&] {
+        Box(PointerInput(FillMax(Modifier{}, Axis::Both), rt::Keys(1), [&](PointerInputScope& s) { return CountStarts(s, starts); }));
+    });
+    h.Touch(PointerEventType::Press, 5, 5, true, 0);
+    h.Touch(PointerEventType::Release, 5, 5, false, 10);
+    CHECK_EQ(starts, 1);
+    ViewConfiguration c = h.owner.Config();
+    h.owner.SetViewConfiguration(c);
+    h.Touch(PointerEventType::Press, 5, 5, true, 20);
+    h.Touch(PointerEventType::Release, 5, 5, false, 30);
+    CHECK_EQ(starts, 1);
+    c.touchSlop += 4;
+    h.owner.SetViewConfiguration(c);
+    h.Touch(PointerEventType::Press, 5, 5, true, 40);
+    h.Touch(PointerEventType::Release, 5, 5, false, 50);
+    CHECK_EQ(starts, 2);
+}
+
+namespace {
+    // A raw pointer input node that logs Main-pass events and may share with siblings.
+    struct ShareParams {
+        std::string name;
+        std::vector<std::string>* log = nullptr;
+        bool share = false;
+        bool operator==(const ShareParams&) const = default;
+    };
+    class ShareNode final : public ModifierNode, public PointerInputModifier {
+    public:
+        ShareParams params;
+        explicit ShareNode(ShareParams p) : params(std::move(p)) {}
+        void OnParamsChanged() {}
+        PointerInputModifier* AsPointerInput() override { return this; }
+        void OnPointerEvent(PointerEvent&, PointerEventPass pass, IntSize) override {
+            if (pass == PointerEventPass::Main) params.log->push_back(params.name);
+        }
+        void OnCancelPointerInput() override {}
+        bool SharePointerInputWithSiblings() const override { return params.share; }
+    };
+    Modifier Share(Modifier m, std::string name, std::vector<std::string>& log, bool share) {
+        return m.With<ShareNode>(ShareParams{ std::move(name), &log, share });
+    }
+}
+
+// PointerInputModifierNode.sharePointerInputWithSiblings: overlapping siblings both get the
+// event when the top one shares; otherwise only the top one.
+TEST(PointerSharesWithSiblingsUnderIt) {
+    for (bool share : { false, true }) {
+        Harness h;
+        std::vector<std::string> log;
+        h.Run([&] {
+            Box(FillMax(Modifier{}, Axis::Both), Alignment::TopStart(), false, [&] {
+                Box(Share(SizeMod(Modifier{}, Dp(50), Dp(50)), "bottom", log, false));
+                Box(Share(SizeMod(Modifier{}, Dp(50), Dp(50)), "top", log, share));
+            });
+        });
+        h.Touch(PointerEventType::Press, 10, 10, true, 0);
+        std::vector<std::string> expect = share ? std::vector<std::string>{ "bottom", "top" } : std::vector<std::string>{ "top" };
+        CHECK(log == expect);
+    }
 }

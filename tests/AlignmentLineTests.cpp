@@ -217,3 +217,59 @@ TEST(LineQueriesThroughAModifierPlaceItOncePerMeasure) {
     // paddingFrom reads both baselines: one placement for the queries.
     CHECK_EQ(alignmentPlacements, 1);
 }
+
+// LayoutCoordinates transforms (LayoutCoordinatesTest / NodeCoordinator transformFrom):
+// a child padded inside its parent maps by the padding, and through a scale layer by the scale.
+TEST(CoordinatesTransformFromAndWindow) {
+    Harness h;
+    LayoutNode *outer = nullptr, *leaf = nullptr;
+    h.Run([&] {
+        Box(Padding(Modifier{}, Dp(10)), Alignment::TopStart(), false, [&] {
+            leaf = Leaf(Padding(Modifier{}, Dp(5)), 20, 20, 15);
+        });
+    });
+    outer = h.owner.Root().Children()[0];
+    const LayoutCoordinates lc = leaf->InnerCoordinates();
+    const LayoutCoordinates oc = outer->InnerCoordinates();
+    CHECK_EQ(lc.LocalToWindow({ 1, 2 }).x, 16.f);
+    CHECK_EQ(lc.LocalToWindow({ 1, 2 }).y, 17.f);
+    CHECK_EQ(lc.WindowToLocal({ 16, 17 }).x, 1.f);
+    gfx::Matrix4 m;
+    oc.TransformFrom(lc, m);
+    const Offset p = m.Map(Offset{ 0, 0 });
+    CHECK_EQ(p.x, 5.f);
+    CHECK_EQ(p.y, 5.f);
+    // Window origin on the screen.
+    h.owner.SetScreenOrigin([] { return IntOffset{ 100, 200 }; });
+    CHECK_EQ(lc.LocalToScreen({ 0, 0 }).x, 115.f);
+    CHECK_EQ(lc.ScreenToLocal({ 115, 215 }).y, 0.f);
+    // The leaf's outer layer (padding) is placed in the parent's content space.
+    auto parent = leaf->OuterCoordinates().ParentCoordinates();
+    CHECK(parent.has_value());
+    CHECK(*parent == oc);
+    CHECK(!h.owner.WindowRoot().OuterCoordinates().ParentCoordinates().has_value());
+    // Alignment lines: the leaf's own result provides both baselines.
+    CHECK_EQ(lc.Get(FirstBaseline), 15);
+    CHECK_EQ(int(lc.ProvidedAlignmentLines().size()), 2);
+}
+
+TEST(CoordinatesTransformThroughScale) {
+    Harness h;
+    LayoutNode *outer = nullptr, *leaf = nullptr;
+    h.Run([&] {
+        Box(Modifier{}, Alignment::TopStart(), false, [&] {
+            GraphicsLayerParams p;
+            p.scaleX = 2;
+            p.scaleY = 2;
+            p.originX = 0;
+            p.originY = 0;
+            leaf = Leaf(GraphicsLayer(Modifier{}, p), 20, 20, 15);
+        });
+    });
+    outer = h.owner.Root().Children()[0];
+    gfx::Matrix4 m;
+    outer->InnerCoordinates().TransformFrom(leaf->InnerCoordinates(), m);
+    const Offset q = m.Map(Offset{ 10, 10 });
+    CHECK_EQ(q.x, 20.f);
+    CHECK_EQ(q.y, 20.f);
+}

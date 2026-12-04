@@ -45,6 +45,19 @@ namespace kiln::material3 {
         std::shared_ptr<foundation::MutableInteractionSource> interactionSource;
     };
 
+    // TextFieldDefaults.decorator / OutlinedTextFieldDefaults.decorator: the Material
+    // decoration for a BasicTextField over `state` (its options' enabled, lineLimits,
+    // outputTransformation, labelPosition, slots, isError, colors, contentPadding and shape).
+    // Pass the field the same interaction source. `container` replaces the default container.
+    namespace TextFieldDefaults {
+        foundation::BasicTextFieldOptions::Decorator Decorator(foundation::TextFieldState& state, std::shared_ptr<foundation::MutableInteractionSource> interactionSource,
+                                                              const TextFieldOptions& options = {}, kiln::Function<void()> container = {});
+    }
+    namespace OutlinedTextFieldDefaults {
+        foundation::BasicTextFieldOptions::Decorator Decorator(foundation::TextFieldState& state, std::shared_ptr<foundation::MutableInteractionSource> interactionSource,
+                                                              const TextFieldOptions& options = {}, kiln::Function<void()> container = {});
+    }
+
     void TextField(foundation::TextFieldState& state, const ui::Modifier& modifier = {}, const TextFieldOptions& options = {});
     void OutlinedTextField(foundation::TextFieldState& state, const ui::Modifier& modifier = {}, const TextFieldOptions& options = {});
 

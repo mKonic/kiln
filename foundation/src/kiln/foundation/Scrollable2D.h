@@ -36,6 +36,8 @@ namespace kiln::foundation {
         // dispatchRawDelta: outside of a scroll.
         Offset DispatchRawDelta(Offset delta) { return ConsumeScrollDelta(delta); }
         bool IsScrollInProgress() const { return m_InProgress.Get(); }
+        // canScroll(offset): whether it can scroll in that direction (the default state always can).
+        bool CanScroll(Offset) const { return true; }
         // scroll { scrollBy(...) }: scrolls from code (stops a fling first), in progress while
         // the block runs.
         struct Scroll2DScope { kiln::Function<Offset(Offset)> scrollBy; Offset ScrollBy(Offset pixels) const { return scrollBy(pixels); } };

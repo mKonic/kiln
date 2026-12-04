@@ -89,3 +89,32 @@ TEST(InfiniteAnimationFramesGoThroughThePolicy) {
     CHECK_EQ(policy.calls, 1);
     CHECK_EQ(got, std::int64_t(32));
 }
+
+// AnimationScope.toAnimationState, VectorizedAnimationSpec.getEndVelocity, atFraction and
+// Animatable lowerBound / upperBound.
+TEST(AnimationCoreAccessors) {
+    std::int64_t t = 0;
+    AnimationState state(Vec{ 0, 0 }, {}, 2);
+    std::unique_ptr<AnimationState> copy;
+    auto job = rt::Launch(rt::Dispatcher::Main(), AnimateTo(state, Vec{ 10, 20 }, Tween(160, 0, Linear()), false, [&](AnimationScope& s) {
+        if (!copy) copy = s.ToAnimationState();
+    }));
+    Frames(20, t);
+    CHECK(copy != nullptr);
+    CHECK_EQ(copy->Dims(), 2);
+    CHECK(copy->IsRunning());
+    CHECK(copy->LastFrameTimeNanos() > 0);
+    // The velocity at the end of the duration: a linear tween over 100 ms keeps 100 per second.
+    auto tw = Tween(100, 0, Linear());
+    CHECK_EQ(tw->EndVelocity(Vec{ 0 }, Vec{ 10 }, Vec{}, 1)[0], tw->VelocityAt(100'000'000, Vec{ 0 }, Vec{ 10 }, Vec{}, 1)[0]);
+    CHECK(std::abs(Spring()->EndVelocity(Vec{ 0 }, Vec{ 10 }, Vec{}, 1)[0]) < 1);
+    CHECK(std::abs(Tween(100, 0, Linear())->VelocityAt(50'000'000, Vec{ 0 }, Vec{ 10 }, Vec{}, 1)[0] - 100) < 1);
+    Keyframe k = Keyframe::AtFraction(300, 0.5f, Vec{ 1 });
+    CHECK_EQ(k.timeMillis, 150);
+    CHECK_EQ(Keyframe::AtFraction(301, 0.5f, Vec{ 1 }).timeMillis, 151);   // 150.5 rounds up
+    Animatable a(0.0f);
+    CHECK(!a.LowerBound().has_value());
+    a.UpdateBounds(Vec{ -1 }, Vec{ 1 });
+    CHECK_EQ((*a.UpperBound())[0], 1.0f);
+    CHECK_EQ((*a.LowerBound())[0], -1.0f);
+}

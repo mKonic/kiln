@@ -468,6 +468,8 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
         int[] idsN = java.util.Arrays.copyOf(ids, n);
         float[] xyN = java.util.Arrays.copyOf(xy, 2 * n);
         int[] toolsN = java.util.Arrays.copyOf(tools, n);
+        float[] pressures = new float[n];
+        for (int i = 0; i < n; i++) pressures[i] = e.getPressure(i);
         // Batched samples since the last event (velocity tracking uses them).
         long[] historyTimes = null;
         float[] historyXy = null;
@@ -502,7 +504,7 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
         KilnNative.touchEvent(windowId, e.getActionMasked(), e.getActionIndex(), e.getEventTime(), idsN, xyN, toolsN,
                 e.getButtonState(), e.getMetaState(), e.getClassification(),
                 e.getAxisValue(MotionEvent.AXIS_HSCROLL), e.getAxisValue(MotionEvent.AXIS_VSCROLL),
-                historyTimes, historyXy, pan, e.getSource());
+                historyTimes, historyXy, pan, e.getSource(), pressures);
         return true;
     }
 

@@ -31,8 +31,19 @@ namespace kiln::foundation {
         // progress.
         void RequestScrollToPage(int page, float pageOffsetFraction = 0);
         rt::Task<> AnimateScrollToPage(int page, float pageOffsetFraction = 0, anim::SpecPtr spec = anim::Spring());
+        // ScrollScope.updateCurrentPage: inside a custom scroll, jump to the page (snapToItem).
+        void UpdateCurrentPage(int page, float pageOffsetFraction = 0);
+        // ScrollScope.updateTargetPage: inside a custom scroll, what TargetPage reports until the
+        // scroll ends (the caller still scrolls there).
+        void UpdateTargetPage(int targetPage) { m_ProgrammaticTarget.Set(std::clamp(targetPage, 0, std::max(0, PageCount() - 1))); }
+        // getOffsetDistanceInPages: how many pages `page` is from the current snapped position.
+        float GetOffsetDistanceInPages(int page) const { return float(page - CurrentPage()) - CurrentPageOffsetFraction(); }
 
         float ConsumeScrollDelta(float delta) override;
+    protected:
+        // scroll { }: the programmatic target page indicator resets when the block ends.
+        void OnScrollEnded() override { m_ProgrammaticTarget.Set(-1); }
+    public:
 
         // Internal: the snap target of a release (SnapLayoutInfoProvider.calculateSnapOffset
         // with calculateFinalSnappingBound), the gesture's finger displacement along the axis
@@ -45,7 +56,6 @@ namespace kiln::foundation {
         bool GestureInProgress() const { return m_GestureInProgress; }
         int FirstVisiblePage() const { return m_Index.Peek(); }
         int FirstVisiblePageOffset() const { return m_Offset.Peek(); }
-        bool LastScrolledForward() const { return m_LastForward; }
         const ScrollIndicatorState* ScrollIndicator() const override { return &m_Indicator; }
         // layoutInfo: the last measure's pages and geometry (observable).
         struct LayoutInfoData : PagerLayoutInfoBase {
@@ -76,7 +86,6 @@ namespace kiln::foundation {
         rt::State<float> m_Fraction{ 0 };
         rt::State<int> m_ProgrammaticTarget{ -1 };
         float m_UpDown = 0;
-        bool m_LastForward = false;
         bool m_GestureInProgress = false;
     };
 

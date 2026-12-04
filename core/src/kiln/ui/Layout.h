@@ -1,5 +1,7 @@
 #pragma once
 
+#include "kiln/graphics/Matrix4.h"
+
 #include <algorithm>
 #include <kiln/Function.h>
 #include <climits>
@@ -70,6 +72,27 @@ namespace kiln::ui {
         Rect BoundsInParent() const;
         // findRootCoordinates: the window root's.
         LayoutCoordinates FindRootCoordinates() const;
+        // localToWindow / windowToLocal / localToScreen / screenToLocal (the window's origin on
+        // the screen from Owner::ScreenOrigin). Through a non-invertible layer: no position.
+        Offset LocalToWindow(Offset relativeToLocal) const;
+        Offset WindowToLocal(Offset relativeToWindow) const;
+        Offset LocalToScreen(Offset relativeToLocal) const;
+        Offset ScreenToLocal(Offset relativeToScreen) const;
+        // transformFrom: `matrix` becomes the transform from `source`'s space to this one;
+        // transformToScreen: from this space to the screen.
+        void TransformFrom(const LayoutCoordinates& source, gfx::Matrix4& matrix) const;
+        void TransformToScreen(gfx::Matrix4& matrix) const;
+        // parentCoordinates: the layer this one is placed in (the next modifier out, then the
+        // parent layout's content space); none at the window root.
+        std::optional<LayoutCoordinates> ParentCoordinates() const;
+        // introducesMotionFrameOfReference: placed with withMotionFrameOfReferencePlacement
+        // (a scroll offset), so LocalPositionOf can leave it out.
+        bool IntroducesMotionFrameOfReference() const;
+        // get(alignmentLine) / providedAlignmentLines: a line's position in this space (from
+        // this layer's measure result, else inherited from what it wraps), and the lines this
+        // layer's result provides.
+        int Get(const AlignmentLine& line) const;
+        std::vector<const AlignmentLine*> ProvidedAlignmentLines() const;
         bool operator==(const LayoutCoordinates& o) const {
             return node == o.node && coordinator == o.coordinator && lookahead == o.lookahead && at == o.at;
         }

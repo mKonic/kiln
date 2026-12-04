@@ -47,6 +47,7 @@ namespace kiln::ui {
         bool IsCapsLockOn() const { return (packed & 0x100000u) != 0; }
         bool IsScrollLockOn() const { return (packed & 0x400000u) != 0; }
         bool IsNumLockOn() const { return (packed & 0x200000u) != 0; }
+        bool operator==(const PointerKeyboardModifiers&) const = default;
     };
 
     struct PointerInputChange {
@@ -65,6 +66,7 @@ namespace kiln::ui {
         Offset scrollDelta;
         Offset panOffset;                // trackpad pan: AXIS_GESTURE_SCROLL_X/Y_DISTANCE
         float scaleFactor = 1;           // trackpad pinch: AXIS_GESTURE_PINCH_SCALE_FACTOR
+        float pressure = 1;              // how hard it presses (MotionEvent.getPressure; 1 without a sensor)
         // Shared by every copy of this change in one dispatch (all nodes, all passes); owned, so
         // a copy kept past the dispatch (currentEvent) stays valid.
         std::shared_ptr<bool> consumed;
@@ -145,6 +147,7 @@ namespace kiln::ui {
         Offset scrollDelta;
         Offset panOffset;
         float scaleFactor = 1;
+        float pressure = 1;                         // MotionEvent.getPressure
         std::vector<HistoricalChange> historical;   // root coordinates
     };
     struct RawPointerEvent {
@@ -188,8 +191,14 @@ namespace kiln::ui {
         // top, right, bottom px, already resolved for the layout direction); a direct hit on
         // anything else wins.
         virtual std::optional<std::array<float, 4>> TouchBoundsExpansion(const Density&, LayoutDirection) const { return std::nullopt; }
-        // Children's hit areas grow to this size (minimum touch target) when true.
+        // interceptOutOfBoundsChildEvents: also get the events of children hit outside this
+        // modifier's bounds.
         virtual bool InterceptOutOfBoundsChildEvents() const { return false; }
+        // sharePointerInputWithSiblings: a hit on this node lets the siblings under it be hit
+        // too (their handlers continue the hit path).
+        virtual bool SharePointerInputWithSiblings() const { return false; }
+        // onViewConfigurationChange: the owner's ViewConfiguration changed (slop, timeouts).
+        virtual void OnViewConfigurationChange() {}
     };
 
     // ViewConfiguration values (spec 02 req. 7), read from the platform by the host.
@@ -207,6 +216,7 @@ namespace kiln::ui {
         float scrollFriction = 0.015f;               // ViewConfiguration.getScrollFriction()
         float verticalScrollFactor = 64;             // px per wheel notch (getScaledVerticalScrollFactor)
         float horizontalScrollFactor = 64;
+        bool operator==(const ViewConfiguration&) const = default;
     };
 
 }

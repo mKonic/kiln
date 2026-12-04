@@ -61,6 +61,11 @@ namespace kiln::foundation {
                     if (s->windowed) return s->windowOwner->ObservedWindowSize();
                     return s->owner ? s->owner->ObservedWindowSize() : ui::IntSize{};
                 }
+                ui::DpSize ContainerDpSize() const override {
+                    const ui::Owner* o = s->windowed ? s->windowOwner.get() : s->owner;
+                    if (!o) return ui::DpSize::Unspecified();
+                    return o->ObservedDensity().ToDpSize(ui::ToSize(o->ObservedWindowSize()));
+                }
             } windowInfo;
 
             explicit PopupState(bool windowed_) : windowed(windowed_) {

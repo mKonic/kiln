@@ -26,6 +26,9 @@ namespace kiln::material3 {
         KILN_INTERNAL std::weak_ptr<const char> AliveToken() const { return m_Alive; }
         bool shouldAutoSnap = true;
         void DispatchRawDelta(float delta, const kiln::Function<void(float)>& onChange = {});
+        // drag { dragBy(px) }: moves the thumb from code, dragging while the block runs (each
+        // dragBy is a raw delta along the track).
+        rt::Task<> Drag(kiln::Function<rt::Task<>(const foundation::DragScope&)> block);
 
         // Layout/gesture bookkeeping shared by the component and its custom track.
         void Configure(foundation::Orientation orientation, bool rtl, bool reverseVertical);

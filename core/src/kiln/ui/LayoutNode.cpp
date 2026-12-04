@@ -475,9 +475,29 @@ namespace kiln::ui {
         return m_Owner ? m_Owner->GetDensity() : Density{};
     }
 
+    void LayoutNode::NotifyDensityChange() {
+        for (auto& n : m_Nodes) n->OnDensityChange();
+        for (LayoutNode* c : m_Children)
+            if (!c->m_LocalDensity) c->NotifyDensityChange();
+    }
+
+    void LayoutNode::NotifyLayoutDirectionChange() {
+        for (auto& n : m_Nodes) n->OnLayoutDirectionChange();
+        for (LayoutNode* c : m_Children)
+            if (!c->m_LocalDirection) c->NotifyLayoutDirectionChange();
+    }
+
+    void LayoutNode::NotifyViewConfigurationChange() {
+        for (auto& n : m_Nodes)
+            if (PointerInputModifier* p = n->AsPointerInput()) p->OnViewConfigurationChange();
+        for (LayoutNode* c : m_Children) c->NotifyViewConfigurationChange();
+    }
+
     void LayoutNode::SetLocalDensity(std::optional<Density> density) {
         if (density == m_LocalDensity) return;
+        const Density was = NodeDensity();
         m_LocalDensity = density;
+        if (!(NodeDensity() == was)) NotifyDensityChange();
         RequestRemeasure();
         InvalidateDraw();
     }
@@ -489,7 +509,9 @@ namespace kiln::ui {
 
     void LayoutNode::SetLayoutDirection(std::optional<LayoutDirection> direction) {
         if (direction == m_LocalDirection) return;
+        const LayoutDirection was = GetLayoutDirection();
         m_LocalDirection = direction;
+        if (GetLayoutDirection() != was) NotifyLayoutDirectionChange();
         RequestRemeasure();
     }
 
@@ -1553,6 +1575,89 @@ namespace kiln::ui {
         return parent->InnerCoordinates().LocalBoundingBoxOf(*this);
     }
 
+    Offset LayoutCoordinates::LocalToWindow(Offset rel) const {
+        if (!IsAttached()) return rel;
+        return LayoutNode::MapPoint(MainToRoot(*this), rel);
+    }
+    Offset LayoutCoordinates::WindowToLocal(Offset rel) const {
+        if (!IsAttached()) return rel;
+        return LayoutNode::UnmapPoint(MainToRoot(*this), rel).value_or(Offset{});
+    }
+    Offset LayoutCoordinates::LocalToScreen(Offset rel) const {
+        const Offset w = LocalToWindow(rel);
+        const IntOffset o = IsAttached() && node->GetOwner() ? node->GetOwner()->ScreenOrigin() : IntOffset{};
+        return { w.x + float(o.x), w.y + float(o.y) };
+    }
+    Offset LayoutCoordinates::ScreenToLocal(Offset rel) const {
+        const IntOffset o = IsAttached() && node->GetOwner() ? node->GetOwner()->ScreenOrigin() : IntOffset{};
+        return WindowToLocal({ rel.x - float(o.x), rel.y - float(o.y) });
+    }
+
+    namespace {
+        // A local -> root projective 3x3 (row-major, column vectors) as Compose's Matrix.
+        gfx::Matrix4 ToMatrix4(const LayoutNode::Mat3& m) {
+            gfx::Matrix4 r;
+            r.Set(0, 0, m[0]); r.Set(1, 0, m[1]); r.Set(3, 0, m[2]);
+            r.Set(0, 1, m[3]); r.Set(1, 1, m[4]); r.Set(3, 1, m[5]);
+            r.Set(0, 3, m[6]); r.Set(1, 3, m[7]); r.Set(3, 3, m[8]);
+            return r;
+        }
+    }
+
+    void LayoutCoordinates::TransformFrom(const LayoutCoordinates& source, gfx::Matrix4& matrix) const {
+        matrix.Reset();
+        if (!IsAttached() || !source.IsAttached()) return;
+        // Compose's Matrix maps a row vector: source -> root, then root -> this.
+        gfx::Matrix4 toRoot = ToMatrix4(MainToRoot(source));
+        gfx::Matrix4 fromRoot = ToMatrix4(MainToRoot(*this));
+        fromRoot.Invert();
+        toRoot *= fromRoot;
+        matrix = toRoot;
+    }
+
+    void LayoutCoordinates::TransformToScreen(gfx::Matrix4& matrix) const {
+        matrix.Reset();
+        if (!IsAttached()) return;
+        matrix = ToMatrix4(MainToRoot(*this));
+        const IntOffset o = node->GetOwner() ? node->GetOwner()->ScreenOrigin() : IntOffset{};
+        gfx::Matrix4 t;
+        t.Translate(float(o.x), float(o.y));
+        matrix *= t;
+    }
+
+    std::optional<LayoutCoordinates> LayoutCoordinates::ParentCoordinates() const {
+        if (!node) return std::nullopt;
+        const std::size_t k = at ? node->CoordinatesOf(at).coordinator : coordinator;
+        if (k > 0) return LayoutCoordinates(node, k - 1, lookahead);
+        if (const LayoutNode* parent = node->Parent()) {
+            LayoutCoordinates c = parent->InnerCoordinates();
+            c.lookahead = lookahead;
+            return c;
+        }
+        return std::nullopt;
+    }
+
+    bool LayoutCoordinates::IntroducesMotionFrameOfReference() const {
+        if (!node) return false;
+        const std::size_t k = at ? node->CoordinatesOf(at).coordinator : coordinator;
+        if (k == 0) return node->m_MotionFrame;
+        return k < node->m_Coordinators.size() && node->m_Coordinators[k]->motionFrame;
+    }
+
+    int LayoutCoordinates::Get(const AlignmentLine& line) const {
+        if (!IsAttached()) return AlignmentLine::Unspecified;
+        const std::size_t k = at ? node->CoordinatesOf(at).coordinator : coordinator;
+        return node->m_Coordinators[k]->GetHere(line);
+    }
+
+    std::vector<const AlignmentLine*> LayoutCoordinates::ProvidedAlignmentLines() const {
+        std::vector<const AlignmentLine*> out;
+        if (!IsAttached()) return out;
+        const std::size_t k = at ? node->CoordinatesOf(at).coordinator : coordinator;
+        for (const auto& [l, v] : node->m_Coordinators[k]->result.alignmentLines) out.push_back(l);
+        return out;
+    }
+
     LayoutCoordinates LayoutCoordinates::FindRootCoordinates() const {
         const LayoutNode* n = node;
         while (n && n->Parent()) n = n->Parent();
@@ -1880,6 +1985,27 @@ namespace kiln::ui {
                 return r;
             }
         };
+    }
+
+    void Owner::SetDensity(Density d) {
+        const bool changed = !(d == m_Density);
+        m_Density = d;
+        m_ObservedDensity.Set(d);
+        if (changed) m_Root->NotifyDensityChange();
+        RequestFullRemeasure();
+    }
+
+    void Owner::SetViewConfiguration(const ViewConfiguration& config) {
+        if (config == m_Config) return;
+        m_Config = config;
+        m_Root->NotifyViewConfigurationChange();
+    }
+
+    void Owner::SetDirection(LayoutDirection d) {
+        const bool changed = d != m_Direction;
+        m_Direction = d;
+        if (changed) m_Root->NotifyLayoutDirectionChange();
+        RequestFullRemeasure();
     }
 
     Owner::Owner() : m_Root(std::make_unique<LayoutNode>()), m_ContentRoot(std::make_unique<LayoutNode>()) {

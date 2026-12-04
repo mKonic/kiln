@@ -17,6 +17,29 @@ namespace kiln::material3 {
             return buffer.ToString();
         }
 
+        // decorator(...): the label, placeholder, icons, affixes, supporting text and container
+        // around the inner text field.
+        BasicTextFieldOptions::Decorator MakeDecorator(bool outlined, TextFieldState& state, const TextFieldOptions& o,
+                                                       std::shared_ptr<MutableInteractionSource> source, kiln::Function<void()> container) {
+            const TextFieldColors colors = o.colors ? *o.colors : outlined ? OutlinedTextFieldDefaults::colors() : TextFieldDefaults::colors();
+            const TextFieldLabelPosition labelPosition =
+                o.labelPosition.value_or(outlined ? TextFieldLabelPosition::Cutout() : TextFieldLabelPosition::Inside());
+            const PaddingValues contentPadding = o.contentPadding.value_or(internal::DefaultContentPadding(bool(o.label), labelPosition));
+            const ShapePtr shape = o.shape ? o.shape : outlined ? OutlinedTextFieldDefaults::shape() : TextFieldDefaults::shape();
+            const bool enabled = o.enabled, isError = o.isError, singleLine = o.lineLimits == TextFieldLineLimits::SingleLine();
+            internal::DecorationBoxSlots slots{ o.label, o.placeholder, o.leadingIcon, o.trailingIcon, o.prefix, o.suffix, o.supportingText };
+            TextFieldState* st = &state;
+            const OutputTransformationPtr output = o.outputTransformation;
+            auto box = std::make_shared<kiln::Function<void()>>(container ? std::move(container) : kiln::Function<void()>([=] {
+                if (outlined) OutlinedTextFieldDefaults::Container(enabled, isError, source, {}, colors, shape);
+                else TextFieldDefaults::Container(enabled, isError, source, {}, colors, shape);
+            }));
+            return [=](const kiln::Function<void()>& inner) {
+                internal::CommonDecorationBox(VisualText(*st, output), inner, labelPosition, slots, singleLine, enabled, isError, source, contentPadding,
+                                              colors, [box] { (*box)(); });
+            };
+        }
+
         void MaterialTextField(bool outlined, TextFieldState& state, const ui::Modifier& modifier, const TextFieldOptions& o) {
             auto& c = *rt::Composition::Current();
             auto source = o.interactionSource ? o.interactionSource
@@ -24,14 +47,13 @@ namespace kiln::material3 {
             const TextFieldColors colors = o.colors ? *o.colors : outlined ? OutlinedTextFieldDefaults::colors() : TextFieldDefaults::colors();
             const TextFieldLabelPosition labelPosition =
                 o.labelPosition.value_or(outlined ? TextFieldLabelPosition::Cutout() : TextFieldLabelPosition::Inside());
-            const PaddingValues contentPadding = o.contentPadding.value_or(internal::DefaultContentPadding(bool(o.label), labelPosition));
-            const ShapePtr shape = o.shape ? o.shape : outlined ? OutlinedTextFieldDefaults::shape() : TextFieldDefaults::shape();
             // The style's colour, else the state's.
             const text::TextStyle style = o.textStyle.value_or(c.Read(LocalTextStyle()));
             const ui::Color textColor = style.span.color.Specified() ? style.span.color : colors.TextColor(o.enabled, o.isError, source->IsFocused());
             text::TextStyle merged = style;
             merged.span.color = textColor;
             ScrollState* scroll = o.scrollState ? o.scrollState : &RememberScrollState();
+            auto decorator = MakeDecorator(outlined, state, o, source, {});
 
             c.Provide(LocalTextSelectionColors, colors.textSelectionColors, [=, &state] {
                 BasicTextFieldOptions b;
@@ -48,17 +70,7 @@ namespace kiln::material3 {
                 b.outputTransformation = o.outputTransformation;
                 b.scrollState = scroll;
                 b.spellCheck = o.spellCheck;
-                const bool enabled = o.enabled, isError = o.isError, singleLine = o.lineLimits == TextFieldLineLimits::SingleLine();
-                internal::DecorationBoxSlots slots{ o.label, o.placeholder, o.leadingIcon, o.trailingIcon, o.prefix, o.suffix, o.supportingText };
-                TextFieldState* st = &state;
-                const OutputTransformationPtr output = o.outputTransformation;
-                b.decorator = [=](const kiln::Function<void()>& inner) {
-                    internal::CommonDecorationBox(VisualText(*st, output), inner, labelPosition, slots, singleLine, enabled, isError, source, contentPadding,
-                                                  colors, [=] {
-                                                      if (outlined) OutlinedTextFieldDefaults::Container(enabled, isError, source, {}, colors, shape);
-                                                      else TextFieldDefaults::Container(enabled, isError, source, {}, colors, shape);
-                                                  });
-                };
+                b.decorator = decorator;
                 ui::Modifier m = internal::TopPaddingForLabelCutout(modifier, bool(o.label), labelPosition);
                 m = internal::DefaultErrorSemantics(std::move(m), o.isError, GetString(Strings::DefaultErrorMessage));
                 m = DefaultMinSize(std::move(m), outlined ? OutlinedTextFieldDefaults::MinWidth : TextFieldDefaults::MinWidth,
@@ -66,6 +78,15 @@ namespace kiln::material3 {
                 BasicTextField(state, m, std::move(b));
             });
         }
+    }
+
+    BasicTextFieldOptions::Decorator TextFieldDefaults::Decorator(TextFieldState& state, std::shared_ptr<MutableInteractionSource> interactionSource,
+                                                                  const TextFieldOptions& options, kiln::Function<void()> container) {
+        return MakeDecorator(false, state, options, std::move(interactionSource), std::move(container));
+    }
+    BasicTextFieldOptions::Decorator OutlinedTextFieldDefaults::Decorator(TextFieldState& state, std::shared_ptr<MutableInteractionSource> interactionSource,
+                                                                          const TextFieldOptions& options, kiln::Function<void()> container) {
+        return MakeDecorator(true, state, options, std::move(interactionSource), std::move(container));
     }
 
     void TextField(TextFieldState& state, const ui::Modifier& modifier, const TextFieldOptions& options) { MaterialTextField(false, state, modifier, options); }

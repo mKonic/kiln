@@ -36,7 +36,8 @@ namespace kiln::foundation {
         gfx::Brush cursorBrush = gfx::Brush::SolidColor(Color(0xFF000000u));
         OutputTransformationPtr outputTransformation;
         // TextFieldDecorator: draws around the text and calls innerTextField exactly once.
-        kiln::Function<void(const kiln::Function<void()>& innerTextField)> decorator;
+        using Decorator = kiln::Function<void(const kiln::Function<void()>& innerTextField)>;
+        Decorator decorator;
         ScrollState* scrollState = nullptr;   // null: remembered by the field
         // Checks the text with the platform's spell checker as it changes: misspelled words get
         // a wavy red underline, and a tap on one selects it and offers its suggestions in the
