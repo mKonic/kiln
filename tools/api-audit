@@ -38,8 +38,31 @@ def kiln_headers():
                     path = os.path.join(dirpath, f)
                     with open(path, errors="replace") as fh:
                         text = fh.read()
-                    out[path] = (text, {w.lower() for w in re.findall(r"[A-Za-z_]\w*", text)})
+                    words = {w.lower() for w in re.findall(r"[A-Za-z_]\w*", text)}
+                    out[path] = (text, words | {w.lower() for w in x_macro_names(text)})
     return out
+
+
+def x_macro_names(text):
+    """Names an X-macro list makes: LIST(M) with #define LIST(X) X(A) X(B) and a macro M(P)
+    pasting prefix##P##suffix gives prefixAsuffix, prefixBsuffix (TextFieldColors' fields)."""
+    flat = text.replace("\\\n", " ")
+    defines = {m.group(1): (m.group(2), m.group(3)) for m in re.finditer(r"^\s*#define\s+(\w+)\((\w+)\)(.*)$", flat, re.M)}
+    names = []
+    for lst, (param, body) in defines.items():
+        args = re.findall(re.escape(param) + r"\((\w+)\)", body)
+        if not args:
+            continue
+        for inv in re.finditer(r"\b" + re.escape(lst) + r"\((\w+)\)", flat):
+            macro = defines.get(inv.group(1))
+            if not macro:
+                continue
+            mparam, mbody = macro
+            for pre, suf in re.findall(r"(\w*)##" + re.escape(mparam) + r"##(\w*)", mbody):
+                names += [pre + a + suf for a in args]
+            for suf in re.findall(r"(?<!##)\b" + re.escape(mparam) + r"##(\w+)", mbody):
+                names += [a + suf for a in args]
+    return names
 
 
 def kiln_identifiers(headers):
@@ -54,7 +77,7 @@ def counterpart_ids(headers, name, cache):
     low = name.lower()
     if low in cache:
         return cache[low]
-    pattern = re.compile(r"\b(?:class|struct|enum\s+class|enum|using)\s+(?:KILN_API\s+)?" + re.escape(name) + r"\b", re.I)
+    pattern = re.compile(r"\b(?:class|struct|enum\s+class|enum|using|namespace)\s+(?:KILN_API\s+)?" + re.escape(name) + r"\b", re.I)
     ids = None
     cache[low] = None   # a base naming the class again stops here
     bases = set()
@@ -258,10 +281,15 @@ def main():
                 if key in skipped or short.lower() in skipped or any(p.search(f"{short}.{member}") for p in patterns):
                     continue
                 kiln_name = renamed.get(short.lower(), short).split("::")[-1].split(".")[-1].split("(")[0]
+                # Outer.Nested renamed as a whole (Alignment.Horizontal is AlignmentH).
+                nested = ".".join(cls.split(".")[-2:]).lower() if "." in cls else None
+                if nested in renamed:
+                    kiln_name = renamed[nested].split("::")[-1].split("(")[0]
+                    short = cls.split(".")[-1]
                 cids = counterpart_ids(headers, kiln_name, cache) if short != "Builder" else None
                 # A nested class's kiln type often carries its outer name (Player.Listener is
                 # PlayerListener): its members count too.
-                if "." in cls and short.lower() not in renamed and short != "Builder":
+                if "." in cls and short.lower() not in renamed and nested not in renamed and short != "Builder":
                     qualified = counterpart_ids(headers, cls.split(".")[-2] + short, cache)
                     if qualified is not None:
                         cids = (cids or set()) | qualified
