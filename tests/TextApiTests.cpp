@@ -97,3 +97,23 @@ TEST(ParagraphPathAndBoxesForRange) {
     CHECK_EQ(boxes.size(), std::size_t(8));
     CHECK(boxes[2] <= boxes[4] + 0.01f);   // the second box starts where the first ends
 }
+
+TEST(LocaleListMatchesByLanguageAndScript) {
+    // LocaleList.matchesLanguageAndScript / computeFirstMatchIndex, with explicit scripts (the
+    // host has no likely-subtags data, so unscripted locales compare regions).
+    using text::Locale;
+    using text::LocaleList;
+    CHECK(LocaleList::MatchesLanguageAndScript(Locale("zh-Hant"), Locale("zh-Hant-TW")));
+    CHECK(!LocaleList::MatchesLanguageAndScript(Locale("zh-Hant"), Locale("zh-Hans-CN")));
+    CHECK(LocaleList::MatchesLanguageAndScript(Locale("fr"), Locale("fr-CA")));
+    CHECK(!LocaleList::MatchesLanguageAndScript(Locale("fr-FR"), Locale("fr-CA")));
+    CHECK(!LocaleList::MatchesLanguageAndScript(Locale("en"), Locale("en-XA")));
+    CHECK(!LocaleList::MatchesLanguageAndScript(Locale("en"), Locale("de")));
+    const LocaleList list("ja-JP,fr-CA,de");
+    CHECK(list.IndexOf(Locale("fr-CA")) == 1 && list.IndexOf(Locale("it")) == -1);
+    CHECK(list.GetFirstMatchIndex({ "de", "fr" }) == 1);        // the earliest of the matches
+    CHECK(list.GetFirstMatch({ "ja", "de" })->ToLanguageTag() == "ja-JP");
+    CHECK(list.GetFirstMatchIndex({ "es" }) == 0);              // none: the first
+    CHECK(LocaleList("it").GetFirstMatchIndex({ "es" }) == 0);
+    CHECK(LocaleList().GetFirstMatchIndex({ "es" }) == -1 && !LocaleList().GetFirstMatch({}));
+}

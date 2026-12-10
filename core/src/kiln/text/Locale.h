@@ -4,6 +4,7 @@
 // forLanguageTag does (language, script, region), and a list of them (a SpanStyle's localeList
 // is the list's tags joined by commas).
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -46,6 +47,19 @@ namespace kiln::text {
         auto end() const { return m_Locales.end(); }
         // The tags joined by commas (SpanStyle::localeList).
         std::string ToLanguageTags() const;
+
+        // LocaleListCompat.indexOf: the locale's position, -1 when absent.
+        int IndexOf(const Locale& l) const;
+        // LocaleListCompat.getFirstMatch(supportedLocales): the first of these locales that one of
+        // the supported tags matches by language and script, else the first; nullopt when empty.
+        std::optional<Locale> GetFirstMatch(const std::vector<std::string>& supportedLocales) const;
+        int GetFirstMatchIndex(const std::vector<std::string>& supportedLocales) const;
+        // LocaleListCompat.getAdjustedDefault: the system's list with the default locale first.
+        static LocaleList GetAdjustedDefault();
+        // LocaleListCompat.matchesLanguageAndScript: same language, and the same script once each
+        // is maximized by likely subtags (zh-TW is Hant, zh-CN Hans). Without a likely script it
+        // compares regions. Pseudo-locales (en-XA, ar-XB) only match themselves.
+        static bool MatchesLanguageAndScript(const Locale& supported, const Locale& desired);
         bool operator==(const LocaleList&) const = default;
 
     private:

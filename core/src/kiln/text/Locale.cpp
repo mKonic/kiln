@@ -5,6 +5,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <climits>
+
+#if defined(__ANDROID__)
+#include <unicode/uloc.h>
+#endif
 
 namespace kiln::text {
 
@@ -15,6 +20,24 @@ namespace kiln::text {
             std::string r(s);
             for (char& c : r) c = char(std::tolower(static_cast<unsigned char>(c)));
             return r;
+        }
+        // LocaleList.getLikelyScript: the script, else ICU's likely one (uloc_addLikelySubtags).
+        std::string LikelyScript(const Locale& l) {
+            if (!l.Script().empty()) return l.Script();
+#if defined(__ANDROID__)
+            UErrorCode err = U_ZERO_ERROR;
+            char max[ULOC_FULLNAME_CAPACITY], script[ULOC_SCRIPT_CAPACITY];
+            uloc_addLikelySubtags(l.ToLanguageTag().c_str(), max, sizeof max, &err);
+            if (U_FAILURE(err)) return {};
+            const int32_t n = uloc_getScript(max, script, sizeof script, &err);
+            if (U_FAILURE(err) || n <= 0) return {};
+            return std::string(script, std::size_t(n));
+#else
+            return {};
+#endif
+        }
+        bool IsPseudoLocale(const Locale& l) {
+            return l.Script().empty() && ((l.Language() == "en" && l.Region() == "XA") || (l.Language() == "ar" && l.Region() == "XB"));
         }
         std::string Upper(std::string_view s) {
             std::string r(s);
@@ -89,4 +112,49 @@ namespace kiln::text {
         return out;
     }
 
+
+    int LocaleList::IndexOf(const Locale& l) const {
+        const auto it = std::find(m_Locales.begin(), m_Locales.end(), l);
+        return it == m_Locales.end() ? -1 : int(it - m_Locales.begin());
+    }
+
+    bool LocaleList::MatchesLanguageAndScript(const Locale& supported, const Locale& desired) {
+        if (supported == desired) return true;
+        if (supported.Language() != desired.Language()) return false;
+        if (IsPseudoLocale(supported) || IsPseudoLocale(desired)) return false;
+        const std::string supportedScript = LikelyScript(supported);
+        if (supportedScript.empty()) return supported.Region().empty() || supported.Region() == desired.Region();
+        return supportedScript == LikelyScript(desired);
+    }
+
+    int LocaleList::GetFirstMatchIndex(const std::vector<std::string>& supportedLocales) const {
+        // LocaleList.computeFirstMatchIndex (English not assumed supported).
+        if (m_Locales.size() == 1) return 0;
+        if (m_Locales.empty()) return -1;
+        int best = INT_MAX;
+        for (const std::string& tag : supportedLocales) {
+            const Locale supported(tag);
+            for (int i = 0; i < int(m_Locales.size()) && i < best; ++i)
+                if (MatchesLanguageAndScript(supported, m_Locales[std::size_t(i)])) {
+                    if (i == 0) return 0;
+                    best = i;
+                }
+        }
+        return best == INT_MAX ? 0 : best;
+    }
+
+    std::optional<Locale> LocaleList::GetFirstMatch(const std::vector<std::string>& supportedLocales) const {
+        const int i = GetFirstMatchIndex(supportedLocales);
+        return i < 0 ? std::nullopt : std::optional<Locale>(m_Locales[std::size_t(i)]);
+    }
+
+    LocaleList LocaleList::GetAdjustedDefault() {
+        // LocaleList.setDefault(list, index): the default locale moved to the front.
+        LocaleList list = Current();
+        const Locale current = Locale::Current();
+        const int i = list.IndexOf(current);
+        if (i > 0) std::rotate(list.m_Locales.begin(), list.m_Locales.begin() + i, list.m_Locales.begin() + i + 1);
+        else if (i < 0 && !current.Language().empty()) list.m_Locales.insert(list.m_Locales.begin(), current);
+        return list;
+    }
 }

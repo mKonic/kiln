@@ -13,6 +13,9 @@ namespace kiln::android {
     void InstallSecurity(JNIEnv* env);
     // ui::Biometric (dev.kiln.KilnBiometric) and security::KeyStore (dev.kiln.KilnSecure).
     void InstallBiometric(JNIEnv* env);
+    // ui::Notifications (dev.kiln.KilnNotifications, NotificationManager; handlers through
+    // dev.kiln.KilnNotificationReceiver).
+    void InstallNotifications(JNIEnv* env);
     // kiln::alarm (dev.kiln.KilnAlarms, AlarmManager).
     void InstallAlarms(JNIEnv* env);
     void InstallSpeech(JNIEnv* env);

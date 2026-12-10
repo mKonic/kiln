@@ -35,6 +35,8 @@
         <!-- kiln::alarm: alarms going off, and set again after a reboot (with the app's
              RECEIVE_BOOT_COMPLETED) or when exact alarms are allowed again. -->
         <receiver android:name="dev.kiln.KilnAlarmReceiver" android:exported="false" />
+        <!-- ui::Notifications' handlers (taps, actions, replies, dismissals). -->
+        <receiver android:name="dev.kiln.KilnNotificationReceiver" android:exported="false" />
         <receiver android:name="dev.kiln.KilnAlarmRescheduler" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

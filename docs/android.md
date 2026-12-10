@@ -379,6 +379,55 @@ void NotifySynced(int count) {
 * With `ACTIVITY_ATTRIBUTES "android:launchMode=\"singleTop\""` a tap reaches the running
   activity rather than starting another.
 
+### Actions that run in the background
+
+An action with a `handler` runs code without opening the app, the way a `BroadcastReceiver`
+behind a `PendingIntent` would. A `reply` adds a text field to the button, with suggested
+answers as chips:
+
+```cpp
+#include <kiln/ui/Notifications.h>
+
+using namespace kiln::ui;
+
+NotificationActionRegistration replyHandler("reply", [](const NotificationActionEvent& e) {
+    // e.data is the action's data; e.reply what the user typed or picked.
+    Notify({ .id = e.notificationId, .tag = e.tag, .channelId = "chats", .title = "Ada", .text = "Sent",
+             .remoteInputHistory = { e.reply.value_or("") } });
+});
+
+void NotifyChat() {
+    Notify({
+        .id = 1, .tag = "chat", .channelId = "chats", .title = "Ada", .text = "Lunch?",
+        .actions = { { .title = "Reply", .data = "chat/42", .handler = "reply",
+                       .reply = RemoteInput{ .label = "Message", .choices = { "Yes", "No" } },
+                       .semanticAction = SemanticAction::Reply } },
+    });
+}
+```
+
+* Register handlers at namespace scope. The system may start the app just to deliver the
+  event, before any activity exists, and the handler runs on the main thread then too.
+* `Notification::handler` runs on a tap instead of opening `data`, and `deleteHandler` when
+  the user dismisses it.
+* After a reply, post the notification again, for example with `remoteInputHistory`, or the
+  system keeps showing a spinner on it.
+
+### Styles, channels and the shade
+
+* One expanded style is shown, in this order of precedence: `messaging`, `call`,
+  `progressStyle` (segments and points, Android 16+; before that a plain bar), `metrics`
+  (Android 17+; before that nothing), `bigPicture`, `inboxLines`, `bigText`.
+* A `call` notification must come from a foreground service or carry `fullScreenData`, or
+  the system refuses it and kiln logs why.
+* A channel's settings (`lights`, `vibrationPattern`, `sound`, `lockscreenVisibility`, its
+  `groupId`) count only when it is first created. After that the user owns them, and
+  `GetNotificationChannel` reads back what they chose. Channel groups
+  (`CreateNotificationChannelGroup`) group channels in the app's settings.
+* `GetActiveNotifications`, `GetCurrentInterruptionFilter` and `CanUseFullScreenIntent` ask
+  the system about what is shown now. `HasPromotableCharacteristics` tells whether an ongoing,
+  colorized notification can become a live update on Android 16+.
+
 ### Conversations and bubbles
 
 A message notification uses `MessagingStyle`, and with the conversation's shortcut it shows in

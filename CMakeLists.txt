@@ -132,7 +132,7 @@ endfunction()
 if(ANDROID)
     file(GLOB KILN_ANDROID_SOURCES CONFIGURE_DEPENDS platform/android/jni/*.cpp)
     add_library(kiln_android STATIC ${KILN_ANDROID_SOURCES})
-    target_link_libraries(kiln_android PUBLIC kiln_foundation jnigraphics android nativewindow log mediandk aaudio camera2ndk)
+    target_link_libraries(kiln_android PUBLIC kiln_foundation jnigraphics android nativewindow log mediandk aaudio camera2ndk icu)
     target_compile_options(kiln_android PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 
     # An app is one shared library linking kiln statically; KilnActivity loads it by the
