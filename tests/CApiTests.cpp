@@ -460,8 +460,15 @@ TEST(CApiCarouselFlingBehavioursComeFromTheDefaults) {
         if (kiln_m3_carousel_defaults_no_snap_fling_behavior(KILN_HERE)) ++made;
         kiln_m3_carousel_state* state = kiln_m3_remember_carousel_state(KILN_HERE, 0, kiln_m3_fn_to_int{ [](void*) -> int32_t { return 5; }, nullptr, nullptr });
         if (kiln_m3_carousel_defaults_single_advance_fling_behavior(KILN_HERE, state)) ++made;
+        const auto spec = kpp::tween(64);
+        if (kiln_m3_carousel_defaults_single_advance_fling_behavior_snap_animation_spec(KILN_HERE, state, spec)) ++made;
+        kiln_decay_spec* decay = kiln_m3_top_app_bar_defaults_fling_animation_spec(KILN_HERE);
+        if (kiln_m3_carousel_defaults_multi_browse_fling_behavior_decay_animation_spec(KILN_HERE, state, decay, spec)) ++made;
+        if (kiln_m3_carousel_defaults_targeted_no_snap_fling_behavior(KILN_HERE)) ++made;
     });
-    CHECK(made == 2);
+    CHECK(made == 5);
+    const auto padding = kiln_m3_carousel_defaults_content_padding();
+    CHECK(padding.start == 0 && padding.top == 0 && padding.end == 0 && padding.bottom == 0);
 }
 
 TEST(CApiCarouselDispatchRawDeltaUpdatesThePagerWithoutStartingAScroll) {

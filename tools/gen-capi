@@ -564,6 +564,9 @@ class Generator:
             return Mapping('const kiln_image_bitmap*', lambda e: f'({e} ? {e}->bitmap : kiln::gfx::ImageBitmap{{}})', None)
         if k == 'std::shared_ptr<const kiln::gfx::vector::ImageVector>':
             return Mapping('const kiln_image_vector*', lambda e: f'({e} ? {e}->vector : nullptr)', None)
+        if k.startswith('kiln::Function<kiln::rt::Task<float> (kiln::Function<float (float)>, float, kiln::Function<void (float)>)>'):
+            return Mapping('const kiln_fling_behavior*', lambda e: f'({e} ? {e}->targeted : kiln::foundation::TargetedFlingBehavior{{}})',
+                           lambda e, o: f'kiln::capi::TransientFling({e})')
         if k.startswith('kiln::Function<kiln::rt::Task<float> (kiln::Function<float (float)>, float)>'):
             # foundation::FlingBehavior: an opaque handle from kiln (the carousel defaults).
             return Mapping('const kiln_fling_behavior*', lambda e: f'({e} ? {e}->fling : kiln::foundation::FlingBehavior{{}})',

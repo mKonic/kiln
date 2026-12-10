@@ -235,20 +235,34 @@ namespace kiln::material3 {
 
     namespace CarouselDefaults {
         FlingBehavior singleAdvanceFlingBehavior(CarouselState& state) {
-            return PagerFlingBehavior(state.PagerState(), PagerSnapDistance::AtMost(1));
+            return AsFlingBehavior(singleAdvanceFlingBehavior(state, {}));
+        }
+
+        TargetedFlingBehavior singleAdvanceFlingBehavior(CarouselState& state, anim::SpecPtr snapAnimationSpec) {
+            if (!snapAnimationSpec) snapAnimationSpec = anim::Spring(1.0f, anim::spring::StiffnessMediumLow);
+            return PagerFlingBehavior(state.PagerState(), PagerSnapDistance::AtMost(1), nullptr, std::move(snapAnimationSpec));
         }
 
         FlingBehavior multiBrowseFlingBehavior(CarouselState& state) {
-            // Whatever page the decay suggests.
-            return PagerFlingBehavior(state.PagerState(), PagerSnapDistance{ [](int, int suggested, float, int, int) { return suggested; } });
+            return AsFlingBehavior(multiBrowseFlingBehavior(state, {}));
         }
 
-        FlingBehavior noSnapFlingBehavior() {
+        TargetedFlingBehavior multiBrowseFlingBehavior(CarouselState& state, std::shared_ptr<const anim::DecaySpec> decayAnimationSpec,
+                                                       anim::SpecPtr snapAnimationSpec) {
+            // Whatever page the decay suggests.
+            if (!snapAnimationSpec) snapAnimationSpec = anim::Spring(1.0f, anim::spring::StiffnessMediumLow);
+            return PagerFlingBehavior(state.PagerState(), PagerSnapDistance{ [](int, int suggested, float, int, int) { return suggested; } },
+                                       std::move(decayAnimationSpec), std::move(snapAnimationSpec));
+        }
+
+        FlingBehavior noSnapFlingBehavior() { return AsFlingBehavior(targetedNoSnapFlingBehavior()); }
+
+        TargetedFlingBehavior targetedNoSnapFlingBehavior() {
             struct NoSnap final : SnapLayoutInfoProvider {
                 float CalculateSnapOffset(float) override { return 0; }
             };
             const float density = DensityScale();
-            return SnapFlingBehavior(std::make_shared<NoSnap>(), [density] { return std::make_shared<anim::SplineDecay>(density); });
+            return TargetedSnapFlingBehavior(std::make_shared<NoSnap>(), [density] { return std::make_shared<anim::SplineDecay>(density); });
         }
     }
 

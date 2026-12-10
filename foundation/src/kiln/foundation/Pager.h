@@ -102,6 +102,9 @@ namespace kiln::foundation {
     // must pass to settle on the next one.
     FlingBehavior PagerFlingBehavior(PagerState& state, PagerSnapDistance snapDistance = PagerSnapDistance::AtMost(1),
                                      float snapPositionalThreshold = 0.5f);
+    TargetedFlingBehavior PagerFlingBehavior(PagerState& state, PagerSnapDistance snapDistance,
+                                             std::shared_ptr<const anim::DecaySpec> decayAnimationSpec, anim::SpecPtr snapAnimationSpec = {},
+                                             float snapPositionalThreshold = 0.5f);
 
     // PagerDefaults.pageNestedScrollConnection: a drag in a page's scrollable first settles the
     // pager onto a page; leftovers after the gesture and children's flings never move the pager.

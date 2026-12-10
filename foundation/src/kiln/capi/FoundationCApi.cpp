@@ -206,6 +206,13 @@ namespace kiln::capi {
         f->fling = std::move(fling);
         return f;
     }
+    kiln_fling_behavior* TransientFling(foundation::TargetedFlingBehavior fling) {
+        if (!fling) return nullptr;
+        auto* f = TransientFling(foundation::AsFlingBehavior(fling));
+        f->targeted = std::move(fling);
+        return f;
+    }
+
     kiln_fn TransientFn(kiln::Function<void()> fn) {
         using F = kiln::Function<void()>;
         kiln_fn c{};

@@ -60,7 +60,10 @@ struct kiln_layout_coordinates { kiln::ui::LayoutCoordinates c; };
 struct kiln_intent { kiln::ui::Intent i; };
 struct kiln_measure_result { kiln::ui::MeasureResult r; };
 struct kiln_text_layout_result { std::atomic<int> refs{ 1 }; kiln::text::TextLayoutResult r; };
-struct kiln_fling_behavior { kiln::foundation::FlingBehavior fling; };
+struct kiln_fling_behavior {
+    kiln::foundation::FlingBehavior fling;
+    kiln::foundation::TargetedFlingBehavior targeted;
+};
 struct kiln_pager_state {
     kiln::foundation::PagerState* state;
     std::shared_ptr<kiln::rt::CoroutineScope> scope;
@@ -223,6 +226,7 @@ namespace kiln::capi {
     kiln_fn TransientFn(kiln::Function<void()> fn);
     const foundation::ScrollIndicatorState& ToScrollIndicator(const kiln_scroll_indicator_state* s);   // null: sizes unknown
     kiln_fling_behavior* TransientFling(foundation::FlingBehavior fling);
+    kiln_fling_behavior* TransientFling(foundation::TargetedFlingBehavior fling);
     const kiln_layout_coordinates* TransientCoordinates(const ui::LayoutCoordinates& c);
     const kiln_text_layout_result* TransientTextLayout(const text::TextLayoutResult& r);   // null for an empty one
     template<typename T>

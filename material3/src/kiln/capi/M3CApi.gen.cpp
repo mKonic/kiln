@@ -11191,6 +11191,15 @@ KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_single_advance_fli
         return kiln::capi::TransientFling((*r));
     } KILN_CAPI_CATCH({})
 }
+KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_single_advance_fling_behavior_snap_animation_spec(kiln_key key, kiln_m3_carousel_state* state, const kiln_anim_spec* snap_animation_spec) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *state->ptr;
+        auto&& a1 = (snap_animation_spec ? snap_animation_spec->spec : nullptr);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::CarouselDefaults::singleAdvanceFlingBehavior(a0, a1))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::CarouselDefaults::singleAdvanceFlingBehavior(a0, a1)); });
+        return kiln::capi::TransientFling((*r));
+    } KILN_CAPI_CATCH({})
+}
 KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_multi_browse_fling_behavior(kiln_key key, kiln_m3_carousel_state* state) {
     KILN_CAPI_TRY {
         auto&& a0 = *state->ptr;
@@ -11199,10 +11208,27 @@ KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_multi_browse_fling
         return kiln::capi::TransientFling((*r));
     } KILN_CAPI_CATCH({})
 }
+KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_multi_browse_fling_behavior_decay_animation_spec(kiln_key key, kiln_m3_carousel_state* state, kiln_decay_spec* decay_animation_spec, const kiln_anim_spec* snap_animation_spec) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *state->ptr;
+        auto&& a1 = (decay_animation_spec ? std::const_pointer_cast<const kiln::anim::DecaySpec>(std::static_pointer_cast<const kiln::anim::DecaySpec>(decay_animation_spec->p)) : std::shared_ptr<const kiln::anim::DecaySpec>{});
+        auto&& a2 = (snap_animation_spec ? snap_animation_spec->spec : nullptr);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::CarouselDefaults::multiBrowseFlingBehavior(a0, a1, a2))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::CarouselDefaults::multiBrowseFlingBehavior(a0, a1, a2)); });
+        return kiln::capi::TransientFling((*r));
+    } KILN_CAPI_CATCH({})
+}
 KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_no_snap_fling_behavior(kiln_key key) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::CarouselDefaults::noSnapFlingBehavior())>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::CarouselDefaults::noSnapFlingBehavior()); });
+        return kiln::capi::TransientFling((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_targeted_no_snap_fling_behavior(kiln_key key) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::CarouselDefaults::targetedNoSnapFlingBehavior())>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::CarouselDefaults::targetedNoSnapFlingBehavior()); });
         return kiln::capi::TransientFling((*r));
     } KILN_CAPI_CATCH({})
 }
@@ -16637,6 +16663,11 @@ KILN_API float kiln_m3_carousel_defaults_max_small_item_size() {
 KILN_API float kiln_m3_carousel_defaults_item_spacing() {
     KILN_CAPI_TRY {
         return (kiln::material3::CarouselDefaults::ItemSpacing).value;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_padding kiln_m3_carousel_defaults_content_padding() {
+    KILN_CAPI_TRY {
+        return kiln::capi::FromPadding(kiln::material3::CarouselDefaults::ContentPadding);
     } KILN_CAPI_CATCH({})
 }
 KILN_API float kiln_m3_checkbox_defaults_stroke_width() {

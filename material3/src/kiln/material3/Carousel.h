@@ -92,24 +92,28 @@ namespace kiln::material3 {
 
     using CarouselContent = kiln::Function<void(const CarouselItemScope&, int itemIndex)>;
 
+    namespace CarouselDefaults {
+        inline constexpr ui::Dp MinSmallItemSize{ 40 }, MaxSmallItemSize{ 56 }, ItemSpacing{ 0 };
+        inline constexpr foundation::PaddingValues ContentPadding{};
+        // One item per fling (PagerSnapDistance.atMost(1)), then snap to it.
+        foundation::FlingBehavior singleAdvanceFlingBehavior(CarouselState& state);
+        foundation::TargetedFlingBehavior singleAdvanceFlingBehavior(CarouselState& state, anim::SpecPtr snapAnimationSpec);
+        // As far as the fling's decay goes, then a snap to the item there.
+        foundation::FlingBehavior multiBrowseFlingBehavior(CarouselState& state);
+        foundation::TargetedFlingBehavior multiBrowseFlingBehavior(CarouselState& state, std::shared_ptr<const anim::DecaySpec> decayAnimationSpec,
+                                                                   anim::SpecPtr snapAnimationSpec = {});
+        // A decay that does not snap.
+        foundation::FlingBehavior noSnapFlingBehavior();
+        foundation::TargetedFlingBehavior targetedNoSnapFlingBehavior();
+    }
+
     struct CarouselOptions {
-        ui::Dp itemSpacing{ 0 };
+        ui::Dp itemSpacing = CarouselDefaults::ItemSpacing;
         foundation::FlingBehavior flingBehavior;   // null: the carousel's default
         bool userScrollEnabled = true;
         // Main-axis padding is applied by the keylines (inside the mask); cross-axis by the pager.
-        foundation::PaddingValues contentPadding;
+        foundation::PaddingValues contentPadding = CarouselDefaults::ContentPadding;
     };
-
-    namespace CarouselDefaults {
-        inline constexpr ui::Dp MinSmallItemSize{ 40 }, MaxSmallItemSize{ 56 }, ItemSpacing{ 0 };
-        // One item per fling (PagerSnapDistance.atMost(1)), snapping with a StiffnessMediumLow
-        // spring.
-        foundation::FlingBehavior singleAdvanceFlingBehavior(CarouselState& state);
-        // As far as the fling's decay goes, then a snap to the item there.
-        foundation::FlingBehavior multiBrowseFlingBehavior(CarouselState& state);
-        // A decay that does not snap.
-        foundation::FlingBehavior noSnapFlingBehavior();
-    }
 
     // Large items aim for preferredItemWidth; medium and small ones fill the rest (small between
     // minSmallItemWidth and maxSmallItemWidth). Default fling: singleAdvanceFlingBehavior.

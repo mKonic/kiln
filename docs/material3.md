@@ -103,6 +103,15 @@ and can continue with `kiln_task_delay` or `kiln_task_next_frame`. The mutation 
 priority between steps. `done` runs when the task ends, including when interrupted or rejected
 by a higher priority. A `kiln_task*` is only valid during its current step.
 
+## Carousel fling
+
+`CarouselDefaults::singleAdvanceFlingBehavior(state, snapSpec)` accepts a custom snap animation.
+`multiBrowseFlingBehavior(state, decaySpec, snapSpec)` also accepts a custom decay. Pass an
+empty spec to keep its default. These overloads report remaining distance when invoked as a
+`TargetedFlingBehavior`; use `foundation::AsFlingBehavior` to put one into `CarouselOptions`.
+`targetedNoSnapFlingBehavior()` reports the decay without snapping. The C factory overloads
+return handles that can go directly in `kiln_m3_carousel_options::fling_behavior`.
+
 ## Icons
 
 `Icon` draws an `ImageVector`, tinted with the content color. Build one from SVG path

@@ -2889,8 +2889,11 @@ KILN_API kiln_border_stroke kiln_m3_card_defaults_outlined_card_border(kiln_key 
 KILN_API kiln_m3_carousel_state* kiln_m3_remember_carousel_state(kiln_key key, int32_t initial_item, kiln_m3_fn_to_int item_count);
 KILN_API kiln_m3_carousel_state* kiln_m3_remember_carousel_state_item_count(kiln_key key, kiln_m3_fn_to_int item_count);
 KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_single_advance_fling_behavior(kiln_key key, kiln_m3_carousel_state* state);
+KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_single_advance_fling_behavior_snap_animation_spec(kiln_key key, kiln_m3_carousel_state* state, const kiln_anim_spec* snap_animation_spec);
 KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_multi_browse_fling_behavior(kiln_key key, kiln_m3_carousel_state* state);
+KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_multi_browse_fling_behavior_decay_animation_spec(kiln_key key, kiln_m3_carousel_state* state, kiln_decay_spec* decay_animation_spec, const kiln_anim_spec* snap_animation_spec);
 KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_no_snap_fling_behavior(kiln_key key);
+KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_targeted_no_snap_fling_behavior(kiln_key key);
 KILN_API void kiln_m3_horizontal_multi_browse_carousel(kiln_key key, kiln_m3_carousel_state* state, float preferred_item_width, const kiln_modifier* modifier, kiln_m3_fn_carousel_item_scope_int content, const kiln_m3_carousel_options* options, float min_small_item_width, float max_small_item_width);
 KILN_API void kiln_m3_horizontal_uncontained_carousel(kiln_key key, kiln_m3_carousel_state* state, float item_width, const kiln_modifier* modifier, kiln_m3_fn_carousel_item_scope_int content, const kiln_m3_carousel_options* options);
 KILN_API void kiln_m3_horizontal_centered_hero_carousel(kiln_key key, kiln_m3_carousel_state* state, const kiln_modifier* modifier, kiln_m3_fn_carousel_item_scope_int content, const kiln_m3_carousel_options* options, kiln_opt_float preferred_item_width, float min_small_item_width, float max_small_item_width);
@@ -3613,6 +3616,7 @@ KILN_API float kiln_m3_button_group_defaults_connected_space_between(void);
 KILN_API float kiln_m3_carousel_defaults_min_small_item_size(void);
 KILN_API float kiln_m3_carousel_defaults_max_small_item_size(void);
 KILN_API float kiln_m3_carousel_defaults_item_spacing(void);
+KILN_API kiln_padding kiln_m3_carousel_defaults_content_padding(void);
 /* Checkbox.h */
 KILN_API float kiln_m3_checkbox_defaults_stroke_width(void);
 /* Chip.h */

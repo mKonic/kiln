@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 
 namespace kiln::foundation {
 
@@ -347,10 +348,19 @@ namespace kiln::foundation {
     }
 
     FlingBehavior PagerFlingBehavior(PagerState& state, PagerSnapDistance snapDistance, float snapPositionalThreshold) {
+        return AsFlingBehavior(PagerFlingBehavior(state, std::move(snapDistance), nullptr, nullptr, snapPositionalThreshold));
+    }
+
+    TargetedFlingBehavior PagerFlingBehavior(PagerState& state, PagerSnapDistance snapDistance,
+                                             std::shared_ptr<const anim::DecaySpec> decayAnimationSpec, anim::SpecPtr snapAnimationSpec,
+                                             float snapPositionalThreshold) {
+        if (!(snapPositionalThreshold >= 0 && snapPositionalThreshold <= 1))
+            throw std::invalid_argument("snapPositionalThreshold must be between 0 and 1");
         PagerState* st = &state;
-        auto provider = std::make_shared<PagerSnapProvider>(st, std::move(snapDistance), std::clamp(snapPositionalThreshold, 0.0f, 1.0f));
-        return SnapFlingBehavior(provider, [st] { return std::make_shared<anim::SplineDecay>(st->Density()); },
-                                 anim::Spring(1.0f, anim::spring::StiffnessMediumLow, 1.0f));
+        auto provider = std::make_shared<PagerSnapProvider>(st, std::move(snapDistance), snapPositionalThreshold);
+        return TargetedSnapFlingBehavior(provider, [st, decay = std::move(decayAnimationSpec)]() -> std::shared_ptr<const anim::DecaySpec> {
+            return decay ? decay : std::make_shared<anim::SplineDecay>(st->Density());
+        }, snapAnimationSpec ? std::move(snapAnimationSpec) : anim::Spring(1.0f, anim::spring::StiffnessMediumLow, 1.0f));
     }
 
     std::shared_ptr<NestedScrollConnection> PageNestedScrollConnection(PagerState& state, Orientation orientation) {

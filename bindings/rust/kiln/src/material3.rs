@@ -1136,12 +1136,24 @@ pub fn carousel_defaults_single_advance_fling_behavior(state: *mut sys::kiln_m3_
     unsafe { sys::kiln_m3_carousel_defaults_single_advance_fling_behavior(here(), state) }
 }
 #[track_caller]
+pub fn carousel_defaults_single_advance_fling_behavior_snap_animation_spec(state: *mut sys::kiln_m3_carousel_state, snap_animation_spec: *const sys::kiln_anim_spec) -> *const sys::kiln_fling_behavior {
+    unsafe { sys::kiln_m3_carousel_defaults_single_advance_fling_behavior_snap_animation_spec(here(), state, snap_animation_spec) }
+}
+#[track_caller]
 pub fn carousel_defaults_multi_browse_fling_behavior(state: *mut sys::kiln_m3_carousel_state) -> *const sys::kiln_fling_behavior {
     unsafe { sys::kiln_m3_carousel_defaults_multi_browse_fling_behavior(here(), state) }
 }
 #[track_caller]
+pub fn carousel_defaults_multi_browse_fling_behavior_decay_animation_spec(state: *mut sys::kiln_m3_carousel_state, decay_animation_spec: *mut sys::kiln_decay_spec, snap_animation_spec: *const sys::kiln_anim_spec) -> *const sys::kiln_fling_behavior {
+    unsafe { sys::kiln_m3_carousel_defaults_multi_browse_fling_behavior_decay_animation_spec(here(), state, decay_animation_spec, snap_animation_spec) }
+}
+#[track_caller]
 pub fn carousel_defaults_no_snap_fling_behavior() -> *const sys::kiln_fling_behavior {
     unsafe { sys::kiln_m3_carousel_defaults_no_snap_fling_behavior(here()) }
+}
+#[track_caller]
+pub fn carousel_defaults_targeted_no_snap_fling_behavior() -> *const sys::kiln_fling_behavior {
+    unsafe { sys::kiln_m3_carousel_defaults_targeted_no_snap_fling_behavior(here()) }
 }
 #[track_caller]
 pub fn horizontal_multi_browse_carousel(state: *mut sys::kiln_m3_carousel_state, preferred_item_width: f32, modifier: Modifier, content: impl IntoCallback<sys::kiln_m3_fn_carousel_item_scope_int>, options: *const sys::kiln_m3_carousel_options, min_small_item_width: f32, max_small_item_width: f32) {
@@ -3995,6 +4007,9 @@ pub fn carousel_defaults_max_small_item_size() -> f32 {
 }
 pub fn carousel_defaults_item_spacing() -> f32 {
     unsafe { sys::kiln_m3_carousel_defaults_item_spacing() }
+}
+pub fn carousel_defaults_content_padding() -> sys::kiln_padding {
+    unsafe { sys::kiln_m3_carousel_defaults_content_padding() }
 }
 pub fn checkbox_defaults_stroke_width() -> f32 {
     unsafe { sys::kiln_m3_checkbox_defaults_stroke_width() }

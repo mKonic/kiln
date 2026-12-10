@@ -571,6 +571,62 @@ TEST(CarouselScrollUsesThePagersPriorityAndClearsItsTarget) {
     CHECK_EQ(state.CurrentItem(), 12);
 }
 
+TEST(CarouselFlingFactoriesUseCustomDecayAndSnapAndReportDistance) {
+    struct DecayProbe final : anim::DecaySpec {
+        mutable int targetCalls = 0;
+        float TargetValue(float from, float) const override { ++targetCalls; return from; }
+        float ValueAt(std::int64_t, float from, float) const override { return from; }
+        float VelocityAt(std::int64_t, float, float) const override { return 0; }
+        std::int64_t DurationNanos(float, float) const override { return 0; }
+    };
+    struct SnapProbe final : anim::AnimationSpec {
+        anim::SpecPtr tween = anim::Tween(64, 0, anim::Linear());
+        mutable int durationCalls = 0;
+        anim::Vec ValueAt(std::int64_t t, const anim::Vec& from, const anim::Vec& to, const anim::Vec& v, int dims) const override {
+            return tween->ValueAt(t, from, to, v, dims);
+        }
+        anim::Vec VelocityAt(std::int64_t t, const anim::Vec& from, const anim::Vec& to, const anim::Vec& v, int dims) const override {
+            return tween->VelocityAt(t, from, to, v, dims);
+        }
+        std::int64_t DurationNanos(const anim::Vec& from, const anim::Vec& to, const anim::Vec& v, int dims) const override {
+            ++durationCalls;
+            return tween->DurationNanos(from, to, v, dims);
+        }
+    };
+    material3::CarouselState state(0, 0, [] { return 15; });
+    Harness h;
+    h.Run([&] {
+        material3::HorizontalUncontainedCarousel(state, Dp(100), {}, [](const material3::CarouselItemScope&, int) {
+            Box(SizeMod({}, Dp(100), Dp(75)));
+        });
+    });
+    namespace defaults = material3::CarouselDefaults;
+    CHECK(defaults::ContentPadding == PaddingValues{});
+    auto decay = std::make_shared<DecayProbe>();
+    for (bool multi : { false, true }) {
+        CHECK_EQ(state.DispatchRawDelta(20), 20.0f);
+        auto snap = std::make_shared<SnapProbe>();
+        const auto fling = multi ? defaults::multiBrowseFlingBehavior(state, decay, snap) : defaults::singleAdvanceFlingBehavior(state, snap);
+        std::vector<float> remaining;
+        float scrolled = 0;
+        auto run = [&]() -> rt::Task<> {
+            co_await fling([&](float px) {
+                const float used = state.DispatchRawDelta(px);
+                scrolled += used;
+                return used;
+            }, 0.0f, [&](float px) { remaining.push_back(px); });
+        };
+        auto job = rt::Launch(h.d, run());
+        h.Frames(12);
+        CHECK(!job.Active());
+        CHECK(snap->durationCalls > 0);
+        CHECK(std::abs(scrolled + 20.0f) < 0.5f);
+        CHECK(!remaining.empty() && remaining.back() == 0.0f);
+        CHECK(std::find(remaining.begin(), remaining.end(), -20.0f) != remaining.end());
+    }
+    CHECK(decay->targetCalls > 0);
+}
+
 TEST(MouseWheelScrollsSmoothly) {
     Harness h;
     ScrollState state;
