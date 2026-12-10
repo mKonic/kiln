@@ -508,12 +508,12 @@ namespace {
 [[maybe_unused]] kiln::material3::NonInteractiveScrollbarOptions ToCpp(const kiln_m3_non_interactive_scrollbar_options* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::NonInteractiveScrollbarOptions& v, kiln_m3_non_interactive_scrollbar_options* out);
 [[maybe_unused]] const kiln_m3_non_interactive_scrollbar_options* FromCppTransient(const kiln::material3::NonInteractiveScrollbarOptions& v);
-[[maybe_unused]] kiln::material3::SearchBarInputFieldOptions ToCpp(const kiln_m3_search_bar_input_field_options* c);
-[[maybe_unused]] void FromCpp(const kiln::material3::SearchBarInputFieldOptions& v, kiln_m3_search_bar_input_field_options* out);
-[[maybe_unused]] const kiln_m3_search_bar_input_field_options* FromCppTransient(const kiln::material3::SearchBarInputFieldOptions& v);
 [[maybe_unused]] kiln::material3::SearchBarColors ToCpp(const kiln_m3_search_bar_colors* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::SearchBarColors& v, kiln_m3_search_bar_colors* out);
 [[maybe_unused]] const kiln_m3_search_bar_colors* FromCppTransient(const kiln::material3::SearchBarColors& v);
+[[maybe_unused]] kiln::material3::SearchBarInputFieldOptions ToCpp(const kiln_m3_search_bar_input_field_options* c);
+[[maybe_unused]] void FromCpp(const kiln::material3::SearchBarInputFieldOptions& v, kiln_m3_search_bar_input_field_options* out);
+[[maybe_unused]] const kiln_m3_search_bar_input_field_options* FromCppTransient(const kiln::material3::SearchBarInputFieldOptions& v);
 [[maybe_unused]] kiln::material3::SearchBarOptions ToCpp(const kiln_m3_search_bar_options* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::SearchBarOptions& v, kiln_m3_search_bar_options* out);
 [[maybe_unused]] const kiln_m3_search_bar_options* FromCppTransient(const kiln::material3::SearchBarOptions& v);
@@ -6150,6 +6150,35 @@ const kiln_m3_non_interactive_scrollbar_options* FromCppTransient(const kiln::ma
     FromCpp(v, c);
     return c;
 }
+kiln::material3::SearchBarColors ToCpp(const kiln_m3_search_bar_colors* in) {
+    kiln::material3::SearchBarColors v{};
+    if (!in) return v;
+    kiln_m3_search_bar_colors c;
+    kiln_m3_search_bar_colors_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.containerColor = kiln::capi::ToColor(c.container_color);
+    v.dividerColor = kiln::capi::ToColor(c.divider_color);
+    if (c.input_field_colors) v.inputFieldColors = ToCpp(c.input_field_colors);
+    return v;
+}
+void FromCpp(const kiln::material3::SearchBarColors& v, kiln_m3_search_bar_colors* out) {
+    (void)v;
+    if (!out) return;
+    kiln_m3_search_bar_colors c{};
+    c.size = sizeof(c);
+    c.container_color = kiln::capi::FromColor(v.containerColor);
+    c.divider_color = kiln::capi::FromColor(v.dividerColor);
+    c.input_field_colors = FromCppTransient(v.inputFieldColors);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_m3_search_bar_colors* FromCppTransient(const kiln::material3::SearchBarColors& v) {
+    auto* c = kiln::capi::NewTransient<kiln_m3_search_bar_colors>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
 kiln::material3::SearchBarInputFieldOptions ToCpp(const kiln_m3_search_bar_input_field_options* in) {
     kiln::material3::SearchBarInputFieldOptions v{};
     if (!in) return v;
@@ -6195,35 +6224,6 @@ void FromCpp(const kiln::material3::SearchBarInputFieldOptions& v, kiln_m3_searc
 }
 const kiln_m3_search_bar_input_field_options* FromCppTransient(const kiln::material3::SearchBarInputFieldOptions& v) {
     auto* c = kiln::capi::NewTransient<kiln_m3_search_bar_input_field_options>();
-    c->size = sizeof(*c);
-    FromCpp(v, c);
-    return c;
-}
-kiln::material3::SearchBarColors ToCpp(const kiln_m3_search_bar_colors* in) {
-    kiln::material3::SearchBarColors v{};
-    if (!in) return v;
-    kiln_m3_search_bar_colors c;
-    kiln_m3_search_bar_colors_init(&c);
-    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
-    v.containerColor = kiln::capi::ToColor(c.container_color);
-    v.dividerColor = kiln::capi::ToColor(c.divider_color);
-    if (c.input_field_colors) v.inputFieldColors = ToCpp(c.input_field_colors);
-    return v;
-}
-void FromCpp(const kiln::material3::SearchBarColors& v, kiln_m3_search_bar_colors* out) {
-    (void)v;
-    if (!out) return;
-    kiln_m3_search_bar_colors c{};
-    c.size = sizeof(c);
-    c.container_color = kiln::capi::FromColor(v.containerColor);
-    c.divider_color = kiln::capi::FromColor(v.dividerColor);
-    c.input_field_colors = FromCppTransient(v.inputFieldColors);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
-    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
-    out->size = n;
-}
-const kiln_m3_search_bar_colors* FromCppTransient(const kiln::material3::SearchBarColors& v) {
-    auto* c = kiln::capi::NewTransient<kiln_m3_search_bar_colors>();
     c->size = sizeof(*c);
     FromCpp(v, c);
     return c;
@@ -8876,13 +8876,13 @@ KILN_API void kiln_m3_non_interactive_scrollbar_options_init(kiln_m3_non_interac
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::NonInteractiveScrollbarOptions{}, s); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_m3_search_bar_input_field_options_init(kiln_m3_search_bar_input_field_options* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::SearchBarInputFieldOptions{}, s); } KILN_CAPI_CATCH()
-}
 KILN_API void kiln_m3_search_bar_colors_init(kiln_m3_search_bar_colors* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::SearchBarColors{}, s); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_search_bar_input_field_options_init(kiln_m3_search_bar_input_field_options* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::SearchBarInputFieldOptions{}, s); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_m3_search_bar_options_init(kiln_m3_search_bar_options* s) {
     if (!s) return;
@@ -15195,6 +15195,19 @@ KILN_API void kiln_m3_search_bar_defaults_app_bar_with_search_colors(kiln_key ke
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::SearchBarDefaults::appBarWithSearchColors())>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::SearchBarDefaults::appBarWithSearchColors()); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_search_bar_defaults_app_bar_with_search_colors_search_bar_colors(kiln_key key, const kiln_m3_search_bar_colors* search_bar_colors, kiln_color scrolled_search_bar_container_color, kiln_color app_bar_container_color, kiln_color scrolled_app_bar_container_color, kiln_color app_bar_navigation_icon_color, kiln_color app_bar_action_icon_color, kiln_m3_app_bar_with_search_colors* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (search_bar_colors ? std::optional<kiln::material3::SearchBarColors>(ToCpp(search_bar_colors)) : std::nullopt);
+        auto&& a1 = (scrolled_search_bar_container_color ? std::optional<kiln::ui::Color>(kiln::capi::ToColor(scrolled_search_bar_container_color)) : std::nullopt);
+        auto&& a2 = (app_bar_container_color ? std::optional<kiln::ui::Color>(kiln::capi::ToColor(app_bar_container_color)) : std::nullopt);
+        auto&& a3 = (scrolled_app_bar_container_color ? std::optional<kiln::ui::Color>(kiln::capi::ToColor(scrolled_app_bar_container_color)) : std::nullopt);
+        auto&& a4 = (app_bar_navigation_icon_color ? std::optional<kiln::ui::Color>(kiln::capi::ToColor(app_bar_navigation_icon_color)) : std::nullopt);
+        auto&& a5 = (app_bar_action_icon_color ? std::optional<kiln::ui::Color>(kiln::capi::ToColor(app_bar_action_icon_color)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::SearchBarDefaults::appBarWithSearchColors(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::SearchBarDefaults::appBarWithSearchColors(a0, a1, a2, a3, a4, a5)); });
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }

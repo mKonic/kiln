@@ -20,6 +20,7 @@
 #include "kiln/foundation/Shapes.h"
 #include "kiln/foundation/text/BasicTextField.h"
 #include "kiln/material3/TextFieldColors.h"
+#include "kiln/runtime/Saveable.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/Geometry.h"
 #include "kiln/ui/Modifier.h"
@@ -103,6 +104,7 @@ namespace kiln::material3 {
         void SetScrollOffsetLimit(float limit) { m_Limit.Set(limit); }
         float ContentOffset() const { return m_ContentOffset.Get(); }
         void SetContentOffset(float offset) { m_ContentOffset.Set(offset); }
+        static rt::Saver<std::shared_ptr<SearchBarScrollState>> Saver();
 
     private:
         rt::State<float> m_Limit, m_ScrollOffset, m_ContentOffset;
@@ -181,6 +183,12 @@ namespace kiln::material3 {
         // The contained bar: its expanded colour while expanded, with a field in the collapsed colour.
         SearchBarColors containedColors(const SearchBarState& state);
         AppBarWithSearchColors appBarWithSearchColors();
+        AppBarWithSearchColors appBarWithSearchColors(std::optional<SearchBarColors> searchBarColors,
+                                                     std::optional<ui::Color> scrolledSearchBarContainerColor = {},
+                                                     std::optional<ui::Color> appBarContainerColor = {},
+                                                     std::optional<ui::Color> scrolledAppBarContainerColor = {},
+                                                     std::optional<ui::Color> appBarNavigationIconColor = {},
+                                                     std::optional<ui::Color> appBarActionIconColor = {});
         // A transparent field over the bar's container (TextFieldDefaults.colors with the search
         // bar's tokens).
         TextFieldColors inputFieldColors();

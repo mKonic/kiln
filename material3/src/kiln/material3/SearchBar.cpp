@@ -194,21 +194,24 @@ namespace kiln::material3 {
         if (m_ScrollOffset.Peek() != v) m_ScrollOffset.Set(v);
     }
 
-    std::shared_ptr<SearchBarScrollState> RememberSearchBarScrollState(float limit, float offset, float contentOffset, rt::Key key) {
-        rt::Saver<std::shared_ptr<SearchBarScrollState>> saver{
-            [](const std::shared_ptr<SearchBarScrollState>& s) {
-                return rt::SavedValue(rt::SavedValue::List{ double(s->ScrollOffsetLimit()), double(s->ScrollOffset()), double(s->ContentOffset()) });
+    rt::Saver<std::shared_ptr<SearchBarScrollState>> SearchBarScrollState::Saver() {
+        return rt::ListSaver<std::shared_ptr<SearchBarScrollState>>(
+            [](const std::shared_ptr<SearchBarScrollState>& s) -> rt::SavedValue::List {
+                if (!s) return {};
+                return { s->ScrollOffsetLimit(), s->ScrollOffset(), s->ContentOffset() };
             },
-            [](const rt::SavedValue& saved) -> std::optional<std::shared_ptr<SearchBarScrollState>> {
-                const auto* list = std::get_if<rt::SavedValue::List>(&saved.v);
-                if (!list || list->size() != 3) return std::nullopt;
-                const auto a = rt::SavedNumber((*list)[0]), b = rt::SavedNumber((*list)[1]), c = rt::SavedNumber((*list)[2]);
-                if (!a || !b || !c) return std::nullopt;
-                return std::make_shared<SearchBarScrollState>(float(*a), float(*b), float(*c));
-            }
-        };
+            [](const rt::SavedValue::List& saved) -> std::optional<std::shared_ptr<SearchBarScrollState>> {
+                if (saved.size() != 3) return std::nullopt;
+                const auto limit = rt::SavedNumber(saved[0]), offset = rt::SavedNumber(saved[1]), content = rt::SavedNumber(saved[2]);
+                const auto fits = [](std::optional<double> n) { return n && std::abs(*n) <= std::numeric_limits<float>::max(); };
+                if (!fits(limit) || !fits(offset) || !fits(content)) return std::nullopt;
+                return std::make_shared<SearchBarScrollState>(float(*limit), float(*offset), float(*content));
+            });
+    }
+
+    std::shared_ptr<SearchBarScrollState> RememberSearchBarScrollState(float limit, float offset, float contentOffset, rt::Key key) {
         return rt::RememberSaveable<std::shared_ptr<SearchBarScrollState>>([&] { return std::make_shared<SearchBarScrollState>(limit, offset, contentOffset); },
-                                                                          saver, rt::Keys(), key);
+                                                                          SearchBarScrollState::Saver(), rt::Keys(), key);
     }
 
     float SearchBarScrollBehavior::OverlappedFraction() const {
@@ -374,15 +377,16 @@ namespace kiln::material3 {
             return colors(container, Value(SearchViewTokens::DividerColor), field);
         }
 
-        AppBarWithSearchColors appBarWithSearchColors() {
-            AppBarWithSearchColors c;
-            c.searchBarColors = colors();
-            c.scrolledSearchBarContainerColor = Value(ColorSchemeKeyTokens::SurfaceContainerHighest);
-            c.appBarContainerColor = Value(AppBarTokens::ContainerColor);
-            c.scrolledAppBarContainerColor = Value(AppBarTokens::OnScrollContainerColor);
-            c.appBarNavigationIconColor = Value(AppBarTokens::LeadingIconColor);
-            c.appBarActionIconColor = Value(AppBarTokens::TrailingIconColor);
-            return c;
+        AppBarWithSearchColors appBarWithSearchColors() { return appBarWithSearchColors(std::nullopt); }
+        AppBarWithSearchColors appBarWithSearchColors(std::optional<SearchBarColors> search, std::optional<Color> scrolledSearch,
+                                                     std::optional<Color> appBar, std::optional<Color> scrolledAppBar,
+                                                     std::optional<Color> navigationIcon, std::optional<Color> actionIcon) {
+            return { search ? std::move(*search) : colors(),
+                     scrolledSearch ? *scrolledSearch : Value(ColorSchemeKeyTokens::SurfaceContainerHighest),
+                     appBar ? *appBar : Value(AppBarTokens::ContainerColor),
+                     scrolledAppBar ? *scrolledAppBar : Value(AppBarTokens::OnScrollContainerColor),
+                     navigationIcon ? *navigationIcon : Value(AppBarTokens::LeadingIconColor),
+                     actionIcon ? *actionIcon : Value(AppBarTokens::TrailingIconColor) };
         }
 
         TextFieldColors inputFieldColors() {

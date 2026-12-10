@@ -338,6 +338,26 @@ TEST(CApiChipElevationOverridesPreserveDependentDefaults) {
     CHECK_EQ(elevation.disabled_elevation, 4.0f);
 }
 
+TEST(CApiSearchAppBarColorDefaultsKeepExplicitTransparent) {
+    Harness h;
+    h.Run([](void*) {
+        kiln_box(KILN_HERE, nullptr, nullptr, { [](void*) {
+            kiln_m3_app_bar_with_search_colors defaults, colors;
+            kiln_m3_app_bar_with_search_colors_init(&defaults);
+            kiln_m3_app_bar_with_search_colors_init(&colors);
+            kiln_m3_search_bar_defaults_app_bar_with_search_colors(KILN_HERE, &defaults);
+            kiln_m3_search_bar_defaults_app_bar_with_search_colors_search_bar_colors(
+                KILN_HERE, nullptr, KILN_COLOR_UNSPECIFIED, KILN_ARGB(0), KILN_COLOR_UNSPECIFIED,
+                KILN_COLOR_UNSPECIFIED, KILN_ARGB(0xff123456), &colors);
+            CHECK_EQ(colors.scrolled_search_bar_container_color, defaults.scrolled_search_bar_container_color);
+            CHECK_EQ(colors.app_bar_container_color, KILN_ARGB(0));
+            CHECK_EQ(colors.scrolled_app_bar_container_color, defaults.scrolled_app_bar_container_color);
+            CHECK_EQ(colors.app_bar_navigation_icon_color, defaults.app_bar_navigation_icon_color);
+            CHECK_EQ(colors.app_bar_action_icon_color, KILN_ARGB(0xff123456));
+        }, nullptr, nullptr });
+    });
+}
+
 TEST(CApiRadioButtonColorOverridesDistinguishTransparentFromUnspecified) {
     Harness h;
     h.Run([](void*) {

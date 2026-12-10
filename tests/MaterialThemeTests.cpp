@@ -11409,7 +11409,30 @@ TEST(AppBarWithSearchScrollBehavior) {
     }
 }
 
+TEST(AppBarWithSearchColorOverridesAreIndependent) {
+    Harness h;
+    h.Run([] {
+        MaterialTheme([] {
+            const auto defaults = SearchBarDefaults::appBarWithSearchColors();
+            auto search = defaults.searchBarColors;
+            search.containerColor = Color::Blue();
+            const auto colors = SearchBarDefaults::appBarWithSearchColors(search, Color::Unspecified(), {}, {}, {}, Color::Transparent());
+            CHECK_EQ(colors.searchBarColors, search);
+            CHECK_EQ(colors.SearchBarContainerColor(1), Color::Blue());
+            CHECK_EQ(colors.appBarContainerColor, defaults.appBarContainerColor);
+            CHECK_EQ(colors.scrolledAppBarContainerColor, defaults.scrolledAppBarContainerColor);
+            CHECK_EQ(colors.appBarNavigationIconColor, defaults.appBarNavigationIconColor);
+            CHECK_EQ(colors.appBarActionIconColor, Color::Transparent());
+        });
+    });
+}
+
 TEST(AppBarWithSearchScrollStateRestores) {
+    auto saver = SearchBarScrollState::Saver();
+    auto standalone = saver.restore(saver.save(std::make_shared<SearchBarScrollState>(-80, -20, -120)));
+    CHECK(standalone && (*standalone)->ScrollOffsetLimit() == -80 && (*standalone)->ScrollOffset() == -20 && (*standalone)->ContentOffset() == -120);
+    CHECK(!saver.restore(rt::SavedValue::List{ -80, -20, 1e100 }));
+    CHECK(!saver.restore(rt::SavedValue::List{ -80, -20 }));
     rt::SaveableStateRegistry::Values saved;
     for (int pass = 0; pass < 2; ++pass) {
         rt::SaveableStateRegistry registry(saved);

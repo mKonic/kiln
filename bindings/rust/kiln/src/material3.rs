@@ -3231,6 +3231,12 @@ pub fn search_bar_defaults_app_bar_with_search_colors() -> sys::kiln_m3_app_bar_
     out
 }
 #[track_caller]
+pub fn search_bar_defaults_app_bar_with_search_colors_search_bar_colors(search_bar_colors: *const sys::kiln_m3_search_bar_colors, scrolled_search_bar_container_color: sys::kiln_color, app_bar_container_color: sys::kiln_color, scrolled_app_bar_container_color: sys::kiln_color, app_bar_navigation_icon_color: sys::kiln_color, app_bar_action_icon_color: sys::kiln_color) -> sys::kiln_m3_app_bar_with_search_colors {
+    let mut out: sys::kiln_m3_app_bar_with_search_colors = Default::default();
+    unsafe { sys::kiln_m3_app_bar_with_search_colors_init(&mut out); sys::kiln_m3_search_bar_defaults_app_bar_with_search_colors_search_bar_colors(here(), search_bar_colors, scrolled_search_bar_container_color, app_bar_container_color, scrolled_app_bar_container_color, app_bar_navigation_icon_color, app_bar_action_icon_color, &mut out); }
+    out
+}
+#[track_caller]
 pub fn search_bar_defaults_input_field_colors() -> sys::kiln_m3_text_field_colors {
     let mut out: sys::kiln_m3_text_field_colors = Default::default();
     unsafe { sys::kiln_m3_text_field_colors_init(&mut out); sys::kiln_m3_search_bar_defaults_input_field_colors(here(), &mut out); }

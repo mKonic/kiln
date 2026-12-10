@@ -190,8 +190,8 @@ typedef struct kiln_m3_scrim_options kiln_m3_scrim_options;
 typedef struct kiln_m3_scroll_field_colors kiln_m3_scroll_field_colors;
 typedef struct kiln_m3_scroll_field_options kiln_m3_scroll_field_options;
 typedef struct kiln_m3_non_interactive_scrollbar_options kiln_m3_non_interactive_scrollbar_options;
-typedef struct kiln_m3_search_bar_input_field_options kiln_m3_search_bar_input_field_options;
 typedef struct kiln_m3_search_bar_colors kiln_m3_search_bar_colors;
+typedef struct kiln_m3_search_bar_input_field_options kiln_m3_search_bar_input_field_options;
 typedef struct kiln_m3_search_bar_options kiln_m3_search_bar_options;
 typedef struct kiln_m3_app_bar_with_search_colors kiln_m3_app_bar_with_search_colors;
 typedef struct kiln_m3_app_bar_with_search_options kiln_m3_app_bar_with_search_options;
@@ -2010,6 +2010,13 @@ struct kiln_m3_non_interactive_scrollbar_options {
     float cross_axis_track_inset;
 };
 KILN_API void kiln_m3_non_interactive_scrollbar_options_init(kiln_m3_non_interactive_scrollbar_options* s);
+struct kiln_m3_search_bar_colors {
+    size_t size;
+    kiln_color container_color;
+    kiln_color divider_color;
+    const kiln_m3_text_field_colors* input_field_colors;   /* NULL: the default */
+};
+KILN_API void kiln_m3_search_bar_colors_init(kiln_m3_search_bar_colors* s);
 struct kiln_m3_search_bar_input_field_options {
     size_t size;
     bool enabled;
@@ -2030,13 +2037,6 @@ struct kiln_m3_search_bar_input_field_options {
     const kiln_text_field_line_limits* line_limits;
 };
 KILN_API void kiln_m3_search_bar_input_field_options_init(kiln_m3_search_bar_input_field_options* s);
-struct kiln_m3_search_bar_colors {
-    size_t size;
-    kiln_color container_color;
-    kiln_color divider_color;
-    const kiln_m3_text_field_colors* input_field_colors;   /* NULL: the default */
-};
-KILN_API void kiln_m3_search_bar_colors_init(kiln_m3_search_bar_colors* s);
 struct kiln_m3_search_bar_options {
     size_t size;
     const kiln_shape* shape;
@@ -3391,6 +3391,7 @@ KILN_API void kiln_m3_search_bar_defaults_colors(kiln_key key, kiln_m3_search_ba
 KILN_API void kiln_m3_search_bar_defaults_colors_container_color(kiln_key key, kiln_color container_color, kiln_color divider_color, const kiln_m3_text_field_colors* input_field_colors, kiln_m3_search_bar_colors* out);
 KILN_API void kiln_m3_search_bar_defaults_contained_colors(kiln_key key, kiln_m3_search_bar_state* state, kiln_m3_search_bar_colors* out);
 KILN_API void kiln_m3_search_bar_defaults_app_bar_with_search_colors(kiln_key key, kiln_m3_app_bar_with_search_colors* out);
+KILN_API void kiln_m3_search_bar_defaults_app_bar_with_search_colors_search_bar_colors(kiln_key key, const kiln_m3_search_bar_colors* search_bar_colors, kiln_color scrolled_search_bar_container_color, kiln_color app_bar_container_color, kiln_color scrolled_app_bar_container_color, kiln_color app_bar_navigation_icon_color, kiln_color app_bar_action_icon_color, kiln_m3_app_bar_with_search_colors* out);
 KILN_API void kiln_m3_search_bar_defaults_input_field_colors(kiln_key key, kiln_m3_text_field_colors* out);
 KILN_API void kiln_m3_search_bar_defaults_input_field(kiln_key key, kiln_text_field_state* text_field_state, kiln_m3_search_bar_state* search_bar_state, kiln_fn_str on_search, const kiln_modifier* modifier, const kiln_m3_search_bar_input_field_options* options);
 KILN_API void kiln_m3_search_bar_defaults_input_field_state(kiln_key key, kiln_text_field_state* state, kiln_fn_str on_search, bool expanded, kiln_fn_bool on_expanded_change, const kiln_modifier* modifier, const kiln_m3_search_bar_input_field_options* options);
