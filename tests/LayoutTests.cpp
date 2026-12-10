@@ -5,6 +5,7 @@
 #include <cmath>
 #include "kiln/foundation/Compose.h"
 #include "kiln/ui/MyersDiff.h"
+#include <limits>
 #include <cmath>
 
 using namespace kiln;
@@ -91,6 +92,27 @@ TEST(RowWeightsDistributeRemainderToFirstChildren) {
     CHECK_EQ(b->Position().x, 34);
     CHECK_EQ(c->Position().x, 67);
     CHECK_EQ(a->Size().height, 0);   // weighted children get cross min 0; Box with no content
+}
+
+TEST(RowWeightRejectsInvalidValuesAndDistributesExtremePositiveWeights) {
+    CHECK_THROWS(Weight({}, 0));
+    CHECK_THROWS(Weight({}, -1));
+    CHECK_THROWS(Weight({}, std::numeric_limits<float>::quiet_NaN()));
+    for (const float weight : {std::numeric_limits<float>::infinity(), std::numeric_limits<float>::denorm_min()}) {
+        Harness h;
+        LayoutNode *first = nullptr, *second = nullptr;
+        h.Run([&] {
+            Row(FillMax({}, Axis::Horizontal), [&] {
+                Box(Capture(Weight({}, weight), first));
+                Box(Capture(Weight({}, weight), second));
+            });
+        });
+        CHECK(first && second);
+        if (!first || !second) continue;
+        CHECK_EQ(first->Size().width, 50);
+        CHECK_EQ(second->Size().width, 50);
+        CHECK_EQ(second->Position().x, 50);
+    }
 }
 
 TEST(RowFixedThenWeighted) {

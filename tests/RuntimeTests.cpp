@@ -6,10 +6,12 @@
 #include "kiln/runtime/Channel.h"
 #include "kiln/runtime/TaskDispatchers.h"
 
+#include <algorithm>
 #include <atomic>
 #include <thread>
 
 #include <map>
+#include <stdexcept>
 #include <string>
 
 using namespace kiln::rt;
@@ -145,6 +147,176 @@ TEST(EffectsRunAfterApplyAndDisposeInOrder) {
     CHECK(log == expect);
 }
 
+TEST(RecomposeSkipsInvalidationsQueuedBeforeAScopeWasRemoved) {
+    Node root("root");
+    Composition c(root);
+    State<bool> show(true);
+    RecomposeScope removed, sibling;
+    int removedRuns = 0, siblingRuns = 0;
+    c.SetContent([&] {
+        const bool visible = show.Get();
+        if (!visible) {
+            // These entries will be sorted next pass, after the old child is destroyed.
+            removed.Invalidate();
+            sibling.Invalidate();
+        }
+        if (visible) c.Child([&] {
+            removed = c.CurrentRecomposeScope();
+            ++removedRuns;
+        }, Key(1));
+        c.Child([&] {
+            sibling = c.CurrentRecomposeScope();
+            ++siblingRuns;
+        }, Key(2));
+    });
+    c.Recompose();
+    show.Set(false);
+    c.Recompose();
+    CHECK_EQ(removedRuns, 1);
+    CHECK_EQ(siblingRuns, 2);
+    sibling.Invalidate();
+    c.Recompose();
+    CHECK_EQ(siblingRuns, 3);
+}
+
+TEST(RecomposeDoesNotReenterAnActiveCompositionBody) {
+    Node root("root");
+    State<int> stage(0);
+    Composition c(root);
+    bool enteredAgain = true;
+    int reads = 0;
+    c.SetContent([&] {
+        const int seen = stage.Get();
+        ++reads;
+        if (seen == 0) {
+            stage.Set(1);
+            enteredAgain = c.Recompose();
+        }
+        Emit(c, seen == 0 ? "first" : "second");
+    });
+    c.Recompose();
+    CHECK(!enteredAgain);
+    CHECK_EQ(reads, 2);
+    CHECK_EQ(root.Dump(), std::string("root(second)"));
+}
+
+TEST(ThrownCompositionAbandonsPendingEffectsAndCanStartAgain) {
+    struct Observer final : RememberObserver {
+        explicit Observer(std::vector<std::string>& events) : events(events) {}
+        void OnRemembered() override { events.push_back("remembered"); }
+        void OnForgotten() override { events.push_back("forgotten"); }
+        void OnAbandoned() override { events.push_back("abandoned"); }
+        std::vector<std::string>& events;
+    };
+    Node root("root");
+    std::vector<std::string> events;
+    State<bool> fail(false);
+    Composition c(root);
+    c.SetContent([&] {
+        if (!fail.Get()) {
+            c.RememberNew<Observer>({}, Key(1), events);
+            c.DisposableEffect({}, [&] { return [&] { events.push_back("dispose"); }; });
+            Emit(c, "committed");
+        } else {
+            c.Section([&] {
+                c.RememberNew<Observer>({}, Key(2), events);
+                c.DisposableEffect({}, [&] {
+                    events.push_back("unexpected setup");
+                    return kiln::Function<void()>{};
+                });
+                c.SideEffect([&] { events.push_back("unexpected side effect"); });
+                Emit(c, "partial", [] { throw std::runtime_error("composition failure"); });
+            });
+        }
+    });
+    c.Recompose();
+    CHECK_EQ(root.Dump(), std::string("root(committed)"));
+    fail.Set(true);
+    std::string error;
+    try { c.Recompose(); }
+    catch (const std::runtime_error& e) { error = e.what(); }
+    CHECK_EQ(error, std::string("composition failure"));
+    CHECK(root.children.empty());
+    CHECK(!c.HasInvalidations());
+    CHECK_EQ(events.size(), 4u);
+    CHECK_EQ(std::ranges::count(events, "forgotten"), 1);
+    CHECK_EQ(std::ranges::count(events, "abandoned"), 1);
+    CHECK_EQ(std::ranges::count(events, "dispose"), 1);
+    c.SetContent([&] { Emit(c, "recovered"); });
+    c.Recompose();
+    CHECK_EQ(root.Dump(), std::string("root(recovered)"));
+    CHECK_EQ(events.size(), 4u);
+}
+
+TEST(EffectsRemovedBeforeApplyNeverStart) {
+    struct Observer final : RememberObserver {
+        explicit Observer(std::vector<std::string>& events) : events(events) {}
+        void OnRemembered() override { events.push_back("remembered"); }
+        void OnForgotten() override { events.push_back("forgotten"); }
+        void OnAbandoned() override { events.push_back("abandoned"); }
+        std::vector<std::string>& events;
+    };
+    Node root("root");
+    std::vector<std::string> events;
+    State<bool> show(true);
+    Composition c(root);
+    c.SetContent([&] {
+        if (show.Get()) {
+            c.RememberNew<Observer>({}, Key(1), events);
+            c.DisposableEffect({}, [&] {
+                events.push_back("setup");
+                return [&] { events.push_back("cleanup"); };
+            });
+            c.LaunchedEffect({}, [&]() -> Task<> { events.push_back("launch"); co_return; });
+            show.Set(false); // the next pass removes the entire group before apply
+        }
+    });
+    c.Recompose();
+    CHECK_EQ(events, (std::vector<std::string>{"abandoned"}));
+}
+
+TEST(EffectsReplacedBeforeApplyStartOnlyWithTheFinalKeys) {
+    Node root("root");
+    std::vector<int> setup, launches;
+    State<int> key(1);
+    Composition c(root);
+    c.SetContent([&] {
+        const int k = key.Get();
+        c.DisposableEffect(Keys(k), [&, k] {
+            setup.push_back(k);
+            return kiln::Function<void()>{};
+        });
+        c.LaunchedEffect(Keys(k), [&, k]() -> Task<> { launches.push_back(k); co_return; });
+        if (k < 3) key.Set(k + 1);
+    });
+    c.Recompose();
+    CHECK_EQ(setup, (std::vector<int>{3}));
+    CHECK_EQ(launches, (std::vector<int>{3}));
+}
+
+TEST(SideEffectsRunAfterActivationAndKeyedEffectsSkipUnchangedKeys) {
+    Node root("root");
+    std::vector<std::string> events;
+    Composition c(root);
+    State<int> key(0), revision(0);
+    c.SetContent([&] {
+        const int k = key.Get();
+        const int r = revision.Get();
+        c.SideEffect([&, r] { events.push_back("side" + std::to_string(r)); });
+        c.SideEffect(Keys(k), [&, k] { events.push_back("key" + std::to_string(k)); });
+        c.DisposableEffect(Keys(k), [&, k] {
+            events.push_back("start" + std::to_string(k));
+            return [&, k] { events.push_back("stop" + std::to_string(k)); };
+        });
+    });
+    c.Recompose();
+    revision.Set(1);
+    c.Recompose();
+    key.Set(2);
+    c.Recompose();
+    CHECK_EQ(events, (std::vector<std::string>{"start0", "side0", "key0", "side1", "stop0", "start2", "side1", "key2"}));
+}
+
 // A DisposableEffect restarted with a key that also replaces a value remembered before it: its
 // old disposal still sees the old value (Compose forgets the effect before anything goes).
 TEST(RestartedEffectDisposesBeforeTheValuesReplacedWithIt) {
@@ -268,6 +440,41 @@ TEST(TasksFramesAndCancellation) {
     CHECK(child.Done());
 }
 
+namespace {
+    Task<> ThrowsNow() { throw std::runtime_error("now"); co_return; }
+    Task<> ThrowsOnFrame(int& reached) {
+        co_await NextFrame{};
+        ++reached;
+        throw std::runtime_error("frame");
+    }
+    Task<> CatchesChild(bool& caught) {
+        int reached = 0;
+        try { co_await ThrowsOnFrame(reached); } catch (const std::runtime_error&) { caught = true; }
+    }
+}
+
+TEST(UncaughtTaskExceptionsReachTheResumer) {
+    // A launch's uncaught exception goes to the thread (kotlinx's handler, a crash on Android):
+    // from Launch when it throws before suspending, else from the frame or queue that resumed it.
+    Dispatcher d;
+    bool threw = false;
+    try { Job j = Launch(d, ThrowsNow()); } catch (const std::runtime_error& e) { threw = std::string(e.what()) == "now"; }
+    CHECK(threw);
+
+    int reached = 0;
+    Job job = Launch(d, ThrowsOnFrame(reached));
+    threw = false;
+    try { d.RunFrame(1); } catch (const std::runtime_error& e) { threw = std::string(e.what()) == "frame"; }
+    CHECK(threw && reached == 1 && job.Done());
+    d.RunFrame(2);   // nothing left to resume
+
+    // An exception the task catches from a child stays inside it.
+    bool caught = false;
+    Job catching = Launch(d, CatchesChild(caught));
+    d.RunFrame(3);
+    CHECK(caught && catching.Done());
+}
+
 TEST(LaunchedEffectRestartsOnKeyChange) {
     Node root("root");
     Dispatcher d;
@@ -289,6 +496,35 @@ TEST(LaunchedEffectRestartsOnKeyChange) {
     c.Recompose();
     d.RunFrame(3);
     CHECK_EQ(ticks.Peek(), 2);   // removed with its group
+}
+
+TEST(RememberUpdatedStateKeepsALaunchedEffectOnTheLatestValue) {
+    Node root("root");
+    Dispatcher d;
+    State<int> input(1);
+    int started = 0;
+    std::vector<int> seen;
+    const State<int>* cell = nullptr;
+    Composition c(root, d);
+    c.SetContent([&] {
+        const auto& latest = RememberUpdatedState(input.Get());
+        if (cell) CHECK_EQ(cell, &latest);
+        cell = &latest;
+        c.LaunchedEffect({}, [&, value = cell]() -> Task<> {
+            ++started;
+            for (;;) {
+                co_await NextFrame{};
+                seen.push_back(value->Get());
+            }
+        });
+    });
+    c.Recompose();
+    d.RunFrame(1);
+    input.Set(2);
+    c.Recompose();
+    d.RunFrame(2);
+    CHECK_EQ(started, 1);
+    CHECK_EQ(seen, (std::vector<int>{1, 2}));
 }
 
 TEST(SnapshotFlowEmitsDistinctValuesAfterChangesApply) {
@@ -316,6 +552,54 @@ TEST(SnapshotFlowEmitsDistinctValuesAfterChangesApply) {
     Observation::ApplyChanges();
     d.RunPending();
     CHECK(seen.size() == 2u);
+}
+
+TEST(SnapshotFlowReadBlockRejectsStateMutationButCollectorCanWrite) {
+    Dispatcher& d = Dispatcher::Main();
+    State<int> value(7), collected(0);
+    StateList<int> list;
+    list.Add(1);
+    auto rejects = [&](kiln::Function<int()> read) {
+        bool rejected = false;
+        auto job = Launch(d, [](kiln::Function<int()> block, bool* failed) -> Task<> {
+            try { co_await SnapshotFlow<int>(std::move(block)).Collect([](const int&) {}); }
+            catch (const std::logic_error&) { *failed = true; }
+        }(std::move(read), &rejected));
+        d.RunPending();
+        CHECK(rejected && job.Done());
+    };
+    rejects([&] { value.Set(8); return value.Get(); });
+    rejects([&] { list.Clear(); return int(list.Size()); });
+    CHECK_EQ(value.Peek(), 7);
+    CHECK_EQ(list.Size(), 1u);
+    auto success = Launch(d, SnapshotFlow<int>([&] { value.Set(value.Get()); return value.Get(); })
+        .Collect([&](const int& v) { collected.Set(v); }));
+    d.RunPending();
+    CHECK_EQ(collected.Peek(), 7);
+    success.Cancel();
+}
+
+TEST(SnapshotFlowReplacesSubscriptionsWhenTheReadSetChanges) {
+    Dispatcher& d = Dispatcher::Main();
+    State<int> a(1), b(2);
+    State<bool> useA(true);
+    std::vector<int> seen;
+    int readCount = 0;
+    auto job = Launch(d, SnapshotFlow<int>([&] { ++readCount; return useA.Get() ? a.Get() : b.Get(); })
+        .Collect([&](const int& v) { seen.push_back(v); }));
+    d.RunPending();
+    useA.Set(false);
+    Observation::ApplyChanges();
+    d.RunPending();
+    a.Set(3);
+    Observation::ApplyChanges();
+    d.RunPending();
+    CHECK_EQ(readCount, 2);
+    b.Set(4);
+    Observation::ApplyChanges();
+    d.RunPending();
+    CHECK_EQ(seen, (std::vector<int>{1, 2, 4}));
+    job.Cancel();
 }
 
 TEST(ConflatedChannelKeepsOnlyTheLatestValue) {   // Channel(CONFLATED)
@@ -718,6 +1002,43 @@ TEST(ProvidesDefaultAndComputed) {
     CHECK_EQ(outerDefault, 5);
     CHECK_EQ(inner, 3);
     CHECK_EQ(computed, 6);
+}
+
+TEST(ComputedLocalsFollowOverridesAtEachRead) {
+    static const Local<int> size(2), doubled(0);
+    Node root("root");
+    State<int> requested(5);
+    Composition c(root);
+    int outer = 0, inner = 0, calls = 0, outerReads = 0;
+    CompositionLocalContext context;
+    c.SetContent([&] {
+        c.ProvideComputed<int>(doubled, [&](const LocalAccessorScope& a) { ++calls; return 2 * a.CurrentValue(size); }, [&] {
+            CHECK_EQ(calls, 0); // not evaluated at the provider
+            ++outerReads;
+            outer = c.Read(doubled);
+            context = c.CurrentLocalContext();
+            c.ProvideDefault(doubled, -1, [&] {
+                c.Provide(size, requested.Get(), [&] { inner = c.Read(doubled); });
+            });
+        });
+    });
+    c.Recompose();
+    CHECK_EQ(outer, 4);
+    CHECK_EQ(inner, 10);
+    CHECK_EQ(calls, 2);
+    requested.Set(7);
+    c.Recompose();
+    CHECK_EQ(inner, 14);
+    CHECK_EQ(outerReads, 1); // the inner override doesn't invalidate the outer reader
+
+    Node otherRoot("other");
+    Composition other(otherRoot);
+    int restored = 0;
+    other.SetContent([&] {
+        other.Provide(context, [&] { other.Provide(size, 9, [&] { restored = other.Read(doubled); }); });
+    });
+    other.Recompose();
+    CHECK_EQ(restored, 18);
 }
 
 TEST(StateCollectionsBulkOperationsAreOneChange) {

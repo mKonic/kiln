@@ -48,6 +48,39 @@ namespace {
     }
 }
 
+TEST(FocusInputWaitsForPendingFocusInvalidation) {
+    Harness h;
+    FocusRequester focus;
+    rt::State<bool> add(false);
+    int keysSeen = 0, rotarySeen = 0;
+    h.Run([&] {
+        Column({}, [&] {
+            auto m = FocusRequesterModifier(SizeMod({}, 50_dp, 50_dp), focus);
+            m = OnKeyEvent(m, [&](const KeyEvent&) { ++keysSeen; return true; });
+            m = OnRotaryScrollEvent(m, [&](const RotaryScrollEvent&) { ++rotarySeen; return true; });
+            Box(Focusable(m));
+            if (add.Get()) Box(Focusable(SizeMod({}, 50_dp, 50_dp)));
+        });
+    });
+    CHECK(focus.RequestFocus());
+    add.Set(true);
+    h.composition.Recompose(); // did not measure or deliver the resulting focus invalidation yet
+    const KeyEvent down{keys::Space, KeyEventType::KeyDown};
+    const KeyEvent up{keys::Space, KeyEventType::KeyUp};
+    CHECK(!h.owner.DispatchKeyEvent(down));
+    CHECK(!h.owner.DispatchRotaryEvent({1, 0, 0, 0}));
+    CHECK_EQ(keysSeen, 0);
+    CHECK_EQ(rotarySeen, 0);
+
+    h.owner.MeasureAndLayout({300, 300});
+    CHECK(!h.owner.DispatchKeyEvent(up)); // dropping down didn't mark it pressed
+    CHECK(h.owner.DispatchKeyEvent(down));
+    CHECK(h.owner.DispatchKeyEvent(up));
+    CHECK(h.owner.DispatchRotaryEvent({1, 0, 0, 0}));
+    CHECK_EQ(keysSeen, 2);
+    CHECK_EQ(rotarySeen, 1);
+}
+
 TEST(TabMovesInPlacementOrderAndWraps) {
     Harness h;
     std::string focused;

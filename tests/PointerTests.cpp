@@ -71,6 +71,32 @@ TEST(PointerPassesRunOuterInnerOuter) {
     CHECK(std::vector<std::string>(log.end() - 3, log.end()) == outerOnly);
 }
 
+TEST(PointerDispatchIgnoresReentrantCancel) {
+    Harness h;
+    std::vector<PointerEventType> events;
+    bool movedWhileDown = false;
+    h.Run([&] {
+        Box(PointerInput(FillMax(Modifier{}, Axis::Both), rt::Keys(1), [&](PointerInputScope& scope) -> rt::Task<> {
+            for (;;) {
+                const auto event = co_await scope.AwaitPointerEvent();
+                if (!event) continue;
+                events.push_back(event->type);
+                if (event->type == PointerEventType::Press) {
+                    RawPointerEvent nested;
+                    nested.cancel = true;
+                    h.owner.ProcessPointer(nested);
+                }
+                if (event->type == PointerEventType::Move) movedWhileDown = event->changes.front().previousPressed;
+            }
+        }));
+    });
+    h.Touch(PointerEventType::Press, 10, 10, true, 0);
+    h.Touch(PointerEventType::Move, 20, 10, true, 10);
+    h.Touch(PointerEventType::Release, 20, 10, false, 20);
+    CHECK_EQ(events, (std::vector<PointerEventType>{PointerEventType::Press, PointerEventType::Move, PointerEventType::Release}));
+    CHECK(movedWhileDown);
+}
+
 TEST(ClickableTapsAndCancelsWhenMovedOut) {
     Harness h;
     int clicks = 0;

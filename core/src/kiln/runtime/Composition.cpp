@@ -75,25 +75,46 @@ namespace kiln::rt {
         }
     }
 
-    const StateObject* Scope::FindLocal(const void* local) const {
-        auto it = m_Provided.find(local);
-        return it == m_Provided.end() ? nullptr : it->second.get();
+    const std::shared_ptr<StateObject>* Composition::FindProvided(Scope* start, const void* local) {
+        // Walk out of this composition, then through its inherited measure-time context.
+        while (start) {
+            Scope* last = start;
+            for (Scope* s = start; s; s = s->m_Parent) {
+                const auto it = s->m_Provided.find(local);
+                if (it != s->m_Provided.end()) return &it->second;
+                last = s;
+            }
+            start = last->m_Composition->m_ParentContext;
+        }
+        return nullptr;
     }
 
     void RecomposeScope::Invalidate() const {
         if (auto s = m_Scope.lock(); s && *s) (*s)->m_Composition->Invalidate(**s);
     }
 
-    void Composition::RememberSlot(Group& g, std::shared_ptr<void> value, RememberObserver* observer) {
-        if (g.slot) {
-            if (g.observer) m_Disposers.push_back([o = g.observer] { o->OnForgotten(); });
-            m_DeadSlots.push_back(std::move(g.slot));
+    void Composition::ForgetSlot(Group& g) {
+        if (g.remembered) {
+            auto old = std::move(g.remembered);
+            m_Disposers.push_back([o = old->observer, notified = old->notified] {
+                if (notified) o->OnForgotten();
+                else o->OnAbandoned();
+            });
         }
+        if (g.slot) m_DeadSlots.push_back(std::move(g.slot));
+    }
+
+    void Composition::RememberSlot(Group& g, std::shared_ptr<void> value, RememberObserver* observer) {
+        ForgetSlot(g);
         g.slot = std::move(value);
-        g.observer = observer;
         if (observer) {
-            std::weak_ptr<void> alive = g.slot;
-            m_Effects.push_back([alive, observer] { if (alive.lock()) observer->OnRemembered(); });
+            g.remembered = std::make_shared<Group::RememberState>(Group::RememberState{observer});
+            m_Effects.push_back([token = std::weak_ptr(g.remembered), slot = std::weak_ptr(g.slot)] {
+                if (auto remember = token.lock()) if (auto keep = slot.lock()) {
+                    remember->notified = true;
+                    remember->observer->OnRemembered();
+                }
+            });
         }
     }
 
@@ -162,7 +183,20 @@ namespace kiln::rt {
     Composition::~Composition() {
         std::erase(t_All, this);
         m_Destroying = true;
+        ClearComposition();
+        for (auto& d : m_Disposers) d();
+        m_DeadSlots.clear();
+    }
+
+    void Composition::ClearComposition() {
+        m_Effects.clear();
+        m_SideEffects.clear();
         DisposeParked();
+        // An unwound scope still owns the previous groups it did not reuse. All of these
+        // must leave too; simply clearing the stack could free still-attached nodes.
+        for (auto it = m_Stack.rbegin(); it != m_Stack.rend(); ++it)
+            for (Group& g : it->old) Dispose(g);
+        m_Stack.clear();
         if (m_RootScope) {
             for (Group& g : m_RootScope->m_Groups) Dispose(g);
             m_RootScope->m_Groups.clear();
@@ -171,8 +205,26 @@ namespace kiln::rt {
         // Unhook the nodes from the host tree before freeing them; the root outlives us.
         m_Root.SetChildren({});
         m_DeadNodes.clear();
-        for (auto& d : m_Disposers) d();
-        m_Disposers.clear();
+        m_ChildrenDirty.clear();
+        m_Pending.clear();
+        m_Invalid.clear();
+    }
+
+    void Composition::DiscardFailedComposition() {
+        // Compose abandons changes when composition throws. kiln reconciles groups and node
+        // properties in place, so it cannot replay the old tree. Unhook the failed tree and
+        // let the next SetContent start clean instead of applying any of its pending effects.
+        m_Deactivated = true;
+        m_Destroying = true;
+        struct Restore { bool& destroying; ~Restore() { destroying = false; } } restore{m_Destroying};
+        ClearComposition();
+        auto disposers = std::exchange(m_Disposers, {});
+        Observation::Untracked([&] {
+            for (auto& dispose : disposers) {
+                try { dispose(); }
+                catch (...) {} // One cleanup failure must not hide the composition error or skip other cleanup.
+            }
+        });
         m_DeadSlots.clear();
     }
 
@@ -189,7 +241,7 @@ namespace kiln::rt {
         if (scope.m_Disposed || m_Deactivated) return;
         scope.m_Invalid = true;
         if (m_Pending.insert(&scope).second) {
-            m_Invalid.push_back(&scope);
+            m_Invalid.push_back({scope.m_Self, scope.m_Depth});
             if (m_Dispatcher.requestFrame) m_Dispatcher.requestFrame();
         }
     }
@@ -315,15 +367,12 @@ namespace kiln::rt {
         }
         if (g.node) m_DeadNodes.push_back(std::move(g.node));   // destroyed after re-childing
         if (g.effect) {
+            ++g.effect->revision;
             g.effect->job.Cancel();
             if (g.effect->disposer) m_Disposers.push_back(std::move(g.effect->disposer));
             g.effect.reset();
         }
-        if (g.observer && g.slot) {
-            m_Disposers.push_back([o = g.observer] { o->OnForgotten(); });
-            g.observer = nullptr;
-        }
-        if (g.slot) m_DeadSlots.push_back(std::move(g.slot));
+        ForgetSlot(g);
     }
 
     void Composition::Deactivate() {
@@ -343,7 +392,7 @@ namespace kiln::rt {
         scope.m_Invalid = true;
         scope.m_HasMemo = false;
         scope.m_Provided.clear();
-        scope.m_ComputedDefaults.clear();
+        scope.m_ComputedLocals.clear();
         scope.m_Content = nullptr;   // drops what the old content captured
         auto groups = std::move(scope.m_Groups);
         scope.m_Groups.clear();
@@ -509,25 +558,36 @@ namespace kiln::rt {
     }
 
     void Composition::SideEffect(kiln::Function<void()> effect) {
-        m_Effects.push_back(std::move(effect));
+        m_SideEffects.push_back(std::move(effect));
+    }
+
+    void Composition::SideEffect(Keys keys, kiln::Function<void()> effect, Key key) {
+        Group& g = Take(Group::Kind::Effect, typeid(SideEffectTag), key);
+        if (g.effect && g.keys == keys) return;
+        if (!g.effect) g.effect = std::make_shared<Group::EffectState>();
+        g.keys = std::move(keys);
+        SideEffect(std::move(effect));
     }
 
     void Composition::DisposableEffect(Keys keys, kiln::Function<kiln::Function<void()>()> effect, Key key) {
         Group& g = Take(Group::Kind::Effect, typeid(DisposableTag), key);
+        if (g.effect && g.keys == keys) return;
         if (!g.effect) g.effect = std::make_shared<Group::EffectState>();
-        if (g.effect->started && g.keys == keys) return;
         g.keys = std::move(keys);
-        g.effect->started = true;
-        auto state = g.effect;
+        auto& state = g.effect;
+        const auto revision = ++state->revision;
         // Restarted: the old one is disposed with the forgotten (before what was remembered next
         // to it and replaced in this pass goes), as Compose forgets it.
         if (state->disposer) {
             m_Disposers.push_back(std::move(state->disposer));
             state->disposer = nullptr;
         }
-        m_Effects.push_back([state, effect = std::move(effect)] {
-            if (state->disposer) { auto d = std::move(state->disposer); state->disposer = nullptr; d(); }
-            state->disposer = effect();
+        m_Effects.push_back([token = std::weak_ptr(state), revision, effect = std::move(effect)] {
+            if (auto current = token.lock(); current && current->revision == revision) {
+                auto dispose = effect();
+                if (current->revision == revision) current->disposer = std::move(dispose);
+                else if (dispose) dispose(); // setup itself removed or replaced the effect
+            }
         });
     }
 
@@ -539,15 +599,19 @@ namespace kiln::rt {
 
     void Composition::LaunchedEffect(Keys keys, kiln::Function<Task<>()> task, Key key) {
         Group& g = Take(Group::Kind::Effect, typeid(LaunchedTag), key);
+        if (g.effect && g.keys == keys) return;
         if (!g.effect) g.effect = std::make_shared<Group::EffectState>();
-        if (g.effect->started && g.keys == keys) return;
         g.keys = std::move(keys);
-        g.effect->started = true;
-        auto state = g.effect;
+        auto& state = g.effect;
+        const auto revision = ++state->revision;
         Dispatcher* dispatcher = &m_Dispatcher;
-        m_Effects.push_back([this, state, dispatcher, fn = std::make_shared<kiln::Function<Task<>()>>(std::move(task))] {
-            state->job.Cancel();
-            state->job = Launch(*dispatcher, HoldClosure(fn), CurrentFrameGate());
+        m_Effects.push_back([this, token = std::weak_ptr(state), revision, dispatcher,
+                             fn = std::make_shared<kiln::Function<Task<>()>>(std::move(task))] {
+            if (auto current = token.lock(); current && current->revision == revision) {
+                current->job.Cancel();
+                auto job = Launch(*dispatcher, HoldClosure(fn), CurrentFrameGate());
+                if (current->revision == revision) current->job = std::move(job);
+            }
         });
     }
 
@@ -565,25 +629,32 @@ namespace kiln::rt {
     }
 
     void Composition::RunEffects() {
-        if (m_Disposers.empty() && m_Effects.empty() && m_DeadSlots.empty()) return;
+        if (m_Disposers.empty() && m_Effects.empty() && m_SideEffects.empty() && m_DeadSlots.empty()) return;
         trace::Section section("Compose:sideeffects");
         FrameGateScope gate(CurrentFrameGate());
-        // Disposers first (removed or restarted effects), then new effects, in call order.
+        // Disposers first, then remember/effect activation, then SideEffect callbacks.
+        // Compose's RememberEventDispatcher delivers SideEffect even if it was recorded
+        // before the remember observer or effect that it needs to see.
         // Effects run untracked: their reads do not subscribe anything.
-        while (!m_Disposers.empty() || !m_Effects.empty() || !m_DeadSlots.empty()) {
+        while (!m_Disposers.empty() || !m_Effects.empty() || !m_SideEffects.empty() || !m_DeadSlots.empty()) {
             auto disposers = std::move(m_Disposers); m_Disposers.clear();
             auto effects = std::move(m_Effects); m_Effects.clear();
+            auto sideEffects = std::move(m_SideEffects); m_SideEffects.clear();
             Observation::Untracked([&] {
                 for (auto& d : disposers) d();
                 // The disposers are done with what was remembered next to them.
                 auto dead = std::move(m_DeadSlots); m_DeadSlots.clear();
                 dead.clear();
                 for (auto& e : effects) e();
+                for (auto& e : sideEffects) e();
             });
         }
     }
 
-    bool Composition::Recompose() {
+    bool Composition::Recompose() try {
+        // Like Recomposer.performRecompose, do not enter a composition whose groups
+        // are already being reconciled. Its enclosing pass picks up any new writes.
+        if (m_Destroying || !m_Stack.empty()) return false;
         // Traced only when there is something to recompose, as Compose's composer does.
         std::optional<trace::Section> section;
         if (!m_Pending.empty()) section.emplace("Compose:recompose");
@@ -602,11 +673,14 @@ namespace kiln::rt {
             }
             auto list = std::move(m_Invalid);
             m_Invalid.clear();
-            std::sort(list.begin(), list.end(), [](Scope* a, Scope* b) { return a->m_Depth < b->m_Depth; });
-            for (Scope* s : list) {
-                // Pending membership is checked before touching s: a parent that re-ran in this
-                // pass may have disposed it (~Scope erases itself).
-                if (!m_Pending.count(s)) continue;
+            // An invalidated scope can be removed before sorting, or by its parent's
+            // recomposition below. The queue holds a sort key and an identity token, not
+            // an address that could be freed or reused for a new scope.
+            std::stable_sort(list.begin(), list.end(), [](const Invalidation& a, const Invalidation& b) { return a.depth < b.depth; });
+            for (const auto& invalidation : list) {
+                const auto alive = invalidation.scope.lock();
+                Scope* s = alive ? *alive : nullptr;
+                if (!s || s->m_Composition != this || !m_Pending.contains(s)) continue;
                 if (s->m_Invalid) { RunScope(*s); recomposed = true; }
                 else m_Pending.erase(s);
             }
@@ -617,6 +691,9 @@ namespace kiln::rt {
         ApplyNodeChanges();
         RunEffects();
         return recomposed;
+    } catch (...) {
+        if (!m_Stack.empty()) DiscardFailedComposition();
+        throw;
     }
 
 }

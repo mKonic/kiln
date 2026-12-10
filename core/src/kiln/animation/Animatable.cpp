@@ -2,6 +2,8 @@
 #include <kiln/Function.h>
 
 #include <algorithm>
+#include <limits>
+#include <stdexcept>
 
 namespace kiln::anim {
 
@@ -21,6 +23,21 @@ namespace kiln::anim {
         return out;
     }
 
+    void Animatable::UpdateBounds(std::optional<Vec> lower, std::optional<Vec> upper) {
+        constexpr float inf = std::numeric_limits<float>::infinity();
+        for (int i = 0; i < m_Dims; ++i) {
+            const float lo = lower ? (*lower)[i] : -inf, hi = upper ? (*upper)[i] : inf;
+            if (!(lo <= hi)) throw std::invalid_argument("Animatable lower bound must be <= upper bound in every dimension");
+        }
+        m_Lower = std::move(lower);
+        m_Upper = std::move(upper);
+        if (!m_Running.Peek()) {
+            bool clamped;
+            const Vec value = Clamp(m_Value.Peek(), clamped);
+            if (clamped) m_Value.Set(value);
+        }
+    }
+
     void Animatable::SnapTo(Vec value) {
         ++m_Generation;
         bool c;
@@ -36,71 +53,104 @@ namespace kiln::anim {
         m_Running.Set(false);
     }
 
+    Animatable::Lifetime Animatable::ActiveLifetime() {
+        if (!m_Lifetime) m_Lifetime = std::make_shared<const char>(0);
+        return m_Lifetime;
+    }
+
+    // Job cancellation destroys the suspended frame, so cleanup has to live in that frame.
+    // A superseded job must never reset the new animation's velocity or running state.
+    struct Animatable::RunningAnimation {
+        Animatable& owner;
+        const Lifetime& lifetime;
+        std::uint64_t generation;
+        ~RunningAnimation() {
+            if (lifetime.expired() || generation != owner.m_Generation) return;
+            owner.m_Velocity = {};
+            owner.m_Running.Set(false);
+        }
+    };
+
     rt::Task<AnimationResult> Animatable::AnimateDecay(float v0, std::shared_ptr<const DecaySpec> decay,
                                                         kiln::Function<void(float)> onFrame) {
+        return RunDecay(ActiveLifetime(), v0, std::move(decay), std::move(onFrame));
+    }
+
+    rt::Task<AnimationResult> Animatable::RunDecay(Lifetime lifetime, float v0, std::shared_ptr<const DecaySpec> decay,
+                                                    kiln::Function<void(float)> onFrame) {
+        if (lifetime.expired()) co_return {EndReason::Interrupted, {}, {}};
         const std::uint64_t gen = ++m_Generation;
+        RunningAnimation cleanup{*this, lifetime, gen};
         const float from = m_Value.Peek()[0];
         const std::int64_t duration = decay->DurationNanos(from, v0);
-        m_Target.Set({ decay->TargetValue(from, v0), 0, 0, 0 });
+        const float target = decay->TargetValue(from, v0);
+        m_Target.Set({ target, 0, 0, 0 });
+        m_Velocity = {v0, 0, 0, 0};
         m_Running.Set(true);
         std::int64_t start = -1;
+        Vec last = m_Value.Peek();
         for (;;) {
             const std::int64_t frame = co_await rt::NextFrame{};
+            if (lifetime.expired()) co_return {EndReason::Interrupted, last, {}};
             if (gen != m_Generation) co_return { EndReason::Interrupted, m_Value.Peek(), m_Velocity };
             if (start < 0) start = frame;
             // Flings ignore the animator duration scale (DefaultFlingBehavior runs with scale 1).
             const std::int64_t play = frame - start;
             const bool done = play >= duration;
-            float value = done ? m_Target.Peek()[0] : decay->ValueAt(play, from, v0);
-            float velocity = done ? 0.0f : decay->VelocityAt(play, from, v0);
+            const float value = done ? target : decay->ValueAt(play, from, v0);
+            float velocity = decay->VelocityAt(done ? duration : play, from, v0);
+            if (done) {
+                const float threshold = std::max(0.f, decay->AbsVelocityThreshold());
+                velocity = std::clamp(velocity, -threshold, threshold);
+            }
             bool clamped;
-            Vec v = Clamp({ value, 0, 0, 0 }, clamped);
-            m_Velocity = { clamped ? 0.0f : velocity, 0, 0, 0 };
-            m_Value.Set(v);
+            const Vec v = Clamp({ value, 0, 0, 0 }, clamped);
+            const Vec endVelocity{velocity, 0, 0, 0};
+            m_Velocity = endVelocity;
+            m_Value.Set(last = v);
             if (onFrame) onFrame(v[0]);
-            if (gen != m_Generation) co_return { EndReason::Interrupted, v, m_Velocity };
-            if (clamped) { m_Running.Set(false); co_return { EndReason::BoundReached, v, {} }; }
-            if (done) { m_Running.Set(false); co_return { EndReason::Finished, v, {} }; }
+            if (lifetime.expired() || gen != m_Generation) co_return { EndReason::Interrupted, v, endVelocity };
+            if (clamped || done) co_return { clamped ? EndReason::BoundReached : EndReason::Finished, v, endVelocity };
         }
     }
 
     rt::Task<AnimationResult> Animatable::AnimateTo(Vec target, SpecPtr spec, std::optional<Vec> initialVelocity,
                                                      kiln::Function<void(const Vec&)> onFrame) {
+        return RunTo(ActiveLifetime(), target, std::move(spec), initialVelocity, std::move(onFrame));
+    }
+
+    rt::Task<AnimationResult> Animatable::RunTo(Lifetime lifetime, Vec target, SpecPtr spec, std::optional<Vec> initialVelocity,
+                                                 kiln::Function<void(const Vec&)> onFrame) {
+        if (lifetime.expired()) co_return {EndReason::Interrupted, {}, {}};
         // An interruption-aware spec picks its interruption spec when we are already running.
         if (auto* aware = dynamic_cast<const InterruptionAwareSpec*>(spec.get()))
             spec = m_Running.Peek() ? aware->interruptionSpec : aware->animationSpec;
         const std::uint64_t gen = ++m_Generation;
+        RunningAnimation cleanup{*this, lifetime, gen};
         const Vec from = m_Value.Peek();
         const Vec v0 = initialVelocity.value_or(m_Velocity);
         m_Target.Set(target);
+        m_Velocity = v0;
         m_Running.Set(true);
         const std::int64_t duration = spec->DurationNanos(from, target, v0, m_Dims);
         std::int64_t start = -1;
+        Vec last = m_Value.Peek();
         for (;;) {
             const std::int64_t frame = co_await rt::NextFrame{};
+            if (lifetime.expired()) co_return {EndReason::Interrupted, last, {}};
             if (gen != m_Generation) co_return { EndReason::Interrupted, m_Value.Peek(), m_Velocity };
             if (start < 0) start = frame;
             const float scale = DurationScale();
             const bool finished = scale == 0 || (!spec->Infinite() && double(frame - start) / scale >= double(duration));
-            if (finished) {
-                bool clamped;
-                m_Value.Set(Clamp(target, clamped));
-                m_Velocity = {};
-                if (onFrame) onFrame(m_Value.Peek());
-                m_Running.Set(false);
-                co_return { EndReason::Finished, m_Value.Peek(), {} };
-            }
-            const std::int64_t play = std::int64_t(double(frame - start) / scale);
+            const auto play = finished ? duration : std::int64_t(double(frame - start) / scale);
+            const Vec velocity = spec->VelocityAt(play, from, target, v0, m_Dims);
             bool clamped;
-            const Vec v = Clamp(spec->ValueAt(play, from, target, v0, m_Dims), clamped);
-            m_Velocity = spec->VelocityAt(play, from, target, v0, m_Dims);
-            m_Value.Set(v);
-            if (onFrame) onFrame(v);
-            if (clamped) {
-                m_Velocity = {};
-                m_Running.Set(false);
-                co_return { EndReason::BoundReached, v, {} };
-            }
+            const Vec value = Clamp(finished ? target : spec->ValueAt(play, from, target, v0, m_Dims), clamped);
+            m_Velocity = velocity;
+            m_Value.Set(last = value);
+            if (onFrame) onFrame(value);
+            if (lifetime.expired() || gen != m_Generation) co_return { EndReason::Interrupted, value, velocity };
+            if (clamped || finished) co_return { clamped ? EndReason::BoundReached : EndReason::Finished, value, velocity };
         }
     }
 

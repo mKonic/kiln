@@ -1,6 +1,7 @@
 #include "kiln/text/AnnotatedString.h"
 
 #include <algorithm>
+#include <stdexcept>
 
 namespace kiln::text {
 
@@ -47,20 +48,42 @@ namespace kiln::text {
 
     AnnotatedString::AnnotatedString(std::string text, std::vector<Range<Annotation>> annotations)
         : m_Text(std::move(text)), m_Length(Utf16Length(m_Text)), m_Annotations(std::move(annotations)) {
+        const Range<Annotation>* firstParagraph = nullptr;
+        std::vector<const Range<Annotation>*> paragraphs;
         for (auto& a : m_Annotations) {
             a.start = std::clamp(a.start, 0, m_Length);
             a.end = std::clamp(a.end, a.start, m_Length);
+            if (std::holds_alternative<ParagraphStyle>(a.item)) {
+                if (!firstParagraph) firstParagraph = &a;
+                else {
+                    if (paragraphs.empty()) paragraphs.push_back(firstParagraph);
+                    paragraphs.push_back(&a);
+                }
+            }
+        }
+        // AnnotatedString's constructor accepts equal, nested or disjoint paragraphs,
+        // not partial overlaps. Sorting is stable so identical starts keep author order.
+        if (paragraphs.empty()) return;
+        std::stable_sort(paragraphs.begin(), paragraphs.end(), [](const auto* a, const auto* b) { return a->start < b->start; });
+        std::vector<int> previousEnds;
+        for (const auto* paragraph : paragraphs) {
+            while (!previousEnds.empty() && paragraph->start >= previousEnds.back()) previousEnds.pop_back();
+            if (!previousEnds.empty() && paragraph->end > previousEnds.back())
+                throw std::invalid_argument("Partially overlapping paragraph styles are not allowed");
+            previousEnds.push_back(paragraph->end);
         }
     }
 
     namespace {
         bool Intersects(int s1, int e1, int s2, int e2) {
-            // Compose's intersect: ranges overlap, or a collapsed range touches the other.
-            return std::max(s1, s2) < std::min(e1, e2) || ((s1 == e1 || s2 == e2) && (s1 == s2 || (s1 <= s2 && s2 <= e1) || (s2 <= s1 && s1 <= e2)));
+            // Ranges are half-open. A point intersects a range at its inclusive start,
+            // but not at its exclusive end; identical points also intersect.
+            return ((s1 == e1 || s2 == e2) && s1 == s2) || (s1 < e2 && s2 < e1);
         }
         template<typename T>
         std::vector<Range<T>> Collect(const std::vector<Range<Annotation>>& all, int start, int end, bool all_ranges, std::string_view tag = {}, bool byTag = false) {
             std::vector<Range<T>> out;
+            if (!all_ranges && start > end) return out;
             for (const auto& a : all) {
                 const T* item = std::get_if<T>(&a.item);
                 if (!item) continue;
@@ -98,8 +121,9 @@ namespace kiln::text {
     std::vector<Range<Bullet>> AnnotatedString::Bullets() const { return Collect<Bullet>(m_Annotations, 0, 0, true); }
 
     AnnotatedString AnnotatedString::SubSequence(int start, int end) const {
-        start = std::clamp(start, 0, m_Length);
-        end = std::clamp(end, start, m_Length);
+        if (start > end) throw std::invalid_argument("AnnotatedString subsequence start is after its end");
+        if (start < 0 || end > m_Length) throw std::out_of_range("AnnotatedString subsequence is outside the text");
+        if (start == 0 && end == m_Length) return *this;
         const std::size_t b0 = Utf16ToUtf8Offset(m_Text, start), b1 = Utf16ToUtf8Offset(m_Text, end);
         std::vector<Range<Annotation>> local;
         for (const auto& a : m_Annotations) {
@@ -148,8 +172,8 @@ namespace kiln::text {
                     stack.pop_back();
                     stack.push_back({ current.item, current.start, current.end, {} });
                 } else if (last.end < current.end) {
-                    // Partially overlapping paragraphs are not allowed; keep the outer one.
-                    continue;
+                    // The constructor already rejects these; don't silently drop the style.
+                    throw std::invalid_argument("Partially overlapping paragraph styles are not allowed");
                 } else {
                     stack.push_back({ last.item.Merge(current.item), current.start, current.end, {} });
                 }
@@ -185,14 +209,21 @@ namespace kiln::text {
         return *this;
     }
 
+    void AnnotatedStringBuilder::CloseTo(std::size_t depth) noexcept {
+        while (m_Stack.size() > depth) {
+            m_Annotations[std::size_t(m_Stack.back())].end = m_Length;
+            m_Stack.pop_back();
+        }
+    }
+
     void AnnotatedStringBuilder::Pop() {
-        if (m_Stack.empty()) return;   // nothing to pop
-        m_Annotations[std::size_t(m_Stack.back())].end = m_Length;
-        m_Stack.pop_back();
+        if (m_Stack.empty()) throw std::logic_error("Nothing to pop from the annotation stack");
+        CloseTo(m_Stack.size() - 1);
     }
 
     void AnnotatedStringBuilder::Pop(int index) {
-        while (int(m_Stack.size()) > index) Pop();
+        if (index < 0 || std::size_t(index) >= m_Stack.size()) throw std::out_of_range("Invalid annotation stack index");
+        CloseTo(std::size_t(index));
     }
 
     AnnotatedString AnnotatedStringBuilder::ToAnnotatedString() const {

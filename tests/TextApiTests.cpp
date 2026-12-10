@@ -96,6 +96,12 @@ TEST(ParagraphPathAndBoxesForRange) {
     r.Paragraphs().FillBoundingBoxes(0, 2, boxes);
     CHECK_EQ(boxes.size(), std::size_t(8));
     CHECK(boxes[2] <= boxes[4] + 0.01f);   // the second box starts where the first ends
+    CHECK(r.GetPathForRange(5, 5).IsEmpty());
+    CHECK_THROWS(r.GetPathForRange(-1, 1));
+    CHECK_THROWS(r.GetPathForRange(4, 3));
+    CHECK_THROWS(r.Paragraphs().FillBoundingBoxes(0, 6, boxes));
+    CHECK_THROWS(r.Paragraphs().Paragraphs().front().paragraph->GetPathForRange(0, 6));
+    CHECK_EQ(boxes.size(), 8u); // invalid queries never partially append
 }
 
 TEST(LocaleListMatchesByLanguageAndScript) {

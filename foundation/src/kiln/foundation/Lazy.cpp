@@ -374,7 +374,7 @@ namespace kiln::foundation {
             // The pin goes first: content releasing it while it is disposed changes nothing.
             if (slot.pin) slot.pin->Dispose();
             // Saves the item's state while it is still composed, then disposes it.
-            if (holder && slot.registry) holder->Close(SaveKey(keyValue));
+            if (holder && slot.registry) holder->Close(SaveKey(keyValue), slot.registry.get());
             slot.composition.reset();
             slot.registry.reset();
         }
@@ -385,7 +385,7 @@ namespace kiln::foundation {
         void RecycleSlot(std::uint64_t keyValue, Slot& slot) {
             if (slot.pin) slot.pin->Dispose();
             slot.pin.reset();
-            if (holder && slot.registry) holder->Close(SaveKey(keyValue));
+            if (holder && slot.registry) holder->Close(SaveKey(keyValue), slot.registry.get());
             slot.composition->Deactivate();
             slot.registry.reset();
             slot.index = -1;

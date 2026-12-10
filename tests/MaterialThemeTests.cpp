@@ -7897,6 +7897,33 @@ TEST(SnackbarHostReturnsTheResult) {
     CHECK(second == SnackbarResult::Dismissed);
 }
 
+TEST(SnackbarResultsAndQueueHandoffResumeTheWaitingDispatcher) {
+    rt::Dispatcher firstDispatcher, secondDispatcher;
+    SnackbarHostState host;
+    std::optional<SnackbarResult> first, second;
+    auto show = [&](const char* message, std::optional<SnackbarResult>& result) -> rt::Task<> {
+        result = co_await host.ShowSnackbar(message);
+    };
+    auto firstJob = rt::Launch(firstDispatcher, show("first", first));
+    auto secondJob = rt::Launch(secondDispatcher, show("second", second));
+    auto current = host.CurrentSnackbarData();
+    CHECK(current && current->Visuals().message == "first");
+    if (!current) return;
+    current->PerformAction();
+    secondDispatcher.RunPending();
+    CHECK(!first && !second);
+    firstDispatcher.RunPending();
+    CHECK(firstJob.Done() && first == SnackbarResult::ActionPerformed);
+    CHECK(!host.CurrentSnackbarData());
+    secondDispatcher.RunPending();
+    current = host.CurrentSnackbarData();
+    CHECK(current && current->Visuals().message == "second");
+    if (!current) return;
+    current->Dismiss();
+    secondDispatcher.RunPending();
+    CHECK(secondJob.Done() && second == SnackbarResult::Dismissed);
+}
+
 TEST(SnackbarHostRespectsTheCallersLifetime) {
     PhoneHarness h;
     SnackbarHostState host;

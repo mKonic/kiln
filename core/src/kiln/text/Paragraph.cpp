@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <set>
+#include <stdexcept>
 
 namespace kiln {
 
@@ -459,20 +460,32 @@ namespace kiln::text {
             return AnnotatedString(sub.Text(), std::move(kept));
         }
 
-        // getLocalPlaceholders: the placeholders inside [start, end), shifted.
-        std::vector<Range<Placeholder>> LocalPlaceholders(std::span<const Range<Placeholder>> all, int start, int end) {
-            std::vector<Range<Placeholder>> out;
-            for (const auto& p : all)
-                if (p.start >= start && p.end <= end && p.start < p.end && !(p.start == end)) out.push_back({ p.item, p.start - start, p.end - start, p.tag });
-            return out;
-        }
-
-        template<typename F>
-        void ForEachParagraph(const AnnotatedString& text, const TextStyle& style, ui::LayoutDirection dir, F&& f) {
-            for (const auto& range : text.NormalizedParagraphStyles(style.paragraph)) {
-                const TextStyle merged = ResolveDefaults(TextStyle{ style.span, range.item }, dir);
-                f(range.start, range.end, WithoutParagraphStyles(text, range.start, range.end), merged);
+        // MultiParagraphIntrinsics rejects placeholders that intersect more than one paragraph.
+        // Validate the full input before truncation so hiding a paragraph doesn't hide bad ranges.
+        void ValidatePlaceholders(std::span<const Range<Placeholder>> placeholders,
+                                  const std::vector<Range<ParagraphStyle>>& paragraphs, int length) {
+            for (const auto& p : placeholders) {
+                if (p.start < 0 || p.start > p.end || p.end > length)
+                    throw std::invalid_argument("Placeholder range is outside the text");
+                if (p.start == p.end) continue;
+                const auto paragraph = std::upper_bound(paragraphs.begin(), paragraphs.end(), p.start,
+                    [](int start, const auto& part) { return start < part.end; });
+                if (paragraph == paragraphs.end() || p.start < paragraph->start || p.end > paragraph->end)
+                    throw std::invalid_argument("Placeholder crosses a paragraph boundary");
             }
+        }
+        // getLocalPlaceholders: the placeholders inside [start, end), shifted.
+        std::vector<Range<Placeholder>> LocalPlaceholders(std::span<const Range<Placeholder>> all, int start, int end,
+                                                          std::vector<std::size_t>* slots = nullptr) {
+            std::vector<Range<Placeholder>> out;
+            for (std::size_t i = 0; i < all.size(); ++i) {
+                const auto& p = all[i];
+                if (p.start >= start && p.end <= end && p.start < p.end) {
+                    out.push_back({p.item, p.start - start, p.end - start, p.tag});
+                    if (slots) slots->push_back(i);
+                }
+            }
+            return out;
         }
     }
 
@@ -480,13 +493,17 @@ namespace kiln::text {
                                                const ui::Density& density, ui::LayoutDirection dir,
                                                std::span<const Range<Placeholder>> placeholders) {
         ParagraphIntrinsicWidths out;
+        const auto ranges = text.NormalizedParagraphStyles(style.paragraph);
+        ValidatePlaceholders(placeholders, ranges, text.Length());
         if (!backend) return out;
-        ForEachParagraph(text, style, dir, [&](int start, int end, const AnnotatedString& sub, const TextStyle& merged) {
-            const auto local = LocalPlaceholders(placeholders, start, end);
+        for (const auto& range : ranges) {
+            const auto sub = WithoutParagraphStyles(text, range.start, range.end);
+            const auto merged = ResolveDefaults(TextStyle{style.span, range.item}, dir);
+            const auto local = LocalPlaceholders(placeholders, range.start, range.end);
             const auto w = backend->Intrinsics(BuildParagraphRequest(sub, merged, density, {}, nullptr, local));
             out.minWidth = std::max(out.minWidth, w.minWidth);
             out.maxWidth = std::max(out.maxWidth, w.maxWidth);
-        });
+        }
         return out;
     }
 
@@ -498,6 +515,8 @@ namespace kiln::text {
         int lineCount = 0;
         const int maxLines = std::max(1, c.maxLines);
         const auto ranges = text.NormalizedParagraphStyles(style.paragraph);
+        ValidatePlaceholders(placeholders, ranges, text.Length());
+        m_PlaceholderRects.resize(placeholders.size());
         for (std::size_t i = 0; i < ranges.size(); ++i) {
             const auto& range = ranges[i];
             const TextStyle merged = ResolveDefaults(TextStyle{ style.span, range.item }, dir);
@@ -505,7 +524,8 @@ namespace kiln::text {
             pc.maxLines = maxLines - lineCount;
             if (!std::isinf(c.maxHeight)) pc.maxHeight = std::max(0.0f, c.maxHeight - std::ceil(height));
             std::vector<SpanStyle> runStyles;
-            const auto local = LocalPlaceholders(placeholders, range.start, range.end);
+            std::vector<std::size_t> slots;
+            const auto local = LocalPlaceholders(placeholders, range.start, range.end, &slots);
             ParagraphRequest request = BuildParagraphRequest(WithoutParagraphStyles(text, range.start, range.end), merged, density, pc, &runStyles, local);
             auto paragraph = std::make_shared<Paragraph>(backend, std::move(request), std::move(runStyles), c.width);
             ParagraphInfo info;
@@ -519,8 +539,9 @@ namespace kiln::text {
             lineCount = info.endLineIndex;
             const bool exceeded = paragraph->Data().didExceedMaxLines || (info.endLineIndex == maxLines && i + 1 != ranges.size());
             m_Width = std::max(m_Width, paragraph->Width());
-            for (const auto& r : paragraph->Data().placeholderRects)
-                m_PlaceholderRects.push_back(r ? std::optional(RectF{ r->x, r->y + info.top, r->w, r->h }) : std::nullopt);
+            const auto& rects = paragraph->Data().placeholderRects;
+            for (std::size_t j = 0; j < std::min(rects.size(), slots.size()); ++j)
+                if (const auto& r = rects[j]) m_PlaceholderRects[slots[j]] = RectF{r->x, r->y + info.top, r->w, r->h};
             info.paragraph = std::move(paragraph);
             m_Infos.push_back(std::move(info));
             if (exceeded) {
@@ -531,7 +552,6 @@ namespace kiln::text {
         if (!std::isinf(c.width) && c.width > 0) m_Width = c.width;
         m_Height = height;
         m_LineCount = lineCount;
-        m_PlaceholderRects.resize(std::max(m_PlaceholderRects.size(), placeholders.size()));
     }
 
     float MultiParagraph::FirstBaseline() const {
@@ -660,6 +680,10 @@ namespace kiln::text {
     RectF MultiParagraph::BoundingBox(int offset) const {
         if (m_Infos.empty()) return {};
         const auto& info = InfoForOffset(offset);
+        if (offset >= info.endIndex) {
+            const auto caret = info.paragraph->Cursor(info.paragraph->Length());
+            return {caret.x, info.top + caret.top, 0, caret.bottom - caret.top};
+        }
         RectF r = info.paragraph->BoundingBox(std::clamp(offset, info.startIndex, info.endIndex) - info.startIndex);
         r.y += info.top;
         return r;
@@ -731,18 +755,36 @@ namespace kiln::text {
             for (const RectF& r : rects) p.AddRect({ r.x, r.y, r.x + r.w, r.y + r.h }, gfx::Path::Direction::Clockwise);
             return p;
         }
-        template<typename P>
-        void FillBoxes(const P& paragraph, int start, int end, std::vector<float>& target) {
+        void ValidateGeometryRange(int start, int end, int length) {
+            if (start < 0 || start > end || end > length)
+                throw std::invalid_argument("Text geometry range is outside the text or reversed");
+        }
+        void FillBoxes(const Paragraph& paragraph, int start, int end, std::vector<float>& target, float top = 0) {
             for (int i = start; i < end; ++i) {
                 const RectF r = paragraph.BoundingBox(i);
-                target.insert(target.end(), { r.x, r.y, r.x + r.w, r.y + r.h });
+                target.insert(target.end(), { r.x, r.y + top, r.x + r.w, r.y + r.h + top });
             }
         }
     }
 
-    gfx::Path Paragraph::GetPathForRange(int start, int end) const { return PathOfRects(SelectionRects(start, end)); }
-    void Paragraph::FillBoundingBoxes(int start, int end, std::vector<float>& target) const { FillBoxes(*this, start, end, target); }
-    gfx::Path MultiParagraph::GetPathForRange(int start, int end) const { return PathOfRects(SelectionRects(start, end)); }
-    void MultiParagraph::FillBoundingBoxes(int start, int end, std::vector<float>& target) const { FillBoxes(*this, start, end, target); }
+    gfx::Path Paragraph::GetPathForRange(int start, int end) const {
+        ValidateGeometryRange(start, end, Length());
+        return PathOfRects(SelectionRects(start, end));
+    }
+    void Paragraph::FillBoundingBoxes(int start, int end, std::vector<float>& target) const {
+        ValidateGeometryRange(start, end, Length());
+        FillBoxes(*this, start, end, target);
+    }
+    gfx::Path MultiParagraph::GetPathForRange(int start, int end) const {
+        ValidateGeometryRange(start, end, m_Text.Length());
+        return PathOfRects(SelectionRects(start, end));
+    }
+    void MultiParagraph::FillBoundingBoxes(int start, int end, std::vector<float>& target) const {
+        ValidateGeometryRange(start, end, m_Text.Length());
+        for (const auto& info : m_Infos) {
+            const int from = std::max(start, info.startIndex), to = std::min(end, info.endIndex);
+            if (from < to) FillBoxes(*info.paragraph, from - info.startIndex, to - info.startIndex, target, info.top);
+        }
+    }
 
 }

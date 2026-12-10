@@ -9,6 +9,7 @@ import android.app.RemoteInput;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.Icon;
+import android.media.AudioAttributes;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -602,8 +603,17 @@ final class KilnNotifications {
         if (pattern.length > 0) c.setVibrationPattern(pattern);
         int soundKind = b.getInt();
         String sound = str(b);
-        if (soundKind == 1) c.setSound(null, null);
-        else if (soundKind == 2) c.setSound(Uri.parse(sound), Notification.AUDIO_ATTRIBUTES_DEFAULT);
+        AudioAttributes attributes = null;
+        if (bool(b)) {
+            AudioAttributes.Builder builder = new AudioAttributes.Builder().setUsage(b.getInt()).setContentType(b.getInt())
+                    .setFlags(b.getInt()).setAllowedCapturePolicy(b.getInt());
+            int spatializationBehavior = b.getInt();
+            if (Build.VERSION.SDK_INT >= 32) builder.setSpatializationBehavior(spatializationBehavior);
+            attributes = builder.build();
+        }
+        if (soundKind == 1) c.setSound(null, attributes);
+        else if (soundKind == 2) c.setSound(Uri.parse(sound), attributes == null ? Notification.AUDIO_ATTRIBUTES_DEFAULT : attributes);
+        else if (attributes != null) c.setSound(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI, attributes);
         int visibility = b.getInt();
         if (visibility != android.service.notification.NotificationListenerService.Ranking.VISIBILITY_NO_OVERRIDE) c.setLockscreenVisibility(visibility);
         String parent = str(b), conversation = str(b);
@@ -620,6 +630,13 @@ final class KilnNotifications {
         Uri sound = c.getSound();
         out.i32(sound == null ? 1 : sound.equals(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI) ? 0 : 2);
         out.str(sound == null ? "" : sound.toString());
+        AudioAttributes attributes = c.getAudioAttributes();
+        out.bool(attributes != null);
+        if (attributes != null) {
+            out.i32(attributes.getUsage()).i32(attributes.getContentType()).i32(attributes.getFlags())
+                    .i32(attributes.getAllowedCapturePolicy())
+                    .i32(Build.VERSION.SDK_INT >= 32 ? attributes.getSpatializationBehavior() : 0);
+        }
         out.i32(c.getLockscreenVisibility()).str(c.getParentChannelId()).str(c.getConversationId())
                 .bool(c.canBubble()).bool(c.canBypassDnd()).bool(c.isImportantConversation());
     }

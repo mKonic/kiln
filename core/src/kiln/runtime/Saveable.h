@@ -16,6 +16,7 @@
 #include <span>
 #include <string>
 #include <type_traits>
+#include <unordered_set>
 #include <variant>
 #include <vector>
 
@@ -147,17 +148,22 @@ namespace kiln::rt {
     // values for when it is opened again; everything is saved into the parent registry too.
     class SaveableStateHolder : public std::enable_shared_from_this<SaveableStateHolder> {
     public:
-        // The registry to provide for `key`'s content, restored from what Close saved.
+        // Internal users may reopen an already active registry for the same item.
         std::shared_ptr<SaveableStateRegistry> Open(const std::string& key);
-        // Call while the content is still composed (before disposing it).
-        void Close(const std::string& key);
-        void RemoveState(const std::string& key) { m_Saved.erase(key); m_Live.erase(key); }
+        // Call before disposing the content. A stale disposer can name the registry it opened
+        // so it doesn't save or close a replacement after RemoveState and a subsequent Open.
+        void Close(const std::string& key, const SaveableStateRegistry* expected = nullptr);
+        void RemoveState(const std::string& key);
+        // Observable active and inactive keys, including keys having no saved values yet.
+        const std::unordered_set<std::string>& Keys() const;
         SavedValue Save() const;
         void Restore(const SavedValue& saved);
 
     private:
+        friend void SaveableStateProvider(SaveableStateHolder&, const std::string&, kiln::Function<void()>);
         std::map<std::string, SaveableStateRegistry::Values> m_Saved;
         std::map<std::string, std::shared_ptr<SaveableStateRegistry>> m_Live;
+        mutable std::unique_ptr<StateSet<std::string>> m_Keys;
     };
 
     // rememberSaveableStateHolder(): its values ride in the parent registry.

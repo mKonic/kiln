@@ -39,7 +39,7 @@ namespace kiln::rt {
             std::optional<T> last;
             for (;;) {
                 std::optional<T> value;
-                Observation::Track(*watcher, [&] { value.emplace(block()); });
+                Observation::TrackReadOnly(*watcher, [&] { value.emplace(block()); });
                 if (!last || !(*last == *value)) {
                     last = value;
                     Observation::Untracked([&] { collector(*last); });

@@ -435,9 +435,10 @@ void NotifyChat() {
   (Android 17+; before that nothing), `bigPicture`, `inboxLines`, `bigText`.
 * A `call` notification must come from a foreground service or carry `fullScreenData`, or
   the system refuses it and kiln logs why.
-* A channel's settings (`lights`, `vibrationPattern`, `sound`, `lockscreenVisibility`, its
-  `groupId`) count only when it is first created. After that the user owns them, and
-  `GetNotificationChannel` reads back what they chose. Channel groups
+* A channel's settings (`lights`, `vibrationPattern`, `sound`, `audioAttributes`,
+  `lockscreenVisibility`, its `groupId`) count only when it is first created. After that the
+  user owns them, and `GetNotificationChannel` reads them back. To use the default sound with
+  a custom audio usage, leave `sound` unset and supply `audioAttributes`. Channel groups
   (`CreateNotificationChannelGroup`) group channels in the app's settings.
 * `GetActiveNotifications`, `GetCurrentInterruptionFilter` and `CanUseFullScreenIntent` ask
   the system about what is shown now. `HasPromotableCharacteristics` tells whether an ongoing,

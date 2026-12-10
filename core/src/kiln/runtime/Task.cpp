@@ -2,6 +2,7 @@
 #include <kiln/Function.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace kiln::rt {
 
@@ -95,6 +96,17 @@ namespace kiln::rt {
         if (wake) wake();
     }
 
+    namespace {
+        // A root task that ended by throwing: free its frames, then let the exception reach the
+        // caller (an uncaught exception, which ends the app as on Android).
+        void RethrowJobError(const std::shared_ptr<JobState>& job) {
+            if (!job->done || !job->error || job->resuming > 0) return;
+            const std::exception_ptr error = std::exchange(job->error, nullptr);
+            if (job->root) { job->root.destroy(); job->root = {}; }
+            std::rethrow_exception(error);
+        }
+    }
+
     void ResumeJob(const std::shared_ptr<JobState>& job, std::coroutine_handle<> h) {
         if (!job) { h.resume(); return; }
         ++job->resuming;
@@ -102,6 +114,7 @@ namespace kiln::rt {
         --job->resuming;
         // Cancelled from inside the resume: the frames are no longer running.
         if (job->cancelled && job->resuming == 0 && job->root) { job->root.destroy(); job->root = {}; }
+        RethrowJobError(job);
     }
 
     void Job::Cancel() {

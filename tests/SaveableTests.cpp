@@ -36,6 +36,76 @@ TEST(SavedValuesRoundTrip) {
     CHECK(SaveableStateRegistry::Deserialize(bytes).empty());
 }
 
+TEST(SaveableProvidersPreserveUnconsumedStateAndNullPositions) {
+    SaveableStateRegistry registry({{"k", {SavedValue(7), SavedValue(9)}}});
+    CHECK_THROWS(registry.RegisterProvider("", [] { return SavedValue(1); }));
+    CHECK_THROWS(registry.RegisterProvider(" \t\n", [] { return SavedValue(1); }));
+    CHECK_THROWS(registry.RegisterProvider("\xc2\xa0\xe3\x80\x80", [] { return SavedValue(1); }));
+    registry.RegisterProvider("k", [] { return SavedValue{}; });
+    CHECK(registry.ConsumeRestored("k") == SavedValue(7));
+    CHECK_EQ(registry.PerformSave().at("k"), std::vector<SavedValue>{SavedValue(9)});
+    const auto second = registry.RegisterProvider("k", [] { return SavedValue(42); });
+    SaveableStateRegistry restored(registry.PerformSave());
+    CHECK(!restored.ConsumeRestored("k"));
+    CHECK(restored.ConsumeRestored("k") == SavedValue(42));
+    registry.Unregister("k", second);
+    CHECK_EQ(registry.PerformSave().at("k"), std::vector<SavedValue>{SavedValue(9)});
+}
+
+TEST(SaveableHolderTracksEmptyKeysAndIgnoresStaleDisposal) {
+    SaveableStateHolder holder;
+    holder.Open("empty");
+    holder.Close("empty");
+    CHECK(holder.Keys().contains("empty"));
+    CHECK(holder.Save().IsNull()); // empty keys are known only until the process is recreated
+    auto first = holder.Open("entry");
+    first->RegisterProvider("counter", [] { return SavedValue(1); });
+    CHECK(holder.Keys().contains("entry"));
+    holder.RemoveState("entry");
+    CHECK(!holder.Keys().contains("entry"));
+    auto next = holder.Open("entry");
+    CHECK(!next->ConsumeRestored("counter"));
+    next->RegisterProvider("counter", [] { return SavedValue(2); });
+    holder.Close("entry", first.get());
+    CHECK(holder.Open("entry") == next);
+    SaveableStateHolder restored;
+    restored.Restore(holder.Save());
+    CHECK(!restored.Keys().contains("empty"));
+    CHECK(restored.Open("entry")->ConsumeRestored("counter") == SavedValue(2));
+}
+
+TEST(SaveableProviderCanReplaceAnOldScopeInTheSameApply) {
+    SaveableStateHolder holder;
+    Root root({});
+    State<bool> first(true);
+    State<int>* value = nullptr;
+    auto provider = [&] {
+        SaveableStateProvider(holder, "entry", [&] { value = &RememberSaveableState(0); });
+    };
+    root.Run([&] {
+        // Replace the group without changing the composite path that names its saved values.
+        auto& composition = *Composition::Current();
+        if (first.Get()) composition.Child(provider, Key(1));
+        else composition.Section(provider, Key(1));
+    });
+    CHECK_EQ(value->Peek(), 0);
+    value->Set(12);
+    first.Set(false);
+    root.composition.Recompose();
+    CHECK_EQ(value->Peek(), 12);
+    CHECK(holder.Keys().contains("entry"));
+}
+
+TEST(SaveableProviderRejectsTwoActiveProvidersWithTheSameKey) {
+    SaveableStateHolder holder;
+    Root root({});
+    CHECK_THROWS(root.Run([&] {
+        auto* c = Composition::Current();
+        c->Child([&] { SaveableStateProvider(holder, "duplicate", [] {}); }, Key(1));
+        c->Child([&] { SaveableStateProvider(holder, "duplicate", [] {}); }, Key(2));
+    }));
+}
+
 TEST(RememberSaveableSurvivesRecreation) {
     std::vector<std::uint8_t> saved;
     auto content = [](State<int>*& counter, std::string*& name) {

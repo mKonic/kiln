@@ -87,6 +87,12 @@ namespace kiln::rt {
         fn();
     }
 
+    void Observation::TrackReadOnly(Subscriber& subscriber, const kiln::Function<void()>& fn) {
+        struct Restore { bool previous; ~Restore() { s_ReadOnly = previous; } } restore{ s_ReadOnly };
+        s_ReadOnly = true;
+        Track(subscriber, fn);
+    }
+
     void Observation::Untracked(const kiln::Function<void()>& fn) {
         Registry& r = R();
         const bool outer = r.untracked;

@@ -36,6 +36,9 @@ namespace kiln::rt {
         std::shared_ptr<const FrameGate> gate;
         bool cancelled = false;
         bool done = false;
+        // What escaped the root task: rethrown where it was resumed (the dispatcher's caller), as
+        // kotlinx hands a launch's uncaught exception to the thread's handler.
+        std::exception_ptr error;
         kiln::Function<void()> unregister;   // removes the current suspension from the dispatcher
         std::coroutine_handle<> root;
         // Resumes of this job's coroutines in progress: a cancel while one runs (the coroutine
@@ -61,7 +64,7 @@ namespace kiln::rt {
                 std::coroutine_handle<> await_suspend(std::coroutine_handle<P> h) noexcept {
                     auto& p = h.promise();
                     if (p.continuation) return p.continuation;
-                    if (p.job) p.job->done = true;
+                    if (p.job) { p.job->done = true; p.job->error = p.error; }
                     return std::noop_coroutine();
                 }
                 void await_resume() noexcept {}

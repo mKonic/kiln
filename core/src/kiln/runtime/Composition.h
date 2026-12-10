@@ -27,6 +27,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace kiln::rt {
@@ -107,8 +108,8 @@ namespace kiln::rt {
 
     // RememberObserver: a remembered value told when it enters the composition (onRemembered,
     // after the changes apply) and when it leaves (onForgotten: its group was removed, its keys
-    // changed or the composition was disposed). kiln applies every composition it runs, so
-    // onAbandoned is never called.
+    // changed or the composition was disposed). A value removed before its remember
+    // notification is abandoned instead of forgotten.
     class RememberObserver {
     public:
         virtual ~RememberObserver() = default;
@@ -135,11 +136,12 @@ namespace kiln::rt {
         Key key;
         Keys keys;
         std::shared_ptr<void> slot;              // Slot: the remembered value
-        RememberObserver* observer = nullptr;    // Slot: the value, when it observes remembering
+        struct RememberState { RememberObserver* observer; bool notified = false; };
+        std::shared_ptr<RememberState> remembered; // present only for RememberObserver slots
         std::unique_ptr<TreeNode> node;          // Node: the node itself
         std::unique_ptr<Scope> scope;            // Node content or Scope
         // Effect: shared because effects run after apply, when groups may have moved.
-        struct EffectState { kiln::Function<void()> disposer; Job job; bool started = false; };
+        struct EffectState { kiln::Function<void()> disposer; Job job; std::uint64_t revision = 0; };
         std::shared_ptr<EffectState> effect;
     };
 
@@ -157,7 +159,6 @@ namespace kiln::rt {
         void OnStateChanged() override;
         void Run();
         void CollectNodes(std::vector<TreeNode*>& out) const;
-        const StateObject* FindLocal(const void* local) const;
 
         Composition* m_Composition;    // changes when movable content moves to another composition
         Scope* m_Parent;
@@ -171,9 +172,9 @@ namespace kiln::rt {
         bool m_Invalid = true;
         bool m_Disposed = false;
         bool m_AwaitingInsert = false;   // movable content waiting for the end of the batch
-        std::unordered_map<const void*, std::shared_ptr<StateObject>> m_Provided;   // Local* -> State<T>
-        // Computed defaults read in this scope (Local* -> T), recomputed on each read.
-        std::unordered_map<const void*, std::shared_ptr<void>> m_ComputedDefaults;
+        std::unordered_map<const void*, std::shared_ptr<StateObject>> m_Provided; // Local* -> LocalCell<T>
+        // Values of computed locals in this scope (Local* -> T), recalculated on each read.
+        std::unordered_map<const void*, std::shared_ptr<void>> m_ComputedLocals;
         std::shared_ptr<Scope*> m_Self = std::make_shared<Scope*>(this);   // cleared on destruction
     };
 
@@ -307,6 +308,7 @@ namespace kiln::rt {
         void Movable(const std::shared_ptr<MovableHandle>& handle, kiln::Function<void()> content);
 
         void SideEffect(kiln::Function<void()> effect);
+        void SideEffect(Keys keys, kiln::Function<void()> effect, Key key = {});
         void DisposableEffect(Keys keys, kiln::Function<kiln::Function<void()>()> effect, Key key = {});
         void LaunchedEffect(Keys keys, kiln::Function<Task<>()> task, Key key = {});
 
@@ -314,35 +316,12 @@ namespace kiln::rt {
         const T& Read(const Local<T>& local) { return ReadFrom(m_Current, local); }
 
         // The value of `local` at `scope` (a node's content scope, say).
-        template<typename T>
-        static const T& ReadFrom(Scope* scope, const Local<T>& local) {
-            // Up this composition's scopes, then on through the parent context of measure-time
-            // compositions (subcompose inherits the CompositionLocals where it was composed).
-            for (Scope* start = scope; start;) {
-                Scope* last = nullptr;
-                for (Scope* s = start; s; s = s->m_Parent) {
-                    if (const StateObject* p = s->FindLocal(&local))
-                        return static_cast<const State<T, NeverEqual>*>(p)->Get();
-                    last = s;
-                }
-                start = last ? last->m_Composition->m_ParentContext : nullptr;
-            }
-            if (local.HasComputedDefault()) return ComputedDefault(scope, local);
-            return local.Default();
-        }
+        template<typename T> static const T& ReadFrom(Scope* scope, const Local<T>& local);
 
         // The value provided above this point, or null where only the default applies.
         template<typename T>
         const T* ReadIfProvided(const Local<T>& local) {
-            for (Scope* start = m_Current; start;) {
-                Scope* last = nullptr;
-                for (Scope* s = start; s; s = s->m_Parent) {
-                    if (const StateObject* p = s->FindLocal(&local))
-                        return &static_cast<const State<T, NeverEqual>*>(p)->Get();
-                    last = s;
-                }
-                start = last ? last->m_Composition->m_ParentContext : nullptr;
-            }
+            if (const auto* p = FindProvided(m_Current, &local)) return &ReadProvided(m_Current, local, **p);
             return nullptr;
         }
 
@@ -363,29 +342,19 @@ namespace kiln::rt {
 
         template<typename T>
         void Provide(const Local<T>& local, T value, kiln::Function<void()> content, Key key = {}) {
-            using Cell = State<T, NeverEqual>;
-            Group& slot = Take(Group::Kind::Slot, typeid(Cell), key);
-            if (!slot.slot) slot.slot = std::make_shared<Cell>(value);
-            std::shared_ptr<Cell> cell(slot.slot, static_cast<Cell*>(slot.slot.get()));
-            // Equal values must not notify readers; NeverEqual is only the storage type.
-            if (!(cell->Peek() == value)) cell->Set(std::move(value));
-            Group& g = Take(Group::Kind::Scope, typeid(Local<T>), key);
-            if (!g.scope) g.scope = std::make_unique<Scope>(*this, m_Current, m_Current->m_Host, g.key.value);
-            g.scope->m_Provided[&local] = std::move(cell);
-            RunChild(*g.scope, std::move(content), nullptr);
+            ProvideLocal(local, LocalValue<T>(std::in_place_index<0>, std::move(value)), std::move(content), key, false);
         }
-        // providesDefault: `value` only where no outer Provide gave the local one (an outer
-        // value is passed on unchanged).
+        // The default only takes effect where no enclosing provider set this local.
         template<typename T>
         void ProvideDefault(const Local<T>& local, T value, kiln::Function<void()> content, Key key = {}) {
-            const T* outer = ReadIfProvided(local);
-            Provide(local, outer ? *outer : std::move(value), std::move(content), key);
+            ProvideLocal(local, LocalValue<T>(std::in_place_index<0>, std::move(value)), std::move(content), key, true);
         }
-        // providesComputed: the value computed from other locals. Compose computes it where it
-        // is read; kiln computes it here, with the locals in effect at this Provide.
+        // The computation sees the reader's locals, including overrides nested inside this provider.
         template<typename T>
         void ProvideComputed(const Local<T>& local, const kiln::Function<T(const LocalAccessorScope&)>& compute,
-                             kiln::Function<void()> content, Key key = {});
+                             kiln::Function<void()> content, Key key = {}) {
+            ProvideLocal(local, LocalValue<T>(std::in_place_index<1>, compute), std::move(content), key, false);
+        }
         // Composition.hasInvalidations: a scope waits to be recomposed.
         bool HasInvalidations() const { return !m_Pending.empty(); }
 
@@ -397,8 +366,34 @@ namespace kiln::rt {
         }
         // Stores a newly remembered value, forgetting the one it replaces.
         void RememberSlot(Group& g, std::shared_ptr<void> value, RememberObserver* observer);
+        void ForgetSlot(Group& g);
+        template<typename T> using LocalValue = std::variant<T, kiln::Function<T(const LocalAccessorScope&)>>;
+        template<typename T> using LocalCell = State<LocalValue<T>, NeverEqual>;
+        static const std::shared_ptr<StateObject>* FindProvided(Scope* scope, const void* local);
+        template<typename T> static const T& ReadProvided(Scope* scope, const Local<T>& local, const StateObject& cell);
+        template<typename T> static const T& StoreComputedLocal(Scope* scope, const Local<T>& local, T value);
         template<typename T>
-        static const T& ComputedDefault(Scope* scope, const Local<T>& local);
+        void ProvideLocal(const Local<T>& local, LocalValue<T> value, kiln::Function<void()> content, Key key, bool onlyIfMissing) {
+            // Always take both slots to preserve the provider's content scope if an enclosing
+            // provider starts or stops setting this local.
+            Group& slot = Take(Group::Kind::Slot, typeid(LocalCell<T>), key);
+            std::shared_ptr<StateObject> cell;
+            if (onlyIfMissing) if (const auto* outer = FindProvided(m_Current, &local)) cell = *outer;
+            if (!cell) {
+                if (!slot.slot) slot.slot = std::make_shared<LocalCell<T>>(std::move(value));
+                else {
+                    auto& state = *static_cast<LocalCell<T>*>(slot.slot.get());
+                    if (value.index() != 0 || state.Peek().index() != 0 || !(std::get<0>(state.Peek()) == std::get<0>(value)))
+                        state.Set(std::move(value));
+                }
+                cell = std::shared_ptr<LocalCell<T>>(slot.slot, static_cast<LocalCell<T>*>(slot.slot.get()));
+            }
+            Group& g = Take(Group::Kind::Scope, typeid(Local<T>), key);
+            if (!g.scope) g.scope = std::make_unique<Scope>(*this, m_Current, m_Current->m_Host, g.key.value);
+            if (!g.scope->m_Provided.contains(&local)) g.scope->m_Provided.clear();
+            g.scope->m_Provided.insert_or_assign(&local, std::move(cell));
+            RunChild(*g.scope, std::move(content), nullptr);
+        }
 
         friend class Scope;
         friend class RecomposeScope;
@@ -419,6 +414,8 @@ namespace kiln::rt {
         void Invalidate(Scope& scope);
         void ApplyNodeChanges();
         void RunEffects();
+        void ClearComposition();
+        void DiscardFailedComposition();
 
         TreeNode& m_Root;
         Dispatcher& m_Dispatcher;
@@ -436,11 +433,16 @@ namespace kiln::rt {
         Scope* m_ParentContext = nullptr;
         std::shared_ptr<const FrameGate> m_FrameGate, m_InheritedGate;
 
-        std::vector<Scope*> m_Invalid;
+        struct Invalidation {
+            std::weak_ptr<Scope*> scope;
+            int depth;
+        };
+        std::vector<Invalidation> m_Invalid;
         std::unordered_set<Scope*> m_Pending;
         std::unordered_set<Scope*> m_ChildrenDirty;   // top content scope of each touched host
         std::vector<std::unique_ptr<TreeNode>> m_DeadNodes;
-        std::vector<kiln::Function<void()>> m_Effects;     // run after apply, in order
+        std::vector<kiln::Function<void()>> m_Effects;     // remember/effect activation, in order
+        std::vector<kiln::Function<void()>> m_SideEffects; // run after activation
         std::vector<kiln::Function<void()>> m_Disposers;   // run after apply, before effects
         // Remembered values of disposed groups, freed after the disposers ran (a disposer may
         // still use what was remembered beside it).
@@ -460,19 +462,35 @@ namespace kiln::rt {
     };
 
     template<typename T>
-    void Composition::ProvideComputed(const Local<T>& local, const kiln::Function<T(const LocalAccessorScope&)>& compute,
-                                      kiln::Function<void()> content, Key key) {
-        Provide(local, compute(LocalAccessorScope{ m_Current }), std::move(content), key);
+    const T& Composition::ReadFrom(Scope* scope, const Local<T>& local) {
+        if (const auto* p = FindProvided(scope, &local)) return ReadProvided(scope, local, **p);
+        if (local.HasComputedDefault()) return StoreComputedLocal(scope, local, local.ComputeDefault(LocalAccessorScope{scope}));
+        return local.Default();
     }
 
     template<typename T>
-    const T& Composition::ComputedDefault(Scope* scope, const Local<T>& local) {
-        static thread_local std::unordered_map<const void*, std::shared_ptr<void>> outside;   // read outside any scope
-        T value = local.ComputeDefault(LocalAccessorScope{ scope });
-        std::shared_ptr<void>& cell = scope ? scope->m_ComputedDefaults[&local] : outside[&local];
+    const T& Composition::ReadProvided(Scope* scope, const Local<T>& local, const StateObject& cell) {
+        const auto& value = static_cast<const LocalCell<T>&>(cell).Get();
+        if (const T* plain = std::get_if<0>(&value)) return *plain;
+        return StoreComputedLocal(scope, local, std::get<1>(value)(LocalAccessorScope{scope}));
+    }
+
+    template<typename T>
+    const T& Composition::StoreComputedLocal(Scope* scope, const Local<T>& local, T value) {
+        static thread_local std::unordered_map<const void*, std::shared_ptr<void>> outside;
+        auto& cell = scope ? scope->m_ComputedLocals[&local] : outside[&local];
         if (!cell) cell = std::make_shared<T>(std::move(value));
         else *static_cast<T*>(cell.get()) = std::move(value);
         return *static_cast<const T*>(cell.get());
+    }
+
+    // rememberUpdatedState: a stable state cell holding the latest value. A long-lived
+    // effect can read it without restarting when a captured input changes.
+    template<typename T>
+    const State<T>& RememberUpdatedState(T value, Key key = {}) {
+        auto& state = Composition::Current()->RememberNew<State<T>>({}, key, value);
+        state.Set(std::move(value));
+        return state;
     }
 
     // produceState: state whose value `producer` sets from a task launched with the keys

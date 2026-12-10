@@ -123,6 +123,14 @@ namespace kiln::ui {
             for (std::int64_t v : c.vibrationPattern) w.I64(v);
             w.I32(!c.sound ? 0 : c.sound->empty() ? 1 : 2);
             w.Str(c.sound.value_or(""));
+            w.Bool(c.audioAttributes.has_value());
+            if (const auto& a = c.audioAttributes) {
+                w.I32(a->usage);
+                w.I32(a->contentType);
+                w.I32(a->flags);
+                w.I32(a->allowedCapturePolicy);
+                w.I32(a->spatializationBehavior);
+            }
             w.I32(c.lockscreenVisibility);
             w.Str(c.parentChannelId);
             w.Str(c.conversationId);
@@ -146,6 +154,7 @@ namespace kiln::ui {
             std::string uri = r.Str();
             if (soundKind == 1) c.sound = std::string();
             else if (soundKind == 2) c.sound = std::move(uri);
+            if (r.Bool()) c.audioAttributes = NotificationAudioAttributes{r.I32(), r.I32(), r.I32(), r.I32(), r.I32()};
             c.lockscreenVisibility = r.I32();
             c.parentChannelId = r.Str();
             c.conversationId = r.Str();

@@ -928,6 +928,8 @@ namespace kiln::ui {
     }
 
     bool Owner::DispatchInterceptedSoftKeyboardEvent(const KeyEvent& e) {
+        // FocusOwnerImpl does not dispatch through a path that is awaiting invalidation.
+        if (!m_FocusInvalid.empty() || m_FocusTargetLost) return false;
         const auto path = FocusedPath(&ModifierNode::AsSoftKeyboardInterception);
         for (auto* k : path) if (k->OnPreInterceptKeyBeforeSoftKeyboard(e)) return true;
         for (auto it = path.rbegin(); it != path.rend(); ++it) if ((*it)->OnInterceptKeyBeforeSoftKeyboard(e)) return true;
@@ -935,6 +937,7 @@ namespace kiln::ui {
     }
 
     bool Owner::DispatchRotaryEvent(const RotaryScrollEvent& e) {
+        if (!m_FocusInvalid.empty() || m_FocusTargetLost) return false;
         const auto path = FocusedPath(&ModifierNode::AsRotaryInput);
         for (auto* k : path) if (k->OnPreRotaryScrollEvent(e)) return true;
         for (auto it = path.rbegin(); it != path.rend(); ++it) if ((*it)->OnRotaryScrollEvent(e)) return true;
@@ -942,6 +945,7 @@ namespace kiln::ui {
     }
 
     bool Owner::DispatchIndirectPointerEvent(IndirectPointerEvent& e) {
+        if (!m_FocusInvalid.empty() || m_FocusTargetLost) return false;
         const auto path = FocusedPath(&ModifierNode::AsIndirectPointerInput);
         // Initial and Final tunnel (root first), Main bubbles (focused first).
         for (auto* n : path) n->OnIndirectPointerEvent(e, PointerEventPass::Initial);
@@ -957,6 +961,7 @@ namespace kiln::ui {
 
     bool Owner::DispatchKeyEvent(const KeyEvent& e) {
         GlobalKeyboardModifiers().Set({ e.metaState });   // AndroidComposeView.dispatchKeyEvent
+        if (!m_FocusInvalid.empty() || m_FocusTargetLost) return false;
         // A key going up that was never seen going down is dropped (FocusOwnerImpl.validateKeyEvent).
         if (e.type == KeyEventType::KeyDown) {
             if (std::find(m_KeysDown.begin(), m_KeysDown.end(), e.keyCode) == m_KeysDown.end()) m_KeysDown.push_back(e.keyCode);

@@ -193,6 +193,11 @@ namespace kiln::ui {
     }
 
     void Owner::ProcessPointer(const RawPointerEvent& raw) {
+        // PointerInputEventProcessor ignores reentrant events (including cancel). A callback
+        // must not replace the hit paths or previous samples of the event being dispatched.
+        if (m_ProcessingPointer) return;
+        m_ProcessingPointer = true;
+        struct Finish { bool& flag; ~Finish() { flag = false; } } finish{m_ProcessingPointer};
         if (raw.cancel) {
             std::unordered_set<PointerInputModifier*> seen;
             for (auto& [id, t] : m_Pointers)

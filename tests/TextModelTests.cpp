@@ -75,6 +75,64 @@ TEST(AnnotatedStringBuildsRangesInUtf16) {
     CHECK(sub.Text() == "ld \xF0\x9F\x98\x80 l");
 }
 
+TEST(AnnotatedStringQueriesAndSlicesUseHalfOpenRanges) {
+    AnnotatedStringBuilder b;
+    b.Append("abcd");
+    b.AddStringAnnotation("span", "range", 1, 3);
+    b.AddStringAnnotation("point", "start", 1, 1);
+    b.AddStringAnnotation("point", "end", 3, 3);
+    b.AddStringAnnotation("point", "tail", 4, 4);
+    const auto s = b.ToAnnotatedString();
+    auto markers = s.GetStringAnnotations("point", 1, 3);
+    CHECK_EQ(markers.size(), 1u);
+    if (!markers.empty()) CHECK_EQ(markers[0].item, std::string("start"));
+    CHECK(s.GetStringAnnotations("span", 3, 3).empty());
+    CHECK_EQ(s.GetStringAnnotations("span", 1, 1).size(), 1u);
+    CHECK_EQ(s.GetStringAnnotations("point", 3, 3).size(), 1u);
+    CHECK(s.GetStringAnnotations(3, 2).empty());
+    CHECK_EQ(s.SubSequence(1, 3).Annotations().size(), 2u);
+    CHECK_EQ(s.SubSequence(3, 3).Annotations().size(), 1u);
+    CHECK_EQ(s.SubSequence(0, 4).Annotations(), s.Annotations());
+    CHECK_THROWS(s.SubSequence(-1, 1));
+    CHECK_THROWS(s.SubSequence(4, 5));
+    CHECK_THROWS(s.SubSequence(2, 1));
+}
+
+TEST(AnnotatedStringValidatesParagraphStyleNestingInAuthorOrder) {
+    const ParagraphStyle style;
+    auto build = [&](std::initializer_list<std::pair<int, int>> spans) {
+        AnnotatedStringBuilder b;
+        b.Append("12345");
+        for (auto [start, end] : spans) b.AddStyle(style, start, end);
+        return b.ToAnnotatedString();
+    };
+    CHECK_THROWS(build({{0, 2}, {1, 3}}));
+    CHECK_THROWS(build({{1, 4}, {2, 3}, {3, 5}}));
+    CHECK_THROWS(build({{0, 2}, {0, 4}}));
+    CHECK_EQ(build({{0, 4}, {0, 2}, {2, 4}, {4, 5}}).ParagraphStyles().size(), 4u);
+    CHECK_EQ(build({{3, 4}, {0, 4}, {3, 4}}).ParagraphStyles().size(), 3u);
+}
+
+TEST(AnnotatedStringBuilderClosesScopedAnnotationsDuringUnwinding) {
+    AnnotatedStringBuilder b;
+    CHECK_THROWS(b.Pop());
+    CHECK_THROWS(b.Pop(-1));
+    CHECK_THROWS(b.Pop(0));
+    CHECK_THROWS(b.WithStyle(SpanStyle{}, [&] {
+        b.Append("ab");
+        b.PushStringAnnotation("opened", "inside");
+        b.Append("cd");
+        throw std::runtime_error("leave style");
+    }));
+    b.Append("ef");
+    const auto s = b.ToAnnotatedString();
+    CHECK_EQ(s.Text(), std::string("abcdef"));
+    CHECK_EQ(s.SpanStyles().size(), 1u);
+    CHECK_EQ(s.SpanStyles().front().end, 4);
+    CHECK(s.GetStringAnnotations("opened", 4, 6).empty());
+    CHECK_THROWS(b.Pop());
+}
+
 TEST(ParagraphStylesNormalize) {
     ParagraphStyle center; center.textAlign = TextAlign::Center;
     ParagraphStyle tall; tall.lineHeight = Sp(30);

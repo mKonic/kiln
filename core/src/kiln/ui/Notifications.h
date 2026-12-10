@@ -62,6 +62,16 @@ namespace kiln::ui {
     };
     inline constexpr int kVisibilityNoOverride = -1000;   // NotificationListenerService.Ranking.VISIBILITY_NO_OVERRIDE
 
+    // android.media.AudioAttributes associated with a notification channel's sound.
+    struct NotificationAudioAttributes {
+        int usage = 5;       // USAGE_NOTIFICATION
+        int contentType = 4; // CONTENT_TYPE_SONIFICATION
+        int flags = 0;
+        int allowedCapturePolicy = 1;
+        int spatializationBehavior = 0; // Android 12L+
+        bool operator==(const NotificationAudioAttributes&) const = default;
+    };
+
     // NotificationChannelCompat. Once created, a channel's importance, sound, lights, vibration
     // and badge belong to the user: creating it again changes only its name, description and
     // group (and lowers its importance, while the user has not changed it).
@@ -77,6 +87,7 @@ namespace kiln::ui {
         std::vector<std::int64_t> vibrationPattern;   // off, on, off, ... milliseconds (vibration on)
         // nullopt: the default notification sound; "": silent; otherwise a sound's URI.
         std::optional<std::string> sound;
+        std::optional<NotificationAudioAttributes> audioAttributes; // absent: platform defaults on creation
         int lockscreenVisibility = kVisibilityNoOverride;   // or a NotificationVisibility
         // A conversation's own channel (setConversationId): its parent channel, and the
         // conversation's shortcut id.

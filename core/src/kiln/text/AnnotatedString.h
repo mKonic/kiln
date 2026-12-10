@@ -232,12 +232,19 @@ namespace kiln::text {
         // pop(index): pops everything pushed since `index` was pushed, then it.
         void Pop(int index);
 
-        // withStyle { } / withLink { } and friends.
-        template<typename F> void WithStyle(SpanStyle style, F&& block) { const int i = PushStyle(std::move(style)); block(); Pop(i); }
-        template<typename F> void WithStyle(ParagraphStyle style, F&& block) { const int i = PushStyle(std::move(style)); block(); Pop(i); }
-        template<typename F> void WithLink(LinkAnnotation link, F&& block) { const int i = PushLink(std::move(link)); block(); Pop(i); }
+        // withStyle { } / withLink { } and friends. Close any annotations the block
+        // opened even when it throws, as the upstream finally blocks do.
+        template<typename F> void WithStyle(SpanStyle style, F&& block) {
+            CloseAnnotations close{*this}; PushStyle(std::move(style)); block();
+        }
+        template<typename F> void WithStyle(ParagraphStyle style, F&& block) {
+            CloseAnnotations close{*this}; PushStyle(std::move(style)); block();
+        }
+        template<typename F> void WithLink(LinkAnnotation link, F&& block) {
+            CloseAnnotations close{*this}; PushLink(std::move(link)); block();
+        }
         template<typename F> void WithDrawAnnotation(DrawAnnotation annotation, F&& block) {
-            const int i = PushDrawAnnotation(std::move(annotation)); block(); Pop(i);
+            CloseAnnotations close{*this}; PushDrawAnnotation(std::move(annotation)); block();
         }
 
         // BulletScope: the lists open around withBulletListItem (their indentation and bullet).
@@ -250,11 +257,10 @@ namespace kiln::text {
                 const auto* last = stack.empty() ? nullptr : &stack.back();
                 const TextUnit indentation = last ? last->first : Bullet::DefaultIndentation();
                 const Bullet itemBullet = bullet ? *bullet : (last ? last->second : Bullet::Default());
-                const int par = builder.PushStyle(ParagraphStyle{ .textIndent = TextIndent{ indentation, indentation } });
-                const int b = builder.PushBullet(itemBullet);
+                CloseAnnotations close{builder};
+                builder.PushStyle(ParagraphStyle{ .textIndent = TextIndent{ indentation, indentation } });
+                builder.PushBullet(itemBullet);
                 block(builder);
-                builder.Pop(b);
-                builder.Pop(par);
             }
             template<typename F> void WithBulletListItem(F&& block) { WithBulletListItem(std::nullopt, std::forward<F>(block)); }
             AnnotatedStringBuilder& builder;
@@ -269,21 +275,31 @@ namespace kiln::text {
                 if (outer.IsEm() && indentation.IsEm()) adjusted = Em(outer.value + indentation.value);
                 else if (!outer.IsEm() && !indentation.IsEm() && outer.IsSpecified() && indentation.IsSpecified()) adjusted = Sp(outer.value + indentation.value);
             }
-            const int par = PushStyle(ParagraphStyle{ .textIndent = TextIndent{ adjusted, adjusted } });
+            CloseAnnotations close{*this};
+            struct RestoreBullets {
+                BulletScope& bullets;
+                std::size_t depth = bullets.stack.size();
+                ~RestoreBullets() { while (bullets.stack.size() > depth) bullets.stack.pop_back(); }
+            } restore{m_Bullets};
+            PushStyle(ParagraphStyle{ .textIndent = TextIndent{ adjusted, adjusted } });
             m_Bullets.stack.emplace_back(adjusted, std::move(bullet));
             block(m_Bullets);
-            m_Bullets.stack.pop_back();
-            Pop(par);
         }
         template<typename F> void WithBulletList(F&& block) { WithBulletList(Bullet::DefaultIndentation(), Bullet::Default(), std::forward<F>(block)); }
 
         template<typename F> void WithAnnotation(std::string tag, std::string value, F&& block) {
-            const int i = PushStringAnnotation(std::move(tag), std::move(value)); block(); Pop(i);
+            CloseAnnotations close{*this}; PushStringAnnotation(std::move(tag), std::move(value)); block();
         }
 
         AnnotatedString ToAnnotatedString() const;
 
     private:
+        void CloseTo(std::size_t depth) noexcept;
+        struct CloseAnnotations {
+            AnnotatedStringBuilder& builder;
+            std::size_t depth = builder.m_Stack.size();
+            ~CloseAnnotations() { builder.CloseTo(depth); }
+        };
         int Push(Range<Annotation> r) { m_Annotations.push_back(std::move(r)); m_Stack.push_back(int(m_Annotations.size() - 1)); return int(m_Stack.size() - 1); }
         std::string m_Text;
         int m_Length = 0;

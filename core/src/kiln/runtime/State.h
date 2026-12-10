@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <type_traits>
+#include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -55,6 +56,7 @@ namespace kiln::rt {
     protected:
         void RecordRead() const;
         void RecordWrite();
+        static void RequireWritable();
 
     private:
         friend class Observation;
@@ -68,6 +70,8 @@ namespace kiln::rt {
         // Runs fn with reads attributed to subscriber (nested runs restore the outer reader).
         // The subscriber's previous reads are replaced.
         static void Track(Subscriber& subscriber, const kiln::Function<void()>& fn);
+        // snapshotFlow runs its read block in a read-only observation, including nested reads.
+        static void TrackReadOnly(Subscriber& subscriber, const kiln::Function<void()>& fn);
         // Runs fn with no reader: reads inside are not recorded (event handlers, effects).
         static void Untracked(const kiln::Function<void()>& fn);
 
@@ -81,6 +85,7 @@ namespace kiln::rt {
         static void SetChangeListener(kiln::Function<void()> listener);
 
     private:
+        inline static thread_local bool s_ReadOnly = false;
         friend class StateObject;
         friend class Subscriber;
         friend class DerivedBase;
@@ -98,6 +103,10 @@ namespace kiln::rt {
         template<typename T> bool operator()(const T&, const T&) const { return false; }
     };
 
+    inline void StateObject::RequireWritable() {
+        if (Observation::s_ReadOnly) [[unlikely]] throw std::logic_error("Cannot mutate state in a snapshotFlow read block");
+    }
+
     template<typename T, typename Policy = StructuralEquality>
     class State final : public StateObject {
     public:
@@ -108,11 +117,12 @@ namespace kiln::rt {
         const T& Peek() const { return m_Value; }   // read without subscribing
         void Set(T value) {
             if (Policy{}(m_Value, value)) return;
+            RequireWritable();
             m_Value = std::move(value);
             RecordWrite();
         }
         // Mutate in place; always counts as a change.
-        template<typename Fn> void Update(Fn&& fn) { fn(m_Value); RecordWrite(); }
+        template<typename Fn> void Update(Fn&& fn) { RequireWritable(); fn(m_Value); RecordWrite(); }
 
     private:
         T m_Value{};
@@ -165,17 +175,18 @@ namespace kiln::rt {
         const std::vector<T>& Get() const { RecordRead(); return m_Items; }
         std::size_t Size() const { RecordRead(); return m_Items.size(); }
         const T& operator[](std::size_t i) const { RecordRead(); return m_Items[i]; }
-        void Add(T item) { m_Items.push_back(std::move(item)); RecordWrite(); }
-        void Insert(std::size_t at, T item) { m_Items.insert(m_Items.begin() + std::ptrdiff_t(at), std::move(item)); RecordWrite(); }
-        void RemoveAt(std::size_t i) { m_Items.erase(m_Items.begin() + std::ptrdiff_t(i)); RecordWrite(); }
+        void Add(T item) { RequireWritable(); m_Items.push_back(std::move(item)); RecordWrite(); }
+        void Insert(std::size_t at, T item) { RequireWritable(); m_Items.insert(m_Items.begin() + std::ptrdiff_t(at), std::move(item)); RecordWrite(); }
+        void RemoveAt(std::size_t i) { RequireWritable(); m_Items.erase(m_Items.begin() + std::ptrdiff_t(i)); RecordWrite(); }
         // removeRange: [from, to), one change.
         void RemoveRange(std::size_t from, std::size_t to) {
             if (from >= to) return;
+            RequireWritable();
             m_Items.erase(m_Items.begin() + std::ptrdiff_t(from), m_Items.begin() + std::ptrdiff_t(to));
             RecordWrite();
         }
-        void Clear() { if (!m_Items.empty()) { m_Items.clear(); RecordWrite(); } }
-        template<typename Fn> void Update(Fn&& fn) { fn(m_Items); RecordWrite(); }
+        void Clear() { if (!m_Items.empty()) { RequireWritable(); m_Items.clear(); RecordWrite(); } }
+        template<typename Fn> void Update(Fn&& fn) { RequireWritable(); fn(m_Items); RecordWrite(); }
 
     private:
         std::vector<T> m_Items;
@@ -191,11 +202,15 @@ namespace kiln::rt {
         std::size_t Size() const { RecordRead(); return m_Items.size(); }
         bool Contains(const K& k) const { RecordRead(); return m_Items.contains(k); }
         const V* Find(const K& k) const { RecordRead(); auto it = m_Items.find(k); return it == m_Items.end() ? nullptr : &it->second; }
-        void Put(K k, V v) { m_Items.insert_or_assign(std::move(k), std::move(v)); RecordWrite(); }
+        void Put(K k, V v) { RequireWritable(); m_Items.insert_or_assign(std::move(k), std::move(v)); RecordWrite(); }
         // putAll: one change for all the entries.
         template<typename Range> void PutAll(const Range& entries) {
             bool any = false;
-            for (const auto& [k, v] : entries) { m_Items.insert_or_assign(k, v); any = true; }
+            for (const auto& [k, v] : entries) {
+                if (!any) RequireWritable();
+                m_Items.insert_or_assign(k, v);
+                any = true;
+            }
             if (any) RecordWrite();
         }
         bool ContainsValue(const V& v) const {
@@ -210,9 +225,16 @@ namespace kiln::rt {
             for (const auto& [k, v] : m_Items) out.push_back(k);
             return out;
         }
-        bool Remove(const K& k) { if (!m_Items.erase(k)) return false; RecordWrite(); return true; }
-        void Clear() { if (!m_Items.empty()) { m_Items.clear(); RecordWrite(); } }
-        template<typename Fn> void Update(Fn&& fn) { fn(m_Items); RecordWrite(); }
+        bool Remove(const K& k) {
+            auto at = m_Items.find(k);
+            if (at == m_Items.end()) return false;
+            RequireWritable();
+            m_Items.erase(at);
+            RecordWrite();
+            return true;
+        }
+        void Clear() { if (!m_Items.empty()) { RequireWritable(); m_Items.clear(); RecordWrite(); } }
+        template<typename Fn> void Update(Fn&& fn) { RequireWritable(); fn(m_Items); RecordWrite(); }
 
     private:
         std::unordered_map<K, V, Hash> m_Items;
@@ -227,24 +249,27 @@ namespace kiln::rt {
         const std::unordered_set<T, Hash>& Get() const { RecordRead(); return m_Items; }
         std::size_t Size() const { RecordRead(); return m_Items.size(); }
         bool Contains(const T& v) const { RecordRead(); return m_Items.contains(v); }
-        bool Add(T v) { if (!m_Items.insert(std::move(v)).second) return false; RecordWrite(); return true; }
-        bool Remove(const T& v) { if (!m_Items.erase(v)) return false; RecordWrite(); return true; }
-        void Clear() { if (!m_Items.empty()) { m_Items.clear(); RecordWrite(); } }
-        template<typename Fn> void Update(Fn&& fn) { fn(m_Items); RecordWrite(); }
+        bool Add(T v) { RequireWritable(); if (!m_Items.insert(std::move(v)).second) return false; RecordWrite(); return true; }
+        bool Remove(const T& v) { RequireWritable(); if (!m_Items.erase(v)) return false; RecordWrite(); return true; }
+        void Clear() { if (!m_Items.empty()) { RequireWritable(); m_Items.clear(); RecordWrite(); } }
+        template<typename Fn> void Update(Fn&& fn) { RequireWritable(); fn(m_Items); RecordWrite(); }
         // addAll / removeAll / retainAll: one change when the set changed; containsAll.
         template<typename Range> bool AddAll(const Range& r) {
+            RequireWritable();
             bool changed = false;
             for (const auto& v : r) changed |= m_Items.insert(v).second;
             if (changed) RecordWrite();
             return changed;
         }
         template<typename Range> bool RemoveAll(const Range& r) {
+            RequireWritable();
             bool changed = false;
             for (const auto& v : r) changed |= m_Items.erase(v) > 0;
             if (changed) RecordWrite();
             return changed;
         }
         template<typename Range> bool RetainAll(const Range& r) {
+            RequireWritable();
             const std::unordered_set<T, Hash> keep(std::begin(r), std::end(r));
             const std::size_t before = m_Items.size();
             std::erase_if(m_Items, [&](const T& v) { return !keep.contains(v); });

@@ -111,7 +111,8 @@ TEST(NotificationActionsReachTheirHandlers) {
 TEST(NotificationChannelsAndGroupsRoundTrip) {
     NotificationChannel c{ .id = "alerts", .name = "Alerts", .description = "Urgent", .importance = kImportanceHigh, .groupId = "work",
                            .showBadge = false, .lights = true, .lightColor = 0xFFFF0000, .vibration = true, .vibrationPattern = { 0, 250, 100, 250 },
-                           .sound = std::string(), .lockscreenVisibility = int(NotificationVisibility::Secret), .parentChannelId = "chats",
+                           .sound = std::string(), .audioAttributes = NotificationAudioAttributes{4, 1, 1, 2, 1},
+                           .lockscreenVisibility = int(NotificationVisibility::Secret), .parentChannelId = "chats",
                            .conversationId = "u1", .canBubble = true, .importantConversation = true };
     CHECK(ui::detail::DecodeChannel(ui::detail::EncodeChannel(c)) == c);
     NotificationChannel d{ .id = "default", .name = "Default" };

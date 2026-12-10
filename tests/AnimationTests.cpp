@@ -60,6 +60,87 @@ TEST(AnimatableInterruptsAndHonoursScale) {
     SetDurationScale(1);
 }
 
+TEST(AnimatableResetsVelocityAndRunningOnCallerCancellation) {
+    rt::Dispatcher d;
+    Animatable a(0.f);
+    auto tween = [&]() -> rt::Task<> { co_await a.AnimateTo(10.f, Tween(100, 0, Linear())); };
+    auto decay = [&]() -> rt::Task<> { co_await a.AnimateDecay(20, std::make_shared<ExponentialDecay>()); };
+    auto first = rt::Launch(d, tween());
+    d.RunFrame(0);
+    d.RunFrame(50'000'000);
+    CHECK(a.IsRunning());
+    CHECK_NEAR(a.Velocity()[0], 100.f, .01f);
+
+    auto next = rt::Launch(d, decay());
+    first.Cancel();
+    CHECK(a.IsRunning());
+    CHECK_EQ(a.Velocity()[0], 20.f);
+    next.Cancel();
+    CHECK(!a.IsRunning());
+    CHECK_EQ(a.Velocity()[0], 0.f);
+    CHECK_EQ(a.Float(), 5.f);
+    a.UpdateBounds(std::nullopt, Vec{2.f});
+    CHECK_EQ(a.Float(), 2.f); // idle clamping works again after cancellation
+}
+
+TEST(AnimatableCanBeDestroyedWhileItsJobWaitsForAFrame) {
+    rt::Dispatcher d;
+    auto a = std::make_unique<Animatable>(2.f);
+    auto pending = a->AnimateTo(5.f, Tween(100));
+    AnimationResult result{};
+    auto wait = [](rt::Task<AnimationResult> task, AnimationResult& result) -> rt::Task<> {
+        result = co_await task;
+    };
+    auto job = rt::Launch(d, wait(std::move(pending), result));
+    a.reset();
+    d.RunFrame(16'000'000);
+    CHECK(job.Done());
+    CHECK_EQ(result.reason, EndReason::Interrupted);
+    CHECK_EQ(result.endValue[0], 2.f);
+}
+
+TEST(AnimatableClampsIdleValuesAndReportsFinalFrameBounds) {
+    rt::Dispatcher d;
+    Animatable a(5.0f);
+    a.UpdateBounds(Vec{-2}, Vec{3});
+    CHECK_EQ(a.Float(), 3.f);
+    CHECK_EQ(a.Target()[0], 5.f);
+    CHECK_THROWS(a.UpdateBounds(Vec{4}, Vec{2}));
+    CHECK_EQ((*a.UpperBound())[0], 3.f);
+
+    a.SnapTo(0);
+    AnimationResult result{};
+    auto animation = [&]() -> rt::Task<> {
+        result = co_await a.AnimateTo(10.f, Tween(100, 0, Linear()));
+    };
+    auto job = rt::Launch(d, animation());
+    d.RunFrame(0);
+    d.RunFrame(100'000'000); // the final sample is the first sample past the bound
+    CHECK(job.Done());
+    CHECK_EQ(result.reason, EndReason::BoundReached);
+    CHECK_EQ(result.endValue[0], 3.f);
+    CHECK_NEAR(result.endVelocity[0], 100.f, .01f);
+    CHECK_EQ(a.Velocity()[0], 0.f);
+    CHECK(!a.IsRunning());
+}
+
+TEST(AnimatableDecayReturnsTheVelocityAtTheReachedBound) {
+    rt::Dispatcher d;
+    Animatable a(0.f);
+    a.UpdateBounds(std::nullopt, Vec{.25f});
+    auto spec = std::make_shared<ExponentialDecay>();
+    AnimationResult result{};
+    auto animation = [&]() -> rt::Task<> { result = co_await a.AnimateDecay(100, spec); };
+    auto job = rt::Launch(d, animation());
+    d.RunFrame(0);
+    d.RunFrame(16'000'000);
+    CHECK(job.Done());
+    CHECK_EQ(result.reason, EndReason::BoundReached);
+    CHECK_EQ(result.endValue[0], .25f);
+    CHECK_NEAR(result.endVelocity[0], spec->VelocityAt(16'000'000, 0, 100), .01f);
+    CHECK_EQ(a.Velocity()[0], 0.f);
+}
+
 #include "kiln/foundation/Animate.h"
 #include "kiln/ui/ColorSpace.h"
 

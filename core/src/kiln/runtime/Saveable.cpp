@@ -2,6 +2,8 @@
 #include <kiln/Function.h>
 
 #include <cstring>
+#include <stdexcept>
+#include <string_view>
 
 namespace kiln::rt {
 
@@ -15,7 +17,39 @@ namespace kiln::rt {
         return v;
     }
 
+    namespace {
+        bool IsBlankKey(std::string_view key) {
+            // Kotlin Char.isWhitespace on Android: ASCII space/control whitespace and
+            // Unicode space, line and paragraph separators. All are BMP characters.
+            while (!key.empty()) {
+                const auto ch = static_cast<unsigned char>(key.front());
+                if (ch == ' ' || (ch >= 9 && ch <= 13) || (ch >= 0x1c && ch <= 0x1f)) {
+                    key.remove_prefix(1);
+                    continue;
+                }
+                if (key.starts_with("\xc2\xa0")) {
+                    key.remove_prefix(2); // U+00A0
+                    continue;
+                }
+                if (key.size() >= 3) {
+                    const auto second = static_cast<unsigned char>(key[1]);
+                    const auto third = static_cast<unsigned char>(key[2]);
+                    if ((ch == 0xe1 && second == 0x9a && third == 0x80) || // U+1680
+                        (ch == 0xe2 && second == 0x80 && ((third >= 0x80 && third <= 0x8a) || third == 0xa8 || third == 0xa9 || third == 0xaf)) ||
+                        (ch == 0xe2 && second == 0x81 && third == 0x9f) || // U+205F
+                        (ch == 0xe3 && second == 0x80 && third == 0x80)) { // U+3000
+                        key.remove_prefix(3);
+                        continue;
+                    }
+                }
+                return false;
+            }
+            return true;
+        }
+    }
+
     std::uint64_t SaveableStateRegistry::RegisterProvider(const std::string& key, kiln::Function<SavedValue()> provider) {
+        if (IsBlankKey(key)) throw std::invalid_argument("Registered key is empty or blank");
         const std::uint64_t id = m_NextId++;
         m_Providers[key].emplace_back(id, std::move(provider));
         return id;
@@ -33,8 +67,9 @@ namespace kiln::rt {
         for (const auto& [key, list] : m_Providers) {
             if (list.size() == 1) {
                 SavedValue v = list[0].second();
+                // A lone null provider adds nothing. Don't discard a restore value that
+                // hasn't been consumed yet (SaveableStateValue.value).
                 if (!v.IsNull()) out[key] = { std::move(v) };
-                else out.erase(key);
             } else {
                 std::vector<SavedValue> values;
                 values.reserve(list.size());
@@ -53,16 +88,32 @@ namespace kiln::rt {
             SaveableStateRegistry::Values restored;
             if (auto it = m_Saved.find(key); it != m_Saved.end()) { restored = std::move(it->second); m_Saved.erase(it); }
             live = std::make_shared<SaveableStateRegistry>(std::move(restored));
+            if (m_Keys) m_Keys->Add(key);
         }
         return live;
     }
 
-    void SaveableStateHolder::Close(const std::string& key) {
+    void SaveableStateHolder::Close(const std::string& key, const SaveableStateRegistry* expected) {
         auto it = m_Live.find(key);
-        if (it == m_Live.end()) return;
-        auto values = it->second->PerformSave();
-        if (!values.empty()) m_Saved[key] = std::move(values);
+        if (it == m_Live.end() || (expected && it->second.get() != expected)) return;
+        m_Saved[key] = it->second->PerformSave();
         m_Live.erase(it);
+    }
+
+    void SaveableStateHolder::RemoveState(const std::string& key) {
+        m_Saved.erase(key);
+        m_Live.erase(key);
+        if (m_Keys) m_Keys->Remove(key);
+    }
+
+    const std::unordered_set<std::string>& SaveableStateHolder::Keys() const {
+        if (!m_Keys) {
+            std::unordered_set<std::string> keys;
+            for (const auto& [key, _] : m_Saved) keys.insert(key);
+            for (const auto& [key, _] : m_Live) keys.insert(key);
+            m_Keys = std::make_unique<StateSet<std::string>>(std::move(keys));
+        }
+        return m_Keys->Get();
     }
 
     // Encoded as [key, [name, [values...]]...] pairs.
@@ -73,11 +124,12 @@ namespace kiln::rt {
             return SavedValue(SavedValue::List{ SavedValue(key), SavedValue(std::move(entries)) });
         };
         SavedValue::List out;
-        for (const auto& [key, values] : m_Saved) out.push_back(encode(key, values));
+        for (const auto& [key, values] : m_Saved) if (!values.empty()) out.push_back(encode(key, values));
         for (const auto& [key, reg] : m_Live) {
             auto values = reg->PerformSave();
             if (!values.empty()) out.push_back(encode(key, values));
         }
+        if (out.empty()) return {};
         return SavedValue(std::move(out));
     }
 
@@ -99,6 +151,7 @@ namespace kiln::rt {
                 if (name && vals) values[*name] = *vals;
             }
             m_Saved[*key] = std::move(values);
+            if (m_Keys) m_Keys->Add(*key);
         }
     }
 
@@ -223,12 +276,27 @@ namespace kiln::rt {
         const bool shared = !weak.expired();
         // key(key) { ... }: each key's content is its own group.
         c->Child([c, h, weak, shared, key, content = std::move(content)] {
-            auto& registry = c->Remember<std::shared_ptr<SaveableStateRegistry>>([&] { return h->Open(key); });
-            c->DisposableEffect({}, [h, weak, shared, key] {
-                return [h, weak, shared, key] {
-                    if (!shared) h->Close(key);
-                    else if (auto live = weak.lock()) live->Close(key);
-                };
+            auto& registry = c->Remember<std::shared_ptr<SaveableStateRegistry>>([&] {
+                // Construct while composing, but claim the key only after disposals run.
+                // If this replaces a provider in the same apply, it may still be live here.
+                SaveableStateRegistry::Values restored;
+                if (auto active = h->m_Live.find(key); active != h->m_Live.end())
+                    restored = active->second->PerformSave();
+                else if (auto saved = h->m_Saved.find(key); saved != h->m_Saved.end())
+                    restored = saved->second;
+                return std::make_shared<SaveableStateRegistry>(std::move(restored));
+            }, Keys(h));
+            c->DisposableEffect(Keys(h), [h, weak, shared, key, registry] {
+                auto keep = weak.lock();
+                if (shared && !keep) return kiln::Function<void()>{};
+                if (!h->m_Live.emplace(key, registry).second)
+                    throw std::invalid_argument("SaveableStateProvider key used multiple times: " + key);
+                h->m_Saved.erase(key);
+                if (h->m_Keys) h->m_Keys->Add(key);
+                return kiln::Function<void()>([h, weak, shared, key, registry] {
+                    if (!shared) h->Close(key, registry.get());
+                    else if (auto live = weak.lock()) live->Close(key, registry.get());
+                });
             });
             c->Provide(LocalSaveableStateRegistry, registry.get(), content);
         }, Key(std::string_view(key)));

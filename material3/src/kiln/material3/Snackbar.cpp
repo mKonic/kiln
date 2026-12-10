@@ -64,7 +64,8 @@ namespace kiln::material3 {
                     if (!job || job->cancelled) continue;
                     job->unregister = [this, w] { Unlock(); };   // cancelled before it runs: pass the lock on
                     std::weak_ptr<char> weak = alive;
-                    rt::Dispatcher::Main().Post([w, weak] {
+                    // Mutex handoff resumes on the waiting call's coroutine dispatcher.
+                    job->dispatcher->Post([w, weak] {
                         auto job = w->job.lock();
                         if (weak.expired() || !job || job->cancelled) return;
                         job->unregister = nullptr;
@@ -110,7 +111,8 @@ namespace kiln::material3 {
                 m_Job.reset();
                 job->unregister = nullptr;
                 std::weak_ptr<rt::JobState> weak = job;
-                rt::Dispatcher::Main().Post([h, weak] {
+                // SnackbarDataImpl resumes the caller's continuation, not the host's clock.
+                job->dispatcher->Post([h, weak] {
                     auto job = weak.lock();
                     if (job && !job->cancelled) rt::ResumeJob(job, h);
                 });

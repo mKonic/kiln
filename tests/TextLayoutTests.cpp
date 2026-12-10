@@ -13,6 +13,7 @@
 #include "kiln/ui/Accessibility.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 
@@ -186,6 +187,33 @@ TEST(MultiParagraphStacksParagraphStyles) {
     }
     // Paragraphs release their handles.
     CHECK(backend.released == backend.layouts);
+}
+
+TEST(MultiParagraphValidatesPlaceholdersEvenInTruncatedText) {
+    FakeText backend;
+    AnnotatedStringBuilder b;
+    b.Append("one");
+    b.WithStyle(ParagraphStyle{}, [&] { b.Append("two"); });
+    b.WithStyle(ParagraphStyle{}, [&] { b.Append("six"); });
+    const auto text = b.ToAnnotatedString();
+    const TextStyle style(Sp(20));
+    const ui::Density density{1, 1};
+    const auto direction = ui::LayoutDirection::Ltr;
+    const ParagraphConstraints singleLine{ 150, INFINITY, 1, TextOverflow::Clip };
+    const Placeholder placeholder{Sp(10), Sp(10)};
+    const std::array<Range<Placeholder>, 1> crossing{{{placeholder, 5, 7}}};
+    CHECK_THROWS(MeasureIntrinsics(&backend, text, style, density, direction, crossing));
+    CHECK_THROWS(MultiParagraph(&backend, text, style, density, direction, singleLine, crossing));
+
+    const std::array<Range<Placeholder>, 2> valid{{{placeholder, 0, 1}, {placeholder, 6, 8}}};
+    const MultiParagraph mp(&backend, text, style, density, direction, singleLine, valid);
+    CHECK(mp.DidExceedMaxLines());
+    CHECK_EQ(mp.PlaceholderRects().size(), 2u);
+    CHECK(!mp.PlaceholderRects()[1]);
+    CHECK_EQ(mp.BoundingBox(7).w, 0.f); // truncated paragraphs return the laid-out end caret
+    std::vector<float> boxes;
+    mp.FillBoundingBoxes(1, 8, boxes);
+    CHECK_EQ(boxes.size(), 8u); // only the visible paragraph contributed boxes
 }
 
 TEST(LayoutTextSizesToIntrinsicsAndConstraints) {

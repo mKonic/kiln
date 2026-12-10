@@ -13,6 +13,7 @@
 #include "kiln/runtime/Task.h"
 
 #include <functional>
+#include <memory>
 #include <optional>
 
 namespace kiln::anim {
@@ -50,12 +51,20 @@ namespace kiln::anim {
         void SnapTo(Vec value);
         void SnapTo(float value) { SnapTo(Vec{ value, 0, 0, 0 }); }
         void Stop();
-        // Values outside the bounds stop the animation at the bound (BoundReached).
-        void UpdateBounds(std::optional<Vec> lower, std::optional<Vec> upper) { m_Lower = lower; m_Upper = upper; }
+        // Clamp idle values immediately. Running animations check the new bounds at their
+        // next frame and return BoundReached with the frame's velocity if clamped.
+        void UpdateBounds(std::optional<Vec> lower, std::optional<Vec> upper);
         const std::optional<Vec>& LowerBound() const { return m_Lower; }
         const std::optional<Vec>& UpperBound() const { return m_Upper; }
 
     private:
+        using Lifetime = std::weak_ptr<const char>;
+        Lifetime ActiveLifetime();
+        struct RunningAnimation;
+        rt::Task<AnimationResult> RunTo(Lifetime lifetime, Vec target, SpecPtr spec, std::optional<Vec> initialVelocity,
+                                        kiln::Function<void(const Vec&)> onFrame);
+        rt::Task<AnimationResult> RunDecay(Lifetime lifetime, float initialVelocity, std::shared_ptr<const DecaySpec> decay,
+                                           kiln::Function<void(float)> onFrame);
         Vec Clamp(const Vec& v, bool& clamped) const;
         rt::State<Vec, rt::NeverEqual> m_Value;
         rt::State<bool> m_Running{ false };
@@ -64,6 +73,7 @@ namespace kiln::anim {
         int m_Dims;
         std::uint64_t m_Generation = 0;
         std::optional<Vec> m_Lower, m_Upper;
+        std::shared_ptr<const char> m_Lifetime; // allocated on first animation, destroyed before the state
     };
 
 

@@ -82,6 +82,9 @@ void Clock() {
 }
 ```
 
+As in Compose, an exception that escapes the coroutine isn't caught for you: it ends the app.
+Catch the errors you expect inside the task.
+
 ### DisposableEffect
 
 Runs setup when the call enters the composition and the returned cleanup when it leaves:
@@ -96,7 +99,9 @@ c.DisposableEffect(kiln::rt::Keys{ topic }, [topic] {
 
 ### SideEffect
 
-`c.SideEffect(fn)` runs `fn` after every successful recomposition of the call.
+`c.SideEffect(fn)` runs `fn` after every successful recomposition of the call, after
+remember callbacks and `DisposableEffect` setup. Use `c.SideEffect(keys, fn)` to run it
+only when the call first enters the composition or its keys change.
 
 ### Coroutines from events
 
