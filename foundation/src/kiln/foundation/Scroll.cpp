@@ -551,9 +551,10 @@ namespace kiln::foundation {
             // onScrollingEvent: queue the pixel delta (drag direction) if we can scroll that way.
             auto offer = [&s, logic, w](PointerEvent& e) {
                 const auto& cfg = s.Config();
-                const Offset d = e.changes[0].scrollDelta;
-                // AndroidConfig.calculateMouseWheelScroll: scrollDelta * -factor (wheel up = finger
-                // moving down = towards the start).
+                // AndroidConfig.calculateMouseWheelScroll: every change's scrollDelta summed, times
+                // -factor (wheel up = finger moving down = towards the start).
+                Offset d{};
+                for (const auto& c : e.changes) d = d + c.scrollDelta;
                 const float px = -(logic->orientation == Orientation::Vertical ? d.y * cfg.verticalScrollFactor : d.x * cfg.horizontalScrollFactor);
                 const float directional = logic->Reverse(px);
                 const bool can = directional < 0 ? logic->state->CanScrollBackward() : directional > 0 && logic->state->CanScrollForward();
