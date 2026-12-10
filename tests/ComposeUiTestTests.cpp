@@ -506,7 +506,7 @@ TEST(UiTestIndirectInputUsesPadCoordinatesAndTheFocusedPath) {
         if (!c.historical.empty()) CHECK_EQ(c.uptimeMillis - c.historical.front().uptimeMillis, 7);
         CHECK(focused.events[2].changes.front().ChangedToUpIgnoreConsumed());
     }
-    t.OnRoot().PerformMultiModalInput([](MultiModalInjectionScope& s) {
+    t.OnRoot().PerformMultiModalInput([pad](MultiModalInjectionScope& s) {
         s.IndirectPointer(Axis::Y, pad, [](auto& p) { p.Down(p.Center()); });
         s.Touch([](auto& p) { p.Click(); });
         s.IndirectPointer(Axis::Y, pad, [](auto& p) { CHECK(!p.CurrentPosition()); });

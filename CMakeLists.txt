@@ -28,7 +28,10 @@ target_include_directories(kiln_core PUBLIC include core/src render)
 target_link_libraries(kiln_core PUBLIC hearth PRIVATE clipper2 skia_shadow)
 target_compile_options(kiln_core PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 kiln_embed_shaders(kiln_core render/shaders)
-if(NOT ANDROID)
+if(ANDROID)
+    # Locale matching uses the NDK's ICU API even without the JNI platform layer.
+    target_link_libraries(kiln_core PRIVATE icu)
+else()
     # net::Fetch on the desktop (Android goes through HttpURLConnection).
     find_package(CURL REQUIRED)
     target_link_libraries(kiln_core PRIVATE CURL::libcurl)
@@ -132,7 +135,7 @@ endfunction()
 if(ANDROID)
     file(GLOB KILN_ANDROID_SOURCES CONFIGURE_DEPENDS platform/android/jni/*.cpp)
     add_library(kiln_android STATIC ${KILN_ANDROID_SOURCES})
-    target_link_libraries(kiln_android PUBLIC kiln_foundation jnigraphics android nativewindow log mediandk aaudio camera2ndk icu)
+    target_link_libraries(kiln_android PUBLIC kiln_foundation jnigraphics android nativewindow log mediandk aaudio camera2ndk)
     target_compile_options(kiln_android PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 
     # An app is one shared library linking kiln statically; KilnActivity loads it by the
