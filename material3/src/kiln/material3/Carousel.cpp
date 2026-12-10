@@ -8,10 +8,10 @@
 #include "kiln/foundation/Snapping.h"
 #include "kiln/graphics/Shape.h"
 #include "kiln/material3/internal/CarouselKeylines.h"
-#include "kiln/runtime/Saveable.h"
 #include "kiln/ui/Locals.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 
 namespace kiln::material3 {
@@ -30,19 +30,27 @@ namespace kiln::material3 {
         co_await m_Pager.AnimateScrollToPage(item, 0, std::move(spec));
     }
 
-    std::shared_ptr<CarouselState> RememberCarouselState(int initialItem, kiln::Function<int()> itemCount, rt::Key key) {
-        // [currentItem, currentItemOffsetFraction, itemCount] (CarouselState.Saver).
-        auto saver = rt::ListSaver<std::shared_ptr<CarouselState>>(
-            [](const std::shared_ptr<CarouselState>& s) {
+    rt::Saver<std::shared_ptr<CarouselState>> CarouselState::Saver() {
+        return rt::ListSaver<std::shared_ptr<CarouselState>>(
+            [](const std::shared_ptr<CarouselState>& s) -> rt::SavedValue::List {
+                if (!s) return {};
                 const auto& p = s->PagerState();
-                return rt::SavedValue::List{ p.CurrentPage(), double(std::clamp(p.CurrentPageOffsetFraction(), -0.5f, 0.5f)), p.PageCount() };
+                return { p.CurrentPage(), p.CurrentPageOffsetFraction(), p.PageCount() };
             },
-            [itemCount](const rt::SavedValue::List& l) -> std::optional<std::shared_ptr<CarouselState>> {
+            [](const rt::SavedValue::List& l) -> std::optional<std::shared_ptr<CarouselState>> {
                 if (l.size() < 3) return std::nullopt;
-                return std::make_shared<CarouselState>(int(rt::SavedNumber(l[0]).value_or(0)), float(rt::SavedNumber(l[1]).value_or(0)), itemCount);
+                const auto* item = std::get_if<std::int64_t>(&l[0].v);
+                const auto fraction = rt::SavedNumber(l[1]);
+                const auto* count = std::get_if<std::int64_t>(&l[2].v);
+                if (!item || *item < 0 || *item > INT_MAX || !count || *count < 0 || *count > INT_MAX ||
+                    !fraction || !(*fraction >= -0.5 && *fraction <= 0.5)) return std::nullopt;
+                return std::make_shared<CarouselState>(int(*item), float(*fraction), [n = int(*count)] { return n; });
             });
+    }
+
+    std::shared_ptr<CarouselState> RememberCarouselState(int initialItem, kiln::Function<int()> itemCount, rt::Key key) {
         auto& s = rt::RememberSaveable<std::shared_ptr<CarouselState>>(
-            [&] { return std::make_shared<CarouselState>(initialItem, 0.0f, itemCount); }, saver, {}, key);
+            [&] { return std::make_shared<CarouselState>(initialItem, 0.0f, itemCount); }, CarouselState::Saver(), {}, key);
         s->PagerState().SetPageCountProvider(std::move(itemCount));
         return s;
     }

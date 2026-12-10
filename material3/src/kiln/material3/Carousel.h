@@ -10,6 +10,7 @@
 #include <kiln/Function.h>
 #include "kiln/foundation/Lazy.h"
 #include "kiln/foundation/Pager.h"
+#include "kiln/runtime/Saveable.h"
 #include "kiln/runtime/State.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/Modifier.h"
@@ -27,6 +28,10 @@ namespace kiln::material3 {
         CarouselState(int currentItem, float currentItemOffsetFraction, kiln::Function<int()> itemCount);
         CarouselState(const CarouselState&) = delete;
         CarouselState& operator=(const CarouselState&) = delete;
+
+        // Saves the current item, offset fraction and item count. A standalone restore uses
+        // the saved count until the caller supplies a new provider through the pager.
+        static rt::Saver<std::shared_ptr<CarouselState>> Saver();
 
         // The item closest to its snapped position (observable).
         int CurrentItem() const { return m_Pager.CurrentPage(); }

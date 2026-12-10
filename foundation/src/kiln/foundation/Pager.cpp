@@ -15,6 +15,10 @@ namespace kiln::foundation {
         constexpr float kMinFlingVelocityDp = 400;      // MinFlingVelocityDp
         constexpr float kPositionThresholdDp = 56;      // DefaultPositionThreshold
         constexpr int kMaxPagesForAnimateScroll = 3;
+        void RequirePageOffset(float fraction) {
+            if (!(fraction >= -0.5f && fraction <= 0.5f))
+                throw std::invalid_argument("pageOffsetFraction must be between -0.5 and 0.5");
+        }
     }
 
     PagerState::PagerState(int currentPage, float fraction, kiln::Function<int()> pageCount)
@@ -23,8 +27,9 @@ namespace kiln::foundation {
         m_OwnScrollDirection = true;
         // The first measure rests the page at its snap position, `fraction` pages past it; the
         // fraction reads back before the first layout.
-        m_PendingFraction = std::clamp(fraction, -0.5f, 0.5f);
-        if (fraction != 0) m_Fraction.Set(*m_PendingFraction);
+        RequirePageOffset(fraction);
+        m_PendingFraction = fraction;
+        if (fraction != 0) m_Fraction.Set(fraction);
     }
 
     float PagerState::ConsumeScrollDelta(float delta) {
@@ -78,7 +83,9 @@ namespace kiln::foundation {
 
     void PagerState::ScrollToPage(int page, float fraction) {
         ScrollSession session(*this, {});
-        if (session.Current()) UpdateCurrentPage(page, fraction);
+        if (!session.Current()) return;
+        RequirePageOffset(fraction);
+        UpdateCurrentPage(page, fraction);
     }
 
     void PagerState::UpdateCurrentPage(int page, float fraction) {
@@ -102,6 +109,7 @@ namespace kiln::foundation {
 
     rt::Task<> PagerState::AnimateScrollToPage(int page, float fraction, anim::SpecPtr spec) {
         if ((page == m_Current.Peek() && fraction == m_Fraction.Peek()) || PageCount() == 0) co_return;
+        RequirePageOffset(fraction);
         const int target = std::clamp(page, 0, PageCount() - 1);
         anim::Animatable a(0.0f);
         bool stopped = false;

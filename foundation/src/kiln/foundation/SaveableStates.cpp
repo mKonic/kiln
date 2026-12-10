@@ -56,7 +56,9 @@ namespace kiln::foundation {
             },
             [pageCount](const rt::SavedValue::List& l) -> std::optional<std::shared_ptr<PagerState>> {
                 if (l.size() < 3) return std::nullopt;
-                return std::make_shared<PagerState>(IntAt(l, 0), float(NumberAt(l, 1)), pageCount);
+                const auto offset = rt::SavedNumber(l[1]);
+                if (!offset || !(*offset >= -0.5 && *offset <= 0.5)) return std::nullopt;
+                return std::make_shared<PagerState>(IntAt(l, 0), float(*offset), pageCount);
             });
         auto& s = rt::RememberSaveable<std::shared_ptr<PagerState>>(
             [&] { return std::make_shared<PagerState>(initialPage, initialFraction, pageCount); }, saver, {}, key);

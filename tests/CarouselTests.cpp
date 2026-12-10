@@ -11,6 +11,61 @@ using namespace kiln;
 using namespace kiln::material3;
 using namespace kiln::material3::internal::carousel;
 
+TEST(CarouselSaverRestoresItemFractionAndCountWithoutAComposition) {
+    auto saver = CarouselState::Saver();
+    for (float fraction : { -0.5f, 0.25f, 0.5f }) {
+        auto state = std::make_shared<CarouselState>(3, fraction, [] { return 17; });
+        auto saved = saver.save(state);
+        CHECK(saved == rt::SavedValue(rt::SavedValue::List{ 3, fraction, 17 }));
+        state.reset();
+        auto restored = saver.restore(saved);
+        CHECK(restored && *restored);
+        if (!restored || !*restored) continue;
+        CHECK_EQ((*restored)->CurrentItem(), 3);
+        CHECK_EQ((*restored)->PagerState().CurrentPageOffsetFraction(), fraction);
+        CHECK_EQ((*restored)->PagerState().PageCount(), 17);
+    }
+    CHECK(!saver.restore(rt::SavedValue::List{ 2, 0.25f }));
+    CHECK(!saver.restore(rt::SavedValue::List{ 2, 0.51f, 17 }));
+    CHECK(!saver.restore(rt::SavedValue::List{ 2, NAN, 17 }));
+    CHECK(!saver.restore(rt::SavedValue::List{ 2, 0.0f, "invalid" }));
+    CHECK(!saver.restore(rt::SavedValue::List{ 2, 0.0f, INT64_MAX }));
+}
+
+TEST(RememberedCarouselUpdatesItsItemCountProviderWithoutReplacingState) {
+    ui::Owner owner;
+    rt::Dispatcher dispatcher;
+    rt::Composition composition(owner.Root(), dispatcher);
+    std::shared_ptr<CarouselState> current;
+    rt::State<int> itemCount{ 4 };
+    composition.SetContent([&] {
+        const int count = itemCount.Get();
+        current = RememberCarouselState(0, [count] { return count; });
+    });
+    composition.Recompose();
+    auto first = current;
+    CHECK(current && current->PagerState().PageCount() == 4);
+    itemCount.Set(15);
+    rt::Observation::ApplyChanges();
+    composition.Recompose();
+    CHECK(current == first);
+    CHECK(current && current->PagerState().PageCount() == 15);
+}
+
+TEST(PagerRejectsInvalidOffsetsForInitialAndProgrammaticScrolling) {
+    using foundation::PagerState;
+    rt::Dispatcher dispatcher;
+    PagerState state(0, 0, [] { return 10; });
+    for (float fraction : { -0.51f, 0.51f, NAN, INFINITY }) {
+        CHECK_THROWS(PagerState(0, fraction, [] { return 10; }));
+        CHECK_THROWS(state.ScrollToPage(1, fraction));
+        CHECK_THROWS(rt::Launch(dispatcher, state.AnimateScrollToPage(1, fraction)));
+        CHECK(!state.IsScrollInProgress());
+    }
+    state.ScrollToPage(1, -0.5f);
+    state.ScrollToPage(1, 0.5f);
+}
+
 namespace {
     bool Feq(float a, float b, float eps = 0.001f) { return std::abs(a - b) <= eps; }
 
