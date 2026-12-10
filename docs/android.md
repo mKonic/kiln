@@ -418,7 +418,7 @@ it:
 ```cpp
 kiln::work::WorkerRegistration sync("sync", [](kiln::work::WorkContext c) -> kiln::rt::Task<kiln::work::Result> {
     try {
-        kiln::net::HttpResponse r = co_await kiln::net::Fetch({ .url = c.input });
+        kiln::net::HttpResponse r = co_await kiln::net::Fetch({ .url = c.input.GetString("url").value_or("") });
         co_return r.Ok() ? kiln::work::Result::Success() : kiln::work::Result::Retry();
     } catch (const kiln::net::HttpError&) {
         co_return kiln::work::Result::Retry();
@@ -426,25 +426,51 @@ kiln::work::WorkerRegistration sync("sync", [](kiln::work::WorkContext c) -> kil
 });
 
 void ScheduleSync() {
-    kiln::work::Enqueue("sync-notes", { .worker = "sync", .input = url,
-                                        .constraints = { .requiredNetwork = kiln::work::NetworkType::Connected },
-                                        .repeatIntervalMillis = 60 * 60 * 1000 });
+    kiln::work::EnqueueUniqueWork("sync-notes", kiln::work::ExistingWorkPolicy::Keep,
+                                  { .worker = "sync", .input = kiln::work::WorkDataOf({ { "url", url } }),
+                                    .constraints = { .requiredNetwork = kiln::work::NetworkType::Connected },
+                                    .repeatIntervalMillis = 60 * 60 * 1000 });
 }
 ```
 
-* Work is unique by name. Enqueuing the same name replaces the scheduled work, or keeps it
-  with `ExistingWorkPolicy::Keep`. `Cancel` and `CancelAll` remove work, and `Works()` lists
-  what is scheduled or running.
+* A work's input and output are `Data`: a small map of typed values (at most 10 KB), with
+  WorkManager's byte format. `Result::Success(data)` hands output on; `WorkContext::SetProgress`
+  publishes progress while the work runs.
+* `Enqueue` returns a work's id. `EnqueueUniqueWork` names it, and its `ExistingWorkPolicy`
+  says what happens when work by that name is unfinished: `Replace` cancels it, `Keep` keeps
+  it, `Append` and `AppendOrReplace` run the new work after it, and `Update` changes it in
+  place. `UpdateWork` updates a work by id.
+* Chains run one-time works in order, each given its parents' outputs merged into its input
+  (`inputMerger`: overwriting by default, or `kArrayCreatingInputMerger`):
+
+<!-- prelude: kiln::work::WorkRequest download1, download2, unzip; -->
+```cpp
+kiln::work::BeginWith({ download1, download2 }).Then(unzip).Enqueue();
+```
+
+  A step that fails or is cancelled fails or cancels the steps after it.
+* Each work has an id, tags and a state (enqueued, running, succeeded, failed, blocked,
+  cancelled). `GetWorkInfoById`, `GetWorkInfosByTag`, `GetWorkInfosForUniqueWork` and
+  `GetWorkInfos(WorkQuery)` read them, and each has a `…Flow` that follows changes.
+  `CancelWorkById`, `CancelAllWorkByTag`, `CancelUniqueWork` and `CancelAllWork` cancel work.
+  Finished work is kept for a day (`keepResultsForAtLeastMillis`), then pruned.
+* Works are kept in the app's `kiln_work` database, so they outlive the process. At most 20
+  of them are in JobScheduler at once (`SetMaxSchedulerLimit`, up to 50); the others wait for
+  a slot in the order they were enqueued. Works with content URI triggers take no slot, and
+  there may be at most 8 of them unfinished (`SetContentUriTriggerWorkersLimit`).
 * `Result::Retry()` runs the work again after the backoff delay. With exponential backoff
   (the default) the delay doubles each attempt; with linear backoff it grows by the delay
   each time. The default delay is 30 s and the most is 5 hours. `WorkContext::runAttemptCount`
   counts the attempts.
 * Periodic work (`repeatIntervalMillis`, at least 15 minutes) runs once per interval, inside
   the `flexMillis` window at the interval's end. A run that fails still runs again next
-  period.
+  period. `nextScheduleTimeOverride` moves the next run.
+* `expedited` work runs as soon as it can; out of quota, `outOfQuotaPolicy` runs it as
+  ordinary work or drops it. `constraints.contentUriTriggers` runs work when content changes,
+  and the worker finds the changed URIs in `WorkContext::triggeredContentUris`.
 * A worker runs on the main dispatcher, whether or not an activity is open. When the system
   stops it early, because a constraint stopped holding or its time ran out, the worker's task
-  is cancelled and the job runs again later.
+  is cancelled, `WorkInfo::stopReason` says why, and the work runs again later.
 * Network constraints need `android.permission.ACCESS_NETWORK_STATE`. Jobs survive a reboot
   when the app holds `android.permission.RECEIVE_BOOT_COMPLETED`. A force stop cancels them,
   as does a reboot without that permission; kiln keeps each job and schedules it again when

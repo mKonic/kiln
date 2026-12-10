@@ -2,7 +2,7 @@ package dev.kiln;
 
 import android.app.job.JobParameters;
 import android.app.job.JobService;
-import android.util.Base64;
+import android.net.Uri;
 import android.util.Log;
 
 import java.util.HashMap;
@@ -34,12 +34,16 @@ public class KilnJobService extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
-        String spec = params.getExtras().getString(KilnWork.EXTRA_SPEC);
-        if (spec == null) return false;
+        String id = params.getExtras().getString(KilnWork.EXTRA_ID);
+        if (id == null) return false;
         running.put(params.getJobId(), params);
         starting = params.getJobId();
+        Uri[] uris = params.getTriggeredContentUris();
+        String[] triggered = new String[uris == null ? 0 : uris.length];
+        for (int i = 0; i < triggered.length; i++) triggered[i] = uris[i].toString();
+        String[] authorities = params.getTriggeredContentAuthorities();
         try {
-            KilnWork.startJob(params.getJobId(), Base64.decode(spec, Base64.NO_WRAP));
+            KilnWork.startJob(params.getJobId(), id, triggered, authorities == null ? new String[0] : authorities);
         } catch (RuntimeException e) {
             Log.e("kiln", "work: job " + params.getJobId() + " did not start", e);
             running.remove(params.getJobId());
@@ -53,7 +57,7 @@ public class KilnJobService extends JobService {
     @Override
     public boolean onStopJob(JobParameters params) {
         running.remove(params.getJobId());
-        return KilnWork.stopJob(params.getJobId());
+        return KilnWork.stopJob(params.getJobId(), params.getStopReason());
     }
 
     static void finished(int jobId, boolean reschedule) {

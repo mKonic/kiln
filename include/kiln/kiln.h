@@ -549,7 +549,7 @@ typedef enum kiln_work_network {
 } kiln_work_network;
 typedef struct kiln_work_request {
     const char* worker;
-    const char* input;                 /* may be NULL */
+    const char* input;                 /* may be NULL; C++ workers find it as the string "input" */
     kiln_work_network network;
     bool requires_charging, requires_device_idle, requires_battery_not_low, requires_storage_not_low;
     int64_t initial_delay_ms;

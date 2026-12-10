@@ -3042,7 +3042,9 @@ KILN_API void kiln_work_register_worker(const char* name, kiln_fn_worker worker)
             s->home = &kiln::rt::Dispatcher::Main();
             {
                 kiln::capi::CallbackScope scope;
-                owned->f.call(owned->f.user, c.name.c_str(), c.input.c_str(), c.runAttemptCount, new kiln_work_done{ s });
+                // A C work's input is the string under "input".
+                const std::string input = c.input.GetString("input").value_or("");
+                owned->f.call(owned->f.user, c.name.c_str(), input.c_str(), c.runAttemptCount, new kiln_work_done{ s });
             }
             co_return co_await AwaitWorkDone{ s };
         });
@@ -3070,7 +3072,7 @@ KILN_API void kiln_work_enqueue(const char* name, const kiln_work_request* r, bo
         if (!name || !r) return;
         kiln::work::WorkRequest w;
         w.worker = r->worker ? r->worker : "";
-        w.input = r->input ? r->input : "";
+        w.input = kiln::work::WorkDataOf({ { "input", std::string(r->input ? r->input : "") } });
         w.constraints.requiredNetwork = kiln::work::NetworkType(std::clamp(int(r->network), 0, int(kiln::work::NetworkType::TemporarilyUnmetered)));
         w.constraints.requiresCharging = r->requires_charging;
         w.constraints.requiresDeviceIdle = r->requires_device_idle;
@@ -3082,17 +3084,22 @@ KILN_API void kiln_work_enqueue(const char* name, const kiln_work_request* r, bo
         w.repeatIntervalMillis = std::max<int64_t>(r->repeat_interval_ms, 0);
         w.flexMillis = std::max<int64_t>(r->flex_ms, 0);
         w.expedited = r->expedited;
-        kiln::work::Enqueue(name, std::move(w), keep ? kiln::work::ExistingWorkPolicy::Keep : kiln::work::ExistingWorkPolicy::Replace);
+        kiln::work::EnqueueUniqueWork(name, keep ? kiln::work::ExistingWorkPolicy::Keep : kiln::work::ExistingWorkPolicy::Replace, std::move(w));
     } CATCH_VOID
 }
 KILN_API void kiln_work_cancel(const char* name) {
-    TRY { if (name) kiln::work::Cancel(name); } CATCH_VOID
+    TRY { if (name) kiln::work::CancelUniqueWork(name); } CATCH_VOID
 }
 KILN_API void kiln_work_cancel_all(void) {
-    TRY { kiln::work::CancelAll(); } CATCH_VOID
+    TRY { kiln::work::CancelAllWork(); } CATCH_VOID
 }
 KILN_API bool kiln_work_is_scheduled(const char* name) {
-    TRY { return name && kiln::work::Find(name).has_value(); } CATCH(false)
+    TRY {
+        if (!name) return false;
+        for (const kiln::work::WorkInfo& i : kiln::work::GetWorkInfosForUniqueWork(name))
+            if (!kiln::work::IsFinished(i.state)) return true;
+        return false;
+    } CATCH(false)
 }
 
 KILN_API void kiln_alarm_register_handler(const char* name, kiln_fn_alarm handler) {
