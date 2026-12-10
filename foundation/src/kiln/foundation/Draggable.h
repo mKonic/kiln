@@ -83,8 +83,8 @@ namespace kiln::foundation {
     Modifier Draggable2D(Modifier m, Draggable2DState& state, Draggable2DOptions options = {});
 
 
-    // The 2D drag detector draggable2D and scrollable2D share: after the slop (the distance in
-    // any direction), deltas to onDelta and the release velocity to onStop.
+    // A standalone 2D detector for custom PointerInput handlers: after radial slop, it sends
+    // deltas to onDelta and release velocity to onStop. Modifier drags use a coordinating node.
     struct Drag2DCallbacks {
         kiln::Function<bool()> enabled, startImmediately;
         kiln::Function<void(Offset at)> onStart;

@@ -54,11 +54,13 @@ namespace kiln::foundation {
         void SetConsume(kiln::Function<Offset(Offset)> f) { m_Consume = std::move(f); }
         void SetScrollInProgress(bool v) { if (m_InProgress.Peek() != v) m_InProgress.Set(v); }
         void SetStop(kiln::Function<void()> stop) { m_Stop = std::move(stop); }
+        std::weak_ptr<const char> AliveToken() const { return m_Alive; }
 
     private:
         kiln::Function<Offset(Offset)> m_Consume;
         kiln::Function<void()> m_Stop;
         rt::State<bool> m_InProgress{ false };
+        std::shared_ptr<const char> m_Alive = std::make_shared<const char>(0);
     };
     Scrollable2DState& RememberScrollable2DState(kiln::Function<Offset(Offset)> consumeScrollDelta, rt::Key key = {});
 

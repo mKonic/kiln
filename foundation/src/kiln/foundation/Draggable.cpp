@@ -199,50 +199,24 @@ namespace kiln::foundation {
         }
     }
 
-    Modifier Draggable2D(Modifier m, Draggable2DState& state, Draggable2DOptions options) {
-        struct Box2D {
-            Draggable2DState* state = nullptr;
-            Draggable2DOptions options;
-            std::uint64_t interaction = 0;
-            std::shared_ptr<Drag2DCallbacks> callbacks = std::make_shared<Drag2DCallbacks>();
+    Modifier Draggable2D(Modifier m, Draggable2DState& state, Draggable2DOptions o) {
+        detail::DragGestureCallbacks cb;
+        cb.startImmediately = [immediate = o.startDragImmediately] { return immediate; };
+        cb.onStart = [&state, started = o.onDragStarted](Offset at, Density, const ViewConfiguration&) {
+            state.SetDragging(true);
+            if (started) started(at);
         };
-        auto box = std::make_shared<Box2D>();
-        if (auto* c = rt::Composition::Current()) box = c->Remember<std::shared_ptr<Box2D>>([&] { return box; });
-        box->state = &state;
-        box->options = std::move(options);
-        if (!box->callbacks->onStart) {
-            std::weak_ptr<Box2D> w = box;
-            auto& cb = *box->callbacks;
-            cb.enabled = [w] { auto b = w.lock(); return b && b->options.enabled; };
-            cb.startImmediately = [w] { auto b = w.lock(); return b && b->options.startDragImmediately; };
-            cb.onStart = [w](Offset at) {
-                auto b = w.lock();
-                if (!b) return;
-                b->state->SetDragging(true);
-                if (b->options.interactionSource) b->interaction = b->options.interactionSource->Start(Interaction::Kind::Drag, at);
-                if (b->options.onDragStarted) b->options.onDragStarted(at);
-            };
-            cb.onDelta = [w](Offset d) {
-                auto b = w.lock();
-                if (b) b->state->DispatchRawDelta(b->options.reverseDirection ? Offset{ -d.x, -d.y } : d);
-            };
-            auto end = [w](Offset velocity, bool cancelled) {
-                auto b = w.lock();
-                if (!b) return;
-                b->state->SetDragging(false);
-                if (b->options.interactionSource && b->interaction) {
-                    if (cancelled) b->options.interactionSource->Cancel(Interaction::Kind::Drag, b->interaction);
-                    else b->options.interactionSource->End(Interaction::Kind::Drag, b->interaction);
-                    b->interaction = 0;
-                }
-                if (b->options.onDragStopped) b->options.onDragStopped(b->options.reverseDirection ? Offset{ -velocity.x, -velocity.y } : velocity);
-            };
-            cb.onStop = [end](Offset v) { end(v, false); };
-            cb.onCancel = [end] { end({}, true); };
-        }
-        return PointerInput(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state), box->options.enabled, box->options.reverseDirection,
-                                                std::uintptr_t(box->options.interactionSource.get())),
-                            [box](PointerInputScope& s) { return DetectDrag2D(s, box->callbacks); });
+        cb.onDelta = [&state, reverse = o.reverseDirection](Offset delta) {
+            state.DispatchRawDelta(reverse ? -delta : delta);
+        };
+        cb.onStop = [&state, reverse = o.reverseDirection, stopped = o.onDragStopped](Offset velocity) {
+            state.SetDragging(false);
+            if (stopped) stopped(reverse ? -velocity : velocity);
+        };
+        cb.onReset = [&state] { state.SetDragging(false); };
+        cb.onCancel = [stopped = o.onDragStopped] { if (stopped) stopped({}); };
+        return detail::DragGesture(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state), o.reverseDirection),
+                                   std::nullopt, o.enabled, o.interactionSource, std::move(cb));
     }
 
 }

@@ -3,6 +3,7 @@
 
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Gestures.h"
+#include "kiln/foundation/Scrollable2D.h"
 #include "kiln/ui/Locals.h"
 #include "kiln/ui/VelocityTracker.h"
 
@@ -523,6 +524,40 @@ TEST(ImmediateDraggableConsumesDownMovesAndUpBeforeChildren) {
     CHECK_EQ(delta, 3.0f);
     CHECK_EQ(stops, 1);
     CHECK(blocked == (std::vector{ PointerEventType::Press, PointerEventType::Move, PointerEventType::Release }));
+}
+
+// A 2D child is aligned at any angle. It wins even though the vertical parent
+// also crosses its slop. A clickable grandchild may consume the down without blocking slop.
+TEST(TwoDimensionalDragWinsAgainstAlignedAxisLockedAncestor) {
+    for (bool scroll : { false, true }) {
+        Harness h;
+        h.owner.Config().touchSlop = 10;
+        Offset inner;
+        float outer = 0;
+        h.Run([&] {
+            auto& parent = RememberDraggableState([&](float d) { outer += d; });
+            Box(Draggable(FillMax(Modifier{}, Axis::Both), parent, Orientation::Vertical),
+                Alignment::TopStart(), false, [&] {
+                    auto m = FillMax(Modifier{}, Axis::Both);
+                    if (scroll) {
+                        auto& state = RememberScrollable2DState([&](Offset d) { inner = inner - d; return d; });
+                        m = Scrollable2D(std::move(m), state);
+                    } else {
+                        auto& state = RememberDraggable2DState([&](Offset d) { inner = inner + d; });
+                        m = Draggable2D(std::move(m), state);
+                    }
+                    Box(std::move(m), Alignment::TopStart(), false, [&] {
+                        Box(Clickable(FillMax(Modifier{}, Axis::Both), [] {}));
+                    });
+                });
+        });
+        h.Touch(PointerEventType::Press, 10, 10, true, 0);
+        h.Touch(PointerEventType::Move, 22, 26, true, 10);   // 20 px at a mostly vertical angle
+        CHECK_EQ(outer, 0.0f);
+        CHECK_EQ(inner.x, 6.0f);
+        CHECK_EQ(inner.y, 8.0f);
+        h.Touch(PointerEventType::Release, 22, 26, false, 100);
+    }
 }
 
 TEST(TransformGesturesReportZoomAndRotation) {

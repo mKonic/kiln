@@ -1,6 +1,7 @@
 #include "kiln/foundation/Scrollable2D.h"
 #include <kiln/Function.h>
 
+#include "kiln/foundation/DragGesture.h"
 #include "kiln/animation/Decay.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/ui/NestedScroll.h"
@@ -29,6 +30,7 @@ namespace kiln::foundation {
         // reversed unless reverseDirection).
         struct Logic2D final : NestedScrollConnection {
             Scrollable2DState* state = nullptr;
+            std::weak_ptr<const char> stateAlive;
             bool reverse = false;
             std::shared_ptr<OverscrollEffect> overscroll;
             NestedScrollNode* node = nullptr;
@@ -60,7 +62,10 @@ namespace kiln::foundation {
             }
             void StopFling() {
                 flingJob.Cancel();
-                if (flinging) { flinging = false; state->SetScrollInProgress(false); }
+                if (std::exchange(flinging, false) && !stateAlive.expired()) {
+                    state->SetStop(nullptr);
+                    state->SetScrollInProgress(false);
+                }
             }
             void StartFling(Offset velocity) { flingJob = rt::Launch(rt::Dispatcher::Main(), Fling(velocity)); }
 
@@ -116,38 +121,30 @@ namespace kiln::foundation {
 
     Modifier Scrollable2D(Modifier m, Scrollable2DState& state, Scrollable2DOptions options) {
         auto logic = std::make_shared<Logic2D>();
-        auto callbacks = std::make_shared<Drag2DCallbacks>();
-        if (auto* c = rt::Composition::Current()) {
-            logic = c->Remember<std::shared_ptr<Logic2D>>([&] { return logic; });
-            callbacks = c->Remember<std::shared_ptr<Drag2DCallbacks>>([&] { return callbacks; });
-        }
+        if (auto* c = rt::Composition::Current()) logic = c->Remember<std::shared_ptr<Logic2D>>([&] { return logic; });
+        if (logic->state != &state || !options.enabled) logic->StopFling();
         logic->state = &state;
+        logic->stateAlive = state.AliveToken();
         logic->reverse = options.reverseDirection;
         logic->overscroll = options.overscroll;
         m = m.With<NestedNode2D>(NestedParams2D{ logic });
-        if (!options.enabled) return m;
-        std::weak_ptr<Logic2D> w = logic;
-        // A press during a fling catches it; dragging scrolls; the release flings.
-        callbacks->startImmediately = [w] { auto l = w.lock(); return l && l->flinging; };
-        callbacks->onStart = [w](Offset) {
-            auto l = w.lock();
-            if (!l) return;
-            l->StopFling();
-            l->state->SetScrollInProgress(true);
+        detail::DragGestureCallbacks drag;
+        drag.allowMouse = false;
+        drag.startImmediately = [logic] { return logic->flinging || (logic->overscroll && logic->overscroll->IsInProgress()); };
+        drag.onStart = [logic](Offset, Density density, const ViewConfiguration& config) {
+            logic->density = density.density;
+            logic->friction = config.scrollFriction;
+            logic->StopFling();
+            logic->state->SetScrollInProgress(true);
         };
-        callbacks->onDelta = [w](Offset d) { if (auto l = w.lock()) l->Dispatch(d, NestedScrollSource::UserInput); };
-        callbacks->onStop = [w](Offset v) {
-            auto l = w.lock();
-            if (!l) return;
-            l->state->SetScrollInProgress(false);
-            l->StartFling(v);
+        drag.onDelta = [logic](Offset d) { logic->Dispatch(d, NestedScrollSource::UserInput); };
+        drag.onStop = [logic](Offset v) {
+            logic->state->SetScrollInProgress(false);
+            logic->StartFling(v);
         };
-        callbacks->onCancel = [w] { if (auto l = w.lock()) l->state->SetScrollInProgress(false); };
-        return PointerInput(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state)), [logic, callbacks](PointerInputScope& s) {
-            logic->density = s.GetDensity().density;
-            logic->friction = s.Config().scrollFriction;
-            return DetectDrag2D(s, callbacks);
-        });
+        drag.onReset = [st = &state, alive = logic->stateAlive] { if (!alive.expired()) st->SetScrollInProgress(false); };
+        return detail::DragGesture(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state), options.reverseDirection),
+                                   std::nullopt, options.enabled, {}, std::move(drag));
     }
 
 }
