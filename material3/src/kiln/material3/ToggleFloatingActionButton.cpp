@@ -2,6 +2,7 @@
 #include <kiln/Function.h>
 
 #include "kiln/foundation/Animate.h"
+#include "kiln/foundation/DrawCache.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Shapes.h"
 #include "kiln/material3/MaterialTheme.h"
@@ -33,6 +34,15 @@ namespace kiln::material3 {
                 return s.Layout(size, size, [&p, size](ui::PlacementScope& ps) { ps.Place(p, (size - p.Width()) / 2, (size - p.Height()) / 2); });
             }
         };
+        kiln::Function<ui::Color(float)> Colors(ui::Color initial, ui::Color final, ui::Color ColorScheme::*defaultInitial,
+                                                ui::Color ColorScheme::*defaultFinal) {
+            if (!initial.Specified() || !final.Specified()) {
+                const auto& scheme = MaterialTheme::colorScheme();
+                if (!initial.Specified()) initial = scheme.*defaultInitial;
+                if (!final.Specified()) final = scheme.*defaultFinal;
+            }
+            return [=](float progress) { return ui::Lerp(initial, final, progress); };
+        }
         kiln::Function<Dp(float)> Sizes(Dp start, Dp end) {
             return [=](float progress) { return Dp(start.value + (end.value - start.value) * progress); };
         }
@@ -66,12 +76,9 @@ namespace kiln::material3 {
 
     namespace ToggleFloatingActionButtonDefaults {
         kiln::Function<ui::Color(float)> containerColor(ui::Color initial, ui::Color final) {
-            return [=](float progress) { return ui::Lerp(initial, final, progress); };
+            return Colors(initial, final, &ColorScheme::primaryContainer, &ColorScheme::primary);
         }
-        kiln::Function<ui::Color(float)> containerColor() {
-            const auto& scheme = MaterialTheme::colorScheme();
-            return containerColor(scheme.primaryContainer, scheme.primary);
-        }
+        kiln::Function<ui::Color(float)> containerColor() { return containerColor(ui::Color::Unspecified()); }
         kiln::Function<Dp(float)> containerSize(Dp initial, Dp final) { return Sizes(initial, final); }
         kiln::Function<Dp(float)> containerSize() { return containerSize(FabBaselineTokens::ContainerHeight, FabMenuBaselineTokens::CloseButtonContainerHeight); }
         kiln::Function<Dp(float)> containerSizeMedium() { return containerSize(FabMediumTokens::ContainerHeight, FabMenuBaselineTokens::CloseButtonContainerHeight); }
@@ -81,12 +88,9 @@ namespace kiln::material3 {
         kiln::Function<Dp(float)> containerCornerRadiusMedium() { return containerCornerRadius(Dp(20)); }
         kiln::Function<Dp(float)> containerCornerRadiusLarge() { return containerCornerRadius(Dp(28)); }
         kiln::Function<ui::Color(float)> iconColor(ui::Color initial, ui::Color final) {
-            return [=](float progress) { return ui::Lerp(initial, final, progress); };
+            return Colors(initial, final, &ColorScheme::onPrimaryContainer, &ColorScheme::onPrimary);
         }
-        kiln::Function<ui::Color(float)> iconColor() {
-            const auto& scheme = MaterialTheme::colorScheme();
-            return iconColor(scheme.onPrimaryContainer, scheme.onPrimary);
-        }
+        kiln::Function<ui::Color(float)> iconColor() { return iconColor(ui::Color::Unspecified()); }
         kiln::Function<Dp(float)> iconSize(Dp initial, Dp final) { return Sizes(initial, final); }
         kiln::Function<Dp(float)> iconSize() { return iconSize(FabBaselineTokens::IconSize, FabMenuBaselineTokens::CloseButtonIconSize); }
         kiln::Function<Dp(float)> iconSizeMedium() { return iconSize(FabMediumTokens::IconSize, FabMenuBaselineTokens::CloseButtonIconSize); }
@@ -98,6 +102,27 @@ namespace kiln::material3 {
             GraphicsLayerParams layer;
             layer.colorFilter = gfx::ColorFilter::Tint(color(progress));
             return GraphicsLayer(std::move(m), layer);
+        }
+        ui::Modifier AnimateIcon(ui::Modifier m, kiln::Function<float()> progress, kiln::Function<ui::Color(float)> color, kiln::Function<Dp(float)> size) {
+            if (!progress) return AnimateIcon(std::move(m), 0.0f, std::move(color), std::move(size));
+            if (!color) color = iconColor();
+            if (!size) size = iconSize();
+            m = LayoutMod(std::move(m), [progress, size = std::move(size)](ui::MeasureScope& s, ui::Measurable& child, const ui::Constraints&) {
+                const int side = s.RoundToPx(size(progress()));
+                auto& p = child.Measure(ui::Constraints::Fixed(side, side));
+                return s.Layout(side, side, [&p](ui::PlacementScope& ps) { ps.Place(p, 0, 0); });
+            });
+            return DrawWithCache(std::move(m), [progress = std::move(progress), color = std::move(color)](CacheDrawScope& s) {
+                auto graphics = s.ObtainGraphicsLayer();
+                const auto bounds = s.GetSize();
+                const ui::IntSize size{ int(bounds.width), int(bounds.height) };
+                graphics->colorFilter = gfx::ColorFilter::Tint(color(progress()));
+                return s.OnDrawWithContent([graphics = std::move(graphics), size](ui::ContentDrawScope& draw) {
+                    // A content draw invalidation need not change the cached tint or size.
+                    graphics->Record(draw, size, [](ui::ContentDrawScope& content) { content.DrawContent(); });
+                    layer::DrawLayer(draw, *graphics);
+                });
+            });
         }
     }
 }

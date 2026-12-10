@@ -338,6 +338,33 @@ TEST(CApiChipElevationOverridesPreserveDependentDefaults) {
     CHECK_EQ(elevation.disabled_elevation, 4.0f);
 }
 
+TEST(CApiToggleFabIconProgressLivesUntilTheModifierDetaches) {
+    struct Progress {
+        rt::State<float> value{ 0 };
+        int drops = 0;
+    } progress;
+    Harness h;
+    h.composition.SetContent([&] {
+        kiln_box(KILN_HERE, nullptr, nullptr, { [](void* user) {
+            auto* modifier = kiln_m3_toggle_floating_action_button_defaults_animate_icon_progress(
+                KILN_HERE, kiln_mod_test_tag(nullptr, "icon"),
+                { [](void* p) { return static_cast<Progress*>(p)->value.Get(); }, user,
+                  [](void* p) { ++static_cast<Progress*>(p)->drops; } }, {}, {});
+            kiln_box(KILN_HERE, modifier, nullptr, {});
+        }, &progress, nullptr });
+    });
+    h.Pump();
+    const auto* icon = h.Find(h.owner.Root(), "icon");
+    CHECK(icon && icon->Size().width == 24);
+    CHECK_EQ(progress.drops, 0);
+    progress.value.Set(1);
+    h.Pump();
+    CHECK(icon && icon->Size().width == 20);
+    h.composition.SetContent([] {});
+    h.Pump();
+    CHECK_EQ(progress.drops, 1);
+}
+
 TEST(CApiFabElevationOverridesPreserveAbsentFieldsAndExplicitZero) {
     kiln_m3_floating_action_button_elevation elevation;
     kiln_m3_floating_action_button_elevation_init(&elevation);

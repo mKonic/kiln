@@ -3095,6 +3095,7 @@ KILN_API kiln_m3_fn_float_to_dp kiln_m3_toggle_floating_action_button_defaults_i
 KILN_API kiln_m3_fn_float_to_dp kiln_m3_toggle_floating_action_button_defaults_icon_size_medium(kiln_key key);
 KILN_API kiln_m3_fn_float_to_dp kiln_m3_toggle_floating_action_button_defaults_icon_size_large(kiln_key key);
 KILN_API const kiln_modifier* kiln_m3_toggle_floating_action_button_defaults_animate_icon(kiln_key key, const kiln_modifier* modifier, float checked_progress, kiln_m3_fn_float_to_color color, kiln_m3_fn_float_to_dp size);
+KILN_API const kiln_modifier* kiln_m3_toggle_floating_action_button_defaults_animate_icon_progress(kiln_key key, const kiln_modifier* modifier, kiln_m3_fn_to_float progress, kiln_m3_fn_float_to_color color, kiln_m3_fn_float_to_dp size);
 /* FloatingToolbar.h */
 KILN_API kiln_m3_floating_toolbar_state* kiln_m3_remember_floating_toolbar_state(kiln_key key, float initial_offset_limit, float initial_offset, float initial_content_offset);
 KILN_API const kiln_shape* kiln_m3_floating_toolbar_defaults_container_shape(kiln_key key);

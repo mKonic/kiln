@@ -1049,6 +1049,77 @@ TEST(FabVisibilityStartsHiddenInterruptsAndStopsPlacingAtZeroAlpha) {
     CHECK(h.owner.Root().Children()[0]->Children().empty());
 }
 
+TEST(ToggleFabColorEndpointsDefaultIndependently) {
+    using namespace ToggleFloatingActionButtonDefaults;
+    const Color explicitColor = Color::Transparent();
+    Harness h;
+    h.Run([&] {
+        MaterialTheme([&] {
+            const auto& scheme = MaterialTheme::colorScheme();
+            const auto from = containerColor(explicitColor);
+            CHECK(from(0) == explicitColor && from(1) == scheme.primary);
+            const auto to = containerColor(Color::Unspecified(), explicitColor);
+            CHECK(to(0) == scheme.primaryContainer && to(1) == explicitColor);
+            const auto iconFrom = iconColor(explicitColor);
+            CHECK(iconFrom(0) == explicitColor && iconFrom(1) == scheme.onPrimary);
+            const auto iconTo = iconColor(Color::Unspecified(), explicitColor);
+            CHECK(iconTo(0) == scheme.onPrimaryContainer && iconTo(1) == explicitColor);
+        });
+    });
+}
+
+TEST(ToggleFabIconReadsProgressInLayoutAndDrawWithoutRecomposition) {
+    using namespace ToggleFloatingActionButtonDefaults;
+    rt::State<float> progress{ 0 };
+    rt::State<Color> ink{ Color::White() };
+    int compositions = 0;
+    int tintReads = 0;
+    float tintAt = -1;
+    Color painted = Color::Unspecified();
+    Harness h;
+    h.Run([&] {
+        ++compositions;
+        auto icon = AnimateIcon({}, [&] { return progress.Get(); },
+                                [&](float value) { ++tintReads; tintAt = value; return Color::Red(); },
+                                iconSize(30_dp, 20_dp));
+        Box({}, ui::Alignment::TopStart(), false, [&] {
+            Canvas(icon, [&](ui::DrawScope& s) {
+                painted = ink.Get();
+                s.DrawRect(painted, {}, s.GetSize());
+            });
+        });
+    });
+    const auto& icons = h.owner.Root().Children()[0]->Children();
+    CHECK_EQ(icons.size(), std::size_t(1));
+    if (icons.empty()) return;
+    const auto* icon = icons[0];
+    CHECK_EQ(icon->Size().width, 30);
+    CHECK_EQ(tintAt, -1.0f);
+    h.owner.Draw({});
+    CHECK_EQ(tintAt, 0.0f);
+    progress.Set(0.5f);
+    rt::Composition::RecomposeAll();
+    h.Layout();
+    CHECK_EQ(icon->Size().width, 25);
+    CHECK_EQ(tintAt, 0.0f);
+    h.owner.Draw({});
+    CHECK_EQ(tintAt, 0.5f);
+    progress.Set(0.51f);   // same rounded size; the draw cache must still be invalidated
+    rt::Composition::RecomposeAll();
+    h.Layout();
+    CHECK_EQ(icon->Size().width, 25);
+    h.owner.Draw({});
+    CHECK_NEAR(tintAt, 0.51f, 0.0001f);
+    CHECK_EQ(painted, Color::White());
+    const int cachedTintReads = tintReads;
+    ink.Set(Color::Blue());
+    rt::Composition::RecomposeAll();
+    h.owner.Draw({});
+    CHECK_EQ(painted, Color::Blue());
+    CHECK_EQ(tintReads, cachedTintReads);
+    CHECK_EQ(compositions, 1);
+}
+
 TEST(ToggleFabsKeepTheirOriginalAllocationWhileContainerAndIconMorph) {
     using namespace ToggleFloatingActionButtonDefaults;
     for (auto direction : { ui::LayoutDirection::Ltr, ui::LayoutDirection::Rtl }) {

@@ -91,6 +91,17 @@ options.enabled = isValid;
 Button([&] { Submit(); }, Modifier{}, options, [] { Text("Submit"); });
 ```
 
+## Floating action buttons
+
+The regular, lowered and bottom-app-bar elevation factories in `FloatingActionButtonDefaults`
+accept independent resting, pressed, focused and hovered overrides. For example,
+`FloatingActionButtonDefaults::elevation({}, {}, {}, 0_dp)` changes only the hovered elevation.
+
+Use the callback overload of `ToggleFloatingActionButtonDefaults::AnimateIcon` to read progress
+from state during layout and drawing without recomposing the icon. The modifier retains the
+callback. For `containerColor` and `iconColor`, pass `Color::Unspecified()` to keep either theme
+endpoint without changing the other.
+
 ## Slider drags from code
 
 `SliderState::Drag` runs a coroutine block with a `DragScope`. Use `scope.DragBy(pixels)` to

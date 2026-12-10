@@ -2037,6 +2037,10 @@ pub fn toggle_floating_action_button_defaults_animate_icon(modifier: Modifier, c
     unsafe { sys::kiln_m3_toggle_floating_action_button_defaults_animate_icon(here(), modifier.raw(), checked_progress, color.into_callback(), size.into_callback()) }
 }
 #[track_caller]
+pub fn toggle_floating_action_button_defaults_animate_icon_progress(modifier: Modifier, progress: impl IntoCallback<sys::kiln_m3_fn_to_float>, color: impl IntoCallback<sys::kiln_m3_fn_float_to_color>, size: impl IntoCallback<sys::kiln_m3_fn_float_to_dp>) -> *const sys::kiln_modifier {
+    unsafe { sys::kiln_m3_toggle_floating_action_button_defaults_animate_icon_progress(here(), modifier.raw(), progress.into_callback(), color.into_callback(), size.into_callback()) }
+}
+#[track_caller]
 pub fn remember_floating_toolbar_state(initial_offset_limit: f32, initial_offset: f32, initial_content_offset: f32) -> *mut sys::kiln_m3_floating_toolbar_state {
     unsafe { sys::kiln_m3_remember_floating_toolbar_state(here(), initial_offset_limit, initial_offset, initial_content_offset) }
 }

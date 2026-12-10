@@ -32,7 +32,8 @@ namespace kiln::material3 {
 
     namespace ToggleFloatingActionButtonDefaults {
         kiln::Function<ui::Color(float)> containerColor();
-        kiln::Function<ui::Color(float)> containerColor(ui::Color initialColor, ui::Color finalColor);
+        // Use Color::Unspecified() to keep either endpoint from the current theme.
+        kiln::Function<ui::Color(float)> containerColor(ui::Color initialColor, ui::Color finalColor = ui::Color::Unspecified());
         kiln::Function<ui::Dp(float)> containerSize();
         kiln::Function<ui::Dp(float)> containerSize(ui::Dp initialSize, ui::Dp finalSize = ui::Dp(56));
         kiln::Function<ui::Dp(float)> containerSizeMedium();
@@ -42,12 +43,15 @@ namespace kiln::material3 {
         kiln::Function<ui::Dp(float)> containerCornerRadiusMedium();
         kiln::Function<ui::Dp(float)> containerCornerRadiusLarge();
         kiln::Function<ui::Color(float)> iconColor();
-        kiln::Function<ui::Color(float)> iconColor(ui::Color initialColor, ui::Color finalColor);
+        kiln::Function<ui::Color(float)> iconColor(ui::Color initialColor, ui::Color finalColor = ui::Color::Unspecified());
         kiln::Function<ui::Dp(float)> iconSize();
         kiln::Function<ui::Dp(float)> iconSize(ui::Dp initialSize, ui::Dp finalSize = ui::Dp(20));
         kiln::Function<ui::Dp(float)> iconSizeMedium();
         kiln::Function<ui::Dp(float)> iconSizeLarge();
         ui::Modifier AnimateIcon(ui::Modifier modifier, float checkedProgress, kiln::Function<ui::Color(float)> color = {},
+                                 kiln::Function<ui::Dp(float)> size = {});
+        // Read progress in layout and draw so animating state need not recompose the icon.
+        ui::Modifier AnimateIcon(ui::Modifier modifier, kiln::Function<float()> progress, kiln::Function<ui::Color(float)> color = {},
                                  kiln::Function<ui::Dp(float)> size = {});
     }
 }

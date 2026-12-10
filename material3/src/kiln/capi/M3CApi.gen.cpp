@@ -12897,6 +12897,17 @@ KILN_API const kiln_modifier* kiln_m3_toggle_floating_action_button_defaults_ani
         return kiln::capi::NewModifier((*r));
     } KILN_CAPI_CATCH({})
 }
+KILN_API const kiln_modifier* kiln_m3_toggle_floating_action_button_defaults_animate_icon_progress(kiln_key key, const kiln_modifier* modifier, kiln_m3_fn_to_float progress, kiln_m3_fn_float_to_color color, kiln_m3_fn_float_to_dp size) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToModifier(modifier);
+        auto&& a1 = ToCpp_kiln_m3_fn_to_float(progress);
+        auto&& a2 = ToCpp_kiln_m3_fn_float_to_color(color);
+        auto&& a3 = ToCpp_kiln_m3_fn_float_to_dp(size);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ToggleFloatingActionButtonDefaults::AnimateIcon(a0, a1, a2, a3))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ToggleFloatingActionButtonDefaults::AnimateIcon(a0, a1, a2, a3)); });
+        return kiln::capi::NewModifier((*r));
+    } KILN_CAPI_CATCH({})
+}
 KILN_API kiln_m3_floating_toolbar_state* kiln_m3_remember_floating_toolbar_state(kiln_key key, float initial_offset_limit, float initial_offset, float initial_content_offset) {
     KILN_CAPI_TRY {
         auto&& a0 = initial_offset_limit;
