@@ -1,6 +1,7 @@
 #include "kiln/foundation/Draggable.h"
 #include <kiln/Function.h>
 
+#include "kiln/foundation/DragGesture.h"
 #include "kiln/foundation/IndirectDrag.h"
 #include "kiln/ui/VelocityTracker.h"
 
@@ -86,104 +87,6 @@ namespace kiln::foundation {
             cb.onCancel = [end] { end(0, true); };
         }
 
-        rt::Task<> DragLoop(PointerInputScope& s, std::shared_ptr<DragBox> box) {
-            VelocityTracker tracker;
-            for (;;) {
-                auto e = co_await s.AwaitPointerEvent(PointerEventPass::Main);
-                if (e->changes.empty() || !e->changes[0].ChangedToDown() ) continue;
-                const DraggableOptions& o = box->options;
-                if (!o.enabled) continue;
-                const bool vertical = box->orientation == Orientation::Vertical;
-                auto axis = [vertical](Offset v) { return vertical ? v.y : v.x; };
-                std::int64_t id = e->changes[0].id;
-                const Offset downAt = e->changes[0].position;
-                tracker.Reset();
-                tracker.AddPointerInputChange(e->changes[0]);
-                const float slop = PointerSlop(s.Config(), e->changes[0].type);
-                float total = 0;
-                bool dragging = false;
-                // Coroutine cancellation (detach, disable or a changed gesture configuration)
-                // must dispose the active interaction just like DragGestureNode.onDetach.
-                struct Cleanup {
-                    std::shared_ptr<DragBox> box;
-                    DraggableState* state;
-                    std::shared_ptr<MutableInteractionSource> source;
-                    bool& active;
-                    ~Cleanup() {
-                        if (!active) return;
-                        state->SetDragging(false);
-                        if (source && box->interaction) source->Cancel(Interaction::Kind::Drag, box->interaction);
-                        box->interaction = 0;
-                    }
-                } cleanup{ box, box->state, o.interactionSource, dragging };
-                auto start = [&](Offset at) {
-                    dragging = true;
-                    box->state->SetDensity(s.GetDensity());
-                    box->state->SetDragging(true);
-                    if (o.interactionSource) box->interaction = o.interactionSource->Start(Interaction::Kind::Drag, at);
-                    if (o.onDragStarted) o.onDragStarted(at);
-                };
-                auto apply = [&](float d) { box->state->DispatchRawDelta(o.reverseDirection ? -d : d); };
-                if (o.startDragImmediately) { start(downAt); e->changes[0].Consume(); }
-                for (;;) {
-                    auto m = co_await s.AwaitPointerEvent(PointerEventPass::Main);
-                    PointerInputChange* c = nullptr;
-                    for (auto& ch : m->changes) if (ch.id == id) c = &ch;
-                    // DragGestureNode: when the tracked pointer goes away or lifts while another is
-                    // still down, the drag continues with that one.
-                    auto otherDown = [&]() -> PointerInputChange* {
-                        for (auto& ch : m->changes) if (ch.pressed) return &ch;
-                        return nullptr;
-                    };
-                    if (!c) {
-                        if (dragging) continue;   // not this drag's pointer
-                        PointerInputChange* other = otherDown();
-                        if (!other) break;
-                        id = other->id;
-                        c = other;
-                    }
-                    tracker.AddPointerInputChange(*c);
-                    if (c->ChangedToUpIgnoreConsumed() && (dragging || !c->IsConsumed())) {
-                        if (PointerInputChange* other = otherDown()) { id = other->id; continue; }
-                        if (dragging) {
-                            const auto& cfg = s.Config();
-                            const float v = axis(tracker.CalculateVelocity({ cfg.maximumFlingVelocity, cfg.maximumFlingVelocity }));
-                            box->state->SetDragging(false);
-                            if (o.interactionSource && box->interaction) { o.interactionSource->End(Interaction::Kind::Drag, box->interaction); box->interaction = 0; }
-                            if (o.onDragStopped) o.onDragStopped(o.reverseDirection ? -v : v);
-                            c->Consume();
-                        }
-                        break;
-                    }
-                    if (!dragging) {
-                        if (c->IsConsumed()) break;   // someone else took it
-                        total += axis(c->PositionChangeIgnoreConsumed());
-                        if (std::abs(total) >= slop && std::abs(total) > 0) {
-                            start(c->position);
-                            apply(total - (total > 0 ? slop : -slop));   // the part past the slop
-                            c->Consume();
-                        } else {
-                            // Ancestors run after us in Main. Before accumulating the next
-                            // move, notice a scroll/drag they accepted in this event's Final pass.
-                            auto final = co_await s.AwaitPointerEvent(PointerEventPass::Final);
-                            if (std::any_of(final->changes.begin(), final->changes.end(), [id](const PointerInputChange& change) {
-                                return change.id == id && change.IsConsumed();
-                            })) break;
-                        }
-                        continue;
-                    }
-                    if (c->IsConsumed()) {
-                        // Taken mid-drag: cancel (DragInteraction.Cancel, stopped with 0 velocity).
-                        box->state->SetDragging(false);
-                        if (o.interactionSource && box->interaction) { o.interactionSource->Cancel(Interaction::Kind::Drag, box->interaction); box->interaction = 0; }
-                        if (o.onDragStopped) o.onDragStopped(0);
-                        break;
-                    }
-                    apply(axis(c->PositionChange()));
-                    c->Consume();
-                }
-            }
-        }
     }
 
     Modifier Draggable(Modifier m, DraggableState& state, Orientation orientation, DraggableOptions options) {
@@ -195,9 +98,26 @@ namespace kiln::foundation {
         if (!box->indirect) WireIndirect(box);
         box->indirect->orientation = orientation;
         if (box->options.enabled) m = IndirectDrag(std::move(m), box->indirect);
-        return PointerInput(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state), int(orientation), box->options.enabled,
-                                                box->options.reverseDirection, std::uintptr_t(box->options.interactionSource.get())),
-                            [box](PointerInputScope& s) { return DragLoop(s, box); });
+        auto axis = [orientation](Offset v) { return orientation == Orientation::Vertical ? v.y : v.x; };
+        const auto& o = box->options;
+        detail::DragGestureCallbacks cb;
+        cb.startImmediately = [immediate = o.startDragImmediately] { return immediate; };
+        cb.onStart = [&state, started = o.onDragStarted](Offset at, Density d, const ViewConfiguration&) {
+            state.SetDensity(d);
+            state.SetDragging(true);
+            if (started) started(at);
+        };
+        cb.onDelta = [&state, axis, reverse = o.reverseDirection](Offset delta) {
+            state.DispatchRawDelta(reverse ? -axis(delta) : axis(delta));
+        };
+        cb.onStop = [&state, axis, reverse = o.reverseDirection, stopped = o.onDragStopped](Offset velocity) {
+            state.SetDragging(false);
+            if (stopped) stopped(reverse ? -axis(velocity) : axis(velocity));
+        };
+        cb.onReset = [&state] { state.SetDragging(false); };
+        cb.onCancel = [stopped = o.onDragStopped] { if (stopped) stopped(0); };
+        return detail::DragGesture(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state), o.reverseDirection),
+                                   orientation, o.enabled, o.interactionSource, std::move(cb));
     }
 
 

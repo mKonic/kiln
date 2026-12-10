@@ -146,9 +146,10 @@ TEST(PressStopsAProgrammaticScroll) {
     h.Touch(PointerEventType::Press, 50, 50, true, 0);
     const int at = state.FirstVisibleItemIndex();
     h.Frames(30);
-    CHECK(!state.IsScrollInProgress());
     CHECK_EQ(state.FirstVisibleItemIndex(), at);
+    CHECK(state.IsScrollInProgress());   // the press interrupts the animation and starts a drag
     h.Touch(PointerEventType::Release, 50, 50, false, 10);
+    CHECK(!state.IsScrollInProgress());
 }
 
 TEST(StickyHeadersPinAndArePushedByTheNext) {

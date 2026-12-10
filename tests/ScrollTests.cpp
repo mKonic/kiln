@@ -119,8 +119,11 @@ TEST(PressCatchesAFling) {
     const int caught = state.Value();
     h.Frames(20);
     CHECK_EQ(state.Value(), caught);
+    CHECK(state.IsScrollInProgress());    // the fling stopped, the finger is now dragging
+    h.Touch(PointerEventType::Move, 50, 47, true, 2050);
+    CHECK_EQ(state.Value(), caught + 3);  // startDragImmediately skips touch slop
+    h.Touch(PointerEventType::Release, 50, 47, false, 2150);
     CHECK(!state.IsScrollInProgress());
-    h.Touch(PointerEventType::Release, 50, 50, false, 2100);
 }
 
 TEST(NestedScrollPassesLeftoverToParent) {

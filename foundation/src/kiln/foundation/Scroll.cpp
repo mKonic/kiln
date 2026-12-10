@@ -1,3 +1,4 @@
+#include "kiln/foundation/DragGesture.h"
 #include "kiln/foundation/IndirectDrag.h"
 #include <kiln/Function.h>
 #include "kiln/foundation/Scroll.h"
@@ -359,73 +360,6 @@ namespace kiln::foundation {
             explicit ScrollFocusGroup(FocusGroupParams) { focusability = ui::Focusability::Never; }
             void OnParamsChanged() {}
         };
-
-        rt::Task<> ScrollGestures(PointerInputScope& s, std::shared_ptr<ScrollingLogic> logic) {
-            VelocityTracker tracker;
-            for (;;) {
-                // A press during a fling catches it: stop and swallow the down so children don't
-                // see a press (Scrollable startDragImmediately while scrolling).
-                auto e = co_await s.AwaitPointerEvent(PointerEventPass::Initial);
-                bool down = !e->changes.empty() && e->changes[0].ChangedToDownIgnoreConsumed();
-                // CanDragCalculation: a mouse never drags a scrollable (it has the wheel).
-                if (!down || e->changes[0].type == PointerType::Mouse) continue;
-                // Also stops a programmatic scroll (the drag takes the scroll mutex).
-                if (logic->Flinging()) { logic->StopFling(); e->changes[0].Consume(); }
-                else if (logic->state->HasRunningScroll()) { logic->state->StopScroll(); e->changes[0].Consume(); }
-                tracker.Reset();
-                tracker.AddPointerInputChange(e->changes[0]);
-                // Slop then drag, locked to our axis.
-                const std::int64_t id = e->changes[0].id;
-                const float slop = PointerSlop(s.Config(), e->changes[0].type);
-                float total = 0;
-                bool dragging = false;
-                // DragInteraction Start / Stop / Cancel on the interaction source (a drag that
-                // ends without a release, or is cancelled with the gesture, cancels).
-                struct DragInteraction {
-                    std::shared_ptr<MutableInteractionSource> source;
-                    std::uint64_t id = 0;
-                    void Start(Offset at) { if (source) id = source->Start(Interaction::Kind::Drag, at); }
-                    void End() { if (source && id) source->End(Interaction::Kind::Drag, id); id = 0; }
-                    ~DragInteraction() { if (source && id) source->Cancel(Interaction::Kind::Drag, id); }
-                } interaction{ logic->interactionSource };
-                for (;;) {
-                    auto m = co_await s.AwaitPointerEvent(PointerEventPass::Main);
-                    PointerInputChange* c = nullptr;
-                    for (auto& ch : m->changes) if (ch.id == id) c = &ch;
-                    if (!c) break;
-                    tracker.AddPointerInputChange(*c);
-                    if (c->ChangedToUpIgnoreConsumed()) {
-                        if (dragging) {
-                            const auto& cfg = s.Config();
-                            Offset v = tracker.CalculateVelocity({ cfg.maximumFlingVelocity, cfg.maximumFlingVelocity });
-                            interaction.End();
-                            logic->state->SetScrollInProgress(false);
-                            logic->StartFling(logic->Single(logic->Axis(v)));
-                        }
-                        break;
-                    }
-                    if (!dragging) {
-                        // The down itself is usually consumed by a clickable child; only consumed
-                        // movement means a child took the gesture (awaitFirstDown requireUnconsumed=false).
-                        if (c->ChangedToDownIgnoreConsumed()) continue;
-                        if (c->IsConsumed()) break;
-                        total += logic->Axis(c->PositionChangeIgnoreConsumed());
-                        if (std::abs(total) >= slop && std::abs(total) > 0) {
-                            dragging = true;
-                            interaction.Start(c->position);
-                            logic->state->SetScrollInProgress(true);
-                            const float over = total - (total > 0 ? slop : -slop);
-                            logic->Dispatch(logic->Single(over), NestedScrollSource::UserInput);
-                            c->Consume();
-                        }
-                        continue;
-                    }
-                    if (c->IsConsumed()) { logic->state->SetScrollInProgress(false); break; }
-                    logic->Dispatch(logic->Single(logic->Axis(c->PositionChangeIgnoreConsumed())), NestedScrollSource::UserInput);
-                    c->Consume();
-                }
-            }
-        }
 
         // --- MouseWheelScrollingLogic -----------------------------------------------------
         // Wheel deltas queue up; one coroutine animates them: a notch scrolls 6 dp at once and the
@@ -795,12 +729,28 @@ namespace kiln::foundation {
         }
         logic->indirect->orientation = o;
         m = IndirectDrag(std::move(m), logic->indirect);
-        m = PointerInput(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state), int(o)), [logic](PointerInputScope& s) {
-            logic->density = s.GetDensity();
-            logic->friction = s.Config().scrollFriction;
-            return ScrollGestures(s, logic);
-        });
+        detail::DragGestureCallbacks drag;
+        drag.allowMouse = false;
+        drag.startImmediately = [logic] {
+            return logic->state->IsScrollInProgress() || (logic->overscroll && logic->overscroll->IsInProgress());
+        };
+        drag.onStart = [logic](Offset, Density density, const ViewConfiguration& config) {
+            logic->density = density;
+            logic->friction = config.scrollFriction;
+            if (logic->Flinging()) logic->StopFling();
+            else logic->state->StopScroll();
+            logic->state->SetScrollInProgress(true);
+        };
+        drag.onDelta = [logic](Offset d) { logic->Dispatch(logic->Single(logic->Axis(d)), NestedScrollSource::UserInput); };
+        drag.onStop = [logic](Offset v) {
+            logic->state->SetScrollInProgress(false);
+            logic->StartFling(logic->Single(logic->Axis(v)));
+        };
+        drag.onReset = [st = &state, alive = logic->stateAlive] { if (!alive.expired()) st->SetScrollInProgress(false); };
+        m = detail::DragGesture(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state), opt.reverseDirection),
+                                o, true, opt.interactionSource, std::move(drag));
         m = PointerInput(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state), int(o), 1), [logic](PointerInputScope& s) {
+            logic->density = s.GetDensity();
             return WheelGestures(s, logic);
         });
         m = PointerInput(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state), int(o), 2), [logic](PointerInputScope& s) {

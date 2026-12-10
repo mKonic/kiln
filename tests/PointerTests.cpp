@@ -434,6 +434,97 @@ TEST(DraggableContinuesWithAnotherPointer) {
     CHECK_EQ(stops, 1);
 }
 
+// DraggableTest: a mostly vertical diagonal crosses both slops, but the waiting
+// vertical ancestor takes it. The same hierarchy still gives shallow drags to the child.
+TEST(DraggableYieldsToWaitingScrollableAlignedWithDragAngle) {
+    ScrollState scroll;
+    Harness h;
+    h.owner.Config().touchSlop = 20;
+    float inner = 0;
+    h.Run([&] {
+        auto& drag = RememberDraggableState([&](float d) { inner += d; });
+        Box(Scrollable(FillMax(Modifier{}, Axis::Both), scroll, Orientation::Vertical),
+            Alignment::TopStart(), false, [&] {
+                Box(Draggable(FillMax(Modifier{}, Axis::Both), drag, Orientation::Horizontal));
+            });
+    });
+    h.Touch(PointerEventType::Press, 10, 10, true, 0);
+    h.Touch(PointerEventType::Move, 15, 15, true, 10);
+    h.Touch(PointerEventType::Move, 15, 25, true, 20);
+    h.Touch(PointerEventType::Move, 55, 45, true, 30);
+    CHECK_EQ(inner, 0.0f);
+    CHECK_EQ(scroll.Value(), 15);
+    h.Touch(PointerEventType::Release, 55, 45, false, 100);
+
+    h.Touch(PointerEventType::Press, 10, 10, true, 200);
+    h.Touch(PointerEventType::Move, 70, 35, true, 210);
+    CHECK_EQ(inner, 40.0f);
+    CHECK_EQ(scroll.Value(), 15);
+    h.Touch(PointerEventType::Release, 70, 35, false, 300);
+}
+
+// DraggableTest.onGesturePickUp_doesNotNeedToWaitForCompleteTouchSlop, with an
+// ancestor claiming the first move in Final instead of removing an inner scrollable.
+TEST(DraggablePicksUpGestureAfterFinalPassConsumerLetsGo) {
+    Harness h;
+    h.owner.Config().touchSlop = 8;
+    float delta = 0;
+    Offset start;
+    h.Run([&] {
+        auto m = PointerInput(FillMax(Modifier{}, Axis::Both), rt::Keys(1), [](PointerInputScope& s) -> rt::Task<> {
+            for (;;) {
+                auto e = co_await s.AwaitPointerEvent(PointerEventPass::Final);
+                if (e->changes.front().uptimeMillis == 10) e->changes.front().Consume();
+            }
+        });
+        Box(std::move(m), Alignment::TopStart(), false, [&] {
+            auto& drag = RememberDraggableState([&](float d) { delta += d; });
+            DraggableOptions opts;
+            opts.onDragStarted = [&](Offset at) { start = at; };
+            Box(Draggable(FillMax(Modifier{}, Axis::Both), drag, Orientation::Horizontal, opts));
+        });
+    });
+    h.Touch(PointerEventType::Press, 10, 10, true, 0);
+    h.Touch(PointerEventType::Move, 16, 10, true, 10);   // 6px, consumed in Final
+    h.Touch(PointerEventType::Move, 22, 10, true, 20);   // unclaimed in Final: arm pickup
+    CHECK_EQ(delta, 0.0f);
+    h.Touch(PointerEventType::Move, 23, 10, true, 30);   // start from the original down
+    CHECK_EQ(delta, 5.0f);
+    CHECK_EQ(start.x, 18.0f);
+    h.Touch(PointerEventType::Release, 23, 10, false, 100);
+}
+
+TEST(ImmediateDraggableConsumesDownMovesAndUpBeforeChildren) {
+    Harness h;
+    std::vector<PointerEventType> blocked;
+    float delta = 0;
+    int starts = 0, stops = 0;
+    h.Run([&] {
+        auto& drag = RememberDraggableState([&](float d) { delta += d; });
+        DraggableOptions opts;
+        opts.startDragImmediately = true;
+        opts.onDragStarted = [&](Offset) { ++starts; };
+        opts.onDragStopped = [&](float) { ++stops; };
+        Box(Draggable(FillMax(Modifier{}, Axis::Both), drag, Orientation::Horizontal, opts),
+            Alignment::TopStart(), false, [&] {
+                Box(PointerInput(FillMax(Modifier{}, Axis::Both), rt::Keys(1), [&](PointerInputScope& s) -> rt::Task<> {
+                    for (;;) {
+                        auto e = co_await s.AwaitPointerEvent(PointerEventPass::Main);
+                        if (e->changes.front().IsConsumed()) blocked.push_back(e->type);
+                        else e->changes.front().Consume();
+                    }
+                }));
+            });
+    });
+    h.Touch(PointerEventType::Press, 10, 10, true, 0);
+    CHECK_EQ(starts, 1);
+    h.Touch(PointerEventType::Move, 13, 10, true, 10);
+    h.Touch(PointerEventType::Release, 13, 10, false, 20);
+    CHECK_EQ(delta, 3.0f);
+    CHECK_EQ(stops, 1);
+    CHECK(blocked == (std::vector{ PointerEventType::Press, PointerEventType::Move, PointerEventType::Release }));
+}
+
 TEST(TransformGesturesReportZoomAndRotation) {
     Harness h;
     float zoom = 1, rotation = 0;
