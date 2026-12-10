@@ -175,20 +175,22 @@ namespace kiln::foundation {
             for (const auto& c : e.changes) if (c.pressed) return false;
             return true;
         }
+        std::int64_t RemainingTapTime(rt::Dispatcher::Clock::time_point deadline) {
+            return std::max<std::int64_t>(0, std::chrono::ceil<std::chrono::milliseconds>(deadline - rt::Dispatcher::Main().Now()).count());
+        }
         enum class LongPress { Success, Released, Canceled };
         struct LongPressResult { LongPress kind; std::optional<PointerInputChange> up; };
-        rt::Task<LongPressResult> WaitForLongPress(PointerInputScope& s, std::int64_t startUptime) {
-            const std::int64_t timeout = s.Config().longPressTimeoutMillis;
-            std::int64_t elapsedBase = startUptime;
+        rt::Task<LongPressResult> WaitForLongPress(PointerInputScope& s) {
+            const auto deadline = rt::Dispatcher::Main().Now() + std::chrono::milliseconds(s.Config().longPressTimeoutMillis);
             for (;;) {
-                auto e = co_await s.AwaitPointerEventWithTimeout(timeout - 0, PointerEventPass::Main);
+                auto e = co_await s.AwaitPointerEventWithTimeout(RemainingTapTime(deadline), PointerEventPass::Main);
                 if (!e) co_return { LongPress::Success, {} };
-                if (!e->changes.empty() && e->changes[0].uptimeMillis - elapsedBase >= timeout) co_return { LongPress::Success, {} };
-                if (AllUp(*e)) co_return { LongPress::Released, e->changes[0] };
+                if (!e->changes.empty() && std::all_of(e->changes.begin(), e->changes.end(), [](const auto& c) { return c.ChangedToUp(); }))
+                    co_return { LongPress::Released, e->changes[0] };
                 if (e->classification == 2) co_return { LongPress::Success, {} };   // deep press
                 for (const auto& c : e->changes)
                     if (c.IsConsumed() || OutsidePressBounds(s, c)) co_return { LongPress::Canceled, {} };
-                auto check = co_await s.AwaitPointerEventWithTimeout(timeout, PointerEventPass::Final);
+                auto check = co_await s.AwaitPointerEventWithTimeout(RemainingTapTime(deadline), PointerEventPass::Final);
                 if (!check) co_return { LongPress::Success, {} };
                 for (const auto& c : check->changes) if (c.IsConsumed()) co_return { LongPress::Canceled, {} };
             }
@@ -204,12 +206,12 @@ namespace kiln::foundation {
         }
         rt::Task<std::optional<PointerInputChange>> AwaitSecondDown(PointerInputScope& s, const PointerInputChange& firstUp) {
             const std::int64_t minUptime = firstUp.uptimeMillis + s.Config().doubleTapMinTimeMillis;
-            const std::int64_t deadline = firstUp.uptimeMillis + s.Config().doubleTapTimeoutMillis;
+            const auto timeout = s.Config().doubleTapTimeoutMillis;
+            const auto deadline = rt::Dispatcher::Main().Now() + std::chrono::milliseconds(timeout);
             for (;;) {
-                // Timeouts are relative to the last event; recompute from the deadline.
-                auto e = co_await s.AwaitPointerEventWithTimeout(s.Config().doubleTapTimeoutMillis, PointerEventPass::Main);
+                auto e = co_await s.AwaitPointerEventWithTimeout(RemainingTapTime(deadline), PointerEventPass::Main);
                 if (!e) co_return std::nullopt;
-                if (!e->changes.empty() && e->changes[0].uptimeMillis > deadline) co_return std::nullopt;
+                if (!e->changes.empty() && e->changes[0].uptimeMillis - firstUp.uptimeMillis > timeout) co_return std::nullopt;
                 bool allDown = !e->changes.empty();
                 for (const auto& c : e->changes) if (!c.ChangedToDown()) allDown = false;
                 if (allDown && e->changes[0].uptimeMillis >= minUptime) co_return e->changes[0];
@@ -279,7 +281,7 @@ namespace kiln::foundation {
             if (!cb.onLongPress) {
                 upOrCancel = co_await WaitForUpOrCancellation(s);
             } else {
-                LongPressResult r = co_await WaitForLongPress(s, down.uptimeMillis);
+                LongPressResult r = co_await WaitForLongPress(s);
                 if (r.kind == LongPress::Success) {
                     cb.onLongPress(down.position);
                     co_await ConsumeUntilUp(s);
@@ -303,7 +305,19 @@ namespace kiln::foundation {
                             if (cb.onTap) cb.onTap(upOrCancel->position);
                         } else {
                             startPress(second->position);
-                            auto secondUp = co_await WaitForUpOrCancellation(s);
+                            std::optional<PointerInputChange> secondUp;
+                            if (!cb.onLongPress) {
+                                secondUp = co_await WaitForUpOrCancellation(s);
+                            } else {
+                                auto result = co_await WaitForLongPress(s);
+                                if (result.kind == LongPress::Success) {
+                                    cb.onLongPress(second->position);
+                                    co_await ConsumeUntilUp(s);
+                                    endPress(true);
+                                    continue;   // a long second press suppresses the first tap
+                                }
+                                secondUp = std::move(result.up);
+                            }
                             if (secondUp) {
                                 secondUp->Consume();
                                 endPress(true);

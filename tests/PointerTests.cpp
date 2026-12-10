@@ -710,6 +710,32 @@ TEST(CombinedClickableLongPressHapticsCanBeDisabled) {
     CHECK(feedback->events == std::vector{ HapticFeedbackType::LongPress });
 }
 
+TEST(LongSecondPressKeepsItsDeadlineAndSuppressesTheFirstTap) {
+    int taps = 0, doubles = 0, longs = 0;
+    Harness h;
+    h.owner.Config().longPressTimeoutMillis = 500;
+    h.Run([&] {
+        ClickableOptions options;
+        options.onLongClick = [&] { ++longs; };
+        options.onDoubleClick = [&] { ++doubles; };
+        Box(Clickable(FillMax(Modifier{}, Axis::Both), [&] { ++taps; }, options));
+    });
+    auto& dispatcher = rt::Dispatcher::Main();
+    using namespace std::chrono_literals;
+    h.Touch(PointerEventType::Press, 25, 25, true, 0);
+    h.Touch(PointerEventType::Release, 25, 25, false, 30);
+    h.Touch(PointerEventType::Press, 25, 25, true, 100);
+    dispatcher.AdvanceTimeBy(300ms);
+    h.Touch(PointerEventType::Move, 26, 25, true, 400);
+    CHECK_EQ(longs, 0);
+    dispatcher.AdvanceTimeBy(210ms);
+    dispatcher.RunPending();
+    CHECK_EQ(longs, 1);
+    h.Touch(PointerEventType::Release, 26, 25, false, 650);
+    CHECK_EQ(taps, 0);
+    CHECK_EQ(doubles, 0);
+}
+
 TEST(CombinedClickableLongAndDoubleClick) {
     Harness h;
     int clicks = 0, longs = 0, doubles = 0;
