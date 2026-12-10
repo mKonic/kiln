@@ -610,6 +610,13 @@ namespace kiln::foundation {
             kiln::Function<void(SemanticsConfiguration&)> extraSemantics;
             kiln::Function<void()> onLongClick, onDoubleClick;
             std::shared_ptr<ui::SoundEffect> sound;   // LocalSoundEffect
+            std::shared_ptr<ui::HapticFeedback> longPressHaptics;
+            void PerformTouchLongClick() const {
+                const auto haptics = longPressHaptics;
+                if (!onLongClick) return;
+                onLongClick();
+                if (haptics) haptics->PerformHapticFeedback(ui::HapticFeedbackType::LongPress);
+            }
             void PlayClickSound() const { if (sound) sound->PlayClickSound(); }
             // performClick: the sound, then the click.
             void PerformClick() const { PlayClickSound(); if (onClick) onClick(); }
@@ -668,7 +675,7 @@ namespace kiln::foundation {
             co_await rt::Delay(ms);
             auto st = w.lock();
             if (!st) co_return;
-            if (st->onLongClick) st->onLongClick();
+            st->PerformTouchLongClick();
             st->indirectLongTriggered = true;
             st->indirectTapJob.Cancel();
         }
@@ -878,7 +885,10 @@ namespace kiln::foundation {
             st->extraSemantics = std::move(extra);
             st->onLongClick = o.onLongClick;
             st->onDoubleClick = o.onDoubleClick;
-            if (auto* c = rt::Composition::Current()) st->sound = c->Read(ui::LocalSoundEffect);
+            if (auto* c = rt::Composition::Current()) {
+                st->sound = c->Read(ui::LocalSoundEffect);
+                st->longPressHaptics = o.onLongClick && o.hapticFeedbackEnabled ? c->Read(ui::LocalHapticFeedback) : nullptr;
+            }
             const bool hasLong = bool(o.onLongClick), hasDouble = bool(o.onDoubleClick);
             const std::optional<std::string> longLabel = o.onLongClickLabel;
             // An indication needs a source; create one when the caller passed none.
@@ -981,7 +991,7 @@ namespace kiln::foundation {
             if (st->source) m = PointerInput(std::move(m), rt::Keys(1), [st](PointerInputScope& s) { return HoverLoop(s, st); });
             return PointerInput(std::move(m), rt::Keys(0, hasLong, hasDouble), [st, hasLong, hasDouble](PointerInputScope& s) {
                 TapCallbacks cb;
-                if (hasLong) cb.onLongPress = [st](Offset) { if (st->onLongClick) st->onLongClick(); };
+                if (hasLong) cb.onLongPress = [st](Offset) { st->PerformTouchLongClick(); };
                 if (hasDouble) cb.onDoubleTap = [st](Offset) { if (st->onDoubleClick) st->onDoubleClick(); };
                 const bool delayed = s.InScrollableContainer();
                 st->config = s.Config();

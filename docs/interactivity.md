@@ -15,7 +15,8 @@ Box(Clickable(Padding(Modifier{}, 12_dp), [&liked] { liked.Set(!liked.Peek()); }
 
 For something that is on or off, `Toggleable(m, value, onValueChange)` also reports its
 state to accessibility services. `Selectable(m, selected, onClick)` does the same for one
-choice in a group.
+choice in a group. `ClickableOptions::onLongClick` adds a long click. Touch long clicks
+use the platform's long-press haptic unless `hapticFeedbackEnabled` is false.
 
 ## Gestures
 

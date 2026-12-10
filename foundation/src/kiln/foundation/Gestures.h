@@ -260,6 +260,7 @@ namespace kiln::foundation {
         kiln::Function<void()> onLongClick;
         std::optional<std::string> onLongClickLabel;
         kiln::Function<void()> onDoubleClick;
+        bool hapticFeedbackEnabled = true;   // touch and indirect long press
     };
     // clickable(interactionSource, indication, enabled, onClickLabel, role, onClick): tap and
     // Enter/Space/DPAD-centre activation, press interactions (delayed TapTimeout inside scrollable

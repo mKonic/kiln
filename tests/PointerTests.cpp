@@ -641,6 +641,42 @@ TEST(TransformGesturesReportZoomAndRotation) {
     CHECK(std::abs(rotation - 75) < 0.5f);
 }
 
+TEST(CombinedClickableLongPressHapticsCanBeDisabled) {
+    struct Feedback final : HapticFeedback {
+        std::vector<HapticFeedbackType> events;
+        void PerformHapticFeedback(HapticFeedbackType type) override { events.push_back(type); }
+    };
+    auto feedback = std::make_shared<Feedback>();
+    int longClicks = 0;
+    Harness h;
+    h.Run([&] {
+        auto& c = *rt::Composition::Current();
+        c.Provide(LocalHapticFeedback, std::shared_ptr<HapticFeedback>(feedback), [&] {
+            Column({}, [&] {
+                for (const bool enabled : { true, false }) {
+                    ClickableOptions options;
+                    options.onLongClick = [&] { ++longClicks; };
+                    options.hapticFeedbackEnabled = enabled;
+                    Box(Clickable(SizeMod(Modifier{}, 50_dp, 50_dp), [] {}, options));
+                }
+            });
+        });
+    });
+    using namespace std::chrono_literals;
+    h.Touch(PointerEventType::Press, 25, 25, true, 0);
+    rt::Dispatcher::Main().AdvanceTimeBy(600ms);
+    rt::Dispatcher::Main().RunPending();
+    h.Touch(PointerEventType::Release, 25, 25, false, 650);
+    CHECK_EQ(longClicks, 1);
+    CHECK(feedback->events == std::vector{ HapticFeedbackType::LongPress });
+    h.Touch(PointerEventType::Press, 25, 75, true, 1000);
+    rt::Dispatcher::Main().AdvanceTimeBy(600ms);
+    rt::Dispatcher::Main().RunPending();
+    h.Touch(PointerEventType::Release, 25, 75, false, 1650);
+    CHECK_EQ(longClicks, 2);
+    CHECK(feedback->events == std::vector{ HapticFeedbackType::LongPress });
+}
+
 TEST(CombinedClickableLongAndDoubleClick) {
     Harness h;
     int clicks = 0, longs = 0, doubles = 0;
