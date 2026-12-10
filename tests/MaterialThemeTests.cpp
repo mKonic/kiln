@@ -4969,7 +4969,7 @@ TEST(NavigationRailSelectsAClickedItemButNotADisabledOne) {
     CHECK_EQ(disabledClicks, 0);
 }
 
-TEST(NavigationItemColoursFadeTheGivenUnselectedColoursWhenDisabled) {
+TEST(NavigationBarDisabledColorsKeepThemeDefaultsUnlikeTheRail) {
     PhoneHarness h;
     const Color icon(0xFF00FF00u), text(0xFF0000FFu);
     std::optional<NavigationRailItemColors> rail;
@@ -4983,7 +4983,9 @@ TEST(NavigationItemColoursFadeTheGivenUnselectedColoursWhenDisabled) {
     const auto& s = LightColorScheme();
     CHECK(rail->selectedIconColor == s.onSecondaryContainer && rail->unselectedIconColor == icon);
     CHECK(rail->IconColor(true, false) == icon.WithAlpha(DisabledAlpha) && rail->TextColor(false, false) == text.WithAlpha(DisabledAlpha));
-    CHECK(bar->IconColor(true, false) == icon.WithAlpha(DisabledAlpha) && bar->TextColor(false, false) == text.WithAlpha(DisabledAlpha));
+    const Color defaultDisabled = s.onSurfaceVariant.WithAlpha(DisabledAlpha);
+    CHECK(bar->IconColor(false, true) == icon && bar->TextColor(false, true) == text);
+    CHECK(bar->IconColor(true, false) == defaultDisabled && bar->TextColor(false, false) == defaultDisabled);
 }
 
 // Ported from Compose's ShortNavigationBarTest. The centred arrangements use a 1000 dp window, as

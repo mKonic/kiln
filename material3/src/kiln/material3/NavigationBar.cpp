@@ -127,11 +127,8 @@ namespace kiln::material3 {
         }
         NavigationBarItemColors colors(Color selectedIconColor, Color selectedTextColor, Color indicatorColor, Color unselectedIconColor,
                                        Color unselectedTextColor, Color disabledIconColor, Color disabledTextColor) {
-            // The disabled colours default to the given unselected ones, faded.
-            const NavigationBarItemColors base = colors();
-            const Color unselectedIcon = Or(unselectedIconColor, base.unselectedIconColor), unselectedText = Or(unselectedTextColor, base.unselectedTextColor);
-            return base.Copy(selectedIconColor, selectedTextColor, indicatorColor, unselectedIcon, unselectedText,
-                             Or(disabledIconColor, unselectedIcon.WithAlpha(DisabledAlpha)), Or(disabledTextColor, unselectedText.WithAlpha(DisabledAlpha)));
+            return colors().Copy(selectedIconColor, selectedTextColor, indicatorColor, unselectedIconColor, unselectedTextColor,
+                                 disabledIconColor, disabledTextColor);
         }
     }
 
