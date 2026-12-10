@@ -864,6 +864,25 @@ TEST(ScrollStateCanScrollIsObservable) {
     CHECK(!backward && !forward);
 }
 
+// animateScrollBy keeps going at an edge and retries what a frame could not consume, so content
+// that grows during the animation is still scrolled to the target.
+TEST(AnimateScrollByReachesTheTargetWhenContentGrows) {
+    Harness h;
+    kiln::foundation::ScrollState s;
+    s.SetBounds(50, 100, 150, false);
+    float consumed = -1;
+    rt::Job job = rt::Launch(h.d, [](kiln::foundation::ScrollState& state, float& out) -> rt::Task<> {
+        out = co_await kiln::foundation::AnimateScrollBy(state, 100, anim::Tween(160, 0, anim::Linear()));
+    }(s, consumed));
+    h.Frames(6);
+    CHECK_EQ(s.Value(), 50);   // held at the edge, still animating
+    CHECK(s.IsScrollInProgress());
+    s.SetBounds(300, 100, 400, false);
+    h.Frames(12);
+    CHECK_EQ(s.Value(), 100);
+    CHECK_EQ(consumed, 100.0f);
+}
+
 // MutatorMutex.tryMutate, Scrollable2DState.canScroll, KeyboardOptions.merge.
 TEST(FoundationSmallMembers) {
     kiln::foundation::MutatorMutex mutex;

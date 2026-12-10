@@ -55,16 +55,14 @@ namespace kiln::foundation {
         anim::Animatable a(0.0f);
         bool stopped = false;
         ScrollSession session(state, [&] { stopped = true; a.Stop(); });
-        float previous = 0, consumed = 0;
+        // ScrollExtensions.kt: previous counts what was consumed, so a frame also retries what the
+        // last one could not take (content still growing); an edge does not end the animation.
+        float previous = 0;
         co_await a.AnimateTo(anim::Vec{ value, 0, 0, 0 }, std::move(spec), {}, [&](const anim::Vec& v) {
             if (stopped) return;
-            const float delta = v[0] - previous;
-            const float used = state.ScrollBy(delta);
-            previous += delta;
-            consumed += used;
-            if (std::abs(delta - used) > 0.5f) a.Stop();   // reached an edge
+            previous += state.ScrollBy(v[0] - previous);
         });
-        co_return consumed;
+        co_return previous;
     }
 
     // --- ScrollingLogic (Scrollable.kt) -------------------------------------------------------
