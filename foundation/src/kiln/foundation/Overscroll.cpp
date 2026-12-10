@@ -124,6 +124,21 @@ namespace kiln::foundation {
             if (leftOver.y > 0.5f) { PullTop(leftOver.y); invalidate = true; }
             else if (leftOver.y < -0.5f) { PullBottom(leftOver.y); invalidate = true; }
         }
+        // releaseOppositeOverscroll: an edge still animating (released, absorbing) is released
+        // again by a delta away from it.
+        if (!(left == Offset{})) {
+            const std::int64_t now = Now();
+            const auto release = [&](EdgeEffect& e, bool opposite) {
+                if (e.IsFinished() || !opposite) return false;
+                e.OnRelease(now);
+                return !e.IsFinished();
+            };
+            bool again = release(m_Left, delta.x < 0);
+            again = release(m_Right, delta.x > 0) || again;
+            again = release(m_Top, delta.y < 0) || again;
+            again = release(m_Bottom, delta.y > 0) || again;
+            invalidate = again || invalidate;
+        }
         if (invalidate) Invalidate();
         return consumed + byScroll;
     }
