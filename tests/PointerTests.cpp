@@ -399,6 +399,41 @@ TEST(DraggableDeliversDeltasAfterSlopAndAVelocity) {
     CHECK_EQ(total, 0.0f);
 }
 
+// DragGestureNode: lifting the tracked finger while another is down continues the drag with it.
+TEST(DraggableContinuesWithAnotherPointer) {
+    Harness h;
+    h.owner.Config().touchSlop = 8;
+    float total = 0;
+    int stops = 0;
+    h.Run([&] {
+        Box(FillMax(Modifier{}, Axis::Both), Alignment::TopStart(), false, [&] {
+            auto& state = RememberDraggableState([&](float d) { total += d; });
+            DraggableOptions o;
+            o.onDragStopped = [&](float) { ++stops; };
+            Box(Draggable(SizeMod(Modifier{}, Dp(100), Dp(100)), state, Orientation::Horizontal, o));
+        });
+    });
+    std::int64_t t = 0;
+    auto send = [&](PointerEventType type, std::vector<RawPointer> pointers) {
+        RawPointerEvent e;
+        e.type = type;
+        e.uptimeMillis = t += 10;
+        e.pointers = std::move(pointers);
+        h.owner.ProcessPointer(e);
+        rt::Dispatcher::Main().RunPending();
+    };
+    send(PointerEventType::Press, { { 1, { 10, 50 }, true, PointerType::Touch, {} } });
+    send(PointerEventType::Move, { { 1, { 30, 50 }, true, PointerType::Touch, {} } });
+    CHECK_EQ(total, 12.0f);   // 20 moved, 8 of it slop
+    send(PointerEventType::Press, { { 1, { 30, 50 }, true, PointerType::Touch, {} }, { 2, { 60, 50 }, true, PointerType::Touch, {} } });
+    send(PointerEventType::Release, { { 1, { 30, 50 }, false, PointerType::Touch, {} }, { 2, { 60, 50 }, true, PointerType::Touch, {} } });
+    CHECK_EQ(stops, 0);       // still dragging, now with the second finger
+    send(PointerEventType::Move, { { 2, { 80, 50 }, true, PointerType::Touch, {} } });
+    CHECK_EQ(total, 32.0f);
+    send(PointerEventType::Release, { { 2, { 80, 50 }, false, PointerType::Touch, {} } });
+    CHECK_EQ(stops, 1);
+}
+
 TEST(TransformGesturesReportZoomAndRotation) {
     Harness h;
     float zoom = 1, rotation = 0;

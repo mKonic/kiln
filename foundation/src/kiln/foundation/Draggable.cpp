@@ -95,7 +95,7 @@ namespace kiln::foundation {
                 if (!o.enabled) continue;
                 const bool vertical = box->orientation == Orientation::Vertical;
                 auto axis = [vertical](Offset v) { return vertical ? v.y : v.x; };
-                const std::int64_t id = e->changes[0].id;
+                std::int64_t id = e->changes[0].id;
                 const Offset downAt = e->changes[0].position;
                 tracker.Reset();
                 tracker.AddPointerInputChange(e->changes[0]);
@@ -129,9 +129,22 @@ namespace kiln::foundation {
                     auto m = co_await s.AwaitPointerEvent(PointerEventPass::Main);
                     PointerInputChange* c = nullptr;
                     for (auto& ch : m->changes) if (ch.id == id) c = &ch;
-                    if (!c) break;
+                    // DragGestureNode: when the tracked pointer goes away or lifts while another is
+                    // still down, the drag continues with that one.
+                    auto otherDown = [&]() -> PointerInputChange* {
+                        for (auto& ch : m->changes) if (ch.pressed) return &ch;
+                        return nullptr;
+                    };
+                    if (!c) {
+                        if (dragging) continue;   // not this drag's pointer
+                        PointerInputChange* other = otherDown();
+                        if (!other) break;
+                        id = other->id;
+                        c = other;
+                    }
                     tracker.AddPointerInputChange(*c);
-                    if (c->ChangedToUpIgnoreConsumed()) {
+                    if (c->ChangedToUpIgnoreConsumed() && (dragging || !c->IsConsumed())) {
+                        if (PointerInputChange* other = otherDown()) { id = other->id; continue; }
                         if (dragging) {
                             const auto& cfg = s.Config();
                             const float v = axis(tracker.CalculateVelocity({ cfg.maximumFlingVelocity, cfg.maximumFlingVelocity }));
