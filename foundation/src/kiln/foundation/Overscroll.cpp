@@ -148,7 +148,7 @@ namespace kiln::foundation {
         if (m_Size.width <= 0 || m_Size.height <= 0) return {};
         const std::int64_t now = Now();
         auto absorbToRelax = [&](EdgeEffect& e, float velocity, float length) {
-            if (FlingDistance(density, velocity) <= e.Distance() * length) { e.OnAbsorb(int(std::lround(velocity)), now); return velocity; }
+            if (FlingDistance(density, velocity) <= e.Distance() * length) { e.OnAbsorb(RoundJava(velocity), now); return velocity; }
             return 0.0f;
         };
         float cx = 0, cy = 0;
@@ -164,10 +164,10 @@ namespace kiln::foundation {
         if (m_Inner) { if (m_HandlesEvents) m_Inner->AbsorbPostFling(left); return; }
         m_Cycle = false;
         const std::int64_t now = Now();
-        if (left.x > 0) m_Left.OnAbsorb(int(std::lround(left.x)), now);
-        else if (left.x < 0) m_Right.OnAbsorb(int(std::lround(-left.x)), now);
-        if (left.y > 0) m_Top.OnAbsorb(int(std::lround(left.y)), now);
-        else if (left.y < 0) m_Bottom.OnAbsorb(int(std::lround(-left.y)), now);
+        if (left.x > 0) m_Left.OnAbsorb(RoundJava(left.x), now);
+        else if (left.x < 0) m_Right.OnAbsorb(-RoundJava(left.x), now);   // -(roundToInt), as upstream
+        if (left.y > 0) m_Top.OnAbsorb(RoundJava(left.y), now);
+        else if (left.y < 0) m_Bottom.OnAbsorb(-RoundJava(left.y), now);
         ReleaseAll();
     }
 
