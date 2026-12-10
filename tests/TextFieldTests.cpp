@@ -302,6 +302,50 @@ namespace {
     }
 }
 
+TEST(TextFieldCancelsPressOnPointerCancelAndSourceReplacement) {
+    TextFieldState text("test");
+    const auto first = std::make_shared<MutableInteractionSource>();
+    const auto second = std::make_shared<MutableInteractionSource>();
+    rt::State<bool> swapped(false);
+    FieldHarness h;
+    h.comp.SetContent([&] {
+        auto options = Style20();
+        options.interactionSource = swapped.Get() ? second : first;
+        Column({}, [&] { BasicTextField(text, {}, options); });
+    });
+    h.Pump();
+    auto send = [&](bool down) {
+        ui::RawPointerEvent event;
+        event.type = down ? ui::PointerEventType::Press : ui::PointerEventType::Release;
+        event.uptimeMillis = h.t += 16;
+        event.pointers.push_back({ 1, { 10, 10 }, down, ui::PointerType::Touch, {} });
+        h.owner.ProcessPointer(event);
+        h.Pump();
+    };
+    send(true);
+    CHECK(first->IsPressed());
+    ui::RawPointerEvent cancel;
+    cancel.cancel = true;
+    h.owner.ProcessPointer(cancel);
+    CHECK(!first->IsPressed());
+    CHECK_EQ(h.starts, 0);
+
+    send(true);
+    CHECK(first->IsPressed());
+    swapped.Set(true);
+    h.Pump();
+    CHECK(!first->IsPressed());
+    CHECK(!second->IsPressed());
+    send(false);
+    CHECK_EQ(h.starts, 0);
+
+    send(true);
+    CHECK(second->IsPressed());
+    send(false);
+    CHECK(!second->IsPressed());
+    CHECK_EQ(h.starts, 1);
+}
+
 TEST(TextFieldSizesByLineLimitsAndMinWidth) {
     FieldHarness h;
     TextFieldState single(""), multi("one");

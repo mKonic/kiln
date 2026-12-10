@@ -200,6 +200,20 @@ namespace kiln::foundation {
 
     rt::Task<> TextFieldSelectionState::DetectTextFieldTapGestures(PointerInputScope& scope, kiln::Function<void()> requestFocus,
                                                                    kiln::Function<void()> showKeyboard) {
+        // Owner cancellation destroys the detector rather than sending Compose's synthetic
+        // consumed up. End the same interaction on either path, on the source it started on.
+        struct Press {
+            std::shared_ptr<MutableInteractionSource> source;
+            std::uint64_t id = 0;
+            void End(bool released) {
+                const auto ended = std::exchange(id, 0);
+                auto active = std::move(source);
+                if (!ended) return;
+                if (released) active->End(Interaction::Kind::Press, ended);
+                else active->Cancel(Interaction::Kind::Press, ended);
+            }
+            ~Press() { End(false); }
+        } press;
         TapCallbacks cb;
         cb.onTap = [this, requestFocus, showKeyboard](Offset offset) {
             requestFocus();
@@ -226,18 +240,12 @@ namespace kiln::foundation {
                 }
             }
         };
-        cb.onPress = [this](Offset offset) {
-            if (!interactionSource) return;
-            // Drop an interaction a missed stop or cancel left behind.
-            if (m_Press) interactionSource->Cancel(Interaction::Kind::Press, m_Press);
-            m_Press = interactionSource->Start(Interaction::Kind::Press, offset);
+        cb.onPress = [this, &press](Offset offset) {
+            press.End(false);
+            press.source = interactionSource;
+            if (press.source) press.id = press.source->Start(Interaction::Kind::Press, offset);
         };
-        cb.onPressEnd = [this](bool released) {
-            if (!interactionSource || !m_Press) return;
-            if (released) interactionSource->End(Interaction::Kind::Press, m_Press);
-            else interactionSource->Cancel(Interaction::Kind::Press, m_Press);
-            m_Press = 0;
-        };
+        cb.onPressEnd = [&press](bool released) { press.End(released); };
         co_await DetectTapGestures(scope, std::move(cb));
     }
 

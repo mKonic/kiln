@@ -189,7 +189,6 @@ namespace kiln::foundation {
         rt::State<InputType> m_DragInitiator{ InputType::None };
         rt::State<Offset> m_RawHandleDragPosition{ Offset{ NAN, NAN } };
         Offset m_StartTextLayoutPositionInWindow{ NAN, NAN };
-        std::uint64_t m_Press = 0;
         std::optional<selection::SelectionLayout> m_PreviousSelectionLayout;
         int m_PreviousRawDragOffset = -1;
         mutable const text::TextLayoutResult* m_CursorCacheLayout = nullptr;
