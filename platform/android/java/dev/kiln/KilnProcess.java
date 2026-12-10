@@ -22,6 +22,7 @@ final class KilnProcess {
         KilnNetworkType.attach(app);
         KilnMedia.attach(app);
         KilnNotifications.attach(app);
+        KilnShortcuts.attach(app);
         KilnWidgetReceiver.attach(app);
         KilnAlarms.attach(app);
         KilnSpeech.attach(app);
@@ -32,7 +33,7 @@ final class KilnProcess {
         System.loadLibrary(libraryName(app));
         loaded = true;
         KilnNative.setProcessAssets(app.getAssets());
-        KilnNative.setDirectories(app.getFilesDir().getPath(), app.getCacheDir().getPath(), app.getNoBackupFilesDir().getPath());
+        KilnNative.setDirectories(app.getFilesDir().getPath(), app.getCacheDir().getPath(), app.getNoBackupFilesDir().getPath(), app.getPackageName());
         KilnNative.setFileProvider(KilnFileProvider.config(app));
     }
 

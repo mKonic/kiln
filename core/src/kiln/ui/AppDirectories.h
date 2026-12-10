@@ -17,5 +17,8 @@ namespace kiln::ui {
     // The host's directories (Android), or the app's name for the desktop ones.
     void SetAppDirectories(std::string files, std::string cache, std::string noBackup);
     void SetAppName(std::string name);
+    // Context.getPackageName: the host's (Android), else the app's name.
+    std::string PackageName();
+    void SetPackageName(std::string package);
 
 }

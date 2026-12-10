@@ -121,7 +121,7 @@ final class KilnNative {
     /** Activity.onNewIntent. */
     static native void newIntent(Object[] intent);
     /** Context.getFilesDir, getCacheDir, getNoBackupFilesDir. */
-    static native void setDirectories(String files, String cache, String noBackup);
+    static native void setDirectories(String files, String cache, String noBackup, String packageName);
     /** KilnFileProvider.config: the authority, then root name and folder pairs. */
     static native void setFileProvider(String[] config);
     /** A process without a window (a job, a widget, an alarm): the app's assets, until a view gives its own. */

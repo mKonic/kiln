@@ -26,6 +26,7 @@ namespace kiln::android { void InstallImageDecoder(); void InstallAssetReader(JN
 #include "kiln/ui/MediaQuery.h"
 #include "kiln/ui/PictureInPicture.h"
 #include "kiln/ui/SplashScreen.h"
+#include "kiln/ui/Share.h"
 #include "kiln/ui/Shortcuts.h"
 #include "kiln/Trace.h"
 #include "kiln/Log.h"
@@ -1337,7 +1338,249 @@ namespace {
 
     // What works in any process of the app, an activity or not (a job, a bridged service):
     // installed as the library loads.
+    // ui::Shortcuts' host: dev.kiln.KilnShortcuts with the application's context, so it works
+    // before any window (a notification's handler, a worker).
+    jobjectArray JavaShortcut(JNIEnv* e, const kiln::ui::Shortcut& s) {
+        jclass oc = e->FindClass("java/lang/Object");
+        jobjectArray one = e->NewObjectArray(16, oc, nullptr);
+        auto set = [&](int k, jobject o) { e->SetObjectArrayElement(one, k, o); if (o) e->DeleteLocalRef(o); };
+        set(0, e->NewStringUTF(s.id.c_str()));
+        set(1, JavaString(e, kiln::foundation::ToUtf16(s.shortLabel)));
+        set(2, JavaString(e, kiln::foundation::ToUtf16(s.longLabel)));
+        set(3, e->NewStringUTF(s.icon.c_str()));
+        set(4, e->NewStringUTF(std::to_string(s.rank).c_str()));
+        set(5, e->NewStringUTF(s.data.c_str()));
+        set(6, s.intent ? JavaIntent(e, *s.intent) : nullptr);
+        set(7, JavaStrings(e, s.categories));
+        jobjectArray persons = e->NewObjectArray(jsize(s.persons.size()), oc, nullptr);
+        for (std::size_t k = 0; k < s.persons.size(); ++k) {
+            const auto& p = s.persons[k];
+            jobjectArray jp = JavaStrings(e, { p.name, p.key, p.uri, p.icon, p.bot ? "true" : "false", p.important ? "true" : "false" });
+            e->SetObjectArrayElement(persons, jsize(k), jp);
+            e->DeleteLocalRef(jp);
+        }
+        set(8, persons);
+        set(9, e->NewStringUTF(s.longLived ? "true" : "false"));
+        set(10, e->NewStringUTF(s.locusId.c_str()));
+        set(11, JavaString(e, kiln::foundation::ToUtf16(s.disabledMessage)));
+        set(12, e->NewStringUTF(s.alwaysBadged ? "true" : "false"));
+        set(13, e->NewStringUTF(std::to_string(s.excludedFromSurfaces).c_str()));
+        jobjectArray bindings = e->NewObjectArray(jsize(s.capabilityBindings.size()), oc, nullptr);
+        for (std::size_t k = 0; k < s.capabilityBindings.size(); ++k) {
+            const auto& c = s.capabilityBindings[k];
+            std::vector<std::string> strs{ c.capability, c.parameter };
+            strs.insert(strs.end(), c.values.begin(), c.values.end());
+            jobjectArray jb = JavaStrings(e, strs);
+            e->SetObjectArrayElement(bindings, jsize(k), jb);
+            e->DeleteLocalRef(jb);
+        }
+        set(14, bindings);
+        set(15, e->NewStringUTF(s.sliceUri.c_str()));
+        e->DeleteLocalRef(oc);
+        return one;
+    }
+
+    kiln::ui::Shortcut ShortcutFromJava(JNIEnv* e, jobjectArray a) {
+        kiln::ui::Shortcut s;
+        auto str = [&](int k) {
+            jobject o = e->GetObjectArrayElement(a, k);
+            std::string r;
+            if (o) {
+                const char* c = e->GetStringUTFChars(static_cast<jstring>(o), nullptr);
+                r = c ? c : "";
+                if (c) e->ReleaseStringUTFChars(static_cast<jstring>(o), c);
+                e->DeleteLocalRef(o);
+            }
+            return r;
+        };
+        auto strs = [&](jobject o) {
+            std::vector<std::string> r;
+            if (o) for (auto& x : StringsFromJava(e, static_cast<jobjectArray>(o))) r.push_back(x.value_or(""));
+            return r;
+        };
+        s.id = str(0);
+        s.shortLabel = str(1);
+        s.longLabel = str(2);
+        s.rank = std::atoi(str(4).c_str());
+        s.data = str(5);
+        if (jobject i = e->GetObjectArrayElement(a, 6)) {
+            s.intent = IntentFromJava(e, static_cast<jobjectArray>(i));
+            e->DeleteLocalRef(i);
+        }
+        jobject cats = e->GetObjectArrayElement(a, 7);
+        s.categories = strs(cats);
+        if (cats) e->DeleteLocalRef(cats);
+        s.locusId = str(10);
+        s.disabledMessage = str(11);
+        s.excludedFromSurfaces = std::atoi(str(13).c_str());
+        if (auto bindings = static_cast<jobjectArray>(e->GetObjectArrayElement(a, 14))) {
+            for (jsize k = 0, n = e->GetArrayLength(bindings); k < n; ++k) {
+                jobject b = e->GetObjectArrayElement(bindings, k);
+                std::vector<std::string> v = strs(b);
+                if (b) e->DeleteLocalRef(b);
+                if (v.size() < 2) continue;
+                s.capabilityBindings.push_back({ v[0], v[1], std::vector<std::string>(v.begin() + 2, v.end()) });
+            }
+            e->DeleteLocalRef(bindings);
+        }
+        s.sliceUri = str(15);
+        if (jobject st = e->GetObjectArrayElement(a, 16)) {
+            const std::vector<std::string> v = strs(st);
+            e->DeleteLocalRef(st);
+            if (v.size() >= 8) {
+                s.enabled = v[0] == "true";
+                s.disabledReason = std::atoi(v[1].c_str());
+                s.dynamic = v[2] == "true";
+                s.pinned = v[3] == "true";
+                s.cached = v[4] == "true";
+                s.declaredInManifest = v[5] == "true";
+                s.immutable = v[6] == "true";
+                s.lastChangedTimestampMillis = std::atoll(v[7].c_str());
+            }
+        }
+        return s;
+    }
+
+    void InstallShortcuts(JNIEnv* env) {
+        jclass shc = env->FindClass("dev/kiln/KilnShortcuts");
+        static jclass cls = static_cast<jclass>(env->NewGlobalRef(shc));
+        env->DeleteLocalRef(shc);
+        static jmethodID publish = env->GetStaticMethodID(cls, "publish", "(I[Ljava/lang/Object;)Z");
+        static jmethodID change = env->GetStaticMethodID(cls, "change", "(I[Ljava/lang/String;Ljava/lang/String;)V");
+        static jmethodID number = env->GetStaticMethodID(cls, "number", "(I)I");
+        static jmethodID query = env->GetStaticMethodID(cls, "query", "(I)Z");
+        static jmethodID get = env->GetStaticMethodID(cls, "get", "(I)[Ljava/lang/Object;");
+        auto clear = [](JNIEnv* e) {
+            if (!e->ExceptionCheck()) return false;
+            e->ExceptionDescribe();
+            e->ExceptionClear();
+            return true;
+        };
+        auto pub = [clear](int op) {
+            return [op, clear](const std::vector<kiln::ui::Shortcut>& list) {
+                JNIEnv* e = kiln::jvm::Env();
+                jclass oc = e->FindClass("java/lang/Object");
+                jobjectArray arr = e->NewObjectArray(jsize(list.size()), oc, nullptr);
+                for (std::size_t i = 0; i < list.size(); ++i) {
+                    jobjectArray one = JavaShortcut(e, list[i]);
+                    e->SetObjectArrayElement(arr, jsize(i), one);
+                    e->DeleteLocalRef(one);
+                }
+                const bool ok = e->CallStaticBooleanMethod(cls, publish, jint(op), arr);
+                const bool failed = clear(e);
+                e->DeleteLocalRef(arr);
+                e->DeleteLocalRef(oc);
+                return ok && !failed;
+            };
+        };
+        auto ids = [clear](int op) {
+            return [op, clear](const std::vector<std::string>& v, const std::string& message) {
+                JNIEnv* e = kiln::jvm::Env();
+                jobjectArray arr = JavaStrings(e, v);
+                jstring m = e->NewStringUTF(message.c_str());
+                e->CallStaticVoidMethod(cls, change, jint(op), arr, m);
+                clear(e);
+                e->DeleteLocalRef(arr);
+                e->DeleteLocalRef(m);
+            };
+        };
+        kiln::ui::SetShortcutHost({
+            .set = pub(0), .add = pub(1), .update = pub(2), .push = pub(3),
+            .requestPin = [p = pub(4)](const kiln::ui::Shortcut& s) { return p({ s }); },
+            .finishWithResult = [clear](const kiln::ui::Shortcut& s) {
+                if (!g_Host || !CurView()) return false;
+                JNIEnv* e = kiln::jvm::Env();
+                jclass vc = e->GetObjectClass(CurView());
+                jmethodID m = e->GetMethodID(vc, "finishWithShortcutFromNative", "([Ljava/lang/Object;)Z");
+                e->DeleteLocalRef(vc);
+                jobjectArray one = JavaShortcut(e, s);
+                const bool ok = m && e->CallBooleanMethod(CurView(), m, one);
+                const bool failed = clear(e);
+                e->DeleteLocalRef(one);
+                return ok && !failed;
+            },
+            .remove = [f = ids(0)](const std::vector<std::string>& v) { f(v, {}); },
+            .removeLongLived = [f = ids(1)](const std::vector<std::string>& v) { f(v, {}); },
+            .enable = [f = ids(2)](const std::vector<std::string>& v) { f(v, {}); },
+            .disable = ids(3),
+            .removeAll = [f = ids(4)] { f({}, {}); },
+            .reportUsed = [f = ids(5)](const std::string& id) { f({ id }, {}); },
+            .get = [clear](int flags) {
+                std::vector<kiln::ui::Shortcut> out;
+                JNIEnv* e = kiln::jvm::Env();
+                auto arr = static_cast<jobjectArray>(e->CallStaticObjectMethod(cls, get, jint(flags)));
+                if (clear(e) || !arr) return out;
+                for (jsize i = 0, n = e->GetArrayLength(arr); i < n; ++i) {
+                    auto one = static_cast<jobjectArray>(e->GetObjectArrayElement(arr, i));
+                    out.push_back(ShortcutFromJava(e, one));
+                    e->DeleteLocalRef(one);
+                }
+                e->DeleteLocalRef(arr);
+                return out;
+            },
+            .number = [clear](int which) {
+                JNIEnv* e = kiln::jvm::Env();
+                const int r = e->CallStaticIntMethod(cls, number, jint(which));
+                return clear(e) ? 0 : r;
+            },
+            .query = [clear](int which) {
+                JNIEnv* e = kiln::jvm::Env();
+                const bool r = e->CallStaticBooleanMethod(cls, query, jint(which));
+                return !clear(e) && r;
+            },
+            .sdk = [] { return android_get_device_api_level(); },
+        });
+    }
+
+    void InstallPackageInfo(JNIEnv* env) {
+        jclass pc = env->FindClass("dev/kiln/KilnPackages");
+        static jclass cls = static_cast<jclass>(env->NewGlobalRef(pc));
+        env->DeleteLocalRef(pc);
+        static jmethodID label = env->GetStaticMethodID(cls, "label", "(Ljava/lang/String;)Ljava/lang/String;");
+        static jmethodID appIcon = env->GetStaticMethodID(cls, "appIcon", "(Ljava/lang/String;)[B");
+        static jmethodID activityIcon = env->GetStaticMethodID(cls, "activityIcon", "(Ljava/lang/String;)[B");
+        auto call = [](jmethodID m, const std::string& arg) -> jobject {
+            JNIEnv* e = kiln::jvm::Env();
+            jstring a = e->NewStringUTF(arg.c_str());
+            jobject r = e->CallStaticObjectMethod(cls, m, a);
+            e->DeleteLocalRef(a);
+            if (e->ExceptionCheck()) {
+                e->ExceptionDescribe();
+                e->ExceptionClear();
+                return nullptr;
+            }
+            return r;
+        };
+        auto bytes = [call](jmethodID m) {
+            return [m, call](const std::string& arg) -> std::optional<std::vector<std::uint8_t>> {
+                JNIEnv* e = kiln::jvm::Env();
+                auto b = static_cast<jbyteArray>(call(m, arg));
+                if (!b) return std::nullopt;
+                std::vector<std::uint8_t> out(std::size_t(e->GetArrayLength(b)));
+                e->GetByteArrayRegion(b, 0, jsize(out.size()), reinterpret_cast<jbyte*>(out.data()));
+                e->DeleteLocalRef(b);
+                return out;
+            };
+        };
+        kiln::ui::SetPackageInfoHost({
+            .label = [call](const std::string& p) -> std::optional<std::string> {
+                JNIEnv* e = kiln::jvm::Env();
+                auto s = static_cast<jstring>(call(label, p));
+                if (!s) return std::nullopt;
+                const char* c = e->GetStringUTFChars(s, nullptr);
+                std::string r(c ? c : "");
+                if (c) e->ReleaseStringUTFChars(s, c);
+                e->DeleteLocalRef(s);
+                return r;
+            },
+            .appIcon = bytes(appIcon),
+            .activityIcon = bytes(activityIcon),
+        });
+    }
+
     void InstallProcessHosts(JNIEnv* env) {
+        InstallShortcuts(env);
+        InstallPackageInfo(env);
         hearth::SetLogSink(&LogToLogcat);
         // kiln::log: logcat, with Log.isLoggable's per-tag levels (Info by default).
         kiln::log::SetSink([](kiln::log::Level level, std::string_view tag, std::string_view message) {
@@ -1384,56 +1627,6 @@ namespace {
             static jmethodID start = env->GetMethodID(vc, "startActivityFromNative", "([Ljava/lang/Object;[Ljava/lang/String;)Z");
             static jmethodID rationale = env->GetMethodID(vc, "shouldShowRequestPermissionRationaleFromNative", "(Ljava/lang/String;)Z");
             env->DeleteLocalRef(vc);
-            jclass shc = env->FindClass("dev/kiln/KilnShortcuts");
-            static jclass shortcutsClass = static_cast<jclass>(env->NewGlobalRef(shc));
-            env->DeleteLocalRef(shc);
-            static jmethodID shortcutsRun = env->GetStaticMethodID(shortcutsClass, "run",
-                "(Landroid/content/Context;I[Ljava/lang/Object;[Ljava/lang/String;)[Ljava/lang/String;");
-            static jmethodID getContext = env->GetMethodID(env->FindClass("android/view/View"), "getContext", "()Landroid/content/Context;");
-            kiln::ui::SetShortcutHost([](kiln::ui::ShortcutOp op, const std::vector<kiln::ui::Shortcut>& shortcuts, const std::vector<std::string>& ids) {
-                std::vector<std::string> out;
-                if (!g_Host || !g_Host->view) return out;
-                JNIEnv* e = MainEnv();
-                jclass oc = e->FindClass("java/lang/Object");
-                jobjectArray list = e->NewObjectArray(jsize(shortcuts.size()), oc, nullptr);
-                for (std::size_t i = 0; i < shortcuts.size(); ++i) {
-                    const auto& s = shortcuts[i];
-                    jobjectArray one = e->NewObjectArray(11, oc, nullptr);
-                    auto set = [&](int k, jobject o) { e->SetObjectArrayElement(one, k, o); if (o) e->DeleteLocalRef(o); };
-                    set(0, e->NewStringUTF(s.id.c_str()));
-                    set(1, JavaString(e, kiln::foundation::ToUtf16(s.shortLabel)));
-                    set(2, JavaString(e, kiln::foundation::ToUtf16(s.longLabel)));
-                    set(3, e->NewStringUTF(s.icon.c_str()));
-                    set(4, e->NewStringUTF(std::to_string(s.rank).c_str()));
-                    set(5, e->NewStringUTF(s.data.c_str()));
-                    set(6, s.intent ? JavaIntent(e, *s.intent) : nullptr);
-                    set(7, JavaStrings(e, s.categories));
-                    {
-                        jobjectArray persons = e->NewObjectArray(jsize(s.persons.size()), oc, nullptr);
-                        for (std::size_t k = 0; k < s.persons.size(); ++k) {
-                            const auto& p = s.persons[k];
-                            jobjectArray jp = JavaStrings(e, { p.name, p.key, p.uri, p.icon, p.bot ? "true" : "false", p.important ? "true" : "false" });
-                            e->SetObjectArrayElement(persons, jsize(k), jp);
-                            e->DeleteLocalRef(jp);
-                        }
-                        set(8, persons);
-                    }
-                    set(9, e->NewStringUTF(s.longLived ? "true" : "false"));
-                    set(10, e->NewStringUTF(s.locusId.c_str()));
-                    e->SetObjectArrayElement(list, jsize(i), one);
-                    e->DeleteLocalRef(one);
-                }
-                jobjectArray jids = JavaStrings(e, ids);
-                jobject context = e->CallObjectMethod(g_Host->view, getContext);
-                auto r = static_cast<jobjectArray>(e->CallStaticObjectMethod(shortcutsClass, shortcutsRun, context, jint(op), list, jids));
-                if (e->ExceptionCheck()) e->ExceptionClear();
-                if (r) {
-                    for (auto& s : StringsFromJava(e, r)) if (s) out.push_back(*s);
-                    e->DeleteLocalRef(r);
-                }
-                for (jobject o : { (jobject)oc, (jobject)list, (jobject)jids, context }) if (o) e->DeleteLocalRef(o);
-                return out;
-            });
             kiln::ui::SetActivityHost({
                 .startActivity = [](const kiln::ui::Intent& intent, const kiln::ui::ActivityOptions& o) -> bool {
                     if (!g_Host || !g_Host->view) return false;
@@ -3175,7 +3368,7 @@ namespace {
         return i;
     }
 
-    void SetDirectoriesFromJava(JNIEnv* env, jclass, jstring files, jstring cache, jstring noBackup) {
+    void SetDirectoriesFromJava(JNIEnv* env, jclass, jstring files, jstring cache, jstring noBackup, jstring package) {
         auto str = [env](jstring s) {
             if (!s) return std::string();
             const char* c = env->GetStringUTFChars(s, nullptr);
@@ -3184,6 +3377,7 @@ namespace {
             return r;
         };
         kiln::ui::SetAppDirectories(str(files), str(cache), str(noBackup));
+        kiln::ui::SetPackageName(str(package));
     }
     void SetProcessAssetsFromJava(JNIEnv* env, jclass, jobject assets) {
         if (!kiln::android::AssetManager()) kiln::android::InstallAssetReader(env, assets);
@@ -3922,7 +4116,7 @@ extern "C" JNIEXPORT jint kiln_jni_onload(JavaVM* vm) {
         { "scrollCaptureEnd", "(I)V", reinterpret_cast<void*>(&ScrollCaptureEnd) },
         { "activityResult", "(Ljava/lang/String;I[Ljava/lang/Object;)V", reinterpret_cast<void*>(&ActivityResultFromJava) },
         { "setActivityIntent", "([Ljava/lang/Object;)V", reinterpret_cast<void*>(&SetActivityIntentFromJava) },
-        { "setDirectories", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", reinterpret_cast<void*>(&SetDirectoriesFromJava) },
+        { "setDirectories", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", reinterpret_cast<void*>(&SetDirectoriesFromJava) },
         { "setFileProvider", "([Ljava/lang/String;)V", reinterpret_cast<void*>(&SetFileProviderFromJava) },
         { "setProcessAssets", "(Landroid/content/res/AssetManager;)V", reinterpret_cast<void*>(&SetProcessAssetsFromJava) },
         { "newIntent", "([Ljava/lang/Object;)V", reinterpret_cast<void*>(&NewIntentFromJava) },

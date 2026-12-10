@@ -199,6 +199,9 @@ final class KilnBundles {
                 else if (v instanceof int[]) { kind = 6; out = v; }
                 else if (v instanceof Long) { kind = 7; out = v.toString(); }
                 else if (v instanceof Bundle) { kind = 11; out = fromBundle((Bundle) v); }
+                // A styled EXTRA_TEXT, and ShareCompat's EXTRA_CALLING_ACTIVITY ("package/class").
+                else if (v instanceof CharSequence) { kind = 0; out = v.toString(); }
+                else if (v instanceof android.content.ComponentName) { kind = 0; out = ((android.content.ComponentName) v).flattenToString(); }
                 else continue;
                 keys.add(k);
                 kinds.add(kind);

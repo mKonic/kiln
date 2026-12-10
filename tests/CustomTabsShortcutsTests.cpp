@@ -29,36 +29,58 @@ TEST(CustomTabsIntentCarriesTheBuildersExtras) {
 
 TEST(ShortcutsGoThroughTheHost) {
     SetShortcutHost({});
-    CHECK(!SetDynamicShortcuts({ { .id = "a" } }) && DynamicShortcutIds().empty());
-    std::vector<std::string> ids;
-    std::vector<ShortcutOp> ops;
-    SetShortcutHost([&](ShortcutOp op, const std::vector<Shortcut>& s, const std::vector<std::string>& r) -> std::vector<std::string> {
-        ops.push_back(op);
-        switch (op) {
-            case ShortcutOp::Set: ids.clear(); for (const auto& x : s) ids.push_back(x.id); return { "ok" };
-            case ShortcutOp::Push: ids.push_back(s.at(0).id); return { "ok" };
-            case ShortcutOp::Remove: for (const auto& id : r) std::erase(ids, id); return { "ok" };
-            case ShortcutOp::List: return ids;
-            default: return {};
-        }
+    CHECK(!SetDynamicShortcuts({ { .id = "a", .shortLabel = "A" } }) && DynamicShortcutIds().empty() && GetMaxShortcutCountPerActivity() == 0);
+    std::vector<Shortcut> dynamic;
+    std::vector<std::string> used, disabled;
+    std::string message;
+    int sdk = 34;
+    SetShortcutHost({
+        .set = [&](const std::vector<Shortcut>& s) { dynamic = s; return true; },
+        .add = [&](const std::vector<Shortcut>& s) { for (const auto& x : s) dynamic.push_back(x); return true; },
+        .update = [&](const std::vector<Shortcut>& s) {
+            for (const auto& x : s) for (auto& d : dynamic) if (d.id == x.id) d = x;
+            return true;
+        },
+        .push = [&](const std::vector<Shortcut>& s) { dynamic.push_back(s.at(0)); return true; },
+        .requestPin = [](const Shortcut&) { return true; },
+        .remove = [&](const std::vector<std::string>& ids) { for (const auto& id : ids) std::erase_if(dynamic, [&](const Shortcut& d) { return d.id == id; }); },
+        .disable = [&](const std::vector<std::string>& ids, const std::string& m) { disabled = ids; message = m; },
+        .reportUsed = [&](const std::string& id) { used.push_back(id); },
+        .get = [&](int flags) { return (flags & kShortcutMatchDynamic) ? dynamic : std::vector<Shortcut>{}; },
+        .number = [](int which) { return which == 0 ? 15 : 192; },
+        .query = [](int which) { return which == 1; },
+        .sdk = [&] { return sdk; },
     });
     CHECK(SetDynamicShortcuts({ { .id = "new", .shortLabel = "New", .data = "notes://new" }, { .id = "search", .shortLabel = "Search" } }));
     CHECK(PushDynamicShortcut({ .id = "recent", .shortLabel = "Recent" }));
     RemoveDynamicShortcuts({ "search" });
     CHECK(DynamicShortcutIds() == (std::vector<std::string>{ "new", "recent" }));
-    CHECK(!RequestPinShortcut({ .id = "new" }));   // the host refused
+    CHECK(UpdateShortcuts({ { .id = "new", .shortLabel = "New note" } }) && GetDynamicShortcuts()[0].shortLabel == "New note");
+    CHECK(AddDynamicShortcuts({ { .id = "x", .shortLabel = "X" } }) && GetShortcuts(kShortcutMatchPinned).empty());
+    // build(): no label, no shortcut.
+    CHECK(!AddDynamicShortcuts({ { .id = "bad" } }) && !RequestPinShortcut({ .id = "bad" }) && DynamicShortcutIds().size() == 3);
+    CHECK(RequestPinShortcut({ .id = "new", .shortLabel = "New" }) && IsRequestPinShortcutSupported() && !IsRateLimitingActive());
+    CHECK(GetMaxShortcutCountPerActivity() == 15 && GetIconMaxWidth() == 192 && GetIconMaxHeight() == 192);
+    DisableShortcuts({ "x" }, "Gone");
+    CHECK(disabled == std::vector<std::string>{ "x" } && message == "Gone");
     ReportShortcutUsed("new");
-    CHECK(ops.back() == ShortcutOp::ReportUsed);
+    CHECK(used == std::vector<std::string>{ "new" });
+    // removeShortcutsExcludedFromSurface: before Android 13 one kept off the launcher is dropped.
+    sdk = 32;
+    CHECK(AddDynamicShortcuts({ { .id = "hidden", .shortLabel = "H", .excludedFromSurfaces = kShortcutSurfaceLauncher } }) && DynamicShortcutIds().size() == 3);
+    CHECK(!PushDynamicShortcut({ .id = "hidden", .shortLabel = "H", .excludedFromSurfaces = kShortcutSurfaceLauncher }));
+    sdk = 33;
+    CHECK(AddDynamicShortcuts({ { .id = "hidden", .shortLabel = "H", .excludedFromSurfaces = kShortcutSurfaceLauncher } }) && DynamicShortcutIds().size() == 4);
     SetShortcutHost({});
 }
 
 TEST(ConversationShortcutsAreLongLivedWithALocus) {
     std::vector<Shortcut> seen;
     std::vector<std::string> removed;
-    SetShortcutHost([&](ShortcutOp op, const std::vector<Shortcut>& s, const std::vector<std::string>& r) -> std::vector<std::string> {
-        if (op == ShortcutOp::RemoveLongLived) removed = r;
-        seen = s;
-        return { "ok" };
+    SetShortcutHost({
+        .push = [&](const std::vector<Shortcut>& s) { seen = s; return true; },
+        .removeLongLived = [&](const std::vector<std::string>& r) { removed = r; },
+        .number = [](int) { return 15; },
     });
     // ShortcutInfoCompat.Builder.setIsConversation: long-lived, the id as the locus.
     CHECK(PushDynamicShortcut({ .id = "chat-u1", .shortLabel = "Ada", .categories = { "com.example.SHARE_TARGET" },

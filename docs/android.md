@@ -313,11 +313,26 @@ void SetShortcuts() {
 }
 ```
 
-`icon` names a drawable or mipmap in the app's `res/`. `PushDynamicShortcut`,
-`RemoveDynamicShortcuts`, `ReportShortcutUsed` and `RequestPinShortcut` (pin to the home
-screen) follow `ShortcutManager`. Shortcuts that never change can be declared in
-`res/xml/shortcuts.xml` and named in `ACTIVITY_XML` with
+`icon` names a drawable or mipmap in the app's `res/`. Shortcuts that never change can be
+declared in `res/xml/shortcuts.xml` and named in `ACTIVITY_XML` with
 `<meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />`.
+
+* The rest follows ShortcutManagerCompat: `AddDynamicShortcuts`, `UpdateShortcuts`,
+  `PushDynamicShortcut`, `RemoveDynamicShortcuts`, `ReportShortcutUsed` and
+  `RequestPinShortcut` (pin to the home screen). These work without a window, from a worker
+  or a notification's handler too.
+* `DisableShortcuts(ids, message)` greys out pinned ones, which show the message when tapped,
+  and removes dynamic ones. `EnableShortcuts` brings pinned ones back.
+* `GetShortcuts(kShortcutMatchDynamic | kShortcutMatchPinned)` reads them back, with their
+  state (`enabled`, `disabledReason`, `pinned`, `lastChangedTimestampMillis`).
+* The system refuses updates past `GetMaxShortcutCountPerActivity()` shortcuts, or while
+  `IsRateLimitingActive()`. The publishing calls then return false, and kiln logs why.
+* `capabilityBindings` tie a shortcut to an App Actions capability, for Assistant.
+  `excludedFromSurfaces = kShortcutSurfaceLauncher` keeps one off the launcher, for sharing
+  and notifications only. Before Android 13, such a shortcut is not published.
+* For the launcher's shortcut picker, add an `ACTION_CREATE_SHORTCUT` intent filter in
+  `ACTIVITY_XML`. When `ActivityIntent()->action == ui::kActionCreateShortcut`, let the user
+  choose, then call `FinishWithShortcutResult(shortcut)`.
 
 ### Sharing and conversation shortcuts
 
@@ -920,6 +935,12 @@ void SharePhoto(const std::string& contentUri) {
 ```
 
 * `streams` are `content://` URIs; the app that receives them may read them.
+* `emailTo`, `emailCc` and `emailBcc` fill in an email app's recipients. `htmlText` is sent
+  alongside its plain text, for apps that keep formatting.
+* An app that receives shares (an `ACTION_SEND` intent filter in `ACTIVITY_XML`) reads them
+  with `ui::ReadShare(*ui::ActivityIntent())`: the text, HTML, subject, streams and
+  recipients, and the sharing app when its intent names it (`callingPackage`).
+  `GetApplicationLabel` and `GetApplicationIcon` show that app.
 * `ui::OpenUri(url)` opens a link in the browser or the app that handles it.
 * `ui::LaunchCustomTab(url, { .toolbarColor = ... })` (`kiln/ui/CustomTabs.h`) opens a page
   in a Custom Tab: the user's browser, inside the app, in the app's colours. The options have

@@ -2,6 +2,7 @@
 // activity host.
 #include "Check.h"
 
+#include "kiln/ui/AppDirectories.h"
 #include "kiln/ui/Share.h"
 
 using namespace kiln;
@@ -50,4 +51,35 @@ TEST(StartActivityGoesThroughTheActivityHost) {
           started[1].data == std::optional<std::string>("https://example.com"));
     CHECK(ShouldShowRequestPermissionRationale("android.permission.CAMERA") && !ShouldShowRequestPermissionRationale("android.permission.RECORD_AUDIO"));
     SetActivityHost({});
+}
+
+TEST(ShareCompatEmailHtmlAndTheReader) {
+    // IntentBuilder: recipients, HTML with its text as the default EXTRA_TEXT, the calling package.
+    SetPackageName("com.example.notes");
+    const Intent mail = ShareIntent({ .htmlText = "<b>Hi</b> there", .subject = "S", .emailTo = { "a@x.org" },
+                                      .emailCc = { "b@x.org", "c@x.org" }, .emailBcc = { "d@x.org" } });
+    CHECK(*mail.extras.GetString(kExtraHtmlText) == "<b>Hi</b> there" && *mail.extras.GetString(kExtraText) == "Hi there");
+    CHECK(*mail.extras.Get(kExtraCc) == BundleValue(std::vector<std::string>{ "b@x.org", "c@x.org" }));
+    CHECK(*mail.extras.GetString(kExtraCallingPackage) == "com.example.notes" && *mail.extras.GetString(kExtraCallingPackageInterop) == "com.example.notes");
+    // An explicit text wins over the HTML's.
+    CHECK(*ShareIntent({ .text = "plain", .htmlText = "<i>x</i>" }).extras.GetString(kExtraText) == "plain");
+
+    // IntentReader: what was built reads back.
+    const auto r = ReadShare(mail);
+    CHECK(r && !r->multiple && r->type == "text/plain" && r->text == std::optional<std::string>("Hi there"));
+    CHECK(r->htmlText == std::optional<std::string>("<b>Hi</b> there") && r->subject == std::optional<std::string>("S"));
+    CHECK(r->emailTo == std::vector<std::string>{ "a@x.org" } && r->emailCc.size() == 2 && r->emailBcc == std::vector<std::string>{ "d@x.org" });
+    CHECK(r->callingPackage == std::optional<std::string>("com.example.notes") && !r->callingActivity);
+    const auto many = ReadShare(ShareIntent({ .streams = { "content://a/1", "content://a/2" } }));
+    CHECK(many && many->multiple && many->streams.size() == 2 && !many->text && !many->htmlText);
+    CHECK(ReadShare(ShareIntent({ .streams = { "content://a/1" } }))->streams == std::vector<std::string>{ "content://a/1" });
+    // getHtmlText without the extra: the text escaped (Html.escapeHtml).
+    Intent in;
+    in.action = kActionSend;
+    in.extras.Put(kExtraText, std::string("a<b  & é"));
+    in.extras.Put("android.support.v4.app.EXTRA_CALLING_PACKAGE", std::string("com.old"));
+    const auto e = ReadShare(in);
+    CHECK(e->htmlText == std::optional<std::string>("a&lt;b&nbsp; &amp; &#233;") && e->callingPackage == std::optional<std::string>("com.old"));
+    CHECK(!ReadShare(Intent{ .action = kActionView }));
+    SetPackageName({});
 }

@@ -84,11 +84,12 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
         DisplayMetrics metrics = getResources().getDisplayMetrics();
         KilnResources.attach(context);
         KilnContent.attach(context);
-        KilnNative.setDirectories(context.getFilesDir().getPath(), context.getCacheDir().getPath(), context.getNoBackupFilesDir().getPath());
+        KilnNative.setDirectories(context.getFilesDir().getPath(), context.getCacheDir().getPath(), context.getNoBackupFilesDir().getPath(), context.getPackageName());
         KilnNative.setFileProvider(KilnFileProvider.config(context));
         // Context for what content may call from kiln_main, which runs in create.
         KilnDevice.attach(context);
         KilnNotifications.attach(context);
+        KilnShortcuts.attach(context);
         KilnWork.attach(context);
         KilnWidgetReceiver.attach(context);
         KilnProcessLifecycle.attach(context);
@@ -2014,6 +2015,11 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
     }
     /** ui::StartActivity: Context.startActivity, a new task when not started from an activity. */
     /** options: {enter animation, exit animation, share identity, pass through} ("" unset). */
+    /** ui::FinishWithShortcutResult: ShortcutManagerCompat.createShortcutResultIntent as the result. */
+    boolean finishWithShortcutFromNative(Object[] shortcut) {
+        return KilnShortcuts.finishWithResult(KilnPip.activityOf(this), shortcut);
+    }
+
     boolean startActivityFromNative(Object[] spec, String[] options) {
         android.content.Intent intent = KilnActivityResults.toIntent(spec);
         android.app.Activity activity = KilnPip.activityOf(this);

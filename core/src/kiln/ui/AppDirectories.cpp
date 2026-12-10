@@ -15,7 +15,7 @@ namespace kiln::ui {
     namespace {
         struct Dirs {
             std::mutex mutex;
-            std::string files, cache, noBackup, app;
+            std::string files, cache, noBackup, app, package;
         };
         Dirs& D() {
             static Dirs* d = new Dirs;
@@ -69,6 +69,14 @@ namespace kiln::ui {
         D().files = std::move(files);
         D().cache = std::move(cache);
         D().noBackup = std::move(noBackup);
+    }
+    std::string PackageName() {
+        std::lock_guard lock(D().mutex);
+        return D().package.empty() ? AppName() : D().package;
+    }
+    void SetPackageName(std::string package) {
+        std::lock_guard lock(D().mutex);
+        D().package = std::move(package);
     }
     void SetAppName(std::string name) {
         std::lock_guard lock(D().mutex);
