@@ -12687,6 +12687,39 @@ KILN_API void kiln_m3_floating_action_button_defaults_bottom_app_bar_fab_elevati
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_m3_floating_action_button_defaults_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_m3_floating_action_button_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (default_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(default_elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::FloatingActionButtonDefaults::elevation(a0, a1, a2, a3))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::FloatingActionButtonDefaults::elevation(a0, a1, a2, a3)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_floating_action_button_defaults_lowered_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_m3_floating_action_button_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (default_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(default_elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::FloatingActionButtonDefaults::loweredElevation(a0, a1, a2, a3))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::FloatingActionButtonDefaults::loweredElevation(a0, a1, a2, a3)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_floating_action_button_defaults_bottom_app_bar_fab_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_m3_floating_action_button_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (default_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(default_elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::FloatingActionButtonDefaults::bottomAppBarFabElevation(a0, a1, a2, a3))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::FloatingActionButtonDefaults::bottomAppBarFabElevation(a0, a1, a2, a3)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
 KILN_API const kiln_modifier* kiln_m3_animate_floating_action_button(kiln_key key, const kiln_modifier* modifier, bool visible, kiln_alignment alignment, float target_scale, const kiln_anim_spec* scale_animation_spec, const kiln_anim_spec* alpha_animation_spec) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToModifier(modifier);

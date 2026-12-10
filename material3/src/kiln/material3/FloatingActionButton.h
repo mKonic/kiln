@@ -70,6 +70,12 @@ namespace kiln::material3 {
         FloatingActionButtonElevation elevation();
         FloatingActionButtonElevation loweredElevation();
         FloatingActionButtonElevation bottomAppBarFabElevation();
+        FloatingActionButtonElevation elevation(std::optional<ui::Dp> defaultElevation, std::optional<ui::Dp> pressedElevation = {},
+                                                std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {});
+        FloatingActionButtonElevation loweredElevation(std::optional<ui::Dp> defaultElevation, std::optional<ui::Dp> pressedElevation = {},
+                                                       std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {});
+        FloatingActionButtonElevation bottomAppBarFabElevation(std::optional<ui::Dp> defaultElevation, std::optional<ui::Dp> pressedElevation = {},
+                                                               std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {});
     }
 
     ui::Modifier AnimateFloatingActionButton(ui::Modifier modifier, bool visible, ui::Alignment alignment,

@@ -798,6 +798,36 @@ TEST(IconToggleVariantsExposeCheckboxStateAndHandlePresses) {
     }
 }
 
+TEST(FabElevationFactoriesUseIndependentDefaults) {
+    using namespace FloatingActionButtonDefaults;
+    using Dp = ui::Dp;
+    using Opt = std::optional<Dp>;
+    using Customize = FloatingActionButtonElevation (*)(Opt, Opt, Opt, Opt);
+    const struct {
+        FloatingActionButtonElevation (*defaults)();
+        Customize customize;
+        FloatingActionButtonElevation expected;
+    } factories[] = {
+        { elevation, elevation, { 6_dp, 6_dp, 6_dp, 8_dp } },
+        { loweredElevation, loweredElevation, { 1_dp, 1_dp, 1_dp, 3_dp } },
+        { bottomAppBarFabElevation, bottomAppBarFabElevation, { 0_dp, 0_dp, 0_dp, 0_dp } },
+    };
+    for (const auto& f : factories) {
+        CHECK(f.defaults() == f.expected);
+        CHECK(f.customize({}, {}, {}, {}) == f.expected);
+        auto partial = f.expected;
+        partial.defaultElevation = 12_dp;
+        CHECK(f.customize(12_dp, {}, {}, {}) == partial);
+        CHECK(f.customize(12_dp, {}, {}, {}).TonalElevation() == 12_dp);
+        const FloatingActionButtonElevation all{ 12_dp, 9_dp, 2_dp, 0_dp };
+        CHECK(f.customize(12_dp, 9_dp, 2_dp, 0_dp) == all);
+    }
+    const FloatingActionButtonElevation hoverOnly{ 6_dp, 6_dp, 6_dp, 0_dp };
+    CHECK(elevation({}, {}, {}, 0_dp) == hoverOnly);
+    const FloatingActionButtonElevation restOnly{ 12_dp, 1_dp, 1_dp, 3_dp };
+    CHECK(loweredElevation(12_dp) == restOnly);
+}
+
 TEST(FloatingActionButtonsResolveSizeStyleAndSemantics) {
     using Fab = void (*)(kiln::Function<void()>, const ui::Modifier&, const FloatingActionButtonOptions&, kiln::Function<void()>);
     const Fab fabs[] = { SmallFloatingActionButton, FloatingActionButton, MediumFloatingActionButton, LargeFloatingActionButton };

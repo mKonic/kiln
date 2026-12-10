@@ -7,6 +7,7 @@
 #include "kiln/material3/MaterialTheme.h"
 #include "kiln/material3/Surface.h"
 #include "kiln/material3/Text.h"
+#include "kiln/material3/tokens/ElevationTokens.h"
 #include "kiln/material3/tokens/ExtendedFabLargeTokens.h"
 #include "kiln/material3/tokens/ExtendedFabMediumTokens.h"
 #include "kiln/material3/tokens/ExtendedFabPrimaryTokens.h"
@@ -25,6 +26,11 @@ namespace kiln::material3 {
     using ui::Dp;
 
     namespace {
+        FloatingActionButtonElevation WithElevations(const FloatingActionButtonElevation& defaults, std::optional<Dp> elevation,
+                                                     std::optional<Dp> pressed, std::optional<Dp> focused, std::optional<Dp> hovered) {
+            return { elevation.value_or(defaults.defaultElevation), pressed.value_or(defaults.pressedElevation),
+                     focused.value_or(defaults.focusedElevation), hovered.value_or(defaults.hoveredElevation) };
+        }
         enum class FabSize { Baseline, Small, Medium, Large };
         struct Metrics {
             Dp width, height, start, end, iconGap;
@@ -183,7 +189,18 @@ namespace kiln::material3 {
         ui::Color containerColor() { return Value(FabPrimaryContainerTokens::ContainerColor); }
         FloatingActionButtonElevation elevation() { return { FabPrimaryContainerTokens::ContainerElevation, FabPrimaryContainerTokens::PressedContainerElevation,
                                                             FabPrimaryContainerTokens::FocusedContainerElevation, FabPrimaryContainerTokens::HoveredContainerElevation }; }
-        FloatingActionButtonElevation loweredElevation() { return { Dp(1), Dp(1), Dp(1), Dp(3) }; }
+        FloatingActionButtonElevation loweredElevation() {
+            return { ElevationTokens::Level1, ElevationTokens::Level1, ElevationTokens::Level1, ElevationTokens::Level2 };
+        }
         FloatingActionButtonElevation bottomAppBarFabElevation() { return { Dp(0), Dp(0), Dp(0), Dp(0) }; }
+        FloatingActionButtonElevation elevation(std::optional<Dp> rest, std::optional<Dp> pressed, std::optional<Dp> focused, std::optional<Dp> hovered) {
+            return WithElevations(elevation(), rest, pressed, focused, hovered);
+        }
+        FloatingActionButtonElevation loweredElevation(std::optional<Dp> rest, std::optional<Dp> pressed, std::optional<Dp> focused, std::optional<Dp> hovered) {
+            return WithElevations(loweredElevation(), rest, pressed, focused, hovered);
+        }
+        FloatingActionButtonElevation bottomAppBarFabElevation(std::optional<Dp> rest, std::optional<Dp> pressed, std::optional<Dp> focused, std::optional<Dp> hovered) {
+            return WithElevations(bottomAppBarFabElevation(), rest, pressed, focused, hovered);
+        }
     }
 }

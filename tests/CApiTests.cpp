@@ -338,6 +338,16 @@ TEST(CApiChipElevationOverridesPreserveDependentDefaults) {
     CHECK_EQ(elevation.disabled_elevation, 4.0f);
 }
 
+TEST(CApiFabElevationOverridesPreserveAbsentFieldsAndExplicitZero) {
+    kiln_m3_floating_action_button_elevation elevation;
+    kiln_m3_floating_action_button_elevation_init(&elevation);
+    kiln_m3_floating_action_button_defaults_lowered_elevation_default_elevation(KILN_HERE, {}, {}, { true, 0 }, {}, &elevation);
+    CHECK_EQ(elevation.default_elevation, 1.0f);
+    CHECK_EQ(elevation.pressed_elevation, 1.0f);
+    CHECK_EQ(elevation.focused_elevation, 0.0f);
+    CHECK_EQ(elevation.hovered_elevation, 3.0f);
+}
+
 TEST(CApiCardElevationOverridesOnlyTheRequestedFields) {
     kiln_m3_card_elevation defaults, elevation;
     kiln_m3_card_elevation_init(&defaults);

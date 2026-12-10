@@ -3070,6 +3070,9 @@ KILN_API kiln_color kiln_m3_floating_action_button_defaults_container_color(kiln
 KILN_API void kiln_m3_floating_action_button_defaults_elevation(kiln_key key, kiln_m3_floating_action_button_elevation* out);
 KILN_API void kiln_m3_floating_action_button_defaults_lowered_elevation(kiln_key key, kiln_m3_floating_action_button_elevation* out);
 KILN_API void kiln_m3_floating_action_button_defaults_bottom_app_bar_fab_elevation(kiln_key key, kiln_m3_floating_action_button_elevation* out);
+KILN_API void kiln_m3_floating_action_button_defaults_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_m3_floating_action_button_elevation* out);
+KILN_API void kiln_m3_floating_action_button_defaults_lowered_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_m3_floating_action_button_elevation* out);
+KILN_API void kiln_m3_floating_action_button_defaults_bottom_app_bar_fab_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_m3_floating_action_button_elevation* out);
 KILN_API const kiln_modifier* kiln_m3_animate_floating_action_button(kiln_key key, const kiln_modifier* modifier, bool visible, kiln_alignment alignment, float target_scale, const kiln_anim_spec* scale_animation_spec, const kiln_anim_spec* alpha_animation_spec);
 /* FloatingActionButtonMenu.h */
 KILN_API void kiln_m3_floating_action_button_menu(kiln_key key, bool expanded, kiln_fn button, const kiln_modifier* modifier, float horizontal_alignment, kiln_m3_fn_floating_action_button_menu_scope content);

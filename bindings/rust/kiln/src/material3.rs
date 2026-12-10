@@ -1935,6 +1935,24 @@ pub fn floating_action_button_defaults_bottom_app_bar_fab_elevation() -> sys::ki
     out
 }
 #[track_caller]
+pub fn floating_action_button_defaults_elevation_default_elevation(default_elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float) -> sys::kiln_m3_floating_action_button_elevation {
+    let mut out: sys::kiln_m3_floating_action_button_elevation = Default::default();
+    unsafe { sys::kiln_m3_floating_action_button_elevation_init(&mut out); sys::kiln_m3_floating_action_button_defaults_elevation_default_elevation(here(), default_elevation, pressed_elevation, focused_elevation, hovered_elevation, &mut out); }
+    out
+}
+#[track_caller]
+pub fn floating_action_button_defaults_lowered_elevation_default_elevation(default_elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float) -> sys::kiln_m3_floating_action_button_elevation {
+    let mut out: sys::kiln_m3_floating_action_button_elevation = Default::default();
+    unsafe { sys::kiln_m3_floating_action_button_elevation_init(&mut out); sys::kiln_m3_floating_action_button_defaults_lowered_elevation_default_elevation(here(), default_elevation, pressed_elevation, focused_elevation, hovered_elevation, &mut out); }
+    out
+}
+#[track_caller]
+pub fn floating_action_button_defaults_bottom_app_bar_fab_elevation_default_elevation(default_elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float) -> sys::kiln_m3_floating_action_button_elevation {
+    let mut out: sys::kiln_m3_floating_action_button_elevation = Default::default();
+    unsafe { sys::kiln_m3_floating_action_button_elevation_init(&mut out); sys::kiln_m3_floating_action_button_defaults_bottom_app_bar_fab_elevation_default_elevation(here(), default_elevation, pressed_elevation, focused_elevation, hovered_elevation, &mut out); }
+    out
+}
+#[track_caller]
 pub fn animate_floating_action_button(modifier: Modifier, visible: bool, alignment: sys::kiln_alignment, target_scale: f32, scale_animation_spec: *const sys::kiln_anim_spec, alpha_animation_spec: *const sys::kiln_anim_spec) -> *const sys::kiln_modifier {
     unsafe { sys::kiln_m3_animate_floating_action_button(here(), modifier.raw(), visible, alignment, target_scale, scale_animation_spec, alpha_animation_spec) }
 }
