@@ -140,6 +140,26 @@ TEST(AnchoredAnchorChangeRestartsTheAnimation) {
     CHECK(state.SettledValue() == Pos::End);
 }
 
+TEST(AnchoredAnimationSettlesAtTheReplacementWhenItsOriginalTargetIsRemoved) {
+    Harness h;
+    AnchoredDraggableState<Pos> state(Pos::Start, StartEnd());
+    std::optional<Pos> resolved;
+    auto run = [](AnchoredDraggableState<Pos>& s, std::optional<Pos>& out) -> rt::Task<> {
+        out = co_await s.AnimateToResolving(Pos::End);
+    };
+    rt::Job job = rt::Launch(h.d, run(state, resolved));
+    h.Frames(5);
+    CHECK(state.TargetValue() == Pos::End);
+    CHECK(state.IsAnimationRunning());
+    state.UpdateAnchors({ { Pos::Start, 0 }, { Pos::Mid, 75 } }, Pos::Mid);
+    CHECK(state.TargetValue() == Pos::Mid);
+    h.Frames(40);
+    CHECK(!state.IsAnimationRunning());
+    CHECK_EQ(state.Offset(), 75.0f);
+    CHECK(state.SettledValue() == Pos::Mid && state.CurrentValue() == Pos::Mid);
+    CHECK(resolved == Pos::Mid);
+}
+
 TEST(AnchoredVetoedValueStaysPut) {
     Harness h;
     AnchoredDraggableState<Pos> state(Pos::Start, StartEnd(), [](const Pos& p) { return p != Pos::End; });

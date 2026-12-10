@@ -203,8 +203,7 @@ namespace kiln::foundation {
             co_await Run(std::move(target), std::move(op));
         }
         // AnimateTo, answering the target it ended up animating to (the anchors may have
-        // changed it on the way); nullopt when another operation took over or `target` has no
-        // anchor.
+        // changed it on the way); nullopt if the animation did not settle at a valid target.
         rt::Task<std::optional<T>> AnimateToResolving(T target, anim::SpecPtr spec = anchored_draggable::SnapAnimationSpec()) {
             Op op{ Op::Animate };
             op.spec = std::move(spec);
@@ -335,15 +334,18 @@ namespace kiln::foundation {
                 remaining = co_await Body(latest, op);
                 if (gen != m_Gen) co_return remaining;   // replaced; the new owner has the state
                 if (!m_Restart) {
-                    if (resolved) *resolved = latest;
+                    target = latest;
                     break;
                 }
             }
             m_Busy = false;
-            if (Confirm(target)) {
-                DragTo(m_Anchors.Peek().PositionOf(target), m_LastVelocity.Peek());
+            // An anchor update may have removed the originally requested target entirely.
+            const float targetOffset = m_Anchors.Peek().PositionOf(target);
+            if (!std::isnan(targetOffset) && Confirm(target)) {
+                DragTo(targetOffset, m_LastVelocity.Peek());
                 m_Settled.Set(target);
                 m_Current.Set(target);
+                if (resolved) *resolved = target;
             }
             m_DragTarget.Set(std::nullopt);
             co_return remaining;

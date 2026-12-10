@@ -59,11 +59,8 @@ namespace kiln::material3 {
         if (Confirm(SheetValue::Hidden)) co_await AnimateTo(SheetValue::Hidden, hideMotionSpec);
     }
 
-    // anchoredDrag(targetValue) follows the latest target while the anchors change; when that
-    // differs from `target` (removed meanwhile), the sheet snaps to it.
     rt::Task<> SheetState::AnimateTo(SheetValue target, anim::SpecPtr spec) {
-        const std::optional<SheetValue> resolved = co_await m_Anchored.AnimateToResolving(target, std::move(spec));
-        if (resolved && *resolved != target && m_Anchored.Anchors().HasPositionFor(*resolved)) co_await m_Anchored.SnapTo(*resolved);
+        co_await m_Anchored.AnimateTo(target, std::move(spec));
     }
 
     rt::Task<> SheetState::SnapTo(SheetValue target) { co_await m_Anchored.SnapTo(target); }
