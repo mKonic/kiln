@@ -819,6 +819,9 @@ namespace kiln::ui {
         }
         info.extraDataKeys.push_back(kExtraDataIdKey);
         if (info.text && !info.text->empty() && c.getTextLayoutResult) info.extraDataKeys.push_back(kExtraDataTextCharacterLocationKey);
+        // hasExtraDataRenderingInfo: text, editable text, a text layout or a background colour.
+        if ((info.text && !info.text->empty()) || c.editableText || c.getTextLayoutResult || c.backgroundColor)
+            info.extraDataKeys.push_back(kExtraDataRenderingInfoKey);
         if (c.testTag) info.extraDataKeys.push_back(kExtraDataTestTagKey);
         if (c.shape) {
             info.extraDataKeys.push_back(kExtraDataShapeTypeKey);
@@ -1261,6 +1264,23 @@ namespace kiln::ui {
                                       r.top < node.boundsInRoot.bottom && node.boundsInRoot.top < r.bottom;
                 out.rects.push_back(overlaps ? std::optional(v) : std::nullopt);
             }
+        } else if (key == kExtraDataRenderingInfoKey) {
+            // getPrimaryTextColor / getLinkTextColor / getBackgroundColor (SemanticsUtils.android.kt).
+            AccessibilityExtraData::RenderingInfo r;
+            const auto layout = c.getTextLayoutResult ? c.getTextLayoutResult() : nullptr;
+            if (layout) {
+                const auto& style = layout->LayoutInput().style.span;
+                if (style.color.Specified()) r.textColor = style.color;
+                if (style.background.Specified()) r.backgroundColor = style.background;
+                const auto& text = layout->LayoutInput().text;
+                for (const auto& link : text.GetLinkAnnotations(0, text.Length())) {
+                    const auto& ls = link.item.styles.style;
+                    if (ls && ls->color.Specified()) { r.linkTextColor = ls->color; break; }
+                }
+            }
+            if (!r.backgroundColor && c.backgroundColor)
+                if (const Color bg = c.backgroundColor(); bg.Specified()) r.backgroundColor = bg;
+            out.renderingInfo = r;
         } else if (key == kExtraDataTestTagKey && c.testTag) {
             out.stringValue = c.testTag;
         } else if (key == kExtraDataIdKey) {

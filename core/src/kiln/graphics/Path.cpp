@@ -305,7 +305,7 @@ namespace kiln::gfx {
     namespace {
         float Len(Offset v) { return std::sqrt(v.x * v.x + v.y * v.y); }
         Offset Sub(Offset a, Offset b) { return { a.x - b.x, a.y - b.y }; }
-        Offset Lerp(Offset a, Offset b, float t) { return { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t }; }
+        Offset LerpPoint(Offset a, Offset b, float t) { return { a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t }; }
     }
 
     std::vector<Polyline> Path::Flatten(const Matrix& m, float tol) const {
@@ -332,7 +332,7 @@ namespace kiln::gfx {
                     const int n = std::clamp(int(std::ceil(std::sqrt(0.25f * dd / tol))), 1, 500);
                     for (int i = 1; i <= n; ++i) {
                         const float t = float(i) / float(n);
-                        add(Lerp(Lerp(p0, p1, t), Lerp(p1, p2, t), t));
+                        add(LerpPoint(LerpPoint(p0, p1, t), LerpPoint(p1, p2, t), t));
                     }
                     break;
                 }
@@ -348,7 +348,7 @@ namespace kiln::gfx {
                         const int n = std::clamp(int(std::ceil(std::sqrt(0.25f * dd / (tol * 0.5f)))), 1, 500);
                         for (int i = 1; i <= n; ++i) {
                             const float t = float(i) / float(n);
-                            add(Lerp(Lerp(p0, p1, t), Lerp(p1, p2, t), t));
+                            add(LerpPoint(LerpPoint(p0, p1, t), LerpPoint(p1, p2, t), t));
                         }
                     }
                     break;

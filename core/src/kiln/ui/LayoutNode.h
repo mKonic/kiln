@@ -1046,6 +1046,7 @@ namespace kiln::ui {
         FrameRateVote m_FrameRate, m_LastFrameRate;
         struct Tracked { std::vector<HitEntry> path; Offset position; bool pressed = false; std::int64_t uptime = 0; PointerType type{}; };
         std::map<std::int64_t, Tracked> m_Pointers;
+        bool m_ProcessingPointer = false;
         FocusTargetNode m_RootFocus;
         FocusTargetNode* m_ActiveFocus = nullptr;
         std::vector<const LayoutNode*> m_Barriers;

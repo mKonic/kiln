@@ -36,8 +36,8 @@ namespace kiln::ui {
             textSpans.push_back(std::move(span));
         }
         customActions.insert(customActions.end(), c.customActions.begin(), c.customActions.end());
-        // Parent value, else the child's. Role, testTag, traversalIndex, the hidden flags, shape
-        // and pane title never take the child's.
+        // Parent value, else the child's. Role, testTag, traversalIndex, the hidden flags, shape,
+        // background colour and pane title never take the child's.
         Fill(editableText, c.editableText);
         Fill(stateDescription, c.stateDescription);
         Fill(hintText, c.hintText);
@@ -130,6 +130,7 @@ namespace kiln::ui {
         Take(traversalIndex, o.traversalIndex); Take(testTagsAsResourceId, o.testTagsAsResourceId);
         Take(accessibilityClassName, o.accessibilityClassName);
         if (o.shape) shape = o.shape;
+        Take(backgroundColor, o.backgroundColor);
         Take(textSelection, o.textSelection);
         Take(textCompositionRange, o.textCompositionRange); Take(inputTextSuggestionState, o.inputTextSuggestionState);
         Take(horizontalScrollAxisRange, o.horizontalScrollAxisRange); Take(verticalScrollAxisRange, o.verticalScrollAxisRange);
@@ -185,7 +186,7 @@ namespace kiln::ui {
                imeAction == o.imeAction && selected == o.selected && toggleableState == o.toggleableState &&
                focused == o.focused && progressBarRangeInfo == o.progressBarRangeInfo && liveRegion == o.liveRegion &&
                traversalIndex == o.traversalIndex && testTagsAsResourceId == o.testTagsAsResourceId &&
-               accessibilityClassName == o.accessibilityClassName && shape == o.shape && selectableGroup == o.selectableGroup &&
+               accessibilityClassName == o.accessibilityClassName && shape == o.shape && bool(backgroundColor) == bool(o.backgroundColor) && selectableGroup == o.selectableGroup &&
                textSelection == o.textSelection && rangeEq(horizontalScrollAxisRange, o.horizontalScrollAxisRange) &&
                rangeEq(verticalScrollAxisRange, o.verticalScrollAxisRange) && collectionInfo == o.collectionInfo &&
                collectionItemInfo == o.collectionItemInfo && bool(onClick) == bool(o.onClick) && onClickLabel == o.onClickLabel &&

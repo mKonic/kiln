@@ -31,9 +31,6 @@ namespace kiln::foundation {
         Offset TransformPoint(Offset p, Offset pivot, float scale, IntOffset offset) {
             return { (p.x - pivot.x) * scale + pivot.x + float(offset.x), (p.y - pivot.y) * scale + pivot.y + float(offset.y) };
         }
-        Rect Lerp(const Rect& a, const Rect& b, float t) {
-            return { a.left + (b.left - a.left) * t, a.top + (b.top - a.top) * t, a.right + (b.right - a.right) * t, a.bottom + (b.bottom - a.bottom) * t };
-        }
         // spring(StiffnessMediumLow, visibilityThreshold = Rect.VisibilityThreshold).
         anim::SpecPtr DefaultBoundsSpring() {
             static const anim::SpecPtr spec = anim::Spring(1.0f, anim::spring::StiffnessMediumLow, 1.0f);
@@ -845,7 +842,7 @@ namespace kiln::foundation {
                 SharedTransformView* t = Entry().ActiveMutableTransformState();
                 const float progress = t ? t->ResolveSharedElementProgressValue() : 0.0f;
                 const auto& pending = Element().PendingTargetBounds();
-                if (progress > 0 && pending) return Lerp(base, *pending, progress);
+                if (progress > 0 && pending) return ui::Lerp(base, *pending, progress);
                 return std::nullopt;
             }
             // updateDeferredHandoffValues: when a hand-moved phase hands off, the bounds

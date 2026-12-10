@@ -294,6 +294,17 @@ namespace kiln::ui {
             for (auto it = m_Elements.rbegin(); it != m_Elements.rend(); ++it) initial = op(**it, std::move(initial));
             return initial;
         }
+        // any / all: whether some / every element matches (an empty Modifier: false / true).
+        template<typename F>
+        bool Any(F&& predicate) const {
+            for (const auto& e : m_Elements) if (predicate(*e)) return true;
+            return false;
+        }
+        template<typename F>
+        bool All(F&& predicate) const {
+            for (const auto& e : m_Elements) if (!predicate(*e)) return false;
+            return true;
+        }
 
     private:
         std::vector<std::shared_ptr<const ModifierElement>> m_Elements;

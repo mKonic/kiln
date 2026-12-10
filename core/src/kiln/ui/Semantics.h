@@ -171,6 +171,10 @@ namespace kiln::ui {
         std::optional<bool> testTagsAsResourceId;      // SemanticsPropertiesAndroid
         std::optional<std::string> accessibilityClassName;
         std::shared_ptr<const gfx::Shape> shape;       // the node's shape (extra data), never merged
+        // backgroundColor (SemanticsProperties.BackgroundColor): the node's background, alpha
+        // included, read when asked (Modifier.background sets it; Unspecified for gradients). Not
+        // important for accessibility; merging keeps the parent's.
+        kiln::Function<Color()> backgroundColor;
         bool selectableGroup = false;
         std::optional<std::pair<int, int>> textSelection;
         // textCompositionRange: the IME's composing region, when there is one.

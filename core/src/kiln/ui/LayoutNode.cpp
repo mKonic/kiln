@@ -1675,6 +1675,10 @@ namespace kiln::ui {
     Offset LookaheadScope::LocalLookaheadPositionOf(const LayoutCoordinates& self, const LayoutCoordinates& source, Offset rel) const {
         return ToLookaheadCoordinates(self).LocalPositionOf(ToLookaheadCoordinates(source), rel);
     }
+    Offset LookaheadScope::LocalLookaheadPositionOf(const LayoutCoordinates& self, const LayoutCoordinates& source, Offset rel,
+                                                    bool includeMotionFrame) const {
+        return ToLookaheadCoordinates(self).LocalPositionOf(ToLookaheadCoordinates(source), rel, includeMotionFrame);
+    }
 
     LayoutNode::Mat3 LayoutNode::CoordinatorToRoot(std::size_t k) const {
         // The walk of HitSteps: coordinator k's space is reached at its layout modifier.

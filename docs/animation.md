@@ -67,6 +67,17 @@ AnimatedContent(kiln::rt::Key(count.Get()), Modifier{}, [](kiln::rt::Key k) {
 
 `AnimateContentSize(modifier)` animates a composable's size when its content changes.
 
+Inside a `LookaheadScope`, `AnimateBounds(modifier, scope)` animates a layout's size and
+position to wherever the next layout puts it, such as when it changes alignment or moves
+between rows:
+
+<!-- prelude: auto& wide = RememberState(false); -->
+```cpp
+kiln::foundation::LookaheadScope([&wide](kiln::ui::LookaheadScope& scope) {
+    Box(AnimateBounds(SizeMod(Modifier{}, Dp(wide.Get() ? 200 : 100), Dp(48)), scope));
+});
+```
+
 ## Transitions
 
 `UpdateTransition` runs several animations from one state, so they start and finish

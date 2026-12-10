@@ -18,6 +18,11 @@
 
 namespace kiln::gfx {
 
+    // ColorProducer (ui-graphics): a colour read when it is needed, e.g. at draw time, so a change
+    // redraws without recomposing (BasicText's color, Surface's backgroundColor, the
+    // backgroundColor semantics).
+    using ColorProducer = kiln::Function<ui::Color()>;
+
     using ui::Color;
     using ui::Offset;
     using ui::Size;

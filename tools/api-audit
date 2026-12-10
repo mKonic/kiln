@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Lists upstream public API that kiln has no counterpart for.
 
-usage: tools/api-audit [--androidx DIR] [--media3 DIR] [--no-members] [module-substring...]
+usage: tools/api-audit [--androidx DIR] [--media3 DIR] [--no-members] [--scoped] [module-substring...]
 
 Reads each followed module's API dump (androidx api/current.txt, media3's api.txt), takes its
 public, non-deprecated classes and top-level functions and properties, and prints those no kiln
@@ -10,9 +10,10 @@ public members are checked too, against the kiln headers that define the class (
 isFoo also match Foo). A module entry "path | regex" follows only the classes whose name matches.
 A name that kiln spells differently, or that does not apply (Android views, tooling, Kotlin-only
 plumbing), goes in tools/api-audit.toml with the kiln spelling or the reason ("Class.member" for
-members), so the list only shows real gaps.
+members). Use --scoped to require matches in the module's declared counterpart headers;
+without it the original repository-wide name inventory is available for comparison.
 """
-import argparse, os, re, sys, tomllib
+import argparse, fnmatch, os, re, sys, tomllib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_ANDROIDX = os.path.expanduser("~/dev/os/inspiration/androidx-compose")
@@ -70,6 +71,22 @@ def kiln_identifiers(headers):
     for _, words in headers.values():
         ids |= words
     return ids
+
+
+def module_headers(headers, selectors):
+    """Restrict header lookup to repo-relative files, directories, or glob patterns."""
+    if not selectors:
+        raise ValueError("no counterpart header selectors")
+    selected = {}
+    paths = {os.path.relpath(path, ROOT): path for path in headers}
+    for selector in selectors:
+        selector = selector.rstrip("/")
+        matches = [path for name, path in paths.items() if name == selector or
+                   name.startswith(selector + "/") or fnmatch.fnmatchcase(name, selector)]
+        if not matches:
+            raise ValueError(f"header selector matches no headers: {selector}")
+        selected.update((path, headers[path]) for path in matches)
+    return selected
 
 
 def counterpart_ids(headers, name, cache):
@@ -223,11 +240,18 @@ def api_names(path, class_filter=None):
                     yield cls[:-2] + ".kt", name
 
 
+def triage_keys(name):
+    """Most specific name first, then suffixes (Outer.Nested.method, Nested.method)."""
+    parts = name.replace("::", ".").split(".")
+    return [".".join(parts[i:]).lower() for i in range(len(parts))]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--androidx", default=DEFAULT_ANDROIDX)
     ap.add_argument("--media3", default=DEFAULT_MEDIA3)
     ap.add_argument("--no-members", action="store_true")
+    ap.add_argument("--scoped", action="store_true", help="match names only in each module's native counterpart headers")
     ap.add_argument("modules", nargs="*")
     a = ap.parse_args()
     with open(os.path.join(ROOT, "tools", "api-audit.toml"), "rb") as f:
@@ -236,9 +260,11 @@ def main():
     skipped = {k.lower(): v for k, v in triage.get("skipped", {}).items()}
     patterns = [re.compile(p) for p in triage.get("skipped_patterns", {})]
     modules = triage["modules"]
-    headers = kiln_headers()
-    ids = kiln_identifiers(headers)
-    cache = {}
+    all_headers = kiln_headers()
+    all_ids = kiln_identifiers(all_headers)
+    global_cache = {}
+    scopes = triage.get("header_scopes", {})
+    scope_cache = {}
     total = 0
     stale = []
     for entry in modules:
@@ -246,6 +272,16 @@ def main():
         class_filter = re.compile(filt) if filt else None
         if a.modules and not any(s in module for s in a.modules):
             continue
+        headers, ids, cache = all_headers, all_ids, global_cache
+        if a.scoped:
+            try:
+                selectors = tuple(scopes[module])
+                if selectors not in scope_cache:
+                    scoped = module_headers(all_headers, selectors)
+                    scope_cache[selectors] = scoped, kiln_identifiers(scoped), {}
+                headers, ids, cache = scope_cache[selectors]
+            except (KeyError, ValueError) as e:
+                ap.error(f"{module}: {e}" if isinstance(e, ValueError) else f"{module}: no header scope configured")
         if module.startswith("media3:"):
             path = os.path.join(a.media3, "api.txt")
         else:
@@ -260,14 +296,21 @@ def main():
             if (group, key) in seen:
                 continue
             seen.add((group, key))
-            low = key.lower()
-            if low in skipped or any(p.search(key) for p in patterns):
+            # The facade-qualified key (File.kt.name) first, so a top-level mapping can stay local.
+            keys = [f"{group}.{key}".lower()] + triage_keys(name)
+            # A module-qualified key (module:Name) first, for names two libraries share.
+            keys = [f"{module.lower()}:{k}" for k in keys] + keys
+            if any(k in skipped for k in keys) or any(p.search(key) or p.search(name.replace("::", ".")) or p.search(f"{group}.{key}") for p in patterns):
                 continue
-            if low in renamed:
-                if not all(w.lower() in ids for w in re.findall(r"[A-Za-z_]\w*", renamed[low])):
-                    stale.append(f"{key} -> {renamed[low]}")
+            alias = next((renamed[k] for k in keys if k in renamed), None)
+            if alias is not None:
+                words = {w.lower() for w in re.findall(r"[A-Za-z_]\w*", alias)}
+                if not words <= all_ids:
+                    stale.append(f"{name} -> {alias}")
+                if a.scoped and not words <= ids:
+                    missing.setdefault(group, []).append(f"{name} (renamed to {alias})")
                 continue
-            if low in ids:
+            if key.lower() in ids:
                 continue
             missing.setdefault(group, []).append(name)
         if not a.no_members:
@@ -278,18 +321,27 @@ def main():
                 if key in seen_members or member.lower() in PLUMBING:
                     continue
                 seen_members.add(key)
-                if key in skipped or short.lower() in skipped or any(p.search(f"{short}.{member}") for p in patterns):
+                class_keys = triage_keys(cls)
+                # Don't try a bare member name: "get", for example, is far too common.
+                member_keys = [f"{k}.{member.lower()}" for k in class_keys]
+                class_keys = [f"{module.lower()}:{k}" for k in class_keys] + class_keys
+                member_keys = [f"{module.lower()}:{k}" for k in member_keys] + member_keys
+                if any(k in skipped for k in class_keys + member_keys) or any(p.search(f"{short}.{member}") or p.search(f"{cls}.{member}") for p in patterns):
                     continue
-                kiln_name = renamed.get(short.lower(), short).split("::")[-1].split(".")[-1].split("(")[0]
-                # Outer.Nested renamed as a whole (Alignment.Horizontal is AlignmentH).
-                nested = ".".join(cls.split(".")[-2:]).lower() if "." in cls else None
-                if nested in renamed:
-                    kiln_name = renamed[nested].split("::")[-1].split("(")[0]
-                    short = cls.split(".")[-1]
+                class_alias = next((renamed[k] for k in class_keys if k in renamed), None)
+                kiln_name = (class_alias or short).split("::")[-1].split(".")[-1].split("(")[0]
+                key = next((k for k in member_keys if k in renamed), key)
+                if a.scoped and key in renamed:
+                    words = {w.lower() for w in re.findall(r"[A-Za-z_]\w*", renamed[key])}
+                    if not words <= all_ids:
+                        stale.append(f"{short}.{member} -> {renamed[key]}")
+                    if not words <= ids:
+                        missing.setdefault(cls.split(".")[0] + " (members)", []).append(f"{short}.{member} (renamed to {renamed[key]})")
+                    continue
                 cids = counterpart_ids(headers, kiln_name, cache) if short != "Builder" else None
                 # A nested class's kiln type often carries its outer name (Player.Listener is
                 # PlayerListener): its members count too.
-                if "." in cls and short.lower() not in renamed and nested not in renamed and short != "Builder":
+                if "." in cls and class_alias is None and short != "Builder":
                     qualified = counterpart_ids(headers, cls.split(".")[-2] + short, cache)
                     if qualified is not None:
                         cids = (cids or set()) | qualified
@@ -313,8 +365,7 @@ def main():
                         continue
                 elif member_known(member, cids):
                     continue
-                if True:
-                    missing.setdefault(cls.split(".")[0] + " (members)", []).append(f"{short}.{member}")
+                missing.setdefault(cls.split(".")[0] + " (members)", []).append(f"{short}.{member}")
         n = sum(len(v) for v in missing.values())
         total += n
         if n:

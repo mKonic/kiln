@@ -2,6 +2,8 @@
 // IntRectTest and TextUnitTest.
 #include "Check.h"
 
+#include <limits>
+
 #include "kiln/graphics/Path.h"
 #include "kiln/text/TextStyle.h"
 #include "kiln/ui/Geometry.h"
@@ -73,4 +75,26 @@ TEST(TextUnitArithmeticKeepsTheUnit) {
     CHECK(text::Sp(1) < text::Sp(2));
     CHECK_THROWS(text::Sp(1) < text::Em(2));
     CHECK_THROWS(text::TextUnit::Unspecified() * 2);
+}
+
+TEST(RoundJavaSaturatesAsMathRound) {
+    CHECK_EQ(kiln::ui::RoundJava(2.5f), 3);
+    CHECK_EQ(kiln::ui::RoundJava(-2.5f), -2);
+    CHECK_EQ(kiln::ui::RoundJava(float(std::numeric_limits<int>::max())), std::numeric_limits<int>::max());
+    CHECK_EQ(kiln::ui::RoundJava(-3e9f), std::numeric_limits<int>::min());
+    CHECK_EQ(kiln::ui::RoundJava(std::numeric_limits<float>::quiet_NaN()), 0);
+}
+
+TEST(GeometryLerpAndMixedOffsetArithmetic) {
+    // RectTest.lerp, SizeTest.testSizeLerp; RoundRect and CornerRadius (an Offset) componentwise.
+    CHECK(ui::Lerp(Rect{ 0, 0, 100, 100 }, Rect{ 50, 50, 200, 200 }, 0.5f) == (Rect{ 25, 25, 150, 150 }));
+    CHECK(ui::Lerp(ui::Size{ 100, 200 }, ui::Size{ 300, 500 }, 0.5f) == (ui::Size{ 200, 350 }));
+    CHECK(ui::Lerp(Offset{ 0, 10 }, Offset{ 10, 30 }, 0.25f) == (Offset{ 2.5f, 15 }));
+    const gfx::RoundRect a = gfx::RoundRect::Uniform({ 0, 0, 10, 10 }, 2), b = gfx::RoundRect::Uniform({ 10, 10, 30, 30 }, 6);
+    CHECK(gfx::Lerp(a, b, 0.5f) == gfx::RoundRect::Uniform({ 5, 5, 20, 20 }, 4));
+    // IntOffset.kt: Offset ± IntOffset and IntOffset ± Offset are Offsets.
+    CHECK((Offset{ 1.5f, 2 } + ui::IntOffset{ 1, 2 }) == (Offset{ 2.5f, 4 }));
+    CHECK((Offset{ 1.5f, 2 } - ui::IntOffset{ 1, 2 }) == (Offset{ 0.5f, 0 }));
+    CHECK((ui::IntOffset{ 1, 2 } + Offset{ 0.5f, 0.25f }) == (Offset{ 1.5f, 2.25f }));
+    CHECK((ui::IntOffset{ 1, 2 } - Offset{ 0.5f, 0.25f }) == (Offset{ 0.5f, 1.75f }));
 }

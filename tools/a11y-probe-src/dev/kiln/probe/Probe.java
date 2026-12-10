@@ -288,6 +288,23 @@ public final class Probe extends Instrumentation {
                 out.append("  rects=").append(rects == null ? "null" : java.util.Arrays.toString(rects)).append('\n');
                 break;
             }
+            case "render": {
+                // The rendering extra data (API 37 colours for contrast checks).
+                // The node, then its parent (a button's container colour is on the button, around its text).
+                ok = true;
+                AccessibilityNodeInfo[] nodes = { n, n.getParent() };
+                for (int i = 0; i < nodes.length; i++) {
+                    AccessibilityNodeInfo m = nodes[i];
+                    if (m == null) continue;
+                    boolean available = m.getAvailableExtraData().contains(AccessibilityNodeInfo.EXTRA_DATA_RENDERING_INFO_KEY);
+                    if (available) m.refreshWithExtraData(AccessibilityNodeInfo.EXTRA_DATA_RENDERING_INFO_KEY, new Bundle());
+                    AccessibilityNodeInfo.ExtraRenderingInfo r = m.getExtraRenderingInfo();
+                    out.append(i == 0 ? "  node" : "  parent").append(" available=").append(available);
+                    if (r == null) out.append(" render=null\n");
+                    else out.append(String.format(" text=%08x link=%08x background=%08x%n", r.getTextColor(), r.getLinkTextColor(), r.getBackgroundColor()));
+                }
+                break;
+            }
             case "action": {
                 ok = false;
                 for (AccessibilityNodeInfo.AccessibilityAction a : n.getActionList())

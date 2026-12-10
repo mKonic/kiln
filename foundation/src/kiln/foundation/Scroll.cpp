@@ -28,7 +28,14 @@ namespace kiln::foundation {
         const int consumedInt = RoundJava(consumed);
         m_Value.Set(m_Value.Peek() + consumedInt);
         m_Accumulator = consumed - float(consumedInt);
+        UpdateCanScroll();
         return changed ? consumed : delta;
+    }
+
+    void ScrollState::UpdateCanScroll() {
+        const bool forward = m_Value.Peek() < m_Max.Peek(), backward = m_Value.Peek() > 0;
+        if (m_CanForward.Peek() != forward) m_CanForward.Set(forward);
+        if (m_CanBackward.Peek() != backward) m_CanBackward.Set(backward);
     }
 
     void ScrollState::SetBounds(int maxValue, int viewport, int contentSize, bool reverseScrolling) {
@@ -37,6 +44,7 @@ namespace kiln::foundation {
         m_Reverse = reverseScrolling;
         m_Max.Set(std::max(0, maxValue));
         if (m_Value.Peek() > m_Max.Peek()) m_Value.Set(m_Max.Peek());
+        UpdateCanScroll();
     }
 
     rt::Task<> ScrollState::AnimateScrollTo(int value, anim::SpecPtr spec) {

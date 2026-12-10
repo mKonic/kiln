@@ -8,8 +8,17 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
+#include <stdexcept>
 
 namespace kiln::foundation {
+
+    namespace {
+        int RoundLayoutSize(double value) {
+            if (!(value > 0)) return 0;
+            return int(std::min(std::floor(value + 0.5), double(Constraints::Infinity)));
+        }
+    }
 
     // --- Row / Column (RowColumnMeasurePolicy.kt:77-279, Row.kt placeHelper) -----------------
 
@@ -27,7 +36,7 @@ namespace kiln::foundation {
         const std::size_t n = children.size();
         std::vector<Placeable*> placeables(n, nullptr);
         std::vector<int> mainSizes(n, 0);
-        float totalWeight = 0;
+        double totalWeight = 0;
         int fixedSpace = 0, crossSpace = 0, weightCount = 0, spaceAfterLastNoWeight = 0;
 
         for (std::size_t i = 0; i < n; ++i) {
@@ -49,18 +58,21 @@ namespace kiln::foundation {
             const int target = mainMax != Constraints::Infinity ? mainMax : mainMin;
             const long long spacingTotal = (long long)spacing * (weightCount - 1);
             const long long remainingToTarget = std::max<long long>(0, target - fixedSpace - spacingTotal);
-            const float unit = float(remainingToTarget) / totalWeight;
+            // Float weights can be very small or as large as Float.MAX_VALUE (Compose
+            // coerces +∞ to that value). Divide in double so the unit and sum stay finite.
+            const double unit = double(remainingToTarget) / totalWeight;
             long long remainder = remainingToTarget;
             for (std::size_t i = 0; i < n; ++i)
                 if (children[i]->GetParentData().weight > 0)
-                    remainder -= RoundJava(unit * children[i]->GetParentData().weight);
+                    remainder -= RoundLayoutSize(unit * children[i]->GetParentData().weight);
             for (std::size_t i = 0; i < n; ++i) {
                 if (placeables[i]) continue;
                 const ParentData& pd = children[i]->GetParentData();
                 // The rounding remainder goes one pixel at a time to the first weighted children.
                 const int unitSign = remainder > 0 ? 1 : remainder < 0 ? -1 : 0;
                 remainder -= unitSign;
-                const int childMain = std::max(0, RoundJava(unit * pd.weight) + unitSign);
+                const int rounded = RoundLayoutSize(unit * pd.weight);
+                const int childMain = int(std::clamp<long long>(static_cast<long long>(rounded) + unitSign, 0, mainMax));
                 Placeable& p = children[i]->Measure(make(pd.fill && childMain != Constraints::Infinity ? childMain : 0, childMain, 0, crossMax));
                 mainSizes[i] = mainOf(p);
                 weightedSpace += mainSizes[i];
@@ -123,15 +135,16 @@ namespace kiln::foundation {
 
         int IntrinsicMain(std::span<Measurable* const> ch, const SizeFn& mainSize, int crossAvail, int spacing) {
             if (ch.empty()) return 0;
-            int unitSpace = 0, fixed = 0;
-            float total = 0;
+            double unitSpace = 0, total = 0;
+            long long fixed = 0;
             for (Measurable* m : ch) {
                 const float w = m->GetParentData().weight;
                 const int size = mainSize(*m, crossAvail);
                 if (w == 0) fixed += size;
-                else if (w > 0) { total += w; unitSpace = std::max(unitSpace, RoundJava(size / w)); }
+                else if (w > 0) { total += w; unitSpace = std::max(unitSpace, std::floor(double(size) / w + 0.5)); }
             }
-            return RoundJava(unitSpace * total) + fixed + (int(ch.size()) - 1) * spacing;
+            const auto extent = static_cast<long long>(RoundLayoutSize(unitSpace * total)) + fixed + (static_cast<long long>(ch.size()) - 1) * spacing;
+            return int(std::clamp<long long>(extent, 0, Constraints::Infinity));
         }
 
         int IntrinsicCross(std::span<Measurable* const> ch, const SizeFn& mainSize, const SizeFn& crossSize,
@@ -139,7 +152,7 @@ namespace kiln::foundation {
             if (ch.empty()) return 0;
             int fixed = std::min((int(ch.size()) - 1) * spacing, mainAvail);
             int crossMax = 0;
-            float total = 0;
+            double total = 0;
             for (Measurable* m : ch) {
                 const float w = m->GetParentData().weight;
                 if (w == 0) {
@@ -149,11 +162,10 @@ namespace kiln::foundation {
                     crossMax = std::max(crossMax, crossSize(*m, space));
                 } else if (w > 0) total += w;
             }
-            const int unit = total == 0 ? 0 : mainAvail == Constraints::Infinity ? Constraints::Infinity
-                                                                                 : RoundJava(std::max(mainAvail - fixed, 0) / total);
+            const double unit = total > 0 ? std::floor(std::max(mainAvail - fixed, 0) / total + 0.5) : 0;
             for (Measurable* m : ch) {
                 const float w = m->GetParentData().weight;
-                if (w > 0) crossMax = std::max(crossMax, crossSize(*m, unit != Constraints::Infinity ? RoundJava(unit * w) : Constraints::Infinity));
+                if (w > 0) crossMax = std::max(crossMax, crossSize(*m, mainAvail == Constraints::Infinity ? Constraints::Infinity : RoundLayoutSize(unit * w)));
             }
             return crossMax;
         }
@@ -547,12 +559,33 @@ namespace kiln::foundation {
             }
         };
 
+        // BackgroundNode.applySemantics (Background.kt): the shape, and the colour the background
+        // shows, its alpha times the modifier's: a solid brush's colour, Unspecified for others.
+        void ApplyBackgroundSemantics(ui::SemanticsConfiguration& c, ShapePtr shape, Color color, float alpha) {
+            c.shape = std::move(shape);
+            c.backgroundColor = [color, alpha] { return color.Specified() ? color.WithAlpha(color.Alpha() * alpha) : color; };
+        }
+        Color BrushBackgroundColor(const gfx::Brush& b) {
+            return b.kind == gfx::Brush::Kind::Solid && !b.colors.empty() ? b.colors[0] : Color::Unspecified();
+        }
+        // The shape a CornerShape background draws: uniform corners (topStart) or a percentage.
+        ShapePtr CornerShapeAsShape(const CornerShape& sh) {
+            if (sh.percent >= 0) return RoundedCornerPercent(sh.percent);
+            if (sh.topStart.value <= 0) return RectangleShape();
+            return RoundedCorner(sh.topStart);
+        }
         struct BackgroundParams { Color color; CornerShape shape; bool operator==(const BackgroundParams&) const = default; };
-        struct BackgroundNode final : ModifierNode, DrawModifier {
+        struct BackgroundNode final : ModifierNode, DrawModifier, ui::SemanticsModifier {
             BackgroundParams params;
             explicit BackgroundNode(BackgroundParams p) : params(p) {}
-            void OnParamsChanged() { InvalidateDraw(); }
+            ShapePtr semanticsShape;   // kept so equal semantics compare equal (shape identity)
+            void OnParamsChanged() { InvalidateDraw(); semanticsShape.reset(); InvalidateSemantics(); }
             DrawModifier* AsDraw() override { return this; }
+            ui::SemanticsModifier* AsSemantics() override { return this; }
+            void ApplySemantics(ui::SemanticsConfiguration& c) override {
+                if (!semanticsShape) semanticsShape = CornerShapeAsShape(params.shape);
+                ApplyBackgroundSemantics(c, semanticsShape, params.color, 1);
+            }
             void Draw(ContentDrawScope& s) override {
                 const Size size = s.GetSize();
                 const CornerShape& sh = params.shape;
@@ -568,11 +601,17 @@ namespace kiln::foundation {
 
     namespace {
         struct BrushBackgroundParams { gfx::Brush brush; CornerShape shape; float alpha; bool operator==(const BrushBackgroundParams&) const = default; };
-        struct BrushBackgroundNode final : ModifierNode, DrawModifier {
+        struct BrushBackgroundNode final : ModifierNode, DrawModifier, ui::SemanticsModifier {
             BrushBackgroundParams params;
             explicit BrushBackgroundNode(BrushBackgroundParams p) : params(std::move(p)) {}
-            void OnParamsChanged() { InvalidateDraw(); }
+            ShapePtr semanticsShape;
+            void OnParamsChanged() { InvalidateDraw(); semanticsShape.reset(); InvalidateSemantics(); }
             DrawModifier* AsDraw() override { return this; }
+            ui::SemanticsModifier* AsSemantics() override { return this; }
+            void ApplySemantics(ui::SemanticsConfiguration& c) override {
+                if (!semanticsShape) semanticsShape = CornerShapeAsShape(params.shape);
+                ApplyBackgroundSemantics(c, semanticsShape, BrushBackgroundColor(params.brush), params.alpha);
+            }
             void Draw(ContentDrawScope& s) override {
                 const Size size = s.GetSize();
                 const CornerShape& sh = params.shape;
@@ -1249,7 +1288,10 @@ namespace kiln::foundation {
         return m.With<LocalConsumerNode>(LocalConsumerParams{ std::move(f) });
     }
     Modifier AspectRatio(Modifier m, float ratio, bool heightFirst) { return m.With<AspectNode>(AspectParams{ ratio, heightFirst }); }
-    Modifier Weight(Modifier m, float w, bool fill) { return m.With<ParentDataNode>(ParentParams{ 0, w, fill, 0, 0 }); }
+    Modifier Weight(Modifier m, float w, bool fill) {
+        if (!(w > 0)) throw std::invalid_argument("Layout weight must be greater than zero");
+        return m.With<ParentDataNode>(ParentParams{ 0, std::min(w, std::numeric_limits<float>::max()), fill, 0, 0 });
+    }
     Modifier AlignInRow(Modifier m, AlignmentV a) { return m.With<ParentDataNode>(ParentParams{ 1, 0, true, a.bias, 0 }); }
     Modifier AlignInColumn(Modifier m, AlignmentH a) { return m.With<ParentDataNode>(ParentParams{ 2, 0, true, a.bias, 0, nullptr, a.absolute }); }
     namespace {
@@ -1418,11 +1460,16 @@ namespace kiln::foundation {
                        (shape == o.shape || (shape && o.shape && shape->Equals(*o.shape)));
             }
         };
-        struct ShapeBackgroundNode final : ModifierNode, DrawModifier {
+        struct ShapeBackgroundNode final : ModifierNode, DrawModifier, ui::SemanticsModifier {
             ShapeBackgroundParams params;
             explicit ShapeBackgroundNode(ShapeBackgroundParams p) : params(std::move(p)) {}
-            void OnParamsChanged() { InvalidateDraw(); }
+            void OnParamsChanged() { InvalidateDraw(); InvalidateSemantics(); }
             DrawModifier* AsDraw() override { return this; }
+            ui::SemanticsModifier* AsSemantics() override { return this; }
+            void ApplySemantics(ui::SemanticsConfiguration& c) override {
+                const Color color = params.color ? *params.color : params.brush ? BrushBackgroundColor(*params.brush) : Color::Unspecified();
+                ApplyBackgroundSemantics(c, params.shape, color, params.color ? 1 : params.alpha);
+            }
             void Draw(ContentDrawScope& s) override {
                 if (params.shape) {
                     const gfx::Outline o = params.shape->CreateOutline(s.GetSize(), s.Direction(), s);

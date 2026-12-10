@@ -364,6 +364,10 @@ namespace kiln::ui {
         virtual LayoutCoordinates LookaheadScopeCoordinates(const PlacementScope& scope) const = 0;
         // localLookaheadPositionOf: both converted to lookahead space, then localPositionOf.
         Offset LocalLookaheadPositionOf(const LayoutCoordinates& self, const LayoutCoordinates& source, Offset relativeToSource = {}) const;
+        // includeMotionFrameOfReference false: without offsets placed under the motion frame of
+        // reference (scrolling).
+        Offset LocalLookaheadPositionOf(const LayoutCoordinates& self, const LayoutCoordinates& source, Offset relativeToSource,
+                                        bool includeMotionFrameOfReference) const;
     };
 
     // A layout's measure policy (MeasurePolicy). Intrinsics default to measuring the policy

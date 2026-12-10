@@ -829,6 +829,41 @@ TEST(ScrollStateRemembersTheLastScrollDirection) {
     CHECK_EQ(s.ScrollBy(std::numeric_limits<float>::quiet_NaN()), 0.0f);
 }
 
+// canScrollForward / canScrollBackward are computedStateOf: a reader recomposes when the answer
+// changes, not for every scrolled pixel (after ScrollTest canScrollForward / canScrollBackward).
+TEST(ScrollStateCanScrollIsObservable) {
+    Harness h;
+    kiln::foundation::ScrollState s;
+    int runs = 0;
+    bool backward = true, forward = false;
+    h.Run([&] {
+        ++runs;
+        backward = s.CanScrollBackward();
+        forward = s.CanScrollForward();
+    });
+    CHECK(!backward && forward);
+    s.SetBounds(50, 100, 150, false);
+    h.Pump();
+    CHECK_EQ(runs, 1);   // still forward, not backward
+    CHECK_EQ(s.ScrollTo(10), 10.0f);
+    h.Pump();
+    CHECK(backward && forward);
+    CHECK_EQ(runs, 2);
+    s.ScrollTo(20);
+    h.Pump();
+    CHECK_EQ(runs, 2);   // same answers
+    s.ScrollTo(80);      // clamped to the end
+    h.Pump();
+    CHECK(backward && !forward);
+    CHECK_EQ(s.Value(), 50);
+    s.SetBounds(200, 100, 300, false);   // the content grew
+    h.Pump();
+    CHECK(forward);
+    s.SetBounds(0, 100, 100, false);     // shrank: the value is clamped to 0
+    h.Pump();
+    CHECK(!backward && !forward);
+}
+
 // MutatorMutex.tryMutate, Scrollable2DState.canScroll, KeyboardOptions.merge.
 TEST(FoundationSmallMembers) {
     kiln::foundation::MutatorMutex mutex;

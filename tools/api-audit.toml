@@ -60,7 +60,172 @@ modules = [
     "media3: | ^(Player|MediaItem|MediaMetadata|PlaybackParameters|AudioAttributes|PlaybackException|Tracks|VideoSize|ExoPlayer|MediaSession|MediaSessionService|MediaNotification)(\\.|$)",
 ]
 
+# Native counterpart headers for --scoped. Entries are repo-relative files, directories, or
+# glob patterns. A module can list more than one location when its port spans libraries.
+[header_scopes]
+"compose/runtime/runtime" = ["core/src/kiln/runtime"]
+"compose/runtime/runtime-saveable" = ["core/src/kiln/runtime/Saveable.h"]
+"compose/ui/ui-unit" = ["core/src/kiln/ui/Geometry.h", "core/src/kiln/ui/Layout.h",
+    "core/src/kiln/text/TextStyle.h"]
+"compose/ui/ui-geometry" = ["core/src/kiln/ui/Geometry.h", "core/src/kiln/graphics/Path.h"]
+"compose/ui/ui-graphics" = ["core/src/kiln/graphics", "render/kiln", "core/src/kiln/ui/Canvas.h",
+    "core/src/kiln/ui/ColorSpace.h", "core/src/kiln/ui/Draw.h", "core/src/kiln/ui/Geometry.h",
+    "core/src/kiln/ui/Clip.h", "foundation/src/kiln/foundation/Draw*.h",
+    "foundation/src/kiln/foundation/GraphicsLayer.h", "foundation/src/kiln/foundation/VectorPainter.h",
+    "foundation/src/kiln/foundation/Image.h", "foundation/src/kiln/foundation/Lighting.h",
+    "foundation/src/kiln/foundation/Shapes.h", "foundation/src/kiln/foundation/Shadow.h",
+    "foundation/src/kiln/foundation/Border.h", "foundation/src/kiln/foundation/MeshGradient.h",
+    "foundation/src/kiln/foundation/Layouts.h", "core/src/kiln/text/TextStyle.h"]
+"compose/ui/ui-text" = ["core/src/kiln/text", "core/src/kiln/TextBackend.h", "core/src/kiln/ui/Geometry.h",
+    "core/src/kiln/ui/TextInput.h", "core/src/kiln/ui/TextToolbar.h", "core/src/kiln/ui/SpellCheck.h",
+    "core/src/kiln/ui/PlatformTextInput.h", "core/src/kiln/ui/Configuration.h",
+    "foundation/src/kiln/foundation/text", "foundation/src/kiln/foundation/Semantics.h"]
+"compose/ui/ui" = ["core/src/kiln/ui", "core/src/kiln/graphics", "core/src/kiln/text",
+    "core/src/kiln/TextBackend.h", "foundation/src/kiln/foundation", "core/src/kiln/App.h",
+    "core/src/kiln/runtime/Task.h", "core/src/kiln/runtime/TaskDispatchers.h", "core/src/kiln/animation/Animation.h",
+    "core/src/kiln/animation/Animatable.h"]
+"compose/ui/ui-test" = ["testing/src"]
+"compose/animation/animation-core" = ["core/src/kiln/animation", "foundation/src/kiln/foundation/Animate.h",
+    "foundation/src/kiln/foundation/Transition.h"]
+"compose/animation/animation" = ["core/src/kiln/animation", "foundation/src/kiln/foundation/Animate.h",
+    "foundation/src/kiln/foundation/AnimatedVisibility.h", "foundation/src/kiln/foundation/Transition.h",
+    "foundation/src/kiln/foundation/SharedTransition.h",
+    "foundation/src/kiln/foundation/SharedTransitionInternal.h", "foundation/src/kiln/foundation/GraphicsLayer.h",
+    "foundation/src/kiln/foundation/AnimateBounds.h"]
+"compose/foundation/foundation-layout" = ["foundation/src/kiln/foundation/Compose.h",
+    "foundation/src/kiln/foundation/Layouts.h", "foundation/src/kiln/foundation/Arrangement.h",
+    "foundation/src/kiln/foundation/Flow.h", "foundation/src/kiln/foundation/Grid.h",
+    "foundation/src/kiln/foundation/FlexBox.h", "foundation/src/kiln/foundation/Insets.h",
+    "foundation/src/kiln/foundation/LayoutConfig.h", "core/src/kiln/ui/Geometry.h", "core/src/kiln/ui/Insets*.h",
+    "core/src/kiln/ui/Layout*.h", "foundation/src/kiln/foundation/Subcompose.h"]
+"compose/foundation/foundation" = ["foundation/src/kiln/foundation", "core/src/kiln/ui/Geometry.h",
+    "core/src/kiln/ui/Pointer.h", "core/src/kiln/ui/Focus.h", "core/src/kiln/ui/DragAndDrop.h",
+    "core/src/kiln/ui/BringIntoView.h", "core/src/kiln/ui/Layout.h", "core/src/kiln/ui/Semantics.h",
+    "core/src/kiln/ui/Locals.h", "core/src/kiln/ui/TextInput.h", "core/src/kiln/ui/ToggleableState.h",
+    "core/src/kiln/ui/InteropView.h", "core/src/kiln/ui/NestedScroll.h", "core/src/kiln/runtime/Saveable.h",
+    "core/src/kiln/runtime/State.h", "core/src/kiln/text/TextStyle.h", "core/src/kiln/graphics/Shape.h",
+    "core/src/kiln/ui/Configuration.h", "material3/src/kiln/material3/Tooltip.h"]   # BasicTooltip lives with TooltipBox
+"compose/material3/material3" = ["material3/src/kiln/material3", "foundation/src/kiln/foundation/Interaction.h",
+    "foundation/src/kiln/foundation/Shapes.h", "foundation/src/kiln/foundation/LayoutConfig.h",
+    "foundation/src/kiln/foundation/Insets.h", "foundation/src/kiln/foundation/Gestures.h",
+    "core/src/kiln/ui/Geometry.h", "core/src/kiln/ui/Semantics.h", "core/src/kiln/ui/ToggleableState.h"]
+"compose/material3/material3-ripple" = ["material3/src/kiln/material3/ripple",
+    "material3/src/kiln/material3/Ripple.h", "foundation/src/kiln/foundation/Interaction.h"]
+"compose/material3/adaptive/adaptive" = ["material3/src/kiln/material3/adaptive/WindowAdaptiveInfo.h",
+    "core/src/kiln/ui/Window.h"]
+"compose/material3/adaptive/adaptive-layout" = ["material3/src/kiln/material3/adaptive",
+    "core/src/kiln/ui/Geometry.h"]
+"compose/material3/adaptive/adaptive-navigation" = ["material3/src/kiln/material3/adaptive/ThreePaneScaffold*.h",
+    "material3/src/kiln/material3/adaptive/PaneScaffoldValue.h",
+    "material3/src/kiln/material3/adaptive/WindowAdaptiveInfo.h"]
+"compose/material3/adaptive/adaptive-navigation3" = ["material3/src/kiln/material3/adaptive",
+    "navigation3/src/kiln/navigation3"]
+"compose/material3/material3-adaptive-navigation-suite" = ["material3/src/kiln/material3/adaptive/NavigationSuiteScaffold.h",
+    "material3/src/kiln/material3/adaptive/WindowAdaptiveInfo.h"]
+"navigation3/navigation3-runtime" = ["navigation3/src/kiln/navigation3", "core/src/kiln/runtime/Saveable.h"]
+"navigation3/navigation3-ui" = ["navigation/src/kiln/navigation", "navigation3/src/kiln/navigation3",
+    "foundation/src/kiln/foundation/Compose.h", "core/src/kiln/ui/Back.h"]
+"navigation/navigation-compose" = ["navigation/src/kiln/navigation", "navigation3/src/kiln/navigation3",
+    "foundation/src/kiln/foundation/Compose.h", "core/src/kiln/ui/Back.h"]
+"navigationevent/navigationevent-compose" = ["foundation/src/kiln/foundation/NavigationEvent.h",
+    "core/src/kiln/ui/Back.h"]
+"graphics/graphics-shapes" = ["core/src/kiln/graphics", "foundation/src/kiln/foundation/PolygonShape.h",
+    "foundation/src/kiln/foundation/Shapes.h"]
+"lifecycle/lifecycle-common" = ["core/src/kiln/lifecycle/Lifecycle.h"]
+"lifecycle/lifecycle-runtime" = ["core/src/kiln/lifecycle/Lifecycle.h",
+    "core/src/kiln/lifecycle/RepeatOnLifecycle.h"]
+"lifecycle/lifecycle-runtime-compose" = ["core/src/kiln/lifecycle/Lifecycle*.h",
+    "core/src/kiln/lifecycle/RepeatOnLifecycle.h"]
+"lifecycle/lifecycle-viewmodel" = ["core/src/kiln/lifecycle/ViewModel.h", "core/src/kiln/lifecycle/Lifecycle.h"]
+"lifecycle/lifecycle-viewmodel-compose" = ["core/src/kiln/lifecycle/ViewModel*.h",
+    "core/src/kiln/lifecycle/SavedStateHandle.h"]
+"lifecycle/lifecycle-viewmodel-navigation3" = ["navigation3/src/kiln/navigation3/ViewModelStoreNavEntryDecorator.h",
+    "core/src/kiln/lifecycle/ViewModel.h"]
+"lifecycle/lifecycle-viewmodel-savedstate" = ["core/src/kiln/lifecycle/SavedStateHandle.h",
+    "core/src/kiln/lifecycle/ViewModel.h", "core/src/kiln/runtime/Saveable.h"]
+"lifecycle/lifecycle-process" = ["core/src/kiln/lifecycle/ProcessLifecycleOwner.h",
+    "core/src/kiln/lifecycle/Lifecycle.h"]
+"activity/activity" = ["foundation/src/kiln/foundation/activity", "foundation/src/kiln/foundation/Back.h",
+    "core/src/kiln/ui/Activity*.h", "core/src/kiln/ui/Back.h", "core/src/kiln/ui/FullyDrawn.h",
+    "core/src/kiln/ui/SystemBars.h", "core/src/kiln/ui/Window.h", "core/src/kiln/ui/Locals.h",
+    "core/src/kiln/ui/PictureInPicture.h", "core/src/kiln/App.h"]
+"activity/activity-compose" = ["foundation/src/kiln/foundation/activity", "foundation/src/kiln/foundation/Back.h",
+    "core/src/kiln/ui/Activity*.h", "core/src/kiln/ui/Back.h", "core/src/kiln/ui/FullyDrawn.h",
+    "core/src/kiln/ui/SystemBars.h", "core/src/kiln/ui/Window.h", "core/src/kiln/ui/Locals.h",
+    "core/src/kiln/ui/PictureInPicture.h", "core/src/kiln/App.h", "core/src/kiln/ui/SplashScreen.h"]
+"savedstate/savedstate" = ["core/src/kiln/runtime/Saveable.h", "core/src/kiln/lifecycle/SavedStateHandle.h"]
+"savedstate/savedstate-compose" = ["core/src/kiln/runtime/Saveable.h", "core/src/kiln/lifecycle/ViewModelCompose.h",
+    "core/src/kiln/lifecycle/SavedStateHandle.h"]
+"paging/paging-common" = ["paging/src", "core/src/kiln/runtime/Flow.h"]
+"paging/paging-compose" = ["paging/src", "foundation/src/kiln/foundation/Lazy.h"]
+"datastore/datastore-core" = ["core/src/kiln/datastore", "core/src/kiln/runtime/Flow.h"]
+"datastore/datastore-preferences-core" = ["core/src/kiln/datastore"]
+"datastore/datastore-preferences" = ["core/src/kiln/datastore"]
+"work/work-runtime" = ["core/src/kiln/work", "core/src/kiln/runtime/Flow.h"]
+"glance/glance" = ["core/src/kiln/glance"]
+"glance/glance-appwidget" = ["core/src/kiln/glance"]
+"sqlite/sqlite" = ["sqlite/src"]
+"room3/room3-runtime" = ["sqlite/src", "paging/src/kiln/paging/PagingSource.h"]
+"core/core" = ["core/src/kiln/ui/Notification*.h", "core/src/kiln/ui/Person.h", "core/src/kiln/ui/FileProvider.h",
+    "core/src/kiln/ui/Share.h", "core/src/kiln/ui/AppDirectories.h", "core/src/kiln/ui/Shortcuts.h",
+    "core/src/kiln/ui/Vibration.h", "core/src/kiln/ui/Locals.h", "core/src/kiln/ui/ActivityIntent.h", "core/src/kiln/text/Locale.h",
+    "core/src/kiln/work/Alarm.h"]
+"core/core-splashscreen" = ["core/src/kiln/ui/SplashScreen.h"]
+"biometric/biometric" = ["core/src/kiln/ui/Biometric.h", "core/src/kiln/security"]
+"browser/browser" = ["core/src/kiln/ui/CustomTabs*.h", "core/src/kiln/ui/ActivityIntent.h",
+    "foundation/src/kiln/foundation/activity/AuthTab.h"]
+"window/window" = ["core/src/kiln/ui/Window.h", "core/src/kiln/ui/Geometry.h", "core/src/kiln/ui/MediaQuery.h",
+    "material3/src/kiln/material3/adaptive/WindowAdaptiveInfo.h"]
+"appcompat/appcompat" = ["core/src/kiln/ui/NightMode.h", "core/src/kiln/ui/AppLocales.h",
+    "core/src/kiln/ui/Configuration.h"]
+"media3:" = ["core/src/kiln/media", "core/src/kiln/ui/ExternalSurface.h",
+    "foundation/src/kiln/foundation/VideoSurface.h", "foundation/src/kiln/foundation/Subtitles.h"]
+
 [renamed]
+"PagingSourceFactory.invoke" = "operator"   # a kiln::Function, called
+"MediaItem.LocalConfiguration" = "MediaItem"   # uri, mimeType and subtitles are MediaItem's own fields
+"CreationExtras.kt.plus" = "operator"   # operator+
+"OnBackPressedCallback" = "BackCallback"
+"SavedState.kt.write" = "SavedValue"   # a SavedValue is written in place
+"DataStore.Builder" = "DataStoreFactory"   # DataStoreFactory::Create(serializer, file, handler, migrations)
+"RoomDatabase.Builder" = "DatabaseOptions"
+"SQLiteStatement.getBoolean" = "GetBool"
+"BiometricManager.from" = "CanAuthenticate"   # its queries are free functions
+"WindowLayoutInfo" = "DisplayFold"   # the folds, read as state
+"glance/glance:Alignment.Horizontal" = "HorizontalAlignment"
+"glance/glance:Alignment.Vertical" = "VerticalAlignment"
+"glance/glance:Alignment.horizontal" = "horizontal"
+"glance/glance:Alignment.vertical" = "vertical"
+"glance/glance:Padding.kt.absolutePadding" = "AbsolutePadding"
+"glance/glance:SizeModifiers.kt.fillMaxWidth" = "FillMaxWidth"
+"glance/glance:SizeModifiers.kt.fillMaxHeight" = "FillMaxHeight"
+"glance/glance:SizeModifiers.kt.fillMaxSize" = "FillMaxSize"
+"glance/glance:SizeModifiers.kt.wrapContentWidth" = "WrapContentWidth"
+"glance/glance:SizeModifiers.kt.wrapContentHeight" = "WrapContentHeight"
+"glance/glance:SizeModifiers.kt.wrapContentSize" = "WrapContentSize"
+"glance/glance-appwidget:CornerRadius.kt.cornerRadius" = "CornerRadius"
+"glance/glance-appwidget:AppWidgetComposer.kt.compose" = "Render"   # glance::Render(widget, context, state)
+"DecayAnimationSpec" = "DecaySpec"
+"KeyframesSpec.config" = "Keyframe"   # Keyframes(duration, keyframes)
+"KeyframesWithSplineSpec.config" = "Keyframe"
+"Transition.kt.rememberTransition" = "UpdateTransition"   # UpdateTransition(MutableTransitionState&)
+"AnimatedContentScope" = "AnimatedVisibilityScope"   # AnimatedContent provides LocalAnimatedVisibilityScope
+"MaterialShapes.kt.toPath" = "PolygonToPath"
+"TextDecoration.plus" = "operator"   # operator| combines the masks
+"IntOffset.kt.minus" = "operator"   # Offset - IntOffset, IntOffset - Offset
+"Outline.Generic" = "Path"   # Outline is a variant of Rect, RoundRect and Path
+"ParagraphIntrinsics.minIntrinsicWidth" = "minWidth"   # ParagraphIntrinsicWidths
+"ParagraphIntrinsics.maxIntrinsicWidth" = "maxWidth"
+"MultiParagraphIntrinsics.minIntrinsicWidth" = "minWidth"
+"MultiParagraphIntrinsics.maxIntrinsicWidth" = "maxWidth"
+"CollectionInfo.columnCount" = "collectionInfo"
+"SemanticsProperties.BackgroundColor" = "backgroundColor"
+"MotionDurationScale" = "DurationScale"   # anim::DurationScale (ANIMATOR_DURATION_SCALE)
+"IntentBuilder.setChooserTitle" = "CreateChooser Share"
+"NotificationChannelCompat.getAudioAttributes" = "NotificationChannel audioAttributes"
+HapticFeedbackConstantsCompat = "HapticFeedbackType"
+ComposeUiTestConfig = "ComposeUiTestOptions" # configuration for the native fixture
+SemanticsSelector = "Selector" # ComposeUiTest stores the selector and description on the interaction.
 # ui: semantics keys are SemanticsConfiguration's fields (actions its functions).
 SemanticsProperties = "SemanticsConfiguration"
 SemanticsActions = "SemanticsConfiguration"
@@ -442,7 +607,7 @@ PaneExpansionStateKeyProvider = "PaneExpansionStateKey"
 PressConfiguration = "RippleNodeConfiguration"
 HoverConfiguration = "RippleNodeConfiguration"
 DragConfiguration = "RippleNodeConfiguration"
-Factory = "BuildConvexCorner"   # graphics-shapes Feature.Factory
+"Feature.Factory" = "BuildConvexCorner"
 # navigation3 deep links: one match struct, a decode function in place of a serializer.
 DeepLinkUri = "Uri"
 UriMatchResult = "DeepLinkMatch"
@@ -588,6 +753,13 @@ asFloatState = "State"
 asLongState = "State"
 asDoubleState = "State"
 SnapshotMutableState = "State"
+MutableState = "State"
+derivedStateOf = "Derived"
+"SnapshotStateList.indexOf" = "StateList Get" # use the underlying const vector with a C++ range search
+"SnapshotStateList.lastIndexOf" = "StateList Get"
+"SnapshotStateList.iterator" = "StateList Get"
+"SnapshotStateList.subList" = "StateList Get"
+"SnapshotMutationPolicy.equivalent" = "StructuralEquality NeverEqual" # policies are callables
 mutableStateListOf = "StateList"
 toMutableStateList = "StateList"
 mutableStateMapOf = "StateMap"
@@ -1051,6 +1223,45 @@ IntentReader = "ReceivedShare"   # ReadShare(intent)
 "IntentReader.isMultipleShare" = "multiple"
 "IntentReader.isSingleShare" = "multiple"
 [skipped]
+"FileProvider.onCreate" = "lifecycle hook of the Android provider implemented by KilnFileProvider, not a C++ app API"
+"FileProvider.insert" = "KilnFileProvider refuses external file creation through insert, as FileProvider does"
+"NotificationCompat.Builder.setContentInfo" = "legacy extra displayed only by pre-Android 7 target apps; use Notification.subText"
+"NotificationCompat.getContentInfo" = "legacy extra for pre-Android 7 target apps; see NotificationCompat.Builder.setContentInfo"
+"NotificationCompat.Builder.setDefaults" = "audio, vibration and lights are NotificationChannel settings on kiln's minimum Android API 31"
+"NotificationCompat.Builder.setPriority" = "ignored on Android 8+; set NotificationChannel.importance instead"
+"NotificationCompat.Builder.extend" = "legacy extender objects are not part of the notification's C++ value API; see Extender"
+"NotificationCompat.Action.Builder.extend" = "legacy action extenders; native actions carry their metadata directly"
+"ComposableTarget.Container" = "JVM repeatable annotation container for the Compose compiler plugin"
+"FunctionKeyMeta.Container" = "JVM repeatable annotation container for compiler-generated source metadata"
+"SnapshotApplyResult.Success" = "MVCC snapshots: native state writes apply directly"
+"SnapshotApplyResult.Failure.succeeded" = "MVCC snapshot result; the native runtime does not merge snapshots"
+"SaveableStateRegistry.Entry" = "RegisterProvider returns an id; Unregister takes that id and the key"
+"DataSource.Factory" = "obsolete Paging 2 factory; kiln supports PagingSource factories"
+"ComposeUiTestConfig.effectContext" = "Kotlin coroutine context; native composition effects run on rt::Dispatcher"
+"ComposeUiTestConfig.runTestContext" = "kotlinx.coroutines test context; the native test owns its UI thread and virtual clock"
+"ComposeUiTestConfig.testTimeout" = "Kotlin runTest coroutine cancellation deadline; native fixture bounds idle/wait operations and the outer test runner owns process timeouts"
+"TestFailureHandler.onTestFailed" = "TestFailureHandler is a native callable taking FailureContext (operator())"
+"TestFailurePolicy.screenshotCaptureMode" = "a native fixture has no rendered window; its failure artifacts are semantics dumps only"
+"SemanticsNodeInteraction.assertIsDeactivated" = "reusable slots are detached from their layout owner while deactivated; native semantics queries can assert absence, not inspect the detached pool"
+# Compose ui-test: platform harnesses and Java/Kotlin implementation types.
+AndroidActions = "JVM file facade for the Android accessibility validator; not a native action type"
+AndroidComposeUiTest = "Android ActivityScenario fixture; ComposeUiTest owns an isolated native Owner on either platform"
+AndroidComposeUiTestEnvironment = "Activity launcher and ViewRoot registry for Android instrumented tests; kiln's native fixture owns its root"
+runAndroidComposeUiTest = "runs an Android activity scenario; construct a native ComposeUiTest for in-process tests"
+runEmptyComposeUiTest = "instrumentation wrapper for launching the activity under test later; a native ComposeUiTest can start without content"
+onRootWithViewInteraction = "Espresso ViewInteraction has no native counterpart; kiln tests select the owned root or drive an app through Volition"
+tryPerformAccessibilityChecks = "Android Accessibility Test Framework checks ViewRootForTest; the native harness has no Android View tree"
+GlobalAssertions = "removed upstream; the deprecated JVM facade redirects to Android accessibility checks"
+captureToImage = "Android PixelCopy/window bitmap read-back; the native test fixture measures and dispatches without a surface"
+DelayPropagatingContinuationInterceptorWrapper = "kotlinx.coroutines Delay/ContinuationInterceptor adapter; rt::Dispatcher schedules native timers directly"
+"MainTestClock.scheduler" = "kotlinx.coroutines TestCoroutineScheduler; MainTestClock drives the native rt::Dispatcher and does not expose a second scheduler"
+TestMonotonicFrameClock = "Kotlin coroutine frame-clock adapter; native frame waiters are delivered by MainTestClock through rt::Dispatcher"
+TestContext = "shared Android test-owner, idling strategy and out-of-band platform hooks; kiln’s interactions already hold their owning ComposeUiTest"
+SemanticsNodeInteractionsProvider = "interface for interchangeable Compose test owners; the single native ComposeUiTest provides OnNode and OnAllNodes directly"
+SelectionResult = "selectors return a vector of NodeRef; cardinality errors are reported by the interaction, not a separate result envelope"
+"MouseButton.buttonId" = "the C++ enum value is the MotionEvent button bit (std::to_underlying)"
+"TrackpadButton.buttonId" = "same C++ button bits as MouseButton"
+"ScrollWheel.value" = "the C++ enum itself has the upstream wheel values (std::to_underlying)"
 "ShortcutInfoCompat.getUserHandle" = "the app's own user: kiln publishes shortcuts for the profile it runs in"
 "ShortcutInfoCompat.hasKeyFieldsOnly" = "launcher-side partial results; an app's own GetShortcuts returns full shortcuts"
 "ShortcutInfoCompat.toShortcutInfo" = "the conversion to the platform's object, which the host makes"
@@ -1238,6 +1449,9 @@ ForegroundUpdater = "see ForegroundInfo"
 "SemanticsConfiguration.anyProperty" = "kiln's SemanticsConfiguration is a struct of typed fields plus `custom`; read fields directly"
 "SemanticsConfiguration.forEachProperty" = "see SemanticsConfiguration.anyProperty"
 "SemanticsConfiguration.getOrElse" = "see SemanticsConfiguration.anyProperty"
+"SemanticsConfiguration.get" = "see SemanticsConfiguration.anyProperty"
+"SemanticsConfiguration.getOrElseNullable" = "see SemanticsConfiguration.anyProperty"
+"Ref" = "a mutable box for Kotlin lambdas (ui.node.Ref); C++ captures by reference or holds a value"
 "SemanticsConfiguration.iterator" = "see SemanticsConfiguration.anyProperty"
 "SemanticsPropertyKey.accessibilityExtraKey" = "see SemanticsConfiguration.accessibilityExtraKeys"
 "SemanticsPropertyProvider.accessibilityExtraKeys" = "see SemanticsConfiguration.accessibilityExtraKeys"
@@ -1487,6 +1701,32 @@ rememberSerializable = "kotlinx.serialization: kiln saves through Saver"
 SaverScope = "canBeSaved: every SavedValue kiln holds can be saved"
 coerceAtLeast = "std::max on the ordered unit types"
 coerceAtMost = "std::min on the ordered unit types"
+coerceIn = "std::clamp on the ordered unit types"
+"LocalViewModelStoreOwner.provides" = "Provide(LocalViewModelStoreOwner, owner): a null owner falls back to the window's (CurrentViewModelStoreOwner)"
+"Operation" = "kiln's Enqueue, EnqueueUniqueWork and the Cancel calls take effect before they return and throw on failure: there is no pending Operation to observe"
+"Operation.State.IN_PROGRESS" = "see Operation"
+"Operation.State.FAILURE.getThrowable" = "see Operation"
+"Operation.kt.await" = "see Operation"
+"Configuration.Provider" = "see Provider.workManagerConfiguration"
+"WorkManager.getInstance" = "kiln's WorkManager is the kiln::work namespace (free functions), installed as the library loads"
+"WorkManager.initialize" = "see WorkManager.getInstance"
+"WorkManager.isInitialized" = "see WorkManager.getInstance"
+"datastore/datastore-core:Closeable" = "StorageConnection's close (pluggable storage, see the Storage pattern)"
+"Preferences.Pair" = "see PreferencesFactory"
+"MigrationContainer.contains" = "a direct migration: std::ranges::any_of over DatabaseOptions::migrations (FindMigrationPath finds paths)"
+"CustomTabsIntent.getNetwork" = "kiln exposes no android.net.Network handles (no ConnectivityManager API); a tab uses the default network"
+"Builder.setNetwork" = "see CustomTabsIntent.getNetwork"
+"WindowMetricsCalculator.getOrCreate" = "the calculator is a free function (ContainerSize)"
+"AppCompatDelegate.create" = "the delegate an AppCompatActivity forwards its lifecycle to; kiln's host activity is its own, and night mode and locales are app-wide (SetDefaultNightMode, AppLocales)"
+"AppCompatDelegate.onCreate" = "see AppCompatDelegate.create"
+"AppCompatDelegate.onStart" = "see AppCompatDelegate.create"
+"AppCompatDelegate.onStop" = "see AppCompatDelegate.create"
+"AppCompatDelegate.onDestroy" = "see AppCompatDelegate.create"
+"AppCompatDelegate.setTitle" = "an action bar title: kiln draws its own top app bar"
+"glance/glance:CompositionLocals.kt.LocalContext" = "the Android Context stays on the platform side; content gets a WidgetContext"
+"glance/glance-appwidget:LazyItemScope" = "a Glance item's content has no scope modifiers (fillParentMaxSize is Compose's)"
+ColumnScope = "a Column's scope modifiers are free functions (Weight, AlignInColumn, AlignBy; Glance's DefaultWeight)"
+RowScope = "a Row's scope modifiers are free functions (Weight, AlignInRow, AlignBy; Glance's DefaultWeight)"
 MutableRect = "an allocation-free Rect for Kotlin: kiln's Rect is a value"
 MutablePoint = "an allocation-free Point for Kotlin: kiln's points are values"
 forEachIndexed = "Kotlin iteration helper: kiln exposes the container"
@@ -1723,6 +1963,10 @@ CustomTabsSessionToken = "the browser's view of a session (CustomTabsService); a
 "CustomTabsIntent.isSendToExternalDefaultHandlerEnabled" = "see getActivityResizeBehavior"
 
 [skipped_patterns]
+'^Snapshot\.kt\.readable$' = "MVCC state records: rt::State::Get reads the live value and records the read"
+'^CompositionObserver\.kt\.observe$' = "Compose runtime tooling registration observers; see CompositionObserver"
+'^CompositeKeyHashCode_jvm\.kt\.toString$' = "JVM inline composite-key wrapper: native CompositeKey is an integer"
+'^SnapshotId_jvm\.kt\.toInt$' = "MVCC snapshot id conversion; there are no snapshot ids in the native runtime"
 "\\.addCompatExtras$|^Style\\.setBuilder$" = "NotificationCompat's extras plumbing between its styles and builder"
 "^WearableExtender\\." = "Wear OS 1.x's notification extender (see Extender)"
 "^(CoroutineWorker|ListenableWorker)\\.(getForegroundInfo|getForegroundInfoAsync|setForeground|setForegroundAsync)$" = "foreground workers (see ForegroundInfo)"
@@ -1743,7 +1987,7 @@ CustomTabsSessionToken = "the browser's view of a session (CustomTabsService); a
 '^(ContextAware|ContextAwareHelper|OnContextAvailableListener|withContextAvailable|ComponentActivity\.(add|remove)OnContextAvailableListener|ComponentActivity\.peekAvailableContext)$' = "Android Context availability; kiln_main runs with everything set up"
 '^ComponentActivity\.(addMenuProvider|removeMenuProvider|invalidateMenu|initializeViewTreeOwners)$' = "the View system's options menu and view-tree owners"
 '^SavedState(Reader|Writer)\.\w+$' = "Bundle accessors by type: rt::SavedValue is a typed value, read with std::get and made from the value"
-"^(ClassDiscriminatorMode|SavedStateConfiguration|SavedStateContainer|SavedStateSerializer|JavaSerializableSerializer|ParcelableSerializer|SizeSerializer|SizeFSerializer|SparseArraySerializer|MutableStateFlowSerializer|MutableStateSerializer|SnapshotState(List|Map|Set)Serializer|Builder\\.(classDiscriminatorMode|encodeDefaults|serializersModule)|getKotlinSerializable|putKotlinSerializable|encodeToSavedState|decodeFromSavedState|(SavedStateRegistry|SavedStateHandle)\\.(asContainer|getOrCreateContainer))$" = "kotlinx.serialization into a SavedState: kiln saves values through Savers (rt::SavedValue), with no serialization framework"
+"^(ClassDiscriminatorMode|SavedStateConfiguration(\\.Builder)?|SavedStateContainer|SavedStateSerializer|JavaSerializableSerializer|ParcelableSerializer|SizeSerializer|SizeFSerializer|SparseArraySerializer|MutableStateFlowSerializer|MutableStateSerializer|SnapshotState(List|Map|Set)Serializer|Builder\\.(classDiscriminatorMode|encodeDefaults|serializersModule)|getKotlinSerializable|putKotlinSerializable|encodeToSavedState|decodeFromSavedState|(SavedStateRegistry|SavedStateHandle)\\.(asContainer|getOrCreateContainer))$" = "kotlinx.serialization into a SavedState: kiln saves values through Savers (rt::SavedValue), with no serialization framework"
 '^AppCompatDelegate\.(addContentView|applyDayNight|attachBaseContext2|createView|findViewById|getContextForDelegate|getDrawerToggleDelegate|getMenuInflater|getSupportActionBar|hasWindowFeature|installViewFactory|invalidateOptionsMenu|isCompatVectorFromResourcesEnabled|isHandleNativeActionModesEnabled|onConfigurationChanged|onPostCreate|onPostResume|onSaveInstanceState|requestWindowFeature|setCompatVectorFromResourcesEnabled|setContentView|setHandleNativeActionModesEnabled|setOnBackInvokedDispatcher|setSupportActionBar|startSupportActionMode)$' = "the delegate an AppCompatActivity forwards its View-system calls through (action bar, menus, view inflation); kiln applies the night mode itself on each change"
 '^Listener\.on\w+Changed$' = "media3 Player.Listener: PlayerState fields, observed through the player's StateFlow"
 '^(Events\.\w+|Listener\.onEvents)$' = "media3 event batches: kiln publishes the state once per change"

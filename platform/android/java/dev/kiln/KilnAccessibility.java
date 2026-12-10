@@ -356,7 +356,12 @@ final class KilnAccessibility extends AccessibilityNodeProvider {
         int keys = d[at++];
         if (id != -1 && keys > 0) {
             List<String> extra = new ArrayList<>();
-            for (int i = 0; i < keys; i++) extra.add(str(s, d[at + i]));
+            for (int i = 0; i < keys; i++) {
+                String key = str(s, d[at + i]);
+                // ExtraRenderingInfo can only be set from API 37 (Api37Impl).
+                if (android.os.Build.VERSION.SDK_INT < 37 && AccessibilityNodeInfo.EXTRA_DATA_RENDERING_INFO_KEY.equals(key)) continue;
+                extra.add(key);
+            }
             info.setAvailableExtraData(extra);
         }
         return info;
@@ -410,6 +415,16 @@ final class KilnAccessibility extends AccessibilityNodeProvider {
                     for (int i = 0; i < regions; i++, at += 4)
                         region.union(new Rect(loc[0] + d[at] - bounds.left, loc[1] + d[at + 1] - bounds.top, loc[0] + d[at + 2] - bounds.left, loc[1] + d[at + 3] - bounds.top));
                     extras.putParcelable("androidx.compose.ui.semantics.shapeRegion", region);
+                }
+                break;
+            }
+            case 5: {
+                if (android.os.Build.VERSION.SDK_INT >= 37) {
+                    AccessibilityNodeInfo.ExtraRenderingInfo.Builder b = new AccessibilityNodeInfo.ExtraRenderingInfo.Builder();
+                    if (d[1] != 0) b.setTextColor(d[2]);
+                    if (d[3] != 0) b.setLinkTextColor(d[4]);
+                    if (d[5] != 0) b.setBackgroundColor(d[6]);
+                    info.setExtraRenderingInfo(b.build());
                 }
                 break;
             }

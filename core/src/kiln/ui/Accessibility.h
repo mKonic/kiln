@@ -71,6 +71,9 @@ namespace kiln::ui {
         inline constexpr const char* kExtraDataShapeRectCornersKey = "androidx.compose.ui.semantics.shapeCorners";
         inline constexpr const char* kExtraDataShapeRegionKey = "androidx.compose.ui.semantics.shapeRegion";
         inline constexpr const char* kExtraDataTextCharacterLocationKey = "android.view.accessibility.extra.DATA_TEXT_CHARACTER_LOCATION_KEY";
+        // AccessibilityNodeInfo.EXTRA_DATA_RENDERING_INFO_KEY: ExtraRenderingInfo colours (the
+        // host fills it on API 37+, where ExtraRenderingInfo.Builder exists).
+        inline constexpr const char* kExtraDataRenderingInfoKey = "android.view.accessibility.extra.DATA_RENDERING_INFO_KEY";
         inline constexpr const char* kExtraDataTraversalBeforeKey = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALBEFORE_VAL";
         inline constexpr const char* kExtraDataTraversalAfterKey = "android.view.accessibility.extra.EXTRA_DATA_TEST_TRAVERSALAFTER_VAL";
 
@@ -145,6 +148,10 @@ namespace kiln::ui {
         std::optional<Rect> shapeRect;
         std::vector<float> shapeCorners;
         std::vector<Rect> shapeRegion;
+        // Rendering info (Api37Impl.setExtraRenderingInfo): the text style's colour, the first
+        // link colour, and the background (the text style's, else the node's backgroundColor).
+        struct RenderingInfo { std::optional<Color> textColor, linkTextColor, backgroundColor; };
+        std::optional<RenderingInfo> renderingInfo;
     };
 
     struct AccessibilityEvent {

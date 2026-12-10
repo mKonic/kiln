@@ -2831,6 +2831,13 @@ namespace {
         const auto x = A11y().ExtraData(id, kiln::foundation::ToUtf8(FromJava(env, key)), args);
         if (x.intValue) { d = { 1, *x.intValue }; }
         else if (x.stringValue) { d = { 2 }; A11yString(x.stringValue); }
+        else if (x.renderingInfo) {
+            // 5, then (present, ARGB) for the text, link and background colours.
+            const auto& r = *x.renderingInfo;
+            d = { 5 };
+            for (const auto& c : { r.textColor, r.linkTextColor, r.backgroundColor })
+                d.insert(d.end(), { c ? 1 : 0, c ? jint(c->argb) : 0 });
+        }
         else if (!x.rects.empty()) {
             d = { 3, jint(x.rects.size()) };
             for (const auto& r : x.rects)

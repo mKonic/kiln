@@ -1,5 +1,6 @@
 #pragma once
 
+#include <limits>
 #include <memory>
 #include <kiln/Function.h>
 
@@ -122,16 +123,19 @@ namespace kiln::foundation {
     // ScrollState for verticalScroll/horizontalScroll (ScrollState.kt).
     class ScrollState final : public ScrollableState {
     public:
-        explicit ScrollState(int initial = 0) : m_Value(initial) {}
+        explicit ScrollState(int initial = 0) : m_Value(initial), m_CanBackward(initial > 0) {}
         int Value() const { return m_Value.Get(); }
         int MaxValue() const { return m_Max.Get(); }
         // Reading these subscribes (the last layout sets them).
         int ViewportSize() const { return m_Viewport.Get(); }
         int ContentSize() const { return m_Content.Get(); }
         float ConsumeScrollDelta(float delta) override;
-        bool CanScrollForward() const override { return m_Value.Peek() < m_Max.Peek(); }
-        bool CanScrollBackward() const override { return m_Value.Peek() > 0; }
-        void ScrollTo(int value) { ScrollBy(float(value - m_Value.Peek())); }
+        // Observable, and only change when the answer does (computedStateOf): a reader is not
+        // invalidated by every scrolled pixel.
+        bool CanScrollForward() const override { return m_CanForward.Get(); }
+        bool CanScrollBackward() const override { return m_CanBackward.Get(); }
+        // Returns the pixels it scrolled.
+        float ScrollTo(int value) { return ScrollBy(float(value - m_Value.Peek())); }
         rt::Task<> AnimateScrollTo(int value, anim::SpecPtr spec = anim::Spring());
 
         const ScrollIndicatorState* ScrollIndicator() const override { return &m_Indicator; }
@@ -148,7 +152,9 @@ namespace kiln::foundation {
             int ViewportSize() const override { return s->ViewportSize(); }
         };
         rt::State<int> m_Value;
-        rt::State<int> m_Max{ 1 << 30 };
+        rt::State<int> m_Max{ std::numeric_limits<int>::max() };
+        rt::State<bool> m_CanForward{ true }, m_CanBackward{ false };
+        void UpdateCanScroll();
         rt::State<int> m_Viewport{ 0 }, m_Content{ 0 };
         bool m_Reverse = false;
         Indicator m_Indicator{ this };

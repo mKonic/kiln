@@ -460,3 +460,35 @@ TEST(AccessibilityTextChangesCarryTheImeChangeTypes) {
         if (e.type == a11y::ViewTextChanged) { found = true; CHECK(e.textChangeTypes == std::optional<int>(1 | 2 | 4)); }
     CHECK(found);
 }
+
+TEST(AccessibilityRenderingInfoReportsTheBackgroundColour) {
+    // BackgroundNode.applySemantics + Api37Impl.setExtraRenderingInfo: a solid background's colour
+    // (times the modifier's alpha) and its shape; a gradient has no single colour.
+    Harness h;
+    const auto gradient = gfx::Brush::LinearGradient({ Color(0xFFFF0000u), Color(0xFF0000FFu) });
+    h.Run([&] {
+        Column(Modifier{}, [&] {
+            Box(Label(Background(SizeMod({}, Dp(40), Dp(20)), Color(0xFF336699u), CornerShape::Rounded(Dp(4))), "solid"));
+            Box(Label(Background(SizeMod({}, Dp(40), Dp(20)), gfx::Brush::SolidColor(Color(0xFF00FF00u)), CornerShape{}, 0.5f), "half"));
+            Box(Label(Background(SizeMod({}, Dp(40), Dp(20)), gradient), "gradient"));
+            Box(Label(SizeMod({}, Dp(40), Dp(20)), "plain"));
+        });
+    });
+    const auto rendering = [&](const std::string& text) -> std::optional<AccessibilityExtraData::RenderingInfo> {
+        const AccessibilityNode* n = h.ByText(text);
+        if (!n) return std::nullopt;
+        const auto info = h.a11y.CreateNodeInfo(n->id);
+        CHECK(info && std::ranges::count(info->extraDataKeys, std::string(a11y::kExtraDataRenderingInfoKey)) == 1);
+        return h.a11y.ExtraData(n->id, a11y::kExtraDataRenderingInfoKey, {}).renderingInfo;
+    };
+    const auto solid = rendering("solid");
+    CHECK(solid && solid->backgroundColor == Color(0xFF336699u) && !solid->textColor && !solid->linkTextColor);
+    const AccessibilityNode* solidNode = h.ByText("solid");
+    CHECK(solidNode && solidNode->config.shape != nullptr);
+    const auto half = rendering("half");
+    CHECK(half && half->backgroundColor == Color(0x8000FF00u));
+    const auto grad = rendering("gradient");
+    CHECK(grad && !grad->backgroundColor);
+    const AccessibilityNode* plain = h.ByText("plain");
+    CHECK(plain && !plain->config.backgroundColor && !plain->config.shape);
+}

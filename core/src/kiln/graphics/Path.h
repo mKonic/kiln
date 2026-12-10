@@ -43,7 +43,13 @@ namespace kiln::gfx {
         // RoundRect.contains: inside the bounds and, in a corner's box, inside its ellipse, with
         // the radii scaled down together when adjacent ones overlap.
         bool Contains(Offset p) const;
+        bool operator==(const RoundRect&) const = default;
     };
+    // lerp(RoundRect): the bounds and each corner's radii, componentwise.
+    inline RoundRect Lerp(const RoundRect& a, const RoundRect& b, float t) {
+        return { ui::Lerp(a.rect, b.rect, t), ui::Lerp(a.topLeft, b.topLeft, t), ui::Lerp(a.topRight, b.topRight, t),
+                 ui::Lerp(a.bottomRight, b.bottomRight, t), ui::Lerp(a.bottomLeft, b.bottomLeft, t) };
+    }
 
     // 2D affine transform: x' = a*x + c*y + e, y' = b*x + d*y + f.
     struct Matrix {

@@ -124,3 +124,7 @@ Box(Semantics(SizeMod(Modifier{}, 48_dp, 48_dp), [](SemanticsConfiguration& c) {
 
 `ClearAndSetSemantics` replaces what the children report, and the `mergeDescendants`
 argument of `Semantics` reads a group as one element.
+
+`Background` also reports its shape and colour, so on Android 17 and later services can read
+the background, text and link colours to check contrast. A gradient has no single colour, so
+for one set `backgroundColor` yourself in `Semantics`.

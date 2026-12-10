@@ -7,12 +7,21 @@
 #include <cmath>
 #include <compare>
 #include <cstdint>
+#include <limits>
 
 namespace kiln::ui {
 
     // Java's Math.round (Compose's fastRoundToInt): floor(x + 0.5). std::lround differs for
     // negative halves, which appear when content overflows its space.
-    inline int RoundJava(float v) { return int(std::floor(v + 0.5f)); }
+    // Math.round(float): NaN is 0 and values past int's range saturate (a plain int conversion
+    // there is undefined).
+    inline int RoundJava(float v) {
+        const float r = std::floor(v + 0.5f);
+        if (r != r) return 0;
+        if (r >= 2147483648.0f) return std::numeric_limits<int>::max();
+        if (r <= -2147483648.0f) return std::numeric_limits<int>::min();
+        return int(r);
+    }
 
     struct Dp {
         float value = 0;
@@ -170,6 +179,21 @@ namespace kiln::ui {
         bool IsFinite() const { return std::isfinite(left) && std::isfinite(top) && std::isfinite(right) && std::isfinite(bottom); }
         bool operator==(const Rect&) const = default;
     };
+
+    // Offset / IntOffset mixed arithmetic (IntOffset.kt): the result is a float Offset.
+    inline Offset operator+(Offset a, IntOffset b) { return { a.x + float(b.x), a.y + float(b.y) }; }
+    inline Offset operator-(Offset a, IntOffset b) { return { a.x - float(b.x), a.y - float(b.y) }; }
+    inline Offset operator+(IntOffset a, Offset b) { return { float(a.x) + b.x, float(a.y) + b.y }; }
+    inline Offset operator-(IntOffset a, Offset b) { return { float(a.x) - b.x, float(a.y) - b.y }; }
+
+    // lerp (ui-geometry, ui-util MathHelpers: (1 - t) * start + t * stop, per component).
+    inline float LerpFloat(float start, float stop, float fraction) { return (1 - fraction) * start + fraction * stop; }
+    inline Offset Lerp(Offset start, Offset stop, float t) { return { LerpFloat(start.x, stop.x, t), LerpFloat(start.y, stop.y, t) }; }
+    inline Size Lerp(Size start, Size stop, float t) { return { LerpFloat(start.width, stop.width, t), LerpFloat(start.height, stop.height, t) }; }
+    inline Rect Lerp(const Rect& start, const Rect& stop, float t) {
+        return { LerpFloat(start.left, stop.left, t), LerpFloat(start.top, stop.top, t),
+                 LerpFloat(start.right, stop.right, t), LerpFloat(start.bottom, stop.bottom, t) };
+    }
 
     // Measurement constraints (androidx.compose.ui.unit.Constraints).
     struct Constraints {
