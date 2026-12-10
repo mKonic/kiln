@@ -74,7 +74,9 @@ callback receives a pixel `Offset` and returns the part it consumed. A custom
 along the release direction and reports the magnitude consumed. Set `interactionSource`
 on the options to observe drag start, stop and cancellation. A touch can interrupt a
 running default-priority scroll. Use `MutatePriority::PreventUserInput` for a `Scroll`
-that must finish without touch interruption.
+that must finish without touch interruption. `ScrollBy(state, offset)` and
+`AnimateScrollBy(state, offset)` return the actual displacement, which can be smaller
+than requested at a content edge.
 
 ## Lazy lists
 

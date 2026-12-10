@@ -59,6 +59,9 @@ namespace kiln::foundation {
         std::shared_ptr<const char> m_Alive = std::make_shared<const char>(0);
     };
     Scrollable2DState& RememberScrollable2DState(kiln::Function<Offset(Offset)> consumeScrollDelta, rt::Key key = {});
+    // ScrollExtensions.kt: move by the requested pixels and return the offset actually consumed.
+    rt::Task<Offset> ScrollBy(Scrollable2DState& state, Offset delta);
+    rt::Task<Offset> AnimateScrollBy(Scrollable2DState& state, Offset delta, anim::SpecPtr spec = anim::Spring());
 
     struct Scrollable2DOptions {
         bool enabled = true;

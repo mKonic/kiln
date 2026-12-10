@@ -197,6 +197,33 @@ TEST(Scrollable2DTouchCatchesProgrammaticScrollWithoutSlop) {
     CHECK(!state.IsScrollInProgress());
 }
 
+TEST(OffsetScrollExtensionsReturnConsumedDistance) {
+    Offset position;
+    Offset max{ 20, 10 };
+    Scrollable2DState state([&](Offset d) {
+        const Offset next{ std::clamp(position.x + d.x, 0.0f, max.x), std::clamp(position.y + d.y, 0.0f, max.y) };
+        const Offset consumed = next - position;
+        position = next;
+        return consumed;
+    });
+    Harness h;
+    Offset jumped;
+    Offset animated;
+    auto exercise = [&]() -> rt::Task<> {
+        jumped = co_await ScrollBy(state, { 30, 4 });
+        animated = co_await AnimateScrollBy(state, { -15, 20 }, anim::Tween(160, 0, anim::Linear()));
+    };
+    auto job = rt::Launch(rt::Dispatcher::Main(), exercise());
+    CHECK(jumped == (Offset{ 20, 4 }));
+    h.Frames(6);
+    CHECK_EQ(position.y, 10.0f); // y was clamped, but animation can still finish both axes
+    max.y = 100;
+    h.Frames(8);
+    CHECK(job.Done());
+    CHECK(position == (Offset{ 5, 24 }));
+    CHECK(animated == (Offset{ -15, 20 }));
+}
+
 TEST(RememberScrollableStateUsesTheLatestLambda) {
     Harness h;
     float consumedBy = 0;

@@ -69,6 +69,26 @@ namespace kiln::foundation {
         co_await block(scope);
     }
 
+    rt::Task<Offset> ScrollBy(Scrollable2DState& state, Offset delta) {
+        Offset consumed;
+        co_await state.Scroll([&](const Scrollable2DState::Scroll2DScope& scope) -> rt::Task<> {
+            consumed = scope.ScrollBy(delta);
+            co_return;
+        });
+        co_return consumed;
+    }
+
+    rt::Task<Offset> AnimateScrollBy(Scrollable2DState& state, Offset delta, anim::SpecPtr spec) {
+        Offset consumed;
+        co_await state.Scroll([&](const Scrollable2DState::Scroll2DScope& scope) -> rt::Task<> {
+            anim::Animatable animation(anim::Vec{}, 2);
+            co_await animation.AnimateTo(anim::Vec{ delta.x, delta.y, 0, 0 }, std::move(spec), {}, [&](const anim::Vec& position) {
+                consumed = consumed + scope.ScrollBy(Offset{ position[0], position[1] } - consumed);
+            });
+        });
+        co_return consumed;
+    }
+
     namespace {
         // Scrollable2DNode's scrolling logic: deltas in drag direction (the state gets them
         // reversed unless reverseDirection).
