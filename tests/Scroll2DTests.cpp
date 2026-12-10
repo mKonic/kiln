@@ -145,6 +145,58 @@ TEST(Scrollable2DCustomFlingReceivesSpeedAndProjectsItsDistance) {
     CHECK((phases == std::vector{ Interaction::Phase::Start, Interaction::Phase::End }));
 }
 
+TEST(Scrollable2DMutationPriorityCancelsAndReleasesTheScope) {
+    using Scope = Scrollable2DState::Scroll2DScope;
+    Scrollable2DState state([](Offset d) { return d; });
+    bool released = false, entered = false;
+    struct OnExit { bool& flag; ~OnExit() { flag = true; } };
+    auto& dispatcher = rt::Dispatcher::Main();
+    auto hold = rt::Launch(dispatcher, state.Scroll([&](const Scope&) -> rt::Task<> {
+        OnExit exit{ released };
+        co_await rt::AwaitCancellation{};
+    }, MutatePriority::PreventUserInput));
+    auto blocked = rt::Launch(dispatcher, state.Scroll([&](const Scope&) -> rt::Task<> {
+        entered = true;
+        co_return;
+    }, MutatePriority::UserInput));
+    CHECK(!entered);
+    CHECK(hold.Active());
+    state.StopScroll();  // Default cannot interrupt PreventUserInput
+    CHECK(state.IsScrollInProgress());
+    state.StopScroll(MutatePriority::PreventUserInput);
+    CHECK(released);
+    CHECK(!hold.Active());
+    CHECK(!state.IsScrollInProgress());
+}
+
+TEST(Scrollable2DTouchCatchesProgrammaticScrollWithoutSlop) {
+    using Scope = Scrollable2DState::Scroll2DScope;
+    Offset total;
+    Scrollable2DState state([&](Offset d) { total = total + d; return d; });
+    Harness h;
+    h.Run([&] { Box(Scrollable2D(FillMax(Modifier{}, Axis::Both), state)); });
+    auto running = rt::Launch(rt::Dispatcher::Main(), state.Scroll([](const Scope& scope) -> rt::Task<> {
+        scope.ScrollBy({ 10, 10 });
+        co_await rt::AwaitCancellation{};
+    }));
+    CHECK(state.IsScrollInProgress());
+    h.Touch(PointerEventType::Press, { 100, 100 }, true);
+    CHECK(!running.Active());
+    CHECK(state.IsScrollInProgress());
+    bool entered = false;
+    auto blocked = rt::Launch(rt::Dispatcher::Main(), state.Scroll([&](const Scope&) -> rt::Task<> {
+        entered = true;
+        co_return;
+    }));
+    CHECK(!entered);
+    h.t += 20;
+    h.Touch(PointerEventType::Move, { 98, 97 }, true);
+    CHECK(total == (Offset{ 12, 13 }));
+    h.t += 100;
+    h.Touch(PointerEventType::Release, { 98, 97 }, false);
+    CHECK(!state.IsScrollInProgress());
+}
+
 TEST(RememberScrollableStateUsesTheLatestLambda) {
     Harness h;
     float consumedBy = 0;

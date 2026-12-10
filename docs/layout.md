@@ -72,7 +72,9 @@ For a pannable canvas, use `Scrollable2D` with `RememberScrollable2DState`. The 
 callback receives a pixel `Offset` and returns the part it consumed. A custom
 `Scrollable2DOptions::flingBehavior` sees the speed as a scalar: its `scrollBy` moves
 along the release direction and reports the magnitude consumed. Set `interactionSource`
-on the options to observe drag start, stop and cancellation.
+on the options to observe drag start, stop and cancellation. A touch can interrupt a
+running default-priority scroll. Use `MutatePriority::PreventUserInput` for a `Scroll`
+that must finish without touch interruption.
 
 ## Lazy lists
 

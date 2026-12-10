@@ -38,27 +38,23 @@ namespace kiln::foundation {
         bool IsScrollInProgress() const { return m_InProgress.Get(); }
         // canScroll(offset): whether it can scroll in that direction (the default state always can).
         bool CanScroll(Offset) const { return true; }
-        // scroll { scrollBy(...) }: scrolls from code (stops a fling first), in progress while
-        // the block runs.
+        // scroll { }: same or higher priority stops the current mutation.
         struct Scroll2DScope { kiln::Function<Offset(Offset)> scrollBy; Offset ScrollBy(Offset pixels) const { return scrollBy(pixels); } };
-        rt::Task<> Scroll(kiln::Function<rt::Task<>(const Scroll2DScope&)> block) {
-            StopScroll();
-            SetScrollInProgress(true);
-            Scroll2DScope scope{ [this](Offset d) { return ConsumeScrollDelta(d); } };
-            co_await block(scope);
-            SetScrollInProgress(false);
-        }
-        // Stops a running fling.
-        void StopScroll() { if (m_Stop) { auto stop = std::move(m_Stop); m_Stop = nullptr; stop(); } SetScrollInProgress(false); }
-        // internal
+        rt::Task<> Scroll(kiln::Function<rt::Task<>(const Scroll2DScope&)> block, MutatePriority priority = MutatePriority::Default);
+        void StopScroll(MutatePriority priority = MutatePriority::Default);
+        // internal, shared by programmatic scroll, drag and fling
         void SetConsume(kiln::Function<Offset(Offset)> f) { m_Consume = std::move(f); }
-        void SetScrollInProgress(bool v) { if (m_InProgress.Peek() != v) m_InProgress.Set(v); }
-        void SetStop(kiln::Function<void()> stop) { m_Stop = std::move(stop); }
+        std::uint64_t BeginScroll(MutatePriority priority, kiln::Function<void()> onInterrupt);
+        void EndScroll(std::uint64_t token);
+        bool IsCurrentScroll(std::uint64_t token) const { return m_Mutex.IsHeld(token); }
+        bool CanStartScroll(MutatePriority priority) const { return !m_InProgress.Peek() || priority >= m_Priority; }
         std::weak_ptr<const char> AliveToken() const { return m_Alive; }
 
     private:
+        void SetScrollInProgress(bool v) { if (m_InProgress.Peek() != v) m_InProgress.Set(v); }
         kiln::Function<Offset(Offset)> m_Consume;
-        kiln::Function<void()> m_Stop;
+        MutatorMutex m_Mutex;
+        MutatePriority m_Priority = MutatePriority::Default;
         rt::State<bool> m_InProgress{ false };
         std::shared_ptr<const char> m_Alive = std::make_shared<const char>(0);
     };
