@@ -68,6 +68,12 @@ Column(VerticalScroll(FillMax(Modifier{}, Axis::Both), scroll), [] {
 
 This composes every child. For long or unbounded content, use a lazy list.
 
+For a pannable canvas, use `Scrollable2D` with `RememberScrollable2DState`. The state's
+callback receives a pixel `Offset` and returns the part it consumed. A custom
+`Scrollable2DOptions::flingBehavior` sees the speed as a scalar: its `scrollBy` moves
+along the release direction and reports the magnitude consumed. Set `interactionSource`
+on the options to observe drag start, stop and cancellation.
+
 ## Lazy lists
 
 `LazyColumn` and `LazyRow` compose only the items on screen:

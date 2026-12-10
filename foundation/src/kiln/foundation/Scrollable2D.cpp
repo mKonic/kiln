@@ -2,6 +2,7 @@
 #include <kiln/Function.h>
 
 #include "kiln/foundation/DragGesture.h"
+#include "kiln/animation/Animatable.h"
 #include "kiln/animation/Decay.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/ui/NestedScroll.h"
@@ -33,6 +34,7 @@ namespace kiln::foundation {
             std::weak_ptr<const char> stateAlive;
             bool reverse = false;
             std::shared_ptr<OverscrollEffect> overscroll;
+            FlingBehavior flingBehavior;
             NestedScrollNode* node = nullptr;
             float density = 1, friction = 0.015f;
             rt::Job flingJob;
@@ -77,28 +79,30 @@ namespace kiln::foundation {
                 velocity = velocity - relaxed;
                 const Offset pre = node ? co_await node->DispatchPreFling(velocity) : Offset{};
                 const Offset available = velocity - pre;
-                // DefaultFling2DBehavior: each axis decays along the spline on its own.
-                Offset left = available;
-                if (std::hypot(available.x, available.y) > 1) {
-                    const anim::SplineDecay decay(density, friction);
-                    const std::int64_t durX = decay.DurationNanos(0, available.x), durY = decay.DurationNanos(0, available.y);
-                    const std::int64_t duration = std::max(durX, durY);
-                    std::int64_t start = -1;
-                    Offset last{};
-                    for (;;) {
-                        const std::int64_t frame = co_await rt::NextFrame();
-                        if (start < 0) start = frame;
-                        const std::int64_t t = std::min(frame - start, duration);
-                        const Offset value{ decay.ValueAt(std::min(t, durX), 0, available.x), decay.ValueAt(std::min(t, durY), 0, available.y) };
-                        const Offset delta = value - last;
+                // Scrollable2D.doFlingAnimation: decay the speed and project each step onto
+                // the release direction. The scalar behavior sees the magnitude consumed.
+                const float speed = std::hypot(available.x, available.y);
+                const Offset direction = speed > 0 && std::isfinite(speed) ? available / speed : Offset{};
+                auto scrollBy = [this, direction](float pixels) {
+                    if (!std::isfinite(pixels)) return 0.0f;
+                    const Offset used = Dispatch(direction * std::abs(pixels), NestedScrollSource::SideEffect);
+                    return std::hypot(used.x, used.y);
+                };
+                float remaining = speed;
+                if (auto behavior = flingBehavior) {
+                    remaining = co_await behavior(scrollBy, speed);
+                } else if (speed > 1 && std::isfinite(speed)) {
+                    anim::Animatable a(0.0f);
+                    float last = 0;
+                    auto decay = std::make_shared<anim::SplineDecay>(density, friction);
+                    const auto result = co_await a.AnimateDecay(speed, decay, [&](float value) {
+                        const float delta = value - last;
                         last = value;
-                        const Offset consumed = Dispatch(delta, NestedScrollSource::SideEffect);
-                        left = { t < durX ? decay.VelocityAt(t, 0, available.x) : 0, t < durY ? decay.VelocityAt(t, 0, available.y) : 0 };
-                        // An axis that hit an edge stops; the fling ends when both have.
-                        if (std::abs(delta.x - consumed.x) > 0.5f && std::abs(delta.y - consumed.y) > 0.5f) break;
-                        if (t >= duration) { left = {}; break; }
-                    }
+                        if (std::abs(delta - scrollBy(delta)) > 0.5f) a.Stop();
+                    });
+                    remaining = result.endVelocity[0];
                 }
+                Offset left = std::isfinite(remaining) ? direction * std::abs(remaining) : Offset{};
                 if (node) left = left - co_await node->DispatchPostFling(available - left, left);
                 if (overscroll) overscroll->AbsorbPostFling(left);
                 flinging = false;
@@ -127,6 +131,7 @@ namespace kiln::foundation {
         logic->stateAlive = state.AliveToken();
         logic->reverse = options.reverseDirection;
         logic->overscroll = options.overscroll;
+        logic->flingBehavior = std::move(options.flingBehavior);
         m = m.With<NestedNode2D>(NestedParams2D{ logic });
         detail::DragGestureCallbacks drag;
         drag.allowMouse = false;
@@ -144,7 +149,7 @@ namespace kiln::foundation {
         };
         drag.onReset = [st = &state, alive = logic->stateAlive] { if (!alive.expired()) st->SetScrollInProgress(false); };
         return detail::DragGesture(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state), options.reverseDirection),
-                                   std::nullopt, options.enabled, {}, std::move(drag));
+                                   std::nullopt, options.enabled, std::move(options.interactionSource), std::move(drag));
     }
 
 }

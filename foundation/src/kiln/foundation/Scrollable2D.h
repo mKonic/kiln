@@ -2,7 +2,7 @@
 
 // scrollable2D (Scrollable2D.kt, Scrollable2DState.kt): scrolling in any direction, such as a
 // pannable map or canvas. Drags after touch slop scroll through nested scrolling and the
-// overscroll effect; a release flings, each axis decaying on its own (DefaultFling2DBehavior).
+// overscroll effect; a release flings along the direction of the release velocity.
 // rememberScrollableState is the one-axis state from a lambda.
 
 #include "kiln/foundation/Draggable.h"
@@ -68,6 +68,8 @@ namespace kiln::foundation {
         bool enabled = true;
         std::shared_ptr<OverscrollEffect> overscroll;   // null: none
         bool reverseDirection = false;   // false: dragging moves the content with the finger
+        FlingBehavior flingBehavior;     // null: spline decay along the release direction
+        std::shared_ptr<MutableInteractionSource> interactionSource;
     };
     Modifier Scrollable2D(Modifier m, Scrollable2DState& state, Scrollable2DOptions options = {});
 

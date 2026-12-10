@@ -1,5 +1,5 @@
 // draggable2D, scrollable2D and rememberScrollableState: drags in any direction after the slop,
-// flings that decay on both axes.
+// flings that decay along the release direction.
 #include "Check.h"
 #include <kiln/Function.h>
 
@@ -11,6 +11,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <limits>
 
 using namespace kiln;
 using namespace kiln::foundation;
@@ -106,8 +107,42 @@ TEST(Scrollable2DScrollsAndFlingsOnBothAxes) {
     CHECK(st->IsScrollInProgress());   // flinging
     h.Frames(200);
     CHECK(position.x > afterDrag.x && position.y > afterDrag.y);
+    const Offset fling = position - afterDrag;
+    CHECK(std::abs(fling.x / fling.y - 1.5f) < 0.01f);
     CHECK(!st->IsScrollInProgress());
     (void)inProgress;
+}
+
+TEST(Scrollable2DCustomFlingReceivesSpeedAndProjectsItsDistance) {
+    float speed = 0, consumed = 0, consumedNaN = -1;
+    Offset flingDelta;
+    std::vector<Interaction::Phase> phases;
+    auto source = std::make_shared<MutableInteractionSource>();
+    source->Subscribe([&](const Interaction& i) { if (i.kind == Interaction::Kind::Drag) phases.push_back(i.phase); });
+    Harness h;
+    h.Run([&] {
+        auto& state = RememberScrollable2DState([&](Offset delta) {
+            CHECK(std::isfinite(delta.x) && std::isfinite(delta.y));
+            if (speed > 0) flingDelta = flingDelta + delta;
+            return delta;
+        });
+        Scrollable2DOptions options;
+        options.interactionSource = source;
+        options.flingBehavior = [&](kiln::Function<float(float)> scrollBy, float velocity) -> rt::Task<float> {
+            speed = velocity;
+            consumedNaN = scrollBy(std::numeric_limits<float>::quiet_NaN());
+            consumed = scrollBy(25);
+            co_return 0.0f;
+        };
+        Box(Scrollable2D(FillMax(Modifier{}, Axis::Both), state, options));
+    });
+    h.Drag({ 150, 150 }, { -60, -80 }, 10, 10);
+    CHECK(std::abs(speed - 1000.0f) < 1.0f);
+    CHECK(std::abs(flingDelta.x - 15.0f) < 0.01f);
+    CHECK(std::abs(flingDelta.y - 20.0f) < 0.01f);
+    CHECK(std::abs(consumed - 25.0f) < 0.01f);
+    CHECK_EQ(consumedNaN, 0.0f);
+    CHECK((phases == std::vector{ Interaction::Phase::Start, Interaction::Phase::End }));
 }
 
 TEST(RememberScrollableStateUsesTheLatestLambda) {
