@@ -3350,6 +3350,7 @@ KILN_API void kiln_m3_pull_to_refresh_box(kiln_key key, bool is_refreshing, kiln
 /* RadioButton.h */
 KILN_API void kiln_m3_radio_button(kiln_key key, bool selected, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_radio_button_options* options);
 KILN_API void kiln_m3_radio_button_defaults_colors(kiln_key key, kiln_m3_radio_button_colors* out);
+KILN_API void kiln_m3_radio_button_defaults_colors_selected_color(kiln_key key, kiln_color selected_color, kiln_color unselected_color, kiln_color disabled_selected_color, kiln_color disabled_unselected_color, kiln_m3_radio_button_colors* out);
 /* Ripple.h */
 KILN_API void kiln_m3_ripple_defaults_default_ripple_alpha(kiln_key key, kiln_m3_ripple_alpha* out);
 KILN_API void kiln_m3_ripple_defaults_opacity_focus_theme_configuration(kiln_key key, kiln_m3_ripple_theme_configuration* out);

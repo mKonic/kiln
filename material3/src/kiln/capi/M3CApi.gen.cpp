@@ -14854,6 +14854,17 @@ KILN_API void kiln_m3_radio_button_defaults_colors(kiln_key key, kiln_m3_radio_b
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_m3_radio_button_defaults_colors_selected_color(kiln_key key, kiln_color selected_color, kiln_color unselected_color, kiln_color disabled_selected_color, kiln_color disabled_unselected_color, kiln_m3_radio_button_colors* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToColor(selected_color);
+        auto&& a1 = kiln::capi::ToColor(unselected_color);
+        auto&& a2 = kiln::capi::ToColor(disabled_selected_color);
+        auto&& a3 = kiln::capi::ToColor(disabled_unselected_color);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::RadioButtonDefaults::colors(a0, a1, a2, a3))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::RadioButtonDefaults::colors(a0, a1, a2, a3)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_m3_ripple_defaults_default_ripple_alpha(kiln_key key, kiln_m3_ripple_alpha* out) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::RippleDefaults::DefaultRippleAlpha())>> r;

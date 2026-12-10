@@ -338,6 +338,22 @@ TEST(CApiChipElevationOverridesPreserveDependentDefaults) {
     CHECK_EQ(elevation.disabled_elevation, 4.0f);
 }
 
+TEST(CApiRadioButtonColorOverridesDistinguishTransparentFromUnspecified) {
+    Harness h;
+    h.Run([](void*) {
+        kiln_m3_radio_button_colors defaults, colors;
+        kiln_m3_radio_button_colors_init(&defaults);
+        kiln_m3_radio_button_colors_init(&colors);
+        kiln_m3_radio_button_defaults_colors(KILN_HERE, &defaults);
+        kiln_m3_radio_button_defaults_colors_selected_color(KILN_HERE, KILN_COLOR_UNSPECIFIED, KILN_ARGB(0),
+                                                           KILN_ARGB(0xff2300ab), KILN_COLOR_UNSPECIFIED, &colors);
+        CHECK_EQ(colors.selected_color, defaults.selected_color);
+        CHECK_EQ(colors.unselected_color, KILN_ARGB(0));
+        CHECK_EQ(colors.disabled_selected_color, KILN_ARGB(0xff2300ab));
+        CHECK_EQ(colors.disabled_unselected_color, defaults.disabled_unselected_color);
+    });
+}
+
 TEST(CApiToggleFabIconProgressLivesUntilTheModifierDetaches) {
     struct Progress {
         rt::State<float> value{ 0 };

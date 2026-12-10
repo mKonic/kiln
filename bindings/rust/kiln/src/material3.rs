@@ -3069,6 +3069,12 @@ pub fn radio_button_defaults_colors() -> sys::kiln_m3_radio_button_colors {
     out
 }
 #[track_caller]
+pub fn radio_button_defaults_colors_selected_color(selected_color: sys::kiln_color, unselected_color: sys::kiln_color, disabled_selected_color: sys::kiln_color, disabled_unselected_color: sys::kiln_color) -> sys::kiln_m3_radio_button_colors {
+    let mut out: sys::kiln_m3_radio_button_colors = Default::default();
+    unsafe { sys::kiln_m3_radio_button_colors_init(&mut out); sys::kiln_m3_radio_button_defaults_colors_selected_color(here(), selected_color, unselected_color, disabled_selected_color, disabled_unselected_color, &mut out); }
+    out
+}
+#[track_caller]
 pub fn ripple_defaults_default_ripple_alpha() -> sys::kiln_m3_ripple_alpha {
     let mut out: sys::kiln_m3_ripple_alpha = Default::default();
     unsafe { sys::kiln_m3_ripple_alpha_init(&mut out); sys::kiln_m3_ripple_defaults_default_ripple_alpha(here(), &mut out); }

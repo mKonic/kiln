@@ -25,5 +25,7 @@ namespace kiln::material3 {
     void RadioButton(bool selected, kiln::Function<void()> onClick, const ui::Modifier& modifier = {}, const RadioButtonOptions& options = {});
     namespace RadioButtonDefaults {
         RadioButtonColors colors();
+        RadioButtonColors colors(ui::Color selectedColor, ui::Color unselectedColor = ui::Color::Unspecified(),
+                                 ui::Color disabledSelectedColor = ui::Color::Unspecified(), ui::Color disabledUnselectedColor = ui::Color::Unspecified());
     }
 }

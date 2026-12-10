@@ -30,6 +30,9 @@ namespace kiln::material3 {
                      Value(RadioButtonTokens::DisabledSelectedIconColor).WithAlpha(RadioButtonTokens::DisabledSelectedIconOpacity),
                      Value(RadioButtonTokens::DisabledUnselectedIconColor).WithAlpha(RadioButtonTokens::DisabledUnselectedIconOpacity) };
         }
+        RadioButtonColors colors(Color selected, Color unselected, Color disabledSelected, Color disabledUnselected) {
+            return colors().Copy(selected, unselected, disabledSelected, disabledUnselected);
+        }
     }
     void RadioButton(bool selected, kiln::Function<void()> click, const ui::Modifier& modifier, const RadioButtonOptions& options) {
         const auto colors = options.colors.value_or(RadioButtonDefaults::colors());

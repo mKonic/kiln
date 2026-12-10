@@ -1286,6 +1286,12 @@ TEST(SelectionControlColorsResolveEveryStateAndKeepUnspecifiedOverrides) {
             CHECK(radio.RadioColor(false, false) == scheme.onSurface.WithAlpha(0.38f));
             CHECK(radio.Copy() == radio);
             CHECK(radio.Copy(Color(0xff123456)).RadioColor(true, true) == Color(0xff123456));
+            const auto configured = RadioButtonDefaults::colors(Color::Blue(), Color::Unspecified(), Color::Transparent(), Color::Red());
+            CHECK(configured.RadioColor(true, true) == Color::Blue());
+            CHECK(configured.RadioColor(true, false) == radio.unselectedColor);
+            CHECK(configured.RadioColor(false, true) == Color::Transparent());
+            CHECK(configured.RadioColor(false, false) == Color::Red());
+            CHECK(RadioButtonDefaults::colors(Color::Unspecified()) == radio);
             const auto sw = SwitchDefaults::colors();
             CHECK(sw.checkedThumbColor == scheme.onPrimary && sw.checkedTrackColor == scheme.primary);
             CHECK(sw.uncheckedThumbColor == scheme.outline && sw.uncheckedTrackColor == scheme.surfaceContainerHighest);
