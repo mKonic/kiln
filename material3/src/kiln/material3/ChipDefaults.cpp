@@ -17,6 +17,19 @@ namespace kiln::material3 {
 
     namespace {
         Color Take(Color color, Color fallback) { return color.Specified() ? color : fallback; }
+
+        enum class ChipElevationDefaults { Tokens, FlatAction, FlatFilter };
+        ChipElevation WithElevations(const ChipElevation& defaults, std::optional<Dp> elevation, std::optional<Dp> pressed,
+                                     std::optional<Dp> focused, std::optional<Dp> hovered, std::optional<Dp> dragged,
+                                     std::optional<Dp> disabled, ChipElevationDefaults kind = ChipElevationDefaults::Tokens) {
+            const Dp resting = elevation.value_or(defaults.elevation);
+            const bool flatAction = kind == ChipElevationDefaults::FlatAction;
+            return { resting, pressed.value_or(flatAction ? resting : defaults.pressedElevation),
+                     focused.value_or(flatAction ? resting : defaults.focusedElevation),
+                     hovered.value_or(flatAction ? resting : defaults.hoveredElevation),
+                     dragged.value_or(defaults.draggedElevation),
+                     disabled.value_or(kind == ChipElevationDefaults::Tokens ? defaults.disabledElevation : resting) };
+        }
         struct ChipArrangement final : ArrangementPolicy {
             Dp leading, trailing;
             ChipArrangement(Dp l, Dp t) : leading(l), trailing(t) {}
@@ -90,6 +103,14 @@ namespace kiln::material3 {
         ChipColors elevatedAssistChipColors(const ChipColors& o) { return elevatedAssistChipColors().Copy(o); }
         ChipElevation assistChipElevation() { return { AssistChipTokens::FlatContainerElevation, AssistChipTokens::FlatContainerElevation, AssistChipTokens::FlatContainerElevation, AssistChipTokens::FlatContainerElevation, AssistChipTokens::DraggedContainerElevation, AssistChipTokens::FlatContainerElevation }; }
         ChipElevation elevatedAssistChipElevation() { return { AssistChipTokens::ElevatedContainerElevation, AssistChipTokens::ElevatedPressedContainerElevation, AssistChipTokens::ElevatedFocusContainerElevation, AssistChipTokens::ElevatedHoverContainerElevation, AssistChipTokens::DraggedContainerElevation, AssistChipTokens::ElevatedDisabledContainerElevation }; }
+        ChipElevation assistChipElevation(std::optional<Dp> elevation, std::optional<Dp> pressed, std::optional<Dp> focused,
+                                          std::optional<Dp> hovered, std::optional<Dp> dragged, std::optional<Dp> disabled) {
+            return WithElevations(assistChipElevation(), elevation, pressed, focused, hovered, dragged, disabled, ChipElevationDefaults::FlatAction);
+        }
+        ChipElevation elevatedAssistChipElevation(std::optional<Dp> elevation, std::optional<Dp> pressed, std::optional<Dp> focused,
+                                                  std::optional<Dp> hovered, std::optional<Dp> dragged, std::optional<Dp> disabled) {
+            return WithElevations(elevatedAssistChipElevation(), elevation, pressed, focused, hovered, dragged, disabled);
+        }
         BorderStroke assistChipBorder(bool enabled) { return { AssistChipTokens::FlatOutlineWidth, enabled ? Value(AssistChipTokens::FlatOutlineColor) : Value(AssistChipTokens::FlatDisabledOutlineColor).WithAlpha(AssistChipTokens::FlatDisabledOutlineOpacity) }; }
     }
     namespace SuggestionChipDefaults {
@@ -102,6 +123,14 @@ namespace kiln::material3 {
         ChipColors elevatedSuggestionChipColors(const ChipColors& o) { return elevatedSuggestionChipColors().Copy(o); }
         ChipElevation suggestionChipElevation() { return { SuggestionChipTokens::FlatContainerElevation, SuggestionChipTokens::FlatContainerElevation, SuggestionChipTokens::FlatContainerElevation, SuggestionChipTokens::FlatContainerElevation, SuggestionChipTokens::DraggedContainerElevation, SuggestionChipTokens::FlatContainerElevation }; }
         ChipElevation elevatedSuggestionChipElevation() { return { SuggestionChipTokens::ElevatedContainerElevation, SuggestionChipTokens::ElevatedPressedContainerElevation, SuggestionChipTokens::ElevatedFocusContainerElevation, SuggestionChipTokens::ElevatedHoverContainerElevation, SuggestionChipTokens::DraggedContainerElevation, SuggestionChipTokens::ElevatedDisabledContainerElevation }; }
+        ChipElevation suggestionChipElevation(std::optional<Dp> elevation, std::optional<Dp> pressed, std::optional<Dp> focused,
+                                              std::optional<Dp> hovered, std::optional<Dp> dragged, std::optional<Dp> disabled) {
+            return WithElevations(suggestionChipElevation(), elevation, pressed, focused, hovered, dragged, disabled, ChipElevationDefaults::FlatAction);
+        }
+        ChipElevation elevatedSuggestionChipElevation(std::optional<Dp> elevation, std::optional<Dp> pressed, std::optional<Dp> focused,
+                                                      std::optional<Dp> hovered, std::optional<Dp> dragged, std::optional<Dp> disabled) {
+            return WithElevations(elevatedSuggestionChipElevation(), elevation, pressed, focused, hovered, dragged, disabled);
+        }
         BorderStroke suggestionChipBorder(bool enabled) { return { SuggestionChipTokens::FlatOutlineWidth, enabled ? Value(SuggestionChipTokens::FlatOutlineColor) : Value(SuggestionChipTokens::FlatDisabledOutlineColor).WithAlpha(SuggestionChipTokens::FlatDisabledOutlineOpacity) }; }
     }
     namespace FilterChipDefaults {
@@ -118,6 +147,14 @@ namespace kiln::material3 {
         SelectableChipColors tonalElevatedFilterChipColors() { auto colors = elevatedFilterChipColors(); colors.leadingIconColor = Value(ChipsTokens::UnselectedLeadingIconColor); return colors; }
         ChipElevation filterChipElevation() { return { FilterChipTokens::FlatContainerElevation, FilterChipTokens::FlatSelectedPressedContainerElevation, FilterChipTokens::FlatSelectedFocusContainerElevation, FilterChipTokens::FlatSelectedHoverContainerElevation, FilterChipTokens::DraggedContainerElevation, FilterChipTokens::FlatContainerElevation }; }
         ChipElevation elevatedFilterChipElevation() { return { FilterChipTokens::ElevatedContainerElevation, FilterChipTokens::ElevatedPressedContainerElevation, FilterChipTokens::ElevatedFocusContainerElevation, FilterChipTokens::ElevatedHoverContainerElevation, FilterChipTokens::DraggedContainerElevation, FilterChipTokens::ElevatedDisabledContainerElevation }; }
+        ChipElevation filterChipElevation(std::optional<Dp> elevation, std::optional<Dp> pressed, std::optional<Dp> focused,
+                                           std::optional<Dp> hovered, std::optional<Dp> dragged, std::optional<Dp> disabled) {
+            return WithElevations(filterChipElevation(), elevation, pressed, focused, hovered, dragged, disabled, ChipElevationDefaults::FlatFilter);
+        }
+        ChipElevation elevatedFilterChipElevation(std::optional<Dp> elevation, std::optional<Dp> pressed, std::optional<Dp> focused,
+                                                   std::optional<Dp> hovered, std::optional<Dp> dragged, std::optional<Dp> disabled) {
+            return WithElevations(elevatedFilterChipElevation(), elevation, pressed, focused, hovered, dragged, disabled);
+        }
         BorderStroke filterChipBorder(bool enabled, bool selected) {
             const auto color = selected ? Color::Transparent() : enabled ? Value(FilterChipTokens::FlatUnselectedOutlineColor) : Value(FilterChipTokens::FlatDisabledUnselectedOutlineColor).WithAlpha(FilterChipTokens::FlatDisabledUnselectedOutlineOpacity);
             return { selected ? FilterChipTokens::FlatSelectedOutlineWidth : FilterChipTokens::FlatUnselectedOutlineWidth, color };
@@ -139,6 +176,10 @@ namespace kiln::material3 {
         SelectableChipColors inputChipColors(const SelectableChipColors& o) { return inputChipColors().Copy(o); }
         SelectableChipColors tonalInputChipColors() { auto colors = inputChipColors(); colors.leadingIconColor = Value(ChipsTokens::UnselectedLeadingIconColor); return colors; }
         ChipElevation inputChipElevation() { return { InputChipTokens::ContainerElevation, InputChipTokens::ContainerElevation, InputChipTokens::ContainerElevation, InputChipTokens::ContainerElevation, InputChipTokens::DraggedContainerElevation, InputChipTokens::ContainerElevation }; }
+        ChipElevation inputChipElevation(std::optional<Dp> elevation, std::optional<Dp> pressed, std::optional<Dp> focused,
+                                          std::optional<Dp> hovered, std::optional<Dp> dragged, std::optional<Dp> disabled) {
+            return WithElevations(inputChipElevation(), elevation, pressed, focused, hovered, dragged, disabled, ChipElevationDefaults::FlatAction);
+        }
         BorderStroke inputChipBorder(bool enabled, bool selected) {
             const auto color = selected ? Color::Transparent() : enabled ? Value(InputChipTokens::UnselectedOutlineColor) : Value(InputChipTokens::DisabledUnselectedOutlineColor).WithAlpha(InputChipTokens::DisabledUnselectedOutlineOpacity);
             return { selected ? InputChipTokens::SelectedOutlineWidth : InputChipTokens::UnselectedOutlineWidth, color };

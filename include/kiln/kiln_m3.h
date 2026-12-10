@@ -2923,6 +2923,8 @@ KILN_API void kiln_m3_assist_chip_defaults_elevated_assist_chip_colors(kiln_key 
 KILN_API void kiln_m3_assist_chip_defaults_elevated_assist_chip_colors_overrides(kiln_key key, const kiln_m3_chip_colors* overrides, kiln_m3_chip_colors* out);
 KILN_API void kiln_m3_assist_chip_defaults_assist_chip_elevation(kiln_key key, kiln_m3_chip_elevation* out);
 KILN_API void kiln_m3_assist_chip_defaults_elevated_assist_chip_elevation(kiln_key key, kiln_m3_chip_elevation* out);
+KILN_API void kiln_m3_assist_chip_defaults_assist_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out);
+KILN_API void kiln_m3_assist_chip_defaults_elevated_assist_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out);
 KILN_API kiln_border_stroke kiln_m3_assist_chip_defaults_assist_chip_border(kiln_key key, bool enabled);
 KILN_API kiln_arrangement kiln_m3_suggestion_chip_defaults_horizontal_arrangement(kiln_key key, float spacing);
 KILN_API const kiln_shape* kiln_m3_suggestion_chip_defaults_shape(kiln_key key);
@@ -2932,6 +2934,8 @@ KILN_API void kiln_m3_suggestion_chip_defaults_elevated_suggestion_chip_colors(k
 KILN_API void kiln_m3_suggestion_chip_defaults_elevated_suggestion_chip_colors_overrides(kiln_key key, const kiln_m3_chip_colors* overrides, kiln_m3_chip_colors* out);
 KILN_API void kiln_m3_suggestion_chip_defaults_suggestion_chip_elevation(kiln_key key, kiln_m3_chip_elevation* out);
 KILN_API void kiln_m3_suggestion_chip_defaults_elevated_suggestion_chip_elevation(kiln_key key, kiln_m3_chip_elevation* out);
+KILN_API void kiln_m3_suggestion_chip_defaults_suggestion_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out);
+KILN_API void kiln_m3_suggestion_chip_defaults_elevated_suggestion_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out);
 KILN_API kiln_border_stroke kiln_m3_suggestion_chip_defaults_suggestion_chip_border(kiln_key key, bool enabled);
 KILN_API kiln_arrangement kiln_m3_filter_chip_defaults_horizontal_arrangement(kiln_key key, float spacing);
 KILN_API kiln_arrangement kiln_m3_filter_chip_defaults_horizontal_arrangement_has_leading_icon(kiln_key key, bool has_leading_icon, bool has_trailing_icon);
@@ -2945,6 +2949,8 @@ KILN_API void kiln_m3_filter_chip_defaults_elevated_filter_chip_colors_overrides
 KILN_API void kiln_m3_filter_chip_defaults_tonal_elevated_filter_chip_colors(kiln_key key, kiln_m3_selectable_chip_colors* out);
 KILN_API void kiln_m3_filter_chip_defaults_filter_chip_elevation(kiln_key key, kiln_m3_chip_elevation* out);
 KILN_API void kiln_m3_filter_chip_defaults_elevated_filter_chip_elevation(kiln_key key, kiln_m3_chip_elevation* out);
+KILN_API void kiln_m3_filter_chip_defaults_filter_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out);
+KILN_API void kiln_m3_filter_chip_defaults_elevated_filter_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out);
 KILN_API kiln_border_stroke kiln_m3_filter_chip_defaults_filter_chip_border(kiln_key key, bool enabled, bool selected);
 KILN_API kiln_arrangement kiln_m3_input_chip_defaults_horizontal_arrangement(kiln_key key, float spacing);
 KILN_API kiln_arrangement kiln_m3_input_chip_defaults_horizontal_arrangement_has_avatar(kiln_key key, bool has_avatar, bool has_leading_icon, bool has_trailing_icon);
@@ -2955,6 +2961,7 @@ KILN_API void kiln_m3_input_chip_defaults_input_chip_colors(kiln_key key, kiln_m
 KILN_API void kiln_m3_input_chip_defaults_input_chip_colors_overrides(kiln_key key, const kiln_m3_selectable_chip_colors* overrides, kiln_m3_selectable_chip_colors* out);
 KILN_API void kiln_m3_input_chip_defaults_tonal_input_chip_colors(kiln_key key, kiln_m3_selectable_chip_colors* out);
 KILN_API void kiln_m3_input_chip_defaults_input_chip_elevation(kiln_key key, kiln_m3_chip_elevation* out);
+KILN_API void kiln_m3_input_chip_defaults_input_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out);
 KILN_API kiln_border_stroke kiln_m3_input_chip_defaults_input_chip_border(kiln_key key, bool enabled, bool selected);
 /* ColorScheme.h */
 KILN_API void kiln_m3_light_color_scheme(kiln_key key, kiln_m3_fn_color_scheme customize, kiln_m3_color_scheme* out);

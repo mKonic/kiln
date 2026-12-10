@@ -326,6 +326,18 @@ TEST(CApiScopedTaskDropsCallbacksForAMissingHandle) {
     CHECK_EQ(drops, 2);
 }
 
+TEST(CApiChipElevationOverridesPreserveDependentDefaults) {
+    kiln_m3_chip_elevation elevation;
+    kiln_m3_chip_elevation_init(&elevation);
+    kiln_m3_assist_chip_defaults_assist_chip_elevation_elevation(KILN_HERE, { true, 4 }, {}, {}, {}, { true, 0 }, {}, &elevation);
+    CHECK_EQ(elevation.elevation, 4.0f);
+    CHECK_EQ(elevation.pressed_elevation, 4.0f);
+    CHECK_EQ(elevation.focused_elevation, 4.0f);
+    CHECK_EQ(elevation.hovered_elevation, 4.0f);
+    CHECK_EQ(elevation.dragged_elevation, 0.0f);
+    CHECK_EQ(elevation.disabled_elevation, 4.0f);
+}
+
 TEST(CApiMaterial3ThemeButtonAndCheckbox) {
     Harness h;
     h.Run(capi_m3);

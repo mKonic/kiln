@@ -11479,6 +11479,32 @@ KILN_API void kiln_m3_assist_chip_defaults_elevated_assist_chip_elevation(kiln_k
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_m3_assist_chip_defaults_assist_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (dragged_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(dragged_elevation.value)) : std::nullopt);
+        auto&& a5 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::AssistChipDefaults::assistChipElevation(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::AssistChipDefaults::assistChipElevation(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_assist_chip_defaults_elevated_assist_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (dragged_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(dragged_elevation.value)) : std::nullopt);
+        auto&& a5 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::AssistChipDefaults::elevatedAssistChipElevation(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::AssistChipDefaults::elevatedAssistChipElevation(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
 KILN_API kiln_border_stroke kiln_m3_assist_chip_defaults_assist_chip_border(kiln_key key, bool enabled) {
     KILN_CAPI_TRY {
         auto&& a0 = enabled;
@@ -11543,6 +11569,32 @@ KILN_API void kiln_m3_suggestion_chip_defaults_elevated_suggestion_chip_elevatio
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::SuggestionChipDefaults::elevatedSuggestionChipElevation())>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::SuggestionChipDefaults::elevatedSuggestionChipElevation()); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_suggestion_chip_defaults_suggestion_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (dragged_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(dragged_elevation.value)) : std::nullopt);
+        auto&& a5 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::SuggestionChipDefaults::suggestionChipElevation(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::SuggestionChipDefaults::suggestionChipElevation(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_suggestion_chip_defaults_elevated_suggestion_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (dragged_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(dragged_elevation.value)) : std::nullopt);
+        auto&& a5 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::SuggestionChipDefaults::elevatedSuggestionChipElevation(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::SuggestionChipDefaults::elevatedSuggestionChipElevation(a0, a1, a2, a3, a4, a5)); });
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
@@ -11646,6 +11698,32 @@ KILN_API void kiln_m3_filter_chip_defaults_elevated_filter_chip_elevation(kiln_k
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_m3_filter_chip_defaults_filter_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (dragged_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(dragged_elevation.value)) : std::nullopt);
+        auto&& a5 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::FilterChipDefaults::filterChipElevation(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::FilterChipDefaults::filterChipElevation(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_filter_chip_defaults_elevated_filter_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (dragged_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(dragged_elevation.value)) : std::nullopt);
+        auto&& a5 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::FilterChipDefaults::elevatedFilterChipElevation(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::FilterChipDefaults::elevatedFilterChipElevation(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
 KILN_API kiln_border_stroke kiln_m3_filter_chip_defaults_filter_chip_border(kiln_key key, bool enabled, bool selected) {
     KILN_CAPI_TRY {
         auto&& a0 = enabled;
@@ -11726,6 +11804,19 @@ KILN_API void kiln_m3_input_chip_defaults_input_chip_elevation(kiln_key key, kil
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::InputChipDefaults::inputChipElevation())>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::InputChipDefaults::inputChipElevation()); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_input_chip_defaults_input_chip_elevation_elevation(kiln_key key, kiln_opt_float elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_chip_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (dragged_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(dragged_elevation.value)) : std::nullopt);
+        auto&& a5 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::InputChipDefaults::inputChipElevation(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::InputChipDefaults::inputChipElevation(a0, a1, a2, a3, a4, a5)); });
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }

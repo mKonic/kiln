@@ -1282,6 +1282,18 @@ pub fn assist_chip_defaults_elevated_assist_chip_elevation() -> sys::kiln_m3_chi
     out
 }
 #[track_caller]
+pub fn assist_chip_defaults_assist_chip_elevation_elevation(elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, dragged_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_chip_elevation {
+    let mut out: sys::kiln_m3_chip_elevation = Default::default();
+    unsafe { sys::kiln_m3_chip_elevation_init(&mut out); sys::kiln_m3_assist_chip_defaults_assist_chip_elevation_elevation(here(), elevation, pressed_elevation, focused_elevation, hovered_elevation, dragged_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
+pub fn assist_chip_defaults_elevated_assist_chip_elevation_elevation(elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, dragged_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_chip_elevation {
+    let mut out: sys::kiln_m3_chip_elevation = Default::default();
+    unsafe { sys::kiln_m3_chip_elevation_init(&mut out); sys::kiln_m3_assist_chip_defaults_elevated_assist_chip_elevation_elevation(here(), elevation, pressed_elevation, focused_elevation, hovered_elevation, dragged_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
 pub fn assist_chip_defaults_assist_chip_border(enabled: bool) -> sys::kiln_border_stroke {
     unsafe { sys::kiln_m3_assist_chip_defaults_assist_chip_border(here(), enabled) }
 }
@@ -1327,6 +1339,18 @@ pub fn suggestion_chip_defaults_suggestion_chip_elevation() -> sys::kiln_m3_chip
 pub fn suggestion_chip_defaults_elevated_suggestion_chip_elevation() -> sys::kiln_m3_chip_elevation {
     let mut out: sys::kiln_m3_chip_elevation = Default::default();
     unsafe { sys::kiln_m3_chip_elevation_init(&mut out); sys::kiln_m3_suggestion_chip_defaults_elevated_suggestion_chip_elevation(here(), &mut out); }
+    out
+}
+#[track_caller]
+pub fn suggestion_chip_defaults_suggestion_chip_elevation_elevation(elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, dragged_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_chip_elevation {
+    let mut out: sys::kiln_m3_chip_elevation = Default::default();
+    unsafe { sys::kiln_m3_chip_elevation_init(&mut out); sys::kiln_m3_suggestion_chip_defaults_suggestion_chip_elevation_elevation(here(), elevation, pressed_elevation, focused_elevation, hovered_elevation, dragged_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
+pub fn suggestion_chip_defaults_elevated_suggestion_chip_elevation_elevation(elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, dragged_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_chip_elevation {
+    let mut out: sys::kiln_m3_chip_elevation = Default::default();
+    unsafe { sys::kiln_m3_chip_elevation_init(&mut out); sys::kiln_m3_suggestion_chip_defaults_elevated_suggestion_chip_elevation_elevation(here(), elevation, pressed_elevation, focused_elevation, hovered_elevation, dragged_elevation, disabled_elevation, &mut out); }
     out
 }
 #[track_caller]
@@ -1400,6 +1424,18 @@ pub fn filter_chip_defaults_elevated_filter_chip_elevation() -> sys::kiln_m3_chi
     out
 }
 #[track_caller]
+pub fn filter_chip_defaults_filter_chip_elevation_elevation(elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, dragged_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_chip_elevation {
+    let mut out: sys::kiln_m3_chip_elevation = Default::default();
+    unsafe { sys::kiln_m3_chip_elevation_init(&mut out); sys::kiln_m3_filter_chip_defaults_filter_chip_elevation_elevation(here(), elevation, pressed_elevation, focused_elevation, hovered_elevation, dragged_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
+pub fn filter_chip_defaults_elevated_filter_chip_elevation_elevation(elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, dragged_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_chip_elevation {
+    let mut out: sys::kiln_m3_chip_elevation = Default::default();
+    unsafe { sys::kiln_m3_chip_elevation_init(&mut out); sys::kiln_m3_filter_chip_defaults_elevated_filter_chip_elevation_elevation(here(), elevation, pressed_elevation, focused_elevation, hovered_elevation, dragged_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
 pub fn filter_chip_defaults_filter_chip_border(enabled: bool, selected: bool) -> sys::kiln_border_stroke {
     unsafe { sys::kiln_m3_filter_chip_defaults_filter_chip_border(here(), enabled, selected) }
 }
@@ -1447,6 +1483,12 @@ pub fn input_chip_defaults_tonal_input_chip_colors() -> sys::kiln_m3_selectable_
 pub fn input_chip_defaults_input_chip_elevation() -> sys::kiln_m3_chip_elevation {
     let mut out: sys::kiln_m3_chip_elevation = Default::default();
     unsafe { sys::kiln_m3_chip_elevation_init(&mut out); sys::kiln_m3_input_chip_defaults_input_chip_elevation(here(), &mut out); }
+    out
+}
+#[track_caller]
+pub fn input_chip_defaults_input_chip_elevation_elevation(elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, dragged_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_chip_elevation {
+    let mut out: sys::kiln_m3_chip_elevation = Default::default();
+    unsafe { sys::kiln_m3_chip_elevation_init(&mut out); sys::kiln_m3_input_chip_defaults_input_chip_elevation_elevation(here(), elevation, pressed_elevation, focused_elevation, hovered_elevation, dragged_elevation, disabled_elevation, &mut out); }
     out
 }
 #[track_caller]

@@ -90,6 +90,12 @@ namespace kiln::material3 {
         ChipColors elevatedAssistChipColors(const ChipColors& overrides);
         ChipElevation assistChipElevation();
         ChipElevation elevatedAssistChipElevation();
+        ChipElevation assistChipElevation(std::optional<ui::Dp> elevation, std::optional<ui::Dp> pressedElevation = {},
+                                          std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                          std::optional<ui::Dp> draggedElevation = {}, std::optional<ui::Dp> disabledElevation = {});
+        ChipElevation elevatedAssistChipElevation(std::optional<ui::Dp> elevation, std::optional<ui::Dp> pressedElevation = {},
+                                                  std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                                  std::optional<ui::Dp> draggedElevation = {}, std::optional<ui::Dp> disabledElevation = {});
         foundation::BorderStroke assistChipBorder(bool enabled = true);
     }
     namespace SuggestionChipDefaults {
@@ -103,6 +109,12 @@ namespace kiln::material3 {
         ChipColors elevatedSuggestionChipColors(const ChipColors& overrides);
         ChipElevation suggestionChipElevation();
         ChipElevation elevatedSuggestionChipElevation();
+        ChipElevation suggestionChipElevation(std::optional<ui::Dp> elevation, std::optional<ui::Dp> pressedElevation = {},
+                                              std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                              std::optional<ui::Dp> draggedElevation = {}, std::optional<ui::Dp> disabledElevation = {});
+        ChipElevation elevatedSuggestionChipElevation(std::optional<ui::Dp> elevation, std::optional<ui::Dp> pressedElevation = {},
+                                                      std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                                      std::optional<ui::Dp> draggedElevation = {}, std::optional<ui::Dp> disabledElevation = {});
         foundation::BorderStroke suggestionChipBorder(bool enabled = true);
     }
     namespace FilterChipDefaults {
@@ -120,6 +132,12 @@ namespace kiln::material3 {
         SelectableChipColors tonalElevatedFilterChipColors();
         SelectableChipElevation filterChipElevation();
         SelectableChipElevation elevatedFilterChipElevation();
+        SelectableChipElevation filterChipElevation(std::optional<ui::Dp> elevation, std::optional<ui::Dp> pressedElevation = {},
+                                                     std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                                     std::optional<ui::Dp> draggedElevation = {}, std::optional<ui::Dp> disabledElevation = {});
+        SelectableChipElevation elevatedFilterChipElevation(std::optional<ui::Dp> elevation, std::optional<ui::Dp> pressedElevation = {},
+                                                             std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                                             std::optional<ui::Dp> draggedElevation = {}, std::optional<ui::Dp> disabledElevation = {});
         foundation::BorderStroke filterChipBorder(bool enabled, bool selected);
     }
     namespace InputChipDefaults {
@@ -133,6 +151,9 @@ namespace kiln::material3 {
         SelectableChipColors inputChipColors(const SelectableChipColors& overrides);
         SelectableChipColors tonalInputChipColors();
         SelectableChipElevation inputChipElevation();
+        SelectableChipElevation inputChipElevation(std::optional<ui::Dp> elevation, std::optional<ui::Dp> pressedElevation = {},
+                                                    std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                                    std::optional<ui::Dp> draggedElevation = {}, std::optional<ui::Dp> disabledElevation = {});
         foundation::BorderStroke inputChipBorder(bool enabled, bool selected);
     }
 }
