@@ -13,20 +13,29 @@
 // A failed assertion throws kiln::test::AssertionError, its message saying what was expected
 // and what the matching nodes look like (printToString).
 
+#include "kiln/runtime/Task.h"
+#include "kiln/test/IdlingResource.h"
+#include "kiln/test/InputInjection.h"
 #include "kiln/test/MonospaceText.h"
+#include "kiln/test/TestFailurePolicy.h"
 #include "kiln/ui/LayoutNode.h"
 #include "kiln/ui/Semantics.h"
 #include <kiln/Function.h>
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <string_view>
+#include <thread>
+#include <utility>
 #include <vector>
 
 namespace kiln::rt { class Composition; }
+namespace kiln::text { template <typename T> struct Range; struct LinkAnnotation; }
 
 namespace kiln::test {
 
@@ -34,6 +43,18 @@ namespace kiln::test {
     public:
         using std::runtime_error::runtime_error;
     };
+
+    class ComposeTimeoutException : public AssertionError {
+    public:
+        using AssertionError::AssertionError;
+    };
+    class ComposeNotIdleException : public AssertionError {
+    public:
+        using AssertionError::AssertionError;
+    };
+
+    void AssertIsEqualTo(ui::Dp actual, ui::Dp expected, std::string_view subject, ui::Dp tolerance = ui::Dp(0.5f));
+    using LinkMatcher = kiln::Function<bool(const text::Range<text::LinkAnnotation>&)>;
 
     // A node in a snapshot of the tree, with its ancestors (root first) for the relational
     // matchers.
@@ -50,6 +71,7 @@ namespace kiln::test {
         SemanticsMatcher(std::string description, kiln::Function<bool(const NodeRef&)> matches)
             : m_Description(std::move(description)), m_Matches(std::move(matches)) {}
         bool Matches(const NodeRef& node) const { return m_Matches(node); }
+        bool MatchesAny(const std::vector<NodeRef>& nodes) const;
         const std::string& Description() const { return m_Description; }
         friend SemanticsMatcher operator&&(const SemanticsMatcher& a, const SemanticsMatcher& b);
         friend SemanticsMatcher operator||(const SemanticsMatcher& a, const SemanticsMatcher& b);
@@ -96,6 +118,9 @@ namespace kiln::test {
     SemanticsMatcher HasPerformImeAction();
     SemanticsMatcher HasRequestFocusAction();
     SemanticsMatcher HasScrollToIndexAction();
+    SemanticsMatcher HasScrollToKeyAction();
+    SemanticsMatcher HasScrollToNodeAction();
+    SemanticsMatcher HasProgressBarRangeInfo(ui::ProgressBarRangeInfo value);
     SemanticsMatcher IsEditable();
     SemanticsMatcher IsRoot();
     SemanticsMatcher HasParent(SemanticsMatcher matcher);
@@ -106,49 +131,6 @@ namespace kiln::test {
 
     class ComposeUiTest;
     class SemanticsNodeInteractionCollection;
-
-    // TouchInjectionScope: gestures on a node, in its own pixels (0,0 its top-left). Events are
-    // sent as they are made; the clock moves by eventPeriodMillis between them.
-    class TouchInjectionScope {
-    public:
-        static constexpr std::int64_t eventPeriodMillis = 16;
-        float Width() const { return m_Bounds.Width(); }
-        float Height() const { return m_Bounds.Height(); }
-        ui::Offset Center() const { return { Width() / 2, Height() / 2 }; }
-        ui::Offset TopLeft() const { return { 0, 0 }; }
-        ui::Offset TopCenter() const { return { Width() / 2, 0 }; }
-        ui::Offset BottomCenter() const { return { Width() / 2, Height() - 1 }; }
-        ui::Offset CenterLeft() const { return { 0, Height() / 2 }; }
-        ui::Offset CenterRight() const { return { Width() - 1, Height() / 2 }; }
-
-        void Down(int pointerId, ui::Offset position);
-        void Down(ui::Offset position) { Down(0, position); }
-        void MoveTo(int pointerId, ui::Offset position);
-        void MoveTo(ui::Offset position) { MoveTo(0, position); }
-        void MoveBy(ui::Offset delta) { MoveTo(0, m_Pointers.count(0) ? m_Pointers[0] + delta : delta); }
-        void Up(int pointerId = 0);
-        void Cancel();
-        void AdvanceEventTime(std::int64_t millis = eventPeriodMillis);
-
-        void Click(std::optional<ui::Offset> position = std::nullopt);
-        // durationMillis 0: the long-press timeout plus 100 ms.
-        void LongClick(std::optional<ui::Offset> position = std::nullopt, std::int64_t durationMillis = 0);
-        void DoubleClick(std::optional<ui::Offset> position = std::nullopt);
-        void Swipe(ui::Offset start, ui::Offset end, std::int64_t durationMillis = 200);
-        void SwipeUp();
-        void SwipeDown();
-        void SwipeLeft();
-        void SwipeRight();
-
-    private:
-        friend class SemanticsNodeInteraction;
-        TouchInjectionScope(ComposeUiTest& test, ui::Rect bounds) : m_Test(test), m_Bounds(bounds) {}
-        void Send(int type);
-        ComposeUiTest& m_Test;
-        ui::Rect m_Bounds;
-        std::map<int, ui::Offset> m_Pointers;   // local positions of the pointers down
-        std::int64_t m_Time = 0;
-    };
 
     // SemanticsNodeInteraction: the one node a selector finds (asserted when used).
     class SemanticsNodeInteraction {
@@ -174,6 +156,7 @@ namespace kiln::test {
         SemanticsNodeInteraction& AssertIsSelectable() { return Assert(IsSelectable()); }
         SemanticsNodeInteraction& AssertIsFocused() { return Assert(IsFocused()); }
         SemanticsNodeInteraction& AssertIsNotFocused() { return Assert(IsNotFocused()); }
+        SemanticsNodeInteraction& AssertRangeInfoEquals(ui::ProgressBarRangeInfo value) { return Assert(HasProgressBarRangeInfo(value)); }
         SemanticsNodeInteraction& AssertHasClickAction() { return Assert(HasClickAction()); }
         SemanticsNodeInteraction& AssertHasNoClickAction() { return Assert(HasNoClickAction()); }
         SemanticsNodeInteraction& AssertTextEquals(std::vector<std::string> values, bool includeEditableText = true) {
@@ -191,22 +174,36 @@ namespace kiln::test {
         // The state description (assertValueEquals).
         SemanticsNodeInteraction& AssertValueEquals(std::string value) { return Assert(HasStateDescription(std::move(value))); }
 
-        // Bounds (BoundsAssertions.kt), in dp, within half a dp.
-        ui::Rect GetBoundsInRoot() const;            // dp, clipped
-        ui::Rect GetUnclippedBoundsInRoot() const;   // dp
-        SemanticsNodeInteraction& AssertWidthIsEqualTo(float dp);
-        SemanticsNodeInteraction& AssertHeightIsEqualTo(float dp);
-        SemanticsNodeInteraction& AssertWidthIsAtLeast(float dp);
-        SemanticsNodeInteraction& AssertHeightIsAtLeast(float dp);
-        SemanticsNodeInteraction& AssertPositionInRootIsEqualTo(float leftDp, float topDp);
-        SemanticsNodeInteraction& AssertLeftPositionInRootIsEqualTo(float dp);
-        SemanticsNodeInteraction& AssertTopPositionInRootIsEqualTo(float dp);
+        // Bounds (BoundsAssertions.kt), in dp unless specified otherwise.
+        ui::Rect GetBoundsInRoot() const;            // clipped
+        ui::Rect GetUnclippedBoundsInRoot() const;
+        ui::Rect GetTouchBoundsInRoot() const;
+        ui::Dp GetAlignmentLinePosition(const ui::AlignmentLine& line) const;
+        std::optional<ui::Rect> GetFirstLinkBounds(const LinkMatcher& matches = {}) const; // node-local px
+        SemanticsNodeInteraction& AssertWidthIsEqualTo(float dp, float tolerance = NAN);
+        SemanticsNodeInteraction& AssertHeightIsEqualTo(float dp, float tolerance = NAN);
+        SemanticsNodeInteraction& AssertTouchWidthIsEqualTo(float dp, float tolerance = NAN);
+        SemanticsNodeInteraction& AssertTouchHeightIsEqualTo(float dp, float tolerance = NAN);
+        SemanticsNodeInteraction& AssertWidthIsAtLeast(float dp, float tolerance = NAN);
+        SemanticsNodeInteraction& AssertHeightIsAtLeast(float dp, float tolerance = NAN);
+        SemanticsNodeInteraction& AssertPositionInRootIsEqualTo(float leftDp, float topDp, float tolerance = NAN);
+        SemanticsNodeInteraction& AssertLeftPositionInRootIsEqualTo(float dp, float tolerance = NAN);
+        SemanticsNodeInteraction& AssertTopPositionInRootIsEqualTo(float dp, float tolerance = NAN);
 
         // Actions (Actions.kt, TextActions.kt); each waits for idle after.
         SemanticsNodeInteraction& PerformClick();
+        SemanticsNodeInteraction& PerformFirstLinkClick(const LinkMatcher& matches = {});
         SemanticsNodeInteraction& PerformTouchInput(const kiln::Function<void(TouchInjectionScope&)>& block);
+        SemanticsNodeInteraction& PerformKeyInput(const kiln::Function<void(KeyInjectionScope&)>& block);
+        SemanticsNodeInteraction& PerformMouseInput(const kiln::Function<void(MouseInjectionScope&)>& block);
+        SemanticsNodeInteraction& PerformTrackpadInput(const kiln::Function<void(TrackpadInjectionScope&)>& block);
+        SemanticsNodeInteraction& PerformRotaryScrollInput(const kiln::Function<void(RotaryInjectionScope&)>& block);
+        SemanticsNodeInteraction& PerformMultiModalInput(const kiln::Function<void(MultiModalInjectionScope&)>& block);
+        bool PerformKeyPress(const ui::KeyEvent& event);
         SemanticsNodeInteraction& PerformScrollTo();
         SemanticsNodeInteraction& PerformScrollToIndex(int index);
+        SemanticsNodeInteraction& PerformScrollToKey(const rt::Key& key);
+        SemanticsNodeInteraction& PerformScrollToNode(SemanticsMatcher matcher);
         SemanticsNodeInteraction& PerformTextInput(const std::string& text);
         SemanticsNodeInteraction& PerformTextReplacement(const std::string& text);
         SemanticsNodeInteraction& PerformTextClearance() { return PerformTextReplacement(""); }
@@ -214,11 +211,14 @@ namespace kiln::test {
         SemanticsNodeInteraction& PerformImeAction();
         SemanticsNodeInteraction& RequestFocus();
         SemanticsNodeInteraction& PerformCustomAccessibilityActionWithLabel(const std::string& label);
+        SemanticsNodeInteraction& PerformCustomAccessibilityActionWithLabelMatching(const kiln::Function<bool(const std::string&)>& matches,
+                                                                                   const std::string& predicateDescription = {});
         // Any action on the node's configuration (performSemanticsAction).
         SemanticsNodeInteraction& PerformSemanticsAction(const std::string& name, const kiln::Function<bool(const ui::SemanticsConfiguration&)>& invoke);
 
         // Selectors (Selectors.kt).
         SemanticsNodeInteractionCollection OnChildren() const;
+        SemanticsNodeInteractionCollection OnDescendants() const;
         SemanticsNodeInteraction OnChild() const;
         SemanticsNodeInteraction OnChildAt(int index) const;
         SemanticsNodeInteraction OnParent() const;
@@ -242,6 +242,8 @@ namespace kiln::test {
         // The matching nodes, in a fresh snapshot kept until the next fetch.
         std::vector<NodeRef> Fetch() const;
         NodeRef FetchOne(const std::string& errorMessageOnFail) const;
+        ui::Dp BoundsTolerance(float explicitTolerance) const;
+        template <class Scope> SemanticsNodeInteraction& PerformInput(const kiln::Function<void(Scope&)>& block, const char* error);
         ComposeUiTest* m_Test;
         std::shared_ptr<Selector> m_Selector;
         bool m_Unmerged;
@@ -296,13 +298,17 @@ namespace kiln::test {
         float fontScale = 1;
         // The text layout; null: MonospaceText (the same on every machine).
         TextBackend* text = nullptr;
+        std::int64_t idlingResourceTimeoutMillis = 60'000; // wall-clock time
+        ui::InputMode inputMode = ui::InputMode::Touch;
+        ui::Dp boundsAssertionTolerance = ui::Dp::Unspecified();
+        TestFailurePolicy failurePolicy;
     };
 
     // ComposeUiTest (runComposeUiTest / createComposeRule): one window of content.
-    class ComposeUiTest {
+    class ComposeUiTest : public IdlingResourceOwner {
     public:
         explicit ComposeUiTest(ComposeUiTestOptions options = {});
-        ~ComposeUiTest();
+        ~ComposeUiTest() override;
         ComposeUiTest(const ComposeUiTest&) = delete;
         ComposeUiTest& operator=(const ComposeUiTest&) = delete;
 
@@ -311,13 +317,47 @@ namespace kiln::test {
         float Density() const { return m_Options.density; }
         MainTestClock& MainClock() { return m_Clock; }
 
-        // Recomposes, lays out and runs posted work until nothing is pending (advancing the clock
-        // while frames are wanted, when it auto-advances). Throws if that never ends within a
-        // minute of the clock (an endless animation).
+        // Drains ready UI work, auto-advances animations, and waits for registered resources.
         void WaitForIdle();
-        // Waits for idle until the condition holds; throws after timeoutMillis of the clock.
+        rt::Task<> AwaitIdle();
+        bool HasPendingWork() const;
+        static constexpr bool IsIdlingResourceSupported() { return true; }
+        void RegisterIdlingResource(IdlingResource& resource) override;
+        void UnregisterIdlingResource(IdlingResource& resource) override;
+        // Wall-clock timeout, independent of the frame clock's autoAdvance setting.
         void WaitUntil(const kiln::Function<bool()>& condition, std::int64_t timeoutMillis = 1000, const std::string& description = {});
+        void WaitUntilNodeCount(SemanticsMatcher matcher, int count, std::int64_t timeoutMillis = 1000, bool useUnmergedTree = false);
+        void WaitUntilAtLeastOneExists(SemanticsMatcher matcher, std::int64_t timeoutMillis = 1000, bool useUnmergedTree = false);
+        void WaitUntilExactlyOneExists(SemanticsMatcher matcher, std::int64_t timeoutMillis = 1000, bool useUnmergedTree = false) {
+            WaitUntilNodeCount(std::move(matcher), 1, timeoutMillis, useUnmergedTree);
+        }
+        void WaitUntilDoesNotExist(SemanticsMatcher matcher, std::int64_t timeoutMillis = 1000, bool useUnmergedTree = false) {
+            WaitUntilNodeCount(std::move(matcher), 0, timeoutMillis, useUnmergedTree);
+        }
+        // The host test owns its UI thread; it does not create a second thread or event loop.
+        template <class F> decltype(auto) RunOnUiThread(F&& action) {
+            CheckUiThread();
+            return std::forward<F>(action)();
+        }
+        // Cache the semantics trees and skip automatic synchronization within this block.
+        // Explicit WaitForIdle and clock advances remain available.
+        template <class F> decltype(auto) RunWithoutImplicitWait(F&& action) {
+            CheckUiThread();
+            struct Restore {
+                ComposeUiTest& test;
+                bool wasSuppressed;
+                ~Restore() {
+                    test.m_SuppressImplicitWait = wasSuppressed;
+                    if (!wasSuppressed) for (auto& snapshot : test.m_CachedSnapshots) snapshot.reset();
+                }
+            } restore{*this, std::exchange(m_SuppressImplicitWait, true)};
+            return std::forward<F>(action)();
+        }
         void RunOnIdle(const kiln::Function<void()>& action) { WaitForIdle(); action(); }
+
+        // An external touch surface sends pad-local contacts to the focused component.
+        void SendIndirectPointerInput(ui::IndirectPointerEventPrimaryDirectionalMotionAxis axis, ui::IntSize deviceSize,
+                                      const kiln::Function<void(IndirectPointerInjectionScope&)>& block);
 
         // Finders (Finders.kt).
         SemanticsNodeInteraction OnNode(SemanticsMatcher matcher, bool useUnmergedTree = false);
@@ -336,12 +376,33 @@ namespace kiln::test {
     private:
         friend class SemanticsNodeInteraction;
         friend class SemanticsNodeInteractionCollection;
-        friend class TouchInjectionScope;
+        friend class detail::InputDispatcher;
         friend class MainTestClock;
+        // InputDispatcherState: partial gestures and keyboard state survive scope boundaries.
+        struct InputState {
+            struct Contacts {
+                std::map<int, ui::Offset> positions;
+                bool updatePending = false;
+            } touches, indirect; // root or input-device coordinates, respectively
+            ui::IndirectPointerEventPrimaryDirectionalMotionAxis indirectAxis = {};
+            ui::IndirectPointerAdapter indirectAdapter;
+            ui::Offset cursor;
+            std::uint32_t buttons = 0;
+            bool cursorEntered = false;
+            bool trackpadCursor = false;
+            bool panning = false, scaling = false;
+            std::vector<int> keysDown;
+            std::optional<int> repeatKey;
+            std::int64_t repeatAt = 0;
+            int repeatCount = 0;
+            int capsLock = 0, numLock = 0, scrollLock = 0;
+        } m_Input;
         // The tree now, kept alive for the NodeRefs taken from it.
         const ui::SemanticsNode& Snapshot(bool unmerged);
         void RunFrame();
-        bool Pump();   // one pass; true when it did something
+        bool Pump();   // one pass; true when it recomposed
+        void CheckUiThread() const;
+        void WaitForIdleImplicitly() { if (!m_SuppressImplicitWait) WaitForIdle(); }
 
         ComposeUiTestOptions m_Options;
         MonospaceText m_DefaultText;
@@ -349,9 +410,21 @@ namespace kiln::test {
         std::unique_ptr<rt::Composition> m_Composition;
         MainTestClock m_Clock{ *this };
         std::int64_t m_FrameNanos = 0;
+        // Inside a frame: recomposition waits for one when autoAdvance is off (the Recomposer runs
+        // on the test clock's frames; layout does not wait).
+        bool m_InFrame = false;
         bool m_WasVirtual = false;
+        const std::thread::id m_UiThread = std::this_thread::get_id();
+        bool m_SuppressImplicitWait = false;
+        std::array<std::unique_ptr<ui::SemanticsNode>, 2> m_CachedSnapshots;
         std::vector<std::unique_ptr<ui::SemanticsNode>> m_Snapshots;
+        std::vector<IdlingResource*> m_IdlingResources;
     };
+
+    // Runs a native test fixture and reports failures through the configured policy before
+    // rethrowing the original exception. Plain ComposeUiTest remains available for test runners
+    // that already handle failures themselves.
+    void RunComposeUiTest(const kiln::Function<void(ComposeUiTest&)>& block, ComposeUiTestOptions options = {});
 
     // printToString for one node (and its children up to maxDepth).
     std::string PrintToString(const ui::SemanticsNode& node, int maxDepth = INT32_MAX);

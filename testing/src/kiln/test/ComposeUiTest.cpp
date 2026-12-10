@@ -2,6 +2,8 @@
 
 #include "kiln/runtime/Composition.h"
 #include "kiln/runtime/Task.h"
+#include "kiln/ui/Configuration.h"
+#include "kiln/ui/Locals.h"
 
 #include <algorithm>
 #include <cctype>
@@ -106,6 +108,10 @@ namespace kiln::test {
 
     // --- matchers ------------------------------------------------------------------------------
 
+    bool SemanticsMatcher::MatchesAny(const std::vector<NodeRef>& nodes) const {
+        return std::ranges::any_of(nodes, [&](const NodeRef& n) { return Matches(n); });
+    }
+
     SemanticsMatcher operator&&(const SemanticsMatcher& a, const SemanticsMatcher& b) {
         return { "(" + a.Description() + ") && (" + b.Description() + ")", [a, b](const NodeRef& n) { return a.Matches(n) && b.Matches(n); } };
     }
@@ -187,6 +193,19 @@ namespace kiln::test {
     SemanticsMatcher HasPerformImeAction() { return Key("PerformImeAction is defined", [](const auto& c) { return bool(c.onImeAction); }); }
     SemanticsMatcher HasRequestFocusAction() { return Key("RequestFocus is defined", [](const auto& c) { return bool(c.requestFocus); }); }
     SemanticsMatcher HasScrollToIndexAction() { return Key("ScrollToIndex is defined", [](const auto& c) { return bool(c.scrollToIndex); }); }
+    SemanticsMatcher HasScrollToKeyAction() {
+        return Key("ScrollToIndex and IndexForKey are defined", [](const auto& c) { return c.scrollToIndex && c.indexForKey; });
+    }
+    SemanticsMatcher HasScrollToNodeAction() {
+        return Key("ScrollToIndex, ScrollBy and a scroll axis are defined", [](const auto& c) {
+            return c.scrollToIndex && c.scrollBy && (c.horizontalScrollAxisRange || c.verticalScrollAxisRange);
+        });
+    }
+    SemanticsMatcher HasProgressBarRangeInfo(ui::ProgressBarRangeInfo info) {
+        return Key(info.indeterminate ? "ProgressBarRangeInfo is indeterminate" :
+                       std::format("ProgressBarRangeInfo = {{current={}, range={}..{}, steps={}}}", info.current, info.start, info.end, info.steps),
+                   [info](const auto& c) { return c.progressBarRangeInfo == info; });
+    }
     SemanticsMatcher IsEditable() { return Key("EditableText is defined", [](const auto& c) { return c.editableText.has_value() && c.isEditable != false; }); }
     SemanticsMatcher IsRoot() { return { "isRoot", [](const NodeRef& n) { return n.IsRoot(); } }; }
     SemanticsMatcher HasParent(SemanticsMatcher m) {
@@ -236,12 +255,14 @@ namespace kiln::test {
         m_WasVirtual = d.VirtualTime();
         d.SetVirtualTime(true);
         m_Owner.SetDensity({ options.density, options.fontScale });
+        m_Owner.SetInputMode(options.inputMode);
         m_Owner.SetText(options.text ? options.text : &m_DefaultText);
         m_Composition = std::make_unique<rt::Composition>(m_Owner.Root(), d);
     }
 
     ComposeUiTest::~ComposeUiTest() {
         m_Composition->SetContent([] {});
+        m_InFrame = true;
         Pump();
         m_Composition.reset();
         rt::Dispatcher::Main().RunPending();
@@ -249,14 +270,24 @@ namespace kiln::test {
     }
 
     void ComposeUiTest::SetContent(kiln::Function<void()> content) {
-        m_Composition->SetContent(std::move(content));
+        m_Composition->SetContent([this, content = std::move(content)] {
+            const auto density = m_Owner.ObservedDensity();
+            ui::Configuration config;
+            config.densityDpi = ui::RoundJava(density.density * 160);
+            config.fontScale = density.fontScale;
+            m_Composition->Provide(ui::LocalConfiguration, config, [this, density, content] {
+                m_Composition->Provide(ui::LocalDensity, density, content);
+            });
+        });
         WaitForIdle();
     }
 
     bool ComposeUiTest::Pump() {
         auto& d = rt::Dispatcher::Main();
         d.RunPending();
-        const bool recomposed = rt::Composition::RecomposeAll();
+        // The Recomposer waits for a frame of the test clock: without autoAdvance, state changes
+        // recompose at the next advance, while layout still happens now.
+        const bool recomposed = (m_Clock.autoAdvance || m_InFrame) && rt::Composition::RecomposeAll();
         m_Owner.MeasureAndLayout(m_Options.windowSize);
         d.RunPending();
         return recomposed;
@@ -264,38 +295,97 @@ namespace kiln::test {
 
     void ComposeUiTest::RunFrame() {
         auto& d = rt::Dispatcher::Main();
-        d.AdvanceTimeBy(std::chrono::milliseconds(MainTestClock::frameDelayMillis));
-        m_Clock.m_Millis += MainTestClock::frameDelayMillis;
-        m_FrameNanos += MainTestClock::frameDelayMillis * 1'000'000;
+        const auto step = MainTestClock::frameDelayMillis - m_Clock.m_Millis % MainTestClock::frameDelayMillis;
+        d.AdvanceTimeBy(std::chrono::milliseconds(step));
+        m_Clock.m_Millis += step;
+        m_FrameNanos = m_Clock.m_Millis * 1'000'000;
         d.RunPending();
         d.RunFrame(m_FrameNanos);
+        struct InFrame {
+            bool& flag;
+            explicit InFrame(bool& f) : flag(f) { flag = true; }
+            ~InFrame() { flag = false; }
+        } inFrame(m_InFrame);
         Pump();
     }
 
+    void ComposeUiTest::CheckUiThread() const {
+        if (std::this_thread::get_id() != m_UiThread) throw std::logic_error("ComposeUiTest must be driven on its UI thread");
+    }
+    bool ComposeUiTest::HasPendingWork() const {
+        CheckUiThread();
+        auto& d = rt::Dispatcher::Main();
+        const auto timer = d.NextTimer();
+        return rt::Observation::HasPendingChanges() || m_Composition->HasInvalidScopes() || m_Owner.NeedsMeasureOrLayout() ||
+            d.HasFrameWaiters() || (timer && *timer <= d.Now());
+    }
+    void ComposeUiTest::RegisterIdlingResource(IdlingResource& resource) {
+        CheckUiThread();
+        if (std::ranges::find(m_IdlingResources, &resource) == m_IdlingResources.end()) m_IdlingResources.push_back(&resource);
+    }
+    void ComposeUiTest::UnregisterIdlingResource(IdlingResource& resource) {
+        CheckUiThread();
+        std::erase(m_IdlingResources, &resource);
+    }
     void ComposeUiTest::WaitForIdle() {
-        // Idle: nothing to recompose, lay out or run, and (auto-advancing) no frame wanted.
+        CheckUiThread();
+        using Clock = std::chrono::steady_clock;
         constexpr int kMaxFrames = 60'000 / int(MainTestClock::frameDelayMillis);
+        std::optional<Clock::time_point> deadline;
         for (int frames = 0;;) {
             for (int i = 0; i < 100 && Pump(); ++i) {}
-            if (!m_Clock.autoAdvance || !rt::Dispatcher::Main().HasFrameWaiters()) return;
-            if (++frames > kMaxFrames)
-                throw AssertionError("WaitForIdle: frames were still wanted after a minute of the clock (an endless animation?)");
-            RunFrame();
+            if (m_Clock.autoAdvance && (rt::Dispatcher::Main().HasFrameWaiters() || m_Composition->HasInvalidScopes())) {
+                if (++frames > kMaxFrames)
+                    throw ComposeNotIdleException("WaitForIdle: frames were still wanted after a minute of the clock (an endless animation?)");
+                RunFrame();
+                continue;
+            }
+            std::vector<IdlingResource*> busy;
+            for (auto* resource : m_IdlingResources) if (!resource->IsIdleNow()) busy.push_back(resource);
+            if (busy.empty()) return;
+            if (!deadline) deadline = Clock::now() + std::chrono::milliseconds(m_Options.idlingResourceTimeoutMillis);
+            if (Clock::now() >= *deadline) {
+                std::string message = "WaitForIdle: " + std::to_string(busy.size()) + " idling resource(s) still busy";
+                for (auto* resource : busy) if (auto detail = resource->GetDiagnosticMessageIfBusy(); !detail.empty())
+                    message += "\n" + detail;
+                throw ComposeNotIdleException(message);
+            }
+            std::this_thread::sleep_until(std::min(*deadline, Clock::now() + std::chrono::milliseconds(10)));
         }
     }
-
+    rt::Task<> ComposeUiTest::AwaitIdle() {
+        co_await rt::Yield();
+        WaitForIdle();
+    }
     void ComposeUiTest::WaitUntil(const kiln::Function<bool()>& condition, std::int64_t timeoutMillis, const std::string& description) {
-        const std::int64_t end = m_Clock.m_Millis + timeoutMillis;
-        for (;;) {
-            WaitForIdle();
-            if (condition()) return;
-            if (m_Clock.m_Millis >= end)
-                throw AssertionError(std::format("WaitUntil: the condition{} still failed after {} ms", description.empty() ? "" : " (" + description + ")", timeoutMillis));
-            RunFrame();
+        CheckUiThread();
+        using Clock = std::chrono::steady_clock;
+        const auto end = Clock::now() + std::chrono::milliseconds(timeoutMillis);
+        Pump();
+        while (!condition()) {
+            if (Clock::now() >= end)
+                throw ComposeTimeoutException(std::format("WaitUntil: the condition{} still failed after {} ms", description.empty() ? "" : " (" + description + ")", timeoutMillis));
+            if (m_Clock.autoAdvance) RunFrame();
+            std::this_thread::sleep_until(std::min(end, Clock::now() + std::chrono::milliseconds(10)));
+            Pump();
         }
+    }
+    void ComposeUiTest::WaitUntilNodeCount(SemanticsMatcher matcher, int count, std::int64_t timeoutMillis, bool unmerged) {
+        if (count < 0) throw std::invalid_argument("WaitUntilNodeCount: count cannot be negative");
+        WaitUntil([&] { return All(Snapshot(unmerged), matcher).size() == std::size_t(count); }, timeoutMillis,
+                  std::format("exactly {} nodes match ({})", count, matcher.Description()));
+    }
+    void ComposeUiTest::WaitUntilAtLeastOneExists(SemanticsMatcher matcher, std::int64_t timeoutMillis, bool unmerged) {
+        WaitUntil([&] { return !All(Snapshot(unmerged), matcher).empty(); }, timeoutMillis,
+                  std::format("at least one node matches ({})", matcher.Description()));
     }
 
     const ui::SemanticsNode& ComposeUiTest::Snapshot(bool unmerged) {
+        if (m_SuppressImplicitWait) {
+            auto& cache = m_CachedSnapshots[unmerged ? 1 : 0];
+            if (!cache) cache = std::make_unique<ui::SemanticsNode>(m_Owner.BuildSemanticsTree(false, !unmerged, true));
+            return *cache;
+        }
         // Kept until the test ends: refs taken from a snapshot stay valid while assertions run.
         m_Snapshots.push_back(std::make_unique<ui::SemanticsNode>(m_Owner.BuildSemanticsTree(false, !unmerged, true)));
         if (m_Snapshots.size() > 64) m_Snapshots.erase(m_Snapshots.begin());
@@ -303,7 +393,7 @@ namespace kiln::test {
     }
 
     std::string ComposeUiTest::PrintTree(bool unmerged) {
-        WaitForIdle();
+        WaitForIdleImplicitly();
         return PrintToString(Snapshot(unmerged));
     }
 
@@ -337,25 +427,21 @@ namespace kiln::test {
     void MainTestClock::AdvanceTimeByFrame() { m_Test.RunFrame(); }
     void MainTestClock::AdvanceTimeBy(std::int64_t ms, bool ignoreFrameDuration) {
         if (ms <= 0) return;
-        if (ignoreFrameDuration) {
-            // The exact time: timers due by then run; frames still on frame boundaries.
-            auto& d = rt::Dispatcher::Main();
-            std::int64_t whole = ms / frameDelayMillis;
-            for (std::int64_t i = 0; i < whole; ++i) m_Test.RunFrame();
-            std::int64_t rest = ms - whole * frameDelayMillis;
-            if (rest) {
-                d.AdvanceTimeBy(std::chrono::milliseconds(rest));
-                m_Millis += rest;
-                m_Test.Pump();
-            }
-            return;
+        if (!ignoreFrameDuration && ms % frameDelayMillis) ms += frameDelayMillis - ms % frameDelayMillis;
+        for (auto step = frameDelayMillis - m_Millis % frameDelayMillis; ms >= step; step = frameDelayMillis) {
+            m_Test.RunFrame();
+            ms -= step;
         }
-        for (std::int64_t t = 0; t < ms; t += frameDelayMillis) m_Test.RunFrame();
+        if (ms) {
+            rt::Dispatcher::Main().AdvanceTimeBy(std::chrono::milliseconds(ms));
+            m_Millis += ms;
+            m_Test.Pump();
+        }
     }
     void MainTestClock::AdvanceTimeUntil(const kiln::Function<bool()>& condition, std::int64_t timeoutMillis) {
         const std::int64_t end = m_Millis + timeoutMillis;
         while (!condition()) {
-            if (m_Millis >= end) throw AssertionError(std::format("AdvanceTimeUntil: the condition still failed after {} ms", timeoutMillis));
+            if (m_Millis >= end) throw ComposeTimeoutException(std::format("AdvanceTimeUntil: the condition still failed after {} ms", timeoutMillis));
             m_Test.RunFrame();
         }
     }
@@ -363,7 +449,7 @@ namespace kiln::test {
     // --- interactions ----------------------------------------------------------------------------
 
     std::vector<NodeRef> SemanticsNodeInteraction::Fetch() const {
-        m_Test->WaitForIdle();
+        m_Test->WaitForIdleImplicitly();
         return m_Selector->select(m_Test->Snapshot(m_Unmerged));
     }
 
@@ -426,53 +512,7 @@ namespace kiln::test {
         return *this;
     }
 
-    ui::Rect SemanticsNodeInteraction::GetBoundsInRoot() const {
-        const ui::Rect b = FetchOne("Failed to retrieve bounds of the node.").node->boundsInRoot;
-        const float d = m_Test->Density();
-        return { b.left / d, b.top / d, b.right / d, b.bottom / d };
-    }
-    ui::Rect SemanticsNodeInteraction::GetUnclippedBoundsInRoot() const {
-        const ui::Rect b = FetchOne("Failed to retrieve bounds of the node.").node->unclippedBoundsInRoot;
-        const float d = m_Test->Density();
-        return { b.left / d, b.top / d, b.right / d, b.bottom / d };
-    }
-    namespace {
-        void ExpectDp(float actual, float expected, const char* subject, float tolerance = 0.5f) {
-            if (std::abs(actual - expected) > tolerance)
-                throw AssertionError(std::format("Actual {} is {}.dp, expected {}.dp (tolerance: {}.dp)", subject, actual, expected, tolerance));
-        }
-    }
-    SemanticsNodeInteraction& SemanticsNodeInteraction::AssertWidthIsEqualTo(float dp) { ExpectDp(GetUnclippedBoundsInRoot().Width(), dp, "width"); return *this; }
-    SemanticsNodeInteraction& SemanticsNodeInteraction::AssertHeightIsEqualTo(float dp) { ExpectDp(GetUnclippedBoundsInRoot().Height(), dp, "height"); return *this; }
-    SemanticsNodeInteraction& SemanticsNodeInteraction::AssertWidthIsAtLeast(float dp) {
-        const float w = GetUnclippedBoundsInRoot().Width();
-        if (w + 0.5f < dp) throw AssertionError(std::format("Actual width is {}.dp, expected at least {}.dp", w, dp));
-        return *this;
-    }
-    SemanticsNodeInteraction& SemanticsNodeInteraction::AssertHeightIsAtLeast(float dp) {
-        const float h = GetUnclippedBoundsInRoot().Height();
-        if (h + 0.5f < dp) throw AssertionError(std::format("Actual height is {}.dp, expected at least {}.dp", h, dp));
-        return *this;
-    }
-    SemanticsNodeInteraction& SemanticsNodeInteraction::AssertPositionInRootIsEqualTo(float left, float top) {
-        const ui::Rect b = GetUnclippedBoundsInRoot();
-        ExpectDp(b.left, left, "left");
-        ExpectDp(b.top, top, "top");
-        return *this;
-    }
-    SemanticsNodeInteraction& SemanticsNodeInteraction::AssertLeftPositionInRootIsEqualTo(float dp) { ExpectDp(GetUnclippedBoundsInRoot().left, dp, "left"); return *this; }
-    SemanticsNodeInteraction& SemanticsNodeInteraction::AssertTopPositionInRootIsEqualTo(float dp) { ExpectDp(GetUnclippedBoundsInRoot().top, dp, "top"); return *this; }
-
     // --- actions ---------------------------------------------------------------------------------
-
-    SemanticsNodeInteraction& SemanticsNodeInteraction::PerformTouchInput(const kiln::Function<void(TouchInjectionScope&)>& block) {
-        const ui::SemanticsNode n = FetchSemanticsNode("Failed to inject touch input.");
-        TouchInjectionScope scope(*m_Test, n.boundsInRoot);
-        scope.m_Time = m_Test->m_Clock.CurrentTime();
-        block(scope);
-        m_Test->WaitForIdle();
-        return *this;
-    }
 
     SemanticsNodeInteraction& SemanticsNodeInteraction::PerformClick() {
         // performClickImpl: a touch click at the node's centre.
@@ -486,7 +526,7 @@ namespace kiln::test {
             Print(n, 0, 0, msg);
             throw AssertionError(msg);
         }
-        m_Test->WaitForIdle();
+        m_Test->WaitForIdleImplicitly();
         return *this;
     }
 
@@ -501,9 +541,11 @@ namespace kiln::test {
             if (!scrollable) throw AssertionError("Action performScrollTo() failed: the node has no scrollable ancestor (ScrollBy)");
             const ui::Rect v = scrollable->boundsInRoot, t = ref.node->unclippedBoundsInRoot;
             auto minimum = [](float start, float end, float vStart, float vEnd) {
-                if (start >= vStart && end <= vEnd) return 0.f;              // already whole
-                if (end - start > vEnd - vStart) return start - vStart;       // larger: fill
-                return start < vStart ? start - vStart : end - vEnd;
+                const float a = start - vStart, b = end - vEnd;
+                // An oversized node already covering the viewport needs no scroll, just
+                // as a smaller node that's fully inside needs none.
+                if ((a <= 0 && b >= 0) || (b <= 0 && a >= 0)) return 0.f;
+                return std::abs(a) < std::abs(b) ? a : b;
             };
             float dx = minimum(t.left, t.right, v.left, v.right), dy = minimum(t.top, t.bottom, v.top, v.bottom);
             if (scrollable->config.horizontalScrollAxisRange && scrollable->config.horizontalScrollAxisRange->reverseScrolling) dx = -dx;
@@ -512,13 +554,58 @@ namespace kiln::test {
             if (!m_Test->m_Clock.autoAdvance)
                 throw AssertionError("Action performScrollTo() cannot scroll the node into view because mainClock.autoAdvance is false");
             scrollable->config.scrollBy(dx, dy);
-            m_Test->WaitForIdle();
+            m_Test->WaitForIdleImplicitly();
         }
         throw AssertionError("Action performScrollTo() failed: the node did not come into view");
     }
 
     SemanticsNodeInteraction& SemanticsNodeInteraction::PerformScrollToIndex(int index) {
         return PerformSemanticsAction("performScrollToIndex", [index](const ui::SemanticsConfiguration& c) { return c.scrollToIndex && c.scrollToIndex(index); });
+    }
+
+    SemanticsNodeInteraction& SemanticsNodeInteraction::PerformScrollToKey(const rt::Key& key) {
+        return PerformSemanticsAction("performScrollToKey", [&](const ui::SemanticsConfiguration& c) {
+            if (!c.indexForKey || !c.scrollToIndex) return false;
+            const int index = c.indexForKey(key);
+            if (index < 0) throw std::invalid_argument("performScrollToKey: the key was not found");
+            return c.scrollToIndex(index);
+        });
+    }
+
+    SemanticsNodeInteraction& SemanticsNodeInteraction::PerformScrollToNode(SemanticsMatcher matcher) {
+        const auto query = OnDescendants().Filter(matcher);
+        auto scrollToMatch = [&] {
+            if (query.FetchSemanticsNodes().empty()) return false;
+            query.OnFirst().PerformScrollTo();
+            return true;
+        };
+        if (scrollToMatch()) return *this;
+
+        auto position = [](const auto& axis) { return axis ? axis->value() : 0.f; };
+        auto atEnd = [&](const auto& axis) { return !axis || position(axis) >= axis->maxValue(); };
+        const auto error = "No node matching " + matcher.Description() + " in the scrollable container";
+        auto node = FetchSemanticsNode("Failed to performScrollToNode.");
+        if (!node.config.scrollToIndex || !node.config.scrollBy) throw AssertionError(error);
+        if (position(node.config.horizontalScrollAxisRange) != 0 || position(node.config.verticalScrollAxisRange) != 0) {
+            PerformScrollToIndex(0);
+            if (scrollToMatch()) return *this;
+        }
+        for (;;) {
+            node = FetchSemanticsNode("Failed to performScrollToNode.");
+            const auto& x = node.config.horizontalScrollAxisRange;
+            const auto& y = node.config.verticalScrollAxisRange;
+            if (atEnd(x) && atEnd(y)) throw AssertionError(error);
+            const auto before = ui::Offset{position(x), position(y)};
+            const auto viewport = node.unclippedBoundsInRoot;
+            if (!m_Test->m_Clock.autoAdvance || !node.config.scrollBy ||
+                !node.config.scrollBy(x ? viewport.Width() : 0, y ? viewport.Height() : 0))
+                throw AssertionError("performScrollToNode could not scroll to " + matcher.Description());
+            m_Test->WaitForIdleImplicitly();
+            if (scrollToMatch()) return *this;
+            const auto after = FetchSemanticsNode().config;
+            if (ui::Offset{position(after.horizontalScrollAxisRange), position(after.verticalScrollAxisRange)} == before)
+                throw AssertionError(error + " (scrolling made no progress)");
+        }
     }
 
     namespace {
@@ -554,11 +641,25 @@ namespace kiln::test {
         return PerformSemanticsAction("performImeAction", [](const ui::SemanticsConfiguration& c) { return c.onImeAction && c.onImeAction(); });
     }
     SemanticsNodeInteraction& SemanticsNodeInteraction::PerformCustomAccessibilityActionWithLabel(const std::string& label) {
-        return PerformSemanticsAction("custom action '" + label + "'", [&label](const ui::SemanticsConfiguration& c) {
-            for (const auto& a : c.customActions)
-                if (a.label == label) return a.action && a.action();
-            return false;
-        });
+        return PerformCustomAccessibilityActionWithLabelMatching([&](const std::string& actual) { return actual == label; }, label);
+    }
+    SemanticsNodeInteraction& SemanticsNodeInteraction::PerformCustomAccessibilityActionWithLabelMatching(
+        const kiln::Function<bool(const std::string&)>& matches, const std::string& description) {
+        const ui::SemanticsNode node = FetchSemanticsNode("Failed to find custom accessibility actions.");
+        const ui::CustomAccessibilityAction* action = nullptr;
+        int count = 0;
+        for (const auto& candidate : node.config.customActions) if (matches(candidate.label)) {
+            action = &candidate;
+            ++count;
+        }
+        if (count != 1 || !action->action) {
+            std::string msg = std::format("Expected exactly one callable custom accessibility action matching [{}], found {}.\n", description, count);
+            Print(node, 0, 0, msg);
+            throw AssertionError(msg);
+        }
+        action->action();
+        m_Test->WaitForIdleImplicitly();
+        return *this;
     }
 
     // --- selectors ---------------------------------------------------------------------------------
@@ -584,6 +685,15 @@ namespace kiln::test {
     }
     SemanticsNodeInteractionCollection SemanticsNodeInteraction::OnChildren() const {
         return { *m_Test, Relative(m_Selector, "children", Children), m_Unmerged };
+    }
+    SemanticsNodeInteractionCollection SemanticsNodeInteraction::OnDescendants() const {
+        return { *m_Test, Relative(m_Selector, "descendants", [](const NodeRef& n) {
+                    std::vector<NodeRef> out;
+                    auto path = n.ancestors;
+                    path.push_back(n.node);
+                    for (const auto& child : n.node->children) Walk(child, path, [&](const NodeRef& r) { out.push_back(r); });
+                    return out;
+                }), m_Unmerged };
     }
     SemanticsNodeInteraction SemanticsNodeInteraction::OnChild() const {
         return { *m_Test, Relative(m_Selector, "child", Children), m_Unmerged };
@@ -630,7 +740,7 @@ namespace kiln::test {
     // --- collections ---------------------------------------------------------------------------
 
     std::vector<NodeRef> SemanticsNodeInteractionCollection::Fetch() const {
-        m_Test->WaitForIdle();
+        m_Test->WaitForIdleImplicitly();
         return m_Selector->select(m_Test->Snapshot(m_Unmerged));
     }
     std::vector<ui::SemanticsNode> SemanticsNodeInteractionCollection::FetchSemanticsNodes() const {
@@ -687,84 +797,6 @@ namespace kiln::test {
                                return out;
                            } }, m_Unmerged };
     }
-
-    // --- touch -----------------------------------------------------------------------------------
-
-    void TouchInjectionScope::Send(int type) {
-        ui::RawPointerEvent e;
-        e.uptimeMillis = m_Time;
-        e.type = ui::PointerEventType(type);
-        for (const auto& [id, p] : m_Pointers)
-            e.pointers.push_back({ id, { m_Bounds.left + p.x, m_Bounds.top + p.y }, true, ui::PointerType::Touch, {} });
-        m_Test.m_Owner.ProcessPointer(e);
-        m_Test.Pump();
-    }
-    void TouchInjectionScope::AdvanceEventTime(std::int64_t ms) {
-        // The clock follows the events: timers (a long press) fire as time passes.
-        while (m_Time + ms > m_Test.m_Clock.CurrentTime()) m_Test.RunFrame();
-        m_Time += ms;
-    }
-    void TouchInjectionScope::Down(int id, ui::Offset p) {
-        m_Pointers[id] = p;
-        Send(int(ui::PointerEventType::Press));
-    }
-    void TouchInjectionScope::MoveTo(int id, ui::Offset p) {
-        AdvanceEventTime();
-        m_Pointers[id] = p;
-        Send(int(ui::PointerEventType::Move));
-    }
-    void TouchInjectionScope::Up(int id) {
-        AdvanceEventTime();
-        auto it = m_Pointers.find(id);
-        if (it == m_Pointers.end()) return;
-        // The release event carries the pointer up.
-        ui::RawPointerEvent e;
-        e.uptimeMillis = m_Time;
-        e.type = ui::PointerEventType::Release;
-        for (const auto& [pid, p] : m_Pointers)
-            e.pointers.push_back({ pid, { m_Bounds.left + p.x, m_Bounds.top + p.y }, pid != id, ui::PointerType::Touch, {} });
-        m_Pointers.erase(it);
-        m_Test.m_Owner.ProcessPointer(e);
-        m_Test.Pump();
-    }
-    void TouchInjectionScope::Cancel() {
-        AdvanceEventTime();
-        ui::RawPointerEvent e;
-        e.uptimeMillis = m_Time;
-        e.cancel = true;
-        for (const auto& [pid, p] : m_Pointers) e.pointers.push_back({ pid, { m_Bounds.left + p.x, m_Bounds.top + p.y }, false, ui::PointerType::Touch, {} });
-        m_Pointers.clear();
-        m_Test.m_Owner.ProcessPointer(e);
-        m_Test.Pump();
-    }
-    void TouchInjectionScope::Click(std::optional<ui::Offset> p) {
-        Down(p.value_or(Center()));
-        Up();
-    }
-    void TouchInjectionScope::LongClick(std::optional<ui::Offset> p, std::int64_t duration) {
-        if (duration <= 0) duration = m_Test.m_Owner.Config().longPressTimeoutMillis + 100;
-        Down(p.value_or(Center()));
-        AdvanceEventTime(duration - eventPeriodMillis);
-        Up();
-    }
-    void TouchInjectionScope::DoubleClick(std::optional<ui::Offset> p) {
-        Click(p);
-        AdvanceEventTime(std::max<std::int64_t>(m_Test.m_Owner.Config().doubleTapMinTimeMillis + 10, 50));
-        Click(p);
-    }
-    void TouchInjectionScope::Swipe(ui::Offset start, ui::Offset end, std::int64_t duration) {
-        Down(start);
-        const int steps = std::max(1, int(duration / eventPeriodMillis));
-        for (int i = 1; i <= steps; ++i) {
-            const float f = float(i) / float(steps);
-            MoveTo(0, { start.x + (end.x - start.x) * f, start.y + (end.y - start.y) * f });
-        }
-        Up();
-    }
-    void TouchInjectionScope::SwipeUp() { Swipe({ Width() / 2, Height() * 0.9f }, { Width() / 2, Height() * 0.1f }); }
-    void TouchInjectionScope::SwipeDown() { Swipe({ Width() / 2, Height() * 0.1f }, { Width() / 2, Height() * 0.9f }); }
-    void TouchInjectionScope::SwipeLeft() { Swipe({ Width() * 0.9f, Height() / 2 }, { Width() * 0.1f, Height() / 2 }); }
-    void TouchInjectionScope::SwipeRight() { Swipe({ Width() * 0.1f, Height() / 2 }, { Width() * 0.9f, Height() / 2 }); }
 
     std::string PrintToString(const ui::SemanticsNode& node, int maxDepth) {
         std::string out;

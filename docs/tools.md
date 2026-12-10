@@ -49,6 +49,7 @@ bundletool, downloaded once to `~/.cache/kiln` and checked against its checksum,
 | `tools/bridge-test` | Runs the JVM bridge's checks on a device: no activity, with one, and after it |
 | `tools/vtouchpad/run [script]` | Plays trackpad gestures on a rooted device that has no trackpad |
 | `tools/docs-check [file.md...]` | Compiles the C++ and C code blocks in `docs/` against the host build |
+| `tools/api-audit --scoped [module...]` | Checks upstream API names against each module's native counterpart headers. In `tools/api-audit.toml`, a key can be qualified by file (`IntOffset.kt.minus`) or module (`glance/glance:Alignment.Horizontal`) so that it maps one name only |
 
 ## Testing
 
@@ -99,11 +100,36 @@ t.OnNodeWithText("Row 40").PerformScrollTo().AssertIsDisplayed();
 - **Actions.** `PerformClick`, `PerformTouchInput` (clicks, long and double clicks, swipes),
   `PerformTextInput` and `PerformTextReplacement`, `PerformImeAction`, `PerformScrollTo` and
   `PerformScrollToIndex`.
-- **Waiting.** Each action waits until recomposition, layout and animations are done.
+- **Input gestures.** `PerformKeyInput` sends Android key codes to the focused component and
+  supports chords and repeats. `PerformMouseInput` handles buttons, hover and wheel input;
+  `PerformTrackpadInput` adds two-finger pans and pinches. `PerformRotaryScrollInput` sends
+  scroll distances in pixels to the focused component. Use `PerformMultiModalInput` to mix
+  input types on one event timeline, for example Shift-click. Pointer positions are in pixels
+  relative to the selected node's visible top-left. Held input survives between blocks on the
+  same test window. Touch and indirect pointer input support batched history and multi-finger
+  swipes with a specified end velocity. `SendIndirectPointerInput` takes the pad size and axis;
+  its positions are pad-local and its events go to focus, not to a hit test.
+- **Waiting.** Actions synchronize with recomposition, layout, animations, and registered
+  `IdlingResource`s. Use `WaitUntilNodeCount` or `WaitUntilAtLeastOneExists` to wait with a
+  wall-clock timeout. `RunWithoutImplicitWait` reuses the semantics snapshots inside the block
+  and leaves synchronization to the test.
+- **List and state tests.** Use `PerformScrollToKey` for a known lazy item key or
+  `PerformScrollToNode` to look for a descendant across viewports. For saveable-state tests,
+  include `kiln/test/StateRestorationTester.h`, set the tester's content, then call
+  `EmulateSaveAndRestore` to recreate it with the serialized state.
 - **The clock.** Turn `MainClock().autoAdvance` off to step animations frame by frame with
-  `AdvanceTimeBy`.
+  `AdvanceTimeBy`. As in Compose, a state change then recomposes at the next frame, while layout
+  doesn't wait.
+- **Configuration.** `kiln/test/DeviceConfigurationOverride.h` provides scoped dark mode,
+  round-screen, layout direction, font scale, locales, input-device settings, insets, and size
+  overrides. Use `Then` to combine them.
+  `ForcedSize` reduces the subtree density if the requested dp size does not fit; `WindowSize`
+  also overrides the size reported by window info and configuration. Bounds assertions use the
+  node's density, distinguish layout and touch bounds, and can look up text baselines and links.
 - **Failures.** A failed assertion throws `kiln::test::AssertionError`. Its message says what
-  was expected and prints the nodes involved. `PrintTree()` prints the whole tree.
+  was expected and prints the nodes involved. `PrintTree()` prints the whole tree. With
+  `RunComposeUiTest`, a `TestFailurePolicy` can save a semantics dump and notify handlers before
+  rethrowing the original failure.
 
 The default text layout is monospace, so measurements are the same on every machine. Pass
 `ComposeUiTestOptions::text` to use another text layout.
