@@ -834,6 +834,24 @@ pub fn button_defaults_filled_tonal_button_elevation() -> sys::kiln_m3_button_el
     out
 }
 #[track_caller]
+pub fn button_defaults_button_elevation_default_elevation(default_elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_button_elevation {
+    let mut out: sys::kiln_m3_button_elevation = Default::default();
+    unsafe { sys::kiln_m3_button_elevation_init(&mut out); sys::kiln_m3_button_defaults_button_elevation_default_elevation(here(), default_elevation, pressed_elevation, focused_elevation, hovered_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
+pub fn button_defaults_elevated_button_elevation_default_elevation(default_elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_button_elevation {
+    let mut out: sys::kiln_m3_button_elevation = Default::default();
+    unsafe { sys::kiln_m3_button_elevation_init(&mut out); sys::kiln_m3_button_defaults_elevated_button_elevation_default_elevation(here(), default_elevation, pressed_elevation, focused_elevation, hovered_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
+pub fn button_defaults_filled_tonal_button_elevation_default_elevation(default_elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_button_elevation {
+    let mut out: sys::kiln_m3_button_elevation = Default::default();
+    unsafe { sys::kiln_m3_button_elevation_init(&mut out); sys::kiln_m3_button_defaults_filled_tonal_button_elevation_default_elevation(here(), default_elevation, pressed_elevation, focused_elevation, hovered_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
 pub fn button_defaults_outlined_button_border(enabled: bool) -> sys::kiln_border_stroke {
     unsafe { sys::kiln_m3_button_defaults_outlined_button_border(here(), enabled) }
 }

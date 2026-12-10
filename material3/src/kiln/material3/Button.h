@@ -111,6 +111,17 @@ namespace kiln::material3 {
         ButtonElevation buttonElevation();
         ButtonElevation elevatedButtonElevation();
         ButtonElevation filledTonalButtonElevation();
+        // Unset arguments keep the corresponding variant's default, including when only a
+        // later interaction is customized. The no-argument factories retain their ABI.
+        ButtonElevation buttonElevation(std::optional<Dp> defaultElevation, std::optional<Dp> pressedElevation = {},
+                                        std::optional<Dp> focusedElevation = {}, std::optional<Dp> hoveredElevation = {},
+                                        std::optional<Dp> disabledElevation = {});
+        ButtonElevation elevatedButtonElevation(std::optional<Dp> defaultElevation, std::optional<Dp> pressedElevation = {},
+                                                std::optional<Dp> focusedElevation = {}, std::optional<Dp> hoveredElevation = {},
+                                                std::optional<Dp> disabledElevation = {});
+        ButtonElevation filledTonalButtonElevation(std::optional<Dp> defaultElevation, std::optional<Dp> pressedElevation = {},
+                                                   std::optional<Dp> focusedElevation = {}, std::optional<Dp> hoveredElevation = {},
+                                                   std::optional<Dp> disabledElevation = {});
         foundation::BorderStroke outlinedButtonBorder(bool enabled = true);
 
         // The Expressive sizes: shapes, padding, icon size, icon spacing and text style for a

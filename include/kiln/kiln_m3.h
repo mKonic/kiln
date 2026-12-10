@@ -2827,6 +2827,9 @@ KILN_API void kiln_m3_button_defaults_text_button_colors_container_color(kiln_ke
 KILN_API void kiln_m3_button_defaults_button_elevation(kiln_key key, kiln_m3_button_elevation* out);
 KILN_API void kiln_m3_button_defaults_elevated_button_elevation(kiln_key key, kiln_m3_button_elevation* out);
 KILN_API void kiln_m3_button_defaults_filled_tonal_button_elevation(kiln_key key, kiln_m3_button_elevation* out);
+KILN_API void kiln_m3_button_defaults_button_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float disabled_elevation, kiln_m3_button_elevation* out);
+KILN_API void kiln_m3_button_defaults_elevated_button_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float disabled_elevation, kiln_m3_button_elevation* out);
+KILN_API void kiln_m3_button_defaults_filled_tonal_button_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float disabled_elevation, kiln_m3_button_elevation* out);
 KILN_API kiln_border_stroke kiln_m3_button_defaults_outlined_button_border(kiln_key key, bool enabled);
 KILN_API void kiln_m3_button_defaults_shapes_for(kiln_key key, float button_height, kiln_m3_button_shapes* out);
 KILN_API kiln_padding kiln_m3_button_defaults_content_padding_for(kiln_key key, float button_height, bool has_start_icon, bool has_end_icon);

@@ -32,6 +32,11 @@ namespace kiln::material3 {
         rt::Composition& Comp() { return *rt::Composition::Current(); }
         Color Take(Color c, Color fallback) { return c.Specified() ? c : fallback; }
         Dp Mid(Dp a, Dp b) { return Dp((a.value + b.value) / 2); }
+        ButtonElevation WithElevations(ButtonElevation base, std::optional<Dp> rest, std::optional<Dp> pressed, std::optional<Dp> focused,
+                                       std::optional<Dp> hovered, std::optional<Dp> disabled) {
+            return { rest.value_or(base.defaultElevation), pressed.value_or(base.pressedElevation), focused.value_or(base.focusedElevation),
+                     hovered.value_or(base.hoveredElevation), disabled.value_or(base.disabledElevation) };
+        }
     }
 
     ButtonColors ButtonColors::Copy(Color container, Color content, Color disabledContainer, Color disabledContent) const {
@@ -296,6 +301,18 @@ namespace kiln::material3 {
         ButtonElevation filledTonalButtonElevation() {
             return { FilledTonalButtonTokens::ContainerElevation, FilledTonalButtonTokens::PressedContainerElevation,
                      FilledTonalButtonTokens::FocusContainerElevation, FilledTonalButtonTokens::HoverContainerElevation, Dp(0) };
+        }
+        ButtonElevation buttonElevation(std::optional<Dp> defaultElevation, std::optional<Dp> pressedElevation,
+                                         std::optional<Dp> focusedElevation, std::optional<Dp> hoveredElevation, std::optional<Dp> disabledElevation) {
+            return WithElevations(buttonElevation(), defaultElevation, pressedElevation, focusedElevation, hoveredElevation, disabledElevation);
+        }
+        ButtonElevation elevatedButtonElevation(std::optional<Dp> defaultElevation, std::optional<Dp> pressedElevation,
+                                                 std::optional<Dp> focusedElevation, std::optional<Dp> hoveredElevation, std::optional<Dp> disabledElevation) {
+            return WithElevations(elevatedButtonElevation(), defaultElevation, pressedElevation, focusedElevation, hoveredElevation, disabledElevation);
+        }
+        ButtonElevation filledTonalButtonElevation(std::optional<Dp> defaultElevation, std::optional<Dp> pressedElevation,
+                                                    std::optional<Dp> focusedElevation, std::optional<Dp> hoveredElevation, std::optional<Dp> disabledElevation) {
+            return WithElevations(filledTonalButtonElevation(), defaultElevation, pressedElevation, focusedElevation, hoveredElevation, disabledElevation);
         }
         foundation::BorderStroke outlinedButtonBorder(bool enabled) {
             const Color c = Value(OutlinedButtonTokens::OutlineColor);

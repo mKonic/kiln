@@ -540,6 +540,17 @@ TEST(ButtonsProvideLabelStyleAndKeepDisabledSemantics) {
     CHECK(contentColor == LightColorScheme().onSurfaceVariant.WithAlpha(0.38f));
 }
 
+TEST(ButtonElevationFactoriesKeepVariantDefaultsForUnspecifiedStates) {
+    const auto filled = ButtonDefaults::buttonElevation(2_dp, 6_dp, 3_dp, 5_dp, 1_dp);
+    CHECK((filled == ButtonElevation{ 2_dp, 6_dp, 3_dp, 5_dp, 1_dp }));
+    auto elevated = ButtonDefaults::elevatedButtonElevation();
+    elevated.focusedElevation = 7_dp;
+    CHECK(ButtonDefaults::elevatedButtonElevation({}, {}, 7_dp) == elevated);
+    auto tonal = ButtonDefaults::filledTonalButtonElevation();
+    tonal.hoveredElevation = 8_dp;
+    CHECK(ButtonDefaults::filledTonalButtonElevation({}, {}, {}, 8_dp) == tonal);
+}
+
 TEST(ButtonElevationFollowsTheLastInteractionAndSnapsWhenDisabled) {
     rt::State<bool> enabled{ true };
     auto source = std::make_shared<MutableInteractionSource>();

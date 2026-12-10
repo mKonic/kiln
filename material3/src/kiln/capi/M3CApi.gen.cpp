@@ -10624,6 +10624,42 @@ KILN_API void kiln_m3_button_defaults_filled_tonal_button_elevation(kiln_key key
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_m3_button_defaults_button_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float disabled_elevation, kiln_m3_button_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (default_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(default_elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ButtonDefaults::buttonElevation(a0, a1, a2, a3, a4))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ButtonDefaults::buttonElevation(a0, a1, a2, a3, a4)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_button_defaults_elevated_button_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float disabled_elevation, kiln_m3_button_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (default_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(default_elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ButtonDefaults::elevatedButtonElevation(a0, a1, a2, a3, a4))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ButtonDefaults::elevatedButtonElevation(a0, a1, a2, a3, a4)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_button_defaults_filled_tonal_button_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float disabled_elevation, kiln_m3_button_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (default_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(default_elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ButtonDefaults::filledTonalButtonElevation(a0, a1, a2, a3, a4))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ButtonDefaults::filledTonalButtonElevation(a0, a1, a2, a3, a4)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
 KILN_API kiln_border_stroke kiln_m3_button_defaults_outlined_button_border(kiln_key key, bool enabled) {
     KILN_CAPI_TRY {
         auto&& a0 = enabled;

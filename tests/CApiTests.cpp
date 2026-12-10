@@ -195,6 +195,19 @@ TEST(CApiHandlesAndOptions) {
     CHECK(capi_handles_ok());
 }
 
+TEST(CApiButtonElevationOverridesOneStateWithoutChangingDefaults) {
+    kiln_m3_button_elevation defaults, custom;
+    kiln_m3_button_elevation_init(&defaults);
+    kiln_m3_button_elevation_init(&custom);
+    kiln_m3_button_defaults_elevated_button_elevation(KILN_HERE, &defaults);
+    kiln_m3_button_defaults_elevated_button_elevation_default_elevation(KILN_HERE, {}, { true, 9 }, {}, {}, {}, &custom);
+    CHECK_EQ(custom.default_elevation, defaults.default_elevation);
+    CHECK_EQ(custom.pressed_elevation, 9.0f);
+    CHECK_EQ(custom.focused_elevation, defaults.focused_elevation);
+    CHECK_EQ(custom.hovered_elevation, defaults.hovered_elevation);
+    CHECK_EQ(custom.disabled_elevation, defaults.disabled_elevation);
+}
+
 TEST(CApiMaterial3ThemeButtonAndCheckbox) {
     Harness h;
     h.Run(capi_m3);
