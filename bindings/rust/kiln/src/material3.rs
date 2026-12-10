@@ -1084,6 +1084,24 @@ pub fn card_defaults_outlined_card_elevation() -> sys::kiln_m3_card_elevation {
     out
 }
 #[track_caller]
+pub fn card_defaults_card_elevation_default_elevation(default_elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, dragged_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_card_elevation {
+    let mut out: sys::kiln_m3_card_elevation = Default::default();
+    unsafe { sys::kiln_m3_card_elevation_init(&mut out); sys::kiln_m3_card_defaults_card_elevation_default_elevation(here(), default_elevation, pressed_elevation, focused_elevation, hovered_elevation, dragged_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
+pub fn card_defaults_elevated_card_elevation_default_elevation(default_elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, dragged_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_card_elevation {
+    let mut out: sys::kiln_m3_card_elevation = Default::default();
+    unsafe { sys::kiln_m3_card_elevation_init(&mut out); sys::kiln_m3_card_defaults_elevated_card_elevation_default_elevation(here(), default_elevation, pressed_elevation, focused_elevation, hovered_elevation, dragged_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
+pub fn card_defaults_outlined_card_elevation_default_elevation(default_elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, dragged_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_card_elevation {
+    let mut out: sys::kiln_m3_card_elevation = Default::default();
+    unsafe { sys::kiln_m3_card_elevation_init(&mut out); sys::kiln_m3_card_defaults_outlined_card_elevation_default_elevation(here(), default_elevation, pressed_elevation, focused_elevation, hovered_elevation, dragged_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
 pub fn card_defaults_card_colors() -> sys::kiln_m3_card_colors {
     let mut out: sys::kiln_m3_card_colors = Default::default();
     unsafe { sys::kiln_m3_card_colors_init(&mut out); sys::kiln_m3_card_defaults_card_colors(here(), &mut out); }

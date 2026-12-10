@@ -46,6 +46,15 @@ namespace kiln::material3 {
         CardElevation cardElevation();
         CardElevation elevatedCardElevation();
         CardElevation outlinedCardElevation();
+        CardElevation cardElevation(std::optional<ui::Dp> defaultElevation, std::optional<ui::Dp> pressedElevation = {},
+                                    std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                    std::optional<ui::Dp> draggedElevation = {}, std::optional<ui::Dp> disabledElevation = {});
+        CardElevation elevatedCardElevation(std::optional<ui::Dp> defaultElevation, std::optional<ui::Dp> pressedElevation = {},
+                                             std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                             std::optional<ui::Dp> draggedElevation = {}, std::optional<ui::Dp> disabledElevation = {});
+        CardElevation outlinedCardElevation(std::optional<ui::Dp> defaultElevation, std::optional<ui::Dp> pressedElevation = {},
+                                             std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                             std::optional<ui::Dp> draggedElevation = {}, std::optional<ui::Dp> disabledElevation = {});
         CardColors cardColors();
         CardColors elevatedCardColors();
         CardColors outlinedCardColors();

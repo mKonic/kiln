@@ -11082,6 +11082,45 @@ KILN_API void kiln_m3_card_defaults_outlined_card_elevation(kiln_key key, kiln_m
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_m3_card_defaults_card_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_card_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (default_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(default_elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (dragged_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(dragged_elevation.value)) : std::nullopt);
+        auto&& a5 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::CardDefaults::cardElevation(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::CardDefaults::cardElevation(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_card_defaults_elevated_card_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_card_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (default_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(default_elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (dragged_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(dragged_elevation.value)) : std::nullopt);
+        auto&& a5 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::CardDefaults::elevatedCardElevation(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::CardDefaults::elevatedCardElevation(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_card_defaults_outlined_card_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float dragged_elevation, kiln_opt_float disabled_elevation, kiln_m3_card_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (default_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(default_elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (dragged_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(dragged_elevation.value)) : std::nullopt);
+        auto&& a5 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::CardDefaults::outlinedCardElevation(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::CardDefaults::outlinedCardElevation(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_m3_card_defaults_card_colors(kiln_key key, kiln_m3_card_colors* out) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::CardDefaults::cardColors())>> r;

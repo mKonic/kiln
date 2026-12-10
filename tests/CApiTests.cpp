@@ -338,6 +338,20 @@ TEST(CApiChipElevationOverridesPreserveDependentDefaults) {
     CHECK_EQ(elevation.disabled_elevation, 4.0f);
 }
 
+TEST(CApiCardElevationOverridesOnlyTheRequestedFields) {
+    kiln_m3_card_elevation defaults, elevation;
+    kiln_m3_card_elevation_init(&defaults);
+    kiln_m3_card_elevation_init(&elevation);
+    kiln_m3_card_defaults_outlined_card_elevation(KILN_HERE, &defaults);
+    kiln_m3_card_defaults_outlined_card_elevation_default_elevation(KILN_HERE, { true, 5 }, {}, { true, 0 }, {}, {}, {}, &elevation);
+    CHECK_EQ(elevation.default_elevation, 5.0f);
+    CHECK_EQ(elevation.pressed_elevation, 5.0f);
+    CHECK_EQ(elevation.focused_elevation, 0.0f);
+    CHECK_EQ(elevation.hovered_elevation, 5.0f);
+    CHECK_EQ(elevation.dragged_elevation, defaults.dragged_elevation);
+    CHECK_EQ(elevation.disabled_elevation, defaults.disabled_elevation);
+}
+
 TEST(CApiMaterial3ThemeButtonAndCheckbox) {
     Harness h;
     h.Run(capi_m3);

@@ -56,6 +56,15 @@ namespace kiln::material3 {
             if (clickable) Surface(std::move(click), modifier, surface, column, enabled, source);
             else Surface(modifier, surface, column);
         }
+        CardElevation WithElevations(const CardElevation& defaults, std::optional<Dp> elevation, std::optional<Dp> pressed,
+                                      std::optional<Dp> focused, std::optional<Dp> hovered, std::optional<Dp> dragged,
+                                      std::optional<Dp> disabled, bool outlined = false) {
+            const Dp resting = elevation.value_or(defaults.defaultElevation);
+            return { resting, pressed.value_or(outlined ? resting : defaults.pressedElevation),
+                     focused.value_or(outlined ? resting : defaults.focusedElevation),
+                     hovered.value_or(outlined ? resting : defaults.hoveredElevation),
+                     dragged.value_or(defaults.draggedElevation), disabled.value_or(defaults.disabledElevation) };
+        }
         CardColors OverrideColors(CardColors base, Color container, std::optional<Color> content, Color disabledContainer, std::optional<Color> disabledContent, bool outlined) {
             const auto resolved = content.value_or(ContentColorFor(container));
             const auto disabled = disabledContent.value_or((outlined ? ContentColorFor(container) : resolved).WithAlpha(0.38f));
@@ -115,6 +124,18 @@ namespace kiln::material3 {
         CardElevation outlinedCardElevation() {
             return { OutlinedCardTokens::ContainerElevation, OutlinedCardTokens::ContainerElevation, OutlinedCardTokens::ContainerElevation,
                      OutlinedCardTokens::ContainerElevation, OutlinedCardTokens::DraggedContainerElevation, OutlinedCardTokens::DisabledContainerElevation };
+        }
+        CardElevation cardElevation(std::optional<Dp> elevation, std::optional<Dp> pressed, std::optional<Dp> focused,
+                                    std::optional<Dp> hovered, std::optional<Dp> dragged, std::optional<Dp> disabled) {
+            return WithElevations(cardElevation(), elevation, pressed, focused, hovered, dragged, disabled);
+        }
+        CardElevation elevatedCardElevation(std::optional<Dp> elevation, std::optional<Dp> pressed, std::optional<Dp> focused,
+                                             std::optional<Dp> hovered, std::optional<Dp> dragged, std::optional<Dp> disabled) {
+            return WithElevations(elevatedCardElevation(), elevation, pressed, focused, hovered, dragged, disabled);
+        }
+        CardElevation outlinedCardElevation(std::optional<Dp> elevation, std::optional<Dp> pressed, std::optional<Dp> focused,
+                                             std::optional<Dp> hovered, std::optional<Dp> dragged, std::optional<Dp> disabled) {
+            return WithElevations(outlinedCardElevation(), elevation, pressed, focused, hovered, dragged, disabled, true);
         }
         CardColors cardColors() {
             const auto container = Value(FilledCardTokens::ContainerColor), content = ContentColorFor(container);
