@@ -53,6 +53,22 @@ namespace kiln::material3 {
 
         bool Usable(Dp d) { return d.Specified() && std::isfinite(d.value); }
 
+        template<typename S>
+        rt::Saver<std::shared_ptr<S>> AppBarSaver() {
+            return rt::ListSaver<std::shared_ptr<S>>(
+                [](const std::shared_ptr<S>& state) -> rt::SavedValue::List {
+                    if (!state) return {};
+                    return { state->HeightOffsetLimit(), state->HeightOffset(), state->ContentOffset() };
+                },
+                [](const rt::SavedValue::List& saved) -> std::optional<std::shared_ptr<S>> {
+                    if (saved.size() != 3) return std::nullopt;
+                    const auto limit = rt::SavedNumber(saved[0]), height = rt::SavedNumber(saved[1]), content = rt::SavedNumber(saved[2]);
+                    const auto fits = [](std::optional<double> n) { return n && std::abs(*n) <= FLT_MAX; };
+                    if (!fits(limit) || !fits(height) || !fits(content)) return std::nullopt;
+                    return std::make_shared<S>(float(*limit), float(*height), float(*content));
+                });
+        }
+
         // --- settling (settleAppBar / settleAppBarBottom) -----------------------------------------
 
         // The fling left from the content first carries on with the decay; then the bar snaps to
@@ -616,21 +632,11 @@ namespace kiln::material3 {
         return 1 - std::clamp(m_HeightOffsetLimit + std::abs(ContentOffset()), m_HeightOffsetLimit, 0.0f) / m_HeightOffsetLimit;
     }
 
+    rt::Saver<std::shared_ptr<TopAppBarState>> TopAppBarState::Saver() { return AppBarSaver<TopAppBarState>(); }
+
     std::shared_ptr<TopAppBarState> RememberTopAppBarState(float limit, float offset, float content, rt::Key key) {
-        rt::Saver<std::shared_ptr<TopAppBarState>> saver{
-            [](const std::shared_ptr<TopAppBarState>& s) {
-                return rt::SavedValue(rt::SavedValue::List{ rt::SavedValue(double(s->HeightOffsetLimit())), rt::SavedValue(double(s->HeightOffset())),
-                                                           rt::SavedValue(double(s->ContentOffset())) });
-            },
-            [](const rt::SavedValue& saved) -> std::optional<std::shared_ptr<TopAppBarState>> {
-                const auto* list = std::get_if<rt::SavedValue::List>(&saved.v);
-                if (!list || list->size() != 3) return std::nullopt;
-                const auto a = rt::SavedNumber((*list)[0]), b = rt::SavedNumber((*list)[1]), c = rt::SavedNumber((*list)[2]);
-                if (!a || !b || !c) return std::nullopt;
-                return std::make_shared<TopAppBarState>(float(*a), float(*b), float(*c));
-            }
-        };
-        return rt::RememberSaveable<std::shared_ptr<TopAppBarState>>([=] { return std::make_shared<TopAppBarState>(limit, offset, content); }, saver, {}, key);
+        return rt::RememberSaveable<std::shared_ptr<TopAppBarState>>([=] { return std::make_shared<TopAppBarState>(limit, offset, content); },
+                                                                   TopAppBarState::Saver(), {}, key);
     }
 
     TopAppBarColors TopAppBarColors::Copy(Color a, Color b, Color c, Color d, Color e, Color f) const {
@@ -649,21 +655,11 @@ namespace kiln::material3 {
         const float limit = HeightOffsetLimit();
         return limit != 0 ? HeightOffset() / limit : 0.0f;
     }
+    rt::Saver<std::shared_ptr<BottomAppBarState>> BottomAppBarState::Saver() { return AppBarSaver<BottomAppBarState>(); }
+
     std::shared_ptr<BottomAppBarState> RememberBottomAppBarState(float limit, float offset, float content, rt::Key key) {
-        rt::Saver<std::shared_ptr<BottomAppBarState>> saver{
-            [](const std::shared_ptr<BottomAppBarState>& s) {
-                return rt::SavedValue(rt::SavedValue::List{ rt::SavedValue(double(s->HeightOffsetLimit())), rt::SavedValue(double(s->HeightOffset())),
-                                                           rt::SavedValue(double(s->ContentOffset())) });
-            },
-            [](const rt::SavedValue& saved) -> std::optional<std::shared_ptr<BottomAppBarState>> {
-                const auto* list = std::get_if<rt::SavedValue::List>(&saved.v);
-                if (!list || list->size() != 3) return std::nullopt;
-                const auto a = rt::SavedNumber((*list)[0]), b = rt::SavedNumber((*list)[1]), c = rt::SavedNumber((*list)[2]);
-                if (!a || !b || !c) return std::nullopt;
-                return std::make_shared<BottomAppBarState>(float(*a), float(*b), float(*c));
-            }
-        };
-        return rt::RememberSaveable<std::shared_ptr<BottomAppBarState>>([=] { return std::make_shared<BottomAppBarState>(limit, offset, content); }, saver, {}, key);
+        return rt::RememberSaveable<std::shared_ptr<BottomAppBarState>>([=] { return std::make_shared<BottomAppBarState>(limit, offset, content); },
+                                                                      BottomAppBarState::Saver(), {}, key);
     }
 
     // --- defaults ------------------------------------------------------------------------------

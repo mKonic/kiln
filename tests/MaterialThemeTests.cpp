@@ -6709,6 +6709,27 @@ TEST(EnterAlwaysTopAppBarMovesTheContentWithIt) {
     CHECK(before && after && Near(after->top, before->top + 64));
 }
 
+TEST(AppBarStateSaversRestoreOffsetsAndRejectInvalidPayloads) {
+    auto verify = []<typename S> {
+        const auto saver = S::Saver();
+        const auto saved = saver.save(std::make_shared<S>(-FLT_MAX, -24.5f, -120.5f));
+        CHECK(saved == rt::SavedValue(rt::SavedValue::List{ -FLT_MAX, -24.5f, -120.5f }));
+        auto restored = saver.restore(saved);
+        CHECK(restored.has_value());
+        if (restored) {
+            CHECK_EQ((*restored)->HeightOffsetLimit(), -FLT_MAX);
+            CHECK_EQ((*restored)->HeightOffset(), -24.5f);
+            CHECK_EQ((*restored)->ContentOffset(), -120.5f);
+        }
+        CHECK(!saver.restore(rt::SavedValue::List{ -60, -20 }));
+        CHECK(!saver.restore(rt::SavedValue::List{ -60, "20", 0 }));
+        CHECK(!saver.restore(rt::SavedValue::List{ -60, -20, 1e100 }));
+        CHECK(!saver.restore(rt::SavedValue::List{ -60, std::numeric_limits<double>::quiet_NaN(), 0 }));
+    };
+    verify.operator()<TopAppBarState>();
+    verify.operator()<BottomAppBarState>();
+}
+
 TEST(TopAppBarStateRestores) {
     rt::SaveableStateRegistry::Values saved;
     for (int pass = 0; pass < 2; ++pass) {

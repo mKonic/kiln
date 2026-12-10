@@ -1,5 +1,6 @@
 # Declarations tools/gen-capi could not map (generated).
 kiln::material3::AppBarScope::Items: result: list of kiln::material3::internal::AppBarItem is internal
+kiln::material3::BottomAppBarState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::BottomAppBarState>>
 kiln::material3::ButtonGroupScope::Items: result: list of type std::shared_ptr<kiln::material3::internal::ButtonGroupItem>
 kiln::material3::CarouselState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::CarouselState>>
 kiln::material3::DatePickerState::Calendar: result: kiln::material3::internal::CalendarModel is internal
@@ -11,6 +12,7 @@ kiln::material3::FromToken: parameter token: kiln::material3::tokens::ShapeToken
 kiln::material3::FromToken: parameter token: kiln::material3::tokens::TypographyToken is internal
 kiln::material3::MenuDefaults::rememberDropdownMenuPopupPositionProvider: parameter dropdownMenuAnchorPosition: kiln::material3::internal::MenuAnchorPosition is internal
 kiln::material3::SwipeToDismissBoxState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::SwipeToDismissBoxState>>
+kiln::material3::TopAppBarState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::TopAppBarState>>
 kiln::material3::Value: parameter token: kiln::material3::tokens::ColorToken is internal
 kiln::material3::Value: parameter token: kiln::material3::tokens::MotionSchemeToken is internal
 kiln::material3::Value: parameter token: kiln::material3::tokens::ShapeToken is internal

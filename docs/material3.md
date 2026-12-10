@@ -102,6 +102,11 @@ from state during layout and drawing without recomposing the icon. The modifier 
 callback. For `containerColor` and `iconColor`, pass `Color::Unspecified()` to keep either theme
 endpoint without changing the other.
 
+## App bar scroll state
+
+`TopAppBarState::Saver()` and `BottomAppBarState::Saver()` save the height offset limit, height
+offset and content offset. `RememberTopAppBarState` and `RememberBottomAppBarState` use the same savers.
+
 ## Swipe to dismiss
 
 `SwipeToDismissBoxState::Progress()` goes from the settled anchor toward the target anchor.

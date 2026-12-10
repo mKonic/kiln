@@ -12,6 +12,7 @@
 #include "kiln/foundation/Insets.h"
 #include "kiln/foundation/Layouts.h"
 #include "kiln/foundation/Scroll.h"
+#include "kiln/runtime/Saveable.h"
 #include "kiln/runtime/State.h"
 #include "kiln/ui/NestedScroll.h"
 
@@ -41,6 +42,7 @@ namespace kiln::material3 {
         float CollapsedFraction() const;
         // How much content scrolled under the bar: 0 none .. 1 at least the bar's height.
         float OverlappedFraction() const;
+        static rt::Saver<std::shared_ptr<TopAppBarState>> Saver();
         kiln::Function<bool()> isScrollingContentAtStart = [] { return true; };
 
     private:
@@ -169,6 +171,7 @@ namespace kiln::material3 {
         float ContentOffset() const { return m_ContentOffset.Get(); }
         void SetContentOffset(float offset) { m_ContentOffset.Set(offset); }
         float CollapsedFraction() const;
+        static rt::Saver<std::shared_ptr<BottomAppBarState>> Saver();
 
     private:
         rt::State<float> m_HeightOffsetLimit;
