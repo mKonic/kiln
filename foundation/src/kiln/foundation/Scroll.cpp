@@ -679,7 +679,8 @@ namespace kiln::foundation {
             void OnParamsChanged() { InvalidateMeasure(); }
             LayoutModifier* AsLayout() override { return this; }
             MeasureResult Measure(MeasureScope& s, Measurable& m, const Constraints& c) override {
-                // checkScrollableContainerConstraints: an unbounded scroll axis is a programming error.
+                // An unbounded scroll axis is a programming error.
+                CheckScrollableContainerConstraints(c, params.vertical ? Orientation::Vertical : Orientation::Horizontal);
                 Constraints child = c;
                 // The minimums pass through: content that fits fills the viewport (ScrollNode).
                 if (params.vertical) child.maxHeight = Constraints::Infinity;
@@ -704,6 +705,11 @@ namespace kiln::foundation {
                     });
                 });
             }
+            // The content's intrinsics with the scroll axis unbounded (ScrollNode).
+            int MinIntrinsicWidth(MeasureScope&, Measurable& m, int height) override { return m.MinIntrinsicWidth(params.vertical ? Constraints::Infinity : height); }
+            int MaxIntrinsicWidth(MeasureScope&, Measurable& m, int height) override { return m.MaxIntrinsicWidth(params.vertical ? Constraints::Infinity : height); }
+            int MinIntrinsicHeight(MeasureScope&, Measurable& m, int width) override { return m.MinIntrinsicHeight(params.vertical ? width : Constraints::Infinity); }
+            int MaxIntrinsicHeight(MeasureScope&, Measurable& m, int width) override { return m.MaxIntrinsicHeight(params.vertical ? width : Constraints::Infinity); }
         };
     }
 
@@ -822,6 +828,7 @@ namespace kiln::foundation {
             // Vertical/HorizontalScrollAxisRange (ScrollingContainer semantics).
             ScrollState* st = &state;
             m = Semantics(std::move(m), [st, vertical, reverseScrolling](SemanticsConfiguration& c) {
+                c.isTraversalGroup = true;
                 ui::ScrollAxisRange range{ [st] { return float(st->Value()); }, [st] { return float(st->MaxValue()); }, reverseScrolling };
                 if (vertical) c.verticalScrollAxisRange = range; else c.horizontalScrollAxisRange = range;
             });

@@ -883,6 +883,52 @@ TEST(AnimateScrollByReachesTheTargetWhenContentGrows) {
     CHECK_EQ(consumed, 100.0f);
 }
 
+namespace {
+    // Records the size its content's min intrinsics are asked for (ScrollTest's layoutModifier).
+    struct IntrinsicSpyParams { int* out; bool operator==(const IntrinsicSpyParams&) const = default; };
+    struct IntrinsicSpy final : ui::ModifierNode, ui::LayoutModifier {
+        IntrinsicSpyParams params;
+        explicit IntrinsicSpy(IntrinsicSpyParams p) : params(p) {}
+        void OnParamsChanged() {}
+        LayoutModifier* AsLayout() override { return this; }
+        MeasureResult Measure(MeasureScope& s, Measurable& m, const Constraints& c) override {
+            Placeable& p = m.Measure(c);
+            return s.Layout(p.Width(), p.Height(), [&p](PlacementScope& place) { place.Place(p, 0, 0); });
+        }
+        int MinIntrinsicWidth(MeasureScope&, Measurable& m, int height) override { *params.out = height; return m.MinIntrinsicWidth(height); }
+        int MinIntrinsicHeight(MeasureScope&, Measurable& m, int width) override { *params.out = width; return m.MinIntrinsicHeight(width); }
+    };
+}
+
+// ScrollTest minIntrinsic_mainAxis / minIntrinsic_crossAxis: the content's intrinsics are asked
+// with the scroll axis unbounded; the main axis query keeps its cross size.
+TEST(VerticalScrollIntrinsicsUnboundTheScrollAxis) {
+    Harness h;
+    kiln::foundation::ScrollState s;
+    int main = 0, cross = 0;
+    h.Run([&] {
+        Column({}, [&] {
+            Box(VerticalScroll(Height({}, IntrinsicSize::Min), s).With<IntrinsicSpy>(IntrinsicSpyParams{ &main }));
+            Box(VerticalScroll(Width({}, IntrinsicSize::Min), s).With<IntrinsicSpy>(IntrinsicSpyParams{ &cross }));
+        });
+    });
+    CHECK(main != Constraints::Infinity);
+    CHECK_EQ(cross, Constraints::Infinity);
+}
+
+// checkScrollableContainerConstraints: a scroll container inside another on the same axis is an error.
+TEST(NestedVerticalScrollWithoutABoundThrows) {
+    Harness h;
+    kiln::foundation::ScrollState outer, inner;
+    bool threw = false;
+    try {
+        h.Run([&] { Box(VerticalScroll({}, outer), Alignment::TopStart(), false, [&] { Box(VerticalScroll({}, inner)); }); });
+    } catch (const std::logic_error& e) {
+        threw = std::string(e.what()).starts_with("Vertically scrollable component was measured with an infinity maximum height");
+    }
+    CHECK(threw);
+}
+
 // MutatorMutex.tryMutate, Scrollable2DState.canScroll, KeyboardOptions.merge.
 TEST(FoundationSmallMembers) {
     kiln::foundation::MutatorMutex mutex;
