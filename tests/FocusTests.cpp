@@ -592,6 +592,54 @@ TEST(IndirectPointerDragsScrollAndDraggable) {
     CHECK(dragged > 25 && dragged <= 40);
 }
 
+TEST(IndirectDraggableStopsDeliveringEventsAfterCancellation) {
+    float total = 0;
+    std::vector<float> stopped;
+    DraggableState state([&](float d) { total += d; });
+    DraggableOptions opts;
+    opts.onDragStopped = [&](float v) { stopped.push_back(v); };
+    // Prebuilt outside composition: the modifier itself must keep the detector's callbacks alive.
+    auto drag = Draggable(FillMax(Modifier{}, Axis::Both), state, Orientation::Horizontal, opts);
+    FocusRequester focus;
+    Harness h;
+    h.Run([&] {
+        Box(drag, Alignment::TopStart(), false, [&] {
+            Box(Focusable(FocusRequesterModifier(SizeMod(Modifier{}, 20_dp, 20_dp), focus)));
+        });
+    });
+    h.owner.SetInputMode(InputMode::Keyboard);
+    CHECK(focus.RequestFocus());
+    using A = RawIndirectPointerEvent::Action;
+    IndirectPointerAdapter adapter;
+    auto send = [&](A action, float x, int time, bool consumed = false) {
+        RawIndirectPointerEvent raw;
+        raw.action = action;
+        raw.uptimeMillis = time;
+        raw.axis = IndirectPointerEventPrimaryDirectionalMotionAxis::X;
+        raw.pointers.push_back({ 0, { x, 10 }, 1, {} });
+        IndirectPointerEvent event;
+        if (!adapter.Convert(raw, event)) return;
+        if (consumed) event.changes.front().Consume();
+        h.owner.DispatchIndirectPointerEvent(event);
+    };
+    send(A::Down, 10, 0);
+    send(A::Move, 40, 16);
+    CHECK(state.IsDragging());
+    const float beforeCancel = total;
+    CHECK(beforeCancel > 0);
+    send(A::Move, 50, 32, true);
+    CHECK(!state.IsDragging());
+    send(A::Move, 60, 48);
+    send(A::Up, 60, 64);
+    CHECK_EQ(total, beforeCancel);
+    CHECK(stopped == std::vector{ 0.0f });
+    send(A::Down, 10, 100);
+    send(A::Move, 40, 116);
+    send(A::Up, 40, 132);
+    CHECK(total > beforeCancel);
+    CHECK_EQ(stopped.size(), std::size_t(2));
+}
+
 TEST(SaveRestoreFocusedChildAndFocusChildInBounds) {
     Harness h;
     std::string focused;

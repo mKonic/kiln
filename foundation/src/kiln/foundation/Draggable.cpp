@@ -101,7 +101,9 @@ namespace kiln::foundation {
         auto axis = [orientation](Offset v) { return orientation == Orientation::Vertical ? v.y : v.x; };
         const auto& o = box->options;
         detail::DragGestureCallbacks cb;
-        cb.startImmediately = [immediate = o.startDragImmediately] { return immediate; };
+        // The indirect callbacks use a weak reference; retain the box even if this modifier
+        // was built outside a composition and has no remember slot.
+        cb.startImmediately = [box] { return box->options.startDragImmediately; };
         cb.onStart = [&state, started = o.onDragStarted](Offset at, Density d, const ViewConfiguration&) {
             state.SetDensity(d);
             state.SetDragging(true);

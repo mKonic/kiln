@@ -65,12 +65,13 @@ namespace kiln::foundation {
     }
 
     void IndirectDragDetector::SendDelta(const IndirectPointerInputChange& c, Axis axis, Offset amount) {
-        if (std::abs(Main(amount)) <= kPixelSensibility) return;
+        if (!m_Listening || std::abs(Main(amount)) <= kPixelSensibility) return;
         m_Velocity.AddPosition(c.uptimeMillis, AxisPosition(c.position, axis));
         if (callbacks.onDelta) callbacks.onDelta(amount);
     }
 
     void IndirectDragDetector::SendStop(const IndirectPointerInputChange& c, Axis axis) {
+        if (!m_Listening) return;
         m_Velocity.AddPosition(c.uptimeMillis, AxisPosition(c.position, axis));
         const Offset v = m_Velocity.CalculateVelocity({ maximumFlingVelocity, maximumFlingVelocity });
         m_Velocity.Reset();
@@ -79,6 +80,8 @@ namespace kiln::foundation {
     }
 
     void IndirectDragDetector::SendCancel() {
+        // Cancellation ends delivery, but the recognizer still owns this stream until up.
+        if (!m_Listening) return;
         m_Listening = false;
         if (callbacks.onCancel) callbacks.onCancel();
     }
