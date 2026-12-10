@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Bounded parallelism: ninja's default (every core + 2) can exhaust RAM on big translation units.
+export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-8}"
 # kiln: from source to a running app in one command.
 #
 #   kiln new <name> [--package id] [--label text] [--jvm]
@@ -28,7 +30,7 @@ set -euo pipefail
 for a in "$@"; do [ "$a" = --lto ] && export KILN_LTO=1; done
 source "$(dirname "${BASH_SOURCE[0]}")/android-env.sh"
 
-usage() { sed -n '2,24p' "$0" >&2; exit 2; }
+usage() { sed -n '4,26p' "$0" >&2; exit 2; }
 [ $# -ge 1 ] || usage
 CMD="$1"; shift
 APP=""; ABIS=""; DEBUG=(); OUT=""; NEW_PACKAGE=""; NEW_LABEL=""; SIGN=(); NEW_JVM=()

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Bounded parallelism: ninja's default (every core + 2) can exhaust RAM on big translation units.
+export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-8}"
 # build-aar [--out build/kiln.aar] [abi...]: kiln as an Android library for Gradle users.
 #
 # The AAR holds the Java host (classes.jar), a manifest declaring KilnActivity, and a Prefab

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Bounded parallelism: ninja's default (every core + 2) can exhaust RAM on big translation units.
+export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-8}"
 # device-test [filter...] : builds kiln_tests for the device's ABI, pushes it to
 # /data/local/tmp and runs the cases whose names contain a filter (all without one).
 # Uses $ANDROID_SERIAL; KILN_ABI overrides the ABI read from the device.

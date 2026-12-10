@@ -21,7 +21,7 @@ DEFAULT_MEDIA3 = os.path.expanduser("~/dev/os/inspiration/media3")
 PLUMBING = {"equals", "hashcode", "tostring", "copy", "describecontents", "writetoparcel", "values", "valueof",
             "entries", "getentries", "creator", "newarray", "createfromparcel", "builder", "build", "companion"}
 # Where kiln's API lives.
-HEADER_DIRS = ["include", "core/src", "foundation/src", "material3/src", "navigation/src", "navigation3/src", "sqlite/src", "paging/src", "render", "platform"]
+HEADER_DIRS = ["include", "core/src", "foundation/src", "material3/src", "navigation/src", "navigation3/src", "sqlite/src", "paging/src", "testing/src", "constraintlayout/src", "volition/src", "render", "platform"]
 
 CLASS = re.compile(r"^  (?P<ann>(?:@[\w.]+(?:\([^)]*\))? )*)public (?:[a-z]+ )*?"
                    r"(?P<kind>class|interface|object|enum|@interface) (?P<name>[\w.]+)")
