@@ -11409,6 +11409,39 @@ TEST(AppBarWithSearchScrollBehavior) {
     }
 }
 
+TEST(AppBarWithSearchFlingUsesTheUpdatedDensity) {
+    rt::State<float> density{ 1 };
+    const auto referenceDecay = std::make_shared<anim::SplineDecay>(2);
+    std::shared_ptr<SearchBarScrollBehavior> behavior, reference;
+    Harness h;
+    h.Run([&] {
+        rt::Composition::Current()->Provide(ui::LocalDensity, ui::Density{ density.Get(), 1 }, [&] {
+            behavior = SearchBarDefaults::enterAlwaysSearchBarScrollBehavior();
+            reference = SearchBarDefaults::enterAlwaysSearchBarScrollBehavior(nullptr, {}, nullptr, referenceDecay);
+        });
+    });
+    auto fling = [](std::shared_ptr<ui::NestedScrollConnection> connection, float& remaining) -> rt::Task<> {
+        remaining = (co_await connection->OnPostFling({}, { 0, 1500 })).y;
+    };
+    auto run = [&](const std::shared_ptr<SearchBarScrollBehavior>& b) {
+        b->ScrollState()->SetScrollOffsetLimit(-200);
+        b->ScrollState()->SetScrollOffset(-150);
+        float remaining = -1;
+        auto job = rt::Launch(rt::Dispatcher::Main(), fling(b->NestedScrollConnection(), remaining));
+        h.AdvanceTimeBy(1000);
+        CHECK(job.Done());
+        return remaining;
+    };
+    const auto originalReference = reference;
+    const float initial = run(behavior);
+    density.Set(2);
+    h.AdvanceTimeBy(16);
+    const float updated = run(behavior);
+    CHECK(reference == originalReference);
+    CHECK(std::abs(initial - updated) > 1);
+    CHECK_NEAR(updated, run(reference), 0.001f);
+}
+
 TEST(AppBarWithSearchColorOverridesAreIndependent) {
     Harness h;
     h.Run([] {

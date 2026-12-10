@@ -347,9 +347,11 @@ namespace kiln::material3 {
             auto& c = *rt::Composition::Current();
             if (!scrollState) scrollState = RememberSearchBarScrollState();
             if (!snap) snap = Value(MotionSchemeKeyTokens::DefaultEffects);
-            if (!fling) fling = c.Remember<std::shared_ptr<const anim::DecaySpec>>([&] {
-                return std::make_shared<anim::SplineDecay>(c.Read(ui::LocalDensity).density);
-            });
+            if (!fling) {
+                const float density = c.Read(ui::LocalDensity).density;
+                fling = c.Remember<std::shared_ptr<const anim::DecaySpec>>(
+                    [density] { return std::make_shared<anim::SplineDecay>(density); }, rt::Keys(density));
+            }
             const auto scope = internal::RememberCoroutineScope();
             auto behavior = c.Remember<std::shared_ptr<EnterAlwaysSearchBarScrollBehavior>>(
                 [] { return std::make_shared<EnterAlwaysSearchBarScrollBehavior>(); },
