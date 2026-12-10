@@ -70,6 +70,7 @@ namespace kiln::ui {
         // Shared by every copy of this change in one dispatch (all nodes, all passes); owned, so
         // a copy kept past the dispatch (currentEvent) stays valid.
         std::shared_ptr<bool> consumed;
+        Offset windowOriginOnScreen;    // translation of originalEventPosition and its history
 
         bool IsConsumed() const { return consumed && *consumed; }
         void Consume() { if (consumed) *consumed = true; }
@@ -159,6 +160,7 @@ namespace kiln::ui {
         int classification = 0;
         bool cancel = false;                 // ACTION_CANCEL: every path is cancelled
         bool fromCursorDevice = false;       // from a mouse or touchpad (MotionEvent source)
+        Offset windowOriginOnScreen;         // host translation at the time of this event
     };
 
     // FrameRateCategory: a frame rate by kind (View.REQUESTED_FRAME_RATE_CATEGORY_*): Normal for

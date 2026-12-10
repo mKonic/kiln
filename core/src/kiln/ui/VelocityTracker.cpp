@@ -105,6 +105,8 @@ namespace kiln::ui {
 
     void VelocityTracker::AddPointerInputChange(const PointerInputChange& c, Offset offset) {
         if (c.ChangedToDownIgnoreConsumed()) Reset();
+        // Place all samples in a stable coordinate space, even if the host view moves.
+        offset = offset + c.windowOriginOnScreen;
         // Batched samples first (VelocityTracker.addPointerInputChange uses the history).
         if (!c.ChangedToUpIgnoreConsumed())
             for (const HistoricalChange& h : c.historical) AddPosition(h.uptimeMillis, h.originalEventPosition + offset);

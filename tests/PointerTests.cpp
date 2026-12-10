@@ -416,6 +416,36 @@ TEST(DraggableDeliversDeltasAfterSlopAndAVelocity) {
     CHECK_EQ(total, 0.0f);
 }
 
+TEST(DraggableIgnoresWindowTranslationInDragDistanceAndVelocity) {
+    Harness h;
+    h.owner.Config().touchSlop = 8;
+    float total = 0, velocity = 0;
+    h.Run([&] {
+        auto& state = RememberDraggableState([&](float delta) { total += delta; });
+        DraggableOptions opts;
+        opts.onDragStopped = [&](float v) { velocity = v; };
+        Box(Draggable(FillMax(Modifier{}, Axis::Both), state, Orientation::Horizontal, opts));
+    });
+    auto send = [&](PointerEventType type, float screenX, float windowX, bool down, int ms) {
+        RawPointerEvent event;
+        event.type = type;
+        event.uptimeMillis = ms;
+        event.windowOriginOnScreen = { windowX, 0 };
+        event.pointers.push_back({ 1, { screenX - windowX, 50 }, down, PointerType::Touch, {} });
+        h.owner.ProcessPointer(event);
+    };
+    send(PointerEventType::Press, 50, 0, true, 0);
+    send(PointerEventType::Move, 50, 20, true, 10);
+    CHECK_EQ(total, 0.0f);    // window moved, finger didn't
+    send(PointerEventType::Release, 50, 20, false, 20);
+    send(PointerEventType::Press, 50, 20, true, 100);
+    for (int step = 1; step <= 5; ++step)
+        send(PointerEventType::Move, 50 + 10 * step, 20 + 6 * step, true, 100 + 10 * step);
+    send(PointerEventType::Release, 100, 50, false, 151);
+    CHECK_EQ(total, 42.0f);   // 50 physical pixels minus touch slop
+    CHECK(std::abs(velocity - 1000.0f) < 1.0f);
+}
+
 // DragGestureNode: lifting the tracked finger while another is down continues the drag with it.
 TEST(DraggableContinuesWithAnotherPointer) {
     Harness h;

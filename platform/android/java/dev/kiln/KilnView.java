@@ -502,10 +502,14 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
                 pan[5 + 3 * h] = e.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_PINCH_SCALE_FACTOR, 0, h);
             }
         }
+        // MotionEventAdapter: compare the event's screen and view-local positions so the
+        // previous sample remains valid when the window or host view translates.
+        float screenX = n > 0 ? e.getRawX() - e.getX() : 0;
+        float screenY = n > 0 ? e.getRawY() - e.getY() : 0;
         KilnNative.touchEvent(windowId, e.getActionMasked(), e.getActionIndex(), e.getEventTime(), idsN, xyN, toolsN,
                 e.getButtonState(), e.getMetaState(), e.getClassification(),
                 e.getAxisValue(MotionEvent.AXIS_HSCROLL), e.getAxisValue(MotionEvent.AXIS_VSCROLL),
-                historyTimes, historyXy, pan, e.getSource(), pressures);
+                historyTimes, historyXy, pan, e.getSource(), pressures, screenX, screenY);
         return true;
     }
 

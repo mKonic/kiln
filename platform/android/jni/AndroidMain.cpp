@@ -2005,7 +2005,7 @@ namespace {
     // view pixels, which are surface pixels here (the SurfaceView fills the KilnView).
     void TouchEvent(JNIEnv* env, jclass, jint win, jint action, jint actionIndex, jlong eventTime, jintArray ids,
                     jfloatArray xy, jintArray tools, jint buttons, jint metaState, jint classification, jfloat hscroll, jfloat vscroll,
-                    jlongArray historyTimes, jfloatArray historyXy, jfloatArray pan, jint source, jfloatArray pressures) {
+                    jlongArray historyTimes, jfloatArray historyXy, jfloatArray pan, jint source, jfloatArray pressures, jfloat screenX, jfloat screenY) {
         WinScope ws(win);
         if (!ws) return;
         if (!g_Host) return;
@@ -2017,6 +2017,7 @@ namespace {
         ev.metaState = std::uint32_t(metaState);
         ev.classification = classification;
         ev.cancel = action == CANCEL;
+        ev.windowOriginOnScreen = { screenX, screenY };
         // InputDevice.SOURCE_MOUSE / SOURCE_TOUCHPAD: a cursor-based device.
         ev.fromCursorDevice = (source & 0x2002) == 0x2002 || (source & 0x100008) == 0x100008;
         const jsize n = env->GetArrayLength(ids);
@@ -4063,7 +4064,7 @@ extern "C" JNIEXPORT jint kiln_jni_onload(JavaVM* vm) {
         { "clearInputDevices", "(I)V", reinterpret_cast<void*>(&ClearInputDevices) },
         { "setAccessibilityServices", "(ZZZZ)V", reinterpret_cast<void*>(&SetAccessibilityServices) },
         { "setLayoutDirection", "(Z)V", reinterpret_cast<void*>(&SetLayoutDirection) },
-        { "touchEvent", "(IIIJ[I[F[IIIIFF[J[F[FI[F)V", reinterpret_cast<void*>(&TouchEvent) },
+        { "touchEvent", "(IIIJ[I[F[IIIIFF[J[F[FI[FFF)V", reinterpret_cast<void*>(&TouchEvent) },
         { "keyEvent", "(IIIIIIJI)Z", reinterpret_cast<void*>(&KeyEvent) },
         { "keyEventPreIme", "(IIIIIIJI)Z", reinterpret_cast<void*>(&KeyEventPreIme) },
         { "rotary", "(IFFJI)Z", reinterpret_cast<void*>(&Rotary) },

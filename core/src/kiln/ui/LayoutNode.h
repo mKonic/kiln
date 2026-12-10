@@ -1044,7 +1044,7 @@ namespace kiln::ui {
         InputDevices m_InputDevices;
         AutoClearFocusBehavior m_AutoClearFocus = AutoClearFocusBehavior::Default;
         FrameRateVote m_FrameRate, m_LastFrameRate;
-        struct Tracked { std::vector<HitEntry> path; Offset position; bool pressed = false; std::int64_t uptime = 0; PointerType type{}; };
+        struct Tracked { std::vector<HitEntry> path; Offset position, windowOriginOnScreen; bool pressed = false; std::int64_t uptime = 0; PointerType type{}; };
         std::map<std::int64_t, Tracked> m_Pointers;
         bool m_ProcessingPointer = false;
         FocusTargetNode m_RootFocus;

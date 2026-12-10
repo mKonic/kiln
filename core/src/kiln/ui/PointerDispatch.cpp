@@ -240,13 +240,23 @@ namespace kiln::ui {
                 if (path.empty()) path = near;
                 Tracked& t = m_Pointers[rp.id];
                 // A new pointer's previous position is its current one (no movement on the down).
-                if (it == m_Pointers.end() || (rp.down && !wasDown)) { t.position = rp.position; t.uptime = raw.uptimeMillis; }
+                if (fresh || (rp.down && !wasDown)) {
+                    t.position = rp.position;
+                    t.windowOriginOnScreen = raw.windowOriginOnScreen;
+                    t.uptime = raw.uptimeMillis;
+                }
                 t.path = std::move(path);
                 t.type = rp.type;
                 if (fresh && !rp.down && rp.type != PointerType::Touch)
                     for (const HitEntry& e : t.path) entered.insert(e.mod);
             }
         }
+
+        // Compose's PointerInputChangeEventProducer stores the old sample on screen, then
+        // projects it into the current window. The node transform below uses current geometry.
+        auto previousInWindow = [&](const Tracked& t) {
+            return t.position + (t.windowOriginOnScreen - raw.windowOriginOnScreen);
+        };
 
         // Exit to the handlers the hover left (all three passes, that handler alone).
         for (const auto& [entry, id] : exited) {
@@ -262,7 +272,8 @@ namespace kiln::ui {
             c.id = id;
             c.uptimeMillis = raw.uptimeMillis;
             for (const auto& r : raw.pointers) if (r.id == id) { c.position = toLocal(r.position); c.originalEventPosition = r.position; }
-            c.previousPosition = toLocal(t.position);
+            c.previousPosition = toLocal(previousInWindow(t));
+            c.windowOriginOnScreen = raw.windowOriginOnScreen;
             c.type = t.type;
             c.consumed = std::make_shared<bool>(false);
             ev.changes.push_back(c);
@@ -314,7 +325,8 @@ namespace kiln::ui {
                 c.originalEventPosition = rp->position;
                 c.pressed = rp->down;
                 c.previousUptimeMillis = t.uptime;
-                c.previousPosition = toLocal(t.position);
+                c.previousPosition = toLocal(previousInWindow(t));
+                c.windowOriginOnScreen = raw.windowOriginOnScreen;
                 c.previousPressed = t.pressed;
                 c.type = rp->type;
                 c.scrollDelta = rp->scrollDelta;
@@ -375,6 +387,7 @@ namespace kiln::ui {
         for (const RawPointer& rp : raw.pointers) {
             Tracked& t = m_Pointers[rp.id];
             t.position = rp.position;
+            t.windowOriginOnScreen = raw.windowOriginOnScreen;
             t.pressed = rp.down;
             t.uptime = raw.uptimeMillis;
         }
