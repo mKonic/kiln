@@ -59,7 +59,9 @@ Box(Transformable(GraphicsLayer(FillMax(Modifier{}, Axis::Both), layer), state))
 
 `Transformable` handles two-finger pinch and rotation on a touch screen, and pinch and
 two-finger scroll on a trackpad. `Draggable(m, state, orientation)` handles a drag along
-one axis, with `RememberDraggableState(onDelta)`.
+one axis, with `RememberDraggableState(onDelta)`. Use `state.Transform(block, priority)`
+for a custom coroutine-driven transformation. The block's `TransformScope` applies deltas
+while it owns the state; touch can interrupt it at `Default` priority.
 
 ## Focus and keys
 

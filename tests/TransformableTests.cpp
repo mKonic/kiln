@@ -6,6 +6,7 @@
 #include "kiln/ui/Trackpad.h"
 
 #include <cmath>
+#include <stdexcept>
 
 using namespace kiln;
 using namespace kiln::foundation;
@@ -80,6 +81,60 @@ TEST(TransformableZoomsWithTwoFingers) {
     CHECK(state->IsTransformInProgress());
     two(PointerEventType::Release, { 20, 50 }, { 80, 50 }, false, at += 10);
     CHECK(!state->IsTransformInProgress());
+}
+
+TEST(TransformableRequiresAFirstDownEvent) {
+    Harness h;
+    Totals t;
+    TransformableState* state = nullptr;
+    Content(h, t, state);
+    h.Cursor(PointerEventType::Move, 0);
+    auto touch = [&](PointerEventType type, float x, bool down, int at, bool withHover) {
+        RawPointerEvent event;
+        event.type = type;
+        event.uptimeMillis = at;
+        if (withHover) event.pointers.push_back({ 1, { 50, 50 }, false, PointerType::Mouse, {} });
+        event.pointers.push_back({ 2, { x, 50 }, down, PointerType::Touch, {} });
+        h.Send(std::move(event));
+    };
+    touch(PointerEventType::Press, 10, true, 10, true);
+    touch(PointerEventType::Move, 50, true, 20, true);
+    touch(PointerEventType::Release, 50, false, 30, true);
+    CHECK_EQ(t.calls, 0);   // awaitFirstDown requires every change in the batch to be a down
+    touch(PointerEventType::Press, 10, true, 40, false);
+    touch(PointerEventType::Move, 50, true, 50, false);
+    touch(PointerEventType::Release, 50, false, 60, false);
+    CHECK(t.pan == (Offset{ 40, 0 }));
+}
+
+TEST(AnimatedTransformRejectsNonPositiveZoom) {
+    TransformableState state([](Offset, float, Offset, float) {});
+    auto rejects = [](rt::Task<> task) {
+        try { auto job = rt::Launch(rt::Dispatcher::Main(), std::move(task)); }
+        catch (const std::invalid_argument&) { return true; }
+        return false;
+    };
+    CHECK(rejects(AnimateZoomBy(state, 0)));
+    CHECK(rejects(AnimateBy(state, -1, {}, 0)));
+    CHECK(!state.IsTransformInProgress());
+}
+
+TEST(TransformScopeFollowsMutationPriority) {
+    Offset at;
+    float factor = 1;
+    TransformableState state([&](Offset c, float z, Offset, float) { at = c; factor *= z; });
+    auto job = rt::Launch(rt::Dispatcher::Main(), state.Transform([](const TransformableState::TransformScope& scope) -> rt::Task<> {
+        scope.TransformByWithCentroid({ 10, 20 }, 2);
+        co_await rt::AwaitCancellation{};
+    }, MutatePriority::UserInput));
+    CHECK(state.IsTransformInProgress());
+    CHECK(at == (Offset{ 10, 20 }));
+    CHECK_EQ(factor, 2.0f);
+    state.StopTransformation();   // default priority cannot stop user input
+    CHECK(job.Active());
+    state.StopTransformation(MutatePriority::UserInput);
+    CHECK(!job.Active());
+    CHECK(!state.IsTransformInProgress());
 }
 
 TEST(TransformableTrackpadPinchPanAndCtrlScroll) {

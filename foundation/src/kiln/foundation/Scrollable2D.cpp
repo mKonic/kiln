@@ -2,6 +2,7 @@
 #include <kiln/Function.h>
 
 #include "kiln/foundation/DragGesture.h"
+#include "kiln/foundation/MutationJob.h"
 #include "kiln/animation/Animatable.h"
 #include "kiln/animation/Decay.h"
 #include "kiln/runtime/Composition.h"
@@ -46,18 +47,6 @@ namespace kiln::foundation {
     }
 
     namespace {
-        // Acquire the containing kiln job without suspending. Interruption cancels its
-        // suspended coroutine tree and runs destructors, the runtime's equivalent of finally.
-        struct MutationJob {
-            std::weak_ptr<rt::JobState> job;
-            bool await_ready() const noexcept { return false; }
-            template<typename P> bool await_suspend(std::coroutine_handle<P> h) noexcept {
-                job = rt::detail::JobOf(h);
-                return false;
-            }
-            auto await_resume() const { return [job = job] { if (auto j = job.lock()) rt::Job(std::move(j)).Cancel(); }; }
-        };
-
         struct Scroll2DMutation {
             Scrollable2DState& state;
             std::weak_ptr<const char> alive;
@@ -72,7 +61,7 @@ namespace kiln::foundation {
     }
 
     rt::Task<> Scrollable2DState::Scroll(kiln::Function<rt::Task<>(const Scroll2DScope&)> block, MutatePriority priority) {
-        Scroll2DMutation mutation(*this, priority, co_await MutationJob{});
+        Scroll2DMutation mutation(*this, priority, co_await detail::MutationJob{});
         if (!mutation.Current()) co_return;
         Scroll2DScope scope{ [this, &mutation](Offset d) {
             return mutation.Current() && !std::isnan(d.x) && !std::isnan(d.y) ? ConsumeScrollDelta(d) : Offset{};
@@ -123,7 +112,7 @@ namespace kiln::foundation {
 
             rt::Task<> Fling(Offset velocity) {
                 if (stateAlive.expired()) co_return;
-                Scroll2DMutation mutation(*state, MutatePriority::Default, co_await MutationJob{});
+                Scroll2DMutation mutation(*state, MutatePriority::Default, co_await detail::MutationJob{});
                 if (!mutation.Current()) co_return;
                 const Offset relaxed = overscroll ? overscroll->ConsumePreFling(velocity) : Offset{};
                 velocity = velocity - relaxed;

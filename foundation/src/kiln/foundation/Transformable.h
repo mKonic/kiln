@@ -24,6 +24,17 @@ namespace kiln::foundation {
 
     class TransformableState {
     public:
+        // Kept here to distinguish it from the AnimatedVisibility animation scope.
+        struct TransformScope {
+            kiln::Function<void(Offset, float, Offset, float)> apply;
+            void TransformBy(float zoomChange = 1, Offset panChange = {}, float rotationChange = 0) const {
+                TransformByWithCentroid(kUnspecifiedCentroid, zoomChange, panChange, rotationChange);
+            }
+            void TransformByWithCentroid(Offset centroid = kUnspecifiedCentroid, float zoomChange = 1,
+                                         Offset panChange = {}, float rotationChange = 0) const {
+                apply(centroid, zoomChange, panChange, rotationChange);
+            }
+        };
         using OnTransformation = kiln::Function<void(Offset centroid, float zoomChange, Offset panChange, float rotationChange)>;
         explicit TransformableState(OnTransformation onTransformation) : m_On(std::move(onTransformation)) {}
 
@@ -36,10 +47,12 @@ namespace kiln::foundation {
             if (m_On) m_On(centroid, zoomChange, panChange, rotationChange);
         }
 
-        // transform(priority) { }: 0 when a higher-priority transformation holds the state;
-        // otherwise it stops the running one and returns a token for EndTransform.
+        rt::Task<> Transform(kiln::Function<rt::Task<>(const TransformScope&)> block,
+                             MutatePriority priority = MutatePriority::Default);
+        // Internal session interface for touch input and animations. Returns 0 when a higher
+        // priority holds the state; otherwise interrupts it and returns the new token.
         std::uint64_t BeginTransform(MutatePriority priority, kiln::Function<void()> stop);
-        bool IsCurrent(std::uint64_t token) const { return token != 0 && token == m_Token; }
+        bool IsCurrent(std::uint64_t token) const { return m_Running && token != 0 && token == m_Token; }
         void EndTransform(std::uint64_t token);
         // stopTransformation(priority): takes the state over and lets go at once.
         void StopTransformation(MutatePriority priority = MutatePriority::Default) { EndTransform(BeginTransform(priority, {})); }

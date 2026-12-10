@@ -1,8 +1,11 @@
 #include "kiln/foundation/Transformable.h"
 #include <kiln/Function.h>
 
+#include "kiln/foundation/MutationJob.h"
+
 #include <algorithm>
 #include <optional>
+#include <stdexcept>
 
 namespace kiln::foundation {
 
@@ -24,10 +27,20 @@ namespace kiln::foundation {
     }
 
     void TransformableState::EndTransform(std::uint64_t token) {
-        if (!IsCurrent(token) || !m_Running) return;
+        if (!IsCurrent(token)) return;
         m_Running = false;
         m_Stop = nullptr;
         if (m_InProgress.Peek()) m_InProgress.Set(false);
+    }
+
+    rt::Task<> TransformableState::Transform(kiln::Function<rt::Task<>(const TransformScope&)> block,
+                                             MutatePriority priority) {
+        TransformSession session(*this, priority, co_await detail::MutationJob{});
+        if (!session.Current()) co_return;
+        TransformScope scope{ [this, &session](Offset centroid, float zoom, Offset pan, float rotation) {
+            if (session.Current()) TransformByWithCentroid(centroid, zoom, pan, rotation);
+        } };
+        co_await block(scope);
     }
 
     TransformableState& RememberTransformableState(TransformableState::OnTransformation onTransformation, rt::Key key) {
@@ -129,11 +142,7 @@ namespace kiln::foundation {
         rt::Task<> DetectZoom(PointerInputScope& s, bool panZoomLock, std::shared_ptr<TransformBox> box) {
             for (;;) {
                 Sink sink(box);
-                // awaitFirstDown(requireUnconsumed = false)
-                for (;;) {
-                    auto e = co_await s.AwaitPointerEvent(PointerEventPass::Main);
-                    if (std::any_of(e->changes.begin(), e->changes.end(), [](const auto& c) { return c.ChangedToDownIgnoreConsumed(); })) break;
-                }
+                co_await AwaitFirstDown(s, false);
                 float rotation = 0, zoom = 1;
                 Offset pan{};
                 bool pastSlop = false, locked = false, pressed = true;
@@ -288,7 +297,7 @@ namespace kiln::foundation {
 
     rt::Task<> AnimateBy(TransformableState& state, float zoomFactor, Offset panOffset, float rotationDegrees,
                          anim::SpecPtr zoomSpec, anim::SpecPtr panSpec, anim::SpecPtr rotationSpec, Offset centroid) {
-        if (!(zoomFactor > 0)) co_return;   // zoom value should be greater than 0
+        if (!(zoomFactor > 0)) throw std::invalid_argument("zoom value should be greater than 0");   // zoom value should be greater than 0
         anim::Animatable a(anim::Vec{ 1, 0, 0, 0 }, 4);
         bool stopped = false;
         TransformSession session(state, MutatePriority::Default, [&] { stopped = true; a.Stop(); });
@@ -305,7 +314,7 @@ namespace kiln::foundation {
     }
 
     rt::Task<> AnimateZoomBy(TransformableState& state, float zoomFactor, anim::SpecPtr spec, Offset centroid) {
-        if (!(zoomFactor > 0)) co_return;
+        if (!(zoomFactor > 0)) throw std::invalid_argument("zoom value should be greater than 0");
         anim::Animatable a(1.0f);
         bool stopped = false;
         TransformSession session(state, MutatePriority::Default, [&] { stopped = true; a.Stop(); });
