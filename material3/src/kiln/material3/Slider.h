@@ -17,18 +17,19 @@ namespace kiln::material3 {
     class SliderState {
     public:
         explicit SliderState(float value = 0, int steps = 0, SliderRange trackRange = {});
+        ~SliderState();
         float Value() const { return m_Value.Get(); }
         void SetValue(float value);
         int Steps() const { return m_Steps; }
         SliderRange TrackRange() const { return m_Range; }
         float CoercedValueAsFraction() const;
-        bool IsDragging() const { return m_Dragging.Get(); }
+        bool IsDragging() const { return m_Dragging.Get() || m_ProgrammaticDrag.Get(); }
         KILN_INTERNAL std::weak_ptr<const char> AliveToken() const { return m_Alive; }
         bool shouldAutoSnap = true;
         void DispatchRawDelta(float delta, const kiln::Function<void(float)>& onChange = {});
-        // drag { dragBy(px) }: moves the thumb from code, dragging while the block runs (each
-        // dragBy is a raw delta along the track).
+        // A priority-controlled drag from code. The component's pointer drags use their own state.
         rt::Task<> Drag(kiln::Function<rt::Task<>(const foundation::DragScope&)> block);
+        rt::Task<> Drag(kiln::Function<rt::Task<>(const foundation::DragScope&)> block, foundation::MutatePriority priority);
 
         // Layout/gesture bookkeeping shared by the component and its custom track.
         void Configure(foundation::Orientation orientation, bool rtl, bool reverseVertical);
@@ -49,7 +50,10 @@ namespace kiln::material3 {
         int m_Steps;
         SliderRange m_Range;
         std::vector<float> m_Ticks;
-        rt::State<bool> m_Dragging{ false }, m_Focused{ false };
+        rt::Task<> RunDrag(kiln::Function<rt::Task<>(const foundation::DragScope&)> block, foundation::MutatePriority priority,
+                           std::weak_ptr<const char> alive);
+        rt::State<bool> m_Dragging{ false }, m_ProgrammaticDrag{ false }, m_Focused{ false };
+        foundation::MutatorMutex m_DragMutex;
         rt::State<int> m_ThumbWidth{ 0 }, m_ThumbHeight{ 0 };
         int m_Width = 0, m_Height = 0;
         foundation::Orientation m_Orientation = foundation::Orientation::Horizontal;

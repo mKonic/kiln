@@ -1,5 +1,6 @@
 #include "kiln/material3/Slider.h"
 #include <kiln/Function.h>
+#include "kiln/foundation/MutationJob.h"
 #include "kiln/runtime/Saveable.h"
 
 #include <cmath>
@@ -53,11 +54,41 @@ namespace kiln::material3 {
                                                                          : (m_Rtl ? float(m_Width) - position.x : position.x);
         m_PressOffset = to - m_RawOffset;
     }
+    SliderState::~SliderState() {
+        m_Alive.reset();
+        m_DragMutex.Acquire(foundation::MutatePriority::PreventUserInput, {});
+    }
+
     rt::Task<> SliderState::Drag(kiln::Function<rt::Task<>(const foundation::DragScope&)> block) {
-        SetDragging(true);
-        foundation::DragScope scope{ [this](float px) { DispatchRawDelta(px); } };
+        return Drag(std::move(block), foundation::MutatePriority::Default);
+    }
+
+    rt::Task<> SliderState::Drag(kiln::Function<rt::Task<>(const foundation::DragScope&)> block, foundation::MutatePriority priority) {
+        // Capture lifetime before the task starts; callers can schedule it for later.
+        return RunDrag(std::move(block), priority, AliveToken());
+    }
+
+    rt::Task<> SliderState::RunDrag(kiln::Function<rt::Task<>(const foundation::DragScope&)> block, foundation::MutatePriority priority,
+                                    std::weak_ptr<const char> alive) {
+        if (alive.expired()) co_return;
+        auto stop = co_await foundation::detail::MutationJob{};
+        const auto token = m_DragMutex.Acquire(priority, std::move(stop));
+        if (!token) co_return;
+        struct Reset {
+            SliderState& state;
+            std::weak_ptr<const char> alive;
+            std::uint64_t token;
+            ~Reset() {
+                if (alive.expired() || !state.m_DragMutex.IsHeld(token)) return;
+                state.m_DragMutex.Release(token);
+                state.m_ProgrammaticDrag.Set(false);
+            }
+        } reset{ *this, alive, token };
+        m_ProgrammaticDrag.Set(true);
+        foundation::DragScope scope{ [this, alive, token](float px) {
+            if (!alive.expired() && m_DragMutex.IsHeld(token)) DispatchRawDelta(px);
+        } };
         co_await block(scope);
-        SetDragging(false);
     }
 
     void SliderState::DispatchRawDelta(float delta, const kiln::Function<void(float)>& onChange) {

@@ -91,6 +91,12 @@ options.enabled = isValid;
 Button([&] { Submit(); }, Modifier{}, options, [] { Text("Submit"); });
 ```
 
+## Slider drags from code
+
+`SliderState::Drag` runs a coroutine block with a `DragScope`. Use `scope.DragBy(pixels)` to
+move along the track. An optional `MutatePriority` controls contention with other programmatic
+drags: an equal or higher priority cancels the running block; a lower one does not start.
+
 ## Icons
 
 `Icon` draws an `ImageVector`, tinted with the content color. Build one from SVG path
