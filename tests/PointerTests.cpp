@@ -128,7 +128,12 @@ TEST(TouchTargetExpandsSmallNodes) {
     });
     // The 20x20 box sits at 40..60; 48dp minimum target reaches 26..74.
     h.Touch(PointerEventType::Press, 30, 50, true, 0);
-    h.Touch(PointerEventType::Release, 30, 50, false, 30);
+    h.Touch(PointerEventType::Move, 29, 50, true, 10);   // outside the box, inside the touch target
+    h.Touch(PointerEventType::Release, 29, 50, false, 30);
+    CHECK_EQ(clicks, 1);
+    h.Touch(PointerEventType::Press, 30, 50, true, 100);
+    h.Touch(PointerEventType::Move, 25, 50, true, 110);  // outside both bounds
+    h.Touch(PointerEventType::Release, 25, 50, false, 130);
     CHECK_EQ(clicks, 1);
 }
 
@@ -289,10 +294,21 @@ TEST(PressInScrollableContainerIsDelayed) {
             Box(SizeMod(Modifier{}, Dp(50), Dp(300)));
         });
     });
-    h.Touch(PointerEventType::Press, 10, 10, true, 0);
+    std::vector<Interaction> events;
+    const auto subscription = source->Subscribe([&](const Interaction& i) { events.push_back(i); });
+    h.Touch(PointerEventType::Press, 10, 13, true, 0);
     CHECK(!source->IsPressed());                       // TapTimeout not yet passed
-    h.Touch(PointerEventType::Release, 10, 10, false, 20);
+    CHECK(events.empty());
+    h.Touch(PointerEventType::Release, 11, 14, false, 20);
     CHECK(!source->IsPressed());                       // a quick tap shows a brief press, then releases
+    CHECK_EQ(events.size(), std::size_t(2));
+    if (events.size() == 2) {
+        CHECK(events[0].phase == Interaction::Phase::Start);
+        CHECK(events[0].position == (Offset{ 10, 13 }));    // original down, not up or the origin
+        CHECK(events[1].phase == Interaction::Phase::End);
+        CHECK_EQ(events[0].id, events[1].id);
+    }
+    source->Unsubscribe(subscription);
 }
 
 TEST(ToggleableExposesStateAndFlips) {

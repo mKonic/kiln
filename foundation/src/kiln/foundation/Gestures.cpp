@@ -134,6 +134,14 @@ namespace kiln::foundation {
 
     // --- TapGestureDetector.kt:125-260, 386-457 -----------------------------------------------
 
+    namespace {
+        bool OutsidePressBounds(const PointerInputScope& s, const PointerInputChange& c) {
+            // The same minimum touch target applies when following a press, not only on down.
+            const auto padding = c.type == PointerType::Touch ? s.ExtendedTouchPadding() : ui::Size{};
+            return c.IsOutOfBounds(s.Size(), padding);
+        }
+    }
+
     rt::Task<std::optional<PointerInputChange>> WaitForUpOrCancellation(PointerInputScope& s, PointerEventPass pass) {
         auto r = co_await WaitForUpOrCancellationWithTimeout(s, -1, pass);
         co_return std::move(r.up);
@@ -154,7 +162,7 @@ namespace kiln::foundation {
             for (const auto& c : e->changes) if (!c.ChangedToUp()) allUp = false;
             if (allUp) co_return UpOrCancellation{ e->changes[0], false };
             for (const auto& c : e->changes)
-                if (c.IsConsumed() || c.IsOutOfBounds(s.Size())) co_return UpOrCancellation{};
+                if (c.IsConsumed() || OutsidePressBounds(s, c)) co_return UpOrCancellation{};
             // The Final pass of the same event comes after `pass`: position consumed there cancels.
             auto check = co_await s.AwaitPointerEventWithTimeout(remaining(), PointerEventPass::Final);
             if (!check) co_return UpOrCancellation{ std::nullopt, true };
@@ -179,7 +187,7 @@ namespace kiln::foundation {
                 if (AllUp(*e)) co_return { LongPress::Released, e->changes[0] };
                 if (e->classification == 2) co_return { LongPress::Success, {} };   // deep press
                 for (const auto& c : e->changes)
-                    if (c.IsConsumed() || c.IsOutOfBounds(s.Size())) co_return { LongPress::Canceled, {} };
+                    if (c.IsConsumed() || OutsidePressBounds(s, c)) co_return { LongPress::Canceled, {} };
                 auto check = co_await s.AwaitPointerEventWithTimeout(timeout, PointerEventPass::Final);
                 if (!check) co_return { LongPress::Success, {} };
                 for (const auto& c : check->changes) if (c.IsConsumed()) co_return { LongPress::Canceled, {} };
@@ -516,7 +524,7 @@ namespace kiln::foundation {
             if (!e->changes.empty()) now = e->changes[0].uptimeMillis;
             bool finished = true;
             for (const auto& c : e->changes) if (!c.ChangedToUpIgnoreConsumed()) finished = false;
-            for (const auto& c : e->changes) if (c.IsConsumed() || c.IsOutOfBounds(s.Size())) finished = true;
+            for (const auto& c : e->changes) if (c.IsConsumed() || OutsidePressBounds(s, c)) finished = true;
             if (e->classification == 2) { deepPress = true; finished = true; }
             auto check = co_await s.AwaitPointerEventWithTimeout(std::max<std::int64_t>(0, deadline - now), PointerEventPass::Final);
             if (!check) co_return longPress ? longPress : std::optional(initialDown);
@@ -607,6 +615,7 @@ namespace kiln::foundation {
             void PerformClick() const { PlayClickSound(); if (onClick) onClick(); }
             std::shared_ptr<MutableInteractionSource> source;
             std::uint64_t press = 0, hover = 0;
+            Offset pressPosition;
             rt::Job delayJob;
             ui::ViewConfiguration config;   // the owner's, once pointer input has started
             // Key presses (CombinedClickableNode): per key, the press interaction, the pending
@@ -981,15 +990,17 @@ namespace kiln::foundation {
                 cb.onPress = [st, delayed, delayMs, dispatcher](Offset at) {
                     if (st->onPressed) st->onPressed(true);
                     if (!st->source) return;
-                    if (delayed) st->delayJob = rt::Launch(*dispatcher, DelayedPress(st, at, delayMs));
-                    else st->press = st->source->Start(Interaction::Kind::Press, at);
+                    if (delayed) {
+                        st->pressPosition = at;
+                        st->delayJob = rt::Launch(*dispatcher, DelayedPress(st, at, delayMs));
+                    } else st->press = st->source->Start(Interaction::Kind::Press, at);
                 };
                 cb.onPressEnd = [st](bool released) {
                     if (st->onPressed) st->onPressed(false);
                     // A tap released before the delay still shows a brief press (Clickable.kt).
                     if (st->source && !st->press && st->delayJob.Active() && released) {
                         st->delayJob.Cancel();
-                        st->press = st->source->Start(Interaction::Kind::Press);
+                        st->press = st->source->Start(Interaction::Kind::Press, st->pressPosition);
                     }
                     st->delayJob.Cancel();
                     if (st->source && st->press) {
