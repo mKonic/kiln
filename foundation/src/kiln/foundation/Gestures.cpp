@@ -621,6 +621,7 @@ namespace kiln::foundation {
             // performClick: the sound, then the click.
             void PerformClick() const { PlayClickSound(); if (onClick) onClick(); }
             std::shared_ptr<MutableInteractionSource> source;
+            bool ownsSource = false, pointerPressed = false;
             std::uint64_t press = 0, hover = 0;
             Offset pressPosition;
             rt::Job delayJob;
@@ -637,17 +638,31 @@ namespace kiln::foundation {
                 longKeyJobs.clear();      // ~Job cancels
                 doubleKeys.clear();
             }
+            void EndPointerPress(bool released) {
+                const bool pressed = std::exchange(pointerPressed, false);
+                const auto active = source;
+                auto id = std::exchange(press, 0);
+                const bool quickRelease = delayJob.Active() && released;
+                delayJob.Cancel();
+                if (active && !id && quickRelease) id = active->Start(Interaction::Kind::Press, pressPosition);
+                if (active && id) {
+                    if (released) active->End(Interaction::Kind::Press, id);
+                    else active->Cancel(Interaction::Kind::Press, id);
+                }
+                if (pressed && onPressed) onPressed(false);
+            }
+            void EndHover() {
+                const auto id = std::exchange(hover, 0);
+                if (source && id) source->End(Interaction::Kind::Hover, id);
+            }
             // disposeInteractions (Clickable.kt): the node left the tree, was disabled or got
             // another source, so nothing will end what the old source still shows.
             void DisposeInteractions() {
-                delayJob.Cancel();
+                EndPointerPress(false);
+                EndHover();
                 indirectDelayJob.Cancel();
-                if (source) {
-                    if (press) source->Cancel(Interaction::Kind::Press, press);
-                    if (indirectPress) source->Cancel(Interaction::Kind::Press, indirectPress);
-                    if (hover) source->End(Interaction::Kind::Hover, hover);
-                }
-                press = indirectPress = hover = 0;
+                if (source && indirectPress) source->Cancel(Interaction::Kind::Press, indirectPress);
+                indirectPress = 0;
                 ResetKeyPresses();
             }
             // Indirect pointer (CombinedClickableNode): the press, and the long / double click
@@ -861,11 +876,12 @@ namespace kiln::foundation {
         }
 
         rt::Task<> HoverLoop(PointerInputScope& s, std::shared_ptr<ClickState> st) {
+            struct Exit { ClickState& st; ~Exit() { st.EndHover(); } } exit{ *st };
             for (;;) {
                 auto e = co_await s.AwaitPointerEvent(PointerEventPass::Main);
                 if (!e || !st->source) continue;
                 if (e->type == PointerEventType::Enter && !st->hover) st->hover = st->source->Start(Interaction::Kind::Hover);
-                else if (e->type == PointerEventType::Exit && st->hover) { st->source->End(Interaction::Kind::Hover, st->hover); st->hover = 0; }
+                else if (e->type == PointerEventType::Exit) st->EndHover();
             }
         }
 
@@ -874,6 +890,26 @@ namespace kiln::foundation {
             auto st = w.lock();
             if (!st) co_return;
             if (st->source && !st->press) st->press = st->source->Start(Interaction::Kind::Press, at);
+        }
+
+        rt::Task<> ClickTapLoop(PointerInputScope& s, std::shared_ptr<ClickState> st, bool hasLong, bool hasDouble) {
+            struct CancelPress { ClickState& st; ~CancelPress() { st.EndPointerPress(false); } } cancel{ *st };
+            TapCallbacks cb;
+            if (hasLong) cb.onLongPress = [st](Offset) { st->PerformTouchLongClick(); };
+            if (hasDouble) cb.onDoubleTap = [st](Offset) { if (st->onDoubleClick) st->onDoubleClick(); };
+            st->config = s.Config();
+            cb.onPress = [st, &s](Offset at) {
+                st->pointerPressed = true;
+                if (st->onPressed) st->onPressed(true);
+                if (!st->source) return;
+                if (s.InScrollableContainer()) {
+                    st->pressPosition = at;
+                    st->delayJob = rt::Launch(rt::Dispatcher::Main(), DelayedPress(st, at, s.Config().tapTimeoutMillis));
+                } else st->press = st->source->Start(Interaction::Kind::Press, at);
+            };
+            cb.onPressEnd = [st](bool released) { st->EndPointerPress(released); };
+            cb.onTap = [st](Offset) { st->PerformClick(); };
+            co_await DetectTapGestures(s, std::move(cb));
         }
 
         Modifier ClickableCore(Modifier m, kiln::Function<void()> onClick, kiln::Function<void(bool)> onPressed,
@@ -897,11 +933,14 @@ namespace kiln::foundation {
                 if (auto* c = rt::Composition::Current()) indication = c->Read(LocalIndication);
                 if (!indication) indication = DefaultDebugIndication();
             }
-            if (o.interactionSource && st->source != o.interactionSource) {
+            auto source = o.interactionSource;
+            const bool ownsSource = !source && bool(indication);
+            if (ownsSource) source = st->ownsSource ? st->source : std::make_shared<MutableInteractionSource>();
+            if (st->source != source) {
                 st->DisposeInteractions();
-                st->source = o.interactionSource;
+                st->source = std::move(source);
             }
-            else if (indication && !st->source) st->source = std::make_shared<MutableInteractionSource>();
+            st->ownsSource = ownsSource;
             const std::optional<Role> role = o.role;
             const std::optional<std::string> label = o.onClickLabel;
             const bool enabled = o.enabled;
@@ -988,39 +1027,10 @@ namespace kiln::foundation {
                 st->indirectPress = 0;
             }, st->source);
             // Hover: Enter / Exit events become hover interactions (AbstractClickableNode).
-            if (st->source) m = PointerInput(std::move(m), rt::Keys(1), [st](PointerInputScope& s) { return HoverLoop(s, st); });
+            // Keep the input chain stable when the interaction source changes mid-press.
+            m = PointerInput(std::move(m), rt::Keys(1), [st](PointerInputScope& s) { return HoverLoop(s, st); });
             return PointerInput(std::move(m), rt::Keys(0, hasLong, hasDouble), [st, hasLong, hasDouble](PointerInputScope& s) {
-                TapCallbacks cb;
-                if (hasLong) cb.onLongPress = [st](Offset) { st->PerformTouchLongClick(); };
-                if (hasDouble) cb.onDoubleTap = [st](Offset) { if (st->onDoubleClick) st->onDoubleClick(); };
-                const bool delayed = s.InScrollableContainer();
-                st->config = s.Config();
-                const std::int64_t delayMs = s.Config().tapTimeoutMillis;
-                auto* dispatcher = &rt::Dispatcher::Main();
-                cb.onPress = [st, delayed, delayMs, dispatcher](Offset at) {
-                    if (st->onPressed) st->onPressed(true);
-                    if (!st->source) return;
-                    if (delayed) {
-                        st->pressPosition = at;
-                        st->delayJob = rt::Launch(*dispatcher, DelayedPress(st, at, delayMs));
-                    } else st->press = st->source->Start(Interaction::Kind::Press, at);
-                };
-                cb.onPressEnd = [st](bool released) {
-                    if (st->onPressed) st->onPressed(false);
-                    // A tap released before the delay still shows a brief press (Clickable.kt).
-                    if (st->source && !st->press && st->delayJob.Active() && released) {
-                        st->delayJob.Cancel();
-                        st->press = st->source->Start(Interaction::Kind::Press, st->pressPosition);
-                    }
-                    st->delayJob.Cancel();
-                    if (st->source && st->press) {
-                        if (released) st->source->End(Interaction::Kind::Press, st->press);
-                        else st->source->Cancel(Interaction::Kind::Press, st->press);
-                    }
-                    st->press = 0;
-                };
-                cb.onTap = [st](Offset) { st->PerformClick(); };
-                return DetectTapGestures(s, cb);
+                return ClickTapLoop(s, st, hasLong, hasDouble);
             });
         }
     }

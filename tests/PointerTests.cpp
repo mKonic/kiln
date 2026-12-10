@@ -282,6 +282,39 @@ TEST(ClickableReportsPressInteractions) {
     CHECK_EQ(log.back(), std::string("cancel"));
 }
 
+TEST(ClickableClearsPressOnInputCancellationAndSourceRemoval) {
+    int clicks = 0;
+    auto source = std::make_shared<MutableInteractionSource>();
+    rt::State<bool> useSource(true);
+    Harness h;
+    h.Run([&] {
+        ClickableOptions options;
+        options.useLocalIndication = false;
+        if (useSource.Get()) options.interactionSource = source;
+        Box(Clickable(FillMax(Modifier{}, Axis::Both), [&] { ++clicks; }, options));
+    });
+    h.Touch(PointerEventType::Press, 25, 25, true, 0);
+    CHECK(source->IsPressed());
+    RawPointerEvent cancel;
+    cancel.cancel = true;
+    h.owner.ProcessPointer(cancel);
+    CHECK(!source->IsPressed());
+    CHECK_EQ(clicks, 0);
+
+    h.Touch(PointerEventType::Press, 25, 25, true, 100);
+    CHECK(source->IsPressed());
+    useSource.Set(false);
+    h.composition.Recompose();
+    h.owner.MeasureAndLayout({ 100, 100 });
+    CHECK(!source->IsPressed());
+    h.Touch(PointerEventType::Release, 25, 25, false, 120);
+    CHECK_EQ(clicks, 1);   // changing feedback does not cancel the click itself
+    h.Touch(PointerEventType::Press, 25, 25, true, 200);
+    CHECK(!source->IsPressed());  // the old source receives no new presses
+    h.Touch(PointerEventType::Release, 25, 25, false, 220);
+    CHECK_EQ(clicks, 2);
+}
+
 TEST(PressInScrollableContainerIsDelayed) {
     ScrollState state;   // outlives the composition
     Harness h;
