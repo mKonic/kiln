@@ -18072,6 +18072,15 @@ KILN_API float kiln_m3_carousel_state_dispatch_raw_delta(kiln_m3_carousel_state*
         return float((*r));
     } KILN_CAPI_CATCH({})
 }
+KILN_API void kiln_m3_carousel_state_scroll(kiln_m3_carousel_state* self, kiln_fn_task block, kiln_mutate_priority priority, kiln_fn done) {
+    KILN_CAPI_TRY {
+        if (!self || !self->ptr || !self->scope) { if (block.drop) block.drop(block.user); if (done.drop) done.drop(done.user); return; }
+        auto a0 = kiln::capi::ScrollTask(block);
+        auto a1 = kiln::capi::ToMutatePriority(priority);
+        auto* obj = self->ptr;
+        kiln::capi::LaunchIn(self->scope, [obj, a0, a1]() mutable { return obj->Scroll(a0, a1); }, done);
+    } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_m3_carousel_state_animate_scroll_to_item(kiln_m3_carousel_state* self, int32_t item, const kiln_anim_spec* animation_spec, kiln_fn done) {
     KILN_CAPI_TRY {
         if (!self) return;
@@ -18534,7 +18543,7 @@ KILN_API bool kiln_m3_tooltip_state_is_persistent(const kiln_m3_tooltip_state* s
 KILN_API void kiln_m3_tooltip_state_show(const kiln_m3_tooltip_state* self, kiln_mutate_priority priority, kiln_fn done) {
     KILN_CAPI_TRY {
         if (!self) return;
-        auto a0 = kiln::foundation::MutatePriority(priority);
+        auto a0 = kiln::capi::ToMutatePriority(priority);
         auto* obj = self->ptr;
         kiln::capi::LaunchIn(self->scope, [obj, a0]() mutable { return obj->Show(a0); }, done);
     } KILN_CAPI_CATCH()
@@ -19005,6 +19014,23 @@ KILN_API void kiln_m3_slider_state_dispatch_raw_delta(kiln_m3_slider_state* self
         auto&& a0 = delta;
         auto&& a1 = kiln::capi::Fn(on_change);
         self->ptr->DispatchRawDelta(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_slider_state_drag(kiln_m3_slider_state* self, kiln_fn_task block, kiln_fn done) {
+    KILN_CAPI_TRY {
+        if (!self || !self->ptr || !self->scope) { if (block.drop) block.drop(block.user); if (done.drop) done.drop(done.user); return; }
+        auto a0 = kiln::capi::DragTask(block);
+        auto* obj = self->ptr;
+        kiln::capi::LaunchIn(self->scope, [obj, a0]() mutable { return obj->Drag(a0); }, done);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_slider_state_drag_priority(kiln_m3_slider_state* self, kiln_fn_task block, kiln_mutate_priority priority, kiln_fn done) {
+    KILN_CAPI_TRY {
+        if (!self || !self->ptr || !self->scope) { if (block.drop) block.drop(block.user); if (done.drop) done.drop(done.user); return; }
+        auto a0 = kiln::capi::DragTask(block);
+        auto a1 = kiln::capi::ToMutatePriority(priority);
+        auto* obj = self->ptr;
+        kiln::capi::LaunchIn(self->scope, [obj, a0, a1]() mutable { return obj->Drag(a0, a1); }, done);
     } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_m3_slider_state_configure(kiln_m3_slider_state* self, kiln_orientation orientation, bool rtl, bool reverse_vertical) {

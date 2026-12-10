@@ -263,6 +263,17 @@ KILN_API void kiln_launched_effect(kiln_key key, const uint64_t* keys, size_t ke
 KILN_API void kiln_task_delay(kiln_task* task, int64_t millis, kiln_fn_task next);
 KILN_API void kiln_task_next_frame(kiln_task* task, kiln_fn_task_frame next);
 
+/* Equal or higher priority replaces a running mutation; a lower priority does not start. */
+typedef enum kiln_mutate_priority {
+    KILN_MUTATE_PRIORITY_DEFAULT = 0,
+    KILN_MUTATE_PRIORITY_USER_INPUT = 1,
+    KILN_MUTATE_PRIORITY_PREVENT_USER_INPUT = 2,
+} kiln_mutate_priority;
+/* Only during a step of a scoped scroll or drag task, respectively. Outside the matching
+ * scope these are no-ops. Scroll returns the distance actually consumed, in pixels. */
+KILN_API float kiln_task_scroll_by(kiln_task* task, float pixels);
+KILN_API void kiln_task_drag_by(kiln_task* task, float pixels);
+
 /* ---------------------------------------------------------------------------------------------
  * Shapes, text styles, animation specs, images (refcounted)
  * ------------------------------------------------------------------------------------------- */

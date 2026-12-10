@@ -37,6 +37,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_NAMES = set(re.findall(r'\bkiln_\w+', open(os.path.join(ROOT, 'include/kiln/kiln.h')).read()))
 M3_DIR = os.path.join(ROOT, 'material3/src/kiln/material3')
 SKIP_NAMESPACES = {'internal', 'detail', 'tokens', 'impl'}
+CORE_CALLBACKS = {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'kiln_fn_str', 'kiln_fn_text_layout', 'kiln_fn_draw', 'kiln_fn_task'}
 # Existing _init functions write the full original C struct, and kiln_font is also
 # passed in arrays whose stride must not change. Expose new fields through a
 # separate API rather than growing these v1 layouts during regeneration.
@@ -379,6 +380,9 @@ class Generator:
         }
         if sig in core:
             return Mapping(core[sig], lambda e: f'kiln::capi::Fn({e})', None)
+        for scope, adapter in (('ScrollScope', 'ScrollTask'), ('DragScope', 'DragTask')):
+            if sig == f'kiln::Function<kiln::rt::Task<void> (const kiln::foundation::{scope} &)>':
+                return Mapping('kiln_fn_task', lambda e, adapter=adapter: f'kiln::capi::{adapter}({e})')
         if sig not in self.callbacks:
             proto = template_args(fn_type)[0]
             ret = proto.get_result()
@@ -645,6 +649,8 @@ class Generator:
                            lambda e, o: f'kiln_rect{{ ({e}).left, ({e}).top, ({e}).right, ({e}).bottom }}')
         if k == 'kiln::text::AnnotatedString':
             return Mapping('const kiln_annotated_string*', lambda e: f'({e} ? {e}->text : kiln::text::AnnotatedString{{}})', None)
+        if k == 'kiln::foundation::MutatePriority':
+            return Mapping('kiln_mutate_priority', lambda e: f'kiln::capi::ToMutatePriority({e})')
         if k == 'kiln::foundation::ScrollableState':
             return Mapping('kiln_scrollable_state*', lambda e: f'*reinterpret_cast<kiln::foundation::ScrollableState*>({e})', None)
         if k == 'kiln::foundation::PagerState':
@@ -773,6 +779,7 @@ class Generator:
         qual = qualname(cur)
         params = list(cur.get_arguments())
         optional_strings = set()
+        scoped_task_param = None
         c_params = []
         cpp_args = []
         prelude = []
@@ -796,6 +803,8 @@ class Generator:
                 cname += '_'
             if m.c == 'const char*' and canon(strip_ref(p.type)[0]).startswith('std::optional<'):
                 optional_strings.add(cname)
+            if m.c == 'kiln_fn_task':
+                scoped_task_param = cname
             c_params.append(f'{m.c} {cname}')
             names.append(pname)
             var = f'a{i}'
@@ -872,7 +881,11 @@ class Generator:
         call = f'{self.call_target(cur, owner)}({", ".join(cpp_args)})'
         body = []
         if owner is not None:
-            body.append('if (!self) return {};' if c_ret != 'void' else 'if (!self) return;')
+            if scoped_task_param and is_task and task_cb is None:
+                p = scoped_task_param
+                body.append(f'if (!self || !self->ptr || !self->scope) {{ if ({p}.drop) {p}.drop({p}.user); if (done.drop) done.drop(done.user); return; }}')
+            else:
+                body.append('if (!self) return {};' if c_ret != 'void' else 'if (!self) return;')
         body += prelude
         if vec_item is not None:
             body.append(f'std::optional<std::remove_cvref_t<decltype({call})>> r;')
@@ -1173,8 +1186,7 @@ class Generator:
     def rust_module(self):
         """bindings/rust/kiln/src/material3.rs: every kiln_m3 function with closures, &str,
         Modifier and the call site's key; structs come back by value."""
-        cbs = self.callback_types
-        core_cbs = {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'kiln_fn_str', 'kiln_fn_text_layout', 'kiln_fn_draw'}
+        cbs = self.callback_types.keys() | CORE_CALLBACKS
         structs = {self.structs[q].c for q in self.struct_order}
         scalars = {'bool': 'bool', 'int32_t': 'i32', 'uint32_t': 'u32', 'float': 'f32', 'double': 'f64', 'int64_t': 'i64',
                    'uint64_t': 'u64', 'uint8_t': 'u8', 'size_t': 'usize', 'kiln_color': 'sys::kiln_color'}
@@ -1242,7 +1254,7 @@ class Generator:
                 elif n == 'out' and bare in structs:
                     out_struct = bare
                     args.append('&mut out')
-                elif t in cbs or t in core_cbs:
+                elif t in cbs:
                     decls.append(f'{rn}: impl IntoCallback<sys::{t}>')
                     args.append(f'{rn}.into_callback()')
                 elif t == 'const kiln_alignment_line*':
@@ -1290,7 +1302,7 @@ class Generator:
 
     def cpp_header(self):
         """kiln_m3.hpp: kiln++ wrappers (callables for callbacks, Key last, structs returned)."""
-        cbs = set(self.callback_types) | {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'kiln_fn_str', 'kiln_fn_text_layout', 'kiln_fn_draw'}
+        cbs = self.callback_types.keys() | CORE_CALLBACKS
         structs = {self.structs[q].c for q in self.struct_order}
         handles = {h.c: h for h in self.handles.values()}
 

@@ -175,6 +175,7 @@ namespace kpp::m3 {
         bool is_scroll_in_progress() const;
         void scroll_to_item(int32_t item) const;
         float dispatch_raw_delta(float delta) const;
+        void scroll(kpp::Callback<kiln_fn_task> block, kiln_mutate_priority priority, kpp::Callback<kiln_fn> done = {}) const;
         void animate_scroll_to_item(int32_t item, const kiln_anim_spec* animation_spec = {}, kpp::Callback<kiln_fn> done = {}) const;
         kiln_pager_state* pager_state() const;
         kiln_pager_state* pager_state_2() const;
@@ -476,6 +477,8 @@ namespace kpp::m3 {
         float coerced_value_as_fraction() const;
         bool is_dragging() const;
         void dispatch_raw_delta(float delta, kpp::Callback<kiln_fn_float> on_change = {}) const;
+        void drag(kpp::Callback<kiln_fn_task> block = {}, kpp::Callback<kiln_fn> done = {}) const;
+        void drag_priority(kpp::Callback<kiln_fn_task> block, kiln_mutate_priority priority, kpp::Callback<kiln_fn> done = {}) const;
         void configure(kiln_orientation orientation, bool rtl, bool reverse_vertical) const;
         void update_dimensions(int32_t width, int32_t height, int32_t thumb_width, int32_t thumb_height) const;
         void on_press(kiln_offset position) const;
@@ -683,6 +686,7 @@ namespace kpp::m3 {
     inline bool CarouselState::is_scroll_in_progress() const { return kiln_m3_carousel_state_is_scroll_in_progress(m_H); }
     inline void CarouselState::scroll_to_item(int32_t item) const { kiln_m3_carousel_state_scroll_to_item(m_H, item); }
     inline float CarouselState::dispatch_raw_delta(float delta) const { return kiln_m3_carousel_state_dispatch_raw_delta(m_H, delta); }
+    inline void CarouselState::scroll(kpp::Callback<kiln_fn_task> block, kiln_mutate_priority priority, kpp::Callback<kiln_fn> done) const { kiln_m3_carousel_state_scroll(m_H, block.release(), priority, done.release()); }
     inline void CarouselState::animate_scroll_to_item(int32_t item, const kiln_anim_spec* animation_spec, kpp::Callback<kiln_fn> done) const { kiln_m3_carousel_state_animate_scroll_to_item(m_H, item, animation_spec, done.release()); }
     inline kiln_pager_state* CarouselState::pager_state() const { return kiln_m3_carousel_state_pager_state(m_H); }
     inline kiln_pager_state* CarouselState::pager_state_2() const { return kiln_m3_carousel_state_pager_state_2(m_H); }
@@ -831,6 +835,8 @@ namespace kpp::m3 {
     inline float SliderState::coerced_value_as_fraction() const { return kiln_m3_slider_state_coerced_value_as_fraction(m_H); }
     inline bool SliderState::is_dragging() const { return kiln_m3_slider_state_is_dragging(m_H); }
     inline void SliderState::dispatch_raw_delta(float delta, kpp::Callback<kiln_fn_float> on_change) const { kiln_m3_slider_state_dispatch_raw_delta(m_H, delta, on_change.release()); }
+    inline void SliderState::drag(kpp::Callback<kiln_fn_task> block, kpp::Callback<kiln_fn> done) const { kiln_m3_slider_state_drag(m_H, block.release(), done.release()); }
+    inline void SliderState::drag_priority(kpp::Callback<kiln_fn_task> block, kiln_mutate_priority priority, kpp::Callback<kiln_fn> done) const { kiln_m3_slider_state_drag_priority(m_H, block.release(), priority, done.release()); }
     inline void SliderState::configure(kiln_orientation orientation, bool rtl, bool reverse_vertical) const { kiln_m3_slider_state_configure(m_H, orientation, rtl, reverse_vertical); }
     inline void SliderState::update_dimensions(int32_t width, int32_t height, int32_t thumb_width, int32_t thumb_height) const { kiln_m3_slider_state_update_dimensions(m_H, width, height, thumb_width, thumb_height); }
     inline void SliderState::on_press(kiln_offset position) const { kiln_m3_slider_state_on_press(m_H, position); }

@@ -436,11 +436,6 @@ typedef enum kiln_m3_wide_navigation_rail_value {
     KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_COLLAPSED = 0,
     KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_EXPANDED = 1,
 } kiln_m3_wide_navigation_rail_value;
-typedef enum kiln_mutate_priority {
-    KILN_MUTATE_PRIORITY_DEFAULT = 0,
-    KILN_MUTATE_PRIORITY_USER_INPUT = 1,
-    KILN_MUTATE_PRIORITY_PREVENT_USER_INPUT = 2,
-} kiln_mutate_priority;
 typedef enum kiln_orientation {
     KILN_ORIENTATION_VERTICAL = 0,
     KILN_ORIENTATION_HORIZONTAL = 1,
@@ -3900,6 +3895,7 @@ KILN_API int32_t kiln_m3_carousel_state_current_item(const kiln_m3_carousel_stat
 KILN_API bool kiln_m3_carousel_state_is_scroll_in_progress(const kiln_m3_carousel_state* self);
 KILN_API void kiln_m3_carousel_state_scroll_to_item(kiln_m3_carousel_state* self, int32_t item);
 KILN_API float kiln_m3_carousel_state_dispatch_raw_delta(kiln_m3_carousel_state* self, float delta);
+KILN_API void kiln_m3_carousel_state_scroll(kiln_m3_carousel_state* self, kiln_fn_task block, kiln_mutate_priority priority, kiln_fn done);
 KILN_API void kiln_m3_carousel_state_animate_scroll_to_item(kiln_m3_carousel_state* self, int32_t item, const kiln_anim_spec* animation_spec, kiln_fn done);
 KILN_API kiln_pager_state* kiln_m3_carousel_state_pager_state(kiln_m3_carousel_state* self);
 KILN_API kiln_pager_state* kiln_m3_carousel_state_pager_state_2(const kiln_m3_carousel_state* self);
@@ -4035,6 +4031,8 @@ KILN_API void kiln_m3_slider_state_track_range(const kiln_m3_slider_state* self,
 KILN_API float kiln_m3_slider_state_coerced_value_as_fraction(const kiln_m3_slider_state* self);
 KILN_API bool kiln_m3_slider_state_is_dragging(const kiln_m3_slider_state* self);
 KILN_API void kiln_m3_slider_state_dispatch_raw_delta(kiln_m3_slider_state* self, float delta, kiln_fn_float on_change);
+KILN_API void kiln_m3_slider_state_drag(kiln_m3_slider_state* self, kiln_fn_task block, kiln_fn done);
+KILN_API void kiln_m3_slider_state_drag_priority(kiln_m3_slider_state* self, kiln_fn_task block, kiln_mutate_priority priority, kiln_fn done);
 KILN_API void kiln_m3_slider_state_configure(kiln_m3_slider_state* self, kiln_orientation orientation, bool rtl, bool reverse_vertical);
 KILN_API void kiln_m3_slider_state_update_dimensions(kiln_m3_slider_state* self, int32_t width, int32_t height, int32_t thumb_width, int32_t thumb_height);
 KILN_API void kiln_m3_slider_state_on_press(kiln_m3_slider_state* self, kiln_offset position);

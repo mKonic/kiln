@@ -97,6 +97,12 @@ Button([&] { Submit(); }, Modifier{}, options, [] { Text("Submit"); });
 move along the track. An optional `MutatePriority` controls contention with other programmatic
 drags: an equal or higher priority cancels the running block; a lower one does not start.
 
+C callers can use `kiln_m3_slider_state_drag_priority` or `kiln_m3_carousel_state_scroll` with
+remembered state handles. The task block calls `kiln_task_drag_by` or `kiln_task_scroll_by`
+and can continue with `kiln_task_delay` or `kiln_task_next_frame`. The mutation retains its
+priority between steps. `done` runs when the task ends, including when interrupted or rejected
+by a higher priority. A `kiln_task*` is only valid during its current step.
+
 ## Icons
 
 `Icon` draws an `ImageVector`, tinted with the content color. Build one from SVG path

@@ -44,6 +44,7 @@
 #include "kiln/foundation/AnimatedVisibility.h"
 #include "kiln/foundation/Border.h"
 #include "kiln/foundation/Compose.h"
+#include "kiln/foundation/Draggable.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Image.h"
 #include "kiln/foundation/Insets.h"
@@ -74,12 +75,14 @@ namespace fd = kiln::foundation;
 struct kiln_lazy_scope { fd::LazyListScope* scope; };
 struct kiln_lazy_grid_scope { fd::LazyGridScope* scope; };
 
-// A LaunchedEffect's next step.
+// The next step and the optional scope shared by every step of a task.
 struct kiln_task {
     enum class Next { None, Delay, Frame } next = Next::None;
     std::int64_t millis = 0;
     std::shared_ptr<Owned<kiln_fn_task>> step;
     std::shared_ptr<Owned<kiln_fn_task_frame>> frameStep;
+    const fd::ScrollScope* scrollScope = nullptr;
+    const fd::DragScope* dragScope = nullptr;
 };
 
 namespace kiln::capi {
@@ -358,8 +361,11 @@ namespace {
 
 
 
-    rt::Task<> RunTask(std::shared_ptr<Owned<kiln_fn_task>> start) {
+    rt::Task<> RunTask(std::shared_ptr<Owned<kiln_fn_task>> start, const fd::ScrollScope* scroll = nullptr, const fd::DragScope* drag = nullptr) {
+        if (!start) co_return;
         kiln_task t;
+        t.scrollScope = scroll;
+        t.dragScope = drag;
         {
             CallbackScope s;
             start->f.call(start->f.user, &t);
@@ -382,6 +388,24 @@ namespace {
         }
     }
 
+}
+
+namespace kiln::capi {
+    foundation::MutatePriority ToMutatePriority(kiln_mutate_priority priority) {
+        switch (priority) {
+            case KILN_MUTATE_PRIORITY_USER_INPUT: return foundation::MutatePriority::UserInput;
+            case KILN_MUTATE_PRIORITY_PREVENT_USER_INPUT: return foundation::MutatePriority::PreventUserInput;
+            default: return foundation::MutatePriority::Default;
+        }
+    }
+
+    kiln::Function<rt::Task<>(const foundation::ScrollScope&)> ScrollTask(kiln_fn_task f) {
+        return [start = Own(f)](const foundation::ScrollScope& scope) { return RunTask(start, &scope); };
+    }
+
+    kiln::Function<rt::Task<>(const foundation::DragScope&)> DragTask(kiln_fn_task f) {
+        return [start = Own(f)](const foundation::DragScope& scope) { return RunTask(start, nullptr, &scope); };
+    }
 }
 
 #define TRY KILN_CAPI_TRY
@@ -513,10 +537,7 @@ KILN_API void kiln_disposable_effect(kiln_key key, const uint64_t* keys, size_t 
 KILN_API void kiln_launched_effect(kiln_key key, const uint64_t* keys, size_t keyCount, kiln_fn_task start) {
     TRY {
         auto o = Own(start);
-        Current().LaunchedEffect(ToKeys(keys, keyCount), [o]() -> rt::Task<> {
-            if (!o) return [](void) -> rt::Task<> { co_return; }();
-            return RunTask(o);
-        }, ToKey(key));
+        Current().LaunchedEffect(ToKeys(keys, keyCount), [o] { return RunTask(o); }, ToKey(key));
     } CATCH_VOID
 }
 
@@ -532,6 +553,13 @@ KILN_API void kiln_task_next_frame(kiln_task* task, kiln_fn_task_frame next) {
     task->frameStep = Own(next);
     task->step.reset();
     task->next = task->frameStep ? kiln_task::Next::Frame : kiln_task::Next::None;
+}
+
+KILN_API float kiln_task_scroll_by(kiln_task* task, float pixels) {
+    TRY { return task && task->scrollScope ? task->scrollScope->ScrollBy(pixels) : 0.0f; } CATCH(0.0f)
+}
+KILN_API void kiln_task_drag_by(kiln_task* task, float pixels) {
+    TRY { if (task && task->dragScope) task->dragScope->DragBy(pixels); } CATCH_VOID
 }
 
 // --- Shapes, text styles, specs, images ---------------------------------------------------------

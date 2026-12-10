@@ -354,6 +354,8 @@ namespace kpp {
     class Task {
     public:
         explicit Task(kiln_task* t) : m_T(t) {}
+        float scroll_by(float pixels) const { return kiln_task_scroll_by(m_T, pixels); }
+        void drag_by(float pixels) const { kiln_task_drag_by(m_T, pixels); }
         template<typename F> void delay(int64_t millis, F&& next) const { kiln_task_delay(m_T, millis, fn<kiln_fn_task>(Adapt(std::forward<F>(next)))); }
         template<typename F> void next_frame(F&& next) const {
             auto a = [n = std::forward<F>(next)](kiln_task* t, int64_t time) mutable { n(Task(t), time); };

@@ -34,7 +34,7 @@
 #include <memory>
 #include <string>
 
-namespace kiln::foundation { struct InlineTextContent; }
+namespace kiln::foundation { struct DragScope; struct InlineTextContent; }
 
 #include "kiln/ui/ActivityResult.h"
 
@@ -119,6 +119,9 @@ namespace kiln::capi {
     inline kiln_int_constraints FromConstraints(const ui::Constraints& c) { return { c.minWidth, c.maxWidth, c.minHeight, c.maxHeight }; }
     kiln::Function<void(float)> Fn(kiln_fn_float f);
     kiln::Function<void(const std::string&)> Fn(kiln_fn_str f);
+    kiln::Function<rt::Task<>(const foundation::ScrollScope&)> ScrollTask(kiln_fn_task f);
+    kiln::Function<rt::Task<>(const foundation::DragScope&)> DragTask(kiln_fn_task f);
+    foundation::MutatePriority ToMutatePriority(kiln_mutate_priority priority);
 
     // Values.
     inline rt::Key ToKey(kiln_key k) {

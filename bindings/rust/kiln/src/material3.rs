@@ -4731,6 +4731,9 @@ pub fn carousel_state_scroll_to_item(this: *mut sys::kiln_m3_carousel_state, ite
 pub fn carousel_state_dispatch_raw_delta(this: *mut sys::kiln_m3_carousel_state, delta: f32) -> f32 {
     unsafe { sys::kiln_m3_carousel_state_dispatch_raw_delta(this, delta) }
 }
+pub fn carousel_state_scroll(this: *mut sys::kiln_m3_carousel_state, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_m3_carousel_state_scroll(this, block.into_callback(), priority, done.into_callback()) }
+}
 pub fn carousel_state_animate_scroll_to_item(this: *mut sys::kiln_m3_carousel_state, item: i32, animation_spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>) {
     unsafe { sys::kiln_m3_carousel_state_animate_scroll_to_item(this, item, animation_spec, done.into_callback()) }
 }
@@ -5088,6 +5091,12 @@ pub fn slider_state_is_dragging(this: *const sys::kiln_m3_slider_state) -> bool 
 }
 pub fn slider_state_dispatch_raw_delta(this: *mut sys::kiln_m3_slider_state, delta: f32, on_change: impl IntoCallback<sys::kiln_fn_float>) {
     unsafe { sys::kiln_m3_slider_state_dispatch_raw_delta(this, delta, on_change.into_callback()) }
+}
+pub fn slider_state_drag(this: *mut sys::kiln_m3_slider_state, block: impl IntoCallback<sys::kiln_fn_task>, done: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_m3_slider_state_drag(this, block.into_callback(), done.into_callback()) }
+}
+pub fn slider_state_drag_priority(this: *mut sys::kiln_m3_slider_state, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_m3_slider_state_drag_priority(this, block.into_callback(), priority, done.into_callback()) }
 }
 pub fn slider_state_configure(this: *mut sys::kiln_m3_slider_state, orientation: sys::kiln_orientation, rtl: bool, reverse_vertical: bool) {
     unsafe { sys::kiln_m3_slider_state_configure(this, orientation, rtl, reverse_vertical) }

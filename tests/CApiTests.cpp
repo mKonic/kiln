@@ -7,8 +7,7 @@
 #include <kiln/Function.h>
 #include "FakeText.h"
 
-#include <kiln/kiln_m3.h>
-#include <kiln/kilnpp.hpp>
+#include <kiln/kiln_m3.hpp>
 
 #include "kiln/foundation/Compose.h"
 #include "kiln/ui/InteropView.h"
@@ -249,6 +248,82 @@ TEST(CApiModalWideNavigationRailDefaultsAreTheExpandedWindowDefaults) {
     kiln_m3_wide_navigation_rail_defaults_modal_expanded_properties(KILN_HERE, &properties);
     CHECK_EQ(properties.secure_policy, KILN_SECURE_FLAG_POLICY_INHERIT);
     CHECK(properties.should_dismiss_on_back_press);
+}
+
+TEST(CApiSliderDragKeepsItsScopeAcrossStepsAndDropsAnInterruptedStep) {
+    kiln_m3_slider_state* state = nullptr;
+    int oldDone = 0, cancelledDrops = 0, newDone = 0;
+    bool cancelledStepRan = false;
+    struct Pending { bool* ran; int* drops; } pending{ &cancelledStepRan, &cancelledDrops };
+    Harness h;
+    h.composition.SetContent([&] { state = kiln_m3_remember_slider_state(KILN_HERE, 0, 0, nullptr); });
+    h.Pump();
+    CHECK(state != nullptr);
+    if (!state) return;
+    kiln_m3_slider_state_update_dimensions(state, 100, 44, 0, 0);
+    kiln_m3_slider_state_drag(state, kpp::fn<kiln_fn_task>([&](kiln_task* t) {
+        kiln_task_drag_by(t, 20);
+        kiln_task_delay(t, 1000, {
+            [](void* u, kiln_task*) { *static_cast<Pending*>(u)->ran = true; }, &pending,
+            [](void* u) { ++*static_cast<Pending*>(u)->drops; },
+        });
+    }), kpp::fn<kiln_fn>([&] { ++oldDone; }));
+    CHECK_EQ(kiln_m3_slider_state_value(state), 0.2f);
+    CHECK(kiln_m3_slider_state_is_dragging(state));
+
+    kpp::m3::SliderState(state).drag_priority([](kiln_task* t) {
+        kpp::Task task(t);
+        task.drag_by(30);
+        task.next_frame([](kpp::Task next, int64_t) { next.drag_by(25); });
+    }, KILN_MUTATE_PRIORITY_PREVENT_USER_INPUT, [&] { ++newDone; });
+    CHECK_EQ(oldDone, 1);
+    CHECK_EQ(cancelledDrops, 1);
+    CHECK_EQ(kiln_m3_slider_state_value(state), 0.5f);
+    CHECK(kiln_m3_slider_state_is_dragging(state));
+    h.Frames(2);
+    CHECK_EQ(kiln_m3_slider_state_value(state), 0.75f);
+    CHECK_EQ(newDone, 1);
+    CHECK(!kiln_m3_slider_state_is_dragging(state));
+    CHECK(!cancelledStepRan);
+}
+
+TEST(CApiCarouselScrollStaysProtectedUntilItsFrameStepCompletes) {
+    kiln_m3_carousel_state* state = nullptr;
+    float consumed = 0;
+    int done = 0, rejectedDone = 0;
+    bool rejectedRan = false;
+    Harness h;
+    h.composition.SetContent([&] {
+        state = kiln_m3_remember_carousel_state(KILN_HERE, 0, { [](void*) -> int32_t { return 5; }, nullptr, nullptr });
+        kiln_m3_horizontal_uncontained_carousel(KILN_HERE, state, 100, nullptr, {
+            [](void*, kiln_m3_carousel_item_scope*, int32_t) { kiln_box(KILN_HERE, kiln_mod_size(nullptr, 100, 100), nullptr, {}); },
+            nullptr, nullptr,
+        }, nullptr);
+    });
+    h.Pump();
+    CHECK(state != nullptr);
+    if (!state) return;
+    kpp::m3::CarouselState(state).scroll([&](kiln_task* t) {
+        CHECK_EQ(kiln_task_scroll_by(t, 20), 20.0f);
+        kpp::Task(t).next_frame([&](kpp::Task next, int64_t) { consumed += next.scroll_by(10); });
+    }, KILN_MUTATE_PRIORITY_PREVENT_USER_INPUT, [&] { ++done; });
+    CHECK(kiln_m3_carousel_state_is_scroll_in_progress(state));
+    kiln_m3_carousel_state_scroll(state, kpp::fn<kiln_fn_task>([&](kiln_task*) { rejectedRan = true; }),
+                                  KILN_MUTATE_PRIORITY_DEFAULT, kpp::fn<kiln_fn>([&] { ++rejectedDone; }));
+    CHECK(!rejectedRan);
+    CHECK_EQ(rejectedDone, 1);
+    CHECK_EQ(done, 0);
+    h.Frames(2);
+    CHECK_EQ(consumed, 10.0f);
+    CHECK_EQ(done, 1);
+    CHECK(!kiln_m3_carousel_state_is_scroll_in_progress(state));
+}
+
+TEST(CApiScopedTaskDropsCallbacksForAMissingHandle) {
+    int drops = 0;
+    kiln_m3_slider_state_drag(nullptr, { [](void*, kiln_task*) { CHECK(false); }, &drops, [](void* p) { ++*static_cast<int*>(p); } },
+                              { [](void*) { CHECK(false); }, &drops, [](void* p) { ++*static_cast<int*>(p); } });
+    CHECK_EQ(drops, 2);
 }
 
 TEST(CApiMaterial3ThemeButtonAndCheckbox) {
