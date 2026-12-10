@@ -19,9 +19,7 @@ namespace kiln::material3 {
           m_Anchored(initialValue, [confirm](const SwipeToDismissBoxValue& v) { return !confirm || confirm(v); }) {}
 
     float SwipeToDismissBoxState::Progress() const {
-        const auto& a = m_Anchored.Anchors();
-        const auto closest = a.ClosestAnchor(m_Anchored.Offset());
-        return m_Anchored.Progress(m_Anchored.CurrentValue(), closest.value_or(m_Anchored.CurrentValue()));
+        return m_Anchored.Progress(SettledValue(), TargetValue());
     }
 
     SwipeToDismissBoxValue SwipeToDismissBoxState::DismissDirection() const {
@@ -41,19 +39,28 @@ namespace kiln::material3 {
         }
     }
 
-    std::shared_ptr<SwipeToDismissBoxState> RememberSwipeToDismissBoxState(SwipeToDismissBoxValue initialValue, kiln::Function<float(float)> threshold,
-                                                                           kiln::Function<bool(SwipeToDismissBoxValue)> confirm, rt::Key key) {
-        if (!threshold) threshold = SwipeToDismissBoxDefaults::positionalThreshold();
-        // SwipeToDismissBoxState.Saver keeps the current value.
-        rt::Saver<std::shared_ptr<SwipeToDismissBoxState>> saver{
-            [](const std::shared_ptr<SwipeToDismissBoxState>& s) { return rt::SavedValue(double(int(s->CurrentValue()))); },
-            [threshold, confirm](const rt::SavedValue& saved) -> std::optional<std::shared_ptr<SwipeToDismissBoxState>> {
-                if (auto n = rt::SavedNumber(saved)) return std::make_shared<SwipeToDismissBoxState>(SwipeToDismissBoxValue(int(*n)), threshold, confirm);
+    rt::Saver<std::shared_ptr<SwipeToDismissBoxState>> SwipeToDismissBoxState::Saver(kiln::Function<float(float)> threshold,
+                                                                                    kiln::Function<bool(SwipeToDismissBoxValue)> confirm) {
+        return {
+            [](const std::shared_ptr<SwipeToDismissBoxState>& s) {
+                return s ? rt::SavedValue(double(s->CurrentValue())) : rt::SavedValue{};
+            },
+            [threshold = std::move(threshold), confirm = std::move(confirm)](const rt::SavedValue& saved) -> std::optional<std::shared_ptr<SwipeToDismissBoxState>> {
+                const auto n = rt::SavedNumber(saved);
+                if (!n) return std::nullopt;
+                for (const auto value : { SwipeToDismissBoxValue::StartToEnd, SwipeToDismissBoxValue::EndToStart, SwipeToDismissBoxValue::Settled }) {
+                    if (*n == double(value)) return std::make_shared<SwipeToDismissBoxState>(value, threshold, confirm);
+                }
                 return std::nullopt;
             }
         };
+    }
+
+    std::shared_ptr<SwipeToDismissBoxState> RememberSwipeToDismissBoxState(SwipeToDismissBoxValue initialValue, kiln::Function<float(float)> threshold,
+                                                                           kiln::Function<bool(SwipeToDismissBoxValue)> confirm, rt::Key key) {
+        if (!threshold) threshold = SwipeToDismissBoxDefaults::positionalThreshold();
         return rt::RememberSaveable<std::shared_ptr<SwipeToDismissBoxState>>(
-            [&] { return std::make_shared<SwipeToDismissBoxState>(initialValue, threshold, confirm); }, saver, rt::Keys(), key);
+            [&] { return std::make_shared<SwipeToDismissBoxState>(initialValue, threshold, confirm); }, SwipeToDismissBoxState::Saver(threshold, confirm), rt::Keys(), key);
     }
 
     void SwipeToDismissBox(std::shared_ptr<SwipeToDismissBoxState> state, kiln::Function<void()> backgroundContent, const ui::Modifier& modifier,
@@ -88,7 +95,7 @@ namespace kiln::material3 {
         // Only once settled in a dismissed direction.
         const SwipeToDismissBoxValue settled = state->SettledValue();
         const auto onDismiss = o.onDismiss;
-        c.LaunchedEffect(rt::Keys(int(settled)), [settled, state, onDismiss]() -> rt::Task<> {
+        c.LaunchedEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(state.get()), int(settled), bool(onDismiss)), [settled, state, onDismiss]() -> rt::Task<> {
             if (settled != SwipeToDismissBoxValue::Settled && onDismiss) onDismiss(state->DismissDirection());
             co_return;
         });

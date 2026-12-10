@@ -6,6 +6,7 @@
 
 #include "kiln/foundation/AnchoredDraggable.h"
 #include <kiln/Function.h>
+#include "kiln/runtime/Saveable.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/Modifier.h"
 
@@ -28,7 +29,7 @@ namespace kiln::material3 {
         SwipeToDismissBoxValue CurrentValue() const { return m_Anchored.CurrentValue(); }
         SwipeToDismissBoxValue TargetValue() const { return m_Anchored.TargetValue(); }
         SwipeToDismissBoxValue SettledValue() const { return m_Anchored.SettledValue(); }
-        // From the current value towards the closest anchor, 0..1.
+        // From the settled anchor towards the target, 0..1; 1 when they coincide.
         float Progress() const;
         // Which way the content is moved: Settled at rest, StartToEnd right of it, EndToStart left.
         SwipeToDismissBoxValue DismissDirection() const;
@@ -36,6 +37,10 @@ namespace kiln::material3 {
         rt::Task<> SnapTo(SwipeToDismissBoxValue target);
         rt::Task<> Reset();
         rt::Task<> Dismiss(SwipeToDismissBoxValue direction);
+
+        // Restores the current value; callbacks are supplied by the caller, not saved.
+        static rt::Saver<std::shared_ptr<SwipeToDismissBoxState>> Saver(kiln::Function<float(float)> positionalThreshold,
+                                                                      kiln::Function<bool(SwipeToDismissBoxValue)> confirmValueChange = {});
 
         // Internal.
         KILN_INTERNAL foundation::AnchoredDraggableState<SwipeToDismissBoxValue>& Anchored() { return m_Anchored; }

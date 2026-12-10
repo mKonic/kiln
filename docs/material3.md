@@ -102,6 +102,15 @@ from state during layout and drawing without recomposing the icon. The modifier 
 callback. For `containerColor` and `iconColor`, pass `Color::Unspecified()` to keep either theme
 endpoint without changing the other.
 
+## Swipe to dismiss
+
+`SwipeToDismissBoxState::Progress()` goes from the settled anchor toward the target anchor.
+It returns `1` when the two anchors coincide. The native `Saver(positionalThreshold)` preserves
+only the current value; the caller supplies the threshold again on restore.
+
+`onDismiss` runs after settling away from the resting anchor, or when a listener is enabled
+while already dismissed. Replacing one nonempty callback with another does not repeat the event.
+
 ## Slider drags from code
 
 `SliderState::Drag` runs a coroutine block with a `DragScope`. Use `scope.DragBy(pixels)` to

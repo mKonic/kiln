@@ -11463,6 +11463,58 @@ namespace {
     }
 }
 
+TEST(SwipeToDismissBoxSaverKeepsTheCurrentValueAndRejectsCorruptData) {
+    using Value = SwipeToDismissBoxValue;
+    const auto saver = SwipeToDismissBoxState::Saver([](float distance) { return distance * 0.25f; });
+    for (const auto value : { Value::Settled, Value::StartToEnd, Value::EndToStart }) {
+        auto original = std::make_shared<SwipeToDismissBoxState>(value, kiln::Function<float(float)>{});
+        const auto restored = saver.restore(saver.save(original));
+        CHECK(restored && (*restored)->CurrentValue() == value && (*restored)->SettledValue() == value);
+        if (restored) CHECK_EQ((*restored)->PositionalThreshold()(100), 25.0f);
+    }
+    for (const auto& invalid : { rt::SavedValue{}, rt::SavedValue("StartToEnd"), rt::SavedValue(-1), rt::SavedValue(0.5),
+                                 rt::SavedValue(3), rt::SavedValue(1e100), rt::SavedValue(std::numeric_limits<double>::quiet_NaN()) }) {
+        CHECK(!saver.restore(invalid));
+    }
+}
+
+TEST(SwipeToDismissBoxProgressFollowsTheSettledAndTargetAnchors) {
+    using Value = SwipeToDismissBoxValue;
+    SwipeToDismissBoxState state(Value::Settled, {});
+    CHECK_EQ(state.Progress(), 1.0f);
+    state.Anchored().UpdateAnchors({ { Value::Settled, 0 }, { Value::StartToEnd, 100 } });
+    auto& dispatcher = rt::Dispatcher::Main();
+    rt::Job job = rt::Launch(dispatcher, state.Dismiss(Value::StartToEnd));
+    float previous = 0;
+    CHECK_EQ(state.Progress(), previous);
+    for (std::int64_t ms = 0; ms <= 400; ms += 16) {
+        dispatcher.RunFrame(ms * 1'000'000);
+        const float progress = state.Progress();
+        CHECK_NEAR(progress, state.RequireOffset() / 100.0f, 0.0001f);
+        CHECK(progress >= previous);
+        previous = progress;
+    }
+    CHECK(state.SettledValue() == Value::StartToEnd);
+    CHECK_EQ(state.Progress(), 1.0f);
+}
+
+TEST(SwipeToDismissBoxNotifiesWhenAListenerIsAttachedAfterDismissal) {
+    using Value = SwipeToDismissBoxValue;
+    rt::State<bool> observe{ false };
+    std::vector<Value> dismissed;
+    Harness h;
+    std::shared_ptr<SwipeToDismissBoxState> state;
+    h.Run([&] {
+        SwipeToDismissBoxOptions options;
+        if (observe.Get()) options.onDismiss = [&](Value value) { dismissed.push_back(value); };
+        Dismissible(state, Value::StartToEnd, options);
+    });
+    CHECK(dismissed.empty());
+    observe.Set(true);
+    h.AdvanceTimeBy(64);
+    CHECK(dismissed == std::vector{ Value::StartToEnd });
+}
+
 TEST(SwipeToDismissBoxStateSavedAndRestored) {
     rt::SaveableStateRegistry::Values saved;
     for (int pass = 0; pass < 2; ++pass) {
