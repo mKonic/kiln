@@ -34,6 +34,11 @@ namespace kiln::material3 {
         void ScrollToItem(int item) { m_Pager.ScrollToPage(item, 0); }
         // dispatchRawDelta: scrolls by `delta` px outside a scroll; returns what it used.
         float DispatchRawDelta(float delta) { return m_Pager.ConsumeScrollDelta(delta); }
+        // scroll(priority): the same pager session used by carousels' gestures and animations.
+        rt::Task<> Scroll(kiln::Function<rt::Task<>(const foundation::ScrollScope&)> block,
+                          foundation::MutatePriority priority = foundation::MutatePriority::Default) {
+            return m_Pager.Scroll(std::move(block), priority);
+        }
         // Animates to the item's own snapped position (items near the ends snap elsewhere),
         // jumping close first when it is far.
         rt::Task<> AnimateScrollToItem(int item, anim::SpecPtr animationSpec = anim::Spring());

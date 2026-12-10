@@ -7,6 +7,7 @@
 #include "kiln/foundation/MutatorMutex.h"
 #include "kiln/foundation/text/input/Transformations.h"
 #include "kiln/foundation/Gestures.h"
+#include "kiln/material3/Carousel.h"
 #include "kiln/material3/ListItem.h"
 #include "kiln/material3/Slider.h"
 #include "kiln/material3/MaterialTheme.h"
@@ -464,6 +465,110 @@ namespace {
         h.d.RunPending();
         h.Pump();
     }
+}
+
+TEST(OneAxisScrollPriorityCoordinatesTouchWheelAndProgrammaticScroll) {
+    ScrollState state;
+    Harness h;
+    h.Run([&] { Tall(state, 10); });
+    const auto hold = [](const ScrollScope& s) -> rt::Task<> {
+        CHECK_EQ(s.ScrollBy(20), 20.0f);
+        co_await rt::AwaitCancellation{};
+    };
+    auto blocked = rt::Launch(h.d, state.Scroll(hold, MutatePriority::PreventUserInput));
+    h.Touch(PointerEventType::Press, 50, 90, true, 0);
+    h.Touch(PointerEventType::Move, 50, 40, true, 50);
+    h.Touch(PointerEventType::Release, 50, 40, false, 60);
+    Wheel(h, 1, 80);
+    h.Frames(10);
+    CHECK(blocked.Active());
+    CHECK(state.IsScrollInProgress());
+    CHECK_EQ(state.Value(), 20);
+    CHECK_EQ(state.ScrollTo(0), 0.0f);
+    auto animate = rt::Launch(h.d, state.AnimateScrollTo(80));
+    CHECK(!animate.Active());
+    state.StopScroll();
+    CHECK(blocked.Active());
+    state.StopScroll(MutatePriority::PreventUserInput);
+    CHECK(!blocked.Active());
+    CHECK(!state.IsScrollInProgress());
+
+    auto defaultScroll = rt::Launch(h.d, state.Scroll(hold));
+    h.Touch(PointerEventType::Press, 50, 90, true, 1000);
+    CHECK(!defaultScroll.Active());
+    CHECK(state.IsScrollInProgress());
+    h.Touch(PointerEventType::Move, 50, 85, true, 1020); // the press caught the scroll, no slop
+    CHECK_EQ(state.Value(), 45);
+    auto rejected = rt::Launch(h.d, state.Scroll(hold));
+    CHECK(!rejected.Active());
+    auto replacesDrag = rt::Launch(h.d, state.Scroll(hold, MutatePriority::PreventUserInput));
+    h.Touch(PointerEventType::Move, 50, 50, true, 1040);
+    h.Touch(PointerEventType::Release, 50, 40, false, 1050);
+    CHECK(replacesDrag.Active());
+    CHECK(state.IsScrollInProgress());
+    CHECK_EQ(state.Value(), 65); // neither the replaced drag nor its fling can write
+    replacesDrag.Cancel();
+    CHECK(!state.IsScrollInProgress());
+}
+
+TEST(OneAxisScrollReplacementSurvivesReentrantCancellationCleanup) {
+    rt::Dispatcher dispatcher;
+    ScrollState state;
+    rt::Job newest;
+    bool middleRan = false;
+    auto first = rt::Launch(dispatcher, state.Scroll([&](const ScrollScope&) -> rt::Task<> {
+        struct Cleanup {
+            rt::Dispatcher& dispatcher;
+            ScrollState& state;
+            rt::Job& newest;
+            ~Cleanup() {
+                newest = rt::Launch(dispatcher, state.Scroll([](const ScrollScope&) -> rt::Task<> {
+                    co_await rt::AwaitCancellation{};
+                }, MutatePriority::PreventUserInput));
+            }
+        } cleanup{ dispatcher, state, newest };
+        co_await rt::AwaitCancellation{};
+    }));
+    auto middle = rt::Launch(dispatcher, state.Scroll([&](const ScrollScope&) -> rt::Task<> {
+        middleRan = true;
+        co_return;
+    }, MutatePriority::UserInput));
+    CHECK(!first.Active());
+    CHECK(!middle.Active());
+    CHECK(!middleRan);
+    CHECK(newest.Active());
+    CHECK(state.IsScrollInProgress());
+    newest.Cancel();
+    CHECK(!state.IsScrollInProgress());
+}
+
+TEST(CarouselScrollUsesThePagersPriorityAndClearsItsTarget) {
+    material3::CarouselState state(0, 0, [] { return 15; });
+    Harness h;
+    h.Run([&] {
+        material3::HorizontalUncontainedCarousel(state, Dp(80), {}, [](const material3::CarouselItemScope&, int) {
+            Box(SizeMod({}, Dp(80), Dp(80)));
+        });
+    });
+    auto held = rt::Launch(h.d, state.Scroll([&](const ScrollScope& scope) -> rt::Task<> {
+        CHECK_EQ(scope.ScrollBy(20), 20.0f);
+        state.PagerState().UpdateTargetPage(3);
+        co_await rt::AwaitCancellation{};
+    }, MutatePriority::PreventUserInput));
+    CHECK(state.IsScrollInProgress());
+    CHECK_EQ(state.PagerState().TargetPage(), 3);
+    state.ScrollToItem(12);
+    auto animate = rt::Launch(h.d, state.AnimateScrollToItem(12));
+    CHECK(!animate.Active());
+    CHECK(held.Active());
+    CHECK_EQ(state.CurrentItem(), 0);
+    CHECK_EQ(state.PagerState().TargetPage(), 3);
+    held.Cancel();
+    CHECK(!state.IsScrollInProgress());
+    CHECK_EQ(state.PagerState().TargetPage(), state.CurrentItem());
+    state.ScrollToItem(12);
+    h.Pump();
+    CHECK_EQ(state.CurrentItem(), 12);
 }
 
 TEST(MouseWheelScrollsSmoothly) {

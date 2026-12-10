@@ -68,6 +68,12 @@ Column(VerticalScroll(FillMax(Modifier{}, Axis::Both), scroll), [] {
 
 This composes every child. For long or unbounded content, use a lazy list.
 
+For a custom one-axis movement, `state.Scroll(block, priority)` runs a coroutine with a
+`ScrollScope`; `scope.ScrollBy(pixels)` returns the distance consumed. Touch, touch navigation,
+trackpad, mouse wheel and Page Up/Down use `UserInput` priority. They can interrupt a
+`Default` scroll, but not `PreventUserInput`. `CarouselState::Scroll` uses the same ownership
+as its pager, so it also coordinates with carousel flings and item animations.
+
 For a pannable canvas, use `Scrollable2D` with `RememberScrollable2DState`. The state's
 callback receives a pixel `Offset` and returns the part it consumed. A custom
 `Scrollable2DOptions::flingBehavior` sees the speed as a scalar: its `scrollBy` moves

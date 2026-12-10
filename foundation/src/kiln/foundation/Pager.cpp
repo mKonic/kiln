@@ -76,8 +76,8 @@ namespace kiln::foundation {
     }
 
     void PagerState::ScrollToPage(int page, float fraction) {
-        StopScroll();
-        UpdateCurrentPage(page, fraction);
+        ScrollSession session(*this, {});
+        if (session.Current()) UpdateCurrentPage(page, fraction);
     }
 
     void PagerState::UpdateCurrentPage(int page, float fraction) {
@@ -90,6 +90,7 @@ namespace kiln::foundation {
     }
 
     void PagerState::RequestScrollToPage(int page, float fraction) {
+        StopScroll();
         m_Index.Set(std::clamp(page, 0, std::max(0, PageCount() - 1)));
         m_Offset.Set(0);
         m_PendingFraction = std::clamp(fraction, -0.5f, 0.5f);
@@ -104,6 +105,7 @@ namespace kiln::foundation {
         anim::Animatable a(0.0f);
         bool stopped = false;
         ScrollSession session(*this, [&] { stopped = true; a.Stop(); });
+        if (!session.Current()) co_return;
         m_ProgrammaticTarget.Set(target);
         // Pre-jump to a viewport away from far targets.
         const int first = m_Index.Peek(), last = LastVisibleIndex();

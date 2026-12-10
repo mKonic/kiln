@@ -9,6 +9,8 @@ namespace kiln::foundation::detail {
     // recognition and interactions; draggable and scrollable supply the action to run.
     struct DragGestureCallbacks {
         bool allowMouse = true;
+        kiln::Function<bool()> canStart;  // checked before consuming down or slop
+        kiln::Function<bool()> ownsDrag;  // false when another mutation replaced this drag
         kiln::Function<bool()> startImmediately;
         kiln::Function<void(Offset, Density, const ViewConfiguration&)> onStart;
         kiln::Function<void(Offset)> onDelta;

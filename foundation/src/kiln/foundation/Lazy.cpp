@@ -707,7 +707,8 @@ namespace kiln::foundation {
     }
 
     void LazyStateBase::ScrollToItem(int index, int offset) {
-        StopScroll();
+        ScrollSession session(*this, {});
+        if (!session.Current()) return;
         m_Index.Set(index);
         m_Offset.Set(offset);
         m_HasFirstKey = false;
@@ -716,6 +717,7 @@ namespace kiln::foundation {
     }
 
     void LazyStateBase::RequestScrollToItem(int index, int offset) {
+        StopScroll();
         m_Index.Set(index);
         m_Offset.Set(offset);
         m_HasFirstKey = false;
@@ -755,6 +757,7 @@ namespace kiln::foundation {
         anim::Animatable* running = nullptr;
         bool stopped = false;
         ScrollSession session(*this, [&] { stopped = true; if (running) running->Stop(); });
+        if (!session.Current()) co_return;
         index = std::max(0, index);
         float velocity = 0;
         bool found = Visible(index);

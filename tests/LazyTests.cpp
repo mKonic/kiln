@@ -342,7 +342,7 @@ TEST(LazyArrangementForShortContentAndReverseLayout) {
 
 namespace { rt::Task<> ScrollBy2000(LazyListState* s) { co_await AnimateScrollBy(*s, 2000); } }
 
-TEST(RequestScrollToItemKeepsAFlingRunning) {
+TEST(RequestScrollToItemCancelsAnInterruptibleScroll) {
     Harness h;
     LazyListState state;
     h.Run([&] {
@@ -354,11 +354,10 @@ TEST(RequestScrollToItemKeepsAFlingRunning) {
     h.Frames(2);
     CHECK(state.IsScrollInProgress());
     state.RequestScrollToItem(200);
-    h.Pump();
-    CHECK(state.FirstVisibleItemIndex() >= 200);
-    CHECK(state.IsScrollInProgress());
-    state.ScrollToItem(10);   // scrollToItem stops it
     CHECK(!state.IsScrollInProgress());
+    h.Frames(10);
+    CHECK_EQ(state.FirstVisibleItemIndex(), 200);
+    CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
 }
 
 namespace {

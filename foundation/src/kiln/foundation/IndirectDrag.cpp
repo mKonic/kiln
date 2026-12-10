@@ -88,6 +88,8 @@ namespace kiln::foundation {
 
     void IndirectDragDetector::Process(IndirectPointerEvent& e, PointerEventPass pass) {
         if (e.changes.empty()) return;
+        const auto canStart = [&] { return !callbacks.canStart || callbacks.canStart(); };
+        if (m_Listening && callbacks.ownsDrag && !callbacks.ownsDrag()) Reset();
         const Axis axis = e.primaryDirectionalMotionAxis;
         auto findPointer = [&](std::int64_t id) -> IndirectPointerInputChange* {
             for (auto& c : e.changes) if (c.id == id) return &c;
@@ -99,7 +101,7 @@ namespace kiln::foundation {
         };
         switch (m_State) {
             case State::AwaitDown: {
-                if (!std::all_of(e.changes.begin(), e.changes.end(), [](const auto& c) { return c.ChangedToDownIgnoreConsumed(); })) return;
+                if (!canStart() || !std::all_of(e.changes.begin(), e.changes.end(), [](const auto& c) { return c.ChangedToDownIgnoreConsumed(); })) return;
                 IndirectPointerInputChange& down = e.changes.front();
                 if (m_AwaitSlop == AwaitSlop::NotInitialized)
                     m_AwaitSlop = callbacks.startDragImmediately && callbacks.startDragImmediately() ? AwaitSlop::No : AwaitSlop::Yes;
@@ -132,7 +134,7 @@ namespace kiln::foundation {
                         if (drag->ChangedToUpIgnoreConsumed()) {
                             if (auto* other = firstPressed()) m_Pointer = other->id;
                             else ToAwaitDown();
-                        } else if (auto post = PostSlop(PositionChange(*drag, axis, true))) {
+                        } else if (auto post = PostSlop(PositionChange(*drag, axis, true)); post && canStart()) {
                             drag->Consume();
                             SendStart(*m_InitialDown, *drag, axis, *post);
                             SendDelta(*drag, axis, *post);
@@ -192,8 +194,13 @@ namespace kiln::foundation {
         };
         struct IndirectDragNode final : ModifierNode, ui::IndirectPointerInputModifier {
             IndirectDragParams params;
-            explicit IndirectDragNode(IndirectDragParams p) : params(std::move(p)) {}
-            void OnParamsChanged() {}
+            explicit IndirectDragNode(IndirectDragParams p) : params(std::move(p)), detector(params.detector) {}
+            void OnParamsChanged() {
+                if (detector == params.detector) return;
+                detector->Reset();
+                detector = params.detector;
+            }
+            std::shared_ptr<IndirectDragDetector> detector;
             ui::IndirectPointerInputModifier* AsIndirectPointerInput() override { return this; }
             void OnDetach() override { params.detector->Reset(); }
             void OnIndirectPointerEvent(IndirectPointerEvent& e, PointerEventPass pass) override {

@@ -1,6 +1,7 @@
 # Declarations tools/gen-capi could not map (generated).
 kiln::material3::AppBarScope::Items: result: list of kiln::material3::internal::AppBarItem is internal
 kiln::material3::ButtonGroupScope::Items: result: list of type std::shared_ptr<kiln::material3::internal::ButtonGroupItem>
+kiln::material3::CarouselState::Scroll: parameter block: type kiln::rt::Task<void>
 kiln::material3::DatePickerState::Calendar: result: kiln::material3::internal::CalendarModel is internal
 kiln::material3::DateRangePickerState::Calendar: result: kiln::material3::internal::CalendarModel is internal
 kiln::material3::DropdownMenuPopup: parameter popupPositionProvider: kiln::material3::internal::DropdownMenuPositionProvider is internal

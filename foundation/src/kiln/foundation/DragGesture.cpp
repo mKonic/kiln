@@ -40,6 +40,7 @@ namespace kiln::foundation::detail {
 
             void OnPointerEvent(PointerEvent& event, PointerEventPass pass, IntSize) override {
                 if (!m_Binding.enabled) return;
+                if (m_Active && params.callbacks->ownsDrag && !params.callbacks->ownsDrag()) Reset(true);
                 if (pass == PointerEventPass::Main) {
                     // Track each finger in window coordinates, including its history before it
                     // takes over the drag. Never fit a velocity across two fingers' positions.
@@ -104,8 +105,10 @@ namespace kiln::foundation::detail {
                 if (params.callbacks->onDelta) params.callbacks->onDelta(delta);
             }
 
+            bool CanStart() const { return !params.callbacks->canStart || params.callbacks->canStart(); }
+
             void AwaitDown(PointerEvent& e, PointerEventPass pass) {
-                if (pass == PointerEventPass::Final) return;
+                if (pass == PointerEventPass::Final || !CanStart()) return;
                 // Hover pointers may coexist with the new touch; already pressed pointers may not.
                 PointerInputChange* down = nullptr;
                 for (auto& c : e.changes) {
@@ -138,7 +141,7 @@ namespace kiln::foundation::detail {
             }
 
             bool Waiting() const {
-                return m_Binding.enabled && (m_Phase == Phase::Slop || m_Phase == Phase::Pickup ||
+                return m_Binding.enabled && CanStart() && (m_Phase == Phase::Slop || m_Phase == Phase::Pickup ||
                                              (m_Phase == Phase::Down && m_SawInitialDown));
             }
 
@@ -191,7 +194,7 @@ namespace kiln::foundation::detail {
                 m_Total = m_Total + delta;
                 m_DragAccumulator = m_DragAccumulator + delta;
                 const auto over = AfterSlop(PointerSlop(Config(), c->type));
-                if (!over || YieldToAncestor()) {
+                if (!over || !CanStart() || YieldToAncestor()) {
                     m_VerifyFinal = true;
                     return;
                 }

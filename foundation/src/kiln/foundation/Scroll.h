@@ -12,6 +12,7 @@
 #include "kiln/foundation/BringIntoView.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Layouts.h"
+#include "kiln/foundation/MutatorMutex.h"
 #include "kiln/ui/NestedScroll.h"
 
 namespace kiln::foundation {
@@ -28,9 +29,14 @@ namespace kiln::foundation {
         virtual int ViewportSize() const = 0;
     };
 
+    struct ScrollScope {
+        kiln::Function<float(float)> scrollBy;
+        float ScrollBy(float pixels) const { return scrollBy(pixels); }
+    };
+
     class ScrollableState {
     public:
-        virtual ~ScrollableState() = default;
+        virtual ~ScrollableState();
         // Consumes up to `delta` in scroll direction, returns what was consumed.
         // (dispatchRawDelta: a raw delta, outside any scroll, does not count as a scroll action.)
         virtual float ConsumeScrollDelta(float delta) = 0;
@@ -55,37 +61,18 @@ namespace kiln::foundation {
         // For a scroll indicator; null where the state has none.
         virtual const ScrollIndicatorState* ScrollIndicator() const { return nullptr; }
 
-        // Stops a running fling or programmatic scroll (stopScroll()).
-        // The stopped scroll ends at its next frame; to everyone else it has ended now.
-        void StopScroll() {
-            if (!m_Stop) return;
-            auto stop = std::move(m_Stop);
-            m_Stop = nullptr;
-            ++m_ScrollToken;   // its EndScroll no longer matches
-            stop();
-            SetScrollInProgress(false);
-            OnScrollEnded();
-        }
-        bool HasRunningScroll() const { return bool(m_Stop); }
-        void SetScrollInProgress(bool v) { if (m_InProgress.Peek() != v) m_InProgress.Set(v); }   // used by the gesture code
+        // scroll(priority) { scrollBy(...) }: equal or higher priority interrupts; lower priority does not start.
+        rt::Task<> Scroll(kiln::Function<rt::Task<>(const ScrollScope&)> block, MutatePriority priority = MutatePriority::Default);
+        void StopScroll() { StopScroll(MutatePriority::Default); }
+        void StopScroll(MutatePriority priority);
 
-        // scroll { } (the scroll mutex): stops whatever runs, marks the scroll in progress and
-        // returns a token; `stop` is how a later scroll or a press stops this one.
-        std::uint64_t BeginScroll(kiln::Function<void()> stop) {
-            StopScroll();
-            m_Stop = std::move(stop);
-            SetScrollInProgress(true);
-            return ++m_ScrollToken;
-        }
-        bool IsCurrentScroll(std::uint64_t token) const { return token == m_ScrollToken; }
-        // Expires when the state is destroyed (a detaching scrollable may outlive it).
+        // Internal ownership shared by the modifier and scroll state implementations.
+        bool CanStartScroll(MutatePriority priority) const { return m_Mutex.CanAcquire(priority); }
+        std::uint64_t BeginScroll(kiln::Function<void()> stop) { return BeginScroll(std::move(stop), MutatePriority::Default); }
+        std::uint64_t BeginScroll(kiln::Function<void()> stop, MutatePriority priority);
+        bool IsCurrentScroll(std::uint64_t token) const { return m_Mutex.IsHeld(token); }
         std::weak_ptr<const char> AliveToken() const { return m_Alive; }
-        void EndScroll(std::uint64_t token) {
-            if (token != m_ScrollToken) return;
-            m_Stop = nullptr;
-            SetScrollInProgress(false);
-            OnScrollEnded();
-        }
+        void EndScroll(std::uint64_t token);
 
     protected:
         friend class ScrollingLogic;
@@ -99,8 +86,9 @@ namespace kiln::foundation {
             if (m_LastForward.Peek() != forward) m_LastForward.Set(forward);
             if (m_LastBackward.Peek() != backward) m_LastBackward.Set(backward);
         }
-        kiln::Function<void()> m_Stop;
-        std::uint64_t m_ScrollToken = 0;
+    private:
+        rt::Task<> RunScroll(kiln::Function<rt::Task<>(const ScrollScope&)> block, MutatePriority priority, std::weak_ptr<const char> alive);
+        MutatorMutex m_Mutex;
         std::shared_ptr<const char> m_Alive = std::make_shared<const char>(0);
     };
 
@@ -108,11 +96,12 @@ namespace kiln::foundation {
     // so the stop callback never outlives what it captures.
     struct ScrollSession {
         ScrollableState& state;
-        std::uint64_t token;
         std::weak_ptr<const char> alive;
-        ScrollSession(ScrollableState& s, kiln::Function<void()> stop) : state(s), token(s.BeginScroll(std::move(stop))), alive(s.AliveToken()) {}
+        std::uint64_t token;
+        ScrollSession(ScrollableState& s, kiln::Function<void()> stop, MutatePriority priority = MutatePriority::Default)
+            : state(s), alive(s.AliveToken()), token(s.BeginScroll(std::move(stop), priority)) {}
         ~ScrollSession() { if (!alive.expired()) state.EndScroll(token); }
-        bool Current() const { return state.IsCurrentScroll(token); }
+        bool Current() const { return !alive.expired() && state.IsCurrentScroll(token); }
         ScrollSession(const ScrollSession&) = delete;
         ScrollSession& operator=(const ScrollSession&) = delete;
     };
@@ -135,7 +124,10 @@ namespace kiln::foundation {
         bool CanScrollForward() const override { return m_CanForward.Get(); }
         bool CanScrollBackward() const override { return m_CanBackward.Get(); }
         // Returns the pixels it scrolled.
-        float ScrollTo(int value) { return ScrollBy(float(value - m_Value.Peek())); }
+        float ScrollTo(int value) {
+            ScrollSession session(*this, {});
+            return session.Current() ? ScrollBy(float(value - m_Value.Peek())) : 0.0f;
+        }
         rt::Task<> AnimateScrollTo(int value, anim::SpecPtr spec = anim::Spring());
 
         const ScrollIndicatorState* ScrollIndicator() const override { return &m_Indicator; }

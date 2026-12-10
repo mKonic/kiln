@@ -27,8 +27,7 @@ namespace kiln::foundation {
         int PageSpacing() const { return m_Spacing; }
 
         void ScrollToPage(int page, float pageOffsetFraction = 0);
-        // requestScrollToPage: the next measure starts at the page without stopping a scroll in
-        // progress.
+        // requestScrollToPage: apply on the next measure and cancel an interruptible scroll.
         void RequestScrollToPage(int page, float pageOffsetFraction = 0);
         rt::Task<> AnimateScrollToPage(int page, float pageOffsetFraction = 0, anim::SpecPtr spec = anim::Spring());
         // ScrollScope.updateCurrentPage: inside a custom scroll, jump to the page (snapToItem).

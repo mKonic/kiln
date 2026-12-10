@@ -116,8 +116,8 @@ namespace kiln::foundation {
         bool CanScrollBackward() const override { return m_CanBackward.Get(); }
         bool LaysOutOnScroll() const override { return true; }
         void ScrollToItem(int index, int offset = 0);
-        // requestScrollToItem: the next measure starts at index/offset (by index, not key) without
-        // stopping a scroll in progress.
+        // requestScrollToItem: the next measure starts at index/offset (by index, not key).
+        // Cancels an interruptible scroll.
         void RequestScrollToItem(int index, int offset = 0);
         // Scrolls in animated steps of up to 2500 dp (jumping to 100 items before the target when
         // further), then seeks the target once it is composed (LazyLayoutScrollScope).

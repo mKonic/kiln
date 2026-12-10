@@ -1,5 +1,6 @@
 #include "kiln/foundation/DragGesture.h"
 #include "kiln/foundation/IndirectDrag.h"
+#include "kiln/foundation/MutationJob.h"
 #include <kiln/Function.h>
 #include "kiln/foundation/Scroll.h"
 #include "kiln/foundation/Semantics.h"
@@ -17,6 +18,50 @@
 #include <limits>
 
 namespace kiln::foundation {
+
+    ScrollableState::~ScrollableState() {
+        m_Alive.reset();
+        m_Mutex.Acquire(MutatePriority::PreventUserInput, {});
+    }
+
+    std::uint64_t ScrollableState::BeginScroll(kiln::Function<void()> stop, MutatePriority priority) {
+        const auto token = m_Mutex.Acquire(priority, [this, stop = std::move(stop)] {
+            if (m_Alive) OnScrollEnded();
+            if (stop) stop();
+        });
+        if (token) m_InProgress.Set(true);
+        return token;
+    }
+
+    void ScrollableState::EndScroll(std::uint64_t token) {
+        if (!m_Mutex.IsHeld(token)) return;
+        m_Mutex.Release(token);
+        m_InProgress.Set(false);
+        OnScrollEnded();
+    }
+
+    void ScrollableState::StopScroll(MutatePriority priority) {
+        if (!m_Mutex.IsHeld()) return;
+        const auto token = m_Mutex.Acquire(priority, {});
+        if (!m_Mutex.IsHeld(token)) return;
+        m_Mutex.Release(token);
+        m_InProgress.Set(false);
+    }
+
+    rt::Task<> ScrollableState::Scroll(kiln::Function<rt::Task<>(const ScrollScope&)> block, MutatePriority priority) {
+        return RunScroll(std::move(block), priority, AliveToken());
+    }
+
+    rt::Task<> ScrollableState::RunScroll(kiln::Function<rt::Task<>(const ScrollScope&)> block, MutatePriority priority,
+                                          std::weak_ptr<const char> alive) {
+        if (alive.expired()) co_return;
+        ScrollSession session(*this, co_await detail::MutationJob{}, priority);
+        if (!session.Current()) co_return;
+        ScrollScope scope{ [this, alive, token = session.token](float px) {
+            return !alive.expired() && IsCurrentScroll(token) ? ScrollBy(px) : 0.0f;
+        } };
+        co_await block(scope);
+    }
 
     // --- ScrollState ------------------------------------------------------------------------
 
@@ -56,6 +101,7 @@ namespace kiln::foundation {
         anim::Animatable a(0.0f);
         bool stopped = false;
         ScrollSession session(state, [&] { stopped = true; a.Stop(); });
+        if (!session.Current()) co_return 0.0f;
         // ScrollExtensions.kt: previous counts what was consumed, so a frame also retries what the
         // last one could not take (content still growing); an edge does not end the animation.
         float previous = 0;
@@ -70,6 +116,12 @@ namespace kiln::foundation {
 
     class ScrollingLogic final : public NestedScrollConnection {
     public:
+        ~ScrollingLogic() override {
+            StopFling();
+            EndDrag(directDrag);
+            EndDrag(indirectDrag);
+        }
+
         ScrollableState* state = nullptr;
         std::weak_ptr<const char> stateAlive;
         Orientation orientation = Orientation::Vertical;
@@ -91,48 +143,67 @@ namespace kiln::foundation {
         // performScroll: pre -> self -> post, all in pixel (drag) direction. Returns consumed.
         std::shared_ptr<OverscrollEffect> overscroll;
 
+        bool CanStart(MutatePriority priority) const { return !stateAlive.expired() && state->CanStartScroll(priority); }
+        bool Owns(std::uint64_t token) const { return !stateAlive.expired() && state->IsCurrentScroll(token); }
+
         // performScroll, through the overscroll effect when there is one.
-        Offset Dispatch(Offset delta, NestedScrollSource src) {
-            if (overscroll) return overscroll->ApplyToScroll(delta, src, [this, src](Offset d) { return DispatchNested(d, src); });
-            return DispatchNested(delta, src);
+        Offset Dispatch(Offset delta, NestedScrollSource src, std::uint64_t token) {
+            if (!Owns(token)) return {};
+            if (overscroll) return overscroll->ApplyToScroll(delta, src, [this, src, token](Offset d) { return DispatchNested(d, src, token); });
+            return DispatchNested(delta, src, token);
         }
 
-        Offset DispatchNested(Offset delta, NestedScrollSource src) {
+        Offset DispatchNested(Offset delta, NestedScrollSource src, std::uint64_t token) {
+            if (!Owns(token)) return {};
             const Offset pre = node ? node->DispatchPreScroll(delta, src) : Offset{};
+            if (!Owns(token)) return pre;
             const Offset left = delta - pre;
             const float selfConsumed = Reverse(state->ScrollBy(Reverse(Axis(left))));
             const Offset self = Single(selfConsumed);
             if (node) node->DispatchOnScrollChanged(self);
-            const Offset post = node ? node->DispatchPostScroll(self, left - self, src) : Offset{};
+            const Offset post = node && Owns(token) ? node->DispatchPostScroll(self, left - self, src) : Offset{};
             return pre + self + post;
         }
 
+        bool StartDrag(std::uint64_t& token) {
+            if (!CanStart(MutatePriority::UserInput)) return false;
+            token = state->BeginScroll({}, MutatePriority::UserInput);
+            return token != 0;
+        }
+        bool EndDrag(std::uint64_t& token) {
+            const auto active = std::exchange(token, 0);
+            if (!Owns(active)) return false;
+            state->EndScroll(active);
+            return true;
+        }
+        std::uint64_t directDrag = 0, indirectDrag = 0;
+
         // A child's leftover reaches us: scroll it unless we are scrolling ourselves.
         Offset OnPostScroll(Offset, Offset available, NestedScrollSource) override {
-            if (state->IsScrollInProgress()) return {};
+            if (stateAlive.expired() || state->IsScrollInProgress()) return {};
             return Single(Reverse(state->ScrollBy(Reverse(Axis(available)))));
         }
         // A child's leftover fling: fling it here, in this node's own (cancellable) job.
         rt::Task<Offset> OnPostFling(Offset, Offset available) override {
-            if (m_Flinging) co_return Offset{};
+            if (m_Flinging || !CanStart(MutatePriority::Default)) co_return Offset{};
             StartFling(available);
             co_return available;
         }
 
-        bool Flinging() const { return m_Flinging; }
-        void StopFling() {
-            m_FlingJob.Cancel();
-            if (m_Flinging) { m_Flinging = false; if (!stateAlive.expired()) state->EndScroll(m_Token); }
-        }
+        void StopFling() { m_FlingJob.Cancel(); }
 
         void StartFling(Offset velocity) {
+            if (!CanStart(MutatePriority::Default)) return;
+            StopFling();
             m_FlingJob = rt::Launch(rt::Dispatcher::Main(), Fling(velocity));
         }
 
     private:
         rt::Task<> Fling(Offset velocity) {
+            ScrollSession session(*state, co_await detail::MutationJob{});
+            if (!session.Current()) co_return;
             m_Flinging = true;
-            m_Token = state->BeginScroll([this] { m_FlingJob.Cancel(); m_Flinging = false; state->SetScrollInProgress(false); });
+            struct Reset { bool& flag; ~Reset() { flag = false; } } reset{ m_Flinging };
             // The stretch may take the velocity to relax (applyToFling's first half).
             const Offset relaxed = overscroll ? overscroll->ConsumePreFling(velocity) : Offset{};
             velocity = velocity - relaxed;
@@ -141,8 +212,8 @@ namespace kiln::foundation {
             float remaining = Axis(available);
             if (flingBehavior) {
                 // Custom (snapping) flings run even at zero velocity: a release settles.
-                kiln::Function<float(float)> scrollBy = [this](float d) {
-                    return Reverse(Axis(Dispatch(Single(Reverse(d)), NestedScrollSource::SideEffect)));
+                kiln::Function<float(float)> scrollBy = [this, token = session.token](float d) {
+                    return Reverse(Axis(Dispatch(Single(Reverse(d)), NestedScrollSource::SideEffect, token)));
                 };
                 remaining = Reverse(co_await flingBehavior(std::move(scrollBy), Reverse(remaining)));
             } else if (std::abs(remaining) > 1) {   // DefaultFlingBehavior: below 1 px/s the spline gives NaNs
@@ -154,7 +225,7 @@ namespace kiln::foundation {
                 co_await a.AnimateDecay(remaining, decay, [&](float value) {
                     const float delta = value - last;
                     last = value;
-                    const float consumed = Axis(Dispatch(Single(delta), NestedScrollSource::SideEffect));
+                    const float consumed = Axis(Dispatch(Single(delta), NestedScrollSource::SideEffect, session.token));
                     velocityLeft = a.Velocity()[0];
                     if (std::abs(delta - consumed) > 0.5f) a.Stop();   // hit an edge
                 });
@@ -164,13 +235,10 @@ namespace kiln::foundation {
             if (node) left = left - co_await node->DispatchPostFling(available - Single(remaining), Single(remaining));
             // Whatever is left hits the edge (applyToFling's second half; also releases a pull).
             if (overscroll) overscroll->AbsorbPostFling(left);
-            m_Flinging = false;
-            state->EndScroll(m_Token);
         }
 
-        rt::Job m_FlingJob;
-        std::uint64_t m_Token = 0;
         bool m_Flinging = false;
+        rt::Job m_FlingJob;
     };
 
     // --- ContentInViewNode (bring into view for scroll containers) ----------------------------
@@ -191,7 +259,8 @@ namespace kiln::foundation {
             rt::Job job;
 
             explicit ContentInViewNode(ContentInViewParams p) : params(std::move(p)) {}
-            void OnParamsChanged() {}
+            void OnParamsChanged() { job.Cancel(); }
+            void OnDetach() override { job.Cancel(); }
             LayoutModifier* AsLayout() override { return this; }
             ui::BringIntoViewResponder* AsBringIntoViewResponder() override { return this; }
 
@@ -288,15 +357,15 @@ namespace kiln::foundation {
             // UpdatableAnimationState.animateToZero with the default spring, retargeted after
             // every frame to what is still left to scroll.
             rt::Task<> Animate(IntOffset adjust) {
+                if (!params.logic->CanStart(MutatePriority::Default)) { requests.clear(); tracking = false; co_return; }
                 ScrollableState* state = params.logic->state;
-                if (!state) co_return;
                 struct Reset {
                     ContentInViewNode* n;
                     ~Reset() { n->running = false; n->tracking = false; n->requests.clear(); }
                 } reset{ this };
                 running = true;
-                bool stopped = false;
-                ScrollSession session(*state, [&stopped] { stopped = true; });
+                ScrollSession session(*state, co_await detail::MutationJob{});
+                if (!session.Current()) co_return;
                 float value = ScrollDelta(adjust), velocity = 0;
                 std::int64_t last = -1;
                 const float sign = params.logic->reverse ? 1.0f : -1.0f;
@@ -314,7 +383,7 @@ namespace kiln::foundation {
                 };
                 while (std::abs(value) >= 0.01f) {
                     const std::int64_t now = co_await rt::NextFrame();
-                    if (stopped) co_return;
+                    if (!session.Current()) co_return;
                     if (last < 0) last = now;
                     const float scale = anim::DurationScale();
                     float next = 0;
@@ -333,8 +402,7 @@ namespace kiln::foundation {
                 }
                 if (value != 0) {
                     co_await rt::NextFrame();
-                    if (stopped) co_return;
-                    scroll(value);
+                    if (session.Current()) scroll(value);
                 }
             }
         };
@@ -345,11 +413,23 @@ namespace kiln::foundation {
         struct NestedNode final : NestedScrollNode {
             NestedParams params;
             explicit NestedNode(NestedParams p) : params(std::move(p)) { Apply(); }
-            void OnParamsChanged() { Apply(); }
-            void Apply() { connection = params.logic.get(); params.logic->node = this; }
+            void OnParamsChanged() {
+                if (auto old = attached.lock(); old && old != params.logic) {
+                    if (old->node == this) old->node = nullptr;
+                    old->StopFling();
+                    old->semanticsScroll.Cancel();
+                }
+                Apply();
+            }
+            void Apply() { attached = params.logic; connection = params.logic.get(); params.logic->node = this; }
             bool IsScrollableContainer() const override { return true; }
             void OnAttach() override { params.logic->node = this; }
-            void OnDetach() override { if (params.logic->node == this) params.logic->node = nullptr; params.logic->StopFling(); }
+            void OnDetach() override {
+                if (params.logic->node == this) params.logic->node = nullptr;
+                params.logic->StopFling();
+                params.logic->semanticsScroll.Cancel();
+            }
+            std::weak_ptr<ScrollingLogic> attached;
         };
 
         // ScrollableNode's FocusTargetModifierNode(Focusability.Never): a focus group around the
@@ -401,7 +481,8 @@ namespace kiln::foundation {
                 if (Low(target)) continue;
                 float animValue = 0;
                 bool stopped = false;
-                auto dispatch = [&](float d) { return logic->Axis(logic->DispatchNested(logic->Single(d), NestedScrollSource::UserInput)); };
+                std::uint64_t token = 0;
+                auto dispatch = [&](float d) { return logic->Axis(logic->DispatchNested(logic->Single(d), NestedScrollSource::UserInput, token)); };
                 // waitNextScrollDelta: the next notch within `timeout` ms starts over from it.
                 auto waitNext = [&](std::int64_t timeout) -> rt::Task<bool> {
                     if (timeout < 0) co_return false;
@@ -421,7 +502,10 @@ namespace kiln::foundation {
                     }
                 };
                 {
-                    ScrollSession session(*logic->state, [&] { stopped = true; });
+                    if (!logic->CanStart(MutatePriority::UserInput)) break;
+                    ScrollSession session(*logic->state, [&] { stopped = true; w->scrolling = false; w->queue.clear(); }, MutatePriority::UserInput);
+                    if (!session.Current()) break;
+                    token = session.token;
                     w->scrolling = true;
                     bool required = true;
                     while (required && !stopped) {
@@ -474,7 +558,9 @@ namespace kiln::foundation {
                 }
                 // shouldBeTriggeredByMouseWheel: the default decay never runs for a wheel.
                 if (logic->flingBehavior && !stopped) logic->StartFling(logic->Single(v));
+                if (stopped) w->velocity.Reset();
             }
+            w->queue.clear();
             w->running = false;
         }
 
@@ -484,6 +570,7 @@ namespace kiln::foundation {
             struct Guard { std::shared_ptr<WheelLogic> w; ~Guard() { w->job.Cancel(); w->running = false; w->scrolling = false; } } guard{ w };
             // onScrollingEvent: queue the pixel delta (drag direction) if we can scroll that way.
             auto offer = [&s, logic, w](PointerEvent& e) {
+                if (!logic->CanStart(MutatePriority::UserInput)) return false;
                 const auto& cfg = s.Config();
                 // AndroidConfig.calculateMouseWheelScroll: every change's scrollDelta summed, times
                 // -factor (wheel up = finger moving down = towards the start).
@@ -506,8 +593,7 @@ namespace kiln::foundation {
                 if (e->type != PointerEventType::Scroll || e->changes.empty() || isConsumed(*e)) continue;
                 // Already scrolling from earlier notches: take it first (priority over children).
                 if (w->scrolling) {
-                    offer(*e);
-                    for (auto& c : e->changes) c.Consume();
+                    if (offer(*e)) for (auto& c : e->changes) c.Consume();
                     continue;
                 }
                 auto m = co_await s.AwaitPointerEvent(PointerEventPass::Main);
@@ -541,15 +627,17 @@ namespace kiln::foundation {
                 p->velocity.AddDataPoint(d.time, d.value);
                 bool stopped = false;
                 {
-                    ScrollSession session(*logic->state, [&] { stopped = true; });
+                    if (!logic->CanStart(MutatePriority::UserInput)) break;
+                    ScrollSession session(*logic->state, [&] { stopped = true; p->scrolling = false; p->queue.clear(); }, MutatePriority::UserInput);
+                    if (!session.Current()) break;
                     p->scrolling = true;
-                    logic->Dispatch(logic->Single(d.value), NestedScrollSource::UserInput);
+                    logic->Dispatch(logic->Single(d.value), NestedScrollSource::UserInput, session.token);
                     while (!d.end && !stopped) {
                         while (p->queue.empty() && !stopped) co_await rt::NextFrame();
                         if (stopped) break;
                         d = *p->Sum();
                         p->velocity.AddDataPoint(d.time, d.value);
-                        logic->Dispatch(logic->Single(d.value), NestedScrollSource::UserInput);
+                        logic->Dispatch(logic->Single(d.value), NestedScrollSource::UserInput, session.token);
                     }
                     p->scrolling = false;
                 }
@@ -557,6 +645,7 @@ namespace kiln::foundation {
                 p->velocity.Reset();
                 if (!stopped) logic->StartFling(logic->Single(v));
             }
+            p->queue.clear();
             p->running = false;
         }
 
@@ -569,6 +658,7 @@ namespace kiln::foundation {
             };
             // onScrollingEvent: queue the (negated) pan offsets this container can take.
             auto offer = [logic, p, can](PointerEvent& e) {
+                if (!logic->CanStart(MutatePriority::UserInput)) return false;
                 if (e.changes.empty()) return p->scrolling;
                 const PointerInputChange& c = e.changes[0];
                 bool sent = false;
@@ -596,8 +686,7 @@ namespace kiln::foundation {
                 auto e = co_await s.AwaitPointerEvent(PointerEventPass::Initial);
                 if (!isPan(*e) || isConsumed(*e)) continue;
                 if (p->scrolling) {
-                    offer(*e);
-                    for (auto& c : e->changes) c.Consume();
+                    if (offer(*e)) for (auto& c : e->changes) c.Consume();
                     continue;
                 }
                 auto m = co_await s.AwaitPointerEvent(PointerEventPass::Main);
@@ -666,7 +755,8 @@ namespace kiln::foundation {
 
     Modifier Scrollable(Modifier m, ScrollableState& state, Orientation o, ScrollableOptions opt) {
         std::shared_ptr<ScrollingLogic> logic = std::make_shared<ScrollingLogic>();
-        if (auto* c = rt::Composition::Current()) logic = c->Remember<std::shared_ptr<ScrollingLogic>>([&] { return logic; });
+        if (auto* c = rt::Composition::Current())
+            logic = c->Remember<std::shared_ptr<ScrollingLogic>>([&] { return logic; }, rt::Keys(reinterpret_cast<std::uintptr_t>(&state)));
         logic->state = &state;
         logic->stateAlive = state.AliveToken();
         logic->orientation = o;
@@ -686,8 +776,10 @@ namespace kiln::foundation {
             const IntSize v = logic->viewport;
             const float size = float(logic->orientation == Orientation::Vertical ? v.height : v.width);
             const float amount = e.keyCode == ui::keys::PageUp ? size : -size;   // in drag direction
-            ScrollSession session(*logic->state, [] {});
-            logic->Dispatch(logic->Single(amount), NestedScrollSource::UserInput);
+            if (!logic->CanStart(MutatePriority::UserInput)) return false;
+            ScrollSession session(*logic->state, {}, MutatePriority::UserInput);
+            if (!session.Current()) return false;
+            logic->Dispatch(logic->Single(amount), NestedScrollSource::UserInput, session.token);
             return true;
         });
         // SemanticsActions.ScrollBy (semanticsScrollBy): an animated scroll along our axis.
@@ -708,45 +800,39 @@ namespace kiln::foundation {
             logic->indirect = std::make_shared<IndirectDragDetector>();
             std::weak_ptr<ScrollingLogic> w = logic;
             auto& cb = logic->indirect->callbacks;
-            cb.startDragImmediately = [w] { auto l = w.lock(); return l && (l->Flinging() || l->state->HasRunningScroll()); };
-            cb.onStart = [w](Offset) {
-                auto l = w.lock();
-                if (!l) return;
-                if (l->Flinging()) l->StopFling();
-                else if (l->state->HasRunningScroll()) l->state->StopScroll();
-                l->state->SetScrollInProgress(true);
-            };
+            cb.canStart = [w] { auto l = w.lock(); return l && l->CanStart(MutatePriority::UserInput); };
+            cb.ownsDrag = [w] { auto l = w.lock(); return l && l->Owns(l->indirectDrag); };
+            cb.startDragImmediately = [w] { auto l = w.lock(); return l && !l->stateAlive.expired() && l->state->IsScrollInProgress(); };
+            cb.onStart = [w](Offset) { if (auto l = w.lock()) l->StartDrag(l->indirectDrag); };
             cb.onDelta = [w](Offset d) {
-                if (auto l = w.lock()) l->Dispatch(l->Single(-l->Axis(d)), NestedScrollSource::UserInput);
+                if (auto l = w.lock()) l->Dispatch(l->Single(-l->Axis(d)), NestedScrollSource::UserInput, l->indirectDrag);
             };
             cb.onStop = [w](Offset v) {
-                auto l = w.lock();
-                if (!l) return;
-                l->state->SetScrollInProgress(false);
-                l->StartFling(l->Single(-l->Axis(v)));
+                if (auto l = w.lock(); l && l->EndDrag(l->indirectDrag)) l->StartFling(l->Single(-l->Axis(v)));
             };
-            cb.onCancel = [w] { if (auto l = w.lock()) l->state->SetScrollInProgress(false); };
+            cb.onCancel = [w] { if (auto l = w.lock()) l->EndDrag(l->indirectDrag); };
         }
         logic->indirect->orientation = o;
         m = IndirectDrag(std::move(m), logic->indirect);
         detail::DragGestureCallbacks drag;
         drag.allowMouse = false;
+        drag.canStart = [logic] { return logic->CanStart(MutatePriority::UserInput); };
+        drag.ownsDrag = [logic] { return logic->Owns(logic->directDrag); };
         drag.startImmediately = [logic] {
             return logic->state->IsScrollInProgress() || (logic->overscroll && logic->overscroll->IsInProgress());
         };
         drag.onStart = [logic](Offset, Density density, const ViewConfiguration& config) {
             logic->density = density;
             logic->friction = config.scrollFriction;
-            if (logic->Flinging()) logic->StopFling();
-            else logic->state->StopScroll();
-            logic->state->SetScrollInProgress(true);
+            logic->StartDrag(logic->directDrag);
         };
-        drag.onDelta = [logic](Offset d) { logic->Dispatch(logic->Single(logic->Axis(d)), NestedScrollSource::UserInput); };
+        drag.onDelta = [logic](Offset d) {
+            logic->Dispatch(logic->Single(logic->Axis(d)), NestedScrollSource::UserInput, logic->directDrag);
+        };
         drag.onStop = [logic](Offset v) {
-            logic->state->SetScrollInProgress(false);
-            logic->StartFling(logic->Single(logic->Axis(v)));
+            if (logic->EndDrag(logic->directDrag)) logic->StartFling(logic->Single(logic->Axis(v)));
         };
-        drag.onReset = [st = &state, alive = logic->stateAlive] { if (!alive.expired()) st->SetScrollInProgress(false); };
+        drag.onReset = [logic] { logic->EndDrag(logic->directDrag); };
         m = detail::DragGesture(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state), opt.reverseDirection),
                                 o, true, opt.interactionSource, std::move(drag));
         m = PointerInput(std::move(m), rt::Keys(reinterpret_cast<std::uintptr_t>(&state), int(o), 1), [logic](PointerInputScope& s) {

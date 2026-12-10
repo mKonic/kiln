@@ -20,6 +20,8 @@ namespace kiln::foundation {
     class IndirectDragDetector {
     public:
         struct Callbacks {
+            kiln::Function<bool()> canStart;
+            kiln::Function<bool()> ownsDrag;
             kiln::Function<bool()> startDragImmediately;
             kiln::Function<void(Offset startedAt)> onStart;
             kiln::Function<void(Offset delta)> onDelta;

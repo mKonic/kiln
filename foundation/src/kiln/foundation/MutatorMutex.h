@@ -17,16 +17,16 @@ namespace kiln::foundation {
     public:
         // mutate(priority): 0 when the running mutation has a higher priority; otherwise the
         // running one is interrupted and the returned token holds the mutex until Release.
+        bool CanAcquire(MutatePriority priority) const { return m_Token == 0 || priority >= m_Priority; }
+        bool IsHeld() const { return m_Token != 0; }
         std::uint64_t Acquire(MutatePriority priority, kiln::Function<void()> interrupt) {
-            if (m_Token != 0 && priority < m_Priority) return 0;
-            if (m_Token != 0) {
-                auto previous = std::exchange(m_Interrupt, nullptr);
-                m_Token = 0;
-                if (previous) previous();
-            }
+            if (!CanAcquire(priority)) return 0;
+            auto previous = std::exchange(m_Interrupt, std::move(interrupt));
             m_Priority = priority;
-            m_Interrupt = std::move(interrupt);
-            return m_Token = ++m_Next;
+            const auto token = m_Token = ++m_Next;
+            if (previous) previous();
+            // Cancellation runs user cleanup, which may itself start another mutation.
+            return IsHeld(token) ? token : 0;
         }
         void Release(std::uint64_t token) {
             if (token == 0 || token != m_Token) return;
