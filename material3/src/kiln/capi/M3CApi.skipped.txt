@@ -9,10 +9,13 @@ kiln::material3::FromToken: parameter token: kiln::material3::tokens::MotionSche
 kiln::material3::FromToken: parameter token: kiln::material3::tokens::ShapeToken is internal
 kiln::material3::FromToken: parameter token: kiln::material3::tokens::TypographyToken is internal
 kiln::material3::MenuDefaults::rememberDropdownMenuPopupPositionProvider: parameter dropdownMenuAnchorPosition: kiln::material3::internal::MenuAnchorPosition is internal
+kiln::material3::SliderState::Drag: parameter block: type kiln::rt::Task<void>
 kiln::material3::Value: parameter token: kiln::material3::tokens::ColorToken is internal
 kiln::material3::Value: parameter token: kiln::material3::tokens::MotionSchemeToken is internal
 kiln::material3::Value: parameter token: kiln::material3::tokens::ShapeToken is internal
 kiln::material3::Value: parameter token: kiln::material3::tokens::TypographyToken is internal
 kiln::material3::WideNavigationRailItemDefaults::indicatorPadding: result: kiln::material3::internal::DynamicPaddingValues is not default-constructible
+kiln::ui::Configuration::displayRotation: field left at its default: requires an additive C API (v1 initializer and layout)
 kiln::material3::FloatingActionButtonMenuScope::state: field left at its default: type std::shared_ptr<kiln::material3::internal::FabMenuState>
+kiln::text::Font::variation: field left at its default: requires an additive C API (v1 initializer and array stride); variationSettings remains available
 kiln::material3::WideNavigationRailItemOptions::indicatorPadding: field left at its default: kiln::material3::internal::DynamicPaddingValues is not default-constructible

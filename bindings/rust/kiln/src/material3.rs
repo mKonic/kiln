@@ -1554,6 +1554,14 @@ pub fn outlined_text_field_defaults_container(enabled: bool, is_error: bool, int
     unsafe { sys::kiln_m3_outlined_text_field_defaults_container(here(), enabled, is_error, interaction_source, modifier.raw(), colors, shape, focused_border_thickness, unfocused_border_thickness) }
 }
 #[track_caller]
+pub fn text_field_defaults_decorator(state: *mut sys::kiln_text_field_state, interaction_source: *mut sys::kiln_interaction_source, options: *const sys::kiln_m3_text_field_options, container: impl IntoCallback<sys::kiln_fn>) -> sys::kiln_m3_fn_fn {
+    unsafe { sys::kiln_m3_text_field_defaults_decorator(here(), state, interaction_source, options, container.into_callback()) }
+}
+#[track_caller]
+pub fn outlined_text_field_defaults_decorator(state: *mut sys::kiln_text_field_state, interaction_source: *mut sys::kiln_interaction_source, options: *const sys::kiln_m3_text_field_options, container: impl IntoCallback<sys::kiln_fn>) -> sys::kiln_m3_fn_fn {
+    unsafe { sys::kiln_m3_outlined_text_field_defaults_decorator(here(), state, interaction_source, options, container.into_callback()) }
+}
+#[track_caller]
 pub fn text_field(state: *mut sys::kiln_text_field_state, modifier: Modifier, options: *const sys::kiln_m3_text_field_options) {
     unsafe { sys::kiln_m3_text_field(here(), state, modifier.raw(), options) }
 }
@@ -3737,6 +3745,12 @@ pub fn wide_navigation_rail(modifier: Modifier, options: *const sys::kiln_m3_wid
     unsafe { sys::kiln_m3_wide_navigation_rail(here(), modifier.raw(), options, content.into_callback()) }
 }
 #[track_caller]
+pub fn wide_navigation_rail_defaults_modal_expanded_properties() -> sys::kiln_m3_modal_wide_navigation_rail_properties {
+    let mut out: sys::kiln_m3_modal_wide_navigation_rail_properties = Default::default();
+    unsafe { sys::kiln_m3_modal_wide_navigation_rail_properties_init(&mut out); sys::kiln_m3_wide_navigation_rail_defaults_modal_expanded_properties(here(), &mut out); }
+    out
+}
+#[track_caller]
 pub fn modal_wide_navigation_rail(modifier: Modifier, options: *const sys::kiln_m3_modal_wide_navigation_rail_options, content: impl IntoCallback<sys::kiln_fn>) {
     unsafe { sys::kiln_m3_modal_wide_navigation_rail(here(), modifier.raw(), options, content.into_callback()) }
 }
@@ -4713,6 +4727,9 @@ pub fn carousel_state_is_scroll_in_progress(this: *const sys::kiln_m3_carousel_s
 }
 pub fn carousel_state_scroll_to_item(this: *mut sys::kiln_m3_carousel_state, item: i32) {
     unsafe { sys::kiln_m3_carousel_state_scroll_to_item(this, item) }
+}
+pub fn carousel_state_dispatch_raw_delta(this: *mut sys::kiln_m3_carousel_state, delta: f32) -> f32 {
+    unsafe { sys::kiln_m3_carousel_state_dispatch_raw_delta(this, delta) }
 }
 pub fn carousel_state_animate_scroll_to_item(this: *mut sys::kiln_m3_carousel_state, item: i32, animation_spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>) {
     unsafe { sys::kiln_m3_carousel_state_animate_scroll_to_item(this, item, animation_spec, done.into_callback()) }

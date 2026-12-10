@@ -174,6 +174,7 @@ namespace kpp::m3 {
         int32_t current_item() const;
         bool is_scroll_in_progress() const;
         void scroll_to_item(int32_t item) const;
+        float dispatch_raw_delta(float delta) const;
         void animate_scroll_to_item(int32_t item, const kiln_anim_spec* animation_spec = {}, kpp::Callback<kiln_fn> done = {}) const;
         kiln_pager_state* pager_state() const;
         kiln_pager_state* pager_state_2() const;
@@ -681,6 +682,7 @@ namespace kpp::m3 {
     inline int32_t CarouselState::current_item() const { return kiln_m3_carousel_state_current_item(m_H); }
     inline bool CarouselState::is_scroll_in_progress() const { return kiln_m3_carousel_state_is_scroll_in_progress(m_H); }
     inline void CarouselState::scroll_to_item(int32_t item) const { kiln_m3_carousel_state_scroll_to_item(m_H, item); }
+    inline float CarouselState::dispatch_raw_delta(float delta) const { return kiln_m3_carousel_state_dispatch_raw_delta(m_H, delta); }
     inline void CarouselState::animate_scroll_to_item(int32_t item, const kiln_anim_spec* animation_spec, kpp::Callback<kiln_fn> done) const { kiln_m3_carousel_state_animate_scroll_to_item(m_H, item, animation_spec, done.release()); }
     inline kiln_pager_state* CarouselState::pager_state() const { return kiln_m3_carousel_state_pager_state(m_H); }
     inline kiln_pager_state* CarouselState::pager_state_2() const { return kiln_m3_carousel_state_pager_state_2(m_H); }
@@ -1224,6 +1226,8 @@ namespace kpp::m3 {
     inline kiln_m3_text_field_colors outlined_text_field_defaults_colors(kpp::Key key = {}) { kiln_m3_text_field_colors o; kiln_m3_text_field_colors_init(&o); kiln_m3_outlined_text_field_defaults_colors(key, &o); return o; }
     inline kiln_m3_text_field_colors outlined_text_field_defaults_tonal_colors(kpp::Key key = {}) { kiln_m3_text_field_colors o; kiln_m3_text_field_colors_init(&o); kiln_m3_outlined_text_field_defaults_tonal_colors(key, &o); return o; }
     inline void outlined_text_field_defaults_container(bool enabled, bool is_error, kiln_interaction_source* interaction_source, kpp::Modifier modifier, const kiln_m3_text_field_colors* colors, const kiln_shape* shape, float focused_border_thickness, float unfocused_border_thickness, kpp::Key key = {}) { kiln_m3_outlined_text_field_defaults_container(key, enabled, is_error, interaction_source, modifier, colors, shape, focused_border_thickness, unfocused_border_thickness); }
+    inline kiln_m3_fn_fn text_field_defaults_decorator(kiln_text_field_state* state = {}, kiln_interaction_source* interaction_source = {}, const kiln_m3_text_field_options* options = {}, kpp::Callback<kiln_fn> container = {}, kpp::Key key = {}) { return kiln_m3_text_field_defaults_decorator(key, state, interaction_source, options, container.release()); }
+    inline kiln_m3_fn_fn outlined_text_field_defaults_decorator(kiln_text_field_state* state = {}, kiln_interaction_source* interaction_source = {}, const kiln_m3_text_field_options* options = {}, kpp::Callback<kiln_fn> container = {}, kpp::Key key = {}) { return kiln_m3_outlined_text_field_defaults_decorator(key, state, interaction_source, options, container.release()); }
     inline void text_field(kiln_text_field_state* state = {}, kpp::Modifier modifier = {}, const kiln_m3_text_field_options* options = {}, kpp::Key key = {}) { kiln_m3_text_field(key, state, modifier, options); }
     inline void outlined_text_field(kiln_text_field_state* state = {}, kpp::Modifier modifier = {}, const kiln_m3_text_field_options* options = {}, kpp::Key key = {}) { kiln_m3_outlined_text_field(key, state, modifier, options); }
     inline void secure_text_field(kiln_text_field_state* state = {}, kpp::Modifier modifier = {}, const kiln_m3_secure_text_field_options* options = {}, kpp::Key key = {}) { kiln_m3_secure_text_field(key, state, modifier, options); }
@@ -1721,6 +1725,7 @@ namespace kpp::m3 {
     inline kiln_m3_navigation_item_colors wide_navigation_rail_item_defaults_colors(kpp::Key key = {}) { kiln_m3_navigation_item_colors o; kiln_m3_navigation_item_colors_init(&o); kiln_m3_wide_navigation_rail_item_defaults_colors(key, &o); return o; }
     inline kiln_m3_navigation_item_colors wide_navigation_rail_item_defaults_colors_selected_icon_color(kiln_color selected_icon_color = {}, kiln_color selected_text_color_top_icon_position = {}, kiln_color selected_text_color_start_icon_position = {}, kiln_color selected_indicator_color = {}, kiln_color unselected_icon_color = {}, kiln_color unselected_text_color = {}, kiln_color disabled_icon_color = {}, kiln_color disabled_text_color = {}, kpp::Key key = {}) { kiln_m3_navigation_item_colors o; kiln_m3_navigation_item_colors_init(&o); kiln_m3_wide_navigation_rail_item_defaults_colors_selected_icon_color(key, selected_icon_color, selected_text_color_top_icon_position, selected_text_color_start_icon_position, selected_indicator_color, unselected_icon_color, unselected_text_color, disabled_icon_color, disabled_text_color, &o); return o; }
     inline void wide_navigation_rail(kpp::Modifier modifier = {}, const kiln_m3_wide_navigation_rail_options* options = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_m3_wide_navigation_rail(key, modifier, options, content.release()); }
+    inline kiln_m3_modal_wide_navigation_rail_properties wide_navigation_rail_defaults_modal_expanded_properties(kpp::Key key = {}) { kiln_m3_modal_wide_navigation_rail_properties o; kiln_m3_modal_wide_navigation_rail_properties_init(&o); kiln_m3_wide_navigation_rail_defaults_modal_expanded_properties(key, &o); return o; }
     inline void modal_wide_navigation_rail(kpp::Modifier modifier = {}, const kiln_m3_modal_wide_navigation_rail_options* options = {}, kpp::Callback<kiln_fn> content = {}, kpp::Key key = {}) { kiln_m3_modal_wide_navigation_rail(key, modifier, options, content.release()); }
     inline void wide_navigation_rail_item(bool selected, kpp::Callback<kiln_fn> on_click, kpp::Callback<kiln_fn> icon, kpp::Callback<kiln_fn> label, bool rail_expanded, kpp::Modifier modifier = {}, const kiln_m3_wide_navigation_rail_item_options* options = {}, kpp::Key key = {}) { kiln_m3_wide_navigation_rail_item(key, selected, on_click.release(), icon.release(), label.release(), rail_expanded, modifier, options); }
     inline kiln_m3_material_theme_values local_material_theme_current(kpp::Key key = {}) { kiln_m3_material_theme_values o; kiln_m3_material_theme_values_init(&o); kiln_m3_local_material_theme_current(key, &o); return o; }

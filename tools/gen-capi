@@ -29,6 +29,7 @@ import shlex
 import subprocess
 import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import clang.cindex as ci
 
@@ -36,6 +37,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_NAMES = set(re.findall(r'\bkiln_\w+', open(os.path.join(ROOT, 'include/kiln/kiln.h')).read()))
 M3_DIR = os.path.join(ROOT, 'material3/src/kiln/material3')
 SKIP_NAMESPACES = {'internal', 'detail', 'tokens', 'impl'}
+# Existing _init functions write the full original C struct, and kiln_font is also
+# passed in arrays whose stride must not change. Expose new fields through a
+# separate API rather than growing these v1 layouts during regeneration.
+ABI_V1_OMITTED_FIELDS = {
+    ('kiln::ui::Configuration', 'displayRotation'): 'requires an additive C API (v1 initializer and layout)',
+    ('kiln::text::Font', 'variation'): 'requires an additive C API (v1 initializer and array stride); variationSettings remains available',
+}
 
 
 def snake(name):
@@ -154,6 +162,14 @@ class Callback:
     ret: object     # Mapping or None for void
     ret_cpp: str
     cpp_sig: str
+    ret_struct: Struct | None = None
+    adapter: str = ''
+
+    def c_signature(self):
+        args = tuple(m.c for m, _ in self.args)
+        if self.ret_struct:
+            args += (f'{self.ret_struct.c}*',)
+        return (self.ret.c if self.ret else 'void', args)
 
 
 class Generator:
@@ -162,7 +178,8 @@ class Generator:
         self.structs = {}       # qual -> Struct
         self.handles = {}       # qual -> HandleClass
         self.enums = {}         # qual -> EnumDecl
-        self.callbacks = {}     # cpp canonical sig -> Callback
+        self.callbacks = {}     # cpp signature or result key -> Callback adapter
+        self.callback_types = {}  # C name -> representative Callback for the public type
         self.records = {}       # qual -> cursor (material3 records)
         self.handle_quals = set()
         self.skipped = []
@@ -299,6 +316,10 @@ class Generator:
         s = Struct(q, self.c_name_for(q), cur)
         self.structs[q] = s     # before the fields: they may refer back
         for f in self.public_fields(cur):
+            omitted = ABI_V1_OMITTED_FIELDS.get((q, f.spelling))
+            if omitted:
+                s.omitted.append((f.spelling, omitted))
+                continue
             try:
                 m = self.map(f.type, f.spelling, field_=True)
                 s.fields.append((f.spelling, m, f.type.spelling))
@@ -330,6 +351,20 @@ class Generator:
             return Mapping(f'{c}*', lambda e: f'({e} ? {e}->Shared() : nullptr)', from_ref)
         return Mapping(f'{c}*', lambda e: f'*{e}->ptr', from_ref)
 
+    def register_callback(self, key, cb):
+        # C++ qualifiers can change the adapter without changing the public C call
+        # signature. Share the C type (and Rust impl), but not the adapter.
+        base = cb.c
+        i = 2
+        while cb.c in self.callback_types and self.callback_types[cb.c].c_signature() != cb.c_signature():
+            cb.c = f'{base}_{i}'
+            i += 1
+        self.callback_types.setdefault(cb.c, cb)
+        count = sum(other.c == cb.c for other in self.callbacks.values())
+        cb.adapter = f'{cb.c}_adapter_{count + 1}' if count else cb.c
+        self.callbacks[key] = cb
+        return cb
+
     def callback(self, fn_type, name=''):
         sig = canon(fn_type)
         core = {
@@ -347,6 +382,10 @@ class Generator:
         if sig not in self.callbacks:
             proto = template_args(fn_type)[0]
             ret = proto.get_result()
+            # A callback cannot return a native coroutine through the C ABI. Reject
+            # it before mapping its arguments, which could emit otherwise unused types.
+            if canon(ret).startswith('kiln::rt::Task<'):
+                raise Unmappable(f'type {canon(ret)}')
             args = []
             names = []
             for a in proto.argument_types():
@@ -374,15 +413,15 @@ class Generator:
                     # A struct result: the callback writes it through a last `out` argument.
                     ret_struct, retm = retm.struct, None
             c = 'kiln_m3_fn_' + ('_'.join(names) if names else 'void')
-            self.callbacks[sig] = Callback(c, args, retm, ret.spelling, sig)
-            self.callbacks[sig].ret_struct = ret_struct
+            self.register_callback(sig, Callback(c, args, retm, ret.spelling, sig, ret_struct))
         cb = self.callbacks[sig]
         # Returned (a C++ default to call or pass back): a callback struct kiln made.
-        convertible = getattr(cb, 'ret_struct', None) is None and all(m.to_cpp for m, _ in cb.args) and (cb.ret is None or cb.ret.from_cpp is not None) \
+        convertible = cb.ret_struct is None and all(m.to_cpp for m, _ in cb.args) and (cb.ret is None or cb.ret.from_cpp is not None) \
             and not any(m.by_out or m.c.endswith('*') for m, _ in cb.args)
         if convertible:
-            self.returned_callbacks.add(cb.c)
-        return Mapping(cb.c, lambda e, cb=cb: f'ToCpp_{cb.c}({e})', (lambda e, o, cb=cb: f'FromCpp_{cb.c}({e})') if convertible else None)
+            self.returned_callbacks.add(cb.adapter)
+        return Mapping(cb.c, lambda e, cb=cb: f'ToCpp_{cb.adapter}({e})',
+                       (lambda e, o, cb=cb: f'FromCpp_{cb.adapter}({e})') if convertible else None)
 
     def result_callback(self, t):
         """The `done` callback of a suspending call with a result: void(result)."""
@@ -393,7 +432,7 @@ class Generator:
                 raise Unmappable(f'result {t.spelling}')
             c = 'kiln_m3_fn_' + self.type_word(t)
             cpp = t.get_canonical().spelling
-            self.callbacks[key] = Callback(c, [(m, cpp)], None, 'void', f'kiln::Function<void ({cpp})>')
+            self.register_callback(key, Callback(c, [(m, cpp)], None, 'void', f'kiln::Function<void ({cpp})>'))
         return self.callbacks[key]
 
     def guarded_from(self, im, e):
@@ -853,7 +892,7 @@ class Generator:
             body = [b.replace('auto&& a', 'auto a') for b in body]
             call_obj = call.replace('self->ptr->', 'obj->')
             if task_cb:
-                body.append(f'auto cb = ToCpp_{task_cb.c}(done);')
+                body.append(f'auto cb = ToCpp_{task_cb.adapter}(done);')
                 body.append(f'kiln::capi::LaunchIn(self->scope, [{cap}, cb]() mutable -> kiln::rt::Task<> {{ auto res = co_await {call_obj}; if (cb) cb(res); }}, kiln_fn{{}});')
             else:
                 body.append(f'kiln::capi::LaunchIn(self->scope, [{cap}]() mutable {{ return {call_obj}; }}, done);')
@@ -1093,7 +1132,7 @@ class Generator:
             out.append(f'typedef struct {c} {{ const {item}* items; size_t count; }} {c};')
         out.append('')
         out.append('/* Callbacks */')
-        for cb in sorted(self.callbacks.values(), key=lambda c: c.c):
+        for cb in sorted(self.callback_types.values(), key=lambda c: c.c):
             args = ''.join(f', {m.c} a{i}' for i, (m, _) in enumerate(cb.args))
             if getattr(cb, 'ret_struct', None):
                 args += f', {cb.ret_struct.c}* out'
@@ -1134,7 +1173,7 @@ class Generator:
     def rust_module(self):
         """bindings/rust/kiln/src/material3.rs: every kiln_m3 function with closures, &str,
         Modifier and the call site's key; structs come back by value."""
-        cbs = {cb.c: cb for cb in self.callbacks.values()}
+        cbs = self.callback_types
         core_cbs = {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'kiln_fn_str', 'kiln_fn_text_layout', 'kiln_fn_draw'}
         structs = {self.structs[q].c for q in self.struct_order}
         scalars = {'bool': 'bool', 'int32_t': 'i32', 'uint32_t': 'u32', 'float': 'f32', 'double': 'f64', 'int64_t': 'i64',
@@ -1180,7 +1219,7 @@ class Generator:
                '//! back by value; handles are the raw `sys` pointers (see kiln_m3.h for each one\'s life).',
                '#![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]',
                'use crate::{here, sys, CStrBuf, IntoCallback, Modifier};', '']
-        for cb in sorted(self.callbacks.values(), key=lambda c: c.c):
+        for cb in sorted(self.callback_types.values(), key=lambda c: c.c):
             args = ', '.join([f'a{i}: {rty(m.c)}' for i, (m, _) in enumerate(cb.args)]
                              + ([f'out: *mut sys::{cb.ret_struct.c}'] if getattr(cb, 'ret_struct', None) else []))
             r = rty(cb.ret.c) if cb.ret else '()'
@@ -1251,7 +1290,7 @@ class Generator:
 
     def cpp_header(self):
         """kiln_m3.hpp: kiln++ wrappers (callables for callbacks, Key last, structs returned)."""
-        cbs = {cb.c for cb in self.callbacks.values()} | {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'kiln_fn_str', 'kiln_fn_text_layout', 'kiln_fn_draw'}
+        cbs = set(self.callback_types) | {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'kiln_fn_str', 'kiln_fn_text_layout', 'kiln_fn_draw'}
         structs = {self.structs[q].c for q in self.struct_order}
         handles = {h.c: h for h in self.handles.values()}
 
@@ -1400,13 +1439,13 @@ class Generator:
             out.append(f'[[maybe_unused]] void FromCpp(const {q}& v, {s.c}* out);')
             out.append(f'[[maybe_unused]] const {s.c}* FromCppTransient(const {q}& v);')
         for cb in self.callbacks.values():
-            out.append(f'[[maybe_unused]] {cb.cpp_sig} ToCpp_{cb.c}({cb.c} f);')
+            out.append(f'[[maybe_unused]] {cb.cpp_sig} ToCpp_{cb.adapter}({cb.c} f);')
         out.append('')
         for cb in self.callbacks.values():
             params = ', '.join(f'{t} x{i}' for i, (_, t) in enumerate(cb.args))
             lines = []
             cargs = ''.join(', ' + m.from_cpp(f'x{i}', lines) for i, (m, _) in enumerate(cb.args))
-            out.append(f'{cb.cpp_sig} ToCpp_{cb.c}({cb.c} f) {{')
+            out.append(f'{cb.cpp_sig} ToCpp_{cb.adapter}({cb.c} f) {{')
             out.append('    auto o = kiln::capi::Own(f);')
             out.append('    if (!o) return {};')
             out.append(f'    return [o]({params}) -> {cb.ret_cpp} {{')
@@ -1435,14 +1474,14 @@ class Generator:
             out.append('    };')
             out.append('}')
         for cb in self.callbacks.values():
-            if cb.c not in self.returned_callbacks:
+            if cb.adapter not in self.returned_callbacks:
                 continue
             # A C++ function as the C callback struct: call converts the C arguments in and the
             # result out; drop frees it.
             cparams = ''.join(f', {m.c} a{i}' for i, (m, _) in enumerate(cb.args))
             cpp_args = ', '.join(m.to_cpp(f'a{i}') for i, (m, _) in enumerate(cb.args))
             r = cb.ret.c if cb.ret else 'void'
-            out.append(f'[[maybe_unused]] {cb.c} FromCpp_{cb.c}({cb.cpp_sig} fn) {{')
+            out.append(f'[[maybe_unused]] {cb.c} FromCpp_{cb.adapter}({cb.cpp_sig} fn) {{')
             out.append(f'    using F = {cb.cpp_sig};')
             out.append(f'    {cb.c} c{{}};')
             out.append('    if (!fn) return c;')
@@ -1531,6 +1570,7 @@ class Generator:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--build', default=os.path.join(ROOT, 'build/host'))
+    ap.add_argument('--check', action='store_true', help='fail if checked-in output differs; do not write files')
     args = ap.parse_args()
     db = json.load(open(os.path.join(args.build, 'compile_commands.json')))
     entry = next(e for e in db if '/material3/src/' in e['file'])
@@ -1560,24 +1600,30 @@ def main():
         sys.exit('parse errors')
     g = Generator(tu)
     g.run()
-    with open(os.path.join(ROOT, 'include/kiln/kiln_m3.h'), 'w') as f:
-        f.write(g.header())
-    with open(os.path.join(ROOT, 'include/kiln/kiln_m3.hpp'), 'w') as f:
-        f.write(g.cpp_header())
-    with open(os.path.join(ROOT, 'bindings/rust/kiln/src/material3.rs'), 'w') as f:
-        f.write(g.rust_module())
-    os.makedirs(os.path.join(ROOT, 'material3/src/kiln/capi'), exist_ok=True)
-    with open(os.path.join(ROOT, 'material3/src/kiln/capi/M3CApi.gen.cpp'), 'w') as f:
-        f.write(g.glue(headers))
-    with open(os.path.join(ROOT, 'material3/src/kiln/capi/M3CApi.skipped.txt'), 'w') as f:
-        f.write('# Declarations tools/gen-capi could not map (generated).\n')
-        for s in sorted(set(g.skipped)):
-            f.write(s + '\n')
-        for q in g.struct_order:
-            for n, why in g.structs[q].omitted:
-                f.write(f'{q}::{n}: field left at its default: {why}\n')
+    skipped = ['# Declarations tools/gen-capi could not map (generated).', *sorted(set(g.skipped))]
+    for q in g.struct_order:
+        skipped.extend(f'{q}::{n}: field left at its default: {why}' for n, why in g.structs[q].omitted)
+    outputs = {
+        'include/kiln/kiln_m3.h': g.header(),
+        'include/kiln/kiln_m3.hpp': g.cpp_header(),
+        'bindings/rust/kiln/src/material3.rs': g.rust_module(),
+        'material3/src/kiln/capi/M3CApi.gen.cpp': g.glue(headers),
+        'material3/src/kiln/capi/M3CApi.skipped.txt': '\n'.join(skipped) + '\n',
+    }
+    stale = []
+    for name, text in outputs.items():
+        path = Path(ROOT) / name
+        data = text.encode('utf-8')
+        if args.check:
+            if not path.is_file() or path.read_bytes() != data:
+                stale.append(name)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    if stale:
+        sys.exit('Generated bindings are stale; rerun tools/gen-capi:\n' + '\n'.join(stale))
     print(f'{len(g.glue_funcs)} functions, {len(g.structs)} structs, {len(g.handles)} handles, {len(g.enums)} enums, '
-          f'{len(g.callbacks)} callback types; {len(set(g.skipped))} skipped')
+          f'{len(g.callback_types)} callback types; {len(set(g.skipped))} skipped')
 
 
 if __name__ == '__main__':

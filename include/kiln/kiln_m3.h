@@ -2985,6 +2985,8 @@ KILN_API void kiln_m3_outlined_text_field_defaults_colors(kiln_key key, kiln_m3_
 KILN_API void kiln_m3_outlined_text_field_defaults_tonal_colors(kiln_key key, kiln_m3_text_field_colors* out);
 KILN_API void kiln_m3_outlined_text_field_defaults_container(kiln_key key, bool enabled, bool is_error, kiln_interaction_source* interaction_source, const kiln_modifier* modifier, const kiln_m3_text_field_colors* colors, const kiln_shape* shape, float focused_border_thickness, float unfocused_border_thickness);
 /* TextField.h */
+KILN_API kiln_m3_fn_fn kiln_m3_text_field_defaults_decorator(kiln_key key, kiln_text_field_state* state, kiln_interaction_source* interaction_source, const kiln_m3_text_field_options* options, kiln_fn container);
+KILN_API kiln_m3_fn_fn kiln_m3_outlined_text_field_defaults_decorator(kiln_key key, kiln_text_field_state* state, kiln_interaction_source* interaction_source, const kiln_m3_text_field_options* options, kiln_fn container);
 KILN_API void kiln_m3_text_field(kiln_key key, kiln_text_field_state* state, const kiln_modifier* modifier, const kiln_m3_text_field_options* options);
 KILN_API void kiln_m3_outlined_text_field(kiln_key key, kiln_text_field_state* state, const kiln_modifier* modifier, const kiln_m3_text_field_options* options);
 KILN_API void kiln_m3_secure_text_field(kiln_key key, kiln_text_field_state* state, const kiln_modifier* modifier, const kiln_m3_secure_text_field_options* options);
@@ -3530,6 +3532,7 @@ KILN_API kiln_m3_navigation_item_icon_position kiln_m3_wide_navigation_rail_item
 KILN_API void kiln_m3_wide_navigation_rail_item_defaults_colors(kiln_key key, kiln_m3_navigation_item_colors* out);
 KILN_API void kiln_m3_wide_navigation_rail_item_defaults_colors_selected_icon_color(kiln_key key, kiln_color selected_icon_color, kiln_color selected_text_color_top_icon_position, kiln_color selected_text_color_start_icon_position, kiln_color selected_indicator_color, kiln_color unselected_icon_color, kiln_color unselected_text_color, kiln_color disabled_icon_color, kiln_color disabled_text_color, kiln_m3_navigation_item_colors* out);
 KILN_API void kiln_m3_wide_navigation_rail(kiln_key key, const kiln_modifier* modifier, const kiln_m3_wide_navigation_rail_options* options, kiln_fn content);
+KILN_API void kiln_m3_wide_navigation_rail_defaults_modal_expanded_properties(kiln_key key, kiln_m3_modal_wide_navigation_rail_properties* out);
 KILN_API void kiln_m3_modal_wide_navigation_rail(kiln_key key, const kiln_modifier* modifier, const kiln_m3_modal_wide_navigation_rail_options* options, kiln_fn content);
 KILN_API void kiln_m3_wide_navigation_rail_item(kiln_key key, bool selected, kiln_fn on_click, kiln_fn icon, kiln_fn label, bool rail_expanded, const kiln_modifier* modifier, const kiln_m3_wide_navigation_rail_item_options* options);
 /* MaterialTheme.h */
@@ -3896,6 +3899,7 @@ KILN_API void kiln_m3_button_group_scope_custom_item(kiln_m3_button_group_scope*
 KILN_API int32_t kiln_m3_carousel_state_current_item(const kiln_m3_carousel_state* self);
 KILN_API bool kiln_m3_carousel_state_is_scroll_in_progress(const kiln_m3_carousel_state* self);
 KILN_API void kiln_m3_carousel_state_scroll_to_item(kiln_m3_carousel_state* self, int32_t item);
+KILN_API float kiln_m3_carousel_state_dispatch_raw_delta(kiln_m3_carousel_state* self, float delta);
 KILN_API void kiln_m3_carousel_state_animate_scroll_to_item(kiln_m3_carousel_state* self, int32_t item, const kiln_anim_spec* animation_spec, kiln_fn done);
 KILN_API kiln_pager_state* kiln_m3_carousel_state_pager_state(kiln_m3_carousel_state* self);
 KILN_API kiln_pager_state* kiln_m3_carousel_state_pager_state_2(const kiln_m3_carousel_state* self);

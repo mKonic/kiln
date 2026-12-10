@@ -208,6 +208,49 @@ TEST(CApiButtonElevationOverridesOneStateWithoutChangingDefaults) {
     CHECK_EQ(custom.disabled_elevation, defaults.disabled_elevation);
 }
 
+TEST(CApiTextFieldDecoratorsComposeTheInnerFieldAndOwnTheContainer) {
+    int containerDrops = 0;
+    Harness h;
+    h.composition.SetContent([&] {
+        kpp::column(kpp::Modifier(), [&] {
+            auto* state = kiln_remember_text_field_state(KILN_HERE, "");
+            for (bool outlined : { false, true }) {
+                auto factory = outlined ? kiln_m3_outlined_text_field_defaults_decorator : kiln_m3_text_field_defaults_decorator;
+                kiln_fn container{
+                    [](void*) { kiln_basic_text(KILN_HERE, "Container", nullptr, nullptr, nullptr); },
+                    &containerDrops,
+                    [](void* p) { ++*static_cast<int*>(p); },
+                };
+                auto decorator = factory(KILN_HERE, state, nullptr, nullptr, container);
+                CHECK(decorator.call && decorator.drop);
+                if (decorator.call) {
+                    decorator.call(decorator.user, KILN_FN([](void* p) {
+                        const bool isOutlined = *static_cast<bool*>(p);
+                        kiln_basic_text(KILN_HERE, "Inner", kiln_mod_test_tag(nullptr, isOutlined ? "outlined" : "filled"), nullptr, nullptr);
+                    }, &outlined));
+                }
+                if (decorator.drop) decorator.drop(decorator.user);
+            }
+        });
+    });
+    h.Pump();
+    CHECK_EQ(h.Text("filled"), std::string("Inner"));
+    CHECK_EQ(h.Text("outlined"), std::string("Inner"));
+    h.composition.SetContent([] {});
+    h.Pump();
+    CHECK_EQ(containerDrops, 2);
+}
+
+TEST(CApiModalWideNavigationRailDefaultsAreTheExpandedWindowDefaults) {
+    kiln_m3_modal_wide_navigation_rail_properties properties;
+    kiln_m3_modal_wide_navigation_rail_properties_init(&properties);
+    properties.secure_policy = KILN_SECURE_FLAG_POLICY_SECURE_ON;
+    properties.should_dismiss_on_back_press = false;
+    kiln_m3_wide_navigation_rail_defaults_modal_expanded_properties(KILN_HERE, &properties);
+    CHECK_EQ(properties.secure_policy, KILN_SECURE_FLAG_POLICY_INHERIT);
+    CHECK(properties.should_dismiss_on_back_press);
+}
+
 TEST(CApiMaterial3ThemeButtonAndCheckbox) {
     Harness h;
     h.Run(capi_m3);
@@ -344,6 +387,24 @@ TEST(CApiCarouselFlingBehavioursComeFromTheDefaults) {
         if (kiln_m3_carousel_defaults_single_advance_fling_behavior(KILN_HERE, state)) ++made;
     });
     CHECK(made == 2);
+}
+
+TEST(CApiCarouselDispatchRawDeltaUpdatesThePagerWithoutStartingAScroll) {
+    kiln_m3_carousel_state* state = nullptr;
+    Harness h;
+    h.composition.SetContent([&] {
+        state = kiln_m3_remember_carousel_state(KILN_HERE, 0, { [](void*) -> int32_t { return 5; }, nullptr, nullptr });
+        kiln_m3_horizontal_uncontained_carousel(KILN_HERE, state, 100, nullptr, {
+            [](void*, kiln_m3_carousel_item_scope*, int32_t) { kiln_box(KILN_HERE, kiln_mod_size(nullptr, 100, 100), nullptr, {}); },
+            nullptr, nullptr,
+        }, nullptr);
+    });
+    h.Pump();
+    if (!state) { CHECK(state != nullptr); return; }
+    CHECK_EQ(kiln_m3_carousel_state_dispatch_raw_delta(state, 20), 20.0f);
+    CHECK(!kiln_m3_carousel_state_is_scroll_in_progress(state));
+    h.Pump();
+    CHECK(kiln_pager_state_current_page_offset_fraction(kiln_m3_carousel_state_pager_state(state)) > 0);
 }
 
 TEST(CApiLazyVerticalGridPlacesItemsInColumnsWithFullLineSpans) {
