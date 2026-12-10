@@ -160,6 +160,40 @@ TEST(AnchoredAnimationSettlesAtTheReplacementWhenItsOriginalTargetIsRemoved) {
     CHECK(resolved == Pos::Mid);
 }
 
+TEST(AnchoredCancellationReleasesOwnershipForBothAnimationsAndFlings) {
+    auto fling = [](AnchoredDraggableState<Pos>& state) -> rt::Task<> {
+        co_await state.Fling(1000, 125, anchored_draggable::DefaultPositionalThreshold, anchored_draggable::SnapAnimationSpec());
+    };
+    for (bool useFling : { false, true }) {
+        Harness h;
+        AnchoredDraggableState<Pos> state(Pos::Start, StartEnd());
+        state.DispatchRawDelta(10);
+        rt::Job job = rt::Launch(h.d, useFling ? fling(state) : state.AnimateTo(Pos::End));
+        CHECK(job.Active());
+        h.Frames(3);
+        const float interrupted = state.Offset();
+        job.Cancel();
+        CHECK(!state.IsAnimationRunning());
+        CHECK_EQ(state.Offset(), interrupted);
+        state.UpdateAnchors({ { Pos::Start, 0 }, { Pos::Mid, 75 } }, Pos::Mid);
+        CHECK_EQ(state.Offset(), 75.0f);
+        CHECK(state.SettledValue() == Pos::Mid);
+    }
+}
+
+TEST(AnchoredOldCancellationDoesNotClearTheReplacementOrAccessDestroyedState) {
+    Harness h;
+    auto state = std::make_unique<AnchoredDraggableState<Pos>>(Pos::Start, StartEnd());
+    rt::Job original = rt::Launch(h.d, state->AnimateTo(Pos::End));
+    h.Frames(5);
+    rt::Job replacement = rt::Launch(h.d, state->AnimateTo(Pos::Start));
+    original.Cancel();
+    CHECK(state->IsAnimationRunning() && state->TargetValue() == Pos::Start);
+    state.reset();
+    h.Frames(2);
+    CHECK(replacement.Done());
+}
+
 TEST(AnchoredVetoedValueStaysPut) {
     Harness h;
     AnchoredDraggableState<Pos> state(Pos::Start, StartEnd(), [](const Pos& p) { return p != Pos::End; });

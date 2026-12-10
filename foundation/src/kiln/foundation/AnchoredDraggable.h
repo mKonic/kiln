@@ -17,6 +17,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -246,15 +247,13 @@ namespace kiln::foundation {
         }
         rt::Task<float> Fling(float velocity, float velocityThreshold, PositionalThreshold positional, anim::SpecPtr snap) override {
             if (std::isnan(m_Offset.Peek()) || m_Anchors.Peek().Size() == 0) co_return velocity;
-            const auto gen = Take();
-            m_Busy = true;
-            m_Owner = Owner::Fling;
+            const Mutation mutation{ *this, Owner::Fling };
             for (;;) {
                 m_Restart = false;
                 const T proposed = ComputeTarget(m_Offset.Peek(), velocity, positional, velocityThreshold);
                 const T target = Confirm(proposed) ? proposed : m_Settled.Peek();
                 co_await AnimateOffset(m_Anchors.Peek().PositionOf(target), velocity, snap);
-                if (gen != m_Gen) co_return 0.0f;
+                if (!mutation.Current()) co_return 0.0f;
                 if (!m_Restart) break;
             }
             m_Busy = false;
@@ -267,6 +266,33 @@ namespace kiln::foundation {
         bool AnimationRunning() const override { return IsAnimationRunning(); }
 
     private:
+        enum class Owner : std::uint8_t { User, Fling, Run };
+
+        std::weak_ptr<const char> Lifetime() {
+            if (!m_Lifetime) m_Lifetime = std::make_shared<const char>(0);
+            return m_Lifetime;
+        }
+
+        // Target and busy state belong to the coroutine that took them, even if it is cancelled
+        // while suspended. An older frame must never clear the next mutation's state.
+        struct Mutation {
+            AnchoredDraggableState& state;
+            std::weak_ptr<const char> lifetime;
+            std::uint64_t generation;
+
+            Mutation(AnchoredDraggableState& owner, Owner kind) : state(owner), lifetime(owner.Lifetime()), generation(owner.Take()) {
+                owner.m_Busy = true;
+                owner.m_Owner = kind;
+            }
+            ~Mutation() {
+                if (!Current()) return;
+                state.m_Busy = false;
+                state.m_Restart = false;
+                if (state.m_DragTarget.Peek()) state.m_DragTarget.Set(std::nullopt);
+            }
+            bool Current() const { return !lifetime.expired() && generation == state.m_Gen; }
+        };
+
         struct Op {
             enum Kind { Snap, Animate, Decay } kind;
             anim::SpecPtr spec;
@@ -323,16 +349,14 @@ namespace kiln::foundation {
                 if (Confirm(target)) { m_Settled.Set(target); m_Current.Set(target); }
                 co_return op.velocity;
             }
-            const auto gen = Take();
-            m_Busy = true;
-            m_Owner = Owner::Run;
+            const Mutation mutation{ *this, Owner::Run };
             m_DragTarget.Set(target);
             float remaining = op.velocity;
             for (;;) {
                 m_Restart = false;
                 const T latest = *m_DragTarget.Peek();
                 remaining = co_await Body(latest, op);
-                if (gen != m_Gen) co_return remaining;   // replaced; the new owner has the state
+                if (!mutation.Current()) co_return remaining;   // replaced, or the state was destroyed
                 if (!m_Restart) {
                     target = latest;
                     break;
@@ -347,7 +371,6 @@ namespace kiln::foundation {
                 m_Current.Set(target);
                 if (resolved) *resolved = target;
             }
-            m_DragTarget.Set(std::nullopt);
             co_return remaining;
         }
 
@@ -457,10 +480,10 @@ namespace kiln::foundation {
         rt::State<DraggableAnchors<T>> m_Anchors{ DraggableAnchors<T>{} };
         anim::Animatable m_Anim{ 0.0f };
         std::uint64_t m_Gen = 0, m_UserGen = 0;
-        enum class Owner : std::uint8_t { User, Fling, Run };
         Owner m_Owner = Owner::Run;
         bool m_Busy = false;
         bool m_Restart = false;
+        std::shared_ptr<const char> m_Lifetime;   // invalidated before the observed state is destroyed
     };
 
     struct AnchoredDraggableOptions {
