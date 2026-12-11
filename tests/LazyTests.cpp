@@ -1336,3 +1336,35 @@ TEST(LazyListPaddingLargerThanTheList) {
         for (int i : c.absent) CHECK(nodes.count(i) == 0);
     }
 }
+
+TEST(LazyListReversedWithContentPadding) {
+    // LazyListsContentPaddingTest.contentPaddingAndReverseLayout / contentLargePaddingAndReverseLayout:
+    // 20 high items in a 60 high reversed list; the padding values name the top and bottom.
+    for (const int bottom : { 10, 40 }) {
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.reverseLayout = true;
+        options.contentPadding.top = Dp(40);
+        options.contentPadding.bottom = Dp(float(bottom));
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(20), Dp(60)), state, [&](LazyListScope& s) {
+                    s.Items(3, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(20), Dp(20)), nodes, i)); });
+                }, options);
+            });
+        });
+        if (bottom == 10) {
+            CHECK(nodes.count(0) && nodes[0]->PositionInRoot().y == 30.0f);
+            CHECK(nodes.count(1) && nodes[1]->PositionInRoot().y == 10.0f);
+            CHECK(nodes.count(2) && nodes[2]->PositionInRoot().y == -10.0f);   // partly visible
+        } else {
+            CHECK(nodes.count(0) && nodes[0]->PositionInRoot().y == 0.0f);
+            CHECK(nodes.count(1) == 0);
+        }
+        state.ConsumeScrollDelta(bottom == 10 ? 50.0f : 100.0f);   // to the top
+        h.Pump();
+        CHECK(nodes.count(2) && nodes[2]->PositionInRoot().y == 40.0f);
+    }
+}
