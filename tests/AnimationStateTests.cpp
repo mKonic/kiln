@@ -1,6 +1,7 @@
 // animation-core's low-level pieces: Animation objects sampled by time, AnimationState with
 // animateTo / animateDecay and a cancellable scope, DeferredTargetAnimation.
 #include "Check.h"
+#include <vector>
 #include <kiln/Function.h>
 
 #include "kiln/animation/Animation.h"
@@ -39,7 +40,8 @@ TEST(AnimationStateAnimatesAndCancels) {
     CHECK(!state.IsRunning());
     CHECK_EQ(state.Float(), 100.0f);
     CHECK(frames >= 10);
-    // The block cancels a decay part way: the value stays, the velocity goes.
+    // The block cancels a decay part way: the value and the velocity of that frame stay
+    // (updateState runs before the block; animateScrollToItem continues from that velocity).
     AnimationState fling(0.0f, 2000.0f);
     auto job2 = rt::Launch(rt::Dispatcher::Main(), AnimateDecay(fling, std::make_shared<ExponentialDecay>(), false, [](AnimationScope& s) {
         if (s.value[0] > 50) s.CancelAnimation();
@@ -47,7 +49,7 @@ TEST(AnimationStateAnimatesAndCancels) {
     Frames(60, t);
     CHECK(!fling.IsRunning());
     CHECK(fling.Float() > 50);
-    CHECK_EQ(fling.Velocity()[0], 0.0f);
+    CHECK(fling.Velocity()[0] > 0.0f && fling.Velocity()[0] < 2000.0f);
 }
 
 TEST(DeferredTargetAnimationSnapsThenAnimates) {
@@ -137,4 +139,30 @@ TEST(AnimationCoreAccessors) {
     a.UpdateBounds(Vec{ -1 }, Vec{ 1 });
     CHECK_EQ((*a.UpperBound())[0], 1.0f);
     CHECK_EQ((*a.LowerBound())[0], -1.0f);
+}
+
+TEST(SequentialAnimationStartsAtTheLastFrame) {
+    // animateTo(sequentialAnimation = true): the first frame runs at once, at the state's last
+    // frame time; without it, the first frame waits for the next one (and plays time 0 there).
+    std::int64_t t = 0;
+    AnimationState state(0.0f);
+    std::vector<std::int64_t> frames;
+    auto first = rt::Launch(rt::Dispatcher::Main(), AnimateTo(state, 100.0f, Tween(160, 0, Linear()), false, [&](AnimationScope& s) {
+        if (s.value[0] >= 50) s.CancelAnimation();
+    }));
+    Frames(20, t);
+    CHECK(!first.Active());
+    const std::int64_t last = state.LastFrameTimeNanos();
+    const float from = state.Float();
+    auto second = rt::Launch(rt::Dispatcher::Main(), AnimateTo(state, 200.0f, Tween(160, 0, Linear()), true, [&](AnimationScope& s) {
+        frames.push_back(s.lastFrameTimeNanos);
+    }));
+    CHECK_EQ(frames.size(), std::size_t(1));   // before any new frame
+    if (!frames.empty()) CHECK_EQ(frames[0], last);
+    CHECK_EQ(state.Float(), from);
+    Frames(1, t);
+    CHECK_EQ(frames.size(), std::size_t(2));
+    CHECK(state.Float() > from);   // 16 ms in, not time 0 again
+    Frames(20, t);
+    CHECK_EQ(state.Float(), 200.0f);
 }

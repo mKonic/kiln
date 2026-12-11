@@ -1,3 +1,4 @@
+#include "kiln/animation/Animation.h"
 #include "kiln/foundation/Lazy.h"
 #include <kiln/Function.h>
 #include "kiln/foundation/Overscroll.h"
@@ -795,15 +796,24 @@ namespace kiln::foundation {
     }
 
     rt::Task<> LazyStateBase::AnimateScrollToItem(int index, int scrollOffset) {
+        // LazyLayoutScrollScope.animateScrollToItem: spring towards an estimate until the item is
+        // visible, then seek the exact distance; each animation continues the last one's velocity
+        // from its last frame (sequentialAnimation), so the whole scroll is one smooth motion.
         constexpr int kTeleport = 100;   // numOfItemsForTeleport
         const float targetDistance = 2500 * m_Density, boundDistance = 1500 * m_Density, minDistance = 50 * m_Density;
-        anim::Animatable* running = nullptr;
         bool stopped = false;
-        ScrollSession session(*this, [&] { stopped = true; if (running) running->Stop(); });
+        ScrollSession session(*this, [&] { stopped = true; });
         if (!session.Current()) co_return;
         index = std::max(0, index);
-        float velocity = 0;
-        bool found = Visible(index);
+        // AnimationState.copy(value = 0): the velocity and frame times carry over.
+        auto restart = [](const anim::AnimationState& from) {
+            auto next = std::make_unique<anim::AnimationState>(anim::Vec{ 0 }, from.Velocity(), 1);
+            next->SetFrameTimes(from.LastFrameTimeNanos(), from.FinishedTimeNanos());
+            return next;
+        };
+        auto state = std::make_unique<anim::AnimationState>(0.0f);
+        std::optional<int> found;   // the item's offset once visible (ItemFoundInScroll)
+        if (Visible(index)) found = DistanceTo(index);
         const bool forward = index > m_Index.Peek();
         auto overshot = [&] {
             const int first = m_Index.Peek(), off = m_Offset.Peek();
@@ -817,22 +827,19 @@ namespace kiln::foundation {
             const float target = std::abs(float(expected)) < targetDistance
                 ? (forward ? 1.0f : -1.0f) * std::max(std::abs(float(expected)), minDistance)
                 : (forward ? targetDistance : -targetDistance);
-            anim::Animatable a(0.0f);
-            running = &a;
+            state = restart(*state);
             float prev = 0;
-            co_await a.AnimateTo(anim::Vec{ target, 0, 0, 0 }, anim::Spring(), anim::Vec{ velocity, 0, 0, 0 }, [&](const anim::Vec& vv) {
-                const float value = vv[0];
-                // The animation state's velocity carries into the next loop (stopping zeroes the Animatable's).
-                velocity = a.Velocity()[0];
-                if (stopped) return;
+            co_await anim::AnimateTo(*state, target, anim::Spring(), state->Velocity()[0] != 0, [&](anim::AnimationScope& sc) {
+                if (stopped) { sc.CancelAnimation(); return; }
+                const float value = sc.value[0];
                 if (!Visible(index)) {
                     const float coerced = target > 0 ? std::min(value, target) : std::max(value, target);
                     const float delta = coerced - prev;
                     const float consumed = ScrollBy(delta);
                     if (!Visible(index) && !overshot()) {
-                        if (std::abs(delta - consumed) > 0.5f) { loop = false; a.Stop(); return; }   // hit the end
+                        if (std::abs(delta - consumed) > 0.5f) { loop = false; sc.CancelAnimation(); return; }   // hit the end
                         prev += delta;
-                        if (forward ? value > boundDistance : value < -boundDistance) a.Stop();
+                        if (forward ? value > boundDistance : value < -boundDistance) sc.CancelAnimation();
                         if (forward) {
                             if (loops >= 2 && index - LastVisibleIndex() > kTeleport) SnapToItem(index - kTeleport, 0);
                         } else {
@@ -843,36 +850,31 @@ namespace kiln::foundation {
                 if (overshot()) {
                     SnapToItem(index, scrollOffset);
                     loop = false;
-                    a.Stop();
+                    sc.CancelAnimation();
                 } else if (Visible(index)) {
-                    found = true;
+                    found = DistanceTo(index);
                     loop = false;
-                    a.Stop();
+                    sc.CancelAnimation();
                 }
             });
-            running = nullptr;
             if (stopped) co_return;
             ++loops;
         }
         if (!found) co_return;
         // Seek: the exact distance, continuing with the velocity so far.
-        const float target = float(DistanceTo(index) + scrollOffset);
-        if (target != 0) {
-            anim::Animatable a(0.0f);
-            running = &a;
-            float prev = 0;
-            co_await a.AnimateTo(anim::Vec{ target, 0, 0, 0 }, anim::Spring(), anim::Vec{ velocity, 0, 0, 0 }, [&](const anim::Vec& vv) {
-                if (stopped) return;
-                const float value = vv[0];
-                const float coerced = target > 0 ? std::min(value, target) : std::max(value, target);
-                const float delta = coerced - prev;
-                const float consumed = ScrollBy(delta);
-                if (std::abs(delta - consumed) > 0.5f || coerced != value) a.Stop();
-                prev += delta;
-            });
-            running = nullptr;
-            if (stopped) co_return;
-        }
+        const float target = float(*found + scrollOffset);
+        state = restart(*state);
+        float prev = 0;
+        co_await anim::AnimateTo(*state, target, anim::Spring(), state->Velocity()[0] != 0, [&](anim::AnimationScope& sc) {
+            if (stopped) { sc.CancelAnimation(); return; }
+            const float value = sc.value[0];
+            const float coerced = target > 0 ? std::min(value, target) : target < 0 ? std::max(value, target) : 0.0f;
+            const float delta = coerced - prev;
+            const float consumed = ScrollBy(delta);
+            if (std::abs(delta - consumed) > 0.5f || coerced != value) sc.CancelAnimation();
+            prev += delta;
+        });
+        if (stopped) co_return;
         SnapToItem(index, scrollOffset);
     }
 

@@ -2164,3 +2164,124 @@ TEST(LazyListReverseLayout) {
         CHECK_EQ(f.At(2), 30.0f);
     }
 }
+
+namespace {
+    // LazyScrollTest's list: 20 items of 20 px in a 60 px list (upstream's 100 px items, / 5).
+    struct ScrollFixture {
+        Harness h;
+        LazyListState state;
+        ScrollFixture(int spacing = 0, int container = 60, int before = 0, int after = 0) {
+            LazyListOptions options;
+            options.arrangement = Arrangement::SpacedBy(Dp(float(spacing)));
+            options.contentPadding = PaddingValues{ Dp(0), Dp(float(before)), Dp(0), Dp(float(after)) };
+            h.Run([this, options, container] {
+                Column(Modifier{}, [&] {
+                    LazyColumn(SizeMod(Modifier{}, Dp(20), Dp(float(container))), state, [](LazyListScope& s) {
+                        s.Items(20, [](int) { Box(SizeMod(Modifier{}, Dp(20), Dp(20))); });
+                    }, options);
+                });
+            });
+        }
+        void Jump(int index, int offset = 0) { state.ScrollToItem(index, offset); h.Pump(); }
+        void Await(rt::Task<> task) {
+            rt::Job job = rt::Launch(rt::Dispatcher::Main(), std::move(task));
+            for (int i = 0; i < 600 && job.Active(); ++i) h.Frames(1);
+        }
+        float By(float px) {
+            float consumed = 0;
+            Await([](LazyListState& s, float px, float& out) -> rt::Task<> {
+                co_await s.Scroll([px, &out](const ScrollScope& sc) -> rt::Task<> { out = sc.ScrollBy(px); co_return; });
+            }(state, px, consumed));
+            h.Pump();
+            return consumed;
+        }
+        int Offset3() {
+            for (const auto& item : state.LayoutInfo().visibleItemsInfo) if (item.index == 3) return item.offset;
+            return -999;
+        }
+        bool At(int index, int offset) const { return state.FirstVisibleItemIndex() == index && state.FirstVisibleItemScrollOffset() == offset; }
+    };
+}
+
+TEST(LazyScrollToItem) {
+    { ScrollFixture f; CHECK(f.At(0, 0)); f.Jump(3); CHECK(f.At(3, 0)); }
+    { ScrollFixture f; f.Jump(3, 2); CHECK(f.At(3, 2)); }
+    { ScrollFixture f; f.Jump(3, -2); CHECK_EQ(f.state.FirstVisibleItemIndex(), 2); CHECK_EQ(f.Offset3(), 2); }
+    { ScrollFixture f; f.Jump(17, 2); CHECK(f.At(17, 0)); }      // positive offset larger than available
+    { ScrollFixture f; f.Jump(1, -22); CHECK(f.At(0, 0)); }      // negative offset larger than available
+    { ScrollFixture f; f.Jump(22); CHECK_EQ(f.state.FirstVisibleItemIndex(), 17); }
+}
+
+TEST(LazyAnimateScrollToItem) {
+    { ScrollFixture f; f.Await([](LazyListState& st) -> rt::Task<> { co_await AnimateScrollBy(st, 64); }(f.state)); CHECK(f.At(3, 4)); }
+    { ScrollFixture f; f.Await(f.state.AnimateScrollToItem(5, 2)); CHECK(f.At(5, 2)); }
+    { ScrollFixture f; f.Await(f.state.AnimateScrollToItem(3, -2)); CHECK_EQ(f.state.FirstVisibleItemIndex(), 2); CHECK_EQ(f.Offset3(), 2); }
+    { ScrollFixture f; f.Await(f.state.AnimateScrollToItem(17, 2)); CHECK(f.At(17, 0)); }
+    { ScrollFixture f; f.Await(f.state.AnimateScrollToItem(1, -22)); CHECK(f.At(0, 0)); }
+    { ScrollFixture f; f.Await(f.state.AnimateScrollToItem(22)); CHECK_EQ(f.state.FirstVisibleItemIndex(), 17); }
+    { ScrollFixture f; f.Await(f.state.AnimateScrollToItem(10, -60)); CHECK(f.At(7, 0)); }   // offset larger than an item, forward
+    { ScrollFixture f; f.Jump(10); f.Await(f.state.AnimateScrollToItem(0, 60)); CHECK(f.At(3, 0)); }
+}
+
+TEST(LazyAnimateScrollToItemFollowsOneSpring) {
+    // LazyScrollTest.assertSpringAnimation: every frame on FloatSpringSpec from start to end.
+    struct Case { int toIndex, toOffset, fromIndex, fromOffset, spacing; };
+    const Case cases[] = {
+        { 2, 0, 0, 0, 0 }, { 2, 7, 0, 0, 0 }, { 8, 0, 0, 0, 0 }, { 10, 7, 0, 0, 0 },
+        { 1, 0, 6, 0, 0 }, { 1, 0, 5, 12, 0 }, { 0, 4, 8, 0, 0 },
+        { 8, 0, 0, 0, 2 }, { 8, 0, 0, 0, -2 }, { 1, 0, 6, 0, 2 }, { 1, 0, 6, 0, -2 },
+    };
+    for (const Case& k : cases) {
+        ScrollFixture f(k.spacing);
+        if (k.fromIndex || k.fromOffset) f.Jump(k.fromIndex, k.fromOffset);
+        CHECK(f.At(k.fromIndex, k.fromOffset));
+        const int step = 20 + k.spacing;
+        const float start = float(k.fromIndex * step + k.fromOffset), end = float(k.toIndex * step + k.toOffset);
+        const anim::SpecPtr spec = anim::Spring();
+        const std::int64_t duration = spec->DurationNanos({ start }, { end }, {}, 1);
+        rt::Job job = rt::Launch(rt::Dispatcher::Main(), f.state.AnimateScrollToItem(k.toIndex, k.toOffset));
+        rt::Dispatcher::Main().RunPending();
+        f.h.Frames(1);   // the animation's first frame: time 0
+        int worst = 0;
+        for (std::int64_t ms = 0; ms * 1'000'000 <= duration; ms += 16) {
+            const float expected = spec->ValueAt(ms * 1'000'000, { start }, { end }, {}, 1)[0];
+            const int actual = f.state.FirstVisibleItemIndex() * step + f.state.FirstVisibleItemScrollOffset();
+            worst = std::max(worst, std::abs(actual - int(std::lround(expected))));
+            f.h.Frames(1);
+        }
+        for (int i = 0; i < 60 && job.Active(); ++i) f.h.Frames(1);
+        CHECK(worst <= 1);
+        CHECK(f.At(k.toIndex, k.toOffset));
+    }
+}
+
+TEST(LazyCanScroll) {
+    { ScrollFixture f; CHECK(f.state.CanScrollForward()); CHECK(!f.state.CanScrollBackward()); }
+    { ScrollFixture f; f.Jump(20); CHECK_EQ(f.state.FirstVisibleItemIndex(), 17); CHECK(!f.state.CanScrollForward()); CHECK(f.state.CanScrollBackward()); }
+    { ScrollFixture f; f.Jump(1); CHECK(f.state.CanScrollForward()); CHECK(f.state.CanScrollBackward()); }
+    {
+        // canScrollForwardAndBackward_afterSmallScrollFromStart: a 30 px list, 7 px scrolls.
+        ScrollFixture f(0, 30);
+        f.By(7);
+        CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 7);
+        CHECK(f.state.CanScrollForward()); CHECK(f.state.CanScrollBackward());
+        f.By(-7);
+        CHECK(f.state.CanScrollForward()); CHECK(!f.state.CanScrollBackward());
+    }
+    for (const int after : { 0, 2 }) {
+        // ..._afterSmallScrollFromEnd (and _withContentPadding).
+        ScrollFixture f(0, 30, 0, after);
+        f.Jump(20);
+        CHECK(!f.state.CanScrollForward()); CHECK(f.state.CanScrollBackward());
+        f.By(-7);
+        CHECK(f.state.CanScrollForward()); CHECK(f.state.CanScrollBackward());
+        f.By(7);
+        CHECK(!f.state.CanScrollForward()); CHECK(f.state.CanScrollBackward());
+    }
+    {
+        // overScrollingBackShouldIgnoreBeforeContentPadding.
+        ScrollFixture f(0, 60, 1);
+        f.By(20);
+        CHECK_EQ(f.By(-22), -20.0f);
+    }
+}

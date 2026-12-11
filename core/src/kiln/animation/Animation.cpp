@@ -7,7 +7,8 @@ namespace kiln::anim {
         // animateTo / animateDecay's loop: samples `animation` on each frame (the play time
         // scaled by the animator duration scale for spec animations), updating the state and the
         // scope, until it finishes, the block cancels it or a newer animation of the state starts.
-        static rt::Task<> Run(AnimationState& state, std::shared_ptr<const Animation> animation, bool scaled, kiln::Function<void(AnimationScope&)> block) {
+        static rt::Task<> Run(AnimationState& state, std::shared_ptr<const Animation> animation, bool scaled, kiln::Function<void(AnimationScope&)> block,
+                              std::int64_t startTimeNanos = -1) {
             const std::uint64_t gen = state.NextGeneration();
             AnimationScope scope;
             scope.value = state.Value();
@@ -16,11 +17,10 @@ namespace kiln::anim {
             scope.dims = state.Dims();
             state.SetRunning(true);
             const bool infinite = animation->IsInfinite();
-            std::int64_t start = -1;
-            for (;;) {
-                const std::int64_t frame = infinite ? co_await WithInfiniteAnimationFrameNanos() : co_await rt::NextFrame{};
-                if (gen != state.Generation()) co_return;   // a newer animation took over
-                if (start < 0) { start = frame; scope.startTimeNanos = frame; }
+            std::int64_t start = startTimeNanos;
+            // One frame: the play time (scaled by the animator duration scale for spec
+            // animations); the state is updated before the block, so a cancel keeps the velocity.
+            auto frameAt = [&](std::int64_t frame) {
                 const float durationScale = scaled ? DurationScale() : 1.0f;
                 const std::int64_t play = durationScale == 0 ? animation->DurationNanos() : std::int64_t(double(frame - start) / durationScale);
                 const bool finished = !infinite && animation->IsFinishedFromNanos(play);
@@ -31,26 +31,34 @@ namespace kiln::anim {
                 state.Set(scope.value, scope.velocity);
                 state.SetFrameTimes(frame, scope.finishedTimeNanos);
                 if (block) block(scope);
-                if (!scope.IsRunning()) {
-                    if (!finished) state.Set(scope.value, {});   // cancelled: keep the value, drop the velocity
-                    state.SetRunning(false);
-                    co_return;
-                }
+                if (!scope.IsRunning()) state.SetRunning(false);
+            };
+            if (start >= 0) {
+                // sequentialAnimation: the first frame now, at the previous animation's last
+                // frame time, so no frame is skipped between the two.
+                scope.startTimeNanos = start;
+                frameAt(start);
+                if (!scope.IsRunning()) co_return;
+            }
+            for (;;) {
+                const std::int64_t frame = infinite ? co_await WithInfiniteAnimationFrameNanos() : co_await rt::NextFrame{};
+                if (gen != state.Generation()) co_return;   // a newer animation took over
+                if (start < 0) { start = frame; scope.startTimeNanos = frame; }
+                frameAt(frame);
+                if (!scope.IsRunning()) co_return;
             }
         }
     };
 
-    rt::Task<> AnimateTo(AnimationState& state, Vec target, SpecPtr spec, bool, kiln::Function<void(AnimationScope&)> block) {
-        // From the state's velocity (sequentialAnimation only moves Compose's start time to the
-        // last frame's, which the frame clock here gives anyway).
+    rt::Task<> AnimateTo(AnimationState& state, Vec target, SpecPtr spec, bool sequentialAnimation, kiln::Function<void(AnimationScope&)> block) {
         const Vec v0 = state.Velocity();
         auto animation = std::make_shared<TargetBasedAnimation>(std::move(spec), state.Value(), target, v0, state.Dims());
-        co_await AnimationRunner::Run(state, animation, true, std::move(block));
+        co_await AnimationRunner::Run(state, animation, true, std::move(block), sequentialAnimation ? state.LastFrameTimeNanos() : -1);
     }
 
-    rt::Task<> AnimateDecay(AnimationState& state, std::shared_ptr<const DecaySpec> decay, bool, kiln::Function<void(AnimationScope&)> block) {
+    rt::Task<> AnimateDecay(AnimationState& state, std::shared_ptr<const DecaySpec> decay, bool sequentialAnimation, kiln::Function<void(AnimationScope&)> block) {
         auto animation = std::make_shared<DecayAnimation>(std::move(decay), state.Value()[0], state.Velocity()[0]);
-        co_await AnimationRunner::Run(state, animation, false, std::move(block));
+        co_await AnimationRunner::Run(state, animation, false, std::move(block), sequentialAnimation ? state.LastFrameTimeNanos() : -1);
     }
 
     namespace {

@@ -106,7 +106,7 @@ namespace kiln::anim {
         Vec value, velocity, targetValue;
         std::int64_t startTimeNanos = 0, lastFrameTimeNanos = 0, finishedTimeNanos = -1;
         bool IsRunning() const { return m_Running; }
-        // cancelAnimation: ends the animation after this frame (its state keeps the value).
+        // cancelAnimation: ends the animation after this frame (its state keeps the value and velocity).
         void CancelAnimation() { m_Running = false; }
         int dims = 1;
         // toAnimationState: a state holding this frame's value, velocity and frame times.
@@ -123,7 +123,8 @@ namespace kiln::anim {
     };
 
     // AnimationState.animateTo(targetValue, animationSpec, sequentialAnimation, block): from the
-    // state's value (and velocity, unless sequentialAnimation keeps the last one), frame by frame.
+    // state's value and velocity, frame by frame. sequentialAnimation starts at the state's last
+    // frame time, with the first frame at once (continuing an animation without a skipped frame).
     rt::Task<> AnimateTo(AnimationState& state, Vec targetValue, SpecPtr spec = Spring(), bool sequentialAnimation = false,
                          kiln::Function<void(AnimationScope&)> block = {});
     inline rt::Task<> AnimateTo(AnimationState& state, float targetValue, SpecPtr spec = Spring(), bool sequentialAnimation = false,
