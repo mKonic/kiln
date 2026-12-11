@@ -1,4 +1,5 @@
-// animation-core's TransitionTest (androidDeviceTest), ported to the host clock case by case.
+// animation-core's TransitionTest, DeferredTransitionTest, InfiniteTransitionTest and
+// DurationScaleTransitionTest (androidDeviceTest), ported to the host clock case by case.
 // Not ported: snapshotTotalDurationNanos (snapshotFlow), the recomposition-count tests (kiln has
 // no recomposition counters to observe them by), testLazyChildTransitionLabel (kiln transitions
 // carry no labels), recreatingMutableStatesAmidTransition (a transition follows one state
@@ -424,4 +425,232 @@ TEST(TransitionInterruptionAwareSpecUsesItsInterruptionSpec) {   // interruption
     h.Frames(2);
     h.Frames(4);
     CHECK_NEAR(value, 32.0f, 0.1f);
+}
+
+// DurationScaleTransitionTest.childTransitionWithDurationScale (the SeekableTransitionState
+// variants are with the seeking tests).
+TEST(ChildTransitionAddedMidFlightFollowsTheDurationScale) {
+    struct Scale { float saved = anim::DurationScale(); Scale() { anim::SetDurationScale(4); } ~Scale() { anim::SetDurationScale(saved); } } scale;
+    Harness h;
+    MutableTransitionState<int> state(0);
+    float value1 = -1, value2 = -1;
+    rt::State<bool> withChild(false);
+    auto linear160 = [](const auto&) { return anim::Tween(160, 0, anim::Linear()); };
+    h.Run([&] {
+        auto& t = UpdateTransition(state);
+        value1 = AnimateFloat<int>(t, [](int s) { return s == 0 ? 0.0f : 1000.0f; }, linear160);
+        if (withChild.Get()) {
+            auto& child = CreateChildTransition<int, int>(t, [](const int& s) { return s; });
+            value2 = AnimateFloat<int>(child, [](int s) { return s == 0 ? 0.0f : 1000.0f; }, linear160);
+        }
+    });
+    h.Frame();   // settle
+    state.SetTargetState(1);
+    h.Frame();   // recompose
+    h.Frame();   // lock in the clock
+    CHECK_EQ(value1, 0.0f);
+    CHECK_EQ(value2, -1.0f);
+    h.Frames(20);   // 320 ms: half way at scale 4
+    CHECK_NEAR(value1, 500.0f, 0.1f);
+    CHECK_EQ(value2, -1.0f);
+    withChild.Set(true);
+    h.Frame();
+    CHECK_EQ(value2, 0.0f);
+    h.Frames(20);
+    CHECK_EQ(value1, 1000.0f);
+    CHECK_NEAR(value2, 500.0f, 0.1f);
+    h.Frames(20);
+    CHECK_EQ(value2, 1000.0f);
+}
+
+// InfiniteTransitionTest.transitionTest. Upstream's loop bound compares nanoseconds with 2100
+// and so checks a single frame; this runs the intended 2.1 s.
+TEST(InfiniteTransitionRepeatsReversedKeyframesAndRestartedTweens) {
+    Harness h;
+    const anim::TargetBasedAnimation colorAnim(anim::Tween(1000), Lab(ui::Color::Red()), Lab(ui::Color::Green()), {}, 4);
+    const anim::SpecPtr keyframes = anim::Keyframes(1000, { { 0, { 0 } }, { 400, { 200 } }, { 1000, { 1000 } } });
+    const anim::TargetBasedAnimation keyframesAnim(keyframes, 0.0f, 0.0f);
+    float animFloat = 0;
+    ui::Color animColor{};
+    h.Run([&] {
+        auto& t = RememberInfiniteTransition();
+        animFloat = AnimateFloat(t, 0, 0, anim::InfiniteRepeatable(keyframes, anim::RepeatMode::Reverse));
+        animColor = AnimateColor(t, ui::Color::Red(), ui::Color::Green(), anim::InfiniteRepeatable(anim::Tween(1000)));
+    });
+    std::int64_t start = -1, playTime = 0;
+    int frames = 0;
+    while (playTime < 2100 * Ms) {
+        h.Frame();
+        if (start < 0) start = h.now;
+        playTime = h.now - start;
+        std::int64_t iteration = playTime % (2000 * Ms);
+        if (iteration > 1000 * Ms) iteration = 2000 * Ms - iteration;
+        CHECK_NEAR(keyframesAnim.ValueFromNanos(iteration)[0], animFloat, 0.01f);
+        CHECK(SameColor(animColor, colorAnim.ValueFromNanos(playTime % (1000 * Ms))));
+        ++frames;
+    }
+    CHECK(frames > 100);
+}
+
+// DeferredTransitionTest, ported case by case.
+namespace { enum class TS { A, B, C }; }
+
+TEST(DeferredTransitionHoldsAPendingTargetUntilAnimateTo) {   // initialStateSetImmediately_updatesOnlyWhenReady
+    Harness h;
+    DeferredTransitionState<TS> state(TS::A);
+    Transition<TS>* t = nullptr;
+    h.Run([&] { t = &RememberDeferredTransition(state); });
+    CHECK(t->TargetState() == TS::A);
+    CHECK(!t->PendingTargetState());
+    state.Defer(TS::B);
+    h.Pump();
+    CHECK(t->CurrentState() == TS::A);
+    CHECK(t->TargetState() == TS::A);
+    CHECK(t->PendingTargetState() == TS::B);
+    state.AnimateTo(TS::B);
+    h.Pump();
+    CHECK(t->TargetState() == TS::B);
+    CHECK(!t->PendingTargetState());
+}
+
+TEST(DeferredTransitionPendingTargetIsOverriddenByANewOne) {   // pendingState_isOverriddenByNewUpdates
+    Harness h;
+    DeferredTransitionState<TS> state(TS::A);
+    Transition<TS>* t = nullptr;
+    h.Run([&] { t = &RememberDeferredTransition(state); });
+    state.Defer(TS::B);
+    h.Pump();
+    CHECK(t->PendingTargetState() == TS::B);
+    state.Defer(TS::C);
+    h.Pump();
+    CHECK(t->CurrentState() == TS::A);
+    CHECK(t->TargetState() == TS::A);
+    CHECK(t->PendingTargetState() == TS::C);
+}
+
+TEST(DeferredInterruptionContinuesTheCurrentAnimationUntilReleased) {   // interruption_continuesCurrentAnimationUntilReady
+    Harness h;
+    DeferredTransitionState<TS> state(TS::A);
+    Transition<TS>* t = nullptr;
+    int value = -1;
+    h.Run([&] {
+        t = &RememberDeferredTransition(state);
+        value = AnimateInt<TS>(*t, [](const TS& s) { return s == TS::A ? 0 : 1000; }, [](const Transition<TS>::Segment&) { return anim::Tween(1000, 0, anim::Linear()); });
+    });
+    state.AnimateTo(TS::B);
+    h.Pump();
+    h.Frame();
+    h.Frames(31, 16); h.Frame(4);   // 500 ms
+    CHECK_NEAR(float(value), 500.0f, 20.0f);
+    state.Defer(TS::A);
+    h.Frame();
+    CHECK(t->PendingTargetState() == TS::A);
+    CHECK(t->TargetState() == TS::B);
+    h.Frames(12); h.Frame(8);   // 200 ms
+    CHECK_NEAR(float(value), 700.0f, 20.0f);   // still towards 1000
+    state.AnimateTo(TS::A);
+    h.Frame();
+    CHECK(t->TargetState() == TS::A);
+    h.Frames(125);
+    CHECK_EQ(value, 0);
+}
+
+TEST(DeferredChildTransitionDefersWithItsParent) {   // childTransition_defersSimultaneouslyWithParent
+    Harness h;
+    DeferredTransitionState<TS> state(TS::A);
+    Transition<TS>* t = nullptr;
+    Transition<bool>* child = nullptr;
+    h.Run([&] {
+        t = &RememberDeferredTransition(state);
+        child = &CreateChildTransition<bool, TS>(*t, [](const TS& s) { return s == TS::B; });
+    });
+    state.Defer(TS::B);
+    h.Pump();
+    CHECK(t->PendingTargetState() == TS::B);
+    CHECK(t->TargetState() == TS::A);
+    CHECK(!child->TargetState());
+    state.AnimateTo(TS::B);
+    h.Pump();
+    CHECK(t->TargetState() == TS::B);
+    CHECK(child->TargetState());
+}
+
+TEST(DeferredAnimateFloatUsesTheSegmentSpecOnceReleased) {   // animateFloat_respectsTransitionSpecAfterRelease
+    Harness h;
+    DeferredTransitionState<TS> state(TS::A);
+    float value = 0;
+    h.Run([&] {
+        auto& t = RememberDeferredTransition(state);
+        value = AnimateFloat<TS>(t, [](const TS& s) { return s == TS::B ? 1.0f : 0.0f; }, [](const Transition<TS>::Segment& seg) {
+            return seg.IsTransitioningTo(TS::A, TS::B) ? anim::Tween(100, 0, anim::Linear()) : anim::Snap();
+        });
+    });
+    state.Defer(TS::B);
+    h.Frame();
+    CHECK_EQ(value, 0.0f);
+    state.AnimateTo(TS::B);
+    h.Frame();
+    h.Frames(3);   // 48 ms
+    CHECK(value > 0.0f && value < 1.0f);
+    h.Frames(7);
+    CHECK_EQ(value, 1.0f);
+}
+
+TEST(DeferredChildTransitionInheritsThePendingState) {   // childTransition_inheritsPendingState
+    Harness h;
+    DeferredTransitionState<TS> state(TS::A);
+    Transition<TS>* t = nullptr;
+    Transition<bool>* child = nullptr;
+    h.Run([&] {
+        t = &RememberDeferredTransition(state);
+        child = &CreateChildTransition<bool, TS>(*t, [](const TS& s) { return s == TS::B; });
+    });
+    CHECK(!t->PendingTargetState());
+    CHECK(!child->PendingTargetState());
+    state.Defer(TS::B);
+    h.Pump();
+    CHECK(t->PendingTargetState() == TS::B);
+    CHECK(child->PendingTargetState() == true);
+    CHECK(child->TargetState() == false);
+    state.AnimateTo(TS::B);
+    h.Pump();
+    CHECK(!t->PendingTargetState());
+    CHECK(!child->PendingTargetState());
+    CHECK(child->TargetState());
+}
+
+TEST(DeferredAnimateToAThirdStateDropsThePendingOne) {   // animateToThirdState_overridesPendingState
+    Harness h;
+    DeferredTransitionState<TS> state(TS::A);
+    Transition<TS>* t = nullptr;
+    h.Run([&] { t = &RememberDeferredTransition(state); });
+    state.Defer(TS::B);
+    h.Pump();
+    CHECK(t->PendingTargetState() == TS::B);
+    state.AnimateTo(TS::C);
+    h.Pump();
+    CHECK(t->TargetState() == TS::C);
+    CHECK(!t->PendingTargetState());
+}
+
+TEST(DeferringANewStateWhileAnimatingKeepsTheAnimation) {   // deferNewStateWhileAnimating
+    Harness h;
+    DeferredTransitionState<TS> state(TS::A);
+    Transition<TS>* t = nullptr;
+    int value = -1;
+    h.Run([&] {
+        t = &RememberDeferredTransition(state);
+        value = AnimateInt<TS>(*t, [](const TS& s) { return s == TS::A ? 0 : 1000; }, [](const Transition<TS>::Segment&) { return anim::Tween(1000, 0, anim::Linear()); });
+    });
+    state.AnimateTo(TS::B);
+    h.Pump();
+    h.Frame();
+    h.Frames(31); h.Frame(4);   // 500 ms
+    CHECK_NEAR(float(value), 500.0f, 20.0f);
+    state.Defer(TS::C);
+    h.Frame();
+    CHECK(t->TargetState() == TS::B);
+    CHECK(t->PendingTargetState() == TS::C);
+    h.Frames(6); h.Frame(4);   // 100 ms
+    CHECK_NEAR(float(value), 600.0f, 20.0f);   // still towards B
 }
