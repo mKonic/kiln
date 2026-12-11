@@ -11,6 +11,7 @@
 #include "kiln/ui/PrefetchScheduler.h"
 #include <set>
 #include <chrono>
+#include <climits>
 #include <cstdio>
 #include <map>
 
@@ -1675,5 +1676,79 @@ TEST(LazyListEmptiedMissingItemsAndParentResize) {
         parent.Set(80);
         h.Pump();
         CHECK_EQ(size, 80080);
+    }
+}
+
+TEST(LazyListEffectScrollsDisabledUserScrollAndTopEdge) {
+    {
+        // LazyListTest.scrollInLaunchedEffect.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        h.Run([&] {
+            LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+                s.Items(20, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(100), Dp(30)), nodes, i)); });
+            });
+            rt::Composition::Current()->LaunchedEffect(rt::Keys(1), [&]() -> rt::Task<> { state.ScrollToItem(10); co_return; });
+        });
+        rt::Dispatcher::Main().RunPending();
+        h.Pump();
+        CHECK(nodes.count(10) && nodes[10]->PositionInRoot().y == 0.0f);
+    }
+    {
+        // programmaticScrollingIsAllowedWhenUserScrollingIsDisabled.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.userScrollEnabled = false;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(30), Dp(90)), state, [&](LazyListScope& s) {
+                    s.Items(5, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(30), Dp(30)), nodes, i)); });
+                }, options);
+            });
+        });
+        rt::Job job = rt::Launch(rt::Dispatcher::Main(), state.Scroll([](const ScrollScope& s) -> rt::Task<> { s.ScrollBy(30); co_return; }));
+        rt::Dispatcher::Main().RunPending();
+        h.Pump();
+        CHECK(nodes.count(1) && nodes[1]->PositionInRoot().y == 0.0f);
+    }
+    {
+        // tryToScrollBackwardWhenAlreadyOnTop / itemStillVisibleAfterOverscrollIsAffectingCrossAxisSize.
+        int width = -1;
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(OnPlaced(Height(Modifier{}, Dp(52)), [&](const LayoutCoordinates& c) { width = c.Size().width; }), state,
+                           [&](LazyListScope& s) {
+                    s.Items(3, [&](int i) {
+                        Box(Sink(i == 0 ? SizeMod(Modifier{}, Dp(30), Dp(15)) : SizeMod(Modifier{}, Dp(20), Dp(i == 1 ? 15.0f : 30.0f)), nodes, i));
+                    });
+                });
+            });
+        });
+        CHECK_EQ(state.ConsumeScrollDelta(-50), 0.0f);
+        h.Pump();
+        CHECK(nodes.count(0) && nodes[0]->PositionInRoot().y == 0.0f);
+        state.ConsumeScrollDelta(30);   // only 8 px remain: item 0 stays partly visible
+        h.Pump();
+        CHECK_EQ(width, 30);
+    }
+    {
+        // maxIntElements_withKey_startInMiddle.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state(INT_MAX / 2);
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(15), Dp(15)), state, [&](LazyListScope& s) {
+                    s.Items(INT_MAX, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(15), Dp(15)), nodes, i)); }, [](int i) { return rt::Key(i); });
+                });
+            });
+        });
+        CHECK(nodes.count(INT_MAX / 2) && nodes[INT_MAX / 2]->PositionInRoot().y == 0.0f);
     }
 }
