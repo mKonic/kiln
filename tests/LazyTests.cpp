@@ -2285,3 +2285,103 @@ TEST(LazyCanScroll) {
         CHECK_EQ(f.By(-22), -20.0f);
     }
 }
+
+TEST(LazyCustomKeys) {
+    // LazyCustomKeysTest: each item remembers the id it was composed for; after a data change
+    // the remembered ids must sit in the new order (state moved with its key).
+    struct Fixture {
+        std::map<int, LayoutNode*> nodes;   // remembered id -> node
+        Harness h;
+        LazyListState state;
+        rt::State<std::vector<int>> data;
+        int keyCalls = 0;
+        Fixture(std::vector<int> d, int first = 0, bool keyed = true, float height = 100, bool firstUnkeyed = false)
+            : state(first), data(std::move(d)) {
+            h.Run([this, keyed, height, firstUnkeyed] {
+                const std::vector<int> d = data.Get();
+                Column(Modifier{}, [&] {
+                    LazyColumn(SizeMod(Modifier{}, Dp(10), Dp(height)), state, [&, d](LazyListScope& s) {
+                        std::size_t from = 0;
+                        if (firstUnkeyed) {
+                            const int id = d[0];
+                            s.Item([&, id] { Box(Sink(SizeMod(Modifier{}, Dp(10), Dp(10)), nodes, id)); });
+                            from = 1;
+                        }
+                        const std::vector<int> rest(d.begin() + std::ptrdiff_t(from), d.end());
+                        auto content = [&, rest](int i) {
+                            const int id = rt::Composition::Current()->Remember<int>([&] { return rest[std::size_t(i)]; });
+                            Box(Sink(SizeMod(Modifier{}, Dp(10), Dp(10)), nodes, id));
+                        };
+                        if (keyed) s.Items(int(rest.size()), content, [this, rest](int i) { ++keyCalls; return rt::Key(rest[std::size_t(i)]); });
+                        else s.Items(int(rest.size()), content);
+                    });
+                });
+            });
+        }
+        void Set(std::vector<int> d) { data.Set(std::move(d)); h.Pump(); }
+        bool Order(std::initializer_list<int> ids) {
+            float y = 0;
+            for (int id : ids) {
+                if (!nodes.count(id) || nodes[id]->PositionInRoot().y != y) return false;
+                y += 10;
+            }
+            return true;
+        }
+        std::vector<int> VisibleKeys() {
+            std::vector<int> out;
+            for (const auto& item : state.LayoutInfo().visibleItemsInfo) out.push_back(int(item.index));
+            return out;
+        }
+    };
+    { Fixture f({ 0, 1, 2 }); CHECK(f.Order({ 0, 1, 2 })); }
+    { Fixture f({ 0, 1, 2 }); f.Set({ 0, 2 }); CHECK(f.Order({ 0, 2 })); }                   // removing_statesAreMoved
+    { Fixture f({ 0, 1, 2 }); f.Set({ 0, 2, 1 }); CHECK(f.Order({ 0, 2, 1 })); }             // reordering_statesAreMoved_list
+    { Fixture f({ 0, 1, 2 }, 0, true, 100, true); f.Set({ 0, 2, 1 }); CHECK(f.Order({ 0, 2, 1 })); }   // mixingKeyedItemsAndNot
+    { Fixture f({ 0, 1, 2 }); f.Set({ 3, 4, 5, 6 }); CHECK(f.Order({ 3, 4, 5, 6 })); }       // fullyReplacingTheList
+    { Fixture f({ 0, 1, 2 }); f.Set({ 1, 3 }); CHECK(f.Order({ 1, 3 })); }                   // keepingOneItemAndAddingMore
+    auto range = [](int a, int b) { std::vector<int> v; for (int i = a; i <= b; ++i) v.push_back(i); return v; };
+    {
+        // addingItemsBeforeWithoutKeysIsMaintainingTheIndex.
+        Fixture f(range(10, 15), 0, false, 25);
+        f.Set(range(0, 15));
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+    }
+    {
+        // addingItemsBeforeKeepingThisItemFirst.
+        Fixture f(range(10, 15), 0, true, 25);
+        f.Set(range(0, 15));
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 10);
+        CHECK(f.VisibleKeys() == std::vector<int>({ 10, 11, 12 }));
+    }
+    {
+        // addingItemsRightAfterKeepingThisItemFirst.
+        std::vector<int> d = range(0, 5);
+        for (int i = 10; i <= 15; ++i) d.push_back(i);
+        Fixture f(d, 5, true, 25);
+        f.Set(range(0, 15));
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 5);
+        CHECK(f.VisibleKeys() == std::vector<int>({ 5, 6, 7 }));
+    }
+    {
+        // addingItemsBeforeWhileCurrentItemIsNotInTheBeginning.
+        Fixture f(range(10, 30), 10, true, 25);
+        f.Set(range(0, 30));
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 20);
+        CHECK(f.VisibleKeys() == std::vector<int>({ 20, 21, 22 }));
+    }
+    {
+        // removingTheCurrentItemMaintainsTheIndex.
+        std::vector<int> d = range(0, 20);
+        Fixture f(d, 5, true, 25);
+        d.erase(d.begin() + 5);
+        f.Set(d);
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 5);
+        CHECK(f.VisibleKeys() == std::vector<int>({ 5, 6, 7 }));   // indices of keys 6, 7, 8
+        CHECK(f.Order({}) && f.nodes.count(6) && f.nodes[6]->PositionInRoot().y == 0.0f);
+    }
+    {
+        // keysLambdaIsCalledOnlyOnce.
+        Fixture f({ 0 });
+        CHECK_EQ(f.keyCalls, 1);
+    }
+}

@@ -339,6 +339,9 @@ namespace kiln::foundation {
         kiln::Function<int(const Density&, int, int)> pageSize;
         std::vector<LazyInterval> intervals;
         std::uint64_t version = 0;
+        struct CachedKey { rt::Key key; bool user; };
+        mutable std::unordered_map<int, CachedKey> keyCache;
+        mutable std::uint64_t keyCacheVersion = ~std::uint64_t(0);
         std::map<std::uint64_t, Slot> slots;     // by item key value
         // In a lookahead scope: the slots each pass used last (a slot stays while either does).
         std::set<std::uint64_t> lookaheadKeys, approachKeys;
@@ -528,27 +531,40 @@ namespace kiln::foundation {
             }
             return nullptr;
         }
-        rt::Key UserKey(int index) const {
+        // Keys are asked for once per index and content version (the key lambdas may be costly
+        // or count calls); the version changes when the content lambdas do.
+        const CachedKey& KeyEntry(int index) const {
+            if (keyCacheVersion != version) { keyCache.clear(); keyCacheVersion = version; }
+            auto it = keyCache.find(index);
+            if (it != keyCache.end()) return it->second;
             int local = 0;
-            if (const auto* iv = IntervalOf(index, local); iv && iv->key) return iv->key(local);
-            rt::Key k = rt::Key::Positional();
-            k.value = std::uint64_t(index);
-            return k;
+            CachedKey e{ rt::Key::Positional(), false };
+            if (const auto* iv = IntervalOf(index, local); iv && iv->key) e = { iv->key(local), true };
+            else e.key.value = std::uint64_t(index);   // getDefaultLazyLayoutKey
+            return keyCache.emplace(index, e).first->second;
         }
+        rt::Key UserKey(int index) const { return KeyEntry(index).key; }
+        // The slot key: user keys and index keys kept apart.
         rt::Key KeyOf(int index) const {
-            int local = 0;
-            if (const auto* iv = IntervalOf(index, local); iv && iv->key) { rt::Key k = iv->key(local); k.value = k.value * 31 + 0x51ed; return k; }
-            rt::Key k = rt::Key::Positional();
-            k.value = std::uint64_t(index) * 2 + 1;   // index-keyed items
+            const CachedKey& e = KeyEntry(index);
+            rt::Key k = e.key;
+            k.value = e.user ? k.value * 31 + 0x51ed : std::uint64_t(index) * 2 + 1;
             return k;
         }
-        // The index of the item with the user key `key` (-1: none).
+        // LazyLayoutNearestRangeState: keys are looked up near the first visible item only, a
+        // window of 30 sliding in steps, with 100 items either side (NearestRangeKeyIndexMap).
+        std::pair<int, int> NearestRange() const {
+            constexpr int kWindow = 30, kExtra = 100;
+            const int first = state ? std::max(0, state->m_Index.Peek()) : 0;
+            const std::int64_t start = std::int64_t(kWindow) * (first / kWindow);
+            const int from = int(std::max<std::int64_t>(start - kExtra, 0));
+            const int to = int(std::min<std::int64_t>(start + kWindow + kExtra, count));   // exclusive
+            return { from, to };
+        }
+        // The index of the item with the user key `key` (-1: none near the first visible item).
         int IndexOfUserKey(const rt::Key& key) const {
-            int base = 0;
-            for (const auto& iv : intervals) {
-                if (iv.key) for (int i = 0; i < iv.count; ++i) if (iv.key(i) == key) return base + i;
-                base += iv.count;
-            }
+            const auto [from, to] = NearestRange();
+            for (int i = from; i < to; ++i) if (KeyEntry(i).user && KeyEntry(i).key == key) return i;
             return -1;
         }
         void Content(int index) const {
@@ -567,8 +583,10 @@ namespace kiln::foundation {
             return found;
         }
         int IndexOfKey(rt::Key key, int hint) const {
+            // findIndexByKey: the last known index first, then the nearest range.
             if (hint >= 0 && hint < count && KeyOf(hint).value == key.value) return hint;
-            for (int i = 0; i < count; ++i) if (KeyOf(i).value == key.value) return i;
+            const auto [from, to] = NearestRange();
+            for (int i = from; i < to; ++i) if (KeyOf(i).value == key.value) return i;
             return -1;
         }
 
@@ -1463,7 +1481,8 @@ namespace kiln::foundation {
         if (keyIndexVersion != version) {
             prevKeyIndex = std::move(keyIndex);
             keyIndex.clear();
-            for (int i = 0; i < count; ++i) keyIndex[KeyOf(i).value] = i;
+            const auto [from, to] = NearestRange();   // the animator's keyIndexMap
+            for (int i = from; i < to; ++i) keyIndex[KeyOf(i).value] = i;
             keyIndexVersion = version;
         } else {
             prevKeyIndex = keyIndex;
