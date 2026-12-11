@@ -156,6 +156,16 @@ namespace kiln::foundation {
             void Release() override;
             void Dispose();
             void Unpin(bool remeasure);
+            // parentPinnableContainer's setter: a pinned item moves its pin to the new parent.
+            void SetParent(std::shared_ptr<ui::PinnableContainer> p) {
+                if (p == parent) return;
+                parent = std::move(p);
+                if (count > 0) {
+                    if (parentHandle) parentHandle->Release();
+                    parentHandle = parent;
+                    if (parentHandle) parentHandle->Pin();
+                }
+            }
             std::weak_ptr<LazyCore> core;
             rt::Key key;
             std::shared_ptr<ui::PinnableContainer> parent, parentHandle;
@@ -655,7 +665,7 @@ namespace kiln::foundation {
             if (holder && !slot.registry) slot.registry = holder->Open(SaveKey(key.value));
             slot.composition->SetParentContext(context);
             if (!slot.pin) slot.pin = std::make_shared<PinItem>(weak_from_this(), key);
-            slot.pin->parent = parentPin;
+            slot.pin->SetParent(parentPin);
             if (slot.index != index || slot.contentVersion != version) {
                 slot.index = index;
                 slot.contentVersion = version;
@@ -2263,6 +2273,15 @@ namespace kiln::foundation {
                 core->direction = provided ? std::optional<LayoutDirection>(*provided) : std::nullopt;
             }
             core->holder = &rt::RememberSaveableStateHolder(key);
+            if (core->state && core->state != &state) {
+                // remember(key, pinnedItemList): the pins belong to the state's list; a new state
+                // starts with none (each item gets a fresh container).
+                for (auto& [k, slot] : core->slots) {
+                    if (slot.pin) slot.pin->Dispose();
+                    slot.pin.reset();
+                }
+                core->pinned.clear();
+            }
             core->state = &state;
             core->parentPin = comp.Read(ui::LocalPinnableContainer);
             configure(*core);

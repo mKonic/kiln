@@ -2700,3 +2700,167 @@ TEST(LazyListBeyondBoundsLayout) {
         }
     }
 }
+
+TEST(LazyListPinnableContainer) {
+    // LazyListPinnableContainerTest: 10 px items in a 20 px list. `composed` holds the items
+    // whose composition is alive (a remembered observer counts them in and out).
+    struct Fixture {
+        std::set<int> composed;
+        std::map<int, LayoutNode*> nodes;
+        std::shared_ptr<ui::PinnableContainer> pinnable;
+        Harness h;
+        rt::State<LazyListState*> state;
+        rt::State<std::vector<int>> data;
+        int pinIndex;
+        float height;
+        bool keyed;
+        Fixture(LazyListState* s, std::vector<int> d, int pin, float height_ = 20, bool keyed_ = false)
+            : state(s), data(std::move(d)), pinIndex(pin), height(height_), keyed(keyed_) {
+            h.Run([this] {
+                const std::vector<int> d = data.Get();
+                Column(Modifier{}, [this, d] {   // by value: the scope may run again later
+                    LazyColumn(SizeMod(Modifier{}, Dp(10), Dp(height)), *state.Get(), [this, d](LazyListScope& s) {
+                        auto content = [this, d](int i) {
+                            const int id = d[std::size_t(i)];
+                            if (id == pinIndex) pinnable = rt::Composition::Current()->Read(ui::LocalPinnableContainer);
+                            rt::Composition::Current()->DisposableEffect(rt::Keys(id), [this, id] {
+                                composed.insert(id);
+                                return kiln::Function<void()>([this, id] { composed.erase(id); });
+                            });
+                            Box(Sink(SizeMod(Modifier{}, Dp(10), Dp(10)), nodes, id));
+                        };
+                        if (keyed) s.Items(int(d.size()), content, [d](int i) { return rt::Key(d[std::size_t(i)]); });
+                        else s.Items(int(d.size()), content);
+                    });
+                });
+            });
+        }
+        void Settle() { h.Pump(); rt::Dispatcher::Main().RunPending(); h.Pump(); }
+    };
+    auto range = [](int n) { std::vector<int> v; for (int i = 0; i < n; ++i) v.push_back(i); return v; };
+    {
+        // pinnedItemIsRemovedWhenNotVisible: kept while scrolled away, gone once the data drops it.
+        LazyListState st(3);
+        Fixture f(&st, range(10), 3);
+        CHECK(f.pinnable != nullptr);
+        if (f.pinnable) f.pinnable->Pin();
+        CHECK(f.composed.count(4));
+        st.ScrollToItem(0);
+        f.Settle();
+        CHECK(!f.composed.count(4));
+        CHECK(f.composed.count(3));
+        f.data.Set(range(3));
+        f.Settle();
+        CHECK(!f.composed.count(3));
+        CHECK(!f.nodes.count(3));
+    }
+    {
+        // pinnedItemIsRemovedWhenVisible.
+        LazyListState st;
+        Fixture f(&st, { 0, 1, 2 }, 1);
+        if (f.pinnable) f.pinnable->Pin();
+        f.data.Set({ 0, 2 });
+        f.Settle();
+        CHECK(!f.composed.count(1));
+    }
+    {
+        // itemsArePinnedBasedOnGlobalIndexes (here one interval; the slot is keyed by index).
+        LazyListState st(3);
+        Fixture f(&st, range(100), 3);
+        if (f.pinnable) f.pinnable->Pin();
+        st.ScrollToItem(6);
+        f.Settle();
+        CHECK(!f.composed.count(4));
+        CHECK(f.composed.count(3));
+        CHECK(f.nodes.count(3) == 1);   // still placed, outside the viewport
+    }
+    {
+        // pinnedItemIsStillPinnedWhenReorderedAndNotVisibleAnymore.
+        LazyListState st;
+        Fixture f(&st, { 0, 1, 2, 3, 4 }, 2, 30, true);
+        CHECK(f.composed == std::set<int>({ 0, 1, 2 }));
+        if (f.pinnable) f.pinnable->Pin();
+        f.data.Set({ 0, 3, 4, 1, 2 });
+        f.Settle();
+        CHECK(f.composed == std::set<int>({ 0, 3, 4, 2 }));
+        CHECK(f.nodes.count(2) == 1);
+    }
+    {
+        // pinnedMultipleTimes: released as often as pinned before it goes.
+        LazyListState st(3);
+        Fixture f(&st, range(10), 3);
+        if (f.pinnable) { f.pinnable->Pin(); f.pinnable->Pin(); }
+        st.ScrollToItem(0);
+        f.Settle();
+        CHECK(f.composed.count(3));
+        if (f.pinnable) f.pinnable->Release();
+        f.Settle();
+        CHECK(f.composed.count(3));
+        if (f.pinnable) f.pinnable->Release();
+        f.Settle();
+        CHECK(!f.composed.count(3));
+    }
+    {
+        // unpinnedWhenLazyListStateChanges / pinAfterLazyListStateChange.
+        LazyListState a(2), b;
+        Fixture f(&a, range(100), 2);
+        if (f.pinnable) f.pinnable->Pin();
+        a.ScrollToItem(0);
+        f.Settle();
+        CHECK(!f.composed.count(3));
+        CHECK(f.composed.count(2));
+        f.state.Set(&b);
+        f.Settle();
+        CHECK(!f.composed.count(2));
+    }
+    {
+        LazyListState a, b;
+        Fixture f(&a, range(100), 0);
+        f.state.Set(&b);
+        f.Settle();
+        if (f.pinnable) f.pinnable->Pin();
+        CHECK(f.composed.count(1));
+        b.ScrollToItem(2);
+        f.Settle();
+        CHECK(!f.composed.count(1));
+        CHECK(f.composed.count(0));
+    }
+}
+
+TEST(LazyListPinningReachesTheParentContainer) {
+    // LazyListPinnableContainerTest.pinningIsPropagatedToParentContainer /
+    // parentContainerChange_pinningIsMaintained.
+    struct Parent final : ui::PinnableContainer {
+        int pins = 0;
+        void Pin() override { ++pins; }
+        void Release() override { --pins; }
+    };
+    auto p1 = std::make_shared<Parent>(), p2 = std::make_shared<Parent>();
+    rt::State<std::shared_ptr<ui::PinnableContainer>> parent{ p1 };
+    std::shared_ptr<ui::PinnableContainer> item;
+    Harness h;
+    LazyListState state;
+    h.Run([&] {
+        rt::Composition::Current()->Provide(ui::LocalPinnableContainer, parent.Get(), [&] {
+            LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+                s.Item([&] {
+                    item = rt::Composition::Current()->Read(ui::LocalPinnableContainer);
+                    Box(SizeMod(Modifier{}, Dp(10), Dp(10)));
+                });
+            });
+        });
+    });
+    CHECK(item != nullptr);
+    if (!item) return;
+    item->Pin();
+    CHECK_EQ(p1->pins, 1);
+    item->Release();
+    CHECK_EQ(p1->pins, 0);
+    item->Pin();
+    parent.Set(p2);
+    h.Pump();
+    CHECK_EQ(p1->pins, 0);
+    CHECK_EQ(p2->pins, 1);
+    item->Release();
+    CHECK_EQ(p2->pins, 0);
+}
