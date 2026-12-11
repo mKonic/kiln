@@ -411,6 +411,12 @@ namespace kiln::foundation {
         });
     }
 
+    namespace {
+        std::int64_t ListAverage(const LazyListLayoutInfo& info);
+        int GridLinesAverage(const LazyGridLayoutInfo& info);
+        int StaggeredAverage(const LazyGridLayoutInfo& info);
+    }
+
     struct LazyCore : std::enable_shared_from_this<LazyCore> {
         // setMaxSize: what fillParentMax* items fill (Infinity on an unbounded axis).
         rt::State<IntSize> parentMaxSize{ IntSize{ Constraints::Infinity, Constraints::Infinity } };
@@ -425,10 +431,12 @@ namespace kiln::foundation {
         bool HasVisible() const { return state && !state->m_Lines.empty(); }
         int FirstPlaced() const { return state->m_Index.Peek(); }
         int LastPlaced() const { return state->LastVisibleIndex(); }
-        int AverageLineSize() const {
-            int sum = 0;
-            for (const auto& l : state->m_Lines) sum += l.size;
-            return state->m_Lines.empty() ? 0 : sum / int(state->m_Lines.size());
+        std::int64_t AverageLineSize() const {
+            if (listState) return ListAverage(listState->LayoutInfo());
+            if (gridState) return GridLinesAverage(gridState->LayoutInfo());
+            if (stagState) return StaggeredAverage(stagState->LayoutInfo());
+            const auto& axis = state->m_Axis.Get();
+            return std::int64_t(axis.pageSize) + axis.spacing;
         }
         // LazyLayoutBeyondBoundsInfo: items laid out past the edge for a focus search.
         std::optional<std::pair<int, int>> beyondInterval;
@@ -785,7 +793,7 @@ namespace kiln::foundation {
             }
             return -1;
         }
-        std::tuple<int, int, int> SemanticsViewport() const {
+        std::tuple<int, int, int> MeasuredViewport() const {
             const auto dims = [this](const auto& info) {
                 return std::tuple{ vertical ? info.viewportSize.height : info.viewportSize.width,
                                    info.beforeContentPadding, info.afterContentPadding };
@@ -2530,18 +2538,28 @@ namespace kiln::foundation {
                 const int start = forward ? core->LastPlaced() : core->FirstPlaced();
                 std::pair<int, int> interval{ start, start };
                 auto hasMore = [&] { return !opposite && (forward ? interval.second < core->count - 1 : interval.first > 0); };
-                // itemsPerViewport: the viewport over the average visible line.
-                const int average = core->AverageLineSize();
-                const int perViewport = average == 0 ? 1 : std::max(1, int(core->state->ViewportLength()) / average);
-                const int maxItems = std::min(2 * perViewport, core->count);
+                // itemsPerViewport uses the full measured viewport and the item step (including
+                // spacing). Preserve an outer search's range when the callback searches again.
+                const auto average = core->AverageLineSize();
+                const auto viewport = std::get<0>(core->MeasuredViewport());
+                const auto perViewport = average == 0 ? 1 : std::max<std::int64_t>(1, viewport / average);
+                const int maxItems = int(std::min<std::int64_t>(2 * perViewport, core->count));
+                const auto outer = core->beyondInterval;
                 std::optional<bool> found;
-                for (int created = 0; !found && hasMore() && created < maxItems; ++created) {
-                    if (forward) ++interval.second; else --interval.first;
-                    core->beyondInterval = interval;
-                    core->RemeasureNow();
-                    found = block(hasMore());
+                try {
+                    for (int created = 0; !found && hasMore() && created < maxItems; ++created) {
+                        if (forward) ++interval.second; else --interval.first;
+                        core->beyondInterval = outer ? std::pair{ std::min(outer->first, interval.first),
+                                                                  std::max(outer->second, interval.second) } : interval;
+                        core->RemeasureNow();
+                        found = block(hasMore());
+                    }
+                } catch (...) {
+                    core->beyondInterval = outer;
+                    core->RequestRemeasure();
+                    throw;
                 }
-                core->beyondInterval.reset();
+                core->beyondInterval = outer;
                 core->RemeasureNow();
                 return found;
             }
@@ -2605,18 +2623,18 @@ namespace kiln::foundation {
                     return true;
                 };
                 c.scrollViewportLength = [cp] {
-                    const auto [viewport, before, after] = cp->SemanticsViewport();
+                    const auto [viewport, before, after] = cp->MeasuredViewport();
                     return float(viewport - before - after);
                 };
                 c.scrollViewportPadding = [cp] {
-                    const auto [viewport, before, after] = cp->SemanticsViewport();
+                    const auto [viewport, before, after] = cp->MeasuredViewport();
                     return std::pair{ float(before), float(after) };
                 };
                 c.indexForKey = [cp](const rt::Key& key) { return cp->IndexOfUserKey(key); };
                 if (cp->grid || cp->staggered) c.collectionInfo = std::pair{ -1, -1 };
                 else c.collectionInfo = vertical ? std::pair{ cp->count, 1 } : std::pair{ 1, cp->count };
             });
-            sem = sem.With<BeyondBoundsNode>(BeyondParams{ core, reverseLayout });
+            if (userScrollEnabled) sem = sem.With<BeyondBoundsNode>(BeyondParams{ core, reverseLayout });
             Modifier m = Scrollable(Overscroll(std::move(sem), so.overscroll), state,
                                     vertical ? Orientation::Vertical : Orientation::Horizontal, so);
             if (extra) m = extra(std::move(m));

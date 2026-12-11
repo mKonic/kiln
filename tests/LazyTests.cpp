@@ -806,6 +806,226 @@ TEST(StickyHeaderSticksToTheStartOfAReversedList) {
     CHECK_EQ(headerAt(0), -10);  // pushed back: it ends where header 6 begins
 }
 
+namespace {
+    // LazyListFocusMoveTest: all directions, both reverse layouts and both layout directions.
+    struct LazyFocusCase {
+        using FD = FocusDirection;
+        static constexpr int listFocus = -1, noFocus = -2;
+        FD direction;
+        bool reverse, rtl;
+        int requested = noFocus, focused = noFocus;
+        FocusRequester requester;
+        LazyListState state;
+        Harness h;
+
+        LazyFocusCase(FD d, bool rev, bool rightToLeft) : direction(d), reverse(rev), rtl(rightToLeft) {}
+        bool Vertical() const { return direction == FD::Up || direction == FD::Down; }
+        bool Forward() const {
+            if (direction == FD::Next) return true;
+            if (direction == FD::Previous) return false;
+            return (direction == FD::Down || (direction == FD::Right && !rtl) ||
+                    (direction == FD::Left && rtl)) != reverse;
+        }
+        bool Spatial() const { return direction == FD::Left || direction == FD::Right || Vertical(); }
+        Modifier Track(Modifier m, int tag) {
+            return Focusable(std::move(m), Focusability::Always, [this, tag](FocusState s) {
+                if (IsFocused(s)) focused = tag;
+                else if (focused == tag) focused = noFocus;
+            });
+        }
+        void Item(int i) {
+            auto m = SizeMod(Modifier{}, Dp(10), Dp(10));
+            if (i == requested) m = FocusRequesterModifier(std::move(m), requester);
+            Box(Track(std::move(m), i));
+        }
+        void CrossList(int first) {
+            auto& nested = RememberLazyListState();
+            auto size = SizeMod(Modifier{}, Dp(30), Dp(30));
+            auto items = [this, first](LazyListScope& s) { s.Items(3, [this, first](int i) { Item(first + i); }); };
+            LazyListOptions options;
+            options.reverseLayout = reverse;
+            if (Vertical()) LazyRow(size, nested, items, options);
+            else LazyColumn(size, nested, items, options);
+        }
+        void Show(int size, bool userScroll, int tag, kiln::Function<void(LazyListScope&)> build,
+                  int index = 0, int offset = 0) {
+            requested = tag;
+            const auto ld = rtl ? LayoutDirection::Rtl : LayoutDirection::Ltr;
+            h.owner.SetDirection(ld);
+            h.Run([this, size, userScroll, build, ld] {
+                rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ld, [this, size, userScroll, build] {
+                    Box({}, Alignment::TopStart(), false, [this, size, userScroll, build] {
+                        auto m = Track(SizeMod(Modifier{}, Dp(float(size)), Dp(float(size))), listFocus);
+                        LazyListOptions options;
+                        options.reverseLayout = reverse;
+                        options.userScrollEnabled = userScroll;
+                        if (Vertical()) LazyColumn(m, state, build, options);
+                        else LazyRow(m, state, build, options);
+                    });
+                });
+            });
+            if (index || offset) { state.ScrollToItem(index, offset); h.Pump(); }
+            CHECK(requester.RequestFocus());
+            h.Frames(2);
+            CHECK_EQ(focused, tag);
+        }
+        bool Move() {
+            const bool moved = h.owner.MoveFocus(direction);
+            h.Frames(60);
+            return moved;
+        }
+        void ExpectMove(int backward, int forward) {
+            CHECK_EQ(Move(), direction != FD::Enter);
+            CHECK_EQ(focused, direction == FD::Enter ? requested : direction == FD::Exit ? listFocus : Forward() ? forward : backward);
+        }
+    };
+
+    template<class Test>
+    void EachLazyFocusCase(Test test, bool includePrevious = true) {
+        using FD = FocusDirection;
+        for (auto d : { FD::Previous, FD::Next, FD::Left, FD::Right, FD::Up, FD::Down, FD::Enter, FD::Exit }) {
+            if (d == FD::Previous && !includePrevious) continue;   // upstream b/250083104
+            for (bool reverse : { false, true }) for (bool rtl : { false, true }) {
+                const int before = kiln::test::Failures();
+                LazyFocusCase f(d, reverse, rtl);
+                test(f);
+                if (kiln::test::Failures() != before)
+                    std::printf("  focus direction=%d reverse=%d rtl=%d\n", int(d), reverse, rtl);
+            }
+        }
+    }
+}
+
+TEST(LazyListFocusMovesAmongVisibleItems) {
+    for (bool userScroll : { true, false }) EachLazyFocusCase([userScroll](LazyFocusCase& f) {
+        f.Show(50, userScroll, 1, [&f](LazyListScope& s) { s.Items(3, [&f](int i) { f.Item(i); }); });
+        f.ExpectMove(0, 2);
+    });
+}
+
+TEST(LazyListFocusMovesToItemsJustBeyondBounds) {
+    for (bool userScroll : { true, false }) EachLazyFocusCase([userScroll](LazyFocusCase& f) {
+        using FD = FocusDirection;
+        f.Show(30, userScroll, 5, [&f](LazyListScope& s) { s.Items(11, [&f](int i) { f.Item(i); }); }, 4);
+        if (f.direction != FD::Enter && f.direction != FD::Exit) f.Move();
+        if (userScroll) f.ExpectMove(3, 7);
+        else {
+            const int index = f.state.FirstVisibleItemIndex();
+            f.Move();
+            CHECK_EQ(f.state.FirstVisibleItemIndex(), index);
+        }
+    });
+}
+
+TEST(LazyListFocusSkipsNonFocusableItems) {
+    // The upstream within/beyond-one-viewport tests currently use the same 100 px fixture.
+    EachLazyFocusCase([](LazyFocusCase& f) {
+        using FD = FocusDirection;
+        f.Show(100, true, 0, [&f](LazyListScope& s) {
+            s.Item([&f] { f.Item(0); });
+            s.Items(6, [](int) { Box(SizeMod(Modifier{}, Dp(10), Dp(10))); });
+            s.Item([&f] { f.Item(7); });
+        });
+        f.Move();
+        if (f.direction == FD::Previous) CHECK(f.focused != 0);
+        else CHECK_EQ(f.focused, f.direction == FD::Exit ? LazyFocusCase::listFocus :
+                     f.direction == FD::Enter || !f.Forward() ? 0 : 7);
+    });
+}
+
+TEST(LazyListFocusMovesIntoAnOffscreenNestedList) {
+    EachLazyFocusCase([](LazyFocusCase& f) {
+        using FD = FocusDirection;
+        f.Show(30, true, 4, [&f](LazyListScope& s) {
+            s.Item([&f] { f.CrossList(0); });
+            s.Items(3, [&f](int i) { f.Item(i + 3); });
+            s.Item([&f] { f.CrossList(6); });
+        }, 1);
+        if (f.direction != FD::Enter && f.direction != FD::Exit) f.Move();
+        const int near = f.reverse ? 2 : 0;
+        f.ExpectMove(f.direction == FD::Previous ? 2 : near, f.direction == FD::Next ? 6 : 6 + near);
+    });
+}
+
+TEST(LazyListFocusMovesPastNestedLists) {
+    for (bool nestedEverywhere : { false, true }) EachLazyFocusCase([nestedEverywhere](LazyFocusCase& f) {
+        using FD = FocusDirection;
+        f.Show(30, true, nestedEverywhere ? 6 : 4, [&f, nestedEverywhere](LazyListScope& s) {
+            if (nestedEverywhere) {
+                s.Item([&f] { f.CrossList(0); });
+                s.Item([&f] { f.CrossList(3); });
+                s.Item([&f] { f.Item(6); });
+                s.Item([&f] { f.CrossList(7); });
+                s.Item([&f] { f.CrossList(10); });
+            } else {
+                s.Item([&f] { f.Item(0); });
+                s.Item([&f] { f.CrossList(1); });
+                s.Item([&f] { f.Item(4); });
+                s.Item([&f] { f.CrossList(5); });
+                s.Item([&f] { f.Item(8); });
+            }
+        }, nestedEverywhere ? 2 : 1, nestedEverywhere ? 0 : 10);
+        if (f.Spatial()) f.Move();
+        else if (f.direction == FD::Next) for (int count = 0; count < 3; ++count) f.Move();
+        const int near = f.reverse && f.Spatial() ? 2 : 0;
+        f.ExpectMove(nestedEverywhere ? near : 0, nestedEverywhere ? 10 + near : 8);
+    }, false);
+}
+
+TEST(LazyListFocusLimitsBeyondBoundsComposition) {
+    // LazyListFocusMoveCompositionCountTest: one neighbor, several item sizes with no
+    // nearby target, and nested targets at two depths. The harness doesn't run idle prefetch.
+    struct Scenario { int itemSize, depth; bool variable, far; std::set<int> expect; int spacing = 0, padding = 0; };
+    const Scenario cases[] = {
+        { 10, 0, false, false, { 5 } },
+        { 10, 0, false, true, { 5, 6, 7, 8, 9, 10, 11, 12, 13, 14 } },
+        { 50, 0, false, true, { 1, 2 } },
+        { 10, 0, true, true, { 3, 4, 5, 6 } },
+        { 10, 1, false, false, { 5 } },
+        { 10, 2, false, false, { 5 } },
+        // The item step includes spacing, but the viewport includes content padding.
+        { 10, 0, false, true, { 3, 4, 5, 6 }, 10 },
+        { 10, 0, false, true, { 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 }, 0, 10 },
+    };
+    for (const auto& c : cases) {
+        FocusRequester request;
+        LazyListState state;
+        std::set<int> composed;
+        Harness h;
+        const int initiallyFocused = c.far ? 0 : 4;
+        h.Run([&] {
+            Box({}, Alignment::TopStart(), false, [&] {
+                LazyListOptions options;
+                options.arrangement = Arrangement::SpacedBy(Dp(float(c.spacing)));
+                options.contentPadding.start = options.contentPadding.end = Dp(float(c.padding));
+                LazyRow(SizeMod(Modifier{}, Dp(50), Dp(50)), state, [&](LazyListScope& s) {
+                    s.Items(100, [&](int i) {
+                        const float side = float(c.variable ? (i % 10 + 1) * 10 : c.itemSize);
+                        auto size = SizeMod(Modifier{}, Dp(side), Dp(side));
+                        auto item = i == initiallyFocused ? FocusRequesterModifier(size, request) : size;
+                        if (!c.far || i == 0 || i > 50) item = Focusable(std::move(item));
+                        if (c.depth == 0) Box(item);
+                        else {
+                            auto outer = Focusable(size);
+                            Box(outer, Alignment::TopStart(), false, [&, item, outer] {
+                                if (c.depth == 1) Box(item);
+                                else Box(outer, Alignment::TopStart(), false, [item] { Box(item); });
+                            });
+                        }
+                        rt::Composition::Current()->SideEffect([&, i] { composed.insert(i); });
+                    });
+                }, options);
+            });
+        });
+        CHECK(request.RequestFocus());
+        h.Frames(2);
+        composed.clear();
+        CHECK_EQ(h.owner.MoveFocus(FocusDirection::Right), !c.far);
+        h.Frames(60);
+        CHECK_EQ(composed, c.expect);
+    }
+}
+
 TEST(StaggeredGridFocusSearchAndPinning) {
     int focused = -1;
     std::map<int, int> disposed;
@@ -2755,6 +2975,17 @@ TEST(LazyListBeyondBoundsLayout) {
             h.Pump();
             CHECK(keys(nodes) == std::set<int>({ 5, 6, 7 }));   // the extra items are gone again
         }
+        // A nested search keeps the outer search's extra item composed, then restores its range.
+        layout->Layout(FD::Next, [&](bool) -> std::optional<bool> {
+            CHECK(keys(nodes) == std::set<int>({ 5, 6, 7, 8 }));
+            layout->Layout(FD::Previous, [&](bool) -> std::optional<bool> {
+                CHECK(keys(nodes) == std::set<int>({ 4, 5, 6, 7, 8 }));
+                return true;
+            });
+            CHECK(keys(nodes) == std::set<int>({ 5, 6, 7, 8 }));
+            return true;
+        });
+        CHECK(keys(nodes) == std::set<int>({ 5, 6, 7 }));
         // Across the list's axis: nothing to compose, the block is not called.
         int across = 0;
         for (const FD d : { FD::Left, FD::Right }) layout->Layout(d, [&](bool) -> std::optional<bool> { ++across; return true; });
