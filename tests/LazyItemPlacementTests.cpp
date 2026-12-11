@@ -1,5 +1,5 @@
-// LazyListItemPlacementAnimationTest (compose/foundation lazy-tests), vertical lists, with and
-// without reverseLayout. Item tags are node keys; positions are main-axis offsets in the list.
+// LazyListItemPlacementAnimationTest (compose/foundation lazy-tests), LazyColumn and LazyRow
+// with and without reverseLayout. Item tags are node keys; positions are offsets in the list.
 #include "Check.h"
 #include <kiln/Function.h>
 
@@ -41,8 +41,8 @@ namespace {
         std::map<int, LayoutNode*> nodes;
         std::unique_ptr<LazyListState> stateHolder;   // outlives the composition
         Owner owner;
-        rt::Composition composition{ owner.Root(), rt::Dispatcher::Main() };
         std::int64_t frameNs = 0;
+        int measures = 0;
         LazyListState* state = nullptr;
 
         rt::State<std::vector<int>> data{ std::vector<int>{} };
@@ -54,12 +54,17 @@ namespace {
         std::set<int> noAnim;
         std::optional<float> crossSize;
         float startPadding = 0, endPadding = 0;
-        bool reverse = false;
+        bool reverse = false, horizontal = false;
         int startIndex = 0;
         bool twoChildren = false;      // each item also has a child tagged tag + 1
         std::set<int> secondNoAnim;    // ... without animateItem
         std::optional<int> stickyHeader;   // tag of an item that is a sticky header
         bool emptyHeader = false;           // an empty stickyHeader {} before the items
+        std::map<int, float> itemCross;      // cross-axis size by tag (default crossSize, else the main size)
+        bool emptyChild = false;             // each item but the last also has an empty Box()
+        std::vector<int> group;              // a single item holding these tags (items(1) { ... })
+        bool rtl = false;
+        rt::Composition composition{ owner.Root(), rt::Dispatcher::Main() };
 
         Placement() { owner.SetDensity({ 1, 1 }); }
         void Pump() { rt::Composition::RecomposeAll(); owner.MeasureAndLayout({ 400, 400 }); }
@@ -77,8 +82,9 @@ namespace {
                 m = AnimateItem(m, s);
             }
             const float size = sizes.Get().count(tag) ? sizes.Get().at(tag) : kItem;
-            const float cross = crossSize ? *crossSize : size;
-            Box(Tag(SizeIn(m, Dp(cross), Dp(size), Dp(cross), Dp(size), false), nodes, tag));
+            const float cross = itemCross.count(tag) ? itemCross.at(tag) : crossSize ? *crossSize : size;
+            const Dp w(horizontal ? size : cross), h(horizontal ? cross : size);
+            Box(Tag(SizeIn(m, w, h, w, h, false), nodes, tag));
         }
         void Start(std::vector<int> d) {
             data.Set(std::move(d));
@@ -87,29 +93,46 @@ namespace {
             composition.SetContent([this] {
                 LazyListState& st = *state;
                 const std::vector<int> d = data.Get();
-                Column(Modifier{}, [this, d, &st] {
-                    LazyListOptions o;
-                    o.reverseLayout = reverse;
-                    o.arrangement = arrangement.Get() ? *arrangement.Get() : (reverse ? Arrangement::Bottom() : Arrangement::Top());
-                    o.horizontalAlignment = crossAlign.Get();
-                    o.contentPadding = PaddingValues{ Dp(0), Dp(startPadding), Dp(0), Dp(endPadding) };
-                    Modifier m = SizeIn(Modifier{}, Dp(0), Dp(minSize.Get()), Dp(400), Dp(maxSize.Get()), false);
-                    m = crossSize ? SizeIn(m, Dp(*crossSize), Dp(0), Dp(*crossSize), Dp(INFINITY), false) : FillMax(m, Axis::Horizontal);
-                    LazyColumn(Tag(m, nodes, kContainerTag), st, [this, d](LazyListScope& s) {
-                        if (emptyHeader) s.StickyHeader([](int) {});
-                        for (const int tag : d) {
-                            auto content = [this, tag] {
-                                Item(tag);
-                                if (twoChildren) {
-                                    if (secondNoAnim.count(tag)) noAnim.insert(tag + 1);
-                                    Item(tag + 1);
-                                }
-                            };
-                            if (stickyHeader && *stickyHeader == tag) s.StickyHeader([content](int) { content(); }, rt::Key(tag + 1000));
-                            else s.Item(content, rt::Key(tag + 1000));
-                        }
-                    }, o);
-                });
+                auto body = [this, d, &st] {
+                    Column(Modifier{}, [this, d, &st] {
+                        LazyListOptions o;
+                        o.reverseLayout = reverse;
+                        o.arrangement = arrangement.Get();
+                        o.horizontalAlignment = crossAlign.Get();
+                        o.verticalAlignment = AlignmentV{ crossAlign.Get().bias };
+                        o.contentPadding = horizontal ? PaddingValues{ Dp(startPadding), Dp(0), Dp(endPadding), Dp(0) }
+                                                      : PaddingValues{ Dp(0), Dp(startPadding), Dp(0), Dp(endPadding) };
+                        const Dp min(minSize.Get()), max(maxSize.Get()), cross(crossSize.value_or(0));
+                        Modifier m = horizontal ? SizeIn({}, min, cross, max, Dp(crossSize.value_or(400)), false)
+                                                : SizeIn({}, cross, min, Dp(crossSize.value_or(400)), max, false);
+                        if (!crossSize) m = FillMax(m, horizontal ? Axis::Vertical : Axis::Horizontal);
+                        m = LayoutMod(m, [this](MeasureScope& scope, Measurable& inner, const Constraints& c) {
+                            ++measures;
+                            Placeable& p = inner.Measure(c);
+                            return scope.Layout(p.Width(), p.Height(), [&p](PlacementScope& place) { place.Place(p, 0, 0); });
+                        });
+                        auto content = [this, d](LazyListScope& s) {
+                            if (emptyHeader) s.StickyHeader([](int) {});
+                            if (!group.empty()) s.Item([this] { for (const int tag : group) Item(tag); });
+                            for (const int tag : d) {
+                                auto item = [this, tag, last = d.back()] {
+                                    Item(tag);
+                                    if (emptyChild && tag != last) Box(Modifier{});
+                                    if (twoChildren) {
+                                        if (secondNoAnim.count(tag)) noAnim.insert(tag + 1);
+                                        Item(tag + 1);
+                                    }
+                                };
+                                if (stickyHeader && *stickyHeader == tag) s.StickyHeader([item](int) { item(); }, rt::Key(tag + 1000));
+                                else s.Item(item, rt::Key(tag + 1000));
+                            }
+                        };
+                        if (horizontal) LazyRow(Tag(m, nodes, kContainerTag), st, content, o);
+                        else LazyColumn(Tag(m, nodes, kContainerTag), st, content, o);
+                    });
+                };
+                if (rtl) rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Rtl, body);
+                else body();
             });
             Pump();
         }
@@ -123,25 +146,40 @@ namespace {
                 if (t < ms) Frames(1);
             }
         }
-        int Container() { return nodes.count(kContainerTag) ? nodes[kContainerTag]->Size().height : -1; }
-        int Main(int tag) {
-            if (!nodes.count(tag)) return INT_MIN;
-            return int(std::lround(nodes[tag]->PositionInRoot().y - nodes[kContainerTag]->PositionInRoot().y));
+        int MainSize(int tag) const {
+            const IntSize size = nodes.at(tag)->Size();
+            return horizontal ? size.width : size.height;
         }
-        int Cross(int tag) {
+        int Container() const { return MainSize(kContainerTag); }
+        int At(int tag, bool alongX) const {
             if (!nodes.count(tag)) return INT_MIN;
-            return int(std::lround(nodes[tag]->PositionInRoot().x - nodes[kContainerTag]->PositionInRoot().x));
+            const auto [x, y] = nodes.at(tag)->PositionInRoot();
+            const auto [cx, cy] = nodes.at(kContainerTag)->PositionInRoot();
+            return RoundJava(alongX ? x - cx : y - cy);
         }
+        int Main(int tag) const { return At(tag, horizontal); }
+        int Cross(int tag) const { return At(tag, !horizontal); }
         // assertPositions: with reverseLayout (autoReverse) the expected offsets count from the end.
         bool Positions(std::vector<std::pair<int, float>> expected, std::optional<bool> autoReverse = std::nullopt, float fraction = -1) {
-            const bool rev = autoReverse.value_or(reverse);
+            const bool rev = autoReverse.value_or(reverse) != (horizontal && rtl);
             bool ok = true;
             for (const auto& [tag, e] : expected) {
                 int want = int(std::lround(e));
-                if (rev && nodes.count(tag)) want = Container() - nodes[tag]->Size().height - want;
+                if (rev && nodes.count(tag)) want = Container() - MainSize(tag) - want;
                 const int got = Main(tag);
                 if (got != want) {
                     std::fprintf(stderr, "    tag %d at %d, want %d (fraction %.3f, reverse %d)\n", tag, got, want, double(fraction), int(reverse));
+                    ok = false;
+                }
+            }
+            return ok;
+        }
+        bool Crosses(std::vector<std::pair<int, float>> expected, float fraction = -1) {
+            bool ok = true;
+            for (const auto& [tag, e] : expected) {
+                const int want = int(std::lround(e)), got = Cross(tag);
+                if (got != want) {
+                    std::fprintf(stderr, "    tag %d cross at %d, want %d (fraction %.3f, reverse %d)\n", tag, got, want, double(fraction), int(reverse));
                     ok = false;
                 }
             }
@@ -151,7 +189,7 @@ namespace {
         bool Hidden(int tag) {
             if (!nodes.count(tag)) return true;
             const int at = Main(tag);
-            return at >= Container() || at + nodes[tag]->Size().height <= 0;
+            return at >= Container() || at + MainSize(tag) <= 0;
         }
         std::vector<std::pair<int, int>> LayoutInfo() {
             std::vector<std::pair<int, int>> out;
@@ -162,16 +200,18 @@ namespace {
         }
     };
 
-    template <class Setup> void ForBothDirections(Setup&& setup) {
-        for (const bool reverse : { false, true }) setup(reverse);
+    template <class Setup> void ForListVariants(Setup&& setup) {
+        for (bool horizontal : { false, true })
+            for (bool reverse : { false, true }) setup(reverse, horizontal);
     }
 }
 
 TEST(LazyPlacementReordersItems) {
-    ForBothDirections([](bool reverse) {
+    ForListVariants([](bool reverse, bool horizontal) {
         {   // reorderTwoItems
             Placement p;
             p.reverse = reverse;
+            p.horizontal = horizontal;
             p.Start({ 0, 1 });
             CHECK(p.Positions({ { 0, 0 }, { 1, kItem } }));
             p.Change({ 1, 0 });
@@ -180,6 +220,7 @@ TEST(LazyPlacementReordersItems) {
         {   // reorderTwoItems_layoutInfoHasFinalPositions
             Placement p;
             p.reverse = reverse;
+            p.horizontal = horizontal;
             p.Start({ 0, 1 });
             CHECK(p.LayoutInfo() == (std::vector<std::pair<int, int>>{ { 0, 0 }, { 1, int(kItem) } }));
             p.Change({ 1, 0 });
@@ -188,6 +229,7 @@ TEST(LazyPlacementReordersItems) {
         {   // reorderFirstAndLastItems
             Placement p;
             p.reverse = reverse;
+            p.horizontal = horizontal;
             p.Start({ 0, 1, 2, 3, 4 });
             CHECK(p.Positions({ { 0, 0 }, { 1, kItem }, { 2, kItem * 2 }, { 3, kItem * 3 }, { 4, kItem * 4 } }));
             p.Change({ 4, 1, 2, 3, 0 });
@@ -198,6 +240,7 @@ TEST(LazyPlacementReordersItems) {
         {   // moveFirstItemToEndCausingAllItemsToAnimate
             Placement p;
             p.reverse = reverse;
+            p.horizontal = horizontal;
             p.Start({ 0, 1, 2, 3, 4 });
             p.Change({ 1, 2, 3, 4, 0 });
             p.OnAnimationFrame([&](float f) {
@@ -208,6 +251,7 @@ TEST(LazyPlacementReordersItems) {
         {   // onlyItemsWithModifierAnimates
             Placement p;
             p.reverse = reverse;
+            p.horizontal = horizontal;
             p.noAnim = { 0, 2, 4 };
             p.Start({ 0, 1, 2, 3, 4 });
             p.Change({ 1, 2, 3, 4, 0 });
@@ -218,6 +262,7 @@ TEST(LazyPlacementReordersItems) {
         {   // animationsWithDifferentDurations
             Placement p;
             p.reverse = reverse;
+            p.horizontal = horizontal;
             p.specs = { { 1, Linear(128) }, { 3, Linear(128) } };
             p.Start({ 0, 1, 2, 3, 4 });
             p.Change({ 1, 2, 3, 4, 0 });
@@ -231,10 +276,11 @@ TEST(LazyPlacementReordersItems) {
 }
 
 TEST(LazyPlacementSizeAndArrangementChanges) {
-    ForBothDirections([](bool reverse) {
+    ForListVariants([](bool reverse, bool horizontal) {
         {   // itemSizeChangeAnimatesNextItems
             Placement p;
             p.reverse = reverse;
+            p.horizontal = horizontal;
             p.minSize.Set(kItem * 5);
             p.Start({ 0, 1, 2, 3 });
             p.sizes.Set({ { 1, kItem * 2 } });
@@ -247,6 +293,7 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
         {   // multipleChildrenPerItem
             Placement p;
             p.reverse = reverse;
+            p.horizontal = horizontal;
             p.twoChildren = true;
             p.Start({ 0, 2 });
             CHECK(p.Positions({ { 0, 0 }, { 1, kItem }, { 2, kItem * 2 }, { 3, kItem * 3 } }));
@@ -258,6 +305,7 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
         {   // multipleChildrenPerItemSomeDoNotAnimate
             Placement p;
             p.reverse = reverse;
+            p.horizontal = horizontal;
             p.twoChildren = true;
             p.secondNoAnim = { 0, 2 };
             p.Start({ 0, 2 });
@@ -269,6 +317,7 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
         {   // animateArrangementChange
             Placement p;
             p.reverse = reverse;
+            p.horizontal = horizontal;
             p.arrangement.Set(Arrangement::Center());
             p.minSize.Set(kItem * 5);
             p.Start({ 1, 2, 3 });
@@ -280,10 +329,11 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
             });
         }
     });
-    {   // noAnimationWhenParentSizeChanges_reverseLayout_itemsStayInPlace
+    for (bool horizontal : { false, true }) {   // noAnimationWhenParentSizeChanges_reverseLayout_itemsStayInPlace
         Placement p;
+        p.horizontal = horizontal;
         p.reverse = true;
-        p.arrangement.Set(Arrangement::Top());
+        p.arrangement.Set(horizontal ? Arrangement::Start() : Arrangement::Top());
         p.minSize.Set(kItem * 5);
         p.maxSize.Set(kItem * 5);
         p.Start({ 0, 1 });
@@ -293,8 +343,9 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
         p.Frames(1);   // the change lands on this frame
         p.OnAnimationFrame([&](float f) { CHECK(p.Positions({ { 1, 0 }, { 0, kItem } }, false, f)); });
     }
-    {   // noAnimationWhenLayoutShrinksWithItem_reverseLayout
+    for (bool horizontal : { false, true }) {   // noAnimationWhenLayoutShrinksWithItem_reverseLayout
         Placement p;
+        p.horizontal = horizontal;
         p.reverse = true;
         p.Start({ 0, 1 });
         CHECK(p.Positions({ { 1, 0 }, { 0, kItem } }, false));
@@ -305,57 +356,493 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
 }
 
 TEST(LazyPlacementMovesOutOfBounds) {
-    {   // moveItemToTheBottomOutsideOfBounds (+ _withSpacing)
-        for (const float sp : { 0.0f, kSpacing }) {
+    ForListVariants([](bool reverse, bool horizontal) {
+        {   // moveItemToTheBottomOutsideOfBounds (+ _withSpacing)
+            for (const float sp : { 0.0f, kSpacing }) {
+                Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+                const float step = kItem + sp, listSize = kItem * 3 + sp * 2, after = kItem * 3 + sp * 3;
+                p.maxSize.Set(listSize);
+                if (sp > 0) p.arrangement.Set(Arrangement::SpacedBy(Dp(sp)));
+                p.Start({ 0, 1, 2, 3, 4, 5 });
+                CHECK(p.Positions({ { 0, 0 }, { 1, step }, { 2, step * 2 } }));
+                p.Change({ 0, 4, 2, 3, 1, 5 });
+                const float edge = sp > 0 ? after : listSize;
+                p.OnAnimationFrame([&](float f) {
+                    const float o1 = step + (edge - step) * f, o4 = edge - (edge - step) * f;
+                    std::vector<std::pair<int, float>> e{ { 0, 0 }, { 2, step * 2 } };
+                    if (o1 < edge) e.push_back({ 1, o1 }); else CHECK(p.Hidden(1));
+                    if (o4 < edge) e.push_back({ 4, o4 }); else CHECK(p.Hidden(4));
+                    CHECK(p.Positions(e, std::nullopt, f));
+                });
+            }
+        }
+        {   // moveItemToTheTopOutsideOfBounds (+ _withSpacing, _withStickyHeader)
+            for (int variant = 0; variant < 3; ++variant) {
+                const float sp = variant == 1 ? kSpacing : 0;
+                const float step = kItem + sp;
+                Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+                p.maxSize.Set(variant == 2 ? kItem * 2 : kItem * 3 + sp * 2);
+                p.startIndex = variant == 2 ? 4 : 3;
+                p.emptyHeader = variant == 2;
+                if (sp > 0) p.arrangement.Set(Arrangement::SpacedBy(Dp(sp)));
+                std::vector<int> d = variant == 2 ? std::vector<int>{ 0, 1, 2, 3, 4 } : variant == 1 ? std::vector<int>{ 0, 1, 2, 3, 4, 5, 6, 7 } : std::vector<int>{ 0, 1, 2, 3, 4, 5 };
+                p.Start(d);
+                CHECK(p.Positions({ { 3, 0 }, { 4, step } }));
+                std::vector<int> moved = variant == 2 ? std::vector<int>{ 2, 4, 0, 3, 1 } : variant == 1 ? std::vector<int>{ 2, 4, 0, 3, 1, 5, 6, 7 } : std::vector<int>{ 2, 4, 0, 3, 1, 5 };
+                p.Change(moved);
+                p.OnAnimationFrame([&](float f) {
+                    const float o1 = -step + step * 2 * f, o4 = step - step * 2 * f;
+                    std::vector<std::pair<int, float>> e{ { 3, 0 } };
+                    if (variant != 2) e.push_back({ 5, step * 2 });
+                    if (o4 > -kItem) e.push_back({ 4, o4 }); else CHECK(p.Hidden(4));
+                    if (o1 > -kItem) e.push_back({ 1, o1 }); else CHECK(p.Hidden(1));
+                    CHECK(p.Positions(e, std::nullopt, f));
+                });
+            }
+        }
+        {   // moveFirstItemToEndCausingAllItemsToAnimate_withSpacing
             Placement p;
-            const float step = kItem + sp, listSize = kItem * 3 + sp * 2, after = kItem * 3 + sp * 3;
-            p.maxSize.Set(listSize);
-            if (sp > 0) p.arrangement.Set(Arrangement::SpacedBy(Dp(sp)));
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            const float step = kItem + kSpacing;
+            p.arrangement.Set(Arrangement::SpacedBy(Dp(kSpacing)));
+            p.Start({ 0, 1, 2, 3 });
+            p.Change({ 1, 2, 3, 0 });
+            p.OnAnimationFrame([&](float f) {
+                CHECK(p.Positions({ { 0, step * 3 * f }, { 1, step - step * f }, { 2, step * 2 - step * f }, { 3, step * 3 - step * f } }, std::nullopt, f));
+            });
+        }
+    });
+}
+
+TEST(LazyPlacementMovesOutOfBoundsMore) {
+    {   // moveItemToTheTop_itemWithMoreChildren_outsideBounds_shouldNotCrash (+ the
+        // crossAxisAlignmentDefined variant of movingAwayItem_itemWithMoreChildren)
+        for (const bool center : { false, true }) ForListVariants([&](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.maxSize.Set(kItem * 3);
+            p.startIndex = 3;
+            p.emptyChild = true;
+            if (center) p.crossAlign.Set(AlignmentH::CenterHorizontally());
             p.Start({ 0, 1, 2, 3, 4, 5 });
-            CHECK(p.Positions({ { 0, 0 }, { 1, step }, { 2, step * 2 } }));
-            p.Change({ 0, 4, 2, 3, 1, 5 });
-            const float edge = sp > 0 ? after : listSize;
+            CHECK(p.Positions({ { 3, 0 }, { 4, kItem }, { 5, kItem * 2 } }));
+            p.Change({ 5, 0, 1, 2, 3, 4 });
             p.OnAnimationFrame([&](float f) {
-                const float o1 = step + (edge - step) * f, o4 = edge - (edge - step) * f;
-                std::vector<std::pair<int, float>> e{ { 0, 0 }, { 2, step * 2 } };
-                if (o1 < edge) e.push_back({ 1, o1 }); else CHECK(p.Hidden(1));
-                if (o4 < edge) e.push_back({ 4, o4 }); else CHECK(p.Hidden(4));
-                CHECK(p.Positions(e, std::nullopt, f));
+                if (f == 1.0f) CHECK(p.Positions({ { 2, 0 }, { 3, kItem }, { 4, kItem * 2 } }, std::nullopt, f));
             });
-        }
-    }
-    {   // moveItemToTheTopOutsideOfBounds (+ _withSpacing, _withStickyHeader)
-        for (int variant = 0; variant < 3; ++variant) {
-            const float sp = variant == 1 ? kSpacing : 0;
-            const float step = kItem + sp;
-            Placement p;
-            p.maxSize.Set(variant == 2 ? kItem * 2 : kItem * 3 + sp * 2);
-            p.startIndex = variant == 2 ? 4 : 3;
-            p.emptyHeader = variant == 2;
-            if (sp > 0) p.arrangement.Set(Arrangement::SpacedBy(Dp(sp)));
-            std::vector<int> d = variant == 2 ? std::vector<int>{ 0, 1, 2, 3, 4 } : variant == 1 ? std::vector<int>{ 0, 1, 2, 3, 4, 5, 6, 7 } : std::vector<int>{ 0, 1, 2, 3, 4, 5 };
-            p.Start(d);
-            CHECK(p.Positions({ { 3, 0 }, { 4, step } }));
-            std::vector<int> moved = variant == 2 ? std::vector<int>{ 2, 4, 0, 3, 1 } : variant == 1 ? std::vector<int>{ 2, 4, 0, 3, 1, 5, 6, 7 } : std::vector<int>{ 2, 4, 0, 3, 1, 5 };
-            p.Change(moved);
-            p.OnAnimationFrame([&](float f) {
-                const float o1 = -step + step * 2 * f, o4 = step - step * 2 * f;
-                std::vector<std::pair<int, float>> e{ { 3, 0 } };
-                if (variant != 2) e.push_back({ 5, step * 2 });
-                if (o4 > -kItem) e.push_back({ 4, o4 }); else CHECK(p.Hidden(4));
-                if (o1 > -kItem) e.push_back({ 1, o1 }); else CHECK(p.Hidden(1));
-                CHECK(p.Positions(e, std::nullopt, f));
-            });
-        }
-    }
-    {   // moveFirstItemToEndCausingAllItemsToAnimate_withSpacing
-        Placement p;
-        const float step = kItem + kSpacing;
-        p.arrangement.Set(Arrangement::SpacedBy(Dp(kSpacing)));
-        p.Start({ 0, 1, 2, 3 });
-        p.Change({ 1, 2, 3, 0 });
-        p.OnAnimationFrame([&](float f) {
-            CHECK(p.Positions({ { 0, step * 3 * f }, { 1, step - step * f }, { 2, step * 2 - step * f }, { 3, step * 3 - step * f } }, std::nullopt, f));
         });
     }
+    {   // moveItemToTheTopOutsideOfBounds_differentSizes
+        ForListVariants([](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.maxSize.Set(kItem2 + kItem3 + kItem);
+            p.startIndex = 3;
+            p.sizes.Set({ { 3, kItem2 }, { 1, kItem3 } });
+            p.Start({ 0, 1, 2, 3, 4, 5 });
+            const float item3 = kItem2, item4 = kItem, item1 = kItem3;
+            CHECK(p.Positions({ { 3, 0 }, { 4, item3 }, { 5, item3 + item4 } }));
+            p.Change({ 0, 4, 2, 3, 1, 5 });
+            p.OnAnimationFrame([&](float f) {
+                CHECK(!p.nodes.count(2));
+                const float o1 = -item1 + (kItem2 + item1) * f, o4 = item3 - (item3 + item4) * f;
+                std::vector<std::pair<int, float>> e{ { 3, 0 }, { 5, item3 + item4 - (item4 - item1) * f } };
+                if (o4 > -item4) e.push_back({ 4, o4 }); else CHECK(p.Hidden(4));
+                if (o1 > -item1) e.push_back({ 1, o1 }); else CHECK(p.Hidden(1));
+                CHECK(p.Positions(e, std::nullopt, f));
+            });
+        });
+    }
+    {   // moveItemToTheBottomOutsideOfBounds_differentSizes
+        ForListVariants([](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            const float listSize = kItem2 + kItem3 + kItem;
+            p.maxSize.Set(listSize);
+            p.sizes.Set({ { 0, kItem2 }, { 4, kItem3 } });
+            p.Start({ 0, 1, 2, 3, 4, 5 });
+            const float item0 = kItem2, item1 = kItem, item4 = kItem3, after = listSize;
+            CHECK(p.Positions({ { 0, 0 }, { 1, item0 }, { 2, item0 + item1 } }));
+            p.Change({ 0, 4, 2, 3, 1, 5 });
+            p.OnAnimationFrame([&](float f) {
+                const float o1 = item0 + (after - item0) * f, o4 = after - (after - item0) * f;
+                std::vector<std::pair<int, float>> e{ { 0, 0 }, { 2, item0 + item1 - (item1 - item4) * f } };
+                if (o1 < after) e.push_back({ 1, o1 }); else CHECK(p.Hidden(1));
+                if (o4 < listSize) e.push_back({ 4, o4 }); else CHECK(p.Hidden(4));
+                CHECK(p.Positions(e, std::nullopt, f));
+            });
+        });
+    }
+    {   // itemWithSpecsIsMovingOut
+        ForListVariants([](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            const float listSize = kItem * 2;
+            p.maxSize.Set(listSize);
+            p.noAnim = { 0, 2, 3 };
+            p.Start({ 0, 1, 2, 3 });
+            p.Change({ 0, 2, 3, 1 });
+            p.OnAnimationFrame([&](float f) {
+                const float o1 = kItem + (listSize - kItem) * f;
+                std::vector<std::pair<int, float>> e{ { 0, 0 } };
+                if (o1 < listSize) e.push_back({ 1, o1 }); else CHECK(p.Hidden(1));
+                CHECK(p.Positions(e, std::nullopt, f));
+            });
+        });
+    }
+    {   // moveTwoItemsToTheTopOutsideOfBounds (+ _withReordering)
+        for (const bool reorder : { false, true }) ForListVariants([&](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.maxSize.Set(kItem * 3);
+            p.startIndex = 3;
+            p.Start({ 0, 1, 2, 3, 4, 5 });
+            CHECK(p.Positions({ { 3, 0 }, { 4, kItem }, { 5, kItem * 2 } }));
+            p.Change(reorder ? std::vector<int>{ 0, 5, 4, 3, 2, 1 } : std::vector<int>{ 0, 4, 5, 3, 1, 2 });
+            p.OnAnimationFrame([&](float f) {
+                std::map<int, float> o;
+                if (!reorder) o = { { 2, -kItem + kItem * 3 * f }, { 5, kItem * 2 - kItem * 3 * f }, { 1, -kItem * 2 + kItem * 3 * f }, { 4, kItem - kItem * 3 * f } };
+                else o = { { 2, -kItem + kItem * 2 * f }, { 4, kItem - kItem * 2 * f }, { 1, -kItem * 2 + kItem * 4 * f }, { 5, kItem * 2 - kItem * 4 * f } };
+                std::vector<std::pair<int, float>> e{ { 3, 0 } };
+                for (const auto& [tag, v] : o)
+                    if (v > -kItem) e.push_back({ tag, v }); else CHECK(p.Hidden(tag));
+                CHECK(p.Positions(e, std::nullopt, f));
+            });
+        });
+    }
+    {   // moveTwoItemsToTheBottomOutsideOfBounds (+ _withReordering)
+        for (const bool reorder : { false, true }) ForListVariants([&](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            const float listSize = kItem * 3;
+            p.maxSize.Set(listSize);
+            p.Start({ 0, 1, 2, 3, 4 });
+            CHECK(p.Positions({ { 0, 0 }, { 1, kItem }, { 2, kItem * 2 } }));
+            p.Change(reorder ? std::vector<int>{ 0, 4, 3, 2, 1 } : std::vector<int>{ 0, 3, 4, 1, 2 });
+            p.OnAnimationFrame([&](float f) {
+                std::map<int, float> o;
+                if (!reorder) o = { { 1, kItem + (listSize - kItem) * f }, { 3, listSize - (listSize - kItem) * f }, { 2, kItem * 2 + (listSize - kItem) * f }, { 4, listSize + kItem - (listSize - kItem) * f } };
+                else o = { { 2, kItem * 2 + (listSize - kItem * 2) * f }, { 3, listSize - (listSize - kItem * 2) * f }, { 1, kItem + listSize * f }, { 4, listSize + kItem - listSize * f } };
+                std::vector<std::pair<int, float>> e{ { 0, 0 } };
+                for (const auto& [tag, v] : o)
+                    if (v < listSize) e.push_back({ tag, v }); else CHECK(p.Hidden(tag));
+                CHECK(p.Positions(e, std::nullopt, f));
+            });
+        });
+    }
+}
+
+TEST(LazyPlacementAlignmentAndPadding) {
+    {   // animateAlignmentChange
+        ForListVariants([](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.crossSize = kItem;
+            p.itemCross = { { 1, kItem }, { 2, kItem2 }, { 3, kItem3 } };
+            p.sizes.Set({ { 1, kItem }, { 2, kItem }, { 3, kItem } });
+            p.crossAlign.Set(AlignmentH::End());
+            p.Start({ 1, 2, 3 });
+            const float s2 = kItem - kItem2, s3 = kItem - kItem3, e2 = kItem / 2 - kItem2 / 2, e3 = kItem / 2 - kItem3 / 2;
+            CHECK(p.Positions({ { 1, 0 }, { 2, kItem }, { 3, kItem * 2 } }));
+            CHECK(p.Crosses({ { 1, 0 }, { 2, s2 }, { 3, s3 } }));
+            p.crossAlign.Set(AlignmentH::CenterHorizontally());
+            p.Frames(1);
+            p.OnAnimationFrame([&](float f) {
+                CHECK(p.Positions({ { 1, 0 }, { 2, kItem }, { 3, kItem * 2 } }, std::nullopt, f));
+                CHECK(p.Crosses({ { 1, 0 }, { 2, s2 + (e2 - s2) * f }, { 3, s3 + (e3 - s3) * f } }, f));
+            });
+        });
+    }
+    {   // animateAlignmentChange_multipleChildrenPerItem
+        ForListVariants([](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.crossSize = kItem * 2;
+            p.itemCross = { { 1, kItem }, { 2, kItem2 }, { 3, kItem3 } };
+            p.sizes.Set({ { 1, kItem }, { 2, kItem }, { 3, kItem } });
+            p.group = { 1, 2, 3 };
+            p.Start({});
+            p.crossAlign.Set(AlignmentH::End());
+            p.Frames(1);
+            const float c = kItem * 2;
+            p.OnAnimationFrame([&](float f) {
+                CHECK(p.Positions({ { 1, 0 }, { 2, kItem }, { 3, kItem * 2 } }, std::nullopt, f));
+                CHECK(p.Crosses({ { 1, (c - kItem) * f }, { 2, (c - kItem2) * f }, { 3, (c - kItem3) * f } }, f));
+            });
+        });
+    }
+    {   // animateAlignmentChange_rtl (vertical only upstream)
+        for (bool reverse : { false, true }) {
+            Placement p;
+            p.reverse = reverse;
+            p.rtl = true;
+            p.crossSize = kItem;
+            p.itemCross = { { 1, kItem }, { 2, kItem2 }, { 3, kItem3 } };
+            p.sizes.Set({ { 1, kItem }, { 2, kItem }, { 3, kItem } });
+            p.crossAlign.Set(AlignmentH::End());
+            p.Start({ 1, 2, 3 });
+            CHECK(p.Positions({ { 1, 0 }, { 2, kItem }, { 3, kItem * 2 } }));
+            CHECK(p.Crosses({ { 1, 0 }, { 2, 0 }, { 3, 0 } }));
+            p.crossAlign.Set(AlignmentH::CenterHorizontally());
+            p.Frames(1);
+            p.OnAnimationFrame([&](float f) {
+                CHECK(p.Positions({ { 1, 0 }, { 2, kItem }, { 3, kItem * 2 } }, std::nullopt, f));
+                CHECK(p.Crosses({ { 1, 0 }, { 2, (kItem / 2 - kItem2 / 2) * f }, { 3, (kItem / 2 - kItem3 / 2) * f } }, f));
+            });
+        }
+    }
+    {   // moveItemToEndCausingNextItemsToAnimate_withContentPadding
+        ForListVariants([](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.startPadding = 8;
+            p.endPadding = 12;
+            p.Start({ 0, 1, 2, 3, 4 });
+            const float sp = reverse ? 12.0f : 8.0f;
+            CHECK(p.Positions({ { 0, sp }, { 1, sp + kItem }, { 2, sp + kItem * 2 }, { 3, sp + kItem * 3 }, { 4, sp + kItem * 4 } }));
+            p.Change({ 0, 2, 3, 4, 1 });
+            p.OnAnimationFrame([&](float f) {
+                CHECK(p.Positions({ { 0, sp }, { 1, sp + kItem + kItem * 3 * f }, { 2, sp + kItem * 2 - kItem * f },
+                                    { 3, sp + kItem * 3 - kItem * f }, { 4, sp + kItem * 4 - kItem * f } }, std::nullopt, f));
+            });
+        });
+    }
+    {   // removingItemsCauseOutOfBoundsItemToPopUp_withContentPadding
+        ForListVariants([](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.maxSize.Set(kItem * 4);
+            p.startPadding = 8;
+            p.endPadding = 12;
+            p.Start({ 0, 1, 2, 3, 4 });
+            const float sp = reverse ? 12.0f : 8.0f;
+            CHECK(p.Positions({ { 0, sp }, { 1, sp + kItem }, { 2, sp + kItem * 2 }, { 3, sp + kItem * 3 } }));
+            p.Change({ 1, 2, 3, 4 });
+            p.OnAnimationFrame([&](float f) {
+                CHECK(p.Positions({ { 1, sp + kItem - kItem * f }, { 2, sp + kItem * 2 - kItem * f },
+                                    { 3, sp + kItem * 3 - kItem * f }, { 4, sp + kItem * 4 - kItem * f } }, std::nullopt, f));
+            });
+        });
+    }
+}
+
+TEST(LazyPlacementScrolling) {
+    const std::vector<int> eight{ 0, 1, 2, 3, 4, 5, 6, 7 };
+    struct Case { const char* name; int start; float scroll; int first; bool different; bool toItem; };
+    for (const Case& c : { Case{ "noAnimationWhenScrolledToOtherPosition", 0, kItem / 2, 0, false, true },
+                           Case{ "noAnimationWhenScrollForwardBySmallOffset", 0, kItem / 2, 0, false, false },
+                           Case{ "noAnimationWhenScrollBackwardBySmallOffset", 2, -kItem / 2, 1, false, false },
+                           Case{ "noAnimationWhenScrollForwardByLargeOffset", 0, kItem * 2.5f, 2, false, false },
+                           Case{ "noAnimationWhenScrollBackwardByLargeOffset", 3, -kItem * 2.5f, 0, false, false },
+                           Case{ "noAnimationWhenScrollForwardByLargeOffset_differentSizes", 0, kItem + kItem2 + kItem / 2, 2, true, false },
+                           Case{ "noAnimationWhenScrollBackwardByLargeOffset_differentSizes", 3, -(kItem + kItem2 + kItem / 2), 0, true, false } })
+        ForListVariants([&](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.maxSize.Set(kItem * 3);
+            p.startIndex = c.start;
+            if (c.different) p.sizes.Set({ { 1, kItem2 }, { 3, kItem2 }, { 5, kItem2 }, { 7, kItem2 } });
+            p.Start(eight);
+            if (c.toItem) p.state->ScrollToItem(0, int(c.scroll));
+            else p.state->ScrollBy(c.scroll);
+            const int a = c.first;
+            const float sa1 = p.SizeOf(a + 1);
+            p.OnAnimationFrame([&](float f) {
+                const bool ok = p.Positions({ { a, -kItem / 2 }, { a + 1, kItem / 2 }, { a + 2, sa1 + kItem / 2 }, { a + 3, sa1 + kItem * 3 / 2 } }, std::nullopt, f);
+                if (!ok) std::fprintf(stderr, "    %s\n", c.name);
+                CHECK(ok);
+            });
+        });
+    {   // noAnimationWhenScrollForwardBySmallOffsetAndThenLargeOffset
+        ForListVariants([&](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.maxSize.Set(kItem * 2.2f);
+            p.Start(eight);
+            p.state->ScrollBy(kItem * 0.5f);
+            p.state->ScrollBy(kItem * 1.0f);
+            p.OnAnimationFrame([&](float f) {
+                CHECK(p.Positions({ { 1, -kItem / 2 }, { 2, kItem / 2 }, { 3, kItem * 3 / 2 } }, std::nullopt, f));
+            });
+        });
+    }
+    {   // noAnimationWhenParentSizeShrinks / noAnimationWhenParentSizeExpands
+        for (const bool shrink : { true, false }) ForListVariants([&](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.maxSize.Set(shrink ? kItem * 3 : kItem * 2);
+            p.Start({ 0, 1, 2 });
+            p.maxSize.Set(shrink ? kItem * 2 : kItem * 3);
+            p.OnAnimationFrame([&](float f) {
+                if (shrink) {
+                    CHECK(p.Positions({ { 0, 0 }, { 1, kItem } }, std::nullopt, f));
+                    CHECK(p.Hidden(2));
+                } else {
+                    CHECK(p.Positions({ { 0, 0 }, { 1, kItem }, { 2, kItem * 2 } }, std::nullopt, f));
+                }
+            });
+        });
+    }
+    {   // scrollIsAffectingItemsMovingWithinViewport
+        ForListVariants([](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.maxSize.Set(kItem * 2);
+            p.Start({ 0, 1, 2, 3 });
+            p.Change({ 0, 2, 1, 3 });
+            const float d = kSpacing;
+            p.OnAnimationFrame([&](float f) {
+                if (f == 0) {
+                    CHECK(p.Positions({ { 0, 0 }, { 1, kItem }, { 2, kItem * 2 } }, std::nullopt, f));
+                    p.state->ScrollBy(d);
+                    p.Pump();
+                }
+                CHECK(p.Positions({ { 0, -d }, { 1, kItem - d + kItem * f }, { 2, kItem * 2 - d - kItem * f } }, std::nullopt, f));
+            });
+        });
+    }
+    {   // scrollIsNotAffectingItemMovingToTheBottomOutsideOfBounds
+        ForListVariants([](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.maxSize.Set(kItem * 2);
+            p.Start({ 0, 1, 2, 3, 4 });
+            p.Change({ 0, 4, 2, 3, 1 });
+            const float d = kSpacing;
+            p.OnAnimationFrame([&](float f) {
+                if (f == 0) {
+                    CHECK(p.Positions({ { 0, 0 }, { 1, kItem } }, std::nullopt, f));
+                    p.state->ScrollBy(d);
+                    p.Pump();
+                }
+                CHECK(p.Positions({ { 0, -d }, { 1, kItem + kItem * f } }, std::nullopt, f));
+            });
+        });
+    }
+    {   // scrollIsNotAffectingItemMovingToTheTopOutsideOfBounds
+        ForListVariants([](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.maxSize.Set(kItem * 2);
+            p.startIndex = 2;
+            p.Start({ 0, 1, 2, 3, 4 });
+            p.Change({ 3, 0, 1, 2, 4 });
+            const float d = -kSpacing;
+            p.OnAnimationFrame([&](float f) {
+                if (f == 0) {
+                    CHECK(p.Positions({ { 2, 0 }, { 3, kItem } }, std::nullopt, f));
+                    p.state->ScrollBy(d);
+                    p.Pump();
+                }
+                CHECK(p.Positions({ { 2, -d }, { 3, kItem - kItem * 2 * f } }, std::nullopt, f));
+            });
+        });
+    }
+    {   // afterScrollingEnoughToReachNewPositionScrollDeltasStartAffectingPosition
+        ForListVariants([](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.maxSize.Set(kItem * 2);
+            p.Start({ 0, 1, 2, 3, 4 });
+            p.Change({ 0, 4, 2, 3, 1 });
+            const float d = kSpacing;
+            p.OnAnimationFrame([&](float f) {
+                if (f == 0) {
+                    CHECK(p.Positions({ { 0, 0 }, { 1, kItem } }, std::nullopt, f));
+                    p.state->ScrollBy(kItem * 2);
+                    p.Pump();
+                    CHECK(p.Positions({ { 2, 0 }, { 3, kItem }, { 1, kItem } }, std::nullopt, f));
+                    p.state->ScrollBy(d);
+                    p.Pump();
+                    CHECK(p.Positions({ { 2, -d }, { 3, kItem - d }, { 1, kItem - d } }, std::nullopt, f));
+                }
+                CHECK(p.Positions({ { 2, -d }, { 3, kItem - d }, { 1, kItem - d + kItem * f } }, std::nullopt, f));
+            });
+        });
+    }
+    {   // animationWhenTryingToStayInTheStart
+        ForListVariants([](bool reverse, bool horizontal) {
+            Placement p;
+            p.reverse = reverse;
+            p.horizontal = horizontal;
+            p.maxSize.Set(kItem * 3);
+            const float listSize = kItem * 2.5f;
+            p.Start({ 1, 2, 3, 4 });
+            p.Change({ 0, 1, 2, 3 });
+            p.state->ScrollToItem(0, 0);
+            p.OnAnimationFrame([&](float f) {
+                std::vector<std::pair<int, float>> e{ { 0, 0 }, { 1, kItem * f }, { 2, kItem + kItem * f } };
+                const float o3 = kItem * 2 + kItem * f;
+                if (o3 < listSize) e.push_back({ 3, o3 }); else CHECK(p.Hidden(4));
+                CHECK(p.Positions(e, std::nullopt, f));
+            });
+        });
+    }
+}
+
+TEST(LazyPlacementFramesDoNotRemeasure) {   // reorderFirstAndLastItems_noNewLayoutInfoProduced
+    ForListVariants([](bool reverse, bool horizontal) {
+        Placement p;
+        p.reverse = reverse;
+        p.horizontal = horizontal;
+        p.Start({ 0, 1, 2, 3, 4 });
+        p.Change({ 4, 1, 2, 3, 0 });
+        int start = 0;
+        p.OnAnimationFrame([&](float f) {
+            if (f == 0) start = p.measures;
+            CHECK(p.Positions({ { 0, 4 * kItem * f }, { 4, 4 * kItem * (1 - f) } }, std::nullopt, f));
+        });
+        p.Frames(1);
+        CHECK(p.measures <= start + 2);
+    });
+}
+
+TEST(LazyPlacementInterruptedSizeChange) {
+    ForListVariants([](bool reverse, bool horizontal) {
+        Placement p;
+        p.reverse = reverse;
+        p.horizontal = horizontal;
+        const auto spec = anim::Spring(1, anim::spring::StiffnessMedium, 1);
+        p.specs = { { 0, spec }, { 1, spec } };
+        p.minSize.Set(kContainer);
+        p.Start({ 0, 1 });
+        p.sizes.Set({ { 0, kItem2 } });
+        constexpr std::int64_t frame = 16'000'000;
+        const anim::Vec from{ kItem }, to{ kItem2 }, zero{};
+        auto value = [&](int f, anim::Vec a, anim::Vec b, anim::Vec velocity = {}) { return spec->ValueAt(f * frame, a, b, velocity, 1)[0]; };
+        // Start, then advance the first spring by one frame.
+        p.OnAnimationFrame([&](float f) {
+            CHECK(p.Positions({ { 0, 0 }, { 1, value(int(f), from, to) } }, std::nullopt, f));
+        }, 16);
+        p.sizes.Set({ { 0, 0 } });
+        p.Frames(1);   // the old spring advances once more before this frame's measure
+        const float at = value(2, from, to);
+        const auto velocity = spec->VelocityAt(2 * frame, from, to, zero, 1);
+        p.OnAnimationFrame([&](float f) {
+            const float expected = f == 0 ? at : value(1, { float(std::lround(at)) }, zero, velocity);
+            CHECK(p.Positions({ { 0, 0 }, { 1, expected } }, std::nullopt, f));
+        }, 16);
+    });
 }

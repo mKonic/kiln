@@ -235,6 +235,8 @@ namespace kiln::anim {
         return std::make_shared<Scaled>(std::move(spec), std::move(scale));
     }
 
+    bool detail::IsSpringSpec(const SpecPtr& spec) { return dynamic_cast<const SpringSpec*>(spec.get()) != nullptr; }
+
     SpecPtr WithSpringVisibilityThreshold(SpecPtr spec, float threshold) {
         if (const auto* spring = dynamic_cast<const SpringSpec*>(spec.get())) return spring->WithThreshold(threshold);
         return spec;

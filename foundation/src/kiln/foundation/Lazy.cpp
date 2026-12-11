@@ -118,23 +118,76 @@ namespace kiln::foundation {
             AlignmentH horizontal = AlignmentH::Start();
             AlignmentV verticalAlign = AlignmentV::Top();
         };
-        struct ItemAnim;
-        // animateItem's parent data: the holder offsets each child that has it by the item's
-        // placementDelta (upstream animates per placeable), others go straight to their place.
-        struct ItemAnimData { ItemAnim* anim = nullptr; bool operator==(const ItemAnimData&) const = default; };
-        // The delta now (read in placement), and whether it is in the mirrored (relative) space.
-        IntOffset ItemAnimDelta(const ItemAnim* a, bool& relative);
-        // Holder node of one item.
+        // LazyLayoutItemAnimation's placement state belongs to a placeable, not to the
+        // key's holder. Siblings can have different offsets and different animation specs.
+        struct ChildPlacement {
+            anim::SpecPtr spec;
+            std::optional<IntOffset> target;   // last measured target in placement coordinates
+            int mainSize = 0;
+            bool placing = false, movingAway = false;
+            rt::State<IntOffset> delta{ IntOffset{} };
+            anim::Animatable animation{ anim::Vec{}, 2 };
+            anim::Vec animationTarget{};
+            rt::Job job;
+
+            void AnimateDelta(IntOffset d, const kiln::Function<void()>& onMovedAway) {
+                bool running;
+                anim::Vec current;
+                rt::Observation::Untracked([&] { running = animation.IsRunning(); current = animation.Value(); });
+                anim::SpecPtr chosen = spec;
+                // Upstream keeps a spring's velocity; interrupted duration-based specs switch
+                // to the medium-low spring rather than restarting the duration.
+                const IntOffset total{ delta.Peek().x - d.x, delta.Peek().y - d.y };
+                if (running) {
+                    if (!anim::detail::IsSpringSpec(spec)) chosen = anim::Spring(1, anim::spring::StiffnessMediumLow, 1);
+                    animationTarget = { current[0] - float(total.x), current[1] - float(total.y), 0, 0 };
+                } else {
+                    animation.SnapTo({ float(total.x), float(total.y), 0, 0 });
+                    animationTarget = {};
+                }
+                delta.Set(total);
+                placing = true;
+                movingAway = bool(onMovedAway);
+                job = rt::Launch(rt::Dispatcher::Main(), Run(animationTarget, std::move(chosen), animation.Velocity(), onMovedAway));
+            }
+            void SetDelta(const anim::Vec& value) {
+                delta.Set({ RoundJava(value[0] - animationTarget[0]), RoundJava(value[1] - animationTarget[1]) });
+            }
+            rt::Task<> Run(anim::Vec to, anim::SpecPtr spec, anim::Vec velocity, kiln::Function<void()> onMovedAway) {
+                co_await animation.AnimateTo(to, std::move(spec), velocity, [this](const anim::Vec& v) { SetDelta(v); });
+                if (animationTarget != to) co_return;
+                placing = movingAway = false;
+                if (onMovedAway) {
+                    // Publish the settled placement first. The slot can leave the layout on
+                    // the next frame, even if nothing else would request a remeasure.
+                    co_await rt::NextFrame{};
+                    onMovedAway();
+                }
+            }
+            void Release() {
+                job.Cancel();
+                animationTarget = {};
+                animation.SnapTo(animationTarget);
+                delta.Set(IntOffset{});
+                target.reset();
+                placing = movingAway = false;
+            }
+        };
+        struct MeasuredChild {
+            std::shared_ptr<ChildPlacement> placement;
+            IntOffset offset;   // within the holder, in the same coordinate space as the holder
+            int mainSize;
+        };
+        // Holder node of one item. Keep the measured offsets for the animator to compare at the
+        // end of the list's measure; only the placement closure observes the animated delta.
         struct HolderPolicy final : MeasurePolicy {
             kiln::Function<HolderLayout()> layout;
+            std::vector<MeasuredChild> measured;
             MeasureResult Measure(MeasureScope& s, std::span<Measurable* const> ch, const Constraints& c) override {
                 const HolderLayout l = layout ? layout() : HolderLayout{};
                 std::vector<Placeable*> ps;
-                std::vector<const ItemAnim*> as;
                 int main = 0, cross = 0;
                 for (Measurable* m : ch) {
-                    const auto* data = std::any_cast<ItemAnimData>(&m->GetParentData().extra);
-                    as.push_back(data ? data->anim : nullptr);
                     Placeable& p = m->Measure(c);
                     const int pm = l.vertical ? p.Height() : p.Width(), pc = l.vertical ? p.Width() : p.Height();
                     main = l.stack ? main + pm : std::max(main, pm);
@@ -142,33 +195,33 @@ namespace kiln::foundation {
                     ps.push_back(&p);
                 }
                 const int w = c.ConstrainWidth(l.vertical ? cross : main), h = c.ConstrainHeight(l.vertical ? main : cross);
-                const LayoutDirection dir = s.Direction();
-                // `rel`: the child's position counted from the start side (placeRelative's).
-                auto put = [w, dir](PlacementScope& place, Placeable& p, const ItemAnim* a, int relX, int y) {
-                    bool relative = true;
-                    const IntOffset d = a ? ItemAnimDelta(a, relative) : IntOffset{};   // read: re-places only
-                    if (relative) place.PlaceRelative(p, relX + d.x, y + d.y);
-                    else place.Place(p, (dir == LayoutDirection::Rtl ? w - relX - p.Width() : relX) + d.x, y + d.y);
-                };
-                if (!l.stack)
-                    return s.Layout(w, h, [ps, as, put](PlacementScope& place) {
-                        for (std::size_t i = 0; i < ps.size(); ++i) put(place, *ps[i], as[i], 0, 0);
-                    });
-                return s.Layout(w, h, [ps, as, put, l, w, h, dir](PlacementScope& place) {
-                    int offset = 0;
-                    for (std::size_t i = 0; i < ps.size(); ++i) {
-                        Placeable* p = ps[i];
-                        const int pm = l.vertical ? p->Height() : p->Width();
+                const bool relative = !l.vertical || !l.stack;
+                const bool animated = !s.IsLookingAhead();
+                std::vector<MeasuredChild> children;
+                children.reserve(ps.size());
+                int offset = 0;
+                for (std::size_t i = 0; i < ps.size(); ++i) {
+                    Placeable& p = *ps[i];
+                    const int pm = l.vertical ? p.Height() : p.Width();
+                    IntOffset at{};
+                    if (l.stack) {
                         // reverseLayout mirrors each child within the item (MeasuredItem.place).
-                        const int at = l.reverse ? (l.vertical ? h : w) - offset - pm : offset;
-                        if (l.vertical) {
-                            // The cross alignment resolves the direction itself.
-                            const int x = l.horizontal.Align(p->Width(), w, dir);
-                            put(place, *p, as[i], dir == LayoutDirection::Rtl ? w - x - p->Width() : x, at);
-                        } else {
-                            put(place, *p, as[i], at, l.verticalAlign.Align(p->Height(), h));
-                        }
+                        const int m = l.reverse ? (l.vertical ? h : w) - offset - pm : offset;
+                        at = l.vertical ? IntOffset{ l.horizontal.Align(p.Width(), w, s.Direction()), m }
+                                        : IntOffset{ m, l.verticalAlign.Align(p.Height(), h) };
                         offset += pm;
+                    }
+                    const auto* data = std::any_cast<std::shared_ptr<ChildPlacement>>(&ch[i]->GetParentData().extra);
+                    children.push_back({ animated && data ? *data : nullptr, at, pm });
+                }
+                if (animated) measured = children;
+                return s.Layout(w, h, [ps = std::move(ps), children = std::move(children), relative](PlacementScope& place) {
+                    for (std::size_t i = 0; i < ps.size(); ++i) {
+                        const auto& child = children[i];
+                        const IntOffset d = child.placement ? child.placement->delta.Get() : IntOffset{};
+                        const int x = child.offset.x + d.x, y = child.offset.y + d.y;
+                        if (relative) place.PlaceRelative(*ps[i], x, y);
+                        else place.Place(*ps[i], x, y);
                     }
                 });
             }
@@ -198,6 +251,7 @@ namespace kiln::foundation {
         };
         struct Slot {
             std::shared_ptr<PinItem> pin;            // its LocalPinnableContainer
+            HolderPolicy* policy = nullptr;         // owned by holder
             // Destroyed in reverse: the composition first (its disposers unregister from the
             // registry and it unhooks its nodes from the holder).
             std::unique_ptr<LayoutNode> holder;
@@ -212,43 +266,53 @@ namespace kiln::foundation {
         constexpr std::size_t kMaxItemsToRetainForReuse = 7;
         constexpr int kNone = std::numeric_limits<int>::min();
 
-        // LazyLayoutItemAnimation: one item's placement delta and fade, by key.
+        // State shared by the placeables of one key (LazyLayoutItemAnimator.ItemInfo).
         struct ItemAnim {
             LazyItemAnimationSpecs specs;
-            bool has = false;                      // animateItem() is on this item
+            bool has = false;
             bool targetSet = false;
-            IntOffset target;                      // where it was last placed (layout coordinates)
-            rt::State<IntOffset> delta{ IntOffset{} };   // placementDelta: drawn offset from the target
-            anim::Animatable placement{ anim::Vec{ 0, 0, 0, 0 }, 2 };
-            anim::Vec placementTarget{ 0, 0, 0, 0 };
-            bool placing = false;
-            bool movingAway = false;   // still in the data, animating out past an edge
+            IntOffset target;   // the holder's last layout offset
+            int startBound = 0, endBound = 0;   // frozen during a move away, in content direction
+            std::vector<MeasuredChild> children;
             anim::Animatable fade{ 1.0f };
             bool appearing = false, disappearing = false, disappeared = false;
-            bool deltaRelative = false;            // the holder was placed relatively (mirrored in RTL)
-            Constraints constraints;               // to re-place a disappearing item
+            Constraints constraints;
             int mainSize = 0;
-            rt::Job placementJob, fadeJob;
+            rt::Job fadeJob;
 
-            // animatePlacementDelta: stay where it was drawn, then spring to the new target with
-            // the velocity so far.
-            void AnimateDelta(IntOffset d) {
-                if (!specs.placement) return;
-                placementTarget[0] += float(d.x);
-                placementTarget[1] += float(d.y);
-                const anim::Vec v = placement.Value();
-                delta.Set({ int(std::lround(v[0] - placementTarget[0])), int(std::lround(v[1] - placementTarget[1])) });
-                placementJob = rt::Launch(rt::Dispatcher::Main(), RunPlacement());
+            void UpdateChildren(const std::vector<MeasuredChild>& measured) {
+                for (const auto& c : children)
+                    if (c.placement && std::none_of(measured.begin(), measured.end(), [&](const auto& m) { return m.placement == c.placement; }))
+                        c.placement->Release();
+                children = measured;
             }
-            rt::Task<> RunPlacement() {
-                placing = true;
-                co_await placement.AnimateTo(placementTarget, specs.placement, std::nullopt, [this](const anim::Vec& v) {
-                    delta.Set({ int(std::lround(v[0] - placementTarget[0])), int(std::lround(v[1] - placementTarget[1])) });
-                });
-                if (placement.Value()[0] == placementTarget[0] && placement.Value()[1] == placementTarget[1]) {
-                    placing = false;
-                    if (movingAway && onDisappeared) onDisappeared();   // the layout drops it now
+            void PositionChildren(IntOffset base, IntOffset shift, bool vertical, bool reverse,
+                                  int oldLayoutSize, int newLayoutSize, const kiln::Function<void()>& onMovedAway = {}) {
+                for (auto& child : children) {
+                    if (!child.placement) continue;
+                    ChildPlacement& p = *child.placement;
+                    const IntOffset at{ base.x + child.offset.x, base.y + child.offset.y };
+                    if (p.target && p.spec) {
+                        const IntOffset old{ p.target->x + shift.x, p.target->y + shift.y };
+                        IntOffset d{ at.x - old.x, at.y - old.y };
+                        if (reverse && oldLayoutSize >= 0) {
+                            // Only compare offsets before the mirror. If the content offset
+                            // changed, animate the actual on-screen movement, not the resize.
+                            const int oldOff = oldLayoutSize - (vertical ? old.y : old.x) - p.mainSize;
+                            const int newOff = newLayoutSize - (vertical ? at.y : at.x) - child.mainSize;
+                            if (oldOff == newOff) (vertical ? d.y : d.x) = 0;
+                        }
+                        if (d != IntOffset{}) p.AnimateDelta(d, onMovedAway);
+                    }
+                    p.target = at;
+                    p.mainSize = child.mainSize;
                 }
+            }
+            bool Placing() const {
+                return std::any_of(children.begin(), children.end(), [](const auto& c) { return c.placement && c.placement->placing; });
+            }
+            bool MovingAway() const {
+                return std::any_of(children.begin(), children.end(), [](const auto& c) { return c.placement && c.placement->movingAway; });
             }
             void FadeIn() {
                 if (!specs.fadeIn) return;
@@ -267,28 +331,27 @@ namespace kiln::foundation {
             }
             // ItemInfo's animations release(): stop, drop the offset and fade, start over.
             void Release() {
-                placementJob.Cancel();
+                for (auto& child : children) if (child.placement) child.placement->Release();
+                children.clear();
                 fadeJob.Cancel();
-                placementTarget = anim::Vec{ 0, 0, 0, 0 };
-                placement.SnapTo(placementTarget);
-                delta.Set(IntOffset{});
                 fade.SnapTo(1.0f);
-                targetSet = placing = movingAway = appearing = disappearing = disappeared = false;
+                targetSet = appearing = disappearing = disappeared = false;
             }
-            kiln::Function<void()> onDisappeared;   // the layout drops the item then
-            bool Busy() const { return placing || appearing || (disappearing && !disappeared); }
+            kiln::Function<void()> onDisappeared;   // the layout drops it then
+            bool Busy() const { return Placing() || appearing || (disappearing && !disappeared); }
         };
 
-        IntOffset ItemAnimDelta(const ItemAnim* a, bool& relative) {
-            relative = a->deltaRelative;
-            return a->delta.Get();
-        }
         struct ItemAnimDataNode final : ModifierNode, ParentDataModifier {
-            ItemAnimData params;
-            explicit ItemAnimDataNode(ItemAnimData p) : params(p) {}
-            void OnParamsChanged() {}
+            anim::SpecPtr params;
+            std::shared_ptr<ChildPlacement> placement = std::make_shared<ChildPlacement>();
+            explicit ItemAnimDataNode(anim::SpecPtr p) : params(std::move(p)) { OnParamsChanged(); }
+            void OnParamsChanged() {
+                placement->spec = params;
+                if (!params) placement->Release();
+            }
+            void OnReset() override { placement->Release(); }
             ParentDataModifier* AsParentData() override { return this; }
-            void ModifyParentData(ParentData& d) const override { d.extra = params; }
+            void ModifyParentData(ParentData& d) const override { d.extra = placement; }
         };
 
         rt::Local<ItemAnim*> LocalItemAnim{ nullptr };
@@ -307,7 +370,7 @@ namespace kiln::foundation {
         if (!a) return m;   // not in a lazy item
         a->specs = std::move(specs);
         a->has = true;
-        m = m.With<ItemAnimDataNode>(ItemAnimData{ a });
+        m = m.With<ItemAnimDataNode>(a->specs.placement);
         // The fade, read at draw time (graphicsLayer { alpha }).
         return DrawWithContent(std::move(m), [a](ContentDrawScope& d) {
             const float alpha = a->fade.Float();
@@ -721,6 +784,7 @@ namespace kiln::foundation {
                 policy->layout = [this] {
                     return HolderLayout{ !grid && !staggered, vertical, reverse, horizontalAlignment, verticalAlignment };
                 };
+                slot.policy = policy.get();
                 slot.holder->SetMeasurePolicy(policy);
                 slot.composition = std::make_unique<rt::Composition>(*slot.holder, d);
             }
@@ -1533,25 +1597,14 @@ namespace kiln::foundation {
             AnimPlace(self, af, items, shift, mainMax, false, spacing, first, 0, mainMax, fading);
         }
         hadLayout = true;
-        auto animOf = [&](int i) -> std::shared_ptr<ItemAnim> {
-            if (!af.animating) return nullptr;
-            auto it = anims.find(KeyOf(i).value);
-            return it != anims.end() && it->second->has ? it->second : nullptr;
-        };
-        struct Placed { Placeable* p; IntOffset at; std::shared_ptr<ItemAnim> anim; bool relative; };
-        std::vector<Placed> placed;
-        for (int i : visible) placed.push_back({ byIndex[i]->p, at(*byIndex[i]), animOf(i), true });
-        for (int i : extra) placed.push_back({ byIndex[i]->p, at(*byIndex[i]), nullptr, true });
-        for (auto& [p, a] : fading) placed.push_back({ p, a->target, a, false });   // leaving, where they were
+        std::vector<std::pair<Placeable*, IntOffset>> placed;
+        for (int i : visible) placed.emplace_back(byIndex[i]->p, at(*byIndex[i]));
+        for (int i : extra) placed.emplace_back(byIndex[i]->p, at(*byIndex[i]));
+        for (auto& [p, a] : fading) placed.emplace_back(p, a->target);
         return s.Layout(w, h, [placed](PlacementScope& place) {
             // Item positions include the scroll: motion, not structure.
             place.WithMotionFrameOfReferencePlacement([&] {
-                for (const auto& pl : placed) {
-                    // The delta moves the item's animated children (HolderPolicy), in this space.
-                    if (pl.anim) pl.anim->deltaRelative = pl.relative;
-                    if (pl.relative) place.PlaceRelative(*pl.p, pl.at.x, pl.at.y);
-                    else place.Place(*pl.p, pl.at.x, pl.at.y);
-                }
+                for (const auto& [p, at] : placed) place.PlaceRelative(*p, at.x, at.y);
             });
         });
     }
@@ -1580,7 +1633,7 @@ namespace kiln::foundation {
             auto ni = keyIndex.find(k);
             if (ni == keyIndex.end()) continue;
             auto pi = prevKeyIndex.find(k);
-            if (!a->placing && pi != prevKeyIndex.end() && pi->second == ni->second) {
+            if (!a->Placing() && pi != prevKeyIndex.end() && pi->second == ni->second) {
                 a->Release();   // removeInfoForKey: an unfinished fade in does not resume later
                 continue;
             }
@@ -1594,16 +1647,20 @@ namespace kiln::foundation {
                              std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>>& fading) {
         struct MovingIn { ItemAnim* anim; IntOffset cur; int size; int lane; bool fromStart; int prevIndex; };
         std::vector<MovingIn> movingIn;
+        const auto rememberBounds = [&](ItemAnim& a) {
+            a.startBound = reverse ? mainMax - startBound : startBound;
+            a.endBound = reverse ? mainMax - endBound : endBound;
+        };
         for (const AnimItem& item : items) {
             const std::uint64_t key = KeyOf(item.index).value;
             auto it = anims.find(key);
             if (it == anims.end() || !it->second->has) continue;
             ItemAnim& a = *it->second;
             const IntOffset cur = item.cur;
-            const int oldSize = a.mainSize;
+            a.UpdateChildren(slots.at(key).policy->measured);
             a.constraints = item.constraints;
             a.mainSize = item.size;
-            a.movingAway = false;
+            if (!a.MovingAway()) rememberBounds(a);
             if (a.disappearing) {   // back in the data before it was gone
                 a.disappearing = a.disappeared = false;
                 a.fadeJob.Cancel();
@@ -1624,23 +1681,9 @@ namespace kiln::foundation {
                 } else if (hadLayout && prev->second != item.index) {
                     movingIn.push_back({ &a, cur, item.size, item.lane, prev->second < prevFirstIndex, prev->second });
                 }
-            } else {
-                a.target = { a.target.x + shift.x, a.target.y + shift.y };
-                if (reverse && animMainSize >= 0) {
-                    // Upstream's targets are offsets from the content start, mirrored only when
-                    // placed: compare those, less the layout's own size change (layoutSizeOffset).
-                    const int sOld = vertical ? a.target.y : a.target.x, sNew = vertical ? cur.y : cur.x;
-                    const int oOld = animMainSize - sOld - oldSize, oNew = mainMax - sNew - item.size;
-                    const int crossD = vertical ? cur.x - a.target.x : cur.y - a.target.y;
-                    if (oOld != oNew || crossD != 0) {
-                        const int mainD = -(oNew - oOld - (mainMax - animMainSize));   // back in screen space
-                        if (mainD != 0 || crossD != 0) a.AnimateDelta(vertical ? IntOffset{ crossD, mainD } : IntOffset{ mainD, crossD });
-                    }
-                } else if (a.target != cur) {
-                    a.AnimateDelta({ cur.x - a.target.x, cur.y - a.target.y });
-                }
-                a.target = cur;
             }
+            a.PositionChildren(cur, shift, vertical, reverse, animMainSize, mainMax);
+            a.target = cur;
         }
         // Items that came from beyond an edge start just past it, stacked in their old order
         // (movingInFromStartBound / EndBound), so they arrive as a block.
@@ -1657,7 +1700,9 @@ namespace kiln::foundation {
                 int lead = fromStart ? startBound - dirSign * a2 : endBound + dirSign * (a2 - m->size - spacing);
                 const int screenTop = reverse ? lead - m->size : lead;
                 const IntOffset start = vertical ? IntOffset{ m->cur.x, screenTop } : IntOffset{ screenTop, m->cur.y };
-                m->anim->AnimateDelta({ m->cur.x - start.x, m->cur.y - start.y });
+                // The target has just been initialized to the visible offset. Use the synthetic
+                // edge position as its previous offset for every placeable in the item.
+                m->anim->PositionChildren(m->cur, { start.x - m->cur.x, start.y - m->cur.y }, vertical, false, mainMax, mainMax);
             }
         };
         slideIn(true);
@@ -1673,7 +1718,10 @@ namespace kiln::foundation {
         }
         // Moving away: placed just past the edge they went beyond, stacked in their new order,
         // and animated there from where they were.
-        {
+        if (!f.movingAway.empty()) {
+            const kiln::Function<void()> onMovedAway = [node = &self, alive = self.AliveToken()] {
+                if (!alive.expired()) node->RequestRemeasure();
+            };
             using Away = AnimFrame::Away;
             std::vector<Away*> toStart, toEnd;
             for (auto& m : f.movingAway) (m.index < firstIndex ? toStart : toEnd).push_back(&m);
@@ -1686,15 +1734,18 @@ namespace kiln::foundation {
                     Placeable& p = slots[m->key].holder->AsMeasurable().Measure(a.constraints);
                     const int size = vertical ? p.Height() : p.Width();
                     acc += size + spacing;
-                    const int lead = toStartEdge ? startBound - dirSign * acc : endBound + dirSign * (acc - size - spacing);
+                    // Like makeNonScrollable(): a moving-away item neither shifts with the
+                    // gesture nor follows the new layout bounds until the animation ends.
+                    if (!a.MovingAway()) rememberBounds(a);
+                    const int bound = toStartEdge ? a.startBound : a.endBound;
+                    const int edge = reverse ? mainMax - bound : bound;
+                    const int lead = toStartEdge ? edge - dirSign * acc : edge + dirSign * (acc - size - spacing);
                     const int screenTop = reverse ? lead - size : lead;
-                    const IntOffset old{ a.target.x + shift.x, a.target.y + shift.y };
+                    const IntOffset old = a.target;
                     const IntOffset dest = vertical ? IntOffset{ old.x, screenTop } : IntOffset{ screenTop, old.y };
-                    a.target = old;
-                    a.movingAway = true;
-                    LayoutNode* node = &self;
-                    a.onDisappeared = [node, alive = self.AliveToken()] { if (!alive.expired()) node->RequestRemeasure(); };
-                    if (dest != old) a.AnimateDelta({ dest.x - old.x, dest.y - old.y });
+                    a.UpdateChildren(slots[m->key].policy->measured);
+                    a.PositionChildren(dest, {}, vertical, reverse, animMainSize, mainMax, onMovedAway);
+                    a.mainSize = size;
                     a.target = dest;
                     fading.push_back({ &p, m->anim });
                 }
@@ -1708,7 +1759,6 @@ namespace kiln::foundation {
             if (a->has && a->targetSet && !f.placedKeys.count(k) && keyIndex.count(k) &&
                 std::none_of(f.movingAway.begin(), f.movingAway.end(), [&](const AnimFrame::Away& m) { return m.key == k; })) {
                 a->targetSet = false;
-                a->movingAway = false;
             }
         prevFirstIndex = firstIndex;
     }
@@ -1889,11 +1939,11 @@ namespace kiln::foundation {
             st.FinishMeasure();
             if (fading.empty()) return s.Layout(ew, eh);
             std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> out = fading;
-            return s.Layout(ew, eh, [out](PlacementScope& place) {
+            return s.Layout(ew, eh, [out, relative = !vertical || grid](PlacementScope& place) {
                 place.WithMotionFrameOfReferencePlacement([&] {
                     for (const auto& [p, a] : out) {
-                        a->deltaRelative = false;
-                        place.Place(*p, a->target.x, a->target.y);
+                        if (relative) place.PlaceRelative(*p, a->target.x, a->target.y);
+                        else place.Place(*p, a->target.x, a->target.y);
                     }
                 });
             });
@@ -1955,7 +2005,10 @@ namespace kiln::foundation {
             if (pos > 0) { consumed += float(pos); end -= pos; pos = 0; }
         }
         // Drop lines that ended up above the viewport (and its padding) after the pull-back.
-        while (lines.size() > 1 && pos + lines.front().step <= minOffset) {
+        // A zero-step line restored by the end pull-back stays at the leading edge, just
+        // like a zero-size item prepended by upstream's scroll-back loop.
+        while (lines.size() > 1 && pos + lines.front().step <= minOffset &&
+               !(pos == minOffset && lines.front().step == 0)) {
             pos += lines.front().step;
             lines.erase(lines.begin());
         }
@@ -2247,13 +2300,8 @@ namespace kiln::foundation {
         }
 
         // Placement, in drawing order (the sticking header last, on top).
-        struct Placed { Placeable* p; int main; int cross; std::shared_ptr<ItemAnim> anim; IntOffset at; };   // cross -1: aligned (list)
+        struct Placed { Placeable* p; int main; int cross; IntOffset at; };   // cross -1: aligned (list)
         std::vector<Placed> placed;
-        auto animOf = [&](int index) -> std::shared_ptr<ItemAnim> {
-            if (!animating) return nullptr;
-            auto it = anims.find(KeyOf(index).value);
-            return it != anims.end() && it->second->has ? it->second : nullptr;
-        };
         // In index order, as Compose positions them: the items before the viewport, the visible
         // ones, the items after (placement order is also the focus traversal order).
         const bool extras = (!extraBefore.empty() || !extraAfter.empty()) && !offsets.empty();
@@ -2264,37 +2312,33 @@ namespace kiln::foundation {
             int acc = offsets.front();
             for (const auto& l : extraBefore) {
                 acc -= l.step;
-                for (const auto& cell : l.cells) beforeItems.push_back({ cell.p, toScreen(acc, l.size), cell.crossPos, nullptr, {} });
+                for (const auto& cell : l.cells) beforeItems.push_back({ cell.p, toScreen(acc, l.size), cell.crossPos, {} });
             }
             placed.insert(placed.end(), beforeItems.rbegin(), beforeItems.rend());
         }
         for (std::size_t i = 0; i < lines.size(); ++i)
-            for (const auto& cell : lines[i].cells) placed.push_back({ cell.p, screen[i], cell.crossPos, animOf(cell.index), {} });
+            for (const auto& cell : lines[i].cells) placed.push_back({ cell.p, screen[i], cell.crossPos, {} });
         if (extras) {
             int acc = offsets.back() + lines.back().step;
             for (const auto& l : extraAfter) {
-                for (const auto& cell : l.cells) placed.push_back({ cell.p, toScreen(acc, l.size), cell.crossPos, nullptr, {} });
+                for (const auto& cell : l.cells) placed.push_back({ cell.p, toScreen(acc, l.size), cell.crossPos, {} });
                 acc += l.step;
             }
         }
-        for (auto& [p, a] : fading) placed.push_back({ p, kNone, kNone, a, a->target });   // removed, fading where they were
-        if (sticking) for (const auto& cell : sticking->cells) placed.push_back({ cell.p, stickingScreen, cell.crossPos, nullptr, {} });
+        for (auto& [p, a] : fading) placed.push_back({ p, kNone, kNone, a->target });   // removed, fading where they were
+        if (sticking) for (const auto& cell : sticking->cells) placed.push_back({ cell.p, stickingScreen, cell.crossPos, {} });
         const AlignmentH ha = horizontalAlignment;
         const AlignmentV va = verticalAlignment;
         const bool vert = vertical;
         const LayoutDirection dir = s.Direction();
-        return s.Layout(w, h, [placed, crossBefore, crossLeft, crossPad, w, h, ha, va, vert, dir](PlacementScope& place) {
+        return s.Layout(w, h, [placed, crossBefore, crossLeft, crossPad, w, h, ha, va, vert, dir, grid = grid](PlacementScope& place) {
             place.WithMotionFrameOfReferencePlacement([&] {
             for (const auto& pl : placed) {
-                // The placementDelta moves the item's animated children (HolderPolicy, read
-                // there so the animation re-places without remeasuring), in the space the item
-                // is placed in here.
                 if (pl.main == kNone) {
-                    if (pl.anim) pl.anim->deltaRelative = false;
-                    place.Place(*pl.p, pl.at.x, pl.at.y);
+                    if (!vert || grid) place.PlaceRelative(*pl.p, pl.at.x, pl.at.y);
+                    else place.Place(*pl.p, pl.at.x, pl.at.y);
                     continue;
                 }
-                if (pl.anim) pl.anim->deltaRelative = !(vert && pl.cross < 0);
                 const int m = pl.main;
                 if (vert) {
                     if (pl.cross >= 0) place.PlaceRelative(*pl.p, crossBefore + pl.cross, m);
