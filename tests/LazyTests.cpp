@@ -447,6 +447,25 @@ TEST(AnimateItemMovesAndFadesItems) {
     CHECK_EQ(nodes[3]->PositionInRoot().y, 60.0f - 30.0f);
 }
 
+TEST(ScrollToItemRemeasuresBeforeReturning) {
+    // scrollToItem snaps with forceRemeasure: the layout info describes the new position at once.
+    Harness h;
+    LazyListState state;
+    h.Run([&] {
+        LazyColumn(FillMax(Modifier{}, Axis::Both), state, [](LazyListScope& s) {
+            s.Items(100, [](int) { Box(SizeMod(Modifier{}, Dp(100), Dp(20))); });
+        });
+    });
+    state.ScrollToItem(40, 5);
+    const auto& info = state.LayoutInfo();
+    CHECK(!info.visibleItemsInfo.empty());
+    if (!info.visibleItemsInfo.empty()) {
+        CHECK_EQ(info.visibleItemsInfo[0].index, 40);
+        CHECK_EQ(info.visibleItemsInfo[0].offset, -5);
+    }
+    CHECK_EQ(state.FirstVisibleItemScrollOffset(), 5);
+}
+
 TEST(AnimateItemSnapsWhenTheListJumps) {
     // LazyListState.snapToItemIndexInternal resets the item animator on a position change: a
     // jump is not a move, so items land at once and running animations stop.

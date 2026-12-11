@@ -732,7 +732,8 @@ namespace kiln::foundation {
         m_Offset.Set(offset);
         m_HasFirstKey = false;
         m_PendingScroll = 0;
-        if (m_Node) m_Node->RequestRemeasure();
+        // snapToItemIndexInternal(forceRemeasure = true): the layout info is current on return.
+        if (m_Node) m_Node->ForceRemeasure();
     }
 
     void LazyStateBase::RequestScrollToItem(int index, int offset) {
