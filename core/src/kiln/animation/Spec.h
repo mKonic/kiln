@@ -35,8 +35,8 @@ namespace kiln::anim {
         virtual Vec VelocityAt(std::int64_t playNanos, const Vec& from, const Vec& to, const Vec& v0, int dims) const = 0;
         virtual std::int64_t DurationNanos(const Vec& from, const Vec& to, const Vec& v0, int dims) const = 0;
         virtual bool Infinite() const { return false; }
-        // getEndVelocity: the velocity at the end of the duration.
-        Vec EndVelocity(const Vec& from, const Vec& to, const Vec& v0, int dims) const {
+        // getEndVelocity: the velocity at the end of the duration (a spring's is 0).
+        virtual Vec EndVelocity(const Vec& from, const Vec& to, const Vec& v0, int dims) const {
             return VelocityAt(DurationNanos(from, to, v0, dims), from, to, v0, dims);
         }
     };
@@ -72,12 +72,14 @@ namespace kiln::anim {
         return std::make_shared<InterruptionAwareSpec>(std::move(animation), std::move(interruption));
     }
     enum class RepeatMode : std::uint8_t { Restart, Reverse };
+    // Throws std::invalid_argument for a tween, snap, keyframes or arc spec of no duration and no
+    // delay (it would loop without time passing).
     SpecPtr InfiniteRepeatable(SpecPtr duration, RepeatMode mode = RepeatMode::Restart, std::int64_t initialOffsetNanos = 0);
 
     // The single-dimension spring simulation, exposed for decay/snapping code and tests.
     // keyframes { durationMillis; value at ms using easing }: each keyframe's easing applies to the
     // segment starting at it (default Linear); missing 0 / duration keyframes use the start and
-    // target values. Velocity reads as 0, as Compose's keyframes effectively report.
+    // target values. Sampled in whole milliseconds, as Compose's default.
     //
     // ArcMode (keyframe `using arcMode`): from a keyframe on, pairs of components (x, y) travel a
     // quarter ellipse instead of a line, curving below or above the straight path.
@@ -99,7 +101,8 @@ namespace kiln::anim {
     // slopes so a repeating animation loops without a kink.
     SpecPtr KeyframesWithSpline(int durationMillis, std::vector<Keyframe> keyframes, int delayMillis = 0,
                                 float periodicBias = std::numeric_limits<float>::quiet_NaN());
-    // repeatable(iterations, animation, repeatMode, initialStartOffset) for duration-based specs.
+    // repeatable(iterations, animation, repeatMode, initialStartOffset) for duration-based specs;
+    // throws std::invalid_argument for fewer than 1 iteration.
     SpecPtr Repeatable(int iterations, SpecPtr duration, RepeatMode mode = RepeatMode::Restart, std::int64_t initialOffsetNanos = 0);
 
     // StartOffset(offsetMillis, type): Delay holds the first iteration back, FastForward starts it

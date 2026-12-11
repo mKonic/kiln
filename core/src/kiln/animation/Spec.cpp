@@ -1,3 +1,5 @@
+#include <stdexcept>
+#include <map>
 #include "kiln/animation/Spec.h"
 #include "kiln/animation/Spline.h"
 
@@ -119,22 +121,26 @@ namespace kiln::anim {
         public:
             SpringSpec(float d, float k, float t) : m_D(d), m_K(k), m_T(t) {}
             SpecPtr WithThreshold(float t) const { return std::make_shared<SpringSpec>(m_D, m_K, t); }
+            // FloatSpringSpec without the nanosecond flag: play time in whole milliseconds, the
+            // duration rounded down to one.
+            static double Seconds(std::int64_t n) { return double(n / 1000000) / 1e3; }
             Vec ValueAt(std::int64_t n, const Vec& f, const Vec& to, const Vec& v0, int dims) const override {
                 Vec out{};
-                for (int i = 0; i < dims; ++i) out[i] = SpringStep(m_D, m_K, f[i], v0[i], to[i], double(n) / 1e9).value;
+                for (int i = 0; i < dims; ++i) out[i] = SpringStep(m_D, m_K, f[i], v0[i], to[i], Seconds(n)).value;
                 return out;
             }
             Vec VelocityAt(std::int64_t n, const Vec& f, const Vec& to, const Vec& v0, int dims) const override {
                 Vec out{};
-                for (int i = 0; i < dims; ++i) out[i] = SpringStep(m_D, m_K, f[i], v0[i], to[i], double(n) / 1e9).velocity;
+                for (int i = 0; i < dims; ++i) out[i] = SpringStep(m_D, m_K, f[i], v0[i], to[i], Seconds(n)).velocity;
                 return out;
             }
             std::int64_t DurationNanos(const Vec& f, const Vec& to, const Vec& v0, int dims) const override {
                 std::int64_t longest = 0;
                 for (int i = 0; i < dims; ++i)
-                    longest = std::max(longest, EstimateSpringDurationNanos(m_K, m_D, v0[i] / m_T, (f[i] - to[i]) / m_T, 1.0f));
-                return longest;
+                    longest = std::max(longest, EstimateSpringDurationNanos(m_K, m_D, v0[i] / m_T, (f[i] - to[i]) / m_T, 1.0f) / 1000000);
+                return longest * 1000000;
             }
+            Vec EndVelocity(const Vec&, const Vec&, const Vec&, int) const override { return {}; }
         private:
             float m_D, m_K, m_T;
         };
@@ -246,15 +252,17 @@ namespace kiln::anim {
         struct Timeline {
             std::vector<int> times;
             std::vector<const Keyframe*> frames;   // null at an added 0 / duration
+            // Keyed by time as KeyframesSpecConfig's map: a later keyframe at the same time wins.
             Timeline(const std::vector<Keyframe>& k, int duration) {
-                std::vector<std::pair<int, const Keyframe*>> all;
-                for (const Keyframe& f : k) all.push_back({ f.timeMillis, &f });
-                bool has0 = false, hasEnd = false;
-                for (const Keyframe& f : k) { has0 = has0 || f.timeMillis == 0; hasEnd = hasEnd || f.timeMillis == duration; }
-                if (!has0) all.push_back({ 0, nullptr });
-                if (!hasEnd) all.push_back({ duration, nullptr });
-                std::stable_sort(all.begin(), all.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+                std::map<int, const Keyframe*> all;
+                for (const Keyframe& f : k) all[f.timeMillis] = &f;
+                all.try_emplace(0, nullptr);
+                all.try_emplace(duration, nullptr);
                 for (auto& [t, f] : all) { times.push_back(t); frames.push_back(f); }
+            }
+            const Keyframe* At(int ms) const {
+                auto it = std::lower_bound(times.begin(), times.end(), ms);
+                return it != times.end() && *it == ms ? frames[std::size_t(it - times.begin())] : nullptr;
             }
             // findEntryForTimeMillis: the segment holding `ms`.
             std::size_t Entry(int ms) const {
@@ -262,22 +270,27 @@ namespace kiln::anim {
                 const std::size_t i = std::size_t(it - times.begin());
                 return i == 0 ? 0 : i - 1;
             }
-            // getEasedTimeFromIndexNanos, in seconds.
-            float EasedSeconds(std::size_t index, std::int64_t nanos, const Easing& fallback) const {
+            // getEasedTimeFromIndexNanos: in seconds, or as the segment's eased fraction.
+            float EasedSeconds(std::size_t index, std::int64_t nanos, const Easing& fallback, bool asFraction = false) const {
                 if (index + 1 >= times.size()) return float(double(nanos) / 1e9);
                 const int t0 = times[index], t1 = times[index + 1];
                 const std::int64_t t0n = std::int64_t(t0) * 1000000;
-                if (nanos == t0n) return float(t0) / 1000.0f;
+                if (nanos == t0n) return asFraction ? 0.0f : float(t0) / 1000.0f;
                 const Easing& easing = frames[index] ? frames[index]->easing : fallback;
                 const float raw = float(double(nanos - t0n) / (double(t1 - t0) * 1e6));
-                return (float(t1 - t0) * easing.Transform(raw) + float(t0)) / 1000.0f;
+                const float eased = easing.Transform(raw);
+                if (asFraction) return eased;
+                return (float(t1 - t0) * eased + float(t0)) / 1000.0f;
             }
-            std::vector<std::vector<float>> Rows(const Vec& from, const Vec& to, int dims, int duration) const {
+            // `width` columns (an arc spline's even count); those past the value's `dims` are 0, as
+            // an AnimationVector reads past its size.
+            std::vector<std::vector<float>> Rows(const Vec& from, const Vec& to, int dims, int width) const {
                 std::vector<std::vector<float>> rows;
                 for (std::size_t i = 0; i < times.size(); ++i) {
                     const Vec& v = frames[i] ? frames[i]->value : (times[i] == 0 ? from : to);
-                    (void)duration;
-                    rows.emplace_back(v.begin(), v.begin() + dims);
+                    std::vector<float> row(std::size_t(width), 0.0f);
+                    for (int c = 0; c < dims && c < width; ++c) row[std::size_t(c)] = v[std::size_t(c)];
+                    rows.push_back(std::move(row));
                 }
                 return rows;
             }
@@ -292,45 +305,50 @@ namespace kiln::anim {
                 for (std::size_t i = 0; i < m_Timeline.times.size(); ++i)
                     if (Mode(i) != ArcMode::Linear) m_Arcs = true;
             }
+            // Play time in whole milliseconds after the delay, within the duration (the default,
+            // non-nanosecond path of VectorizedKeyframesSpec).
+            std::int64_t ClampedMs(std::int64_t n) const { return std::clamp<std::int64_t>(n / 1000000 - m_DelayMs, 0, m_DurMs); }
             Vec ValueAt(std::int64_t n, const Vec& from, const Vec& to, const Vec&, int dims) const override {
-                const std::int64_t ms = std::clamp<std::int64_t>(n / 1000000 - m_DelayMs, 0, m_DurMs);
-                const float t = std::clamp(float(n - std::int64_t(m_DelayMs) * 1000000) / 1e6f, 0.0f, float(m_DurMs));
-                for (const Keyframe& k : m_Frames)
-                    if (k.timeMillis == ms && float(ms) == t) return k.value;   // exactly on a keyframe
-                if (t >= float(m_DurMs)) return to;
-                if (t <= 0) return from;
+                const std::int64_t ms = ClampedMs(n), play = ms * 1000000;
+                if (const Keyframe* k = m_Timeline.At(int(ms))) return k->value;
+                if (ms >= m_DurMs) return to;
+                if (ms <= 0) return from;
+                const std::size_t index = m_Timeline.Entry(int(ms));
                 if (m_Arcs) {
-                    const std::int64_t play = std::int64_t(double(t) * 1e6);
-                    const float eased = m_Timeline.EasedSeconds(m_Timeline.Entry(int(ms)), play, m_Default);
+                    const float eased = m_Timeline.EasedSeconds(index, play, m_Default);
                     std::vector<float> out(static_cast<std::size_t>(Even(dims)));
                     Spline(from, to, dims).Position(eased, out);
                     Vec v{};
                     for (int i = 0; i < dims; ++i) v[std::size_t(i)] = out[std::size_t(i)];
                     return v;
                 }
-                // Segment [start, end] around t; the start keyframe's easing shapes it.
-                int t0 = 0, t1 = m_DurMs;
-                Vec v0 = from, v1 = to;
-                const Easing* easing = nullptr;
-                for (const Keyframe& k : m_Frames) {
-                    if (float(k.timeMillis) <= t) { t0 = k.timeMillis; v0 = k.value; easing = &k.easing; }
-                    else { t1 = k.timeMillis; v1 = k.value; break; }
-                }
-                if (!easing) easing = &m_Default;
-                const float f = t1 > t0 ? easing->Transform((t - float(t0)) / float(t1 - t0)) : 1.0f;
+                const float f = m_Timeline.EasedSeconds(index, play, m_Default, true);
+                const Keyframe* a = m_Timeline.frames[index];
+                const Keyframe* b = m_Timeline.frames[index + 1];
+                const Vec& v0 = a ? a->value : from;
+                const Vec& v1 = b ? b->value : to;
                 Vec out{};
                 for (int i = 0; i < dims; ++i) out[i] = v0[i] + (v1[i] - v0[i]) * f;
                 return out;
             }
-            Vec VelocityAt(std::int64_t n, const Vec& from, const Vec& to, const Vec&, int dims) const override {
-                if (!m_Arcs) return {};
-                const std::int64_t play = std::clamp<std::int64_t>(n - std::int64_t(m_DelayMs) * 1000000, 0, std::int64_t(m_DurMs) * 1000000);
-                const float eased = m_Timeline.EasedSeconds(m_Timeline.Entry(int(play / 1000000)), play, m_Default);
-                std::vector<float> out(static_cast<std::size_t>(Even(dims)));
-                Spline(from, to, dims).Slope(eased, out);
-                Vec v{};
-                for (int i = 0; i < dims; ++i) v[std::size_t(i)] = out[std::size_t(i)];
-                return v;
+            // Arcs: the spline's slope. Straight segments: the change over the last millisecond.
+            // (Upstream subtracts the later value from the earlier one and applies the delay twice,
+            // which reverses the sign; kiln reports the slope.)
+            Vec VelocityAt(std::int64_t n, const Vec& from, const Vec& to, const Vec& v0, int dims) const override {
+                const std::int64_t ms = ClampedMs(n), play = ms * 1000000;
+                if (m_Arcs) {
+                    const float eased = m_Timeline.EasedSeconds(m_Timeline.Entry(int(ms)), play, m_Default);
+                    std::vector<float> out(static_cast<std::size_t>(Even(dims)));
+                    Spline(from, to, dims).Slope(eased, out);
+                    Vec v{};
+                    for (int i = 0; i < dims; ++i) v[std::size_t(i)] = out[std::size_t(i)];
+                    return v;
+                }
+                const std::int64_t delay = std::int64_t(m_DelayMs) * 1000000;
+                const Vec a = ValueAt(play - 1000000 + delay, from, to, v0, dims), b = ValueAt(play + delay, from, to, v0, dims);
+                Vec out{};
+                for (int i = 0; i < dims; ++i) out[i] = (b[i] - a[i]) * 1000.0f;
+                return out;
             }
             std::int64_t DurationNanos(const Vec&, const Vec&, const Vec&, int) const override {
                 return (std::int64_t(m_DelayMs) + m_DurMs) * 1000000;
@@ -347,7 +365,7 @@ namespace kiln::anim {
                         modes.push_back(int(Mode(i)));
                         secs.push_back(float(m_Timeline.times[i]) / 1000.0f);
                     }
-                    auto rows = m_Timeline.Rows(from, to, Even(dims), m_DurMs);
+                    auto rows = m_Timeline.Rows(from, to, dims, Even(dims));
                     m_Spline = std::make_shared<detail::ArcSpline>(modes, secs, rows);
                     m_From = from; m_To = to; m_Dims = dims;
                 }
@@ -369,10 +387,11 @@ namespace kiln::anim {
         public:
             MonoSplineSpec(int d, std::vector<Keyframe> k, int delay, float bias)
                 : m_DurMs(d), m_DelayMs(delay), m_Frames(std::move(k)), m_Bias(bias), m_Timeline(m_Frames, m_DurMs) {}
+            // Whole milliseconds after the delay, within the duration (non-nanosecond default).
+            std::int64_t Play(std::int64_t n) const { return std::clamp<std::int64_t>(n / 1000000 - m_DelayMs, 0, m_DurMs) * 1000000; }
             Vec ValueAt(std::int64_t n, const Vec& from, const Vec& to, const Vec&, int dims) const override {
-                const std::int64_t play = std::clamp<std::int64_t>(n - std::int64_t(m_DelayMs) * 1000000, 0, std::int64_t(m_DurMs) * 1000000);
-                if (play % 1000000 == 0)
-                    for (const Keyframe& k : m_Frames) if (std::int64_t(k.timeMillis) * 1000000 == play) return k.value;
+                const std::int64_t play = Play(n);
+                if (const Keyframe* k = m_Timeline.At(int(play / 1000000))) return k->value;
                 if (play >= std::int64_t(m_DurMs) * 1000000) return to;
                 if (play <= 0) return from;
                 const std::size_t index = m_Timeline.Entry(int(play / 1000000));
@@ -383,7 +402,7 @@ namespace kiln::anim {
                 return v;
             }
             Vec VelocityAt(std::int64_t n, const Vec& from, const Vec& to, const Vec&, int dims) const override {
-                const std::int64_t play = std::clamp<std::int64_t>(n - std::int64_t(m_DelayMs) * 1000000, 0, std::int64_t(m_DurMs) * 1000000);
+                const std::int64_t play = Play(n);
                 const std::size_t index = m_Timeline.Entry(int(play / 1000000));
                 std::vector<float> out(static_cast<std::size_t>(dims));
                 Spline(from, to, dims).Slope(m_Timeline.EasedSeconds(index, play, s_Linear), out, index);
@@ -399,7 +418,7 @@ namespace kiln::anim {
                 if (!m_Spline || from != m_From || to != m_To || dims != m_Dims) {
                     std::vector<float> secs;
                     for (int t : m_Timeline.times) secs.push_back(float(t) / 1000.0f);
-                    m_Spline = std::make_shared<detail::MonoSpline>(secs, m_Timeline.Rows(from, to, dims, m_DurMs), m_Bias);
+                    m_Spline = std::make_shared<detail::MonoSpline>(secs, m_Timeline.Rows(from, to, dims, dims), m_Bias);
                     m_From = from; m_To = to; m_Dims = dims;
                 }
                 return *m_Spline;
@@ -418,11 +437,13 @@ namespace kiln::anim {
         class RepeatableSpec final : public AnimationSpec {
         public:
             RepeatableSpec(int iterations, SpecPtr s, RepeatMode m, std::int64_t off)
-                : m_Iterations(std::max(1, iterations)), m_Spec(std::move(s)), m_Mode(m), m_Offset(off) {}
+                : m_Iterations(iterations), m_Spec(std::move(s)), m_Mode(m), m_Offset(off) {
+                if (iterations < 1) throw std::invalid_argument("Iterations count can't be less than 1");
+            }
             std::int64_t Iteration(const Vec& f, const Vec& t, const Vec& v, int d) const { return m_Spec->DurationNanos(f, t, v, d); }
             std::int64_t RepetitionPlay(std::int64_t n, std::int64_t dur) const {
-                if (dur <= 0) return 0;
                 const std::int64_t played = n + m_Offset;
+                if (dur <= 0 || played <= 0) return 0;
                 const std::int64_t repeats = std::min<std::int64_t>(played / dur, m_Iterations - 1);
                 if (m_Mode == RepeatMode::Restart || repeats % 2 == 0) return played - repeats * dur;
                 return (repeats + 1) * dur - played;
@@ -457,6 +478,14 @@ namespace kiln::anim {
         return std::nullopt;
     }
     SpecPtr Snap(int delay) { return std::make_shared<SnapSpec>(delay); }
-    SpecPtr InfiniteRepeatable(SpecPtr s, RepeatMode m, std::int64_t off) { return std::make_shared<InfiniteSpec>(std::move(s), m, off); }
+    SpecPtr InfiniteRepeatable(SpecPtr s, RepeatMode m, std::int64_t off) {
+        // InfiniteRepeatableSpec's init: a duration-based spec with no time at all would never
+        // advance (springs and other specs are not checked, as upstream).
+        const bool durationBased = dynamic_cast<const TweenSpec*>(s.get()) || dynamic_cast<const SnapSpec*>(s.get()) ||
+                                   dynamic_cast<const KeyframesSpec*>(s.get()) || dynamic_cast<const MonoSplineSpec*>(s.get());
+        if (durationBased && s->DurationNanos({}, {}, {}, 1) == 0)
+            throw std::invalid_argument("Animation to be infinitely repeated cannot have a 0-duration");
+        return std::make_shared<InfiniteSpec>(std::move(s), m, off);
+    }
 
 }

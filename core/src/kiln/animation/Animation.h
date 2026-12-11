@@ -16,6 +16,7 @@
 #include "kiln/runtime/State.h"
 #include "kiln/runtime/Task.h"
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -44,7 +45,14 @@ namespace kiln::anim {
             : TargetBasedAnimation(std::move(spec), Vec{ initialValue }, Vec{ targetValue }, Vec{ initialVelocity }, 1) {}
         std::int64_t DurationNanos() const override { return m_Duration; }
         Vec ValueFromNanos(std::int64_t t) const override { return IsFinishedFromNanos(t) && !IsInfinite() ? m_Target : m_Spec->ValueAt(t, m_Initial, m_Target, m_V0, m_Dims); }
-        Vec VelocityFromNanos(std::int64_t t) const override { return IsFinishedFromNanos(t) && !IsInfinite() ? Vec{} : m_Spec->VelocityAt(t, m_Initial, m_Target, m_V0, m_Dims); }
+        // Once finished: the spec's end velocity (0 for springs), as upstream's endVelocity.
+        Vec VelocityFromNanos(std::int64_t t) const override {
+            if (IsFinishedFromNanos(t) && !IsInfinite()) {
+                if (!m_EndVelocity) m_EndVelocity = m_Spec->EndVelocity(m_Initial, m_Target, m_V0, m_Dims);
+                return *m_EndVelocity;
+            }
+            return m_Spec->VelocityAt(t, m_Initial, m_Target, m_V0, m_Dims);
+        }
         Vec TargetValue() const override { return m_Target; }
         bool IsInfinite() const override { return m_Spec->Infinite(); }
         Vec InitialValue() const { return m_Initial; }
@@ -54,22 +62,27 @@ namespace kiln::anim {
         Vec m_Initial, m_Target, m_V0;
         int m_Dims;
         std::int64_t m_Duration;
+        mutable std::optional<Vec> m_EndVelocity;
     };
 
     // DecayAnimation(animationSpec, initialValue, initialVelocity): one dimension.
     class DecayAnimation final : public Animation {
     public:
         DecayAnimation(std::shared_ptr<const DecaySpec> decay, float initialValue, float initialVelocity)
-            : m_Decay(std::move(decay)), m_Initial(initialValue), m_V0(initialVelocity), m_Duration(m_Decay->DurationNanos(initialValue, initialVelocity)) {}
+            : m_Decay(std::move(decay)), m_Initial(initialValue), m_V0(initialVelocity), m_Duration(m_Decay->DurationNanos(initialValue, initialVelocity)),
+              m_EndVelocity(std::clamp(m_Decay->VelocityAt(m_Duration, initialValue, initialVelocity), -m_Decay->AbsVelocityThreshold(),
+                                       m_Decay->AbsVelocityThreshold())) {}
         std::int64_t DurationNanos() const override { return m_Duration; }
         Vec ValueFromNanos(std::int64_t t) const override { return { IsFinishedFromNanos(t) ? m_Decay->TargetValue(m_Initial, m_V0) : m_Decay->ValueAt(t, m_Initial, m_V0) }; }
-        Vec VelocityFromNanos(std::int64_t t) const override { return { IsFinishedFromNanos(t) ? 0.0f : m_Decay->VelocityAt(t, m_Initial, m_V0) }; }
+        // Once finished: the velocity at the end, within the spec's threshold.
+        Vec VelocityFromNanos(std::int64_t t) const override { return { IsFinishedFromNanos(t) ? m_EndVelocity : m_Decay->VelocityAt(t, m_Initial, m_V0) }; }
         Vec TargetValue() const override { return { m_Decay->TargetValue(m_Initial, m_V0) }; }
 
     private:
         std::shared_ptr<const DecaySpec> m_Decay;
         float m_Initial, m_V0;
         std::int64_t m_Duration;
+        float m_EndVelocity;
     };
 
     // AnimationState: an animated value and its velocity; observable.

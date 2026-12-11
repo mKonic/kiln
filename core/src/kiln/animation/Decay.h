@@ -3,6 +3,8 @@
 // Decay (fling) animation: Android's spline (animation FlingCalculator.kt + AndroidFlingSpline,
 // friction from ViewConfiguration.getScrollFriction) and the exponential decay.
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 namespace kiln::anim {
@@ -36,7 +38,7 @@ namespace kiln::anim {
     class ExponentialDecay final : public DecaySpec {
     public:
         explicit ExponentialDecay(float frictionMultiplier = 1, float absVelocityThreshold = 0.1f)
-            : m_Friction(frictionMultiplier * -4.2f), m_Threshold(absVelocityThreshold) {}
+            : m_Friction(-4.2f * std::max(0.0001f, frictionMultiplier)), m_Threshold(std::max(0.0000001f, std::abs(absVelocityThreshold))) {}
         float TargetValue(float v0, float vel) const override;
         float ValueAt(std::int64_t t, float v0, float vel) const override;
         float VelocityAt(std::int64_t t, float v0, float vel) const override;
