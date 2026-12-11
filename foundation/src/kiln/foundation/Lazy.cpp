@@ -1463,24 +1463,65 @@ namespace kiln::foundation {
         const int emptyWidth = c.ConstrainWidth(s.RoundToPx(Dp(start.value + end.value)));
         const int emptyHeight = c.ConstrainHeight(s.RoundToPx(Dp(contentPadding.top.value + contentPadding.bottom.value)));
 
-        if ((count == 0 || lanes == 0) && pass.approach) return s.Layout(emptyWidth, emptyHeight);
         if (count == 0 || lanes == 0) {
             CancelPrefetch();
-            self.SetChildrenDuringMeasure({});   // detach before the slots free the nodes
-            for (auto& [k, slot] : slots) DisposeSlot(k, slot);
-            slots.clear();
+            // Removed items with a fade out keep fading where they were, and the layout keeps
+            // room for them (LazyStaggeredGridMeasure's empty case runs the animator too).
+            if (!pass.approach) ResetItemAnimations(st);
+            AnimFrame af = pass.approach ? lookaheadAnimations : AnimBegin({});
+            std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> fading;
+            int ew = emptyWidth, eh = emptyHeight;
+            if (af.animating && !af.disappearing.empty()) {
+                if (!pass.lookingAhead) {
+                    const int need = FadingMainSize(af.disappearing, vertical, reverse, 0);
+                    if (vertical) eh = std::max(eh, c.ConstrainHeight(need)); else ew = std::max(ew, c.ConstrainWidth(need));
+                }
+                const int m = vertical ? eh : ew;
+                if (pass.approach) MeasureApproachAnimations(af, fading);
+                else AnimPlace(self, af, {}, IntOffset{}, m, reverse, spacing, 0, reverse ? m : 0, reverse ? 0 : m, pass, 0, fading);
+            }
+            std::vector<LayoutNode*> nowActive;
+            std::vector<const Slot*> used;
+            for (auto& [k, a] : af.disappearing) {
+                Slot& slot = slots.at(k);
+                nowActive.push_back(slot.holder.get());
+                used.push_back(&slot);
+                if (!pass.lookingAhead) slot.policy->approachSpace.reset();
+            }
+            KeepForOtherPass(pass, used, nowActive);
+            self.SetChildrenDuringMeasure(nowActive);   // detach before the slots free the nodes
+            for (auto it = slots.begin(); it != slots.end();) {
+                if (std::find(nowActive.begin(), nowActive.end(), it->second.holder.get()) != nowActive.end()) { ++it; continue; }
+                DisposeSlot(it->first, it->second);
+                it = slots.erase(it);
+            }
+            for (auto it = anims.begin(); it != anims.end();) {
+                if (!slots.count(it->first) && !it->second->Busy()) it = anims.erase(it);
+                else ++it;
+            }
+            if (pass.lookingAhead) CacheLookaheadAnimations(af);
+            const auto layoutFading = [&] {
+                if (fading.empty()) return s.Layout(ew, eh);
+                std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> out = fading;
+                return s.Layout(ew, eh, [out](PlacementScope& place) {
+                    place.WithMotionFrameOfReferencePlacement([&] {
+                        for (const auto& [p, a] : out) place.PlaceRelative(*p, a->target.x, a->target.y);
+                    });
+                });
+            };
+            if (pass.approach) return layoutFading();
             st.m_Lines.clear();
             st.m_TotalItems = 0;
             st.m_LastConsumed = st.m_PendingScroll = 0;
             st.OnEmptyLayout();
             NoteEmptyLayout();
-            animMainSize = vertical ? emptyHeight : emptyWidth;
+            animMainSize = vertical ? eh : ew;
             st.SetCanScroll(false);
             if (stagState) {   // LazyStaggeredGridMeasure without items: the viewport alone
                 LazyGridLayoutInfo info;
                 info.viewportStartOffset = -before;
                 info.viewportEndOffset = mainMax - before;
-                info.viewportSize = { emptyWidth, emptyHeight };
+                info.viewportSize = { ew, eh };
                 info.orientation = vertical ? Orientation::Vertical : Orientation::Horizontal;
                 info.beforeContentPadding = before;
                 info.afterContentPadding = after;
@@ -1490,7 +1531,7 @@ namespace kiln::foundation {
                 if (!(stagState->m_Info.Peek() == info)) stagState->m_Info.Set(std::move(info));
             }
             st.FinishMeasure();
-            return s.Layout(emptyWidth, emptyHeight);
+            return layoutFading();
         }
 
         // --- measured items (cached by index, lane and span for this pass) ---
@@ -1819,10 +1860,10 @@ namespace kiln::foundation {
         // LazyStaggeredGridMeasure wraps its main axis to the deepest lane plus padding. The
         // maximum available size still controls which items are visible during this pass.
         const auto contentMain = std::int64_t(*std::max_element(out.co.begin(), out.co.end())) + before + after;
-        const int measuredMain = int(std::clamp<std::int64_t>(contentMain, vertical ? c.minHeight : c.minWidth, mainMax));
+        int measuredMain = int(std::clamp<std::int64_t>(contentMain, vertical ? c.minHeight : c.minWidth, mainMax));
         const int measuredCross = crossMax == Constraints::Infinity ? crossPad : crossMax;
-        const int w = vertical ? c.ConstrainWidth(measuredCross) : measuredMain;
-        const int h = vertical ? measuredMain : c.ConstrainHeight(measuredCross);
+        int w = vertical ? c.ConstrainWidth(measuredCross) : measuredMain;
+        int h = vertical ? measuredMain : c.ConstrainHeight(measuredCross);
 
         // calculateVisibleItems: positions in index order across the lanes.
         std::vector<int> visible;
@@ -1957,6 +1998,14 @@ namespace kiln::foundation {
 
         if (!pass.lookingAhead) ResetItemAnimations(st);
         AnimFrame af = pass.lookingAhead ? AnimFrame{} : AnimBegin(visible);
+        if (af.animating && !af.disappearing.empty()) {
+            // minSizeToFitDisappearingItems: a wrapping grid keeps room for items fading out.
+            const int got = int(std::lround(consumed));
+            const int moved = wholeDelta >= 0 ? std::clamp(got, 0, wholeDelta) : std::clamp(got, wholeDelta, 0);
+            const int need = FadingMainSize(af.disappearing, vertical, reverse, moved);
+            measuredMain = std::max(measuredMain, vertical ? c.ConstrainHeight(need) : c.ConstrainWidth(need));
+            (vertical ? h : w) = measuredMain;
+        }
         std::vector<LayoutNode*> nowActive;
         std::vector<const Slot*> used;
         auto use = [&](int i) { Slot& sl = slots[KeyOf(i).value]; nowActive.push_back(sl.holder.get()); used.push_back(&sl); };
