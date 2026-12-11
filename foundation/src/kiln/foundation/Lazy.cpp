@@ -307,6 +307,7 @@ namespace kiln::foundation {
             bool targetSet = false;
             IntOffset target;   // the holder's last layout offset
             int startBound = 0, endBound = 0;   // frozen during a move away, in content direction
+            int lane = 0, span = 1;              // the item's lanes as last placed (LazyLayoutItemAnimator's info)
             std::vector<MeasuredChild> children;
             anim::Animatable fade{ 1.0f };
             bool appearing = false, disappearing = false, disappeared = false;
@@ -489,7 +490,7 @@ namespace kiln::foundation {
         // them. These keys are kept alongside the visible slots until the next lookahead.
         AnimFrame lookaheadAnimations;
         struct PassInfo { bool lookingAhead = false, approach = false, inScope = false; };
-        struct AnimItem { int index; IntOffset cur; int size; int lane; Constraints constraints; };
+        struct AnimItem { int index; IntOffset cur; int size; int lane; Constraints constraints; int span = 1; };
         AnimFrame AnimBegin(const std::vector<int>& placedIndices);
         // itemAnimator.onMeasured with no items: the (empty) key map is the previous one now, so
         // items added next fade in.
@@ -1473,6 +1474,7 @@ namespace kiln::foundation {
             st.m_LastConsumed = st.m_PendingScroll = 0;
             st.OnEmptyLayout();
             NoteEmptyLayout();
+            animMainSize = vertical ? emptyHeight : emptyWidth;
             st.SetCanScroll(false);
             if (stagState) {   // LazyStaggeredGridMeasure without items: the viewport alone
                 LazyGridLayoutInfo info;
@@ -2041,10 +2043,16 @@ namespace kiln::foundation {
             const int mainShift = reverse ? applied : -applied;
             const IntOffset shift = vertical ? IntOffset{ 0, mainShift } : IntOffset{ mainShift, 0 };
             std::vector<AnimItem> items;
-            for (int i : visible) { const SItem& it = *byIndex[i]; items.push_back({ i, at(it), it.size, it.span != 1 ? 0 : it.lane, it.constraints }); }
-            AnimPlace(self, af, items, shift, measuredMain, reverse, spacing, first, reverse ? measuredMain : 0, reverse ? 0 : measuredMain, pass, 0, fading);
+            for (int i : visible) { const SItem& it = *byIndex[i]; items.push_back({ i, at(it), it.size, it.span != 1 ? 0 : it.lane, it.constraints, it.span != 1 ? lanes : 1 }); }
+            // layoutMinOffset / layoutMaxOffset: the content start and the end of the longest
+            // lane (with its trailing spacing), which can lie past the viewport.
+            const int contentEnd = before + *std::max_element(out.co.begin(), out.co.end());
+            const int startB = reverse ? measuredMain - before : before;
+            const int endB = reverse ? measuredMain - contentEnd : contentEnd;
+            AnimPlace(self, af, items, shift, measuredMain, reverse, spacing, first, startB, endB, pass, startB, fading);
         }
         hadLayout = true;
+        if (!pass.approach) animMainSize = measuredMain;   // reversed items animate unmirrored offsets
         std::vector<std::pair<Placeable*, IntOffset>> placed;
         for (int i : visible) placed.emplace_back(byIndex[i]->p, at(*byIndex[i]));
         for (int i : extra) placed.emplace_back(byIndex[i]->p, at(*byIndex[i]));
@@ -2094,7 +2102,14 @@ namespace kiln::foundation {
                              int spacing, int firstIndex, int startBound, int endBound,
                              const PassInfo& pass, int lookaheadStartBound,
                              std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>>& fading) {
-        struct MovingIn { ItemAnim* anim; IntOffset cur; int size; int lane; bool fromStart; int prevIndex; };
+        struct MovingIn { ItemAnim* anim; IntOffset cur; int size; int lane; int span; bool fromStart; int prevIndex; };
+        // updateAndReturnOffsetFor: an item adds its size to each lane it covers and starts after
+        // the furthest of them.
+        const auto accumulate = [&](std::map<int, int>& acc, int lane, int span, int size) {
+            int furthest = 0;
+            for (int l = lane; l < lane + span; ++l) furthest = std::max(furthest, acc[l] += size + spacing);
+            return furthest;
+        };
         std::vector<MovingIn> movingIn;
         const auto rememberBounds = [&](ItemAnim& a) {
             a.startBound = reverse ? mainMax - startBound : startBound;
@@ -2110,6 +2125,8 @@ namespace kiln::foundation {
             a.constraints = item.constraints;
             a.mainSize = item.size;
             a.targetLayoutSize = mainMax;
+            a.lane = item.lane;
+            a.span = item.span;
             if (!a.MovingAway()) rememberBounds(a);
             if (a.disappearing) {   // back in the data before it was gone
                 a.disappearing = a.disappeared = false;
@@ -2129,7 +2146,7 @@ namespace kiln::foundation {
                 if (hadLayout && prev == prevKeyIndex.end()) {
                     a.FadeIn();
                 } else if (hadLayout && prev->second != item.index) {
-                    movingIn.push_back({ &a, cur, item.size, item.lane, prev->second < prevFirstIndex, prev->second });
+                    movingIn.push_back({ &a, cur, item.size, item.lane, item.span, prev->second < prevFirstIndex, prev->second });
                 }
             }
             a.PositionChildren(cur, shift, vertical, reverse, animMainSize, mainMax);
@@ -2144,8 +2161,7 @@ namespace kiln::foundation {
             std::sort(list.begin(), list.end(), [&](MovingIn* x, MovingIn* y) { return fromStart ? x->prevIndex > y->prevIndex : x->prevIndex < y->prevIndex; });
             std::map<int, int> acc;
             for (MovingIn* m : list) {
-                acc[m->lane] += m->size + spacing;
-                const int a2 = acc[m->lane];
+                const int a2 = accumulate(acc, m->lane, m->span, m->size);
                 // Leading edge (in content direction) of the start position.
                 int lead = fromStart ? startBound - dirSign * a2 : endBound + dirSign * (a2 - m->size - spacing);
                 const int screenTop = reverse ? lead - m->size : lead;
@@ -2178,13 +2194,16 @@ namespace kiln::foundation {
             std::sort(toStart.begin(), toStart.end(), [](Away* x, Away* y) { return x->index > y->index; });
             std::sort(toEnd.begin(), toEnd.end(), [](Away* x, Away* y) { return x->index < y->index; });
             auto place = [&](std::vector<Away*>& list, bool toStartEdge) {
-                int acc = 0;
+                std::map<int, int> lanes;
                 for (Away* m : list) {
                     ItemAnim& a = *m->anim;
                     Slot& slot = slots.at(m->key);
                     Placeable& p = MeasurableOf(*slot.holder, pass).Measure(a.constraints);
                     const int size = vertical ? p.Height() : p.Width();
-                    acc += size + spacing;
+                    // Remeasured with fewer lanes: keep the remembered lane and span within them.
+                    a.span = std::clamp(a.span, 1, std::max(1, slotsPerLine));
+                    a.lane = std::clamp(a.lane, 0, std::max(0, slotsPerLine - a.span));
+                    const int acc = accumulate(lanes, a.lane, a.span, size);
                     // Like makeNonScrollable(): a moving-away item neither shifts with the
                     // gesture nor follows the new layout bounds until the animation ends.
                     if (!a.MovingAway()) rememberBounds(a);
