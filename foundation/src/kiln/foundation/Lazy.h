@@ -278,7 +278,8 @@ namespace kiln::foundation {
                    kiln::Function<rt::Key(int)> contentType = {});
         // stickyHeader: stays pinned at the start while the items after it scroll, until the
         // next header pushes it out. `content` gets the header's index in the list.
-        void StickyHeader(kiln::Function<void(int index)> content, rt::Key key = rt::Key::Positional());
+        void StickyHeader(kiln::Function<void(int index)> content, rt::Key key = rt::Key::Positional(),
+                          rt::Key contentType = rt::Key::Positional());
 
         using Interval = LazyInterval;
         std::vector<Interval> intervals;
@@ -296,7 +297,8 @@ namespace kiln::foundation {
         void Items(int count, kiln::Function<void(int)> content, kiln::Function<rt::Key(int)> key = {}, GridSpan span = {},
                    kiln::Function<rt::Key(int)> contentType = {});
         // A full-line header that sticks like LazyColumn's.
-        void StickyHeader(kiln::Function<void(int index)> content, rt::Key key = rt::Key::Positional());
+        void StickyHeader(kiln::Function<void(int index)> content, rt::Key key = rt::Key::Positional(),
+                          rt::Key contentType = rt::Key::Positional());
 
         std::vector<LazyInterval> intervals;
     };

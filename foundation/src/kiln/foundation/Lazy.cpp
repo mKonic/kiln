@@ -41,9 +41,11 @@ namespace kiln::foundation {
         iv.contentType = Constant(contentType);
         intervals.push_back(std::move(iv));
     }
-    void LazyListScope::StickyHeader(kiln::Function<void(int)> content, rt::Key key) {
+    void LazyListScope::StickyHeader(kiln::Function<void(int)> content, rt::Key key, rt::Key contentType) {
         // The content gets the global index (filled in by the core).
-        intervals.push_back({ 1, std::move(content), Constant(key), true });
+        LazyInterval iv{ 1, std::move(content), Constant(key), true };
+        iv.contentType = Constant(contentType);
+        intervals.push_back(std::move(iv));
     }
     void LazyListScope::Items(int count, kiln::Function<void(int)> content, kiln::Function<rt::Key(int)> key,
                               kiln::Function<rt::Key(int)> contentType) {
@@ -67,8 +69,10 @@ namespace kiln::foundation {
         iv.contentType = std::move(contentType);
         intervals.push_back(std::move(iv));
     }
-    void LazyGridScope::StickyHeader(kiln::Function<void(int)> content, rt::Key key) {
-        intervals.push_back({ 1, std::move(content), Constant(key), true });
+    void LazyGridScope::StickyHeader(kiln::Function<void(int)> content, rt::Key key, rt::Key contentType) {
+        LazyInterval iv{ 1, std::move(content), Constant(key), true };
+        iv.contentType = Constant(contentType);
+        intervals.push_back(std::move(iv));
     }
 
     void LazyStaggeredGridScope::Item(kiln::Function<void()> content, rt::Key key, bool fullLine, rt::Key contentType) {
@@ -2030,6 +2034,10 @@ namespace kiln::foundation {
             int p = pos;
             for (auto& l : lines) { offsets.push_back(p); p += l.step; }
         }
+        // Capture the measured bounds before the sticking header is separated for drawing.
+        // In a list of headers it can be the only line in the viewport.
+        const int firstLine = lines.front().line;
+        const int contentStart = offsets.front(), contentEnd = offsets.back() + lines.back().step;
         if (!pass.approach) {
             st.m_Lines.clear();
             for (std::size_t i = 0; i < lines.size(); ++i) st.m_Lines.push_back({ lines[i].first, lines[i].last, offsets[i], lines[i].size });
@@ -2046,8 +2054,7 @@ namespace kiln::foundation {
                 }
                 return cells;
             };
-            const int lastEnd = offsets.back() + lines.back().step;
-            UpdatePrefetch(self, delta, lines.front().line, lastLine, lineCount, lastEnd - viewport, -offsets.front(), cellsOf);
+            UpdatePrefetch(self, delta, firstLine, lastLine, lineCount, contentEnd - viewport, -contentStart, cellsOf);
         }
 
         // Sticky header (StickToTopPlacement): the last header at or before the first visible
@@ -2079,12 +2086,11 @@ namespace kiln::foundation {
         // are not visible (createItemsBeforeList / AfterList): the pager's beyondViewportPageCount,
         // then pinned items further away (stacked after those).
         std::vector<MLine> extraBefore, extraAfter;
-        if (!lines.empty()) {
-            const int firstL = lines.front().line, lastL = lines.back().line;
+        {
             const int n = pager ? std::min(beyondCount, lineCount) : 0;
-            const int startL = std::max(0, firstL - n), endL = std::min(lineCount - 1, lastL + n);
-            for (int l = firstL - 1; l >= startL; --l) extraBefore.push_back(measureLine(l));
-            for (int l = lastL + 1; l <= endL; ++l) extraAfter.push_back(measureLine(l));
+            const int startL = std::max(0, firstLine - n), endL = std::min(lineCount - 1, lastLine + n);
+            for (int l = firstLine - 1; l >= startL; --l) extraBefore.push_back(measureLine(l));
+            for (int l = lastLine + 1; l <= endL; ++l) extraAfter.push_back(measureLine(l));
             std::set<int> before_, after_;
             if (beyondInterval)
                 for (int idx = std::max(0, beyondInterval->first); idx <= std::min(count - 1, beyondInterval->second); ++idx) {
@@ -2174,7 +2180,6 @@ namespace kiln::foundation {
         }
         // The main axis wraps the content (and its padding) within the constraints; the viewport
         // used to fill stays the available size.
-        const int contentEnd = offsets.back() + lines.back().step;
         const int mainMinContent = std::max(0, (vertical ? c.minHeight : c.minWidth) - before - after);
         const int mainContent = std::clamp(contentEnd, mainMinContent, std::max(mainMinContent, viewport));
         int mainSize = vertical ? c.ConstrainHeight(mainContent + before + after) : c.ConstrainWidth(mainContent + before + after);
@@ -2226,9 +2231,8 @@ namespace kiln::foundation {
                 for (const auto& cell : lines[i].cells) items.push_back({ cell.index, layoutPos(cell, screen[i]), lines[i].size, cell.column, cell.constraints });
             // Upstream's layoutMinOffset is the first item's scroll offset (as a positive
             // number) and layoutMaxOffset where the content after the last line would start.
-            const int minOff = -offsets.front(), maxOff = offsets.back() + lines.back().step;
-            const int startB = reverse ? mainSize - (before + minOff) : before + minOff;
-            const int endB = reverse ? mainSize - (before + maxOff) : before + maxOff;
+            const int startB = reverse ? mainSize - (before + stateOffset) : before + stateOffset;
+            const int endB = reverse ? mainSize - (before + contentEnd) : before + contentEnd;
             AnimPlace(self, af, items, shift, mainSize, reverse, spacing, firstIndex, startB, endB, fading);
         }
         hadLayout = true;
@@ -2304,12 +2308,11 @@ namespace kiln::foundation {
         std::vector<Placed> placed;
         // In index order, as Compose positions them: the items before the viewport, the visible
         // ones, the items after (placement order is also the focus traversal order).
-        const bool extras = (!extraBefore.empty() || !extraAfter.empty()) && !offsets.empty();
         auto toScreen = [&](int off, int size) { return reverse ? mainSize - (off + before) - size : off + before; };
-        if (extras) {
+        if (!extraBefore.empty()) {
             // extraBefore runs away from the viewport; place it from the farthest.
             std::vector<Placed> beforeItems;
-            int acc = offsets.front();
+            int acc = contentStart;
             for (const auto& l : extraBefore) {
                 acc -= l.step;
                 for (const auto& cell : l.cells) beforeItems.push_back({ cell.p, toScreen(acc, l.size), cell.crossPos, {} });
@@ -2318,8 +2321,8 @@ namespace kiln::foundation {
         }
         for (std::size_t i = 0; i < lines.size(); ++i)
             for (const auto& cell : lines[i].cells) placed.push_back({ cell.p, screen[i], cell.crossPos, {} });
-        if (extras) {
-            int acc = offsets.back() + lines.back().step;
+        if (!extraAfter.empty()) {
+            int acc = contentEnd;
             for (const auto& l : extraAfter) {
                 for (const auto& cell : l.cells) placed.push_back({ cell.p, toScreen(acc, l.size), cell.crossPos, {} });
                 acc += l.step;

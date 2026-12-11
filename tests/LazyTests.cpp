@@ -3146,3 +3146,52 @@ TEST(LazyListItemDisappearanceAnimation) {
         CHECK(!f.nodes.count(0));
     }
 }
+
+TEST(LazyStickyHeaderOnlyWrapsItsContent) {
+    for (const bool grid : { false, true }) for (const bool reverse : { false, true }) {
+        std::map<int, LayoutNode*> nodes;
+        LazyListState list;
+        LazyGridState tiles;
+        Harness h;
+        const auto type = reverse ? rt::Key(42) : rt::Key::Positional();
+        const auto expectedType = reverse ? std::optional{ type } : std::nullopt;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                const auto header = [&](int i) {
+                    CHECK_EQ(i, 0);
+                    Box(Sink(Height(FillMax({}, Axis::Horizontal), Dp(23)), nodes, 1));
+                };
+                auto m = Sink(FillMax({}, Axis::Horizontal), nodes, 0);
+                if (grid) {
+                    LazyGridOptions options;
+                    options.reverseLayout = reverse;
+                    LazyVerticalGrid(m, GridCells::Fixed(2), tiles, [&](LazyGridScope& s) {
+                        if (reverse) s.StickyHeader(header, rt::Key(17), type);
+                        else s.StickyHeader(header, rt::Key(17));
+                    }, options);
+                } else {
+                    LazyListOptions options;
+                    options.reverseLayout = reverse;
+                    LazyColumn(m, list, [&](LazyListScope& s) {
+                        if (reverse) s.StickyHeader(header, rt::Key(17), type);
+                        else s.StickyHeader(header, rt::Key(17));
+                    }, options);
+                }
+            });
+        });
+        CHECK(nodes.count(0) && nodes.count(1));
+        if (!nodes.count(0) || !nodes.count(1)) continue;
+        CHECK_EQ(nodes.at(0)->Size(), (IntSize{ 100, 23 }));
+        CHECK_EQ(nodes.at(1)->Size(), (IntSize{ 100, 23 }));
+        CHECK_EQ(nodes.at(1)->PositionInRoot().y, nodes.at(0)->PositionInRoot().y);
+        if (grid) {
+            const auto& v = tiles.LayoutInfo().visibleItemsInfo;
+            CHECK_EQ(v.size(), 1u);
+            CHECK(!v.empty() && v[0].key == rt::Key(17) && v[0].contentType == expectedType);
+        } else {
+            const auto& v = list.LayoutInfo().visibleItemsInfo;
+            CHECK_EQ(v.size(), 1u);
+            CHECK(!v.empty() && v[0].key == rt::Key(17) && v[0].contentType == expectedType);
+        }
+    }
+}
