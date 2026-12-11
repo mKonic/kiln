@@ -80,6 +80,10 @@ namespace kiln::ui {
         // the node is attached.
         void SetVirtual(bool v) { m_Virtual = v; }
         bool IsVirtual() const { return m_Virtual; }
+        // A wrapper node whose children stand in for it (a lazy layout's item holder): a child's
+        // remeasure request dirties it too, so the parent's next measure reaches every changed
+        // child, as if they were the parent's own children (upstream has no such node).
+        void SetForwardsChildRemeasure(bool v) { m_ForwardsChildRemeasure = v; }
         // The virtual node a child was folded from, else its parent.
         LayoutNode* FoldedParent() const { return m_FoldedParent ? m_FoldedParent : m_Parent; }
 
@@ -333,7 +337,7 @@ namespace kiln::ui {
         std::optional<Density> m_LocalDensity;
         bool m_ZIndexFromChildren = false;
 
-        bool m_Virtual = false, m_IsVirtualLookaheadRoot = false;
+        bool m_Virtual = false, m_IsVirtualLookaheadRoot = false, m_ForwardsChildRemeasure = false;
         LayoutNode* m_FoldedParent = nullptr;
         std::vector<rt::TreeNode*> m_Composed;   // as composed (virtual nodes not folded)
         std::vector<LayoutNode*> m_Virtuals;     // virtual nodes folded into this one

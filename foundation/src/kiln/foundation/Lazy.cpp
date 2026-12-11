@@ -553,6 +553,14 @@ namespace kiln::foundation {
             return p;
         }
         Measurable& MeasurableOf(LayoutNode& n, const PassInfo& p) { return p.lookingAhead ? n.AsLookaheadMeasurable() : n.AsMeasurable(); }
+        // An item only the approach uses (the lookahead pass did not compose it this frame) is
+        // detached from the parent's lookahead: it runs its own lookahead and is placed there
+        // where the approach places it (markDetachedFromParentLookaheadPass), as
+        // SubcomposeLayout's approach-only slots are.
+        Measurable& ItemMeasurable(LayoutNode& holder, std::uint64_t key, const PassInfo& p) {
+            if (p.approach && !lookaheadKeys.count(key)) holder.MarkDetachedFromParentLookaheadPass();
+            return MeasurableOf(holder, p);
+        }
         // Records the slots this pass used; returns those the other pass keeps (appended,
         // unplaced, to `active`), or null outside a lookahead scope.
         const std::set<std::uint64_t>* KeepForOtherPass(const PassInfo& p, const std::vector<const Slot*>& used, std::vector<LayoutNode*>& active) {
@@ -1072,6 +1080,7 @@ namespace kiln::foundation {
                 };
                 slot.policy = policy.get();
                 slot.holder->SetMeasurePolicy(policy);
+                slot.holder->SetForwardsChildRemeasure(true);
                 slot.composition = std::make_unique<rt::Composition>(*slot.holder, d);
             }
             slot.holder->SetLayoutDirection(direction);
@@ -1536,7 +1545,7 @@ namespace kiln::foundation {
 
         // --- measured items (cached by index, lane and span for this pass) ---
         struct SpanR { int start, size; bool Full() const { return size != 1; } int LaneInfo() const { return Full() ? LI::kLaneFullSpan : start; } };
-        struct SItem { int index, lane, span, size, sws; Placeable* p; Constraints constraints; bool visible = true; int main = 0, cross = 0; };
+        struct SItem { int index, lane, span, size, sws; Placeable* p; Constraints constraints; bool visible = true; int main = 0, cross = 0; Slot* slot = nullptr; };
         std::deque<SItem> pool;
         std::map<std::tuple<int, int, int>, SItem*> cache;
         std::vector<LayoutNode*> active;
@@ -1553,9 +1562,10 @@ namespace kiln::foundation {
             const int cw = size == 1 ? sizes[std::size_t(start)]
                                      : positions[std::size_t(start + size - 1)] + sizes[std::size_t(start + size - 1)] - positions[std::size_t(start)];
             const Constraints ic = vertical ? Constraints{ cw, cw, 0, Constraints::Infinity } : Constraints{ 0, Constraints::Infinity, cw, cw };
-            Placeable& p = MeasurableOf(*sl.holder, pass).Measure(ic);
+            Placeable& p = ItemMeasurable(*sl.holder, KeyOf(i).value, pass).Measure(ic);
             const int mainSize = vertical ? p.Height() : p.Width();
             pool.push_back({ i, start, size, mainSize, mainSize + spacing, &p, ic });
+            pool.back().slot = &sl;
             cache[key] = &pool.back();
             return pool.back();
         };
@@ -1996,9 +2006,14 @@ namespace kiln::foundation {
         stagVisibleOffsets.clear();
         for (int i : visible) stagVisibleOffsets[i] = byIndex[i]->main;
 
-        if (!pass.lookingAhead) ResetItemAnimations(st);
-        AnimFrame af = pass.lookingAhead ? AnimFrame{} : AnimBegin(visible);
-        if (af.animating && !af.disappearing.empty()) {
+        // The animator runs in the lookahead pass when there is one; the approach reuses its
+        // frame (as lists and grids do).
+        if (!pass.approach) ResetItemAnimations(st);
+        AnimFrame af = pass.approach ? lookaheadAnimations : AnimBegin(visible);
+        if (pass.approach) {
+            std::erase_if(af.movingAway, [&](const auto& away) { return std::find(visible.begin(), visible.end(), away.index) != visible.end(); });
+        }
+        if (!pass.lookingAhead && af.animating && !af.disappearing.empty()) {
             // minSizeToFitDisappearingItems: a wrapping grid keeps room for items fading out.
             const int got = int(std::lround(consumed));
             const int moved = wholeDelta >= 0 ? std::clamp(got, 0, wholeDelta) : std::clamp(got, wholeDelta, 0);
@@ -2085,7 +2100,9 @@ namespace kiln::foundation {
             const int main = reverse ? measuredMain - before - it.main - it.size : it.main + before;
             return vertical ? IntOffset{ cross, main } : IntOffset{ main, cross };
         };
-        if (af.animating) {
+        if (pass.approach) {
+            MeasureApproachAnimations(af, fading);
+        } else if (af.animating) {
             // Only the requested scroll moves old targets (not a clamp at the edges).
             const int got = int(std::lround(consumed));
             const int applied = wholeDelta >= 0 ? std::clamp(got, 0, wholeDelta) : std::clamp(got, wholeDelta, 0);
@@ -2100,12 +2117,37 @@ namespace kiln::foundation {
             const int endB = reverse ? measuredMain - contentEnd : contentEnd;
             AnimPlace(self, af, items, shift, measuredMain, reverse, spacing, first, startB, endB, pass, startB, fading);
         }
-        hadLayout = true;
-        if (!pass.approach) animMainSize = measuredMain;   // reversed items animate unmirrored offsets
+        if (!pass.approach) {
+            hadLayout = true;
+            animMainSize = measuredMain;   // reversed items animate unmirrored offsets
+        }
         std::vector<std::pair<Placeable*, IntOffset>> placed;
-        for (int i : visible) placed.emplace_back(byIndex[i]->p, at(*byIndex[i]));
-        for (int i : extra) placed.emplace_back(byIndex[i]->p, at(*byIndex[i]));
+        // In the approach, animated nodes are placed at their lookahead targets (plus their
+        // placement animation) rather than where the approach sizes would stack them, as lists
+        // and grids do (LazyStaggeredGridMeasuredItem.place's lookaheadOffset).
+        const auto place = [&](const SItem& it) {
+            const IntOffset pos = at(it);
+            if (!pass.lookingAhead && it.slot) {
+                auto& space = it.slot->policy->approachSpace;
+                const auto& children = it.slot->policy->measured;
+                const bool hasLookaheadTarget = pass.approach && std::any_of(children.begin(), children.end(),
+                    [](const auto& child) { return child.placement && child.placement->target; });
+                const auto next = hasLookaheadTarget ? std::optional{ HolderPolicy::ApproachSpace{ pos, measuredMain } } : std::nullopt;
+                if (space != next) {
+                    space = next;
+                    it.slot->holder->RequestRelayout();
+                }
+            }
+            placed.emplace_back(it.p, pos);
+        };
+        for (int i : visible) place(*byIndex[i]);
+        for (int i : extra) place(*byIndex[i]);
+        if (!pass.lookingAhead) {
+            for (auto& [k, a] : af.disappearing) if (slots.count(k)) slots.at(k).policy->approachSpace.reset();
+            for (auto& m : af.movingAway) if (slots.count(m.key)) slots.at(m.key).policy->approachSpace.reset();
+        }
         for (auto& [p, a] : fading) placed.emplace_back(p, a->target);
+        if (pass.lookingAhead) CacheLookaheadAnimations(af);
         return s.Layout(w, h, [placed](PlacementScope& place) {
             // Item positions include the scroll: motion, not structure.
             place.WithMotionFrameOfReferencePlacement([&] {
@@ -2356,7 +2398,7 @@ namespace kiln::foundation {
                 self.SetChildrenDuringMeasure(active);   // attached before measuring (to get an owner)
                 const Constraints ic = cellConstraints(slot, span);
                 const int crossPos = grid ? slotPositions[std::size_t(slot)] : -1;
-                Placeable& p = MeasurableOf(*sl.holder, pass).Measure(ic);
+                Placeable& p = ItemMeasurable(*sl.holder, KeyOf(i).value, pass).Measure(ic);
                 ml.cells.push_back({ i, &sl, &p, crossPos, slot, ic, grid ? span : 1 });
                 ml.size = std::max(ml.size, vertical ? p.Height() : p.Width());
                 slot += span;

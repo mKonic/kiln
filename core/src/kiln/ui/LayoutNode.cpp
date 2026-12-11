@@ -1190,6 +1190,7 @@ namespace kiln::ui {
     void LayoutNode::RequestRemeasure() {
         if (m_Lookahead) m_Lookahead->measureDirty = m_Lookahead->layoutDirty = true;
         RequestMainRemeasure();
+        if (m_Owner && m_Parent && m_Parent->m_ForwardsChildRemeasure) m_Parent->RequestRemeasure();   // attached: the parent is live
     }
 
     void LayoutNode::RequestRelayout() {
@@ -1205,6 +1206,7 @@ namespace kiln::ui {
         m_MeasureDirty = true;
         m_LayoutDirty = true;
         if (m_Owner) m_Owner->OnMeasureRequested(*this);
+        if (m_Owner && m_Parent && m_Parent->m_ForwardsChildRemeasure) m_Parent->RequestMainRemeasure();
     }
 
     void LayoutNode::RequestMainRelayout() {
