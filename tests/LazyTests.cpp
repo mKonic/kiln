@@ -1557,3 +1557,123 @@ TEST(LazyListScrollBeforeAttachAndDataShrinking) {
         CHECK_EQ(state.FirstVisibleItemScrollOffset(), 10);
     }
 }
+
+TEST(LazyListAsyncItemsZeroSizedFirstAndCrossAxis) {
+    {
+        // LazyListTest.initialScrollPositionIsCorrectWhenItemsAreLoadedAsynchronously.
+        Harness h;
+        LazyListState state(2, 10);
+        rt::State<int> count{ 0 };
+        h.Run([&] {
+            LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+                s.Items(count.Get(), [](int) { Box(SizeMod(Modifier{}, Dp(20), Dp(20))); });
+            });
+        });
+        count.Set(100);
+        h.Pump();
+        CHECK_EQ(state.FirstVisibleItemIndex(), 2);
+        CHECK_EQ(state.FirstVisibleItemScrollOffset(), 10);
+    }
+    {
+        // withZeroSizedFirstItem_shouldNotConsumedDrag / _shouldKeepItemOnSizeChange.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        rt::State<float> first{ 0 };
+        LazyListOptions options;
+        options.contentPadding = PaddingValues{ Dp(10), Dp(10), Dp(10), Dp(10) };
+        h.Run([&] {
+            LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+                s.Item([&] { Box(Sink(SizeMod(Modifier{}, Dp(first.Get()), Dp(first.Get())), nodes, 0)); });
+                s.Items(10, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(80), Dp(15)), nodes, i + 1)); });
+            }, options);
+        });
+        CHECK_EQ(state.ConsumeScrollDelta(-30), 0.0f);   // already at the top
+        h.Pump();
+        CHECK_EQ(state.FirstVisibleItemIndex(), 0);
+        first.Set(20);
+        h.Pump();
+        CHECK(nodes.count(0) && nodes[0]->PositionInRoot().y == 10.0f);
+        CHECK(nodes.count(1) && nodes[1]->PositionInRoot().y == 30.0f);
+    }
+    {
+        // notVisibleAnymoreItemNotAffectingCrossAxisSize: the list wraps the visible items only.
+        int width = -1;
+        Harness h;
+        LazyListState state;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(OnPlaced(Height(Modifier{}, Dp(29)), [&](const LayoutCoordinates& c) { width = c.Size().width; }), state, [](LazyListScope& s) {
+                    s.Items(2, [](int i) { Box(i == 0 ? SizeMod(Modifier{}, Dp(30), Dp(29)) : SizeMod(Modifier{}, Dp(20), Dp(30))); });
+                });
+            });
+        });
+        state.ConsumeScrollDelta(30);
+        h.Pump();
+        CHECK_EQ(width, 20);
+    }
+}
+
+TEST(LazyListEmptiedMissingItemsAndParentResize) {
+    {
+        // LazyListTest.whenItemsBecameEmpty: zero sized, no children placed.
+        int w = -1, h2 = -1;
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        rt::State<int> count{ 10 };
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(OnPlaced(SizeIn(Modifier{}, Dp::Unspecified(), Dp::Unspecified(), Dp(100), Dp(100)),
+                                    [&](const LayoutCoordinates& c) { w = c.Size().width; h2 = c.Size().height; }),
+                           state, [&](LazyListScope& s) {
+                    s.Items(count.Get(), [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(20), Dp(20)), nodes, i)); });
+                });
+            });
+        });
+        state.ConsumeScrollDelta(20);
+        h.Pump();
+        count.Set(0);
+        h.Pump();
+        CHECK_EQ(w, 0);
+        CHECK_EQ(h2, 0);
+        CHECK(nodes.empty());   // the sink drops detached nodes
+    }
+    {
+        // withMissingItems: an item that emits nothing is skipped over by scrollToItem.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(30), Dp(31)), state, [&](LazyListScope& s) {
+                    s.Items(4, [&](int i) { if (i != 1) Box(Sink(SizeMod(Modifier{}, Dp(30), Dp(30)), nodes, i)); });
+                });
+            });
+        });
+        CHECK(nodes.count(0) && nodes[0]->PositionInRoot().y == 0.0f);
+        CHECK(nodes.count(2) && nodes[2]->PositionInRoot().y == 30.0f);
+        state.ScrollToItem(1);
+        h.Pump();
+        CHECK(nodes.count(2) && nodes[2]->PositionInRoot().y == 0.0f);
+        CHECK(nodes.count(3) && nodes[3]->PositionInRoot().y == 30.0f);
+    }
+    {
+        // itemFillingParentSizeParentResized.
+        int size = -1;
+        Harness h;
+        LazyListState state;
+        rt::State<float> parent{ 50 };
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(parent.Get()), Dp(parent.Get())), state, [&](LazyListScope& s) {
+                    s.Items(1, [&](int) { Box(OnPlaced(FillParentMaxSize(Modifier{}), [&](const LayoutCoordinates& c) { size = c.Size().width * 1000 + c.Size().height; })); });
+                });
+            });
+        });
+        CHECK_EQ(size, 50050);
+        parent.Set(80);
+        h.Pump();
+        CHECK_EQ(size, 80080);
+    }
+}
