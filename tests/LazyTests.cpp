@@ -1214,7 +1214,7 @@ TEST(LazyItemsStackTheirChildrenInListsOnly) {
                     Box(OnGloballyPositioned(SizeMod(Modifier{}, Dp(10), Dp(10)), [&](const LayoutCoordinates& l) { c = l.PositionInRoot(); }));
                     Box(OnGloballyPositioned(SizeMod(Modifier{}, Dp(30), Dp(20)), [&](const LayoutCoordinates& l) { d = l.PositionInRoot(); }));
                 });
-            });
+            }, LazyGridOptions{ .reverseLayout = reverse.Get() });
         });
     });
     CHECK_EQ(int(a.y), 0);
@@ -1227,6 +1227,8 @@ TEST(LazyItemsStackTheirChildrenInListsOnly) {
     h.Pump();
     CHECK_EQ(int(a.y), 90);   // item at the bottom, its first child last
     CHECK_EQ(int(b.y), 70);
+    CHECK_EQ(int(c.y), 90);   // a 20 px cell at the bottom: each node ends where the cell ends
+    CHECK_EQ(int(d.y), 80);
 }
 
 TEST(LazyStateCanScrollFlagsAreObservable) {   // canScrollForward / canScrollBackward are snapshot state
@@ -2189,6 +2191,310 @@ TEST(LazyStaggeredGridUsesAbsolutePaddingInRtl) {
         CHECK_EQ(nodes.at(1)->PositionInRoot() - grid, (vertical ? Offset{7, 3} : Offset{7, 49}));
         CHECK_EQ(state.LayoutInfo().beforeContentPadding, vertical ? 3 : 19);
         CHECK_EQ(state.LayoutInfo().afterContentPadding, vertical ? 5 : 7);
+    }
+}
+
+// LazyStaggeredGridReverseLayoutTest: 20 px items in two lanes. Drags subtract the 8 px slop
+// and hold still before release, so nothing flings. scrollMainAxisBy(+d) moves the finger
+// towards the start (up, or left), as in LazyListReverseLayout.
+namespace {
+    struct StaggeredReverseCase {
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyStaggeredGridState state;
+        rt::State<bool> reverse{ true };
+        bool vertical;
+        std::int64_t t = 0;
+        StaggeredReverseCase(bool vertical_, int mainItems, int count, bool rtl = false, PaddingValues padding = {},
+                             int initialOffset = 0, bool twoInOne = false, FlingBehavior fling = {})
+            : state(0, initialOffset), vertical(vertical_) {
+            h.Run([this, mainItems, count, rtl, padding, twoInOne, fling]() mutable {
+                auto body = [&] {
+                    Box({}, Alignment::TopStart(), false, [&] {
+                        LazyStaggeredGridOptions options;
+                        options.reverseLayout = reverse.Get();
+                        options.contentPadding = padding;
+                        options.flingBehavior = fling;
+                        const Dp main(float(20 * mainItems)), cross(40);
+                        Modifier m = Sink(mainItems ? (vertical ? SizeMod({}, cross, main) : SizeMod({}, main, cross))
+                                                    : (vertical ? Width({}, cross) : Height({}, cross)), nodes, -1);
+                        auto items = [&](LazyStaggeredGridScope& s) {
+                            if (twoInOne)
+                                s.Item([&] {
+                                    Box(Sink(SizeMod({}, Dp(40), Dp(40)), nodes, 0));
+                                    Box(Sink(SizeMod({}, Dp(20), Dp(20)), nodes, 1));
+                                });
+                            else s.Items(count, [&](int i) { Box(Sink(SizeMod({}, Dp(20), Dp(20)), nodes, i)); });
+                        };
+                        if (vertical) LazyVerticalStaggeredGrid(m, GridCells::Fixed(2), state, items, options);
+                        else LazyHorizontalStaggeredGrid(m, GridCells::Fixed(2), state, items, options);
+                    });
+                };
+                if (rtl) rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Rtl, body);
+                else body();
+            });
+        }
+        Offset Rel(int i) {
+            const Offset grid = nodes.at(-1)->PositionInRoot();
+            return nodes.at(i)->PositionInRoot() - grid;
+        }
+        float Main(int i) { return vertical ? Rel(i).y : Rel(i).x; }
+        float Cross(int i) { return vertical ? Rel(i).x : Rel(i).y; }
+        // scrollMainAxisBy(d): the finger moves by -d along the main axis.
+        void ScrollMainAxisBy(float d) {
+            const float len = std::abs(d), unit = d > 0 ? -1.0f : 1.0f, total = len + 8.0f;
+            const Offset o = nodes.at(-1)->PositionInRoot();
+            const float x = o.x + (vertical ? 20 : (d > 0 ? 35 : 5)), y = o.y + (vertical ? (d > 0 ? 35 : 5) : 20);
+            auto at = [&](float k) { return vertical ? Offset{ x, y + unit * total * k } : Offset{ x + unit * total * k, y }; };
+            h.Touch(PointerEventType::Press, x, y, true, t);
+            for (int i = 1; i <= 10; ++i) { const Offset o = at(float(i) / 10); h.Touch(PointerEventType::Move, o.x, o.y, true, t += 10); }
+            const Offset e = at(1);
+            h.Touch(PointerEventType::Move, e.x, e.y, true, t += 300);
+            h.Touch(PointerEventType::Release, e.x, e.y, false, t += 1);
+        }
+    };
+}
+
+TEST(LazyStaggeredGridReverseLayout) {
+    for (bool vertical : { true, false }) {
+        {
+            // twoElements_inOneItem_placedToTheEnd: each node mirrored by its own size.
+            StaggeredReverseCase f(vertical, 4, 1, false, {}, 0, true);
+            CHECK_EQ(f.Main(0), 40.0f);
+            CHECK_EQ(f.Main(1), 60.0f);
+        }
+        {
+            // items_positioned_AtTheEnd / initialScrollPosition_IsZero.
+            StaggeredReverseCase f(vertical, 4, 4);
+            CHECK_EQ(f.Main(0), 60.0f);
+            CHECK_EQ(f.Cross(0), 0.0f);
+            CHECK_EQ(f.Main(1), 60.0f);
+            CHECK_EQ(f.Cross(1), 20.0f);
+            CHECK_EQ(f.Main(2), 40.0f);
+            CHECK_EQ(f.Cross(2), 0.0f);
+            CHECK_EQ(f.Main(3), 40.0f);
+            CHECK_EQ(f.Cross(3), 20.0f);
+            CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+            CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 0);
+            CHECK(f.state.LayoutInfo().reverseLayout);
+        }
+        {
+            // scrollForwards_doesNothing.
+            StaggeredReverseCase f(vertical, 4, 4);
+            f.ScrollMainAxisBy(20);
+            CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+            CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 0);
+            CHECK_EQ(f.Main(0), 60.0f);
+            CHECK_EQ(f.Main(1), 60.0f);
+        }
+        {
+            // scrollBackwards_halfItem.
+            StaggeredReverseCase f(vertical, 2, 6);
+            f.ScrollMainAxisBy(-10);
+            CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+            CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 10);
+            CHECK_EQ(f.Main(0), 30.0f);
+            CHECK_EQ(f.Main(1), 30.0f);
+            CHECK_EQ(f.Main(2), 10.0f);
+            CHECK_EQ(f.Main(3), 10.0f);
+        }
+        {
+            // scrollBackwards_toTheEnd.
+            StaggeredReverseCase f(vertical, 2, 6);
+            f.ScrollMainAxisBy(-200);
+            CHECK_EQ(f.state.FirstVisibleItemIndex(), 2);
+            CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 0);
+            CHECK_EQ(f.Main(4), 0.0f);
+            CHECK_EQ(f.Main(5), 0.0f);
+        }
+        {
+            // rtl_itemsAreReversed: horizontal grids reverse twice.
+            StaggeredReverseCase f(vertical, 2, 6, true);
+            CHECK_EQ(f.Main(0), vertical ? 20.0f : 0.0f);
+            CHECK_EQ(f.Cross(0), vertical ? 20.0f : 0.0f);
+            CHECK_EQ(f.Main(1), vertical ? 20.0f : 0.0f);
+            CHECK_EQ(f.Cross(1), vertical ? 0.0f : 20.0f);
+        }
+        {
+            // rtl_scrollToTheEnd.
+            StaggeredReverseCase f(vertical, 2, 6, true);
+            f.ScrollMainAxisBy(vertical ? -200 : 200);
+            CHECK_EQ(f.state.FirstVisibleItemIndex(), 2);
+            CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 0);
+            CHECK_EQ(f.Main(4), vertical ? 0.0f : 20.0f);
+            CHECK_EQ(f.Cross(4), vertical ? 20.0f : 0.0f);
+            CHECK_EQ(f.Main(5), vertical ? 0.0f : 20.0f);
+            CHECK_EQ(f.Cross(5), vertical ? 0.0f : 20.0f);
+        }
+        {
+            // remeasure_onReverseLayoutChange.
+            StaggeredReverseCase f(vertical, 2, 6);
+            f.reverse.Set(false);
+            f.h.Pump();
+            CHECK_EQ(f.Main(0), 0.0f);
+            CHECK_EQ(f.Main(1), 0.0f);
+            f.reverse.Set(true);
+            f.h.Pump();
+            CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+            CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 0);
+            CHECK_EQ(f.Main(0), 20.0f);
+            CHECK_EQ(f.Main(1), 20.0f);
+        }
+        {
+            // contentPadding_isNotReversed / contentPadding_isPreserved: the end padding applies.
+            const PaddingValues both = vertical ? PaddingValues{ Dp(0), Dp(20), Dp(0), Dp(40), false }
+                                                : PaddingValues{ Dp(20), Dp(0), Dp(40), Dp(0), false };
+            const PaddingValues after = vertical ? PaddingValues{ Dp(0), Dp(0), Dp(0), Dp(40), false }
+                                                 : PaddingValues{ Dp(0), Dp(0), Dp(40), Dp(0), false };
+            for (const auto& padding : { both, after }) {
+                StaggeredReverseCase f(vertical, 5, 6, false, padding);
+                CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+                CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 0);
+                CHECK_EQ(f.Main(0), 40.0f);
+                CHECK_EQ(f.Main(1), 40.0f);
+                CHECK_EQ(f.state.LayoutInfo().beforeContentPadding, 40);
+            }
+        }
+        {
+            // initialPosition_isPreserved.
+            StaggeredReverseCase f(vertical, 2, 6, false, {}, 10);
+            CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+            CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 10);
+            CHECK_EQ(f.Main(0), 30.0f);
+            CHECK_EQ(f.Main(1), 30.0f);
+        }
+        {
+            // A wrapping grid ends its content at its own end padding (here 5 px, before 3 px).
+            const PaddingValues padding = vertical ? PaddingValues{ Dp(0), Dp(3), Dp(0), Dp(5), false }
+                                                   : PaddingValues{ Dp(3), Dp(0), Dp(5), Dp(0), false };
+            StaggeredReverseCase f(vertical, 0, 2, false, padding);
+            CHECK_EQ(vertical ? f.nodes.at(-1)->Size().height : f.nodes.at(-1)->Size().width, 28);
+            CHECK_EQ(f.Main(0), 3.0f);
+            CHECK_EQ(f.Main(1), 3.0f);
+        }
+    }
+}
+
+TEST(LazyGridReverseLayout) {
+    // LazyGridsReverseLayoutTest (vertical grids; upstream's row cases are disabled), 20 px items.
+    auto drag = [](Harness& h, float x, float y, float dy, std::int64_t& t) {
+        const float total = std::abs(dy) + 8.0f, unit = dy > 0 ? 1.0f : -1.0f;
+        h.Touch(PointerEventType::Press, x, y, true, t);
+        for (int i = 1; i <= 10; ++i) h.Touch(PointerEventType::Move, x, y + unit * total * float(i) / 10, true, t += 10);
+        h.Touch(PointerEventType::Move, x, y + unit * total, true, t += 300);
+        h.Touch(PointerEventType::Release, x, y + unit * total, false, t += 1);
+    };
+    struct Fixture {
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyGridState state;
+        rt::State<bool> reverse{ true };
+        Fixture(int lanes, int count, bool fixedSize, bool twoInOne = false) {
+            h.Run([this, lanes, count, fixedSize, twoInOne] {
+                Box({}, Alignment::TopStart(), false, [&] {
+                    LazyGridOptions o;
+                    o.reverseLayout = reverse.Get();
+                    LazyVerticalGrid(fixedSize ? SizeMod({}, Dp(40), Dp(40)) : Width({}, Dp(40)), GridCells::Fixed(lanes), state,
+                                     [&](LazyGridScope& s) {
+                                         s.Items(count, [&](int i) {
+                                             if (twoInOne) {
+                                                 Box(Sink(Height({}, Dp(20)), nodes, i * 2));
+                                                 Box(Sink(Height({}, Dp(20)), nodes, i * 2 + 1));
+                                             } else Box(Sink(lanes == 1 ? SizeMod({}, Dp(20), Dp(20)) : Height({}, Dp(20)), nodes, i));
+                                         });
+                                     }, o);
+                });
+            });
+        }
+        Offset At(int i) { return nodes.count(i) ? nodes[i]->PositionInRoot() : Offset{ -999, -999 }; }
+    };
+    std::int64_t t = 0;
+    {
+        // verticalGrid_reverseLayout / verticalGrid_whenParameterChanges.
+        Fixture f(2, 4, false);
+        CHECK_EQ(f.At(2), (Offset{ 0, 0 }));
+        CHECK_EQ(f.At(3), (Offset{ 20, 0 }));
+        CHECK_EQ(f.At(0), (Offset{ 0, 20 }));
+        CHECK_EQ(f.At(1), (Offset{ 20, 20 }));
+        f.reverse.Set(false);
+        f.h.Pump();
+        CHECK_EQ(f.At(0), (Offset{ 0, 0 }));
+        CHECK_EQ(f.At(1), (Offset{ 20, 0 }));
+        CHECK_EQ(f.At(2), (Offset{ 0, 20 }));
+        CHECK_EQ(f.At(3), (Offset{ 20, 20 }));
+    }
+    {
+        // column_emitTwoElementsAsOneItem: an item's nodes overlap within its cell.
+        Fixture f(2, 4, false, true);
+        for (int i : { 4, 5 }) CHECK_EQ(f.At(i), (Offset{ 0, 0 }));
+        for (int i : { 6, 7 }) CHECK_EQ(f.At(i), (Offset{ 20, 0 }));
+        for (int i : { 0, 1 }) CHECK_EQ(f.At(i), (Offset{ 0, 20 }));
+        for (int i : { 2, 3 }) CHECK_EQ(f.At(i), (Offset{ 20, 20 }));
+    }
+    {
+        // verticalGrid_initialScrollPositionIs0.
+        Fixture f(2, 6, true);
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+        CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 0);
+    }
+    {
+        // verticalGrid_scrollInWrongDirectionDoesNothing: scrollBy(y = +item), the finger moves up.
+        Fixture f(1, 3, true);
+        drag(f.h, 10, 35, -20, t);
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+        CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 0);
+        CHECK_EQ(f.At(1).y, 0.0f);
+        CHECK_EQ(f.At(0).y, 20.0f);
+    }
+    {
+        // verticalGrid_scrollForwardHalfWay.
+        Fixture f(1, 3, true);
+        drag(f.h, 10, 5, 10, t);
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+        CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 10);
+        CHECK_EQ(f.At(2).y, -10.0f);
+        CHECK_EQ(f.At(1).y, 10.0f);
+        CHECK_EQ(f.At(0).y, 30.0f);
+    }
+    {
+        // verticalGrid_scrollForwardTillTheEnd: a little past what is possible.
+        Fixture f(1, 4, true);
+        drag(f.h, 10, 1, 44, t);
+        CHECK_EQ(f.state.FirstVisibleItemIndex() * 20 + f.state.FirstVisibleItemScrollOffset(), 40);
+        CHECK_EQ(f.At(3).y, 0.0f);
+        CHECK_EQ(f.At(2).y, 20.0f);
+    }
+    {
+        // An unset arrangement follows reverseLayout: a short reversed grid sits at its bottom.
+        Fixture f(2, 2, true);
+        CHECK_EQ(f.At(0), (Offset{ 0, 20 }));
+        CHECK_EQ(f.At(1), (Offset{ 20, 20 }));
+    }
+}
+
+TEST(LazyStaggeredGridUsesItsFlingBehaviorInTheReversedDirection) {
+    for (bool vertical : { true, false }) {
+        float velocity = 0, consumed = 0;
+        int calls = 0;
+        FlingBehavior fling = [&](kiln::Function<float(float)> scrollBy, float v) -> rt::Task<float> {
+            ++calls;
+            velocity = v;
+            consumed = scrollBy(15);
+            co_return 0.0f;
+        };
+        StaggeredReverseCase f(vertical, 2, 20, false, {}, 0, false, fling);
+        // A quick swipe towards the end of the screen: forwards in a reversed grid.
+        const Offset o = f.nodes.at(-1)->PositionInRoot();
+        const float x = o.x + (vertical ? 20 : 5), y = o.y + (vertical ? 5 : 20);
+        std::int64_t t = 0;
+        f.h.Touch(PointerEventType::Press, x, y, true, t);
+        for (int i = 1; i <= 5; ++i) f.h.Touch(PointerEventType::Move, vertical ? x : x + 6.0f * float(i), vertical ? y + 6.0f * float(i) : y, true, t += 8);
+        f.h.Touch(PointerEventType::Release, vertical ? x : x + 30, vertical ? y + 30 : y, false, t += 1);
+        rt::Dispatcher::Main().RunPending();
+        f.h.Pump();
+        CHECK_EQ(calls, 1);
+        CHECK(velocity > 0);
+        CHECK_EQ(consumed, 15.0f);
     }
 }
 

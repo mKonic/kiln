@@ -220,6 +220,11 @@ namespace kiln::foundation {
                     Placeable& p = *ps[i];
                     const int pm = l.vertical ? p.Height() : p.Width();
                     IntOffset at{};
+                    if (!l.stack && l.reverse) {
+                        // Grid cells: each node ends where the item ends (LazyGridMeasuredItem.place).
+                        const int m = (l.vertical ? h : w) - pm;
+                        at = l.vertical ? IntOffset{ 0, m } : IntOffset{ m, 0 };
+                    }
                     if (l.stack) {
                         // reverseLayout mirrors each child within the item (MeasuredItem.place).
                         const int m = l.reverse ? (l.vertical ? h : w) - offset - pm : offset;
@@ -1439,8 +1444,11 @@ namespace kiln::foundation {
         const int crossMax = vertical ? c.maxWidth : c.maxHeight;
         const auto dir = s.Direction();
         const auto start = contentPadding.CalculateStartPadding(dir), end = contentPadding.CalculateEndPadding(dir);
-        const int before = s.RoundToPx(vertical ? contentPadding.top : start);
-        const int after = s.RoundToPx(vertical ? contentPadding.bottom : end);
+        // before / after: the padding at the scroll start / end (swapped by reverseLayout).
+        const int padStart = s.RoundToPx(vertical ? contentPadding.top : start);
+        const int padEnd = s.RoundToPx(vertical ? contentPadding.bottom : end);
+        const int before = reverse ? padEnd : padStart;
+        const int after = reverse ? padStart : padEnd;
         const int crossBefore = s.RoundToPx(vertical ? start : contentPadding.top);
         const int crossPad = crossBefore + s.RoundToPx(vertical ? end : contentPadding.bottom);
         const int spacing = s.RoundToPx(mainSpacing);
@@ -2018,18 +2026,23 @@ namespace kiln::foundation {
 
         // animateItem: the same item animator as lists and grids.
         std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> fading;
+        // reverseLayout mirrors the item within the measured size (and each of its nodes within
+        // the item: HolderPolicy). Upstream subtracts the padding only once a grid fills its
+        // constraints, which misplaces a wrapping reversed grid's items by the padding.
         auto at = [&](const SItem& it) {
-            const int cross = crossBefore + it.cross, main = it.main + before;
+            const int cross = crossBefore + it.cross;
+            const int main = reverse ? measuredMain - before - it.main - it.size : it.main + before;
             return vertical ? IntOffset{ cross, main } : IntOffset{ main, cross };
         };
         if (af.animating) {
             // Only the requested scroll moves old targets (not a clamp at the edges).
             const int got = int(std::lround(consumed));
             const int applied = wholeDelta >= 0 ? std::clamp(got, 0, wholeDelta) : std::clamp(got, wholeDelta, 0);
-            const IntOffset shift = vertical ? IntOffset{ 0, -applied } : IntOffset{ -applied, 0 };
+            const int mainShift = reverse ? applied : -applied;
+            const IntOffset shift = vertical ? IntOffset{ 0, mainShift } : IntOffset{ mainShift, 0 };
             std::vector<AnimItem> items;
             for (int i : visible) { const SItem& it = *byIndex[i]; items.push_back({ i, at(it), it.size, it.span != 1 ? 0 : it.lane, it.constraints }); }
-            AnimPlace(self, af, items, shift, measuredMain, false, spacing, first, 0, measuredMain, pass, 0, fading);
+            AnimPlace(self, af, items, shift, measuredMain, reverse, spacing, first, reverse ? measuredMain : 0, reverse ? 0 : measuredMain, pass, 0, fading);
         }
         hadLayout = true;
         std::vector<std::pair<Placeable*, IntOffset>> placed;
@@ -3076,8 +3089,9 @@ namespace kiln::foundation {
                 core.listState = nullptr;
                 core.cacheWindow = options.cacheWindow;
                 core.contentPadding = options.contentPadding;
-                core.mainSpacing = options.mainAxisArrangement.Spacing();
-                core.mainArrangement = options.mainAxisArrangement;
+                const Arrangement arrangement = options.mainAxisArrangement.value_or(options.reverseLayout ? Arrangement::Bottom() : Arrangement::Top());
+                core.mainSpacing = arrangement.Spacing();
+                core.mainArrangement = arrangement;
                 core.reverse = options.reverseLayout;
                 core.crossArrangement = options.crossAxisArrangement;
                 core.cells = cells;
@@ -3102,11 +3116,11 @@ namespace kiln::foundation {
                 core.contentPadding = options.contentPadding;
                 core.mainSpacing = options.mainAxisItemSpacing;
                 core.mainArrangement.reset();
-                core.reverse = false;
+                core.reverse = options.reverseLayout;
                 core.crossArrangement = options.crossAxisArrangement;
                 core.cells = cells;
                 core.intervals = std::move(scope.intervals);
-            }, {}, {}, false, options.overscrollEffect);
+            }, options.flingBehavior, {}, options.reverseLayout, options.overscrollEffect);
         }
     }
 

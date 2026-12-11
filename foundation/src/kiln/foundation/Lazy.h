@@ -349,7 +349,8 @@ namespace kiln::foundation {
     struct LazyGridOptions {
         PaddingValues contentPadding;
         // Between lines (its spacing) and across them (spacing and placement of the slots).
-        Arrangement mainAxisArrangement = Arrangement::Top();
+        // Unset: Top (Start), or Bottom (End) with reverseLayout, as Compose's defaults.
+        std::optional<Arrangement> mainAxisArrangement;
         Arrangement crossAxisArrangement = Arrangement::Start();
         bool reverseLayout = false;
         bool userScrollEnabled = true;
@@ -381,10 +382,12 @@ namespace kiln::foundation {
 
     struct LazyStaggeredGridOptions {
         PaddingValues contentPadding;
+        bool reverseLayout = false;                                // item 0 at the bottom (end); scrolling reversed
         Dp mainAxisItemSpacing{ 0 };                               // verticalItemSpacing (vertical grids)
         Arrangement crossAxisArrangement = Arrangement::Start();   // lanes: spacing and placement
         bool userScrollEnabled = true;
         OverscrollParam overscrollEffect;
+        FlingBehavior flingBehavior;                               // null: the platform decay
         std::shared_ptr<const LazyLayoutCacheWindow> cacheWindow;
     };
 
