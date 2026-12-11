@@ -1,7 +1,7 @@
 #include "kiln/material3/WavyProgressIndicator.h"
 #include <kiln/Function.h>
 
-#include "kiln/animation/Animatable.h"
+#include "kiln/animation/Animation.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Semantics.h"
 #include "kiln/material3/MaterialTheme.h"
@@ -72,7 +72,8 @@ namespace kiln::material3 {
             rt::Task<> RunClock() {
                 std::int64_t previous = -1;
                 while (attached && NeedsClock()) {
-                    const auto now = co_await rt::NextFrame();
+                    const bool infinite = WaveMoves() || !std::isfinite(params.progress());
+                    const auto now = infinite ? co_await anim::WithInfiniteAnimationFrameNanos() : co_await rt::NextFrame{};
                     const float scale = anim::DurationScale();
                     if (scale <= 0) { motion.cycleMillis = 0; InvalidateDraw(); co_return; }
                     const float millis = previous < 0 ? 0 : float(now - previous) / 1'000'000 / scale;

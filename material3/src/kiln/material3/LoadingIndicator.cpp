@@ -1,7 +1,7 @@
 #include "kiln/material3/LoadingIndicator.h"
 #include <kiln/Function.h>
 
-#include "kiln/animation/Animatable.h"
+#include "kiln/animation/Animation.h"
 #include "kiln/foundation/Draw.h"
 #include "kiln/foundation/Semantics.h"
 #include "kiln/graphics/shapes/Morph.h"
@@ -56,6 +56,8 @@ namespace kiln::material3 {
             std::shared_ptr<const Sequence> sequence;
         };
         rt::Task<> RunMorphs(std::shared_ptr<AnimationState> state, std::shared_ptr<const Sequence> sequence) {
+            // The spring in each cycle is finite, but the effect as a whole never ends.
+            if (anim::CurrentInfiniteAnimationPolicy()) co_await anim::WithInfiniteAnimationFrameNanos();
             const auto spec = anim::Spring(0.6f, 200, 0.1f);
             for (;;) {
                 const auto start = rt::Dispatcher::Main().Now();

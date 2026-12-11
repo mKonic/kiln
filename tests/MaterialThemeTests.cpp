@@ -1,4 +1,5 @@
 #include "Check.h"
+#include "kiln/animation/Animation.h"
 #include "kiln/ui/MediaQuery.h"
 #include <numbers>
 #include <kiln/Function.h>
@@ -2209,6 +2210,38 @@ TEST(LoadingIndicatorsUseSquareActiveContentAndProgressSemanticsForBothContainer
         h.Run([] { MaterialTheme([] { LoadingIndicator({}, { .polygons = std::vector<gfx::shapes::RoundedPolygon>{} }); }); });
     } catch (const std::invalid_argument&) { rejected = true; }
     CHECK(rejected);
+}
+
+TEST(LoopingIndicatorsUseTheInfiniteAnimationPolicy) {
+    struct Paused final : anim::InfiniteAnimationPolicy {
+        int requests = 0;
+        rt::Task<std::int64_t> OnInfiniteOperation(kiln::Function<rt::Task<std::int64_t>()>) override {
+            ++requests;
+            co_await rt::AwaitCancellation{};
+            co_return 0;
+        }
+    } policy;
+    struct RestorePolicy {
+        anim::InfiniteAnimationPolicy* previous = anim::CurrentInfiniteAnimationPolicy();
+        ~RestorePolicy() { anim::SetInfiniteAnimationPolicy(previous); }
+    } restore;
+    anim::SetInfiniteAnimationPolicy(&policy);
+    for (int variant : { 0, 1, 2, 3 }) {
+        Harness h;
+        policy.requests = 0;
+        h.Run([&] {
+            MaterialTheme([&] {
+                if (variant == 0) LoadingIndicator([] { return 0.4f; });
+                if (variant == 1) LoadingIndicator();
+                if (variant == 2) LinearWavyProgressIndicator();
+                if (variant == 3) CircularWavyProgressIndicator([] { return 0.4f; });
+            });
+        });
+        h.owner.Draw({});
+        h.AdvanceTimeBy(80);
+        h.owner.Draw({});
+        CHECK_EQ(policy.requests, variant == 0 ? 0 : variant == 1 ? 2 : 1);
+    }
 }
 
 TEST(WavyProgressGeometryCachesCurvesCapsGapsAndMotion) {
