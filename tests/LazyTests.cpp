@@ -1167,3 +1167,54 @@ TEST(LazyLayoutInfoOffsetsForSmallContentAndSmallScrolls) {
         CHECK_EQ(firstOffset, -1);
     }
 }
+
+TEST(LazyListWithTheLargestItemCount) {
+    // LazyListTest.maxIntElements / maxIntElements_withKey_startInMiddle.
+    {
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state(std::numeric_limits<int>::max() - 3, 0);
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(15), Dp(45)), state, [&](LazyListScope& s) {
+                    s.Items(std::numeric_limits<int>::max(), [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(15), Dp(15)), nodes, i)); });
+                });
+            });
+        });
+        constexpr int M = std::numeric_limits<int>::max();
+        CHECK(nodes.count(M - 3) && nodes[M - 3]->PositionInRoot().y == 0.0f);
+        CHECK(nodes.count(M - 1) && nodes[M - 1]->PositionInRoot().y == 30.0f);
+        CHECK(nodes.count(0) == 0);
+    }
+    {
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state(std::numeric_limits<int>::max() / 2, 0);
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(15), Dp(15)), state, [&](LazyListScope& s) {
+                    s.Items(std::numeric_limits<int>::max(), [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(15), Dp(15)), nodes, i)); },
+                            [](int i) { return rt::Key(i); });
+                });
+            });
+        });
+        constexpr int Mid = std::numeric_limits<int>::max() / 2;
+        CHECK(nodes.count(Mid) && nodes[Mid]->PositionInRoot().y == 0.0f);
+        state.ConsumeScrollDelta(20);
+        h.Pump();
+        CHECK_EQ(state.FirstVisibleItemIndex(), Mid + 1);
+    }
+}
+
+TEST(LazyListRejectsANegativeItemCount) {
+    // LazyListTest.passingNegativeItemsCountIsNotAllowed: IllegalArgumentException.
+    Harness h;
+    LazyListState state;
+    bool thrown = false;
+    h.Run([&] {
+        LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+            try { s.Items(-1, [](int) { Box(Modifier{}); }); } catch (const std::invalid_argument&) { thrown = true; }
+        });
+    });
+    CHECK(thrown);
+}

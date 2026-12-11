@@ -9,6 +9,8 @@
 #include "kiln/ui/PrefetchScheduler.h"
 
 #include <algorithm>
+#include <stdexcept>
+#include <string>
 #include <cmath>
 #include <limits>
 #include <deque>
@@ -25,6 +27,11 @@ namespace kiln::foundation {
         kiln::Function<rt::Key(int)> Constant(rt::Key k) {
             return k.value ? kiln::Function<rt::Key(int)>([k](int) { return k; }) : nullptr;
         }
+        // MutableIntervalList.addInterval: requirePrecondition(size >= 0).
+        int RequireCount(int count) {
+            if (count < 0) throw std::invalid_argument("size should be >=0, but was " + std::to_string(count));
+            return count;
+        }
     }
 
     void LazyListScope::Item(kiln::Function<void()> content, rt::Key key, rt::Key contentType) {
@@ -39,7 +46,7 @@ namespace kiln::foundation {
     }
     void LazyListScope::Items(int count, kiln::Function<void(int)> content, kiln::Function<rt::Key(int)> key,
                               kiln::Function<rt::Key(int)> contentType) {
-        LazyInterval iv{ count, std::move(content), std::move(key) };
+        LazyInterval iv{ RequireCount(count), std::move(content), std::move(key) };
         iv.contentType = std::move(contentType);
         intervals.push_back(std::move(iv));
     }
@@ -54,7 +61,7 @@ namespace kiln::foundation {
     }
     void LazyGridScope::Items(int count, kiln::Function<void(int)> content, kiln::Function<rt::Key(int)> key, GridSpan span,
                               kiln::Function<rt::Key(int)> contentType) {
-        LazyInterval iv{ count, std::move(content), std::move(key) };
+        LazyInterval iv{ RequireCount(count), std::move(content), std::move(key) };
         if (span) iv.span = [span](int i, int cur, int max) { return span({ cur, max }, i); };
         iv.contentType = std::move(contentType);
         intervals.push_back(std::move(iv));
@@ -72,7 +79,7 @@ namespace kiln::foundation {
     }
     void LazyStaggeredGridScope::Items(int count, kiln::Function<void(int)> content, kiln::Function<rt::Key(int)> key,
                                        kiln::Function<bool(int)> fullLine, kiln::Function<rt::Key(int)> contentType) {
-        LazyInterval iv{ count, std::move(content), std::move(key) };
+        LazyInterval iv{ RequireCount(count), std::move(content), std::move(key) };
         if (fullLine) iv.span = [fullLine](int i, int, int max) { return fullLine(i) ? max : 1; };
         iv.contentType = std::move(contentType);
         intervals.push_back(std::move(iv));
@@ -2325,7 +2332,7 @@ namespace kiln::foundation {
             core.horizontalAlignment = config.horizontalAlignment;
             core.verticalAlignment = config.verticalAlignment;
             core.intervals.clear();
-            core.intervals.push_back({ pageCount, std::move(content), std::move(key) });
+            core.intervals.push_back({ RequireCount(pageCount), std::move(content), std::move(key) });
         }, std::move(config.flingBehavior), config.extraModifier, config.reverseLayout, config.overscrollEffect, std::move(config.bringIntoViewSpec));
     }
 
