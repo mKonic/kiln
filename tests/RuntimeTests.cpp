@@ -658,6 +658,35 @@ TEST(MovableContentMovesItsStateAndNodes) {
     CHECK_EQ(disposed, 1);
 }
 
+// The new call can be visited while the old group still belongs to the parent's old groups.
+TEST(MovableContentWaitsForItsOldSiteToLeave) {
+    Node root("root");
+    State<bool> nested(false);
+    int initialized = 0;
+    Composition c(root);
+    MovableContent<> movable([&] {
+        int& value = c.Remember<int>([&] { return ++initialized; });
+        Emit(c, std::to_string(value));
+    });
+    c.SetContent([&] {
+        if (nested.Get()) Emit(c, "parent", movable);
+        else movable();
+    });
+    c.Recompose();
+    CHECK_EQ(root.Dump(), std::string("root(1)"));
+    if (root.children.empty()) return;
+    TreeNode* child = root.children.front();
+    nested.Set(true);
+    c.Recompose();
+    CHECK_EQ(root.Dump(), std::string("root(parent(1))"));
+    if (root.children.size() == 1 && static_cast<Node*>(root.children.front())->children.size() == 1)
+        CHECK_EQ(static_cast<Node*>(root.children.front())->children.front(), child);
+    nested.Set(false);
+    c.Recompose();
+    CHECK_EQ(root.Dump(), std::string("root(1)"));
+    CHECK_EQ(initialized, 1);
+}
+
 // Between compositions (the Recomposer's moves): content one composition drops in a frame is
 // adopted by another that starts calling it, whichever of them recomposes first; a second site
 // while the first still calls it gets state of its own.

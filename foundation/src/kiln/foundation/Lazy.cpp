@@ -627,19 +627,29 @@ namespace kiln::foundation {
                     pool.pop_back();
                 }
         }
-        // takeNodeFromReusables: the item's own kept slot, else the newest of its content type.
-        bool TakeReusable(std::uint64_t keyValue, std::uint64_t type, Slot& into) {
-            auto it = reusable.find(type);
-            if (it == reusable.end() || it->second.empty()) return false;
-            auto& pool = it->second;
-            auto chosen = pool.end() - 1;
-            for (auto p = pool.begin(); p != pool.end(); ++p)
-                if (p->first == keyValue) { chosen = p; break; }
-            const bool sameContent = chosen->first == keyValue && chosen->second.contentVersion == version;
-            into = std::move(chosen->second);
-            if (!sameContent) into.holder->RetainMeasurementsForReuse(false);
-            pool.erase(chosen);
-            return true;
+        // takeNodeFromReusables: the item's own kept slot (even if its type changed),
+        // otherwise the last compatible slot.
+        void TakeReusable(std::uint64_t keyValue, std::uint64_t type, Slot& into) {
+            auto take = [&](auto bucket, auto chosen) {
+                const bool sameContent = chosen->first == keyValue && chosen->second.contentVersion == version;
+                into = std::move(chosen->second);
+                if (!sameContent) into.holder->RetainMeasurementsForReuse(false);
+                auto& pool = bucket->second;
+                pool.erase(chosen);
+                if (pool.empty()) reusable.erase(bucket);
+            };
+            auto compatible = reusable.find(type);
+            auto takeExact = [&](auto bucket) {
+                auto& pool = bucket->second;
+                auto chosen = std::find_if(pool.begin(), pool.end(), [keyValue](const auto& slot) { return slot.first == keyValue; });
+                if (chosen == pool.end()) return false;
+                take(bucket, chosen);
+                return true;
+            };
+            if (compatible != reusable.end() && takeExact(compatible)) return;
+            for (auto bucket = reusable.begin(); bucket != reusable.end(); ++bucket)
+                if (bucket != compatible && takeExact(bucket)) return;
+            if (compatible != reusable.end()) take(compatible, compatible->second.end() - 1);
         }
         // The layout node's composition was deactivated: every item leaves.
         void DisposeAll(LayoutNode& self) {
@@ -850,9 +860,10 @@ namespace kiln::foundation {
         Slot& Compose(int index, rt::Dispatcher& d) {
             const rt::Key key = KeyOf(index);
             Slot& slot = slots[key.value];
-            if (!slot.holder) {
-                slot.contentType = ContentTypeOf(index);
-                TakeReusable(key.value, slot.contentType, slot);
+            if (!slot.holder || slot.index != index || slot.contentVersion != version) {
+                const auto type = ContentTypeOf(index);
+                if (!slot.holder) TakeReusable(key.value, type, slot);
+                slot.contentType = type;
             }
             if (!slot.holder) {
                 slot.holder = std::make_unique<LayoutNode>();

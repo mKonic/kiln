@@ -449,6 +449,12 @@ namespace kiln::rt {
         std::vector<std::shared_ptr<void>> m_DeadSlots;
         // Movable content dropped in this recomposition, adoptable until it ends.
         std::unordered_map<MovableHandle*, Group> m_Parked;
+        // A new site may be recorded before the old site in this composition is removed.
+        struct LocalMovableInsert {
+            std::shared_ptr<MovableHandle> handle;
+            std::weak_ptr<Scope*> placeholder;
+        };
+        std::vector<LocalMovableInsert> m_LocalMovableInserts;
         std::uint64_t m_PassId = 1;
         bool m_Destroying = false;
         bool m_Deactivated = false;

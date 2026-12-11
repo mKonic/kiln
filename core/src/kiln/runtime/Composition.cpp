@@ -191,6 +191,7 @@ namespace kiln::rt {
     void Composition::ClearComposition() {
         m_Effects.clear();
         m_SideEffects.clear();
+        m_LocalMovableInserts.clear();
         DisposeParked();
         // An unwound scope still owns the previous groups it did not reuse. All of these
         // must leave too; simply clearing the stack could free still-attached nodes.
@@ -455,14 +456,16 @@ namespace kiln::rt {
                 TreeNode* oldHost = g.scope->m_Host;
                 Reparent(*g.scope, m_Current, oldHost, m_Current->m_Host);
                 adopted = true;
-            } else if (t_BatchDepth > 0 && handle->scope && handle->composition != this && IsLive(handle->composition) &&
-                       handle->placedBatch != t_BatchId) {
-                // Placed in a composition that has not recomposed in this batch: it may drop it yet.
+            } else if (handle->scope && (handle->composition == this ||
+                       (t_BatchDepth > 0 && IsLive(handle->composition) && handle->placedBatch != t_BatchId))) {
+                // The old group may not have been removed yet, even in this composition
+                // (e.g. moving from a direct child into a new node before the parent closes).
                 g.scope = std::make_unique<Scope>(*this, m_Current, m_Current->m_Host, g.key.value);
                 g.scope->m_Content = std::move(content);
                 g.scope->m_AwaitingInsert = true;
                 g.scope->m_Invalid = false;
-                t_Awaiting.push_back({ this, handle, g.scope->m_Self });
+                if (handle->composition == this) m_LocalMovableInserts.push_back({ handle, g.scope->m_Self });
+                else t_Awaiting.push_back({ this, handle, g.scope->m_Self });
                 return;
             }
         }
@@ -502,7 +505,7 @@ namespace kiln::rt {
             handle->scope = g->scope.get();
             handle->composition = this;
             handle->placedPass = m_PassId;
-            handle->placedBatch = t_BatchId;
+            handle->placedBatch = t_BatchDepth > 0 ? t_BatchId : 0;
             g->slot = handle;
             Invalidate(*g->scope);
             Repend(*g->scope);
@@ -513,7 +516,7 @@ namespace kiln::rt {
             handle->scope = &placeholder;
             handle->composition = this;
             handle->placedPass = m_PassId;
-            handle->placedBatch = t_BatchId;
+            handle->placedBatch = t_BatchDepth > 0 ? t_BatchId : 0;
             g->slot = handle;
         }
         Invalidate(placeholder);
@@ -669,7 +672,11 @@ namespace kiln::rt {
             const bool changed = Observation::ApplyChanges();
             if (m_Pending.empty()) {
                 if (changed) continue;
-                break;
+                if (m_LocalMovableInserts.empty()) break;
+                auto inserts = std::exchange(m_LocalMovableInserts, {});
+                for (auto& insert : inserts)
+                    if (auto self = insert.placeholder.lock(); self && *self) InsertAwaiting(insert.handle, **self);
+                continue;
             }
             auto list = std::move(m_Invalid);
             m_Invalid.clear();

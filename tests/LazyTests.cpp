@@ -409,6 +409,87 @@ namespace {
     Modifier Sink(Modifier m, std::map<int, LayoutNode*>& map, int key) { return m.With<NodeSinkNode>(NodeSink{ &map, key }); }
 }
 
+// LazyListMovableContentTest: moving a list under another Box preserves its scrolled items.
+TEST(LazyListMovableContentKeepsScrollPosition) {
+    constexpr int listTag = -1, parentTag = -2;
+    std::map<int, LayoutNode*> nodes;
+    rt::State<bool> direct(true);
+    LazyListState* listState = nullptr;
+    Harness h;
+    h.Run([&] {
+        auto& state = RememberLazyListState();
+        listState = &state;
+        const auto& movable = rt::Composition::Current()->Remember<rt::MovableContent<>>([&] {
+            return rt::MovableContent<>([&, state = &state] {
+                LazyColumn(Sink(SizeMod(Modifier{}, Dp(100), Dp(100)), nodes, listTag), *state, [&](LazyListScope& s) {
+                    s.Items(21, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(50), Dp(50)), nodes, i)); },
+                            [](int i) { return rt::Key(1000 + i); });
+                });
+            });
+        });
+        Box({}, Alignment::TopStart(), false, [&, movable] {
+            if (direct.Get()) movable();
+            else Box(Sink(SizeMod(Modifier{}, Dp(100), Dp(100)), nodes, parentTag), Alignment::TopStart(), false, movable);
+        });
+    });
+    listState->ScrollToItem(20);
+    h.Pump();
+    CHECK(nodes.contains(20) && nodes.at(20)->IsPlaced());
+    if (!nodes.contains(20) || !nodes.contains(listTag)) return;
+    const auto position = nodes.at(20)->PositionInRoot();
+    const auto listToken = nodes.at(listTag)->AliveToken();
+    const int index = listState->FirstVisibleItemIndex();
+    const int offset = listState->FirstVisibleItemScrollOffset();
+
+    direct.Set(false);
+    h.Pump();
+    CHECK(nodes.contains(parentTag) && nodes.at(parentTag)->IsPlaced());
+    CHECK(nodes.contains(listTag) && nodes.at(listTag)->IsPlaced() && !listToken.expired());
+    CHECK(nodes.contains(20) && nodes.at(20)->IsPlaced());
+    if (nodes.contains(parentTag) && nodes.contains(listTag)) CHECK_EQ(nodes.at(listTag)->Parent(), nodes.at(parentTag));
+    if (nodes.contains(20)) CHECK_EQ(nodes.at(20)->PositionInRoot(), position);
+    CHECK_EQ(listState->FirstVisibleItemIndex(), index);
+    CHECK_EQ(listState->FirstVisibleItemScrollOffset(), offset);
+}
+
+// LazyListMovableContentTest: the last item in one list becomes the first item in another.
+TEST(LazyListMovableContentMovesAcrossLists) {
+    std::map<int, LayoutNode*> nodes;
+    rt::State<bool> inFirstList(true);
+    LazyListState first, second;
+    Harness h;
+    h.rootH = 200;
+    const auto movable = rt::MovableContent<>([&] { Box(Sink(SizeMod(Modifier{}, Dp(100), Dp(100)), nodes, 0)); });
+    h.Run([&] {
+        const bool inFirst = inFirstList.Get();
+        const auto listSize = SizeMod(Modifier{}, Dp(100), Dp(100));
+        const auto item = [](int) { Box(SizeMod(Modifier{}, Dp(100), Dp(100))); };
+        const auto key = [](int i) { return rt::Key(1000 + i); };
+        Column({}, [&, inFirst, listSize, item, key] {
+            LazyColumn(listSize, first, [&, inFirst, item, key](LazyListScope& s) {
+                s.Items(21, item, key);
+                if (inFirst) s.Item(movable);
+            });
+            LazyColumn(listSize, second, [&, inFirst, item, key](LazyListScope& s) {
+                if (!inFirst) s.Item(movable);
+                s.Items(21, item, key);
+            });
+        });
+    });
+    first.ScrollToItem(21);
+    h.Pump();
+    CHECK(nodes.contains(0) && nodes.at(0)->IsPlaced());
+    if (!nodes.contains(0)) return;
+    CHECK_EQ(nodes.at(0)->PositionInRoot().y, 0.0f);
+
+    inFirstList.Set(false);
+    h.Pump();
+    second.ScrollToItem(0);
+    h.Pump();
+    CHECK(nodes.contains(0) && nodes.at(0)->IsPlaced());
+    if (nodes.contains(0)) CHECK_EQ(nodes.at(0)->PositionInRoot().y, 100.0f);
+}
+
 TEST(AnimateItemMovesAndFadesItems) {
     std::map<int, LayoutNode*> nodes;   // outlives the composition (nodes detach into it)
     Harness h;
@@ -3453,6 +3534,40 @@ TEST(LazyListScrollingBackReusesTheSameSlot) {
     CHECK(ReuseList::SameToken(slot1, f.tokens.at(1)));
     CHECK_EQ(f.measured[0], 0);
     CHECK_EQ(f.measured[1], 0);
+}
+
+TEST(LazyListReuseTracksContentTypeChanges) {
+    for (const bool parked : { false, true }) {
+        std::map<int, LayoutNode*> nodes;
+        rt::State<bool> typeChanged(false);
+        LazyListState list;
+        Harness h;
+        h.rootH = 30;
+        h.Run([&] {
+            const auto typeA = rt::Key("a"), typeB = rt::Key("b");
+            const auto firstType = typeChanged.Get() ? typeB : typeA;
+            LazyColumn(FillMax(Modifier{}, Axis::Both), list, [&, firstType, typeB, parked](LazyListScope& s) {
+                s.Items(3, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(100), Dp(30)), nodes, i)); },
+                        [](int i) { return rt::Key(1000 + i); }, [firstType, typeB, parked](int i) {
+                            if (i == 0) return firstType;
+                            return i == (parked ? 1 : 2) ? typeB : rt::Key("other");
+                        });
+            });
+        });
+        const auto original = nodes.at(0)->AliveToken();
+        auto jump = [&](int i) { list.ScrollToItem(i); h.Pump(); };
+        if (parked) { jump(1); jump(2); }  // a compatible slot also waits in the pool
+        typeChanged.Set(true);
+        h.Pump();
+        if (parked) {
+            jump(0);  // exact key takes precedence over the other same-type slot
+            CHECK(nodes.contains(0) && ReuseList::SameToken(original, nodes.at(0)->AliveToken()));
+        } else {
+            jump(1);
+            jump(2);  // the parked slot is compatible with its new type, not its old type
+            CHECK(nodes.contains(2) && ReuseList::SameToken(original, nodes.at(2)->AliveToken()));
+        }
+    }
 }
 
 TEST(LazyListRetainedMeasureDoesNotHideStateOrDensityChanges) {
