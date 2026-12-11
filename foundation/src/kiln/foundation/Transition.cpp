@@ -20,6 +20,7 @@ namespace kiln::foundation {
 
     void TransitionCore::Retarget(Child& c, const anim::Vec& target, anim::SpecPtr spec, bool snap, bool forced) {
         const bool interrupted = !forced && !c.finished && (m_Running.Peek() || m_Seeking);
+        const bool inFlight = InFlight();
         c.start = c.value.Peek();
         c.startVelocity = c.velocity;
         c.target = target;
@@ -29,18 +30,21 @@ namespace kiln::foundation {
         if (interrupted && aware) c.spec = aware->interruptionSpec;
         else if (aware) c.spec = aware->animationSpec;
         else c.spec = interrupted && !IsSpring(spec) ? anim::Spring() : (spec ? spec : anim::Spring());
-        c.duration = c.spec->DurationNanos(c.start, c.target, c.startVelocity, c.dims);
+        c.delay = inFlight && !snap ? m_PlayTime : 0;
+        c.duration = c.spec->DurationNanos(c.start, c.target, c.startVelocity, c.dims) + c.delay;
         c.finished = snap;
         if (snap) { c.value.Set(target); c.velocity = {}; }
-        Begin();
+        if (!inFlight) Begin();
     }
 
     void TransitionCore::Begin() {
+        if (InFlight()) return;   // mid-flight: the clock keeps running
         m_StartNanos = -1;
         m_PlayTime = 0;
         m_ResumeFrom = 0;
         // Children start from where they are now.
         for (Child* c : m_Children) {
+            c->delay = 0;
             if (!c->finished) {
                 c->start = c->value.Peek();
                 c->startVelocity = c->velocity;
@@ -49,6 +53,18 @@ namespace kiln::foundation {
         }
         if (!m_Running.Peek()) m_Running.Set(true);
         m_Generation.Set(m_Generation.Peek() + 1);
+    }
+
+    // The animation at the transition's play time: before its delay it holds its start.
+    void TransitionCore::Sample(Child& c, std::int64_t playTime) {
+        const std::int64_t t = playTime - c.delay;
+        if (t < 0) {
+            if (!(c.Current() == c.start)) c.value.Set(c.start);
+            c.velocity = c.startVelocity;
+            return;
+        }
+        c.value.Set(c.spec->ValueAt(t, c.start, c.target, c.startVelocity, c.dims));
+        c.velocity = c.spec->VelocityAt(t, c.start, c.target, c.startVelocity, c.dims);
     }
 
     void TransitionCore::Complete() {
@@ -64,7 +80,7 @@ namespace kiln::foundation {
     // A running child's duration is its spec's now (a scaled spec's depends on a distance only
     // layout knows, measured after the child retargeted).
     std::int64_t TransitionCore::DurationOf(const Child& c) {
-        return c.finished || !c.spec ? c.duration : c.spec->DurationNanos(c.start, c.target, c.startVelocity, c.dims);
+        return c.finished || !c.spec ? c.duration : c.spec->DurationNanos(c.start, c.target, c.startVelocity, c.dims) + c.delay;
     }
 
     std::int64_t TransitionCore::TotalDurationNanos() const {
@@ -80,8 +96,7 @@ namespace kiln::foundation {
             c->duration = DurationOf(*c);
             if (t >= c->duration) { c->value.Set(c->target); c->velocity = {}; continue; }
             c->finished = false;
-            c->value.Set(c->spec->ValueAt(t, c->start, c->target, c->startVelocity, c->dims));
-            c->velocity = c->spec->VelocityAt(t, c->start, c->target, c->startVelocity, c->dims);
+            Sample(*c, t);
         }
     }
 
@@ -89,22 +104,28 @@ namespace kiln::foundation {
         // Resuming after a seek: the clock continues from the seeked play time.
         if (m_StartNanos < 0) { m_StartNanos = frame - m_ResumeFrom; m_ResumeFrom = 0; }
         const float scale = anim::DurationScale();
-        m_PlayTime = scale <= 0 ? std::numeric_limits<std::int64_t>::max() / 4 : std::int64_t(double(frame - m_StartNanos) / scale);
+        // Duration scale 0 (animations off): every animation ends now (scaleToEnd).
+        const bool toEnd = scale <= 0 || std::isnan(scale);
+        m_PlayTime = toEnd ? frame - m_StartNanos : std::int64_t(std::llround(double(frame - m_StartNanos) / scale));
         bool any = false;
         for (Child* c : m_Children) {
             if (c->finished) continue;
             c->duration = DurationOf(*c);
-            if (m_PlayTime >= c->duration) {
+            if (toEnd || m_PlayTime >= c->duration) {
                 c->value.Set(c->target);
                 c->velocity = {};
                 c->finished = true;
                 continue;
             }
-            c->value.Set(c->spec->ValueAt(m_PlayTime, c->start, c->target, c->startVelocity, c->dims));
-            c->velocity = c->spec->VelocityAt(m_PlayTime, c->start, c->target, c->startVelocity, c->dims);
+            Sample(*c, m_PlayTime);
             any = true;
         }
-        if (!any && m_Running.Peek()) m_Running.Set(false);
+        if (!any) {
+            // onTransitionEnd: play time back to 0, the next segment latches a new start.
+            m_PlayTime = 0;
+            m_StartNanos = -1;
+            if (m_Running.Peek()) m_Running.Set(false);
+        }
         return any;
     }
 

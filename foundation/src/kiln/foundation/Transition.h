@@ -2,8 +2,11 @@
 
 // Transition (animation-core Transition.kt): a state machine from currentState to targetState
 // whose child animations (AnimateFloat / AnimateColor / AnimateValue) run together on one clock.
-// A new target restarts every child from its current value and velocity; a child interrupted
-// mid-flight with a non-spring spec continues with the default spring (interruptionSpec).
+// A new target gives every child of that transition a new animation from its current value and
+// velocity; a child interrupted mid-flight with a non-spring spec continues with the default
+// spring (interruptionSpec). Mid-flight, the clock keeps running and a new animation starts
+// delayed by the current play time (Transition.kt's delayed(spec, playTimeNanos)), so it starts
+// at the frame it was composed in and the other children carry on undisturbed.
 // InfiniteTransition runs repeatable specs on a free clock.
 
 #include "kiln/animation/Animatable.h"
@@ -33,11 +36,14 @@ namespace kiln::foundation {
             anim::Vec start{}, target{}, velocity{}, startVelocity{};
             anim::SpecPtr spec;
             int dims = 1;
-            std::int64_t duration = 0;
+            // duration includes delay: the play time the animation started at.
+            std::int64_t duration = 0, delay = 0;
+            // The owning transition's segment the animation was made for.
+            std::uint64_t segment = 0;
             bool finished = true;
             // The forced initial value last restarted from (a deferred phase's hand-off).
             std::optional<anim::Vec> forcedFrom;
-            explicit Child(anim::Vec v, int d) : value(v), start(v), target(v), dims(d) {}
+            explicit Child(anim::Vec v, int d, std::uint64_t seg = 0) : value(v), start(v), target(v), dims(d), segment(seg) {}
             anim::Vec Current() const { return value.Peek(); }
         };
 
@@ -47,8 +53,11 @@ namespace kiln::foundation {
         void Add(Child* c) { m_Children.push_back(c); }
         void Remove(Child* c) { std::erase(m_Children, c); }
 
-        // Starts a new segment: play time restarts for every child.
+        // Starts a new segment. From rest the clock restarts; mid-flight it keeps running (the
+        // children retarget with a delay).
         void Begin();
+        // Running on the clock with a start frame latched: retargets are delayed, not restarts.
+        bool InFlight() const { return m_Running.Peek() && m_StartNanos >= 0 && !m_Seeking; }
         // One frame: advances play time; true while anything still runs.
         bool Step(std::int64_t frameNanos);
         // Seeking: children take their values at an explicit play time; no clock runs.
@@ -69,6 +78,7 @@ namespace kiln::foundation {
         std::uint64_t Generation() const { return m_Generation.Get(); }
 
     private:
+        static void Sample(Child& c, std::int64_t playTime);
         std::vector<Child*> m_Children;
         std::int64_t m_StartNanos = -1, m_PlayTime = 0, m_ResumeFrom = 0;
         bool m_Seeking = false;
@@ -147,15 +157,20 @@ namespace kiln::foundation {
         }
         void SetStates(const S& current, const S& target) {
             if (!(current == m_Current.Peek())) m_Current.Set(current);
-            if (!(target == m_Target.Peek())) m_Target.Set(target);
+            if (!(target == m_Target.Peek())) { m_Target.Set(target); ++m_SegmentId; }
         }
 
-        // Called by UpdateTransition each composition.
+        // Called by UpdateTransition each composition. The segment runs from the previous target
+        // (currentState follows it, as upstream's updateTarget).
         void UpdateTarget(const S& target) {
             if (target == m_Target.Peek()) return;
+            if (!(m_Current.Peek() == m_Target.Peek())) m_Current.Set(m_Target.Peek());
             m_Target.Set(target);
+            ++m_SegmentId;
             m_Core.Begin();
         }
+        // Bumped when the target changes: every child animation is remade for the new segment.
+        std::uint64_t SegmentId() const { return m_SegmentId; }
         void Finish() { if (!(m_Current.Peek() == m_Target.Peek())) m_Current.Set(m_Target.Peek()); }
 
         // updatePendingTarget: a deferred phase that ends going back to the current state starts
@@ -167,6 +182,7 @@ namespace kiln::foundation {
             if (cleared) {
                 m_Current.Set(*previous);
                 if (stateCurrent) stateCurrent->Set(*previous);
+                ++m_SegmentId;
                 Core().Begin();
             }
         }
@@ -184,6 +200,7 @@ namespace kiln::foundation {
         TransitionCore* m_Parent = nullptr;
         kiln::Function<bool()> m_ParentSnap;
         bool m_SnapNext = false;
+        std::uint64_t m_SegmentId = 0;
     };
 
     namespace detail {
@@ -209,6 +226,7 @@ namespace kiln::foundation {
         auto& c = *rt::Composition::Current();
         auto& t = c.RememberNew<Transition<S>>({}, key, state.CurrentState());
         t.UpdateTarget(state.TargetState());
+        if (!(state.m_Current.Peek() == t.CurrentSegment().initialState)) state.m_Current.Set(t.CurrentSegment().initialState);
         auto* tp = &t;
         auto* sp = &state;
         sp->m_Running = t.Core().Running();
@@ -229,6 +247,7 @@ namespace kiln::foundation {
         auto& t = c.RememberNew<Transition<S>>({}, key, state.CurrentState());
         t.MarkDeferred();
         t.UpdateTarget(state.TargetState());
+        if (!(state.m_Current.Peek() == t.CurrentSegment().initialState)) state.m_Current.Set(t.CurrentSegment().initialState);
         t.UpdatePendingTarget(state.PendingTargetState(), &state.m_Current);
         auto* tp = &t;
         auto* sp = &state;
@@ -249,7 +268,9 @@ namespace kiln::foundation {
                                std::optional<anim::Vec> forcedInitial, std::optional<anim::Vec> forcedVelocity) {
             const bool newForced = forcedInitial && !(child.forcedFrom == forcedInitial);
             if (!forcedInitial) child.forcedFrom.reset();
-            if (!(target == child.target) || newForced) {
+            const bool newSegment = child.segment != t.SegmentId();
+            child.segment = t.SegmentId();
+            if (!(target == child.target) || newForced || newSegment) {
                 if (forcedInitial) {
                     child.value.Set(*forcedInitial);
                     if (forcedVelocity) child.velocity = *forcedVelocity;
@@ -269,7 +290,7 @@ namespace kiln::foundation {
                                                std::optional<anim::Vec> forcedInitial = std::nullopt, std::optional<anim::Vec> forcedVelocity = std::nullopt) {
             auto& c = *rt::Composition::Current();
             const anim::Vec initial = valueOf(t.CurrentState());
-            auto& child = c.RememberNew<TransitionCore::Child>({}, key, initial, dims);
+            auto& child = c.RememberNew<TransitionCore::Child>({}, key, initial, dims, t.SegmentId());
             auto* core = &t.Core();
             auto* cp = &child;
             c.DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(core)), [core, cp] {

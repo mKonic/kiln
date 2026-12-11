@@ -4325,7 +4325,7 @@ TEST(TooltipKeyboardFocusShowsItAndLosingFocusOrEscapeHidesIt) {
         s.h.AdvanceTimeBy(0);
         CHECK(s.state->IsVisible());
         s.outside.RequestFocus();
-        s.h.AdvanceTimeBy(0);
+        s.h.AdvanceTimeBy(500);   // the exit fade ends (currentState is still true meanwhile)
         CHECK(!s.state->IsVisible());
     }
     // Escape dismisses it.
@@ -4336,7 +4336,7 @@ TEST(TooltipKeyboardFocusShowsItAndLosingFocusOrEscapeHidesIt) {
         CHECK(s.state->IsVisible());
         s.h.owner.DispatchKeyEvent(ui::KeyEvent{ ui::keys::Escape, ui::KeyEventType::KeyDown, 0 });
         s.h.owner.DispatchKeyEvent(ui::KeyEvent{ ui::keys::Escape, ui::KeyEventType::KeyUp, 0 });
-        s.h.AdvanceTimeBy(0);
+        s.h.AdvanceTimeBy(500);   // the exit fade ends (currentState is still true meanwhile)
         CHECK(!s.state->IsVisible());
     }
     // A persistent one: focus shows it, losing focus hides it, and it still shows from code.
@@ -4345,7 +4345,7 @@ TEST(TooltipKeyboardFocusShowsItAndLosingFocusOrEscapeHidesIt) {
     s.h.AdvanceTimeBy(0);
     CHECK(s.state->IsVisible());
     s.outside.RequestFocus();
-    s.h.AdvanceTimeBy(0);
+    s.h.AdvanceTimeBy(500);   // the exit fade ends (currentState is still true meanwhile)
     CHECK(!s.state->IsVisible());
     rt::Job show = ShowTooltip(s.h, *s.state);
     CHECK(s.state->IsVisible());
@@ -4404,6 +4404,7 @@ TEST(TooltipsShareTheGlobalMutexUnlessGivenTheirOwn) {
                 }, *state, {}, {}, [] {});
         });
         rt::Job a = ShowTooltip(h, *top), b = ShowTooltip(h, *bottom);
+        h.AdvanceTimeBy(500);   // the dismissed one fades out first
         CHECK_EQ(top->IsVisible(), own);
         CHECK(bottom->IsVisible());
         top->Dismiss(); bottom->Dismiss();
