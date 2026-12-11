@@ -45,6 +45,7 @@ extern "C" {
     extern kiln_state_i64* capi_count;
     void capi_counter(void* user);
     void capi_list(void* user);
+    void capi_reversed_grid(void* user);
     int capi_handles_ok(void);
     void capi_annotated(void* user);
     extern kiln_color capi_m3_primary, capi_m3_expected;
@@ -188,6 +189,14 @@ TEST(CApiLazyColumnComposesOnlyVisibleItems) {
     CHECK(h.Has("item 19"));
     CHECK(!h.Has("item 999"));
     CHECK(capi_items_composed < 40);
+}
+
+TEST(CApiReversedGridDefaultsToTheBottom) {
+    Harness h;
+    h.Run(capi_reversed_grid);
+    const ui::LayoutNode* cell = h.Find(h.owner.Root(), "cell 0");
+    CHECK(cell != nullptr);
+    if (cell) CHECK_EQ(cell->PositionInRoot().y, 380.0f);   // 400 dp grid, 20 dp cells, reversed
 }
 
 TEST(CApiHandlesAndOptions) {

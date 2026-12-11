@@ -291,3 +291,27 @@ void capi_playlist(void* user) {
     capi_playlist_tracks = kiln_player_track_count(player);
     kiln_player_get_track(player, 0, &capi_playlist_track);
 }
+
+/* A reversed vertical grid with default options: two 20 dp cells in a 400 dp grid sit at the
+ * bottom (the default main arrangement follows reverse_layout, as LazyGridDsl's does). */
+static void grid_cell(void* user, int32_t index) {
+    (void)user;
+    char tag[32];
+    snprintf(tag, sizeof tag, "cell %d", index);
+    kiln_box(KILN_HERE, kiln_mod_test_tag(kiln_mod_height(NULL, 20), tag), NULL, KILN_FN(NULL, NULL));
+}
+static void grid_cells(void* user, kiln_lazy_grid_scope* scope) {
+    (void)user;
+    kiln_fn_int content = { grid_cell, NULL, NULL };
+    kiln_fn_item_key key = { item_key, NULL, NULL };
+    kiln_fn_grid_span span = { 0 };
+    kiln_lazy_grid_items(scope, 2, content, key, span);
+}
+void capi_reversed_grid(void* user) {
+    (void)user;
+    kiln_lazy_grid_options options;
+    kiln_lazy_grid_options_init(&options);
+    options.reverse_layout = true;
+    kiln_grid_cells columns = { KILN_GRID_CELLS_FIXED, 2, 0 };
+    kiln_lazy_vertical_grid(KILN_HERE, kiln_mod_fill_max_size(NULL, 1), columns, NULL, &options, (kiln_fn_lazy_grid){ grid_cells, NULL, NULL });
+}

@@ -162,6 +162,7 @@ namespace kiln::capi {
                             : fd::Arrangement::SpacedBy(ui::Dp(a.spacing), ui::AlignmentH{ bias });
         }
         case KILN_ARRANGE_START:
+        case KILN_ARRANGE_AUTO:
         default: return vertical ? fd::Arrangement::Top() : fd::Arrangement::Start();
         }
     }
@@ -2546,7 +2547,7 @@ KILN_API void kiln_lazy_grid_options_init(kiln_lazy_grid_options* o) {
     if (!o) return;
     *o = {};
     o->size = sizeof(*o);
-    o->main_axis_arrangement = { KILN_ARRANGE_START, 0, NAN };
+    o->main_axis_arrangement = { KILN_ARRANGE_AUTO, 0, NAN };
     o->cross_axis_arrangement = { KILN_ARRANGE_START, 0, NAN };
     o->user_scroll_enabled = true;
 }
@@ -2556,7 +2557,8 @@ namespace {
         const auto o = ReadOptions(in, kiln_lazy_grid_options_init);
         fd::LazyGridOptions go;
         go.contentPadding = ToPadding(o.content_padding);
-        go.mainAxisArrangement = ToArrangement(o.main_axis_arrangement, vertical);
+        // KILN_ARRANGE_AUTO: LazyGridOptions' default, which follows reverseLayout.
+        if (o.main_axis_arrangement.kind != KILN_ARRANGE_AUTO) go.mainAxisArrangement = ToArrangement(o.main_axis_arrangement, vertical);
         go.crossAxisArrangement = ToArrangement(o.cross_axis_arrangement, !vertical);
         go.reverseLayout = o.reverse_layout;
         go.userScrollEnabled = o.user_scroll_enabled;

@@ -127,7 +127,9 @@ typedef struct kiln_alignment { float horizontal, vertical; } kiln_alignment;
 typedef enum kiln_arrangement_kind {
     KILN_ARRANGE_START, KILN_ARRANGE_END, KILN_ARRANGE_CENTER, KILN_ARRANGE_SPACE_EVENLY,
     KILN_ARRANGE_SPACE_BETWEEN, KILN_ARRANGE_SPACE_AROUND,
-    KILN_ARRANGE_SPACED_BY        /* `spacing` dp between children, then `align_bias` */
+    KILN_ARRANGE_SPACED_BY,       /* `spacing` dp between children, then `align_bias` */
+    KILN_ARRANGE_AUTO             /* the layout's default (lazy grids: top/start, bottom/end when
+                                     reversed); elsewhere start */
 } kiln_arrangement_kind;
 typedef struct kiln_arrangement {
     kiln_arrangement_kind kind;
@@ -1473,7 +1475,8 @@ KILN_API void kiln_lazy_grid_sticky_header(kiln_lazy_grid_scope* scope, const ki
 typedef struct kiln_lazy_grid_options {
     size_t size;
     kiln_padding content_padding;           /* 0 */
-    kiln_arrangement main_axis_arrangement; /* between lines: top (vertical grid) / start */
+    kiln_arrangement main_axis_arrangement; /* between lines: KILN_ARRANGE_AUTO (top / start, or
+                                               bottom / end with reverse_layout, as LazyGridDsl) */
     kiln_arrangement cross_axis_arrangement;/* the slots: start (vertical grid) / top */
     bool reverse_layout;                    /* false */
     bool user_scroll_enabled;               /* true */

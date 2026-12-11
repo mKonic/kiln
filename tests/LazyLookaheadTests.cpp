@@ -9,6 +9,7 @@
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Layouts.h"
 #include "kiln/foundation/Lazy.h"
+#include "kiln/foundation/Overscroll.h"
 #include <climits>
 #include <cmath>
 #include <string>
@@ -793,4 +794,58 @@ TEST(LazyListLookaheadRetainsWhatTheMainPassRetains) {
             }
         }
     }
+}
+
+TEST(LazyStaggeredGridLookaheadWithoutOverscroll) {
+    // testNoOverScrollWhenSpecified: with no overscroll effect, scrolling and flinging past
+    // either end in a LookaheadScope never places item 0 below the top or item 29 above 400.
+    LazyStaggeredGridState state;
+    std::map<int, LayoutNode*> nodes;
+    Fixture f;   // destroyed first
+    f.window = { 400, 500 };
+    f.Content([&] {
+        rt::Composition::Current()->Provide(LocalOverscrollFactory, std::shared_ptr<const OverscrollFactory>{}, [&] {
+            foundation::LookaheadScope([&](ui::LookaheadScope&) {
+                LazyVerticalStaggeredGrid(RequiredHeight(FillMaxWidth({}), Dp(500)), GridCells::Fixed(2), state, [&](LazyStaggeredGridScope& s) {
+                    s.Items(30, [&](int item) {
+                        Box(Tag(AnimateItem(Height({}, Dp(100))), nodes, item));
+                    });
+                });
+            });
+        });
+    });
+    f.Pump();
+    int violations = 0;
+    auto check = [&] {
+        if (nodes.count(0) && nodes.at(0)->IsPlaced() && nodes.at(0)->PositionInRoot().y > 0) ++violations;
+        if (nodes.count(29) && nodes.at(29)->IsPlaced() && nodes.at(29)->PositionInRoot().y < 400) ++violations;
+    };
+    std::int64_t t = 0;
+    auto swipe = [&](float fromY, float toY) {   // swipeUp / swipeDown(durationMillis = 50)
+        auto touch = [&](PointerEventType type, float y, bool down) {
+            RawPointerEvent e;
+            e.type = type;
+            e.uptimeMillis = t;
+            e.pointers.push_back({ 1, { 200, y }, down, PointerType::Touch, {} });
+            f.owner.ProcessPointer(e);
+            rt::Dispatcher::Main().RunPending();
+            f.Pump();
+            check();
+        };
+        touch(PointerEventType::Press, fromY, true);
+        for (int i = 1; i <= 5; ++i) { t += 10; touch(PointerEventType::Move, fromY + (toY - fromY) * float(i) / 5, true); }
+        touch(PointerEventType::Release, toY, false);
+        for (int i = 0; i < 120; ++i) { f.Frames(1); check(); }
+    };
+    for (int i = 0; i < 20; ++i) { state.ScrollBy(200); f.Pump(); check(); }
+    CHECK_EQ(state.FirstVisibleItemIndex(), 20);
+    state.ScrollToItem(14);
+    f.Pump();
+    swipe(450, 50);
+    for (int i = 0; i < 20; ++i) { state.ScrollBy(-200); f.Pump(); check(); }
+    CHECK_EQ(state.FirstVisibleItemIndex(), 0);
+    state.ScrollToItem(7);
+    f.Pump();
+    swipe(50, 450);
+    CHECK_EQ(violations, 0);
 }

@@ -879,7 +879,7 @@ namespace kpp {
     };
     struct LazyGridOptions {
         kiln_padding contentPadding{};
-        kiln_arrangement mainAxisArrangement{ KILN_ARRANGE_START, 0, NAN };
+        kiln_arrangement mainAxisArrangement{ KILN_ARRANGE_AUTO, 0, NAN };
         kiln_arrangement crossAxisArrangement{ KILN_ARRANGE_START, 0, NAN };
         bool reverseLayout = false;
         bool userScrollEnabled = true;
