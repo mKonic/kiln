@@ -414,6 +414,10 @@ namespace kiln::foundation {
 
     namespace {
         std::int64_t ListAverage(const LazyListLayoutInfo& info);
+        int DynamicCacheAhead(int viewport, std::int64_t average) {
+            if (viewport <= 0 || average == 0) return 0;
+            return int(std::clamp<std::int64_t>(average, viewport / 10, viewport / 2));
+        }
         int GridLinesAverage(const LazyGridLayoutInfo& info);
         int StaggeredAverage(const LazyGridLayoutInfo& info);
     }
@@ -766,22 +770,30 @@ namespace kiln::foundation {
         }
         template<class Lines>
         void UpdateCacheWindow(LayoutNode& self, const Density& density, const Constraints& constraints,
-                               const Lines& lines, int viewport, int startOverflow, int endOverflow,
+                               const Lines& lines, int viewport, int spacing, int startOverflow, int endOverflow,
                                float delta, bool jumped) {
             prefetchNode = &self;
             prefetchNodeAlive = self.AliveToken();
-            const int ahead = std::max(0, cacheWindow->CalculateAheadWindow(density, viewport));
-            const int behind = std::max(0, cacheWindow->CalculateBehindWindow(density, viewport));
-            const bool populate = cacheWindow->IsNonScrollCachingEnabled();
-            const bool changed = !window || window->version != version || window->constraints != constraints ||
-                window->density != density || window->ahead != ahead || window->behind != behind ||
-                window->populateAtRest != populate || std::any_of(lines.begin(), lines.end(), [&](const auto& line) {
+            int ahead, behind = 0;
+            bool populate = false;
+            if (cacheWindow) {
+                ahead = std::max(0, cacheWindow->CalculateAheadWindow(density, viewport));
+                behind = std::max(0, cacheWindow->CalculateBehindWindow(density, viewport));
+                populate = cacheWindow->IsNonScrollCachingEnabled();
+            } else {
+                std::int64_t sizes = 0;
+                for (const auto& line : lines) sizes += line.size;
+                ahead = DynamicCacheAhead(viewport, sizes / std::int64_t(lines.size()) + spacing);
+            }
+            const bool invalidated = !window || window->version != version || window->constraints != constraints ||
+                window->density != density || std::any_of(lines.begin(), lines.end(), [&](const auto& line) {
                     auto old = windowItems.find(line.first);
                     return old != windowItems.end() && old->second != WindowItem{ KeyOf(line.first).value, line.size };
                 });
             const bool forward = delta != 0 ? delta > 0 : (!window || window->forward);
-            const bool fill = delta != 0 || (!jumped && (changed ? populate : window->fill));
-            if (changed || jumped) CancelPrefetch();
+            const bool newBudget = window && (window->ahead != ahead || window->behind != behind || window->populateAtRest != populate);
+            const bool fill = delta != 0 || (!jumped && (invalidated ? populate : window->fill || (populate && newBudget)));
+            if (invalidated || jumped) CancelPrefetch();
             window = WindowPlan{ version, constraints, density, lines.front().first, lines.back().last, ahead, behind,
                                  startOverflow, endOverflow, forward, fill, populate, delta };
             for (const auto& line : lines) windowItems.insert_or_assign(line.first, WindowItem{ KeyOf(line.first).value, line.size });
@@ -2254,10 +2266,10 @@ namespace kiln::foundation {
             st.m_Lines.clear();
             for (std::size_t i = 0; i < lines.size(); ++i) st.m_Lines.push_back({ lines[i].first, lines[i].last, offsets[i], lines[i].size });
         }
-        if (!pass.approach && cacheWindow) {
+        if (!pass.approach && listState) {
             const int startOverflow = std::max(0, -before - contentStart);
             const int endOverflow = std::max(0, contentEnd - (mainMax - before));
-            UpdateCacheWindow(self, s, cellConstraints(0, 1), lines, mainMax, startOverflow,
+            UpdateCacheWindow(self, s, cellConstraints(0, 1), lines, mainMax, spacing, startOverflow,
                               endOverflow, wholeDelta == 0 ? 0.0f : consumed, st.m_ResetItemAnimations);
         } else if (!pass.lookingAhead && !pass.approach) {
             // The cells of the line to prefetch, with the constraints they will be measured with.
@@ -2942,6 +2954,24 @@ namespace kiln::foundation {
             if (info.totalItemsCount == 0 || info.maxSpan <= 0) return padding;
             return StaggeredAverage(info) * info.totalItemsCount / info.maxSpan - info.mainAxisItemSpacing + padding;
         }
+    }
+
+    LazyLayoutCacheWindowPtr LazyListDefaults::CacheWindow(const LazyListState& state) {
+        class DynamicWindow final : public LazyLayoutCacheWindow {
+        public:
+            explicit DynamicWindow(const LazyListState& s) : state(s), alive(s.AliveToken()) {}
+            bool IsNonScrollCachingEnabled() const override { return false; }
+            int CalculateAheadWindow(const Density&, int viewport) const override {
+                if (alive.expired()) return 0;
+                int ahead = 0;
+                rt::Observation::Untracked([&] { ahead = DynamicCacheAhead(viewport, ListAverage(state.LayoutInfo())); });
+                return ahead;
+            }
+        private:
+            const LazyListState& state;
+            std::weak_ptr<const char> alive;
+        };
+        return std::make_shared<DynamicWindow>(state);
     }
 
     int LazyListState::Indicator::ScrollOffset() const {

@@ -342,7 +342,7 @@ namespace kiln::foundation {
         AlignmentH horizontalAlignment = AlignmentH::Start();   // LazyColumn
         AlignmentV verticalAlignment = AlignmentV::Top();       // LazyRow
         bool userScrollEnabled = true;
-        // An explicit cache window replaces next-item prefetch for this list.
+        // Unset: prefetch roughly one visible item ahead, within 10–50% of the viewport.
         std::shared_ptr<const LazyLayoutCacheWindow> cacheWindow;
     };
 

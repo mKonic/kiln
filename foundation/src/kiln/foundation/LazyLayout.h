@@ -259,7 +259,11 @@ namespace kiln::foundation {
     LazyLayoutCacheWindowPtr MakeLazyLayoutCacheWindowFraction(float aheadFraction, float behindFraction = 0, bool isNonScrollCachingEnabled = true);
     // LazyListDefaults / LazyGridDefaults / LazyStaggeredGridDefaults.cacheWindow: a tenth of
     // the viewport ahead.
-    struct LazyListDefaults { static LazyLayoutCacheWindowPtr CacheWindow(); };
+    class LazyListState;
+    struct LazyListDefaults {
+        static LazyLayoutCacheWindowPtr CacheWindow();   // legacy, fixed-fraction default
+        static LazyLayoutCacheWindowPtr CacheWindow(const LazyListState& state);
+    };
     struct LazyGridDefaults { static LazyLayoutCacheWindowPtr CacheWindow() { return LazyListDefaults::CacheWindow(); } };
     struct LazyStaggeredGridDefaults { static LazyLayoutCacheWindowPtr CacheWindow() { return LazyListDefaults::CacheWindow(); } };
 
