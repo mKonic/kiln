@@ -395,11 +395,16 @@ namespace kiln::foundation {
         m_State.reset();
     }
 
-    int SubcomposeLayoutState::PrecomposedSlotHandle::PlaceablesCount() const {
+    LayoutNode* SubcomposeLayoutState::PrecomposedSlotHandle::PrefetchedHolder() const {
         auto st = std::static_pointer_cast<State>(m_State.lock());
-        if (!st || st->nodeAlive.expired()) return 0;
-        auto it = st->slots.find(m_Slot);
-        return it == st->slots.end() || !it->second.precomposed ? 0 : int(it->second.holder->Children().size());
+        if (!st || st->nodeAlive.expired()) return nullptr;
+        const auto it = st->slots.find(m_Slot);
+        return it == st->slots.end() || !it->second.precomposed ? nullptr : it->second.holder.get();
+    }
+
+    int SubcomposeLayoutState::PrecomposedSlotHandle::PlaceablesCount() const {
+        const auto* holder = PrefetchedHolder();
+        return holder ? int(holder->Children().size()) : 0;
     }
 
     void SubcomposeLayoutState::PrecomposedSlotHandle::Premeasure(int index, const Constraints& c) {

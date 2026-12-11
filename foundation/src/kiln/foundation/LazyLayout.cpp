@@ -2,7 +2,7 @@
 #include <kiln/Function.h>
 
 #include "kiln/runtime/Saveable.h"
-#include "kiln/ui/PrefetchScheduler.h"
+#include "kiln/foundation/detail/LazyPrefetch.h"
 
 #include <unordered_map>
 
@@ -96,7 +96,11 @@ namespace kiln::foundation {
             auto& subcompose = c.Remember<std::shared_ptr<SubcomposeLayoutState>>([] { return std::make_shared<SubcomposeLayoutState>(); });
             auto& policy = c.Remember<std::shared_ptr<LazyLayoutMeasurePolicy>>([] { return std::make_shared<LazyLayoutMeasurePolicy>(); });
             *policy = std::move(measurePolicy);
+            Modifier layoutModifier = modifier;
             if (prefetchState) {
+                const auto& nested = c.Remember<std::shared_ptr<const detail::LazyPrefetchTarget>>(
+                    [prefetchState] { return prefetchState->NestedTarget(); }, rt::Keys(reinterpret_cast<std::uintptr_t>(prefetchState)));
+                layoutModifier = layoutModifier.With<detail::LazyPrefetchNode>(nested);
                 std::weak_ptr<ItemContentFactory> wf = factory;
                 SubcomposeLayoutState* state = subcompose.get();
                 c.DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(prefetchState), reinterpret_cast<std::uintptr_t>(factory.get())),
@@ -109,12 +113,13 @@ namespace kiln::foundation {
                                            return f ? f->GetContent(index, k) : nullptr;
                                        };
                                        prefetchState->SetTarget(std::move(t));
-                                       return kiln::Function<void()>([prefetchState] { prefetchState->SetTarget(std::nullopt); });
+                                       std::weak_ptr<LazyLayoutPrefetchState::BoundTarget> binding = prefetchState->m_Target;
+                                       return kiln::Function<void()>([prefetchState, binding] { prefetchState->ClearTarget(binding); });
                                    });
             }
             ItemContentFactory* f = factory.get();
             auto p = policy;
-            SubcomposeLayout(*subcompose, modifier, [f, p](SubcomposeMeasureScope& s, const Constraints& constraints) {
+            SubcomposeLayout(*subcompose, layoutModifier, [f, p](SubcomposeMeasureScope& s, const Constraints& constraints) {
                 MeasureScopeImpl scope(s, *f);
                 return (*p)(scope, constraints);
             });
@@ -124,22 +129,25 @@ namespace kiln::foundation {
     // --- prefetch --------------------------------------------------------------------------------
 
     struct LazyLayoutPrefetchState::BoundTarget {
-        struct Timing { std::int64_t compose = 0, measure = 0; };
+        struct Timing { std::int64_t compose = 0, measure = 0; int nestedCount = -1; };
         Target target;
         std::unordered_map<std::size_t, Timing> estimates;
     };
 
-    struct LazyLayoutPrefetchState::ScheduledRequest final : PrefetchRequest {
+    struct LazyLayoutPrefetchState::ScheduledRequest final : detail::LazyPrefetchRequest {
         std::weak_ptr<BoundTarget> target;
         int index = 0;
         std::optional<Constraints> constraints;
         kiln::Function<void(const PrefetchResultScope&)> onMeasured;
         std::optional<rt::Key> composedKey;
         SubcomposeLayoutState::PrecomposedSlotHandle slot;
+        detail::NestedLazyPrefetch nested;
         bool cancelled = false, urgent = false;
 
-        void Cancel() {
-            cancelled = true;
+        void MarkAsUrgent() override { urgent = true; }
+        void Cancel() override {
+            if (std::exchange(cancelled, true)) return;
+            nested.Cancel();
             auto handle = std::exchange(slot, {});
             handle.Dispose();
         }
@@ -167,6 +175,8 @@ namespace kiln::foundation {
                 composedKey = key;
                 if (cancelled) { Cancel(); return false; }
             }
+            if (nested.Run(slot.PrefetchedHolder(), scope, time.nestedCount, urgent)) return true;
+            if (cancelled) return false;
             if (constraints) {
                 if (scope.AvailableTimeNanos() <= (urgent ? 0 : time.measure)) return true;
                 const auto started = Clock::now();
@@ -176,6 +186,7 @@ namespace kiln::foundation {
                 result.sizes.reserve(std::size_t(count));
                 for (int i = 0; i < count; ++i) result.sizes.push_back(slot.PremeasureSize(i, *constraints));
                 time.measure = AverageNanos(time.measure, elapsed(started));
+                nested.UpdateCount(time.nestedCount);
                 if (!cancelled && onMeasured) onMeasured(result);
             }
             return false;
@@ -186,10 +197,32 @@ namespace kiln::foundation {
         if (auto request = std::exchange(m_Request, {})) request->Cancel();
     }
     void LazyLayoutPrefetchState::PrefetchHandle::MarkAsUrgent() {
-        if (m_Request) m_Request->urgent = true;
+        if (m_Request) m_Request->MarkAsUrgent();
     }
     void LazyLayoutPrefetchState::SetTarget(std::optional<Target> t) {
         m_Target = t ? std::make_shared<BoundTarget>(BoundTarget{ std::move(*t), {} }) : nullptr;
+    }
+    void LazyLayoutPrefetchState::ClearTarget(const std::weak_ptr<BoundTarget>& binding) {
+        if (binding.lock() == m_Target) m_Target.reset();
+    }
+    std::shared_ptr<const detail::LazyPrefetchTarget> LazyLayoutPrefetchState::NestedTarget() {
+        auto target = std::make_shared<detail::LazyPrefetchTarget>();
+        target->collect = [this](LayoutNode&, int count) {
+            detail::LazyPrefetchTarget::Requests out;
+            if (!m_Target || !m_OnNestedPrefetch) return out;
+            NestedPrefetchScope scope;
+            scope.nestedPrefetchItemCount = count;
+            m_OnNestedPrefetch(scope);
+            for (const auto& [index, constraints] : scope.requests) {
+                auto request = std::make_shared<ScheduledRequest>();
+                request->target = m_Target;
+                request->index = index;
+                request->constraints = constraints;
+                out.push_back(std::move(request));
+            }
+            return out;
+        };
+        return target;
     }
     LazyLayoutPrefetchState::PrefetchHandle LazyLayoutPrefetchState::Schedule(
         int index, std::optional<Constraints> constraints,

@@ -165,9 +165,13 @@ namespace kiln::foundation {
     // LazyLayoutPrefetchState: items composed (and measured) ahead of being needed. A handle
     // cancels its request; precomposed items are kept until a measure composes them or the
     // request is cancelled.
+    namespace detail { struct LazyPrefetchTarget; }
+
     class LazyLayoutPrefetchState {
         struct ScheduledRequest;
         struct BoundTarget;
+        friend void LazyLayout(kiln::Function<LazyLayoutItemProviderPtr()> itemProvider, const Modifier& modifier,
+                               LazyLayoutPrefetchState* prefetchState, LazyLayoutMeasurePolicy measurePolicy, rt::Key key);
     public:
         struct PrefetchResultScope {
             int index = 0;
@@ -211,6 +215,8 @@ namespace kiln::foundation {
         void SetTarget(std::optional<Target> t);
 
     private:
+        void ClearTarget(const std::weak_ptr<BoundTarget>& binding);
+        std::shared_ptr<const detail::LazyPrefetchTarget> NestedTarget();
         PrefetchHandle Schedule(int index, std::optional<Constraints> constraints,
                                 kiln::Function<void(const PrefetchResultScope&)> onItemPremeasured);
         std::shared_ptr<BoundTarget> m_Target;

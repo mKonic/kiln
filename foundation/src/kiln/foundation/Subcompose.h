@@ -78,6 +78,7 @@ namespace kiln::foundation {
             void Premeasure(int index, const Constraints& constraints);
             // Internal: also returns the constrained size for the prefetch result.
             ui::IntSize PremeasureSize(int index, const Constraints& constraints);
+            ui::LayoutNode* PrefetchedHolder() const;   // internal: nested prefetch discovery
         private:
             friend class SubcomposeLayoutState;
             std::weak_ptr<void> m_State;

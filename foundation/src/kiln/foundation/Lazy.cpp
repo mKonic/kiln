@@ -8,7 +8,7 @@
 #include "kiln/foundation/Draw.h"
 #include "kiln/runtime/Saveable.h"
 #include "kiln/ui/Locals.h"
-#include "kiln/ui/PrefetchScheduler.h"
+#include "kiln/foundation/detail/LazyPrefetch.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -680,17 +680,16 @@ namespace kiln::foundation {
         }
         // Prefetch (DefaultLazyListPrefetchStrategy): while scrolling, the line about to come in
         // is composed and premeasured in the frames' spare time (PrefetchScheduler).
-        struct PrefetchItem final : ui::PrefetchRequest {
+        struct PrefetchItem final : detail::LazyPrefetchRequest {
             std::weak_ptr<LazyCore> core;
             int index = 0;
             Constraints constraints;
             std::optional<std::uint64_t> key;   // explicit windows belong to a specific dataset
             bool cancelled = false, composed = false, measured = false, urgent = false;
-            bool premeasure = true, resolvedNested = false;
-            std::size_t nextNested = 0;
-            std::vector<std::weak_ptr<LazyCore>> nestedLayouts;
-            std::vector<std::shared_ptr<PrefetchItem>> nestedRequests;
-            void Cancel();
+            bool premeasure = true;
+            detail::NestedLazyPrefetch nested;
+            void Cancel() override;
+            void MarkAsUrgent() override { urgent = true; }
             bool Execute(ui::PrefetchRequestScope& scope) override;
         };
         struct PrefetchTimes { std::int64_t compose = 0, measure = 0; int nestedCount = -1; };
@@ -1029,13 +1028,9 @@ namespace kiln::foundation {
         MeasureResult Measure(LayoutNode& self, MeasureScope& s, const Constraints& c);
     };
 
-    namespace {
-        void FindNestedLists(const LayoutNode& node, std::vector<std::pair<LayoutNode*, std::shared_ptr<LazyCore>>>& out);
-    }
-
     void LazyCore::PrefetchItem::Cancel() {
         if (std::exchange(cancelled, true)) return;
-        for (auto& request : nestedRequests) request->Cancel();
+        nested.Cancel();
         // A nested precomposition can still be parked when its parent is cancelled. A later
         // measure may have claimed it already, in which case it is no longer in `prefetched`.
         if (!premeasure && composed && key)
@@ -1068,52 +1063,19 @@ namespace kiln::foundation {
             times.compose = ui::AverageNanos(times.compose, since(t0));
             composed = true;
         }
-        if (!resolvedNested) {
-            if (scope.AvailableTimeNanos() <= 0) return true;
-            auto sl = c->slots.find(itemKey);
-            if (sl == c->slots.end()) return false;
-            std::vector<std::pair<LayoutNode*, std::shared_ptr<LazyCore>>> candidates;
-            FindNestedLists(*sl->second.holder, candidates);
-            const int limit = times.nestedCount >= 0 ? times.nestedCount : 2;
-            for (auto& [node, nested] : candidates) {
-                nestedLayouts.push_back(nested);
-                nested->prefetchNode = node;
-                nested->prefetchNodeAlive = node->AliveToken();
-                const int start = std::clamp(nested->state->FirstVisibleItemIndex(), 0, nested->count);
-                const int count = std::min(limit, nested->count - start);
-                for (int i = 0; i < count; ++i) {
-                    auto request = std::make_shared<PrefetchItem>();
-                    request->core = nested;
-                    request->index = start + i;
-                    request->key = nested->KeyOf(request->index).value;
-                    request->premeasure = false;
-                    nestedRequests.push_back(std::move(request));
-                }
-            }
-            resolvedNested = true;
-        }
-        for (; nextNested < nestedRequests.size(); ++nextNested) {
-            auto& nested = nestedRequests[nextNested];
-            nested->urgent |= urgent;
-            if (nested->Execute(scope)) return true;
-            if (cancelled) return false;
-        }
+        auto sl = c->slots.find(itemKey);
+        if (sl == c->slots.end() || !sl->second.holder) return false;
+        if (nested.Run(sl->second.holder.get(), scope, times.nestedCount, urgent)) return true;
+        if (cancelled) return false;
         if (premeasure && !measured) {
             if (!fits(times.measure)) return true;
-            auto sl = c->slots.find(itemKey);
+            sl = c->slots.find(itemKey);
             if (sl == c->slots.end() || !sl->second.holder) return false;
             const auto t0 = Clock::now();
             const auto& p = sl->second.holder->AsMeasurable().Measure(constraints);
             times.measure = ui::AverageNanos(times.measure, since(t0));
             measured = true;
-            if (!nestedLayouts.empty()) {
-                int ideal = std::numeric_limits<int>::max();
-                for (auto& weak : nestedLayouts)
-                    if (auto nested = weak.lock(); nested && nested->listState)
-                        ideal = std::min(ideal, int(nested->listState->LayoutInfo().visibleItemsInfo.size()));
-                if (ideal != std::numeric_limits<int>::max())
-                    times.nestedCount = times.nestedCount < 0 ? ideal : int((3LL * times.nestedCount + ideal) / 4);
-            }
+            nested.UpdateCount(times.nestedCount);
             if (c->windowRequest.get() == this) {
                 c->windowItems.insert_or_assign(index, WindowItem{ itemKey, c->vertical ? p.Height() : p.Width() });
                 c->windowRequest.reset();
@@ -2668,14 +2630,31 @@ namespace kiln::foundation {
             void OnDeactivate() override { if (core && node) core->DisposeAll(*node); }
         };
 
-        void FindNestedLists(const LayoutNode& node, std::vector<std::pair<LayoutNode*, std::shared_ptr<LazyCore>>>& out) {
-            for (auto* child : node.Children()) {
-                if (auto* lazy = dynamic_cast<const LazyPolicy*>(child->Policy().get())) {
-                    if (lazy->core && lazy->core->listState) out.emplace_back(child, lazy->core);
-                    continue; // the nearest lazy layout controls discovery in this subtree
+        std::shared_ptr<const detail::LazyPrefetchTarget> MakeListPrefetchTarget(std::weak_ptr<LazyCore> weak) {
+            auto target = std::make_shared<detail::LazyPrefetchTarget>();
+            target->collect = [weak](LayoutNode& node, int limit) {
+                detail::LazyPrefetchTarget::Requests requests;
+                auto c = weak.lock();
+                if (!c || !c->listState || !node.GetOwner()) return requests;
+                c->prefetchNode = &node;
+                c->prefetchNodeAlive = node.AliveToken();
+                const int start = std::clamp(c->state->FirstVisibleItemIndex(), 0, c->count);
+                const int count = std::min(limit >= 0 ? limit : 2, c->count - start);
+                for (int i = 0; i < count; ++i) {
+                    auto request = std::make_shared<LazyCore::PrefetchItem>();
+                    request->core = c;
+                    request->index = start + i;
+                    request->key = c->KeyOf(request->index).value;
+                    request->premeasure = false;
+                    requests.push_back(std::move(request));
                 }
-                FindNestedLists(*child, out);
-            }
+                return requests;
+            };
+            target->idealCount = [weak] {
+                auto c = weak.lock();
+                return c && c->listState ? int(c->listState->LayoutInfo().visibleItemsInfo.size()) : -1;
+            };
+            return target;
         }
 
         // The composable part shared by lists and grids; `configure` fills the core.
@@ -2827,6 +2806,12 @@ namespace kiln::foundation {
                 else c.collectionInfo = vertical ? std::pair{ cp->count, 1 } : std::pair{ 1, cp->count };
             });
             if (userScrollEnabled) sem = sem.With<BeyondBoundsNode>(BeyondParams{ core, reverseLayout });
+            if (core->listState) {
+                const auto& prefetch = comp.Remember<std::shared_ptr<const detail::LazyPrefetchTarget>>([&] {
+                    return MakeListPrefetchTarget(core);
+                }, {}, key);
+                sem = sem.With<detail::LazyPrefetchNode>(prefetch);
+            }
             Modifier m = Scrollable(Overscroll(std::move(sem), so.overscroll), state,
                                     vertical ? Orientation::Vertical : Orientation::Horizontal, so);
             if (extra) m = extra(std::move(m));

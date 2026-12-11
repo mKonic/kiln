@@ -210,6 +210,65 @@ TEST(LazyLayoutPrefetchDropsCancelledInvalidAndDetachedRequests) {
     CHECK(!builds.contains(15));
 }
 
+TEST(LazyLayoutPrefetchExecutesNestedRequestsWithTheirConstraints) {
+    struct Source final : LazyLayoutItemProvider {
+        kiln::Function<void(int)> content;
+        int ItemCount() const override { return 10; }
+        void Item(int i, const rt::Key&) override { content(i); }
+    };
+    // The prefetch callback chooses a different constraint from the inner layout's real measure.
+    // The inner item is composed once, measured once for each set of constraints, and cancelled
+    // when the unclaimed parent precomposition is cancelled.
+    std::vector<std::string> events;
+    std::set<int> live;
+    int nestedCollections = 0;
+    LazyLayoutPrefetchState outer;
+    LazyLayoutPrefetchState inner([&](auto& scope) {
+        ++nestedCollections;
+        CHECK_EQ(scope.nestedPrefetchItemCount, -1);
+        scope.SchedulePrecompositionAndPremeasure(1, { 20, 20, 20, 20 });
+        scope.SchedulePrecomposition(2);
+    });
+    auto children = std::make_shared<Source>();
+    children->content = [&](int child) {
+        events.push_back("compose" + std::to_string(child));
+        rt::Composition::Current()->DisposableEffect(rt::Keys(child), [&, child] {
+            live.insert(child);
+            return [&, child] { live.erase(child); };
+        });
+        Box(LayoutMod({}, [&, child](MeasureScope& s, Measurable& m, const Constraints& c) {
+            events.push_back("measure" + std::to_string(child) + ":" + std::to_string(c.maxWidth));
+            auto& p = m.Measure(c);
+            return s.Layout(p.Width(), p.Height(), [&p](PlacementScope& place) { place.Place(p, 0, 0); });
+        }));
+    };
+    auto parents = std::make_shared<Source>();
+    parents->content = [&](int) {
+        events.push_back("parent compose");
+        LazyLayout([children] { return children; }, {}, &inner,
+            [&](LazyLayoutMeasureScope& s, const Constraints&) {
+                events.push_back("parent measure");
+                s.Measure(1, { 30, 30, 30, 30 });
+                return s.Layout(30, 30);
+            });
+    };
+    Harness h;
+    h.Run([&] {
+        LazyLayout([parents] { return parents; }, {}, &outer, [](LazyLayoutMeasureScope& s, const Constraints& c) {
+            return s.Layout(c.maxWidth, c.maxHeight);
+        });
+    });
+    CHECK(!RunPrefetch());
+    auto request = outer.SchedulePrecompositionAndPremeasure(1, { 0, 40, 0, 40 });
+    CHECK(!RunPrefetch());
+    CHECK_EQ(events, (std::vector<std::string>{"parent compose", "compose1", "measure1:20", "compose2", "parent measure", "measure1:30"}));
+    CHECK_EQ(nestedCollections, 1);
+    CHECK_EQ(live, (std::set<int>{ 1, 2 }));
+    request.Cancel();
+    h.Pump();
+    CHECK(live.empty());
+}
+
 TEST(IntervalContentKeysAndMaps) {
     struct Content final : LazyLayoutIntervalContent<> {
         MutableIntervalList<LazyLayoutInterval> list;
