@@ -3308,6 +3308,49 @@ TEST(MenuDefaultsShapeColourAndArrangeExpressiveItems) {
     if (!column.Children().empty()) CHECK_EQ(column.Children()[0]->Size().height, 48);   // the 44 dp row inside the 48 dp touch target
 }
 
+TEST(MenuColorFactoriesOverrideOnlyTheGivenRoles) {
+    Harness h;
+    const Color red(0xFFFF0000u), green(0xFF00FF00u);
+    MenuItemColors item{}, itemBase{}, vibrant{}, vibrantBase{};
+    SelectableMenuItemColors selectable{}, selectableBase{}, selectableVibrant{}, selectableVibrantBase{};
+    h.Run([&] {
+        MaterialTheme({}, [&] {
+            itemBase = MenuDefaults::itemColors();
+            item = MenuDefaults::itemColors(red, Color::Unspecified(), Color::Unspecified(), Color::Unspecified(), Color::Unspecified(), green);
+            vibrantBase = MenuDefaults::itemVibrantColors();
+            vibrant = MenuDefaults::itemVibrantColors(red);
+            auto overrides = SelectableMenuItemColors::Unspecified();
+            overrides.selectedContainerColor = red;
+            overrides.disabledTextColor = green;
+            selectableBase = MenuDefaults::selectableItemColors();
+            selectable = MenuDefaults::selectableItemColors(overrides);
+            selectableVibrantBase = MenuDefaults::selectableItemVibrantColors();
+            selectableVibrant = MenuDefaults::selectableItemVibrantColors(overrides);
+        });
+    });
+    auto expectedItem = itemBase;
+    expectedItem.textColor = red;
+    expectedItem.disabledTrailingIconColor = green;
+    CHECK(item == expectedItem);
+    auto expectedVibrant = vibrantBase;
+    expectedVibrant.textColor = red;
+    CHECK(vibrant == expectedVibrant);
+    CHECK(vibrant.containerColor == vibrantBase.containerColor && vibrant.containerColor != Color::Transparent());
+    for (auto [actual, base] : { std::pair{ selectable, selectableBase }, std::pair{ selectableVibrant, selectableVibrantBase } }) {
+        auto expected = base;
+        expected.selectedContainerColor = red;
+        expected.disabledTextColor = green;
+        CHECK(actual == expected);
+    }
+    // Custom anchor positions keep the caller's candidates.
+    const auto custom = MenuAnchorPosition::Custom([](const internal::MenuPositionScope&) { return std::vector<int>{ 7 }; },
+                                                   [](const internal::MenuPositionScope& s) { return std::vector<int>{ s.anchorBounds.top }; });
+    internal::MenuPositionScope scope;
+    scope.anchorBounds = { 1, 2, 3, 4 };
+    CHECK((custom.xCandidates(scope) == std::vector<int>{ 7 }));
+    CHECK((custom.yCandidates(scope) == std::vector<int>{ 2 }));
+}
+
 namespace {
     void Frames(Harness& h, std::int64_t& nanos, int count) {
         for (int i = 0; i < count; ++i) {

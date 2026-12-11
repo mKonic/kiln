@@ -39,9 +39,13 @@ namespace kiln::material3 {
     };
 
     struct SelectableMenuItemColors {
-        ui::Color textColor, containerColor, leadingIconColor, trailingContentColor;
-        ui::Color disabledTextColor, disabledContainerColor, disabledLeadingIconColor, disabledTrailingContentColor;
-        ui::Color selectedTextColor, selectedContainerColor, selectedLeadingIconColor, selectedTrailingContentColor;
+        // Fields default to Unspecified, so a default-constructed value works as Copy's overrides.
+        ui::Color textColor = ui::Color::Unspecified(), containerColor = ui::Color::Unspecified(), leadingIconColor = ui::Color::Unspecified(),
+                  trailingContentColor = ui::Color::Unspecified();
+        ui::Color disabledTextColor = ui::Color::Unspecified(), disabledContainerColor = ui::Color::Unspecified(),
+                  disabledLeadingIconColor = ui::Color::Unspecified(), disabledTrailingContentColor = ui::Color::Unspecified();
+        ui::Color selectedTextColor = ui::Color::Unspecified(), selectedContainerColor = ui::Color::Unspecified(),
+                  selectedLeadingIconColor = ui::Color::Unspecified(), selectedTrailingContentColor = ui::Color::Unspecified();
         // Unspecified fields of `o` keep this one's colours.
         SelectableMenuItemColors Copy(const SelectableMenuItemColors& o) const;
         ui::Color TextColor(bool enabled, bool selected) const { return !enabled ? disabledTextColor : selected ? selectedTextColor : textColor; }
@@ -111,8 +115,21 @@ namespace kiln::material3 {
 
         MenuItemColors itemColors();
         MenuItemColors itemVibrantColors();
+        // Unspecified arguments keep the default colours.
+        MenuItemColors itemColors(ui::Color textColor, ui::Color leadingIconColor = ui::Color::Unspecified(),
+                                  ui::Color trailingIconColor = ui::Color::Unspecified(), ui::Color disabledTextColor = ui::Color::Unspecified(),
+                                  ui::Color disabledLeadingIconColor = ui::Color::Unspecified(),
+                                  ui::Color disabledTrailingIconColor = ui::Color::Unspecified());
+        MenuItemColors itemVibrantColors(ui::Color textColor, ui::Color leadingIconColor = ui::Color::Unspecified(),
+                                         ui::Color trailingIconColor = ui::Color::Unspecified(),
+                                         ui::Color disabledTextColor = ui::Color::Unspecified(),
+                                         ui::Color disabledLeadingIconColor = ui::Color::Unspecified(),
+                                         ui::Color disabledTrailingIconColor = ui::Color::Unspecified());
         SelectableMenuItemColors selectableItemColors();
         SelectableMenuItemColors selectableItemVibrantColors();
+        // Unspecified fields of `overrides` keep the default colours.
+        SelectableMenuItemColors selectableItemColors(const SelectableMenuItemColors& overrides);
+        SelectableMenuItemColors selectableItemVibrantColors(const SelectableMenuItemColors& overrides);
 
         // Leading icon, then the text after the spacing, trailing content at the end.
         foundation::Arrangement DropdownMenuItemHorizontalArrangement();
@@ -120,7 +137,9 @@ namespace kiln::material3 {
         void DropdownMenuGroupLabel(const ui::Modifier& modifier, kiln::Function<void()> content,
                                     ui::Alignment contentAlignment = ui::Alignment::CenterStart(),
                                     foundation::PaddingValues padding = DropdownMenuGroupLabelHorizontalPadding);
+        // Padded by DropdownMenuItemTrailingLabelHorizontalPadding(), or by `padding`.
         void DropdownMenuItemTrailingLabel(const ui::Modifier& modifier, kiln::Function<void()> content);
+        void DropdownMenuItemTrailingLabel(const ui::Modifier& modifier, foundation::PaddingValues padding, kiln::Function<void()> content);
 
         std::shared_ptr<const DropdownMenuPopupPositionProvider> rememberDropdownMenuPopupPositionProvider(
             const MenuAnchorPosition& dropdownMenuAnchorPosition, ui::DpOffset offset = {});

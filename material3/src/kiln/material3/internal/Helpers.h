@@ -93,6 +93,11 @@ namespace kiln::material3::internal {
         static const MenuAnchorPosition& Right();
         static const MenuAnchorPosition& Start();
         static const MenuAnchorPosition& End();
+        // Candidates from the caller, tried in order like the built-in positions.
+        static MenuAnchorPosition Custom(kiln::Function<std::vector<int>(const MenuPositionScope&)> xCandidates,
+                                         kiln::Function<std::vector<int>(const MenuPositionScope&)> yCandidates) {
+            return { std::move(xCandidates), std::move(yCandidates) };
+        }
     };
 
     using foundation::TransformOrigin;

@@ -374,6 +374,33 @@ TEST(CApiRadioButtonColorOverridesDistinguishTransparentFromUnspecified) {
     });
 }
 
+TEST(CApiMenuColorOverridesKeepUnspecifiedRoles) {
+    Harness h;
+    h.Run([](void*) {
+        kiln_m3_menu_item_colors defaults, colors;
+        kiln_m3_menu_item_colors_init(&defaults);
+        kiln_m3_menu_item_colors_init(&colors);
+        kiln_m3_menu_defaults_item_colors(KILN_HERE, &defaults);
+        kiln_m3_menu_defaults_item_colors_text_color(KILN_HERE, KILN_ARGB(0xff2300ab), KILN_COLOR_UNSPECIFIED, KILN_ARGB(0), KILN_COLOR_UNSPECIFIED,
+                                                     KILN_COLOR_UNSPECIFIED, KILN_COLOR_UNSPECIFIED, &colors);
+        CHECK_EQ(colors.text_color, KILN_ARGB(0xff2300ab));
+        CHECK_EQ(colors.leading_icon_color, defaults.leading_icon_color);
+        CHECK_EQ(colors.trailing_icon_color, KILN_ARGB(0));
+        CHECK_EQ(colors.disabled_text_color, defaults.disabled_text_color);
+
+        kiln_m3_selectable_menu_item_colors base, overrides, selectable;
+        kiln_m3_selectable_menu_item_colors_init(&base);
+        kiln_m3_selectable_menu_item_colors_init(&overrides);
+        kiln_m3_selectable_menu_item_colors_init(&selectable);
+        kiln_m3_menu_defaults_selectable_item_colors(KILN_HERE, &base);
+        overrides.selected_container_color = KILN_ARGB(0xff00ff00);
+        kiln_m3_menu_defaults_selectable_item_colors_overrides(KILN_HERE, &overrides, &selectable);
+        CHECK_EQ(selectable.selected_container_color, KILN_ARGB(0xff00ff00));
+        CHECK_EQ(selectable.text_color, base.text_color);
+        CHECK_EQ(selectable.disabled_trailing_content_color, base.disabled_trailing_content_color);
+    });
+}
+
 TEST(CApiToggleFabIconProgressLivesUntilTheModifierDetaches) {
     struct Progress {
         rt::State<float> value{ 0 };

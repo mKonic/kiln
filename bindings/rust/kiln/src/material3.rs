@@ -2761,6 +2761,18 @@ pub fn menu_defaults_item_vibrant_colors() -> sys::kiln_m3_menu_item_colors {
     out
 }
 #[track_caller]
+pub fn menu_defaults_item_colors_text_color(text_color: sys::kiln_color, leading_icon_color: sys::kiln_color, trailing_icon_color: sys::kiln_color, disabled_text_color: sys::kiln_color, disabled_leading_icon_color: sys::kiln_color, disabled_trailing_icon_color: sys::kiln_color) -> sys::kiln_m3_menu_item_colors {
+    let mut out: sys::kiln_m3_menu_item_colors = Default::default();
+    unsafe { sys::kiln_m3_menu_item_colors_init(&mut out); sys::kiln_m3_menu_defaults_item_colors_text_color(here(), text_color, leading_icon_color, trailing_icon_color, disabled_text_color, disabled_leading_icon_color, disabled_trailing_icon_color, &mut out); }
+    out
+}
+#[track_caller]
+pub fn menu_defaults_item_vibrant_colors_text_color(text_color: sys::kiln_color, leading_icon_color: sys::kiln_color, trailing_icon_color: sys::kiln_color, disabled_text_color: sys::kiln_color, disabled_leading_icon_color: sys::kiln_color, disabled_trailing_icon_color: sys::kiln_color) -> sys::kiln_m3_menu_item_colors {
+    let mut out: sys::kiln_m3_menu_item_colors = Default::default();
+    unsafe { sys::kiln_m3_menu_item_colors_init(&mut out); sys::kiln_m3_menu_defaults_item_vibrant_colors_text_color(here(), text_color, leading_icon_color, trailing_icon_color, disabled_text_color, disabled_leading_icon_color, disabled_trailing_icon_color, &mut out); }
+    out
+}
+#[track_caller]
 pub fn menu_defaults_selectable_item_colors() -> sys::kiln_m3_selectable_menu_item_colors {
     let mut out: sys::kiln_m3_selectable_menu_item_colors = Default::default();
     unsafe { sys::kiln_m3_selectable_menu_item_colors_init(&mut out); sys::kiln_m3_menu_defaults_selectable_item_colors(here(), &mut out); }
@@ -2770,6 +2782,18 @@ pub fn menu_defaults_selectable_item_colors() -> sys::kiln_m3_selectable_menu_it
 pub fn menu_defaults_selectable_item_vibrant_colors() -> sys::kiln_m3_selectable_menu_item_colors {
     let mut out: sys::kiln_m3_selectable_menu_item_colors = Default::default();
     unsafe { sys::kiln_m3_selectable_menu_item_colors_init(&mut out); sys::kiln_m3_menu_defaults_selectable_item_vibrant_colors(here(), &mut out); }
+    out
+}
+#[track_caller]
+pub fn menu_defaults_selectable_item_colors_overrides(overrides: *const sys::kiln_m3_selectable_menu_item_colors) -> sys::kiln_m3_selectable_menu_item_colors {
+    let mut out: sys::kiln_m3_selectable_menu_item_colors = Default::default();
+    unsafe { sys::kiln_m3_selectable_menu_item_colors_init(&mut out); sys::kiln_m3_menu_defaults_selectable_item_colors_overrides(here(), overrides, &mut out); }
+    out
+}
+#[track_caller]
+pub fn menu_defaults_selectable_item_vibrant_colors_overrides(overrides: *const sys::kiln_m3_selectable_menu_item_colors) -> sys::kiln_m3_selectable_menu_item_colors {
+    let mut out: sys::kiln_m3_selectable_menu_item_colors = Default::default();
+    unsafe { sys::kiln_m3_selectable_menu_item_colors_init(&mut out); sys::kiln_m3_menu_defaults_selectable_item_vibrant_colors_overrides(here(), overrides, &mut out); }
     out
 }
 #[track_caller]
@@ -2783,6 +2807,10 @@ pub fn menu_defaults_dropdown_menu_group_label(modifier: Modifier, content: impl
 #[track_caller]
 pub fn menu_defaults_dropdown_menu_item_trailing_label(modifier: Modifier, content: impl IntoCallback<sys::kiln_fn>) {
     unsafe { sys::kiln_m3_menu_defaults_dropdown_menu_item_trailing_label(here(), modifier.raw(), content.into_callback()) }
+}
+#[track_caller]
+pub fn menu_defaults_dropdown_menu_item_trailing_label_padding(modifier: Modifier, padding: sys::kiln_padding, content: impl IntoCallback<sys::kiln_fn>) {
+    unsafe { sys::kiln_m3_menu_defaults_dropdown_menu_item_trailing_label_padding(here(), modifier.raw(), padding, content.into_callback()) }
 }
 #[track_caller]
 pub fn dropdown_menu(expanded: bool, on_dismiss_request: impl IntoCallback<sys::kiln_fn>, modifier: Modifier, options: *const sys::kiln_m3_dropdown_menu_options, content: impl IntoCallback<sys::kiln_fn>) {

@@ -373,6 +373,19 @@ namespace kiln::material3 {
                      Value(VibrantMenuTokens::ItemSelectedTrailingIconColor) };
         }
 
+        MenuItemColors itemColors(Color text, Color leading, Color trailing, Color disabledText, Color disabledLeading, Color disabledTrailing) {
+            const Color u = Color::Unspecified();
+            return itemColors().Copy(text, u, leading, trailing, disabledText, u, disabledLeading, disabledTrailing);
+        }
+        MenuItemColors itemVibrantColors(Color text, Color leading, Color trailing, Color disabledText, Color disabledLeading, Color disabledTrailing) {
+            const Color u = Color::Unspecified();
+            return itemVibrantColors().Copy(text, u, leading, trailing, disabledText, u, disabledLeading, disabledTrailing);
+        }
+        SelectableMenuItemColors selectableItemColors(const SelectableMenuItemColors& overrides) { return selectableItemColors().Copy(overrides); }
+        SelectableMenuItemColors selectableItemVibrantColors(const SelectableMenuItemColors& overrides) {
+            return selectableItemVibrantColors().Copy(overrides);
+        }
+
         Arrangement DropdownMenuItemHorizontalArrangement() { return ItemHorizontalArrangement(); }
 
         void DropdownMenuGroupLabel(const Modifier& modifier, kiln::Function<void()> content, Alignment contentAlignment, PaddingValues padding) {
@@ -384,7 +397,9 @@ namespace kiln::material3 {
             });
         }
         void DropdownMenuItemTrailingLabel(const Modifier& modifier, kiln::Function<void()> content) {
-            const PaddingValues padding = DropdownMenuItemTrailingLabelHorizontalPadding();
+            DropdownMenuItemTrailingLabel(modifier, DropdownMenuItemTrailingLabelHorizontalPadding(), std::move(content));
+        }
+        void DropdownMenuItemTrailingLabel(const Modifier& modifier, PaddingValues padding, kiln::Function<void()> content) {
             ProvideTextStyle(MaterialTheme::typography().labelLarge, [=] { Box(Padding(modifier, padding), Alignment::TopStart(), false, content); });
         }
 

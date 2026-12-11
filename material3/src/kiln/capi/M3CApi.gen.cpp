@@ -397,6 +397,9 @@ namespace {
 [[maybe_unused]] kiln::material3::MaterialThemeArgs ToCpp(const kiln_m3_material_theme_args* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::MaterialThemeArgs& v, kiln_m3_material_theme_args* out);
 [[maybe_unused]] const kiln_m3_material_theme_args* FromCppTransient(const kiln::material3::MaterialThemeArgs& v);
+[[maybe_unused]] kiln::material3::SelectableMenuItemColors ToCpp(const kiln_m3_selectable_menu_item_colors* c);
+[[maybe_unused]] void FromCpp(const kiln::material3::SelectableMenuItemColors& v, kiln_m3_selectable_menu_item_colors* out);
+[[maybe_unused]] const kiln_m3_selectable_menu_item_colors* FromCppTransient(const kiln::material3::SelectableMenuItemColors& v);
 [[maybe_unused]] kiln::ui::PopupProperties ToCpp(const kiln_popup_properties* c);
 [[maybe_unused]] void FromCpp(const kiln::ui::PopupProperties& v, kiln_popup_properties* out);
 [[maybe_unused]] const kiln_popup_properties* FromCppTransient(const kiln::ui::PopupProperties& v);
@@ -421,9 +424,6 @@ namespace {
 [[maybe_unused]] kiln::material3::MenuItemShapes ToCpp(const kiln_m3_menu_item_shapes* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::MenuItemShapes& v, kiln_m3_menu_item_shapes* out);
 [[maybe_unused]] const kiln_m3_menu_item_shapes* FromCppTransient(const kiln::material3::MenuItemShapes& v);
-[[maybe_unused]] kiln::material3::SelectableMenuItemColors ToCpp(const kiln_m3_selectable_menu_item_colors* c);
-[[maybe_unused]] void FromCpp(const kiln::material3::SelectableMenuItemColors& v, kiln_m3_selectable_menu_item_colors* out);
-[[maybe_unused]] const kiln_m3_selectable_menu_item_colors* FromCppTransient(const kiln::material3::SelectableMenuItemColors& v);
 [[maybe_unused]] kiln::material3::ModalBottomSheetProperties ToCpp(const kiln_m3_modal_bottom_sheet_properties* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::ModalBottomSheetProperties& v, kiln_m3_modal_bottom_sheet_properties* out);
 [[maybe_unused]] const kiln_m3_modal_bottom_sheet_properties* FromCppTransient(const kiln::material3::ModalBottomSheetProperties& v);
@@ -4894,6 +4894,53 @@ const kiln_m3_material_theme_args* FromCppTransient(const kiln::material3::Mater
     FromCpp(v, c);
     return c;
 }
+kiln::material3::SelectableMenuItemColors ToCpp(const kiln_m3_selectable_menu_item_colors* in) {
+    kiln::material3::SelectableMenuItemColors v{};
+    if (!in) return v;
+    kiln_m3_selectable_menu_item_colors c;
+    kiln_m3_selectable_menu_item_colors_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.textColor = kiln::capi::ToColor(c.text_color);
+    v.containerColor = kiln::capi::ToColor(c.container_color);
+    v.leadingIconColor = kiln::capi::ToColor(c.leading_icon_color);
+    v.trailingContentColor = kiln::capi::ToColor(c.trailing_content_color);
+    v.disabledTextColor = kiln::capi::ToColor(c.disabled_text_color);
+    v.disabledContainerColor = kiln::capi::ToColor(c.disabled_container_color);
+    v.disabledLeadingIconColor = kiln::capi::ToColor(c.disabled_leading_icon_color);
+    v.disabledTrailingContentColor = kiln::capi::ToColor(c.disabled_trailing_content_color);
+    v.selectedTextColor = kiln::capi::ToColor(c.selected_text_color);
+    v.selectedContainerColor = kiln::capi::ToColor(c.selected_container_color);
+    v.selectedLeadingIconColor = kiln::capi::ToColor(c.selected_leading_icon_color);
+    v.selectedTrailingContentColor = kiln::capi::ToColor(c.selected_trailing_content_color);
+    return v;
+}
+void FromCpp(const kiln::material3::SelectableMenuItemColors& v, kiln_m3_selectable_menu_item_colors* out) {
+    (void)v;
+    if (!out) return;
+    kiln_m3_selectable_menu_item_colors c{};
+    c.size = sizeof(c);
+    c.text_color = kiln::capi::FromColor(v.textColor);
+    c.container_color = kiln::capi::FromColor(v.containerColor);
+    c.leading_icon_color = kiln::capi::FromColor(v.leadingIconColor);
+    c.trailing_content_color = kiln::capi::FromColor(v.trailingContentColor);
+    c.disabled_text_color = kiln::capi::FromColor(v.disabledTextColor);
+    c.disabled_container_color = kiln::capi::FromColor(v.disabledContainerColor);
+    c.disabled_leading_icon_color = kiln::capi::FromColor(v.disabledLeadingIconColor);
+    c.disabled_trailing_content_color = kiln::capi::FromColor(v.disabledTrailingContentColor);
+    c.selected_text_color = kiln::capi::FromColor(v.selectedTextColor);
+    c.selected_container_color = kiln::capi::FromColor(v.selectedContainerColor);
+    c.selected_leading_icon_color = kiln::capi::FromColor(v.selectedLeadingIconColor);
+    c.selected_trailing_content_color = kiln::capi::FromColor(v.selectedTrailingContentColor);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_m3_selectable_menu_item_colors* FromCppTransient(const kiln::material3::SelectableMenuItemColors& v) {
+    auto* c = kiln::capi::NewTransient<kiln_m3_selectable_menu_item_colors>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
 kiln::ui::PopupProperties ToCpp(const kiln_popup_properties* in) {
     kiln::ui::PopupProperties v{};
     if (!in) return v;
@@ -5163,53 +5210,6 @@ void FromCpp(const kiln::material3::MenuItemShapes& v, kiln_m3_menu_item_shapes*
 }
 const kiln_m3_menu_item_shapes* FromCppTransient(const kiln::material3::MenuItemShapes& v) {
     auto* c = kiln::capi::NewTransient<kiln_m3_menu_item_shapes>();
-    c->size = sizeof(*c);
-    FromCpp(v, c);
-    return c;
-}
-kiln::material3::SelectableMenuItemColors ToCpp(const kiln_m3_selectable_menu_item_colors* in) {
-    kiln::material3::SelectableMenuItemColors v{};
-    if (!in) return v;
-    kiln_m3_selectable_menu_item_colors c;
-    kiln_m3_selectable_menu_item_colors_init(&c);
-    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
-    v.textColor = kiln::capi::ToColor(c.text_color);
-    v.containerColor = kiln::capi::ToColor(c.container_color);
-    v.leadingIconColor = kiln::capi::ToColor(c.leading_icon_color);
-    v.trailingContentColor = kiln::capi::ToColor(c.trailing_content_color);
-    v.disabledTextColor = kiln::capi::ToColor(c.disabled_text_color);
-    v.disabledContainerColor = kiln::capi::ToColor(c.disabled_container_color);
-    v.disabledLeadingIconColor = kiln::capi::ToColor(c.disabled_leading_icon_color);
-    v.disabledTrailingContentColor = kiln::capi::ToColor(c.disabled_trailing_content_color);
-    v.selectedTextColor = kiln::capi::ToColor(c.selected_text_color);
-    v.selectedContainerColor = kiln::capi::ToColor(c.selected_container_color);
-    v.selectedLeadingIconColor = kiln::capi::ToColor(c.selected_leading_icon_color);
-    v.selectedTrailingContentColor = kiln::capi::ToColor(c.selected_trailing_content_color);
-    return v;
-}
-void FromCpp(const kiln::material3::SelectableMenuItemColors& v, kiln_m3_selectable_menu_item_colors* out) {
-    (void)v;
-    if (!out) return;
-    kiln_m3_selectable_menu_item_colors c{};
-    c.size = sizeof(c);
-    c.text_color = kiln::capi::FromColor(v.textColor);
-    c.container_color = kiln::capi::FromColor(v.containerColor);
-    c.leading_icon_color = kiln::capi::FromColor(v.leadingIconColor);
-    c.trailing_content_color = kiln::capi::FromColor(v.trailingContentColor);
-    c.disabled_text_color = kiln::capi::FromColor(v.disabledTextColor);
-    c.disabled_container_color = kiln::capi::FromColor(v.disabledContainerColor);
-    c.disabled_leading_icon_color = kiln::capi::FromColor(v.disabledLeadingIconColor);
-    c.disabled_trailing_content_color = kiln::capi::FromColor(v.disabledTrailingContentColor);
-    c.selected_text_color = kiln::capi::FromColor(v.selectedTextColor);
-    c.selected_container_color = kiln::capi::FromColor(v.selectedContainerColor);
-    c.selected_leading_icon_color = kiln::capi::FromColor(v.selectedLeadingIconColor);
-    c.selected_trailing_content_color = kiln::capi::FromColor(v.selectedTrailingContentColor);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
-    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
-    out->size = n;
-}
-const kiln_m3_selectable_menu_item_colors* FromCppTransient(const kiln::material3::SelectableMenuItemColors& v) {
-    auto* c = kiln::capi::NewTransient<kiln_m3_selectable_menu_item_colors>();
     c->size = sizeof(*c);
     FromCpp(v, c);
     return c;
@@ -8728,6 +8728,10 @@ KILN_API void kiln_m3_material_theme_args_init(kiln_m3_material_theme_args* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::MaterialThemeArgs{}, s); } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_m3_selectable_menu_item_colors_init(kiln_m3_selectable_menu_item_colors* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::SelectableMenuItemColors{}, s); } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_popup_properties_init(kiln_popup_properties* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::PopupProperties{}, s); } KILN_CAPI_CATCH()
@@ -8759,10 +8763,6 @@ KILN_API void kiln_m3_menu_item_options_init(kiln_m3_menu_item_options* s) {
 KILN_API void kiln_m3_menu_item_shapes_init(kiln_m3_menu_item_shapes* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::MenuItemShapes{}, s); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_m3_selectable_menu_item_colors_init(kiln_m3_selectable_menu_item_colors* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::SelectableMenuItemColors{}, s); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_m3_modal_bottom_sheet_properties_init(kiln_m3_modal_bottom_sheet_properties* s) {
     if (!s) return;
@@ -14223,6 +14223,32 @@ KILN_API void kiln_m3_menu_defaults_item_vibrant_colors(kiln_key key, kiln_m3_me
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_m3_menu_defaults_item_colors_text_color(kiln_key key, kiln_color text_color, kiln_color leading_icon_color, kiln_color trailing_icon_color, kiln_color disabled_text_color, kiln_color disabled_leading_icon_color, kiln_color disabled_trailing_icon_color, kiln_m3_menu_item_colors* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToColor(text_color);
+        auto&& a1 = kiln::capi::ToColor(leading_icon_color);
+        auto&& a2 = kiln::capi::ToColor(trailing_icon_color);
+        auto&& a3 = kiln::capi::ToColor(disabled_text_color);
+        auto&& a4 = kiln::capi::ToColor(disabled_leading_icon_color);
+        auto&& a5 = kiln::capi::ToColor(disabled_trailing_icon_color);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::MenuDefaults::itemColors(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::MenuDefaults::itemColors(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_menu_defaults_item_vibrant_colors_text_color(kiln_key key, kiln_color text_color, kiln_color leading_icon_color, kiln_color trailing_icon_color, kiln_color disabled_text_color, kiln_color disabled_leading_icon_color, kiln_color disabled_trailing_icon_color, kiln_m3_menu_item_colors* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToColor(text_color);
+        auto&& a1 = kiln::capi::ToColor(leading_icon_color);
+        auto&& a2 = kiln::capi::ToColor(trailing_icon_color);
+        auto&& a3 = kiln::capi::ToColor(disabled_text_color);
+        auto&& a4 = kiln::capi::ToColor(disabled_leading_icon_color);
+        auto&& a5 = kiln::capi::ToColor(disabled_trailing_icon_color);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::MenuDefaults::itemVibrantColors(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::MenuDefaults::itemVibrantColors(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_m3_menu_defaults_selectable_item_colors(kiln_key key, kiln_m3_selectable_menu_item_colors* out) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::MenuDefaults::selectableItemColors())>> r;
@@ -14234,6 +14260,22 @@ KILN_API void kiln_m3_menu_defaults_selectable_item_vibrant_colors(kiln_key key,
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::MenuDefaults::selectableItemVibrantColors())>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::MenuDefaults::selectableItemVibrantColors()); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_menu_defaults_selectable_item_colors_overrides(kiln_key key, const kiln_m3_selectable_menu_item_colors* overrides, kiln_m3_selectable_menu_item_colors* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp(overrides);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::MenuDefaults::selectableItemColors(a0))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::MenuDefaults::selectableItemColors(a0)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_menu_defaults_selectable_item_vibrant_colors_overrides(kiln_key key, const kiln_m3_selectable_menu_item_colors* overrides, kiln_m3_selectable_menu_item_colors* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp(overrides);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::MenuDefaults::selectableItemVibrantColors(a0))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::MenuDefaults::selectableItemVibrantColors(a0)); });
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
@@ -14258,6 +14300,14 @@ KILN_API void kiln_m3_menu_defaults_dropdown_menu_item_trailing_label(kiln_key k
         auto&& a0 = kiln::capi::ToModifier(modifier);
         auto&& a1 = kiln::capi::Fn(content);
         kiln::capi::InGroup(key, [&] { kiln::material3::MenuDefaults::DropdownMenuItemTrailingLabel(a0, a1); });
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_menu_defaults_dropdown_menu_item_trailing_label_padding(kiln_key key, const kiln_modifier* modifier, kiln_padding padding, kiln_fn content) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToModifier(modifier);
+        auto&& a1 = kiln::capi::ToPadding(padding);
+        auto&& a2 = kiln::capi::Fn(content);
+        kiln::capi::InGroup(key, [&] { kiln::material3::MenuDefaults::DropdownMenuItemTrailingLabel(a0, a1, a2); });
     } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_m3_dropdown_menu(kiln_key key, bool expanded, kiln_fn on_dismiss_request, const kiln_modifier* modifier, const kiln_m3_dropdown_menu_options* options, kiln_fn content) {

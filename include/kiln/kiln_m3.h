@@ -153,6 +153,7 @@ typedef struct kiln_m3_contained_loading_indicator_options kiln_m3_contained_loa
 typedef struct kiln_m3_shapes kiln_m3_shapes;
 typedef struct kiln_m3_typography kiln_m3_typography;
 typedef struct kiln_m3_material_theme_args kiln_m3_material_theme_args;
+typedef struct kiln_m3_selectable_menu_item_colors kiln_m3_selectable_menu_item_colors;
 typedef struct kiln_popup_properties kiln_popup_properties;
 typedef struct kiln_m3_dropdown_menu_options kiln_m3_dropdown_menu_options;
 typedef struct kiln_m3_menu_group_shapes kiln_m3_menu_group_shapes;
@@ -161,7 +162,6 @@ typedef struct kiln_m3_menu_item_colors kiln_m3_menu_item_colors;
 typedef struct kiln_m3_dropdown_menu_item_options kiln_m3_dropdown_menu_item_options;
 typedef struct kiln_m3_menu_item_options kiln_m3_menu_item_options;
 typedef struct kiln_m3_menu_item_shapes kiln_m3_menu_item_shapes;
-typedef struct kiln_m3_selectable_menu_item_colors kiln_m3_selectable_menu_item_colors;
 typedef struct kiln_m3_modal_bottom_sheet_properties kiln_m3_modal_bottom_sheet_properties;
 typedef struct kiln_m3_modal_bottom_sheet_options kiln_m3_modal_bottom_sheet_options;
 typedef struct kiln_m3_navigation_bar_options kiln_m3_navigation_bar_options;
@@ -1651,6 +1651,22 @@ struct kiln_m3_material_theme_args {
     const kiln_m3_typography* typography;
 };
 KILN_API void kiln_m3_material_theme_args_init(kiln_m3_material_theme_args* s);
+struct kiln_m3_selectable_menu_item_colors {
+    size_t size;
+    kiln_color text_color;
+    kiln_color container_color;
+    kiln_color leading_icon_color;
+    kiln_color trailing_content_color;
+    kiln_color disabled_text_color;
+    kiln_color disabled_container_color;
+    kiln_color disabled_leading_icon_color;
+    kiln_color disabled_trailing_content_color;
+    kiln_color selected_text_color;
+    kiln_color selected_container_color;
+    kiln_color selected_leading_icon_color;
+    kiln_color selected_trailing_content_color;
+};
+KILN_API void kiln_m3_selectable_menu_item_colors_init(kiln_m3_selectable_menu_item_colors* s);
 struct kiln_popup_properties {
     size_t size;
     bool focusable;
@@ -1731,22 +1747,6 @@ struct kiln_m3_menu_item_shapes {
     const kiln_shape* selected_shape;
 };
 KILN_API void kiln_m3_menu_item_shapes_init(kiln_m3_menu_item_shapes* s);
-struct kiln_m3_selectable_menu_item_colors {
-    size_t size;
-    kiln_color text_color;
-    kiln_color container_color;
-    kiln_color leading_icon_color;
-    kiln_color trailing_content_color;
-    kiln_color disabled_text_color;
-    kiln_color disabled_container_color;
-    kiln_color disabled_leading_icon_color;
-    kiln_color disabled_trailing_content_color;
-    kiln_color selected_text_color;
-    kiln_color selected_container_color;
-    kiln_color selected_leading_icon_color;
-    kiln_color selected_trailing_content_color;
-};
-KILN_API void kiln_m3_selectable_menu_item_colors_init(kiln_m3_selectable_menu_item_colors* s);
 struct kiln_m3_modal_bottom_sheet_properties {
     size_t size;
     kiln_secure_flag_policy secure_policy;
@@ -3271,11 +3271,16 @@ KILN_API void kiln_m3_menu_defaults_item_shapes(kiln_key key, const kiln_shape* 
 KILN_API void kiln_m3_menu_defaults_group_shapes(kiln_key key, const kiln_shape* shape, const kiln_shape* inactive_shape, kiln_m3_menu_group_shapes* out);
 KILN_API void kiln_m3_menu_defaults_item_colors(kiln_key key, kiln_m3_menu_item_colors* out);
 KILN_API void kiln_m3_menu_defaults_item_vibrant_colors(kiln_key key, kiln_m3_menu_item_colors* out);
+KILN_API void kiln_m3_menu_defaults_item_colors_text_color(kiln_key key, kiln_color text_color, kiln_color leading_icon_color, kiln_color trailing_icon_color, kiln_color disabled_text_color, kiln_color disabled_leading_icon_color, kiln_color disabled_trailing_icon_color, kiln_m3_menu_item_colors* out);
+KILN_API void kiln_m3_menu_defaults_item_vibrant_colors_text_color(kiln_key key, kiln_color text_color, kiln_color leading_icon_color, kiln_color trailing_icon_color, kiln_color disabled_text_color, kiln_color disabled_leading_icon_color, kiln_color disabled_trailing_icon_color, kiln_m3_menu_item_colors* out);
 KILN_API void kiln_m3_menu_defaults_selectable_item_colors(kiln_key key, kiln_m3_selectable_menu_item_colors* out);
 KILN_API void kiln_m3_menu_defaults_selectable_item_vibrant_colors(kiln_key key, kiln_m3_selectable_menu_item_colors* out);
+KILN_API void kiln_m3_menu_defaults_selectable_item_colors_overrides(kiln_key key, const kiln_m3_selectable_menu_item_colors* overrides, kiln_m3_selectable_menu_item_colors* out);
+KILN_API void kiln_m3_menu_defaults_selectable_item_vibrant_colors_overrides(kiln_key key, const kiln_m3_selectable_menu_item_colors* overrides, kiln_m3_selectable_menu_item_colors* out);
 KILN_API kiln_arrangement kiln_m3_menu_defaults_dropdown_menu_item_horizontal_arrangement(kiln_key key);
 KILN_API void kiln_m3_menu_defaults_dropdown_menu_group_label(kiln_key key, const kiln_modifier* modifier, kiln_fn content, kiln_alignment content_alignment, kiln_padding padding);
 KILN_API void kiln_m3_menu_defaults_dropdown_menu_item_trailing_label(kiln_key key, const kiln_modifier* modifier, kiln_fn content);
+KILN_API void kiln_m3_menu_defaults_dropdown_menu_item_trailing_label_padding(kiln_key key, const kiln_modifier* modifier, kiln_padding padding, kiln_fn content);
 KILN_API void kiln_m3_dropdown_menu(kiln_key key, bool expanded, kiln_fn on_dismiss_request, const kiln_modifier* modifier, const kiln_m3_dropdown_menu_options* options, kiln_fn content);
 KILN_API void kiln_m3_dropdown_menu_group(kiln_key key, const kiln_m3_menu_group_shapes* shapes, const kiln_modifier* modifier, const kiln_m3_dropdown_menu_group_options* options, kiln_fn content);
 KILN_API void kiln_m3_dropdown_menu_item(kiln_key key, kiln_fn text, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_dropdown_menu_item_options* options);
