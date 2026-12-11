@@ -159,6 +159,7 @@ namespace kiln::foundation {
         rt::Key m_FirstKey = rt::Key::Positional();
         bool m_HasFirstKey = false;
         bool m_HadItems = false;   // hadFirstNotEmptyLayout
+        bool m_ResetItemAnimations = false;   // the position jumped: item animations start over
         // updateFromMeasureResult for an empty layout: no first item (so no key); the position
         // starts over at 0 once there have been items, and the initial one is kept until then.
         void OnEmptyLayout() {

@@ -447,6 +447,38 @@ TEST(AnimateItemMovesAndFadesItems) {
     CHECK_EQ(nodes[3]->PositionInRoot().y, 60.0f - 30.0f);
 }
 
+TEST(AnimateItemSnapsWhenTheListJumps) {
+    // LazyListState.snapToItemIndexInternal resets the item animator on a position change: a
+    // jump is not a move, so items land at once and running animations stop.
+    std::map<int, LayoutNode*> nodes;
+    Harness h;
+    LazyListState state;
+    rt::State<std::vector<int>> data{ std::vector<int>{ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 } };
+    h.Run([&] {
+        const auto& d = data.Get();
+        LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&, d](LazyListScope& s) {
+            s.Items(int(d.size()), [&, d](int i) {
+                Box(Sink(AnimateItem(SizeMod(Modifier{}, Dp(100), Dp(20))), nodes, d[size_t(i)]));
+            }, [d](int i) { return rt::Key(d[size_t(i)] + 1); });
+        });
+    });
+    data.Set({ 9, 0, 1, 2, 3, 4, 5, 6, 7, 8 });
+    h.Pump();
+    h.Frames(3);
+    CHECK(nodes[1]->PositionInRoot().y < 40.0f);   // sliding down
+    state.RequestScrollToItem(2);                  // key 1 first
+    h.Pump();
+    CHECK_EQ(nodes[1]->PositionInRoot().y, 0.0f);
+    CHECK_EQ(nodes[2]->PositionInRoot().y, 20.0f);
+    h.Frames(80);
+    CHECK_EQ(nodes[1]->PositionInRoot().y, 0.0f);
+    // An item that comes into view through a jump does not fade in either.
+    state.RequestScrollToItem(5);
+    h.Pump();
+    CHECK_EQ(nodes[4]->PositionInRoot().y, 0.0f);
+    CHECK_EQ(nodes[8]->PositionInRoot().y, 80.0f);
+}
+
 TEST(AnimateItemSlidesItemsInAndOutAcrossTheEdges) {
     std::map<int, LayoutNode*> nodes;
     Harness h;

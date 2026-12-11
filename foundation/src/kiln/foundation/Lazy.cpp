@@ -225,6 +225,17 @@ namespace kiln::foundation {
                 if (to == 0 && fade.Float() == 0) { disappeared = true; if (onDisappeared) onDisappeared(); }
                 if (to == 1) appearing = false;
             }
+            // ItemInfo's animations release(): stop, drop the offset and fade, start over.
+            void Release() {
+                placementJob.Cancel();
+                fadeJob.Cancel();
+                placementTarget = anim::Vec{ 0, 0, 0, 0 };
+                placement.SnapTo(placementTarget);
+                delta.Set(IntOffset{});
+                fade.SnapTo(1.0f);
+                alpha.Set(1.0f);
+                targetSet = placing = movingAway = appearing = disappearing = disappeared = false;
+            }
             kiln::Function<void()> onDisappeared;   // the layout drops the item then
             bool Busy() const { return placing || appearing || (disappearing && !disappeared); }
         };
@@ -308,6 +319,13 @@ namespace kiln::foundation {
         };
         struct AnimItem { int index; IntOffset cur; int size; int lane; Constraints constraints; };
         AnimFrame AnimBegin(const std::vector<int>& placedIndices);
+        // LazyLayoutItemAnimator.reset after a jump: the next layout places items as a first one.
+        void ResetItemAnimations(LazyStateBase& st) {
+            if (!st.m_ResetItemAnimations) return;
+            st.m_ResetItemAnimations = false;
+            for (auto& [k, a] : anims) a->Release();
+            hadLayout = false;
+        }
         void AnimPlace(LayoutNode& self, AnimFrame& f, const std::vector<AnimItem>& items, IntOffset shift, int mainMax, bool reverse,
                        int spacing, int firstIndex, std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>>& fading);
         kiln::Function<int(const Density&, int, int)> pageSize;
@@ -709,6 +727,7 @@ namespace kiln::foundation {
     void LazyStateBase::ScrollToItem(int index, int offset) {
         ScrollSession session(*this, {});
         if (!session.Current()) return;
+        if (m_Index.Peek() != index || m_Offset.Peek() != offset) m_ResetItemAnimations = true;   // a jump, not a move
         m_Index.Set(index);
         m_Offset.Set(offset);
         m_HasFirstKey = false;
@@ -718,6 +737,7 @@ namespace kiln::foundation {
 
     void LazyStateBase::RequestScrollToItem(int index, int offset) {
         StopScroll();
+        if (m_Index.Peek() != index || m_Offset.Peek() != offset) m_ResetItemAnimations = true;   // a jump, not a move
         m_Index.Set(index);
         m_Offset.Set(offset);
         m_HasFirstKey = false;
@@ -726,6 +746,7 @@ namespace kiln::foundation {
     }
 
     void LazyStateBase::SnapToItem(int index, int offset) {
+        if (m_Index.Peek() != index || m_Offset.Peek() != offset) m_ResetItemAnimations = true;   // a jump, not a move
         m_Index.Set(index);
         m_Offset.Set(offset);
         m_HasFirstKey = false;
@@ -1288,6 +1309,7 @@ namespace kiln::foundation {
         stagVisibleOffsets.clear();
         for (int i : visible) stagVisibleOffsets[i] = byIndex[i]->main;
 
+        if (!pass.lookingAhead) ResetItemAnimations(st);
         AnimFrame af = pass.lookingAhead ? AnimFrame{} : AnimBegin(visible);
         std::vector<LayoutNode*> nowActive;
         std::vector<const Slot*> used;
@@ -1798,6 +1820,7 @@ namespace kiln::foundation {
         for (auto& l : lines) for (auto& cell : l.cells) placedIndices.push_back(cell.index);
         if (sticking) for (auto& cell : sticking->cells) placedIndices.push_back(cell.index);
         // Item animations run in the main (approach) pass; lookahead places at the targets.
+        if (!pass.lookingAhead) ResetItemAnimations(st);
         AnimFrame af = pass.lookingAhead ? AnimFrame{} : AnimBegin(placedIndices);
         const bool animating = af.animating;
         auto& disappearing = af.disappearing;
