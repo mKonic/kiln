@@ -1630,6 +1630,101 @@ TEST(LazyListCacheWindowCanSkipIdlePopulation) {
     }
 }
 
+namespace {
+    // LazyListNestedPrefetchingTest tracks work order, not just what eventually gets attached.
+    struct NestedListPrefetchCase {
+        using Event = std::tuple<char, int, int>;  // compose or measure, parent, child (-1 for the parent itself)
+        std::vector<Event> events;
+        std::map<int, LayoutNode*> nodes;
+        LazyListState outer;
+        Harness h;
+
+        Modifier TrackMeasure(Modifier m, int i, int j) {
+            return LayoutMod(std::move(m), [this, i, j](MeasureScope& s, Measurable& child, const Constraints& c) {
+                events.emplace_back('m', i, j);
+                auto& p = child.Measure(c);
+                return s.Layout(p.Width(), p.Height(), [&p](PlacementScope& ps) { ps.Place(p, 0, 0); });
+            });
+        }
+        static int Tag(int i, int j) { return i * 100 + j; }
+        NestedListPrefetchCase(int firstChild, int width) {
+            CHECK(!ListPrefetchCase::RunIdle());
+            h.rootW = width;
+            h.rootH = 45;
+            h.Run([this, firstChild, width] {
+                LazyColumn(FillMax({}, Axis::Both), outer, [this, firstChild, width](LazyListScope& list) {
+                    list.Items(100, [this, firstChild, width](int i) {
+                        events.emplace_back('c', i, -1);
+                        auto& row = RememberLazyListState(firstChild);
+                        const auto m = SizeMod({}, Dp(float(width)), Dp(30));
+                        LazyRow(Sink(TrackMeasure(m, i, -1), nodes, Tag(i, -1)), row, [this, i](LazyListScope& children) {
+                            children.Items(30, [this, i](int j) {
+                                events.emplace_back('c', i, j);
+                                Box(Sink(TrackMeasure(SizeMod({}, Dp(30), Dp(30)), i, j), nodes, Tag(i, j)));
+                            });
+                        });
+                    });
+                });
+            });
+            events.clear();
+        }
+        void Scroll(float px) { outer.ConsumeScrollDelta(px); h.Pump(); }
+        void Idle() { CHECK(!ListPrefetchCase::RunIdle()); }
+        std::vector<Event> WorkFor(int i) const {
+            std::vector<Event> matching;
+            for (const Event& e : events) if (std::get<1>(e) == i) matching.push_back(e);
+            return matching;
+        }
+    };
+}
+
+TEST(LazyListPrefetchPrecomposesNestedItemsBeforeMeasuringTheParent) {
+    for (const int first : { 0, 5 }) {
+        NestedListPrefetchCase f(first, 45);
+        f.Scroll(5);
+        f.Idle();
+        const std::vector<NestedListPrefetchCase::Event> expected{
+            { 'c', 2, -1 }, { 'c', 2, first }, { 'c', 2, first + 1 },
+            { 'm', 2, -1 }, { 'm', 2, first }, { 'm', 2, first + 1 },
+        };
+        CHECK_EQ(f.WorkFor(2), expected);
+        CHECK(f.nodes.contains(f.Tag(2, -1)) && f.nodes.contains(f.Tag(2, first)) && f.nodes.contains(f.Tag(2, first + 1)));
+        CHECK(!f.nodes.contains(f.Tag(2, first + 2)));
+    }
+}
+
+TEST(LazyListPrefetchCancelsNestedItemsWithTheirParent) {
+    NestedListPrefetchCase f(0, 45);
+    f.Scroll(30);
+    f.Idle();
+    CHECK(f.nodes.contains(f.Tag(3, -1)) && f.nodes.contains(f.Tag(3, 0)) && f.nodes.contains(f.Tag(3, 1)));
+    f.Scroll(90);
+    f.Scroll(30);
+    f.Idle();
+    CHECK(!f.nodes.contains(f.Tag(3, -1)) && !f.nodes.contains(f.Tag(3, 0)) && !f.nodes.contains(f.Tag(3, 1)));
+    f.Scroll(3000);
+    CHECK(!f.nodes.contains(f.Tag(3, 0)));
+}
+
+TEST(LazyListPrefetchAdaptsNestedCountToMeasuredVisibility) {
+    NestedListPrefetchCase f(5, 75); // three nested items fit instead of the initial precompose count of two
+    f.Scroll(5);
+    f.Idle();
+    const std::vector<NestedListPrefetchCase::Event> first{
+        { 'c', 2, -1 }, { 'c', 2, 5 }, { 'c', 2, 6 }, { 'm', 2, -1 }, { 'm', 2, 5 },
+        { 'm', 2, 6 }, { 'c', 2, 7 }, { 'm', 2, 7 },
+    };
+    CHECK_EQ(f.WorkFor(2), first);
+    f.events.clear();
+    f.Scroll(30);
+    f.Idle();
+    const std::vector<NestedListPrefetchCase::Event> next{
+        { 'c', 3, -1 }, { 'c', 3, 5 }, { 'c', 3, 6 }, { 'c', 3, 7 },
+        { 'm', 3, -1 }, { 'm', 3, 5 }, { 'm', 3, 6 }, { 'm', 3, 7 },
+    };
+    CHECK_EQ(f.WorkFor(3), next);
+}
+
 TEST(LazyListRequestScrollToItem) {
     // LazyListRequestScrollTest (items 40 high, a 100 high list).
     {

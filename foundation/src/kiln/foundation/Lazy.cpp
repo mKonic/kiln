@@ -686,9 +686,14 @@ namespace kiln::foundation {
             Constraints constraints;
             std::optional<std::uint64_t> key;   // explicit windows belong to a specific dataset
             bool cancelled = false, composed = false, measured = false, urgent = false;
+            bool premeasure = true, resolvedNested = false;
+            std::size_t nextNested = 0;
+            std::vector<std::weak_ptr<LazyCore>> nestedLayouts;
+            std::vector<std::shared_ptr<PrefetchItem>> nestedRequests;
+            void Cancel();
             bool Execute(ui::PrefetchRequestScope& scope) override;
         };
-        struct PrefetchTimes { std::int64_t compose = 0, measure = 0; };
+        struct PrefetchTimes { std::int64_t compose = 0, measure = 0; int nestedCount = -1; };
         std::map<std::uint64_t, PrefetchTimes> prefetchTimes;   // by content type
         std::vector<std::shared_ptr<PrefetchItem>> prefetching;
         std::set<std::uint64_t> prefetched;   // composed ahead, kept until a measure uses them
@@ -718,8 +723,8 @@ namespace kiln::foundation {
         std::shared_ptr<PrefetchItem> windowRequest;
 
         void CancelPrefetch() {
-            for (auto& p : prefetching) p->cancelled = true;
-            if (auto request = std::exchange(windowRequest, {})) request->cancelled = true;
+            for (auto& p : prefetching) p->Cancel();
+            if (auto request = std::exchange(windowRequest, {})) request->Cancel();
             prefetching.clear();
             prefetched.clear();   // the next measure recycles the ones it does not use
             prefetchLine = -1;
@@ -747,7 +752,7 @@ namespace kiln::foundation {
             walk(behindEdge, -direction, plan.behind - behindOverflow);
             const int next = plan.fill ? walk(aheadEdge, direction, plan.ahead - aheadOverflow) : -1;
             if (windowRequest && windowRequest->index != next) {
-                windowRequest->cancelled = true;
+                windowRequest->Cancel();
                 windowRequest.reset();
             }
             if (next != -1) {
@@ -1024,6 +1029,19 @@ namespace kiln::foundation {
         MeasureResult Measure(LayoutNode& self, MeasureScope& s, const Constraints& c);
     };
 
+    namespace {
+        void FindNestedLists(const LayoutNode& node, std::vector<std::pair<LayoutNode*, std::shared_ptr<LazyCore>>>& out);
+    }
+
+    void LazyCore::PrefetchItem::Cancel() {
+        if (std::exchange(cancelled, true)) return;
+        for (auto& request : nestedRequests) request->Cancel();
+        // A nested precomposition can still be parked when its parent is cancelled. A later
+        // measure may have claimed it already, in which case it is no longer in `prefetched`.
+        if (!premeasure && composed && key)
+            if (auto c = core.lock(); c && c->prefetched.erase(*key)) c->RequestRemeasure();
+    }
+
     // HandleAndRequestImpl.execute: compose, then premeasure, each only when the time left in the
     // frame covers what it took on average for this content type (or when urgent).
     bool LazyCore::PrefetchItem::Execute(ui::PrefetchRequestScope& scope) {
@@ -1050,7 +1068,37 @@ namespace kiln::foundation {
             times.compose = ui::AverageNanos(times.compose, since(t0));
             composed = true;
         }
-        if (!measured) {
+        if (!resolvedNested) {
+            if (scope.AvailableTimeNanos() <= 0) return true;
+            auto sl = c->slots.find(itemKey);
+            if (sl == c->slots.end()) return false;
+            std::vector<std::pair<LayoutNode*, std::shared_ptr<LazyCore>>> candidates;
+            FindNestedLists(*sl->second.holder, candidates);
+            const int limit = times.nestedCount >= 0 ? times.nestedCount : 2;
+            for (auto& [node, nested] : candidates) {
+                nestedLayouts.push_back(nested);
+                nested->prefetchNode = node;
+                nested->prefetchNodeAlive = node->AliveToken();
+                const int start = std::clamp(nested->state->FirstVisibleItemIndex(), 0, nested->count);
+                const int count = std::min(limit, nested->count - start);
+                for (int i = 0; i < count; ++i) {
+                    auto request = std::make_shared<PrefetchItem>();
+                    request->core = nested;
+                    request->index = start + i;
+                    request->key = nested->KeyOf(request->index).value;
+                    request->premeasure = false;
+                    nestedRequests.push_back(std::move(request));
+                }
+            }
+            resolvedNested = true;
+        }
+        for (; nextNested < nestedRequests.size(); ++nextNested) {
+            auto& nested = nestedRequests[nextNested];
+            nested->urgent |= urgent;
+            if (nested->Execute(scope)) return true;
+            if (cancelled) return false;
+        }
+        if (premeasure && !measured) {
             if (!fits(times.measure)) return true;
             auto sl = c->slots.find(itemKey);
             if (sl == c->slots.end() || !sl->second.holder) return false;
@@ -1058,6 +1106,14 @@ namespace kiln::foundation {
             const auto& p = sl->second.holder->AsMeasurable().Measure(constraints);
             times.measure = ui::AverageNanos(times.measure, since(t0));
             measured = true;
+            if (!nestedLayouts.empty()) {
+                int ideal = std::numeric_limits<int>::max();
+                for (auto& weak : nestedLayouts)
+                    if (auto nested = weak.lock(); nested && nested->listState)
+                        ideal = std::min(ideal, int(nested->listState->LayoutInfo().visibleItemsInfo.size()));
+                if (ideal != std::numeric_limits<int>::max())
+                    times.nestedCount = times.nestedCount < 0 ? ideal : int((3LL * times.nestedCount + ideal) / 4);
+            }
             if (c->windowRequest.get() == this) {
                 c->windowItems.insert_or_assign(index, WindowItem{ itemKey, c->vertical ? p.Height() : p.Width() });
                 c->windowRequest.reset();
@@ -2611,6 +2667,16 @@ namespace kiln::foundation {
             }
             void OnDeactivate() override { if (core && node) core->DisposeAll(*node); }
         };
+
+        void FindNestedLists(const LayoutNode& node, std::vector<std::pair<LayoutNode*, std::shared_ptr<LazyCore>>>& out) {
+            for (auto* child : node.Children()) {
+                if (auto* lazy = dynamic_cast<const LazyPolicy*>(child->Policy().get())) {
+                    if (lazy->core && lazy->core->listState) out.emplace_back(child, lazy->core);
+                    continue; // the nearest lazy layout controls discovery in this subtree
+                }
+                FindNestedLists(*child, out);
+            }
+        }
 
         // The composable part shared by lists and grids; `configure` fills the core.
         // StickyHeaderBringIntoViewSpec: the area under a sticking header does not count as visible.
