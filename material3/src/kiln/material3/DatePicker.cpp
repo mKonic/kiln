@@ -115,16 +115,17 @@ namespace kiln::material3 {
         auto saver = rt::ListSaver<std::shared_ptr<DatePickerState>>(
             [](const std::shared_ptr<DatePickerState>& s) {
                 const auto sel = s->SelectedDateMillis();
-                return rt::SavedValue::List{ sel ? rt::SavedValue(double(*sel)) : rt::SavedValue(), double(s->DisplayedMonthMillis()),
-                                             s->YearRange().first, s->YearRange().last, int(s->GetDisplayMode()) };
+                return rt::SavedValue::List{ sel ? rt::SavedValue(*sel) : rt::SavedValue(), s->DisplayedMonthMillis(), s->YearRange().first,
+                                             s->YearRange().last, int(s->GetDisplayMode()) };
             },
             [locale, selectableDates](const rt::SavedValue::List& l) -> std::optional<std::shared_ptr<DatePickerState>> {
-                if (l.size() < 5) return std::nullopt;
-                std::optional<std::int64_t> sel;
-                if (auto n = rt::SavedNumber(l[0])) sel = std::int64_t(*n);
-                const auto month = std::int64_t(rt::SavedNumber(l[1]).value_or(0));
-                const IntRange range{ int(rt::SavedNumber(l[2]).value_or(1900)), int(rt::SavedNumber(l[3]).value_or(2100)) };
-                return std::make_shared<DatePickerState>(locale, sel, month, range, DisplayMode(int(rt::SavedNumber(l[4]).value_or(0))), selectableDates);
+                if (l.size() != 5) return std::nullopt;
+                const auto sel = internal::SavedMillis(l[0]);
+                const auto month = internal::SavedMillis(l[1]);
+                const auto range = internal::SavedYearRange(l[2], l[3]);
+                const auto mode = internal::SavedDisplayMode(l[4]);
+                if (!sel || !month || !*month || !range || !mode) return std::nullopt;
+                return std::make_shared<DatePickerState>(locale, *sel, *month, *range, *mode, selectableDates);
             });
         auto& s = rt::RememberSaveable<std::shared_ptr<DatePickerState>>(
             [&] { return std::make_shared<DatePickerState>(locale, initialSelected, initialDisplayed, yearRange, initialMode, selectableDates); }, saver, {}, key);

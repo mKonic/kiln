@@ -8,6 +8,7 @@
 #include "kiln/runtime/Composition.h"
 #include <kiln/Function.h>
 
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -113,6 +114,17 @@ namespace kiln::rt {
         if (const auto* i = std::get_if<std::int64_t>(&v.v)) return double(*i);
         if (const auto* d = std::get_if<double>(&v.v)) return *d;
         return std::nullopt;
+    }
+    // Reads a saved whole number within [lo, hi] (an integer, or a float with no fraction), else
+    // nullopt. Floats beyond 2^53 are rejected: they no longer hold every whole number.
+    inline std::optional<std::int64_t> SavedInteger(const SavedValue& v, std::int64_t lo, std::int64_t hi) {
+        std::int64_t n;
+        if (const auto* i = std::get_if<std::int64_t>(&v.v)) n = *i;
+        else if (const auto* d = std::get_if<double>(&v.v)) {
+            if (!(std::fabs(*d) <= 9007199254740992.0) || std::trunc(*d) != *d) return std::nullopt;
+            n = std::int64_t(*d);
+        } else return std::nullopt;
+        return n >= lo && n <= hi ? std::optional<std::int64_t>(n) : std::nullopt;
     }
 
     class SaveableStateRegistry {

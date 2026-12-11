@@ -5,11 +5,30 @@
 #include "kiln/foundation/Lazy.h"
 #include <kiln/Function.h>
 #include "kiln/material3/DatePicker.h"
+#include "kiln/runtime/Saveable.h"
 
 namespace kiln::material3::internal {
 
     inline constexpr ui::Dp RecommendedSizeForAccessibility{ 48 }, MonthYearHeight{ 56 }, DatePickerHorizontalPadding{ 12 };
     inline constexpr int MaxCalendarRows = 6, YearsInRow = 3;
+
+    // Saved-state readers for the picker states: nullopt marks a value the state cannot hold.
+    // Millis: null (no date) or a whole number within 2^53 of the epoch.
+    inline std::optional<std::optional<std::int64_t>> SavedMillis(const rt::SavedValue& v) {
+        if (std::holds_alternative<std::monostate>(v.v)) return std::optional<std::int64_t>{};
+        constexpr std::int64_t Limit = std::int64_t(1) << 53;
+        if (const auto n = rt::SavedInteger(v, -Limit, Limit)) return std::optional<std::int64_t>(*n);
+        return std::nullopt;
+    }
+    inline std::optional<IntRange> SavedYearRange(const rt::SavedValue& first, const rt::SavedValue& last) {
+        const auto a = rt::SavedInteger(first, -999999, 999999), b = rt::SavedInteger(last, -999999, 999999);
+        if (!a || !b || *a > *b) return std::nullopt;
+        return IntRange{ int(*a), int(*b) };
+    }
+    inline std::optional<DisplayMode> SavedDisplayMode(const rt::SavedValue& v) {
+        if (const auto n = rt::SavedInteger(v, int(DisplayMode::Picker), int(DisplayMode::Input))) return DisplayMode(*n);
+        return std::nullopt;
+    }
 
     // The top area (title, headline and mode toggle over a divider) above `content`. The range
     // picker passes focus targets that sit before and after the content.

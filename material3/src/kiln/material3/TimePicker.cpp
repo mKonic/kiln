@@ -155,13 +155,18 @@ namespace kiln::material3 {
         // [hour, minute, is24hour, selection].
         auto saver = rt::ListSaver<std::shared_ptr<TimePickerState>>(
             [](const std::shared_ptr<TimePickerState>& s) {
-                return rt::SavedValue::List{ s->Hour(), s->Minute(), s->Is24Hour() ? 1 : 0, int(s->Selection()) };
+                return rt::SavedValue::List{ s->Hour(), s->Minute(), s->Is24Hour(), int(s->Selection()) };
             },
             [](const rt::SavedValue::List& l) -> std::optional<std::shared_ptr<TimePickerState>> {
                 if (l.size() < 3) return std::nullopt;
-                const Sel selection = l.size() > 3 && rt::SavedNumber(l[3]).value_or(0) == double(int(Sel::Minute)) ? Sel::Minute : Sel::Hour;
-                return MakeTimePickerState(int(rt::SavedNumber(l[0]).value_or(0)), int(rt::SavedNumber(l[1]).value_or(0)),
-                                           rt::SavedNumber(l[2]).value_or(0) != 0, selection);
+                const auto hour = rt::SavedInteger(l[0], 0, MaxHourValue), minute = rt::SavedInteger(l[1], 0, MaxMinuteValue);
+                // Older saves kept is24hour as 0 or 1.
+                std::optional<bool> is24;
+                if (const auto* b = std::get_if<bool>(&l[2].v)) is24 = *b;
+                else if (const auto n = rt::SavedInteger(l[2], 0, 1)) is24 = *n == 1;
+                if (!hour || !minute || !is24) return std::nullopt;
+                const Sel selection = l.size() > 3 && rt::SavedInteger(l[3], int(Sel::Minute), int(Sel::Minute)) ? Sel::Minute : Sel::Hour;
+                return MakeTimePickerState(int(*hour), int(*minute), *is24, selection);
             });
         return rt::RememberSaveable<std::shared_ptr<TimePickerState>>([&] { return MakeTimePickerState(initialHour, initialMinute, is24); }, saver, {}, key);
     }

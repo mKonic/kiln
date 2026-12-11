@@ -87,21 +87,19 @@ namespace kiln::material3 {
         const std::string locale = ui::PlatformLocale();
         if (!selectable) selectable = DatePickerDefaults::AllDates();
         // [start or null, end or null, displayedMonthMillis, yearRange first, last, displayMode].
-        auto opt = [](const rt::SavedValue& v) -> std::optional<std::int64_t> {
-            if (auto n = rt::SavedNumber(v)) return std::int64_t(*n);
-            return std::nullopt;
-        };
         auto saver = rt::ListSaver<std::shared_ptr<DateRangePickerState>>(
             [](const std::shared_ptr<DateRangePickerState>& s) {
                 const auto a = s->SelectedStartDateMillis(), b = s->SelectedEndDateMillis();
-                return rt::SavedValue::List{ a ? rt::SavedValue(double(*a)) : rt::SavedValue(), b ? rt::SavedValue(double(*b)) : rt::SavedValue(),
-                                             double(s->DisplayedMonthMillis()), s->YearRange().first, s->YearRange().last, int(s->GetDisplayMode()) };
+                return rt::SavedValue::List{ a ? rt::SavedValue(*a) : rt::SavedValue(), b ? rt::SavedValue(*b) : rt::SavedValue(),
+                                             s->DisplayedMonthMillis(), s->YearRange().first, s->YearRange().last, int(s->GetDisplayMode()) };
             },
-            [locale, selectable, opt](const rt::SavedValue::List& l) -> std::optional<std::shared_ptr<DateRangePickerState>> {
-                if (l.size() < 6) return std::nullopt;
-                const IntRange range{ int(rt::SavedNumber(l[3]).value_or(1900)), int(rt::SavedNumber(l[4]).value_or(2100)) };
-                return std::make_shared<DateRangePickerState>(locale, opt(l[0]), opt(l[1]), opt(l[2]), range,
-                                                              DisplayMode(int(rt::SavedNumber(l[5]).value_or(0))), selectable);
+            [locale, selectable](const rt::SavedValue::List& l) -> std::optional<std::shared_ptr<DateRangePickerState>> {
+                if (l.size() != 6) return std::nullopt;
+                const auto start = internal::SavedMillis(l[0]), end = internal::SavedMillis(l[1]), month = internal::SavedMillis(l[2]);
+                const auto range = internal::SavedYearRange(l[3], l[4]);
+                const auto mode = internal::SavedDisplayMode(l[5]);
+                if (!start || !end || !month || !*month || !range || !mode) return std::nullopt;
+                return std::make_shared<DateRangePickerState>(locale, *start, *end, *month, *range, *mode, selectable);
             });
         auto& s = rt::RememberSaveable<std::shared_ptr<DateRangePickerState>>(
             [&] { return std::make_shared<DateRangePickerState>(locale, start, end, displayed, yearRange, mode, selectable); }, saver, {}, key);

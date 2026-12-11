@@ -14155,6 +14155,85 @@ TEST(TimePickerStatesRestoreToTheirOwnCalls) {
     }
 }
 
+namespace {
+    // Composes `remember` under a registry restored from `saved`, then runs `change` on what it
+    // remembered and returns that with the registry's save. One call site for every pass, so
+    // saveable keys match.
+    template<typename S>
+    std::pair<S, rt::SaveableStateRegistry::Values> ComposeSaved(const rt::SaveableStateRegistry::Values& saved, const kiln::Function<S()>& remember,
+                                                                 const kiln::Function<void(S&)>& change = {}) {
+        rt::SaveableStateRegistry registry(saved);
+        rt::SaveableStateRegistry* r = &registry;
+        S state{};
+        PhoneHarness h;
+        Themed(h, [&state, r, &remember] { rt::Composition::Current()->Provide(rt::LocalSaveableStateRegistry, r, [&] { state = remember(); }); });
+        if (change) change(state);
+        return { state, rt::SaveableStateRegistry::Deserialize(rt::SaveableStateRegistry::Serialize(registry.PerformSave())) };
+    }
+    template<typename S>
+    S RestoreSaved(const rt::SaveableStateRegistry::Values& saved, const kiln::Function<S()>& remember) { return ComposeSaved(saved, remember).first; }
+
+    // `saved` with element `index` of every saved list replaced.
+    rt::SaveableStateRegistry::Values WithSavedElement(rt::SaveableStateRegistry::Values saved, std::size_t index, rt::SavedValue value) {
+        for (auto& [key, values] : saved)
+            for (auto& v : values)
+                if (auto* list = std::get_if<rt::SavedValue::List>(&v.v); list && index < list->size()) (*list)[index] = value;
+        return saved;
+    }
+}
+
+TEST(PickerStatesRejectCorruptedSavedValues) {
+    using Values = rt::SaveableStateRegistry::Values;
+    static constexpr std::int64_t Nov13 = 1699833600000, Nov14 = 1699920000000;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+
+    kiln::Function<std::shared_ptr<TimePickerState>()> time = [] { return RememberTimePickerState(14, 54, true); };
+    const Values timeSaved = ComposeSaved<std::shared_ptr<TimePickerState>>(
+        Values{}, time, [](auto& s) {
+            s->SetHour(9);
+        }).second;
+    CHECK_EQ(RestoreSaved(timeSaved, time)->Hour(), 9);
+    // Older saves kept is24hour as 1.
+    CHECK_EQ(RestoreSaved(WithSavedElement(timeSaved, 2, 1), time)->Hour(), 9);
+    for (const rt::SavedValue bad : { rt::SavedValue(24), rt::SavedValue(8.5), rt::SavedValue(nan), rt::SavedValue("9") }) {
+        const auto s = RestoreSaved(WithSavedElement(timeSaved, 0, bad), time);
+        CHECK(s->Hour() == 14 && s->Minute() == 54);
+    }
+    CHECK_EQ(RestoreSaved(WithSavedElement(timeSaved, 1, 60), time)->Hour(), 14);
+    CHECK_EQ(RestoreSaved(WithSavedElement(timeSaved, 2, 2), time)->Hour(), 14);
+
+    kiln::Function<std::shared_ptr<DatePickerState>()> date = [] { return RememberDatePickerState(Nov13); };
+    const Values dateSaved = ComposeSaved<std::shared_ptr<DatePickerState>>(
+        Values{}, date, [](auto& s) {
+            s->SetSelectedDateMillis(Nov14);
+            s->SetDisplayMode(DisplayMode::Input);
+        }).second;
+    {
+        const auto s = RestoreSaved(dateSaved, date);
+        CHECK(s->SelectedDateMillis() == Nov14 && s->GetDisplayMode() == DisplayMode::Input);
+    }
+    CHECK(!RestoreSaved(WithSavedElement(dateSaved, 0, rt::SavedValue()), date)->SelectedDateMillis());
+    for (const auto& [index, bad] : std::vector<std::pair<std::size_t, rt::SavedValue>>{
+             { 0, nan }, { 0, 1e300 }, { 0, "x" }, { 1, rt::SavedValue() }, { 2, 2101 }, { 3, 0.5 }, { 4, 2 } }) {
+        const auto s = RestoreSaved(WithSavedElement(dateSaved, index, bad), date);
+        CHECK(s->SelectedDateMillis() == Nov13 && s->GetDisplayMode() == DisplayMode::Picker);
+    }
+
+    kiln::Function<std::shared_ptr<DateRangePickerState>()> range = [] { return RememberDateRangePickerState(Nov13, Nov14); };
+    const Values rangeSaved = ComposeSaved<std::shared_ptr<DateRangePickerState>>(
+        Values{}, range, [](auto& s) {
+            s->SetSelection(Nov14, std::nullopt);
+        }).second;
+    {
+        const auto s = RestoreSaved(rangeSaved, range);
+        CHECK(s->SelectedStartDateMillis() == Nov14 && !s->SelectedEndDateMillis());
+    }
+    for (const auto& [index, bad] : std::vector<std::pair<std::size_t, rt::SavedValue>>{ { 1, true }, { 3, 2101 }, { 5, -1 } }) {
+        const auto s = RestoreSaved(WithSavedElement(rangeSaved, index, bad), range);
+        CHECK(s->SelectedStartDateMillis() == Nov13 && s->SelectedEndDateMillis() == Nov14);
+    }
+}
+
 TEST(TimePickerStatesKeepTheirCallSites) {
     // A state created under a condition ahead of others (a dialog's) does not take their slots:
     // each call site has its own key.
