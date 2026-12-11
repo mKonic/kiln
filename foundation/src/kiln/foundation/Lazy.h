@@ -158,6 +158,15 @@ namespace kiln::foundation {
         }
         rt::Key m_FirstKey = rt::Key::Positional();
         bool m_HasFirstKey = false;
+        bool m_HadItems = false;   // hadFirstNotEmptyLayout
+        // updateFromMeasureResult for an empty layout: no first item (so no key); the position
+        // starts over at 0 once there have been items, and the initial one is kept until then.
+        void OnEmptyLayout() {
+            m_HasFirstKey = false;
+            if (!m_HadItems) return;
+            m_Index.Set(0);
+            m_Offset.Set(0);
+        }
         LayoutNode* m_Node = nullptr;   // the layout, for forced remeasure
         std::vector<Line> m_Lines;
         int m_SlotsPerLine = 1, m_Spacing = 0, m_TotalItems = 0;

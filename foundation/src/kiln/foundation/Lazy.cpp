@@ -872,6 +872,7 @@ namespace kiln::foundation {
             st.m_Lines.clear();
             st.m_TotalItems = 0;
             st.m_LastConsumed = st.m_PendingScroll = 0;
+            st.OnEmptyLayout();
             st.SetCanScroll(false);
             st.OnMeasured();
             return s.Layout(c.minWidth, c.minHeight);
@@ -1318,6 +1319,7 @@ namespace kiln::foundation {
             st.m_Offset.Set(firstOffset);
             st.m_FirstKey = KeyOf(std::min(first, count - 1));
             st.m_HasFirstKey = true;
+            st.m_HadItems = true;
             st.m_LastConsumed = consumed;
             st.SetCanScroll(std::any_of(out.co.begin(), out.co.end(), [&](int v) { return v > viewport; }) ||
                             std::all_of(out.ci.begin(), out.ci.end(), [&](int v) { return v < count - 1; }));
@@ -1651,6 +1653,7 @@ namespace kiln::foundation {
             st.m_LastConsumed = st.m_PendingScroll = 0;
             st.m_Lines.clear();
             st.m_TotalItems = 0;
+            st.OnEmptyLayout();
             publishEmpty();
             st.OnMeasured();
             return s.Layout(c.minWidth, c.minHeight);
@@ -1830,6 +1833,7 @@ namespace kiln::foundation {
             st.m_Offset.Set(-pos);
             st.m_FirstKey = KeyOf(firstIndex);
             st.m_HasFirstKey = true;
+            st.m_HadItems = true;
             st.m_LastConsumed = consumed;
             st.m_PendingScroll = remainder;
             st.SetCanScroll(!(lastLine == lineCount - 1 && end <= viewport));

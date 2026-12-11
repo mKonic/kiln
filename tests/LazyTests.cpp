@@ -94,6 +94,39 @@ TEST(LazyColumnKeepsPositionByKey) {
     CHECK_EQ(state.FirstVisibleItemScrollOffset(), 5);
 }
 
+TEST(LazyListPositionAcrossEmptyLayouts) {
+    // LazyListScrollPosition.updateFromMeasureResult: an empty first layout keeps the initial
+    // position; once items have been shown, an empty layout starts over at the top and forgets
+    // the first item's key.
+    Harness h;
+    LazyListState state(5, 4);
+    rt::State<std::vector<int>> data(std::vector<int>{});
+    h.Run([&] {
+        LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+            const auto& d = data.Get();
+            s.Items(int(d.size()), [&](int) { Box(SizeMod(Modifier{}, Dp(100), Dp(30))); },
+                    [&d](int i) { return rt::Key(d[i]); });
+        });
+    });
+    CHECK_EQ(state.FirstVisibleItemIndex(), 5);
+    std::vector<int> items(20);
+    for (int i = 0; i < 20; ++i) items[std::size_t(i)] = 100 + i;
+    data.Set(items);
+    h.Pump();
+    CHECK_EQ(state.FirstVisibleItemIndex(), 5);
+    CHECK_EQ(state.FirstVisibleItemScrollOffset(), 4);
+    data.Set({});
+    h.Pump();
+    CHECK_EQ(state.FirstVisibleItemIndex(), 0);
+    CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
+    // The old first item (key 105) is back at index 7: not followed, the list stays at the top.
+    std::vector<int> shifted{ 1, 2 };
+    shifted.insert(shifted.end(), items.begin(), items.end());
+    data.Set(shifted);
+    h.Pump();
+    CHECK_EQ(state.FirstVisibleItemIndex(), 0);
+}
+
 TEST(LazyLayoutInfoAndAnimateScrollToItem) {
     Harness h;
     LazyListState state;
