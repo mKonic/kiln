@@ -1752,7 +1752,10 @@ namespace kiln::foundation {
             break;
         }
         int end = pos + lines.back().size;
-        while (end < viewport + after && lines.back().line < lineCount - 1) {
+        // Until the end padding is reached (maxMainAxis, at least 0), and while lines still
+        // start in the before padding (padding larger than the list).
+        const int maxMainAxis = std::max(0, viewport + after);
+        while ((end < maxMainAxis || end + spacing <= 0) && lines.back().line < lineCount - 1) {
             lines.push_back(measureLine(lines.back().line + 1));
             end += spacing + lines.back().size;
         }

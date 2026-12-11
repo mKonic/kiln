@@ -1276,3 +1276,63 @@ TEST(LazyListPlacesItemsInTheBeforeContentPadding) {
     CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
     CHECK_EQ(nodes[0]->PositionInRoot().y, 10.0f);
 }
+
+TEST(LazyListPaddingLargerThanTheList) {
+    // LazyListsContentPaddingTest.totalPaddingLargerParentSize_*: 30 high items, 30 of padding at
+    // each end of a 45 high list.
+    struct Case { const char* name; kiln::Function<void(LazyListState&)> act; int index, offset;
+                  std::vector<std::pair<int, int>> visible; std::map<int, float> at; std::vector<int> absent; };
+    const std::vector<Case> cases{
+        { "initialState", [](LazyListState&) {}, 0, 0, { { 0, 0 } }, { { 0, 30.0f } }, { 1 } },
+        { "scrollByPadding", [](LazyListState& s) { s.ConsumeScrollDelta(30); }, 1, 0, { { 0, -30 }, { 1, 0 } }, { { 0, 0.0f }, { 1, 30.0f } }, {} },
+        { "scrollToLastItem", [](LazyListState& s) { s.ScrollToItem(3); }, 3, 0, { { 2, -30 }, { 3, 0 } }, { { 2, 0.0f }, { 3, 30.0f } }, { 1 } },
+        { "scrollToLastItemByDelta", [](LazyListState& s) { s.ConsumeScrollDelta(90); }, 3, 0, { { 2, -30 }, { 3, 0 } }, { { 2, 0.0f }, { 3, 30.0f } }, { 1 } },
+        { "scrollTillTheEnd", [](LazyListState& s) { s.ConsumeScrollDelta(135); }, 3, 45, { { 3, -45 } }, { { 3, -15.0f } }, { 2 } },
+    };
+    // eachPaddingLargerParentSize_*: 60 of padding at each end.
+    const std::vector<Case> each{
+        { "each initialState", [](LazyListState&) {}, 0, 0, { { 0, 0 } }, {}, {} },
+        { "each scrollByPadding", [](LazyListState& s) { s.ConsumeScrollDelta(60); }, 2, 0, { { 0, -60 }, { 1, -30 }, { 2, 0 } },
+          { { 0, 0.0f }, { 1, 30.0f } }, {} },
+        { "each scrollToLastItem", [](LazyListState& s) { s.ScrollToItem(3); }, 3, 0, { { 1, -60 }, { 2, -30 }, { 3, 0 } },
+          { { 1, 0.0f }, { 2, 30.0f } }, {} },
+        { "each scrollToLastItemByDelta", [](LazyListState& s) { s.ConsumeScrollDelta(90); }, 3, 0, { { 1, -60 }, { 2, -30 }, { 3, 0 } },
+          { { 1, 0.0f }, { 2, 30.0f } }, {} },
+        { "each scrollTillTheEnd", [](LazyListState& s) { s.ConsumeScrollDelta(195); }, 3, 105, { { 3, -105 } }, {}, {} },
+    };
+    std::vector<std::pair<const Case*, int>> all;
+    for (const auto& c : cases) all.emplace_back(&c, 30);
+    for (const auto& c : each) all.emplace_back(&c, 60);
+    for (const auto& [cp, padding] : all) {
+        const Case& c = *cp;
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.contentPadding.top = options.contentPadding.bottom = Dp(float(padding));
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(45), Dp(45)), state, [&](LazyListScope& s) {
+                    s.Items(4, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(30), Dp(30)), nodes, i)); });
+                }, options);
+            });
+        });
+        c.act(state);
+        h.Pump();
+        if (state.FirstVisibleItemIndex() != c.index || state.FirstVisibleItemScrollOffset() != c.offset)
+            std::fprintf(stderr, "%s: position %d/%d\n", c.name, state.FirstVisibleItemIndex(), state.FirstVisibleItemScrollOffset());
+        CHECK_EQ(state.FirstVisibleItemIndex(), c.index);
+        CHECK_EQ(state.FirstVisibleItemScrollOffset(), c.offset);
+        const auto& info = state.LayoutInfo().visibleItemsInfo;
+        std::vector<std::pair<int, int>> visible;
+        for (const auto& v : info) visible.emplace_back(v.index, v.offset);
+        if (visible != c.visible) {
+            std::fprintf(stderr, "%s: visible", c.name);
+            for (auto [i, o] : visible) std::fprintf(stderr, " %d@%d", i, o);
+            std::fprintf(stderr, "\n");
+        }
+        CHECK(visible == c.visible);
+        for (const auto& [i, y] : c.at) CHECK(nodes.count(i) && nodes[i]->PositionInRoot().y == y);
+        for (int i : c.absent) CHECK(nodes.count(i) == 0);
+    }
+}
