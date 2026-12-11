@@ -5,6 +5,7 @@
 #include "kiln/foundation/Focus.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Lazy.h"
+#include "kiln/foundation/Pager.h"
 #include "kiln/runtime/Saveable.h"
 #include "kiln/ui/PrefetchScheduler.h"
 #include <set>
@@ -1063,4 +1064,53 @@ TEST(LazyListRequestScrollToItem) {
         const auto& visible = state.LayoutInfo().visibleItemsInfo;
         CHECK(!visible.empty() && visible.back().index == 15);
     }
+}
+
+TEST(LazyLayoutInfoDescribesTheViewportWithoutItems) {
+    // LazyListLayoutInfoTest.emptyContent / viewportOffsetsAndSizeAreCorrectWithContentPadding:
+    // a 45 high list, 10 before and 15 after the content (swapped when reversed: the padding
+    // values name the top and bottom).
+    for (const bool reverse : { false, true }) {
+        for (const int items : { 0, 4 }) {
+            Harness h;
+            LazyListState state;
+            LazyListOptions options;
+            options.reverseLayout = reverse;
+            options.contentPadding.top = Dp(reverse ? 15 : 10);
+            options.contentPadding.bottom = Dp(reverse ? 10 : 15);
+            h.Run([&] {
+                Column(Modifier{}, [&] {   // loose constraints: the list takes its own size
+                    LazyColumn(SizeMod(Modifier{}, Dp(90), Dp(45)), state, [&](LazyListScope& s) {
+                        s.Items(items, [](int) { Box(SizeMod(Modifier{}, Dp(45), Dp(45))); });
+                    }, options);
+                });
+            });
+            const auto& info = state.LayoutInfo();
+            CHECK_EQ(info.viewportStartOffset, -10);
+            CHECK_EQ(info.viewportEndOffset, 45 - 10);
+            CHECK_EQ(info.beforeContentPadding, 10);
+            CHECK_EQ(info.afterContentPadding, 15);
+            CHECK(info.viewportSize == (IntSize{ 90, 45 }));
+            CHECK_EQ(info.reverseLayout, reverse);
+            CHECK_EQ(info.totalItemsCount, items);
+        }
+    }
+    // Grids and pagers too.
+    Harness h;
+    LazyGridState grid;
+    LazyStaggeredGridState staggered;
+    PagerState pager(0, 0, [] { return 0; });
+    h.Run([&] {
+        Column(Modifier{}, [&] {
+            LazyVerticalGrid(SizeMod(Modifier{}, Dp(90), Dp(40)), GridCells::Fixed(2), grid, [](LazyGridScope&) {});
+            HorizontalPager(SizeMod(Modifier{}, Dp(80), Dp(40)), pager, [](int) {});
+            LazyVerticalStaggeredGrid(SizeMod(Modifier{}, Dp(70), Dp(20)), GridCells::Fixed(2), staggered, [](LazyStaggeredGridScope&) {});
+        });
+    });
+    CHECK(grid.LayoutInfo().viewportSize == (IntSize{ 90, 40 }));
+    CHECK_EQ(grid.LayoutInfo().viewportEndOffset, 40);
+    CHECK(pager.LayoutInfo().viewportSize == (IntSize{ 80, 40 }));
+    CHECK_EQ(pager.LayoutInfo().viewportEndOffset, 80);
+    CHECK(staggered.LayoutInfo().viewportSize == (IntSize{ 70, 20 }));
+    CHECK_EQ(staggered.LayoutInfo().viewportEndOffset, 20);
 }

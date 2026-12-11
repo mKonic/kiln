@@ -896,6 +896,19 @@ namespace kiln::foundation {
             st.m_LastConsumed = st.m_PendingScroll = 0;
             st.OnEmptyLayout();
             st.SetCanScroll(false);
+            if (stagState) {   // LazyStaggeredGridMeasure without items: the viewport alone
+                LazyGridLayoutInfo info;
+                info.viewportStartOffset = -before;
+                info.viewportEndOffset = mainMax - before;
+                info.viewportSize = { c.minWidth, c.minHeight };
+                info.orientation = vertical ? Orientation::Vertical : Orientation::Horizontal;
+                info.beforeContentPadding = before;
+                info.afterContentPadding = after;
+                info.mainAxisItemSpacing = spacing;
+                info.reverseLayout = reverse;
+                info.maxSpan = lanes;
+                if (!(stagState->m_Info.Peek() == info)) stagState->m_Info.Set(std::move(info));
+            }
             st.OnMeasured();
             return s.Layout(c.minWidth, c.minHeight);
         }
@@ -1638,16 +1651,34 @@ namespace kiln::foundation {
         auto publishEmpty = [&] {
             const LazyStateBase::MeasuredAxis axis{ before, after, mainMax, pagePx, spacing, reverse };
             if (!(st.m_Axis.Peek() == axis)) st.m_Axis.Set(axis);
+            // The measure result without items still describes the viewport (LazyListMeasure,
+            // LazyGridMeasure and PagerMeasure for itemsCount <= 0).
+            auto viewport = [&](auto& info) {
+                info.viewportStartOffset = -before;
+                info.viewportEndOffset = mainMax - before;
+                info.viewportSize = { c.minWidth, c.minHeight };
+                info.orientation = vertical ? Orientation::Vertical : Orientation::Horizontal;
+                info.beforeContentPadding = before;
+                info.afterContentPadding = after;
+                info.reverseLayout = reverse;
+            };
             if (listState) {
                 LazyListLayoutInfo info;
-                info.orientation = vertical ? Orientation::Vertical : Orientation::Horizontal;
-                info.viewportSize = { c.minWidth, c.minHeight };
+                viewport(info);
+                info.mainAxisItemSpacing = spacing;
                 if (!(listState->m_Info.Peek() == info)) listState->m_Info.Set(std::move(info));
             } else if (gridState) {
                 LazyGridLayoutInfo info;
-                info.orientation = vertical ? Orientation::Vertical : Orientation::Horizontal;
-                info.viewportSize = { c.minWidth, c.minHeight };
+                viewport(info);
+                info.mainAxisItemSpacing = spacing;
+                info.maxSpan = slotsPerLine;
                 if (!(gridState->m_Info.Peek() == info)) gridState->m_Info.Set(std::move(info));
+            } else if (pager) {
+                PagerLayoutInfoBase info;
+                viewport(info);
+                info.pageSize = pagePx;
+                info.pageSpacing = spacing;
+                st.OnPagerLayout(std::move(info));
             }
         };
 
