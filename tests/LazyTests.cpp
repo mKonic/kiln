@@ -1218,3 +1218,61 @@ TEST(LazyListRejectsANegativeItemCount) {
     });
     CHECK(thrown);
 }
+
+TEST(LazyListWithAZeroSizedFirstItem) {
+    // LazyListTest.withZeroSizedFirstItem_shouldNotConsumedDrag / _shouldKeepItemOnSizeChange.
+    std::map<int, LayoutNode*> nodes;
+    Harness h;
+    LazyListState state;
+    rt::State<float> firstSize{ 0.0f };
+    LazyListOptions options;
+    options.contentPadding = { Dp(10), Dp(10), Dp(10), Dp(10) };
+    h.Run([&] {
+        LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+            s.Item([&] { Box(Sink(SizeMod(Modifier{}, Dp(firstSize.Get()), Dp(firstSize.Get())), nodes, -1)); });
+            s.Items(10, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(100), Dp(20)), nodes, i)); });
+        }, options);
+    });
+    CHECK_EQ(state.ConsumeScrollDelta(-30), 0.0f);   // at the top: nothing to scroll back to
+    h.Pump();
+    CHECK_EQ(state.FirstVisibleItemIndex(), 0);
+    CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
+    firstSize.Set(20);
+    h.Pump();
+    CHECK(nodes.count(-1) == 1);
+    CHECK_EQ(nodes[-1]->PositionInRoot().y, 10.0f);   // shown, after the padding
+    CHECK_EQ(nodes[0]->PositionInRoot().y, 30.0f);
+}
+
+TEST(LazyListPlacesItemsInTheBeforeContentPadding) {
+    // LazyListMeasure: items in the before padding are composed and placed, while the state's
+    // position skips them. 20 high items, 10 of padding above, scrolled by 25: item 0 ends 5 px
+    // into the padding.
+    std::map<int, LayoutNode*> nodes;
+    Harness h;
+    LazyListState state;
+    LazyListOptions options;
+    options.contentPadding.top = Dp(10);
+    h.Run([&] {
+        LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+            s.Items(20, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(100), Dp(20)), nodes, i)); });
+        }, options);
+    });
+    state.ConsumeScrollDelta(25);
+    h.Pump();
+    CHECK_EQ(state.FirstVisibleItemIndex(), 1);
+    CHECK_EQ(state.FirstVisibleItemScrollOffset(), 5);
+    CHECK(nodes.count(0) == 1);
+    if (nodes.count(0)) CHECK_EQ(nodes[0]->PositionInRoot().y, -15.0f);
+    CHECK_EQ(state.LayoutInfo().visibleItemsInfo.front().index, 0);
+    // Back by 5: item 0 still in the padding; by 30 more: at the top again.
+    state.ConsumeScrollDelta(-5);
+    h.Pump();
+    CHECK_EQ(state.FirstVisibleItemIndex(), 1);
+    CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
+    state.ConsumeScrollDelta(-30);
+    h.Pump();
+    CHECK_EQ(state.FirstVisibleItemIndex(), 0);
+    CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
+    CHECK_EQ(nodes[0]->PositionInRoot().y, 10.0f);
+}

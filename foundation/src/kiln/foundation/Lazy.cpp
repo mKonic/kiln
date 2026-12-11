@@ -1732,8 +1732,11 @@ namespace kiln::foundation {
         int pos = -st.m_Offset.Peek() - wholeDelta;
 
         std::vector<MLine> lines;
-        // Scrolled backward past the first line: measure earlier lines.
-        while (pos > 0 && line > 0) {
+        // minOffset: lines in the before-content padding are composed and placed too (and with
+        // negative spacing, the line it overlaps).
+        const int minOffset = -before + std::min(spacing, 0);
+        // Scrolled backward past the first line, or room in the padding: measure earlier lines.
+        while (pos > minOffset && line > 0) {
             --line;
             pos -= measureLine(line).size + spacing;
         }
@@ -1744,7 +1747,7 @@ namespace kiln::foundation {
         const int viewport = mainMax - before - after;
         for (;;) {
             MLine ml = measureLine(line);
-            if (pos + ml.size + spacing <= 0 && line < lineCount - 1) { pos += ml.size + spacing; ++line; continue; }
+            if (pos + ml.size + spacing <= minOffset && line < lineCount - 1) { pos += ml.size + spacing; ++line; continue; }
             lines.push_back(std::move(ml));
             break;
         }
@@ -1765,13 +1768,23 @@ namespace kiln::foundation {
                 pos -= lines.front().size + spacing;
             }
         }
-        // Drop lines that ended up above the viewport after the pull-back.
-        while (lines.size() > 1 && pos + lines.front().size + spacing <= 0) {
+        // Drop lines that ended up above the viewport (and its padding) after the pull-back.
+        while (lines.size() > 1 && pos + lines.front().size + spacing <= minOffset) {
             pos += lines.front().size + spacing;
             lines.erase(lines.begin());
         }
 
         const int firstIndex = lines.front().first, lastIndex = lines.back().last;
+        // The state's position ignores lines lying wholly in the before padding (a first line
+        // at offset 0 stays first even when it is empty).
+        std::size_t stateLine = 0;
+        int stateOffset = -pos;
+        if (before > 0 || spacing < 0)
+            while (stateOffset != 0 && lines[stateLine].size + spacing <= stateOffset && stateLine + 1 < lines.size()) {
+                stateOffset -= lines[stateLine].size + spacing;
+                ++stateLine;
+            }
+        const int stateIndex = lines[stateLine].first;
         const int lastLine = lines.back().line;
         std::vector<int> offsets;
         {
@@ -1889,11 +1902,11 @@ namespace kiln::foundation {
         }
 
         if (!pass.approach) {
-            if (st.m_Index.Peek() != firstIndex || st.m_Offset.Peek() != -pos)
+            if (st.m_Index.Peek() != stateIndex || st.m_Offset.Peek() != stateOffset)
                 if (self.GetOwner()) self.GetOwner()->InvalidateSemantics(true);   // bounds moved
-            st.m_Index.Set(firstIndex);
-            st.m_Offset.Set(-pos);
-            st.m_FirstKey = KeyOf(firstIndex);
+            st.m_Index.Set(stateIndex);
+            st.m_Offset.Set(stateOffset);
+            st.m_FirstKey = KeyOf(stateIndex);
             st.m_HasFirstKey = true;
             st.m_HadItems = true;
             st.m_LastConsumed = consumed;
