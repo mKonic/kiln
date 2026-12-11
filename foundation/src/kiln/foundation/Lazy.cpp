@@ -2741,16 +2741,19 @@ namespace kiln::foundation {
         int MainSize(const LazyGridLayoutInfo& info, const LazyGridItemInfo& it) {
             return info.orientation == Orientation::Vertical ? it.size.height : it.size.width;
         }
-        int ListAverage(const LazyListLayoutInfo& info) {
+        std::int64_t ListAverage(const LazyListLayoutInfo& info) {
             if (info.visibleItemsInfo.empty()) return 0;
-            int sum = 0;
+            std::int64_t sum = 0;
             for (const auto& it : info.visibleItemsInfo) sum += it.size;
-            return sum / int(info.visibleItemsInfo.size()) + info.mainAxisItemSpacing;
+            return sum / std::int64_t(info.visibleItemsInfo.size()) + info.mainAxisItemSpacing;
         }
-        int ListContent(const LazyListLayoutInfo& info) {
-            const int padding = info.beforeContentPadding + info.afterContentPadding;
+        std::int64_t ListContent(const LazyListLayoutInfo& info) {
+            const std::int64_t padding = std::int64_t(info.beforeContentPadding) + info.afterContentPadding;
             if (info.totalItemsCount == 0) return padding;
-            return (ListAverage(info) - info.mainAxisItemSpacing) * info.totalItemsCount + (info.totalItemsCount - 1) * info.mainAxisItemSpacing + padding;
+            return ListAverage(info) * info.totalItemsCount - info.mainAxisItemSpacing + padding;
+        }
+        int IndicatorInt(std::int64_t px) {
+            return int(std::clamp<std::int64_t>(px, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()));
         }
         int Viewport(const auto& info) { return info.orientation == Orientation::Vertical ? info.viewportSize.height : info.viewportSize.width; }
         int LineOf(const LazyGridLayoutInfo& info, const LazyGridItemInfo& it) { return info.orientation == Orientation::Vertical ? it.row : it.column; }
@@ -2794,10 +2797,12 @@ namespace kiln::foundation {
 
     int LazyListState::Indicator::ScrollOffset() const {
         const auto& info = s->LayoutInfo();
-        const int offset = ListAverage(info) * s->FirstVisibleItemIndex() + s->FirstVisibleItemScrollOffset();
-        return info.reverseLayout ? ListContent(info) - Viewport(info) - offset : offset;
+        const std::int64_t offset = ListAverage(info) * s->FirstVisibleItemIndex() + s->FirstVisibleItemScrollOffset();
+        // Keep the full estimate through the reverse-layout subtraction; clamp only the
+        // published Int, not the terms, or both sides would saturate and incorrectly cancel.
+        return IndicatorInt(info.reverseLayout ? ListContent(info) - Viewport(info) - offset : offset);
     }
-    int LazyListState::Indicator::ContentSize() const { return ListContent(s->LayoutInfo()); }
+    int LazyListState::Indicator::ContentSize() const { return IndicatorInt(ListContent(s->LayoutInfo())); }
     int LazyListState::Indicator::ViewportSize() const { return Viewport(s->LayoutInfo()); }
 
     int LazyGridState::Indicator::ScrollOffset() const {

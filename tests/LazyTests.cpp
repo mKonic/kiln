@@ -3211,3 +3211,111 @@ TEST(LazyStickyHeaderOnlyWrapsItsContent) {
         }
     }
 }
+
+TEST(LazyListScrollIndicatorUpstreamCases) {
+    // LazyListScrollIndicatorTest, in both orientations. Variable sizes are estimated from the
+    // four visible items (including a partially visible fourth item with spacing).
+    struct Case {
+        const char* name;
+        int count, viewport, content, offset = 0;
+        int spacing = 0, startPadding = 0, endPadding = 0;
+        int startIndex = 0, startOffset = 0, jump = -1, scroll = 0;
+        bool reverse = false, variable = false;
+    };
+    const Case cases[] = {
+        { "emptyList", 0, 100, 0 },
+        { "whenContentFits", 3, 200, 150 },
+        { "uniformSizeItems", 10, 250, 500 },
+        { "uniformSizeItems_withItemSpacing", 10, 250, 680, 0, 20 },
+        { .name = "variableSizeItems", .count = 10, .viewport = 300, .content = 750, .variable = true },
+        { .name = "variableSizeItems_withItemSpacing", .count = 10, .viewport = 300, .content = 930,
+          .spacing = 20, .variable = true },
+        { "withContentPadding", 10, 250, 550, 0, 0, 20, 30 },
+        { .name = "withReverseLayout", .count = 20, .viewport = 250, .content = 1050, .offset = 800,
+          .startPadding = 20, .endPadding = 30, .reverse = true },
+        { .name = "withInitialScroll", .count = 20, .viewport = 250, .content = 1050, .offset = 125,
+          .startPadding = 20, .endPadding = 30, .startIndex = 2, .startOffset = 25 },
+        { .name = "reverseLayout_withInitialScroll", .count = 20, .viewport = 250, .content = 1050, .offset = 675,
+          .startPadding = 20, .endPadding = 30, .startIndex = 2, .startOffset = 25, .reverse = true },
+        { .name = "onScrollByOffset", .count = 20, .viewport = 250, .content = 1000, .offset = 80, .scroll = 80 },
+        { .name = "onScrollToIndexAndOffset", .count = 20, .viewport = 250, .content = 1000, .offset = 110, .jump = 2, .scroll = 10 },
+        { .name = "withContentPadding_onScroll", .count = 20, .viewport = 250, .content = 1100, .offset = 40,
+          .startPadding = 70, .endPadding = 30, .scroll = 40 },
+        // The C++ estimates must not overflow signed ints even when only a few items are composed.
+        { .name = "largestList", .count = INT_MAX, .viewport = 250, .content = INT_MAX, .offset = INT_MAX,
+          .startIndex = 100'000'000 },
+        { .name = "largestListReversed", .count = INT_MAX, .viewport = 250, .content = INT_MAX, .offset = INT_MAX,
+          .startIndex = 100'000'000, .reverse = true },
+    };
+    for (const Case& c : cases) for (bool row : { false, true }) {
+        LazyListState state(c.startIndex, c.startOffset);
+        Harness h;
+        h.rootW = h.rootH = 400;
+        h.Run([&] {
+            Column({}, [&, c, row] {
+                LazyListOptions o;
+                o.reverseLayout = c.reverse;
+                o.arrangement = Arrangement::SpacedBy(Dp(c.spacing));
+                const Dp start(c.startPadding), end(c.endPadding);
+                o.contentPadding = row ? PaddingValues{ start, Dp(0), end, Dp(0) }
+                                       : PaddingValues{ Dp(0), start, Dp(0), end };
+                auto m = RequiredSize({}, Dp(row ? c.viewport : 20), Dp(row ? 20 : c.viewport));
+                auto items = [c, row](LazyListScope& s) {
+                    s.Items(c.count, [c, row](int i) {
+                        constexpr int sizes[] = {50, 100, 80, 70, 120};
+                        const int size = c.variable ? sizes[i % 5] : 50;
+                        Box(RequiredSize({}, Dp(row ? size : 20), Dp(row ? 20 : size)));
+                    });
+                };
+                if (row) LazyRow(m, state, items, o);
+                else LazyColumn(m, state, items, o);
+            });
+        });
+        if (c.jump != -1) state.ScrollToItem(c.jump);
+        if (c.scroll) state.ScrollBy(float(c.scroll));
+        h.Pump();
+        const auto* indicator = state.ScrollIndicator();
+        CHECK(indicator != nullptr);
+        if (!indicator) continue;
+        const int offset = indicator->ScrollOffset(), content = indicator->ContentSize(), viewport = indicator->ViewportSize();
+        if (offset != c.offset || content != c.content || viewport != c.viewport)
+            std::fprintf(stderr, "    %s %s: offset/content/viewport %d/%d/%d (want %d/%d/%d)\n",
+                         row ? "row" : "column", c.name, offset, content, viewport, c.offset, c.content, c.viewport);
+        CHECK_EQ(offset, c.offset);
+        CHECK_EQ(content, c.content);
+        CHECK_EQ(viewport, c.viewport);
+    }
+}
+
+TEST(LazyListsIndexedContent) {
+    // LazyListsIndexedTest: count + indexed access is the C++ form of itemsIndexed.
+    // The nonzero beyondBoundsItemCount variants use an internal upstream option.
+    for (bool row : { false, true }) for (bool partiallyVisible : { false, true }) {
+        const std::vector<int> items = partiallyVisible ? std::vector{1, 2, 3, 4} : std::vector{0, 1};
+        const int size = partiallyVisible ? 51 : 50;
+        std::map<int, LayoutNode*> nodes;
+        LazyListState state;
+        Harness h;
+        h.Run([&] {
+            Column({}, [&, items, size] {
+                const auto m = RequiredSize({}, Dp(row ? 100 : 20), Dp(row ? 20 : 100));
+                auto body = [&, items, size](LazyListScope& s) {
+                    s.Items(int(items.size()), [&, items, size](int i) {
+                        auto item = row ? FillParentMaxHeight(Width({}, Dp(size))) : FillParentMaxWidth(Height({}, Dp(size)));
+                        Box(Sink(item, nodes, 10 * i + items[std::size_t(i)]));
+                    });
+                };
+                if (row) LazyRow(m, state, body);
+                else LazyColumn(m, state, body);
+            });
+        });
+        CHECK_EQ(nodes.size(), 2u);
+        for (int i = 0; i < 2; ++i) {
+            const auto it = nodes.find(10 * i + items[std::size_t(i)]);
+            CHECK(it != nodes.end());
+            if (it == nodes.end()) continue;
+            const auto p = it->second->PositionInRoot();
+            CHECK_EQ(row ? p.x : p.y, float(size * i));
+        }
+    }
+}
