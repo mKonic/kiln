@@ -216,8 +216,9 @@ namespace kiln::material3 {
         rt::Saver<std::shared_ptr<WideNavigationRailState>> saver{
             [](const std::shared_ptr<WideNavigationRailState>& s) { return rt::SavedValue(double(s->TargetValue() == WideNavigationRailValue::Expanded)); },
             [spec](const rt::SavedValue& saved) -> std::optional<std::shared_ptr<WideNavigationRailState>> {
-                if (auto n = rt::SavedNumber(saved))
-                    return std::make_shared<StateImpl>(*n != 0 ? WideNavigationRailValue::Expanded : WideNavigationRailValue::Collapsed, spec);
+                // 0 collapsed, 1 expanded; anything else is not a saved value.
+                if (const auto n = rt::SavedInteger(saved, 0, 1))
+                    return std::make_shared<StateImpl>(*n == 1 ? WideNavigationRailValue::Expanded : WideNavigationRailValue::Collapsed, spec);
                 return std::nullopt;
             }
         };

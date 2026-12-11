@@ -19,6 +19,7 @@
 #include "kiln/ui/Locals.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 
 namespace kiln::material3 {
@@ -419,7 +420,9 @@ namespace kiln::material3 {
                 const auto* list = std::get_if<rt::SavedValue::List>(&saved.v);
                 if (!list || list->size() != 3) return std::nullopt;
                 const auto a = rt::SavedNumber((*list)[0]), b = rt::SavedNumber((*list)[1]), c = rt::SavedNumber((*list)[2]);
-                if (!a || !b || !c) return std::nullopt;
+                // Finite values a float holds, as the app bar states restore.
+                const auto fits = [](std::optional<double> n) { return n && std::abs(*n) <= FLT_MAX; };
+                if (!fits(a) || !fits(b) || !fits(c)) return std::nullopt;
                 return std::make_shared<FloatingToolbarState>(float(*a), float(*b), float(*c));
             }
         };

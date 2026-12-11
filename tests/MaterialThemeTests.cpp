@@ -14306,6 +14306,34 @@ TEST(PickerStatesRejectCorruptedSavedValues) {
     }
 }
 
+TEST(FloatingToolbarStateRejectsCorruptedSavedValues) {
+    using Values = rt::SaveableStateRegistry::Values;
+    kiln::Function<std::shared_ptr<FloatingToolbarState>()> toolbar = [] { return RememberFloatingToolbarState(-120, -10, 0); };
+    const Values saved = ComposeSaved<std::shared_ptr<FloatingToolbarState>>(Values{}, toolbar, [](auto& s) { s->SetOffset(-60); }).second;
+    CHECK_EQ(RestoreSaved(saved, toolbar)->Offset(), -60.0f);
+    for (const rt::SavedValue bad : { rt::SavedValue(std::numeric_limits<double>::quiet_NaN()), rt::SavedValue(std::numeric_limits<double>::infinity()),
+                                      rt::SavedValue(1e300), rt::SavedValue("x") }) {
+        const auto s = RestoreSaved(WithSavedElement(saved, 1, bad), toolbar);
+        CHECK(s->Offset() == -10.0f && s->OffsetLimit() == -120.0f);
+    }
+}
+
+TEST(WideNavigationRailStateRejectsCorruptedSavedValues) {
+    using Values = rt::SaveableStateRegistry::Values;
+    kiln::Function<std::shared_ptr<WideNavigationRailState>()> rail = [] { return RememberWideNavigationRailState(WideNavigationRailValue::Collapsed); };
+    const Values saved = ComposeSaved<std::shared_ptr<WideNavigationRailState>>(Values{}, rail).second;
+    Values expanded = saved;
+    for (auto& [key, values] : expanded)
+        for (auto& v : values) v = rt::SavedValue(1.0);
+    CHECK(RestoreSaved(expanded, rail)->TargetValue() == WideNavigationRailValue::Expanded);
+    for (const rt::SavedValue bad : { rt::SavedValue(std::numeric_limits<double>::quiet_NaN()), rt::SavedValue(2), rt::SavedValue(0.5) }) {
+        Values corrupted = saved;
+        for (auto& [key, values] : corrupted)
+            for (auto& v : values) v = bad;
+        CHECK(RestoreSaved(corrupted, rail)->TargetValue() == WideNavigationRailValue::Collapsed);
+    }
+}
+
 TEST(TimePickerStatesKeepTheirCallSites) {
     // A state created under a condition ahead of others (a dialog's) does not take their slots:
     // each call site has its own key.
