@@ -76,6 +76,8 @@ namespace kiln::foundation {
             int PlaceablesCount() const;
             // Measures the slot's `index`-th root ahead of time.
             void Premeasure(int index, const Constraints& constraints);
+            // Internal: also returns the constrained size for the prefetch result.
+            ui::IntSize PremeasureSize(int index, const Constraints& constraints);
         private:
             friend class SubcomposeLayoutState;
             std::weak_ptr<void> m_State;
@@ -106,12 +108,16 @@ namespace kiln::foundation {
         explicit SubcomposeLayoutState(std::shared_ptr<SubcomposeSlotReusePolicy> slotReusePolicy);
         // Composes `content` for `slotId` now (nothing when the layout is not composed yet).
         PrecomposedSlotHandle Precompose(rt::Key slotId, kiln::Function<void()> content);
+        // Internal: match the identity passed to Subcompose when this slot becomes visible.
+        PrecomposedSlotHandle PrecomposeStable(rt::Key slotId, std::shared_ptr<const kiln::Function<void()>> content);
         // createPausedPrecomposition
         PausedPrecomposition CreatePausedPrecomposition(rt::Key slotId, kiln::Function<void()> content);
         const std::shared_ptr<SubcomposeSlotReusePolicy>& SlotReusePolicy() const { return m_Policy; }
         std::shared_ptr<void> Impl() const { return m_Impl; }
 
     private:
+        PrecomposedSlotHandle PrecomposeImpl(rt::Key slotId, kiln::Function<void()> content,
+                                           std::shared_ptr<const kiln::Function<void()>> stable);
         std::shared_ptr<void> m_Impl;
         std::shared_ptr<SubcomposeSlotReusePolicy> m_Policy;
     };

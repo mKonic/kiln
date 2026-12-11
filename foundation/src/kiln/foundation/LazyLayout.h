@@ -166,6 +166,8 @@ namespace kiln::foundation {
     // cancels its request; precomposed items are kept until a measure composes them or the
     // request is cancelled.
     class LazyLayoutPrefetchState {
+        struct ScheduledRequest;
+        struct BoundTarget;
     public:
         struct PrefetchResultScope {
             int index = 0;
@@ -176,11 +178,11 @@ namespace kiln::foundation {
         class PrefetchHandle {
         public:
             PrefetchHandle() = default;
-            void Cancel() { if (m_Handle) m_Handle->Dispose(); m_Handle.reset(); }
-            void MarkAsUrgent() {}   // prefetching is immediate here
+            void Cancel();
+            void MarkAsUrgent();
         private:
             friend class LazyLayoutPrefetchState;
-            std::shared_ptr<SubcomposeLayoutState::PrecomposedSlotHandle> m_Handle;
+            std::shared_ptr<ScheduledRequest> m_Request;
         };
         // NestedPrefetchScope: what a nested lazy layout asks to have prefetched with its parent's
         // item.
@@ -206,10 +208,12 @@ namespace kiln::foundation {
             kiln::Function<LazyLayoutItemProviderPtr()> provider;
             kiln::Function<std::shared_ptr<const kiln::Function<void()>>(int index, const rt::Key& key)> content;
         };
-        void SetTarget(std::optional<Target> t) { m_Target = std::move(t); }
+        void SetTarget(std::optional<Target> t);
 
     private:
-        std::optional<Target> m_Target;
+        PrefetchHandle Schedule(int index, std::optional<Constraints> constraints,
+                                kiln::Function<void(const PrefetchResultScope&)> onItemPremeasured);
+        std::shared_ptr<BoundTarget> m_Target;
         kiln::Function<void(NestedPrefetchScope&)> m_OnNestedPrefetch;
     };
 

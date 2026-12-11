@@ -63,6 +63,7 @@ namespace kiln::foundation {
             rt::Scope* context = nullptr;
             SubcomposeMeasure measure;
             LayoutNode* node = nullptr;
+            std::weak_ptr<const char> nodeAlive;
             bool measuring = false;   // inside Measure: holders measured here are expected
 
             ~State() {
@@ -73,7 +74,7 @@ namespace kiln::foundation {
 
             // The node's own composition was deactivated: every slot leaves.
             void DisposeAll() {
-                if (node) node->SetChildrenDuringMeasure({});
+                if (node && !nodeAlive.expired()) node->SetChildrenDuringMeasure({});
                 for (auto& [k, s] : slots) s.composition.reset();
                 for (auto& [k, s] : reusable) s.composition.reset();
                 slots.clear();
@@ -234,16 +235,19 @@ namespace kiln::foundation {
                 return Claim(slotId, m_State.slots[slotId.value]);
             return Claim(slotId, ComposeSlot(m_State, slotId.value, std::move(content)));
         }
-        std::vector<Measurable*> Scope::Subcompose(rt::Key slotId, const std::shared_ptr<const kiln::Function<void()>>& content) {
-            if (m_State.pass == Pass::Approach && m_State.UsedInLookahead(slotId.value) && m_State.slots.count(slotId.value))
-                return Claim(slotId, m_State.slots[slotId.value]);
-            Slot& slot = SlotFor(m_State, slotId.value);
+        Slot& ComposeStableSlot(State& st, rt::Key slotId, const std::shared_ptr<const kiln::Function<void()>>& content) {
+            Slot& slot = SlotFor(st, slotId.value);
             if (slot.stable != content) {
                 slot.stable = content;
                 slot.composition->SetContent([content] { if (content && *content) (*content)(); });
             }
             slot.composition->Recompose();   // applies pending writes; runs only invalid scopes
-            return Claim(slotId, slot);
+            return slot;
+        }
+        std::vector<Measurable*> Scope::Subcompose(rt::Key slotId, const std::shared_ptr<const kiln::Function<void()>>& content) {
+            if (m_State.pass == Pass::Approach && m_State.UsedInLookahead(slotId.value) && m_State.slots.count(slotId.value))
+                return Claim(slotId, m_State.slots[slotId.value]);
+            return Claim(slotId, ComposeStableSlot(m_State, slotId, content));
         }
         std::vector<Measurable*> Scope::Claim(rt::Key slotId, Slot& slot) {
             State& st = m_State;
@@ -263,6 +267,17 @@ namespace kiln::foundation {
             MeasureResult Measure(MeasureScope& s, std::span<Measurable* const>, const Constraints& c) override {
                 return state->Measure(s, c);
             }
+            ~Policy() override { Release(); }
+            // The external SubcomposeLayoutState may outlive its node. Release its slots and
+            // the measure closure here instead of leaving them tied to a dead composition.
+            void Release() {
+                if (!state) return;
+                state->DisposeAll();
+                state->node = nullptr;
+                state->nodeAlive.reset();
+                state->context = nullptr;
+                state->measure = {};
+            }
             void OnDeactivate() override { if (state) state->DisposeAll(); }
         };
     }
@@ -279,9 +294,11 @@ namespace kiln::foundation {
                                       TakeLocalLayoutDirection(n);
                                       n.SetMeasureManagedChildren(true);
                                       st->node = &n;
+                                      st->nodeAlive = n.AliveToken();
                                       // A reused node keeps its policy; the state is the one composed now.
-                                      if (auto* p = dynamic_cast<Policy*>(n.Policy().get())) p->state = st;
-                                      else {
+                                      if (auto* p = dynamic_cast<Policy*>(n.Policy().get())) {
+                                          if (p->state != st) { p->Release(); p->state = st; }
+                                      } else {
                                           auto np = std::make_shared<Policy>();
                                           np->state = st;
                                           n.SetMeasurePolicy(np);
@@ -335,12 +352,22 @@ namespace kiln::foundation {
     }
 
     SubcomposeLayoutState::PrecomposedSlotHandle SubcomposeLayoutState::Precompose(rt::Key slotId, kiln::Function<void()> content) {
+        return PrecomposeImpl(slotId, std::move(content), nullptr);
+    }
+
+    SubcomposeLayoutState::PrecomposedSlotHandle SubcomposeLayoutState::PrecomposeStable(
+        rt::Key slotId, std::shared_ptr<const kiln::Function<void()>> content) {
+        return PrecomposeImpl(slotId, {}, std::move(content));
+    }
+
+    SubcomposeLayoutState::PrecomposedSlotHandle SubcomposeLayoutState::PrecomposeImpl(
+        rt::Key slotId, kiln::Function<void()> content, std::shared_ptr<const kiln::Function<void()>> stable) {
         PrecomposedSlotHandle h;
         auto st = std::static_pointer_cast<State>(m_Impl);
-        if (!st->node || !st->node->GetOwner()) return h;   // root.isAttached
+        if (st->nodeAlive.expired() || !st->node->GetOwner()) return h;   // root.isAttached
         const bool inUse = st->slots.count(slotId.value) && !st->slots[slotId.value].precomposed;
         if (!inUse) {
-            Slot& slot = ComposeSlot(*st, slotId.value, std::move(content));
+            Slot& slot = stable ? ComposeStableSlot(*st, slotId, stable) : ComposeSlot(*st, slotId.value, std::move(content));
             slot.precomposed = true;
             // Attached (unplaced) after the current children, so it can be premeasured.
             std::vector<LayoutNode*> children(st->node->Children().begin(), st->node->Children().end());
@@ -356,7 +383,7 @@ namespace kiln::foundation {
 
     void SubcomposeLayoutState::PrecomposedSlotHandle::Dispose() {
         auto st = std::static_pointer_cast<State>(m_State.lock());
-        if (!st) return;
+        if (!st || st->nodeAlive.expired()) return;
         auto it = st->slots.find(m_Slot);
         if (it == st->slots.end() || !it->second.precomposed) return;   // claimed by a measure meanwhile
         LayoutNode* holder = it->second.holder.get();
@@ -370,18 +397,24 @@ namespace kiln::foundation {
 
     int SubcomposeLayoutState::PrecomposedSlotHandle::PlaceablesCount() const {
         auto st = std::static_pointer_cast<State>(m_State.lock());
-        if (!st) return 0;
+        if (!st || st->nodeAlive.expired()) return 0;
         auto it = st->slots.find(m_Slot);
-        return it == st->slots.end() ? 0 : int(it->second.holder->Children().size());
+        return it == st->slots.end() || !it->second.precomposed ? 0 : int(it->second.holder->Children().size());
     }
 
     void SubcomposeLayoutState::PrecomposedSlotHandle::Premeasure(int index, const Constraints& c) {
+        PremeasureSize(index, c);
+    }
+
+    IntSize SubcomposeLayoutState::PrecomposedSlotHandle::PremeasureSize(int index, const Constraints& c) {
         auto st = std::static_pointer_cast<State>(m_State.lock());
-        if (!st) return;
+        if (!st || st->nodeAlive.expired() || !st->node->GetOwner()) return {};
         auto it = st->slots.find(m_Slot);
-        if (it == st->slots.end()) return;
+        if (it == st->slots.end() || !it->second.precomposed) return {};
         const auto& kids = it->second.holder->Children();
-        if (index >= 0 && std::size_t(index) < kids.size()) kids[std::size_t(index)]->AsMeasurable().Measure(c);
+        if (index < 0 || std::size_t(index) >= kids.size()) return {};
+        const auto& p = kids[std::size_t(index)]->AsMeasurable().Measure(c);
+        return { p.Width(), p.Height() };
     }
 
     void SubcomposeLayout(SubcomposeLayoutState& state, const Modifier& modifier, SubcomposeMeasure measure) {

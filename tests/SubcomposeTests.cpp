@@ -105,12 +105,17 @@ TEST(LazyItemsSeeLocals) {
 }
 
 TEST(PrecomposedSlotsAreClaimedByMeasureOrDisposed) {
-    Harness h;
-    SubcomposeLayoutState state;
     rt::State<bool> showB(false);
-    int composedA = 0, composedB = 0;
-    auto slotA = [&] { ++composedA; auto& c = *rt::Composition::Current(); c.Remember<int>([] { return 7; }); Box(SizeMod(Modifier{}, Dp(10), Dp(20))); };
+    int composedA = 0, composedB = 0, activeA = 0;
+    SubcomposeLayoutState state;
+    auto slotA = [&] {
+        ++composedA;
+        auto& c = *rt::Composition::Current();
+        c.DisposableEffect({}, [&] { ++activeA; return [&] { --activeA; }; });
+        Box(SizeMod(Modifier{}, Dp(10), Dp(20)));
+    };
     auto slotB = [&] { ++composedB; Box(SizeMod(Modifier{}, Dp(30), Dp(30))); };
+    Harness h;
     h.Run([&] {
         Box(Modifier{}, Alignment::TopStart(), false, [&] {
             SubcomposeLayout(state, Modifier{}, [&](SubcomposeMeasureScope& s, const Constraints& c) {
@@ -133,16 +138,18 @@ TEST(PrecomposedSlotsAreClaimedByMeasureOrDisposed) {
     // A frame that does not use them keeps them composed.
     h.Frame();
     CHECK_EQ(b.PlaceablesCount(), 1);
-    // The measure claims slot 1: the same composition (recomposed with its content).
+    // The measure claims slot 1; its precompose handle no longer exposes any placeables.
     showB.Set(true);
     h.Frame();
-    CHECK_EQ(a.PlaceablesCount(), 1);
+    CHECK_EQ(a.PlaceablesCount(), 0);
+    CHECK_EQ(activeA, 1);
     // Disposing slot 2 drops it; disposing the claimed slot 1 does nothing.
     b.Dispose();
     CHECK_EQ(b.PlaceablesCount(), 0);
     a.Dispose();
     h.Frame();
-    CHECK_EQ(a.PlaceablesCount(), 1);
+    CHECK_EQ(a.PlaceablesCount(), 0);
+    CHECK_EQ(activeA, 1);
     // A paused precomposition completes on its first resume; apply hands over the slot.
     auto paused = state.CreatePausedPrecomposition(rt::Key(3), slotB);
     CHECK(!paused.IsComplete());
@@ -155,6 +162,10 @@ TEST(PrecomposedSlotsAreClaimedByMeasureOrDisposed) {
     cancelled.Cancel();
     CHECK_EQ(composedB, 3);
     c3.Dispose();
+    h.Run([] {});
+    CHECK_EQ(activeA, 0);
+    CHECK_EQ(state.Precompose(rt::Key(5), slotB).PlaceablesCount(), 0);
+    CHECK_EQ(composedB, 3);
     // The fixed-count policy keeps the first ids (trimToSize): the slots that just left.
     SubcomposeSlotReusePolicy::SlotIdsSet ids;
     for (int i = 0; i < 5; ++i) ids.Add(rt::Key(i));

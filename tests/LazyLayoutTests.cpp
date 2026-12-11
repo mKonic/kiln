@@ -6,6 +6,9 @@
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/LazyLayout.h"
 #include "kiln/foundation/Layouts.h"
+#include "kiln/ui/PrefetchScheduler.h"
+
+#include <chrono>
 
 using namespace kiln;
 using namespace kiln::foundation;
@@ -27,10 +30,15 @@ namespace {
         }
     };
 
+    bool RunPrefetch() {
+        return PrefetchScheduler::Main().Run(std::chrono::steady_clock::now() + std::chrono::seconds(1));
+    }
+
     // Items 50 px tall; `composed` counts the items composed now.
     struct Provider final : LazyLayoutItemProvider {
         int count = 100;
         std::set<int>* composed = nullptr;
+        std::map<int, int>* builds = nullptr;
         int ItemCount() const override { return count; }
         rt::Key GetKey(int index) const override { return rt::Key(index); }
         int GetIndex(const rt::Key& key) const override {
@@ -38,6 +46,7 @@ namespace {
             return -1;
         }
         void Item(int index, const rt::Key&) override {
+            if (builds) ++(*builds)[index];
             auto* c = composed;
             rt::Composition::Current()->DisposableEffect(rt::Keys(index), [c, index] {
                 c->insert(index);
@@ -114,6 +123,8 @@ TEST(LazyLayoutPrefetchesAndKeepsPinnedItems) {
     // Prefetching item 4 composes it before a measure needs it.
     auto handle = prefetch.SchedulePrecomposition(4);
     h.Pump();
+    CHECK(!composed.contains(4));
+    CHECK(!RunPrefetch());
     CHECK(composed.contains(4));
     handle.Cancel();
     h.Pump();
@@ -130,6 +141,69 @@ TEST(LazyLayoutPrefetchesAndKeepsPinnedItems) {
     h.Pump();
     CHECK(!composed.contains(2));
     CHECK_EQ(pinned.Size(), 0);
+}
+
+TEST(LazyLayoutPrefetchUsesIdleBudgetAndReportsMeasuredSize) {
+    std::set<int> composed;
+    std::map<int, int> builds;
+    LazyLayoutPrefetchState prefetch;
+    rt::State<int> first(0);
+    int callbacks = 0;
+    Harness h;
+    auto provider = std::make_shared<Provider>();
+    provider->composed = &composed;
+    provider->builds = &builds;
+    h.Run([&] { LazyLayout([provider] { return provider; }, {}, &prefetch, Column(first.Get())); });
+    CHECK(!RunPrefetch());
+    const auto handle = prefetch.SchedulePrecompositionAndPremeasure(4, { 0, 400, 0, Constraints::Infinity },
+        [&](const auto& result) {
+            ++callbacks;
+            CHECK_EQ(result.index, 4);
+            CHECK_EQ(result.PlaceablesCount(), 1);
+            if (result.PlaceablesCount()) CHECK_EQ(result.GetSize(0), (IntSize{400, 50}));
+        });
+    CHECK(PrefetchScheduler::Main().Run(std::chrono::steady_clock::now()));
+    CHECK(!composed.contains(4));
+    CHECK_EQ(callbacks, 0);
+    CHECK(!RunPrefetch());
+    CHECK(composed.contains(4));
+    CHECK_EQ(callbacks, 1);
+    CHECK_EQ(builds[4], 1);
+    first.Set(4);
+    h.Pump();
+    CHECK_EQ(builds[4], 1);
+    auto copy = handle;
+    copy.Cancel(); // the visible measure already claimed the slot
+    CHECK(composed.contains(4));
+}
+
+TEST(LazyLayoutPrefetchDropsCancelledInvalidAndDetachedRequests) {
+    std::set<int> composed;
+    std::map<int, int> builds;
+    LazyLayoutPrefetchState prefetch;
+    int callbacks = 0;
+    Harness h;
+    auto provider = std::make_shared<Provider>();
+    provider->composed = &composed;
+    provider->builds = &builds;
+    auto request = [&](int i) {
+        return prefetch.SchedulePrecompositionAndPremeasure(i, {}, [&](const auto&) { ++callbacks; });
+    };
+    h.Run([&] { LazyLayout([provider] { return provider; }, {}, &prefetch, Column(0)); });
+    auto cancelled = request(10);
+    cancelled.MarkAsUrgent();
+    cancelled.Cancel();
+    request(90);
+    request(-1);
+    provider->count = 20;
+    CHECK(!RunPrefetch());
+    CHECK_EQ(callbacks, 0);
+    CHECK(!builds.contains(10) && !builds.contains(90));
+    request(15);
+    h.Run([] {});
+    CHECK(!RunPrefetch());
+    CHECK_EQ(callbacks, 0);
+    CHECK(!builds.contains(15));
 }
 
 TEST(IntervalContentKeysAndMaps) {
