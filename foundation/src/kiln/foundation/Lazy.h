@@ -27,6 +27,7 @@ namespace kiln::foundation {
         rt::Key key = rt::Key::Positional();   // the item's key, or its index when it has none
         int offset = 0;
         int size = 0;
+        std::optional<rt::Key> contentType;   // as given to the scope; unset when none was
         bool operator==(const LazyListItemInfo&) const = default;
     };
     struct LazyListLayoutInfo {
@@ -70,6 +71,7 @@ namespace kiln::foundation {
         IntOffset offset;
         IntSize size;
         int row = 0, column = 0;
+        std::optional<rt::Key> contentType;   // as given to the scope; unset when none was
         bool operator==(const LazyGridItemInfo&) const = default;
     };
     struct LazyGridLayoutInfo {

@@ -517,6 +517,12 @@ namespace kiln::foundation {
             }
         }
 
+        // The user's content type (LazyListItemInfo.contentType), unset when none was given.
+        std::optional<rt::Key> UserContentType(int index) const {
+            int local = 0;
+            if (const auto* iv = IntervalOf(index, local); iv && iv->contentType) return iv->contentType(local);
+            return std::nullopt;
+        }
         std::uint64_t ContentTypeOf(int index) const {
             int local = 0;
             if (const auto* iv = IntervalOf(index, local); iv && iv->contentType) return iv->contentType(local).value;
@@ -1417,6 +1423,7 @@ namespace kiln::foundation {
                 LazyGridItemInfo ii;
                 ii.index = i;
                 ii.key = UserKey(i);
+                ii.contentType = UserContentType(i);
                 ii.offset = vertical ? IntOffset{ it.cross, it.main } : IntOffset{ it.main, it.cross };
                 ii.size = { it.p->Width(), it.p->Height() };
                 ii.row = -1;
@@ -2045,9 +2052,9 @@ namespace kiln::foundation {
         } else if (listState) {
             LazyListLayoutInfo info;
             // The sticking header precedes the items it covers (its index is lower).
-            if (sticking) info.visibleItemsInfo.push_back({ sticking->first, UserKey(sticking->first), infoOffset(stickingScreen, sticking->size), sticking->size });
+            if (sticking) info.visibleItemsInfo.push_back({ sticking->first, UserKey(sticking->first), infoOffset(stickingScreen, sticking->size), sticking->size, UserContentType(sticking->first) });
             for (std::size_t i = 0; i < lines.size(); ++i)
-                info.visibleItemsInfo.push_back({ lines[i].first, UserKey(lines[i].first), infoOffset(screen[i], lines[i].size), lines[i].size });
+                info.visibleItemsInfo.push_back({ lines[i].first, UserKey(lines[i].first), infoOffset(screen[i], lines[i].size), lines[i].size, UserContentType(lines[i].first) });
             info.viewportStartOffset = -before;
             info.viewportEndOffset = mainMax - before;
             info.totalItemsCount = count;
@@ -2065,6 +2072,7 @@ namespace kiln::foundation {
                     LazyGridItemInfo it;
                     it.index = cell.index;
                     it.key = UserKey(cell.index);
+                    it.contentType = UserContentType(cell.index);
                     it.offset = vertical ? IntOffset{ cell.crossPos, off } : IntOffset{ off, cell.crossPos };
                     it.size = { cell.p->Width(), cell.p->Height() };
                     it.row = vertical ? l.line : cell.column;

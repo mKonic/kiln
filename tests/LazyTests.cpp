@@ -2385,3 +2385,120 @@ TEST(LazyCustomKeys) {
         CHECK_EQ(f.keyCalls, 1);
     }
 }
+
+TEST(LazyListLayoutInfoItems) {
+    // LazyListLayoutInfoTest: 20 px items in a 70 px list, both directions.
+    for (const bool reverse : { false, true }) {
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.reverseLayout = reverse;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(20), Dp(70)), state, [&](LazyListScope& s) {
+                    s.Items(6, [&](int) { Box(SizeMod(Modifier{}, Dp(20), Dp(20))); });
+                }, options);
+            });
+        });
+        auto check = [&](int count, int startIndex, int startOffset, int itemSize = 20, int spacing = 0) {
+            const auto& v = state.LayoutInfo().visibleItemsInfo;
+            CHECK_EQ(int(v.size()), count);
+            int index = startIndex, offset = startOffset;
+            for (const auto& it : v) {
+                CHECK_EQ(it.index, index);
+                CHECK_EQ(it.offset, offset);
+                CHECK_EQ(it.size, itemSize);
+                ++index;
+                offset += it.size + spacing;
+            }
+        };
+        check(4, 0, 0);                         // visibleItemsAreCorrect
+        state.ScrollToItem(1, 10);
+        h.Pump();
+        check(4, 1, -10);                       // visibleItemsAreCorrectAfterScroll
+        CHECK_EQ(state.LayoutInfo().reverseLayout, reverse);
+        CHECK_EQ(state.LayoutInfo().totalItemsCount, 6);
+    }
+    {
+        // visibleItemsAreCorrectWithSpacing.
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.arrangement = Arrangement::SpacedBy(Dp(20));
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(20), Dp(70)), state, [&](LazyListScope& s) {
+                    s.Items(6, [&](int) { Box(SizeMod(Modifier{}, Dp(20), Dp(20))); });
+                }, options);
+            });
+        });
+        const auto& v = state.LayoutInfo().visibleItemsInfo;
+        CHECK_EQ(int(v.size()), 2);
+        if (v.size() == 2) { CHECK_EQ(v[0].offset, 0); CHECK_EQ(v[1].offset, 40); }
+    }
+    {
+        // visibleItemsAreObservableWhenResize: a composable reading layoutInfo sees each change.
+        Harness h;
+        LazyListState state;
+        rt::State<float> size{ 40 };
+        int seen = -1;
+        h.Run([&] {
+            LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+                s.Item([&] { Box(SizeMod(Modifier{}, Dp(size.Get()), Dp(size.Get()))); });
+            });
+            const auto& v = state.LayoutInfo().visibleItemsInfo;
+            seen = v.empty() ? -1 : v[0].size;
+        });
+        h.Pump();
+        CHECK_EQ(seen, 40);
+        size.Set(20);
+        h.Pump();
+        h.Pump();
+        CHECK_EQ(seen, 20);
+    }
+    {
+        // emptyItemsInVisibleItemsInfo / contentTypeIsCorrect.
+        Harness h;
+        LazyListState state;
+        h.Run([&] {
+            LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+                s.Items(2, [](int) { Box(SizeMod(Modifier{}, Dp(20), Dp(20))); }, {}, [](int i) { return rt::Key(i); });
+                s.Item([] {});
+            });
+        });
+        const auto& v = state.LayoutInfo().visibleItemsInfo;
+        CHECK_EQ(int(v.size()), 3);
+        if (v.size() == 3) {
+            CHECK(v[0].contentType == std::optional<rt::Key>(rt::Key(0)));
+            CHECK(v[1].contentType == std::optional<rt::Key>(rt::Key(1)));
+            CHECK(!v[2].contentType);
+            CHECK_EQ(v[2].index, 2);
+        }
+    }
+    for (const bool reverse : { false, true }) {
+        // viewportOffsetsAndSizeAreCorrectWithContentPadding / viewportIsLargerThenTheContent:
+        // 10 px before the content, 15 after (top and bottom swapped for the reversed list).
+        for (const bool small : { false, true }) {
+            Harness h;
+            LazyListState state;
+            LazyListOptions options;
+            options.reverseLayout = reverse;
+            options.contentPadding = PaddingValues{ Dp(0), Dp(reverse ? 15.0f : 10.0f), Dp(0), Dp(reverse ? 10.0f : 15.0f) };
+            h.Run([&] {
+                Column(Modifier{}, [&] {
+                    LazyColumn(SizeMod(Modifier{}, Dp(90), Dp(45)), state, [&](LazyListScope& s) {
+                        if (small) s.Item([] { Box(SizeMod(Modifier{}, Dp(22), Dp(22))); });
+                        else s.Items(4, [](int) { Box(SizeMod(Modifier{}, Dp(45), Dp(45))); });
+                    }, options);
+                });
+            });
+            const auto& info = state.LayoutInfo();
+            // The reversed list scrolls from its bottom: 10 is still the before padding.
+            CHECK_EQ(info.viewportStartOffset, -10);
+            CHECK_EQ(info.viewportEndOffset, 35);
+            CHECK_EQ(info.beforeContentPadding, 10);
+            CHECK_EQ(info.afterContentPadding, 15);
+            CHECK(info.viewportSize == (IntSize{ 90, 45 }));
+        }
+    }
+}
