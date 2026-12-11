@@ -54,7 +54,7 @@ namespace {
         std::set<int> noAnim;
         std::optional<float> crossSize;
         float startPadding = 0, endPadding = 0;
-        bool reverse = false, horizontal = false;
+        bool reverse = false, horizontal = false, lookahead = false;
         int startIndex = 0;
         bool twoChildren = false;      // each item also has a child tagged tag + 1
         std::set<int> secondNoAnim;    // ... without animateItem
@@ -131,8 +131,12 @@ namespace {
                         else LazyColumn(Tag(m, nodes, kContainerTag), st, content, o);
                     });
                 };
-                if (rtl) rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Rtl, body);
-                else body();
+                auto themed = [&] {
+                    if (rtl) rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Rtl, body);
+                    else body();
+                };
+                if (lookahead) foundation::LookaheadScope([&](ui::LookaheadScope&) { themed(); });
+                else themed();
             });
             Pump();
         }
@@ -168,7 +172,7 @@ namespace {
                 if (rev && nodes.count(tag)) want = Container() - MainSize(tag) - want;
                 const int got = Main(tag);
                 if (got != want) {
-                    std::fprintf(stderr, "    tag %d at %d, want %d (fraction %.3f, reverse %d)\n", tag, got, want, double(fraction), int(reverse));
+                    std::fprintf(stderr, "    tag %d at %d, want %d (fraction %.3f, reverse %d, lookahead %d)\n", tag, got, want, double(fraction), int(reverse), int(lookahead));
                     ok = false;
                 }
             }
@@ -179,7 +183,7 @@ namespace {
             for (const auto& [tag, e] : expected) {
                 const int want = int(std::lround(e)), got = Cross(tag);
                 if (got != want) {
-                    std::fprintf(stderr, "    tag %d cross at %d, want %d (fraction %.3f, reverse %d)\n", tag, got, want, double(fraction), int(reverse));
+                    std::fprintf(stderr, "    tag %d cross at %d, want %d (fraction %.3f, reverse %d, lookahead %d)\n", tag, got, want, double(fraction), int(reverse), int(lookahead));
                     ok = false;
                 }
             }
@@ -202,16 +206,18 @@ namespace {
 
     template <class Setup> void ForListVariants(Setup&& setup) {
         for (bool horizontal : { false, true })
-            for (bool reverse : { false, true }) setup(reverse, horizontal);
+            for (bool reverse : { false, true }) setup(reverse, horizontal, false);
+        setup(false, false, true);
     }
 }
 
 TEST(LazyPlacementReordersItems) {
-    ForListVariants([](bool reverse, bool horizontal) {
+    ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
         {   // reorderTwoItems
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.Start({ 0, 1 });
             CHECK(p.Positions({ { 0, 0 }, { 1, kItem } }));
             p.Change({ 1, 0 });
@@ -221,6 +227,7 @@ TEST(LazyPlacementReordersItems) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.Start({ 0, 1 });
             CHECK(p.LayoutInfo() == (std::vector<std::pair<int, int>>{ { 0, 0 }, { 1, int(kItem) } }));
             p.Change({ 1, 0 });
@@ -230,6 +237,7 @@ TEST(LazyPlacementReordersItems) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.Start({ 0, 1, 2, 3, 4 });
             CHECK(p.Positions({ { 0, 0 }, { 1, kItem }, { 2, kItem * 2 }, { 3, kItem * 3 }, { 4, kItem * 4 } }));
             p.Change({ 4, 1, 2, 3, 0 });
@@ -241,6 +249,7 @@ TEST(LazyPlacementReordersItems) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.Start({ 0, 1, 2, 3, 4 });
             p.Change({ 1, 2, 3, 4, 0 });
             p.OnAnimationFrame([&](float f) {
@@ -252,6 +261,7 @@ TEST(LazyPlacementReordersItems) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.noAnim = { 0, 2, 4 };
             p.Start({ 0, 1, 2, 3, 4 });
             p.Change({ 1, 2, 3, 4, 0 });
@@ -263,6 +273,7 @@ TEST(LazyPlacementReordersItems) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.specs = { { 1, Linear(128) }, { 3, Linear(128) } };
             p.Start({ 0, 1, 2, 3, 4 });
             p.Change({ 1, 2, 3, 4, 0 });
@@ -276,11 +287,12 @@ TEST(LazyPlacementReordersItems) {
 }
 
 TEST(LazyPlacementSizeAndArrangementChanges) {
-    ForListVariants([](bool reverse, bool horizontal) {
+    ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
         {   // itemSizeChangeAnimatesNextItems
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.minSize.Set(kItem * 5);
             p.Start({ 0, 1, 2, 3 });
             p.sizes.Set({ { 1, kItem * 2 } });
@@ -294,6 +306,7 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.twoChildren = true;
             p.Start({ 0, 2 });
             CHECK(p.Positions({ { 0, 0 }, { 1, kItem }, { 2, kItem * 2 }, { 3, kItem * 3 } }));
@@ -306,6 +319,7 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.twoChildren = true;
             p.secondNoAnim = { 0, 2 };
             p.Start({ 0, 2 });
@@ -318,6 +332,7 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.arrangement.Set(Arrangement::Center());
             p.minSize.Set(kItem * 5);
             p.Start({ 1, 2, 3 });
@@ -329,9 +344,10 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
             });
         }
     });
-    for (bool horizontal : { false, true }) {   // noAnimationWhenParentSizeChanges_reverseLayout_itemsStayInPlace
+    for (auto [horizontal, lookahead] : { std::pair{ false, false }, std::pair{ true, false }, std::pair{ false, true } }) {   // noAnimationWhenParentSizeChanges_reverseLayout_itemsStayInPlace
         Placement p;
         p.horizontal = horizontal;
+        p.lookahead = lookahead;
         p.reverse = true;
         p.arrangement.Set(horizontal ? Arrangement::Start() : Arrangement::Top());
         p.minSize.Set(kItem * 5);
@@ -343,9 +359,10 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
         p.Frames(1);   // the change lands on this frame
         p.OnAnimationFrame([&](float f) { CHECK(p.Positions({ { 1, 0 }, { 0, kItem } }, false, f)); });
     }
-    for (bool horizontal : { false, true }) {   // noAnimationWhenLayoutShrinksWithItem_reverseLayout
+    for (auto [horizontal, lookahead] : { std::pair{ false, false }, std::pair{ true, false }, std::pair{ false, true } }) {   // noAnimationWhenLayoutShrinksWithItem_reverseLayout
         Placement p;
         p.horizontal = horizontal;
+        p.lookahead = lookahead;
         p.reverse = true;
         p.Start({ 0, 1 });
         CHECK(p.Positions({ { 1, 0 }, { 0, kItem } }, false));
@@ -356,12 +373,13 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
 }
 
 TEST(LazyPlacementMovesOutOfBounds) {
-    ForListVariants([](bool reverse, bool horizontal) {
+    ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
         {   // moveItemToTheBottomOutsideOfBounds (+ _withSpacing)
             for (const float sp : { 0.0f, kSpacing }) {
                 Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
                 const float step = kItem + sp, listSize = kItem * 3 + sp * 2, after = kItem * 3 + sp * 3;
                 p.maxSize.Set(listSize);
                 if (sp > 0) p.arrangement.Set(Arrangement::SpacedBy(Dp(sp)));
@@ -385,6 +403,7 @@ TEST(LazyPlacementMovesOutOfBounds) {
                 Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
                 p.maxSize.Set(variant == 2 ? kItem * 2 : kItem * 3 + sp * 2);
                 p.startIndex = variant == 2 ? 4 : 3;
                 p.emptyHeader = variant == 2;
@@ -408,6 +427,7 @@ TEST(LazyPlacementMovesOutOfBounds) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             const float step = kItem + kSpacing;
             p.arrangement.Set(Arrangement::SpacedBy(Dp(kSpacing)));
             p.Start({ 0, 1, 2, 3 });
@@ -422,10 +442,11 @@ TEST(LazyPlacementMovesOutOfBounds) {
 TEST(LazyPlacementMovesOutOfBoundsMore) {
     {   // moveItemToTheTop_itemWithMoreChildren_outsideBounds_shouldNotCrash (+ the
         // crossAxisAlignmentDefined variant of movingAwayItem_itemWithMoreChildren)
-        for (const bool center : { false, true }) ForListVariants([&](bool reverse, bool horizontal) {
+        for (const bool center : { false, true }) ForListVariants([&](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.maxSize.Set(kItem * 3);
             p.startIndex = 3;
             p.emptyChild = true;
@@ -439,10 +460,11 @@ TEST(LazyPlacementMovesOutOfBoundsMore) {
         });
     }
     {   // moveItemToTheTopOutsideOfBounds_differentSizes
-        ForListVariants([](bool reverse, bool horizontal) {
+        ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.maxSize.Set(kItem2 + kItem3 + kItem);
             p.startIndex = 3;
             p.sizes.Set({ { 3, kItem2 }, { 1, kItem3 } });
@@ -461,10 +483,11 @@ TEST(LazyPlacementMovesOutOfBoundsMore) {
         });
     }
     {   // moveItemToTheBottomOutsideOfBounds_differentSizes
-        ForListVariants([](bool reverse, bool horizontal) {
+        ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             const float listSize = kItem2 + kItem3 + kItem;
             p.maxSize.Set(listSize);
             p.sizes.Set({ { 0, kItem2 }, { 4, kItem3 } });
@@ -482,10 +505,11 @@ TEST(LazyPlacementMovesOutOfBoundsMore) {
         });
     }
     {   // itemWithSpecsIsMovingOut
-        ForListVariants([](bool reverse, bool horizontal) {
+        ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             const float listSize = kItem * 2;
             p.maxSize.Set(listSize);
             p.noAnim = { 0, 2, 3 };
@@ -500,10 +524,11 @@ TEST(LazyPlacementMovesOutOfBoundsMore) {
         });
     }
     {   // moveTwoItemsToTheTopOutsideOfBounds (+ _withReordering)
-        for (const bool reorder : { false, true }) ForListVariants([&](bool reverse, bool horizontal) {
+        for (const bool reorder : { false, true }) ForListVariants([&](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.maxSize.Set(kItem * 3);
             p.startIndex = 3;
             p.Start({ 0, 1, 2, 3, 4, 5 });
@@ -521,10 +546,11 @@ TEST(LazyPlacementMovesOutOfBoundsMore) {
         });
     }
     {   // moveTwoItemsToTheBottomOutsideOfBounds (+ _withReordering)
-        for (const bool reorder : { false, true }) ForListVariants([&](bool reverse, bool horizontal) {
+        for (const bool reorder : { false, true }) ForListVariants([&](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             const float listSize = kItem * 3;
             p.maxSize.Set(listSize);
             p.Start({ 0, 1, 2, 3, 4 });
@@ -545,10 +571,11 @@ TEST(LazyPlacementMovesOutOfBoundsMore) {
 
 TEST(LazyPlacementAlignmentAndPadding) {
     {   // animateAlignmentChange
-        ForListVariants([](bool reverse, bool horizontal) {
+        ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.crossSize = kItem;
             p.itemCross = { { 1, kItem }, { 2, kItem2 }, { 3, kItem3 } };
             p.sizes.Set({ { 1, kItem }, { 2, kItem }, { 3, kItem } });
@@ -566,10 +593,11 @@ TEST(LazyPlacementAlignmentAndPadding) {
         });
     }
     {   // animateAlignmentChange_multipleChildrenPerItem
-        ForListVariants([](bool reverse, bool horizontal) {
+        ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.crossSize = kItem * 2;
             p.itemCross = { { 1, kItem }, { 2, kItem2 }, { 3, kItem3 } };
             p.sizes.Set({ { 1, kItem }, { 2, kItem }, { 3, kItem } });
@@ -585,9 +613,10 @@ TEST(LazyPlacementAlignmentAndPadding) {
         });
     }
     {   // animateAlignmentChange_rtl (vertical only upstream)
-        for (bool reverse : { false, true }) {
+        for (auto [reverse, lookahead] : { std::pair{ false, false }, std::pair{ true, false }, std::pair{ false, true } }) {
             Placement p;
             p.reverse = reverse;
+            p.lookahead = lookahead;
             p.rtl = true;
             p.crossSize = kItem;
             p.itemCross = { { 1, kItem }, { 2, kItem2 }, { 3, kItem3 } };
@@ -605,10 +634,11 @@ TEST(LazyPlacementAlignmentAndPadding) {
         }
     }
     {   // moveItemToEndCausingNextItemsToAnimate_withContentPadding
-        ForListVariants([](bool reverse, bool horizontal) {
+        ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.startPadding = 8;
             p.endPadding = 12;
             p.Start({ 0, 1, 2, 3, 4 });
@@ -622,10 +652,11 @@ TEST(LazyPlacementAlignmentAndPadding) {
         });
     }
     {   // removingItemsCauseOutOfBoundsItemToPopUp_withContentPadding
-        ForListVariants([](bool reverse, bool horizontal) {
+        ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.maxSize.Set(kItem * 4);
             p.startPadding = 8;
             p.endPadding = 12;
@@ -651,10 +682,11 @@ TEST(LazyPlacementScrolling) {
                            Case{ "noAnimationWhenScrollBackwardByLargeOffset", 3, -kItem * 2.5f, 0, false, false },
                            Case{ "noAnimationWhenScrollForwardByLargeOffset_differentSizes", 0, kItem + kItem2 + kItem / 2, 2, true, false },
                            Case{ "noAnimationWhenScrollBackwardByLargeOffset_differentSizes", 3, -(kItem + kItem2 + kItem / 2), 0, true, false } })
-        ForListVariants([&](bool reverse, bool horizontal) {
+        ForListVariants([&](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.maxSize.Set(kItem * 3);
             p.startIndex = c.start;
             if (c.different) p.sizes.Set({ { 1, kItem2 }, { 3, kItem2 }, { 5, kItem2 }, { 7, kItem2 } });
@@ -670,10 +702,11 @@ TEST(LazyPlacementScrolling) {
             });
         });
     {   // noAnimationWhenScrollForwardBySmallOffsetAndThenLargeOffset
-        ForListVariants([&](bool reverse, bool horizontal) {
+        ForListVariants([&](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.maxSize.Set(kItem * 2.2f);
             p.Start(eight);
             p.state->ScrollBy(kItem * 0.5f);
@@ -684,10 +717,11 @@ TEST(LazyPlacementScrolling) {
         });
     }
     {   // noAnimationWhenParentSizeShrinks / noAnimationWhenParentSizeExpands
-        for (const bool shrink : { true, false }) ForListVariants([&](bool reverse, bool horizontal) {
+        for (const bool shrink : { true, false }) ForListVariants([&](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.maxSize.Set(shrink ? kItem * 3 : kItem * 2);
             p.Start({ 0, 1, 2 });
             p.maxSize.Set(shrink ? kItem * 2 : kItem * 3);
@@ -702,10 +736,11 @@ TEST(LazyPlacementScrolling) {
         });
     }
     {   // scrollIsAffectingItemsMovingWithinViewport
-        ForListVariants([](bool reverse, bool horizontal) {
+        ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.maxSize.Set(kItem * 2);
             p.Start({ 0, 1, 2, 3 });
             p.Change({ 0, 2, 1, 3 });
@@ -721,10 +756,11 @@ TEST(LazyPlacementScrolling) {
         });
     }
     {   // scrollIsNotAffectingItemMovingToTheBottomOutsideOfBounds
-        ForListVariants([](bool reverse, bool horizontal) {
+        ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.maxSize.Set(kItem * 2);
             p.Start({ 0, 1, 2, 3, 4 });
             p.Change({ 0, 4, 2, 3, 1 });
@@ -740,10 +776,11 @@ TEST(LazyPlacementScrolling) {
         });
     }
     {   // scrollIsNotAffectingItemMovingToTheTopOutsideOfBounds
-        ForListVariants([](bool reverse, bool horizontal) {
+        ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.maxSize.Set(kItem * 2);
             p.startIndex = 2;
             p.Start({ 0, 1, 2, 3, 4 });
@@ -755,15 +792,23 @@ TEST(LazyPlacementScrolling) {
                     p.state->ScrollBy(d);
                     p.Pump();
                 }
-                CHECK(p.Positions({ { 2, -d }, { 3, kItem - kItem * 2 * f } }, std::nullopt, f));
+                float moving = kItem - kItem * 2 * f;
+                if (lookahead) {
+                    // The newly composed leading item changes the lookahead target. An
+                    // interrupted tween switches to the animator's medium-low spring.
+                    static const auto spec = anim::Spring(1, anim::spring::StiffnessMediumLow, 1);
+                    moving = spec->ValueAt(int(f * 4) * 16'000'000LL, { kItem }, { -2 * kItem - d }, {}, 1)[0];
+                }
+                CHECK(p.Positions({ { 2, -d }, { 3, moving } }, std::nullopt, f));
             });
         });
     }
     {   // afterScrollingEnoughToReachNewPositionScrollDeltasStartAffectingPosition
-        ForListVariants([](bool reverse, bool horizontal) {
+        ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.maxSize.Set(kItem * 2);
             p.Start({ 0, 1, 2, 3, 4 });
             p.Change({ 0, 4, 2, 3, 1 });
@@ -783,10 +828,11 @@ TEST(LazyPlacementScrolling) {
         });
     }
     {   // animationWhenTryingToStayInTheStart
-        ForListVariants([](bool reverse, bool horizontal) {
+        ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
             Placement p;
             p.reverse = reverse;
             p.horizontal = horizontal;
+            p.lookahead = lookahead;
             p.maxSize.Set(kItem * 3);
             const float listSize = kItem * 2.5f;
             p.Start({ 1, 2, 3, 4 });
@@ -803,10 +849,11 @@ TEST(LazyPlacementScrolling) {
 }
 
 TEST(LazyPlacementFramesDoNotRemeasure) {   // reorderFirstAndLastItems_noNewLayoutInfoProduced
-    ForListVariants([](bool reverse, bool horizontal) {
+    ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
         Placement p;
         p.reverse = reverse;
         p.horizontal = horizontal;
+        p.lookahead = lookahead;
         p.Start({ 0, 1, 2, 3, 4 });
         p.Change({ 4, 1, 2, 3, 0 });
         int start = 0;
@@ -820,10 +867,11 @@ TEST(LazyPlacementFramesDoNotRemeasure) {   // reorderFirstAndLastItems_noNewLay
 }
 
 TEST(LazyPlacementInterruptedSizeChange) {
-    ForListVariants([](bool reverse, bool horizontal) {
+    ForListVariants([](bool reverse, bool horizontal, bool lookahead) {
         Placement p;
         p.reverse = reverse;
         p.horizontal = horizontal;
+        p.lookahead = lookahead;
         const auto spec = anim::Spring(1, anim::spring::StiffnessMedium, 1);
         p.specs = { { 0, spec }, { 1, spec } };
         p.minSize.Set(kContainer);
@@ -840,9 +888,38 @@ TEST(LazyPlacementInterruptedSizeChange) {
         p.Frames(1);   // the old spring advances once more before this frame's measure
         const float at = value(2, from, to);
         const auto velocity = spec->VelocityAt(2 * frame, from, to, zero, 1);
-        p.OnAnimationFrame([&](float f) {
-            const float expected = f == 0 ? at : value(1, { float(std::lround(at)) }, zero, velocity);
-            CHECK(p.Positions({ { 0, 0 }, { 1, expected } }, std::nullopt, f));
-        }, 16);
+        // Like Animatable, the interrupted spring starts at the last sampled frame's time.
+        CHECK(p.Positions({ { 0, 0 }, { 1, at } }, std::nullopt, 0));
+        p.Frames(1);
+        CHECK(p.Positions({ { 0, 0 }, { 1, value(1, { float(std::lround(at)) }, zero, velocity) } }, std::nullopt, 1));
     });
+}
+
+TEST(LazyPlacementUsesTheLookaheadTargetInApproach) {
+    std::map<int, LayoutNode*> nodes;
+    LazyListState state;
+    Owner owner;
+    owner.SetDensity({ 1, 1 });
+    rt::Composition composition{ owner.Root(), rt::Dispatcher::Main() };
+    composition.SetContent([&] {
+        foundation::LookaheadScope([&](ui::LookaheadScope&) {
+            auto m = LayoutMod({}, [](MeasureScope& s, Measurable& inner, const Constraints&) {
+                const int width = s.IsLookingAhead() ? 60 : 100;
+                Placeable& p = inner.Measure({ width, width, 40, 40 });
+                return s.Layout(p.Width(), p.Height(), [&p](PlacementScope& place) { place.Place(p, 0, 0); });
+            });
+            LazyListOptions o;
+            o.horizontalAlignment = AlignmentH::End();
+            LazyColumn(Tag(m, nodes, 0), state, [&](LazyListScope& s) {
+                s.Item([&] { Box(Tag(AnimateItem(RequiredSize({}, Dp(20), Dp(20))), nodes, 1)); });
+            }, o);
+        });
+    });
+    rt::Composition::RecomposeAll();
+    owner.MeasureAndLayout({ 100, 40 });
+    CHECK(nodes.count(0) && nodes.count(1));
+    if (!nodes.count(0) || !nodes.count(1)) return;
+    CHECK_EQ(nodes.at(0)->Size().width, 100);
+    CHECK_EQ(state.LayoutInfo().viewportSize.width, 60);
+    CHECK_EQ(nodes.at(1)->PositionInRoot().x - nodes.at(0)->PositionInRoot().x, 40.0f);
 }

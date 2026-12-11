@@ -3014,12 +3014,12 @@ TEST(LazyListItemDisappearanceAnimation) {
         std::set<int> noFadeOut;
         anim::SpecPtr fadeOut = anim::Tween(64, 0, anim::Linear());
         Fixture(std::vector<int> d, std::optional<float> height_, bool reverse_ = false, anim::SpecPtr in = nullptr, std::set<int> noOut = {},
-                anim::SpecPtr out = nullptr)
+                anim::SpecPtr out = nullptr, bool lookahead = false)
             : data(std::move(d)), height(height_), reverse(reverse_), fadeIn(std::move(in)), noFadeOut(std::move(noOut)) {
             if (out) fadeOut = std::move(out);
-            h.Run([this] {
+            h.Run([this, lookahead] {
                 const std::vector<int> d = data.Get();
-                Column(Modifier{}, [this, d] {
+                const auto body = [this, d] { Column(Modifier{}, [this, d] {
                     Modifier list = Sink(Modifier{}, nodes, -1);
                     list = height ? SizeMod(list, Dp(10), Dp(*height)) : list;
                     LazyListOptions options;
@@ -3035,7 +3035,9 @@ TEST(LazyListItemDisappearanceAnimation) {
                             Box(Sink(SizeMod(AnimateItem(Modifier{}, specs), Dp(10), Dp(10)), nodes, id));
                         }, [d](int i) { return rt::Key(d[std::size_t(i)] + 1); });
                     }, options);
-                });
+                }); };
+                if (lookahead) foundation::LookaheadScope([&](ui::LookaheadScope&) { body(); });
+                else body();
             });
         }
         float Fade(int id) { return nodes.count(id) && fades.count(id) && fades[id] ? fades[id]() : -1.0f; }
@@ -3056,6 +3058,20 @@ TEST(LazyListItemDisappearanceAnimation) {
         }
         f.h.Frames(1);
         CHECK(!f.nodes.count(0));
+    }
+    for (const bool reverse : { false, true }) {
+        // Lookahead sees the empty target immediately, approach still draws the outgoing item.
+        Fixture f({ 0 }, std::nullopt, reverse, nullptr, {}, nullptr, true);
+        f.Change({});
+        CHECK(f.state.LayoutInfo().visibleItemsInfo.empty());
+        CHECK_EQ(f.state.LayoutInfo().viewportSize.height, 0);
+        CHECK_EQ(f.Height(), 10);
+        f.h.Frames(2);
+        CHECK(near(f.Fade(0), 0.5f));
+        CHECK_EQ(f.Y(0), 0.0f);
+        f.h.Frames(3);
+        CHECK(!f.nodes.count(0));
+        CHECK_EQ(f.Height(), 0);
     }
     {
         // threeExistTwoRemoved (and reversed).

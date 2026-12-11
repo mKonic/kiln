@@ -127,17 +127,17 @@ namespace kiln::foundation {
         struct ChildPlacement {
             anim::SpecPtr spec;
             std::optional<IntOffset> target;   // last measured target in placement coordinates
-            int mainSize = 0;
+            int mainSize = 0, targetLayoutSize = 0;
             bool placing = false, movingAway = false;
             rt::State<IntOffset> delta{ IntOffset{} };
-            anim::Animatable animation{ anim::Vec{}, 2 };
+            anim::AnimationState animation{ anim::Vec{}, {}, 2 };
             anim::Vec animationTarget{};
             rt::Job job;
 
             void AnimateDelta(IntOffset d, const kiln::Function<void()>& onMovedAway) {
-                bool running;
+                const bool running = placing;
                 anim::Vec current;
-                rt::Observation::Untracked([&] { running = animation.IsRunning(); current = animation.Value(); });
+                rt::Observation::Untracked([&] { current = animation.Value(); });
                 anim::SpecPtr chosen = spec;
                 // Upstream keeps a spring's velocity; interrupted duration-based specs switch
                 // to the medium-low spring rather than restarting the duration.
@@ -146,19 +146,21 @@ namespace kiln::foundation {
                     if (!anim::detail::IsSpringSpec(spec)) chosen = anim::Spring(1, anim::spring::StiffnessMediumLow, 1);
                     animationTarget = { current[0] - float(total.x), current[1] - float(total.y), 0, 0 };
                 } else {
-                    animation.SnapTo({ float(total.x), float(total.y), 0, 0 });
+                    animation.Set({ float(total.x), float(total.y), 0, 0 }, {});
                     animationTarget = {};
                 }
                 delta.Set(total);
                 placing = true;
                 movingAway = bool(onMovedAway);
-                job = rt::Launch(rt::Dispatcher::Main(), Run(animationTarget, std::move(chosen), animation.Velocity(), onMovedAway));
+                rt::Observation::Untracked([&] {
+                    job = rt::Launch(rt::Dispatcher::Main(), Run(animationTarget, std::move(chosen), running, onMovedAway));
+                });
             }
             void SetDelta(const anim::Vec& value) {
                 delta.Set({ RoundJava(value[0] - animationTarget[0]), RoundJava(value[1] - animationTarget[1]) });
             }
-            rt::Task<> Run(anim::Vec to, anim::SpecPtr spec, anim::Vec velocity, kiln::Function<void()> onMovedAway) {
-                co_await animation.AnimateTo(to, std::move(spec), velocity, [this](const anim::Vec& v) { SetDelta(v); });
+            rt::Task<> Run(anim::Vec to, anim::SpecPtr spec, bool interrupted, kiln::Function<void()> onMovedAway) {
+                co_await anim::AnimateTo(animation, to, std::move(spec), interrupted, [this](anim::AnimationScope& frame) { SetDelta(frame.value); });
                 if (animationTarget != to) co_return;
                 placing = movingAway = false;
                 if (onMovedAway) {
@@ -171,7 +173,9 @@ namespace kiln::foundation {
             void Release() {
                 job.Cancel();
                 animationTarget = {};
-                animation.SnapTo(animationTarget);
+                animation.Set(animationTarget, {});
+                animation.SetFrameTimes(-1, -1);
+                animation.SetRunning(false);
                 delta.Set(IntOffset{});
                 target.reset();
                 placing = movingAway = false;
@@ -186,7 +190,14 @@ namespace kiln::foundation {
         // end of the list's measure; only the placement closure observes the animated delta.
         struct HolderPolicy final : MeasurePolicy {
             kiln::Function<HolderLayout()> layout;
-            std::vector<MeasuredChild> measured;
+            std::vector<MeasuredChild> measured, lookaheadMeasured;
+            struct ApproachSpace {
+                IntOffset base;
+                int layoutMainSize;
+                bool operator==(const ApproachSpace&) const = default;
+            };
+            std::optional<ApproachSpace> approachSpace;
+            const std::vector<MeasuredChild>& Measured(bool lookahead) const { return lookahead ? lookaheadMeasured : measured; }
             MeasureResult Measure(MeasureScope& s, std::span<Measurable* const> ch, const Constraints& c) override {
                 const HolderLayout l = layout ? layout() : HolderLayout{};
                 std::vector<Placeable*> ps;
@@ -216,14 +227,27 @@ namespace kiln::foundation {
                         offset += pm;
                     }
                     const auto* data = std::any_cast<std::shared_ptr<ChildPlacement>>(&ch[i]->GetParentData().extra);
-                    children.push_back({ animated && data ? *data : nullptr, at, pm });
+                    children.push_back({ data ? *data : nullptr, at, pm });
                 }
-                if (animated) measured = children;
-                return s.Layout(w, h, [ps = std::move(ps), children = std::move(children), relative](PlacementScope& place) {
+                (animated ? measured : lookaheadMeasured) = children;
+                return s.Layout(w, h, [this, ps = std::move(ps), children = std::move(children), relative, animated, l](PlacementScope& place) {
                     for (std::size_t i = 0; i < ps.size(); ++i) {
                         const auto& child = children[i];
-                        const IntOffset d = child.placement ? child.placement->delta.Get() : IntOffset{};
-                        const int x = child.offset.x + d.x, y = child.offset.y + d.y;
+                        IntOffset at = child.offset;
+                        if (animated && child.placement) {
+                            const ChildPlacement& p = *child.placement;
+                            if (approachSpace && p.target) {
+                                // The approach holder can have different bounds from lookahead.
+                                // Place this child at its lookahead target relative to this holder.
+                                at = { p.target->x - approachSpace->base.x, p.target->y - approachSpace->base.y };
+                                if (l.reverse) (l.vertical ? at.y : at.x) +=
+                                    approachSpace->layoutMainSize - p.targetLayoutSize + p.mainSize - child.mainSize;
+                            }
+                            const auto d = p.delta.Get();
+                            at.x += d.x;
+                            at.y += d.y;
+                        }
+                        const int x = at.x, y = at.y;
                         if (relative) place.PlaceRelative(*ps[i], x, y);
                         else place.Place(*ps[i], x, y);
                     }
@@ -281,7 +305,7 @@ namespace kiln::foundation {
             anim::Animatable fade{ 1.0f };
             bool appearing = false, disappearing = false, disappeared = false;
             Constraints constraints;
-            int mainSize = 0;
+            int mainSize = 0, targetLayoutSize = 0;
             rt::Job fadeJob;
 
             void UpdateChildren(const std::vector<MeasuredChild>& measured) {
@@ -310,6 +334,7 @@ namespace kiln::foundation {
                     }
                     p.target = at;
                     p.mainSize = child.mainSize;
+                    p.targetLayoutSize = newLayoutSize;
                 }
             }
             bool Placing() const {
@@ -442,6 +467,10 @@ namespace kiln::foundation {
             struct Away { std::uint64_t key; std::shared_ptr<ItemAnim> anim; int index; };
             std::vector<Away> movingAway;
         };
+        // Lookahead sets the targets; approach remeasures the offscreen slots needed to draw
+        // them. These keys are kept alongside the visible slots until the next lookahead.
+        AnimFrame lookaheadAnimations;
+        struct PassInfo { bool lookingAhead = false, approach = false, inScope = false; };
         struct AnimItem { int index; IntOffset cur; int size; int lane; Constraints constraints; };
         AnimFrame AnimBegin(const std::vector<int>& placedIndices);
         // itemAnimator.onMeasured with no items: the (empty) key map is the previous one now, so
@@ -464,7 +493,20 @@ namespace kiln::foundation {
         // moving in from or away past an edge stack from (layoutMinOffset / layoutMaxOffset).
         void AnimPlace(LayoutNode& self, AnimFrame& f, const std::vector<AnimItem>& items, IntOffset shift, int mainMax, bool reverse,
                        int spacing, int firstIndex, int startBound, int endBound,
+                       const PassInfo& pass, int lookaheadStartBound,
                        std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>>& fading);
+        void MeasureApproachAnimations(const AnimFrame& f,
+                                       std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>>& fading) {
+            for (auto& [k, a] : f.disappearing)
+                fading.emplace_back(&slots.at(k).holder->AsMeasurable().Measure(a->constraints), a);
+            for (auto& m : f.movingAway)
+                fading.emplace_back(&slots.at(m.key).holder->AsMeasurable().Measure(m.anim->constraints), m.anim);
+        }
+        void CacheLookaheadAnimations(AnimFrame& f) {
+            lookaheadAnimations.animating = f.animating;
+            lookaheadAnimations.disappearing = std::move(f.disappearing);
+            lookaheadAnimations.movingAway = std::move(f.movingAway);
+        }
         kiln::Function<int(const Density&, int, int)> pageSize;
         std::vector<LazyInterval> intervals;
         std::uint64_t version = 0;
@@ -475,12 +517,16 @@ namespace kiln::foundation {
         // In a lookahead scope: the slots each pass used last (a slot stays while either does).
         std::set<std::uint64_t> lookaheadKeys, approachKeys;
         // Which pass measures, and the slots the other pass keeps.
-        struct PassInfo { bool lookingAhead = false, approach = false, inScope = false; };
         PassInfo BeginPass(LayoutNode& self, const MeasureScope& s, LazyStateBase& st) {
             PassInfo p;
             p.inScope = self.LookaheadRoot() != nullptr;
             p.lookingAhead = s.IsLookingAhead();
-            if (!p.inScope) { st.m_HasLookaheadOccurred = false; lookaheadKeys.clear(); approachKeys.clear(); }
+            if (!p.inScope) {
+                st.m_HasLookaheadOccurred = false;
+                lookaheadKeys.clear();
+                approachKeys.clear();
+                lookaheadAnimations = {};
+            }
             // The lookahead pass scrolls and commits the state; the approach pass lays out from
             // there without changing it (LazyListState.applyMeasureResult).
             p.approach = !p.lookingAhead && p.inScope && st.m_HasLookaheadOccurred;
@@ -531,7 +577,7 @@ namespace kiln::foundation {
             int need = 0;
             for (const auto& [k, a] : fadingOut) {
                 const int t = vertical ? a->target.y : a->target.x;
-                need = std::max(need, reverse ? animMainSize - t - applied : t - applied + a->mainSize);
+                need = std::max(need, reverse ? a->targetLayoutSize - t - applied : t - applied + a->mainSize);
             }
             return need;
         }
@@ -593,6 +639,7 @@ namespace kiln::foundation {
             reusable.clear();
             lookaheadKeys.clear();
             approachKeys.clear();
+            lookaheadAnimations = {};
         }
         // Prefetch (DefaultLazyListPrefetchStrategy): while scrolling, the line about to come in
         // is composed and premeasured in the frames' spare time (PrefetchScheduler).
@@ -1612,7 +1659,7 @@ namespace kiln::foundation {
             const IntOffset shift = vertical ? IntOffset{ 0, -applied } : IntOffset{ -applied, 0 };
             std::vector<AnimItem> items;
             for (int i : visible) { const SItem& it = *byIndex[i]; items.push_back({ i, at(it), it.size, it.span != 1 ? 0 : it.lane, it.constraints }); }
-            AnimPlace(self, af, items, shift, mainMax, false, spacing, first, 0, mainMax, fading);
+            AnimPlace(self, af, items, shift, mainMax, false, spacing, first, 0, mainMax, pass, 0, fading);
         }
         hadLayout = true;
         std::vector<std::pair<Placeable*, IntOffset>> placed;
@@ -1662,6 +1709,7 @@ namespace kiln::foundation {
 
     void LazyCore::AnimPlace(LayoutNode& self, AnimFrame& f, const std::vector<AnimItem>& items, IntOffset shift, int mainMax, bool reverse,
                              int spacing, int firstIndex, int startBound, int endBound,
+                             const PassInfo& pass, int lookaheadStartBound,
                              std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>>& fading) {
         struct MovingIn { ItemAnim* anim; IntOffset cur; int size; int lane; bool fromStart; int prevIndex; };
         std::vector<MovingIn> movingIn;
@@ -1675,9 +1723,10 @@ namespace kiln::foundation {
             if (it == anims.end() || !it->second->has) continue;
             ItemAnim& a = *it->second;
             const IntOffset cur = item.cur;
-            a.UpdateChildren(slots.at(key).policy->measured);
+            a.UpdateChildren(slots.at(key).policy->Measured(pass.lookingAhead));
             a.constraints = item.constraints;
             a.mainSize = item.size;
+            a.targetLayoutSize = mainMax;
             if (!a.MovingAway()) rememberBounds(a);
             if (a.disappearing) {   // back in the data before it was gone
                 a.disappearing = a.disappeared = false;
@@ -1732,7 +1781,7 @@ namespace kiln::foundation {
                 a->onDisappeared = [node, alive = self.AliveToken()] { if (!alive.expired()) node->RequestRemeasure(); };
                 a->FadeOut();
             }
-            fading.push_back({ &slots[k].holder->AsMeasurable().Measure(a->constraints), a });
+            if (!pass.lookingAhead) fading.push_back({ &slots[k].holder->AsMeasurable().Measure(a->constraints), a });
         }
         // Moving away: placed just past the edge they went beyond, stacked in their new order,
         // and animated there from where they were.
@@ -1749,21 +1798,23 @@ namespace kiln::foundation {
                 int acc = 0;
                 for (Away* m : list) {
                     ItemAnim& a = *m->anim;
-                    Placeable& p = slots[m->key].holder->AsMeasurable().Measure(a.constraints);
+                    Slot& slot = slots.at(m->key);
+                    Placeable& p = MeasurableOf(*slot.holder, pass).Measure(a.constraints);
                     const int size = vertical ? p.Height() : p.Width();
                     acc += size + spacing;
                     // Like makeNonScrollable(): a moving-away item neither shifts with the
                     // gesture nor follows the new layout bounds until the animation ends.
                     if (!a.MovingAway()) rememberBounds(a);
                     const int bound = toStartEdge ? a.startBound : a.endBound;
-                    const int edge = reverse ? mainMax - bound : bound;
+                    const int edge = toStartEdge && pass.lookingAhead ? lookaheadStartBound : reverse ? mainMax - bound : bound;
                     const int lead = toStartEdge ? edge - dirSign * acc : edge + dirSign * (acc - size - spacing);
                     const int screenTop = reverse ? lead - size : lead;
                     const IntOffset old = a.target;
                     const IntOffset dest = vertical ? IntOffset{ old.x, screenTop } : IntOffset{ screenTop, old.y };
-                    a.UpdateChildren(slots[m->key].policy->measured);
+                    a.UpdateChildren(slot.policy->Measured(pass.lookingAhead));
                     a.PositionChildren(dest, {}, vertical, reverse, animMainSize, mainMax, onMovedAway);
                     a.mainSize = size;
+                    a.targetLayoutSize = mainMax;
                     a.target = dest;
                     fading.push_back({ &p, m->anim });
                 }
@@ -1921,22 +1972,32 @@ namespace kiln::foundation {
         // No items: just the padding, within the constraints.
         const int emptyW = c.ConstrainWidth(vertical ? crossPad : before + after);
         const int emptyH = c.ConstrainHeight(vertical ? before + after : crossPad);
-        if (count == 0 && pass.approach) return s.Layout(emptyW, emptyH);
         if (count == 0) {
             CancelPrefetch();
             // Removed items with a fade out keep fading where they were, and the layout keeps
             // room for them (LazyListMeasure's empty case runs the animator too).
-            if (!pass.lookingAhead) ResetItemAnimations(st);
-            AnimFrame af = pass.lookingAhead ? AnimFrame{} : AnimBegin({});
+            if (!pass.approach) ResetItemAnimations(st);
+            AnimFrame af = pass.approach ? lookaheadAnimations : AnimBegin({});
             std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> fading;
             int ew = emptyW, eh = emptyH;
             if (af.animating && !af.disappearing.empty()) {
-                const int need = FadingMainSize(af.disappearing, vertical, reverse, 0);
-                if (vertical) eh = std::max(eh, c.ConstrainHeight(need)); else ew = std::max(ew, c.ConstrainWidth(need));
-                AnimPlace(self, af, {}, IntOffset{}, vertical ? eh : ew, reverse, spacing, 0, reverse ? (vertical ? eh : ew) : 0, reverse ? 0 : (vertical ? eh : ew), fading);
+                if (!pass.lookingAhead) {
+                    const int need = FadingMainSize(af.disappearing, vertical, reverse, 0);
+                    if (vertical) eh = std::max(eh, c.ConstrainHeight(need)); else ew = std::max(ew, c.ConstrainWidth(need));
+                }
+                const int m = vertical ? eh : ew;
+                if (pass.approach) MeasureApproachAnimations(af, fading);
+                else AnimPlace(self, af, {}, IntOffset{}, m, reverse, spacing, 0, reverse ? m : 0, reverse ? 0 : m, pass, 0, fading);
             }
             std::vector<LayoutNode*> nowActive;
-            for (auto& [k, a] : af.disappearing) nowActive.push_back(slots[k].holder.get());
+            std::vector<const Slot*> used;
+            for (auto& [k, a] : af.disappearing) {
+                Slot& slot = slots.at(k);
+                nowActive.push_back(slot.holder.get());
+                used.push_back(&slot);
+                if (!pass.lookingAhead) slot.policy->approachSpace.reset();
+            }
+            KeepForOtherPass(pass, used, nowActive);
             self.SetChildrenDuringMeasure(nowActive);   // detach before the slots free the nodes
             for (auto it = slots.begin(); it != slots.end();) {
                 if (std::find(nowActive.begin(), nowActive.end(), it->second.holder.get()) != nowActive.end()) { ++it; continue; }
@@ -1947,14 +2008,17 @@ namespace kiln::foundation {
                 if (!slots.count(it->first) && !it->second->Busy()) it = anims.erase(it);
                 else ++it;
             }
-            st.m_LastConsumed = st.m_PendingScroll = 0;
-            st.m_Lines.clear();
-            st.m_TotalItems = 0;
-            st.OnEmptyLayout();
-            NoteEmptyLayout();
-            if (!pass.lookingAhead) animMainSize = vertical ? eh : ew;
-            publishEmpty();
-            st.FinishMeasure();
+            if (!pass.approach) {
+                st.m_LastConsumed = st.m_PendingScroll = 0;
+                st.m_Lines.clear();
+                st.m_TotalItems = 0;
+                st.OnEmptyLayout();
+                NoteEmptyLayout();
+                animMainSize = vertical ? eh : ew;
+                publishEmpty();
+                st.FinishMeasure();
+            }
+            if (pass.lookingAhead) CacheLookaheadAnimations(af);
             if (fading.empty()) return s.Layout(ew, eh);
             std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> out = fading;
             return s.Layout(ew, eh, [out, relative = !vertical || grid](PlacementScope& place) {
@@ -2128,11 +2192,16 @@ namespace kiln::foundation {
         // Item animations: which keys are in the data now and before, and removed items still
         // fading out (their slots stay, frozen, where they were).
         std::vector<int> placedIndices;
-        for (auto& l : lines) for (auto& cell : l.cells) placedIndices.push_back(cell.index);
+        for (auto* measured : { &extraBefore, &lines, &extraAfter })
+            for (auto& l : *measured) for (auto& cell : l.cells) placedIndices.push_back(cell.index);
         if (sticking) for (auto& cell : sticking->cells) placedIndices.push_back(cell.index);
-        // Item animations run in the main (approach) pass; lookahead places at the targets.
-        if (!pass.lookingAhead) ResetItemAnimations(st);
-        AnimFrame af = pass.lookingAhead ? AnimFrame{} : AnimBegin(placedIndices);
+        if (!pass.approach) ResetItemAnimations(st);
+        AnimFrame af = pass.approach ? lookaheadAnimations : AnimBegin(placedIndices);
+        if (pass.approach) {
+            std::erase_if(af.movingAway, [&](const auto& away) {
+                return std::find(placedIndices.begin(), placedIndices.end(), away.index) != placedIndices.end();
+            });
+        }
         const bool animating = af.animating;
         auto& disappearing = af.disappearing;
         auto& movingAway = af.movingAway;
@@ -2200,7 +2269,7 @@ namespace kiln::foundation {
         // Only the requested scroll moves old targets (not a pull-back after a data change).
         const int consumedPx = RoundJava(consumed - remainder);
         const int appliedScroll = wholeDelta >= 0 ? std::clamp(consumedPx, 0, wholeDelta) : std::clamp(consumedPx, wholeDelta, 0);
-        if (animating && !disappearing.empty()) {
+        if (animating && !pass.lookingAhead && !disappearing.empty()) {
             const int need = FadingMainSize(disappearing, vertical, reverse, appliedScroll);
             mainSize = std::max(mainSize, vertical ? c.ConstrainHeight(need) : c.ConstrainWidth(need));
         }
@@ -2224,6 +2293,23 @@ namespace kiln::foundation {
                 screen[i] = reverse ? mainSize - (offsets[i] + before) - lines[i].size : offsets[i] + before;
         }
         const int stickingScreen = !sticking ? 0 : reverse ? mainSize - (stickingOffset + before) - sticking->size : stickingOffset + before;
+        auto eachExtra = [&](bool atStart, auto each) {
+            const auto toScreen = [&](int off, int size) { return reverse ? mainSize - (off + before) - size : off + before; };
+            if (atStart) {
+                int off = contentStart;
+                for (const auto& l : extraBefore) off -= l.step;
+                for (auto it = extraBefore.rbegin(); it != extraBefore.rend(); ++it) {
+                    for (const auto& cell : it->cells) each(cell, toScreen(off, it->size), it->size);
+                    off += it->step;
+                }
+            } else {
+                int off = contentEnd;
+                for (const auto& l : extraAfter) {
+                    for (const auto& cell : l.cells) each(cell, toScreen(off, l.size), l.size);
+                    off += l.step;
+                }
+            }
+        };
 
         // LazyLayoutItemAnimator.onMeasured: scrolling moves old targets along; a changed target
         // animates the difference; new items fade in; items that came from beyond the viewport
@@ -2237,20 +2323,33 @@ namespace kiln::foundation {
             return vertical ? IntOffset{ cross, mainScreen } : IntOffset{ mainScreen, cross };
         };
         std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> fading;   // placed after the rest
-        if (animating) {
+        if (pass.approach) {
+            MeasureApproachAnimations(af, fading);
+        } else if (animating) {
             const int mainShift = reverse ? appliedScroll : -appliedScroll;
             const IntOffset shift = vertical ? IntOffset{ 0, mainShift } : IntOffset{ mainShift, 0 };
             std::vector<AnimItem> items;
+            const auto addItem = [&](const Cell& cell, int main, int size) {
+                items.push_back({ cell.index, layoutPos(cell, main), size, cell.column, cell.constraints });
+            };
+            eachExtra(true, addItem);
             for (std::size_t i = 0; i < lines.size(); ++i)
-                for (const auto& cell : lines[i].cells) items.push_back({ cell.index, layoutPos(cell, screen[i]), lines[i].size, cell.column, cell.constraints });
+                for (const auto& cell : lines[i].cells) addItem(cell, screen[i], lines[i].size);
+            eachExtra(false, addItem);
             // Upstream's layoutMinOffset is the first item's scroll offset (as a positive
             // number) and layoutMaxOffset where the content after the last line would start.
             const int startB = reverse ? mainSize - (before + stateOffset) : before + stateOffset;
             const int endB = reverse ? mainSize - (before + contentEnd) : before + contentEnd;
-            AnimPlace(self, af, items, shift, mainSize, reverse, spacing, firstIndex, startB, endB, fading);
+            const int firstPositioned = items.empty() ? firstIndex : items.front().index;
+            const int lookaheadStart = items.empty() ? startB :
+                (vertical ? items.front().cur.y : items.front().cur.x) + (reverse ? items.front().size : 0);
+            AnimPlace(self, af, items, shift, mainSize, reverse, spacing, firstPositioned, startB, endB, pass, lookaheadStart, fading);
         }
-        hadLayout = true;
-        if (!pass.lookingAhead) animMainSize = mainSize;
+        if (!pass.approach) {
+            hadLayout = true;
+            animMainSize = mainSize;
+        }
+        if (pass.lookingAhead) CacheLookaheadAnimations(af);
 
         // Layout info: offsets along the scroll direction from the content start (arranged
         // and reverse-aware, like Compose's).
@@ -2318,53 +2417,40 @@ namespace kiln::foundation {
         }
 
         // Placement, in drawing order (the sticking header last, on top).
-        struct Placed { Placeable* p; int main; int cross; IntOffset at; };   // cross -1: aligned (list)
+        struct Placed { Placeable* p; IntOffset at; bool relative; };
         std::vector<Placed> placed;
-        // In index order, as Compose positions them: the items before the viewport, the visible
-        // ones, the items after (placement order is also the focus traversal order).
-        auto toScreen = [&](int off, int size) { return reverse ? mainSize - (off + before) - size : off + before; };
-        if (!extraBefore.empty()) {
-            // extraBefore runs away from the viewport; place it from the farthest.
-            std::vector<Placed> beforeItems;
-            int acc = contentStart;
-            for (const auto& l : extraBefore) {
-                acc -= l.step;
-                for (const auto& cell : l.cells) beforeItems.push_back({ cell.p, toScreen(acc, l.size), cell.crossPos, {} });
+        auto placeCell = [&](const Cell& cell, int main, bool sticky = false) {
+            const IntOffset at = layoutPos(cell, main);
+            if (!pass.lookingAhead) {
+                auto& space = cell.slot->policy->approachSpace;
+                const auto& children = cell.slot->policy->measured;
+                const bool hasLookaheadTarget = pass.approach && !sticky && std::any_of(children.begin(), children.end(),
+                    [](const auto& child) { return child.placement && child.placement->target; });
+                const auto next = hasLookaheadTarget ? std::optional{ HolderPolicy::ApproachSpace{ at, mainSize } } : std::nullopt;
+                if (space != next) {
+                    space = next;
+                    cell.slot->holder->RequestRelayout();
+                }
             }
-            placed.insert(placed.end(), beforeItems.rbegin(), beforeItems.rend());
-        }
+            placed.push_back({ cell.p, at, !vertical || grid });
+        };
+        const auto placeExtra = [&](const Cell& cell, int main, int) { placeCell(cell, main); };
+        eachExtra(true, placeExtra);
         for (std::size_t i = 0; i < lines.size(); ++i)
-            for (const auto& cell : lines[i].cells) placed.push_back({ cell.p, screen[i], cell.crossPos, {} });
-        if (!extraAfter.empty()) {
-            int acc = contentEnd;
-            for (const auto& l : extraAfter) {
-                for (const auto& cell : l.cells) placed.push_back({ cell.p, toScreen(acc, l.size), cell.crossPos, {} });
-                acc += l.step;
-            }
+            for (const auto& cell : lines[i].cells) placeCell(cell, screen[i]);
+        eachExtra(false, placeExtra);
+        if (!pass.lookingAhead) {
+            for (auto& [k, a] : disappearing) slots.at(k).policy->approachSpace.reset();
+            for (auto& m : movingAway) slots.at(m.key).policy->approachSpace.reset();
         }
-        for (auto& [p, a] : fading) placed.push_back({ p, kNone, kNone, a->target });   // removed, fading where they were
-        if (sticking) for (const auto& cell : sticking->cells) placed.push_back({ cell.p, stickingScreen, cell.crossPos, {} });
-        const AlignmentH ha = horizontalAlignment;
-        const AlignmentV va = verticalAlignment;
-        const bool vert = vertical;
-        const LayoutDirection dir = s.Direction();
-        return s.Layout(w, h, [placed, crossBefore, crossLeft, crossPad, w, h, ha, va, vert, dir, grid = grid](PlacementScope& place) {
+        for (auto& [p, a] : fading) placed.push_back({ p, a->target, !vertical || grid });
+        if (sticking) for (const auto& cell : sticking->cells) placeCell(cell, stickingScreen, true);
+        return s.Layout(w, h, [placed = std::move(placed)](PlacementScope& place) {
             place.WithMotionFrameOfReferencePlacement([&] {
-            for (const auto& pl : placed) {
-                if (pl.main == kNone) {
-                    if (!vert || grid) place.PlaceRelative(*pl.p, pl.at.x, pl.at.y);
-                    else place.Place(*pl.p, pl.at.x, pl.at.y);
-                    continue;
+                for (const auto& [p, at, relative] : placed) {
+                    if (relative) place.PlaceRelative(*p, at.x, at.y);
+                    else place.Place(*p, at.x, at.y);
                 }
-                const int m = pl.main;
-                if (vert) {
-                    if (pl.cross >= 0) place.PlaceRelative(*pl.p, crossBefore + pl.cross, m);
-                    else place.Place(*pl.p, crossLeft + ha.Align(pl.p->Width(), w - crossPad, dir), m);
-                } else {
-                    const int y = pl.cross >= 0 ? pl.cross : va.Align(pl.p->Height(), h - crossPad);
-                    place.PlaceRelative(*pl.p, m, crossBefore + y);
-                }
-            }
             });
         });
     }
