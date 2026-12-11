@@ -719,6 +719,13 @@ namespace kiln::foundation {
 
     // --- state ------------------------------------------------------------------------------------
 
+    rt::Task<> LazyStateBase::AwaitScrollDependencies() {
+        if (m_Measured) co_return;
+        auto waiter = std::make_shared<rt::Channel<bool>>(1);
+        m_LayoutWaiters.push_back(waiter);
+        co_await waiter->Next();   // `this` may be gone once resumed: the caller checks
+    }
+
     float LazyStateBase::ConsumeScrollDelta(float delta) {
         if (!m_Node) return 0;
         if (delta < 0 && !m_CanBackward.Peek()) return 0;
@@ -919,7 +926,7 @@ namespace kiln::foundation {
                 info.maxSpan = lanes;
                 if (!(stagState->m_Info.Peek() == info)) stagState->m_Info.Set(std::move(info));
             }
-            st.OnMeasured();
+            st.FinishMeasure();
             return s.Layout(c.minWidth, c.minHeight);
         }
 
@@ -1376,7 +1383,7 @@ namespace kiln::foundation {
             st.m_TotalItems = count;
             st.m_ViewportLength = float(viewport);
             st.m_Density = s.density;
-            st.OnMeasured();
+            st.FinishMeasure();
         }
 
         if (stagState && !pass.approach) {
@@ -1719,7 +1726,7 @@ namespace kiln::foundation {
             st.m_TotalItems = 0;
             st.OnEmptyLayout();
             publishEmpty();
-            st.OnMeasured();
+            st.FinishMeasure();
             return s.Layout(c.minWidth, c.minHeight);
         }
         index = std::clamp(index, 0, count - 1);
@@ -1925,7 +1932,7 @@ namespace kiln::foundation {
             st.m_ViewportLength = float(viewport);
             const LazyStateBase::MeasuredAxis axis{ before, after, mainMax, pagePx, spacing, reverse };
             if (!(st.m_Axis.Peek() == axis)) st.m_Axis.Set(axis);
-            st.OnMeasured();
+            st.FinishMeasure();
         }
         (void)lastIndex;
 

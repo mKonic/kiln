@@ -55,6 +55,8 @@ namespace kiln::foundation {
     rt::Task<> ScrollableState::RunScroll(kiln::Function<rt::Task<>(const ScrollScope&)> block, MutatePriority priority,
                                           std::weak_ptr<const char> alive) {
         if (alive.expired()) co_return;
+        co_await AwaitScrollDependencies();
+        if (alive.expired()) co_return;
         ScrollSession session(*this, co_await detail::MutationJob{}, priority);
         if (!session.Current()) co_return;
         ScrollScope scope{ [this, alive, token = session.token](float px) {

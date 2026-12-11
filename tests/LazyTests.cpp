@@ -1495,3 +1495,65 @@ TEST(LazyListScrollsToAnItemAddedJustBefore) {
     const auto& visible = state.LayoutInfo().visibleItemsInfo;
     CHECK(!visible.empty() && visible.back().index == 20);
 }
+
+TEST(LazyListScrollBeforeAttachAndDataShrinking) {
+    {
+        // LazyListTest.scrollByOnInitiallyNotAttachedState: the scroll applies once laid out.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        rt::State<bool> shown{ false };
+        h.Run([&] {
+            if (shown.Get())
+                LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+                    s.Items(20, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(100), Dp(30)), nodes, i)); });
+                });
+        });
+        rt::Job job = rt::Launch(rt::Dispatcher::Main(), state.Scroll([](const ScrollScope& s) -> rt::Task<> { s.ScrollBy(30); co_return; }));
+        rt::Dispatcher::Main().RunPending();
+        CHECK(job.Active());   // waits for the first layout
+        shown.Set(true);
+        h.Pump();
+        rt::Dispatcher::Main().RunPending();   // the first layout wakes the waiting scroll
+        h.Pump();
+        CHECK(!job.Active());
+        CHECK(nodes.count(1) && nodes[1]->PositionInRoot().y == 0.0f);
+    }
+    for (const bool few : { false, true }) {
+        // whenNotAnymoreAvailableItemWasDisplayed / whenFewDisplayedItemsWereRemoved.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        rt::State<int> count{ few ? 10 : 30 };
+        h.Run([&] {
+            LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+                s.Items(count.Get(), [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(100), Dp(20)), nodes, i + 1)); },
+                        [](int i) { return rt::Key(i + 1); });
+            });
+        });
+        state.ConsumeScrollDelta(few ? 100.0f : 300.0f);
+        h.Pump();
+        count.Set(few ? 8 : 10);
+        h.Pump();
+        const int top = few ? 4 : 6;
+        CHECK(nodes.count(top) && nodes[top]->PositionInRoot().y == 0.0f);
+    }
+    {
+        // increasingConstraintsWhenParentMaxSizeIsUsed_correctlyMaintainsThePosition.
+        Harness h;
+        LazyListState state(1, 10);
+        rt::State<int> size{ 50 };
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                const float px = float(size.Get());
+                LazyColumn(SizeMod(Modifier{}, Dp(px), Dp(px)), state, [](LazyListScope& s) {
+                    s.Items(3, [](int) { Box(FillParentMaxSize(Modifier{})); });
+                });
+            });
+        });
+        size.Set(90);
+        h.Pump();
+        CHECK_EQ(state.FirstVisibleItemIndex(), 1);
+        CHECK_EQ(state.FirstVisibleItemScrollOffset(), 10);
+    }
+}

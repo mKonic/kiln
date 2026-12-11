@@ -61,6 +61,9 @@ namespace kiln::foundation {
         // For a scroll indicator; null where the state has none.
         virtual const ScrollIndicatorState* ScrollIndicator() const { return nullptr; }
 
+        // Awaited before a scroll starts (lazy layouts: their first layout, as
+        // awaitScrollDependencies / AwaitFirstLayoutModifier).
+        virtual rt::Task<> AwaitScrollDependencies() { co_return; }
         // scroll(priority) { scrollBy(...) }: equal or higher priority interrupts; lower priority does not start.
         rt::Task<> Scroll(kiln::Function<rt::Task<>(const ScrollScope&)> block, MutatePriority priority = MutatePriority::Default);
         void StopScroll() { StopScroll(MutatePriority::Default); }

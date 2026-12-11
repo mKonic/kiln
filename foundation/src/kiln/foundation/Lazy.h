@@ -9,6 +9,7 @@
 // composition is deactivated, and an item of the same content type coming in takes over its
 // nodes instead of creating new ones.
 
+#include "kiln/runtime/Channel.h"
 #include "kiln/foundation/Arrangement.h"
 #include <kiln/Function.h>
 #include "kiln/foundation/Compose.h"
@@ -139,6 +140,18 @@ namespace kiln::foundation {
         friend struct LazyCore;
         // After each measure (the pager derives its current page here).
         virtual void OnMeasured() {}
+        // The first measure wakes scrolls waiting for it (awaitLayoutModifier.waitForFirstLayout).
+        rt::Task<> AwaitScrollDependencies() override;
+        void FinishMeasure() {
+            if (!m_Measured) {
+                m_Measured = true;
+                // Resumed after this pass, not inside the measure.
+                if (!m_LayoutWaiters.empty())
+                    rt::Dispatcher::Main().Post([waiters = std::move(m_LayoutWaiters)] { for (auto& w : waiters) w->TrySend(true); });
+                m_LayoutWaiters.clear();
+            }
+            OnMeasured();
+        }
         // A pager's layout info after each (main) measure.
         virtual void OnPagerLayout(PagerLayoutInfoBase) {}
         struct Line { int first, last, offset, size; };   // visible lines, items first..last
@@ -169,6 +182,8 @@ namespace kiln::foundation {
             m_Offset.Set(0);
         }
         LayoutNode* m_Node = nullptr;   // the layout, for forced remeasure
+        bool m_Measured = false;
+        std::vector<std::shared_ptr<rt::Channel<bool>>> m_LayoutWaiters;
         std::vector<Line> m_Lines;
         int m_SlotsPerLine = 1, m_Spacing = 0, m_TotalItems = 0;
         float m_Density = 1;
