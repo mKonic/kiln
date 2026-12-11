@@ -7,11 +7,24 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include <unistd.h>
 
 namespace kiln::test {
+    // A CHECK_EQ operand, when it prints as a number.
+    template<typename T> void PrintOperand(const T& v) {
+        if constexpr (std::is_same_v<T, bool>) std::printf("%s", v ? "true" : "false");
+        else if constexpr (std::is_integral_v<T> || std::is_enum_v<T>) std::printf("%lld", (long long)v);
+        else if constexpr (std::is_floating_point_v<T>) std::printf("%.9g", double(v));
+        else std::printf("?");
+    }
+    template<typename A, typename B> void PrintOperands(const A& a, const B& b) {
+        constexpr bool printable = (std::is_arithmetic_v<A> || std::is_enum_v<A>) && (std::is_arithmetic_v<B> || std::is_enum_v<B>);
+        if constexpr (printable) { std::printf(" ("); PrintOperand(a); std::printf(" vs "); PrintOperand(b); std::printf(")"); }
+    }
+
 
     // Folders made by MakeTempDir, removed with their contents when the test binary exits.
     struct TempDirs {
@@ -50,7 +63,7 @@ namespace kiln::test {
 #define CHECK(cond) do { ++::kiln::test::Checks(); if (!(cond)) { ++::kiln::test::Failures(); \
     std::printf("  FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); } } while (0)
 #define CHECK_EQ(a, b) do { ++::kiln::test::Checks(); auto _a = (a); auto _b = (b); if (!(_a == _b)) { \
-    ++::kiln::test::Failures(); std::printf("  FAIL %s:%d: %s == %s\n", __FILE__, __LINE__, #a, #b); } } while (0)
+    ++::kiln::test::Failures(); std::printf("  FAIL %s:%d: %s == %s", __FILE__, __LINE__, #a, #b); ::kiln::test::PrintOperands(_a, _b); std::printf("\n"); } } while (0)
 #define CHECK_THROWS(expr) do { ++::kiln::test::Checks(); bool _threw = false; try { (void)(expr); } catch (...) { _threw = true; } \
     if (!_threw) { ++::kiln::test::Failures(); std::printf("  FAIL %s:%d: %s throws\n", __FILE__, __LINE__, #expr); } } while (0)
 #define CHECK_NEAR(a, b, eps) do { ++::kiln::test::Checks(); const double _a = double(a), _b = double(b); \

@@ -490,6 +490,23 @@ namespace kiln::anim {
         return std::nullopt;
     }
     SpecPtr Snap(int delay) { return std::make_shared<SnapSpec>(delay); }
+    namespace detail {
+        namespace {
+            class StartDelaySpec final : public AnimationSpec {
+            public:
+                StartDelaySpec(SpecPtr s, std::int64_t d) : m_S(std::move(s)), m_D(d) {}
+                bool Infinite() const override { return m_S->Infinite(); }
+                std::int64_t DurationNanos(const Vec& f, const Vec& t, const Vec& v0, int d) const override { return m_S->DurationNanos(f, t, v0, d) + m_D; }
+                Vec ValueAt(std::int64_t n, const Vec& f, const Vec& t, const Vec& v0, int d) const override { return n < m_D ? f : m_S->ValueAt(n - m_D, f, t, v0, d); }
+                Vec VelocityAt(std::int64_t n, const Vec& f, const Vec& t, const Vec& v0, int d) const override { return n < m_D ? v0 : m_S->VelocityAt(n - m_D, f, t, v0, d); }
+            private:
+                SpecPtr m_S;
+                std::int64_t m_D;
+            };
+        }
+        SpecPtr Delayed(SpecPtr spec, std::int64_t startDelayNanos) { return std::make_shared<StartDelaySpec>(std::move(spec), startDelayNanos); }
+    }
+
     SpecPtr InfiniteRepeatable(SpecPtr s, RepeatMode m, std::int64_t off) {
         // InfiniteRepeatableSpec's init: a duration-based spec with no time at all would never
         // advance (springs and other specs are not checked, as upstream).

@@ -128,6 +128,8 @@ namespace kiln::rt {
         if (m_State->root) { m_State->root.destroy(); m_State->root = {}; }
     }
 
+    void CancelJob(const std::shared_ptr<JobState>& job) { if (job) Job(job).Cancel(); }
+
     namespace { thread_local std::shared_ptr<const FrameGate> t_LaunchGate; }
     FrameGateScope::FrameGateScope(std::shared_ptr<const FrameGate> gate) : m_Previous(std::move(t_LaunchGate)) { t_LaunchGate = std::move(gate); }
     FrameGateScope::~FrameGateScope() { t_LaunchGate = std::move(m_Previous); }

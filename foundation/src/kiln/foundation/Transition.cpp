@@ -9,124 +9,182 @@
 
 namespace kiln::foundation {
 
+    TransitionCore::Child::Child(anim::Vec v, int d, std::uint64_t seg) : value(v), targetValue(v), spec(anim::Spring()), dims(d), segment(seg) {
+        animation = { spec, v, v, {}, d };
+    }
+
     namespace {
-        bool IsSpring(const anim::SpecPtr& s) {
-            // Springs report a finite duration that depends on velocity; tweens and keyframes do
-            // not. Probe: a spring's duration changes with the initial velocity.
-            const anim::Vec a{ 0, 0, 0, 0 }, b{ 1, 0, 0, 0 };
-            return s && s->DurationNanos(a, b, anim::Vec{ 10, 0, 0, 0 }, 1) != s->DurationNanos(a, b, anim::Vec{}, 1);
+        // The interruption spec: the default spring (its visibility threshold the default).
+        anim::SpecPtr InterruptionSpec() { static const anim::SpecPtr s = anim::Spring(); return s; }
+    }
+
+    void TransitionCore::UpdateAnimation(Child& c, const anim::Vec& initial, bool interrupted) {
+        if (c.initialValueAnimation && c.initialValueAnimation->target == c.targetValue) {
+            // The target value did not change: the initial value animation moves it.
+            c.animation = { InterruptionSpec(), initial, initial, {}, c.dims };
+            c.useOnlyInitialValue = true;
+            return;
+        }
+        // When interrupted, the default spring unless the spec is one or brings its own
+        // interruption spec; an interruption-aware spec is its animation spec otherwise.
+        const auto* aware = dynamic_cast<const anim::InterruptionAwareSpec*>(c.spec.get());
+        anim::SpecPtr withoutDelay;
+        if (interrupted && !c.seeking) withoutDelay = anim::detail::IsSpringSpec(c.spec) ? c.spec : aware ? aware->interruptionSpec : InterruptionSpec();
+        else withoutDelay = aware ? aware->animationSpec : c.spec;
+        c.animation = { m_PlayTime <= 0 ? withoutDelay : anim::detail::Delayed(withoutDelay, m_PlayTime), initial, c.targetValue, c.velocity, c.dims };
+        c.useOnlyInitialValue = false;
+    }
+
+    bool TransitionCore::UpdateTargetValue(Child& c, const anim::Vec& target, anim::SpecPtr spec, std::optional<anim::Vec> forcedInitial,
+                                           std::optional<anim::Vec> forcedVelocity) {
+        if (c.useOnlyInitialValue && c.initialValueAnimation && target == c.initialValueAnimation->target)
+            return false;   // already animating to it through the initial value
+        if (c.targetValue == target && c.resetSnapValue == NoReset && (!forcedInitial || *forcedInitial == c.animation.initial))
+            return false;   // nothing to change: the animation continues
+        c.targetValue = target;
+        c.spec = spec ? std::move(spec) : anim::Spring();
+        const anim::Vec initial = forcedInitial ? *forcedInitial : c.resetSnapValue == ResetAnimationSnap ? target : c.value.Peek();
+        if (forcedInitial) {
+            c.Set(initial);
+            if (forcedVelocity) c.velocity = *forcedVelocity;
+        }
+        UpdateAnimation(c, initial, !c.finished && !forcedInitial);
+        c.finished = c.resetSnapValue == ResetAnimationSnap;
+        // The target can change during a transition.
+        if (c.resetSnapValue >= 0) c.Set(c.animation.Value(std::int64_t(double(c.animation.Duration()) * double(c.resetSnapValue))));
+        else if (c.resetSnapValue == ResetAnimationSnap) c.Set(target);
+        c.useOnlyInitialValue = false;
+        c.resetSnapValue = NoReset;
+        if (!m_Seeking && !InFlight()) Begin();   // from rest, the clock starts
+        return true;
+    }
+
+    void TransitionCore::OnPlayTimeChanged(Child& c, std::int64_t playTime, bool scaleToEnd) {
+        const std::int64_t t = scaleToEnd ? c.animation.Duration() : playTime;
+        c.Set(c.animation.Value(t));
+        c.velocity = c.animation.Velocity(t);
+        if (c.animation.IsFinished(t)) c.finished = true;
+    }
+
+    void TransitionCore::SeekTo(Child& c, std::int64_t playTime) {
+        if (c.resetSnapValue != NoReset) return;
+        c.seeking = true;   // a seeking transition does not use the interruption spec
+        if (c.animation.target == c.animation.initial) {
+            // Likely interrupted with the initial value changing and the target not: the initial
+            // value animation alone moves the value.
+            c.Set(c.animation.target);
+        } else {
+            c.Set(c.animation.Value(playTime));
+            c.velocity = c.animation.Velocity(playTime);
         }
     }
 
-    void TransitionCore::Retarget(Child& c, const anim::Vec& target, anim::SpecPtr spec, bool snap, bool forced) {
-        const bool interrupted = !forced && !c.finished && (m_Running.Peek() || m_Seeking);
-        const bool inFlight = InFlight();
-        c.start = c.value.Peek();
-        c.startVelocity = c.velocity;
-        c.target = target;
-        // Transition.kt: an interrupted child keeps moving with a spring unless its spec is one or
-        // brings its own interruption spec.
-        const auto* aware = dynamic_cast<const anim::InterruptionAwareSpec*>(spec.get());
-        if (interrupted && aware) c.spec = aware->interruptionSpec;
-        else if (aware) c.spec = aware->animationSpec;
-        else c.spec = interrupted && !IsSpring(spec) ? anim::Spring() : (spec ? spec : anim::Spring());
-        c.delay = inFlight && !snap ? m_PlayTime : 0;
-        c.duration = c.spec->DurationNanos(c.start, c.target, c.startVelocity, c.dims) + c.delay;
-        c.finished = snap;
-        if (snap) { c.value.Set(target); c.velocity = {}; }
-        if (!inFlight) Begin();
+    void TransitionCore::UpdateInitialValue(Child& c) {
+        if (!c.initialValueState || !c.initialValueAnimation) return;
+        const SeekingAnimation& state = *c.initialValueState;
+        const std::int64_t initialPlayTime = std::llround(double(state.durationNanos) * double(state.value));
+        const anim::Vec initial = c.AsHeld(c.initialValueAnimation->Value(initialPlayTime));
+        if (c.useOnlyInitialValue) c.animation.target = initial;
+        c.animation.initial = initial;
+        if (c.resetSnapValue == ResetNoSnap || c.useOnlyInitialValue) c.Set(initial);
+        else SeekTo(c, m_PlayTime);
+        if (initialPlayTime >= state.durationNanos) {
+            c.initialValueState.reset();
+            c.initialValueAnimation.reset();
+        } else {
+            c.initialValueState->isComplete = false;
+        }
+    }
+
+    void TransitionCore::ResetAnimationValue(Child& c, float fraction) {
+        if (fraction == ResetAnimationSnapCurrent || fraction == ResetAnimationSnapTarget) {
+            if (c.initialValueAnimation) {
+                c.animation.initial = c.initialValueAnimation->target;
+                c.initialValueState.reset();
+                c.initialValueAnimation.reset();
+            }
+            const anim::Vec v = fraction == ResetAnimationSnapCurrent ? c.animation.initial : c.animation.target;
+            c.animation.initial = v;
+            c.animation.target = v;
+            c.Set(v);
+        } else {
+            c.resetSnapValue = fraction;
+        }
+    }
+
+    void TransitionCore::SetInitialValueAnimation(Child& c, const std::shared_ptr<SeekingAnimation>& state) {
+        if (!(c.animation.target == c.animation.initial)) {
+            // Continue the animation from where it is towards its target.
+            c.initialValueAnimation = c.animation;
+            c.initialValueState = state;
+        }
+        c.animation = { InterruptionSpec(), c.value.Peek(), c.value.Peek(), {}, c.dims };
+        c.useOnlyInitialValue = true;
     }
 
     void TransitionCore::Begin() {
-        if (InFlight()) return;   // mid-flight: the clock keeps running
+        if (m_Seeking || InFlight()) return;   // seekable: its state moves the play time; mid-flight: keep the clock
         m_StartNanos = -1;
         m_PlayTime = 0;
-        m_ResumeFrom = 0;
-        // Children start from where they are now.
-        for (Child* c : m_Children) {
-            c->delay = 0;
-            if (!c->finished) {
-                c->start = c->value.Peek();
-                c->startVelocity = c->velocity;
-                c->duration = c->spec->DurationNanos(c->start, c->target, c->startVelocity, c->dims);
-            }
-        }
         if (!m_Running.Peek()) m_Running.Set(true);
         m_Generation.Set(m_Generation.Peek() + 1);
     }
 
-    // The animation at the transition's play time: before its delay it holds its start.
-    void TransitionCore::Sample(Child& c, std::int64_t playTime) {
-        const std::int64_t t = playTime - c.delay;
-        if (t < 0) {
-            if (!(c.Current() == c.start)) c.value.Set(c.start);
-            c.velocity = c.startVelocity;
-            return;
-        }
-        c.value.Set(c.spec->ValueAt(t, c.start, c.target, c.startVelocity, c.dims));
-        c.velocity = c.spec->VelocityAt(t, c.start, c.target, c.startVelocity, c.dims);
-    }
-
-    void TransitionCore::Complete() {
-        for (Child* c : m_Children) {
-            if (!(c->Current() == c->target)) c->value.Set(c->target);
-            c->velocity = {};
-            c->finished = true;
-        }
-        m_PlayTime = 0;
-        PauseClock();
-    }
-
-    // A running child's duration is its spec's now (a scaled spec's depends on a distance only
-    // layout knows, measured after the child retargeted).
-    std::int64_t TransitionCore::DurationOf(const Child& c) {
-        return c.finished || !c.spec ? c.duration : c.spec->DurationNanos(c.start, c.target, c.startVelocity, c.dims) + c.delay;
-    }
-
     std::int64_t TransitionCore::TotalDurationNanos() const {
         std::int64_t d = 0;
-        for (const Child* c : m_Children) d = std::max(d, DurationOf(*c));
+        for (const Child* c : m_Children) d = std::max(d, c->DurationNanos());
         return d;
     }
 
-    void TransitionCore::SetPlayTime(std::int64_t t) {
-        m_PlayTime = t;
-        for (Child* c : m_Children) {
-            if (c->finished && c->Current() == c->target) continue;
-            c->duration = DurationOf(*c);
-            if (t >= c->duration) { c->value.Set(c->target); c->velocity = {}; continue; }
-            c->finished = false;
-            Sample(*c, t);
+    bool TransitionCore::OnFrame(std::int64_t playTime, bool scaleToEnd) {
+        bool allFinished = true;
+        for (Child* c : std::vector<Child*>(m_Children)) {
+            if (!c->finished) OnPlayTimeChanged(*c, playTime, scaleToEnd);
+            if (!c->finished) allFinished = false;
         }
+        if (allFinished) OnTransitionEnd();
+        return !allFinished;
+    }
+
+    void TransitionCore::OnTransitionEnd() {
+        m_StartNanos = -1;
+        m_PlayTime = 0;
+        if (m_Running.Peek()) m_Running.Set(false);
     }
 
     bool TransitionCore::Step(std::int64_t frame) {
-        // Resuming after a seek: the clock continues from the seeked play time.
-        if (m_StartNanos < 0) { m_StartNanos = frame - m_ResumeFrom; m_ResumeFrom = 0; }
+        if (m_StartNanos < 0) m_StartNanos = frame;   // onTransitionStart
         const float scale = anim::DurationScale();
         // Duration scale 0 (animations off): every animation ends now (scaleToEnd).
         const bool toEnd = scale <= 0 || std::isnan(scale);
         m_PlayTime = toEnd ? frame - m_StartNanos : std::int64_t(std::llround(double(frame - m_StartNanos) / scale));
-        bool any = false;
+        return OnFrame(m_PlayTime, toEnd);
+    }
+
+    void TransitionCore::SeekAnimations(std::int64_t playTime) {
+        if (m_StartNanos < 0) { m_StartNanos = playTime; if (!m_Running.Peek()) m_Running.Set(true); }
+        m_PlayTime = playTime;
+        for (Child* c : std::vector<Child*>(m_Children)) SeekTo(*c, playTime);
+    }
+
+    void TransitionCore::SetInitialAnimations(const std::shared_ptr<SeekingAnimation>& state) {
+        for (Child* c : std::vector<Child*>(m_Children)) SetInitialValueAnimation(*c, state);
+    }
+
+    void TransitionCore::ResetAnimationFraction(float fraction) {
+        for (Child* c : std::vector<Child*>(m_Children)) ResetAnimationValue(*c, fraction);
+    }
+
+    void TransitionCore::ClearInitialAnimations() {
         for (Child* c : m_Children) {
-            if (c->finished) continue;
-            c->duration = DurationOf(*c);
-            if (toEnd || m_PlayTime >= c->duration) {
-                c->value.Set(c->target);
-                c->velocity = {};
-                c->finished = true;
-                continue;
-            }
-            Sample(*c, m_PlayTime);
-            any = true;
+            c->initialValueAnimation.reset();
+            c->initialValueState.reset();
+            c->useOnlyInitialValue = false;
         }
-        if (!any) {
-            // onTransitionEnd: play time back to 0, the next segment latches a new start.
-            m_PlayTime = 0;
-            m_StartNanos = -1;
-            if (m_Running.Peek()) m_Running.Set(false);
-        }
-        return any;
+    }
+
+    void TransitionCore::UpdateInitialValues() {
+        for (Child* c : std::vector<Child*>(m_Children)) UpdateInitialValue(*c);
     }
 
     namespace detail {

@@ -45,7 +45,12 @@ namespace kiln::anim {
     // spring(dampingRatio = 1, stiffness = 1500, visibilityThreshold = 0.01 per component)
     SpecPtr Spring(float dampingRatio = spring::DampingRatioNoBouncy, float stiffness = spring::StiffnessMedium,
                    float visibilityThreshold = spring::DefaultDisplacementThreshold);
-    namespace detail { bool IsSpringSpec(const SpecPtr& spec); }
+    namespace detail {
+        bool IsSpringSpec(const SpecPtr& spec);
+        // delayed(animationSpec, startDelayNanos) (internal upstream): holds the initial value and
+        // velocity for the delay, then runs `spec`.
+        SpecPtr Delayed(SpecPtr spec, std::int64_t startDelayNanos);
+    }
     // Copy a spring with a type-specific threshold; non-spring specs pass through unchanged.
     SpecPtr WithSpringVisibilityThreshold(SpecPtr spec, float visibilityThreshold);
     // A spec for a 0..1 progress that stands for `*scale` units (pixels): it runs in those units,

@@ -3,8 +3,8 @@
 // Not ported: snapshotTotalDurationNanos (snapshotFlow), the recomposition-count tests (kiln has
 // no recomposition counters to observe them by), testLazyChildTransitionLabel (kiln transitions
 // carry no labels), recreatingMutableStatesAmidTransition (a transition follows one state
-// object in kiln; recreating it recreates the transition) and the SeekableTransitionState
-// variant of childTransitionStartsUninterrupted (seeking keeps its own tests).
+// object in kiln; recreating it recreates the transition). The SeekableTransitionState variants
+// (childTransitionStartsUninterrupted, DurationScale's two) are in SeekableTransitionTests.
 #include "Check.h"
 #include <kiln/Function.h>
 

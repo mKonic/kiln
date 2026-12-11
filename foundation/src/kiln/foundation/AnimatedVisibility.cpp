@@ -720,7 +720,11 @@ namespace kiln::foundation {
         };
         const auto slideSpec = DefaultSpatialEnterExitSpring();
         const std::shared_ptr<const float> slideDistance = tracker->slideDistance, sizeDistance = tracker->sizeDistance;
-        const float slideP = AnimateFloat<bool>(t, progressOf(&EnterExitTransitionConfig::slide),
+        // shouldAnimateSlide / shouldAnimateSizeChange: composed only while a side has the part,
+        // so one that appears later starts from its own initial value.
+        const bool animateSlide = enter.config.slide || exit.config.slide;
+        const bool animateSize = enter.config.changeSize || exit.config.changeSize;
+        const float slideP = !animateSlide ? 1.0f : AnimateFloat<bool>(t, progressOf(&EnterExitTransitionConfig::slide),
                                                 [&](const Seg&) { return anim::ScaledSpec(specFor(&EnterExitTransitionConfig::slide, slideSpec), slideDistance); },
                                                 rt::Key("slide"));
         // A hand-off of a hand-set offset: from the last offset to the side's target offset.
@@ -730,7 +734,7 @@ namespace kiln::foundation {
                                                        [&](const Seg&) { return anim::ScaledSpec(specFor(&EnterExitTransitionConfig::slide, slideSpec), slideDistance); }, rt::Key("slideHandoff"),
                                                        slideHandoff ? std::optional(anim::Vec{}) : std::nullopt,
                                                        slideHandoff ? std::optional(anim::Vec{ slideHandoffVelocity, 0, 0, 0 }) : std::nullopt);
-        const float sizeP = AnimateFloat<bool>(t, progressOf(&EnterExitTransitionConfig::changeSize),
+        const float sizeP = !animateSize ? 1.0f : AnimateFloat<bool>(t, progressOf(&EnterExitTransitionConfig::changeSize),
                                                [&](const Seg&) { return anim::ScaledSpec(specFor(&EnterExitTransitionConfig::changeSize, SizeSpring()), sizeDistance); },
                                                rt::Key("size"));
 

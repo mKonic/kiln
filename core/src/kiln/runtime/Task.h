@@ -148,6 +148,7 @@ namespace kiln::rt {
         void Cancel();
         bool Active() const { return m_State && !m_State->done && !m_State->cancelled; }
         bool Done() const { return !m_State || m_State->done; }
+        bool Cancelled() const { return m_State && m_State->cancelled; }
 
     private:
         std::shared_ptr<JobState> m_State;
@@ -228,6 +229,17 @@ namespace kiln::rt {
     namespace detail {
         template<typename P> std::shared_ptr<JobState> JobOf(std::coroutine_handle<P> h) { return h.promise().job; }
     }
+
+    // Cancels the job (as Job::Cancel) from what runs in it or alongside it, e.g. a mutex
+    // cancelling the coroutine of the mutation it replaces.
+    void CancelJob(const std::shared_ptr<JobState>& job);
+    // co_await ThisJob{} -> the running coroutine's job (resumes at once).
+    struct ThisJob {
+        std::shared_ptr<JobState> job;
+        bool await_ready() const noexcept { return false; }
+        template<typename P> bool await_suspend(std::coroutine_handle<P> h) { job = detail::JobOf(h); return false; }
+        std::shared_ptr<JobState> await_resume() { return std::move(job); }
+    };
 
     // co_await NextFrame() -> frame time in nanoseconds (withFrameNanos).
     struct NextFrame {

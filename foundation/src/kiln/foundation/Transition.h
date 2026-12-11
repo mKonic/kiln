@@ -28,59 +28,108 @@
 
 namespace kiln::foundation {
 
-    // The type-erased part: children and the clock.
+    // The type-erased part: children (Transition.TransitionAnimationState) and the clock. A child
+    // transition's animations live in its parent's core.
     class TransitionCore {
     public:
-        struct Child {
-            rt::State<anim::Vec, rt::NeverEqual> value;
-            anim::Vec start{}, target{}, velocity{}, startVelocity{};
+        // SeekableTransitionState.SeekingAnimationState: a 0..1 progress, by `spec` or linear over
+        // the duration when it has none.
+        struct SeekingAnimation {
+            std::int64_t progressNanos = 0;
             anim::SpecPtr spec;
+            bool isComplete = false;
+            float value = 0, start = 0;
+            std::optional<float> initialVelocity;
+            // The transition's total duration (when made, for initial value animations).
+            std::int64_t durationNanos = 0;
+            // The spec's duration (or the linear part of durationNanos).
+            std::int64_t animationSpecDuration = 0;
+        };
+        // resetSnapValue: a fraction (>= 0) or one of these.
+        static constexpr float NoReset = -1, ResetNoSnap = -2, ResetAnimationSnap = -3,
+                               ResetAnimationSnapCurrent = -4, ResetAnimationSnapTarget = -5;
+
+        // One animation of the transition (TargetBasedAnimation with mutable ends).
+        struct Animation {
+            anim::SpecPtr spec;
+            anim::Vec initial{}, target{}, velocity{};
             int dims = 1;
-            // duration includes delay: the play time the animation started at.
-            std::int64_t duration = 0, delay = 0;
-            // The owning transition's segment the animation was made for.
-            std::uint64_t segment = 0;
-            bool finished = true;
-            // The forced initial value last restarted from (a deferred phase's hand-off).
-            std::optional<anim::Vec> forcedFrom;
-            explicit Child(anim::Vec v, int d, std::uint64_t seg = 0) : value(v), start(v), target(v), dims(d), segment(seg) {}
-            anim::Vec Current() const { return value.Peek(); }
+            // Live: a scaled spec's duration follows a distance layout measures later.
+            std::int64_t Duration() const { return spec->DurationNanos(initial, target, velocity, dims); }
+            bool IsFinished(std::int64_t t) const { return t >= Duration(); }
+            anim::Vec Value(std::int64_t t) const { return IsFinished(t) ? target : spec->ValueAt(t, initial, target, velocity, dims); }
+            anim::Vec Velocity(std::int64_t t) const {
+                return IsFinished(t) ? spec->EndVelocity(initial, target, velocity, dims) : spec->VelocityAt(t, initial, target, velocity, dims);
+            }
         };
 
-        // Retargets a child (when its target value or the transition's target changed). A child
-        // restarted from a forced value is not treated as interrupted.
-        void Retarget(Child& c, const anim::Vec& target, anim::SpecPtr spec, bool snap, bool forced = false);
+        struct Child {
+            rt::State<anim::Vec, rt::NeverEqual> value;
+            // The converter's round trip when T does not hold every vector (Int truncates,
+            // IntOffset rounds): upstream holds the value as T, so what restarts from it does too.
+            kiln::Function<anim::Vec(const anim::Vec&)> roundTrip;
+            anim::Vec AsHeld(const anim::Vec& v) const { return roundTrip ? roundTrip(v) : v; }
+            void Set(const anim::Vec& v) { value.Set(AsHeld(v)); }
+            anim::Vec targetValue{}, velocity{};
+            anim::SpecPtr spec;   // animationSpec: the segment's
+            int dims = 1;
+            Animation animation;
+            bool finished = true;
+            float resetSnapValue = NoReset;
+            // When the target state changed but not the target value, the initial value
+            // animation alone moves the value.
+            bool useOnlyInitialValue = false;
+            bool seeking = false;
+            std::shared_ptr<SeekingAnimation> initialValueState;
+            std::optional<Animation> initialValueAnimation;
+            // The owning transition's segment the animation was made for.
+            std::uint64_t segment = 0;
+            Child(anim::Vec v, int d, std::uint64_t seg = 0);
+            std::int64_t DurationNanos() const { return animation.Duration(); }
+        };
+
+        // updateTargetValue(targetValue, animationSpec, forcedInitialValue, forcedInitialVelocity):
+        // true when the child took a new animation.
+        bool UpdateTargetValue(Child& c, const anim::Vec& target, anim::SpecPtr spec, std::optional<anim::Vec> forcedInitial = std::nullopt,
+                               std::optional<anim::Vec> forcedVelocity = std::nullopt);
         void Add(Child* c) { m_Children.push_back(c); }
         void Remove(Child* c) { std::erase(m_Children, c); }
 
         // Starts a new segment. From rest the clock restarts; mid-flight it keeps running (the
-        // children retarget with a delay).
+        // children retarget with a delay). A seekable transition's play time is its state's.
         void Begin();
-        // Running on the clock with a start frame latched: retargets are delayed, not restarts.
+        // Running on the clock with a start frame latched.
         bool InFlight() const { return m_Running.Peek() && m_StartNanos >= 0 && !m_Seeking; }
-        // One frame: advances play time; true while anything still runs.
+        // One frame of the clock: true while anything still runs.
         bool Step(std::int64_t frameNanos);
-        // Seeking: children take their values at an explicit play time; no clock runs.
-        void SetPlayTime(std::int64_t nanos);
+        // onFrame(scaledPlayTimeNanos, scaleToEnd): pulses the running children.
+        bool OnFrame(std::int64_t playTime, bool scaleToEnd);
+        // SeekableTransitionState's hooks (Transition.seekAnimations and friends).
+        void SeekAnimations(std::int64_t playTime);
+        void SetInitialAnimations(const std::shared_ptr<SeekingAnimation>& state);
+        void ResetAnimationFraction(float fraction);
+        void ClearInitialAnimations();
+        void UpdateInitialValues();
+        // onTransitionEnd: play time 0, not running.
+        void OnTransitionEnd();
         std::int64_t TotalDurationNanos() const;
-        static std::int64_t DurationOf(const Child& c);
-        // Continue on the clock from the current play time (after seeking).
-        void ResumeClock() { m_ResumeFrom = m_PlayTime; m_StartNanos = -1; if (!m_Running.Peek()) m_Running.Set(true); m_Generation.Set(m_Generation.Peek() + 1); }
-        void PauseClock() { if (m_Running.Peek()) m_Running.Set(false); }
-        // onTransitionEnd: every child rests at its target, play time 0.
-        void Complete();
-        // While seeking, retargets do not start the clock.
-        void SetSeeking(bool s) { m_Seeking = s; if (s) PauseClock(); }
-        bool Seeking() const { return m_Seeking; }
+        void SetPlayTime(std::int64_t t) { m_PlayTime = t; }
+        // A seekable transition: no clock of its own.
+        void SetSeeking(bool s) { m_Seeking = s; }
         bool Running() const { return m_Running.Peek(); }
         bool RunningObserved() const { return m_Running.Get(); }
         std::int64_t PlayTimeNanos() const { return m_PlayTime; }
         std::uint64_t Generation() const { return m_Generation.Get(); }
 
     private:
-        static void Sample(Child& c, std::int64_t playTime);
+        static void OnPlayTimeChanged(Child& c, std::int64_t playTime, bool scaleToEnd);
+        static void SeekTo(Child& c, std::int64_t playTime);
+        void UpdateInitialValue(Child& c);
+        void UpdateAnimation(Child& c, const anim::Vec& initial, bool interrupted);
+        static void ResetAnimationValue(Child& c, float fraction);
+        static void SetInitialValueAnimation(Child& c, const std::shared_ptr<SeekingAnimation>& state);
         std::vector<Child*> m_Children;
-        std::int64_t m_StartNanos = -1, m_PlayTime = 0, m_ResumeFrom = 0;
+        std::int64_t m_StartNanos = -1, m_PlayTime = 0;
         bool m_Seeking = false;
         rt::State<bool> m_Running{ false };
         rt::State<std::uint64_t> m_Generation{ 0 };
@@ -151,10 +200,7 @@ namespace kiln::foundation {
         const TransitionCore& Core() const { return m_Parent ? *m_Parent : m_Core; }
 
         // createChildTransition: states come from the parent each composition, no clock of its own.
-        void AttachToParent(TransitionCore& parent, kiln::Function<bool()> parentSnap) {
-            m_Parent = &parent;
-            m_ParentSnap = std::move(parentSnap);
-        }
+        void AttachToParent(TransitionCore& parent) { m_Parent = &parent; }
         void SetStates(const S& current, const S& target) {
             if (!(current == m_Current.Peek())) m_Current.Set(current);
             if (!(target == m_Target.Peek())) { m_Target.Set(target); ++m_SegmentId; }
@@ -172,6 +218,8 @@ namespace kiln::foundation {
         // Bumped when the target changes: every child animation is remade for the new segment.
         std::uint64_t SegmentId() const { return m_SegmentId; }
         void Finish() { if (!(m_Current.Peek() == m_Target.Peek())) m_Current.Set(m_Target.Peek()); }
+        // A SeekableTransitionState's currentState.
+        void SetCurrent(const S& s) { if (!(m_Current.Peek() == s)) m_Current.Set(s); }
 
         // updatePendingTarget: a deferred phase that ends going back to the current state starts
         // from the pending state, so hand-moved content animates back (or settles at once).
@@ -187,10 +235,6 @@ namespace kiln::foundation {
             }
         }
         void MarkDeferred() { m_Deferred = true; }
-        // snapTo: both states jump; children follow on their next composition.
-        void SnapAll(const S& s) { m_Current.Set(s); m_Target.Set(s); m_Core.PauseClock(); m_SnapNext = true; }
-        bool TakeSnap() { return std::exchange(m_SnapNext, false); }
-        bool PeekSnap() const { return m_SnapNext || (m_ParentSnap && m_ParentSnap()); }
 
     private:
         rt::State<S> m_Current, m_Target;
@@ -198,8 +242,6 @@ namespace kiln::foundation {
         bool m_Deferred = false;
         TransitionCore m_Core;
         TransitionCore* m_Parent = nullptr;
-        kiln::Function<bool()> m_ParentSnap;
-        bool m_SnapNext = false;
         std::uint64_t m_SegmentId = 0;
     };
 
@@ -266,18 +308,10 @@ namespace kiln::foundation {
         void UpdateChildTarget(Transition<S>& t, TransitionCore::Child& child, const anim::Vec& target,
                                const kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)>& specFor,
                                std::optional<anim::Vec> forcedInitial, std::optional<anim::Vec> forcedVelocity) {
-            const bool newForced = forcedInitial && !(child.forcedFrom == forcedInitial);
-            if (!forcedInitial) child.forcedFrom.reset();
-            const bool newSegment = child.segment != t.SegmentId();
+            // updateTarget's resetAnimation: a new segment remakes every animation of the transition.
+            if (child.segment != t.SegmentId() && child.resetSnapValue == TransitionCore::NoReset) child.resetSnapValue = TransitionCore::ResetNoSnap;
             child.segment = t.SegmentId();
-            if (!(target == child.target) || newForced || newSegment) {
-                if (forcedInitial) {
-                    child.value.Set(*forcedInitial);
-                    if (forcedVelocity) child.velocity = *forcedVelocity;
-                    child.forcedFrom = forcedInitial;
-                }
-                t.Core().Retarget(child, target, specFor ? specFor(t.CurrentSegment()) : anim::Spring(), t.PeekSnap(), forcedInitial.has_value());
-            }
+            t.Core().UpdateTargetValue(child, target, specFor ? specFor(t.CurrentSegment()) : anim::Spring(), forcedInitial, forcedVelocity);
         }
 
         // A child animation of `t` towards valueOf(target) with specFor(segment).
@@ -287,10 +321,12 @@ namespace kiln::foundation {
         template<typename S>
         TransitionCore::Child& AnimateChildRef(Transition<S>& t, int dims, const kiln::Function<anim::Vec(const S&)>& valueOf,
                                                const kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)>& specFor, rt::Key key,
-                                               std::optional<anim::Vec> forcedInitial = std::nullopt, std::optional<anim::Vec> forcedVelocity = std::nullopt) {
+                                               std::optional<anim::Vec> forcedInitial = std::nullopt, std::optional<anim::Vec> forcedVelocity = std::nullopt,
+                                               const kiln::Function<anim::Vec(const anim::Vec&)>* roundTrip = nullptr) {
             auto& c = *rt::Composition::Current();
             const anim::Vec initial = valueOf(t.CurrentState());
             auto& child = c.RememberNew<TransitionCore::Child>({}, key, initial, dims, t.SegmentId());
+            if (roundTrip && !child.roundTrip) child.roundTrip = *roundTrip;
             auto* core = &t.Core();
             auto* cp = &child;
             c.DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(core)), [core, cp] {
@@ -298,17 +334,6 @@ namespace kiln::foundation {
                 return kiln::Function<void()>([core, cp] { core->Remove(cp); });
             }, key);
             const anim::Vec target = valueOf(t.TargetState());
-            // A seeking transition (SeekableTransitionState) is a function of its play time from
-            // the current state's value to the target's: the initial value follows the current
-            // state too (updateInitialAndTargetValue).
-            if (core->Seeking() && !forcedInitial && target == child.target && !(initial == child.start) && !(t.CurrentState() == t.TargetState())) {
-                child.start = initial;
-                child.startVelocity = {};
-                child.finished = false;
-                if (!child.spec) child.spec = specFor ? specFor(t.CurrentSegment()) : anim::Spring();
-                if (!child.spec) child.spec = anim::Spring();
-                child.duration = child.spec->DurationNanos(child.start, child.target, {}, child.dims);
-            }
             UpdateChildTarget(t, child, target, specFor, forcedInitial, forcedVelocity);
             return child;
         }
@@ -365,7 +390,7 @@ namespace kiln::foundation {
             m_SpecFor = std::move(specFor);
             m_ValueOf = std::move(valueOf);
             if (!m_Child) {
-                m_Child = std::make_unique<TransitionCore::Child>(m_ValueOf(m_Transition->CurrentState()), m_Dims);
+                m_Child = std::make_unique<TransitionCore::Child>(m_ValueOf(m_Transition->CurrentState()), m_Dims, m_Transition->SegmentId());
                 m_Core = &m_Transition->Core();
                 m_Core->Add(m_Child.get());
                 m_HasData.Set(true);
@@ -409,14 +434,13 @@ namespace kiln::foundation {
     using SegmentSpec = kiln::Function<anim::SpecPtr()>;
 
     // Transition.createChildTransition(transformToChildState): a transition over a derived
-    // state. Its animations are part of the parent's: they share its clock, count towards its
-    // running state and duration, and snap with it.
+    // state. Its animations are part of the parent's: they share its clock (or its seeking) and
+    // count towards its running state and duration.
     template<typename T, typename S>
     Transition<T>& CreateChildTransition(Transition<S>& parent, kiln::Function<T(const S&)> transform, rt::Key key = {}) {
         auto& c = *rt::Composition::Current();
         auto& child = c.RememberNew<Transition<T>>({}, key, transform(parent.CurrentState()));
-        auto* pp = &parent;
-        child.AttachToParent(parent.Core(), [pp] { return pp->PeekSnap(); });
+        child.AttachToParent(parent.Core());
         child.SetStates(transform(parent.CurrentState()), transform(parent.TargetState()));
         const std::optional<S> pending = parent.PendingTargetState();
         child.UpdatePendingTarget(pending ? std::optional<T>(transform(*pending)) : std::nullopt);
@@ -424,11 +448,40 @@ namespace kiln::foundation {
         return child;
     }
 
+    namespace detail {
+        // T holds only some vectors (whole numbers): the child keeps its value as T would.
+        template<typename T> constexpr bool HoldsWholeNumbers = std::is_integral_v<T> || std::is_same_v<T, ui::IntOffset> || std::is_same_v<T, ui::IntSize>;
+        template<typename T, typename S>
+        TransitionCore::Child& AnimateValueRef(Transition<S>& t, const VectorConverter<T>& converter, const kiln::Function<T(const S&)>& valueOf,
+                                               const kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)>& spec, rt::Key key) {
+            const kiln::Function<anim::Vec(const S&)> toVector = [&](const S& s) { return converter.toVector(valueOf(s)); };
+            if constexpr (HoldsWholeNumbers<T>) {
+                const kiln::Function<anim::Vec(const anim::Vec&)> roundTrip = [converter](const anim::Vec& v) { return converter.toVector(converter.fromVector(v)); };
+                return AnimateChildRef<S>(t, converter.dims, toVector, spec, key, std::nullopt, std::nullopt, &roundTrip);
+            } else {
+                return AnimateChildRef<S>(t, converter.dims, toVector, spec, key);
+            }
+        }
+    }
+
     // Transition.animateValue(typeConverter, transitionSpec, targetValueByState)
     template<typename T, typename S>
     T AnimateValue(Transition<S>& t, const VectorConverter<T>& converter, kiln::Function<T(const S&)> valueOf,
                    kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
-        return converter.fromVector(detail::AnimateChild<S>(t, converter.dims, [&](const S& s) { return converter.toVector(valueOf(s)); }, spec, key));
+        return converter.fromVector(detail::AnimateValueRef<T, S>(t, converter, valueOf, spec, key).value.Get());
+    }
+    // ... as State: read where Value() is called (draw, layout), not by the calling scope.
+    template<typename T>
+    struct AnimatedValue {
+        const TransitionCore::Child* child = nullptr;
+        VectorConverter<T> converter;
+        T Value() const { return converter.fromVector(child->value.Get()); }
+        T operator()() const { return Value(); }
+    };
+    template<typename T, typename S>
+    AnimatedValue<T> AnimateValueState(Transition<S>& t, const VectorConverter<T>& converter, kiln::Function<T(const S&)> valueOf,
+                                       kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
+        return { &detail::AnimateValueRef<T, S>(t, converter, valueOf, spec, key), converter };
     }
     template<typename S>
     ui::Dp AnimateDp(Transition<S>& t, kiln::Function<ui::Dp(const S&)> valueOf,
@@ -499,107 +552,406 @@ namespace kiln::foundation {
         return ui::FromOklab({ v[0], v[1], v[2], v[3] });
     }
 
-    // SeekableTransitionState: the transition's play time follows `fraction` (0..1 of its total
-    // duration) between currentState and targetState. SeekTo sets it (a back gesture's
-    // progress); AnimateTo runs it to 1 on the clock (linearly over the remaining duration, or
-    // with `spec`), then the target becomes current. One mutation at a time: a new one stops the
-    // running one.
+    // SeekableTransitionState (Transition.kt): a transition moved by hand. SeekTo sets the
+    // progress (`Fraction`, of the total duration) towards a target; AnimateTo runs it to the end
+    // on the clock (linearly over the remaining duration, or with a 0..1 spec); SnapTo jumps.
+    // Changing the target mid-way animates the values' starting points (initial value
+    // animations) to the former target while the progress keeps following the caller. One
+    // mutation at a time: a new one cancels the caller of the running one (its whole job).
     template<typename S>
     class SeekableTransitionState {
     public:
-        explicit SeekableTransitionState(S initial) : m_Current(initial), m_Target(initial) {}
+        explicit SeekableTransitionState(S initial) : m_Current(initial), m_Target(initial), m_ComposedTarget(initial) {}
+        SeekableTransitionState(const SeekableTransitionState&) = delete;
+        SeekableTransitionState& operator=(const SeekableTransitionState&) = delete;
         S CurrentState() const { return m_Current.Get(); }
         S TargetState() const { return m_Target.Get(); }
+        // 0..1 towards TargetState(); 0 when CurrentState() is TargetState().
         float Fraction() const { return m_Fraction.Get(); }
 
-        // snapTo: current and target become `target`, every value rests there.
+        // snapTo(targetState): current and target become `target`, every value rests there, no
+        // animation runs.
         rt::Task<> SnapTo(S target) {
-            if (m_Current.Peek() == target && m_Target.Peek() == target) co_return;
-            const std::uint64_t token = m_Mutex.Acquire(MutatePriority::Default, {});
+            if (!m_Transition) co_return;
+            if (m_Current.Peek() == target && m_Target.Peek() == target) co_return;   // nothing to change
+            Hold hold(&m_Mutex, co_await Mutate());
+            EndAllAnimations();
+            m_LastFrame = Unspecified;
             m_Fraction.Set(0);
-            m_Target.Set(target);
-            m_Current.Set(target);
-            m_Snap = true;
-            m_Mutex.Release(token);
+            const float reset = target == m_Current.Peek() ? TransitionCore::ResetAnimationSnapCurrent
+                              : target == m_Target.Peek()  ? TransitionCore::ResetAnimationSnapTarget
+                                                           : TransitionCore::ResetAnimationSnap;
+            UpdateTarget(target);
+            Core().SetPlayTime(0);
+            SetTarget(target);
+            SetCurrent(target);
+            Core().ResetAnimationFraction(reset);
+            // The values changed completely: wait for the composition to have them.
+            if (reset == TransitionCore::ResetAnimationSnap) co_await WaitForCompositionAfterTargetStateChange();
+            Core().OnTransitionEnd();
         }
-        // seekTo(fraction, targetState): a new target restarts from its current state.
+
+        // seekTo(fraction, targetState): to a new target, the current state becomes the former
+        // target and the values' starting points animate there; returns once they arrived and the
+        // fraction is applied. To the same target it only stops an animation and moves the
+        // fraction. Throws std::invalid_argument outside 0..1.
         rt::Task<> SeekTo(float fraction, std::optional<S> target = std::nullopt) {
-            fraction = std::clamp(fraction, 0.0f, 1.0f);
-            const std::uint64_t token = m_Mutex.Acquire(MutatePriority::Default, {});
-            if (target && !(*target == m_Target.Peek())) {
-                m_Target.Set(*target);   // the children retarget on recomposition
-            } else if (m_Current.Peek() == m_Target.Peek()) {
-                m_Mutex.Release(token);
-                co_return;   // nothing to seek between
+            if (!(fraction >= 0 && fraction <= 1)) throw std::invalid_argument("Expecting fraction between 0 and 1");
+            if (!m_Transition) co_return;
+            const S newTarget = target ? *target : m_Target.Peek();
+            const S oldTarget = m_Target.Peek();
+            Hold hold(&m_Mutex, co_await Mutate());
+            if (!(newTarget == oldTarget)) {
+                MoveAnimationToInitialState();
+            } else {
+                m_CurrentAnimation.reset();
+                if (m_Current.Peek() == newTarget) co_return;   // nothing to seek between
+            }
+            if (!(newTarget == oldTarget)) {
+                // A new target and fraction.
+                UpdateTarget(newTarget);
+                Core().SetPlayTime(0);
+                SetTarget(newTarget);
+                Core().ResetAnimationFraction(fraction);
             }
             m_Fraction.Set(fraction);
-            Apply();
-            m_Mutex.Release(token);
+            rt::Job animations;
+            std::shared_ptr<Joined> joined;
+            if (!m_InitialValueAnimations.empty()) {
+                joined = std::make_shared<Joined>();
+                animations = rt::Launch(*m_Dispatcher, [](SeekableTransitionState* s, std::shared_ptr<Joined> j) -> rt::Task<> {
+                    co_await s->RunAnimations();
+                    j->Complete();
+                }(this, joined));
+            } else {
+                m_LastFrame = Unspecified;
+            }
+            co_await WaitForCompositionAfterTargetStateChange();
+            SeekToFraction();
+            if (joined) co_await Join{ joined.get() };   // coroutineScope: the launched animations too
         }
-        // animateTo(targetState, animationSpec): to a new target, from its current state.
+
+        // animateTo(targetState, animationSpec): to the target from where it is, linearly over
+        // the remaining duration or with `spec` (a 0..1 spec); a running animation hands over
+        // its velocity.
         rt::Task<> AnimateTo(std::optional<S> target = std::nullopt, anim::SpecPtr spec = nullptr) {
-            const std::uint64_t token = m_Mutex.Acquire(MutatePriority::Default, {});
+            if (!m_Transition) co_return;
+            const S newTarget = target ? *target : m_Target.Peek();
+            Hold hold(&m_Mutex, co_await Mutate());
             const S oldTarget = m_Target.Peek();
-            if (target && !(*target == oldTarget)) {
+            if (!(newTarget == oldTarget)) {
+                MoveAnimationToInitialState();
                 m_Fraction.Set(0);
-                m_Current.Set(oldTarget);
-                m_Target.Set(*target);
-                co_await rt::NextFrame();   // the composition retargets the children
-                if (!m_Mutex.IsHeld(token)) co_return;
+                UpdateTarget(newTarget);
+                Core().SetPlayTime(0);
+                SetCurrent(oldTarget);
+                SetTarget(newTarget);
             }
-            if (!(m_Current.Peek() == m_Target.Peek())) {
-                const float start = m_Fraction.Peek();
-                std::int64_t last = -1, progress = 0;
-                while (m_Fraction.Peek() < 1) {
-                    const std::int64_t frame = co_await rt::NextFrame();
-                    if (!m_Mutex.IsHeld(token)) co_return;
-                    const float scale = anim::DurationScale();
-                    if (scale <= 0) { m_Fraction.Set(1); Apply(); break; }
-                    if (last < 0) { last = frame; continue; }
-                    progress += std::int64_t(double(frame - last) / scale);
-                    last = frame;
-                    const std::int64_t total = m_Core ? m_Core->TotalDurationNanos() : 0;
-                    float value;
-                    if (spec) {
-                        const std::int64_t d = spec->DurationNanos({ start }, { 1 }, {}, 1);
-                        value = progress >= d ? 1.0f : spec->ValueAt(progress, { start }, { 1 }, {}, 1)[0];
-                    } else {
-                        const std::int64_t d = std::int64_t(double(total) * (1.0 - start));
-                        value = d <= 0 || progress >= d ? 1.0f : start + (1 - start) * float(double(progress) / double(d));
+            if (!(newTarget == m_ComposedTarget)) {
+                co_await DoOneFrame();   // a frame for the composition, not skipped while waiting
+                co_await WaitForCompositionAfterTargetStateChange();
+            }
+            if (!(m_Current.Peek() == newTarget)) {
+                if (m_Fraction.Peek() < 1) {
+                    auto running = m_CurrentAnimation;
+                    if (!running || spec != running->spec) {
+                        // A running animation changed: it hands over its velocity.
+                        float oldVelocity = 0;
+                        if (running && running->spec) {
+                            oldVelocity = running->spec->VelocityAt(running->progressNanos, { running->start }, { 1 },
+                                                                     { running->initialVelocity.value_or(0) }, 1)[0];
+                        } else if (running && running->progressNanos != 0) {
+                            const double seconds = double(running->durationNanos) / 1e9;
+                            oldVelocity = seconds <= 0 ? 0 : float(1.0 / seconds);
+                        }
+                        auto animation = running ? running : std::make_shared<TransitionCore::SeekingAnimation>();
+                        animation->spec = spec;
+                        animation->isComplete = false;
+                        animation->value = m_Fraction.Peek();
+                        animation->start = m_Fraction.Peek();
+                        animation->durationNanos = m_TotalDurationNanos;
+                        animation->progressNanos = 0;
+                        animation->initialVelocity = oldVelocity;
+                        animation->animationSpecDuration = spec ? spec->DurationNanos({ animation->start }, { 1 }, { oldVelocity }, 1)
+                                                                : std::llround(double(m_TotalDurationNanos) * (1.0 - double(m_Fraction.Peek())));
+                        m_CurrentAnimation = animation;
                     }
-                    m_Fraction.Set(std::isnan(value) ? 1.0f : std::clamp(value, 0.0f, 1.0f));
-                    Apply();
                 }
-                m_Current.Set(m_Target.Peek());
+                co_await RunAnimations();
+                SetCurrent(newTarget);
                 m_Fraction.Set(0);
-                if (m_Core) m_Core->Complete();
-                if (m_Transition) m_Transition->Finish();
+                Core().OnTransitionEnd();
+                co_await WaitForComposition();
             }
-            m_Mutex.Release(token);
         }
-        // internal
-        void Apply() { if (m_Core) m_Core->SetPlayTime(std::int64_t(double(m_Core->TotalDurationNanos()) * double(m_Fraction.Peek()))); }
+
+        // --- internal: the transition's side (rememberTransition) ---
+        void TransitionConfigured(Transition<S>& t, rt::Dispatcher& d) {
+            if (m_Transition && m_Transition != &t)
+                throw std::logic_error("A SeekableTransitionState has been used in different Transitions");
+            m_Transition = &t;
+            m_Dispatcher = &d;
+            t.Core().SetSeeking(true);
+        }
+        void TransitionRemoved() { m_Transition = nullptr; }
+        // LaunchedEffect(currentState, targetState): the composition caught up.
+        void Composed() {
+            CheckTotalDuration();
+            m_ComposedTarget = m_Target.Peek();
+            if (m_Waiter) {
+                auto h = std::exchange(m_Waiter, {});
+                auto job = m_WaiterJob.lock();
+                m_WaiterJob.reset();
+                if (!job || job->cancelled) return;
+                job->unregister = nullptr;
+                m_WaitResult = m_Target.Peek();
+                rt::ResumeJob(job, h);
+            }
+        }
+        // observeTotalDuration: the transition's total duration changed.
+        void CheckTotalDuration() {
+            const std::int64_t previous = m_TotalDurationNanos;
+            m_TotalDurationNanos = m_Transition ? Core().TotalDurationNanos() : 0;
+            if (previous == m_TotalDurationNanos) return;
+            if (auto animation = m_CurrentAnimation) {
+                if (animation->progressNanos > m_TotalDurationNanos) {
+                    EndAllAnimations();
+                } else {
+                    animation->durationNanos = m_TotalDurationNanos;
+                    if (!animation->spec) animation->animationSpecDuration = std::llround((1.0 - double(animation->start)) * double(m_TotalDurationNanos));
+                }
+            } else if (m_TotalDurationNanos != 0) {
+                // seekTo() with a fraction: follow it (a running animation moves it by itself).
+                SeekToFraction();
+            }
+        }
+        std::uint64_t StateVersion() const { return m_Version.Get(); }
+
+    private:
+        static constexpr std::int64_t Unspecified = std::numeric_limits<std::int64_t>::min();
+        TransitionCore& Core() { return m_Transition->Core(); }
+
+        void SetCurrent(const S& s) { if (!(m_Current.Peek() == s)) { m_Current.Set(s); m_Version.Set(m_Version.Peek() + 1); } m_Transition->SetCurrent(s); }
+        void SetTarget(const S& s) { if (!(m_Target.Peek() == s)) { m_Target.Set(s); m_Version.Set(m_Version.Peek() + 1); } }
+        // transition.updateTarget: the current state becomes the former target.
+        void UpdateTarget(const S& s) {
+            m_Transition->UpdateTarget(s);
+            const S current = m_Transition->CurrentState();
+            if (!(m_Current.Peek() == current)) { m_Current.Set(current); m_Version.Set(m_Version.Peek() + 1); }
+        }
+
+        // mutatorMutex.mutate: holds the mutex, cancelling the job of the running mutation.
+        struct Hold {
+            MutatorMutex* mutex = nullptr;
+            std::uint64_t token = 0;
+            Hold() = default;
+            Hold(MutatorMutex* m, std::uint64_t t) : mutex(m), token(t) {}
+            Hold(const Hold&) = delete;
+            Hold& operator=(const Hold&) = delete;
+            ~Hold() { if (mutex) mutex->Release(token); }
+        };
+        rt::Task<std::uint64_t> Mutate() {
+            std::weak_ptr<rt::JobState> self = co_await rt::ThisJob{};
+            co_return m_Mutex.Acquire(MutatePriority::Default, [self] { if (auto j = self.lock()) rt::CancelJob(j); });
+        }
+
+        // A launched child job's completion, awaited (coroutineScope's join).
+        struct Joined {
+            bool done = false;
+            std::coroutine_handle<> waiter;
+            std::weak_ptr<rt::JobState> job;
+            void Complete() {
+                done = true;
+                if (!waiter) return;
+                auto h = std::exchange(waiter, {});
+                auto j = job.lock();
+                if (!j || j->cancelled) return;
+                j->unregister = nullptr;
+                // Resumed from the child's own frame: hand it to the dispatcher.
+                j->dispatcher->Post([j, h] { if (!j->cancelled) rt::ResumeJob(j, h); });
+            }
+        };
+        struct Join {
+            Joined* joined;
+            bool await_ready() const noexcept { return joined->done; }
+            template<typename P> void await_suspend(std::coroutine_handle<P> h) {
+                auto job = rt::detail::JobOf(h);
+                joined->waiter = h;
+                joined->job = job;
+                Joined* j = joined;
+                job->unregister = [j] { j->waiter = {}; j->job.reset(); };
+            }
+            void await_resume() const noexcept {}
+        };
+
+        struct CompositionWait {
+            SeekableTransitionState* s;
+            bool await_ready() const noexcept { return false; }
+            template<typename P> void await_suspend(std::coroutine_handle<P> h) {
+                auto job = rt::detail::JobOf(h);
+                s->m_Waiter = h;
+                s->m_WaiterJob = job;
+                SeekableTransitionState* self = s;
+                job->unregister = [self] { self->m_Waiter = {}; self->m_WaiterJob.reset(); };
+            }
+            S await_resume() const { return *s->m_WaitResult; }
+        };
+        // Composed with a different target than expected: this mutation is cancelled.
+        rt::Task<> CancelSelf() {
+            m_LastFrame = Unspecified;
+            auto self = co_await rt::ThisJob{};
+            rt::CancelJob(self);
+            co_await rt::AwaitCancellation{};
+        }
+        rt::Task<> WaitForCompositionAfterTargetStateChange() {
+            const S expected = m_Target.Peek();
+            if (expected == m_ComposedTarget) co_return;
+            const S state = co_await CompositionWait{ this };
+            if (!(state == expected)) co_await CancelSelf();
+        }
+        rt::Task<> WaitForComposition() {
+            const S expected = m_Target.Peek();
+            const S state = co_await CompositionWait{ this };
+            if (!(state == expected)) co_await CancelSelf();
+        }
+
+        void MoveAnimationToInitialState() {
+            std::shared_ptr<TransitionCore::SeekingAnimation> animation = m_CurrentAnimation;
+            if (!animation && !(m_TotalDurationNanos <= 0 || m_Fraction.Peek() == 1 || m_Current.Peek() == m_Target.Peek())) {
+                animation = std::make_shared<TransitionCore::SeekingAnimation>();
+                animation->value = m_Fraction.Peek();
+                animation->durationNanos = m_TotalDurationNanos;
+                animation->animationSpecDuration = std::llround(double(m_TotalDurationNanos) * (1.0 - double(m_Fraction.Peek())));
+                animation->start = m_Fraction.Peek();
+            }
+            if (animation) {
+                animation->durationNanos = m_TotalDurationNanos;
+                m_InitialValueAnimations.push_back(animation);
+                Core().SetInitialAnimations(animation);
+            }
+            m_CurrentAnimation.reset();
+        }
+
+        void EndAllAnimations() {
+            if (m_Transition) Core().ClearInitialAnimations();
+            m_InitialValueAnimations.clear();
+            if (m_CurrentAnimation) {
+                m_CurrentAnimation.reset();
+                m_Fraction.Set(1);
+                SeekToFraction();
+            }
+        }
+
+        void SeekToFraction() {
+            if (!m_Transition) return;
+            const double play = double(m_Fraction.Peek()) * double(Core().TotalDurationNanos());
+            Core().SeekAnimations(std::isfinite(play) ? std::llround(play) : 0);
+        }
+
+        // The animation's value after `delta` more play time (no duration scale applied).
+        static void Recalculate(TransitionCore::SeekingAnimation& a, std::int64_t delta) {
+            const std::int64_t play = a.progressNanos + delta;
+            a.progressNanos = play;
+            const std::int64_t duration = a.animationSpecDuration;
+            if (duration <= 0 || play >= duration) {
+                a.value = 1;
+                return;
+            }
+            const float v = a.spec ? a.spec->ValueAt(play, { a.start }, { 1 }, { a.initialVelocity.value_or(0) }, 1)[0]
+                                   : a.start + (1 - a.start) * (float(play) / float(duration));
+            a.value = std::isnan(v) ? 1.0f : std::clamp(v, 0.0f, 1.0f);
+        }
+
+        void AnimateOneFrameAt(std::int64_t frame) {
+            CheckTotalDuration();
+            // An unspecified last frame (or a clock going back) moves nothing.
+            const std::int64_t delta = m_LastFrame == Unspecified || frame == Unspecified ? 0 : frame - m_LastFrame;
+            m_LastFrame = frame;
+            const float scale = m_DurationScale;
+            const std::int64_t deltaPlay = scale <= 0 || std::isnan(scale) ? 0 : std::llround(double(delta) / double(scale));
+            if (!m_InitialValueAnimations.empty()) {
+                for (auto& a : m_InitialValueAnimations) {
+                    // UpdateInitialValues marks the ones not done.
+                    Recalculate(*a, deltaPlay);
+                    a->isComplete = true;
+                }
+                Core().UpdateInitialValues();
+                std::erase_if(m_InitialValueAnimations, [](const auto& a) { return a->isComplete; });
+            }
+            if (auto current = m_CurrentAnimation) {
+                current->durationNanos = m_TotalDurationNanos;
+                Recalculate(*current, deltaPlay);
+                m_Fraction.Set(current->value);
+                if (current->value == 1) m_CurrentAnimation.reset();   // all done
+                SeekToFraction();
+            }
+        }
+        // withFrameNanos: the frame's work runs in the frame (before its recomposition); the code
+        // after it resumes through the dispatcher, after the recomposition, as in Compose.
+        rt::Task<std::int64_t> FirstFrame() {
+            m_LastFrame = co_await rt::NextFrame{};
+            co_await rt::Yield{};
+            co_return m_LastFrame;
+        }
+        rt::Task<> AnimateOneFrame() {
+            const float scale = anim::DurationScale();
+            if (scale <= 0 || std::isnan(scale)) {
+                EndAllAnimations();
+                co_return;
+            }
+            m_DurationScale = scale;
+            const std::int64_t frame = co_await rt::NextFrame{};
+            if (m_LastFrame == Unspecified) m_LastFrame = frame;
+            else AnimateOneFrameAt(frame);
+            co_await rt::Yield{};
+        }
+        rt::Task<> DoOneFrame() {
+            if (m_LastFrame == Unspecified) co_await FirstFrame();
+            else co_await AnimateOneFrame();
+        }
+        rt::Task<> RunAnimations() {
+            if (m_InitialValueAnimations.empty() && !m_CurrentAnimation) co_return;
+            const float scale = anim::DurationScale();
+            if (scale <= 0 || std::isnan(scale)) {
+                EndAllAnimations();
+                m_LastFrame = Unspecified;
+                co_return;
+            }
+            if (m_LastFrame == Unspecified) co_await FirstFrame();   // the start time
+            while (!m_InitialValueAnimations.empty() || m_CurrentAnimation) co_await AnimateOneFrame();
+            m_LastFrame = Unspecified;
+        }
+
         rt::State<S> m_Current, m_Target;
+        rt::State<std::uint64_t> m_Version{ 0 };
+        S m_ComposedTarget;
         rt::State<float> m_Fraction{ 0 };
-        bool m_Snap = false;
-        MutatorMutex m_Mutex;
-        TransitionCore* m_Core = nullptr;
         Transition<S>* m_Transition = nullptr;
+        rt::Dispatcher* m_Dispatcher = nullptr;
+        std::int64_t m_TotalDurationNanos = 0;
+        MutatorMutex m_Mutex;
+        std::int64_t m_LastFrame = Unspecified;
+        float m_DurationScale = 1;
+        std::vector<std::shared_ptr<TransitionCore::SeekingAnimation>> m_InitialValueAnimations;
+        std::shared_ptr<TransitionCore::SeekingAnimation> m_CurrentAnimation;
+        std::coroutine_handle<> m_Waiter;
+        std::weak_ptr<rt::JobState> m_WaiterJob;
+        std::optional<S> m_WaitResult;
     };
 
     template<typename S>
     Transition<S>& UpdateTransition(SeekableTransitionState<S>& state, rt::Key key = {}) {
         auto& c = *rt::Composition::Current();
         auto& t = c.RememberNew<Transition<S>>({}, key, state.CurrentState());
+        state.TransitionConfigured(t, c.GetDispatcher());
         auto* sp = &state;
-        state.m_Core = &t.Core();
-        state.m_Transition = &t;
-        // The clock never runs by itself: the play time is the fraction's.
-        t.Core().SetSeeking(true);
-        if (state.m_Snap) { state.m_Snap = false; t.SnapAll(state.TargetState()); }
-        else t.UpdateTarget(state.TargetState());
-        // Once the children have (re)targeted, they take the fraction's play time.
-        c.SideEffect([sp] { sp->Apply(); });
+        auto* tp = &t;
+        c.DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(tp)), [sp, tp] {
+            return kiln::Function<void()>([sp, tp] { tp->Core().OnTransitionEnd(); sp->TransitionRemoved(); });
+        }, key);
+        // The composition caught up with the state (and its children with their durations).
+        c.LaunchedEffect(rt::Keys(state.StateVersion()), [sp]() -> rt::Task<> { sp->Composed(); co_return; }, key);
+        c.SideEffect([sp] { sp->CheckTotalDuration(); });
         return t;
     }
 
