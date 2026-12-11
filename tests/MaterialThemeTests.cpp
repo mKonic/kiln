@@ -9317,6 +9317,28 @@ namespace {
     };
 }
 
+TEST(SheetStateSaverRestoresAnEnabledValueWithTheSuppliedConfiguration) {
+    const SheetValues enabled{ .hidden = false, .partiallyExpanded = true };
+    const auto saver = SheetState::Saver(enabled, [] { return 35.0f; }, [] { return 74.0f; },
+                                         [](SheetValue v) { return v == SheetValue::PartiallyExpanded; }, true);
+    auto sheet = std::make_shared<SheetState>(enabled, [] { return 0.0f; }, [] { return 0.0f; }, SheetValue::PartiallyExpanded);
+    auto restored = saver.restore(saver.save(sheet));
+    CHECK(restored.has_value());
+    if (restored) {
+        CHECK((*restored)->CurrentValue() == SheetValue::PartiallyExpanded);
+        CHECK((*restored)->EnabledValues() == enabled);
+        CHECK((*restored)->PartiallyExpandedDeterministic());
+        CHECK((*restored)->Confirm(SheetValue::PartiallyExpanded) && !(*restored)->Confirm(SheetValue::Expanded));
+        CHECK_EQ((*restored)->PositionalThresholdPx(), 35.0f);
+        CHECK_EQ((*restored)->VelocityThresholdPx(), 74.0f);
+    }
+    CHECK(!saver.restore(int(SheetValue::Hidden)));
+    CHECK(!saver.restore(0.5));
+    CHECK(!saver.restore(256));
+    CHECK(!saver.restore(std::numeric_limits<double>::infinity()));
+    CHECK(!enabled.Contains(static_cast<SheetValue>(3)));
+}
+
 TEST(SheetStateRejectsAnInitialValueThatIsNotEnabled) {
     bool threw = false;
     try { MakeSheetState(true, false, SheetValue::PartiallyExpanded); } catch (const std::invalid_argument&) { threw = true; }

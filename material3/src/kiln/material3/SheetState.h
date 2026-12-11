@@ -11,6 +11,7 @@
 #include "kiln/foundation/AnchoredDraggable.h"
 #include "kiln/foundation/Insets.h"
 #include "kiln/foundation/Shapes.h"
+#include "kiln/runtime/Saveable.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/Modifier.h"
 #include "kiln/ui/NestedScroll.h"
@@ -27,7 +28,9 @@ namespace kiln::material3 {
     // The values a sheet may rest at: Expanded always, PartiallyExpanded and Hidden optionally.
     struct SheetValues {
         bool hidden = true, partiallyExpanded = true;
-        bool Contains(SheetValue v) const { return v == SheetValue::Expanded || (v == SheetValue::Hidden ? hidden : partiallyExpanded); }
+        bool Contains(SheetValue v) const {
+            return v == SheetValue::Expanded || (v == SheetValue::Hidden && hidden) || (v == SheetValue::PartiallyExpanded && partiallyExpanded);
+        }
         bool operator==(const SheetValues&) const = default;
     };
 
@@ -55,6 +58,10 @@ namespace kiln::material3 {
         rt::Task<> Show();
         rt::Task<> Hide();
         rt::Task<> SnapTo(SheetValue target);
+
+        static rt::Saver<std::shared_ptr<SheetState>> Saver(SheetValues enabledValues, kiln::Function<float()> positionalThreshold,
+                                                             kiln::Function<float()> velocityThreshold, kiln::Function<bool(SheetValue)> confirmValueChange = {},
+                                                             std::optional<bool> partiallyExpandedDeterministic = {});
 
         bool SkipPartiallyExpanded() const { return !m_Enabled.partiallyExpanded; }
         bool SkipHiddenState() const { return !m_Enabled.hidden; }

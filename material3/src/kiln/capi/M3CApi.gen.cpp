@@ -712,6 +712,7 @@ namespace {
 [[maybe_unused]] kiln::Function<bool ()> ToCpp_kiln_m3_fn_to_bool(kiln_m3_fn_to_bool f);
 [[maybe_unused]] kiln::Function<void (kiln::material3::AppBarMenuState &)> ToCpp_kiln_m3_fn_app_bar_menu_state(kiln_m3_fn_app_bar_menu_state f);
 [[maybe_unused]] kiln::Function<void (kiln::material3::AppBarScope &)> ToCpp_kiln_m3_fn_app_bar_scope(kiln_m3_fn_app_bar_scope f);
+[[maybe_unused]] kiln::Function<float ()> ToCpp_kiln_m3_fn_to_float(kiln_m3_fn_to_float f);
 [[maybe_unused]] kiln::Function<bool (kiln::material3::SheetValue)> ToCpp_kiln_m3_fn_sheet_value_to_bool(kiln_m3_fn_sheet_value_to_bool f);
 [[maybe_unused]] kiln::Function<kiln::foundation::WindowInsets ()> ToCpp_kiln_m3_fn_to_window_insets(kiln_m3_fn_to_window_insets f);
 [[maybe_unused]] kiln::Function<void (std::shared_ptr<kiln::material3::SnackbarData>)> ToCpp_kiln_m3_fn_snackbar_data(kiln_m3_fn_snackbar_data f);
@@ -722,7 +723,6 @@ namespace {
 [[maybe_unused]] kiln::Function<int ()> ToCpp_kiln_m3_fn_to_int(kiln_m3_fn_to_int f);
 [[maybe_unused]] kiln::Function<void (const kiln::material3::CarouselItemScope &, int)> ToCpp_kiln_m3_fn_carousel_item_scope_int(kiln_m3_fn_carousel_item_scope_int f);
 [[maybe_unused]] kiln::Function<void (kiln::material3::ColorScheme &)> ToCpp_kiln_m3_fn_color_scheme(kiln_m3_fn_color_scheme f);
-[[maybe_unused]] kiln::Function<float ()> ToCpp_kiln_m3_fn_to_float(kiln_m3_fn_to_float f);
 [[maybe_unused]] kiln::Function<void (const kiln::material3::TextFieldLabelScope &)> ToCpp_kiln_m3_fn_text_field_label_scope(kiln_m3_fn_text_field_label_scope f);
 [[maybe_unused]] kiln::Function<void (kiln::Function<void ()>)> ToCpp_kiln_m3_fn_fn(kiln_m3_fn_fn f);
 [[maybe_unused]] kiln::Function<bool (long)> ToCpp_kiln_m3_fn_long_to_bool(kiln_m3_fn_long_to_bool f);
@@ -782,6 +782,15 @@ kiln::Function<void (kiln::material3::AppBarScope &)> ToCpp_kiln_m3_fn_app_bar_s
         auto* h28 = kiln::capi::NewTransient<kiln_m3_app_bar_scope>();
         h28->ptr = const_cast<kiln::material3::AppBarScope*>(&(x0));
         o->f.call(o->f.user, h28);
+    };
+}
+kiln::Function<float ()> ToCpp_kiln_m3_fn_to_float(kiln_m3_fn_to_float f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o]() -> float {
+        kiln::capi::CallbackScope scope;
+        auto r = o->f.call(o->f.user);
+        return r;
     };
 }
 kiln::Function<bool (kiln::material3::SheetValue)> ToCpp_kiln_m3_fn_sheet_value_to_bool(kiln_m3_fn_sheet_value_to_bool f) {
@@ -877,15 +886,6 @@ kiln::Function<void (kiln::material3::ColorScheme &)> ToCpp_kiln_m3_fn_color_sch
         auto* t34 = kiln::capi::NewTransient<kiln_m3_color_scheme>(); t34->size = sizeof(*t34); FromCpp(x0, t34);
         o->f.call(o->f.user, t34);
         x0 = ToCpp(t34);
-    };
-}
-kiln::Function<float ()> ToCpp_kiln_m3_fn_to_float(kiln_m3_fn_to_float f) {
-    auto o = kiln::capi::Own(f);
-    if (!o) return {};
-    return [o]() -> float {
-        kiln::capi::CallbackScope scope;
-        auto r = o->f.call(o->f.user);
-        return r;
     };
 }
 kiln::Function<void (const kiln::material3::TextFieldLabelScope &)> ToCpp_kiln_m3_fn_text_field_label_scope(kiln_m3_fn_text_field_label_scope f) {
@@ -1176,6 +1176,15 @@ kiln::Function<kiln::ui::MeasureResult (kiln::ui::MeasureScope &, kiln::ui::Meas
     c.drop = [](void* u) { delete static_cast<F*>(u); };
     return c;
 }
+[[maybe_unused]] kiln_m3_fn_to_float FromCpp_kiln_m3_fn_to_float(kiln::Function<float ()> fn) {
+    using F = kiln::Function<float ()>;
+    kiln_m3_fn_to_float c{};
+    if (!fn) return c;
+    c.user = new F(std::move(fn));
+    c.call = [](void* u) -> float {  return float((*static_cast<F*>(u))()); };
+    c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
 [[maybe_unused]] kiln_m3_fn_sheet_value_to_bool FromCpp_kiln_m3_fn_sheet_value_to_bool(kiln::Function<bool (kiln::material3::SheetValue)> fn) {
     using F = kiln::Function<bool (kiln::material3::SheetValue)>;
     kiln_m3_fn_sheet_value_to_bool c{};
@@ -1209,15 +1218,6 @@ kiln::Function<kiln::ui::MeasureResult (kiln::ui::MeasureScope &, kiln::ui::Meas
     if (!fn) return c;
     c.user = new F(std::move(fn));
     c.call = [](void* u) -> int32_t {  return int32_t((*static_cast<F*>(u))()); };
-    c.drop = [](void* u) { delete static_cast<F*>(u); };
-    return c;
-}
-[[maybe_unused]] kiln_m3_fn_to_float FromCpp_kiln_m3_fn_to_float(kiln::Function<float ()> fn) {
-    using F = kiln::Function<float ()>;
-    kiln_m3_fn_to_float c{};
-    if (!fn) return c;
-    c.user = new F(std::move(fn));
-    c.call = [](void* u) -> float {  return float((*static_cast<F*>(u))()); };
     c.drop = [](void* u) { delete static_cast<F*>(u); };
     return c;
 }

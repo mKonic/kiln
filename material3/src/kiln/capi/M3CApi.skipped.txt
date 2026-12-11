@@ -12,6 +12,7 @@ kiln::material3::FromToken: parameter token: kiln::material3::tokens::ShapeToken
 kiln::material3::FromToken: parameter token: kiln::material3::tokens::TypographyToken is internal
 kiln::material3::MenuDefaults::rememberDropdownMenuPopupPositionProvider: parameter dropdownMenuAnchorPosition: kiln::material3::internal::MenuAnchorPosition is internal
 kiln::material3::SearchBarScrollState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::SearchBarScrollState>>
+kiln::material3::SheetState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::SheetState>>
 kiln::material3::SwipeToDismissBoxState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::SwipeToDismissBoxState>>
 kiln::material3::TopAppBarState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::TopAppBarState>>
 kiln::material3::Value: parameter token: kiln::material3::tokens::ColorToken is internal

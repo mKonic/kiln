@@ -65,6 +65,24 @@ namespace kiln::material3 {
 
     rt::Task<> SheetState::SnapTo(SheetValue target) { co_await m_Anchored.SnapTo(target); }
 
+    rt::Saver<std::shared_ptr<SheetState>> SheetState::Saver(SheetValues enabledValues, kiln::Function<float()> positional,
+                                                              kiln::Function<float()> velocity, kiln::Function<bool(SheetValue)> confirm,
+                                                              std::optional<bool> partiallyExpandedDeterministic) {
+        const bool deterministic = partiallyExpandedDeterministic.value_or(ComposeMaterial3Flags::isBottomSheetPartiallyExpandedDeterministicEnabled);
+        return {
+            [](const std::shared_ptr<SheetState>& s) { return s ? rt::SavedValue(double(s->CurrentValue())) : rt::SavedValue{}; },
+            [=](const rt::SavedValue& saved) -> std::optional<std::shared_ptr<SheetState>> {
+                const auto n = rt::SavedNumber(saved);
+                if (!n) return std::nullopt;
+                for (const auto value : { SheetValue::Hidden, SheetValue::Expanded, SheetValue::PartiallyExpanded }) {
+                    if (*n == double(value) && enabledValues.Contains(value))
+                        return std::make_shared<SheetState>(enabledValues, positional, velocity, value, confirm, deterministic);
+                }
+                return std::nullopt;
+            }
+        };
+    }
+
     float SheetState::DragBy(float pixels) { return m_Anchored.DispatchRawDelta(pixels); }
 
     std::shared_ptr<SheetState> RememberBottomSheetState(SheetValue initialValue, SheetValues enabledValues,
@@ -105,15 +123,7 @@ namespace kiln::material3 {
                 partiallyExpandedDeterministic.value_or(ComposeMaterial3Flags::isBottomSheetPartiallyExpandedDeterministicEnabled);
             kiln::Function<float()> positional = [density, positionalThreshold] { return density.ToPx(positionalThreshold); };
             kiln::Function<float()> velocity = [density, velocityThreshold] { return density.ToPx(velocityThreshold); };
-            // SheetState.Saver keeps the current value.
-            rt::Saver<std::shared_ptr<SheetState>> saver{
-                [](const std::shared_ptr<SheetState>& s) { return rt::SavedValue(double(int(s->CurrentValue()))); },
-                [=](const rt::SavedValue& saved) -> std::optional<std::shared_ptr<SheetState>> {
-                    if (auto n = rt::SavedNumber(saved))
-                        return std::make_shared<SheetState>(enabledValues, positional, velocity, SheetValue(int(*n)), confirmValueChange, deterministic);
-                    return std::nullopt;
-                }
-            };
+            const auto saver = SheetState::Saver(enabledValues, positional, velocity, confirmValueChange, deterministic);
             const int enabledKey = (enabledValues.hidden ? 1 : 0) | (enabledValues.partiallyExpanded ? 2 : 0);
             return rt::RememberSaveable<std::shared_ptr<SheetState>>(
                 [&] { return std::make_shared<SheetState>(enabledValues, positional, velocity, initialValue, confirmValueChange, deterministic); },
