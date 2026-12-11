@@ -27,6 +27,7 @@ namespace kiln::foundation {
             if (!r.slide) r.slide = a.slide;
             if (!r.changeSize) r.changeSize = a.changeSize;
             if (!r.veil) r.veil = a.veil;
+            r.hold = a.hold || b.hold;
             return r;
         }
         // Size and offset animations use a 1 px visibility threshold (EnterExitTransition.kt:1615,
@@ -757,7 +758,10 @@ namespace kiln::foundation {
         // Gone unless visible somewhere, held, or pending to show. Upstream remembers
         // hasBeenVisible inside the part that leaves with the content, so the next enter starts
         // from PreEnter.
-        if (!(forceVisible || t.CurrentState() || t.TargetState() || pendingVisible || t.IsRunning() || seeking)) {
+        // KeepUntilTransitionsFinished (hold): an exited content stays until the whole
+        // transition it is part of ends.
+        const bool held = exitArg.config.hold && t.IsRunning();
+        if (!(forceVisible || t.CurrentState() || t.TargetState() || pendingVisible || held || seeking)) {
             tracker->hasBeenVisible = false;
             return;
         }
@@ -836,6 +840,7 @@ namespace kiln::foundation {
         if (!veilMatchParent) m = DrawWithContent(std::move(m), drawVeil);
         // AnimatedVisibilityScope: the content sees the enter/exit state as a child transition.
         auto& scopeTransition = CreateChildTransition<EnterExitState, bool>(t, stateOf, rt::Key("enterExitScope"), "EnterExitTransition");
+        scopeTransition.followsParent = true;   // the enter/exit animations above are t's
         auto& scope = c.Remember<std::shared_ptr<AnimatedVisibilityScope>>([] { return std::make_shared<AnimatedVisibilityScope>(); }, {}, key);
         scope->transition = &scopeTransition;
         // AnimatedEnterExitMeasurePolicy measures the content with the incoming constraints,
@@ -1071,8 +1076,14 @@ namespace kiln::foundation {
         using MutableSpec = kiln::Function<std::shared_ptr<MutableContentTransform>(AnimatedContentTransitionScope&)>;
 
         void AnimatedContentImpl(Transition<std::uint64_t>& t, const Modifier& modifier, kiln::Function<void(rt::Key)> content, Spec transitionSpec,
-                                 Alignment alignment, MutableSpec mutableTransformSpec, rt::Key key) {
+                                 Alignment alignment, MutableSpec mutableTransformSpec, rt::Key key,
+                                 kiln::Function<std::uint64_t(std::uint64_t)> contentKeyFn = {}) {
             auto& c = *rt::Composition::Current();
+            const auto contentKey = [&contentKeyFn](std::uint64_t s) { return contentKeyFn ? contentKeyFn(s) : s; };
+            const auto indexOfKey = [&](const std::vector<std::uint64_t>& list, std::uint64_t k) -> std::ptrdiff_t {
+                for (std::size_t i = 0; i < list.size(); ++i) if (contentKey(list[i]) == k) return std::ptrdiff_t(i);
+                return -1;
+            };
             if (!transitionSpec) transitionSpec = [](AnimatedContentTransitionScope&) { return DefaultContentTransform(); };
             const std::uint64_t current = t.CurrentState(), target = t.TargetState();
             const std::optional<std::uint64_t> pending = t.PendingTargetState();
@@ -1087,13 +1098,25 @@ namespace kiln::foundation {
                 root->contentAlignment = alignment;
                 root->layoutDirection = c.Read(ui::LocalLayoutDirection);
             }
-            if (pending && *pending != current && *pending != target) {
-                if (std::find(visible.begin(), visible.end(), *pending) == visible.end()) visible.push_back(*pending);
+            if (pending && *pending != current) {
+                const std::uint64_t pendingKey = contentKey(*pending);
+                if (pendingKey != contentKey(target)) {
+                    // Replaces the content with the same key, if any.
+                    const std::ptrdiff_t id = indexOfKey(visible, pendingKey);
+                    if (id < 0) visible.push_back(*pending);
+                    else visible[std::size_t(id)] = *pending;
+                }
             }
-            // The target goes last (drawn on top unless a zIndex says otherwise).
+            // The target goes last (drawn on top unless a zIndex says otherwise); a state with the
+            // target's key is replaced by it (no animation between states of one key).
             if (current != target) {
-                std::erase(visible, target);
-                visible.push_back(target);
+                const std::ptrdiff_t id = indexOfKey(visible, contentKey(target));
+                if (id < 0) {
+                    visible.push_back(target);
+                } else if (visible[std::size_t(id)] != target || std::size_t(id) != visible.size() - 1) {
+                    visible.erase(visible.begin() + id);
+                    visible.push_back(target);
+                }
             }
             root->initialState = StateKey(segment.initialState);
             root->targetState = StateKey(segment.targetState);
@@ -1127,12 +1150,57 @@ namespace kiln::foundation {
             const ContentTransform containerTransform = cc.transform;
             auto sizes = root->sizes;
             Modifier m = modifier;
-            if (containerTransform.sizeTransform) {
-                const anim::SpecPtr spec = containerTransform.sizeTransform->CreateAnimationSpec(sizes->container, sizes->target);
-                if (containerTransform.sizeTransform->clip) m = ClipToBounds(std::move(m));
-                m = AnimateContentSize(std::move(m), spec);
-            }
-            m = OnSizeChanged(std::move(m), [sizes](IntSize s) { sizes->container = s; });
+            // createSizeAnimationModifier: while the transition runs with a size transform, the
+            // container's size is a deferred animation of the transition (on its clock, seekable,
+            // and part of its duration) from where the size was to the target content's size.
+            auto& shouldAnimateSize = c.Remember<bool>([] { return false; }, {}, key);
+            if (current == target) shouldAnimateSize = false;
+            else if (containerTransform.sizeTransform) shouldAnimateSize = true;
+            DeferredAnimation<std::uint64_t>* sizeAnimation = nullptr;
+            c.Section([&] {
+                if (!shouldAnimateSize) return;
+                sizeAnimation = &CreateDeferredAnimation(t, 2, rt::Key("sizeAnimation"));
+                if (!containerTransform.sizeTransform || containerTransform.sizeTransform->clip) m = ClipToBounds(std::move(m));
+            }, rt::Key(std::int64_t(shouldAnimateSize ? 1 : 0)));
+            if (!sizeAnimation) sizes->lastSize.reset();   // animatedSize = null
+            const std::optional<SizeTransform> sizeTransform = containerTransform.sizeTransform;
+            const std::uint64_t segmentInitial = segment.initialState;
+            m = LayoutMod(std::move(m), [sizeAnimation, sizeTransform, sizes, root, segmentInitial](MeasureScope& s, Measurable& measurable, const Constraints& cs) {
+                Placeable& placeable = measurable.Measure(cs);
+                const IntSize currentSize{ placeable.Width(), placeable.Height() };
+                IntSize measured = currentSize;
+                if (!s.IsLookingAhead()) {
+                    if (!sizeAnimation) {
+                        sizes->lastSize = currentSize;   // observing
+                    } else {
+                        const auto lastOr = [sizes](IntSize d) { return sizes->lastSize ? *sizes->lastSize : d; };
+                        const auto sizeOf = [sizes](std::uint64_t st) {
+                            auto it = sizes->targetSizes.find(st);
+                            return it == sizes->targetSizes.end() ? IntSize{} : it->second;
+                        };
+                        const anim::Vec& v = sizeAnimation->Animate(
+                            [sizeTransform, sizes, lastOr, sizeOf, currentSize, segmentInitial](const Transition<std::uint64_t>::Segment& seg) {
+                                const IntSize initial = seg.initialState == segmentInitial ? lastOr(currentSize) : sizeOf(seg.initialState);
+                                const IntSize target = sizeOf(seg.targetState);
+                                return sizeTransform ? sizeTransform->CreateAnimationSpec(initial, target) : AnimatedContentDefaults::SizeAnimationSpec();
+                            },
+                            [lastOr, sizeOf, currentSize, segmentInitial](const std::uint64_t& st) {
+                                // From the approach size to the lookahead size.
+                                const IntSize sz = st == segmentInitial ? lastOr(currentSize) : sizeOf(st);
+                                return anim::Vec{ float(sz.width), float(sz.height) };
+                            });
+                        measured = IntSize{ int(std::lround(v[0])), int(std::lround(v[1])) };
+                        sizes->lastSize = measured;
+                    }
+                    sizes->container = measured;
+                }
+                const Alignment alignment = root->contentAlignment;
+                Placeable* p = &placeable;
+                return s.Layout(measured.width, measured.height, [p, measured, alignment](PlacementScope& place) {
+                    const IntOffset o = alignment.Align(IntSize{ p->Width(), p->Height() }, measured, ui::LayoutDirection::Ltr);
+                    place.Place(*p, o.x, o.y);
+                });
+            });
 
             // AnimatedContentMeasurePolicy: the target measured first; the size of everything
             // but a pending content, each content placed at the alignment (left to right).
@@ -1171,7 +1239,9 @@ namespace kiln::foundation {
                 });
             });
             const std::vector<std::uint64_t> order = visible;
-            Layout(m, policy, [&c, &t, order, content, transitionSpec, root, pendingScope, mutableData, pending, target, current, deferred, sizes] {
+            std::vector<std::uint64_t> keys;
+            for (std::uint64_t k : order) keys.push_back(contentKey(k));
+            Layout(m, policy, [&c, &t, order, keys, content, transitionSpec, root, pendingScope, mutableData, pending, target, current, deferred, sizes] {
                 for (std::size_t index = 0; index < order.size(); ++index) {
                     const std::uint64_t k = order[index];
                     c.Child([&t, k, index, order, content, transitionSpec, root, pendingScope, mutableData, pending, target, current, deferred, sizes] {
@@ -1200,9 +1270,25 @@ namespace kiln::foundation {
                         const bool forceVisible = deferred && int(index) >= int(order.size()) - MaxInterruptionRetention;
                         const char* role = k == target ? "target" : isPendingContent && k != current ? "pending" : "other";
                         Modifier im = LayoutId(ZIndex(Modifier{}, cached.spec.targetContentZIndex), role);
-                        if (k == target) im = OnSizeChanged(std::move(im), [sizes](IntSize s) { sizes->target = s; });
+                        // targetSizeMap[state]: the content's lookahead size, else its measured one.
+                        auto& sawLookahead = cc.Remember<std::shared_ptr<bool>>([] { return std::make_shared<bool>(false); });
+                        auto seen = sawLookahead;
+                        im = LayoutMod(std::move(im), [sizes, k, seen, isTarget = k == target](MeasureScope& s, Measurable& measurable, const Constraints& cs) {
+                            Placeable& p = measurable.Measure(cs);
+                            const IntSize sz{ p.Width(), p.Height() };
+                            if (s.IsLookingAhead()) *seen = true;
+                            if (s.IsLookingAhead() || !*seen) {
+                                sizes->targetSizes[k] = sz;
+                                if (isTarget) sizes->target = sz;
+                            }
+                            Placeable* pp = &p;
+                            return s.Layout(sz.width, sz.height, [pp](PlacementScope& place) { place.Place(*pp, 0, 0); });
+                        });
+                        cc.DisposableEffect(rt::Keys(k), [sizes, k] {
+                            return kiln::Function<void()>([sizes, k] { sizes->targetSizes.erase(k); });
+                        });
                         AnimatedEnterExit(visibility, im, [content, k] { content(StateKey(k)); }, cached.spec.enter, cached.exit, {}, transform, forceVisible);
-                    }, rt::Key(std::int64_t(k)));
+                    }, rt::Key(std::int64_t(keys[index])));
                 }
             });
         }
@@ -1210,27 +1296,30 @@ namespace kiln::foundation {
 
     void AnimatedContent(rt::Key target, const Modifier& modifier, kiln::Function<void(rt::Key)> content,
                          kiln::Function<ContentTransform(AnimatedContentTransitionScope&)> transitionSpec,
-                         Alignment alignment, rt::Key key) {
+                         Alignment alignment, rt::Key key, kiln::Function<std::uint64_t(std::uint64_t)> contentKey) {
         auto& t = UpdateTransition<std::uint64_t>(target.value, key);
-        AnimatedContentImpl(t, modifier, std::move(content), std::move(transitionSpec), alignment, {}, key);
+        AnimatedContentImpl(t, modifier, std::move(content), std::move(transitionSpec), alignment, {}, key, std::move(contentKey));
     }
 
     void DeferredAnimatedContent(Transition<std::uint64_t>& transition, const Modifier& modifier, kiln::Function<void(rt::Key)> content,
                                  kiln::Function<ContentTransform(AnimatedContentTransitionScope&)> transitionSpec, Alignment alignment,
-                                 kiln::Function<std::shared_ptr<MutableContentTransform>(AnimatedContentTransitionScope&)> mutableTransformSpec, rt::Key key) {
-        AnimatedContentImpl(transition, modifier, std::move(content), std::move(transitionSpec), alignment, std::move(mutableTransformSpec), key);
+                                 kiln::Function<std::shared_ptr<MutableContentTransform>(AnimatedContentTransitionScope&)> mutableTransformSpec, rt::Key key,
+                                 kiln::Function<std::uint64_t(std::uint64_t)> contentKey) {
+        AnimatedContentImpl(transition, modifier, std::move(content), std::move(transitionSpec), alignment, std::move(mutableTransformSpec), key, std::move(contentKey));
     }
 
     void AnimatedContent(Transition<std::uint64_t>& transition, const Modifier& modifier, kiln::Function<void(rt::Key)> content,
-                         kiln::Function<ContentTransform(AnimatedContentTransitionScope&)> transitionSpec, Alignment alignment, rt::Key key) {
-        AnimatedContentImpl(transition, modifier, std::move(content), std::move(transitionSpec), alignment, {}, key);
+                         kiln::Function<ContentTransform(AnimatedContentTransitionScope&)> transitionSpec, Alignment alignment, rt::Key key,
+                         kiln::Function<std::uint64_t(std::uint64_t)> contentKey) {
+        AnimatedContentImpl(transition, modifier, std::move(content), std::move(transitionSpec), alignment, {}, key, std::move(contentKey));
     }
 
     void AnimatedContent(rt::Key target, const Modifier& modifier, kiln::Function<void(rt::Key)> content,
-                         kiln::Function<ContentTransform()> transformFn, Alignment alignment, rt::Key key) {
+                         kiln::Function<ContentTransform()> transformFn, Alignment alignment, rt::Key key,
+                         kiln::Function<std::uint64_t(std::uint64_t)> contentKey) {
         kiln::Function<ContentTransform(AnimatedContentTransitionScope&)> spec;
         if (transformFn) spec = [transformFn](AnimatedContentTransitionScope&) { return transformFn(); };
-        AnimatedContent(target, modifier, std::move(content), std::move(spec), alignment, key);
+        AnimatedContent(target, modifier, std::move(content), std::move(spec), alignment, key, std::move(contentKey));
     }
 
 }

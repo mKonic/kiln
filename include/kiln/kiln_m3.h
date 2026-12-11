@@ -2544,6 +2544,7 @@ struct kiln_enter_exit_transition_config {
     const kiln_slide_config* slide;
     const kiln_change_size_config* change_size;
     const kiln_veil_config* veil;
+    bool hold;
 };
 KILN_API void kiln_enter_exit_transition_config_init(kiln_enter_exit_transition_config* s);
 struct kiln_enter_transition {

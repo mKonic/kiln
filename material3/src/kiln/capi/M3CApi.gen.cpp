@@ -7969,6 +7969,7 @@ kiln::foundation::EnterExitTransitionConfig ToCpp(const kiln_enter_exit_transiti
     if (c.slide) v.slide = (c.slide ? std::optional<kiln::foundation::SlideConfig>(ToCpp(c.slide)) : std::nullopt);
     if (c.change_size) v.changeSize = (c.change_size ? std::optional<kiln::foundation::ChangeSizeConfig>(ToCpp(c.change_size)) : std::nullopt);
     if (c.veil) v.veil = (c.veil ? std::optional<kiln::foundation::VeilConfig>(ToCpp(c.veil)) : std::nullopt);
+    v.hold = c.hold;
     return v;
 }
 void FromCpp(const kiln::foundation::EnterExitTransitionConfig& v, kiln_enter_exit_transition_config* out) {
@@ -7981,6 +7982,7 @@ void FromCpp(const kiln::foundation::EnterExitTransitionConfig& v, kiln_enter_ex
     c.slide = ([&]() -> const kiln_slide_config* { if (!(v.slide)) return nullptr;  return FromCppTransient((*(v.slide))); }());
     c.change_size = ([&]() -> const kiln_change_size_config* { if (!(v.changeSize)) return nullptr;  return FromCppTransient((*(v.changeSize))); }());
     c.veil = ([&]() -> const kiln_veil_config* { if (!(v.veil)) return nullptr;  return FromCppTransient((*(v.veil))); }());
+    c.hold = bool(v.hold);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;

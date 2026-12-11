@@ -213,11 +213,12 @@ namespace kiln::foundation {
     }
 
     namespace detail {
-        rt::Task<> DriveTransition(TransitionCore& core, kiln::Function<void()> onFinished) {
+        rt::Task<> DriveTransition(TransitionCore& core, kiln::Function<void()> onFinished, kiln::Function<void()> onStep) {
             while (core.Running() && !core.ToolSeeking()) {
                 const std::int64_t t = co_await rt::NextFrame();
                 if (core.ToolSeeking()) co_return;   // tooling took over the play time
                 if (!core.Step(t)) break;
+                if (onStep) onStep();
             }
             if (!core.ToolSeeking()) onFinished();
         }

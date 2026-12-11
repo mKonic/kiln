@@ -34,6 +34,9 @@ namespace kiln::foundation {
         std::optional<SlideConfig> slide;
         std::optional<ChangeSizeConfig> changeSize;
         std::optional<VeilConfig> veil;
+        // ExitTransition.KeepUntilTransitionsFinished: the exited content is kept until every
+        // animation of the transition is done.
+        bool hold = false;
     };
 
     // EnterTransition / ExitTransition: combine with + (the right one wins per kind).
@@ -45,6 +48,9 @@ namespace kiln::foundation {
     struct ExitTransition {
         EnterExitTransitionConfig config;
         static ExitTransition None() { return {}; }    // ExitTransition.None
+        // ExitTransition.KeepUntilTransitionsFinished (AnimatedContent): combined with an exit,
+        // the content stays composed until the whole transition ends.
+        static ExitTransition KeepUntilTransitionsFinished() { ExitTransition t; t.config.hold = true; return t; }
         ExitTransition operator+(const ExitTransition& o) const;
     };
 
@@ -293,7 +299,13 @@ namespace kiln::foundation {
                                            kiln::Function<int(int)> targetOffset = {}) const;
 
         // internal: sizes measured on the last pass.
-        struct Sizes { IntSize container; IntSize target; };
+        // targetSizes: each content's size by state (targetSizeMap); lastSize: the container's
+        // size on the last pass, where a new size animation continues from.
+        struct Sizes {
+            IntSize container; IntSize target;
+            std::unordered_map<std::uint64_t, IntSize> targetSizes;
+            std::optional<IntSize> lastSize;
+        };
         std::shared_ptr<Sizes> sizes = std::make_shared<Sizes>();
     };
 
@@ -311,10 +323,12 @@ namespace kiln::foundation {
     // exit while the new one enters, both stacked at contentAlignment.
     void AnimatedContent(rt::Key target, const Modifier& modifier, kiln::Function<void(rt::Key)> content,
                          kiln::Function<ContentTransform(AnimatedContentTransitionScope&)> transitionSpec,
-                         Alignment contentAlignment = Alignment::TopStart(), rt::Key key = {});
+                         Alignment contentAlignment = Alignment::TopStart(), rt::Key key = {},
+                         kiln::Function<std::uint64_t(std::uint64_t)> contentKey = {});
     void AnimatedContent(rt::Key target, const Modifier& modifier, kiln::Function<void(rt::Key)> content,
                          kiln::Function<ContentTransform()> transform = DefaultContentTransform,
-                         Alignment contentAlignment = Alignment::TopStart(), rt::Key key = {});
+                         Alignment contentAlignment = Alignment::TopStart(), rt::Key key = {},
+                         kiln::Function<std::uint64_t(std::uint64_t)> contentKey = {});
     // DeferredAnimatedContent: AnimatedContent over a deferred transition of content keys
     // (RememberDeferredTransition of a DeferredTransitionState<std::uint64_t>). While a target is
     // pending its content composes before entering, and mutableTransformSpec (seeing the
@@ -325,12 +339,15 @@ namespace kiln::foundation {
                                  kiln::Function<ContentTransform(AnimatedContentTransitionScope&)> transitionSpec = {},
                                  Alignment contentAlignment = Alignment::TopStart(),
                                  kiln::Function<std::shared_ptr<MutableContentTransform>(AnimatedContentTransitionScope&)> mutableTransformSpec = {},
-                                 rt::Key key = {});
+                                 rt::Key key = {}, kiln::Function<std::uint64_t(std::uint64_t)> contentKey = {});
     // Transition.AnimatedContent(transitionSpec, contentAlignment, contentKey): contents keyed by
     // the transition's states, animated on its clock (a seekable transition scrubs them).
+    // contentKey (of a state's value; every overload): states with one key are one content, so
+    // changing between them does not animate. Null: the state itself.
     void AnimatedContent(Transition<std::uint64_t>& transition, const Modifier& modifier, kiln::Function<void(rt::Key)> content,
                          kiln::Function<ContentTransform(AnimatedContentTransitionScope&)> transitionSpec = {},
-                         Alignment contentAlignment = Alignment::TopStart(), rt::Key key = {});
+                         Alignment contentAlignment = Alignment::TopStart(), rt::Key key = {},
+                         kiln::Function<std::uint64_t(std::uint64_t)> contentKey = {});
     // animateContentSize(animationSpec, alignment, finishedListener): clips to its bounds and
     // reports a size that animates towards the content's (the lookahead size in a lookahead
     // scope), the content placed by `alignment` meanwhile. finishedListener(initial, target) runs

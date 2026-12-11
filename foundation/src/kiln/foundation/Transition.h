@@ -232,6 +232,23 @@ namespace kiln::foundation {
         bool IsSeeking() const { return CoreRef().ToolSeeking(); }
         // onTransitionEnd: currentState becomes targetState, in its child transitions too.
         virtual void Finish() = 0;
+        virtual bool TargetReached() const = 0;
+        // A child transition whose animations belong to its parent (AnimatedVisibility's
+        // EnterExitTransition): it reaches its target with the parent.
+        bool followsParent = false;
+        // onFrame's child pass: a child transition whose own animations and child transitions
+        // have all finished reaches its target in that frame, before its parent does.
+        void SettleFinishedChildren() {
+            for (TransitionBase* t : std::vector<TransitionBase*>(m_Transitions)) {
+                if (t->TargetReached()) continue;
+                t->SettleFinishedChildren();
+                if (t->followsParent) continue;
+                bool done = true;
+                for (const AnimationState& a : t->Animations()) if (!a.child->finished) done = false;
+                for (const TransitionBase* g : t->Transitions()) if (!g->followsParent && !g->TargetReached()) done = false;
+                if (done) t->Finish();
+            }
+        }
         // The transition this one is a child of (createChildTransition), if any.
         const TransitionBase* ParentTransition() const { return m_ParentTransition; }
         // internal (createChildTransition)
@@ -270,8 +287,15 @@ namespace kiln::foundation {
         // createChildTransition: states come from the parent each composition, no clock of its own.
         void AttachToParent(TransitionCore& parent) { m_Parent = &parent; }
         void SetStates(const S& current, const S& target) {
-            if (!(current == m_Current.Peek())) m_Current.Set(current);
-            if (!(target == m_Target.Peek())) { m_Target.Set(target); ++m_SegmentId; }
+            if (!(target == m_Target.Peek())) {
+                if (!(current == m_Current.Peek())) m_Current.Set(current);
+                m_Target.Set(target);
+                ++m_SegmentId;
+            } else if (!(current == m_Current.Peek())) {
+                // A child that reached its target in a frame stays there while its parent runs.
+                const bool settledEarly = m_Current.Peek() == m_Target.Peek() && !(current == target);
+                if (!settledEarly) m_Current.Set(current);
+            }
         }
 
         // Called by UpdateTransition each composition. The segment runs from the previous target
@@ -285,6 +309,7 @@ namespace kiln::foundation {
         }
         // Bumped when the target changes: every child animation is remade for the new segment.
         std::uint64_t SegmentId() const { return m_SegmentId; }
+        bool TargetReached() const override { return m_Current.Peek() == m_Target.Peek(); }
         void Finish() override {
             if (!(m_Current.Peek() == m_Target.Peek())) m_Current.Set(m_Target.Peek());
             for (TransitionBase* child : std::vector<TransitionBase*>(m_Transitions)) child->Finish();
@@ -330,7 +355,8 @@ namespace kiln::foundation {
     };
 
     namespace detail {
-        rt::Task<> DriveTransition(TransitionCore& core, kiln::Function<void()> onFinished);
+        // onStep: after each frame that leaves the transition running (its child pass).
+        rt::Task<> DriveTransition(TransitionCore& core, kiln::Function<void()> onFinished, kiln::Function<void()> onStep = {});
     }
 
     // updateTransition(targetState)
@@ -342,7 +368,7 @@ namespace kiln::foundation {
         if (!t.IsSeeking()) t.UpdateTarget(target);
         auto* tp = &t;
         c.LaunchedEffect(rt::Keys(t.Core().Generation()), [tp] {
-            return detail::DriveTransition(tp->Core(), [tp] { tp->Finish(); });
+            return detail::DriveTransition(tp->Core(), [tp] { tp->Finish(); }, [tp] { tp->SettleFinishedChildren(); });
         }, key);
         return t;
     }
@@ -363,7 +389,7 @@ namespace kiln::foundation {
                 tp->Finish();
                 sp->m_Running = false;
                 sp->m_Current.Set(tp->TargetState());
-            });
+            }, [tp] { tp->SettleFinishedChildren(); });
         }, key);
         return t;
     }
@@ -383,7 +409,7 @@ namespace kiln::foundation {
             return detail::DriveTransition(tp->Core(), [tp, sp] {
                 tp->Finish();
                 if (!(sp->m_Current.Peek() == tp->TargetState())) sp->m_Current.Set(tp->TargetState());
-            });
+            }, [tp] { tp->SettleFinishedChildren(); });
         }, key);
         return t;
     }
