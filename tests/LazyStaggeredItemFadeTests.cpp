@@ -383,9 +383,11 @@ TEST(LazyStaggeredGridItemDisappearanceAnimation) {
             f.data.Set({});
             f.Pump();
             CHECK(Near(f.Fade(0), 0.5f));
-            f.Frames(2);
+            f.Frames(1);   // the fade out starts at the fade in's last frame (Animatable)
             CHECK(Near(f.Fade(0), 0.25f));
-            f.Frames(2);
+            f.Frames(1);   // fraction 1: alpha 1 - fraction = 0
+            CHECK(!f.Shown(0) || Near(f.Fade(0), 0.0f));
+            f.Frames(1);
             CHECK(!f.Shown(0));
         }
         {   // wholeLineRemoved

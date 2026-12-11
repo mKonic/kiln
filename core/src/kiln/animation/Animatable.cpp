@@ -45,12 +45,14 @@ namespace kiln::anim {
         m_Value.Set(Clamp(value, c));
         m_Target.Set(m_Value.Peek());
         m_Velocity = {};
+        m_LastFrame = -1;
         m_Running.Set(false);
     }
 
     void Animatable::Stop() {
         ++m_Generation;
         m_Velocity = {};
+        m_LastFrame = -1;
         m_Running.Set(false);
     }
 
@@ -68,17 +70,19 @@ namespace kiln::anim {
         ~RunningAnimation() {
             if (lifetime.expired() || generation != owner.m_Generation) return;
             owner.m_Velocity = {};
+            owner.m_LastFrame = -1;
             owner.m_Running.Set(false);
         }
     };
 
     rt::Task<AnimationResult> Animatable::AnimateDecay(float v0, std::shared_ptr<const DecaySpec> decay,
                                                         kiln::Function<void(float)> onFrame) {
-        return RunDecay(ActiveLifetime(), v0, std::move(decay), std::move(onFrame));
+        // runAnimation reads the last frame time before taking over (the interrupted job clears it).
+        return RunDecay(ActiveLifetime(), v0, std::move(decay), std::move(onFrame), m_LastFrame);
     }
 
     rt::Task<AnimationResult> Animatable::RunDecay(Lifetime lifetime, float v0, std::shared_ptr<const DecaySpec> decay,
-                                                    kiln::Function<void(float)> onFrame) {
+                                                    kiln::Function<void(float)> onFrame, std::int64_t resumeFrame) {
         if (lifetime.expired()) co_return {EndReason::Interrupted, {}, {}};
         const std::uint64_t gen = ++m_Generation;
         RunningAnimation cleanup{*this, lifetime, gen};
@@ -91,10 +95,15 @@ namespace kiln::anim {
         std::int64_t start = -1;
         Vec last = m_Value.Peek();
         for (;;) {
-            const std::int64_t frame = co_await rt::NextFrame{};
-            if (lifetime.expired()) co_return {EndReason::Interrupted, last, {}};
-            if (gen != m_Generation) co_return { EndReason::Interrupted, m_Value.Peek(), m_Velocity };
+            std::int64_t frame = resumeFrame;
+            if (frame < 0) {
+                frame = co_await rt::NextFrame{};
+                if (lifetime.expired()) co_return {EndReason::Interrupted, last, {}};
+                if (gen != m_Generation) co_return { EndReason::Interrupted, m_Value.Peek(), m_Velocity };
+            }
+            resumeFrame = -1;
             if (start < 0) start = frame;
+            m_LastFrame = frame;
             // Flings ignore the animator duration scale (DefaultFlingBehavior runs with scale 1).
             const std::int64_t play = frame - start;
             const bool done = play >= duration;
@@ -117,11 +126,11 @@ namespace kiln::anim {
 
     rt::Task<AnimationResult> Animatable::AnimateTo(Vec target, SpecPtr spec, std::optional<Vec> initialVelocity,
                                                      kiln::Function<void(const Vec&)> onFrame) {
-        return RunTo(ActiveLifetime(), target, std::move(spec), initialVelocity, std::move(onFrame));
+        return RunTo(ActiveLifetime(), target, std::move(spec), initialVelocity, std::move(onFrame), m_LastFrame);
     }
 
     rt::Task<AnimationResult> Animatable::RunTo(Lifetime lifetime, Vec target, SpecPtr spec, std::optional<Vec> initialVelocity,
-                                                 kiln::Function<void(const Vec&)> onFrame) {
+                                                 kiln::Function<void(const Vec&)> onFrame, std::int64_t resumeFrame) {
         if (lifetime.expired()) co_return {EndReason::Interrupted, {}, {}};
         // An interruption-aware spec picks its interruption spec when we are already running.
         if (auto* aware = dynamic_cast<const InterruptionAwareSpec*>(spec.get()))
@@ -138,14 +147,20 @@ namespace kiln::anim {
         std::int64_t start = -1;
         Vec last = m_Value.Peek();
         for (;;) {
-            const std::int64_t frame = infinite ? co_await WithInfiniteAnimationFrameNanos() : co_await rt::NextFrame{};
-            if (lifetime.expired()) co_return {EndReason::Interrupted, last, {}};
-            if (gen != m_Generation) co_return { EndReason::Interrupted, m_Value.Peek(), m_Velocity };
+            std::int64_t frame = resumeFrame;
+            if (frame < 0) {
+                frame = infinite ? co_await WithInfiniteAnimationFrameNanos() : co_await rt::NextFrame{};
+                if (lifetime.expired()) co_return {EndReason::Interrupted, last, {}};
+                if (gen != m_Generation) co_return { EndReason::Interrupted, m_Value.Peek(), m_Velocity };
+            }
+            resumeFrame = -1;
             if (start < 0) start = frame;
+            m_LastFrame = frame;
             const float scale = DurationScale();
             const bool finished = scale == 0 || (!infinite && double(frame - start) / scale >= double(duration));
             const auto play = finished ? duration : std::int64_t(double(frame - start) / scale);
-            const Vec velocity = spec->VelocityAt(play, from, target, v0, m_Dims);
+            // TargetBasedAnimation: once finished, the spec's end velocity (a spring's is 0).
+            const Vec velocity = finished ? (infinite ? Vec{} : spec->EndVelocity(from, target, v0, m_Dims)) : spec->VelocityAt(play, from, target, v0, m_Dims);
             bool clamped;
             const Vec value = Clamp(finished ? target : spec->ValueAt(play, from, target, v0, m_Dims), clamped);
             m_Velocity = velocity;
@@ -157,10 +172,16 @@ namespace kiln::anim {
     }
 
 
+}
+
+#include "kiln/animation/Animation.h"
+
+namespace kiln::anim {
+
+    // AnimationState(initialValue, initialVelocity).animate(TargetBasedAnimation(...)), as upstream.
     rt::Task<> Animate(float initialValue, float targetValue, SpecPtr spec, kiln::Function<void(float, float)> block, float initialVelocity) {
-        Animatable animatable(initialValue);
-        co_await animatable.AnimateTo(Vec{ targetValue, 0, 0, 0 }, std::move(spec), Vec{ initialVelocity, 0, 0, 0 },
-                                      [&animatable, &block](const Vec& v) { block(v[0], animatable.Velocity()[0]); });
+        AnimationState state(initialValue, initialVelocity);
+        co_await AnimateTo(state, Vec{ targetValue }, std::move(spec), false, [&block](AnimationScope& s) { block(s.value[0], s.velocity[0]); });
     }
 
 }

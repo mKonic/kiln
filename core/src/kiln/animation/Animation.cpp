@@ -23,7 +23,7 @@ namespace kiln::anim {
             auto frameAt = [&](std::int64_t frame) {
                 const float durationScale = scaled ? DurationScale() : 1.0f;
                 const std::int64_t play = durationScale == 0 ? animation->DurationNanos() : std::int64_t(double(frame - start) / durationScale);
-                const bool finished = !infinite && animation->IsFinishedFromNanos(play);
+                const bool finished = animation->IsFinishedFromNanos(play);   // an infinite one only at scale 0
                 scope.value = animation->ValueFromNanos(play);
                 scope.velocity = animation->VelocityFromNanos(play);
                 scope.lastFrameTimeNanos = frame;
@@ -59,6 +59,12 @@ namespace kiln::anim {
     rt::Task<> AnimateDecay(AnimationState& state, std::shared_ptr<const DecaySpec> decay, bool sequentialAnimation, kiln::Function<void(AnimationScope&)> block) {
         auto animation = std::make_shared<DecayAnimation>(std::move(decay), state.Value()[0], state.Velocity()[0]);
         co_await AnimationRunner::Run(state, animation, false, std::move(block), sequentialAnimation ? state.LastFrameTimeNanos() : -1);
+    }
+
+    rt::Task<> AnimateDecay(float initialValue, float initialVelocity, std::shared_ptr<const DecaySpec> decay,
+                            kiln::Function<void(float, float)> block) {
+        AnimationState state(initialValue, initialVelocity);
+        co_await AnimateDecay(state, std::move(decay), false, [&block](AnimationScope& s) { block(s.value[0], s.velocity[0]); });
     }
 
     namespace {

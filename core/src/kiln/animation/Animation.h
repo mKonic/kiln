@@ -44,11 +44,13 @@ namespace kiln::anim {
         TargetBasedAnimation(SpecPtr spec, float initialValue, float targetValue, float initialVelocity = 0)
             : TargetBasedAnimation(std::move(spec), Vec{ initialValue }, Vec{ targetValue }, Vec{ initialVelocity }, 1) {}
         std::int64_t DurationNanos() const override { return m_Duration; }
-        Vec ValueFromNanos(std::int64_t t) const override { return IsFinishedFromNanos(t) && !IsInfinite() ? m_Target : m_Spec->ValueAt(t, m_Initial, m_Target, m_V0, m_Dims); }
+        // An infinite animation's duration is the largest play time; only that play time (a
+        // duration scale of 0) finishes it, as upstream.
+        Vec ValueFromNanos(std::int64_t t) const override { return IsFinishedFromNanos(t) ? m_Target : m_Spec->ValueAt(t, m_Initial, m_Target, m_V0, m_Dims); }
         // Once finished: the spec's end velocity (0 for springs), as upstream's endVelocity.
         Vec VelocityFromNanos(std::int64_t t) const override {
-            if (IsFinishedFromNanos(t) && !IsInfinite()) {
-                if (!m_EndVelocity) m_EndVelocity = m_Spec->EndVelocity(m_Initial, m_Target, m_V0, m_Dims);
+            if (IsFinishedFromNanos(t)) {
+                if (!m_EndVelocity) m_EndVelocity = IsInfinite() ? Vec{} : m_Spec->EndVelocity(m_Initial, m_Target, m_V0, m_Dims);
                 return *m_EndVelocity;
             }
             return m_Spec->VelocityAt(t, m_Initial, m_Target, m_V0, m_Dims);
@@ -147,6 +149,10 @@ namespace kiln::anim {
     // AnimationState.animateDecay(animationSpec, sequentialAnimation, block): from its value and velocity.
     rt::Task<> AnimateDecay(AnimationState& state, std::shared_ptr<const DecaySpec> decay, bool sequentialAnimation = false,
                             kiln::Function<void(AnimationScope&)> block = {});
+    // animateDecay(initialValue, initialVelocity, animationSpec) { value, velocity -> }
+    // (SuspendAnimation.kt): runs the decay frame by frame from that value and velocity.
+    rt::Task<> AnimateDecay(float initialValue, float initialVelocity, std::shared_ptr<const DecaySpec> decay,
+                            kiln::Function<void(float, float)> block);
     // calculateTargetValue(initialValue, initialVelocity): where a decay ends.
     inline float CalculateTargetValue(const DecaySpec& decay, float initialValue, float initialVelocity) { return decay.TargetValue(initialValue, initialVelocity); }
 

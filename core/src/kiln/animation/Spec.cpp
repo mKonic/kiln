@@ -195,11 +195,17 @@ namespace kiln::anim {
                 if (m_M == RepeatMode::Restart || repeats % 2 == 0) return t - repeats * d;
                 return (repeats + 1) * d - t;
             }
+            // repetitionStartVelocity: iterations after the first start with the first one's end
+            // velocity instead of the initial one.
+            Vec StartVelocity(std::int64_t n, const Vec& f, const Vec& to, const Vec& v0, int dims) const {
+                const std::int64_t d = m_S->DurationNanos(f, to, v0, dims);
+                return n + m_Off > d ? m_S->VelocityAt(d - m_Off, f, to, v0, dims) : v0;
+            }
             Vec ValueAt(std::int64_t n, const Vec& f, const Vec& to, const Vec& v0, int dims) const override {
-                return m_S->ValueAt(Fold(n, f, to, v0, dims), f, to, v0, dims);
+                return m_S->ValueAt(Fold(n, f, to, v0, dims), f, to, StartVelocity(n, f, to, v0, dims), dims);
             }
             Vec VelocityAt(std::int64_t n, const Vec& f, const Vec& to, const Vec& v0, int dims) const override {
-                return m_S->VelocityAt(Fold(n, f, to, v0, dims), f, to, v0, dims);
+                return m_S->VelocityAt(Fold(n, f, to, v0, dims), f, to, StartVelocity(n, f, to, v0, dims), dims);
             }
             std::int64_t DurationNanos(const Vec&, const Vec&, const Vec&, int) const override { return std::numeric_limits<std::int64_t>::max(); }
         private:
@@ -448,11 +454,17 @@ namespace kiln::anim {
                 if (m_Mode == RepeatMode::Restart || repeats % 2 == 0) return played - repeats * dur;
                 return (repeats + 1) * dur - played;
             }
+            // As the infinite spec's (upstream's finite variant passes its arguments in the wrong
+            // order; kiln uses the first iteration's end velocity for both).
+            Vec StartVelocity(std::int64_t n, const Vec& f, const Vec& t, const Vec& v0, int d) const {
+                const std::int64_t dur = Iteration(f, t, v0, d);
+                return n + m_Offset > dur ? m_Spec->VelocityAt(dur - m_Offset, f, t, v0, d) : v0;
+            }
             Vec ValueAt(std::int64_t n, const Vec& f, const Vec& t, const Vec& v0, int d) const override {
-                return m_Spec->ValueAt(RepetitionPlay(n, Iteration(f, t, v0, d)), f, t, v0, d);
+                return m_Spec->ValueAt(RepetitionPlay(n, Iteration(f, t, v0, d)), f, t, StartVelocity(n, f, t, v0, d), d);
             }
             Vec VelocityAt(std::int64_t n, const Vec& f, const Vec& t, const Vec& v0, int d) const override {
-                return m_Spec->VelocityAt(RepetitionPlay(n, Iteration(f, t, v0, d)), f, t, v0, d);
+                return m_Spec->VelocityAt(RepetitionPlay(n, Iteration(f, t, v0, d)), f, t, StartVelocity(n, f, t, v0, d), d);
             }
             std::int64_t DurationNanos(const Vec& f, const Vec& t, const Vec& v0, int d) const override {
                 return m_Iterations * Iteration(f, t, v0, d) - m_Offset;

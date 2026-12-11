@@ -62,9 +62,9 @@ namespace kiln::anim {
         Lifetime ActiveLifetime();
         struct RunningAnimation;
         rt::Task<AnimationResult> RunTo(Lifetime lifetime, Vec target, SpecPtr spec, std::optional<Vec> initialVelocity,
-                                        kiln::Function<void(const Vec&)> onFrame);
+                                        kiln::Function<void(const Vec&)> onFrame, std::int64_t resumeFrame);
         rt::Task<AnimationResult> RunDecay(Lifetime lifetime, float initialVelocity, std::shared_ptr<const DecaySpec> decay,
-                                           kiln::Function<void(float)> onFrame);
+                                           kiln::Function<void(float)> onFrame, std::int64_t resumeFrame);
         Vec Clamp(const Vec& v, bool& clamped) const;
         rt::State<Vec, rt::NeverEqual> m_Value;
         rt::State<bool> m_Running{ false };
@@ -72,6 +72,9 @@ namespace kiln::anim {
         rt::State<Vec> m_Target;
         int m_Dims;
         std::uint64_t m_Generation = 0;
+        // internalState.lastFrameTimeNanos: the running animation's last frame, -1 once it ends.
+        // A new animation started meanwhile takes its first frame there at once (no frame skipped).
+        std::int64_t m_LastFrame = -1;
         std::optional<Vec> m_Lower, m_Upper;
         std::shared_ptr<const char> m_Lifetime; // allocated on first animation, destroyed before the state
     };

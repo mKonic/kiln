@@ -42,11 +42,11 @@ TEST(AnimatableInterruptsAndHonoursScale) {
     d.RunFrame(0);
     d.RunFrame(50'000'000);
     CHECK(std::abs(a.Float() - 50) < 0.5f);
-    rt::Job j2 = rt::Launch(d, runner(0, second));   // interrupts, starts from 50
+    rt::Job j2 = rt::Launch(d, runner(0, second));   // interrupts, starts from 50 at the 50 ms frame
     d.RunFrame(60'000'000);
     CHECK(first.reason == EndReason::Interrupted);
     d.RunFrame(110'000'000);
-    CHECK(std::abs(a.Float() - 25) < 0.5f);          // halfway from 50 back to 0
+    CHECK(std::abs(a.Float() - 20) < 0.5f);          // 60 ms of 100 from 50 back to 0
     d.RunFrame(170'000'000);
     CHECK(second.reason == EndReason::Finished);
     CHECK_EQ(a.Float(), 0.0f);
@@ -78,7 +78,7 @@ TEST(AnimatableResetsVelocityAndRunningOnCallerCancellation) {
     next.Cancel();
     CHECK(!a.IsRunning());
     CHECK_EQ(a.Velocity()[0], 0.f);
-    CHECK_EQ(a.Float(), 5.f);
+    CHECK_NEAR(a.Float(), 5.f, 0.0001f);
     a.UpdateBounds(std::nullopt, Vec{2.f});
     CHECK_EQ(a.Float(), 2.f); // idle clamping works again after cancellation
 }

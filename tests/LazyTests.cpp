@@ -4649,9 +4649,11 @@ TEST(LazyListItemDisappearanceAnimation) {
         f.data.Set({});
         f.h.Pump();
         CHECK(near(f.Fade(0), 0.5f));
-        f.h.Frames(2);
+        f.h.Frames(1);   // the fade out starts at the fade in's last frame (Animatable)
         CHECK(near(f.Fade(0), 0.25f));
-        f.h.Frames(2);
+        f.h.Frames(1);   // fraction 1: alpha 1 - fraction = 0
+        CHECK(!f.nodes.count(0) || near(f.Fade(0), 0.0f));
+        f.h.Frames(1);
         CHECK(!f.nodes.count(0));
     }
 }
