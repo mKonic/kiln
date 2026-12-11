@@ -2998,3 +2998,150 @@ TEST(LazyListItemAppearanceAnimation) {
         CHECK_EQ(f.Fade(3), 1.0f);
     }
 }
+
+TEST(LazyListItemDisappearanceAnimation) {
+    // LazyListItemDisappearanceAnimationTest: fade out over a 64 ms linear tween (4 frames).
+    struct Fixture {
+        std::map<int, LayoutNode*> nodes;
+        std::map<int, kiln::Function<float()>> fades;
+        Harness h;
+        LazyListState state;
+        rt::State<std::vector<int>> data;
+        std::optional<float> height;
+        bool reverse;
+        anim::SpecPtr fadeIn;
+        std::set<int> noFadeOut;
+        anim::SpecPtr fadeOut = anim::Tween(64, 0, anim::Linear());
+        Fixture(std::vector<int> d, std::optional<float> height_, bool reverse_ = false, anim::SpecPtr in = nullptr, std::set<int> noOut = {},
+                anim::SpecPtr out = nullptr)
+            : data(std::move(d)), height(height_), reverse(reverse_), fadeIn(std::move(in)), noFadeOut(std::move(noOut)) {
+            if (out) fadeOut = std::move(out);
+            h.Run([this] {
+                const std::vector<int> d = data.Get();
+                Column(Modifier{}, [this, d] {
+                    Modifier list = Sink(Modifier{}, nodes, -1);
+                    list = height ? SizeMod(list, Dp(10), Dp(*height)) : list;
+                    LazyListOptions options;
+                    options.reverseLayout = reverse;
+                    LazyColumn(list, state, [this, d](LazyListScope& s) {
+                        s.Items(int(d.size()), [this, d](int i) {
+                            const int id = d[std::size_t(i)];
+                            fades[id] = LazyItemFadeReader();
+                            LazyItemAnimationSpecs specs;
+                            specs.fadeIn = fadeIn;
+                            specs.placement = nullptr;
+                            specs.fadeOut = noFadeOut.count(id) ? nullptr : fadeOut;
+                            Box(Sink(SizeMod(AnimateItem(Modifier{}, specs), Dp(10), Dp(10)), nodes, id));
+                        }, [d](int i) { return rt::Key(d[std::size_t(i)] + 1); });
+                    }, options);
+                });
+            });
+        }
+        float Fade(int id) { return nodes.count(id) && fades.count(id) && fades[id] ? fades[id]() : -1.0f; }
+        float Y(int id) { return nodes.count(id) ? nodes[id]->PositionInRoot().y : -1.0f; }
+        int Height() { return nodes[-1]->Size().height; }
+        // onAnimationFrame: the change lands, then frames at 0, 16, ... 64 ms of the animation.
+        void Change(std::vector<int> d) { data.Set(std::move(d)); h.Pump(); h.Frames(1); }
+    };
+    auto near = [](float a, float b) { return std::abs(a - b) < 0.02f; };
+    {
+        // oneItemRemoved: the list empties, the item fades out where it was.
+        Fixture f({ 0 }, 10);
+        f.Change({});
+        for (int i = 0; i < 4; ++i) {
+            CHECK(near(f.Fade(0), 1.0f - float(i) / 4));
+            CHECK_EQ(f.Y(0), 0.0f);
+            f.h.Frames(1);
+        }
+        f.h.Frames(1);
+        CHECK(!f.nodes.count(0));
+    }
+    {
+        // threeExistTwoRemoved (and reversed).
+        for (const bool reverse : { false, true }) {
+            Fixture f({ 0, 1, 2 }, 30, reverse);
+            f.Change({ 0 });
+            f.h.Frames(2);
+            CHECK_EQ(f.Fade(0), 1.0f);
+            CHECK(near(f.Fade(1), 0.5f));
+            CHECK(near(f.Fade(2), 0.5f));
+            CHECK_EQ(f.Y(0), reverse ? 20.0f : 0.0f);
+            CHECK_EQ(f.Y(1), reverse ? 10.0f : 10.0f);
+            CHECK_EQ(f.Y(2), reverse ? 0.0f : 20.0f);
+        }
+    }
+    {
+        // onlyItemWithSpecsIsAnimating.
+        Fixture f({ 0, 1 }, 20, false, nullptr, { 0 });
+        f.Change({});
+        CHECK(!f.nodes.count(0));
+        CHECK(near(f.Fade(1), 1.0f));
+        CHECK_EQ(f.Y(1), 10.0f);
+    }
+    {
+        // itemRemovedOutsideOfViewportIsNotAnimated.
+        Fixture f({ 0, 1, 2, 3 }, 20);
+        f.data.Set({ 0, 1, 3 });
+        f.h.Pump();
+        f.state.ConsumeScrollDelta(5);
+        f.h.Pump();
+        f.h.Frames(1);
+        CHECK(!f.nodes.count(2));
+        CHECK_EQ(f.Y(3), 15.0f);
+    }
+    {
+        // itemsBeingRemovedAreAffectingTheContainerSizeForTheDurationOfAnimation (and reversed).
+        for (const bool reverse : { false, true }) {
+            Fixture f({ 0, 1 }, std::nullopt, reverse);
+            CHECK_EQ(f.Height(), 20);
+            f.Change({ 0 });
+            for (int i = 0; i < 4; ++i) {
+                CHECK_EQ(f.Height(), 20);
+                CHECK_EQ(f.Y(0), reverse ? 10.0f : 0.0f);
+                CHECK_EQ(f.Y(1), reverse ? 0.0f : 10.0f);
+                f.h.Frames(1);
+            }
+            f.h.Frames(1);
+            CHECK_EQ(f.Height(), 10);
+            CHECK_EQ(f.Y(0), 0.0f);
+            CHECK(!f.nodes.count(1));
+        }
+    }
+    {
+        // reAddItemBeingAnimated_withoutAppearanceAnimation: straight back to opaque.
+        Fixture f({ 0 }, 10);
+        f.Change({});
+        f.h.Frames(2);
+        CHECK(near(f.Fade(0), 0.5f));
+        f.Change({ 0 });
+        CHECK_EQ(f.Fade(0), 1.0f);
+    }
+    {
+        // reAddItemBeingAnimated_withAppearanceAnimation: fades back in from where it is.
+        Fixture f({ 0 }, 10, false, anim::Tween(32, 0, anim::Linear()));
+        f.Change({});
+        f.h.Frames(2);
+        CHECK(near(f.Fade(0), 0.5f));
+        f.data.Set({ 0 });
+        f.h.Pump();
+        CHECK(near(f.Fade(0), 0.5f));
+        f.h.Frames(2);
+        CHECK(near(f.Fade(0), 0.75f));
+        f.h.Frames(1);
+        CHECK(near(f.Fade(0), 1.0f));
+    }
+    {
+        // removeItemBeingAnimatedForAppearance: fades out from where the fade in got to.
+        Fixture f({}, 10, false, anim::Tween(64, 0, anim::Linear()), {}, anim::Tween(32, 0, anim::Linear()));
+        f.Change({ 0 });
+        f.h.Frames(2);
+        CHECK(near(f.Fade(0), 0.5f));
+        f.data.Set({});
+        f.h.Pump();
+        CHECK(near(f.Fade(0), 0.5f));
+        f.h.Frames(2);
+        CHECK(near(f.Fade(0), 0.25f));
+        f.h.Frames(2);
+        CHECK(!f.nodes.count(0));
+    }
+}

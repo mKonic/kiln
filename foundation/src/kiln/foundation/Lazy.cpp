@@ -353,6 +353,7 @@ namespace kiln::foundation {
             st.m_ResetItemAnimations = false;
             for (auto& [k, a] : anims) a->Release();
             hadLayout = false;
+            animMainSize = -1;
         }
         void AnimPlace(LayoutNode& self, AnimFrame& f, const std::vector<AnimItem>& items, IntOffset shift, int mainMax, bool reverse,
                        int spacing, int firstIndex, std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>>& fading);
@@ -415,6 +416,17 @@ namespace kiln::foundation {
         std::uint64_t keyIndexVersion = ~0ull;
         bool hadLayout = false;
         int prevFirstIndex = 0;
+        int animMainSize = -1;   // previousMainAxisLayoutSize: the last main pass's layout size
+        // minSizeToFitDisappearingItems along the main axis (whole layout), for items fading
+        // out where they were; `applied` is the scroll the main pass moves them by.
+        int FadingMainSize(const std::vector<std::pair<std::uint64_t, std::shared_ptr<ItemAnim>>>& fadingOut, bool vertical, bool reverse, int applied) const {
+            int need = 0;
+            for (const auto& [k, a] : fadingOut) {
+                const int t = vertical ? a->target.y : a->target.x;
+                need = std::max(need, reverse ? animMainSize - t - applied : t - applied + a->mainSize);
+            }
+            return need;
+        }
         std::shared_ptr<ItemAnim> AnimFor(std::uint64_t key) {
             auto& a = anims[key];
             if (!a) a = std::make_shared<ItemAnim>();
@@ -1551,7 +1563,13 @@ namespace kiln::foundation {
             if (a.disappearing) {   // back in the data before it was gone
                 a.disappearing = a.disappeared = false;
                 a.fadeJob.Cancel();
-                a.fade.SnapTo(1.0f);
+                // animateFadeIn over a fade out: from where it is, or straight back without a spec.
+                if (a.specs.fadeIn) {
+                    a.appearing = true;
+                    a.fadeJob = rt::Launch(rt::Dispatcher::Main(), a.RunFade(1.0f, a.specs.fadeIn));
+                } else {
+                    a.fade.SnapTo(1.0f);
+                }
             }
             if (!a.targetSet) {
                 a.targetSet = true;
@@ -1783,17 +1801,49 @@ namespace kiln::foundation {
         if (count == 0 && pass.approach) return s.Layout(emptyW, emptyH);
         if (count == 0) {
             CancelPrefetch();
-            self.SetChildrenDuringMeasure({});   // detach before the slots free the nodes
-            for (auto& [k, slot] : slots) DisposeSlot(k, slot);
-            slots.clear();
+            // Removed items with a fade out keep fading where they were, and the layout keeps
+            // room for them (LazyListMeasure's empty case runs the animator too).
+            if (!pass.lookingAhead) ResetItemAnimations(st);
+            AnimFrame af = pass.lookingAhead ? AnimFrame{} : AnimBegin({});
+            std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> fading;
+            int ew = emptyW, eh = emptyH;
+            if (af.animating && !af.disappearing.empty()) {
+                const int need = FadingMainSize(af.disappearing, vertical, reverse, 0);
+                if (vertical) eh = std::max(eh, c.ConstrainHeight(need)); else ew = std::max(ew, c.ConstrainWidth(need));
+                const int mainNow = vertical ? eh : ew;
+                const int sizeShift = reverse && animMainSize >= 0 ? mainNow - animMainSize : 0;
+                AnimPlace(self, af, {}, vertical ? IntOffset{ 0, sizeShift } : IntOffset{ sizeShift, 0 }, mainNow, reverse, spacing, 0, fading);
+            }
+            std::vector<LayoutNode*> nowActive;
+            for (auto& [k, a] : af.disappearing) nowActive.push_back(slots[k].holder.get());
+            self.SetChildrenDuringMeasure(nowActive);   // detach before the slots free the nodes
+            for (auto it = slots.begin(); it != slots.end();) {
+                if (std::find(nowActive.begin(), nowActive.end(), it->second.holder.get()) != nowActive.end()) { ++it; continue; }
+                DisposeSlot(it->first, it->second);
+                it = slots.erase(it);
+            }
+            for (auto it = anims.begin(); it != anims.end();) {
+                if (!slots.count(it->first) && !it->second->Busy()) it = anims.erase(it);
+                else ++it;
+            }
             st.m_LastConsumed = st.m_PendingScroll = 0;
             st.m_Lines.clear();
             st.m_TotalItems = 0;
             st.OnEmptyLayout();
             NoteEmptyLayout();
+            if (!pass.lookingAhead) animMainSize = vertical ? eh : ew;
             publishEmpty();
             st.FinishMeasure();
-            return s.Layout(emptyW, emptyH);
+            if (fading.empty()) return s.Layout(ew, eh);
+            std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> out = fading;
+            return s.Layout(ew, eh, [out](PlacementScope& place) {
+                place.WithMotionFrameOfReferencePlacement([&] {
+                    for (const auto& [p, a] : out) {
+                        const IntOffset d = a->delta.Get();
+                        place.Place(*p, a->target.x + d.x, a->target.y + d.y);
+                    }
+                });
+            });
         }
         index = std::clamp(index, 0, count - 1);
         int line = LineOf(index);
@@ -2021,7 +2071,14 @@ namespace kiln::foundation {
         const int contentEnd = offsets.back() + lines.back().step;
         const int mainMinContent = std::max(0, (vertical ? c.minHeight : c.minWidth) - before - after);
         const int mainContent = std::clamp(contentEnd, mainMinContent, std::max(mainMinContent, viewport));
-        const int mainSize = vertical ? c.ConstrainHeight(mainContent + before + after) : c.ConstrainWidth(mainContent + before + after);
+        int mainSize = vertical ? c.ConstrainHeight(mainContent + before + after) : c.ConstrainWidth(mainContent + before + after);
+        // Only the requested scroll moves old targets (not a pull-back after a data change).
+        const int consumedPx = RoundJava(consumed - remainder);
+        const int appliedScroll = wholeDelta >= 0 ? std::clamp(consumedPx, 0, wholeDelta) : std::clamp(consumedPx, wholeDelta, 0);
+        if (animating && !disappearing.empty()) {
+            const int need = FadingMainSize(disappearing, vertical, reverse, appliedScroll);
+            mainSize = std::max(mainSize, vertical ? c.ConstrainHeight(need) : c.ConstrainWidth(need));
+        }
         const int w = vertical ? c.ConstrainWidth(cross) : mainSize;
         const int h = vertical ? mainSize : c.ConstrainHeight(cross);
 
@@ -2056,10 +2113,10 @@ namespace kiln::foundation {
         };
         std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> fading;   // placed after the rest
         if (animating) {
-            // Only the requested scroll moves old targets (not a pull-back after a data change).
-            const int consumedPx = RoundJava(consumed - remainder);
-            const int applied = wholeDelta >= 0 ? std::clamp(consumedPx, 0, wholeDelta) : std::clamp(consumedPx, wholeDelta, 0);
-            const int mainShift = reverse ? applied : -applied;
+            // In a reverse layout a new layout size moves every target with the end it hangs
+            // from (layoutSizeOffset): that is not a move to animate.
+            const int sizeShift = reverse && animMainSize >= 0 ? mainSize - animMainSize : 0;
+            const int mainShift = (reverse ? appliedScroll : -appliedScroll) + sizeShift;
             const IntOffset shift = vertical ? IntOffset{ 0, mainShift } : IntOffset{ mainShift, 0 };
             std::vector<AnimItem> items;
             for (std::size_t i = 0; i < lines.size(); ++i)
@@ -2067,6 +2124,7 @@ namespace kiln::foundation {
             AnimPlace(self, af, items, shift, mainSize, reverse, spacing, firstIndex, fading);
         }
         hadLayout = true;
+        if (!pass.lookingAhead) animMainSize = mainSize;
 
         // Layout info: offsets along the scroll direction from the content start (arranged
         // and reverse-aware, like Compose's).
