@@ -1334,6 +1334,166 @@ TEST(LazyColumnPrefetchesTheNextItemInTheScrollDirection) {
     CHECK(composed == std::set<int>{ 0 });
 }
 
+namespace {
+    // The default-strategy scenarios from LazyListPrefetcherTest, without the upstream internal
+    // beyondBoundsItemCount option. Tests explicitly run the scheduler rather than racing vsync.
+    struct ListPrefetchCase {
+        std::map<int, LayoutNode*> nodes;
+        std::set<int> built;
+        rt::State<int> count;
+        LazyListState state;
+        Harness h;
+        static bool RunIdle() {
+            return ui::PrefetchScheduler::Main().Run(std::chrono::steady_clock::now() + std::chrono::seconds(1));
+        }
+        ListPrefetchCase(bool vertical, int index = 0, int offset = 0, bool reverse = false, int padding = 0,
+                         bool header = false, int itemCount = 100) : count(itemCount), state(index, offset) {
+            CHECK(!RunIdle()); // retire requests from layouts already disposed
+            h.rootW = vertical ? 100 : 45;
+            h.rootH = vertical ? 45 : 100;
+            h.Run([&, vertical, reverse, padding, header] {
+                LazyListOptions o;
+                o.reverseLayout = reverse;
+                auto pd = Dp(float(padding));
+                if (vertical) o.contentPadding.top = o.contentPadding.bottom = pd;
+                else o.contentPadding.start = o.contentPadding.end = pd;
+                const int items = count.Get();
+                auto emit = [&, vertical](int tag) {
+                    built.insert(tag);
+                    Box(Sink(SizeMod({}, Dp(vertical ? 100 : 30), Dp(vertical ? 30 : 100)), nodes, tag));
+                };
+                auto build = [items, header, emit](LazyListScope& s) {
+                    if (header) s.StickyHeader([emit](int) { emit(-1); });
+                    s.Items(items, emit);
+                };
+                if (vertical) LazyColumn(FillMax({}, Axis::Both), state, build, o);
+                else LazyRow(FillMax({}, Axis::Both), state, build, o);
+            });
+        }
+        void Scroll(float pixels) { state.ConsumeScrollDelta(pixels); h.Pump(); }
+        void Idle() { CHECK(!RunIdle()); }
+        void Jump(int i) { state.ScrollToItem(i); h.Pump(); }
+        bool Placed(int i) const { return nodes.contains(i) && nodes.at(i)->IsPlaced(); }
+        void Prefetched(int i) const { CHECK(nodes.contains(i) && !Placed(i)); }
+        void Dispose() { h.composition.SetContent([] {}); h.Pump(); }
+    };
+}
+
+TEST(LazyListPrefetcherFollowsTheScrollDirection) {
+    for (bool vertical : { false, true }) {
+        {
+            ListPrefetchCase f(vertical);
+            f.Idle();
+            CHECK(!f.nodes.contains(2));
+            f.Scroll(5);
+            f.Idle();
+            f.Prefetched(2);
+            CHECK(!f.nodes.contains(3));
+            f.Scroll(15);
+            f.Scroll(15);
+            f.Idle();
+            CHECK(f.Placed(2));
+            f.Prefetched(3);
+            CHECK(!f.nodes.contains(4));
+        }
+        {
+            ListPrefetchCase f(vertical, 2, 10);
+            f.Idle();
+            CHECK(!f.nodes.contains(1) && !f.nodes.contains(0));
+            f.Scroll(-5);
+            f.Idle();
+            f.Prefetched(1);
+            CHECK(!f.nodes.contains(0));
+        }
+        {
+            ListPrefetchCase f(vertical, 4);
+            f.Scroll(-5);
+            f.Idle();
+            f.Scroll(-15);
+            f.Scroll(-15);
+            f.Idle();
+            CHECK(f.Placed(2));
+            f.Prefetched(1);
+            CHECK(!f.nodes.contains(0));
+        }
+        for (bool reverse : { false, true }) {
+            ListPrefetchCase f(vertical, 5, 0, reverse);
+            f.Scroll(5);
+            f.Idle();
+            f.Prefetched(7);
+            CHECK(!f.nodes.contains(4));
+            f.Scroll(-2);
+            f.Scroll(-1);
+            f.Idle();
+            f.Prefetched(4);
+            CHECK(!f.nodes.contains(7));
+        }
+        {
+            ListPrefetchCase f(vertical, 5, 5, false, 15);
+            CHECK(f.Placed(4) && f.Placed(5) && f.Placed(6));
+            CHECK(!f.nodes.contains(3) && !f.nodes.contains(7));
+            f.Scroll(5);
+            f.Idle();
+            f.Prefetched(7);
+            CHECK(!f.nodes.contains(3));
+            f.Scroll(-2);
+            f.Idle();
+            f.Prefetched(3);
+        }
+        {
+            ListPrefetchCase f(vertical, 1, 15, false, 0, true);
+            f.Scroll(-5);
+            f.Idle();
+            CHECK(f.Placed(-1) && f.Placed(0) && f.Placed(1));
+        }
+    }
+}
+
+TEST(LazyListPrefetcherDropsObsoleteRequests) {
+    for (bool vertical : { false, true }) {
+        {
+            ListPrefetchCase f(vertical);
+            f.Scroll(30);
+            f.Dispose();
+            f.Idle();
+            CHECK(f.nodes.empty());
+            CHECK(!f.built.contains(3));
+        }
+        {
+            ListPrefetchCase f(vertical, 0, 0, false, 0, false, 1000);
+            f.Scroll(30);
+            f.Jump(100);
+            f.Idle();
+            CHECK(!f.built.contains(3));
+            CHECK(f.Placed(100) && f.Placed(101));
+        }
+        {
+            ListPrefetchCase f(vertical);
+            f.Scroll(30);
+            f.Scroll(90);
+            f.Scroll(30);
+            f.Idle();
+            f.Scroll(3000);
+            CHECK(!f.nodes.contains(3));
+        }
+    }
+}
+
+TEST(LazyListPrefetcherRefillsWhenTheItemCountGrows) {
+    for (bool vertical : { false, true }) {
+        ListPrefetchCase f(vertical, 3, 0, false, 0, false, 5);
+        f.Scroll(5);
+        f.Idle();
+        CHECK(f.Placed(3) && f.Placed(4));
+        CHECK(!f.nodes.contains(5));
+        f.count.Set(10);
+        f.h.Pump();
+        f.Idle();
+        f.Prefetched(5);
+        CHECK(!f.nodes.contains(6));
+    }
+}
+
 TEST(LazyListRequestScrollToItem) {
     // LazyListRequestScrollTest (items 40 high, a 100 high list).
     {

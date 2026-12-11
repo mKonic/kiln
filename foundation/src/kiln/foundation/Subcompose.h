@@ -112,6 +112,8 @@ namespace kiln::foundation {
         PrecomposedSlotHandle PrecomposeStable(rt::Key slotId, std::shared_ptr<const kiln::Function<void()>> content);
         // createPausedPrecomposition
         PausedPrecomposition CreatePausedPrecomposition(rt::Key slotId, kiln::Function<void()> content);
+        // Internal: a queued prefetch needs a frame even if no layout/draw work is pending.
+        void RequestPrefetchFrame() const;
         const std::shared_ptr<SubcomposeSlotReusePolicy>& SlotReusePolicy() const { return m_Policy; }
         std::shared_ptr<void> Impl() const { return m_Impl; }
 

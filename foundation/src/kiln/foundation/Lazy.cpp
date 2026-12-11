@@ -662,6 +662,8 @@ namespace kiln::foundation {
         // The layout node's composition was deactivated: every item leaves.
         void DisposeAll(LayoutNode& self) {
             CancelPrefetch();
+            prefetchLastCount = -1;
+            prefetchLastDelta = 0;
             self.SetChildrenDuringMeasure({});
             for (auto& [k, slot] : slots) DisposeSlot(k, slot);
             slots.clear();
@@ -684,7 +686,8 @@ namespace kiln::foundation {
         std::map<std::uint64_t, PrefetchTimes> prefetchTimes;   // by content type
         std::vector<std::shared_ptr<PrefetchItem>> prefetching;
         std::set<std::uint64_t> prefetched;   // composed ahead, kept until a measure uses them
-        int prefetchLine = -1;
+        int prefetchLine = -1, prefetchLastCount = -1;
+        float prefetchLastDelta = 0;
         bool prefetchForward = false;
         LayoutNode* prefetchNode = nullptr;
         std::weak_ptr<const char> prefetchNodeAlive;
@@ -703,8 +706,13 @@ namespace kiln::foundation {
             prefetchNodeAlive = self.AliveToken();
             // evaluatePrefetchForCancellation: the line expected now is another one.
             if (prefetchLine != -1 && prefetchLine != (prefetchForward ? lastLine + 1 : firstLine - 1)) CancelPrefetch();
-            if (delta == 0) return;
-            const bool forward = delta > 0;
+            const int previousCount = std::exchange(prefetchLastCount, count);
+            const bool datasetChanged = previousCount >= 0 && previousCount != count;
+            // A dataset append may expose a line that could not be scheduled at the old end.
+            const float direction = delta != 0 ? delta : (datasetChanged ? prefetchLastDelta : 0.0f);
+            if (delta != 0) prefetchLastDelta = delta;
+            if (direction == 0) return;
+            const bool forward = direction > 0;
             const int target = forward ? lastLine + 1 : firstLine - 1;
             if (target < 0 || target >= lineCount) return;
             if (target != prefetchLine) {
@@ -721,7 +729,7 @@ namespace kiln::foundation {
                     ui::PrefetchScheduler::Main().Schedule(item);
                 }
             }
-            if ((forward ? distanceForward : distanceBackward) < std::abs(delta))
+            if (delta != 0 && (forward ? distanceForward : distanceBackward) < std::abs(delta))
                 for (auto& p : prefetching) p->urgent = true;   // markAsUrgent
         }
         // Prefetched slots no measure used stay composed, attached but not placed.
@@ -2002,6 +2010,7 @@ namespace kiln::foundation {
         const int emptyH = c.ConstrainHeight(vertical ? before + after : crossPad);
         if (count == 0) {
             CancelPrefetch();
+            prefetchLastCount = 0;
             // Removed items with a fade out keep fading where they were, and the layout keeps
             // room for them (LazyListMeasure's empty case runs the animator too).
             if (!pass.approach) ResetItemAnimations(st);
@@ -2160,7 +2169,7 @@ namespace kiln::foundation {
                 }
                 return cells;
             };
-            UpdatePrefetch(self, delta, firstLine, lastLine, lineCount, contentEnd - viewport, -contentStart, cellsOf);
+            UpdatePrefetch(self, delta, firstLine, lastLine, lineCount, contentEnd - (mainMax - before), -before - contentStart, cellsOf);
         }
 
         // Sticky header (StickToTopPlacement): the last header at or before the first visible

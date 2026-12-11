@@ -445,6 +445,8 @@ namespace kiln::ui {
         int FontGeneration() const { return m_FontGeneration; }
         TextBackend* Text() const { return m_Text; }
         void SetRequestFrame(kiln::Function<void()> fn) { m_RequestFrame = std::move(fn); }
+        // Wake the host without marking any node's draw, measure, or placement dirty.
+        void RequestFrame() { if (m_RequestFrame) m_RequestFrame(); }
 
         // Measures dirty nodes (root with the window size) and places what moved.
         void MeasureAndLayout(IntSize window);
@@ -908,7 +910,7 @@ namespace kiln::ui {
             return a->Depth() != b->Depth() ? a->Depth() < b->Depth() : a < b; } };
         void OnMeasureRequested(LayoutNode& n);
         void OnLayoutRequested(LayoutNode& n);
-        void OnDrawRequested() { if (m_RequestFrame) m_RequestFrame(); }
+        void OnDrawRequested() { RequestFrame(); }
         void Forget(LayoutNode& n);
         // FocusInvalidationManager: focus modifiers on `n` were attached, changed or removed.
         // Handled once, after the composition applied (at the next MeasureAndLayout).

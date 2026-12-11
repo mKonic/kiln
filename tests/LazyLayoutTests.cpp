@@ -148,13 +148,15 @@ TEST(LazyLayoutPrefetchUsesIdleBudgetAndReportsMeasuredSize) {
     std::map<int, int> builds;
     LazyLayoutPrefetchState prefetch;
     rt::State<int> first(0);
-    int callbacks = 0;
+    int callbacks = 0, frameRequests = 0;
     Harness h;
     auto provider = std::make_shared<Provider>();
     provider->composed = &composed;
     provider->builds = &builds;
     h.Run([&] { LazyLayout([provider] { return provider; }, {}, &prefetch, Column(first.Get())); });
     CHECK(!RunPrefetch());
+    h.owner.SetRequestFrame([&] { ++frameRequests; });
+    const auto drawGeneration = h.owner.DrawGeneration();
     const auto handle = prefetch.SchedulePrecompositionAndPremeasure(4, { 0, 400, 0, Constraints::Infinity },
         [&](const auto& result) {
             ++callbacks;
@@ -162,6 +164,8 @@ TEST(LazyLayoutPrefetchUsesIdleBudgetAndReportsMeasuredSize) {
             CHECK_EQ(result.PlaceablesCount(), 1);
             if (result.PlaceablesCount()) CHECK_EQ(result.GetSize(0), (IntSize{400, 50}));
         });
+    CHECK_EQ(frameRequests, 1);
+    CHECK_EQ(h.owner.DrawGeneration(), drawGeneration);
     CHECK(PrefetchScheduler::Main().Run(std::chrono::steady_clock::now()));
     CHECK(!composed.contains(4));
     CHECK_EQ(callbacks, 0);

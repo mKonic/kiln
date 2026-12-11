@@ -417,6 +417,12 @@ namespace kiln::foundation {
         return { p.Width(), p.Height() };
     }
 
+    void SubcomposeLayoutState::RequestPrefetchFrame() const {
+        const auto st = std::static_pointer_cast<State>(m_Impl);
+        if (!st->nodeAlive.expired())
+            if (auto* owner = st->node->GetOwner()) owner->RequestFrame();
+    }
+
     void SubcomposeLayout(SubcomposeLayoutState& state, const Modifier& modifier, SubcomposeMeasure measure) {
         SubcomposeLayoutWith(std::static_pointer_cast<State>(state.Impl()), modifier, std::move(measure), {});
     }

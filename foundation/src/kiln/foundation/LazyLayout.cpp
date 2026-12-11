@@ -202,6 +202,7 @@ namespace kiln::foundation {
         request->onMeasured = std::move(onItemPremeasured);
         request->target = m_Target;
         PrefetchScheduler::Main().Schedule(request);
+        m_Target->target.subcompose->RequestPrefetchFrame();
         h.m_Request = std::move(request);
         return h;
     }
