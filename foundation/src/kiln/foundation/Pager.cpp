@@ -94,7 +94,8 @@ namespace kiln::foundation {
         m_PendingFraction = std::clamp(fraction, -0.5f, 0.5f);
         m_HasFirstKey = false;
         m_PendingScroll = 0;
-        if (m_Node) m_Node->RequestRemeasure();
+        // snapToItem(forceRemeasure = true): currentPage and the layout info are current on return.
+        if (m_Node) m_Node->ForceRemeasure();
     }
 
     void PagerState::RequestScrollToPage(int page, float fraction) {
