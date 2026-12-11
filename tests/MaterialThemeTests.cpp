@@ -9317,6 +9317,56 @@ namespace {
     };
 }
 
+TEST(StateSaversRestoreValidValuesWithTheSuppliedConfiguration) {
+    const auto drawer = DrawerState::Saver([](DrawerValue v) { return v == DrawerValue::Closed; });
+    const auto open = drawer.restore(drawer.save(std::make_shared<DrawerState>(DrawerValue::Open)));
+    CHECK(open.has_value());
+    if (open) {
+        CHECK((*open)->CurrentValue() == DrawerValue::Open);
+        CHECK((*open)->Confirm(DrawerValue::Closed) && !(*open)->Confirm(DrawerValue::Open));
+    }
+    CHECK(!drawer.restore(2) && !drawer.restore(0.5) && !drawer.restore(std::string("Open")));
+
+    const auto slider = SliderState::Saver(4, { 0, 10 });
+    const auto s = slider.restore(slider.save(std::make_shared<SliderState>(6.0f, 4, SliderRange{ 0, 10 })));
+    CHECK(s.has_value());
+    if (s) {
+        CHECK_EQ((*s)->Value(), 6.0f);
+        CHECK_EQ((*s)->Steps(), 4);
+        CHECK((*s)->TrackRange() == (SliderRange{ 0, 10 }));
+    }
+    CHECK(!slider.restore(rt::SavedValue::List{ std::numeric_limits<double>::quiet_NaN() }));
+    CHECK(!slider.restore(rt::SavedValue::List{ 1e300 }));
+    CHECK(!slider.restore(rt::SavedValue::List{}));
+
+    const auto range = RangeSliderState::Saver(0, { -1, 1 });
+    const auto r = range.restore(range.save(std::make_shared<RangeSliderState>(-0.5f, 0.25f, 0, SliderRange{ -1, 1 })));
+    CHECK(r.has_value());
+    if (r) {
+        CHECK_EQ((*r)->StartValue(), -0.5f);
+        CHECK_EQ((*r)->EndValue(), 0.25f);
+    }
+    CHECK(!range.restore(rt::SavedValue::List{ 0.0 }));
+    CHECK(!range.restore(rt::SavedValue::List{ 0.0, std::numeric_limits<double>::infinity() }));
+
+    const auto expand = anim::Tween(100), collapse = anim::Tween(200), fadeIn = anim::Tween(300);
+    const auto search = SearchBarState::Saver(expand, collapse, fadeIn);
+    const auto b = search.restore(rt::SavedValue::List{ 1.0, 0.75 });
+    CHECK(b.has_value());
+    if (b) {
+        CHECK_EQ((*b)->Progress(), 1.0f);
+        CHECK_EQ((*b)->ContentProgress(), 0.75f);
+        CHECK((*b)->CurrentValue() == SearchBarValue::Expanded);
+        CHECK((*b)->animationSpecForExpand == expand && (*b)->animationSpecForCollapse == collapse);
+        CHECK((*b)->animationSpecForContentFadeIn == fadeIn && (*b)->animationSpecForContentFadeOut && (*b)->animationSpecForContentFadeOut != fadeIn);
+        const auto again = search.save(*b);
+        const auto* list = std::get_if<rt::SavedValue::List>(&again.v);
+        CHECK(list && list->size() == 2);
+    }
+    CHECK(!search.restore(rt::SavedValue::List{ 1.0 }));
+    CHECK(!search.restore(rt::SavedValue::List{ std::numeric_limits<double>::quiet_NaN(), 0.0 }));
+}
+
 TEST(SheetStateSaverRestoresAnEnabledValueWithTheSuppliedConfiguration) {
     const SheetValues enabled{ .hidden = false, .partiallyExpanded = true };
     const auto saver = SheetState::Saver(enabled, [] { return 35.0f; }, [] { return 74.0f; },

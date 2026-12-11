@@ -13,6 +13,7 @@
 #include "kiln/foundation/Interaction.h"
 #include "kiln/foundation/Layouts.h"
 #include "kiln/foundation/Shapes.h"
+#include "kiln/runtime/Saveable.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/Modifier.h"
 
@@ -42,6 +43,9 @@ namespace kiln::material3 {
         rt::Task<> Close();
         rt::Task<> AnimateTo(DrawerValue target, anim::SpecPtr spec);
         rt::Task<> SnapTo(DrawerValue target);
+
+        // Saves the current value; restores only Closed or Open.
+        static rt::Saver<std::shared_ptr<DrawerState>> Saver(kiln::Function<bool(DrawerValue)> confirmStateChange);
 
         // Internal.
         bool Confirm(DrawerValue v) const { return !m_Confirm || m_Confirm(v); }

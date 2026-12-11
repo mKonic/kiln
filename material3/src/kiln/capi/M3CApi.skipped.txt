@@ -5,14 +5,18 @@ kiln::material3::ButtonGroupScope::Items: result: list of type std::shared_ptr<k
 kiln::material3::CarouselState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::CarouselState>>
 kiln::material3::DatePickerState::Calendar: result: kiln::material3::internal::CalendarModel is internal
 kiln::material3::DateRangePickerState::Calendar: result: kiln::material3::internal::CalendarModel is internal
+kiln::material3::DrawerState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::DrawerState>>
 kiln::material3::DropdownMenuPopup: parameter popupPositionProvider: kiln::material3::internal::DropdownMenuPositionProvider is internal
 kiln::material3::FromToken: parameter token: kiln::material3::tokens::ColorToken is internal
 kiln::material3::FromToken: parameter token: kiln::material3::tokens::MotionSchemeToken is internal
 kiln::material3::FromToken: parameter token: kiln::material3::tokens::ShapeToken is internal
 kiln::material3::FromToken: parameter token: kiln::material3::tokens::TypographyToken is internal
 kiln::material3::MenuDefaults::rememberDropdownMenuPopupPositionProvider: parameter dropdownMenuAnchorPosition: kiln::material3::internal::MenuAnchorPosition is internal
+kiln::material3::RangeSliderState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::RangeSliderState>>
 kiln::material3::SearchBarScrollState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::SearchBarScrollState>>
+kiln::material3::SearchBarState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::SearchBarState>>
 kiln::material3::SheetState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::SheetState>>
+kiln::material3::SliderState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::SliderState>>
 kiln::material3::SwipeToDismissBoxState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::SwipeToDismissBoxState>>
 kiln::material3::TopAppBarState::Saver: result: type kiln::rt::Saver<std::shared_ptr<kiln::material3::TopAppBarState>>
 kiln::material3::Value: parameter token: kiln::material3::tokens::ColorToken is internal

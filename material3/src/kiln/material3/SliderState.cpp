@@ -143,25 +143,33 @@ namespace kiln::material3 {
         }
     }
 
-    SliderState& RememberSliderState(float value, int steps, SliderRange range, rt::Key key) {
-        rt::Saver<std::shared_ptr<SliderState>> saver{
-            [](const std::shared_ptr<SliderState>& s) { return rt::SavedValue(double(s->Value())); },
-            [=](const rt::SavedValue& saved) -> std::optional<std::shared_ptr<SliderState>> {
-                if (auto number = rt::SavedNumber(saved)) return std::make_shared<SliderState>(float(*number), steps, range);
-                return std::nullopt;
-            }
-        };
-        return *rt::RememberSaveable<std::shared_ptr<SliderState>>([=] { return std::make_shared<SliderState>(value, steps, range); }, saver, {}, key);
+    rt::Saver<std::shared_ptr<SliderState>> SliderState::Saver(int steps, SliderRange range) {
+        return rt::ListSaver<std::shared_ptr<SliderState>>(
+            [](const std::shared_ptr<SliderState>& s) { return rt::SavedValue::List{ double(s->Value()) }; },
+            [=](const rt::SavedValue::List& saved) -> std::optional<std::shared_ptr<SliderState>> {
+                if (saved.size() != 1) return std::nullopt;
+                const auto v = rt::SavedNumber(saved[0]);
+                if (!v || !std::isfinite(float(*v))) return std::nullopt;
+                return std::make_shared<SliderState>(float(*v), steps, range);
+            });
     }
-    RangeSliderState& RememberRangeSliderState(float start, float end, int steps, SliderRange range, rt::Key key) {
-        auto saver = rt::ListSaver<std::shared_ptr<RangeSliderState>>(
+    rt::Saver<std::shared_ptr<RangeSliderState>> RangeSliderState::Saver(int steps, SliderRange range) {
+        return rt::ListSaver<std::shared_ptr<RangeSliderState>>(
             [](const std::shared_ptr<RangeSliderState>& s) { return rt::SavedValue::List{ double(s->StartValue()), double(s->EndValue()) }; },
             [=](const rt::SavedValue::List& saved) -> std::optional<std::shared_ptr<RangeSliderState>> {
-                if (saved.size() < 2) return std::nullopt;
+                if (saved.size() != 2) return std::nullopt;
                 const auto a = rt::SavedNumber(saved[0]), b = rt::SavedNumber(saved[1]);
-                if (!a || !b) return std::nullopt;
+                if (!a || !b || !std::isfinite(float(*a)) || !std::isfinite(float(*b))) return std::nullopt;
                 return std::make_shared<RangeSliderState>(float(*a), float(*b), steps, range);
             });
-        return *rt::RememberSaveable<std::shared_ptr<RangeSliderState>>([=] { return std::make_shared<RangeSliderState>(start, end, steps, range); }, saver, {}, key);
+    }
+
+    SliderState& RememberSliderState(float value, int steps, SliderRange range, rt::Key key) {
+        return *rt::RememberSaveable<std::shared_ptr<SliderState>>([=] { return std::make_shared<SliderState>(value, steps, range); },
+                                                                   SliderState::Saver(steps, range), {}, key);
+    }
+    RangeSliderState& RememberRangeSliderState(float start, float end, int steps, SliderRange range, rt::Key key) {
+        return *rt::RememberSaveable<std::shared_ptr<RangeSliderState>>([=] { return std::make_shared<RangeSliderState>(start, end, steps, range); },
+                                                                        RangeSliderState::Saver(steps, range), {}, key);
     }
 }

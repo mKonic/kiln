@@ -61,6 +61,11 @@ namespace kiln::material3 {
         rt::Task<> AnimateToCollapsed();
         void SnapTo(float fraction);
 
+        // Saves both progress values; restores finite ones. Unset fade specs snap.
+        static rt::Saver<std::shared_ptr<SearchBarState>> Saver(anim::SpecPtr animationSpecForExpand, anim::SpecPtr animationSpecForCollapse,
+                                                                anim::SpecPtr animationSpecForContentFadeIn = nullptr,
+                                                                anim::SpecPtr animationSpecForContentFadeOut = nullptr);
+
         // Internal.
         float ContentProgress() const;
         float RawProgress() const { return m_Animatable->Float(); }   // uncoerced

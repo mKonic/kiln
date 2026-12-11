@@ -314,15 +314,21 @@ namespace kiln::material3 {
     rt::Task<> DrawerState::AnimateTo(DrawerValue target, anim::SpecPtr spec) { co_await m_Anchored.AnimateTo(target, std::move(spec)); }
     rt::Task<> DrawerState::SnapTo(DrawerValue target) { co_await m_Anchored.SnapTo(target); }
 
-    std::shared_ptr<DrawerState> RememberDrawerState(DrawerValue initialValue, kiln::Function<bool(DrawerValue)> confirmStateChange, rt::Key key) {
-        // DrawerState.Saver keeps the current value.
-        rt::Saver<std::shared_ptr<DrawerState>> saver{
-            [](const std::shared_ptr<DrawerState>& s) { return rt::SavedValue(double(int(s->CurrentValue()))); },
+    rt::Saver<std::shared_ptr<DrawerState>> DrawerState::Saver(kiln::Function<bool(DrawerValue)> confirmStateChange) {
+        return {
+            [](const std::shared_ptr<DrawerState>& s) { return s ? rt::SavedValue(double(s->CurrentValue())) : rt::SavedValue{}; },
             [confirmStateChange](const rt::SavedValue& saved) -> std::optional<std::shared_ptr<DrawerState>> {
-                if (auto n = rt::SavedNumber(saved)) return std::make_shared<DrawerState>(DrawerValue(int(*n)), confirmStateChange);
+                const auto n = rt::SavedNumber(saved);
+                if (!n) return std::nullopt;
+                for (const auto value : { DrawerValue::Closed, DrawerValue::Open })
+                    if (*n == double(value)) return std::make_shared<DrawerState>(value, confirmStateChange);
                 return std::nullopt;
             }
         };
+    }
+
+    std::shared_ptr<DrawerState> RememberDrawerState(DrawerValue initialValue, kiln::Function<bool(DrawerValue)> confirmStateChange, rt::Key key) {
+        const auto saver = DrawerState::Saver(confirmStateChange);
         return rt::RememberSaveable<std::shared_ptr<DrawerState>>([&] { return std::make_shared<DrawerState>(initialValue, confirmStateChange); }, saver,
                                                                   rt::Keys(), key);
     }

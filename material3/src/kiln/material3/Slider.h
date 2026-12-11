@@ -4,6 +4,7 @@
 #include "kiln/foundation/Draggable.h"
 #include <kiln/Function.h>
 #include "kiln/foundation/Draw.h"
+#include "kiln/runtime/Saveable.h"
 
 #include <optional>
 #include <vector>
@@ -23,6 +24,8 @@ namespace kiln::material3 {
         int Steps() const { return m_Steps; }
         SliderRange TrackRange() const { return m_Range; }
         float CoercedValueAsFraction() const;
+        // Saves the value; restores a finite one with these steps and track range.
+        static rt::Saver<std::shared_ptr<SliderState>> Saver(int steps, SliderRange trackRange);
         bool IsDragging() const { return m_Dragging.Get() || m_ProgrammaticDrag.Get(); }
         KILN_INTERNAL std::weak_ptr<const char> AliveToken() const { return m_Alive; }
         bool shouldAutoSnap = true;
@@ -70,6 +73,8 @@ namespace kiln::material3 {
         void SetStartValue(float value);
         void SetEndValue(float value);
         int Steps() const { return m_Steps; }
+        // Saves both values; restores finite ones with these steps and track range.
+        static rt::Saver<std::shared_ptr<RangeSliderState>> Saver(int steps, SliderRange trackRange);
         SliderRange TrackRange() const { return m_Range; }
         float CoercedStartValueAsFraction() const;
         float CoercedEndValueAsFraction() const;

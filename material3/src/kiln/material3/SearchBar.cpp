@@ -147,20 +147,22 @@ namespace kiln::material3 {
         Derive();
     }
 
+    rt::Saver<std::shared_ptr<SearchBarState>> SearchBarState::Saver(anim::SpecPtr expand, anim::SpecPtr collapse, anim::SpecPtr fadeIn,
+                                                                     anim::SpecPtr fadeOut) {
+        return rt::ListSaver<std::shared_ptr<SearchBarState>>(
+            [](const std::shared_ptr<SearchBarState>& s) { return rt::SavedValue::List{ double(s->Progress()), double(s->ContentProgress()) }; },
+            [=](const rt::SavedValue::List& saved) -> std::optional<std::shared_ptr<SearchBarState>> {
+                if (saved.size() != 2) return std::nullopt;
+                const auto p = rt::SavedNumber(saved[0]), cp = rt::SavedNumber(saved[1]);
+                if (!p || !cp || !std::isfinite(float(*p)) || !std::isfinite(float(*cp))) return std::nullopt;
+                return std::make_shared<SearchBarState>(float(*p), float(*cp), expand, collapse, fadeIn, fadeOut);
+            });
+    }
+
     namespace {
         std::shared_ptr<SearchBarState> RememberState(SearchBarValue initial, anim::SpecPtr expand, anim::SpecPtr collapse, anim::SpecPtr fadeIn,
                                                       anim::SpecPtr fadeOut, rt::Key key) {
-            // SearchBarState.Saver keeps both progress values.
-            rt::Saver<std::shared_ptr<SearchBarState>> saver{
-                [](const std::shared_ptr<SearchBarState>& s) { return rt::SavedValue(rt::SavedValue::List{ double(s->Progress()), double(s->ContentProgress()) }); },
-                [=](const rt::SavedValue& saved) -> std::optional<std::shared_ptr<SearchBarState>> {
-                    const auto* list = std::get_if<rt::SavedValue::List>(&saved.v);
-                    if (!list || list->size() != 2) return std::nullopt;
-                    const auto p = rt::SavedNumber((*list)[0]), cp = rt::SavedNumber((*list)[1]);
-                    if (!p || !cp) return std::nullopt;
-                    return std::make_shared<SearchBarState>(float(*p), float(*cp), expand, collapse, fadeIn, fadeOut);
-                }
-            };
+            const auto saver = SearchBarState::Saver(expand, collapse, fadeIn, fadeOut);
             return rt::RememberSaveable<std::shared_ptr<SearchBarState>>(
                 [&] { return std::make_shared<SearchBarState>(initial, expand, collapse, fadeIn, fadeOut); }, saver,
                 rt::Keys(int(initial), reinterpret_cast<std::uintptr_t>(expand.get()), reinterpret_cast<std::uintptr_t>(collapse.get()),
