@@ -1,5 +1,6 @@
 #include "kiln/animation/Animation.h"
 #include "kiln/foundation/Lazy.h"
+#include "kiln/foundation/LazyLayout.h"
 #include <kiln/Function.h>
 #include "kiln/foundation/Overscroll.h"
 #include "kiln/foundation/Semantics.h"
@@ -679,6 +680,7 @@ namespace kiln::foundation {
             std::weak_ptr<LazyCore> core;
             int index = 0;
             Constraints constraints;
+            std::optional<std::uint64_t> key;   // explicit windows belong to a specific dataset
             bool cancelled = false, composed = false, measured = false, urgent = false;
             bool Execute(ui::PrefetchRequestScope& scope) override;
         };
@@ -691,11 +693,99 @@ namespace kiln::foundation {
         bool prefetchForward = false;
         LayoutNode* prefetchNode = nullptr;
         std::weak_ptr<const char> prefetchNodeAlive;
+        std::shared_ptr<const LazyLayoutCacheWindow> cacheWindow;
+        // The single-lane cache stores sizes of the visible and retained items. An unknown size
+        // stops the fill at that item; its premeasure resumes filling the remaining pixels.
+        struct WindowItem {
+            std::uint64_t key;
+            int size;
+            bool operator==(const WindowItem&) const = default;
+        };
+        struct WindowPlan {
+            std::uint64_t version;
+            Constraints constraints;
+            Density density;
+            int first, last, ahead, behind, startOverflow, endOverflow;
+            bool forward, fill, populateAtRest;
+            float delta;
+        };
+        std::optional<WindowPlan> window;
+        std::map<int, WindowItem> windowItems;
+        std::shared_ptr<PrefetchItem> windowRequest;
+
         void CancelPrefetch() {
             for (auto& p : prefetching) p->cancelled = true;
+            if (auto request = std::exchange(windowRequest, {})) request->cancelled = true;
             prefetching.clear();
             prefetched.clear();   // the next measure recycles the ones it does not use
             prefetchLine = -1;
+            window.reset();
+            windowItems.clear();
+        }
+        void RefreshCacheWindow() {
+            const auto& plan = *window;
+            const int direction = plan.forward ? 1 : -1;
+            const int aheadEdge = plan.forward ? plan.last : plan.first;
+            const int behindEdge = plan.forward ? plan.first : plan.last;
+            const int aheadOverflow = plan.forward ? plan.endOverflow : plan.startOverflow;
+            const int behindOverflow = plan.forward ? plan.startOverflow : plan.endOverflow;
+            std::set<std::uint64_t> keep;
+            auto walk = [&](int edge, int step, int space) {
+                int index = edge + step;
+                for (; space > 0 && index >= 0 && index < count; index += step) {
+                    auto known = windowItems.find(index);
+                    if (known == windowItems.end()) return index;
+                    keep.insert(known->second.key);
+                    space -= known->second.size;
+                }
+                return -1;
+            };
+            walk(behindEdge, -direction, plan.behind - behindOverflow);
+            const int next = plan.fill ? walk(aheadEdge, direction, plan.ahead - aheadOverflow) : -1;
+            if (windowRequest && windowRequest->index != next) {
+                windowRequest->cancelled = true;
+                windowRequest.reset();
+            }
+            if (next != -1) {
+                if (!windowRequest) {
+                    windowRequest = std::make_shared<PrefetchItem>();
+                    windowRequest->index = next;
+                    windowRequest->key = KeyOf(next).value;
+                    windowRequest->constraints = plan.constraints;
+                    windowRequest->core = weak_from_this();
+                    ui::PrefetchScheduler::Main().Schedule(windowRequest);
+                }
+                if (windowRequest->composed) keep.insert(*windowRequest->key);
+                if (next == aheadEdge + direction && plan.delta != 0 && std::abs(plan.delta) >= aheadOverflow)
+                    windowRequest->urgent = true;
+            }
+            std::erase_if(windowItems, [&](const auto& entry) {
+                return (entry.first < plan.first || entry.first > plan.last) && !keep.count(entry.second.key);
+            });
+            prefetched = std::move(keep);
+        }
+        template<class Lines>
+        void UpdateCacheWindow(LayoutNode& self, const Density& density, const Constraints& constraints,
+                               const Lines& lines, int viewport, int startOverflow, int endOverflow,
+                               float delta, bool jumped) {
+            prefetchNode = &self;
+            prefetchNodeAlive = self.AliveToken();
+            const int ahead = std::max(0, cacheWindow->CalculateAheadWindow(density, viewport));
+            const int behind = std::max(0, cacheWindow->CalculateBehindWindow(density, viewport));
+            const bool populate = cacheWindow->IsNonScrollCachingEnabled();
+            const bool changed = !window || window->version != version || window->constraints != constraints ||
+                window->density != density || window->ahead != ahead || window->behind != behind ||
+                window->populateAtRest != populate || std::any_of(lines.begin(), lines.end(), [&](const auto& line) {
+                    auto old = windowItems.find(line.first);
+                    return old != windowItems.end() && old->second != WindowItem{ KeyOf(line.first).value, line.size };
+                });
+            const bool forward = delta != 0 ? delta > 0 : (!window || window->forward);
+            const bool fill = delta != 0 || (!jumped && (changed ? populate : window->fill));
+            if (changed || jumped) CancelPrefetch();
+            window = WindowPlan{ version, constraints, density, lines.front().first, lines.back().last, ahead, behind,
+                                 startOverflow, endOverflow, forward, fill, populate, delta };
+            for (const auto& line : lines) windowItems.insert_or_assign(line.first, WindowItem{ KeyOf(line.first).value, line.size });
+            RefreshCacheWindow();
         }
         // onScroll and onVisibleItemsUpdated. distanceForward / Backward: how far the line to
         // prefetch is from the viewport edge; one more scroll by delta reaching it makes it urgent.
@@ -926,16 +1016,18 @@ namespace kiln::foundation {
     // frame covers what it took on average for this content type (or when urgent).
     bool LazyCore::PrefetchItem::Execute(ui::PrefetchRequestScope& scope) {
         auto c = core.lock();
-        if (!c || cancelled || index >= c->count || c->prefetchNodeAlive.expired()) return false;
+        if (!c || cancelled || index >= c->count || c->prefetchNodeAlive.expired() || !c->prefetchNode->GetOwner()) return false;
         using Clock = std::chrono::steady_clock;
         const auto since = [](Clock::time_point t0) { return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - t0).count(); };
         PrefetchTimes& times = c->prefetchTimes[c->ContentTypeOf(index)];
-        const std::uint64_t key = c->KeyOf(index).value;
+        const std::uint64_t itemKey = c->KeyOf(index).value;
+        if (key && *key != itemKey) return false;
+        auto fits = [&](std::int64_t time) { return scope.AvailableTimeNanos() > (urgent ? 0 : time); };
         if (!composed) {
-            if (!urgent && times.compose > scope.AvailableTimeNanos()) return true;
+            if (!fits(times.compose)) return true;
             const auto t0 = Clock::now();
             Slot& sl = c->Compose(index, rt::Dispatcher::Main());
-            c->prefetched.insert(key);
+            c->prefetched.insert(itemKey);
             // Attached, not placed: measured with the layout's owner and locals.
             LayoutNode& node = *c->prefetchNode;
             std::vector<LayoutNode*> children(node.Children().begin(), node.Children().end());
@@ -947,13 +1039,18 @@ namespace kiln::foundation {
             composed = true;
         }
         if (!measured) {
-            if (!urgent && times.measure > scope.AvailableTimeNanos()) return true;
-            auto sl = c->slots.find(key);
+            if (!fits(times.measure)) return true;
+            auto sl = c->slots.find(itemKey);
             if (sl == c->slots.end() || !sl->second.holder) return false;
             const auto t0 = Clock::now();
-            sl->second.holder->AsMeasurable().Measure(constraints);
+            const auto& p = sl->second.holder->AsMeasurable().Measure(constraints);
             times.measure = ui::AverageNanos(times.measure, since(t0));
             measured = true;
+            if (c->windowRequest.get() == this) {
+                c->windowItems.insert_or_assign(index, WindowItem{ itemKey, c->vertical ? p.Height() : p.Width() });
+                c->windowRequest.reset();
+                c->RefreshCacheWindow();
+            }
         }
         return false;
     }
@@ -2157,7 +2254,12 @@ namespace kiln::foundation {
             st.m_Lines.clear();
             for (std::size_t i = 0; i < lines.size(); ++i) st.m_Lines.push_back({ lines[i].first, lines[i].last, offsets[i], lines[i].size });
         }
-        if (!pass.lookingAhead && !pass.approach) {
+        if (!pass.approach && cacheWindow) {
+            const int startOverflow = std::max(0, -before - contentStart);
+            const int endOverflow = std::max(0, contentEnd - (mainMax - before));
+            UpdateCacheWindow(self, s, cellConstraints(0, 1), lines, mainMax, startOverflow,
+                              endOverflow, wholeDelta == 0 ? 0.0f : consumed, st.m_ResetItemAnimations);
+        } else if (!pass.lookingAhead && !pass.approach) {
             // The cells of the line to prefetch, with the constraints they will be measured with.
             auto cellsOf = [&](int l) {
                 std::vector<std::pair<int, Constraints>> cells;
@@ -2599,7 +2701,10 @@ namespace kiln::foundation {
             }
             core->state = &state;
             core->parentPin = comp.Read(ui::LocalPinnableContainer);
+            const bool hadCacheWindow = bool(core->cacheWindow);
+            core->cacheWindow.reset();
             configure(*core);
+            if (hadCacheWindow != bool(core->cacheWindow)) core->CancelPrefetch();
             core->count = 0;
             for (const auto& iv : core->intervals) core->count += iv.count;
             ++core->version;   // item lambdas may capture new values: recompose visible items
@@ -2675,6 +2780,7 @@ namespace kiln::foundation {
                 core.staggered = false;
                 core.listState = &state;
                 core.gridState = nullptr;
+                core.cacheWindow = options.cacheWindow;
                 core.contentPadding = options.contentPadding;
                 const Arrangement arrangement = options.arrangement.value_or(options.reverseLayout ? Arrangement::Bottom() : Arrangement::Top());
                 core.mainSpacing = arrangement.Spacing();

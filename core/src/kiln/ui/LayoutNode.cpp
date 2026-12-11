@@ -922,6 +922,11 @@ namespace kiln::ui {
     }
 
     void LayoutNode::DispatchUnplaced() {
+        if (!m_Placed) return;
+        m_Placed = false;
+        // Cached children stay attached and measured. Replay placement when they return, even
+        // if their constraints and measurement results have not changed.
+        m_LayoutDirty = true;
         if (m_HasLayoutAware)
             for (auto& n : m_Nodes) if (auto* l = n->AsLayoutAware()) l->OnUnplaced();
         for (LayoutNode* c : m_Children) c->DispatchUnplaced();
@@ -1288,9 +1293,15 @@ namespace kiln::ui {
             else if (!m_Lookahead || !m_Lookahead->readsCoordinates) m_Owner->m_CoordinateReaders.erase(this);
         }
         if (m_Owner && innerWasPlaced != m_Coordinators.back()->placed) m_Owner->InvalidateSemantics();
-        // Children this pass did not place stop drawing and hit testing (markNodeAndSubtreeAsNotPlaced).
-        for (LayoutNode* c : m_Children)
-            if (!c->m_PlacedThisPass && c->m_Placed) { c->m_Placed = false; InvalidateDraw(); c->DispatchUnplaced(); }
+        // Children this pass did not place stop drawing and hit testing, including descendants
+        // of retained lazy slots that are still attached (markSubtreeAsNotPlaced).
+        bool childUnplaced = false;
+        for (LayoutNode* c : m_Children) {
+            if (c->m_PlacedThisPass || !c->m_Placed) continue;
+            c->DispatchUnplaced();
+            childUnplaced = true;
+        }
+        if (childUnplaced && m_Owner) m_Owner->InvalidateSemantics();
         InvalidateDraw();
         CheckLinesReadByParent();
     }

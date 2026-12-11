@@ -5,6 +5,7 @@
 #include "kiln/foundation/Focus.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Lazy.h"
+#include "kiln/foundation/LazyLayout.h"
 #include "kiln/foundation/Pager.h"
 #include "kiln/runtime/Saveable.h"
 #include "kiln/runtime/SnapshotFlow.h"
@@ -1347,13 +1348,14 @@ namespace {
             return ui::PrefetchScheduler::Main().Run(std::chrono::steady_clock::now() + std::chrono::seconds(1));
         }
         ListPrefetchCase(bool vertical, int index = 0, int offset = 0, bool reverse = false, int padding = 0,
-                         bool header = false, int itemCount = 100) : count(itemCount), state(index, offset) {
+                         bool header = false, int itemCount = 100, LazyLayoutCacheWindowPtr cache = {}) : count(itemCount), state(index, offset) {
             CHECK(!RunIdle()); // retire requests from layouts already disposed
             h.rootW = vertical ? 100 : 45;
             h.rootH = vertical ? 45 : 100;
-            h.Run([&, vertical, reverse, padding, header] {
+            h.Run([&, vertical, reverse, padding, header, cache = std::move(cache)] {
                 LazyListOptions o;
                 o.reverseLayout = reverse;
+                o.cacheWindow = cache;
                 auto pd = Dp(float(padding));
                 if (vertical) o.contentPadding.top = o.contentPadding.bottom = pd;
                 else o.contentPadding.start = o.contentPadding.end = pd;
@@ -1491,6 +1493,95 @@ TEST(LazyListPrefetcherRefillsWhenTheItemCountGrows) {
         f.Idle();
         f.Prefetched(5);
         CHECK(!f.nodes.contains(6));
+    }
+}
+
+TEST(LazyListCacheWindowFillsPixelsNotItemCounts) {
+    for (bool vertical : { false, true }) for (const auto& cache : {
+        MakeLazyLayoutCacheWindow(Dp(45), Dp(45)), MakeLazyLayoutCacheWindowFraction(1.0f, 1.0f) }) {
+        ListPrefetchCase f(vertical, 0, 0, false, 0, false, 100, cache);
+        f.Idle();
+        CHECK(f.Placed(0) && f.Placed(1));
+        f.Prefetched(2);
+        CHECK(!f.nodes.contains(3));
+        if (!f.nodes.contains(2)) continue;
+        const auto original = f.nodes.at(2)->AliveToken();
+        f.Scroll(5);
+        f.Idle();
+        f.Prefetched(2);
+        f.Prefetched(3);
+        CHECK(!f.nodes.contains(4));
+        f.built.clear();
+        f.Scroll(30);
+        f.Idle();
+        CHECK(f.Placed(2) && !f.built.contains(2) && !original.expired());
+        f.Prefetched(3);
+        f.Prefetched(4);
+        CHECK(!f.nodes.contains(5));
+    }
+}
+
+TEST(LazyListCacheWindowRetainsAndTrimsTheOppositeSide) {
+    for (bool vertical : { false, true }) for (bool reverse : { false, true }) {
+        auto cache = MakeLazyLayoutCacheWindowFraction(1.0f, 1.0f);
+        ListPrefetchCase f(vertical, 3, 0, reverse, 0, false, 100, cache);
+        f.Idle();
+        CHECK(!f.nodes.contains(2));
+        f.Scroll(60);
+        f.Idle();
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 5);
+        CHECK(f.Placed(5) && f.Placed(6));
+        f.Prefetched(3);
+        f.Prefetched(4);
+        f.Prefetched(7);
+        CHECK(!f.nodes.contains(8));
+        f.built.clear();
+        f.Scroll(-60);
+        f.Idle();
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 3);
+        CHECK(f.Placed(3) && f.Placed(4));
+        CHECK(!f.built.contains(3) && !f.built.contains(4));
+        f.Prefetched(1);
+        f.Prefetched(2);
+        f.Prefetched(5);
+        CHECK(!f.nodes.contains(6) && !f.nodes.contains(7) && !f.nodes.contains(0));
+    }
+}
+
+TEST(LazyListCacheWindowRefillsAfterDatasetChangesButCancelsOnJump) {
+    for (bool vertical : { false, true }) {
+        auto cache = MakeLazyLayoutCacheWindowFraction(1.0f, 0.0f);
+        ListPrefetchCase f(vertical, 97, 0, false, 0, false, 100, cache);
+        f.Idle();
+        f.Prefetched(99);
+        f.Scroll(30);
+        f.Idle();
+        CHECK(f.Placed(99));
+        f.count.Set(200);
+        f.h.Pump();
+        f.Idle();
+        f.Prefetched(100);
+        f.count.Set(100);
+        f.h.Pump();
+        f.Idle();
+        CHECK(!f.nodes.contains(100));
+        f.Jump(5);
+        f.Idle();
+        CHECK(f.Placed(5) && f.Placed(6));
+        CHECK(!f.nodes.contains(7));
+    }
+}
+
+TEST(LazyListCacheWindowCanSkipIdlePopulation) {
+    for (bool vertical : { false, true }) {
+        ListPrefetchCase f(vertical, 3, 10, false, 0, false, 100, MakeLazyLayoutCacheWindowFraction(1, 0, false));
+        f.Idle();
+        CHECK(!f.nodes.contains(2) && !f.nodes.contains(5));
+        f.Scroll(-5);
+        f.Idle();
+        f.Prefetched(2);
+        f.Prefetched(1);
+        CHECK(!f.nodes.contains(0) && !f.nodes.contains(5));
     }
 }
 

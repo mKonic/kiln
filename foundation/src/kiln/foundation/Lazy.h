@@ -328,6 +328,8 @@ namespace kiln::foundation {
         bool operator==(const GridCells&) const = default;
     };
 
+    class LazyLayoutCacheWindow;
+
     struct LazyListOptions {
         PaddingValues contentPadding;
         // verticalArrangement (LazyColumn) / horizontalArrangement (LazyRow): its spacing goes
@@ -340,6 +342,8 @@ namespace kiln::foundation {
         AlignmentH horizontalAlignment = AlignmentH::Start();   // LazyColumn
         AlignmentV verticalAlignment = AlignmentV::Top();       // LazyRow
         bool userScrollEnabled = true;
+        // An explicit cache window replaces next-item prefetch for this list.
+        std::shared_ptr<const LazyLayoutCacheWindow> cacheWindow;
     };
 
     struct LazyGridOptions {
