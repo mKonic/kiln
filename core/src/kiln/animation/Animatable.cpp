@@ -1,4 +1,5 @@
 #include "kiln/animation/Animatable.h"
+#include "kiln/animation/Animation.h"
 #include <kiln/Function.h>
 
 #include <algorithm>
@@ -133,15 +134,16 @@ namespace kiln::anim {
         m_Velocity = v0;
         m_Running.Set(true);
         const std::int64_t duration = spec->DurationNanos(from, target, v0, m_Dims);
+        const bool infinite = spec->Infinite();
         std::int64_t start = -1;
         Vec last = m_Value.Peek();
         for (;;) {
-            const std::int64_t frame = co_await rt::NextFrame{};
+            const std::int64_t frame = infinite ? co_await WithInfiniteAnimationFrameNanos() : co_await rt::NextFrame{};
             if (lifetime.expired()) co_return {EndReason::Interrupted, last, {}};
             if (gen != m_Generation) co_return { EndReason::Interrupted, m_Value.Peek(), m_Velocity };
             if (start < 0) start = frame;
             const float scale = DurationScale();
-            const bool finished = scale == 0 || (!spec->Infinite() && double(frame - start) / scale >= double(duration));
+            const bool finished = scale == 0 || (!infinite && double(frame - start) / scale >= double(duration));
             const auto play = finished ? duration : std::int64_t(double(frame - start) / scale);
             const Vec velocity = spec->VelocityAt(play, from, target, v0, m_Dims);
             bool clamped;

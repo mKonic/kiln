@@ -88,6 +88,26 @@ TEST(InfiniteAnimationFramesGoThroughThePolicy) {
     SetInfiniteAnimationPolicy(nullptr);
     CHECK_EQ(policy.calls, 1);
     CHECK_EQ(got, std::int64_t(32));
+
+    Animatable repeating(0.0f), finite(0.0f);
+    AnimationState state(0.0f);
+    auto spec = InfiniteRepeatable(Tween(100, 0, Linear()));
+    auto done = [](Animatable& a, SpecPtr animation) -> rt::Task<> { co_await a.AnimateTo(1.0f, std::move(animation)); };
+    SetInfiniteAnimationPolicy(&policy);
+    auto repeatingJob = rt::Launch(rt::Dispatcher::Main(), done(repeating, spec));
+    auto finiteJob = rt::Launch(rt::Dispatcher::Main(), done(finite, Tween(16, 0, Linear())));
+    int stateFrames = 0;
+    auto stateJob = rt::Launch(rt::Dispatcher::Main(), AnimateTo(state, 1.0f, spec, false, [&](AnimationScope& scope) {
+        if (++stateFrames == 2) scope.CancelAnimation();
+    }));
+    Frames(2, t);
+    repeatingJob.Cancel();
+    SetInfiniteAnimationPolicy(nullptr);
+    CHECK_EQ(policy.calls, 6);   // one helper frame, three repeating requests, two AnimationState requests
+    CHECK(finiteJob.Done() && stateJob.Done());
+    CHECK_EQ(finite.Float(), 1.0f);
+    CHECK(repeating.Float() > 0 && repeating.Float() < 1);
+    CHECK(!repeating.IsRunning());
 }
 
 // AnimationScope.toAnimationState, VectorizedAnimationSpec.getEndVelocity, atFraction and

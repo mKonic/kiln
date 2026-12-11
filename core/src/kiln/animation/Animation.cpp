@@ -15,14 +15,15 @@ namespace kiln::anim {
             scope.targetValue = animation->TargetValue();
             scope.dims = state.Dims();
             state.SetRunning(true);
+            const bool infinite = animation->IsInfinite();
             std::int64_t start = -1;
             for (;;) {
-                const std::int64_t frame = co_await rt::NextFrame{};
+                const std::int64_t frame = infinite ? co_await WithInfiniteAnimationFrameNanos() : co_await rt::NextFrame{};
                 if (gen != state.Generation()) co_return;   // a newer animation took over
                 if (start < 0) { start = frame; scope.startTimeNanos = frame; }
                 const float durationScale = scaled ? DurationScale() : 1.0f;
                 const std::int64_t play = durationScale == 0 ? animation->DurationNanos() : std::int64_t(double(frame - start) / durationScale);
-                const bool finished = !animation->IsInfinite() && animation->IsFinishedFromNanos(play);
+                const bool finished = !infinite && animation->IsFinishedFromNanos(play);
                 scope.value = animation->ValueFromNanos(play);
                 scope.velocity = animation->VelocityFromNanos(play);
                 scope.lastFrameTimeNanos = frame;
