@@ -1970,6 +1970,188 @@ TEST(LazyGridDefaultCacheWindowUsesMeasuredLineSizes) {
     }
 }
 
+namespace {
+    struct StaggeredCacheCase {
+        std::map<int, LayoutNode*> nodes;
+        std::set<int> built;
+        rt::State<int> count, lanes{2};
+        LazyStaggeredGridState state;
+        Harness h;
+
+        StaggeredCacheCase(bool vertical, int viewport, int itemCount, LazyLayoutCacheWindowPtr window,
+                           std::vector<int> sizes = { 100 }, int fullSpan = -1, int first = 0) : count(itemCount), state(first) {
+            CHECK(!ListPrefetchCase::RunIdle());
+            h.rootW = vertical ? 81 : viewport;
+            h.rootH = vertical ? viewport : 81;
+            h.Run([this, vertical, window = std::move(window), sizes = std::move(sizes), fullSpan] {
+                LazyStaggeredGridOptions options;
+                options.cacheWindow = window;
+                const int n = count.Get(), laneCount = lanes.Get();
+                auto build = [this, vertical, n, sizes, fullSpan](LazyStaggeredGridScope& s) {
+                    s.Items(n, [this, vertical, sizes](int i) {
+                        built.insert(i);
+                        const Dp size(float(sizes[std::size_t(i) % sizes.size()]));
+                        auto m = vertical ? Height(FillMax({}, Axis::Horizontal), size) : Width(FillMax({}, Axis::Vertical), size);
+                        Box(Sink(m, nodes, i));
+                    }, {}, [fullSpan](int i) { return i == fullSpan; });
+                };
+                if (vertical) LazyVerticalStaggeredGrid(FillMax({}, Axis::Both), GridCells::Fixed(laneCount), state, build, options);
+                else LazyHorizontalStaggeredGrid(FillMax({}, Axis::Both), GridCells::Fixed(laneCount), state, build, options);
+            });
+        }
+        void Idle() { CHECK(!ListPrefetchCase::RunIdle()); }
+        void Scroll(float px) { state.ConsumeScrollDelta(px); h.Pump(); }
+        void Range(int first, int last, bool placed) const {
+            for (int i = first; i <= last; ++i) CHECK(nodes.contains(i) && nodes.at(i)->IsPlaced() == placed);
+        }
+        void Absent(int first, int last) const {
+            for (int i = first; i <= last; ++i) CHECK(!nodes.contains(i));
+        }
+    };
+}
+
+TEST(LazyStaggeredGridCacheWindowBudgetsEachLaneIndependently) {
+    for (bool vertical : { false, true }) {
+        for (const auto [viewport, ahead, expected] : { std::tuple{100, 1, 2}, {100, 200, 4}, {50, 1, 0}, {50, 51, 2} }) {
+            StaggeredCacheCase f(vertical, viewport, 8, MakeLazyLayoutCacheWindow(Dp(float(ahead))));
+            f.Idle();
+            f.Range(0, 1, true);
+            f.Range(2, 1 + expected, false);
+            f.Absent(2 + expected, 7);
+        }
+        {
+            StaggeredCacheCase f(vertical, 150, 100, MakeLazyLayoutCacheWindow(Dp(100)), {100, 60, 80, 120, 90, 70, 110});
+            f.Idle();
+            f.Range(0, 4, true);
+            f.Range(5, 6, false);
+            f.Absent(7, 10);
+        }
+    }
+}
+
+TEST(LazyStaggeredGridCacheWindowPrefetchesAFullSpanOnce) {
+    for (bool vertical : { false, true }) {
+        StaggeredCacheCase f(vertical, 100, 12, MakeLazyLayoutCacheWindow(Dp(101)), {100}, 2);
+        f.Idle();
+        f.Range(0, 1, true);
+        f.Range(2, 4, false);
+        f.Absent(5, 7);
+        if (f.nodes.contains(2)) {
+            const auto size = f.nodes.at(2)->Size();
+            CHECK_EQ(vertical ? size.width : size.height, 81);
+        }
+        f.built.clear();
+        f.Scroll(100);
+        f.Idle();
+        f.Range(2, 2, true);
+        CHECK(!f.built.contains(2));
+    }
+}
+
+TEST(LazyStaggeredGridCacheWindowHandlesResizeAndDatasetChanges) {
+    for (bool vertical : { false, true }) {
+        StaggeredCacheCase f(vertical, 100, 10, MakeLazyLayoutCacheWindow(Dp(100)));
+        f.Idle();
+        f.Range(0, 1, true);
+        f.Range(2, 3, false);
+        f.Absent(4, 9);
+        f.lanes.Set(3);
+        f.h.Pump();
+        f.Idle();
+        f.Range(0, 2, true);
+        f.Range(3, 5, false);
+        f.Absent(6, 9);
+        f.count.Set(4);
+        f.h.Pump();
+        f.Idle();
+        f.Range(0, 2, true);
+        f.Range(3, 3, false);
+        f.Absent(4, 9);
+        f.count.Set(10);
+        f.h.Pump();
+        f.Idle();
+        f.Range(3, 5, false);
+        f.Absent(6, 9);
+    }
+}
+
+TEST(LazyStaggeredGridCacheWindowChangesDirectionAndRespectsTheBehindBudget) {
+    const std::vector<int> sizes{100, 60, 80, 120, 90, 70, 110, 50, 130, 80, 90, 70};
+    for (bool vertical : { false, true }) {
+        {
+            StaggeredCacheCase f(vertical, 150, 100, MakeLazyLayoutCacheWindow(Dp(100), Dp(80)), sizes);
+            f.Idle();
+            f.Scroll(200);
+            f.Idle();
+            f.Absent(0, 1);
+            f.Range(2, 2, false);
+            f.Range(3, 6, true);
+            f.Scroll(-100);
+            f.Idle();
+            f.Range(0, 1, false);
+            f.Range(7, 7, false);
+            f.Absent(8, 8);
+            f.Scroll(100);
+            f.Idle();
+            f.Absent(0, 1);
+            f.Range(2, 2, false);
+        }
+        {
+            StaggeredCacheCase f(vertical, 150, 100, MakeLazyLayoutCacheWindow(Dp(150), Dp(30)), sizes);
+            f.Idle();
+            f.Scroll(200);
+            f.Idle();
+            f.Absent(0, 2);
+            f.Range(10, 11, false);
+            f.Scroll(-100);
+            f.Idle();
+            f.Range(0, 1, false);
+        }
+    }
+}
+
+TEST(LazyStaggeredGridCacheWindowStopsAtBothDatasetEdges) {
+    for (bool vertical : { false, true }) {
+        {
+            StaggeredCacheCase f(vertical, 90, 10, MakeLazyLayoutCacheWindow(Dp(100)), {50}, -1, 4);
+            f.Idle();
+            f.Range(4, 7, true);
+            f.Absent(0, 3);
+            f.Scroll(-100);
+            f.Idle();
+            f.Range(0, 3, true);
+            f.Absent(4, 9);
+        }
+        {
+            StaggeredCacheCase f(vertical, 90, 8, MakeLazyLayoutCacheWindow(Dp(150)), {50});
+            f.Idle();
+            f.Range(0, 3, true);
+            f.Range(4, 7, false);
+            f.Scroll(110);
+            f.Idle();
+            f.Range(4, 7, true);
+            f.Absent(0, 3);
+        }
+    }
+}
+
+TEST(LazyStaggeredGridDefaultPrefetchWaitsForScroll) {
+    for (bool vertical : { false, true }) {
+        StaggeredCacheCase f(vertical, 100, 30, {});
+        CHECK_EQ(LazyStaggeredGridDefaults::CacheWindow(f.state)->CalculateAheadWindow({1, 1}, 100), 50);
+        f.Idle();
+        f.Absent(2, 5);
+        f.Scroll(25);
+        f.Idle();
+        f.Absent(4, 7); // the second set of items overflows by more than the default budget
+        f.Scroll(130);
+        f.Idle();
+        f.Range(4, 5, true);
+        f.Range(6, 7, false);
+        f.Absent(8, 9);
+    }
+}
+
 TEST(LazyListRequestScrollToItem) {
     // LazyListRequestScrollTest (items 40 high, a 100 high list).
     {

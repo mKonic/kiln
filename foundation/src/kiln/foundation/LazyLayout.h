@@ -275,6 +275,10 @@ namespace kiln::foundation {
         static LazyLayoutCacheWindowPtr CacheWindow() { return LazyListDefaults::CacheWindow(); }
         static LazyLayoutCacheWindowPtr CacheWindow(const LazyGridState& state);
     };
-    struct LazyStaggeredGridDefaults { static LazyLayoutCacheWindowPtr CacheWindow() { return LazyListDefaults::CacheWindow(); } };
+    class LazyStaggeredGridState;
+    struct LazyStaggeredGridDefaults {
+        static LazyLayoutCacheWindowPtr CacheWindow() { return LazyListDefaults::CacheWindow(); }
+        static LazyLayoutCacheWindowPtr CacheWindow(const LazyStaggeredGridState& state);
+    };
 
 }

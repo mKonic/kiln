@@ -726,6 +726,22 @@ namespace kiln::foundation {
         std::map<int, WindowLine> windowLines;
         std::optional<PendingWindowLine> windowPending;
 
+        struct StaggeredWindowLane {
+            int first = -1, last = -1, startOverflow = 0, endOverflow = 0;
+        };
+        struct StaggeredWindowPlan {
+            std::uint64_t version;
+            Density density;
+            std::vector<int> sizes, positions;
+            std::vector<StaggeredWindowLane> lanes;
+            int ahead, behind;
+            bool forward, fill, populateAtRest;
+            float delta;
+        };
+        std::optional<StaggeredWindowPlan> staggeredWindow;
+        std::map<int, WindowLine> staggeredItems;
+        std::shared_ptr<PrefetchItem> staggeredRequest;
+
         void CancelWindowLine() {
             if (auto pending = std::exchange(windowPending, std::nullopt))
                 for (const auto& request : pending->requests) request->Cancel();
@@ -738,6 +754,9 @@ namespace kiln::foundation {
             prefetchLine = -1;
             window.reset();
             windowLines.clear();
+            if (auto request = std::exchange(staggeredRequest, {})) request->Cancel();
+            staggeredWindow.reset();
+            staggeredItems.clear();
         }
         Constraints GridCellConstraints(const std::vector<int>& sizes, int crossSpacing, int slot, int span) const {
             int cross = crossSpacing * (span - 1);
@@ -841,6 +860,18 @@ namespace kiln::foundation {
                                  ahead, behind, startOverflow, endOverflow, forward, fill, populate, delta };
             for (const auto& line : lines) windowLines.insert_or_assign(line.line, WindowLine{ KeyOf(line.first).value, line.size });
             RefreshCacheWindow();
+        }
+        bool StaggeredFullSpan(int index, int lanes) const {
+            int local = 0;
+            const auto* iv = IntervalOf(index, local);
+            return iv && iv->span && iv->span(local, lanes, lanes) >= lanes;
+        }
+        void RefreshStaggeredWindow();
+        void FinishStaggeredItem(const PrefetchItem& request, int size) {
+            if (staggeredRequest.get() != &request || request.cancelled) return;
+            staggeredItems.insert_or_assign(request.index, WindowLine{ *request.key, size });
+            staggeredRequest.reset();
+            RefreshStaggeredWindow();
         }
         // onScroll and onVisibleItemsUpdated. distanceForward / Backward: how far the line to
         // prefetch is from the viewport edge; one more scroll by delta reaching it makes it urgent.
@@ -1115,7 +1146,9 @@ namespace kiln::foundation {
             times.measure = ui::AverageNanos(times.measure, since(t0));
             measured = true;
             nested.UpdateCount(times.nestedCount);
-            c->FinishWindowCell(*this, c->vertical ? p.Height() : p.Width());
+            const int size = c->vertical ? p.Height() : p.Width();
+            c->FinishWindowCell(*this, size);
+            c->FinishStaggeredItem(*this, size);
         }
         return false;
     }
@@ -1309,6 +1342,90 @@ namespace kiln::foundation {
 
     // --- staggered grids (LazyStaggeredGridMeasure, simplified: lanes from a cached prefix) -----
 
+    void LazyCore::RefreshStaggeredWindow() {
+        using LI = StaggeredLaneInfo;
+        const auto& plan = *staggeredWindow;
+        const int laneCount = int(plan.lanes.size());
+        const auto spansAll = [&](int index) { return StaggeredFullSpan(index, laneCount); };
+        struct Edge { int index, space; };
+        std::vector<Edge> edges;
+        edges.reserve(plan.lanes.size());
+        std::set<std::uint64_t> keep;
+        std::set<int> remembered;
+        auto walk = [&](bool forward, int budget, bool schedule) -> std::pair<int, int> {
+            edges.clear();
+            for (const auto& lane : plan.lanes)
+                edges.push_back(forward ? Edge{lane.last, budget - lane.endOverflow} : Edge{lane.first, budget - lane.startOverflow});
+            for (;;) {
+                auto edge = std::max_element(edges.begin(), edges.end(), [](Edge a, Edge b) { return a.space < b.space; });
+                if (edge == edges.end() || edge->space <= 0) return { -1, -1 };
+                const int lane = int(edge - edges.begin());
+                int next = -1;
+                if (forward) {
+                    if (edge->index >= 0 && edge->index < count - 1)
+                        next = std::max(edge->index + 1, stagLaneInfo.FindNextItemIndex(edge->index, lane));
+                } else if (edge->index >= laneCount) {
+                    next = stagLaneInfo.FindPreviousItemIndex(edge->index, lane);
+                    if (next < 0) next = edge->index - 1;
+                }
+                if (next < 0 || next >= count) { edge->space = 0; continue; }
+                auto item = staggeredItems.find(next);
+                const bool full = spansAll(next);
+                if (item == staggeredItems.end()) {
+                    if (!schedule) { edge->space = 0; continue; }
+                    if (full || stagLaneInfo.GetLane(next) == LI::kLaneUnset)
+                        stagLaneInfo.SetLane(next, full ? LI::kLaneFullSpan : lane);
+                    return { next, lane };
+                }
+                keep.insert(item->second.firstKey);
+                remembered.insert(next);
+                if (full) {
+                    const auto space = std::min_element(edges.begin(), edges.end(), [](Edge a, Edge b) { return a.space < b.space; })->space;
+                    // A full span advances all lanes, except those already past it.
+                    for (auto& other : edges)
+                        if (forward ? other.index < next : other.index > next) other = { next, std::max(0, space) - item->second.size };
+                } else {
+                    *edge = { next, edge->space - item->second.size };
+                }
+            }
+        };
+        walk(!plan.forward, plan.behind, false);
+        const auto [next, lane] = plan.fill ? walk(plan.forward, plan.ahead, true) : std::pair{ -1, -1 };
+        Constraints constraints;
+        if (next >= 0) {
+            const int cross = spansAll(next) ? plan.positions.back() + plan.sizes.back() - plan.positions.front()
+                                             : plan.sizes[std::size_t(lane)];
+            constraints = vertical ? Constraints{ cross, cross, 0, Constraints::Infinity } : Constraints{ 0, Constraints::Infinity, cross, cross };
+        }
+        if (staggeredRequest && (staggeredRequest->index != next || staggeredRequest->constraints != constraints)) {
+            staggeredRequest->Cancel();
+            staggeredRequest.reset();
+        }
+        if (next >= 0) {
+            if (!staggeredRequest) {
+                staggeredRequest = std::make_shared<PrefetchItem>();
+                staggeredRequest->index = next;
+                staggeredRequest->key = KeyOf(next).value;
+                staggeredRequest->constraints = constraints;
+                staggeredRequest->core = weak_from_this();
+                ui::PrefetchScheduler::Main().Schedule(staggeredRequest);
+            }
+            if (staggeredRequest->composed) keep.insert(*staggeredRequest->key);
+            const auto& boundary = plan.lanes[std::size_t(lane)];
+            if (plan.delta != 0 && std::abs(plan.delta) >= (plan.forward ? boundary.endOverflow : boundary.startOverflow))
+                staggeredRequest->MarkAsUrgent();
+        }
+        // Retain measurements for the visible range too, so the behind window can grow on scroll.
+        std::vector<std::pair<int, int>> visibleRanges;
+        for (const auto& l : plan.lanes) if (l.first >= 0 && l.last >= 0) visibleRanges.emplace_back(l.first, l.last);
+        std::erase_if(staggeredItems, [&](const auto& entry) {
+            const int i = entry.first;
+            return !remembered.contains(i) && std::none_of(visibleRanges.begin(), visibleRanges.end(),
+                [i](const auto& range) { return i >= range.first && i <= range.second; });
+        });
+        prefetched = std::move(keep);
+    }
+
     // LazyStaggeredGridMeasure: each lane keeps its first item and its offset; scrolling back
     // finds earlier items lane by lane (StaggeredLaneInfo remembers assignments), so a far
     // scrollToItem never measures the items before the target.
@@ -1371,7 +1488,7 @@ namespace kiln::foundation {
         std::map<std::tuple<int, int, int>, SItem*> cache;
         std::vector<LayoutNode*> active;
         for (auto& [k, sl] : slots) if (sl.holder) active.push_back(sl.holder.get());   // no detaching mid-measure
-        auto isFull = [&](int i) { int local = 0; const auto* iv = IntervalOf(i, local); return iv && iv->span && iv->span(local, lanes, lanes) >= lanes; };
+        auto isFull = [&](int i) { return StaggeredFullSpan(i, lanes); };
         auto spanRange = [&](int i, int lane) { return isFull(i) ? SpanR{ 0, lanes } : SpanR{ lane, 1 }; };
         auto getAndMeasure = [&](int i, SpanR span) -> SItem& {
             const int start = std::min(span.start, lanes - 1), size = std::min(span.size, lanes - start);
@@ -1771,6 +1888,51 @@ namespace kiln::foundation {
             stagIndices = out.fi;
             stagOffsets = out.fo;
         }
+        if (!pass.approach && !visible.empty()) {
+            prefetchNode = &self;
+            prefetchNodeAlive = self.AliveToken();
+            const bool populate = cacheWindow && cacheWindow->IsNonScrollCachingEnabled();
+            std::int64_t sum = 0;
+            for (int i : visible) sum += byIndex.at(i)->size;
+            const int ahead = cacheWindow ? std::max(0, cacheWindow->CalculateAheadWindow(s, mainMax))
+                                         : DynamicCacheAhead(mainMax, sum / std::int64_t(visible.size()) + spacing);
+            const int behind = cacheWindow ? std::max(0, cacheWindow->CalculateBehindWindow(s, mainMax)) : 0;
+            const bool invalidated = !staggeredWindow || staggeredWindow->version != version || staggeredWindow->density != s ||
+                staggeredWindow->sizes != sizes || staggeredWindow->positions != positions ||
+                std::any_of(visible.begin(), visible.end(), [&](int i) {
+                    const auto old = staggeredItems.find(i);
+                    return old != staggeredItems.end() && old->second != WindowLine{ KeyOf(i).value, byIndex.at(i)->size };
+                });
+            const float delta = wholeDelta == 0 ? 0 : consumed;
+            const bool jumped = st.m_ResetItemAnimations;
+            const bool forward = delta != 0 ? delta > 0 : (!staggeredWindow || staggeredWindow->forward);
+            const bool budgetChanged = staggeredWindow && (staggeredWindow->ahead != ahead || staggeredWindow->behind != behind ||
+                staggeredWindow->populateAtRest != populate);
+            const bool fill = delta != 0 || (!jumped && (invalidated ? populate : staggeredWindow->fill || (populate && budgetChanged)));
+            if (invalidated || jumped) CancelPrefetch();
+            std::vector<StaggeredWindowLane> bounds(static_cast<std::size_t>(lanes));
+            for (int lane = 0; lane < lanes; ++lane) {
+                auto& b = bounds[std::size_t(lane)];
+                b.first = out.fi[std::size_t(lane)];
+                b.startOverflow = std::max(0, out.fo[std::size_t(lane)]);
+            }
+            std::vector<int> ends(static_cast<std::size_t>(lanes), std::numeric_limits<int>::min());
+            for (int i : visible) {
+                auto& item = *byIndex.at(i);
+                staggeredItems.insert_or_assign(i, WindowLine{ KeyOf(i).value, item.size });
+                for (int l = item.lane; l < item.lane + item.span; ++l) {
+                    const int end = item.main + item.size;
+                    if (end > ends[std::size_t(l)]) {
+                        ends[std::size_t(l)] = end;
+                        auto& b = bounds[std::size_t(l)];
+                        b.last = i;
+                        b.endOverflow = std::max(0, end + spacing - maxOffset);
+                    }
+                }
+            }
+            staggeredWindow = StaggeredWindowPlan{ version, s, sizes, positions, std::move(bounds), ahead, behind, forward, fill, populate, delta };
+            RefreshStaggeredWindow();
+        } else if (!pass.approach) CancelPrefetch();
         stagVisibleOffsets.clear();
         for (int i : visible) stagVisibleOffsets[i] = byIndex[i]->main;
 
@@ -1784,6 +1946,7 @@ namespace kiln::foundation {
         for (auto& [k, a] : af.disappearing) { Slot& sl = slots[k]; nowActive.push_back(sl.holder.get()); used.push_back(&sl); }
         for (auto& m : af.movingAway) { Slot& sl = Compose(m.index, d); nowActive.push_back(sl.holder.get()); used.push_back(&sl); }
         const std::set<std::uint64_t>* kept = KeepForOtherPass(pass, used, nowActive);
+        KeepPrefetched(used, nowActive);
         // Leaving items are deactivated while still attached (their nodes reset first, then
         // detach), then leave the layout; the pools drop their oldest after.
         RecycleUnused(used, kept);
@@ -2924,6 +3087,7 @@ namespace kiln::foundation {
                 core.pager = false;
                 core.staggered = true;
                 core.stagState = &state;
+                core.cacheWindow = options.cacheWindow;
                 core.listState = nullptr;
                 core.gridState = nullptr;
                 core.contentPadding = options.contentPadding;
@@ -3073,6 +3237,10 @@ namespace kiln::foundation {
 
     LazyLayoutCacheWindowPtr LazyGridDefaults::CacheWindow(const LazyGridState& state) {
         return MakeDynamicCacheWindow<LazyGridState, GridLinesAverage>(state);
+    }
+
+    LazyLayoutCacheWindowPtr LazyStaggeredGridDefaults::CacheWindow(const LazyStaggeredGridState& state) {
+        return MakeDynamicCacheWindow<LazyStaggeredGridState, StaggeredAverage>(state);
     }
 
     int LazyListState::Indicator::ScrollOffset() const {

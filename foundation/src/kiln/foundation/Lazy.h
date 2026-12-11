@@ -385,6 +385,7 @@ namespace kiln::foundation {
         Arrangement crossAxisArrangement = Arrangement::Start();   // lanes: spacing and placement
         bool userScrollEnabled = true;
         OverscrollParam overscrollEffect;
+        std::shared_ptr<const LazyLayoutCacheWindow> cacheWindow;
     };
 
     void LazyVerticalStaggeredGrid(const Modifier& modifier, GridCells columns, LazyStaggeredGridState& state,
