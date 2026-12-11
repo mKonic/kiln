@@ -39,10 +39,12 @@ namespace kiln::foundation {
     // EnterTransition / ExitTransition: combine with + (the right one wins per kind).
     struct EnterTransition {
         EnterExitTransitionConfig config;
+        static EnterTransition None() { return {}; }   // EnterTransition.None
         EnterTransition operator+(const EnterTransition& o) const;
     };
     struct ExitTransition {
         EnterExitTransitionConfig config;
+        static ExitTransition None() { return {}; }    // ExitTransition.None
         ExitTransition operator+(const ExitTransition& o) const;
     };
 
@@ -51,8 +53,11 @@ namespace kiln::foundation {
     anim::SpecPtr DefaultSpatialEnterExitSpring();
     EnterTransition FadeIn(anim::SpecPtr spec = DefaultEnterExitSpring(), float initialAlpha = 0);
     ExitTransition FadeOut(anim::SpecPtr spec = DefaultEnterExitSpring(), float targetAlpha = 0);
-    EnterTransition ScaleIn(anim::SpecPtr spec = DefaultEnterExitSpring(), float initialScale = 0, float originX = 0.5f, float originY = 0.5f);
-    ExitTransition ScaleOut(anim::SpecPtr spec = DefaultEnterExitSpring(), float targetScale = 0, float originX = 0.5f, float originY = 0.5f);
+    // spring(stiffness = MediumLow, visibilityThreshold = 0.002): scaleIn's and scaleOut's default
+    // (no pop near the target scale).
+    anim::SpecPtr DefaultScaleSpring();
+    EnterTransition ScaleIn(anim::SpecPtr spec = DefaultScaleSpring(), float initialScale = 0, float originX = 0.5f, float originY = 0.5f);
+    ExitTransition ScaleOut(anim::SpecPtr spec = DefaultScaleSpring(), float targetScale = 0, float originX = 0.5f, float originY = 0.5f);
     EnterTransition SlideIn(kiln::Function<IntOffset(IntSize)> initialOffset, anim::SpecPtr spec = DefaultSpatialEnterExitSpring());
     ExitTransition SlideOut(kiln::Function<IntOffset(IntSize)> targetOffset, anim::SpecPtr spec = DefaultSpatialEnterExitSpring());
     EnterTransition SlideInVertically(kiln::Function<int(int)> initialOffsetY = [](int h) { return -h / 2; }, anim::SpecPtr spec = DefaultSpatialEnterExitSpring());
@@ -255,7 +260,9 @@ namespace kiln::foundation {
     // chosen from the initial and target sizes.
     struct SizeTransform {
         bool clip = true;
-        kiln::Function<anim::SpecPtr(IntSize initial, IntSize target)> spec;   // null: spring(MediumLow)
+        kiln::Function<anim::SpecPtr(IntSize initial, IntSize target)> spec;   // null: AnimatedContentDefaults::SizeAnimationSpec()
+        // createAnimationSpec(initialSize, targetSize)
+        anim::SpecPtr CreateAnimationSpec(IntSize initial, IntSize target) const;
     };
 
     // ContentTransform (enter togetherWith exit, targetContentZIndex, using SizeTransform).

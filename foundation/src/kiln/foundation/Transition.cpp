@@ -122,8 +122,33 @@ namespace kiln::foundation {
         c.useOnlyInitialValue = true;
     }
 
+    void TransitionCore::ToolSeek(std::int64_t playTime) {
+        m_StartNanos = -1;
+        if (m_Running.Peek()) m_Running.Set(false);
+        m_ToolSeeking = true;
+        for (Child* c : std::vector<Child*>(m_Children)) SeekTo(*c, playTime);
+        m_PlayTime = playTime;
+        m_LastSeeked = playTime;
+    }
+
+    void TransitionCore::UpdateInitialAndTargetValue(Child& c, const anim::Vec& initial, const anim::Vec& target, anim::SpecPtr spec) {
+        c.targetValue = target;
+        c.spec = spec ? std::move(spec) : anim::Spring();
+        c.resetSnapValue = NoReset;
+        if (c.animation.initial == initial && c.animation.target == target) return;
+        const auto* aware = dynamic_cast<const anim::InterruptionAwareSpec*>(c.spec.get());
+        c.animation = { aware ? aware->animationSpec : c.spec, initial, target, {}, c.dims };
+        c.useOnlyInitialValue = false;
+        c.finished = false;
+        // onChildAnimationUpdated: every animation shows the seeked time again.
+        for (Child* other : std::vector<Child*>(m_Children)) SeekTo(*other, m_LastSeeked);
+    }
+
     void TransitionCore::Begin() {
-        if (m_Seeking || InFlight()) return;   // seekable: its state moves the play time; mid-flight: keep the clock
+        if (m_Seeking || m_ToolSeeking || InFlight()) return;   // seekable: its state moves the play time; mid-flight: keep the clock
+        // Already started and waiting for its first frame: the running loop takes it (a second
+        // start would relaunch the loop behind other frame callers).
+        if (m_Running.Peek() && m_StartNanos < 0) return;
         m_StartNanos = -1;
         m_PlayTime = 0;
         if (!m_Running.Peek()) m_Running.Set(true);
@@ -189,11 +214,12 @@ namespace kiln::foundation {
 
     namespace detail {
         rt::Task<> DriveTransition(TransitionCore& core, kiln::Function<void()> onFinished) {
-            while (core.Running()) {
+            while (core.Running() && !core.ToolSeeking()) {
                 const std::int64_t t = co_await rt::NextFrame();
+                if (core.ToolSeeking()) co_return;   // tooling took over the play time
                 if (!core.Step(t)) break;
             }
-            onFinished();
+            if (!core.ToolSeeking()) onFinished();
         }
     }
 

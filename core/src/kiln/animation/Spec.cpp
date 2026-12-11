@@ -121,6 +121,7 @@ namespace kiln::anim {
         public:
             SpringSpec(float d, float k, float t) : m_D(d), m_K(k), m_T(t) {}
             SpecPtr WithThreshold(float t) const { return std::make_shared<SpringSpec>(m_D, m_K, t); }
+            float Threshold() const { return m_T; }
             // FloatSpringSpec without the nanosecond flag: play time in whole milliseconds, the
             // duration rounded down to one.
             static double Seconds(std::int64_t n) { return double(n / 1000000) / 1e3; }
@@ -249,6 +250,10 @@ namespace kiln::anim {
 
     bool detail::IsSpringSpec(const SpecPtr& spec) { return dynamic_cast<const SpringSpec*>(spec.get()) != nullptr; }
 
+    std::optional<float> SpringVisibilityThreshold(const SpecPtr& spec) {
+        if (const auto* spring = dynamic_cast<const SpringSpec*>(spec.get())) return spring->Threshold();
+        return std::nullopt;
+    }
     SpecPtr WithSpringVisibilityThreshold(SpecPtr spec, float threshold) {
         if (const auto* spring = dynamic_cast<const SpringSpec*>(spec.get())) return spring->WithThreshold(threshold);
         return spec;

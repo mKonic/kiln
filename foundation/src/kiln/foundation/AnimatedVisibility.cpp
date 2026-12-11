@@ -38,6 +38,10 @@ namespace kiln::foundation {
     ExitTransition ExitTransition::operator+(const ExitTransition& o) const { return { Combine(config, o.config) }; }
 
     anim::SpecPtr DefaultEnterExitSpring() { return anim::Spring(1.0f, anim::spring::StiffnessMediumLow); }
+    anim::SpecPtr DefaultScaleSpring() {
+        static const anim::SpecPtr spec = anim::Spring(1.0f, anim::spring::StiffnessMediumLow, 0.002f);
+        return spec;
+    }
     anim::SpecPtr DefaultSpatialEnterExitSpring() {
         static const anim::SpecPtr spec = anim::Spring(1.0f, anim::spring::StiffnessMediumLow, 1);
         return spec;
@@ -409,13 +413,14 @@ namespace kiln::foundation {
             // The distances (px) the slide and size progress stand for, measured by the layout.
             std::shared_ptr<float> slideDistance = std::make_shared<float>(0), sizeDistance = std::make_shared<float>(0);
 
-            void TrackActive(const EnterTransition& enter, const ExitTransition& exit, EnterExitState current, EnterExitState target) {
+            void TrackActive(const EnterTransition& enter, const ExitTransition& exit, EnterExitState current, EnterExitState target, bool isSeeking) {
                 if (!activeEnter) activeEnter = enter;
                 if (!activeExit) activeExit = exit;
                 const bool settledVisible = current == target && current == EnterExitState::Visible;
                 if (settledVisible) {
-                    activeEnter = EnterTransition{};
-                    activeExit = ExitTransition{};
+                    // Seeking has its own timing and no interruptions to handle.
+                    activeEnter = isSeeking ? enter : EnterTransition{};
+                    activeExit = isSeeking ? exit : ExitTransition{};
                     return;
                 }
                 if (target != EnterExitState::PostExit) {
@@ -648,8 +653,12 @@ namespace kiln::foundation {
         const std::optional<bool> pending = t.PendingTargetState();
         const bool pendingVisible = pending && *pending;
         if (t.CurrentState() || pendingVisible) tracker->hasBeenVisible = true;
+        const bool seeking = t.IsSeeking();
+        const bool currentVisible = t.CurrentState();
         const auto stateOf = [&](bool visible) {
             if (visible) return EnterExitState::Visible;
+            // targetEnterExit while seeking: exiting from a visible current state.
+            if (seeking) return currentVisible ? EnterExitState::PostExit : EnterExitState::PreEnter;
             if (pendingVisible) return EnterExitState::PreEnter;
             return tracker->hasBeenVisible ? EnterExitState::PostExit : EnterExitState::PreEnter;
         };
@@ -659,7 +668,7 @@ namespace kiln::foundation {
         auto state = tracker->state;
         if (tracker->startCatchUp) c.LaunchedEffect({}, [state] { return SharedMutableTransformState::StartCatchUp(state); }, key);
 
-        tracker->TrackActive(enterArg, exitArg, current, target);
+        tracker->TrackActive(enterArg, exitArg, current, target, t.IsSeeking());
         const EnterTransition& enter = *tracker->activeEnter;
         const ExitTransition& exit = *tracker->activeExit;
         const auto specFor = [&](auto part, anim::SpecPtr fallback) -> anim::SpecPtr {
@@ -674,43 +683,50 @@ namespace kiln::foundation {
             return e == EnterExitState::Visible ? visibleValue : e == EnterExitState::PreEnter ? preEnter : postExit;
         };
         using Seg = Transition<bool>::Segment;
-        const float alpha = AnimateFloat<bool>(t, [&](bool s) {
+        // shouldAnimateAlpha / Scale / Veil: each animation is composed only while a side has
+        // its part or a hand-set value still needs it, so one that appears later starts from
+        // its own rest value.
+        const bool animateAlpha = enter.config.fade || exit.config.fade || (state->HasBlock() && state->transformScope.AlphaMutated()) || state->lastAlpha != 1;
+        const bool animateScale = enter.config.scale || exit.config.scale || (state->HasBlock() && state->transformScope.ScaleMutated()) || state->lastScale != 1;
+        const bool animateVeil = enter.config.veil || exit.config.veil || (state->HasBlock() && state->transformScope.VeilMutated()) ||
+                                 state->lastVeil != Color::Transparent();
+        const float alpha = !animateAlpha ? 1.0f : AnimateFloat<bool>(t, [&](bool s) {
             return byState(s, 1.0f, enter.config.fade ? enter.config.fade->alpha : 1.0f, exit.config.fade ? exit.config.fade->alpha : 1.0f);
         }, [&](const Seg&) {
             const auto& f = (current == EnterExitState::Visible && target == EnterExitState::PostExit) ? exit.config.fade : enter.config.fade;
             const bool directional = (current == EnterExitState::PreEnter && target == EnterExitState::Visible) ||
                                      (current == EnterExitState::Visible && target == EnterExitState::PostExit);
             return directional && f ? f->spec : DefaultEnterExitSpring();
-        }, rt::Key("alpha"), state->AlphaHandoffValue() ? std::optional(anim::Vec{ *state->AlphaHandoffValue(), 0, 0, 0 }) : std::nullopt);
-        const float scale = AnimateFloat<bool>(t, [&](bool s) {
+        }, rt::Key("alpha"), state->AlphaHandoffValue() ? std::optional(anim::Vec{ *state->AlphaHandoffValue(), 0, 0, 0 }) : std::nullopt,
+           std::nullopt, "Built-in alpha");
+        const float scale = !animateScale ? 1.0f : AnimateFloat<bool>(t, [&](bool s) {
             return byState(s, 1.0f, enter.config.scale ? enter.config.scale->scale : 1.0f, exit.config.scale ? exit.config.scale->scale : 1.0f);
         }, [&](const Seg&) { return specFor(&EnterExitTransitionConfig::scale, anim::Spring(1.0f, anim::spring::StiffnessMediumLow, 0.002f)); }, rt::Key("scale"),
             state->ScaleHandoffValue() ? std::optional(anim::Vec{ *state->ScaleHandoffValue(), 0, 0, 0 }) : std::nullopt,
-            state->scaleHandoffVelocity ? std::optional(anim::Vec{ *state->scaleHandoffVelocity, 0, 0, 0 }) : std::nullopt);
+            state->scaleHandoffVelocity ? std::optional(anim::Vec{ *state->scaleHandoffVelocity, 0, 0, 0 }) : std::nullopt, "Built-in scale");
         // The scale's pivot: if only one side scales, both use its origin.
         const auto originOf = [](const std::optional<ScaleConfig>& sc) {
             return sc ? std::optional(TransformOrigin{ sc->originX, sc->originY }) : std::nullopt;
         };
         const std::optional<TransformOrigin> enterOrigin = originOf(enter.config.scale), exitOrigin = originOf(exit.config.scale);
-        const bool animateScale = enter.config.scale || exit.config.scale || (state->HasBlock() && state->transformScope.ScaleMutated()) || state->lastScale != 1;
         const TransformOrigin whenVisible = current == EnterExitState::PreEnter ? enterOrigin.value_or(exitOrigin.value_or(TransformOrigin::Center()))
                                                                                : exitOrigin.value_or(enterOrigin.value_or(TransformOrigin::Center()));
-        const anim::Vec originV = detail::AnimateChild<bool>(t, 2, [&](const bool& s) {
-            if (!animateScale) return anim::Vec{ 0.5f, 0.5f, 0, 0 };
+        const anim::Vec originV = !animateScale ? anim::Vec{ 0.5f, 0.5f, 0, 0 } : detail::AnimateChild<bool>(t, 2, [&](const bool& s) {
             const TransformOrigin o = byState(s, whenVisible, enterOrigin.value_or(exitOrigin.value_or(TransformOrigin::Center())),
                                               exitOrigin.value_or(TransformOrigin::Center()));
             return anim::Vec{ o.pivotFractionX, o.pivotFractionY, 0, 0 };
         }, [](const Seg&) { return anim::Spring(); }, rt::Key("origin"),
             state->TransformOriginHandoffValue()
                 ? std::optional(anim::Vec{ state->TransformOriginHandoffValue()->pivotFractionX, state->TransformOriginHandoffValue()->pivotFractionY, 0, 0 })
-                : std::nullopt);
+                : std::nullopt, std::nullopt, "TransformOriginInterruptionHandling");
         const TransformOrigin origin{ originV[0], originV[1] };
-        const anim::Vec veilV = detail::AnimateChild<bool>(t, 4, [&](const bool& s) {
+        const kiln::Function<std::any(const anim::Vec&)> veilBox = detail::BoxColor();
+        const anim::Vec veilV = !animateVeil ? OklabVec(Color::Transparent()) : detail::AnimateChild<bool>(t, 4, [&](const bool& s) {
             const Color visible = enter.config.veil ? enter.config.veil->targetColor : exit.config.veil ? exit.config.veil->initialColor : Color::Transparent();
             return OklabVec(byState(s, visible, enter.config.veil ? enter.config.veil->initialColor : Color::Transparent(),
                                     exit.config.veil ? exit.config.veil->targetColor : Color::Transparent()));
         }, [&](const Seg&) { return specFor(&EnterExitTransitionConfig::veil, DefaultEnterExitSpring()); }, rt::Key("veil"),
-            state->VeilHandoffValue() ? std::optional(OklabVec(*state->VeilHandoffValue())) : std::nullopt);
+            state->VeilHandoffValue() ? std::optional(OklabVec(*state->VeilHandoffValue())) : std::nullopt, std::nullopt, "Built-in veil", &veilBox);
         const Color veil = FromVec(veilV);
         // Slide and size run as a 0..1 progress towards the side's own offset and size; a part
         // the moving side does not have stays at rest, so it cannot keep the content alive
@@ -726,20 +742,25 @@ namespace kiln::foundation {
         const bool animateSize = enter.config.changeSize || exit.config.changeSize;
         const float slideP = !animateSlide ? 1.0f : AnimateFloat<bool>(t, progressOf(&EnterExitTransitionConfig::slide),
                                                 [&](const Seg&) { return anim::ScaledSpec(specFor(&EnterExitTransitionConfig::slide, slideSpec), slideDistance); },
-                                                rt::Key("slide"));
+                                                rt::Key("slide"), std::nullopt, std::nullopt, "Built-in slide progress");
         // A hand-off of a hand-set offset: from the last offset to the side's target offset.
         const std::optional<IntOffset> slideHandoff = state->SlideHandoffValue();
         float slideHandoffVelocity = 0;
         const float slideHandoffP = AnimateFloat<bool>(t, [&](bool) { return slideHandoff ? 1.0f : 0.0f; },
                                                        [&](const Seg&) { return anim::ScaledSpec(specFor(&EnterExitTransitionConfig::slide, slideSpec), slideDistance); }, rt::Key("slideHandoff"),
                                                        slideHandoff ? std::optional(anim::Vec{}) : std::nullopt,
-                                                       slideHandoff ? std::optional(anim::Vec{ slideHandoffVelocity, 0, 0, 0 }) : std::nullopt);
+                                                       slideHandoff ? std::optional(anim::Vec{ slideHandoffVelocity, 0, 0, 0 }) : std::nullopt, "Built-in slide hand-off progress");
         const float sizeP = !animateSize ? 1.0f : AnimateFloat<bool>(t, progressOf(&EnterExitTransitionConfig::changeSize),
                                                [&](const Seg&) { return anim::ScaledSpec(specFor(&EnterExitTransitionConfig::changeSize, SizeSpring()), sizeDistance); },
-                                               rt::Key("size"));
+                                               rt::Key("size"), std::nullopt, std::nullopt, "Built-in shrink/expand progress");
 
-        // Gone unless visible somewhere, held, or pending to show.
-        if (!(forceVisible || t.CurrentState() || t.TargetState() || pendingVisible || t.IsRunning())) return;
+        // Gone unless visible somewhere, held, or pending to show. Upstream remembers
+        // hasBeenVisible inside the part that leaves with the content, so the next enter starts
+        // from PreEnter.
+        if (!(forceVisible || t.CurrentState() || t.TargetState() || pendingVisible || t.IsRunning() || seeking)) {
+            tracker->hasBeenVisible = false;
+            return;
+        }
 
         const bool towardsExit = target == EnterExitState::PostExit;
         const auto& change = towardsExit ? exit.config.changeSize : enter.config.changeSize;
@@ -814,7 +835,7 @@ namespace kiln::foundation {
         });
         if (!veilMatchParent) m = DrawWithContent(std::move(m), drawVeil);
         // AnimatedVisibilityScope: the content sees the enter/exit state as a child transition.
-        auto& scopeTransition = CreateChildTransition<EnterExitState, bool>(t, stateOf, rt::Key("enterExitScope"));
+        auto& scopeTransition = CreateChildTransition<EnterExitState, bool>(t, stateOf, rt::Key("enterExitScope"), "EnterExitTransition");
         auto& scope = c.Remember<std::shared_ptr<AnimatedVisibilityScope>>([] { return std::make_shared<AnimatedVisibilityScope>(); }, {}, key);
         scope->transition = &scopeTransition;
         // AnimatedEnterExitMeasurePolicy measures the content with the incoming constraints,
@@ -874,6 +895,10 @@ namespace kiln::foundation {
                 }, rt::Key(std::int64_t(keyOf(state))));
             }
         }, key);
+    }
+
+    anim::SpecPtr SizeTransform::CreateAnimationSpec(IntSize initial, IntSize target) const {
+        return spec ? spec(initial, target) : AnimatedContentDefaults::SizeAnimationSpec();
     }
 
     anim::SpecPtr AnimatedContentDefaults::SizeAnimationSpec() {
@@ -1103,8 +1128,7 @@ namespace kiln::foundation {
             auto sizes = root->sizes;
             Modifier m = modifier;
             if (containerTransform.sizeTransform) {
-                const anim::SpecPtr spec = containerTransform.sizeTransform->spec ? containerTransform.sizeTransform->spec(sizes->container, sizes->target)
-                                                                                 : AnimatedContentDefaults::SizeAnimationSpec();
+                const anim::SpecPtr spec = containerTransform.sizeTransform->CreateAnimationSpec(sizes->container, sizes->target);
                 if (containerTransform.sizeTransform->clip) m = ClipToBounds(std::move(m));
                 m = AnimateContentSize(std::move(m), spec);
             }

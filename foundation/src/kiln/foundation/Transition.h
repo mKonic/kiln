@@ -21,12 +21,17 @@
 #include "kiln/ui/Geometry.h"
 
 #include <algorithm>
+#include <any>
+#include <string>
+#include <string_view>
 #include <functional>
 #include <optional>
 #include <memory>
 #include <vector>
 
 namespace kiln::foundation {
+
+    class TransitionBase;
 
     // The type-erased part: children (Transition.TransitionAnimationState) and the clock. A child
     // transition's animations live in its parent's core.
@@ -84,6 +89,11 @@ namespace kiln::foundation {
             std::optional<Animation> initialValueAnimation;
             // The owning transition's segment the animation was made for.
             std::uint64_t segment = 0;
+            // TransitionAnimationState.label, the transition it belongs to, and its value as its
+            // type (for Transition.animations).
+            std::string label;
+            const TransitionBase* owner = nullptr;
+            kiln::Function<std::any(const anim::Vec&)> box;
             Child(anim::Vec v, int d, std::uint64_t seg = 0);
             std::int64_t DurationNanos() const { return animation.Duration(); }
         };
@@ -112,6 +122,15 @@ namespace kiln::foundation {
         void UpdateInitialValues();
         // onTransitionEnd: play time 0, not running.
         void OnTransitionEnd();
+        // Transition.isSeeking (tooling: setPlaytimeAfterInitialAndTargetStateEstablished): the
+        // clock stops and the play time is set by hand; animations run from the segment's
+        // initial value to its target, re-seeked when one changes.
+        void ToolSeek(std::int64_t playTime);
+        bool ToolSeeking() const { return m_ToolSeeking; }
+        std::int64_t LastSeekedNanos() const { return m_LastSeeked; }
+        // updateInitialAndTargetValue: while tool seeking.
+        void UpdateInitialAndTargetValue(Child& c, const anim::Vec& initial, const anim::Vec& target, anim::SpecPtr spec);
+        const std::vector<Child*>& Children() const { return m_Children; }
         std::int64_t TotalDurationNanos() const;
         void SetPlayTime(std::int64_t t) { m_PlayTime = t; }
         // A seekable transition: no clock of its own.
@@ -129,8 +148,8 @@ namespace kiln::foundation {
         static void ResetAnimationValue(Child& c, float fraction);
         static void SetInitialValueAnimation(Child& c, const std::shared_ptr<SeekingAnimation>& state);
         std::vector<Child*> m_Children;
-        std::int64_t m_StartNanos = -1, m_PlayTime = 0;
-        bool m_Seeking = false;
+        std::int64_t m_StartNanos = -1, m_PlayTime = 0, m_LastSeeked = 0;
+        bool m_Seeking = false, m_ToolSeeking = false;
         rt::State<bool> m_Running{ false };
         rt::State<std::uint64_t> m_Generation{ 0 };
     };
@@ -176,8 +195,57 @@ namespace kiln::foundation {
         rt::State<std::optional<S>> m_Pending{ std::nullopt };
     };
 
+    // What every Transition<S> shares: its label, its animations (Transition.animations, each
+    // TransitionAnimationState's label and value), its child transitions and its timing.
+    class TransitionBase {
+    public:
+        virtual ~TransitionBase() = default;
+        std::string label;
+        struct AnimationState {
+            const TransitionCore::Child* child = nullptr;
+            const std::string& Label() const { return child->label; }
+            // The value as its type (float, ui::Color, ui::IntOffset, ...).
+            // Reading it subscribes the reader (the value is a State).
+            std::any Value() const { return child->box ? child->box(child->value.Get()) : std::any(child->value.Get()); }
+            template<typename T> T ValueAs() const { return std::any_cast<T>(Value()); }
+            std::int64_t DurationNanos() const { return child->DurationNanos(); }
+        };
+        std::vector<AnimationState> Animations() const {
+            std::vector<AnimationState> out;
+            for (const TransitionCore::Child* c : CoreRef().Children()) if (c->owner == this) out.push_back({ c });
+            return out;
+        }
+        // The first animation whose label contains `part` (tests and tools).
+        std::optional<AnimationState> AnimationLabelled(std::string_view part) const {
+            for (const AnimationState& a : Animations()) if (a.Label().find(part) != std::string::npos) return a;
+            return std::nullopt;
+        }
+        const std::vector<TransitionBase*>& Transitions() const { return m_Transitions; }
+        // totalDurationNanos: the longest of its animations and child transitions.
+        std::int64_t TotalDurationNanos() const {
+            std::int64_t d = 0;
+            for (const AnimationState& a : Animations()) d = std::max(d, a.DurationNanos());
+            for (const TransitionBase* t : m_Transitions) d = std::max(d, t->TotalDurationNanos());
+            return d;
+        }
+        std::int64_t PlayTimeNanos() const { return CoreRef().PlayTimeNanos(); }
+        bool IsSeeking() const { return CoreRef().ToolSeeking(); }
+        // onTransitionEnd: currentState becomes targetState, in its child transitions too.
+        virtual void Finish() = 0;
+        // The transition this one is a child of (createChildTransition), if any.
+        const TransitionBase* ParentTransition() const { return m_ParentTransition; }
+        // internal (createChildTransition)
+        void AddTransition(TransitionBase* t) { m_Transitions.push_back(t); t->m_ParentTransition = this; }
+        void RemoveTransition(TransitionBase* t) { std::erase(m_Transitions, t); if (t->m_ParentTransition == this) t->m_ParentTransition = nullptr; }
+
+    protected:
+        virtual const TransitionCore& CoreRef() const = 0;
+        std::vector<TransitionBase*> m_Transitions;
+        const TransitionBase* m_ParentTransition = nullptr;
+    };
+
     template<typename S>
-    class Transition {
+    class Transition : public TransitionBase {
     public:
         struct Segment {
             S initialState, targetState;
@@ -217,9 +285,22 @@ namespace kiln::foundation {
         }
         // Bumped when the target changes: every child animation is remade for the new segment.
         std::uint64_t SegmentId() const { return m_SegmentId; }
-        void Finish() { if (!(m_Current.Peek() == m_Target.Peek())) m_Current.Set(m_Target.Peek()); }
+        void Finish() override {
+            if (!(m_Current.Peek() == m_Target.Peek())) m_Current.Set(m_Target.Peek());
+            for (TransitionBase* child : std::vector<TransitionBase*>(m_Transitions)) child->Finish();
+        }
         // A SeekableTransitionState's currentState.
         void SetCurrent(const S& s) { if (!(m_Current.Peek() == s)) m_Current.Set(s); }
+
+        // setPlaytimeAfterInitialAndTargetStateEstablished (tooling): stops the clock and shows
+        // the segment initial -> target at playTimeNanos (child transitions included).
+        void SetPlaytimeAfterInitialAndTargetStateEstablished(const S& initial, const S& target, std::int64_t playTimeNanos) {
+            if (!Core().ToolSeeking() || !(m_Current.Peek() == initial) || !(m_Target.Peek() == target)) {
+                SetCurrent(initial);
+                if (!(m_Target.Peek() == target)) { m_Target.Set(target); ++m_SegmentId; }
+            }
+            Core().ToolSeek(playTimeNanos);
+        }
 
         // updatePendingTarget: a deferred phase that ends going back to the current state starts
         // from the pending state, so hand-moved content animates back (or settles at once).
@@ -236,6 +317,9 @@ namespace kiln::foundation {
         }
         void MarkDeferred() { m_Deferred = true; }
 
+    protected:
+        const TransitionCore& CoreRef() const override { return Core(); }
+
     private:
         rt::State<S> m_Current, m_Target;
         rt::State<std::optional<S>> m_Pending{ std::nullopt };
@@ -251,10 +335,11 @@ namespace kiln::foundation {
 
     // updateTransition(targetState)
     template<typename S>
-    Transition<S>& UpdateTransition(const S& target, rt::Key key = {}) {
+    Transition<S>& UpdateTransition(const S& target, rt::Key key = {}, std::string_view label = {}) {
         auto& c = *rt::Composition::Current();
         auto& t = c.RememberNew<Transition<S>>({}, key, target);
-        t.UpdateTarget(target);
+        if (t.label != label) t.label = label;
+        if (!t.IsSeeking()) t.UpdateTarget(target);
         auto* tp = &t;
         c.LaunchedEffect(rt::Keys(t.Core().Generation()), [tp] {
             return detail::DriveTransition(tp->Core(), [tp] { tp->Finish(); });
@@ -264,10 +349,11 @@ namespace kiln::foundation {
 
     // updateTransition(transitionState): follows the state object's target.
     template<typename S>
-    Transition<S>& UpdateTransition(MutableTransitionState<S>& state, rt::Key key = {}) {
+    Transition<S>& UpdateTransition(MutableTransitionState<S>& state, rt::Key key = {}, std::string_view label = {}) {
         auto& c = *rt::Composition::Current();
         auto& t = c.RememberNew<Transition<S>>({}, key, state.CurrentState());
-        t.UpdateTarget(state.TargetState());
+        if (t.label != label) t.label = label;
+        if (!t.IsSeeking()) t.UpdateTarget(state.TargetState());
         if (!(state.m_Current.Peek() == t.CurrentSegment().initialState)) state.m_Current.Set(t.CurrentSegment().initialState);
         auto* tp = &t;
         auto* sp = &state;
@@ -303,6 +389,12 @@ namespace kiln::foundation {
     }
 
     namespace detail {
+        // A float child's and an Oklab colour child's value as their type.
+        inline kiln::Function<std::any(const anim::Vec&)> BoxFloat() { return [](const anim::Vec& v) { return std::any(v[0]); }; }
+        inline kiln::Function<std::any(const anim::Vec&)> BoxColor() {
+            return [](const anim::Vec& v) { return std::any(ui::FromOklab({ v[0], v[1], v[2], v[3] })); };
+        }
+
         // Retargets `child` to `target` (or restarts it from a new forced value).
         template<typename S>
         void UpdateChildTarget(Transition<S>& t, TransitionCore::Child& child, const anim::Vec& target,
@@ -322,11 +414,15 @@ namespace kiln::foundation {
         TransitionCore::Child& AnimateChildRef(Transition<S>& t, int dims, const kiln::Function<anim::Vec(const S&)>& valueOf,
                                                const kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)>& specFor, rt::Key key,
                                                std::optional<anim::Vec> forcedInitial = std::nullopt, std::optional<anim::Vec> forcedVelocity = std::nullopt,
-                                               const kiln::Function<anim::Vec(const anim::Vec&)>* roundTrip = nullptr) {
+                                               const kiln::Function<anim::Vec(const anim::Vec&)>* roundTrip = nullptr,
+                                               std::string_view label = {}, const kiln::Function<std::any(const anim::Vec&)>* box = nullptr) {
             auto& c = *rt::Composition::Current();
             const anim::Vec initial = valueOf(t.CurrentState());
             auto& child = c.RememberNew<TransitionCore::Child>({}, key, initial, dims, t.SegmentId());
             if (roundTrip && !child.roundTrip) child.roundTrip = *roundTrip;
+            child.owner = &t;
+            if (child.label != label) child.label = label;
+            if (box && !child.box) child.box = *box;
             auto* core = &t.Core();
             auto* cp = &child;
             c.DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(core)), [core, cp] {
@@ -334,15 +430,22 @@ namespace kiln::foundation {
                 return kiln::Function<void()>([core, cp] { core->Remove(cp); });
             }, key);
             const anim::Vec target = valueOf(t.TargetState());
-            UpdateChildTarget(t, child, target, specFor, forcedInitial, forcedVelocity);
+            if (t.IsSeeking()) {
+                // Seeking: from the segment's initial value (updateInitialAndTargetValue).
+                child.segment = t.SegmentId();
+                t.Core().UpdateInitialAndTargetValue(child, initial, target, specFor ? specFor(t.CurrentSegment()) : anim::Spring());
+            } else {
+                UpdateChildTarget(t, child, target, specFor, forcedInitial, forcedVelocity);
+            }
             return child;
         }
 
         template<typename S>
         const anim::Vec& AnimateChild(Transition<S>& t, int dims, const kiln::Function<anim::Vec(const S&)>& valueOf,
                                       const kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)>& specFor, rt::Key key,
-                                      std::optional<anim::Vec> forcedInitial = std::nullopt, std::optional<anim::Vec> forcedVelocity = std::nullopt) {
-            return AnimateChildRef<S>(t, dims, valueOf, specFor, key, forcedInitial, forcedVelocity).value.Get();
+                                      std::optional<anim::Vec> forcedInitial = std::nullopt, std::optional<anim::Vec> forcedVelocity = std::nullopt,
+                                      std::string_view label = {}, const kiln::Function<std::any(const anim::Vec&)>* box = nullptr) {
+            return AnimateChildRef<S>(t, dims, valueOf, specFor, key, forcedInitial, forcedVelocity, nullptr, label, box).value.Get();
         }
 
     }
@@ -391,6 +494,8 @@ namespace kiln::foundation {
             m_ValueOf = std::move(valueOf);
             if (!m_Child) {
                 m_Child = std::make_unique<TransitionCore::Child>(m_ValueOf(m_Transition->CurrentState()), m_Dims, m_Transition->SegmentId());
+                m_Child->owner = m_Transition;
+                m_Child->label = "DeferredAnimation";
                 m_Core = &m_Transition->Core();
                 m_Core->Add(m_Child.get());
                 m_HasData.Set(true);
@@ -403,6 +508,13 @@ namespace kiln::foundation {
         // updateAnimationStates on a recomposition of the transition.
         void Update(std::optional<anim::Vec> forcedInitial = std::nullopt, std::optional<anim::Vec> forcedVelocity = std::nullopt) {
             if (!m_Child || !m_ValueOf) return;
+            m_Child->owner = m_Transition;
+            if (m_Transition->IsSeeking()) {
+                m_Child->segment = m_Transition->SegmentId();
+                m_Transition->Core().UpdateInitialAndTargetValue(*m_Child, m_ValueOf(m_Transition->CurrentState()), m_ValueOf(m_Transition->TargetState()),
+                                                                 m_SpecFor ? m_SpecFor(m_Transition->CurrentSegment()) : anim::Spring());
+                return;
+            }
             detail::UpdateChildTarget(*m_Transition, *m_Child, m_ValueOf(m_Transition->TargetState()), m_SpecFor, forcedInitial, forcedVelocity);
         }
         void Rebind(Transition<S>& t) { m_Transition = &t; }
@@ -437,10 +549,18 @@ namespace kiln::foundation {
     // state. Its animations are part of the parent's: they share its clock (or its seeking) and
     // count towards its running state and duration.
     template<typename T, typename S>
-    Transition<T>& CreateChildTransition(Transition<S>& parent, kiln::Function<T(const S&)> transform, rt::Key key = {}) {
+    Transition<T>& CreateChildTransition(Transition<S>& parent, kiln::Function<T(const S&)> transform, rt::Key key = {},
+                                         std::string_view label = "ChildTransition") {
         auto& c = *rt::Composition::Current();
         auto& child = c.RememberNew<Transition<T>>({}, key, transform(parent.CurrentState()));
+        if (child.label != label) child.label = label;
         child.AttachToParent(parent.Core());
+        TransitionBase* pp = &parent;
+        TransitionBase* cp = &child;
+        c.DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(pp), reinterpret_cast<std::uintptr_t>(cp)), [pp, cp] {
+            pp->AddTransition(cp);
+            return kiln::Function<void()>([pp, cp] { pp->RemoveTransition(cp); });
+        }, key);
         child.SetStates(transform(parent.CurrentState()), transform(parent.TargetState()));
         const std::optional<S> pending = parent.PendingTargetState();
         child.UpdatePendingTarget(pending ? std::optional<T>(transform(*pending)) : std::nullopt);
@@ -453,13 +573,15 @@ namespace kiln::foundation {
         template<typename T> constexpr bool HoldsWholeNumbers = std::is_integral_v<T> || std::is_same_v<T, ui::IntOffset> || std::is_same_v<T, ui::IntSize>;
         template<typename T, typename S>
         TransitionCore::Child& AnimateValueRef(Transition<S>& t, const VectorConverter<T>& converter, const kiln::Function<T(const S&)>& valueOf,
-                                               const kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)>& spec, rt::Key key) {
+                                               const kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)>& spec, rt::Key key,
+                                               std::string_view label) {
             const kiln::Function<anim::Vec(const S&)> toVector = [&](const S& s) { return converter.toVector(valueOf(s)); };
+            const kiln::Function<std::any(const anim::Vec&)> box = [converter](const anim::Vec& v) { return std::any(converter.fromVector(v)); };
             if constexpr (HoldsWholeNumbers<T>) {
                 const kiln::Function<anim::Vec(const anim::Vec&)> roundTrip = [converter](const anim::Vec& v) { return converter.toVector(converter.fromVector(v)); };
-                return AnimateChildRef<S>(t, converter.dims, toVector, spec, key, std::nullopt, std::nullopt, &roundTrip);
+                return AnimateChildRef<S>(t, converter.dims, toVector, spec, key, std::nullopt, std::nullopt, &roundTrip, label, &box);
             } else {
-                return AnimateChildRef<S>(t, converter.dims, toVector, spec, key);
+                return AnimateChildRef<S>(t, converter.dims, toVector, spec, key, std::nullopt, std::nullopt, nullptr, label, &box);
             }
         }
     }
@@ -467,8 +589,9 @@ namespace kiln::foundation {
     // Transition.animateValue(typeConverter, transitionSpec, targetValueByState)
     template<typename T, typename S>
     T AnimateValue(Transition<S>& t, const VectorConverter<T>& converter, kiln::Function<T(const S&)> valueOf,
-                   kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
-        return converter.fromVector(detail::AnimateValueRef<T, S>(t, converter, valueOf, spec, key).value.Get());
+                   kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {},
+                   std::string_view label = "ValueAnimation") {
+        return converter.fromVector(detail::AnimateValueRef<T, S>(t, converter, valueOf, spec, key, label).value.Get());
     }
     // ... as State: read where Value() is called (draw, layout), not by the calling scope.
     template<typename T>
@@ -480,75 +603,84 @@ namespace kiln::foundation {
     };
     template<typename T, typename S>
     AnimatedValue<T> AnimateValueState(Transition<S>& t, const VectorConverter<T>& converter, kiln::Function<T(const S&)> valueOf,
-                                       kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
-        return { &detail::AnimateValueRef<T, S>(t, converter, valueOf, spec, key), converter };
+                                       kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {},
+                                       std::string_view label = "ValueAnimation") {
+        return { &detail::AnimateValueRef<T, S>(t, converter, valueOf, spec, key, label), converter };
     }
     template<typename S>
     ui::Dp AnimateDp(Transition<S>& t, kiln::Function<ui::Dp(const S&)> valueOf,
-                     kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
-        return AnimateValue<ui::Dp, S>(t, converters::Dp(), std::move(valueOf), std::move(spec), key);
+                     kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}, std::string_view label = "DpAnimation") {
+        return AnimateValue<ui::Dp, S>(t, converters::Dp(), std::move(valueOf), std::move(spec), key, label);
     }
     template<typename S>
     ui::Offset AnimateOffset(Transition<S>& t, kiln::Function<ui::Offset(const S&)> valueOf,
-                             kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
-        return AnimateValue<ui::Offset, S>(t, converters::Offset(), std::move(valueOf), std::move(spec), key);
+                             kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}, std::string_view label = "OffsetAnimation") {
+        return AnimateValue<ui::Offset, S>(t, converters::Offset(), std::move(valueOf), std::move(spec), key, label);
     }
     template<typename S>
     ui::Size AnimateSize(Transition<S>& t, kiln::Function<ui::Size(const S&)> valueOf,
-                         kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
-        return AnimateValue<ui::Size, S>(t, converters::Size(), std::move(valueOf), std::move(spec), key);
+                         kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}, std::string_view label = "SizeAnimation") {
+        return AnimateValue<ui::Size, S>(t, converters::Size(), std::move(valueOf), std::move(spec), key, label);
     }
     template<typename S>
     ui::Rect AnimateRect(Transition<S>& t, kiln::Function<ui::Rect(const S&)> valueOf,
-                         kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
-        return AnimateValue<ui::Rect, S>(t, converters::Rect(), std::move(valueOf), std::move(spec), key);
+                         kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}, std::string_view label = "RectAnimation") {
+        return AnimateValue<ui::Rect, S>(t, converters::Rect(), std::move(valueOf), std::move(spec), key, label);
     }
     template<typename S>
     int AnimateInt(Transition<S>& t, kiln::Function<int(const S&)> valueOf,
-                   kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
-        return AnimateValue<int, S>(t, converters::Int(), std::move(valueOf), std::move(spec), key);
+                   kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}, std::string_view label = "IntAnimation") {
+        return AnimateValue<int, S>(t, converters::Int(), std::move(valueOf), std::move(spec), key, label);
     }
     template<typename S>
     ui::IntOffset AnimateIntOffset(Transition<S>& t, kiln::Function<ui::IntOffset(const S&)> valueOf,
-                                   kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
-        return AnimateValue<ui::IntOffset, S>(t, converters::IntOffset(), std::move(valueOf), std::move(spec), key);
+                                   kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}, std::string_view label = "IntOffsetAnimation") {
+        return AnimateValue<ui::IntOffset, S>(t, converters::IntOffset(), std::move(valueOf), std::move(spec), key, label);
     }
     template<typename S>
     ui::IntSize AnimateIntSize(Transition<S>& t, kiln::Function<ui::IntSize(const S&)> valueOf,
-                               kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
-        return AnimateValue<ui::IntSize, S>(t, converters::IntSize(), std::move(valueOf), std::move(spec), key);
+                               kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}, std::string_view label = "IntSizeAnimation") {
+        return AnimateValue<ui::IntSize, S>(t, converters::IntSize(), std::move(valueOf), std::move(spec), key, label);
     }
 
     // forcedInitial / forcedVelocity: see detail::AnimateChild.
     template<typename S>
     float AnimateFloat(Transition<S>& t, kiln::Function<float(const S&)> valueOf,
                        kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {},
-                       std::optional<anim::Vec> forcedInitial = std::nullopt, std::optional<anim::Vec> forcedVelocity = std::nullopt) {
-        return detail::AnimateChild<S>(t, 1, [&](const S& s) { return anim::Vec{ valueOf(s), 0, 0, 0 }; }, spec, key, forcedInitial, forcedVelocity)[0];
+                       std::optional<anim::Vec> forcedInitial = std::nullopt, std::optional<anim::Vec> forcedVelocity = std::nullopt,
+                       std::string_view label = "FloatAnimation") {
+        const kiln::Function<std::any(const anim::Vec&)> box = detail::BoxFloat();
+        return detail::AnimateChild<S>(t, 1, [&](const S& s) { return anim::Vec{ valueOf(s), 0, 0, 0 }; }, spec, key, forcedInitial, forcedVelocity, label, &box)[0];
     }
 
     template<typename S>
     AnimatedFloat AnimateFloatState(Transition<S>& t, kiln::Function<float(const S&)> valueOf,
-                                    kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
-        return { &detail::AnimateChildRef<S>(t, 1, [&](const S& s) { return anim::Vec{ valueOf(s), 0, 0, 0 }; }, spec, key) };
+                                    kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {},
+                                    std::string_view label = "FloatAnimation") {
+        const kiln::Function<std::any(const anim::Vec&)> box = detail::BoxFloat();
+        return { &detail::AnimateChildRef<S>(t, 1, [&](const S& s) { return anim::Vec{ valueOf(s), 0, 0, 0 }; }, spec, key, std::nullopt, std::nullopt, nullptr, label, &box) };
     }
     template<typename S>
     AnimatedColor AnimateColorState(Transition<S>& t, kiln::Function<ui::Color(const S&)> valueOf,
-                                    kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
+                                    kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {},
+                                    std::string_view label = "ColorAnimation") {
+        const kiln::Function<std::any(const anim::Vec&)> box = detail::BoxColor();
         return { &detail::AnimateChildRef<S>(t, 4, [&](const S& s) {
             const auto lab = ui::ToOklab(valueOf(s));
             return anim::Vec{ lab[0], lab[1], lab[2], lab[3] };
-        }, spec, key) };
+        }, spec, key, std::nullopt, std::nullopt, nullptr, label, &box) };
     }
 
     // Colours interpolate in Oklab (ColorVectorConverter).
     template<typename S>
     ui::Color AnimateColor(Transition<S>& t, kiln::Function<ui::Color(const S&)> valueOf,
-                           kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {}) {
+                           kiln::Function<anim::SpecPtr(const typename Transition<S>::Segment&)> spec = {}, rt::Key key = {},
+                           std::string_view label = "ColorAnimation") {
+        const kiln::Function<std::any(const anim::Vec&)> box = detail::BoxColor();
         const anim::Vec v = detail::AnimateChild<S>(t, 4, [&](const S& s) {
             const auto lab = ui::ToOklab(valueOf(s));
             return anim::Vec{ lab[0], lab[1], lab[2], lab[3] };
-        }, spec, key);
+        }, spec, key, std::nullopt, std::nullopt, label, &box);
         return ui::FromOklab({ v[0], v[1], v[2], v[3] });
     }
 

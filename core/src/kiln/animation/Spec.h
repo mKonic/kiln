@@ -53,6 +53,8 @@ namespace kiln::anim {
     }
     // Copy a spring with a type-specific threshold; non-spring specs pass through unchanged.
     SpecPtr WithSpringVisibilityThreshold(SpecPtr spec, float visibilityThreshold);
+    // A spring's visibilityThreshold (SpringSpec.visibilityThreshold); nullopt for other specs.
+    std::optional<float> SpringVisibilityThreshold(const SpecPtr& spec);
     // A spec for a 0..1 progress that stands for `*scale` units (pixels): it runs in those units,
     // so thresholds and durations are the unit spec's (an offset spring's 1 px threshold over the
     // distance moved). A scale of 0 or less counts as 1.
