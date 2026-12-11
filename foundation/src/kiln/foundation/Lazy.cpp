@@ -1594,12 +1594,16 @@ namespace kiln::foundation {
         const int mainMax = vertical ? c.maxHeight : c.maxWidth;
         const int crossMax = vertical ? c.maxWidth : c.maxHeight;
         // before / after: the padding at the scroll start / end (swapped by reverseLayout).
-        const int padStart = s.RoundToPx(vertical ? contentPadding.top : contentPadding.start);
-        const int padEnd = s.RoundToPx(vertical ? contentPadding.bottom : contentPadding.end);
+        // Horizontal: start / end (placeRelative mirrors them). Vertical: left / right across, as
+        // the aligned items are placed absolutely; grid cells place relative, from the start.
+        const LayoutDirection layoutDir = s.Direction();
+        const int padStart = s.RoundToPx(vertical ? contentPadding.top : contentPadding.CalculateStartPadding(layoutDir));
+        const int padEnd = s.RoundToPx(vertical ? contentPadding.bottom : contentPadding.CalculateEndPadding(layoutDir));
         const int before = reverse ? padEnd : padStart;
         const int after = reverse ? padStart : padEnd;
-        const int crossBefore = s.RoundToPx(vertical ? contentPadding.start : contentPadding.top);
-        const int crossPad = crossBefore + s.RoundToPx(vertical ? contentPadding.end : contentPadding.bottom);
+        const int crossBefore = s.RoundToPx(vertical ? contentPadding.CalculateStartPadding(layoutDir) : contentPadding.top);
+        const int crossPad = crossBefore + s.RoundToPx(vertical ? contentPadding.CalculateEndPadding(layoutDir) : contentPadding.bottom);
+        const int crossLeft = vertical ? s.RoundToPx(contentPadding.CalculateLeftPadding(layoutDir)) : crossBefore;
         const int spacing = s.RoundToPx(mainSpacing);
         const int crossAvailable = std::max(0, crossMax - crossPad);
         {
@@ -1715,7 +1719,10 @@ namespace kiln::foundation {
             st.m_Index.Set(index);
             st.m_Offset.Set(std::max(0, off));
         }
-        if (count == 0 && pass.approach) return s.Layout(c.minWidth, c.minHeight);
+        // No items: just the padding, within the constraints.
+        const int emptyW = c.ConstrainWidth(vertical ? crossPad : before + after);
+        const int emptyH = c.ConstrainHeight(vertical ? before + after : crossPad);
+        if (count == 0 && pass.approach) return s.Layout(emptyW, emptyH);
         if (count == 0) {
             CancelPrefetch();
             self.SetChildrenDuringMeasure({});   // detach before the slots free the nodes
@@ -1727,7 +1734,7 @@ namespace kiln::foundation {
             st.OnEmptyLayout();
             publishEmpty();
             st.FinishMeasure();
-            return s.Layout(c.minWidth, c.minHeight);
+            return s.Layout(emptyW, emptyH);
         }
         index = std::clamp(index, 0, count - 1);
         int line = LineOf(index);
@@ -1771,15 +1778,19 @@ namespace kiln::foundation {
         }
         // Content ends before the viewport does: pull back (measuring earlier lines) and give the
         // unconsumed part back.
+        // Earlier lines are measured while the first starts inside the before padding (they show
+        // there); past the very start, the rest of the gap is given back too.
         if (end < viewport && lines.back().line == lineCount - 1) {
-            int gap = viewport - end;
-            while (gap > 0) {
-                if (pos + gap <= 0) { pos += gap; consumed -= float(gap) + remainder; remainder = 0; gap = 0; break; }
-                gap -= -pos; consumed -= float(-pos) + remainder; remainder = 0; pos = 0;
-                if (lines.front().line == 0) break;
+            const int gap = viewport - end;
+            pos += gap;
+            end += gap;
+            consumed -= float(gap) + remainder;
+            remainder = 0;
+            while (pos > -before && lines.front().line > 0) {
                 lines.insert(lines.begin(), measureLine(lines.front().line - 1));
                 pos -= lines.front().size + spacing;
             }
+            if (pos > 0) { consumed += float(pos); end -= pos; pos = 0; }
         }
         // Drop lines that ended up above the viewport (and its padding) after the pull-back.
         while (lines.size() > 1 && pos + lines.front().size + spacing <= minOffset) {
@@ -1946,26 +1957,32 @@ namespace kiln::foundation {
             for (auto& l : extraBefore) crossOf(l);
             for (auto& l : extraAfter) crossOf(l);
         }
-        const int w = vertical ? c.ConstrainWidth(cross) : c.ConstrainWidth(mainMax);
-        const int h = vertical ? c.ConstrainHeight(mainMax) : c.ConstrainHeight(cross);
+        // The main axis wraps the content (and its padding) within the constraints; the viewport
+        // used to fill stays the available size.
+        const int contentEnd = offsets.back() + lines.back().size + (lines.back().line == lineCount - 1 ? 0 : spacing);
+        const int mainMinContent = std::max(0, (vertical ? c.minHeight : c.minWidth) - before - after);
+        const int mainContent = std::clamp(contentEnd, mainMinContent, std::max(mainMinContent, viewport));
+        const int mainSize = vertical ? c.ConstrainHeight(mainContent + before + after) : c.ConstrainWidth(mainContent + before + after);
+        const int w = vertical ? c.ConstrainWidth(cross) : mainSize;
+        const int h = vertical ? mainSize : c.ConstrainHeight(cross);
 
         // Main-axis screen positions: content offsets after the start padding, mirrored for
         // reverseLayout; content shorter than the viewport follows the arrangement
         // (calculateItemsOffsets).
         std::vector<int> screen(lines.size());
         const bool spare = mainArrangement && !sticking && !lines.empty() && lines.front().line == 0 &&
-                           lines.back().line == lineCount - 1 && pos == 0 && end < viewport;
+                           lines.back().line == lineCount - 1 && pos == 0 && end < std::min(mainContent, viewport);
         if (spare) {
             const std::size_t n = lines.size();
             std::vector<int> sizes(n), arranged(n);
             for (std::size_t i = 0; i < n; ++i) sizes[i] = lines[reverse ? n - 1 - i : i].size;
-            mainArrangement->Arrange(s, viewport, sizes, LayoutDirection::Ltr, arranged);
+            mainArrangement->Arrange(s, mainContent, sizes, LayoutDirection::Ltr, arranged);
             for (std::size_t i = 0; i < n; ++i) screen[reverse ? n - 1 - i : i] = padStart + arranged[i];
         } else {
             for (std::size_t i = 0; i < lines.size(); ++i)
-                screen[i] = reverse ? mainMax - (offsets[i] + before) - lines[i].size : offsets[i] + before;
+                screen[i] = reverse ? mainSize - (offsets[i] + before) - lines[i].size : offsets[i] + before;
         }
-        const int stickingScreen = !sticking ? 0 : reverse ? mainMax - (stickingOffset + before) - sticking->size : stickingOffset + before;
+        const int stickingScreen = !sticking ? 0 : reverse ? mainSize - (stickingOffset + before) - sticking->size : stickingOffset + before;
 
         // LazyLayoutItemAnimator.onMeasured: scrolling moves old targets along; a changed target
         // animates the difference; new items fade in; items that came from beyond the viewport
@@ -1974,8 +1991,8 @@ namespace kiln::foundation {
         const AlignmentV va0 = verticalAlignment;
         auto layoutPos = [&](const Cell& cell, int mainScreen) {
             const int cross = cell.crossPos >= 0 ? crossBefore + cell.crossPos
-                            : crossBefore + (vertical ? ha0.Align(cell.p->Width(), w - crossPad, s.Direction())
-                                                      : va0.Align(cell.p->Height(), h - crossPad));
+                            : vertical ? crossLeft + ha0.Align(cell.p->Width(), w - crossPad, s.Direction())
+                                       : crossBefore + va0.Align(cell.p->Height(), h - crossPad);
             return vertical ? IntOffset{ cross, mainScreen } : IntOffset{ mainScreen, cross };
         };
         std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> fading;   // placed after the rest
@@ -1988,13 +2005,13 @@ namespace kiln::foundation {
             std::vector<AnimItem> items;
             for (std::size_t i = 0; i < lines.size(); ++i)
                 for (const auto& cell : lines[i].cells) items.push_back({ cell.index, layoutPos(cell, screen[i]), lines[i].size, cell.column, cell.constraints });
-            AnimPlace(self, af, items, shift, mainMax, reverse, spacing, firstIndex, fading);
+            AnimPlace(self, af, items, shift, mainSize, reverse, spacing, firstIndex, fading);
         }
         hadLayout = true;
 
         // Layout info: offsets along the scroll direction from the content start (arranged
         // and reverse-aware, like Compose's).
-        auto infoOffset = [&](int scr, int size) { return reverse ? mainMax - scr - size - before : scr - before; };
+        auto infoOffset = [&](int scr, int size) { return reverse ? mainSize - scr - size - before : scr - before; };
         if (pass.approach) {
             // The layout info is the lookahead pass's.
         } else if (listState) {
@@ -2067,7 +2084,7 @@ namespace kiln::foundation {
         // In index order, as Compose positions them: the items before the viewport, the visible
         // ones, the items after (placement order is also the focus traversal order).
         const bool extras = (!extraBefore.empty() || !extraAfter.empty()) && !offsets.empty();
-        auto toScreen = [&](int off, int size) { return reverse ? mainMax - (off + before) - size : off + before; };
+        auto toScreen = [&](int off, int size) { return reverse ? mainSize - (off + before) - size : off + before; };
         if (extras) {
             // extraBefore runs away from the viewport; place it from the farthest.
             std::vector<Placed> beforeItems;
@@ -2093,7 +2110,7 @@ namespace kiln::foundation {
         const AlignmentV va = verticalAlignment;
         const bool vert = vertical;
         const LayoutDirection dir = s.Direction();
-        return s.Layout(w, h, [placed, crossBefore, crossPad, w, h, ha, va, vert, dir](PlacementScope& place) {
+        return s.Layout(w, h, [placed, crossBefore, crossLeft, crossPad, w, h, ha, va, vert, dir](PlacementScope& place) {
             place.WithMotionFrameOfReferencePlacement([&] {
             for (const auto& pl : placed) {
                 // placementDelta, read here so its animation re-places without remeasuring.
@@ -2102,7 +2119,7 @@ namespace kiln::foundation {
                 if (d.x || d.y) {
                     // Animated cells: their layout position (as targeted) plus the delta.
                     int x, y;
-                    if (vert) { x = pl.cross >= 0 ? crossBefore + pl.cross : crossBefore + ha.Align(pl.p->Width(), w - crossPad, dir); y = pl.main; }
+                    if (vert) { x = pl.cross >= 0 ? crossBefore + pl.cross : crossLeft + ha.Align(pl.p->Width(), w - crossPad, dir); y = pl.main; }
                     else { x = pl.main; y = crossBefore + (pl.cross >= 0 ? pl.cross : va.Align(pl.p->Height(), h - crossPad)); }
                     place.Place(*pl.p, x + d.x, y + d.y);
                     continue;
@@ -2110,7 +2127,7 @@ namespace kiln::foundation {
                 const int m = pl.main;
                 if (vert) {
                     if (pl.cross >= 0) place.PlaceRelative(*pl.p, crossBefore + pl.cross, m);
-                    else place.Place(*pl.p, crossBefore + ha.Align(pl.p->Width(), w - crossPad, dir), m);
+                    else place.Place(*pl.p, crossLeft + ha.Align(pl.p->Width(), w - crossPad, dir), m);
                 } else {
                     const int y = pl.cross >= 0 ? pl.cross : va.Align(pl.p->Height(), h - crossPad);
                     place.PlaceRelative(*pl.p, m, crossBefore + y);

@@ -1752,3 +1752,185 @@ TEST(LazyListEffectScrollsDisabledUserScrollAndTopEdge) {
         CHECK(nodes.count(INT_MAX / 2) && nodes[INT_MAX / 2]->PositionInRoot().y == 0.0f);
     }
 }
+
+TEST(LazyListContentPaddingScrolling) {
+    // LazyListsContentPaddingTest: 20 px items, 30 px main axis padding, an 80 px list.
+    struct Fixture {
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        Fixture() {
+            LazyListOptions options;
+            options.contentPadding = PaddingValues{ Dp(0), Dp(30), Dp(0), Dp(30) };
+            h.Run([this, options] {
+                Column(Modifier{}, [&] {
+                    LazyColumn(SizeMod(Modifier{}, Dp(20), Dp(80)), state, [&](LazyListScope& s) {
+                        s.Items(4, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(20), Dp(20)), nodes, i)); });
+                    }, options);
+                });
+            });
+        }
+        void By(float px) { state.ConsumeScrollDelta(px); h.Pump(); }
+        float Y(int i) { return nodes.count(i) ? nodes[i]->PositionInRoot().y : -999.0f; }
+        bool At(int index, int offset) { return state.FirstVisibleItemIndex() == index && state.FirstVisibleItemScrollOffset() == offset; }
+    };
+    {
+        // scrollForwardItemWithinStartPaddingDisplayed.
+        Fixture f;
+        CHECK_EQ(f.Y(0), 30.0f);
+        CHECK_EQ(f.Y(1), 50.0f);
+        CHECK_EQ(f.Y(2), 70.0f);
+        f.By(30);
+        CHECK(f.At(1, 10));
+        CHECK_EQ(f.Y(0), 0.0f);
+        CHECK_EQ(f.Y(3), 60.0f);
+    }
+    {
+        // scrollBackwardItemWithinStartPaddingDisplayed.
+        Fixture f;
+        f.By(60);
+        f.By(-30);
+        CHECK(f.At(1, 10));
+        CHECK_EQ(f.Y(0), 0.0f);
+        CHECK_EQ(f.Y(3), 60.0f);
+    }
+    {
+        // scrollForwardTillTheEnd: then nothing more to scroll.
+        Fixture f;
+        f.By(60);
+        CHECK(f.At(3, 0));
+        CHECK_EQ(f.Y(1), -10.0f);
+        CHECK_EQ(f.Y(3), 30.0f);
+        CHECK_EQ(f.state.ConsumeScrollDelta(10), 0.0f);
+        f.h.Pump();
+        CHECK(f.At(3, 0));
+        CHECK_EQ(f.Y(3), 30.0f);
+    }
+    {
+        // scrollForwardTillTheEndAndABitBack.
+        Fixture f;
+        f.By(60);
+        f.By(-10);
+        CHECK(f.At(2, 10));
+        CHECK_EQ(f.Y(1), 0.0f);
+        CHECK_EQ(f.Y(3), 40.0f);
+    }
+    {
+        // contentPaddingIsApplied / contentPaddingIsNotAffectingScrollPosition: one item, 20 px
+        // main axis and 5 px cross axis padding, in a 40 px square.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.contentPadding = PaddingValues{ Dp(5), Dp(20), Dp(5), Dp(20) };
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(40), Dp(40)), state, [&](LazyListScope& s) {
+                    s.Items(1, [&](int i) { Box(Sink(Height(FillParentMaxWidth(Modifier{}), Dp(20)), nodes, i)); });
+                }, options);
+            });
+        });
+        CHECK(nodes.count(0));
+        if (nodes.count(0)) {
+            CHECK_EQ(nodes[0]->PositionInRoot().x, 5.0f);
+            CHECK_EQ(nodes[0]->PositionInRoot().y, 20.0f);
+            CHECK_EQ(nodes[0]->Size().width, 30);
+        }
+        CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
+        state.ConsumeScrollDelta(20);
+        h.Pump();
+        CHECK_EQ(state.FirstVisibleItemIndex(), 0);
+        CHECK_EQ(state.FirstVisibleItemScrollOffset(), 20);
+        if (nodes.count(0)) CHECK_EQ(nodes[0]->PositionInRoot().y, 0.0f);
+    }
+}
+
+TEST(LazyListContentPaddingWrapOverscrollAndRtl) {
+    const PaddingValues uneven{ Dp(2), Dp(4), Dp(6), Dp(8) };
+    for (const int items : { 1, 0 }) {
+        // LazyListsContentPaddingTest.contentPaddingAndWrapContent / contentPaddingAndNoContent /
+        // contentPaddingAndZeroSizedItem: the list wraps its items plus the padding.
+        std::map<int, LayoutNode*> nodes;
+        int size = -1;
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.contentPadding = uneven;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(OnPlaced(Modifier{}, [&](const LayoutCoordinates& c) { size = c.Size().width * 1000 + c.Size().height; }), state,
+                           [&](LazyListScope& s) {
+                    s.Items(items, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(20), Dp(20)), nodes, i)); });
+                }, options);
+            });
+        });
+        if (items) {
+            CHECK(nodes.count(0) && nodes[0]->PositionInRoot().x == 2.0f && nodes[0]->PositionInRoot().y == 4.0f);
+            CHECK_EQ(size, 28 * 1000 + 32);
+        } else {
+            CHECK_EQ(size, 8 * 1000 + 12);
+        }
+    }
+    {
+        // overscrollWithContentPadding: 20 px pages, 5 px padding; scrolled past the end.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.contentPadding = PaddingValues{ Dp(0), Dp(5), Dp(0), Dp(5) };
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(30), Dp(30)), state, [&](LazyListScope& s) {
+                    s.Items(2, [&](int i) { Box(Sink(FillParentMaxSize(Modifier{}), nodes, i)); });
+                }, options);
+            });
+        });
+        CHECK(nodes.count(0) && nodes[0]->PositionInRoot().y == 5.0f && nodes[0]->Size().height == 20);
+        CHECK(nodes.count(1) && nodes[1]->PositionInRoot().y == 25.0f);
+        state.ConsumeScrollDelta(27.5f);
+        h.Pump();
+        CHECK(nodes.count(1) && nodes[1]->PositionInRoot().y == 5.0f);
+        CHECK(nodes.count(0) && nodes[0]->PositionInRoot().y == -15.0f);
+    }
+    for (const bool vertical : { true, false }) {
+        // unevenPaddingWithRtl: start 20, end 8, 20 px items, a 40 px list. Positions relative
+        // to the list (the RTL column puts the list at the right).
+        std::map<int, LayoutNode*> nodes;
+        int width = -1;
+        float listX = 0;
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.contentPadding = PaddingValues{ Dp(20), Dp(0), Dp(8), Dp(0) };
+        h.Run([&] {
+            rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Rtl, [&] {
+                Column(Modifier{}, [&] {
+                    auto content = [&](LazyListScope& s) {
+                        s.Items(4, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(20), Dp(20)), nodes, i)); });
+                    };
+                    Modifier m = OnPlaced(vertical ? Height(Modifier{}, Dp(40)) : Width(Modifier{}, Dp(40)),
+                                          [&](const LayoutCoordinates& c) { width = c.Size().width; listX = c.PositionInRoot().x; });
+                    if (vertical) LazyColumn(m, state, content, options);
+                    else LazyRow(m, state, content, options);
+                });
+            });
+        });
+        auto x = [&](int i) { return nodes.count(i) ? nodes[i]->PositionInRoot().x - listX : -999.0f; };
+        auto y = [&](int i) { return nodes.count(i) ? nodes[i]->PositionInRoot().y : -999.0f; };
+        if (vertical) {
+            CHECK_EQ(y(0), 0.0f);
+            CHECK_EQ(x(0), 8.0f);   // calculateLeftPadding(Rtl)
+            CHECK_EQ(width, 48);
+        } else {
+            CHECK_EQ(x(0), 0.0f);   // the list width - the item - the right padding (start)
+        }
+        state.ConsumeScrollDelta(80);
+        h.Pump();
+        if (vertical) {
+            CHECK_EQ(y(3), 20.0f);
+            CHECK_EQ(x(3), 8.0f);
+        } else {
+            CHECK_EQ(x(3), 8.0f);
+        }
+    }
+}
