@@ -296,9 +296,12 @@ namespace kiln::test {
         // frame (after its frame callbacks), which WaitForIdle runs with autoAdvance; layout still
         // happens now.
         const bool recomposed = m_InFrame && rt::Composition::RecomposeAll();
+        // Outside a frame, Snapshot.sendApplyNotifications: layout that read a changed state
+        // (written in placement, say) is redone now; recomposition still waits for a frame.
+        const bool applied = !m_InFrame && rt::Observation::ApplyChanges();
         m_Owner.MeasureAndLayout(m_Options.windowSize);
         d.RunPending();
-        return recomposed;
+        return recomposed || (applied && rt::Observation::HasPendingChanges());
     }
 
     void ComposeUiTest::RunFrame() {

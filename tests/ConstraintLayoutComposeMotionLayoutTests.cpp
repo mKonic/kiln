@@ -600,7 +600,9 @@ TEST(ClMotionLayout_testInvalidationStrategy_onObservedStateChange) {
                 return std::make_shared<InvalidationStrategy>(nullptr, [] {});
             },
             rt::Keys(optimize));
-        foundation::Column(Modifier{}, [&] {
+        // strategy by value: the Column's content can recompose on its own (upstream's Column
+        // is inline, one scope with this one).
+        foundation::Column(Modifier{}, [&, strategy] {
             MotionLayoutOptions options;
             options.invalidationStrategy = strategy;
             MotionLayout(scene, progress.Get(), SizeMod({}, px(float(rootSizePx)), px(float(rootSizePx))),

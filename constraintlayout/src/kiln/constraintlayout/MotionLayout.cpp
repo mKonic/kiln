@@ -330,19 +330,18 @@ namespace kiln::constraintlayout {
             std::shared_ptr<InvalidationStrategy> invalidationStrategy;
         };
 
-        // Snapshot.observe(readObserver) over onObservedStateChange: a state the block reads
-        // changing marks the content changed, as the content composing does.
+        // Snapshot.observe(readObserver) over onObservedStateChange, during composition: reading a
+        // state marks the content changed. The reads also subscribe the composition (the
+        // observer is merged with the composer's), so a change recomposes and marks again.
         struct ObservedStateWatch final : rt::Subscriber {
             std::shared_ptr<ContentState> content;
             ui::LayoutNode* node = nullptr;
             void Run(const kiln::Function<void()>& block) {
                 rt::Observation::Track(*this, block);
                 if (!Reads().empty()) Mark();
+                block();   // read again for the composition's own observer
             }
-            void OnStateChanged() override {
-                Mark();
-                if (node) node->RequestRemeasure();
-            }
+            void OnStateChanged() override {}
             void Mark() {
                 content->Touch();
                 if (content->source == CompositionSource::Unknown) content->source = CompositionSource::Content;

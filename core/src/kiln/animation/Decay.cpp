@@ -40,7 +40,10 @@ namespace kiln::anim {
                 positions[kSamples] = times[kSamples] = 1.0f;
             }
             // flingPosition(time) -> (distanceCoefficient, velocityCoefficient)
-            std::pair<float, float> At(float time) const {
+            std::pair<float, float> At(float rawTime) const {
+                // Clamped: a clock giving a play time before the start would index out of range
+                // (b/313685022).
+                const float time = std::clamp(rawTime, 0.0f, 1.0f);
                 const int index = int(kSamples * time);
                 float distance = 1, velocity = 0;
                 if (index < kSamples) {
