@@ -707,11 +707,25 @@ namespace kiln::foundation {
             const int to = int(std::min<std::int64_t>(start + kWindow + kExtra, count));   // exclusive
             return { from, to };
         }
-        // The index of the item with the user key `key` (-1: none near the first visible item).
+        // LazyLayoutSemantics.IndexForKey scans the data, not just the range used to keep
+        // the first item stable on remeasure. UI tests can scroll to any key this way.
         int IndexOfUserKey(const rt::Key& key) const {
-            const auto [from, to] = NearestRange();
-            for (int i = from; i < to; ++i) if (KeyEntry(i).user && KeyEntry(i).key == key) return i;
+            for (int i = 0; i < count; ++i) {
+                const auto& entry = KeyEntry(i);
+                if (entry.user && entry.key == key) return i;
+            }
             return -1;
+        }
+        std::tuple<int, int, int> SemanticsViewport() const {
+            const auto dims = [this](const auto& info) {
+                return std::tuple{ vertical ? info.viewportSize.height : info.viewportSize.width,
+                                   info.beforeContentPadding, info.afterContentPadding };
+            };
+            if (listState) return dims(listState->LayoutInfo());
+            if (gridState) return dims(gridState->LayoutInfo());
+            if (stagState) return dims(stagState->LayoutInfo());
+            const auto& axis = state->m_Axis.Get();
+            return { axis.viewport, axis.before, axis.after };
         }
         void Content(int index) const {
             int local = 0;
@@ -2480,7 +2494,7 @@ namespace kiln::foundation {
             LazyStateBase* sp = &state;
             Modifier sem = Semantics(ClipToBounds(modifier), [cp, sp, vertical, userScrollEnabled](SemanticsConfiguration& c) {
                 c.isTraversalGroup = true;
-                auto value = [sp] { return float(sp->FirstVisibleItemScrollOffset() + sp->FirstVisibleItemIndex() * 500); };
+                auto value = [sp] { return float(std::int64_t(sp->FirstVisibleItemIndex()) * 500 + sp->FirstVisibleItemScrollOffset()); };
                 ui::ScrollAxisRange range{ value, [sp, value] { return value() + (sp->CanScrollForward() ? 100.0f : 0.0f); }, cp->reverse };
                 if (vertical) c.verticalScrollAxisRange = range; else c.horizontalScrollAxisRange = range;
                 if (userScrollEnabled) c.scrollToIndex = [sp, cp](int index) {
@@ -2488,7 +2502,14 @@ namespace kiln::foundation {
                     sp->ScrollToItem(index);
                     return true;
                 };
-                c.scrollViewportLength = [sp] { return sp->ViewportLength(); };
+                c.scrollViewportLength = [cp] {
+                    const auto [viewport, before, after] = cp->SemanticsViewport();
+                    return float(viewport - before - after);
+                };
+                c.scrollViewportPadding = [cp] {
+                    const auto [viewport, before, after] = cp->SemanticsViewport();
+                    return std::pair{ float(before), float(after) };
+                };
                 c.indexForKey = [cp](const rt::Key& key) { return cp->IndexOfUserKey(key); };
                 if (cp->grid || cp->staggered) c.collectionInfo = std::pair{ -1, -1 };
                 else c.collectionInfo = vertical ? std::pair{ cp->count, 1 } : std::pair{ 1, cp->count };

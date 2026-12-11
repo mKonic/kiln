@@ -363,3 +363,120 @@ TEST(AClipAfterAnOffsetClipsWhereItWasMoved) {
     CHECK_EQ(root.children[0].boundsInRoot.top, 200.f);
     CHECK_EQ(root.children[0].boundsInRoot.bottom, 210.f);
 }
+
+namespace {
+    const SemanticsNode* FindTag(const SemanticsNode& n, const std::string& tag) {
+        if (n.config.testTag == tag) return &n;
+        for (const auto& child : n.children) if (const auto* found = FindTag(child, tag)) return found;
+        return nullptr;
+    }
+}
+
+TEST(LazyListSemanticsKeysAndScrollToIndex) {
+    // LazySemanticsTest: item/items, for both LazyColumn and LazyRow.
+    // Also exercise a far key outside the nearest-range map used for scroll anchoring.
+    for (bool row : { false, true }) for (bool interval : { false, true }) for (int n : { 20, 180 }) {
+        LazyListState state;
+        Harness h;
+        const auto key = [](int i) { return rt::Key("key_" + std::to_string(i)); };
+        const auto tag = [](int i) { return "tag_" + std::to_string(i); };
+        h.Run([&] {
+            Column({}, [&] {
+                const auto m = TestTag(RequiredSize({}, Dp(100), Dp(100)), "lazy_list");
+                const auto content = [&](LazyListScope& s) {
+                    const auto item = [row, tag](int i) {
+                        Box(TestTag(RequiredSize({}, Dp(row ? 30 : 100), Dp(row ? 100 : 30)), tag(i)));
+                    };
+                    if (interval) s.Items(n, item, key);
+                    else for (int i = 0; i < n; ++i) s.Item([item, i] { item(i); }, key(i));
+                };
+                if (row) LazyRow(m, state, content);
+                else LazyColumn(m, state, content);
+            });
+        });
+        const auto checkViewport = [&](int first, int last) {
+            const auto root = h.owner.BuildSemanticsTree(true, true, true);
+            for (int i = first; i <= last; ++i) CHECK(FindTag(root, tag(i)) != nullptr);
+            if (first > 0) CHECK(FindTag(root, tag(first - 1)) == nullptr);
+            if (last + 1 < n) CHECK(FindTag(root, tag(last + 1)) == nullptr);
+        };
+        checkViewport(0, 3);
+        const auto root = h.owner.BuildSemanticsTree(true, true, true);
+        const auto* list = FindTag(root, "lazy_list");
+        CHECK(list && list->config.indexForKey && list->config.scrollToIndex);
+        if (!list || !list->config.indexForKey || !list->config.scrollToIndex) continue;
+        bool indicesMatch = true;
+        for (int i = 0; i < n; ++i) indicesMatch &= list->config.indexForKey(key(i)) == i;
+        CHECK(indicesMatch);
+        CHECK_EQ(list->config.indexForKey(key(n)), -1);
+        CHECK(!list->config.scrollToIndex(-1));
+        CHECK(!list->config.scrollToIndex(n));
+        CHECK(list->config.scrollToIndex(10));
+        h.owner.MeasureAndLayout({ 300, 300 });
+        checkViewport(10, 13);
+        CHECK(list->config.scrollToIndex(n - 1));
+        h.owner.MeasureAndLayout({ 300, 300 });
+        checkViewport(n - 4, n - 1);
+    }
+}
+
+TEST(LazyListSemanticsCollectionInfoUpdates) {
+    // LazySemanticsTest.hasCorrectCollectionInfoAfterLazyColumn/RowItemsUpdate.
+    for (bool row : { false, true }) {
+        rt::State<int> count{20};
+        LazyListState state;
+        Harness h;
+        h.Run([&] {
+            Column({}, [&] {
+                const int n = count.Get();
+                const auto m = TestTag(RequiredSize({}, Dp(100), Dp(100)), "lazy_list");
+                const auto content = [n](LazyListScope& s) { s.Items(n, [](int) { Box(RequiredSize({}, Dp(30), Dp(30))); }); };
+                if (row) LazyRow(m, state, content);
+                else LazyColumn(m, state, content);
+                Box(TestTag(Clickable(RequiredSize({}, Dp(40), Dp(30)), [&] { count.Set(count.Peek() * 2); }), "double"));
+            });
+        });
+        const auto check = [&](const SemanticsNode& root, int n) {
+            const auto* list = FindTag(root, "lazy_list");
+            CHECK(list && list->config.collectionInfo == (row ? std::pair{1, n} : std::pair{n, 1}));
+        };
+        const auto root = h.owner.BuildSemanticsTree();
+        check(root, 20);
+        const auto* button = FindTag(root, "double");
+        CHECK(button && button->config.onClick && button->config.onClick());
+        rt::Composition::RecomposeAll();
+        h.owner.MeasureAndLayout({ 300, 300 });
+        check(h.owner.BuildSemanticsTree(), 40);
+    }
+}
+
+TEST(LazyListSemanticsUsesMeasuredViewportAndPadding) {
+    for (bool row : { false, true }) for (bool reverse : { false, true }) {
+        LazyListState state;
+        Harness h;
+        h.Run([&] {
+            Column({}, [&] {
+                LazyListOptions o;
+                o.reverseLayout = reverse;
+                o.userScrollEnabled = false;
+                o.contentPadding = row ? PaddingValues{Dp(8), Dp(0), Dp(12), Dp(0)}
+                                       : PaddingValues{Dp(0), Dp(8), Dp(0), Dp(12)};
+                auto m = TestTag(SizeIn({}, Dp(0), Dp(0), Dp(100), Dp(100)), "lazy_list");
+                auto content = [](LazyListScope& s) {
+                    s.Item([] { Box(RequiredSize({}, Dp(30), Dp(30))); }, rt::Key(100));
+                };
+                if (row) LazyRow(m, state, content, o);
+                else LazyColumn(m, state, content, o);
+            });
+        });
+        const auto root = h.owner.BuildSemanticsTree();
+        const auto* list = FindTag(root, "lazy_list");
+        CHECK(list != nullptr);
+        if (!list) continue;
+        const auto& c = list->config;
+        CHECK(!c.scrollToIndex);
+        CHECK(c.indexForKey && c.indexForKey(rt::Key(100)) == 0);
+        CHECK(c.scrollViewportLength && c.scrollViewportLength() == 30.0f);
+        CHECK(c.scrollViewportPadding && c.scrollViewportPadding() == (reverse ? std::pair{12.0f, 8.0f} : std::pair{8.0f, 12.0f}));
+    }
+}
