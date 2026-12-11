@@ -834,21 +834,44 @@ namespace kiln::foundation {
     }
 
     void Crossfade(rt::Key target, const Modifier& modifier, kiln::Function<void(rt::Key)> content, anim::SpecPtr spec, rt::Key key) {
+        Crossfade(UpdateTransition<std::uint64_t>(target.value, key), modifier, std::move(content), std::move(spec), {}, key);
+    }
+
+    void Crossfade(Transition<std::uint64_t>& t, const Modifier& modifier, kiln::Function<void(rt::Key)> content, anim::SpecPtr spec,
+                   kiln::Function<std::uint64_t(std::uint64_t)> contentKey, rt::Key key) {
         auto& c = *rt::Composition::Current();
-        auto& t = UpdateTransition<std::uint64_t>(target.value, key);
-        auto& items = c.Remember<std::vector<std::uint64_t>>([&] { return std::vector<std::uint64_t>{ target.value }; }, {}, key);
-        if (std::find(items.begin(), items.end(), target.value) == items.end()) items.push_back(target.value);
-        // Finished: only the target remains.
-        if (!t.IsRunning() && t.CurrentState() == t.TargetState()) items = { target.value };
-        Box(modifier, Alignment::TopStart(), false, [&c, &t, &items, content, spec] {
-            for (std::uint64_t k : items) {
-                c.Child([&t, content, k, spec] {
-                    const float a = AnimateFloat<std::uint64_t>(t, [k](std::uint64_t s) { return s == k ? 1.0f : 0.0f; },
-                                                                [spec](const Transition<std::uint64_t>::Segment&) { return spec; });
-                    rt::Key itemKey = rt::Key::Positional();
-                    itemKey.value = k;
-                    Box(Alpha(Modifier{}, a), Alignment::TopStart(), false, [content, itemKey] { content(itemKey); });
-                }, rt::Key(std::int64_t(k)));
+        struct Contents {
+            std::vector<std::uint64_t> visible;   // currentlyVisible
+            std::vector<std::uint64_t> mapped;    // the states contentMap has
+        };
+        const std::uint64_t target = t.TargetState();
+        auto& m = c.Remember<Contents>([&] { return Contents{ { t.CurrentState() }, {} }; }, {}, key);
+        const auto keyOf = [&contentKey](std::uint64_t s) { return contentKey ? contentKey(s) : s; };
+        if (t.CurrentState() == target) {
+            // Not animating: only the target shows.
+            if (m.visible.size() != 1 || m.visible[0] != target) {
+                std::erase_if(m.visible, [target](std::uint64_t s) { return s != target; });
+                m.mapped.clear();
+            }
+        }
+        if (std::find(m.mapped.begin(), m.mapped.end(), target) == m.mapped.end()) {
+            // Replace a state with the same key, if any.
+            const auto same = std::find_if(m.visible.begin(), m.visible.end(), [&](std::uint64_t s) { return keyOf(s) == keyOf(target); });
+            if (same == m.visible.end()) m.visible.push_back(target);
+            else *same = target;
+            m.mapped = m.visible;
+        }
+        const std::vector<std::uint64_t> visible = m.visible;
+        Box(modifier, Alignment::TopStart(), false, [&c, &t, visible, keyOf, content, spec] {
+            for (std::uint64_t state : visible) {
+                c.Child([&t, content, state, spec] {
+                    const AnimatedFloat alpha = AnimateFloatState<std::uint64_t>(t, [state](std::uint64_t s) { return s == state ? 1.0f : 0.0f; },
+                                                                                 [spec](const Transition<std::uint64_t>::Segment&) { return spec; });
+                    rt::Key stateKey = rt::Key::Positional();
+                    stateKey.value = state;
+                    Box(GraphicsLayer(Modifier{}, [alpha](GraphicsLayerParams& p) { p.alpha = alpha.Value(); }), Alignment::TopStart(), false,
+                        [content, stateKey] { content(stateKey); });
+                }, rt::Key(std::int64_t(keyOf(state))));
             }
         }, key);
     }
@@ -866,49 +889,88 @@ namespace kiln::foundation {
     }
 
     namespace {
-        // SizeAnimationModifier: reports an animated size that follows the measured one.
-        struct SizeAnimParams { anim::SpecPtr spec; bool operator==(const SizeAnimParams& o) const { return spec == o.spec; } };
+        // SizeAnimationModifierNode: measures the content and reports a size animating to its.
+        struct SizeAnimParams {
+            anim::SpecPtr spec;
+            Alignment alignment = Alignment::TopStart();
+            kiln::Function<void(IntSize, IntSize)> listener;
+            // A listener is a new lambda each composition (Kotlin compares it by identity).
+            bool operator==(const SizeAnimParams& o) const { return spec == o.spec && alignment == o.alignment && !listener && !o.listener; }
+        };
         struct SizeAnimNode final : ModifierNode, LayoutModifier {
             SizeAnimParams params;
-            std::unique_ptr<anim::Animatable> size;
-            IntSize target{ -1, -1 };
+            // animData: the animation and where the current one started.
+            struct AnimData {
+                std::shared_ptr<anim::Animatable> anim;
+                IntSize startSize;
+            };
+            std::optional<AnimData> data;
+            rt::State<std::uint64_t> dataVersion{ 0 };   // animData is a mutableStateOf
             rt::Job job;
             explicit SizeAnimNode(SizeAnimParams p) : params(std::move(p)) {}
             void OnParamsChanged() {}
             void OnDetach() override { job.Cancel(); }
             LayoutModifier* AsLayout() override { return this; }
-            static rt::Task<> Run(anim::Animatable* a, anim::Vec to, anim::SpecPtr spec) { co_await a->AnimateTo(to, spec); }
+            static IntSize SizeOf(const anim::Vec& v) { return { int(std::lround(v[0])), int(std::lround(v[1])) }; }   // IntSize's converter rounds
+            static anim::Vec VecOf(IntSize s) { return { float(s.width), float(s.height), 0, 0 }; }
+            static rt::Task<> Run(std::shared_ptr<anim::Animatable> a, IntSize to, anim::SpecPtr spec, SizeAnimNode* node, IntSize start,
+                                  kiln::Function<void(IntSize, IntSize)> listener) {
+                const anim::AnimationResult result = co_await a->AnimateTo(VecOf(to), spec);
+                if (result.reason == anim::EndReason::Finished && listener) listener(start, SizeOf(result.endValue));
+                (void)node;
+            }
             // In a lookahead scope: the lookahead pass's constraints (the main pass measures the
             // content with them, so it does not relayout during the animation) and size (the
-            // target).
+            // target). A re-attach may be into a tree without one.
             std::optional<Constraints> lookaheadConstraints;
             std::optional<IntSize> lookaheadSize;
             void OnAttach() override { lookaheadConstraints.reset(); lookaheadSize.reset(); }
+            IntSize AnimateTo(IntSize target) {
+                if (data) {
+                    // A re-attach can leave the size short of its target with nothing running.
+                    const IntSize value = SizeOf(data->anim->Value());
+                    const bool wasInterrupted = !(target == value) && !data->anim->IsRunning();
+                    if (!(VecOf(target) == data->anim->Target()) || wasInterrupted) {
+                        data->startSize = value;
+                        job = rt::Launch(rt::Dispatcher::Main(), Run(data->anim, target, params.spec, this, value, params.listener));
+                    }
+                } else {
+                    data = AnimData{ std::make_shared<anim::Animatable>(VecOf(target), 2), target };
+                    dataVersion.Set(dataVersion.Peek() + 1);
+                }
+                return SizeOf(data->anim->Value());   // read: re-measures every frame of the animation
+            }
             MeasureResult Measure(MeasureScope& s, Measurable& m, const Constraints& c) override {
+                Placeable* placeable;
                 if (s.IsLookingAhead()) {
                     lookaheadConstraints = c;
-                    Placeable& p = m.Measure(c);
-                    lookaheadSize = IntSize{ p.Width(), p.Height() };
-                    return s.Layout(p.Width(), p.Height(), [&p](PlacementScope& place) { place.PlaceRelative(p, 0, 0); });
+                    placeable = &m.Measure(c);
+                } else {
+                    placeable = &m.Measure(lookaheadConstraints.value_or(c));
                 }
-                Placeable& p = m.Measure(lookaheadConstraints.value_or(c));
-                const IntSize full = lookaheadSize.value_or(IntSize{ p.Width(), p.Height() });
-                if (!size) {
-                    size = std::make_unique<anim::Animatable>(anim::Vec{ float(full.width), float(full.height), 0, 0 }, 2);
-                    target = full;
-                } else if (!(full == target)) {
-                    target = full;
-                    job = rt::Launch(rt::Dispatcher::Main(), Run(size.get(), { float(full.width), float(full.height), 0, 0 }, params.spec));
+                const IntSize measured{ placeable->Width(), placeable->Height() };
+                IntSize size;
+                if (s.IsLookingAhead()) {
+                    lookaheadSize = measured;
+                    size = measured;
+                } else {
+                    (void)dataVersion.Get();
+                    // Constrained to the incoming constraints, so the parent does not center it.
+                    size = c.Constrain(AnimateTo(lookaheadSize.value_or(measured)));
                 }
-                const anim::Vec& v = size->Value();   // read: re-measures every frame of the animation
-                const IntSize now = c.Constrain(IntSize{ int(std::lround(v[0])), int(std::lround(v[1])) });
-                return s.Layout(now.width, now.height, [&p](PlacementScope& place) { place.PlaceRelative(p, 0, 0); });
+                const Alignment alignment = params.alignment;
+                const ui::LayoutDirection dir = s.Direction();
+                Placeable* p = placeable;
+                return s.Layout(size.width, size.height, [p, measured, size, alignment, dir](PlacementScope& place) {
+                    const IntOffset offset = alignment.Align(measured, size, dir);
+                    place.Place(*p, offset.x, offset.y);
+                });
             }
         };
     }
 
-    Modifier AnimateContentSize(Modifier m, anim::SpecPtr spec) {
-        return m.With<SizeAnimNode>(SizeAnimParams{ std::move(spec) });
+    Modifier AnimateContentSize(Modifier m, anim::SpecPtr spec, Alignment alignment, kiln::Function<void(IntSize, IntSize)> finishedListener) {
+        return ClipToBounds(std::move(m)).With<SizeAnimNode>(SizeAnimParams{ std::move(spec), alignment, std::move(finishedListener) });
     }
 
     // --- AnimatedContent ----------------------------------------------------------------------

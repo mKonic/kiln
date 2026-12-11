@@ -324,12 +324,22 @@ namespace kiln::foundation {
     void AnimatedContent(Transition<std::uint64_t>& transition, const Modifier& modifier, kiln::Function<void(rt::Key)> content,
                          kiln::Function<ContentTransform(AnimatedContentTransitionScope&)> transitionSpec = {},
                          Alignment contentAlignment = Alignment::TopStart(), rt::Key key = {});
-    // animateContentSize(spring): the size follows content size changes with an animation.
-    Modifier AnimateContentSize(Modifier m, anim::SpecPtr spec = anim::Spring(1.0f, anim::spring::StiffnessMediumLow, 0.5f));
+    // animateContentSize(animationSpec, alignment, finishedListener): clips to its bounds and
+    // reports a size that animates towards the content's (the lookahead size in a lookahead
+    // scope), the content placed by `alignment` meanwhile. finishedListener(initial, target) runs
+    // when an animation finishes; after an interruption the initial size is where it was taken
+    // over. Default: spring(MediumLow, 1 px threshold).
+    Modifier AnimateContentSize(Modifier m, anim::SpecPtr spec = anim::Spring(1.0f, anim::spring::StiffnessMediumLow, 1.0f),
+                                Alignment alignment = Alignment::TopStart(), kiln::Function<void(IntSize, IntSize)> finishedListener = {});
 
     // Crossfade(targetState, animationSpec = tween()): the old content fades out while the new one
     // fades in, both kept until the fade ends. The key identifies the content.
     void Crossfade(rt::Key target, const Modifier& modifier, kiln::Function<void(rt::Key)> content,
                    anim::SpecPtr spec = anim::Tween(), rt::Key key = {});
+    // Transition.Crossfade(modifier, animationSpec, contentKey): on the transition's clock. States
+    // with the same contentKey are one content (a new state replaces it without a fade, keeping
+    // its composition); null contentKey: the state itself.
+    void Crossfade(Transition<std::uint64_t>& transition, const Modifier& modifier, kiln::Function<void(rt::Key)> content,
+                   anim::SpecPtr spec = anim::Tween(), kiln::Function<std::uint64_t(std::uint64_t)> contentKey = {}, rt::Key key = {});
 
 }

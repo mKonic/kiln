@@ -1,5 +1,6 @@
 #include "kiln/test/ComposeUiTest.h"
 
+#include "kiln/foundation/Compose.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/Configuration.h"
@@ -276,18 +277,25 @@ namespace kiln::test {
             config.densityDpi = ui::RoundJava(density.density * 160);
             config.fontScale = density.fontScale;
             m_Composition->Provide(ui::LocalConfiguration, config, [this, density, content] {
-                m_Composition->Provide(ui::LocalDensity, density, content);
+                // The test activity hosts the content WRAP_CONTENT: it measures with loose
+                // constraints (up to the window) and sits at the top start.
+                m_Composition->Provide(ui::LocalDensity, density, [content] { foundation::Box({}, ui::Alignment::TopStart(), false, content); });
             });
         });
+        // setContent composes now (composeInitial), whatever the clock.
+        m_InFrame = true;
+        Pump();
+        m_InFrame = false;
         WaitForIdle();
     }
 
     bool ComposeUiTest::Pump() {
         auto& d = rt::Dispatcher::Main();
         d.RunPending();
-        // The Recomposer waits for a frame of the test clock: without autoAdvance, state changes
-        // recompose at the next advance, while layout still happens now.
-        const bool recomposed = (m_Clock.autoAdvance || m_InFrame) && rt::Composition::RecomposeAll();
+        // The Recomposer waits for a frame of the test clock: state changes recompose in the next
+        // frame (after its frame callbacks), which WaitForIdle runs with autoAdvance; layout still
+        // happens now.
+        const bool recomposed = m_InFrame && rt::Composition::RecomposeAll();
         m_Owner.MeasureAndLayout(m_Options.windowSize);
         d.RunPending();
         return recomposed;
@@ -334,7 +342,7 @@ namespace kiln::test {
         std::optional<Clock::time_point> deadline;
         for (int frames = 0;;) {
             for (int i = 0; i < 100 && Pump(); ++i) {}
-            if (m_Clock.autoAdvance && (rt::Dispatcher::Main().HasFrameWaiters() || m_Composition->HasInvalidScopes())) {
+            if (m_Clock.autoAdvance && (rt::Dispatcher::Main().HasFrameWaiters() || m_Composition->HasInvalidScopes() || rt::Observation::HasPendingChanges())) {
                 if (++frames > kMaxFrames)
                     throw ComposeNotIdleException("WaitForIdle: frames were still wanted after a minute of the clock (an endless animation?)");
                 RunFrame();
