@@ -2,6 +2,8 @@
 #include <kiln/Function.h>
 
 #include <algorithm>
+#include <cfloat>
+#include <cmath>
 #include <random>
 #include <stdexcept>
 
@@ -1029,7 +1031,7 @@ namespace kiln::navigation {
                 case 1: if (auto* b = std::get_if<bool>(&v.v)) return *b; break;
                 case 2: if (auto* i = std::get_if<std::int64_t>(&v.v)) return std::int32_t(*i); break;
                 case 3: if (auto* i = std::get_if<std::int64_t>(&v.v)) return std::int64_t(*i); break;
-                case 4: if (auto* d = std::get_if<double>(&v.v)) return float(*d); break;
+                case 4: if (auto* d = std::get_if<double>(&v.v); d && !(std::isfinite(*d) && std::abs(*d) > FLT_MAX)) return float(*d); break;
                 case 5: if (auto* str = std::get_if<std::string>(&v.v)) return *str; break;
             }
             return {};

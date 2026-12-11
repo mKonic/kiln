@@ -3,6 +3,10 @@
 
 #include "kiln/runtime/Saveable.h"
 
+#include <climits>
+#include <limits>
+#include <memory>
+
 using namespace kiln;
 using namespace kiln::rt;
 
@@ -291,4 +295,95 @@ TEST(RememberedStatesSurviveRecreation) {
     CHECK_EQ(field->TextUtf8(), std::string("hello world"));
     field->Undo();
     CHECK_EQ(field->TextUtf8(), std::string("hello"));
+}
+
+TEST(TextSaversFallBackOnCorruptedValues) {
+    using namespace kiln::text;
+    using List = SavedValue::List;
+    SpanStyle span;
+    span.color = ui::Color(0xFF112233u);
+    span.fontSize = Sp(20);
+    span.fontWeight = FontWeight::Bold();
+    span.fontStyle = FontStyle::Italic;
+    span.textDecoration = TextDecoration::Underline;
+    SavedValue saved = SpanStyleSaver().save(span);
+    List& l = std::get<List>(saved.v);
+    l[0] = SavedValue(std::numeric_limits<double>::quiet_NaN());   // colour
+    std::get<List>(l[1].v)[1] = SavedValue(9);                     // TextUnit type
+    l[2] = SavedValue(5000);                                       // weight above 1000
+    l[3] = SavedValue(7);                                          // no such FontStyle
+    l[12] = SavedValue(1e300);                                     // decoration
+    const auto restored = SpanStyleSaver().restore(saved);
+    CHECK(restored.has_value());
+    if (restored) {
+        CHECK(restored->color == ui::Color::Unspecified());
+        CHECK(restored->fontSize.type == TextUnit::Type::Unspecified);
+        CHECK(restored->fontWeight == std::optional(FontWeight{ 400 }));
+        CHECK(restored->fontStyle == std::optional(FontStyle::Normal));
+        CHECK(restored->textDecoration == std::optional(TextDecoration::None));
+    }
+
+    ParagraphStyle para;
+    para.textAlign = TextAlign::Center;
+    para.lineBreak = LineBreak::Heading();
+    SavedValue p = ParagraphStyleSaver().save(para);
+    List& pl = std::get<List>(p.v);
+    pl[0] = SavedValue(200);                                       // no such TextAlign
+    std::get<List>(pl[6].v)[0] = SavedValue(300);                  // strategy past uint8
+    const auto back = ParagraphStyleSaver().restore(p);
+    CHECK(back.has_value());
+    if (back) {
+        CHECK(back->textAlign == TextAlign::Unspecified);
+        CHECK_EQ(int(back->lineBreak.strategy), 0);
+        CHECK_EQ(int(back->lineBreak.strictness), int(LineBreak::Heading().strictness));
+    }
+}
+
+TEST(RememberedStatesRejectCorruptedSavedValues) {
+    using namespace kiln::foundation;
+    // Saves one state's values, lets `corrupt` change them and restores them in a new life.
+    const auto roundTrip = [](kiln::Function<void(bool)> remember, kiln::Function<void(SavedValue&)> corrupt, kiln::Function<void()> change = {}) {
+        std::vector<std::uint8_t> saved;
+        {
+            Root a(saved);
+            a.Run([&] { remember(true); });
+            if (change) change();
+            auto values = SaveableStateRegistry::Deserialize(a.Save());
+            for (auto& [key, list] : values)
+                for (auto& v : list) corrupt(v);
+            saved = SaveableStateRegistry::Serialize(values);
+        }
+        auto b = std::make_unique<Root>(saved);   // kept alive by the caller: it owns the states
+        b->Run([&] { remember(false); });
+        return b;
+    };
+    ScrollState* scroll = nullptr;
+    for (const SavedValue bad : { SavedValue(std::numeric_limits<double>::quiet_NaN()), SavedValue(1e300), SavedValue(0.5) }) {
+        const auto life = roundTrip([&](bool) { scroll = &RememberScrollState(7); }, [&](SavedValue& v) { v = bad; });
+        CHECK_EQ(scroll->Value(), 7);
+    }
+    LazyListState* list = nullptr;
+    auto listLife = roundTrip([&](bool) { list = &RememberLazyListState(3, 4); },
+              [](SavedValue& v) { std::get<SavedValue::List>(v.v)[0] = SavedValue(1e12); });
+    CHECK_EQ(list->FirstVisibleItemIndex(), 3);
+
+    // [text, selection start, end, staging, undo count, redo count, then 9 values an operation].
+    TextFieldState* field = nullptr;
+    const auto rememberField = [&](bool) { field = &RememberTextFieldState(""); };
+    const auto type = [&] { field->SetTextAndPlaceCursorAtEnd("hello"); };
+    auto life = roundTrip(rememberField, [](SavedValue&) {}, type);
+    CHECK(field->CanUndo());
+    life = roundTrip(rememberField, [](SavedValue& v) {
+        auto& l = std::get<SavedValue::List>(v.v);
+        l[7] = SavedValue("");   // neither text changed
+        l[8] = SavedValue("");
+    }, type);
+    CHECK_EQ(field->TextUtf8(), std::string("hello"));
+    CHECK(!field->CanUndo());
+    life = roundTrip(rememberField, [](SavedValue& v) {
+        auto& l = std::get<SavedValue::List>(v.v);
+        l[4] = SavedValue(1000000);    // more operations than saved
+        l[6] = SavedValue(INT_MAX);    // replaying would overflow
+    }, type);
+    CHECK(!field->CanUndo());
 }

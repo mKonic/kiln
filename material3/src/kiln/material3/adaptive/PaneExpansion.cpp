@@ -12,6 +12,8 @@
 #include "kiln/ui/Locals.h"
 
 #include <algorithm>
+#include <cfloat>
+#include <cmath>
 #include <map>
 
 namespace kiln::material3::adaptive {
@@ -256,11 +258,17 @@ namespace kiln::material3::adaptive {
                     if (!list) return std::nullopt;
                     auto map = std::make_shared<DataMap>();
                     auto i64 = [](const rt::SavedValue& v) { const auto* p = std::get_if<std::int64_t>(&v.v); return p ? *p : 0; };
-                    auto f64 = [](const rt::SavedValue& v) { const auto* p = std::get_if<double>(&v.v); return p ? *p : 0.0; };
+                    // NaN stays (an unset proportion); a finite value a float cannot hold falls back to 0.
+                    auto f64 = [](const rt::SavedValue& v) {
+                        const auto* p = std::get_if<double>(&v.v);
+                        return p && !(std::isfinite(*p) && std::abs(*p) > FLT_MAX) ? *p : 0.0;
+                    };
                     for (const auto& entry : *list) {
                         const auto* e = std::get_if<rt::SavedValue::List>(&entry.v);
                         if (!e || e->size() != 8) continue;
                         Key key;
+                        const auto role = [&](std::size_t k) { return i64((*e)[k]) >= 0 && i64((*e)[k]) <= std::int64_t(ThreePaneScaffoldRole::Tertiary); };
+                        if (i64((*e)[0]) && (!role(1) || !role(2))) continue;   // no such pane: not a saved key
                         if (i64((*e)[0])) key.expandedPanes = std::pair{ ThreePaneScaffoldRole(i64((*e)[1])), ThreePaneScaffoldRole(i64((*e)[2])) };
                         auto d = std::make_shared<PaneExpansionState::Data>();
                         d->firstPaneWidth.Set(int(i64((*e)[3])));

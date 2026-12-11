@@ -65,6 +65,7 @@
 #include "kiln/material3/AppBarRow.h"
 #include "kiln/material3/NavigationTransitions.h"
 #include "kiln/material3/adaptive/NavigationSuiteScaffold.h"
+#include "kiln/material3/adaptive/PaneExpansion.h"
 #include "kiln/material3/adaptive/PaneScaffoldValue.h"
 #include "kiln/material3/adaptive/WindowAdaptiveInfo.h"
 #include "kiln/material3/ButtonGroup.h"
@@ -15382,4 +15383,33 @@ TEST(SliderStateDragFromCode) {
     CHECK(draggingInside);
     CHECK(!state.IsDragging());
     CHECK(std::abs(state.Value() - 0.5f) < 0.01f);
+}
+
+TEST(PaneExpansionStateRestoresUnsetProportionsAndSkipsUnknownPanes) {
+    using Values = rt::SaveableStateRegistry::Values;
+    using namespace adaptive;
+    const ThreePaneScaffoldValue value{ PaneAdaptedValue::Expanded(), PaneAdaptedValue::Expanded(), PaneAdaptedValue::Hidden() };
+    kiln::Function<float()> proportion = [value] { return RememberPaneExpansionState(value).FirstPaneProportion(); };
+    const Values saved = ComposeSaved<float>(Values{}, proportion).second;
+    CHECK(std::isnan(RestoreSaved(saved, proportion)));   // unset stays unset
+    // Each entry: [has panes, first, second, width, proportion, offset, anchor type, anchor value].
+    const auto withEntry = [&](std::size_t index, rt::SavedValue v) {
+        Values r = saved;
+        for (auto& [key, values] : r)
+            for (auto& map : values)
+                if (auto* entries = std::get_if<rt::SavedValue::List>(&map.v))
+                    for (auto& e : *entries)
+                        if (auto* l = std::get_if<rt::SavedValue::List>(&e.v); l && index < l->size()) (*l)[index] = v;
+        return r;
+    };
+    CHECK_EQ(RestoreSaved(withEntry(4, 0.3), proportion), 0.3f);
+    CHECK_EQ(RestoreSaved(withEntry(4, 1e300), proportion), 0.0f);
+    // A pane that does not exist is not a saved key: the state starts unset.
+    Values unknown = withEntry(4, 0.3);
+    for (auto& [key, values] : unknown)
+        for (auto& map : values)
+            if (auto* entries = std::get_if<rt::SavedValue::List>(&map.v))
+                for (auto& e : *entries)
+                    if (auto* l = std::get_if<rt::SavedValue::List>(&e.v); l && l->size() == 8) { (*l)[0] = 1; (*l)[1] = 9; }
+    CHECK(std::isnan(RestoreSaved(unknown, proportion)));
 }

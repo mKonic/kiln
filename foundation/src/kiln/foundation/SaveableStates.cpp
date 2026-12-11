@@ -10,12 +10,21 @@
 #include "kiln/text/Savers.h"
 
 #include <algorithm>
+#include <climits>
+#include <cstdint>
 
 namespace kiln::foundation {
 
     namespace {
-        int IntAt(const rt::SavedValue::List& l, std::size_t i) { return i < l.size() ? int(rt::SavedNumber(l[i]).value_or(0)) : 0; }
-        double NumberAt(const rt::SavedValue::List& l, std::size_t i) { return i < l.size() ? rt::SavedNumber(l[i]).value_or(0) : 0; }
+        // A whole number an int holds, else nullopt (a corrupted bundle, never cast blindly).
+        std::optional<int> IntIn(const rt::SavedValue::List& l, std::size_t i) {
+            const auto n = i < l.size() ? rt::SavedInteger(l[i], INT_MIN, INT_MAX) : std::nullopt;
+            return n ? std::optional<int>(int(*n)) : std::nullopt;
+        }
+        int IntAt(const rt::SavedValue::List& l, std::size_t i) { return IntIn(l, i).value_or(0); }
+        std::int64_t Int64At(const rt::SavedValue::List& l, std::size_t i) {
+            return i < l.size() ? rt::SavedInteger(l[i], INT64_MIN, INT64_MAX).value_or(0) : 0;
+        }
 
         // A lazy state as [firstVisibleItemIndex, firstVisibleItemScrollOffset].
         template<typename S>
@@ -25,8 +34,9 @@ namespace kiln::foundation {
                     return rt::SavedValue::List{ s->FirstVisibleItemIndex(), s->FirstVisibleItemScrollOffset() };
                 },
                 [](const rt::SavedValue::List& l) -> std::optional<std::shared_ptr<S>> {
-                    if (l.size() < 2) return std::nullopt;
-                    return std::make_shared<S>(IntAt(l, 0), IntAt(l, 1));
+                    const auto index = IntIn(l, 0), offset = IntIn(l, 1);
+                    if (l.size() != 2 || !index || !offset) return std::nullopt;
+                    return std::make_shared<S>(*index, *offset);
                 });
             return *rt::RememberSaveable<std::shared_ptr<S>>([&] { return std::make_shared<S>(index, offset); }, saver, {}, key);
         }
@@ -36,7 +46,7 @@ namespace kiln::foundation {
         rt::Saver<std::shared_ptr<ScrollState>> saver{
             [](const std::shared_ptr<ScrollState>& s) { return rt::SavedValue(s->Value()); },
             [](const rt::SavedValue& v) -> std::optional<std::shared_ptr<ScrollState>> {
-                if (auto n = rt::SavedNumber(v)) return std::make_shared<ScrollState>(int(*n));
+                if (const auto n = rt::SavedInteger(v, INT_MIN, INT_MAX)) return std::make_shared<ScrollState>(int(*n));
                 return std::nullopt;
             },
         };
@@ -56,9 +66,10 @@ namespace kiln::foundation {
             },
             [pageCount](const rt::SavedValue::List& l) -> std::optional<std::shared_ptr<PagerState>> {
                 if (l.size() < 3) return std::nullopt;
+                const auto page = IntIn(l, 0);
                 const auto offset = rt::SavedNumber(l[1]);
-                if (!offset || !(*offset >= -0.5 && *offset <= 0.5)) return std::nullopt;
-                return std::make_shared<PagerState>(IntAt(l, 0), float(*offset), pageCount);
+                if (!page || !offset || !(*offset >= -0.5 && *offset <= 0.5)) return std::nullopt;
+                return std::make_shared<PagerState>(*page, float(*offset), pageCount);
             });
         auto& s = rt::RememberSaveable<std::shared_ptr<PagerState>>(
             [&] { return std::make_shared<PagerState>(initialPage, initialFraction, pageCount); }, saver, {}, key);
@@ -110,14 +121,28 @@ namespace kiln::foundation {
                     if (i + 9 > l.size()) return std::nullopt;
                     auto str = [&](std::size_t k) { const auto* v = std::get_if<std::string>(&l[k].v); return v ? ToUtf16(*v) : std::u16string(); };
                     TextUndoOperation op{ IntAt(l, i), str(i + 1), str(i + 2), { IntAt(l, i + 3), IntAt(l, i + 4) },
-                                          { IntAt(l, i + 5), IntAt(l, i + 6) }, std::int64_t(NumberAt(l, i + 7)), IntAt(l, i + 8) != 0 };
+                                          { IntAt(l, i + 5), IntAt(l, i + 6) }, Int64At(l, i + 7), IntAt(l, i + 8) != 0 };
                     i += 9;
+                    // As TextUndoOperation requires: some text changed, at an index that is
+                    // inside a text field (replaying it must not overflow).
+                    const std::size_t longest = std::max(op.preText.size(), op.postText.size());
+                    if ((op.preText.empty() && op.postText.empty()) || op.index < 0 || longest > std::size_t(INT_MAX - op.index))
+                        return std::nullopt;
                     return op;
                 };
                 if (l.size() >= 6) {
                     if (IntAt(l, 3)) saved.undo.staging = readOp();
-                    for (int k = 0, n = IntAt(l, 4); k < n; ++k) if (auto op = readOp()) saved.undo.undo.push_back(*op);
-                    for (int k = 0, n = IntAt(l, 5); k < n; ++k) if (auto op = readOp()) saved.undo.redo.push_back(*op);
+                    // Counts come from the bundle: stop at the first operation missing or invalid.
+                    for (int k = 0, n = IntAt(l, 4); k < n; ++k) {
+                        auto op = readOp();
+                        if (!op) break;
+                        saved.undo.undo.push_back(*op);
+                    }
+                    for (int k = 0, n = IntAt(l, 5); k < n; ++k) {
+                        auto op = readOp();
+                        if (!op) break;
+                        saved.undo.redo.push_back(*op);
+                    }
                 }
                 if (i < l.size()) {
                     TextStyleBuffer styles;
