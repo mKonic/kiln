@@ -1934,3 +1934,141 @@ TEST(LazyListContentPaddingWrapOverscrollAndRtl) {
         }
     }
 }
+
+TEST(LazyListArrangements) {
+    // LazyArrangementsTest: items of 10 and 8 px in a 50 px list that they do not fill.
+    struct Case { bool vertical; bool rtl; bool reverse; std::optional<Arrangement> arrangement; int p0, p1; };
+    const Case cases[] = {
+        { true, false, false, std::nullopt, 0, 10 },                 // column_defaultArrangementIsTop
+        { true, false, false, Arrangement::Center(), 16, 26 },
+        { true, false, false, Arrangement::Bottom(), 32, 42 },
+        { true, false, false, Arrangement::SpacedBy(Dp(5)), 0, 15 },
+        { false, false, false, std::nullopt, 0, 10 },                // row_defaultArrangementIsStart
+        { false, false, false, Arrangement::Center(), 16, 26 },
+        { false, false, false, Arrangement::End(), 32, 42 },
+        { false, false, false, Arrangement::SpacedBy(Dp(5)), 0, 15 },
+        { false, true, false, Arrangement::Start(), 40, 32 },        // row_rtl_startArrangement
+        { false, true, false, Arrangement::End(), 8, 0 },
+        { false, true, false, Arrangement::SpacedBy(Dp(5)), 40, 27 },
+        { true, false, true, std::nullopt, 40, 32 },                 // column_defaultArrangementIsBottomWithReverseLayout
+        { false, false, true, std::nullopt, 40, 32 },                // row_defaultArrangementIsEndWithReverseLayout
+    };
+    for (const Case& k : cases) {
+        std::map<int, LayoutNode*> nodes;
+        float listStart = 0;
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.arrangement = k.arrangement;
+        options.reverseLayout = k.reverse;
+        h.Run([&] {
+            auto body = [&] {
+                Column(Modifier{}, [&] {
+                    auto content = [&](LazyListScope& s) {
+                        s.Items(2, [&](int i) { const float d = i == 0 ? 10.0f : 8.0f; Box(Sink(SizeMod(Modifier{}, Dp(d), Dp(d)), nodes, i)); });
+                    };
+                    Modifier m = OnPlaced(SizeMod(Modifier{}, Dp(50), Dp(50)), [&](const LayoutCoordinates& c) { listStart = k.vertical ? c.PositionInRoot().y : c.PositionInRoot().x; });
+                    if (k.vertical) LazyColumn(m, state, content, options);
+                    else LazyRow(m, state, content, options);
+                });
+            };
+            if (k.rtl) rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Rtl, body);
+            else body();
+        });
+        auto at = [&](int i) { return nodes.count(i) ? (k.vertical ? nodes[i]->PositionInRoot().y : nodes[i]->PositionInRoot().x) - listStart : -999.0f; };
+        CHECK_EQ(at(0), float(k.p0));
+        CHECK_EQ(at(1), float(k.p1));
+    }
+    {
+        // column_whenArrangementChanges.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        rt::State<bool> bottom{ false };
+        h.Run([&] {
+            LazyListOptions options;
+            options.arrangement = bottom.Get() ? Arrangement::Bottom() : Arrangement::Top();
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(50), Dp(50)), state, [&](LazyListScope& s) {
+                    s.Items(2, [&](int i) { const float d = i == 0 ? 10.0f : 8.0f; Box(Sink(SizeMod(Modifier{}, Dp(d), Dp(d)), nodes, i)); });
+                }, options);
+            });
+        });
+        CHECK(nodes.count(1) && nodes[1]->PositionInRoot().y == 10.0f);
+        bottom.Set(true);
+        h.Pump();
+        CHECK(nodes.count(0) && nodes[0]->PositionInRoot().y == 32.0f);
+        CHECK(nodes.count(1) && nodes[1]->PositionInRoot().y == 42.0f);
+    }
+}
+
+TEST(LazyListSpacing) {
+    auto list = [](Harness& h, LazyListState& state, std::map<int, LayoutNode*>& nodes, Modifier m, int items, float item, Dp spacing,
+                   kiln::Function<void(const LayoutCoordinates&)> placed = {}) {
+        LazyListOptions options;
+        options.arrangement = Arrangement::SpacedBy(spacing);
+        h.Run([&, m, items, item, options] {
+            Column(Modifier{}, [&] {
+                Modifier mm = placed ? OnPlaced(m, [&](const LayoutCoordinates& c) { placed(c); }) : m;
+                LazyColumn(mm, state, [&](LazyListScope& s) {
+                    s.Items(items, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(item), Dp(item)), nodes, i)); });
+                }, options);
+            });
+        });
+    };
+    {
+        // LazyArrangementsTest.column_spacing_affects_wrap_content.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        int size = -1;
+        list(h, state, nodes, Modifier{}, 2, 10, Dp(10), [&](const LayoutCoordinates& c) { size = c.Size().width * 1000 + c.Size().height; });
+        CHECK_EQ(size, 10030);
+    }
+    {
+        // column_spacing_scrolledToTheBottom.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        list(h, state, nodes, SizeMod(Modifier{}, Dp(35), Dp(35)), 3, 10, Dp(10));
+        state.ConsumeScrollDelta(20);
+        h.Pump();
+        CHECK(nodes.count(1) && nodes[1]->PositionInRoot().y == 5.0f);
+        CHECK(nodes.count(2) && nodes[2]->PositionInRoot().y == 25.0f);
+    }
+    for (const int by : { 34, 32 }) {
+        // column_scrollingByExactlyTheItemSizePlusSpacer_switchesTheFirstVisibleItem / ...PlusHalfTheSpacer_staysOnTheSameItem.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        list(h, state, nodes, SizeMod(Modifier{}, Dp(30), Dp(90)), 5, 30, Dp(4));
+        state.ConsumeScrollDelta(float(by));
+        h.Pump();
+        CHECK_EQ(state.FirstVisibleItemIndex(), by == 34 ? 1 : 0);
+        CHECK_EQ(state.FirstVisibleItemScrollOffset(), by == 34 ? 0 : 32);
+    }
+    {
+        // column_negativeSpacing_itemsVisible: items overlap by half; scrolling by half moves one.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        list(h, state, nodes, SizeMod(Modifier{}, Dp(10), Dp(10)), 100, 10, Dp(-5));
+        CHECK(nodes.count(1) && nodes[1]->PositionInRoot().y == 5.0f);
+        state.ConsumeScrollDelta(5);
+        h.Pump();
+        CHECK_EQ(state.FirstVisibleItemIndex(), 1);
+        CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
+        CHECK(nodes.count(0) && nodes[0]->PositionInRoot().y == -5.0f);
+        CHECK(nodes.count(1) && nodes[1]->PositionInRoot().y == 0.0f);
+    }
+    {
+        // column_negativeSpacingLargerThanItem_itemsVisible.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state(2);
+        list(h, state, nodes, SizeMod(Modifier{}, Dp(10), Dp(10)), 4, 10, Dp(-15));
+        for (int i = 0; i < 4; ++i) CHECK(nodes.count(i) && nodes[i]->PositionInRoot().y == 0.0f);
+        CHECK_EQ(state.FirstVisibleItemIndex(), 0);
+        CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
+    }
+}

@@ -1635,7 +1635,9 @@ namespace kiln::foundation {
 
         // One measured line: its cells and main-axis size.
         struct Cell { int index; Slot* slot; Placeable* p; int crossPos; int column; Constraints constraints; };
-        struct MLine { int line, first, last; std::vector<Cell> cells; int size; };
+        // step: to the next line's start, size + spacing, at least 0 (mainAxisSizeWithSpacings; the
+        // last line has no spacing after it).
+        struct MLine { int line, first, last; std::vector<Cell> cells; int size; int step = 0; };
         // Slots composed earlier stay attached until the final children are set: detaching one
         // mid-measure would detach its content (a focused item would lose its pin).
         std::vector<LayoutNode*> active;
@@ -1666,6 +1668,7 @@ namespace kiln::foundation {
                 ml.size = std::max(ml.size, vertical ? p.Height() : p.Width());
                 slot += span;
             }
+            ml.step = std::max(0, ml.size + (line == LineCount() - 1 ? 0 : spacing));
             return ml;
         };
 
@@ -1755,7 +1758,7 @@ namespace kiln::foundation {
         // Scrolled backward past the first line, or room in the padding: measure earlier lines.
         while (pos > minOffset && line > 0) {
             --line;
-            pos -= measureLine(line).size + spacing;
+            pos -= measureLine(line).step;
         }
         float consumed = delta;
         if (pos > 0) { consumed += float(pos) - remainder; remainder = 0; pos = 0; }   // reached the very start
@@ -1764,17 +1767,17 @@ namespace kiln::foundation {
         const int viewport = mainMax - before - after;
         for (;;) {
             MLine ml = measureLine(line);
-            if (pos + ml.size + spacing <= minOffset && line < lineCount - 1) { pos += ml.size + spacing; ++line; continue; }
+            if (pos + ml.step <= minOffset && line < lineCount - 1) { pos += ml.step; ++line; continue; }
             lines.push_back(std::move(ml));
             break;
         }
-        int end = pos + lines.back().size;
+        int end = pos + lines.back().step;   // the next line's start (the content end after the last)
         // Until the end padding is reached (maxMainAxis, at least 0), and while lines still
         // start in the before padding (padding larger than the list).
         const int maxMainAxis = std::max(0, viewport + after);
-        while ((end < maxMainAxis || end + spacing <= 0) && lines.back().line < lineCount - 1) {
+        while ((end < maxMainAxis || end <= 0) && lines.back().line < lineCount - 1) {
             lines.push_back(measureLine(lines.back().line + 1));
-            end += spacing + lines.back().size;
+            end += lines.back().step;
         }
         // Content ends before the viewport does: pull back (measuring earlier lines) and give the
         // unconsumed part back.
@@ -1788,13 +1791,13 @@ namespace kiln::foundation {
             remainder = 0;
             while (pos > -before && lines.front().line > 0) {
                 lines.insert(lines.begin(), measureLine(lines.front().line - 1));
-                pos -= lines.front().size + spacing;
+                pos -= lines.front().step;
             }
             if (pos > 0) { consumed += float(pos); end -= pos; pos = 0; }
         }
         // Drop lines that ended up above the viewport (and its padding) after the pull-back.
-        while (lines.size() > 1 && pos + lines.front().size + spacing <= minOffset) {
-            pos += lines.front().size + spacing;
+        while (lines.size() > 1 && pos + lines.front().step <= minOffset) {
+            pos += lines.front().step;
             lines.erase(lines.begin());
         }
 
@@ -1804,8 +1807,8 @@ namespace kiln::foundation {
         std::size_t stateLine = 0;
         int stateOffset = -pos;
         if (before > 0 || spacing < 0)
-            while (stateOffset != 0 && lines[stateLine].size + spacing <= stateOffset && stateLine + 1 < lines.size()) {
-                stateOffset -= lines[stateLine].size + spacing;
+            while (stateOffset != 0 && lines[stateLine].step <= stateOffset && stateLine + 1 < lines.size()) {
+                stateOffset -= lines[stateLine].step;
                 ++stateLine;
             }
         const int stateIndex = lines[stateLine].first;
@@ -1813,7 +1816,7 @@ namespace kiln::foundation {
         std::vector<int> offsets;
         {
             int p = pos;
-            for (auto& l : lines) { offsets.push_back(p); p += l.size + spacing; }
+            for (auto& l : lines) { offsets.push_back(p); p += l.step; }
         }
         if (!pass.approach) {
             st.m_Lines.clear();
@@ -1831,7 +1834,7 @@ namespace kiln::foundation {
                 }
                 return cells;
             };
-            const int lastEnd = offsets.back() + lines.back().size + spacing;
+            const int lastEnd = offsets.back() + lines.back().step;
             UpdatePrefetch(self, delta, lines.front().line, lastLine, lineCount, lastEnd - viewport, -offsets.front(), cellsOf);
         }
 
@@ -1855,7 +1858,7 @@ namespace kiln::foundation {
                 }
             if (!sticking) sticking = measureLine(headerLine);
             int off = itemOffset == kNone ? -before : std::max(-before, itemOffset);
-            if (nextHeader != kNone) off = std::min(off, nextHeader - (sticking->size + spacing));
+            if (nextHeader != kNone) off = std::min(off, nextHeader - sticking->step);
             stickingOffset = off;
         }
         stickingSize = sticking ? sticking->size : 0;
@@ -1959,7 +1962,7 @@ namespace kiln::foundation {
         }
         // The main axis wraps the content (and its padding) within the constraints; the viewport
         // used to fill stays the available size.
-        const int contentEnd = offsets.back() + lines.back().size + (lines.back().line == lineCount - 1 ? 0 : spacing);
+        const int contentEnd = offsets.back() + lines.back().step;
         const int mainMinContent = std::max(0, (vertical ? c.minHeight : c.minWidth) - before - after);
         const int mainContent = std::clamp(contentEnd, mainMinContent, std::max(mainMinContent, viewport));
         const int mainSize = vertical ? c.ConstrainHeight(mainContent + before + after) : c.ConstrainWidth(mainContent + before + after);
@@ -2090,7 +2093,7 @@ namespace kiln::foundation {
             std::vector<Placed> beforeItems;
             int acc = offsets.front();
             for (const auto& l : extraBefore) {
-                acc -= l.size + spacing;
+                acc -= l.step;
                 for (const auto& cell : l.cells) beforeItems.push_back({ cell.p, toScreen(acc, l.size), cell.crossPos, nullptr, {} });
             }
             placed.insert(placed.end(), beforeItems.rbegin(), beforeItems.rend());
@@ -2098,10 +2101,10 @@ namespace kiln::foundation {
         for (std::size_t i = 0; i < lines.size(); ++i)
             for (const auto& cell : lines[i].cells) placed.push_back({ cell.p, screen[i], cell.crossPos, animOf(cell.index), {} });
         if (extras) {
-            int acc = offsets.back() + lines.back().size + spacing;
+            int acc = offsets.back() + lines.back().step;
             for (const auto& l : extraAfter) {
                 for (const auto& cell : l.cells) placed.push_back({ cell.p, toScreen(acc, l.size), cell.crossPos, nullptr, {} });
-                acc += l.size + spacing;
+                acc += l.step;
             }
         }
         for (auto& [p, a] : fading) placed.push_back({ p, kNone, kNone, a, a->target });   // removed, fading where they were
