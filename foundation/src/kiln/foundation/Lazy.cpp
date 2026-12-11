@@ -118,14 +118,23 @@ namespace kiln::foundation {
             AlignmentH horizontal = AlignmentH::Start();
             AlignmentV verticalAlign = AlignmentV::Top();
         };
+        struct ItemAnim;
+        // animateItem's parent data: the holder offsets each child that has it by the item's
+        // placementDelta (upstream animates per placeable), others go straight to their place.
+        struct ItemAnimData { ItemAnim* anim = nullptr; bool operator==(const ItemAnimData&) const = default; };
+        // The delta now (read in placement), and whether it is in the mirrored (relative) space.
+        IntOffset ItemAnimDelta(const ItemAnim* a, bool& relative);
         // Holder node of one item.
         struct HolderPolicy final : MeasurePolicy {
             kiln::Function<HolderLayout()> layout;
             MeasureResult Measure(MeasureScope& s, std::span<Measurable* const> ch, const Constraints& c) override {
                 const HolderLayout l = layout ? layout() : HolderLayout{};
                 std::vector<Placeable*> ps;
+                std::vector<const ItemAnim*> as;
                 int main = 0, cross = 0;
                 for (Measurable* m : ch) {
+                    const auto* data = std::any_cast<ItemAnimData>(&m->GetParentData().extra);
+                    as.push_back(data ? data->anim : nullptr);
                     Placeable& p = m->Measure(c);
                     const int pm = l.vertical ? p.Height() : p.Width(), pc = l.vertical ? p.Width() : p.Height();
                     main = l.stack ? main + pm : std::max(main, pm);
@@ -133,17 +142,32 @@ namespace kiln::foundation {
                     ps.push_back(&p);
                 }
                 const int w = c.ConstrainWidth(l.vertical ? cross : main), h = c.ConstrainHeight(l.vertical ? main : cross);
-                if (!l.stack) return s.Layout(w, h, [ps](PlacementScope& place) { for (Placeable* p : ps) place.PlaceRelative(*p, 0, 0); });
                 const LayoutDirection dir = s.Direction();
-                return s.Layout(w, h, [ps, l, w, h, dir](PlacementScope& place) {
+                // `rel`: the child's position counted from the start side (placeRelative's).
+                auto put = [w, dir](PlacementScope& place, Placeable& p, const ItemAnim* a, int relX, int y) {
+                    bool relative = true;
+                    const IntOffset d = a ? ItemAnimDelta(a, relative) : IntOffset{};   // read: re-places only
+                    if (relative) place.PlaceRelative(p, relX + d.x, y + d.y);
+                    else place.Place(p, (dir == LayoutDirection::Rtl ? w - relX - p.Width() : relX) + d.x, y + d.y);
+                };
+                if (!l.stack)
+                    return s.Layout(w, h, [ps, as, put](PlacementScope& place) {
+                        for (std::size_t i = 0; i < ps.size(); ++i) put(place, *ps[i], as[i], 0, 0);
+                    });
+                return s.Layout(w, h, [ps, as, put, l, w, h, dir](PlacementScope& place) {
                     int offset = 0;
-                    for (Placeable* p : ps) {
+                    for (std::size_t i = 0; i < ps.size(); ++i) {
+                        Placeable* p = ps[i];
                         const int pm = l.vertical ? p->Height() : p->Width();
                         // reverseLayout mirrors each child within the item (MeasuredItem.place).
                         const int at = l.reverse ? (l.vertical ? h : w) - offset - pm : offset;
-                        // Place, not PlaceRelative: the cross alignment already resolved the direction.
-                        if (l.vertical) place.Place(*p, l.horizontal.Align(p->Width(), w, dir), at);
-                        else place.PlaceRelative(*p, at, l.verticalAlign.Align(p->Height(), h));
+                        if (l.vertical) {
+                            // The cross alignment resolves the direction itself.
+                            const int x = l.horizontal.Align(p->Width(), w, dir);
+                            put(place, *p, as[i], dir == LayoutDirection::Rtl ? w - x - p->Width() : x, at);
+                        } else {
+                            put(place, *p, as[i], at, l.verticalAlign.Align(p->Height(), h));
+                        }
                         offset += pm;
                     }
                 });
@@ -201,6 +225,7 @@ namespace kiln::foundation {
             bool movingAway = false;   // still in the data, animating out past an edge
             anim::Animatable fade{ 1.0f };
             bool appearing = false, disappearing = false, disappeared = false;
+            bool deltaRelative = false;            // the holder was placed relatively (mirrored in RTL)
             Constraints constraints;               // to re-place a disappearing item
             int mainSize = 0;
             rt::Job placementJob, fadeJob;
@@ -254,6 +279,18 @@ namespace kiln::foundation {
             bool Busy() const { return placing || appearing || (disappearing && !disappeared); }
         };
 
+        IntOffset ItemAnimDelta(const ItemAnim* a, bool& relative) {
+            relative = a->deltaRelative;
+            return a->delta.Get();
+        }
+        struct ItemAnimDataNode final : ModifierNode, ParentDataModifier {
+            ItemAnimData params;
+            explicit ItemAnimDataNode(ItemAnimData p) : params(p) {}
+            void OnParamsChanged() {}
+            ParentDataModifier* AsParentData() override { return this; }
+            void ModifyParentData(ParentData& d) const override { d.extra = params; }
+        };
+
         rt::Local<ItemAnim*> LocalItemAnim{ nullptr };
         // LazyItemScopeImpl's max size: the layout's content constraints (less content padding).
         rt::Local<const rt::State<IntSize>*> LocalItemParentSize{ nullptr };
@@ -270,6 +307,7 @@ namespace kiln::foundation {
         if (!a) return m;   // not in a lazy item
         a->specs = std::move(specs);
         a->has = true;
+        m = m.With<ItemAnimDataNode>(ItemAnimData{ a });
         // The fade, read at draw time (graphicsLayer { alpha }).
         return DrawWithContent(std::move(m), [a](ContentDrawScope& d) {
             const float alpha = a->fade.Float();
@@ -1506,9 +1544,10 @@ namespace kiln::foundation {
             // Item positions include the scroll: motion, not structure.
             place.WithMotionFrameOfReferencePlacement([&] {
                 for (const auto& pl : placed) {
-                    const IntOffset dd = pl.anim ? pl.anim->delta.Get() : IntOffset{};
-                    if (pl.relative && !dd.x && !dd.y) place.PlaceRelative(*pl.p, pl.at.x, pl.at.y);
-                    else place.Place(*pl.p, pl.at.x + dd.x, pl.at.y + dd.y);
+                    // The delta moves the item's animated children (HolderPolicy), in this space.
+                    if (pl.anim) pl.anim->deltaRelative = pl.relative;
+                    if (pl.relative) place.PlaceRelative(*pl.p, pl.at.x, pl.at.y);
+                    else place.Place(*pl.p, pl.at.x, pl.at.y);
                 }
             });
         });
@@ -1557,6 +1596,7 @@ namespace kiln::foundation {
             if (it == anims.end() || !it->second->has) continue;
             ItemAnim& a = *it->second;
             const IntOffset cur = item.cur;
+            const int oldSize = a.mainSize;
             a.constraints = item.constraints;
             a.mainSize = item.size;
             a.movingAway = false;
@@ -1582,7 +1622,19 @@ namespace kiln::foundation {
                 }
             } else {
                 a.target = { a.target.x + shift.x, a.target.y + shift.y };
-                if (a.target != cur) a.AnimateDelta({ cur.x - a.target.x, cur.y - a.target.y });
+                if (reverse && animMainSize >= 0) {
+                    // Upstream's targets are offsets from the content start, mirrored only when
+                    // placed: compare those, less the layout's own size change (layoutSizeOffset).
+                    const int sOld = vertical ? a.target.y : a.target.x, sNew = vertical ? cur.y : cur.x;
+                    const int oOld = animMainSize - sOld - oldSize, oNew = mainMax - sNew - item.size;
+                    const int crossD = vertical ? cur.x - a.target.x : cur.y - a.target.y;
+                    if (oOld != oNew || crossD != 0) {
+                        const int mainD = -(oNew - oOld - (mainMax - animMainSize));   // back in screen space
+                        if (mainD != 0 || crossD != 0) a.AnimateDelta(vertical ? IntOffset{ crossD, mainD } : IntOffset{ mainD, crossD });
+                    }
+                } else if (a.target != cur) {
+                    a.AnimateDelta({ cur.x - a.target.x, cur.y - a.target.y });
+                }
                 a.target = cur;
             }
         }
@@ -1810,9 +1862,7 @@ namespace kiln::foundation {
             if (af.animating && !af.disappearing.empty()) {
                 const int need = FadingMainSize(af.disappearing, vertical, reverse, 0);
                 if (vertical) eh = std::max(eh, c.ConstrainHeight(need)); else ew = std::max(ew, c.ConstrainWidth(need));
-                const int mainNow = vertical ? eh : ew;
-                const int sizeShift = reverse && animMainSize >= 0 ? mainNow - animMainSize : 0;
-                AnimPlace(self, af, {}, vertical ? IntOffset{ 0, sizeShift } : IntOffset{ sizeShift, 0 }, mainNow, reverse, spacing, 0, fading);
+                AnimPlace(self, af, {}, IntOffset{}, vertical ? eh : ew, reverse, spacing, 0, fading);
             }
             std::vector<LayoutNode*> nowActive;
             for (auto& [k, a] : af.disappearing) nowActive.push_back(slots[k].holder.get());
@@ -1839,8 +1889,8 @@ namespace kiln::foundation {
             return s.Layout(ew, eh, [out](PlacementScope& place) {
                 place.WithMotionFrameOfReferencePlacement([&] {
                     for (const auto& [p, a] : out) {
-                        const IntOffset d = a->delta.Get();
-                        place.Place(*p, a->target.x + d.x, a->target.y + d.y);
+                        a->deltaRelative = false;
+                        place.Place(*p, a->target.x, a->target.y);
                     }
                 });
             });
@@ -2113,10 +2163,7 @@ namespace kiln::foundation {
         };
         std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> fading;   // placed after the rest
         if (animating) {
-            // In a reverse layout a new layout size moves every target with the end it hangs
-            // from (layoutSizeOffset): that is not a move to animate.
-            const int sizeShift = reverse && animMainSize >= 0 ? mainSize - animMainSize : 0;
-            const int mainShift = (reverse ? appliedScroll : -appliedScroll) + sizeShift;
+            const int mainShift = reverse ? appliedScroll : -appliedScroll;
             const IntOffset shift = vertical ? IntOffset{ 0, mainShift } : IntOffset{ mainShift, 0 };
             std::vector<AnimItem> items;
             for (std::size_t i = 0; i < lines.size(); ++i)
@@ -2231,17 +2278,15 @@ namespace kiln::foundation {
         return s.Layout(w, h, [placed, crossBefore, crossLeft, crossPad, w, h, ha, va, vert, dir](PlacementScope& place) {
             place.WithMotionFrameOfReferencePlacement([&] {
             for (const auto& pl : placed) {
-                // placementDelta, read here so its animation re-places without remeasuring.
-                const IntOffset d = pl.anim ? pl.anim->delta.Get() : IntOffset{};
-                if (pl.main == kNone) { place.Place(*pl.p, pl.at.x + d.x, pl.at.y + d.y); continue; }
-                if (d.x || d.y) {
-                    // Animated cells: their layout position (as targeted) plus the delta.
-                    int x, y;
-                    if (vert) { x = pl.cross >= 0 ? crossBefore + pl.cross : crossLeft + ha.Align(pl.p->Width(), w - crossPad, dir); y = pl.main; }
-                    else { x = pl.main; y = crossBefore + (pl.cross >= 0 ? pl.cross : va.Align(pl.p->Height(), h - crossPad)); }
-                    place.Place(*pl.p, x + d.x, y + d.y);
+                // The placementDelta moves the item's animated children (HolderPolicy, read
+                // there so the animation re-places without remeasuring), in the space the item
+                // is placed in here.
+                if (pl.main == kNone) {
+                    if (pl.anim) pl.anim->deltaRelative = false;
+                    place.Place(*pl.p, pl.at.x, pl.at.y);
                     continue;
                 }
+                if (pl.anim) pl.anim->deltaRelative = !(vert && pl.cross < 0);
                 const int m = pl.main;
                 if (vert) {
                     if (pl.cross >= 0) place.PlaceRelative(*pl.p, crossBefore + pl.cross, m);

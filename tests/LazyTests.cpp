@@ -25,7 +25,8 @@ namespace {
         rt::Composition composition{ owner.Root(), rt::Dispatcher::Main() };
         Harness() { owner.SetDensity({ 1, 1 }); }
         void Run(kiln::Function<void()> content) { composition.SetContent(std::move(content)); Pump(); }
-        void Pump() { rt::Composition::RecomposeAll(); owner.MeasureAndLayout({ 100, 100 }); }
+        int rootW = 100, rootH = 100;
+        void Pump() { rt::Composition::RecomposeAll(); owner.MeasureAndLayout({ rootW, rootH }); }
         std::int64_t frameNs = 0;
         void Frames(int n) { for (int i = 0; i < n; ++i) { frameNs += 16'000'000; rt::Dispatcher::Main().RunFrame(frameNs); Pump(); } }
         void Touch(PointerEventType type, float x, float y, bool down, std::int64_t t) {
