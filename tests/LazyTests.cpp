@@ -2624,3 +2624,79 @@ TEST(LazyListStickyHeaders) {
         CHECK(!v.empty() && v.front().index == 0 && v.front().offset == 0);
     }
 }
+
+TEST(LazyListBeyondBoundsLayout) {
+    // LazyListBeyondBoundsTest: 11 items of 10 px in a 30 px list at item 5; the layout found
+    // from item 5's chain composes items past the edge one at a time, then drops them.
+    auto keys = [](const std::map<int, LayoutNode*>& nodes) { std::set<int> k; for (const auto& [i, n] : nodes) k.insert(i); return k; };
+    for (const bool reverse : { false, true }) {
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state(5);
+        LazyListOptions options;
+        options.reverseLayout = reverse;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(10), Dp(30)), state, [&](LazyListScope& s) {
+                    s.Items(11, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(10), Dp(10)), nodes, i)); });
+                }, options);
+            });
+        });
+        CHECK(keys(nodes) == std::set<int>({ 5, 6, 7 }));
+        ui::BeyondBoundsLayout* layout = nullptr;
+        if (nodes.count(5) && !nodes[5]->ModifierNodes().empty()) layout = ui::FindNearestBeyondBoundsLayoutAncestor(*nodes[5]->ModifierNodes()[0]);
+        CHECK(layout != nullptr);
+        if (!layout) continue;
+        using FD = ui::FocusDirection;
+        // Up goes towards item 0 unless reversed.
+        for (const FD d : { FD::Previous, FD::Next, FD::Up, FD::Down }) {
+            const bool forward = d == FD::Next || (d == FD::Down && !reverse) || (d == FD::Up && reverse);
+            std::set<int> during;
+            layout->Layout(d, [&](bool) -> std::optional<bool> { during = keys(nodes); return true; });   // one extra
+            CHECK(during == (forward ? std::set<int>({ 5, 6, 7, 8 }) : std::set<int>({ 4, 5, 6, 7 })));
+            int left = 2;
+            layout->Layout(d, [&](bool) -> std::optional<bool> {                                         // two extra
+                if (--left > 0) return std::nullopt;
+                during = keys(nodes);
+                return true;
+            });
+            CHECK(during == (forward ? std::set<int>({ 5, 6, 7, 8, 9 }) : std::set<int>({ 3, 4, 5, 6, 7 })));
+            layout->Layout(d, [&](bool more) -> std::optional<bool> {                                    // to the end
+                if (more) return std::nullopt;
+                during = keys(nodes);
+                return true;
+            });
+            CHECK(during == (forward ? std::set<int>({ 5, 6, 7, 8, 9, 10 }) : std::set<int>({ 0, 1, 2, 3, 4, 5, 6, 7 })));
+            int calls = 0;
+            layout->Layout(d, [&](bool) -> std::optional<bool> { ++calls; return std::nullopt; });   // never ends itself
+            CHECK(calls <= state.LayoutInfo().totalItemsCount);
+            h.Pump();
+            CHECK(keys(nodes) == std::set<int>({ 5, 6, 7 }));   // the extra items are gone again
+        }
+        // Across the list's axis: nothing to compose, the block is not called.
+        int across = 0;
+        for (const FD d : { FD::Left, FD::Right }) layout->Layout(d, [&](bool) -> std::optional<bool> { ++across; return true; });
+        CHECK_EQ(across, 0);
+    }
+    {
+        // emptyLazyList_doesNotCrash: the block runs once with no more content.
+        Harness h;
+        LazyListState state;
+        ui::BeyondBoundsLayout* layout = nullptr;
+        h.Run([&] {
+            LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope&) {});
+        });
+        // The lazy node's own chain: find it from the root's first child.
+        for (LayoutNode* c : h.owner.Root().Children())
+            for (const ModifierNode* m : c->ModifierNodes())
+                if (auto* b = const_cast<ModifierNode*>(m)->AsBeyondBoundsLayout()) layout = b;
+        CHECK(layout != nullptr);
+        if (layout) {
+            int calls = 0;
+            bool sawMore = true;
+            layout->Layout(ui::FocusDirection::Next, [&](bool more) -> std::optional<bool> { ++calls; sawMore = more; return std::nullopt; });
+            CHECK_EQ(calls, 1);
+            CHECK(!sawMore);
+        }
+    }
+}
