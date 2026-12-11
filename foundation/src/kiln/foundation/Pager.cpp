@@ -89,8 +89,12 @@ namespace kiln::foundation {
     }
 
     void PagerState::UpdateCurrentPage(int page, float fraction) {
-        m_Index.Set(std::clamp(page, 0, std::max(0, PageCount() - 1)));
+        // PagerScrollPosition.update: currentPage and its fraction read back at once.
+        const int target = std::clamp(page, 0, std::max(0, PageCount() - 1));
+        m_Index.Set(target);
         m_Offset.Set(0);
+        m_Current.Set(target);
+        m_Fraction.Set(std::clamp(fraction, -0.5f, 0.5f));
         m_PendingFraction = std::clamp(fraction, -0.5f, 0.5f);
         m_HasFirstKey = false;
         m_PendingScroll = 0;
@@ -100,9 +104,14 @@ namespace kiln::foundation {
 
     void PagerState::RequestScrollToPage(int page, float fraction) {
         StopScroll();
-        m_Index.Set(std::clamp(page, 0, std::max(0, PageCount() - 1)));
+        // snapToItem without coercion, as requestScrollToPage: the page and fraction read back at
+        // once and the next measure resolves them (a fraction past half a page moves pages).
+        page = std::max(0, page);
+        m_Index.Set(page);
         m_Offset.Set(0);
-        m_PendingFraction = std::clamp(fraction, -0.5f, 0.5f);
+        m_Current.Set(page);
+        m_Fraction.Set(fraction);
+        m_PendingFraction = fraction;
         m_HasFirstKey = false;
         m_PendingScroll = 0;
         if (m_Node) m_Node->RequestRemeasure();

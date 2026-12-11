@@ -511,3 +511,46 @@ TEST(PagerCustomScrollScope) {
     CHECK(state.LastScrolledBackward());
     CHECK_EQ(state.GetOffsetDistanceInPages(state.CurrentPage()), -state.CurrentPageOffsetFraction());
 }
+
+TEST(PagerWithTheLargestPageCount) {
+    // PageCountTest: Int.MAX_VALUE pages scroll, and stop at the last one.
+    Harness h;
+    PagerState state(0, 0, [] { return std::numeric_limits<int>::max(); });
+    h.Run([&] {
+        HorizontalPager(FillMax(Modifier{}, Axis::Both), state, [](int) { Box(FillMax(Modifier{}, Axis::Both)); });
+    });
+    std::int64_t t = 0;
+    h.Drag(80, -60, 6, 0, t);
+    h.Frames(120);
+    CHECK_EQ(state.CurrentPage(), 1);
+    state.ScrollToPage(std::numeric_limits<int>::max());
+    h.Pump();
+    CHECK_EQ(state.CurrentPage(), std::numeric_limits<int>::max() - 1);
+    h.Drag(80, -60, 6, 0, t);
+    h.Frames(120);
+    CHECK_EQ(state.CurrentPage(), std::numeric_limits<int>::max() - 1);
+    // A small drag settles back.
+    h.Drag(50, -20, 4, 0, t);
+    h.Frames(120);
+    CHECK_EQ(state.CurrentPage(), std::numeric_limits<int>::max() - 1);
+    CHECK_EQ(state.CurrentPageOffsetFraction(), 0.0f);
+}
+
+TEST(PagerRequestScrollToPage) {
+    // PagerRequestScrollTest: the current page updates at once; an offset of many pages scrolls
+    // that far (the pages here are 40 of a 100 wide pager).
+    Harness h;
+    PagerState state(0, 0, [] { return 31; });
+    h.Run([&] {
+        HorizontalPager(FillMax(Modifier{}, Axis::Both), state, [](int) { Box(FillMax(Modifier{}, Axis::Both)); },
+                        PagerOptions{ .pageSize = PageSize::Fixed(Dp(40)) });
+    });
+    state.RequestScrollToPage(30);
+    CHECK_EQ(state.CurrentPage(), 30);
+    h.Pump();
+    state.RequestScrollToPage(0, 30.0f);
+    h.Pump();
+    CHECK_EQ(state.CurrentPage(), 28);
+    const auto& visible = state.LayoutInfo().visiblePagesInfo;
+    CHECK(visible.size() == 3 && visible.front().index == 28 && visible.back().index == 30);
+}

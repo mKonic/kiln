@@ -1025,3 +1025,42 @@ TEST(LazyColumnPrefetchesTheNextItemInTheScrollDirection) {
     prefetch.Run(later());
     CHECK(composed == std::set<int>{ 0 });
 }
+
+TEST(LazyListRequestScrollToItem) {
+    // LazyListRequestScrollTest (items 40 high, a 100 high list).
+    {
+        // withoutChangingData_scrollsToRequestedIndex: an offset of 30 items reaches the end.
+        Harness h;
+        LazyListState state;
+        h.Run([&] {
+            LazyColumn(FillMax(Modifier{}, Axis::Both), state, [](LazyListScope& s) {
+                s.Items(31, [](int) { Box(SizeMod(Modifier{}, Dp(40), Dp(40))); }, [](int i) { return rt::Key(i); });
+            });
+        });
+        state.RequestScrollToItem(0, 40 * 30);
+        h.Pump();
+        CHECK_EQ(state.FirstVisibleItemIndex(), 28);
+        const auto& visible = state.LayoutInfo().visibleItemsInfo;
+        CHECK(visible.size() == 3 && visible.front().index == 28 && visible.back().index == 30);
+    }
+    {
+        // withIndex0_scrollToEnd_isScrolledToEnd: a request made while the items are declared
+        // applies when they change, not on every scroll.
+        Harness h;
+        LazyListState state;
+        h.Run([&] {
+            LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+                s.Items(16, [](int) { Box(SizeMod(Modifier{}, Dp(40), Dp(40))); }, [](int i) { return rt::Key(i); });
+                rt::Observation::Untracked([&] { state.RequestScrollToItem(0); });
+            });
+        });
+        std::int64_t t = 0;
+        h.Touch(PointerEventType::Press, 50, 95, true, t);
+        for (int i = 1; i <= 5; ++i) h.Touch(PointerEventType::Move, 50, 95 - 18.0f * float(i), true, t += 8);
+        h.Touch(PointerEventType::Release, 50, 5, false, t += 1);
+        h.Frames(240);
+        CHECK(state.FirstVisibleItemIndex() != 0);
+        const auto& visible = state.LayoutInfo().visibleItemsInfo;
+        CHECK(!visible.empty() && visible.back().index == 15);
+    }
+}
