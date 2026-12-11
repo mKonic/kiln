@@ -2665,12 +2665,12 @@ namespace kiln::foundation {
             void OnDeactivate() override { if (core && node) core->DisposeAll(*node); }
         };
 
-        std::shared_ptr<const detail::LazyPrefetchTarget> MakeListPrefetchTarget(std::weak_ptr<LazyCore> weak) {
+        std::shared_ptr<const detail::LazyPrefetchTarget> MakeLazyPrefetchTarget(std::weak_ptr<LazyCore> weak) {
             auto target = std::make_shared<detail::LazyPrefetchTarget>();
             target->collect = [weak](LayoutNode& node, int limit) {
                 detail::LazyPrefetchTarget::Requests requests;
                 auto c = weak.lock();
-                if (!c || !c->listState || !node.GetOwner()) return requests;
+                if (!c || !node.GetOwner() || (!c->listState && !c->gridState)) return requests;
                 c->prefetchNode = &node;
                 c->prefetchNodeAlive = node.AliveToken();
                 const int start = std::clamp(c->state->FirstVisibleItemIndex(), 0, c->count);
@@ -2687,7 +2687,10 @@ namespace kiln::foundation {
             };
             target->idealCount = [weak] {
                 auto c = weak.lock();
-                return c && c->listState ? int(c->listState->LayoutInfo().visibleItemsInfo.size()) : -1;
+                if (!c) return -1;
+                if (c->listState) return int(c->listState->LayoutInfo().visibleItemsInfo.size());
+                if (c->gridState) return int(c->gridState->LayoutInfo().visibleItemsInfo.size());
+                return -1;
             };
             return target;
         }
@@ -2841,9 +2844,9 @@ namespace kiln::foundation {
                 else c.collectionInfo = vertical ? std::pair{ cp->count, 1 } : std::pair{ 1, cp->count };
             });
             if (userScrollEnabled) sem = sem.With<BeyondBoundsNode>(BeyondParams{ core, reverseLayout });
-            if (core->listState) {
+            if (core->listState || core->gridState) {
                 const auto& prefetch = comp.Remember<std::shared_ptr<const detail::LazyPrefetchTarget>>([&] {
-                    return MakeListPrefetchTarget(core);
+                    return MakeLazyPrefetchTarget(core);
                 }, {}, key);
                 sem = sem.With<detail::LazyPrefetchNode>(prefetch);
             }

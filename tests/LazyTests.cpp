@@ -1637,6 +1637,8 @@ namespace {
         std::vector<Event> events;
         std::map<int, LayoutNode*> nodes;
         LazyListState outer;
+        LazyGridState outerGrid;
+        bool grid;
         Harness h;
 
         Modifier TrackMeasure(Modifier m, int i, int j) {
@@ -1647,28 +1649,36 @@ namespace {
             });
         }
         static int Tag(int i, int j) { return i * 100 + j; }
-        NestedListPrefetchCase(int firstChild, int width) {
+        NestedListPrefetchCase(int firstChild, int width, bool nestedGrid = false) : grid(nestedGrid) {
             CHECK(!ListPrefetchCase::RunIdle());
             h.rootW = width;
             h.rootH = 45;
             h.Run([this, firstChild, width] {
-                LazyColumn(FillMax({}, Axis::Both), outer, [this, firstChild, width](LazyListScope& list) {
-                    list.Items(100, [this, firstChild, width](int i) {
-                        events.emplace_back('c', i, -1);
+                auto item = [this, firstChild, width](int i) {
+                    events.emplace_back('c', i, -1);
+                    auto m = Sink(TrackMeasure(SizeMod({}, Dp(float(width)), Dp(30)), i, -1), nodes, Tag(i, -1));
+                    auto child = [this, i](int j) {
+                        events.emplace_back('c', i, j);
+                        Box(Sink(TrackMeasure(SizeMod({}, Dp(30), Dp(30)), i, j), nodes, Tag(i, j)));
+                    };
+                    if (grid) {
+                        auto& row = RememberLazyGridState(firstChild);
+                        LazyHorizontalGrid(m, GridCells::Fixed(2), row, [child](LazyGridScope& s) { s.Items(30, child); });
+                    } else {
                         auto& row = RememberLazyListState(firstChild);
-                        const auto m = SizeMod({}, Dp(float(width)), Dp(30));
-                        LazyRow(Sink(TrackMeasure(m, i, -1), nodes, Tag(i, -1)), row, [this, i](LazyListScope& children) {
-                            children.Items(30, [this, i](int j) {
-                                events.emplace_back('c', i, j);
-                                Box(Sink(TrackMeasure(SizeMod({}, Dp(30), Dp(30)), i, j), nodes, Tag(i, j)));
-                            });
-                        });
-                    });
-                });
+                        LazyRow(m, row, [child](LazyListScope& s) { s.Items(30, child); });
+                    }
+                };
+                if (grid) LazyVerticalGrid(FillMax({}, Axis::Both), GridCells::Fixed(1), outerGrid,
+                                           [item](LazyGridScope& s) { s.Items(100, item); });
+                else LazyColumn(FillMax({}, Axis::Both), outer, [item](LazyListScope& s) { s.Items(100, item); });
             });
             events.clear();
         }
-        void Scroll(float px) { outer.ConsumeScrollDelta(px); h.Pump(); }
+        void Scroll(float px) {
+            (grid ? static_cast<LazyStateBase&>(outerGrid) : static_cast<LazyStateBase&>(outer)).ConsumeScrollDelta(px);
+            h.Pump();
+        }
         void Idle() { CHECK(!ListPrefetchCase::RunIdle()); }
         std::vector<Event> WorkFor(int i) const {
             std::vector<Event> matching;
@@ -1723,6 +1733,31 @@ TEST(LazyListPrefetchAdaptsNestedCountToMeasuredVisibility) {
         { 'm', 3, -1 }, { 'm', 3, 5 }, { 'm', 3, 6 }, { 'm', 3, 7 },
     };
     CHECK_EQ(f.WorkFor(3), next);
+}
+
+TEST(LazyGridPrefetchLearnsHowManyNestedCellsFit) {
+    for (int start : { 0, 4 }) {
+        NestedListPrefetchCase f(start, 45, true);
+        f.Scroll(5);
+        f.Idle();
+        using Event = NestedListPrefetchCase::Event;
+        CHECK_EQ(f.WorkFor(2), (std::vector<Event>{
+            { 'c', 2, -1 }, { 'c', 2, start }, { 'c', 2, start + 1 }, { 'm', 2, -1 },
+            { 'm', 2, start }, { 'm', 2, start + 1 }, { 'c', 2, start + 2 }, { 'm', 2, start + 2 },
+            { 'c', 2, start + 3 }, { 'm', 2, start + 3 },
+        }));
+        f.events.clear();
+        f.Scroll(30);
+        f.Idle();
+        CHECK_EQ(f.WorkFor(3), (std::vector<Event>{
+            { 'c', 3, -1 }, { 'c', 3, start }, { 'c', 3, start + 1 }, { 'c', 3, start + 2 }, { 'c', 3, start + 3 },
+            { 'm', 3, -1 }, { 'm', 3, start }, { 'm', 3, start + 1 }, { 'm', 3, start + 2 }, { 'm', 3, start + 3 },
+        }));
+        CHECK(f.nodes.contains(f.Tag(3, -1)) && f.nodes.contains(f.Tag(3, start)) && f.nodes.contains(f.Tag(3, start + 3)));
+        f.Scroll(120);
+        f.Idle();
+        CHECK(!f.nodes.contains(f.Tag(3, -1)) && !f.nodes.contains(f.Tag(3, start)) && !f.nodes.contains(f.Tag(3, start + 3)));
+    }
 }
 
 namespace {
