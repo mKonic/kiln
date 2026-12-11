@@ -597,24 +597,34 @@ namespace kiln::foundation {
             slot.registry.reset();
         }
         // Items kept for reuse, by content type (oldest first), with the key they had.
-        std::map<std::uint64_t, std::vector<std::pair<std::uint64_t, Slot>>> reusable;
+        std::map<std::uint64_t, std::deque<std::pair<std::uint64_t, Slot>>> reusable;
         // An item that left: its state is saved, its composition deactivated and kept for an
         // item of the same content type (LazyLayoutItemReusePolicy).
         void RecycleSlot(std::uint64_t keyValue, Slot& slot) {
             if (slot.pin) slot.pin->Dispose();
             slot.pin.reset();
             if (holder && slot.registry) holder->Close(SaveKey(keyValue), slot.registry.get());
+            slot.holder->RetainMeasurementsForReuse(true);
             slot.composition->Deactivate();
             slot.registry.reset();
             slot.index = -1;
-            reusable[slot.contentType].emplace_back(keyValue, std::move(slot));
+            reusable[slot.contentType].emplace_front(keyValue, std::move(slot));
         }
-        // Past the limit the oldest go; called once they are out of the layout.
+        void RecycleUnused(const std::vector<const Slot*>& used, const std::set<std::uint64_t>* kept) {
+            std::vector<decltype(slots)::iterator> unused;
+            for (auto it = slots.begin(); it != slots.end(); ++it)
+                if (std::find(used.begin(), used.end(), &it->second) == used.end() &&
+                    !(kept && kept->count(it->first)) && !prefetched.count(it->first)) unused.push_back(it);
+            // SubcomposeLayout's unused active slots precede its existing reusable section.
+            // LazyLayoutItemReusePolicy retains the first seven of each type in that order.
+            std::sort(unused.begin(), unused.end(), [](auto a, auto b) { return a->second.index > b->second.index; });
+            for (auto it : unused) { RecycleSlot(it->first, it->second); slots.erase(it); }
+        }
         void TrimReusable() {
             for (auto& [type, pool] : reusable)
                 while (pool.size() > kMaxItemsToRetainForReuse) {
-                    pool.front().second.composition.reset();
-                    pool.erase(pool.begin());
+                    pool.back().second.composition.reset();
+                    pool.pop_back();
                 }
         }
         // takeNodeFromReusables: the item's own kept slot, else the newest of its content type.
@@ -625,7 +635,9 @@ namespace kiln::foundation {
             auto chosen = pool.end() - 1;
             for (auto p = pool.begin(); p != pool.end(); ++p)
                 if (p->first == keyValue) { chosen = p; break; }
+            const bool sameContent = chosen->first == keyValue && chosen->second.contentVersion == version;
             into = std::move(chosen->second);
+            if (!sameContent) into.holder->RetainMeasurementsForReuse(false);
             pool.erase(chosen);
             return true;
         }
@@ -1585,10 +1597,7 @@ namespace kiln::foundation {
         const std::set<std::uint64_t>* kept = KeepForOtherPass(pass, used, nowActive);
         // Leaving items are deactivated while still attached (their nodes reset first, then
         // detach), then leave the layout; the pools drop their oldest after.
-        for (auto it = slots.begin(); it != slots.end();) {
-            if (std::find(used.begin(), used.end(), &it->second) == used.end() && !(kept && kept->count(it->first))) { RecycleSlot(it->first, it->second); it = slots.erase(it); }
-            else ++it;
-        }
+        RecycleUnused(used, kept);
         self.SetChildrenDuringMeasure(nowActive);
         TrimReusable();
 
@@ -2217,11 +2226,7 @@ namespace kiln::foundation {
         for (auto& m : movingAway) { Slot& sl = Compose(m.index, d); nowActive.push_back(sl.holder.get()); used.push_back(&sl); }
         const std::set<std::uint64_t>* kept = KeepForOtherPass(pass, used, nowActive);
         KeepPrefetched(used, nowActive);
-        for (auto it = slots.begin(); it != slots.end();) {
-            if (std::find(used.begin(), used.end(), &it->second) == used.end() && !(kept && kept->count(it->first)) &&
-                !prefetched.count(it->first)) { RecycleSlot(it->first, it->second); it = slots.erase(it); }
-            else ++it;
-        }
+        RecycleUnused(used, kept);
         self.SetChildrenDuringMeasure(nowActive);
         TrimReusable();
         for (auto it = anims.begin(); it != anims.end();) {

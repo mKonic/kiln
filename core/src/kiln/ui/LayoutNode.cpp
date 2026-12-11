@@ -820,6 +820,10 @@ namespace kiln::ui {
 
     void LayoutNode::SetModifier(const Modifier& modifier) {
         const auto& next = modifier.Elements();
+        // An exact slot reuse can keep its measurement only if the whole modifier chain is
+        // unchanged. Identity includes copied elements whose lambda params lack equality.
+        if (m_RetainedMeasure && std::equal(next.begin(), next.end(), m_Elements.begin(), m_Elements.end(),
+            [](const auto& a, const auto& b) { return a == b || a->Equals(*b); })) return;
         bool structural = next.size() != m_Elements.size();
         bool updated = false;
         bool semanticsUpdated = false;   // autoInvalidateUpdatedNode: only a semantics node's update changes the configuration
@@ -1100,8 +1104,23 @@ namespace kiln::ui {
         for (LayoutNode* v : m_Virtuals) v->Attach(owner, depth + 1);
         UpdateLookaheadRoot();
         for (LayoutNode* c : m_Children) c->Attach(owner, depth + 1);
-        m_MeasureDirty = true;
-        owner.OnMeasureRequested(*this);
+        const auto cached = std::exchange(m_RetainedMeasure, std::nullopt);
+        const bool canReuse = cached && cached->owner == &owner && cached->density == NodeDensity() &&
+                              cached->direction == GetLayoutDirection() && !m_Lookahead &&
+                              std::none_of(m_Children.begin(), m_Children.end(), [](const auto* child) { return child->m_MeasureDirty; });
+        if (!canReuse) m_MeasureDirty = true;
+        if (m_MeasureDirty) owner.OnMeasureRequested(*this);
+        else RequestMainRelayout();
+    }
+
+    void LayoutNode::RetainMeasurementsForReuse(bool retain) {
+        // Snapshot reads may point to remembers that deactivation will forget. Those results,
+        // and measure-managed / lookahead layouts, must be calculated after reactivation.
+        if (retain && m_Owner && m_Measured && !m_MeasureDirty && !m_MeasureManaged && !m_Lookahead && !m_MeasureWatch.HasReads())
+            m_RetainedMeasure = RetainedMeasure{ m_Owner, NodeDensity(), GetLayoutDirection() };
+        else
+            m_RetainedMeasure.reset();
+        for (LayoutNode* c : m_Children) c->RetainMeasurementsForReuse(retain);
     }
 
     void LayoutNode::OnDeactivate() {
@@ -1111,7 +1130,7 @@ namespace kiln::ui {
 
     void LayoutNode::OnReuse() {
         InvalidateDraw();
-        RequestRemeasure();
+        if (!m_RetainedMeasure) RequestRemeasure();
     }
 
     void LayoutNode::Detach() {

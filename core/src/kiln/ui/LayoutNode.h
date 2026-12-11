@@ -227,6 +227,9 @@ namespace kiln::ui {
         // provides one, else the owner's.
         Density NodeDensity() const;
         void SetLocalDensity(std::optional<Density> density);
+        // Internal: when a lazy slot is parked, keep eligible measure results for its own key.
+        // Passing false before reusing the slot for a different key drops the cache eligibility.
+        void RetainMeasurementsForReuse(bool retain);
 
     private:
         friend class Owner;
@@ -240,7 +243,14 @@ namespace kiln::ui {
             LayoutNode& node; int phase;
             Watcher(LayoutNode& n, int p) : node(n), phase(p) {}
             void OnStateChanged() override;
+            bool HasReads() const { return !Reads().empty(); }
         };
+        struct RetainedMeasure {
+            const Owner* owner;
+            Density density;
+            LayoutDirection direction;
+        };
+        std::optional<RetainedMeasure> m_RetainedMeasure;
 
         void Attach(Owner& owner, int depth);
         void Detach();

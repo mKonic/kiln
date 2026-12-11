@@ -3319,3 +3319,175 @@ TEST(LazyListsIndexedContent) {
         }
     }
 }
+
+namespace {
+    // A weak node token distinguishes an inactive retained node from an evicted one without
+    // keeping it alive in the test. The active nodes must also be actually placed.
+    struct ReuseList {
+        using Token = std::weak_ptr<const char>;
+        std::map<int, LayoutNode*> nodes;
+        std::map<int, Token> tokens;
+        int measured[2]{};
+        Modifier countMeasure[2];
+        LazyListState state;
+        Harness h;
+
+        ReuseList(int index = 0, float viewport = 45, int types = 0, bool count = false) : state(index) {
+            if (count) for (int i = 0; i < 2; ++i) {
+                countMeasure[i] = LayoutMod({}, [this, i](MeasureScope& s, Measurable& child, const Constraints& c) {
+                    ++measured[i];
+                    Placeable& p = child.Measure(c);
+                    return s.Layout(p.Width(), p.Height(), [&p](PlacementScope& place) { place.Place(p, 0, 0); });
+                });
+            }
+            h.rootH = 600;
+            h.Run([this, viewport, types] {
+                Column({}, [this, viewport, types] {
+                    LazyColumn(RequiredSize({}, Dp(10), Dp(viewport)), state, [this, types](LazyListScope& s) {
+                        auto content = [this](int i) {
+                            auto m = i < 2 ? countMeasure[i] : Modifier{};
+                            Box(Sink(RequiredSize(m, Dp(10), Dp(30)), nodes, i));
+                        };
+                        if (types == 2) {
+                            const rt::Key reuse("reuse");
+                            s.Item([content] { content(0); }, rt::Key::Positional(), rt::Key("not-to-reuse-0"));
+                            s.Item([content] { content(1); }, rt::Key::Positional(), reuse);
+                            s.Items(100, [content](int i) { content(i + 2); }, {}, [reuse](int i) {
+                                const int tag = i + 2;
+                                return tag == 10 ? reuse : rt::Key("not-to-reuse-" + std::to_string(tag));
+                            });
+                        } else if (types == 1) {
+                            s.Items(100, content, {}, [](int i) { return rt::Key(i >= 8 ? 1 : 0); });
+                        } else {
+                            s.Items(100, content);
+                        }
+                    });
+                });
+            });
+            RememberActive();
+        }
+        void RememberActive() { for (auto [i, node] : nodes) tokens[i] = node->AliveToken(); }
+        void Jump(int i) { state.ScrollToItem(i); h.Pump(); RememberActive(); }
+        bool Inactive(int i) const { return !nodes.count(i) && tokens.count(i) && !tokens.at(i).expired(); }
+        bool Displayed(int i) const { return nodes.count(i) && nodes.at(i)->IsPlaced(); }
+        static bool SameToken(const Token& a, const Token& b) { return !a.owner_before(b) && !b.owner_before(a); }
+    };
+}
+
+TEST(LazyListReuseRetainsScrolledOffSlots) {
+    for (int jump : { 1, 2 }) {   // scroll1/2Item(s)ScrolledOffItem(s)AreKeptForReuse
+        ReuseList f;
+        f.Jump(jump);
+        for (int i = 0; i < jump; ++i) CHECK(f.Inactive(i));
+        CHECK(f.Displayed(jump));
+        CHECK(f.Displayed(jump + 1));
+    }
+    {   // scroll3Items2OfScrolledOffItemsAreKeptForReuse
+        ReuseList f;
+        const auto slot1 = f.tokens.at(1);
+        f.Jump(2);
+        f.Jump(3);
+        CHECK(f.Inactive(0) && f.Inactive(2));
+        CHECK(!f.nodes.count(1));
+        CHECK(f.Displayed(3) && f.Displayed(4));
+        CHECK(ReuseList::SameToken(slot1, f.tokens.at(4)));
+    }
+    {   // doMultipleScrollsOneByOne
+        ReuseList f;
+        f.Jump(1);
+        f.Jump(2);
+        f.Jump(3);
+        f.Jump(4);
+        for (int i = 0; i < 3; ++i) CHECK(!f.nodes.count(i));
+        CHECK(f.Inactive(3));
+        CHECK(f.Displayed(4) && f.Displayed(5));
+    }
+    {   // scrollBackwardOnce
+        ReuseList f(10);
+        f.Jump(8);
+        CHECK(f.Inactive(10) && f.Inactive(11));
+        CHECK(f.Displayed(8) && f.Displayed(9));
+    }
+    {   // scrollBackwardOneByOne
+        ReuseList f(10);
+        f.Jump(9);
+        f.Jump(7);
+        f.Jump(6);
+        CHECK(f.Inactive(8));
+        CHECK(f.Displayed(6) && f.Displayed(7));
+    }
+}
+
+TEST(LazyListReuseLimitsSlotsPerContentType) {
+    for (int types : { 1, 2 }) {   // checkMaxItemsKeptForReuse / differentContentTypes
+        ReuseList f(0, 30.0f * (8 * types - 0.5f), types == 2 ? 1 : 0);
+        f.Jump(8 * types);
+        for (int t = 0; t < types; ++t) {
+            for (int i = 0; i < 7; ++i) CHECK(f.Inactive(8 * t + i));
+            CHECK(f.tokens.at(8 * t + 7).expired());
+        }
+        CHECK(f.Displayed(8 * types));
+    }
+    {   // differentTypesFromDifferentItemCalls
+        ReuseList f(0, 75, 2);
+        const auto slot1 = f.tokens.at(1);
+        f.Jump(2);
+        CHECK(f.Inactive(0) && f.Inactive(1));
+        f.Jump(9);
+        CHECK(f.Inactive(0));
+        CHECK(!f.nodes.count(1));
+        CHECK(f.Displayed(9) && f.Displayed(10) && f.Displayed(11));
+        CHECK(ReuseList::SameToken(slot1, f.tokens.at(10)));
+    }
+}
+
+TEST(LazyListScrollingBackReusesTheSameSlot) {
+    ReuseList f(0, 45, 0, true);
+    const auto slot0 = f.tokens.at(0), slot1 = f.tokens.at(1);
+    f.Jump(2);
+    f.measured[0] = f.measured[1] = 0;
+    f.Jump(0);
+    CHECK(f.Inactive(2) && f.Inactive(3));
+    CHECK(f.Displayed(0) && f.Displayed(1));
+    CHECK(ReuseList::SameToken(slot0, f.tokens.at(0)));
+    CHECK(ReuseList::SameToken(slot1, f.tokens.at(1)));
+    CHECK_EQ(f.measured[0], 0);
+    CHECK_EQ(f.measured[1], 0);
+}
+
+TEST(LazyListRetainedMeasureDoesNotHideStateOrDensityChanges) {
+    for (bool stateRead : { false, true }) {
+        rt::State<int> height{30};
+        std::map<int, LayoutNode*> nodes;
+        LazyListState list;
+        Harness h;
+        // Reuse the exact same modifier element so a successful check depends on the
+        // measurement cache being invalidated, not on a different modifier instance.
+        Modifier size = LayoutMod({}, [&, stateRead](MeasureScope& s, Measurable& inner, const Constraints&) {
+            const int pixels = stateRead ? height.Get() : s.RoundToPx(Dp(30));
+            Placeable& p = inner.Measure({ 10, 10, pixels, pixels });
+            return s.Layout(p.Width(), p.Height(), [&p](PlacementScope& place) { place.Place(p, 0, 0); });
+        });
+        h.Run([&] {
+            Column({}, [&] {
+                LazyColumn(Height(FillMax({}, Axis::Horizontal), Dp(45)), list, [&](LazyListScope& s) {
+                    s.Items(100, [&](int i) { Box(Sink(size, nodes, i)); });
+                });
+            });
+        });
+        const auto prior = nodes.at(0)->AliveToken();
+        CHECK_EQ(nodes.at(0)->Size().height, 30);
+        list.ScrollToItem(2);
+        h.Pump();
+        CHECK(!nodes.count(0) && !prior.expired());
+        if (stateRead) height.Set(37);
+        else h.owner.SetDensity({2, 1});
+        h.Pump();
+        list.ScrollToItem(0);
+        h.Pump();
+        CHECK(nodes.count(0));
+        if (!nodes.count(0)) continue;
+        CHECK(ReuseList::SameToken(prior, nodes.at(0)->AliveToken()));
+        CHECK_EQ(nodes.at(0)->Size().height, stateRead ? 37 : 60);
+    }
+}
