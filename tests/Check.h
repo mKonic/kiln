@@ -4,6 +4,7 @@
 #include <kiln/Function.h>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <string>
 #include <vector>
@@ -12,14 +13,29 @@
 
 namespace kiln::test {
 
+    // Folders made by MakeTempDir, removed with their contents when the test binary exits.
+    struct TempDirs {
+        std::vector<std::string> dirs;
+        ~TempDirs() {
+            for (const auto& d : dirs) {
+                std::error_code ec;
+                std::filesystem::remove_all(d, ec);
+            }
+        }
+    };
+    inline TempDirs& CreatedTempDirs() { static TempDirs t; return t; }
+
     // A new folder for a test's files: under $TMPDIR (adb shell sets it; Android before 15 has no
-    // /tmp), else /tmp. Empty if it cannot be made.
+    // /tmp), else /tmp. Empty if it cannot be made. Removed when the test binary exits.
     inline std::string MakeTempDir(const char* prefix) {
         const char* base = std::getenv("TMPDIR");
         std::string tmpl = std::string(base && *base ? base : "/tmp") + "/" + prefix + "XXXXXX";
         std::vector<char> buf(tmpl.begin(), tmpl.end());
         buf.push_back('\0');
-        return mkdtemp(buf.data()) ? std::string(buf.data()) : std::string();
+        if (!mkdtemp(buf.data())) return {};
+        std::string dir(buf.data());
+        CreatedTempDirs().dirs.push_back(dir);
+        return dir;
     }
     struct Case { const char* name; kiln::Function<void()> fn; };
     inline std::vector<Case>& Cases() { static std::vector<Case> c; return c; }
