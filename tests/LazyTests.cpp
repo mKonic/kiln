@@ -2072,3 +2072,95 @@ TEST(LazyListSpacing) {
         CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
     }
 }
+
+TEST(LazyListReverseLayout) {
+    // LazyListsReverseLayoutTest: 20 px items in a 40 px list. Drags subtract the 8 px slop
+    // and hold still before release, so nothing flings.
+    auto drag = [](Harness& h, float x, float y, float dx, float dy, std::int64_t& t) {
+        const float len = std::hypot(dx, dy), ux = dx / len, uy = dy / len;
+        const float total = len + 8.0f;
+        h.Touch(PointerEventType::Press, x, y, true, t);
+        for (int i = 1; i <= 10; ++i) h.Touch(PointerEventType::Move, x + ux * total * float(i) / 10, y + uy * total * float(i) / 10, true, t += 10);
+        h.Touch(PointerEventType::Move, x + ux * total, y + uy * total, true, t += 300);
+        h.Touch(PointerEventType::Release, x + ux * total, y + uy * total, false, t += 1);
+    };
+    struct Fixture {
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        float listX = 0;
+        bool vertical;
+        Fixture(bool vertical_, bool rtl, int items, bool twoInOne = false) : vertical(vertical_) {
+            LazyListOptions options;
+            options.reverseLayout = true;
+            h.Run([&, options, items, twoInOne] {
+                auto body = [&] {
+                    Column(Modifier{}, [&] {
+                        auto content = [&](LazyListScope& s) {
+                            if (twoInOne)
+                                s.Item([&] {
+                                    Box(Sink(SizeMod(Modifier{}, Dp(20), Dp(20)), nodes, 0));
+                                    Box(Sink(SizeMod(Modifier{}, Dp(20), Dp(20)), nodes, 1));
+                                });
+                            else s.Items(items, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(20), Dp(20)), nodes, i)); });
+                        };
+                        Modifier m = OnPlaced(twoInOne ? Modifier{} : SizeMod(Modifier{}, Dp(40), Dp(40)),
+                                              [&](const LayoutCoordinates& c) { listX = c.PositionInRoot().x; });
+                        if (vertical) LazyColumn(m, state, content, options);
+                        else LazyRow(m, state, content, options);
+                    });
+                };
+                if (rtl) rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Rtl, body);
+                else body();
+            });
+        }
+        float At(int i) { return nodes.count(i) ? (vertical ? nodes[i]->PositionInRoot().y : nodes[i]->PositionInRoot().x - listX) : -999.0f; }
+    };
+    std::int64_t t = 0;
+    {
+        // column_emitTwoElementsAsOneItem_positionedReversed / row_rtl_emitTwoElementsAsOneItem_positionedReversed.
+        Fixture c(true, false, 1, true);
+        CHECK_EQ(c.At(1), 0.0f);
+        CHECK_EQ(c.At(0), 20.0f);
+        Fixture r(false, true, 1, true);
+        CHECK_EQ(r.At(1), 20.0f);
+        CHECK_EQ(r.At(0), 0.0f);
+    }
+    {
+        // column_scrollInWrongDirectionDoesNothing.
+        Fixture f(true, false, 3);
+        drag(f.h, 20, 35, 0, -20, t);   // scrollBy(y = +item): the finger moves up
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+        CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 0);
+        CHECK_EQ(f.At(1), 0.0f);
+        CHECK_EQ(f.At(0), 20.0f);
+    }
+    {
+        // column_scrollForwardHalfWay: scrollBy(y = -item / 2), the finger moves down.
+        Fixture f(true, false, 3);
+        drag(f.h, 20, 5, 0, 10, t);
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+        CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 10);
+        CHECK_EQ(f.At(2), -10.0f);
+        CHECK_EQ(f.At(1), 10.0f);
+        CHECK_EQ(f.At(0), 30.0f);
+    }
+    {
+        // column_scrollForwardTillTheEnd: a little past what is possible.
+        Fixture f(true, false, 4);
+        drag(f.h, 20, 1, 0, 44, t);
+        CHECK_EQ(f.state.FirstVisibleItemIndex() * 20 + f.state.FirstVisibleItemScrollOffset(), 40);
+        CHECK_EQ(f.At(3), 0.0f);
+        CHECK_EQ(f.At(2), 20.0f);
+    }
+    {
+        // row_rtl_scrollForwardHalfWay: reversed twice, item 0 starts at the left.
+        Fixture f(false, true, 3);
+        drag(f.h, f.listX + 35, 20, -10, 0, t);   // scrollBy(x = +item / 2): the finger moves left
+        CHECK_EQ(f.state.FirstVisibleItemIndex(), 0);
+        CHECK_EQ(f.state.FirstVisibleItemScrollOffset(), 10);
+        CHECK_EQ(f.At(0), -10.0f);
+        CHECK_EQ(f.At(1), 10.0f);
+        CHECK_EQ(f.At(2), 30.0f);
+    }
+}

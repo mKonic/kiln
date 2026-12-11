@@ -372,6 +372,9 @@ namespace kiln::foundation {
             return &other;
         }
         rt::Scope* context = nullptr;            // Locals the items see
+        // The provided layout direction: item holders are created outside composition, so they
+        // take it from here (the items' own nodes read it from the context).
+        std::optional<LayoutDirection> direction;
         rt::SaveableStateHolder* holder = nullptr;   // keeps item state while items are off-screen
         int count = 0;
 
@@ -623,6 +626,7 @@ namespace kiln::foundation {
                 slot.holder->SetMeasurePolicy(policy);
                 slot.composition = std::make_unique<rt::Composition>(*slot.holder, d);
             }
+            slot.holder->SetLayoutDirection(direction);
             if (holder && !slot.registry) slot.registry = holder->Open(SaveKey(key.value));
             slot.composition->SetParentContext(context);
             if (!slot.pin) slot.pin = std::make_shared<PinItem>(weak_from_this(), key);
@@ -2225,6 +2229,10 @@ namespace kiln::foundation {
             auto& core = comp.Remember<std::shared_ptr<LazyCore>>([] { return std::make_shared<LazyCore>(); }, {}, key);
             core->vertical = vertical;
             core->context = comp.CurrentScope();
+            {
+                const auto* provided = comp.ReadIfProvided(ui::LocalLayoutDirection);
+                core->direction = provided ? std::optional<LayoutDirection>(*provided) : std::nullopt;
+            }
             core->holder = &rt::RememberSaveableStateHolder(key);
             core->state = &state;
             core->parentPin = comp.Read(ui::LocalPinnableContainer);
