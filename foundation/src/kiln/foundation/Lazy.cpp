@@ -739,8 +739,11 @@ namespace kiln::foundation {
         m_Offset.Set(offset);
         m_HasFirstKey = false;
         m_PendingScroll = 0;
-        // snapToItemIndexInternal(forceRemeasure = true): the layout info is current on return.
-        if (m_Node) m_Node->ForceRemeasure();
+        // Upstream remeasures before returning (forceRemeasure = true), reading the items through
+        // a derived state. Here the items are those of the last composition (the builder runs
+        // in it, its captures may not outlive it), so the jump waits for the next measure, after
+        // recomposition: data changed just before (an item added, then scrolled to) is seen.
+        if (m_Node) m_Node->RequestRemeasure();
     }
 
     void LazyStateBase::RequestScrollToItem(int index, int offset) {

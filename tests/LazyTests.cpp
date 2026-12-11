@@ -449,8 +449,9 @@ TEST(AnimateItemMovesAndFadesItems) {
     CHECK_EQ(nodes[3]->PositionInRoot().y, 60.0f - 30.0f);
 }
 
-TEST(ScrollToItemRemeasuresBeforeReturning) {
-    // scrollToItem snaps with forceRemeasure: the layout info describes the new position at once.
+TEST(ScrollToItemAppliesOnTheNextMeasure) {
+    // The position reads back at once; the layout follows on the next measure (after any
+    // recomposition, so the items are current: see LazyListScrollsToAnItemAddedJustBefore).
     Harness h;
     LazyListState state;
     h.Run([&] {
@@ -459,13 +460,15 @@ TEST(ScrollToItemRemeasuresBeforeReturning) {
         });
     });
     state.ScrollToItem(40, 5);
+    CHECK_EQ(state.FirstVisibleItemIndex(), 40);
+    CHECK_EQ(state.FirstVisibleItemScrollOffset(), 5);
+    h.Pump();
     const auto& info = state.LayoutInfo();
     CHECK(!info.visibleItemsInfo.empty());
     if (!info.visibleItemsInfo.empty()) {
         CHECK_EQ(info.visibleItemsInfo[0].index, 40);
         CHECK_EQ(info.visibleItemsInfo[0].offset, -5);
     }
-    CHECK_EQ(state.FirstVisibleItemScrollOffset(), 5);
 }
 
 TEST(AnimateItemSnapsWhenTheListJumps) {
@@ -1367,4 +1370,128 @@ TEST(LazyListReversedWithContentPadding) {
         h.Pump();
         CHECK(nodes.count(2) && nodes[2]->PositionInRoot().y == 40.0f);
     }
+}
+
+TEST(LazyListAnimateScrollToItemLandsWithoutOvershoot) {
+    // LazyListTest.animateScrollToItemDoesNotScrollPastItem / animateScrollToTheLastItemWhen
+    // ItemsAreLargerThenTheScreen / scrollingByExactlyTheItemSize_switchesTheFirstVisibleItem.
+    {
+        Harness h;
+        LazyListState state;
+        int target = 0;
+        bool reverse = false, overshot = false;
+        h.Run([&] {
+            LazyColumn(FillMax(Modifier{}, Axis::Both), state, [](LazyListScope& s) {
+                s.Items(2500, [](int) { Box(SizeMod(Modifier{}, Dp(100), Dp(100))); });
+            });
+            const int first = state.FirstVisibleItemIndex();
+            if (reverse ? first < target : first > target) overshot = true;
+        });
+        auto run = [&](int t) {
+            target = t;
+            rt::Job job = rt::Launch(rt::Dispatcher::Main(), state.AnimateScrollToItem(t));
+            for (int i = 0; i < 600 && job.Active(); ++i) h.Frames(1);
+            CHECK_EQ(state.FirstVisibleItemIndex(), t);
+            CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
+        };
+        for (int t : { 500, 800, 1500, 1600, 1800 }) run(t);
+        reverse = true;
+        for (int t : { 1600, 1500, 800, 500, 0 }) run(t);
+        CHECK(!overshot);
+    }
+    {
+        Harness h;
+        LazyListState state;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(100), Dp(60)), state, [](LazyListScope& s) {
+                    s.Items(20, [](int) { Box(SizeMod(Modifier{}, Dp(100), Dp(90))); });
+                });
+            });
+        });
+        for (int start : { 0, 5, 12 }) {
+            state.ScrollToItem(start);
+            rt::Job job = rt::Launch(rt::Dispatcher::Main(), state.AnimateScrollToItem(19));
+            for (int i = 0; i < 600 && job.Active(); ++i) h.Frames(1);
+            CHECK_EQ(state.FirstVisibleItemIndex(), 19);
+            CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
+        }
+    }
+    {
+        Harness h;
+        LazyListState state;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(30), Dp(90)), state, [](LazyListScope& s) {
+                    s.Items(5, [](int) { Box(SizeMod(Modifier{}, Dp(30), Dp(30))); });
+                });
+            });
+        });
+        state.ConsumeScrollDelta(30);
+        h.Pump();
+        CHECK_EQ(state.FirstVisibleItemIndex(), 1);
+        CHECK_EQ(state.FirstVisibleItemScrollOffset(), 0);
+    }
+}
+
+TEST(LazyListCountChangesBeforeAScroll) {
+    // LazyListTest.changeItemsCountAndScrollImmediately: the jump sees the new count (on the
+    // next measure here: the items come from composition), never an index past it.
+    {
+        Harness h;
+        LazyListState state;
+        rt::State<int> count{ 100 };
+        std::vector<int> composed;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(100), Dp(10)), state, [&](LazyListScope& s) {
+                    s.Items(count.Get(), [&](int i) { composed.push_back(i); Box(SizeMod(Modifier{}, Dp(20), Dp(20))); });
+                });
+            });
+        });
+        composed.clear();
+        count.Set(10);
+        state.ScrollToItem(50);
+        h.Pump();   // the jump resolves against the new count
+        for (int i : composed) CHECK(i < 10);
+        CHECK_EQ(state.FirstVisibleItemIndex(), 9);
+    }
+    {
+        // scroll_makeListSmaller_scroll: no crash, and the first item shows again.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        rt::State<int> count{ 100 };
+        h.Run([&] {
+            LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+                s.Items(count.Get(), [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(10), Dp(10)), nodes, i)); });
+            });
+        });
+        state.ConsumeScrollDelta(300);
+        h.Pump();
+        count.Set(11);
+        h.Pump();
+        state.ConsumeScrollDelta(-10);
+        h.Pump();
+        CHECK(nodes.count(0) == 1);
+        if (nodes.count(0)) CHECK_EQ(nodes[0]->PositionInRoot().y, 0.0f);
+    }
+}
+
+TEST(LazyListScrollsToAnItemAddedJustBefore) {
+    // Adding an item and scrolling to it at once (upstream's item provider is derived state, so
+    // the jump sees the new item; here the jump must not resolve against the old items).
+    Harness h;
+    LazyListState state;
+    rt::State<int> count{ 20 };
+    h.Run([&] {
+        LazyColumn(FillMax(Modifier{}, Axis::Both), state, [&](LazyListScope& s) {
+            s.Items(count.Get(), [](int) { Box(SizeMod(Modifier{}, Dp(100), Dp(10))); }, [](int i) { return rt::Key(i + 1); });
+        });
+    });
+    count.Set(21);
+    state.ScrollToItem(20);
+    h.Frames(2);
+    const auto& visible = state.LayoutInfo().visibleItemsInfo;
+    CHECK(!visible.empty() && visible.back().index == 20);
 }

@@ -102,8 +102,11 @@ TEST(PagerProgrammaticScrolling) {
     CHECK_EQ(state.CurrentPage(), 2);
     CHECK_EQ(state.CurrentPageOffsetFraction(), -0.25f);
     CHECK_EQ(state.FirstVisibleItemIndex(), 1);
-    // scrollToPage remeasures before returning: no frame needed.
+    // scrollToPage: the current page reads back at once, the layout on the next measure.
     state.ScrollToPage(7, 0.1f);
+    CHECK_EQ(state.CurrentPage(), 7);
+    CHECK(std::abs(state.CurrentPageOffsetFraction() - 0.1f) < 1e-3f);
+    h.Pump();
     CHECK_EQ(state.CurrentPage(), 7);
     CHECK(std::abs(state.CurrentPageOffsetFraction() - 0.1f) < 1e-3f);
 }
