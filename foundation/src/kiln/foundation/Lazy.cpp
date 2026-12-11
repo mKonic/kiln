@@ -393,8 +393,11 @@ namespace kiln::foundation {
             hadLayout = false;
             animMainSize = -1;
         }
+        // startBound / endBound: the screen leading edges (in content direction) that items
+        // moving in from or away past an edge stack from (layoutMinOffset / layoutMaxOffset).
         void AnimPlace(LayoutNode& self, AnimFrame& f, const std::vector<AnimItem>& items, IntOffset shift, int mainMax, bool reverse,
-                       int spacing, int firstIndex, std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>>& fading);
+                       int spacing, int firstIndex, int startBound, int endBound,
+                       std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>>& fading);
         kiln::Function<int(const Density&, int, int)> pageSize;
         std::vector<LazyInterval> intervals;
         std::uint64_t version = 0;
@@ -1527,7 +1530,7 @@ namespace kiln::foundation {
             const IntOffset shift = vertical ? IntOffset{ 0, -applied } : IntOffset{ -applied, 0 };
             std::vector<AnimItem> items;
             for (int i : visible) { const SItem& it = *byIndex[i]; items.push_back({ i, at(it), it.size, it.span != 1 ? 0 : it.lane, it.constraints }); }
-            AnimPlace(self, af, items, shift, mainMax, false, spacing, first, fading);
+            AnimPlace(self, af, items, shift, mainMax, false, spacing, first, 0, mainMax, fading);
         }
         hadLayout = true;
         auto animOf = [&](int i) -> std::shared_ptr<ItemAnim> {
@@ -1587,7 +1590,8 @@ namespace kiln::foundation {
     }
 
     void LazyCore::AnimPlace(LayoutNode& self, AnimFrame& f, const std::vector<AnimItem>& items, IntOffset shift, int mainMax, bool reverse,
-                             int spacing, int firstIndex, std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>>& fading) {
+                             int spacing, int firstIndex, int startBound, int endBound,
+                             std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>>& fading) {
         struct MovingIn { ItemAnim* anim; IntOffset cur; int size; int lane; bool fromStart; int prevIndex; };
         std::vector<MovingIn> movingIn;
         for (const AnimItem& item : items) {
@@ -1640,7 +1644,6 @@ namespace kiln::foundation {
         }
         // Items that came from beyond an edge start just past it, stacked in their old order
         // (movingInFromStartBound / EndBound), so they arrive as a block.
-        const int startBound = reverse ? mainMax : 0, endBound = reverse ? 0 : mainMax;
         const int dirSign = reverse ? -1 : 1;   // the screen direction of the content
         auto slideIn = [&](bool fromStart) {
             std::vector<MovingIn*> list;
@@ -1862,7 +1865,7 @@ namespace kiln::foundation {
             if (af.animating && !af.disappearing.empty()) {
                 const int need = FadingMainSize(af.disappearing, vertical, reverse, 0);
                 if (vertical) eh = std::max(eh, c.ConstrainHeight(need)); else ew = std::max(ew, c.ConstrainWidth(need));
-                AnimPlace(self, af, {}, IntOffset{}, vertical ? eh : ew, reverse, spacing, 0, fading);
+                AnimPlace(self, af, {}, IntOffset{}, vertical ? eh : ew, reverse, spacing, 0, reverse ? (vertical ? eh : ew) : 0, reverse ? 0 : (vertical ? eh : ew), fading);
             }
             std::vector<LayoutNode*> nowActive;
             for (auto& [k, a] : af.disappearing) nowActive.push_back(slots[k].holder.get());
@@ -2168,7 +2171,12 @@ namespace kiln::foundation {
             std::vector<AnimItem> items;
             for (std::size_t i = 0; i < lines.size(); ++i)
                 for (const auto& cell : lines[i].cells) items.push_back({ cell.index, layoutPos(cell, screen[i]), lines[i].size, cell.column, cell.constraints });
-            AnimPlace(self, af, items, shift, mainSize, reverse, spacing, firstIndex, fading);
+            // Upstream's layoutMinOffset is the first item's scroll offset (as a positive
+            // number) and layoutMaxOffset where the content after the last line would start.
+            const int minOff = -offsets.front(), maxOff = offsets.back() + lines.back().step;
+            const int startB = reverse ? mainSize - (before + minOff) : before + minOff;
+            const int endB = reverse ? mainSize - (before + maxOff) : before + maxOff;
+            AnimPlace(self, af, items, shift, mainSize, reverse, spacing, firstIndex, startB, endB, fading);
         }
         hadLayout = true;
         if (!pass.lookingAhead) animMainSize = mainSize;

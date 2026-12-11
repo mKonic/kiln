@@ -59,6 +59,7 @@ namespace {
         bool twoChildren = false;      // each item also has a child tagged tag + 1
         std::set<int> secondNoAnim;    // ... without animateItem
         std::optional<int> stickyHeader;   // tag of an item that is a sticky header
+        bool emptyHeader = false;           // an empty stickyHeader {} before the items
 
         Placement() { owner.SetDensity({ 1, 1 }); }
         void Pump() { rt::Composition::RecomposeAll(); owner.MeasureAndLayout({ 400, 400 }); }
@@ -95,6 +96,7 @@ namespace {
                     Modifier m = SizeIn(Modifier{}, Dp(0), Dp(minSize.Get()), Dp(400), Dp(maxSize.Get()), false);
                     m = crossSize ? SizeIn(m, Dp(*crossSize), Dp(0), Dp(*crossSize), Dp(INFINITY), false) : FillMax(m, Axis::Horizontal);
                     LazyColumn(Tag(m, nodes, kContainerTag), st, [this, d](LazyListScope& s) {
+                        if (emptyHeader) s.StickyHeader([](int) {});
                         for (const int tag : d) {
                             auto content = [this, tag] {
                                 Item(tag);
@@ -144,6 +146,12 @@ namespace {
                 }
             }
             return ok;
+        }
+        // assertIsNotDisplayed: not placed, or outside the list.
+        bool Hidden(int tag) {
+            if (!nodes.count(tag)) return true;
+            const int at = Main(tag);
+            return at >= Container() || at + nodes[tag]->Size().height <= 0;
         }
         std::vector<std::pair<int, int>> LayoutInfo() {
             std::vector<std::pair<int, int>> out;
@@ -293,5 +301,61 @@ TEST(LazyPlacementSizeAndArrangementChanges) {
         p.sizes.Set({ { 0, kItem2 } });
         p.Frames(1);   // the change lands on this frame
         p.OnAnimationFrame([&](float f) { CHECK(p.Positions({ { 1, 0 }, { 0, kItem } }, false, f)); });
+    }
+}
+
+TEST(LazyPlacementMovesOutOfBounds) {
+    {   // moveItemToTheBottomOutsideOfBounds (+ _withSpacing)
+        for (const float sp : { 0.0f, kSpacing }) {
+            Placement p;
+            const float step = kItem + sp, listSize = kItem * 3 + sp * 2, after = kItem * 3 + sp * 3;
+            p.maxSize.Set(listSize);
+            if (sp > 0) p.arrangement.Set(Arrangement::SpacedBy(Dp(sp)));
+            p.Start({ 0, 1, 2, 3, 4, 5 });
+            CHECK(p.Positions({ { 0, 0 }, { 1, step }, { 2, step * 2 } }));
+            p.Change({ 0, 4, 2, 3, 1, 5 });
+            const float edge = sp > 0 ? after : listSize;
+            p.OnAnimationFrame([&](float f) {
+                const float o1 = step + (edge - step) * f, o4 = edge - (edge - step) * f;
+                std::vector<std::pair<int, float>> e{ { 0, 0 }, { 2, step * 2 } };
+                if (o1 < edge) e.push_back({ 1, o1 }); else CHECK(p.Hidden(1));
+                if (o4 < edge) e.push_back({ 4, o4 }); else CHECK(p.Hidden(4));
+                CHECK(p.Positions(e, std::nullopt, f));
+            });
+        }
+    }
+    {   // moveItemToTheTopOutsideOfBounds (+ _withSpacing, _withStickyHeader)
+        for (int variant = 0; variant < 3; ++variant) {
+            const float sp = variant == 1 ? kSpacing : 0;
+            const float step = kItem + sp;
+            Placement p;
+            p.maxSize.Set(variant == 2 ? kItem * 2 : kItem * 3 + sp * 2);
+            p.startIndex = variant == 2 ? 4 : 3;
+            p.emptyHeader = variant == 2;
+            if (sp > 0) p.arrangement.Set(Arrangement::SpacedBy(Dp(sp)));
+            std::vector<int> d = variant == 2 ? std::vector<int>{ 0, 1, 2, 3, 4 } : variant == 1 ? std::vector<int>{ 0, 1, 2, 3, 4, 5, 6, 7 } : std::vector<int>{ 0, 1, 2, 3, 4, 5 };
+            p.Start(d);
+            CHECK(p.Positions({ { 3, 0 }, { 4, step } }));
+            std::vector<int> moved = variant == 2 ? std::vector<int>{ 2, 4, 0, 3, 1 } : variant == 1 ? std::vector<int>{ 2, 4, 0, 3, 1, 5, 6, 7 } : std::vector<int>{ 2, 4, 0, 3, 1, 5 };
+            p.Change(moved);
+            p.OnAnimationFrame([&](float f) {
+                const float o1 = -step + step * 2 * f, o4 = step - step * 2 * f;
+                std::vector<std::pair<int, float>> e{ { 3, 0 } };
+                if (variant != 2) e.push_back({ 5, step * 2 });
+                if (o4 > -kItem) e.push_back({ 4, o4 }); else CHECK(p.Hidden(4));
+                if (o1 > -kItem) e.push_back({ 1, o1 }); else CHECK(p.Hidden(1));
+                CHECK(p.Positions(e, std::nullopt, f));
+            });
+        }
+    }
+    {   // moveFirstItemToEndCausingAllItemsToAnimate_withSpacing
+        Placement p;
+        const float step = kItem + kSpacing;
+        p.arrangement.Set(Arrangement::SpacedBy(Dp(kSpacing)));
+        p.Start({ 0, 1, 2, 3 });
+        p.Change({ 1, 2, 3, 0 });
+        p.OnAnimationFrame([&](float f) {
+            CHECK(p.Positions({ { 0, step * 3 * f }, { 1, step - step * f }, { 2, step * 2 - step * f }, { 3, step * 3 - step * f } }, std::nullopt, f));
+        });
     }
 }
