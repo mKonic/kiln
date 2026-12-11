@@ -74,6 +74,7 @@ namespace fd = kiln::foundation;
 
 struct kiln_lazy_scope { fd::LazyListScope* scope; };
 struct kiln_lazy_grid_scope { fd::LazyGridScope* scope; };
+struct kiln_lazy_staggered_grid_scope { fd::LazyStaggeredGridScope* scope; };
 
 // The next step and the optional scope shared by every step of a task.
 struct kiln_task {
@@ -2586,6 +2587,107 @@ KILN_API void kiln_lazy_vertical_grid(kiln_key key, const kiln_modifier* m, kiln
 KILN_API void kiln_lazy_horizontal_grid(kiln_key key, const kiln_modifier* m, kiln_grid_cells rows, kiln_lazy_grid_state* state,
                                         const kiln_lazy_grid_options* o, kiln_fn_lazy_grid content) {
     TRY { LazyGrid(false, key, m, rows, state, o, content); } CATCH_VOID
+}
+
+KILN_API kiln_lazy_staggered_grid_state* kiln_remember_lazy_staggered_grid_state(kiln_key key, int32_t index, int32_t offset) {
+    TRY {
+        kiln_lazy_staggered_grid_state* out = nullptr;
+        InGroup(key, [&] {
+            auto& state = fd::RememberLazyStaggeredGridState(index, offset);
+            auto scope = rt::RememberCoroutineScope();
+            out = &rt::Composition::Current()->Remember<kiln_lazy_staggered_grid_state>([&] { return kiln_lazy_staggered_grid_state{ &state, scope }; });
+        });
+        return out;
+    } CATCH(nullptr)
+}
+KILN_API int32_t kiln_lazy_staggered_grid_state_first_visible_item_index(const kiln_lazy_staggered_grid_state* s) {
+    return s ? s->state->FirstVisibleItemIndex() : 0;
+}
+KILN_API int32_t kiln_lazy_staggered_grid_state_first_visible_item_scroll_offset(const kiln_lazy_staggered_grid_state* s) {
+    return s ? s->state->FirstVisibleItemScrollOffset() : 0;
+}
+KILN_API bool kiln_lazy_staggered_grid_state_can_scroll_forward(const kiln_lazy_staggered_grid_state* s) { return s && s->state->CanScrollForward(); }
+KILN_API bool kiln_lazy_staggered_grid_state_can_scroll_backward(const kiln_lazy_staggered_grid_state* s) { return s && s->state->CanScrollBackward(); }
+KILN_API kiln_scrollable_state* kiln_lazy_staggered_grid_state_scrollable(kiln_lazy_staggered_grid_state* s) {
+    return s ? reinterpret_cast<kiln_scrollable_state*>(static_cast<fd::ScrollableState*>(s->state)) : nullptr;
+}
+KILN_API void kiln_lazy_staggered_grid_state_scroll_to_item(kiln_lazy_staggered_grid_state* s, int32_t index, int32_t offset, kiln_fn done) {
+    TRY {
+        auto fn = Fn(done);
+        if (s) s->state->ScrollToItem(index, offset);
+        if (fn) fn();
+    } CATCH_VOID
+}
+KILN_API void kiln_lazy_staggered_grid_state_animate_scroll_to_item(kiln_lazy_staggered_grid_state* s, int32_t index, int32_t offset,
+                                                                    kiln_fn done) {
+    TRY {
+        if (!s) { Fn(done); return; }
+        fd::LazyStaggeredGridState* st = s->state;
+        LaunchIn(s->scope, [st, index, offset] { return st->AnimateScrollToItem(index, offset); }, done);
+    } CATCH_VOID
+}
+KILN_API void kiln_lazy_staggered_grid_item(kiln_lazy_staggered_grid_scope* scope, const kiln_key* key, bool fullLine, kiln_fn content) {
+    TRY {
+        if (!scope) return;
+        auto fn = Fn(content);
+        scope->scope->Item(fn ? fn : [] {}, key ? ToKey(*key) : rt::Key::Positional(), fullLine);
+    } CATCH_VOID
+}
+KILN_API void kiln_lazy_staggered_grid_items(kiln_lazy_staggered_grid_scope* scope, int32_t count, kiln_fn_int content,
+                                             kiln_fn_item_key itemKey, kiln_fn_item_full_line fullLine) {
+    TRY {
+        if (!scope) return;
+        auto fn = Fn(content);
+        kiln::Function<rt::Key(int)> keyFn;
+        if (auto k = Own(itemKey)) keyFn = [k](int i) { CallbackScope s; return ToKey(k->f.call(k->f.user, i)); };
+        kiln::Function<bool(int)> fullFn;
+        if (auto f = Own(fullLine)) fullFn = [f](int i) { CallbackScope s; return f->f.call(f->f.user, i); };
+        scope->scope->Items(count, fn ? fn : [](int) {}, std::move(keyFn), std::move(fullFn));
+    } CATCH_VOID
+}
+KILN_API void kiln_lazy_staggered_grid_options_init(kiln_lazy_staggered_grid_options* o) {
+    if (!o) return;
+    *o = {};
+    o->size = sizeof(*o);
+    o->cross_axis_arrangement = { KILN_ARRANGE_START, 0, NAN };
+    o->user_scroll_enabled = true;
+}
+namespace {
+    void LazyStaggeredGrid(bool vertical, kiln_key key, const kiln_modifier* m, kiln_grid_cells cells, kiln_lazy_staggered_grid_state* state,
+                           const kiln_lazy_staggered_grid_options* in, kiln_fn_lazy_staggered_grid content) {
+        const auto o = ReadOptions(in, kiln_lazy_staggered_grid_options_init);
+        fd::LazyStaggeredGridOptions so;
+        so.contentPadding = ToPadding(o.content_padding);
+        so.mainAxisItemSpacing = ui::Dp(o.main_axis_item_spacing);
+        so.crossAxisArrangement = ToArrangement(o.cross_axis_arrangement, !vertical);
+        so.reverseLayout = o.reverse_layout;
+        so.userScrollEnabled = o.user_scroll_enabled;
+        if (o.fling_behavior) so.flingBehavior = o.fling_behavior->fling;
+        auto own = Own(content);
+        auto items = [own](fd::LazyStaggeredGridScope& s) {
+            if (!own) return;
+            kiln_lazy_staggered_grid_scope scope{ &s };
+            CallbackScope cs;
+            own->f.call(own->f.user, &scope);
+        };
+        const ui::Modifier mod = ToModifier(m);
+        const fd::GridCells gc = ToGridCells(cells);
+        InGroup(key, [&] {
+            fd::LazyStaggeredGridState& st = state ? *state->state : fd::RememberLazyStaggeredGridState();
+            if (vertical) fd::LazyVerticalStaggeredGrid(mod, gc, st, items, so);
+            else fd::LazyHorizontalStaggeredGrid(mod, gc, st, items, so);
+        });
+    }
+}
+KILN_API void kiln_lazy_vertical_staggered_grid(kiln_key key, const kiln_modifier* m, kiln_grid_cells columns,
+                                                kiln_lazy_staggered_grid_state* state, const kiln_lazy_staggered_grid_options* o,
+                                                kiln_fn_lazy_staggered_grid content) {
+    TRY { LazyStaggeredGrid(true, key, m, columns, state, o, content); } CATCH_VOID
+}
+KILN_API void kiln_lazy_horizontal_staggered_grid(kiln_key key, const kiln_modifier* m, kiln_grid_cells rows,
+                                                  kiln_lazy_staggered_grid_state* state, const kiln_lazy_staggered_grid_options* o,
+                                                  kiln_fn_lazy_staggered_grid content) {
+    TRY { LazyStaggeredGrid(false, key, m, rows, state, o, content); } CATCH_VOID
 }
 
 KILN_API kiln_pager_state* kiln_remember_pager_state(kiln_key key, int32_t initialPage, kiln_fn_count pageCount) {

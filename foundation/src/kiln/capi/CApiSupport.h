@@ -56,6 +56,7 @@ struct kiln_interaction_source { std::shared_ptr<kiln::foundation::MutableIntera
 struct kiln_scroll_state { kiln::foundation::ScrollState* state; std::shared_ptr<kiln::rt::CoroutineScope> scope; };
 struct kiln_lazy_list_state { kiln::foundation::LazyListState* state; std::shared_ptr<kiln::rt::CoroutineScope> scope; };
 struct kiln_lazy_grid_state { kiln::foundation::LazyGridState* state; std::shared_ptr<kiln::rt::CoroutineScope> scope; };
+struct kiln_lazy_staggered_grid_state { kiln::foundation::LazyStaggeredGridState* state; std::shared_ptr<kiln::rt::CoroutineScope> scope; };
 struct kiln_layout_coordinates { kiln::ui::LayoutCoordinates c; };
 struct kiln_intent { kiln::ui::Intent i; };
 struct kiln_measure_result { kiln::ui::MeasureResult r; };

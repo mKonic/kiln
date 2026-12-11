@@ -914,6 +914,86 @@ namespace kpp {
         kiln_lazy_horizontal_grid(key, m, rows, state, &c, detail::GridContent(std::forward<F>(content)));
     }
 
+    class LazyStaggeredGridState {
+    public:
+        explicit LazyStaggeredGridState(kiln_lazy_staggered_grid_state* s = nullptr) : m_S(s) {}
+        int32_t first_visible_item_index() const { return kiln_lazy_staggered_grid_state_first_visible_item_index(m_S); }
+        int32_t first_visible_item_scroll_offset() const { return kiln_lazy_staggered_grid_state_first_visible_item_scroll_offset(m_S); }
+        bool can_scroll_forward() const { return kiln_lazy_staggered_grid_state_can_scroll_forward(m_S); }
+        bool can_scroll_backward() const { return kiln_lazy_staggered_grid_state_can_scroll_backward(m_S); }
+        void scroll_to_item(int32_t i, int32_t offset = 0) const { kiln_lazy_staggered_grid_state_scroll_to_item(m_S, i, offset, kiln_fn{}); }
+        void animate_scroll_to_item(int32_t i, int32_t offset = 0, Callback<kiln_fn> done = {}) const {
+            kiln_lazy_staggered_grid_state_animate_scroll_to_item(m_S, i, offset, done.release());
+        }
+        operator kiln_lazy_staggered_grid_state*() const { return m_S; }
+    private:
+        kiln_lazy_staggered_grid_state* m_S;
+    };
+    inline LazyStaggeredGridState remember_lazy_staggered_grid_state(int32_t index = 0, int32_t offset = 0, Key key = {}) {
+        return LazyStaggeredGridState(kiln_remember_lazy_staggered_grid_state(key, index, offset));
+    }
+    // The items of a staggered grid. fullLine(index): the item spans every lane.
+    class LazyStaggeredGridScope {
+    public:
+        explicit LazyStaggeredGridScope(kiln_lazy_staggered_grid_scope* s) : m_S(s) {}
+        void item(Callback<kiln_fn> content, bool fullLine = false) const { kiln_lazy_staggered_grid_item(m_S, nullptr, fullLine, content.release()); }
+        void item(Key key, Callback<kiln_fn> content, bool fullLine = false) const {
+            kiln_lazy_staggered_grid_item(m_S, &key.k, fullLine, content.release());
+        }
+        void items(int32_t count, Callback<kiln_fn_int> content) const {
+            kiln_lazy_staggered_grid_items(m_S, count, content.release(), kiln_fn_item_key{}, kiln_fn_item_full_line{});
+        }
+        template<typename K>
+        void items(int32_t count, Callback<kiln_fn_int> content, K&& key) const {
+            auto k = [f = std::forward<K>(key)](int32_t i) mutable -> kiln_key { return Key(f(i)); };
+            kiln_lazy_staggered_grid_items(m_S, count, content.release(), fn<kiln_fn_item_key>(std::move(k)), kiln_fn_item_full_line{});
+        }
+        template<typename K, typename L>
+        void items(int32_t count, Callback<kiln_fn_int> content, K&& key, L&& fullLine) const {
+            auto k = [f = std::forward<K>(key)](int32_t i) mutable -> kiln_key { return Key(f(i)); };
+            kiln_lazy_staggered_grid_items(m_S, count, content.release(), fn<kiln_fn_item_key>(std::move(k)),
+                                           fn<kiln_fn_item_full_line>(std::forward<L>(fullLine)));
+        }
+    private:
+        kiln_lazy_staggered_grid_scope* m_S;
+    };
+    struct LazyStaggeredGridOptions {
+        kiln_padding contentPadding{};
+        float mainAxisItemSpacing = 0;
+        kiln_arrangement crossAxisArrangement{ KILN_ARRANGE_START, 0, NAN };
+        bool reverseLayout = false;
+        bool userScrollEnabled = true;
+        const kiln_fling_behavior* flingBehavior = nullptr;
+    };
+    namespace detail {
+        inline kiln_lazy_staggered_grid_options StaggeredOptions(const LazyStaggeredGridOptions& o) {
+            kiln_lazy_staggered_grid_options c;
+            kiln_lazy_staggered_grid_options_init(&c);
+            c.content_padding = o.contentPadding;
+            c.main_axis_item_spacing = o.mainAxisItemSpacing;
+            c.cross_axis_arrangement = o.crossAxisArrangement;
+            c.reverse_layout = o.reverseLayout;
+            c.user_scroll_enabled = o.userScrollEnabled;
+            c.fling_behavior = o.flingBehavior;
+            return c;
+        }
+        template<typename F> kiln_fn_lazy_staggered_grid StaggeredContent(F&& f) {
+            return fn<kiln_fn_lazy_staggered_grid>([c = std::forward<F>(f)](kiln_lazy_staggered_grid_scope* s) mutable { c(LazyStaggeredGridScope(s)); });
+        }
+    }
+    template<typename F>
+    void lazy_vertical_staggered_grid(Modifier m, kiln_grid_cells columns, F&& content, LazyStaggeredGridState state = LazyStaggeredGridState(),
+                                      LazyStaggeredGridOptions o = {}, Key key = {}) {
+        const auto c = detail::StaggeredOptions(o);
+        kiln_lazy_vertical_staggered_grid(key, m, columns, state, &c, detail::StaggeredContent(std::forward<F>(content)));
+    }
+    template<typename F>
+    void lazy_horizontal_staggered_grid(Modifier m, kiln_grid_cells rows, F&& content, LazyStaggeredGridState state = LazyStaggeredGridState(),
+                                        LazyStaggeredGridOptions o = {}, Key key = {}) {
+        const auto c = detail::StaggeredOptions(o);
+        kiln_lazy_horizontal_staggered_grid(key, m, rows, state, &c, detail::StaggeredContent(std::forward<F>(content)));
+    }
+
     class PagerState {
     public:
         explicit PagerState(kiln_pager_state* s = nullptr) : m_S(s) {}

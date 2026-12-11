@@ -1489,6 +1489,48 @@ KILN_API void kiln_lazy_vertical_grid(kiln_key key, const kiln_modifier* modifie
 KILN_API void kiln_lazy_horizontal_grid(kiln_key key, const kiln_modifier* modifier, kiln_grid_cells rows, kiln_lazy_grid_state* state,
                                         const kiln_lazy_grid_options* options, kiln_fn_lazy_grid content);
 
+/* Lazy staggered grids (LazyVerticalStaggeredGrid / LazyHorizontalStaggeredGrid): each item goes
+ * to the shortest lane; full-line items span every lane and start below all of them. */
+typedef struct kiln_lazy_staggered_grid_state kiln_lazy_staggered_grid_state;
+KILN_API kiln_lazy_staggered_grid_state* kiln_remember_lazy_staggered_grid_state(kiln_key key, int32_t first_visible_item_index,
+                                                                                 int32_t first_visible_item_scroll_offset);
+KILN_API int32_t kiln_lazy_staggered_grid_state_first_visible_item_index(const kiln_lazy_staggered_grid_state* state);   /* observes */
+KILN_API int32_t kiln_lazy_staggered_grid_state_first_visible_item_scroll_offset(const kiln_lazy_staggered_grid_state* state);
+KILN_API bool kiln_lazy_staggered_grid_state_can_scroll_forward(const kiln_lazy_staggered_grid_state* state);
+KILN_API bool kiln_lazy_staggered_grid_state_can_scroll_backward(const kiln_lazy_staggered_grid_state* state);
+KILN_API kiln_scrollable_state* kiln_lazy_staggered_grid_state_scrollable(kiln_lazy_staggered_grid_state* state);
+KILN_API void kiln_lazy_staggered_grid_state_scroll_to_item(kiln_lazy_staggered_grid_state* state, int32_t index, int32_t offset, kiln_fn done);
+KILN_API void kiln_lazy_staggered_grid_state_animate_scroll_to_item(kiln_lazy_staggered_grid_state* state, int32_t index, int32_t offset,
+                                                                    kiln_fn done);
+
+typedef struct kiln_lazy_staggered_grid_scope kiln_lazy_staggered_grid_scope;
+typedef struct kiln_fn_lazy_staggered_grid {
+    void (*call)(void* user, kiln_lazy_staggered_grid_scope* scope); void* user; void (*drop)(void* user);
+} kiln_fn_lazy_staggered_grid;
+/* Whether item `index` spans the full line (StaggeredGridItemSpan.FullLine). */
+typedef struct kiln_fn_item_full_line { bool (*call)(void* user, int32_t index); void* user; void (*drop)(void* user); } kiln_fn_item_full_line;
+KILN_API void kiln_lazy_staggered_grid_item(kiln_lazy_staggered_grid_scope* scope, const kiln_key* key, bool full_line, kiln_fn content);
+/* full_line: { NULL }: every item takes one lane. */
+KILN_API void kiln_lazy_staggered_grid_items(kiln_lazy_staggered_grid_scope* scope, int32_t count, kiln_fn_int content,
+                                             kiln_fn_item_key item_key, kiln_fn_item_full_line full_line);
+typedef struct kiln_lazy_staggered_grid_options {
+    size_t size;
+    kiln_padding content_padding;            /* 0 */
+    float main_axis_item_spacing;            /* dp between items in a lane: 0 */
+    kiln_arrangement cross_axis_arrangement; /* the lanes: start (vertical grid) / top */
+    bool reverse_layout;                     /* false: item 0 at the top (start) */
+    bool user_scroll_enabled;                /* true */
+    const kiln_fling_behavior* fling_behavior;   /* NULL: the platform's decay */
+} kiln_lazy_staggered_grid_options;
+KILN_API void kiln_lazy_staggered_grid_options_init(kiln_lazy_staggered_grid_options* options);
+/* state NULL: a remembered state at this call. */
+KILN_API void kiln_lazy_vertical_staggered_grid(kiln_key key, const kiln_modifier* modifier, kiln_grid_cells columns,
+                                                kiln_lazy_staggered_grid_state* state, const kiln_lazy_staggered_grid_options* options,
+                                                kiln_fn_lazy_staggered_grid content);
+KILN_API void kiln_lazy_horizontal_staggered_grid(kiln_key key, const kiln_modifier* modifier, kiln_grid_cells rows,
+                                                  kiln_lazy_staggered_grid_state* state, const kiln_lazy_staggered_grid_options* options,
+                                                  kiln_fn_lazy_staggered_grid content);
+
 typedef struct kiln_pager_state kiln_pager_state;
 typedef struct kiln_fn_count { int32_t (*call)(void* user); void* user; void (*drop)(void* user); } kiln_fn_count;
 KILN_API kiln_pager_state* kiln_remember_pager_state(kiln_key key, int32_t initial_page, kiln_fn_count page_count);

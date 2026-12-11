@@ -315,3 +315,31 @@ void capi_reversed_grid(void* user) {
     kiln_grid_cells columns = { KILN_GRID_CELLS_FIXED, 2, 0 };
     kiln_lazy_vertical_grid(KILN_HERE, kiln_mod_fill_max_size(NULL, 1), columns, NULL, &options, (kiln_fn_lazy_grid){ grid_cells, NULL, NULL });
 }
+
+/* A two-lane vertical staggered grid: items 0 (30 dp) and 1 (10 dp) fill the lanes, item 2 goes
+ * to the shorter lane (under item 1), item 3 spans the full line below both. */
+static float stag_height(int32_t index) { return index == 0 ? 30 : index == 3 ? 15 : 10; }
+static void stag_item(void* user, int32_t index) {
+    (void)user;
+    char tag[32];
+    snprintf(tag, sizeof tag, "stag %d", index);
+    kiln_box(KILN_HERE, kiln_mod_test_tag(kiln_mod_height(NULL, stag_height(index)), tag), NULL, KILN_FN(NULL, NULL));
+}
+static bool stag_full_line(void* user, int32_t index) { (void)user; return index == 3; }
+static void stag_items(void* user, kiln_lazy_staggered_grid_scope* scope) {
+    (void)user;
+    kiln_fn_int content = { stag_item, NULL, NULL };
+    kiln_fn_item_key key = { item_key, NULL, NULL };
+    kiln_fn_item_full_line full = { stag_full_line, NULL, NULL };
+    kiln_lazy_staggered_grid_items(scope, 4, content, key, full);
+}
+void capi_staggered_grid(void* user) {
+    (void)user;
+    kiln_lazy_staggered_grid_options options;
+    kiln_lazy_staggered_grid_options_init(&options);
+    options.main_axis_item_spacing = 2;
+    kiln_grid_cells columns = { KILN_GRID_CELLS_FIXED, 2, 0 };
+    kiln_lazy_staggered_grid_state* state = kiln_remember_lazy_staggered_grid_state(KILN_HERE, 0, 0);
+    kiln_lazy_vertical_staggered_grid(KILN_HERE, kiln_mod_fill_max_size(NULL, 1), columns, state, &options,
+                                      (kiln_fn_lazy_staggered_grid){ stag_items, NULL, NULL });
+}

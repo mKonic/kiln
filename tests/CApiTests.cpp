@@ -1,3 +1,4 @@
+#include <optional>
 #include "Check.h"
 
 #include "kiln/net/Http.h"
@@ -46,6 +47,7 @@ extern "C" {
     void capi_counter(void* user);
     void capi_list(void* user);
     void capi_reversed_grid(void* user);
+    void capi_staggered_grid(void* user);
     int capi_handles_ok(void);
     void capi_annotated(void* user);
     extern kiln_color capi_m3_primary, capi_m3_expected;
@@ -197,6 +199,23 @@ TEST(CApiReversedGridDefaultsToTheBottom) {
     const ui::LayoutNode* cell = h.Find(h.owner.Root(), "cell 0");
     CHECK(cell != nullptr);
     if (cell) CHECK_EQ(cell->PositionInRoot().y, 380.0f);   // 400 dp grid, 20 dp cells, reversed
+}
+
+TEST(CApiStaggeredGridPlacesItemsInTheShortestLane) {
+    Harness h;
+    h.Run(capi_staggered_grid);
+    auto at = [&](const char* tag) { const ui::LayoutNode* n = h.Find(h.owner.Root(), tag); return n ? std::optional{ n->PositionInRoot() } : std::nullopt; };
+    const auto a = at("stag 0"), b = at("stag 1"), c = at("stag 2"), d = at("stag 3");
+    CHECK(a && b && c && d);
+    if (!(a && b && c && d)) return;
+    CHECK_EQ(a->x, 0.0f);
+    CHECK_EQ(a->y, 0.0f);
+    CHECK_EQ(b->x, 100.0f);   // 200 dp wide: two 100 dp lanes
+    CHECK_EQ(b->y, 0.0f);
+    CHECK_EQ(c->x, 100.0f);   // the shorter lane, below item 1 and the 2 dp spacing
+    CHECK_EQ(c->y, 12.0f);
+    CHECK_EQ(d->x, 0.0f);     // full line, below both lanes (30 dp + 2 dp spacing)
+    CHECK_EQ(d->y, 32.0f);
 }
 
 TEST(CApiHandlesAndOptions) {
@@ -497,6 +516,7 @@ TEST(KilnppLambdasStateEffectsAndMaterial3) {
     h.Pump();
     CHECK_EQ(h.SubtreeText("kpp-button"), std::string("Taps 0"));
     CHECK(h.Has("row 0") && h.Has("row 4") && !h.Has("row 49"));
+    CHECK(h.Has("tile 1") && h.Has("tile 2") && !h.Has("tile 3"));   // 40 dp: 0|1, then full-line 2; 3|4 below
     CHECK_EQ(kpp_field_text, std::string("hello"));
     CHECK(h.Click("kpp-button"));
     h.Pump();

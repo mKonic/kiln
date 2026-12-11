@@ -26,6 +26,10 @@ void kpp_content() {
                 s.items(50, [](int32_t i) { kpp::basic_text("row " + std::to_string(i), kpp::Modifier().height(20).test_tag(("row " + std::to_string(i)).c_str())); },
                         [](int32_t i) { return i; });
             });
+            kpp::lazy_vertical_staggered_grid(kpp::Modifier().height(40), kpp::grid_cells::fixed(2), [](kpp::LazyStaggeredGridScope s) {
+                s.items(5, [](int32_t i) { kpp::basic_text("tile " + std::to_string(i), kpp::Modifier().height(20).test_tag(("tile " + std::to_string(i)).c_str())); },
+                        [](int32_t i) { return i; }, [](int32_t i) { return i == 2; });
+            }, kpp::remember_lazy_staggered_grid_state());
             kpp::m3::outlined_text_field(field, kpp::Modifier().test_tag("kpp-field"));
         }, { kpp::spaced_by(4) });
     });
