@@ -99,6 +99,9 @@ namespace kiln::foundation {
         anim::SpecPtr fadeOut = anim::Spring(1.0f, anim::spring::StiffnessMediumLow);
     };
     Modifier AnimateItem(Modifier m, LazyItemAnimationSpecs specs = {});
+    // Internal (tests): from an item's composition, reads that item's animateItem fade as
+    // drawn now (1 when none); null outside a lazy item. Upstream tests check the pixels.
+    kiln::Function<float()> LazyItemFadeReader();
 
     // LazyItemScope.fillParentMaxSize / Width / Height: call on a lazy list item's modifier
     // while composing it. The item measures exactly `fraction` of the list's size (less its

@@ -2864,3 +2864,137 @@ TEST(LazyListPinningReachesTheParentContainer) {
     item->Release();
     CHECK_EQ(p2->pins, 0);
 }
+
+TEST(LazyListItemAppearanceAnimation) {
+    // LazyListItemAppearanceAnimationTest: fade in over a 64 ms linear tween (4 frames), no
+    // placement or fade out. Upstream reads the pixels; here the item's fade as drawn.
+    struct Fixture {
+        std::map<int, LayoutNode*> nodes;
+        std::map<int, kiln::Function<float()>> fades;
+        Harness h;
+        LazyListState state;
+        rt::State<std::vector<int>> data;
+        std::optional<float> height;
+        std::set<int> unanimated;
+        Fixture(std::vector<int> d, std::optional<float> height_, std::set<int> noSpec = {})
+            : data(std::move(d)), height(height_), unanimated(std::move(noSpec)) {
+            h.Run([this] {
+                const std::vector<int> d = data.Get();
+                Column(Modifier{}, [this, d] {
+                    Modifier list = Sink(Modifier{}, nodes, -1);
+                    list = height ? SizeMod(list, Dp(10), Dp(*height)) : list;
+                    LazyColumn(list, state, [this, d](LazyListScope& s) {
+                        s.Items(int(d.size()), [this, d](int i) {
+                            const int id = d[std::size_t(i)];
+                            fades[id] = LazyItemFadeReader();
+                            LazyItemAnimationSpecs specs;
+                            specs.fadeIn = unanimated.count(id) ? nullptr : anim::Tween(64, 0, anim::Linear());
+                            specs.placement = nullptr;
+                            specs.fadeOut = nullptr;
+                            Box(Sink(SizeMod(AnimateItem(Modifier{}, specs), Dp(10), Dp(10)), nodes, id));
+                        }, [d](int i) { return rt::Key(d[std::size_t(i)] + 1); });
+                    });
+                });
+            });
+        }
+        float Fade(int id) { return fades.count(id) && fades[id] ? fades[id]() : -1.0f; }
+        float Y(int id) { return nodes.count(id) ? nodes[id]->PositionInRoot().y : -1.0f; }
+    };
+    auto range = [](int n) { std::vector<int> v; for (int i = 0; i < n; ++i) v.push_back(i); return v; };
+    auto near = [](float a, float b) { return std::abs(a - b) < 0.02f; };
+    {
+        // oneItemAdded: 0, 0.25, 0.5, 0.75, 1 on consecutive frames.
+        Fixture f({}, 10);
+        f.data.Set({ 0 });
+        f.h.Pump();
+        f.h.Frames(1);
+        std::vector<float> seen;
+        for (int i = 0; i <= 4; ++i) { seen.push_back(f.Fade(0)); f.h.Frames(1); }
+        for (int i = 0; i <= 4; ++i) CHECK(near(seen[std::size_t(i)], float(i) / 4));
+    }
+    {
+        // noAnimationForInitialList / snapToPosition_noAnimation.
+        Fixture f(range(200), 10);
+        CHECK_EQ(f.Fade(0), 1.0f);
+        f.state.ScrollToItem(199);
+        f.h.Pump();
+        f.h.Frames(1);
+        CHECK_EQ(f.Fade(199), 1.0f);
+    }
+    {
+        // oneExistTwoAdded / onlyItemWithSpecsIsAnimating.
+        Fixture f({ 0 }, 40, { 3 });
+        f.data.Set({ 0, 1, 2 });
+        f.h.Pump();
+        f.h.Frames(3);
+        CHECK_EQ(f.Fade(0), 1.0f);
+        CHECK(near(f.Fade(1), 0.5f));
+        CHECK(near(f.Fade(2), 0.5f));
+        f.data.Set({ 0, 1, 2, 3 });
+        f.h.Pump();
+        f.h.Frames(2);
+        CHECK_EQ(f.Fade(3), 1.0f);   // no spec: no fade
+    }
+    {
+        // itemAddedOutsideOfViewportIsNotAnimated.
+        Fixture f({ 0, 1, 2 }, 20);
+        f.data.Set({ 0, 1, 3, 2 });
+        f.h.Pump();
+        f.state.ConsumeScrollDelta(15);
+        f.h.Pump();
+        f.h.Frames(1);
+        CHECK_EQ(f.Fade(3), 1.0f);
+        CHECK_EQ(f.Y(3), 5.0f);
+    }
+    {
+        // animatedItemChangesTheContainerSize: the list wraps the new item at once.
+        Fixture f({ 0 }, std::nullopt);
+        CHECK_EQ(f.nodes[-1]->Size().height, 10);
+        f.data.Set({ 0, 1 });
+        f.h.Pump();
+        f.h.Frames(1);
+        CHECK_EQ(f.nodes[-1]->Size().height, 20);
+    }
+    {
+        // removeItemBeingAnimated: without a fade out it goes at once.
+        Fixture f({}, 10);
+        f.data.Set({ 0 });
+        f.h.Pump();
+        f.h.Frames(3);
+        CHECK(f.Fade(0) > 0 && f.Fade(0) < 1);
+        f.data.Set({});
+        f.h.Pump();
+        f.h.Frames(1);
+        CHECK(!f.nodes.count(0));
+    }
+    {
+        // scrollAwayFromAnimatedItem: scrolled out mid-fade, it comes back opaque.
+        Fixture f({ 0, 2, 3, 4 }, 20);
+        f.data.Set({ 0, 1, 2, 3, 4 });
+        f.h.Pump();
+        f.h.Frames(2);
+        CHECK(f.Fade(1) > 0 && f.Fade(1) < 1);
+        f.state.ConsumeScrollDelta(20);
+        f.h.Pump();
+        f.state.ConsumeScrollDelta(5);
+        f.h.Pump();
+        CHECK(!f.nodes.count(1));
+        f.h.Frames(1);
+        f.state.ConsumeScrollDelta(-15);
+        f.h.Pump();
+        CHECK_EQ(f.Y(1), 0.0f);
+        CHECK_EQ(f.Fade(1), 1.0f);
+    }
+    {
+        // itemOutsideOfViewPortBeingAnimatedIn_shouldBePlacedAtTheEndOfList: an item already in
+        // the data that shows up as another leaves is not faded and sits at the end.
+        Fixture f({ 0, 1, 2, 3, 4 }, 25);
+        f.data.Set({ 1, 2, 3, 4 });
+        f.h.Pump();
+        f.h.Frames(3);
+        CHECK_EQ(f.Y(1), 0.0f);
+        CHECK_EQ(f.Y(2), 10.0f);
+        CHECK_EQ(f.Y(3), 20.0f);
+        CHECK_EQ(f.Fade(3), 1.0f);
+    }
+}

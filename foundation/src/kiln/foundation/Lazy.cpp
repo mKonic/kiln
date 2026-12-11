@@ -199,7 +199,6 @@ namespace kiln::foundation {
             anim::Vec placementTarget{ 0, 0, 0, 0 };
             bool placing = false;
             bool movingAway = false;   // still in the data, animating out past an edge
-            rt::State<float> alpha{ 1.0f };
             anim::Animatable fade{ 1.0f };
             bool appearing = false, disappearing = false, disappeared = false;
             Constraints constraints;               // to re-place a disappearing item
@@ -230,7 +229,6 @@ namespace kiln::foundation {
                 if (!specs.fadeIn) return;
                 appearing = true;
                 fade.SnapTo(0.0f);
-                alpha.Set(0.0f);
                 fadeJob = rt::Launch(rt::Dispatcher::Main(), RunFade(1.0f, specs.fadeIn));
             }
             void FadeOut() {
@@ -239,7 +237,6 @@ namespace kiln::foundation {
             }
             rt::Task<> RunFade(float to, anim::SpecPtr spec) {
                 co_await fade.AnimateTo(to, std::move(spec));
-                alpha.Set(fade.Float());
                 if (to == 0 && fade.Float() == 0) { disappeared = true; if (onDisappeared) onDisappeared(); }
                 if (to == 1) appearing = false;
             }
@@ -251,7 +248,6 @@ namespace kiln::foundation {
                 placement.SnapTo(placementTarget);
                 delta.Set(IntOffset{});
                 fade.SnapTo(1.0f);
-                alpha.Set(1.0f);
                 targetSet = placing = movingAway = appearing = disappearing = disappeared = false;
             }
             kiln::Function<void()> onDisappeared;   // the layout drops the item then
@@ -261,6 +257,12 @@ namespace kiln::foundation {
         rt::Local<ItemAnim*> LocalItemAnim{ nullptr };
         // LazyItemScopeImpl's max size: the layout's content constraints (less content padding).
         rt::Local<const rt::State<IntSize>*> LocalItemParentSize{ nullptr };
+    }
+
+    kiln::Function<float()> LazyItemFadeReader() {
+        ItemAnim* a = rt::Composition::Current() ? rt::Composition::Current()->Read(LocalItemAnim) : nullptr;
+        if (!a) return nullptr;
+        return [a] { return a->has ? a->fade.Float() : 1.0f; };
     }
 
     Modifier AnimateItem(Modifier m, LazyItemAnimationSpecs specs) {
@@ -337,6 +339,14 @@ namespace kiln::foundation {
         };
         struct AnimItem { int index; IntOffset cur; int size; int lane; Constraints constraints; };
         AnimFrame AnimBegin(const std::vector<int>& placedIndices);
+        // itemAnimator.onMeasured with no items: the (empty) key map is the previous one now, so
+        // items added next fade in.
+        void NoteEmptyLayout() {
+            prevKeyIndex.clear();
+            keyIndex.clear();
+            keyIndexVersion = version;
+            hadLayout = true;
+        }
         // LazyLayoutItemAnimator.reset after a jump: the next layout places items as a first one.
         void ResetItemAnimations(LazyStateBase& st) {
             if (!st.m_ResetItemAnimations) return;
@@ -952,6 +962,7 @@ namespace kiln::foundation {
             st.m_TotalItems = 0;
             st.m_LastConsumed = st.m_PendingScroll = 0;
             st.OnEmptyLayout();
+            NoteEmptyLayout();
             st.SetCanScroll(false);
             if (stagState) {   // LazyStaggeredGridMeasure without items: the viewport alone
                 LazyGridLayoutInfo info;
@@ -1515,7 +1526,10 @@ namespace kiln::foundation {
             auto ni = keyIndex.find(k);
             if (ni == keyIndex.end()) continue;
             auto pi = prevKeyIndex.find(k);
-            if (!a->placing && pi != prevKeyIndex.end() && pi->second == ni->second) continue;
+            if (!a->placing && pi != prevKeyIndex.end() && pi->second == ni->second) {
+                a->Release();   // removeInfoForKey: an unfinished fade in does not resume later
+                continue;
+            }
             f.movingAway.push_back({ k, a, ni->second });
         }
         return f;
@@ -1538,7 +1552,6 @@ namespace kiln::foundation {
                 a.disappearing = a.disappeared = false;
                 a.fadeJob.Cancel();
                 a.fade.SnapTo(1.0f);
-                a.alpha.Set(1.0f);
             }
             if (!a.targetSet) {
                 a.targetSet = true;
@@ -1777,6 +1790,7 @@ namespace kiln::foundation {
             st.m_Lines.clear();
             st.m_TotalItems = 0;
             st.OnEmptyLayout();
+            NoteEmptyLayout();
             publishEmpty();
             st.FinishMeasure();
             return s.Layout(emptyW, emptyH);
