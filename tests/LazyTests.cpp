@@ -1725,6 +1725,216 @@ TEST(LazyListPrefetchAdaptsNestedCountToMeasuredVisibility) {
     CHECK_EQ(f.WorkFor(3), next);
 }
 
+namespace {
+    struct GridPrefetchCase {
+        std::map<int, LayoutNode*> nodes;
+        std::set<int> built;
+        rt::State<int> count{100};
+        LazyGridState state;
+        Harness h;
+
+        GridPrefetchCase(bool vertical, LazyLayoutCacheWindowPtr window, int start = 0, int offset = 0,
+                         bool reverse = false, bool mixed = false, int padding = 0, bool fullSpan = false) : state(start, offset) {
+            CHECK(!ListPrefetchCase::RunIdle());
+            h.rootW = vertical ? 81 : 45;
+            h.rootH = vertical ? 45 : 81;
+            h.Run([this, vertical, reverse, mixed, padding, fullSpan, window = std::move(window)] {
+                LazyGridOptions options;
+                options.cacheWindow = window;
+                options.reverseLayout = reverse;
+                if (vertical) options.contentPadding.top = options.contentPadding.bottom = Dp(float(padding));
+                else options.contentPadding.start = options.contentPadding.end = Dp(float(padding));
+                const int size = count.Get();
+                auto content = [this, vertical, size, mixed, fullSpan](LazyGridScope& s) {
+                    auto item = [this, vertical, mixed](int i) {
+                        built.insert(i);
+                        const float main = mixed && i % 2 != 0 ? 5.0f : 30.0f;
+                        auto m = vertical ? Height(FillMax({}, Axis::Horizontal), Dp(main)) : Width(FillMax({}, Axis::Vertical), Dp(main));
+                        Box(Sink(m, nodes, i));
+                    };
+                    GridSpan span;
+                    if (fullSpan) span = [](const GridItemSpanScope& scope, int i) { return i == 4 ? scope.maxLineSpan : 1; };
+                    s.Items(size, item, {}, span);
+                };
+                auto fill = FillMax({}, Axis::Both);
+                if (vertical) LazyVerticalGrid(fill, GridCells::Fixed(2), state, content, options);
+                else LazyHorizontalGrid(fill, GridCells::Fixed(2), state, content, options);
+            });
+        }
+        void Idle() { CHECK(!ListPrefetchCase::RunIdle()); }
+        void Scroll(float px) { state.ConsumeScrollDelta(px); h.Pump(); }
+        void Jump(int i) { state.ScrollToItem(i); h.Pump(); }
+        void Dispose() { h.composition.SetContent([] {}); h.Pump(); }
+        void Line(int first, bool placed) const {
+            for (int i : { first, first + 1 }) CHECK(nodes.contains(i) && nodes.at(i)->IsPlaced() == placed);
+        }
+        void Absent(int first) const { CHECK(!nodes.contains(first) && !nodes.contains(first + 1)); }
+    };
+}
+
+TEST(LazyGridCacheWindowPrefetchesWholeLinesUsingTheirTallestCell) {
+    for (bool vertical : { false, true }) {
+        GridPrefetchCase f(vertical, MakeLazyLayoutCacheWindow(Dp(25)), 0, 0, false, true);
+        f.Idle();
+        f.Line(0, true);
+        f.Line(2, true);
+        f.Line(4, false);
+        f.Absent(6);
+        if (f.nodes.contains(4) && f.nodes.contains(5)) {
+            const auto a = f.nodes.at(4)->Size(), b = f.nodes.at(5)->Size();
+            CHECK_EQ(vertical ? a.height : a.width, 30);
+            CHECK_EQ(vertical ? b.height : b.width, 5);
+            CHECK_EQ((vertical ? a.width : a.height) + (vertical ? b.width : b.height), 81);
+            CHECK(std::abs((vertical ? a.width : a.height) - (vertical ? b.width : b.height)) == 1);
+        }
+        GridPrefetchCase span(vertical, MakeLazyLayoutCacheWindow(Dp(25)), 0, 0, false, false, 0, true);
+        span.Idle();
+        CHECK(span.nodes.contains(4) && !span.nodes.at(4)->IsPlaced());
+        span.Absent(5);
+        if (span.nodes.contains(4)) {
+            const auto size = span.nodes.at(4)->Size();
+            CHECK_EQ(vertical ? size.width : size.height, 81);
+        }
+    }
+}
+
+TEST(LazyGridCacheWindowRetainsLinesBehindAndRefillsAhead) {
+    for (bool vertical : { false, true }) for (bool reverse : { false, true }) {
+        GridPrefetchCase f(vertical, MakeLazyLayoutCacheWindowFraction(1, 1), 6, 0, reverse);
+        f.Idle();
+        f.Absent(4);
+        f.Line(10, false);
+        f.Scroll(60);
+        f.Idle();
+        f.Line(6, false);
+        f.Line(8, false);
+        f.Line(10, true);
+        f.Line(12, true);
+        f.Line(14, false);
+        f.Absent(16);
+        f.built.clear();
+        f.Scroll(-60);
+        f.Idle();
+        f.Line(2, false);
+        f.Line(4, false);
+        f.Line(6, true);
+        f.Line(8, true);
+        f.Line(10, false);
+        f.Absent(12);
+        CHECK(!f.built.contains(6) && !f.built.contains(7) && !f.built.contains(8) && !f.built.contains(9));
+    }
+}
+
+TEST(LazyGridCacheWindowRefillsAfterAppendOnlyWhenThereIsSpace) {
+    for (bool vertical : { false, true }) for (const int start : { 92, 94 }) {
+        GridPrefetchCase f(vertical, MakeLazyLayoutCacheWindowFraction(1), start);
+        f.Idle();
+        f.Scroll(30);
+        f.Idle();
+        f.count.Set(200);
+        f.h.Pump();
+        f.Idle();
+        if (start == 94) f.Line(100, false);
+        else f.Absent(100);
+        f.Absent(102);
+        f.Jump(20);
+        f.Idle();
+        f.Line(20, true);
+        f.Absent(24);
+        f.Absent(100);
+    }
+}
+
+TEST(LazyGridCacheWindowParityPrefetch) {
+    auto window = MakeLazyLayoutCacheWindow(Dp(30), Dp(0), false);
+    for (bool vertical : { false, true }) {
+        {
+            GridPrefetchCase f(vertical, window, 0);
+            f.Idle();
+            f.Absent(4);
+            f.Scroll(5);
+            f.Idle();
+            f.Line(4, false);
+            f.Absent(6);
+            f.Scroll(30);
+            f.Idle();
+            f.Line(4, true);
+            f.Line(6, false);
+            f.Absent(8);
+        }
+        {
+            GridPrefetchCase f(vertical, window, 8);
+            f.Idle();
+            f.Absent(6);
+            f.Scroll(-5);
+            f.Idle();
+            f.Line(6, true);
+            f.Line(4, false);
+            f.Scroll(-30);
+            f.Idle();
+            f.Line(4, true);
+            f.Line(2, false);
+            f.Absent(0);
+        }
+        for (bool reverse : { false, true }) {
+            GridPrefetchCase f(vertical, window, 10, 0, reverse);
+            f.Scroll(5);
+            f.Idle();
+            f.Line(14, false);
+            f.Scroll(-3);
+            f.Idle();
+            f.Line(8, false);
+            f.Absent(14);
+        }
+        {
+            GridPrefetchCase f(vertical, window, 10, 5, false, false, 15);
+            f.Line(8, true);
+            f.Line(10, true);
+            f.Line(12, true);
+            f.Scroll(5);
+            f.Idle();
+            f.Line(14, false);
+            f.Scroll(-10);
+            f.Idle();
+            f.Line(6, false);
+        }
+        {
+            GridPrefetchCase f(vertical, window);
+            f.Scroll(30); // schedules line 6
+            f.Jump(50);
+            f.Idle();
+            CHECK(!f.built.contains(6) && !f.built.contains(7));
+            f.Scroll(5);
+            f.Dispose();
+            f.Idle();
+            CHECK(f.nodes.empty() && !f.built.contains(54) && !f.built.contains(55));
+        }
+    }
+}
+
+TEST(LazyGridDefaultCacheWindowUsesMeasuredLineSizes) {
+    for (bool vertical : { false, true }) for (bool mixed : { false, true }) {
+        GridPrefetchCase f(vertical, {}, 0, 0, false, mixed);
+        const auto window = LazyGridDefaults::CacheWindow(f.state);
+        CHECK_EQ(window->CalculateAheadWindow(Density{ 1, 1 }, 100), 30);
+        CHECK_EQ(window->CalculateAheadWindow(Density{ 1, 1 }, 45), 22);
+        CHECK(!window->IsNonScrollCachingEnabled());
+        f.Idle();
+        f.Absent(4);
+        f.Scroll(20);
+        f.Idle();
+        f.Line(4, true);
+        // The shorter last cell ends exactly at the viewport edge; the equal-height case
+        // overflows by 25 pixels. Both have a 22-pixel window computed from the same line sizes.
+        if (mixed) f.Line(6, false);
+        else f.Absent(6);
+        f.Scroll(5);
+        f.Idle();
+        f.Line(6, false);
+        f.Absent(8);
+    }
+}
+
 TEST(LazyListRequestScrollToItem) {
     // LazyListRequestScrollTest (items 40 high, a 100 high list).
     {

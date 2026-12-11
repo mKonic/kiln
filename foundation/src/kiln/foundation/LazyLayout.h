@@ -270,7 +270,11 @@ namespace kiln::foundation {
         static LazyLayoutCacheWindowPtr CacheWindow();   // legacy, fixed-fraction default
         static LazyLayoutCacheWindowPtr CacheWindow(const LazyListState& state);
     };
-    struct LazyGridDefaults { static LazyLayoutCacheWindowPtr CacheWindow() { return LazyListDefaults::CacheWindow(); } };
+    class LazyGridState;
+    struct LazyGridDefaults {
+        static LazyLayoutCacheWindowPtr CacheWindow() { return LazyListDefaults::CacheWindow(); }
+        static LazyLayoutCacheWindowPtr CacheWindow(const LazyGridState& state);
+    };
     struct LazyStaggeredGridDefaults { static LazyLayoutCacheWindowPtr CacheWindow() { return LazyListDefaults::CacheWindow(); } };
 
 }

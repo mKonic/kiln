@@ -355,6 +355,7 @@ namespace kiln::foundation {
         bool userScrollEnabled = true;
         OverscrollParam overscrollEffect;
         FlingBehavior flingBehavior;
+        std::shared_ptr<const LazyLayoutCacheWindow> cacheWindow;
     };
 
     // Internal: the pager's use of the lazy core (Pager.cpp).
