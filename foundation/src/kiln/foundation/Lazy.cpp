@@ -2332,7 +2332,7 @@ namespace kiln::foundation {
         const int crossSpacingPx = grid ? s.RoundToPx(crossArrangement.Spacing()) : 0;
 
         // One measured line: its cells and main-axis size.
-        struct Cell { int index; Slot* slot; Placeable* p; int crossPos; int column; Constraints constraints; };
+        struct Cell { int index; Slot* slot; Placeable* p; int crossPos; int column; Constraints constraints; int span = 1; };
         // step: to the next line's start, size + spacing, at least 0 (mainAxisSizeWithSpacings; the
         // last line has no spacing after it).
         struct MLine { int line, first, last; std::vector<Cell> cells; int size; int step = 0; };
@@ -2357,7 +2357,7 @@ namespace kiln::foundation {
                 const Constraints ic = cellConstraints(slot, span);
                 const int crossPos = grid ? slotPositions[std::size_t(slot)] : -1;
                 Placeable& p = MeasurableOf(*sl.holder, pass).Measure(ic);
-                ml.cells.push_back({ i, &sl, &p, crossPos, slot, ic });
+                ml.cells.push_back({ i, &sl, &p, crossPos, slot, ic, grid ? span : 1 });
                 ml.size = std::max(ml.size, vertical ? p.Height() : p.Width());
                 slot += span;
             }
@@ -2775,6 +2775,12 @@ namespace kiln::foundation {
                                        : crossBefore + va0.Align(cell.p->Height(), h - crossPad);
             return vertical ? IntOffset{ cross, mainScreen } : IntOffset{ mainScreen, cross };
         };
+        // A cell shorter than its line: reverseLayout mirrors it by its own size, so it ends where
+        // the line ends (LazyGridMeasuredItem.place).
+        const auto ownMain = [&](const Cell& cell) { return vertical ? cell.p->Height() : cell.p->Width(); };
+        const auto cellScreen = [&](const Cell& cell, int lineScreen, int lineSize) {
+            return reverse ? lineScreen + lineSize - ownMain(cell) : lineScreen;
+        };
         std::vector<std::pair<Placeable*, std::shared_ptr<ItemAnim>>> fading;   // placed after the rest
         if (pass.approach) {
             MeasureApproachAnimations(af, fading);
@@ -2783,7 +2789,7 @@ namespace kiln::foundation {
             const IntOffset shift = vertical ? IntOffset{ 0, mainShift } : IntOffset{ mainShift, 0 };
             std::vector<AnimItem> items;
             const auto addItem = [&](const Cell& cell, int main, int size) {
-                items.push_back({ cell.index, layoutPos(cell, main), size, cell.column, cell.constraints });
+                items.push_back({ cell.index, layoutPos(cell, cellScreen(cell, main, size)), ownMain(cell), cell.column, cell.constraints, cell.span });
             };
             eachExtra(true, addItem);
             for (std::size_t i = 0; i < lines.size(); ++i)
@@ -2887,10 +2893,10 @@ namespace kiln::foundation {
             }
             placed.push_back({ cell.p, at, !vertical || grid });
         };
-        const auto placeExtra = [&](const Cell& cell, int main, int) { placeCell(cell, main); };
+        const auto placeExtra = [&](const Cell& cell, int main, int size) { placeCell(cell, cellScreen(cell, main, size)); };
         eachExtra(true, placeExtra);
         for (std::size_t i = 0; i < lines.size(); ++i)
-            for (const auto& cell : lines[i].cells) placeCell(cell, screen[i]);
+            for (const auto& cell : lines[i].cells) placeCell(cell, cellScreen(cell, screen[i], lines[i].size));
         eachExtra(false, placeExtra);
         if (!pass.lookingAhead) {
             for (auto& [k, a] : disappearing) slots.at(k).policy->approachSpace.reset();

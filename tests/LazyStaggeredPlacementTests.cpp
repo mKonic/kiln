@@ -1,6 +1,7 @@
-// LazyStaggeredGridItemPlacementAnimationTest (compose/foundation lazy-tests): vertical and
-// horizontal staggered grids, with and without reverseLayout. Item tags are node keys;
-// positions are (cross, main) offsets in the grid.
+// LazyStaggeredGridItemPlacementAnimationTest and LazyGridItemPlacementAnimationTest
+// (compose/foundation lazy-tests): vertical and horizontal staggered and regular grids, with and
+// without reverseLayout. The cases both suites share run on both layouts. Item tags are node
+// keys; positions are (cross, main) offsets in the grid.
 #include "Check.h"
 #include <kiln/Function.h>
 
@@ -46,6 +47,7 @@ namespace {
     struct Grid {
         std::map<int, LayoutNode*> nodes;
         std::unique_ptr<LazyStaggeredGridState> stateHolder;   // outlives the composition
+        std::unique_ptr<LazyGridState> gridState;
         Owner owner;
         std::int64_t frameNs = 0;
         int measures = 0;
@@ -57,6 +59,9 @@ namespace {
         rt::State<float> minSize{ 0.0f }, maxSize{ kContainer }, spacing{ 0.0f };
         std::map<int, anim::SpecPtr> specs;   // by tag; missing: Linear()
         std::set<int> noAnim, fullLine;
+        std::map<int, int> spans;              // regular grids: GridItemSpan by tag
+        bool regular = false;                  // LazyVerticalGrid / LazyHorizontalGrid
+        rt::State<std::optional<Arrangement>> arrangement{ std::nullopt };   // regular grids: main-axis arrangement
         std::optional<float> crossSize;
         float startPadding = 0, endPadding = 0;
         bool vertical = true, reverse = false;
@@ -65,7 +70,7 @@ namespace {
         std::set<int> secondNoAnim;    // ... without animateItem
         rt::Composition composition{ owner.Root(), rt::Dispatcher::Main() };
 
-        Grid(bool vertical_, bool reverse_) : vertical(vertical_), reverse(reverse_) { owner.SetDensity({ 1, 1 }); }
+        Grid(bool vertical_, bool reverse_, bool regular_ = false) : regular(regular_), vertical(vertical_), reverse(reverse_) { owner.SetDensity({ 1, 1 }); }
         void Pump() { rt::Composition::RecomposeAll(); owner.MeasureAndLayout({ 400, 400 }); }
         void Frames(int n) { for (int i = 0; i < n; ++i) { frameNs += 16'000'000; rt::Dispatcher::Main().RunFrame(frameNs); Pump(); } }
 
@@ -86,6 +91,7 @@ namespace {
         void Start(std::vector<int> d) {
             data.Set(std::move(d));
             stateHolder = std::make_unique<LazyStaggeredGridState>(startIndex);
+            gridState = std::make_unique<LazyGridState>(startIndex);
             state = stateHolder.get();
             composition.SetContent([this] {
                 LazyStaggeredGridState& st = *state;
@@ -116,7 +122,29 @@ namespace {
                             }, rt::Key(tag + 1000), fullLine.count(tag) > 0);
                         }
                     };
-                    if (vertical) LazyVerticalStaggeredGrid(Tag(m, nodes, kContainerTag), GridCells::Fixed(n), st, content, o);
+                    if (regular) {
+                        LazyGridOptions go;
+                        go.reverseLayout = reverse;
+                        go.contentPadding = o.contentPadding;
+                        go.mainAxisArrangement = arrangement.Get();
+                        if (!go.mainAxisArrangement && spacing.Get() != 0) go.mainAxisArrangement = Arrangement::SpacedBy(Dp(spacing.Get()));
+                        auto cellsContent = [this, d](LazyGridScope& s) {
+                            for (const int tag : d) {
+                                kiln::Function<int(const GridItemSpanScope&)> span;
+                                if (fullLine.count(tag)) span = [](const GridItemSpanScope& sc) { return sc.maxLineSpan; };
+                                else if (spans.count(tag)) span = [n = spans.at(tag)](const GridItemSpanScope&) { return n; };
+                                s.Item([this, tag] {
+                                    Item(tag);
+                                    if (twoChildren) {
+                                        if (secondNoAnim.count(tag)) noAnim.insert(tag + 1);
+                                        Item(tag + 1);
+                                    }
+                                }, rt::Key(tag + 1000), std::move(span));
+                            }
+                        };
+                        if (vertical) LazyVerticalGrid(Tag(m, nodes, kContainerTag), GridCells::Fixed(n), *gridState, cellsContent, go);
+                        else LazyHorizontalGrid(Tag(m, nodes, kContainerTag), GridCells::Fixed(n), *gridState, cellsContent, go);
+                    } else if (vertical) LazyVerticalStaggeredGrid(Tag(m, nodes, kContainerTag), GridCells::Fixed(n), st, content, o);
                     else LazyHorizontalStaggeredGrid(Tag(m, nodes, kContainerTag), GridCells::Fixed(n), st, content, o);
                 });
             });
@@ -132,7 +160,9 @@ namespace {
                 if (t < ms) Frames(1);
             }
         }
-        void ScrollBy(float px) { state->ScrollBy(px); Pump(); }
+        LazyStateBase& Scrolling() { return regular ? static_cast<LazyStateBase&>(*gridState) : *state; }
+        void ScrollBy(float px) { Scrolling().ScrollBy(px); Pump(); }
+        void ScrollToItem(int index, int offset = 0) { if (regular) gridState->ScrollToItem(index, offset); else state->ScrollToItem(index, offset); }
         IntSize SizeOf(int tag) const { return nodes.at(tag)->Size(); }
         Offset Rel(int tag) const {
             const auto [x, y] = nodes.at(tag)->PositionInRoot();
@@ -140,7 +170,7 @@ namespace {
             return { float(RoundJava(x - cx)), float(RoundJava(y - cy)) };
         }
         // assertPositions: with reverseLayout the expected main-axis offsets count from the end.
-        bool Positions(const Expect& expected, float fraction = -1) {
+        bool Positions(const Expect& expected, float fraction = -1, std::optional<bool> autoReverse = std::nullopt) {
             bool ok = true;
             for (const auto& [tag, c, m] : expected) {
                 if (!nodes.count(tag) || !nodes.at(tag)->IsPlaced()) {
@@ -150,7 +180,7 @@ namespace {
                 }
                 int wantMain = int(std::lround(m));
                 const int wantCross = int(std::lround(c));
-                if (reverse) {
+                if (autoReverse.value_or(reverse)) {
                     const IntSize container = SizeOf(kContainerTag), item = SizeOf(tag);
                     wantMain = (vertical ? container.height - item.height : container.width - item.width) - wantMain;
                 }
@@ -178,7 +208,7 @@ namespace {
         // visibleItemsInfo keys and offsets, as (cross, main).
         std::vector<std::tuple<int, int, int>> LayoutInfo() const {
             std::vector<std::tuple<int, int, int>> out;
-            for (const auto& i : state->LayoutInfo().visibleItemsInfo)
+            for (const auto& i : regular ? gridState->LayoutInfo().visibleItemsInfo : state->LayoutInfo().visibleItemsInfo)
                 for (const int tag : data.Peek())
                     if (rt::Key(tag + 1000) == i.key) out.emplace_back(tag, vertical ? i.offset.x : i.offset.y, vertical ? i.offset.y : i.offset.x);
             return out;
@@ -187,9 +217,13 @@ namespace {
 
     using Info = std::vector<std::tuple<int, int, int>>;
 
-    template <class Body> void ForGridVariants(Body&& body) {
-        for (bool vertical : { true, false })
-            for (bool reverse : { false, true }) body(vertical, reverse);
+    // Staggered grids; with `both`, regular grids too (the cases the two suites share).
+    template <class Body> void ForGridVariants(Body&& body, bool both = true) {
+        for (bool regular : { false, true }) {
+            if (regular && !both) continue;
+            for (bool vertical : { true, false })
+                for (bool reverse : { false, true }) body(vertical, reverse, regular);
+        }
     }
 
     // `expected` with the entries whose main offset passes `visible`; the others must be hidden.
@@ -209,16 +243,16 @@ namespace {
 }
 
 TEST(LazyStaggeredPlacementReordersItems) {
-    ForGridVariants([](bool vertical, bool reverse) {
+    ForGridVariants([](bool vertical, bool reverse, bool regular) {
         {   // reorderTwoItems
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.Start({ 0, 1 });
             CHECK(g.Positions({ { 0, 0, 0 }, { 1, 0, kItem } }));
             g.Change({ 1, 0 });
             g.OnAnimationFrame([&](float f) { CHECK(g.Positions({ { 0, 0, kItem * f }, { 1, 0, kItem - kItem * f } }, f)); });
         }
         {   // reorderTwoByTwoItems
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.cells.Set(2);
             g.Start({ 0, 1, 2, 3 });
             CHECK(g.Positions({ { 0, 0, 0 }, { 1, kItem, 0 }, { 2, 0, kItem }, { 3, kItem, kItem } }));
@@ -229,7 +263,7 @@ TEST(LazyStaggeredPlacementReordersItems) {
             });
         }
         {   // reorderTwoItems_layoutInfoHasFinalPositions
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.cells.Set(2);
             g.Start({ 0, 1, 2, 3 });
             const int s = int(kItem);
@@ -238,7 +272,7 @@ TEST(LazyStaggeredPlacementReordersItems) {
             g.OnAnimationFrame([&](float) { CHECK(g.LayoutInfo() == (Info{ { 3, 0, 0 }, { 2, s, 0 }, { 1, 0, s }, { 0, s, s } })); });
         }
         {   // reorderFirstAndLastItems
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.Start({ 0, 1, 2, 3, 4 });
             CHECK(g.Positions({ { 0, 0, 0 }, { 1, 0, kItem }, { 2, 0, kItem * 2 }, { 3, 0, kItem * 3 }, { 4, 0, kItem * 4 } }));
             g.Change({ 4, 1, 2, 3, 0 });
@@ -247,7 +281,7 @@ TEST(LazyStaggeredPlacementReordersItems) {
             });
         }
         {   // moveFirstItemToEndCausingAllItemsToAnimate
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.cells.Set(2);
             g.Start({ 0, 1, 2, 3, 4, 5 });
             CHECK(g.Positions({ { 0, 0, 0 }, { 1, kItem, 0 }, { 2, 0, kItem }, { 3, kItem, kItem }, { 4, 0, kItem * 2 }, { 5, kItem, kItem * 2 } }));
@@ -259,7 +293,7 @@ TEST(LazyStaggeredPlacementReordersItems) {
             });
         }
         {   // onlyItemsWithModifierAnimates
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.noAnim = { 0, 2, 4 };
             g.Start({ 0, 1, 2, 3, 4 });
             g.Change({ 1, 2, 3, 4, 0 });
@@ -268,7 +302,7 @@ TEST(LazyStaggeredPlacementReordersItems) {
             });
         }
         {   // animationsWithDifferentDurations
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.specs = { { 1, Linear(128) }, { 3, Linear(128) } };
             g.Start({ 0, 1, 2, 3, 4 });
             g.Change({ 1, 2, 3, 4, 0 });
@@ -279,7 +313,7 @@ TEST(LazyStaggeredPlacementReordersItems) {
             }, 128);
         }
         {   // multipleChildrenPerItem
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.twoChildren = true;
             g.Start({ 0, 2 });
             CHECK(g.Positions({ { 0, 0, 0 }, { 1, 0, 0 }, { 2, 0, kItem }, { 3, 0, kItem } }));
@@ -289,7 +323,7 @@ TEST(LazyStaggeredPlacementReordersItems) {
             });
         }
         {   // multipleChildrenPerItemSomeDoNotAnimate
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.twoChildren = true;
             g.secondNoAnim = { 0, 2 };
             g.Start({ 0, 2 });
@@ -302,9 +336,9 @@ TEST(LazyStaggeredPlacementReordersItems) {
 }
 
 TEST(LazyStaggeredPlacementSizeChanges) {
-    ForGridVariants([](bool vertical, bool reverse) {
+    ForGridVariants([](bool vertical, bool reverse, bool regular) {
         {   // itemSizeChangeAnimatesNextItems
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.minSize.Set(kItem * 5);
             g.maxSize.Set(kItem * 5);
             g.Start({ 0, 1, 2, 3 });
@@ -315,8 +349,8 @@ TEST(LazyStaggeredPlacementSizeChanges) {
                 CHECK(g.Positions({ { 0, 0, 0 }, { 1, 0, kItem }, { 2, 0, kItem * 2 + kItem * f }, { 3, 0, kItem * 3 + kItem * f } }, f));
             });
         }
-        {   // animateSpacingChange
-            Grid g(vertical, reverse);
+        if (!regular) {   // animateSpacingChange
+            Grid g(vertical, reverse, regular);
             g.minSize.Set(kContainer);
             g.Start({ 0, 1 });
             CHECK(g.Positions({ { 0, 0, 0 }, { 1, 0, kItem } }));
@@ -325,7 +359,7 @@ TEST(LazyStaggeredPlacementSizeChanges) {
             g.OnAnimationFrame([&](float f) { CHECK(g.Positions({ { 0, 0, 0 }, { 1, 0, kItem + kSpacing * f } }, f)); });
         }
         {   // moveItemToEndCausingNextItemsToAnimate_withContentPadding
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.startPadding = 8;
             g.endPadding = 12;
             g.Start({ 0, 1, 2, 3, 4 });
@@ -338,7 +372,7 @@ TEST(LazyStaggeredPlacementSizeChanges) {
             });
         }
         {   // noAnimationWhenParentSizeShrinks
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.maxSize.Set(kItem * 3);
             g.Start({ 0, 1, 2 });
             g.maxSize.Set(kItem * 2);
@@ -348,16 +382,16 @@ TEST(LazyStaggeredPlacementSizeChanges) {
             });
         }
         {   // noAnimationWhenParentSizeExpands
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.maxSize.Set(kItem * 2);
             g.Start({ 0, 1, 2 });
             g.maxSize.Set(kItem * 3);
             g.OnAnimationFrame([&](float f) { CHECK(g.Positions({ { 0, 0, 0 }, { 1, 0, kItem }, { 2, 0, kItem * 2 } }, f)); });
         }
-        {   // columnCountChange: no animation (upstream: todo, when removal is supported). Upstream
+        if (!regular) {   // columnCountChange: no animation (upstream: todo, when removal is supported). Upstream
             // asserts item 1's stale bounds: it stays composed, no longer placed. Here it must not
             // be displayed or slide anywhere either.
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.cells.Set(2);
             g.maxSize.Set(kItem);
             g.crossSize = kItem * 2;
@@ -370,7 +404,7 @@ TEST(LazyStaggeredPlacementSizeChanges) {
             });
         }
         {   // interruptedSizeChange
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const auto spec = anim::Spring(1, anim::spring::StiffnessMedium, 1);
             g.specs = { { 0, spec }, { 1, spec } };
             g.minSize.Set(kContainer);
@@ -392,9 +426,9 @@ TEST(LazyStaggeredPlacementSizeChanges) {
 }
 
 TEST(LazyStaggeredPlacementMovesOutOfBounds) {
-    ForGridVariants([](bool vertical, bool reverse) {
+    ForGridVariants([](bool vertical, bool reverse, bool regular) {
         {   // moveItemToTheBottomOutsideOfBounds
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const float size = kItem * 3;
             g.cells.Set(2);
             g.maxSize.Set(size);
@@ -415,7 +449,7 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
             });
         }
         {   // moveItemToTheTopOutsideOfBounds
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.cells.Set(2);
             g.maxSize.Set(kItem * 3);
             g.startIndex = 6;
@@ -436,7 +470,7 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
             });
         }
         {   // moveFirstItemToEndCausingAllItemsToAnimate_withSpacing
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.cells.Set(2);
             g.spacing.Set(kSpacing);
             g.Start({ 0, 1, 2, 3, 4, 5, 6, 7 });
@@ -448,7 +482,7 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
             });
         }
         {   // moveItemToTheBottomOutsideOfBounds_withSpacing
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const float size = kItem * 3 + kSpacing * 2, s = kItemSpacing;
             g.cells.Set(2);
             g.maxSize.Set(size);
@@ -466,7 +500,7 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
             });
         }
         {   // moveItemToTheTopOutsideOfBounds_withSpacing
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const float s = kItemSpacing;
             g.cells.Set(2);
             g.maxSize.Set(kItem * 3 + kSpacing * 2);
@@ -483,8 +517,8 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
                 CHECK(g.Positions(e, f));
             });
         }
-        {   // moveItemToTheTopOutsideOfBounds_differentSizes
-            Grid g(vertical, reverse);
+        if (!regular) {   // moveItemToTheTopOutsideOfBounds_differentSizes
+            Grid g(vertical, reverse, regular);
             g.cells.Set(2);
             g.maxSize.Set(kItem2 * 2);
             g.startIndex = 6;
@@ -506,8 +540,8 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
                 CHECK(v.Check(f));
             });
         }
-        {   // moveItemToTheBottomOutsideOfBounds_differentSizes
-            Grid g(vertical, reverse);
+        if (!regular) {   // moveItemToTheBottomOutsideOfBounds_differentSizes
+            Grid g(vertical, reverse, regular);
             g.cells.Set(2);
             g.maxSize.Set(kItem2 * 2);
             g.sizes.Set({ { 0, kItem2 }, { 3, kItem2 }, { 1, kItem3 }, { 2, kItem }, { 8, kItem3 } });
@@ -526,8 +560,8 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
                 CHECK(v.Check(f));
             });
         }
-        {   // animatingItemWithPreviousIndexLargerThanTheNewItemCount
-            Grid g(vertical, reverse);
+        if (!regular) {   // animatingItemWithPreviousIndexLargerThanTheNewItemCount
+            Grid g(vertical, reverse, regular);
             const float size = kItem * 2;
             g.maxSize.Set(size);
             g.Start({ 0, 1, 2, 3, 4, 5, 6, 7 });
@@ -542,7 +576,7 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
             });
         }
         {   // animatingItemsWithPreviousIndexLargerThanTheNewItemCount_differentSpans
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const float size = kItem * 2;
             g.cells.Set(2);
             g.maxSize.Set(size);
@@ -561,7 +595,7 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
             });
         }
         {   // itemWithSpecsIsMovingOut
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const float size = kItem * 2;
             g.maxSize.Set(size);
             g.noAnim = { 0, 2, 3 };
@@ -576,7 +610,7 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
             });
         }
         {   // moveTwoItemsToTheTopOutsideOfBounds
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.maxSize.Set(kItem * 3);
             g.startIndex = 3;
             g.Start({ 0, 1, 2, 3, 4, 5 });
@@ -595,7 +629,7 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
             });
         }
         {   // moveTwoItemsToTheTopOutsideOfBounds_withReordering
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.maxSize.Set(kItem * 3);
             g.startIndex = 3;
             g.Start({ 0, 1, 2, 3, 4, 5 });
@@ -613,7 +647,7 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
             });
         }
         {   // moveTwoItemsToTheTopOutsideOfBounds_itemsOfDifferentLanes
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.cells.Set(2);
             g.maxSize.Set(kItem * 2);
             g.startIndex = 2;
@@ -633,7 +667,7 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
             });
         }
         {   // moveTwoItemsToTheBottomOutsideOfBounds
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const float size = kItem * 3;
             g.maxSize.Set(size);
             g.Start({ 0, 1, 2, 3, 4 });
@@ -652,7 +686,7 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
             });
         }
         {   // moveTwoItemsToTheBottomOutsideOfBounds_withReordering
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const float size = kItem * 3;
             g.maxSize.Set(size);
             g.Start({ 0, 1, 2, 3, 4 });
@@ -670,7 +704,7 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
             });
         }
         {   // moveTwoItemsToTheBottomOutsideOfBounds_itemsOfDifferentLanes
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const float size = kItem * 2;
             g.cells.Set(2);
             g.maxSize.Set(size);
@@ -693,25 +727,25 @@ TEST(LazyStaggeredPlacementMovesOutOfBounds) {
 }
 
 TEST(LazyStaggeredPlacementScrolling) {
-    ForGridVariants([](bool vertical, bool reverse) {
+    ForGridVariants([](bool vertical, bool reverse, bool regular) {
         const float h = kItem / 2;
         auto eight = std::vector<int>{ 0, 1, 2, 3, 4, 5, 6, 7 };
         {   // noAnimationWhenScrolledToOtherPosition
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.maxSize.Set(kItem * 3);
             g.Start(eight);
-            g.state->ScrollToItem(0, int(h));
+            g.ScrollToItem(0, int(h));
             g.OnAnimationFrame([&](float f) { CHECK(g.Positions({ { 0, 0, -h }, { 1, 0, h }, { 2, 0, kItem * 3 / 2 }, { 3, 0, kItem * 5 / 2 } }, f)); });
         }
         {   // noAnimationWhenScrollForwardBySmallOffset
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.maxSize.Set(kItem * 3);
             g.Start(eight);
             g.ScrollBy(h);
             g.OnAnimationFrame([&](float f) { CHECK(g.Positions({ { 0, 0, -h }, { 1, 0, h }, { 2, 0, kItem * 3 / 2 }, { 3, 0, kItem * 5 / 2 } }, f)); });
         }
         {   // noAnimationWhenScrollBackwardBySmallOffset
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.maxSize.Set(kItem * 3);
             g.startIndex = 2;
             g.Start(eight);
@@ -719,14 +753,14 @@ TEST(LazyStaggeredPlacementScrolling) {
             g.OnAnimationFrame([&](float f) { CHECK(g.Positions({ { 1, 0, -h }, { 2, 0, h }, { 3, 0, kItem * 3 / 2 }, { 4, 0, kItem * 5 / 2 } }, f)); });
         }
         {   // noAnimationWhenScrollForwardByLargeOffset
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.maxSize.Set(kItem * 3);
             g.Start(eight);
             g.ScrollBy(kItem * 2.5f);
             g.OnAnimationFrame([&](float f) { CHECK(g.Positions({ { 2, 0, -h }, { 3, 0, h }, { 4, 0, kItem * 3 / 2 }, { 5, 0, kItem * 5 / 2 } }, f)); });
         }
         {   // noAnimationWhenScrollBackwardByLargeOffset
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.maxSize.Set(kItem * 3);
             g.startIndex = 3;
             g.Start(eight);
@@ -734,7 +768,7 @@ TEST(LazyStaggeredPlacementScrolling) {
             g.OnAnimationFrame([&](float f) { CHECK(g.Positions({ { 0, 0, -h }, { 1, 0, h }, { 2, 0, kItem * 3 / 2 }, { 3, 0, kItem * 5 / 2 } }, f)); });
         }
         {   // noAnimationWhenScrollForwardByLargeOffset_differentSizes
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.maxSize.Set(kItem * 3);
             g.sizes.Set({ { 1, kItem2 }, { 3, kItem2 }, { 5, kItem2 }, { 7, kItem2 } });
             g.Start(eight);
@@ -744,7 +778,7 @@ TEST(LazyStaggeredPlacementScrolling) {
             });
         }
         {   // noAnimationWhenScrollBackwardByLargeOffset_differentSizes
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.maxSize.Set(kItem * 3);
             g.startIndex = 3;
             g.sizes.Set({ { 1, kItem2 }, { 3, kItem2 }, { 5, kItem2 }, { 7, kItem2 } });
@@ -757,7 +791,7 @@ TEST(LazyStaggeredPlacementScrolling) {
         std::vector<int> twenty;
         for (int i = 0; i < 20; ++i) twenty.push_back(i);
         {   // noAnimationWhenScrollForwardByLargeOffset_multipleCells
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.cells.Set(3);
             g.maxSize.Set(kItem * 2);
             g.Start(twenty);
@@ -770,7 +804,7 @@ TEST(LazyStaggeredPlacementScrolling) {
             });
         }
         {   // noAnimationWhenScrollBackwardByLargeOffset_multipleCells
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.cells.Set(3);
             g.maxSize.Set(kItem * 2);
             g.startIndex = 9;
@@ -785,8 +819,8 @@ TEST(LazyStaggeredPlacementScrolling) {
         }
         std::vector<int> ten;
         for (int i = 0; i < 10; ++i) ten.push_back(i);
-        {   // noAnimationWhenScrollForwardByLargeOffset_differentSpans
-            Grid g(vertical, reverse);
+        if (!regular) {   // noAnimationWhenScrollForwardByLargeOffset_differentSpans
+            Grid g(vertical, reverse, regular);
             g.cells.Set(2);
             g.maxSize.Set(kItem * 2);
             g.fullLine = { 6 };
@@ -797,8 +831,8 @@ TEST(LazyStaggeredPlacementScrolling) {
                 CHECK(g.Positions({ { 4, 0, -h }, { 5, kItem, -h }, { 6, 0, h }, { 7, 0, kItem * 3 / 2 }, { 8, kItem, kItem * 3 / 2 } }, f));
             });
         }
-        {   // noAnimationWhenScrollBackwardByLargeOffset_differentSpans
-            Grid g(vertical, reverse);
+        if (!regular) {   // noAnimationWhenScrollBackwardByLargeOffset_differentSpans
+            Grid g(vertical, reverse, regular);
             g.cells.Set(2);
             g.maxSize.Set(kItem * 2);
             g.fullLine = { 2 };
@@ -811,7 +845,7 @@ TEST(LazyStaggeredPlacementScrolling) {
             });
         }
         {   // scrollIsAffectingItemsMovingWithinViewport
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             g.maxSize.Set(kItem * 2);
             g.Start({ 0, 1, 2, 3 });
             g.Change({ 0, 2, 1, 3 });
@@ -825,7 +859,7 @@ TEST(LazyStaggeredPlacementScrolling) {
             });
         }
         {   // scrollIsNotAffectingItemMovingToTheBottomOutsideOfBounds
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const float size = kItem * 2, d = kSpacing;
             g.maxSize.Set(size);
             g.Start({ 0, 1, 2, 3, 4 });
@@ -839,7 +873,7 @@ TEST(LazyStaggeredPlacementScrolling) {
             });
         }
         {   // scrollIsNotAffectingItemMovingToTheTopOutsideOfBounds
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const float d = -kSpacing;
             g.maxSize.Set(kItem * 2);
             g.startIndex = 2;
@@ -854,7 +888,7 @@ TEST(LazyStaggeredPlacementScrolling) {
             });
         }
         {   // afterScrollingEnoughToReachNewPositionScrollDeltasStartAffectingPosition
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const float d = kSpacing;
             g.maxSize.Set(kItem * 2);
             g.Start({ 0, 1, 2, 3, 4 });
@@ -873,12 +907,12 @@ TEST(LazyStaggeredPlacementScrolling) {
             });
         }
         {   // animationWhenTryingToStayInTheStart
-            Grid g(vertical, reverse);
+            Grid g(vertical, reverse, regular);
             const float size = kItem * 2.5f;
             g.maxSize.Set(kItem * 3);
             g.Start({ 1, 2, 3, 4 });
             g.Change({ 0, 1, 2, 3 });
-            g.state->ScrollToItem(0, 0);
+            g.ScrollToItem(0, 0);
             g.OnAnimationFrame([&](float f) {
                 Visible v{ g };
                 v.Add(0, 0, 0, true);
@@ -894,8 +928,8 @@ TEST(LazyStaggeredPlacementScrolling) {
 }
 
 TEST(LazyStaggeredPlacementFramesDoNotRemeasure) {   // reorderFirstAndLastItems_noNewLayoutInfoProduced
-    ForGridVariants([](bool vertical, bool reverse) {
-        Grid g(vertical, reverse);
+    ForGridVariants([](bool vertical, bool reverse, bool regular) {
+        Grid g(vertical, reverse, regular);
         g.Start({ 0, 1, 2, 3, 4 });
         g.Change({ 4, 1, 2, 3, 0 });
         int start = 0;
@@ -904,5 +938,185 @@ TEST(LazyStaggeredPlacementFramesDoNotRemeasure) {   // reorderFirstAndLastItems
         });
         g.Frames(1);
         CHECK(g.measures <= start + 2);
+    });
+}
+
+// LazyGridItemPlacementAnimationTest cases without a staggered equivalent.
+TEST(LazyGridPlacementCases) {
+    ForGridVariants([](bool vertical, bool reverse, bool regular) {
+        if (!regular) return;
+        {   // animateArrangementChange
+            Grid g(vertical, reverse, true);
+            g.arrangement.Set(Arrangement::Center());
+            g.minSize.Set(kItem * 5);
+            g.maxSize.Set(kItem * 5);
+            g.Start({ 1, 2, 3 });
+            CHECK(g.Positions({ { 1, 0, kItem }, { 2, 0, kItem * 2 }, { 3, 0, kItem * 3 } }));
+            g.arrangement.Set(Arrangement::SpaceBetween());
+            g.Frames(1);   // the change lands on this frame
+            g.OnAnimationFrame([&](float f) {
+                CHECK(g.Positions({ { 1, 0, kItem - kItem * f }, { 2, 0, kItem * 2 }, { 3, 0, kItem * 3 + kItem * f } }, f));
+            });
+        }
+        if (reverse) {   // noAnimationWhenParentSizeChanges_reverseLayout_itemsStayInPlace (b/548989579)
+            Grid g(vertical, true, true);
+            g.arrangement.Set(vertical ? Arrangement::Top() : Arrangement::Start());
+            g.minSize.Set(kItem * 5);
+            g.maxSize.Set(kItem * 5);
+            g.Start({ 0, 1 });
+            CHECK(g.Positions({ { 1, 0, 0 }, { 0, 0, kItem } }, -1, false));
+            g.minSize.Set(kItem * 3);
+            g.maxSize.Set(kItem * 3);
+            g.Frames(1);
+            g.OnAnimationFrame([&](float f) { CHECK(g.Positions({ { 1, 0, 0 }, { 0, 0, kItem } }, f, false)); });
+        }
+        {   // moveItemToTheTopOutsideOfBounds_differentSizes
+            Grid g(vertical, reverse, true);
+            g.cells.Set(2);
+            g.maxSize.Set(kItem2 + kItem3 + kItem);
+            g.startIndex = 6;
+            std::map<int, float> sizes;
+            for (int i = 0; i < 12; ++i) sizes[i] = i % 2 == 0 ? kItem : kItem3 / 2;
+            sizes[2] = kItem3; sizes[3] = kItem3 / 2; sizes[6] = kItem2; sizes[7] = kItem2 / 2;
+            g.sizes.Set(sizes);
+            g.Start({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 });
+            const float line3 = kItem2, line4 = kItem;
+            CHECK(g.Positions({ { 6, 0, 0 }, { 7, kItem, 0 }, { 8, 0, line3 }, { 9, kItem, line3 }, { 10, 0, line3 + line4 }, { 11, kItem, line3 + line4 } }));
+            g.Change({ 0, 1, 8, 3, 4, 5, 6, 7, 2, 9, 10, 11 });
+            g.OnAnimationFrame([&](float f) {
+                CHECK(g.Absent(4));
+                CHECK(g.Absent(5));
+                const float item2 = -kItem3 + (kItem2 + kItem3) * f, item8 = line3 - (line3 + kItem) * f;
+                Visible v{ g };
+                v.Add(8, 0, item8, item8 > -line4);
+                v.Add(6, 0, 0, true);
+                v.Add(7, kItem, 0, true);
+                v.Add(2, 0, item2, item2 > -kItem3);
+                v.Add(9, kItem, line3, true);
+                v.Add(10, 0, line3 + line4 - (kItem - kItem3) * f, true);
+                v.Add(11, kItem, line3 + line4 - (kItem - kItem3) * f, true);
+                CHECK(v.Check(f));
+            });
+        }
+        {   // moveItemToTheBottomOutsideOfBounds_differentSizes
+            Grid g(vertical, reverse, true);
+            const float size = kItem2 + kItem3 + kItem;
+            g.cells.Set(2);
+            g.maxSize.Set(size);
+            std::map<int, float> sizes;
+            for (int i = 0; i < 12; ++i) sizes[i] = i % 2 == 0 ? kItem : kItem3 / 2;
+            sizes[0] = kItem2; sizes[8] = kItem3;
+            g.sizes.Set(sizes);
+            g.Start({ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 });
+            const float line0 = kItem2, line1 = kItem, line4 = kItem3;
+            CHECK(g.Positions({ { 0, 0, 0 }, { 1, kItem, 0 }, { 2, 0, line0 }, { 3, kItem, line0 }, { 4, 0, line0 + line1 }, { 5, kItem, line0 + line1 } }));
+            g.Change({ 0, 1, 8, 3, 4, 5, 6, 7, 2, 9, 10, 11 });
+            g.OnAnimationFrame([&](float f) {
+                const float item2 = line0 + (size - line0) * f, item8 = size - (size - line0) * f;
+                Visible v{ g };
+                v.Add(0, 0, 0, true);
+                v.Add(1, kItem, 0, true);
+                v.Add(8, 0, item8, item8 < size);
+                v.Add(3, kItem, line0, true);
+                v.Add(4, 0, line0 + line1 - (line1 - line4) * f, true);
+                v.Add(5, kItem, line0 + line1 - (line1 - line4) * f, true);
+                v.Add(2, 0, item2, item2 < size);
+                CHECK(v.Check(f));
+            });
+        }
+        std::vector<int> twenty;
+        for (int i = 0; i < 20; ++i) twenty.push_back(i);
+        const float h = kItem / 2;
+        for (bool sized : { false, true }) {
+            // noAnimationWhenScrollForwardByLargeOffset_differentSpans(AndDifferentSizes)
+            Grid g(vertical, reverse, true);
+            g.cells.Set(3);
+            g.maxSize.Set(kItem * 2);
+            g.spans = { { 9, 3 }, { 10, 2 } };
+            if (sized) g.sizes.Set({ { 6, kItem2 }, { 7, kItem2 }, { 8, kItem2 }, { 9, kItem3 } });
+            g.Start(twenty);
+            CHECK(g.Positions({ { 0, 0, 0 }, { 1, kItem, 0 }, { 2, kItem * 2, 0 }, { 3, 0, kItem }, { 4, kItem, kItem }, { 5, kItem * 2, kItem } }));
+            g.ScrollBy(kItem * 2.5f);
+            const float l2 = sized ? kItem2 : kItem, l3 = sized ? kItem3 : kItem;
+            g.OnAnimationFrame([&](float f) {
+                CHECK(g.Positions({ { 6, 0, -h }, { 7, kItem, -h }, { 8, kItem * 2, -h }, { 9, 0, -h + l2 }, { 10, 0, -h + l2 + l3 }, { 11, kItem * 2, -h + l2 + l3 } }, f));
+            });
+        }
+        for (bool sized : { false, true }) {
+            // noAnimationWhenScrollBackwardByLargeOffset_differentSpans(AndDifferentSizes)
+            Grid g(vertical, reverse, true);
+            g.cells.Set(3);
+            g.maxSize.Set(kItem * 2);
+            g.startIndex = 6;
+            g.spans = { { 3, 3 }, { 4, 2 } };
+            if (sized) g.sizes.Set({ { 0, kItem2 }, { 1, kItem2 }, { 2, kItem2 }, { 3, kItem3 } });
+            g.Start(twenty);
+            CHECK(g.Positions({ { 6, 0, 0 }, { 7, kItem, 0 }, { 8, kItem * 2, 0 }, { 9, 0, kItem }, { 10, kItem, kItem }, { 11, kItem * 2, kItem } }));
+            g.ScrollBy(sized ? -kItem - kItem3 - kItem2 / 2 : -kItem * 2.5f);
+            const float start = sized ? -kItem2 / 2 : -h, l0 = sized ? kItem2 : kItem, l1 = sized ? kItem3 : kItem;
+            g.OnAnimationFrame([&](float f) {
+                CHECK(g.Positions({ { 0, 0, start }, { 1, kItem, start }, { 2, kItem * 2, start }, { 3, 0, start + l0 }, { 4, 0, start + l0 + l1 },
+                                    { 5, kItem * 2, start + l0 + l1 } }, f));
+            });
+        }
+        {   // moveTwoItemsToTheTopOutsideOfBounds_cellsOfTheSameLine
+            Grid g(vertical, reverse, true);
+            g.cells.Set(2);
+            g.maxSize.Set(kItem * 2);
+            g.startIndex = 3;
+            g.Start({ 0, 1, 2, 3, 4, 5 });
+            CHECK(g.Positions({ { 2, 0, 0 }, { 3, kItem, 0 }, { 4, 0, kItem }, { 5, kItem, kItem } }));
+            g.Change({ 4, 5, 2, 3, 0, 1 });
+            g.OnAnimationFrame([&](float f) {
+                const float items01 = -kItem + kItem * 2 * f, items45 = kItem - kItem * 2 * f;
+                Visible v{ g };
+                v.Add(0, 0, items01, items01 > -kItem);
+                v.Add(1, kItem, items01, items01 > -kItem);
+                v.Add(2, 0, 0, true);
+                v.Add(3, kItem, 0, true);
+                v.Add(4, 0, items45, items45 > -kItem);
+                v.Add(5, kItem, items45, items45 > -kItem);
+                CHECK(v.Check(f));
+            });
+        }
+        {   // moveTwoItemsToTheBottomOutsideOfBounds_cellsOfTheSameLine
+            Grid g(vertical, reverse, true);
+            const float size = kItem * 2;
+            g.cells.Set(2);
+            g.maxSize.Set(size);
+            g.Start({ 0, 1, 2, 3, 4, 5 });
+            CHECK(g.Positions({ { 0, 0, 0 }, { 1, kItem, 0 }, { 2, 0, kItem }, { 3, kItem, kItem } }));
+            g.Change({ 0, 1, 4, 5, 2, 3 });
+            g.OnAnimationFrame([&](float f) {
+                const float items45 = size - (size - kItem) * f, items23 = kItem + (size - kItem) * f;
+                Visible v{ g };
+                v.Add(0, 0, 0, true);
+                v.Add(1, kItem, 0, true);
+                v.Add(2, 0, items23, items23 < size);
+                v.Add(3, kItem, items23, items23 < size);
+                v.Add(4, 0, items45, items45 < size);
+                v.Add(5, kItem, items45, items45 < size);
+                CHECK(v.Check(f));
+            });
+        }
+        {   // animatingItemsWithPreviousIndexLargerThanTheNewItemCount
+            Grid g(vertical, reverse, true);
+            const float size = kItem * 2;
+            g.cells.Set(2);
+            g.maxSize.Set(size);
+            g.Start({ 0, 1, 2, 3, 4, 5, 6, 7 });
+            const int s = int(kItem);
+            CHECK(g.LayoutInfo() == (Info{ { 0, 0, 0 }, { 1, s, 0 }, { 2, 0, s }, { 3, s, s } }));
+            g.Change({ 0, 2, 4, 6 });
+            g.OnAnimationFrame([&](float f) {
+                const float item46 = size - (size - kItem) * f;
+                Visible v{ g };
+                v.Add(0, 0, 0, true);
+                v.Add(2, kItem * f, kItem * (1 - f), true);
+                v.Add(4, 0, item46, item46 < size);
+                v.Add(6, kItem, item46, item46 < size);
+                CHECK(v.Check(f));
+            });
+        }
     });
 }
