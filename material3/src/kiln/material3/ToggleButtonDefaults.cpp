@@ -50,6 +50,14 @@ namespace kiln::material3 {
                      Value(FilledButtonTokens::DisabledLabelTextColor).WithAlpha(FilledButtonTokens::DisabledLabelTextOpacity),
                      Value(FilledButtonTokens::SelectedContainerColor), Value(FilledButtonTokens::SelectedPressedLabelTextColor) };
         }
+        ToggleButtonColors colors(ui::Color container, ui::Color content, ui::Color disabledContainer, ui::Color disabledContent,
+                                  ui::Color checkedContainer, ui::Color checkedContent) {
+            return colors().Copy(container, content, disabledContainer, disabledContent, checkedContainer, checkedContent);
+        }
+        ToggleButtonElevation elevation(std::optional<ui::Dp> defaultElevation, std::optional<ui::Dp> pressed, std::optional<ui::Dp> focused,
+                                        std::optional<ui::Dp> hovered, std::optional<ui::Dp> disabled) {
+            return ButtonDefaults::buttonElevation(defaultElevation, pressed, focused, hovered, disabled);
+        }
     }
     namespace ElevatedToggleButtonDefaults {
         ToggleButtonElevation elevation() { return ButtonDefaults::elevatedButtonElevation(); }
@@ -59,6 +67,14 @@ namespace kiln::material3 {
                      Value(ElevatedButtonTokens::DisabledLabelTextColor).WithAlpha(ElevatedButtonTokens::DisabledLabelTextOpacity),
                      Value(ElevatedButtonTokens::SelectedContainerColor), Value(ElevatedButtonTokens::SelectedPressedLabelTextColor) };
         }
+        ToggleButtonColors colors(ui::Color container, ui::Color content, ui::Color disabledContainer, ui::Color disabledContent,
+                                  ui::Color checkedContainer, ui::Color checkedContent) {
+            return colors().Copy(container, content, disabledContainer, disabledContent, checkedContainer, checkedContent);
+        }
+        ToggleButtonElevation elevation(std::optional<ui::Dp> defaultElevation, std::optional<ui::Dp> pressed, std::optional<ui::Dp> focused,
+                                        std::optional<ui::Dp> hovered, std::optional<ui::Dp> disabled) {
+            return ButtonDefaults::elevatedButtonElevation(defaultElevation, pressed, focused, hovered, disabled);
+        }
     }
     namespace FilledTonalToggleButtonDefaults {
         ToggleButtonElevation elevation() { return ButtonDefaults::filledTonalButtonElevation(); }
@@ -67,6 +83,14 @@ namespace kiln::material3 {
                      Value(TonalButtonTokens::DisabledContainerColor).WithAlpha(TonalButtonTokens::DisabledContainerOpacity),
                      Value(TonalButtonTokens::DisabledLabelTextColor).WithAlpha(TonalButtonTokens::DisabledLabelTextOpacity),
                      Value(TonalButtonTokens::SelectedContainerColor), Value(TonalButtonTokens::SelectedLabelTextColor) };
+        }
+        ToggleButtonColors colors(ui::Color container, ui::Color content, ui::Color disabledContainer, ui::Color disabledContent,
+                                  ui::Color checkedContainer, ui::Color checkedContent) {
+            return colors().Copy(container, content, disabledContainer, disabledContent, checkedContainer, checkedContent);
+        }
+        ToggleButtonElevation elevation(std::optional<ui::Dp> defaultElevation, std::optional<ui::Dp> pressed, std::optional<ui::Dp> focused,
+                                        std::optional<ui::Dp> hovered, std::optional<ui::Dp> disabled) {
+            return ButtonDefaults::filledTonalButtonElevation(defaultElevation, pressed, focused, hovered, disabled);
         }
     }
     namespace OutlinedToggleButtonDefaults {
@@ -78,6 +102,10 @@ namespace kiln::material3 {
         }
         std::optional<foundation::BorderStroke> border(bool enabled, bool checked) {
             return checked ? std::nullopt : std::optional(ButtonDefaults::outlinedButtonBorder(enabled));
+        }
+        ToggleButtonColors colors(ui::Color container, ui::Color content, ui::Color disabledContainer, ui::Color disabledContent,
+                                  ui::Color checkedContainer, ui::Color checkedContent) {
+            return colors().Copy(container, content, disabledContainer, disabledContent, checkedContainer, checkedContent);
         }
     }
 

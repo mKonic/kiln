@@ -938,6 +938,18 @@ pub fn toggle_button_defaults_elevation() -> sys::kiln_m3_button_elevation {
     out
 }
 #[track_caller]
+pub fn toggle_button_defaults_colors_container_color(container_color: sys::kiln_color, content_color: sys::kiln_color, disabled_container_color: sys::kiln_color, disabled_content_color: sys::kiln_color, checked_container_color: sys::kiln_color, checked_content_color: sys::kiln_color) -> sys::kiln_m3_toggle_button_colors {
+    let mut out: sys::kiln_m3_toggle_button_colors = Default::default();
+    unsafe { sys::kiln_m3_toggle_button_colors_init(&mut out); sys::kiln_m3_toggle_button_defaults_colors_container_color(here(), container_color, content_color, disabled_container_color, disabled_content_color, checked_container_color, checked_content_color, &mut out); }
+    out
+}
+#[track_caller]
+pub fn toggle_button_defaults_elevation_default_elevation(default_elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_button_elevation {
+    let mut out: sys::kiln_m3_button_elevation = Default::default();
+    unsafe { sys::kiln_m3_button_elevation_init(&mut out); sys::kiln_m3_toggle_button_defaults_elevation_default_elevation(here(), default_elevation, pressed_elevation, focused_elevation, hovered_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
 pub fn elevated_toggle_button_defaults_colors() -> sys::kiln_m3_toggle_button_colors {
     let mut out: sys::kiln_m3_toggle_button_colors = Default::default();
     unsafe { sys::kiln_m3_toggle_button_colors_init(&mut out); sys::kiln_m3_elevated_toggle_button_defaults_colors(here(), &mut out); }
@@ -947,6 +959,18 @@ pub fn elevated_toggle_button_defaults_colors() -> sys::kiln_m3_toggle_button_co
 pub fn elevated_toggle_button_defaults_elevation() -> sys::kiln_m3_button_elevation {
     let mut out: sys::kiln_m3_button_elevation = Default::default();
     unsafe { sys::kiln_m3_button_elevation_init(&mut out); sys::kiln_m3_elevated_toggle_button_defaults_elevation(here(), &mut out); }
+    out
+}
+#[track_caller]
+pub fn elevated_toggle_button_defaults_colors_container_color(container_color: sys::kiln_color, content_color: sys::kiln_color, disabled_container_color: sys::kiln_color, disabled_content_color: sys::kiln_color, checked_container_color: sys::kiln_color, checked_content_color: sys::kiln_color) -> sys::kiln_m3_toggle_button_colors {
+    let mut out: sys::kiln_m3_toggle_button_colors = Default::default();
+    unsafe { sys::kiln_m3_toggle_button_colors_init(&mut out); sys::kiln_m3_elevated_toggle_button_defaults_colors_container_color(here(), container_color, content_color, disabled_container_color, disabled_content_color, checked_container_color, checked_content_color, &mut out); }
+    out
+}
+#[track_caller]
+pub fn elevated_toggle_button_defaults_elevation_default_elevation(default_elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_button_elevation {
+    let mut out: sys::kiln_m3_button_elevation = Default::default();
+    unsafe { sys::kiln_m3_button_elevation_init(&mut out); sys::kiln_m3_elevated_toggle_button_defaults_elevation_default_elevation(here(), default_elevation, pressed_elevation, focused_elevation, hovered_elevation, disabled_elevation, &mut out); }
     out
 }
 #[track_caller]
@@ -962,6 +986,18 @@ pub fn filled_tonal_toggle_button_defaults_elevation() -> sys::kiln_m3_button_el
     out
 }
 #[track_caller]
+pub fn filled_tonal_toggle_button_defaults_colors_container_color(container_color: sys::kiln_color, content_color: sys::kiln_color, disabled_container_color: sys::kiln_color, disabled_content_color: sys::kiln_color, checked_container_color: sys::kiln_color, checked_content_color: sys::kiln_color) -> sys::kiln_m3_toggle_button_colors {
+    let mut out: sys::kiln_m3_toggle_button_colors = Default::default();
+    unsafe { sys::kiln_m3_toggle_button_colors_init(&mut out); sys::kiln_m3_filled_tonal_toggle_button_defaults_colors_container_color(here(), container_color, content_color, disabled_container_color, disabled_content_color, checked_container_color, checked_content_color, &mut out); }
+    out
+}
+#[track_caller]
+pub fn filled_tonal_toggle_button_defaults_elevation_default_elevation(default_elevation: sys::kiln_opt_float, pressed_elevation: sys::kiln_opt_float, focused_elevation: sys::kiln_opt_float, hovered_elevation: sys::kiln_opt_float, disabled_elevation: sys::kiln_opt_float) -> sys::kiln_m3_button_elevation {
+    let mut out: sys::kiln_m3_button_elevation = Default::default();
+    unsafe { sys::kiln_m3_button_elevation_init(&mut out); sys::kiln_m3_filled_tonal_toggle_button_defaults_elevation_default_elevation(here(), default_elevation, pressed_elevation, focused_elevation, hovered_elevation, disabled_elevation, &mut out); }
+    out
+}
+#[track_caller]
 pub fn outlined_toggle_button_defaults_colors() -> sys::kiln_m3_toggle_button_colors {
     let mut out: sys::kiln_m3_toggle_button_colors = Default::default();
     unsafe { sys::kiln_m3_toggle_button_colors_init(&mut out); sys::kiln_m3_outlined_toggle_button_defaults_colors(here(), &mut out); }
@@ -970,6 +1006,12 @@ pub fn outlined_toggle_button_defaults_colors() -> sys::kiln_m3_toggle_button_co
 #[track_caller]
 pub fn outlined_toggle_button_defaults_border(enabled: bool, checked: bool) -> *const sys::kiln_border_stroke {
     unsafe { sys::kiln_m3_outlined_toggle_button_defaults_border(here(), enabled, checked) }
+}
+#[track_caller]
+pub fn outlined_toggle_button_defaults_colors_container_color(container_color: sys::kiln_color, content_color: sys::kiln_color, disabled_container_color: sys::kiln_color, disabled_content_color: sys::kiln_color, checked_container_color: sys::kiln_color, checked_content_color: sys::kiln_color) -> sys::kiln_m3_toggle_button_colors {
+    let mut out: sys::kiln_m3_toggle_button_colors = Default::default();
+    unsafe { sys::kiln_m3_toggle_button_colors_init(&mut out); sys::kiln_m3_outlined_toggle_button_defaults_colors_container_color(here(), container_color, content_color, disabled_container_color, disabled_content_color, checked_container_color, checked_content_color, &mut out); }
+    out
 }
 #[track_caller]
 pub fn button_group_defaults_horizontal_arrangement() -> sys::kiln_arrangement {

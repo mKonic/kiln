@@ -2845,12 +2845,19 @@ KILN_API kiln_padding kiln_m3_toggle_button_defaults_content_padding_for(kiln_ke
 KILN_API kiln_padding kiln_m3_toggle_button_defaults_content_padding_for_size(kiln_key key, const kiln_m3_toggle_button_size* size, bool start, bool end);
 KILN_API void kiln_m3_toggle_button_defaults_colors(kiln_key key, kiln_m3_toggle_button_colors* out);
 KILN_API void kiln_m3_toggle_button_defaults_elevation(kiln_key key, kiln_m3_button_elevation* out);
+KILN_API void kiln_m3_toggle_button_defaults_colors_container_color(kiln_key key, kiln_color container_color, kiln_color content_color, kiln_color disabled_container_color, kiln_color disabled_content_color, kiln_color checked_container_color, kiln_color checked_content_color, kiln_m3_toggle_button_colors* out);
+KILN_API void kiln_m3_toggle_button_defaults_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float disabled_elevation, kiln_m3_button_elevation* out);
 KILN_API void kiln_m3_elevated_toggle_button_defaults_colors(kiln_key key, kiln_m3_toggle_button_colors* out);
 KILN_API void kiln_m3_elevated_toggle_button_defaults_elevation(kiln_key key, kiln_m3_button_elevation* out);
+KILN_API void kiln_m3_elevated_toggle_button_defaults_colors_container_color(kiln_key key, kiln_color container_color, kiln_color content_color, kiln_color disabled_container_color, kiln_color disabled_content_color, kiln_color checked_container_color, kiln_color checked_content_color, kiln_m3_toggle_button_colors* out);
+KILN_API void kiln_m3_elevated_toggle_button_defaults_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float disabled_elevation, kiln_m3_button_elevation* out);
 KILN_API void kiln_m3_filled_tonal_toggle_button_defaults_colors(kiln_key key, kiln_m3_toggle_button_colors* out);
 KILN_API void kiln_m3_filled_tonal_toggle_button_defaults_elevation(kiln_key key, kiln_m3_button_elevation* out);
+KILN_API void kiln_m3_filled_tonal_toggle_button_defaults_colors_container_color(kiln_key key, kiln_color container_color, kiln_color content_color, kiln_color disabled_container_color, kiln_color disabled_content_color, kiln_color checked_container_color, kiln_color checked_content_color, kiln_m3_toggle_button_colors* out);
+KILN_API void kiln_m3_filled_tonal_toggle_button_defaults_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float disabled_elevation, kiln_m3_button_elevation* out);
 KILN_API void kiln_m3_outlined_toggle_button_defaults_colors(kiln_key key, kiln_m3_toggle_button_colors* out);
 KILN_API const kiln_border_stroke* kiln_m3_outlined_toggle_button_defaults_border(kiln_key key, bool enabled, bool checked);
+KILN_API void kiln_m3_outlined_toggle_button_defaults_colors_container_color(kiln_key key, kiln_color container_color, kiln_color content_color, kiln_color disabled_container_color, kiln_color disabled_content_color, kiln_color checked_container_color, kiln_color checked_content_color, kiln_m3_toggle_button_colors* out);
 /* ButtonGroup.h */
 KILN_API kiln_arrangement kiln_m3_button_group_defaults_horizontal_arrangement(kiln_key key);
 KILN_API const kiln_shape* kiln_m3_button_group_defaults_connected_leading_button_shape(kiln_key key);

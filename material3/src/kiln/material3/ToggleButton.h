@@ -73,6 +73,16 @@ namespace kiln::material3 {
         }
         ToggleButtonColors colors();
         ToggleButtonElevation elevation();
+        // Unspecified arguments keep the default colours.
+        ToggleButtonColors colors(ui::Color containerColor, ui::Color contentColor = ui::Color::Unspecified(),
+                                  ui::Color disabledContainerColor = ui::Color::Unspecified(),
+                                  ui::Color disabledContentColor = ui::Color::Unspecified(),
+                                  ui::Color checkedContainerColor = ui::Color::Unspecified(),
+                                  ui::Color checkedContentColor = ui::Color::Unspecified());
+        // Unset arguments keep the default for that interaction.
+        ToggleButtonElevation elevation(std::optional<ui::Dp> defaultElevation, std::optional<ui::Dp> pressedElevation = {},
+                                        std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                        std::optional<ui::Dp> disabledElevation = {});
     }
     namespace ElevatedToggleButtonDefaults {
         using ToggleButtonDefaults::size, ToggleButtonDefaults::MinHeight, ToggleButtonDefaults::IconSize, ToggleButtonDefaults::IconSpacing;
@@ -80,6 +90,16 @@ namespace kiln::material3 {
         using ToggleButtonDefaults::shapesFor, ToggleButtonDefaults::contentPaddingFor;
         ToggleButtonColors colors();
         ToggleButtonElevation elevation();
+        // Unspecified arguments keep the default colours.
+        ToggleButtonColors colors(ui::Color containerColor, ui::Color contentColor = ui::Color::Unspecified(),
+                                  ui::Color disabledContainerColor = ui::Color::Unspecified(),
+                                  ui::Color disabledContentColor = ui::Color::Unspecified(),
+                                  ui::Color checkedContainerColor = ui::Color::Unspecified(),
+                                  ui::Color checkedContentColor = ui::Color::Unspecified());
+        // Unset arguments keep the default for that interaction.
+        ToggleButtonElevation elevation(std::optional<ui::Dp> defaultElevation, std::optional<ui::Dp> pressedElevation = {},
+                                        std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                        std::optional<ui::Dp> disabledElevation = {});
     }
     namespace FilledTonalToggleButtonDefaults {
         using ToggleButtonDefaults::size, ToggleButtonDefaults::MinHeight, ToggleButtonDefaults::IconSize, ToggleButtonDefaults::IconSpacing;
@@ -87,6 +107,16 @@ namespace kiln::material3 {
         using ToggleButtonDefaults::shapesFor, ToggleButtonDefaults::contentPaddingFor;
         ToggleButtonColors colors();
         ToggleButtonElevation elevation();
+        // Unspecified arguments keep the default colours.
+        ToggleButtonColors colors(ui::Color containerColor, ui::Color contentColor = ui::Color::Unspecified(),
+                                  ui::Color disabledContainerColor = ui::Color::Unspecified(),
+                                  ui::Color disabledContentColor = ui::Color::Unspecified(),
+                                  ui::Color checkedContainerColor = ui::Color::Unspecified(),
+                                  ui::Color checkedContentColor = ui::Color::Unspecified());
+        // Unset arguments keep the default for that interaction.
+        ToggleButtonElevation elevation(std::optional<ui::Dp> defaultElevation, std::optional<ui::Dp> pressedElevation = {},
+                                        std::optional<ui::Dp> focusedElevation = {}, std::optional<ui::Dp> hoveredElevation = {},
+                                        std::optional<ui::Dp> disabledElevation = {});
     }
     namespace OutlinedToggleButtonDefaults {
         using ToggleButtonDefaults::size, ToggleButtonDefaults::MinHeight, ToggleButtonDefaults::IconSize, ToggleButtonDefaults::IconSpacing;
@@ -94,6 +124,12 @@ namespace kiln::material3 {
         using ToggleButtonDefaults::shapesFor, ToggleButtonDefaults::contentPaddingFor;
         ToggleButtonColors colors();
         std::optional<foundation::BorderStroke> border(bool enabled, bool checked);
+        // Unspecified arguments keep the default colours.
+        ToggleButtonColors colors(ui::Color containerColor, ui::Color contentColor = ui::Color::Unspecified(),
+                                  ui::Color disabledContainerColor = ui::Color::Unspecified(),
+                                  ui::Color disabledContentColor = ui::Color::Unspecified(),
+                                  ui::Color checkedContainerColor = ui::Color::Unspecified(),
+                                  ui::Color checkedContentColor = ui::Color::Unspecified());
     }
     namespace internal {
         std::optional<foundation::BorderStroke> AnimateBorderStrokeAsState(const std::optional<foundation::BorderStroke>& border);

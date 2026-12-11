@@ -552,6 +552,35 @@ TEST(ButtonElevationFactoriesKeepVariantDefaultsForUnspecifiedStates) {
     CHECK(ButtonDefaults::filledTonalButtonElevation({}, {}, {}, 8_dp) == tonal);
 }
 
+TEST(ToggleButtonFactoriesOverrideOnlyTheGivenValues) {
+    auto toggle = ToggleButtonDefaults::elevation();
+    toggle.pressedElevation = 9_dp;
+    CHECK(ToggleButtonDefaults::elevation({}, 9_dp) == toggle);
+    auto elevated = ElevatedToggleButtonDefaults::elevation();
+    elevated.disabledElevation = 4_dp;
+    CHECK(ElevatedToggleButtonDefaults::elevation({}, {}, {}, {}, 4_dp) == elevated);
+    CHECK((FilledTonalToggleButtonDefaults::elevation(2_dp, 6_dp, 3_dp, 5_dp, 1_dp) == ButtonElevation{ 2_dp, 6_dp, 3_dp, 5_dp, 1_dp }));
+
+    Harness h;
+    const Color red(0xFFFF0000u);
+    std::vector<std::pair<ToggleButtonColors, ToggleButtonColors>> pairs;
+    h.Run([&] {
+        MaterialTheme({}, [&] {
+            const Color u = Color::Unspecified();
+            pairs = { { ToggleButtonDefaults::colors(), ToggleButtonDefaults::colors(u, u, u, u, red) },
+                      { ElevatedToggleButtonDefaults::colors(), ElevatedToggleButtonDefaults::colors(u, u, u, u, red) },
+                      { FilledTonalToggleButtonDefaults::colors(), FilledTonalToggleButtonDefaults::colors(u, u, u, u, red) },
+                      { OutlinedToggleButtonDefaults::colors(), OutlinedToggleButtonDefaults::colors(u, u, u, u, red) } };
+        });
+    });
+    CHECK_EQ(pairs.size(), std::size_t(4));
+    for (const auto& [base, custom] : pairs) {
+        auto expected = base;
+        expected.checkedContainerColor = red;
+        CHECK(custom == expected);
+    }
+}
+
 TEST(ButtonElevationFollowsTheLastInteractionAndSnapsWhenDisabled) {
     rt::State<bool> enabled{ true };
     auto source = std::make_shared<MutableInteractionSource>();

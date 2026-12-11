@@ -10839,6 +10839,31 @@ KILN_API void kiln_m3_toggle_button_defaults_elevation(kiln_key key, kiln_m3_but
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_m3_toggle_button_defaults_colors_container_color(kiln_key key, kiln_color container_color, kiln_color content_color, kiln_color disabled_container_color, kiln_color disabled_content_color, kiln_color checked_container_color, kiln_color checked_content_color, kiln_m3_toggle_button_colors* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToColor(container_color);
+        auto&& a1 = kiln::capi::ToColor(content_color);
+        auto&& a2 = kiln::capi::ToColor(disabled_container_color);
+        auto&& a3 = kiln::capi::ToColor(disabled_content_color);
+        auto&& a4 = kiln::capi::ToColor(checked_container_color);
+        auto&& a5 = kiln::capi::ToColor(checked_content_color);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ToggleButtonDefaults::colors(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ToggleButtonDefaults::colors(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_toggle_button_defaults_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float disabled_elevation, kiln_m3_button_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (default_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(default_elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ToggleButtonDefaults::elevation(a0, a1, a2, a3, a4))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ToggleButtonDefaults::elevation(a0, a1, a2, a3, a4)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_m3_elevated_toggle_button_defaults_colors(kiln_key key, kiln_m3_toggle_button_colors* out) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::ElevatedToggleButtonDefaults::colors())>> r;
@@ -10853,6 +10878,31 @@ KILN_API void kiln_m3_elevated_toggle_button_defaults_elevation(kiln_key key, ki
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_m3_elevated_toggle_button_defaults_colors_container_color(kiln_key key, kiln_color container_color, kiln_color content_color, kiln_color disabled_container_color, kiln_color disabled_content_color, kiln_color checked_container_color, kiln_color checked_content_color, kiln_m3_toggle_button_colors* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToColor(container_color);
+        auto&& a1 = kiln::capi::ToColor(content_color);
+        auto&& a2 = kiln::capi::ToColor(disabled_container_color);
+        auto&& a3 = kiln::capi::ToColor(disabled_content_color);
+        auto&& a4 = kiln::capi::ToColor(checked_container_color);
+        auto&& a5 = kiln::capi::ToColor(checked_content_color);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ElevatedToggleButtonDefaults::colors(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ElevatedToggleButtonDefaults::colors(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_elevated_toggle_button_defaults_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float disabled_elevation, kiln_m3_button_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (default_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(default_elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ElevatedToggleButtonDefaults::elevation(a0, a1, a2, a3, a4))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ElevatedToggleButtonDefaults::elevation(a0, a1, a2, a3, a4)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_m3_filled_tonal_toggle_button_defaults_colors(kiln_key key, kiln_m3_toggle_button_colors* out) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::FilledTonalToggleButtonDefaults::colors())>> r;
@@ -10864,6 +10914,31 @@ KILN_API void kiln_m3_filled_tonal_toggle_button_defaults_elevation(kiln_key key
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::FilledTonalToggleButtonDefaults::elevation())>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::FilledTonalToggleButtonDefaults::elevation()); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_filled_tonal_toggle_button_defaults_colors_container_color(kiln_key key, kiln_color container_color, kiln_color content_color, kiln_color disabled_container_color, kiln_color disabled_content_color, kiln_color checked_container_color, kiln_color checked_content_color, kiln_m3_toggle_button_colors* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToColor(container_color);
+        auto&& a1 = kiln::capi::ToColor(content_color);
+        auto&& a2 = kiln::capi::ToColor(disabled_container_color);
+        auto&& a3 = kiln::capi::ToColor(disabled_content_color);
+        auto&& a4 = kiln::capi::ToColor(checked_container_color);
+        auto&& a5 = kiln::capi::ToColor(checked_content_color);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::FilledTonalToggleButtonDefaults::colors(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::FilledTonalToggleButtonDefaults::colors(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_filled_tonal_toggle_button_defaults_elevation_default_elevation(kiln_key key, kiln_opt_float default_elevation, kiln_opt_float pressed_elevation, kiln_opt_float focused_elevation, kiln_opt_float hovered_elevation, kiln_opt_float disabled_elevation, kiln_m3_button_elevation* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (default_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(default_elevation.value)) : std::nullopt);
+        auto&& a1 = (pressed_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(pressed_elevation.value)) : std::nullopt);
+        auto&& a2 = (focused_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(focused_elevation.value)) : std::nullopt);
+        auto&& a3 = (hovered_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(hovered_elevation.value)) : std::nullopt);
+        auto&& a4 = (disabled_elevation.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(disabled_elevation.value)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::FilledTonalToggleButtonDefaults::elevation(a0, a1, a2, a3, a4))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::FilledTonalToggleButtonDefaults::elevation(a0, a1, a2, a3, a4)); });
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
@@ -10882,6 +10957,19 @@ KILN_API const kiln_border_stroke* kiln_m3_outlined_toggle_button_defaults_borde
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::OutlinedToggleButtonDefaults::border(a0, a1)); });
         return ([&]() -> const kiln_border_stroke* { if (!((*r))) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_border_stroke>(); *p = kiln::capi::FromBorderStroke((*((*r)))); return p; }());
     } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_m3_outlined_toggle_button_defaults_colors_container_color(kiln_key key, kiln_color container_color, kiln_color content_color, kiln_color disabled_container_color, kiln_color disabled_content_color, kiln_color checked_container_color, kiln_color checked_content_color, kiln_m3_toggle_button_colors* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToColor(container_color);
+        auto&& a1 = kiln::capi::ToColor(content_color);
+        auto&& a2 = kiln::capi::ToColor(disabled_container_color);
+        auto&& a3 = kiln::capi::ToColor(disabled_content_color);
+        auto&& a4 = kiln::capi::ToColor(checked_container_color);
+        auto&& a5 = kiln::capi::ToColor(checked_content_color);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::OutlinedToggleButtonDefaults::colors(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::OutlinedToggleButtonDefaults::colors(a0, a1, a2, a3, a4, a5)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
 }
 KILN_API kiln_arrangement kiln_m3_button_group_defaults_horizontal_arrangement(kiln_key key) {
     KILN_CAPI_TRY {
