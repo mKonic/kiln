@@ -2135,6 +2135,63 @@ TEST(LazyStaggeredGridCacheWindowStopsAtBothDatasetEdges) {
     }
 }
 
+TEST(LazyStaggeredGridWrapsToItsTallestLaneAndPadding) {
+    for (bool vertical : { false, true }) for (int count : { 0, 2, 4 }) {
+        std::map<int, LayoutNode*> nodes;
+        LazyStaggeredGridState state;
+        Harness h;
+        h.Run([&] {
+            Box({}, Alignment::TopStart(), false, [&] {
+                LazyStaggeredGridOptions options;
+                if (vertical) options.contentPadding = { Dp(2), Dp(10), Dp(2), Dp(10) };
+                else options.contentPadding = { Dp(10), Dp(2), Dp(10), Dp(2) };
+                const auto m = Sink({}, nodes, -1);
+                auto items = [&](LazyStaggeredGridScope& s) {
+                    s.Items(count, [&](int i) {
+                        const Dp size(count == 2 ? 0 : i % 2 == 0 ? 10 : 20);
+                        Box(vertical ? Height({}, size) : Width({}, size));
+                    });
+                };
+                if (vertical) LazyVerticalStaggeredGrid(m, GridCells::Fixed(2), state, items, options);
+                else LazyHorizontalStaggeredGrid(m, GridCells::Fixed(2), state, items, options);
+            });
+        });
+        const int main = count == 4 ? 60 : 20; // lanes 10+10+20 and 20; zero-size content keeps its padding
+        const int cross = count == 0 ? 4 : 100;
+        const auto size = vertical ? IntSize{ cross, main } : IntSize{ main, cross };
+        CHECK_EQ(nodes.at(-1)->Size(), size);
+        CHECK_EQ(state.LayoutInfo().viewportSize, size);
+        CHECK_EQ(state.LayoutInfo().viewportStartOffset, -10);
+        CHECK_EQ(state.LayoutInfo().viewportEndOffset, 90);
+    }
+}
+
+TEST(LazyStaggeredGridUsesAbsolutePaddingInRtl) {
+    for (bool vertical : { false, true }) {
+        std::map<int, LayoutNode*> nodes;
+        LazyStaggeredGridState state;
+        Harness h;
+        h.owner.SetDirection(LayoutDirection::Rtl);
+        h.Run([&] {
+            Box({}, Alignment::TopStart(), false, [&] {
+                LazyStaggeredGridOptions options;
+                options.contentPadding = { Dp(7), Dp(3), Dp(19), Dp(5), false };
+                const auto m = Sink({}, nodes, -1);
+                auto items = [&](LazyStaggeredGridScope& s) {
+                    s.Items(2, [&](int i) { Box(Sink(vertical ? Height({}, Dp(23)) : Width({}, Dp(23)), nodes, i)); });
+                };
+                if (vertical) LazyVerticalStaggeredGrid(m, GridCells::Fixed(2), state, items, options);
+                else LazyHorizontalStaggeredGrid(m, GridCells::Fixed(2), state, items, options);
+            });
+        });
+        const auto grid = nodes.at(-1)->PositionInRoot();
+        CHECK_EQ(nodes.at(0)->PositionInRoot() - grid, (vertical ? Offset{44, 3} : Offset{7, 3}));
+        CHECK_EQ(nodes.at(1)->PositionInRoot() - grid, (vertical ? Offset{7, 3} : Offset{7, 49}));
+        CHECK_EQ(state.LayoutInfo().beforeContentPadding, vertical ? 3 : 19);
+        CHECK_EQ(state.LayoutInfo().afterContentPadding, vertical ? 5 : 7);
+    }
+}
+
 TEST(LazyStaggeredGridDefaultPrefetchWaitsForScroll) {
     for (bool vertical : { false, true }) {
         StaggeredCacheCase f(vertical, 100, 30, {});

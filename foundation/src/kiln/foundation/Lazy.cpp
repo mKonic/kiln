@@ -1437,10 +1437,12 @@ namespace kiln::foundation {
         rt::Dispatcher& d = rt::Dispatcher::Main();
         const int mainMax = vertical ? c.maxHeight : c.maxWidth;
         const int crossMax = vertical ? c.maxWidth : c.maxHeight;
-        const int before = s.RoundToPx(vertical ? contentPadding.top : contentPadding.start);
-        const int after = s.RoundToPx(vertical ? contentPadding.bottom : contentPadding.end);
-        const int crossBefore = s.RoundToPx(vertical ? contentPadding.start : contentPadding.top);
-        const int crossPad = crossBefore + s.RoundToPx(vertical ? contentPadding.end : contentPadding.bottom);
+        const auto dir = s.Direction();
+        const auto start = contentPadding.CalculateStartPadding(dir), end = contentPadding.CalculateEndPadding(dir);
+        const int before = s.RoundToPx(vertical ? contentPadding.top : start);
+        const int after = s.RoundToPx(vertical ? contentPadding.bottom : end);
+        const int crossBefore = s.RoundToPx(vertical ? start : contentPadding.top);
+        const int crossPad = crossBefore + s.RoundToPx(vertical ? end : contentPadding.bottom);
         const int spacing = s.RoundToPx(mainSpacing);
         const int crossAvailable = std::max(0, crossMax - crossPad);
         const int crossSpacing = s.RoundToPx(crossArrangement.Spacing());
@@ -1449,10 +1451,10 @@ namespace kiln::foundation {
         const int lanes = int(sizes.size());
         slotsPerLine = lanes;
         const int viewport = mainMax - before - after;   // mainAxisAvailableSize
-        const int w = vertical ? c.ConstrainWidth(crossMax == Constraints::Infinity ? crossPad : crossMax) : c.ConstrainWidth(mainMax);
-        const int h = vertical ? c.ConstrainHeight(mainMax) : c.ConstrainHeight(crossMax == Constraints::Infinity ? crossPad : crossMax);
+        const int emptyWidth = c.ConstrainWidth(s.RoundToPx(Dp(start.value + end.value)));
+        const int emptyHeight = c.ConstrainHeight(s.RoundToPx(Dp(contentPadding.top.value + contentPadding.bottom.value)));
 
-        if ((count == 0 || lanes == 0) && pass.approach) return s.Layout(c.minWidth, c.minHeight);
+        if ((count == 0 || lanes == 0) && pass.approach) return s.Layout(emptyWidth, emptyHeight);
         if (count == 0 || lanes == 0) {
             CancelPrefetch();
             self.SetChildrenDuringMeasure({});   // detach before the slots free the nodes
@@ -1468,7 +1470,7 @@ namespace kiln::foundation {
                 LazyGridLayoutInfo info;
                 info.viewportStartOffset = -before;
                 info.viewportEndOffset = mainMax - before;
-                info.viewportSize = { c.minWidth, c.minHeight };
+                info.viewportSize = { emptyWidth, emptyHeight };
                 info.orientation = vertical ? Orientation::Vertical : Orientation::Horizontal;
                 info.beforeContentPadding = before;
                 info.afterContentPadding = after;
@@ -1478,7 +1480,7 @@ namespace kiln::foundation {
                 if (!(stagState->m_Info.Peek() == info)) stagState->m_Info.Set(std::move(info));
             }
             st.FinishMeasure();
-            return s.Layout(c.minWidth, c.minHeight);
+            return s.Layout(emptyWidth, emptyHeight);
         }
 
         // --- measured items (cached by index, lane and span for this pass) ---
@@ -1804,6 +1806,13 @@ namespace kiln::foundation {
         Out out = measure(-wholeDelta, stagIndices, stagOffsets, true);
         if (out.restart) out = measure(out.scrollDelta, out.fi, out.fo, false);
         const int minOffset = -before, maxOffset = std::max(0, viewport + after);
+        // LazyStaggeredGridMeasure wraps its main axis to the deepest lane plus padding. The
+        // maximum available size still controls which items are visible during this pass.
+        const auto contentMain = std::int64_t(*std::max_element(out.co.begin(), out.co.end())) + before + after;
+        const int measuredMain = int(std::clamp<std::int64_t>(contentMain, vertical ? c.minHeight : c.minWidth, mainMax));
+        const int measuredCross = crossMax == Constraints::Infinity ? crossPad : crossMax;
+        const int w = vertical ? c.ConstrainWidth(measuredCross) : measuredMain;
+        const int h = vertical ? measuredMain : c.ConstrainHeight(measuredCross);
 
         // calculateVisibleItems: positions in index order across the lanes.
         std::vector<int> visible;
@@ -1894,9 +1903,9 @@ namespace kiln::foundation {
             const bool populate = cacheWindow && cacheWindow->IsNonScrollCachingEnabled();
             std::int64_t sum = 0;
             for (int i : visible) sum += byIndex.at(i)->size;
-            const int ahead = cacheWindow ? std::max(0, cacheWindow->CalculateAheadWindow(s, mainMax))
-                                         : DynamicCacheAhead(mainMax, sum / std::int64_t(visible.size()) + spacing);
-            const int behind = cacheWindow ? std::max(0, cacheWindow->CalculateBehindWindow(s, mainMax)) : 0;
+            const int ahead = cacheWindow ? std::max(0, cacheWindow->CalculateAheadWindow(s, measuredMain))
+                                         : DynamicCacheAhead(measuredMain, sum / std::int64_t(visible.size()) + spacing);
+            const int behind = cacheWindow ? std::max(0, cacheWindow->CalculateBehindWindow(s, measuredMain)) : 0;
             const bool invalidated = !staggeredWindow || staggeredWindow->version != version || staggeredWindow->density != s ||
                 staggeredWindow->sizes != sizes || staggeredWindow->positions != positions ||
                 std::any_of(visible.begin(), visible.end(), [&](int i) {
@@ -1994,8 +2003,8 @@ namespace kiln::foundation {
                 ii.column = it.span != 1 ? 0 : it.lane;
                 info.visibleItemsInfo.push_back(ii);
             }
-            info.viewportStartOffset = -before;
-            info.viewportEndOffset = mainMax - before;
+            info.viewportStartOffset = minOffset;
+            info.viewportEndOffset = maxOffset;
             info.totalItemsCount = count;
             info.viewportSize = { w, h };
             info.orientation = vertical ? Orientation::Vertical : Orientation::Horizontal;
@@ -2020,7 +2029,7 @@ namespace kiln::foundation {
             const IntOffset shift = vertical ? IntOffset{ 0, -applied } : IntOffset{ -applied, 0 };
             std::vector<AnimItem> items;
             for (int i : visible) { const SItem& it = *byIndex[i]; items.push_back({ i, at(it), it.size, it.span != 1 ? 0 : it.lane, it.constraints }); }
-            AnimPlace(self, af, items, shift, mainMax, false, spacing, first, 0, mainMax, pass, 0, fading);
+            AnimPlace(self, af, items, shift, measuredMain, false, spacing, first, 0, measuredMain, pass, 0, fading);
         }
         hadLayout = true;
         std::vector<std::pair<Placeable*, IntOffset>> placed;
