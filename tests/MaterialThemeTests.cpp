@@ -14334,6 +14334,21 @@ TEST(WideNavigationRailStateRejectsCorruptedSavedValues) {
     }
 }
 
+TEST(PullToRefreshStateRejectsCorruptedSavedValues) {
+    using Values = rt::SaveableStateRegistry::Values;
+    kiln::Function<std::shared_ptr<PullToRefreshState>()> pull = [] { return RememberPullToRefreshState(); };
+    const Values saved = ComposeSaved<std::shared_ptr<PullToRefreshState>>(Values{}, pull).second;
+    const auto with = [&](rt::SavedValue v) {
+        Values r = saved;
+        for (auto& [key, values] : r)
+            for (auto& e : values) e = v;
+        return r;
+    };
+    CHECK_EQ(RestoreSaved(with(0.75), pull)->DistanceFraction(), 0.75f);
+    for (const rt::SavedValue bad : { rt::SavedValue(std::numeric_limits<double>::quiet_NaN()), rt::SavedValue(1e300), rt::SavedValue("x") })
+        CHECK_EQ(RestoreSaved(with(bad), pull)->DistanceFraction(), 0.0f);
+}
+
 TEST(TimePickerStatesKeepTheirCallSites) {
     // A state created under a condition ahead of others (a dialog's) does not take their slots:
     // each call site has its own key.

@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace kiln::material3 {
 
@@ -56,8 +57,10 @@ namespace kiln::material3 {
         rt::Saver<std::shared_ptr<PullToRefreshState>> saver{
             [](const std::shared_ptr<PullToRefreshState>& s) { return rt::SavedValue(double(s->DistanceFraction())); },
             [](const rt::SavedValue& saved) -> std::optional<std::shared_ptr<PullToRefreshState>> {
-                if (auto n = rt::SavedNumber(saved)) return std::make_shared<PullToRefreshStateImpl>(float(*n));
-                return std::nullopt;
+                // A finite distance fraction a float holds; anything else is not a saved value.
+                const auto n = rt::SavedNumber(saved);
+                if (!n || !(std::abs(*n) <= std::numeric_limits<float>::max())) return std::nullopt;
+                return std::make_shared<PullToRefreshStateImpl>(float(*n));
             }
         };
         return rt::RememberSaveable<std::shared_ptr<PullToRefreshState>>([] { return MakePullToRefreshState(); }, saver, rt::Keys(), key);
