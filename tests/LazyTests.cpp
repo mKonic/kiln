@@ -2502,3 +2502,125 @@ TEST(LazyListLayoutInfoItems) {
         }
     }
 }
+
+TEST(LazyListStickyHeaders) {
+    // LazyListHeadersTest, sizes / 5: 21 px rows (upstream's 101 dp) in a 60 px column.
+    auto row = [](std::map<int, LayoutNode*>& nodes, int tag) { Box(Sink(Height(FillParentMaxWidth(Modifier{}), Dp(21)), nodes, tag)); };
+    {
+        // lazyColumnShowsHeadersOnScroll: header 100, items 1 and 2, header 200.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(20), Dp(60)), state, [&](LazyListScope& s) {
+                    s.StickyHeader([&](int) { row(nodes, 100); });
+                    s.Items(2, [&](int i) { row(nodes, i + 1); });
+                    s.StickyHeader([&](int) { row(nodes, 200); });
+                });
+            });
+        });
+        state.ConsumeScrollDelta(20.4f);
+        h.Pump();
+        CHECK(nodes.count(100) && nodes[100]->PositionInRoot().y == 0.0f);
+        const auto& v = state.LayoutInfo().visibleItemsInfo;
+        CHECK(!v.empty() && v.front().index == 0 && v.front().offset == 0);
+        CHECK(nodes.count(2) == 1);
+        CHECK(nodes.count(200) == 1);
+    }
+    {
+        // lazyColumnHeaderIsReplaced: the second header pushes the first out.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(20), Dp(60)), state, [&](LazyListScope& s) {
+                    s.StickyHeader([&](int) { row(nodes, 100); });
+                    s.StickyHeader([&](int) { row(nodes, 200); });
+                    s.Items(2, [&](int i) { row(nodes, i + 1); });
+                });
+            });
+        });
+        state.ConsumeScrollDelta(21);
+        h.Pump();
+        CHECK(!nodes.count(100) || nodes[100]->PositionInRoot().y <= -21.0f);
+        CHECK(nodes.count(200) && nodes[200]->PositionInRoot().y == 0.0f);
+        CHECK(nodes.count(1) && nodes.count(2));
+    }
+    {
+        // headerIsDisplayedWhenItIsFullyInContentPadding: 20 px items, 40 px top padding.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.contentPadding = PaddingValues{ Dp(0), Dp(40), Dp(0), Dp(0) };
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(80), Dp(80)), state, [&](LazyListScope& s) {
+                    s.StickyHeader([&](int) { Box(Sink(SizeMod(Modifier{}, Dp(20), Dp(20)), nodes, 100)); });
+                    s.Items(5, [&](int i) { Box(Sink(SizeMod(Modifier{}, Dp(20), Dp(20)), nodes, i)); });
+                }, options);
+            });
+        });
+        state.ScrollToItem(1, 10);
+        h.Pump();
+        CHECK(nodes.count(100) && nodes[100]->PositionInRoot().y == 10.0f);
+        const auto& v = state.LayoutInfo().visibleItemsInfo;
+        CHECK(!v.empty() && v.front().index == 0 && v.front().offset == 10 - 40);
+        CHECK(nodes.count(0) && nodes[0]->PositionInRoot().y == 30.0f);
+    }
+    {
+        // lazyColumnShowsHeader_withPinnedItem: the pinned item and its header stay composed
+        // (the second header not); scrolled on, the second header takes over.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        std::shared_ptr<ui::PinnableContainer> pinnable;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(20), Dp(60)), state, [&](LazyListScope& s) {
+                    s.StickyHeader([&](int) { row(nodes, 100); });
+                    s.Items(2, [&](int i) {
+                        if (i == 0) pinnable = rt::Composition::Current()->Read(ui::LocalPinnableContainer);
+                        row(nodes, i + 1);
+                    });
+                    s.StickyHeader([&](int) { row(nodes, 200); });
+                    s.Items(4, [&](int i) { row(nodes, 10 + i); });
+                });
+            });
+        });
+        CHECK(pinnable != nullptr);
+        if (pinnable) pinnable->Pin();
+        h.Pump();
+        CHECK(nodes.count(100) && nodes.count(1) && nodes.count(2));
+        CHECK(nodes.count(200) == 0);
+        state.ConsumeScrollDelta(63);
+        h.Pump();
+        CHECK(nodes.count(200) && nodes[200]->PositionInRoot().y == 0.0f);
+        CHECK(!nodes.count(100) || nodes[100]->PositionInRoot().y < 0.0f || nodes[100]->PositionInRoot().y >= 60.0f);
+        if (pinnable) pinnable->Release();
+    }
+    {
+        // lazyColumn_withEmptyHeader_shouldNotCrash / _showsHeadersOnScroll.
+        std::map<int, LayoutNode*> nodes;
+        Harness h;
+        LazyListState state;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(20), Dp(60)), state, [&](LazyListScope& s) {
+                    s.StickyHeader([&](int) { row(nodes, 100); });
+                    for (int i = 0; i < 10; ++i) {
+                        s.Item([&] { Box(Height(FillParentMaxWidth(Modifier{}), Dp(21))); });
+                        s.StickyHeader([](int) {});   // empty: must not displace the real header
+                    }
+                });
+            });
+        });
+        state.ConsumeScrollDelta(2);
+        h.Pump();
+        CHECK(nodes.count(100) && nodes[100]->PositionInRoot().y == 0.0f);
+        const auto& v = state.LayoutInfo().visibleItemsInfo;
+        CHECK(!v.empty() && v.front().index == 0 && v.front().offset == 0);
+    }
+}
