@@ -7,6 +7,7 @@
 #include "kiln/foundation/Lazy.h"
 #include "kiln/foundation/Pager.h"
 #include "kiln/runtime/Saveable.h"
+#include "kiln/runtime/SnapshotFlow.h"
 #include "kiln/ui/PrefetchScheduler.h"
 #include <set>
 #include <chrono>
@@ -1113,4 +1114,56 @@ TEST(LazyLayoutInfoDescribesTheViewportWithoutItems) {
     CHECK_EQ(pager.LayoutInfo().viewportEndOffset, 80);
     CHECK(staggered.LayoutInfo().viewportSize == (IntSize{ 70, 20 }));
     CHECK_EQ(staggered.LayoutInfo().viewportEndOffset, 20);
+}
+
+TEST(LazyLayoutInfoOffsetsForSmallContentAndSmallScrolls) {
+    // LazyListLayoutInfoTest.viewportOffsetsSmallContentReverseArrangement: four 10 high items
+    // arranged at the far end of a 50 high list start one item in, either way round.
+    for (const bool reverse : { false, true }) {
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.reverseLayout = reverse;
+        options.arrangement = reverse ? Arrangement::Top() : Arrangement::Bottom();
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(50), Dp(50)), state, [](LazyListScope& s) {
+                    s.Items(4, [](int) { Box(SizeMod(Modifier{}, Dp(10), Dp(10))); });
+                }, options);
+            });
+        });
+        const auto& info = state.LayoutInfo();
+        CHECK_EQ(info.viewportStartOffset, 0);
+        CHECK_EQ(info.viewportEndOffset, 50);
+        CHECK_EQ(int(info.visibleItemsInfo.size()), 4);
+        for (std::size_t i = 0; i < info.visibleItemsInfo.size(); ++i) {
+            CHECK_EQ(info.visibleItemsInfo[i].index, int(i));
+            CHECK_EQ(info.visibleItemsInfo[i].offset, 10 + 10 * int(i));
+        }
+    }
+    // snapshotFlowIsNotifiedAboutNewOffsetOnSmallScrolls: a 1 px scroll is a new layout info.
+    for (const bool reverse : { false, true }) {
+        Harness h;
+        LazyListState state;
+        LazyListOptions options;
+        options.reverseLayout = reverse;
+        int firstOffset = 0;
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                LazyColumn(SizeMod(Modifier{}, Dp(15), Dp(15)), state, [](LazyListScope& s) {
+                    s.Items(100, [](int) { Box(SizeMod(Modifier{}, Dp(10), Dp(10))); });
+                }, options);
+            });
+        });
+        rt::Job collect = rt::Launch(rt::Dispatcher::Main(), rt::SnapshotFlow<int>([&] {
+            const auto& v = state.LayoutInfo().visibleItemsInfo;
+            return v.empty() ? 0 : v.front().offset;
+        }).Collect([&](const int& o) { firstOffset = o; }));
+        h.Frames(2);
+        state.ConsumeScrollDelta(1);
+        h.Pump();
+        rt::Observation::ApplyChanges();   // the frame loop's apply: snapshot flows see the layout
+        rt::Dispatcher::Main().RunPending();
+        CHECK_EQ(firstOffset, -1);
+    }
 }
