@@ -9,7 +9,6 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/runtime/Task.h"
-#include "kiln/ui/ContentResolver.h"
 
 #include <aaudio/AAudio.h>
 #include <android/log.h>
@@ -23,15 +22,19 @@
 #include <media/NdkMediaMuxer.h>
 
 #include <atomic>
+#include <cerrno>
 #include <cmath>
 #include <ctime>
 #include <fcntl.h>
+#include <sys/statvfs.h>
 #include <thread>
 #include <unistd.h>
 
 #include <algorithm>
 #include <cstring>
 #include <deque>
+#include <filesystem>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -551,6 +554,7 @@ namespace kiln::android {
             std::deque<Pending> pendingAudio;
             static constexpr std::size_t kAudioCacheSize = 60;   // Recorder.AUDIO_CACHE_SIZE
             media::detail::RecordingLimits limits{ 0, 0 };
+            media::detail::RecordingStorage storage;
             std::int64_t firstUs = -1, lastUs = 0, bytes = 0;
             std::optional<std::int64_t> previousVideoUs, previousAudioUs;
             bool videoWritten = false, reportedStart = false, outputStopped = false;
@@ -585,13 +589,28 @@ namespace kiln::android {
             }
 
             using Error = media::VideoRecordEvent::Error;
+            std::optional<std::int64_t> AvailableBytes() const {
+                if (config.mediaStore) return RecordingVideoAvailableBytes(config.mediaStore->collectionUri);
+                // A borrowed FD opts out of proactive space monitoring, as in CameraX.
+                if (config.file.empty()) return std::nullopt;
+                const auto parent = std::filesystem::path(config.file).parent_path();
+                struct statvfs s{};
+                if (statvfs(parent.empty() ? "." : parent.c_str(), &s) != 0 || !s.f_frsize) return std::nullopt;
+                constexpr auto max = std::numeric_limits<std::int64_t>::max();
+                if (s.f_bavail > std::uint64_t(max) / s.f_frsize) return max;
+                return std::int64_t(s.f_bavail * std::uint64_t(s.f_frsize));
+            }
+            Error OutputError(Error fallback, bool explicitlyFull = false) const {
+                return explicitlyFull || media::detail::RecordingStorage::Insufficient(AvailableBytes())
+                    ? Error::InsufficientStorage : fallback;
+            }
             // Under muxMutex. Drop later samples; the main thread owns the capture session.
             void StopWriting(Error reason, const char* message) {
                 if (outputStopped) return;
                 outputStopped = true;
                 if (error == Error::None) {
                     error = reason;
-                    errorMessage = message;
+                    errorMessage = reason == Error::InsufficientStorage ? "Not enough storage to record." : message;
                 }
                 main->PostFromAnyThread([id = id] { StopRecording(id); });
             }
@@ -632,7 +651,7 @@ namespace kiln::android {
                 }
                 const int track = isVideo ? videoTrack : audioTrack;
                 if (AMediaMuxer_writeSampleData(muxer, std::size_t(track), data, &i) != AMEDIA_OK) {
-                    StopWriting(Error::RecorderError, "The muxer cannot write the sample.");
+                    StopWriting(OutputError(Error::RecorderError), "The muxer cannot write the sample.");
                     return;
                 }
                 previousUs = i.presentationTimeUs;
@@ -651,6 +670,41 @@ namespace kiln::android {
                     if (first && cb) cb();
                     if (status) status(st);
                 });
+                // Recorder samples free space again only after it spends the known headroom.
+                if (storage.NeedsRefresh(bytes) && !storage.Update(AvailableBytes()))
+                    StopWriting(Error::InsufficientStorage, "Not enough storage to record.");
+            }
+            bool PrepareMuxer() {
+                // The first sample batch already fits. An empty recording must not touch a
+                // caller's existing file or create a pending row. A borrowed FD was dup'd at start.
+                bool storageFull = false;
+                if (config.mediaStore) {
+                    pendingVideoUri = InsertRecordingVideo(*config.mediaStore, storageFull);
+                    if (!pendingVideoUri.empty()) fd = OpenRecordingVideo(pendingVideoUri, storageFull);
+                } else if (fd < 0) {
+                    const auto parent = std::filesystem::path(config.file).parent_path();
+                    std::error_code mkdirError;
+                    if (!parent.empty()) std::filesystem::create_directories(parent, mkdirError);
+                    if (!storage.Update(AvailableBytes())) {
+                        StopWriting(Error::InsufficientStorage, "Not enough storage to record.");
+                        return false;
+                    }
+                    fd = open(config.file.c_str(), O_CREAT | O_TRUNC | O_RDWR | O_CLOEXEC, 0644);
+                    if (fd < 0) storageFull = errno == ENOSPC || errno == EDQUOT ||
+                        mkdirError == std::errc::no_space_on_device;
+                    openedFile = fd >= 0;
+                }
+                if (fd < 0 || !(muxer = AMediaMuxer_new(fd, AMEDIAMUXER_OUTPUT_FORMAT_MPEG_4))) {
+                    StopWriting(OutputError(Error::InvalidOutputOptions, storageFull), "The recording destination cannot be opened.");
+                    return false;
+                }
+                AMediaMuxer_setOrientationHint(muxer, config.orientationHint);
+                if (const auto& loc = config.location; loc &&
+                    AMediaMuxer_setLocation(muxer, float(loc->latitude), float(loc->longitude)) != AMEDIA_OK) {
+                    StopWriting(Error::InvalidOutputOptions, "The muxer cannot store the recording coordinates.");
+                    return false;
+                }
+                return true;
             }
             void StartMuxerIfReady() {
                 // Under muxMutex. Don't start with an empty track if the first batch cannot fit.
@@ -664,6 +718,9 @@ namespace kiln::android {
                     StopWriting(Error::FileSizeLimitReached, "The initial samples exceed the file size limit.");
                     return;
                 }
+                // Once an accepted first batch opens the destination, finish writing it even
+                // if Stop arrives while the provider is opening the file.
+                if (!PrepareMuxer()) return;
                 // Recorder registers video before audio, independent of callback order.
                 videoTrack = int(AMediaMuxer_addTrack(muxer, videoFormat.get()));
                 if (videoTrack >= 0 && audioEnabled) audioTrack = int(AMediaMuxer_addTrack(muxer, audioFormat.get()));
@@ -674,7 +731,7 @@ namespace kiln::android {
                 videoFormat.reset();
                 audioFormat.reset();
                 if (AMediaMuxer_start(muxer) != AMEDIA_OK) {
-                    StopWriting(Error::RecorderError, "The muxer cannot start.");
+                    StopWriting(OutputError(Error::RecorderError), "The muxer cannot start.");
                     return;
                 }
                 started = true;
@@ -856,6 +913,8 @@ namespace kiln::android {
                 if (r->fd < 0)
                     return reject(media::VideoRecordEvent::Error::InvalidOutputOptions, "The recording descriptor must be writable and seekable.");
             }
+            if (!r->storage.Update(r->AvailableBytes()))
+                return reject(media::VideoRecordEvent::Error::InsufficientStorage, "Not enough storage to record.");
             // The video encoder (VideoEncoderConfig): a surface input, a key frame a second.
             AMediaFormat* vf = AMediaFormat_new();
             AMediaFormat_setString(vf, AMEDIAFORMAT_KEY_MIME, "video/avc");
@@ -871,19 +930,6 @@ namespace kiln::android {
                 __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: no H.264 encoder for %dx%d", config.size.width, config.size.height);
                 return 0;
             }
-            if (config.mediaStore) {
-                r->pendingVideoUri = InsertRecordingVideo(*config.mediaStore);
-                if (!r->pendingVideoUri.empty()) r->fd = ui::GetContentResolver().OpenFileDescriptor(r->pendingVideoUri, "rw");
-            } else if (!config.fileDescriptor) {
-                r->fd = open(config.file.c_str(), O_CREAT | O_TRUNC | O_RDWR | O_CLOEXEC, 0644);
-                r->openedFile = r->fd >= 0;
-            }
-            if (r->fd < 0 || !(r->muxer = AMediaMuxer_new(r->fd, AMEDIAMUXER_OUTPUT_FORMAT_MPEG_4)))
-                return reject(media::VideoRecordEvent::Error::InvalidOutputOptions, "The recording destination cannot be opened.");
-            AMediaMuxer_setOrientationHint(r->muxer, config.orientationHint);
-            if (const auto& loc = config.location; loc &&
-                AMediaMuxer_setLocation(r->muxer, float(loc->latitude), float(loc->longitude)) != AMEDIA_OK)
-                return reject(media::VideoRecordEvent::Error::RecorderError, "The muxer cannot store the recording coordinates.");
             if (config.audio) {
                 // The microphone (AudioSource: MIC, 16-bit PCM) and AAC-LC.
                 AAudioStreamBuilder* b = nullptr;
@@ -951,37 +997,32 @@ namespace kiln::android {
             if (it == g_Recorders.end()) return;
             std::shared_ptr<Recorder> r = std::move(it->second);
             g_Recorders.erase(it);
+            r->stopping = true;
             if (auto d = Find(r->camera); d && d->recordWindow == r->input) {
                 d->recordWindow = nullptr;
                 if (d->device) Configure(r->camera, d->lastOutputs, d->settings);
             }
-            if (reason != media::VideoRecordEvent::Error::None) {
-                std::lock_guard lock(r->muxMutex);
-                if (r->error == media::VideoRecordEvent::Error::None) {
-                    r->error = reason;
-                    r->errorMessage = "The camera closed.";
-                }
-            }
-            r->stopping = true;
             AMediaCodec_signalEndOfInputStream(r->video);
-            std::thread([r] {
+            std::thread([r, reason] {
                 if (r->videoThread.joinable()) r->videoThread.join();
                 if (r->audioThread.joinable()) r->audioThread.join();
                 if (r->mic) AAudioStream_requestStop(r->mic);
-                bool kept;
-                {
-                    std::lock_guard lock(r->muxMutex);
-                    kept = r->started && r->videoWritten;
-                    if (r->started && AMediaMuxer_stop(r->muxer) != AMEDIA_OK) {
-                        kept = false;
-                        if (r->error == media::VideoRecordEvent::Error::None) {
-                            r->error = media::VideoRecordEvent::Error::RecorderError;
-                            r->errorMessage = "The muxer cannot finalize the video.";
-                        }
-                    }
+                if (reason != media::VideoRecordEvent::Error::None && r->error == media::VideoRecordEvent::Error::None) {
+                    r->error = reason;
+                    r->errorMessage = "The camera closed.";
                 }
-                AMediaMuxer_delete(std::exchange(r->muxer, nullptr));
-                close(std::exchange(r->fd, -1));
+                bool kept = r->started && r->videoWritten && (!r->audioEnabled || r->previousAudioUs.has_value());
+                if (r->started && AMediaMuxer_stop(r->muxer) != AMEDIA_OK) {
+                    if (r->error == Recorder::Error::None) {
+                        const auto error = r->OutputError(kept ? Recorder::Error::RecorderError : Recorder::Error::NoValidData);
+                        r->error = error;
+                        r->errorMessage = error == Recorder::Error::InsufficientStorage ? "Not enough storage to finish the video."
+                            : error == Recorder::Error::NoValidData ? "No valid data was recorded." : "The muxer cannot finalize the video.";
+                    }
+                    kept = false;
+                }
+                if (r->muxer) AMediaMuxer_delete(std::exchange(r->muxer, nullptr));
+                if (r->fd >= 0) close(std::exchange(r->fd, -1));
                 auto error = r->error;
                 std::string message = r->errorMessage;
                 std::string outputUri;

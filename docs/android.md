@@ -1378,8 +1378,11 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     `content://` URI even when `error` reports a limit or a lost camera, if the recording was saved.
   - Recording stops before writing a sample that would exceed the limit, using the muxer's
     estimated final sample duration and reserving 5% of the size limit for MP4 overhead.
-    If it captured nothing, the recorder removes the empty file it opened by path or the
-    pending MediaStore row.
+    A recording rejected before its first sample batch does not touch the destination. If
+    the recorder did open a file by path or insert a pending row but could not write usable
+    data, it removes that incomplete output. File paths can create missing parent directories.
+    For file paths and known MediaStore volumes, the recorder checks for at least 50 MiB of
+    available space, reports `InsufficientStorage`, and keeps any playable partial output.
 
 ### Your own rendering
 

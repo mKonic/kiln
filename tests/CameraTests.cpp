@@ -463,6 +463,21 @@ TEST(RecordingLimitsMatchCameraX) {
     CHECK(!RecordingLimits(max, max).FitsPayload(0, max));
 }
 
+TEST(RecordingStorageReserveMatchesCameraX) {
+    using kiln::media::detail::RecordingStorage;
+    RecordingStorage storage;
+    constexpr auto reserve = RecordingStorage::kReserve;
+    CHECK(reserve == 52'428'800);
+    CHECK(!storage.Update(reserve - 1));
+    CHECK(storage.Update(reserve));
+    CHECK(!storage.NeedsRefresh(0) && storage.NeedsRefresh(1));
+    CHECK(storage.Update(reserve + 16));
+    CHECK(!storage.NeedsRefresh(16) && storage.NeedsRefresh(17));
+    CHECK(!storage.Update(0));
+    CHECK(storage.Update(std::nullopt));   // borrowed FD, unknown volume, or unreadable capacity
+    CHECK(!storage.NeedsRefresh(std::numeric_limits<std::int64_t>::max()));
+}
+
 TEST(CameraVideoCaptureAsCameraX) {
     // QualitySelector.getPrioritizedQualities.
     const std::vector<Quality> supported{ Quality::Uhd, Quality::Fhd, Quality::Hd, Quality::Sd };

@@ -22,7 +22,7 @@ namespace kiln::android {
         }
     }
 
-    std::string InsertRecordingVideo(const media::MediaStoreOutputOptions& options) {
+    std::string InsertRecordingVideo(const media::MediaStoreOutputOptions& options, bool& storageFull) {
         try {
             auto* env = jvm::Env();
             jvm::Local<jclass> cls(env->FindClass("android/content/ContentValues"), env);
@@ -62,7 +62,38 @@ namespace kiln::android {
             jvm::Local<jstring> uri(static_cast<jstring>(env->CallStaticObjectMethod(outputs, insert, collection.get(), values.get())), env);
             jvm::Check(env);
             return uri ? jvm::ToString(env, uri.get()) : std::string{};
+        } catch (const jvm::JavaException& e) {
+            storageFull = e.className == "dev.kiln.KilnRecordingOutputs$StorageFull";
+            return {};
         } catch (const std::exception&) { return {}; }
+    }
+
+    int OpenRecordingVideo(std::string_view uri, bool& storageFull) {
+        try {
+            auto* env = jvm::Env();
+            auto item = jvm::ToJava(env, uri);
+            const auto outputs = OutputClass();
+            const auto open = jvm::detail::StaticMethod(env, outputs, "openVideoFd", "(Ljava/lang/String;)I");
+            const int fd = env->CallStaticIntMethod(outputs, open, item.get());
+            jvm::Check(env);
+            return fd;
+        } catch (const jvm::JavaException& e) {
+            storageFull = e.className == "dev.kiln.KilnRecordingOutputs$StorageFull";
+            return -1;
+        } catch (const std::exception&) { return -1; }
+    }
+
+    std::optional<std::int64_t> RecordingVideoAvailableBytes(std::string_view collection) {
+        try {
+            auto* env = jvm::Env();
+            auto uri = jvm::ToJava(env, collection);
+            const auto outputs = OutputClass();
+            const auto available = jvm::detail::StaticMethod(env, outputs, "availableVideoBytes", "(Ljava/lang/String;)J");
+            const auto bytes = env->CallStaticLongMethod(outputs, available, uri.get());
+            jvm::Check(env);
+            if (bytes >= 0) return bytes;
+        } catch (const std::exception&) {}
+        return std::nullopt;
     }
 
     bool FinishRecordingVideo(std::string_view uri, bool keep) {

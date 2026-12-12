@@ -29,4 +29,23 @@ namespace kiln::media::detail {
         static constexpr auto kUnlimited = std::numeric_limits<std::int64_t>::max();
         std::int64_t m_payloadBudget, m_durationUs;
     };
+
+    // Recorder's output-volume budget. An unsupported/unknown volume must not block a
+    // recording; actual failures can still identify a full volume independently.
+    class RecordingStorage {
+    public:
+        static constexpr std::int64_t kReserve = 50 * 1024 * 1024;
+        static constexpr bool Insufficient(std::optional<std::int64_t> available) {
+            return available && *available < kReserve;
+        }
+        constexpr bool Update(std::optional<std::int64_t> available) {
+            if (Insufficient(available)) return false;
+            m_headroom = available ? *available - kReserve : std::numeric_limits<std::int64_t>::max();
+            return true;
+        }
+        constexpr bool NeedsRefresh(std::int64_t bytesWritten) const { return bytesWritten > m_headroom; }
+
+    private:
+        std::int64_t m_headroom = std::numeric_limits<std::int64_t>::max();
+    };
 }
