@@ -710,6 +710,8 @@ namespace kiln::android {
             struct StreamSelection {
                 int videoGroup = -1, audioGroup = -1;   // audioGroup == videoGroup: muxed
                 std::vector<int> videoTracks, audioTracks;
+                bool renderVideo = false;             // the group may supply only embedded tracks
+                bool readVideoForCaptions = false;
                 bool operator==(const StreamSelection&) const = default;
             };
 
@@ -941,7 +943,8 @@ namespace kiln::android {
             // Both kinds of source: the decoders and the start (startUs on the clock's timeline).
             void FinishOpen(std::int64_t startUs) {
                 m_DecodedVideoSize = {};
-                if (m_Video) {
+                const bool renderVideo = m_Video && (!m_Adaptive || m_StreamSelection.renderVideo);
+                if (renderVideo) {
                     std::int32_t w = 0, h = 0, rotation = 0, sarW = 0, sarH = 0;
                     AMediaFormat_getInt32(m_Video->format, AMEDIAFORMAT_KEY_WIDTH, &w);
                     AMediaFormat_getInt32(m_Video->format, AMEDIAFORMAT_KEY_HEIGHT, &h);
@@ -957,9 +960,9 @@ namespace kiln::android {
                 }
                 if (m_Audio && !CreateAudioCodec()) return;
                 m_Prepared = true;
-                m_State.hasVideo = bool(m_Video);
+                m_State.hasVideo = renderVideo;
                 m_State.hasAudio = bool(m_Audio);
-                if (m_Video && m_LastWindow) CreateVideoCodec(m_LastWindow);
+                if (renderVideo && m_LastWindow) CreateVideoCodec(m_LastWindow);
                 StartFrom(startUs);
                 if (!m_Adaptive && !m_TextGroup.empty()) ApplyTextTrack(m_TextGroup, m_TextTrack, m_TextGeneration);
             }
@@ -1027,7 +1030,7 @@ namespace kiln::android {
                     ANativeWindow* w;
                     ~ReleaseOld() { if (w) ANativeWindow_release(w); }
                 } releaseOld{ old };
-                if (!m_Video) return;
+                if (!m_Video || (m_Adaptive && !m_StreamSelection.renderVideo)) return;
                 if (window && m_Video->codec && AMediaCodec_setOutputSurface(m_Video->codec, window) == AMEDIA_OK) {
                     m_FirstFrameRendered = false;   // show the current frame on the new surface
                     return;
@@ -1205,10 +1208,11 @@ namespace kiln::android {
                     return t;
                 };
                 if (m_VideoStream && sel.videoGroup >= 0 && m_Adaptive->Groups()[std::size_t(sel.videoGroup)].type == media::TrackType::Video) {
-                    m_Video = openTrack(m_VideoStream, 0, true);
                     if (m_InbandFormats.empty()) {
                         if (const auto first = m_VideoStream->FirstPiece()) m_InbandFormats = first->TsCaptionFormats();
                     }
+                    if (sel.renderVideo || (sel.readVideoForCaptions && !m_InbandFormats.empty()))
+                        m_Video = openTrack(m_VideoStream, 0, true);
                     if (m_Video && !m_InbandFormats.empty()) m_InbandCaptions = std::make_unique<CeaTrackBuffer>(m_InbandFormats);
                 }
                 if (m_AudioStream) m_Audio = openTrack(m_AudioStream, muxed ? 1 : 0, false);
@@ -1216,7 +1220,10 @@ namespace kiln::android {
                 // A reader without its track (the variants' segments hold no audio after all)
                 // must not hold segments back.
                 if (muxed && !m_Audio) m_VideoStream->DetachReader(1);
-                if (muxed && !m_Video) m_VideoStream->DetachReader(0);
+                if (!m_Video && m_VideoStream) {
+                    if (muxed) m_VideoStream->DetachReader(0);
+                    else m_VideoStream.reset();
+                }
                 if (!m_Video && !m_Audio) return Fail("no audio or video in " + uri, media::PlaybackException::ParsingContainerUnsupported);
                 m_Network = true;
                 FinishOpen(positionUs);
@@ -1297,6 +1304,7 @@ namespace kiln::android {
                         }
                     }
                 }
+                out.renderVideo = out.videoGroup >= 0;
                 if (!m_TrackSelection.disabledTrackTypes.contains(media::TrackType::Audio)) {
                     // Candidates: the audio groups (by their first format) and the muxed audio.
                     std::vector<media::Format> formats;
@@ -1342,6 +1350,36 @@ namespace kiln::android {
                         out.videoTracks = out.audioTracks;
                     }
                 }
+                // An HLS wrapper stays enabled for selected text even when its video
+                // renderer is disabled. DASH's orphan embedded tracks are empty streams.
+                if (m_Adaptive->GetProtocol() == media::stream::AdaptiveSource::Protocol::Hls && !out.renderVideo &&
+                    !m_TrackSelection.disabledTrackTypes.contains(media::TrackType::Text)) {
+                    const auto carrier = [&](int i) {
+                        if (i < 0) return false;
+                        const auto& g = groups[std::size_t(i)];
+                        return g.type == media::TrackType::Video && (g.discoverTsCaptions || !g.embeddedCaptions.empty());
+                    };
+                    int group = -1;
+                    if (const auto* override = overrideFor(media::TrackType::Text)) {
+                        for (std::size_t i = 0; i < groups.size(); ++i)
+                            if (!override->trackIndices.empty() && carrier(int(i)) && override->groupId.starts_with(groups[i].id + ":cc:")) {
+                                group = int(i);
+                                break;
+                            }
+                    } else {
+                        if (carrier(out.audioGroup)) group = out.audioGroup;
+                        else if (carrier(primary)) group = primary;
+                        else for (std::size_t i = 0; i < groups.size(); ++i)
+                            if (carrier(int(i))) { group = int(i); break; }
+                    }
+                    if (group >= 0) {
+                        out.readVideoForCaptions = true;
+                        if (group != out.videoGroup) {
+                            out.videoGroup = group;
+                            out.videoTracks = group == out.audioGroup ? out.audioTracks : all(group);
+                        }
+                    }
+                }
                 return out;
             }
 
@@ -1362,7 +1400,7 @@ namespace kiln::android {
                     out.trackSelected.assign(g.formats.size(), false);
                     const bool videoHere = int(i) == sel.videoGroup && g.type == media::TrackType::Video;
                     const bool audioHere = int(i) == sel.audioGroup && g.type == media::TrackType::Audio;
-                    for (int t : videoHere ? sel.videoTracks : audioHere ? sel.audioTracks : std::vector<int>{})
+                    for (int t : videoHere && sel.renderVideo ? sel.videoTracks : audioHere ? sel.audioTracks : std::vector<int>{})
                         if (t >= 0 && t < int(g.formats.size())) out.trackSelected[std::size_t(t)] = true;
                     m_State.tracks.groups.push_back(std::move(out));
                     if (g.embeddedAudio) {
