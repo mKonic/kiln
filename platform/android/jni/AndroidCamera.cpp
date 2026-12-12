@@ -7,6 +7,7 @@
 #include "AndroidCameraExtensionSession.h"
 #include "AndroidRecordingOutput.h"
 
+#include "kiln/jvm/Jvm.h"
 #include "kiln/media/Camera.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/runtime/Task.h"
@@ -178,6 +179,57 @@ namespace kiln::android {
             if (d->main && d->callbacks.onError) d->main->PostFromAnyThread([f = d->callbacks.onError, e, message]() mutable { f(e, message); });
         }
 
+        template <typename Info>
+        void ReadStreamInfo(const ACameraMetadata* meta, Info& info) {
+            ACameraMetadata_const_entry e{};
+            auto get = [&](std::uint32_t tag) { return ACameraMetadata_getConstEntry(meta, tag, &e) == ACAMERA_OK && e.count > 0; };
+            if (get(ACAMERA_LENS_FACING))
+                info.facing = e.data.u8[0] == ACAMERA_LENS_FACING_FRONT ? media::LensFacing::Front
+                            : e.data.u8[0] == ACAMERA_LENS_FACING_BACK ? media::LensFacing::Back : media::LensFacing::External;
+            if (get(ACAMERA_SENSOR_ORIENTATION)) info.sensorOrientation = e.data.i32[0];
+            if (get(ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS)) {
+                // (format, width, height, input), with the dimensions of the target sensor.
+                for (std::uint32_t k = 0; k + 3 < e.count; k += 4) {
+                    if (e.data.i32[k + 3] != ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS_OUTPUT) continue;
+                    const ui::IntSize size{ e.data.i32[k + 1], e.data.i32[k + 2] };
+                    if (size.width <= 0 || size.height <= 0) continue;
+                    if (e.data.i32[k] == AIMAGE_FORMAT_PRIVATE) info.previewSizes.push_back(size);
+                    else if (e.data.i32[k] == AIMAGE_FORMAT_JPEG) info.jpegSizes.push_back(size);
+                    else if (e.data.i32[k] == AIMAGE_FORMAT_YUV_420_888) info.yuvSizes.push_back(size);
+                }
+            }
+        }
+
+        std::vector<media::PhysicalCameraInfo> PhysicalCameraInfos(const std::string& logicalId) {
+            std::vector<media::PhysicalCameraInfo> out;
+            try {
+                auto* env = jvm::Env();
+                static const auto cls = jvm::FindClass("dev/kiln/KilnPhysicalCameraIds");
+                const auto query = jvm::detail::StaticMethod(env, cls.get(), "query", "(Ljava/lang/String;)[[Ljava/lang/Object;");
+                auto id = jvm::ToJava(env, logicalId);
+                jvm::Local<jobjectArray> result(static_cast<jobjectArray>(env->CallStaticObjectMethod(cls.get(), query, id.get())), env);
+                jvm::Check(env);
+                if (!result) return out;
+                const auto count = env->GetArrayLength(result.get());
+                for (jsize i = 0; i < count; ++i) {
+                    jvm::Local<jobjectArray> row(static_cast<jobjectArray>(env->GetObjectArrayElement(result.get(), i)), env);
+                    jvm::Check(env);
+                    if (!row || env->GetArrayLength(row.get()) != 2) continue;
+                    jvm::Local<jstring> physicalId(static_cast<jstring>(env->GetObjectArrayElement(row.get(), 0)), env);
+                    jvm::Local<jobject> chars(env->GetObjectArrayElement(row.get(), 1), env);
+                    jvm::Check(env);
+                    if (!physicalId || !chars) continue;
+                    std::unique_ptr<ACameraMetadata, decltype(&ACameraMetadata_free)> meta(ACameraMetadata_fromCameraMetadata(env, chars.get()), &ACameraMetadata_free);
+                    jvm::Check(env);
+                    if (!meta) continue;
+                    media::PhysicalCameraInfo sensor{ .id = jvm::ToString(env, physicalId.get()) };
+                    ReadStreamInfo(meta.get(), sensor);
+                    out.push_back(std::move(sensor));
+                }
+            } catch (const std::exception&) { return {}; }
+            return out;
+        }
+
         std::vector<media::CameraInfo> ListCameras() {
             std::vector<media::CameraInfo> out;
             ACameraIdList* ids = nullptr;
@@ -187,23 +239,9 @@ namespace kiln::android {
                 if (ACameraManager_getCameraCharacteristics(Manager(), ids->cameraIds[i], &meta) != ACAMERA_OK) continue;
                 media::CameraInfo info;
                 info.id = ids->cameraIds[i];
+                ReadStreamInfo(meta, info);
                 ACameraMetadata_const_entry e{};
                 auto get = [&](std::uint32_t tag) { return ACameraMetadata_getConstEntry(meta, tag, &e) == ACAMERA_OK && e.count > 0; };
-                if (get(ACAMERA_LENS_FACING))
-                    info.facing = e.data.u8[0] == ACAMERA_LENS_FACING_FRONT ? media::LensFacing::Front
-                                : e.data.u8[0] == ACAMERA_LENS_FACING_BACK ? media::LensFacing::Back : media::LensFacing::External;
-                if (get(ACAMERA_SENSOR_ORIENTATION)) info.sensorOrientation = e.data.i32[0];
-                if (get(ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS)) {
-                    // (format, width, height, input) entries: the outputs a surface (the private
-                    // format), a JPEG reader and a YUV reader can take.
-                    for (std::uint32_t k = 0; k + 3 < e.count; k += 4) {
-                        if (e.data.i32[k + 3] != ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS_OUTPUT) continue;
-                        const ui::IntSize s{ e.data.i32[k + 1], e.data.i32[k + 2] };
-                        if (e.data.i32[k] == AIMAGE_FORMAT_PRIVATE) info.previewSizes.push_back(s);
-                        else if (e.data.i32[k] == AIMAGE_FORMAT_JPEG) info.jpegSizes.push_back(s);
-                        else if (e.data.i32[k] == AIMAGE_FORMAT_YUV_420_888) info.yuvSizes.push_back(s);
-                    }
-                }
                 if (get(ACAMERA_FLASH_INFO_AVAILABLE)) info.hasFlashUnit = e.data.u8[0] == ACAMERA_FLASH_INFO_AVAILABLE_TRUE;
                 if (get(ACAMERA_SENSOR_INFO_ACTIVE_ARRAY_SIZE) && e.count >= 4)
                     info.activeArray = { e.data.i32[0], e.data.i32[1], e.data.i32[0] + e.data.i32[2], e.data.i32[1] + e.data.i32[3] };
@@ -437,32 +475,21 @@ namespace kiln::android {
             }
             if (!outputs.preview.nativeWindow && !d->readerWindow && !d->analysisWindow && !d->recordWindow) return true;   // nothing to stream to yet
             if (ACaptureSessionOutputContainer_create(&d->outputs) != ACAMERA_OK) return false;
+            auto add = [&](ANativeWindow* window, const std::string& physicalId, ACaptureSessionOutput*& output, ACameraOutputTarget*& target) {
+                const auto created = physicalId.empty() ? ACaptureSessionOutput_create(window, &output)
+                    : ACaptureSessionPhysicalOutput_create(window, physicalId.c_str(), &output);
+                return created == ACAMERA_OK && ACaptureSessionOutputContainer_add(d->outputs, output) == ACAMERA_OK &&
+                       ACameraOutputTarget_create(window, &target) == ACAMERA_OK;
+            };
+            const auto& routes = outputs.physicalCameras;
             if (outputs.preview.nativeWindow) {
                 d->preview = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
                 ANativeWindow_acquire(d->preview);
-                if (ACaptureSessionOutput_create(d->preview, &d->previewOutput) != ACAMERA_OK
-                    || ACaptureSessionOutputContainer_add(d->outputs, d->previewOutput) != ACAMERA_OK
-                    || ACameraOutputTarget_create(d->preview, &d->previewTarget) != ACAMERA_OK)
-                    return false;
+                if (!add(d->preview, routes.preview, d->previewOutput, d->previewTarget)) return false;
             }
-            if (d->readerWindow) {
-                if (ACaptureSessionOutput_create(d->readerWindow, &d->jpegOutput) != ACAMERA_OK
-                    || ACaptureSessionOutputContainer_add(d->outputs, d->jpegOutput) != ACAMERA_OK
-                    || ACameraOutputTarget_create(d->readerWindow, &d->jpegTarget) != ACAMERA_OK)
-                    return false;
-            }
-            if (d->analysisWindow) {
-                if (ACaptureSessionOutput_create(d->analysisWindow, &d->analysisOutput) != ACAMERA_OK
-                    || ACaptureSessionOutputContainer_add(d->outputs, d->analysisOutput) != ACAMERA_OK
-                    || ACameraOutputTarget_create(d->analysisWindow, &d->analysisTarget) != ACAMERA_OK)
-                    return false;
-            }
-            if (d->recordWindow) {
-                if (ACaptureSessionOutput_create(d->recordWindow, &d->recordOutput) != ACAMERA_OK
-                    || ACaptureSessionOutputContainer_add(d->outputs, d->recordOutput) != ACAMERA_OK
-                    || ACameraOutputTarget_create(d->recordWindow, &d->recordTarget) != ACAMERA_OK)
-                    return false;
-            }
+            if (d->readerWindow && !add(d->readerWindow, routes.imageCapture, d->jpegOutput, d->jpegTarget)) return false;
+            if (d->analysisWindow && !add(d->analysisWindow, routes.imageAnalysis, d->analysisOutput, d->analysisTarget)) return false;
+            if (d->recordWindow && !add(d->recordWindow, routes.videoCapture, d->recordOutput, d->recordTarget)) return false;
             d->sessionCallbacks.context = ctx;
             d->sessionCallbacks.onClosed = [](void*, ACameraCaptureSession*) {};
             d->sessionCallbacks.onReady = [](void*, ACameraCaptureSession*) {};
@@ -1178,6 +1205,7 @@ namespace kiln::android {
         InstallConcurrentCameraQuery();
         media::CameraHost h;
         h.cameras = ListCameras;
+        h.physicalCameras = PhysicalCameraInfos;
         h.open = Open;
         h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) {
             return IsExtensionCamera(handle) ? ConfigureExtensionCamera(handle, o, r) : Configure(handle, o, r);

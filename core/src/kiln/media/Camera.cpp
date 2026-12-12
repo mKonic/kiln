@@ -32,9 +32,25 @@ namespace kiln::media {
         return std::nullopt;
     }
 
+    std::vector<PhysicalCameraInfo> PhysicalCameraInfos(const std::string& logicalCameraId) {
+        if (logicalCameraId.empty() || !Host().physicalCameras) return {};
+        auto cameras = Host().physicalCameras(logicalCameraId);
+        std::erase_if(cameras, [&](const auto& camera) { return camera.id.empty() || camera.id == logicalCameraId; });
+        std::ranges::sort(cameras, {}, &PhysicalCameraInfo::id);
+        const auto duplicates = std::ranges::unique(cameras, {}, &PhysicalCameraInfo::id);
+        cameras.erase(duplicates.begin(), duplicates.end());
+        return cameras;
+    }
+
+    namespace {
+        int RotateFromSensor(LensFacing facing, int sensorOrientation, int displayRotation) {
+            return facing == LensFacing::Front ? (sensorOrientation + displayRotation) % 360
+                                               : (sensorOrientation - displayRotation + 360) % 360;
+        }
+    }
+
     int PreviewRotation(const CameraInfo& camera, int displayRotation) {
-        return camera.facing == LensFacing::Front ? (camera.sensorOrientation + displayRotation) % 360
-                                                  : (camera.sensorOrientation - displayRotation + 360) % 360;
+        return RotateFromSensor(camera.facing, camera.sensorOrientation, displayRotation);
     }
 
     std::array<float, 9> PreviewTransform(int rotation, bool mirror, float w, float h) {
@@ -386,7 +402,18 @@ namespace kiln::media {
         bool open = false;
         rt::MutableStateFlow<CameraState> state{ CameraState{} };
         CameraOutputs outputs;
+        std::vector<PhysicalCameraInfo> physicalInfos;
         FlashMode flashMode = FlashMode::Off;
+
+        const PhysicalCameraInfo* Physical(const std::string& id) const {
+            if (id.empty()) return nullptr;
+            const auto it = std::ranges::find(physicalInfos, id, &PhysicalCameraInfo::id);
+            return it != physicalInfos.end() ? &*it : nullptr;
+        }
+        int Rotation(const std::string& physicalId, int displayRotation) const {
+            if (const auto* sensor = Physical(physicalId)) return RotateFromSensor(sensor->facing, sensor->sensorOrientation, displayRotation);
+            return PreviewRotation(info, displayRotation);
+        }
 
         // The repeating request's parts (State3AControl, ZoomControl, EvCompControl, TorchControl).
         float zoomRatio = 1;
@@ -539,7 +566,10 @@ namespace kiln::media {
 
         void Configure() {
             if (ConfigureOutputs() || !open) return;
-            if (group) { group->Stop(CameraState::Error::StreamConfig, "A concurrent camera could not configure its outputs."); return; }
+            if (group || !outputs.physicalCameras.Empty()) {
+                OnError(CameraState::Error::StreamConfig, "The camera could not configure the requested outputs.");
+                return;
+            }
             const auto revision = requestRevision;
             SetState([](CameraState& s) {
                 s.error = CameraState::Error::StreamConfig;
@@ -550,9 +580,14 @@ namespace kiln::media {
 
         void OnOpened() {
             if (group) { group->Opened(groupSlot); return; }
+            if (!outputs.physicalCameras.Empty() && !handle) return;
             open = true;
             // StateFlow collectors resume synchronously and may immediately queue a still.
             const bool configured = ConfigureOutputs();
+            if (!configured && !outputs.physicalCameras.Empty()) {
+                OnError(CameraState::Error::StreamConfig, "The camera could not configure the requested physical outputs.");
+                return;
+            }
             if (open) PublishOpen(configured);
         }
 
@@ -567,6 +602,11 @@ namespace kiln::media {
             const bool fatal = e != CameraState::Error::OtherRecoverable;
             if (group && fatal) { group->Stop(e, message); return; }
             if (group && group->stopped) return;
+            if (fatal && !outputs.physicalCameras.Empty() && handle) {
+                open = false;
+                const auto closedHandle = std::exchange(handle, 0);
+                if (Host().close) Host().close(closedHandle);
+            }
             if (fatal) Lost();
             SetState([&](CameraState& s) {
                 s.error = e;
@@ -819,6 +859,27 @@ namespace kiln::media {
             if (c.id == cameraId) m.info = c;
         if (m.info.id.empty()) m.info.id = cameraId;
         const bool extended = options.extensionMode != ExtensionMode::None;
+        const auto& routes = options.physicalCameras;
+        if (!routes.Empty()) {
+            if (extended) {
+                m.OnError(CameraState::Error::StreamConfig, "Vendor extensions cannot select individual physical outputs.");
+                return;
+            }
+            m.physicalInfos = PhysicalCameraInfos(cameraId);
+            const auto canRoute = [&](const std::string& id, bool enabled, std::vector<ui::IntSize> PhysicalCameraInfo::*sizes) {
+                if (id.empty()) return true;
+                const auto* sensor = m.Physical(id);
+                return enabled && sensor && ChooseCaptureSize(sensor->*sizes).width > 0;
+            };
+            if (!canRoute(routes.preview, true, &PhysicalCameraInfo::previewSizes) ||
+                !canRoute(routes.imageCapture, options.imageCapture.has_value(), &PhysicalCameraInfo::jpegSizes) ||
+                !canRoute(routes.imageAnalysis, options.imageAnalysis.has_value(), &PhysicalCameraInfo::yuvSizes) ||
+                !canRoute(routes.videoCapture, options.videoCapture.has_value(), &PhysicalCameraInfo::previewSizes)) {
+                m.OnError(CameraState::Error::StreamConfig, "The logical camera does not expose the requested physical outputs.");
+                return;
+            }
+            m.outputs.physicalCameras = routes;
+        }
         if (extended) {
             const auto caps = ExtensionCapabilities(cameraId, options.extensionMode);
             if (!caps || !Host().openExtension || options.videoCapture || options.imageAnalysis ||
@@ -884,15 +945,26 @@ namespace kiln::media {
             return;
         }
         const ImageCaptureOptions* ic = options.imageCapture ? &*options.imageCapture : nullptr;
-        if (ic) m.outputs.jpegSize = ChooseCaptureSize(m.info.jpegSizes, ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f);
+        if (ic) {
+            const auto* sensor = m.Physical(routes.imageCapture);
+            m.outputs.jpegSize = ChooseCaptureSize(sensor ? sensor->jpegSizes : m.info.jpegSizes, ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f);
+        }
         if (options.videoCapture) {
-            const auto prioritized = options.videoCapture->qualitySelector.PrioritizedQualities(SupportedQualities(m.info));
-            if (!prioritized.empty()) m.videoSize = QualitySize(m.info, prioritized.front());
+            CameraInfo videoInfo;
+            const auto* sensor = m.Physical(routes.videoCapture);
+            videoInfo.previewSizes = sensor ? sensor->previewSizes : m.info.previewSizes;
+            const auto prioritized = options.videoCapture->qualitySelector.PrioritizedQualities(SupportedQualities(videoInfo));
+            if (!prioritized.empty()) m.videoSize = QualitySize(videoInfo, prioritized.front());
+            else if (sensor) {
+                m.OnError(CameraState::Error::StreamConfig, "The physical camera does not expose a matching recording size.");
+                return;
+            }
         }
         if (options.imageAnalysis) {
-            m.outputs.analysisSize = ChooseAnalysisSize(m.info.yuvSizes, options.imageAnalysis->targetResolution);
+            const auto* sensor = m.Physical(routes.imageAnalysis);
+            m.outputs.analysisSize = ChooseAnalysisSize(sensor ? sensor->yuvSizes : m.info.yuvSizes, options.imageAnalysis->targetResolution);
             m.analysis->format = options.imageAnalysis->format;
-            m.analysis->rotation = PreviewRotation(m.info, 0);
+            m.analysis->rotation = m.Rotation(routes.imageAnalysis, 0);
         }
         m.SetState([](CameraState& s) { s.type = CameraState::Type::Opening; });
         std::weak_ptr<Impl> weak = m_Impl;
@@ -1258,7 +1330,7 @@ namespace kiln::media {
             const bool afTrigger = usesRegularPipeline && maxQuality && m.SupportsAfTrigger();
             const std::int64_t limit = flash ? kCheck3aWithFlashTimeoutMs : kCheck3aTimeoutMs;
             const int jpegQuality = ic.jpegQuality > 0 ? ic.jpegQuality : maxQuality ? 100 : 95;
-            const int orientation = PreviewRotation(m.info, picture.displayRotation);
+            const int orientation = m.Rotation(m.outputs.physicalCameras.imageCapture, picture.displayRotation);
             std::weak_ptr<Camera::Impl> weak = self;
 
             auto shot = std::make_shared<Camera::Impl::InFlightPicture>();
@@ -1409,7 +1481,7 @@ namespace kiln::media {
     }
     void Camera::SetTargetRotation(int displayRotation) {
         m_Impl->targetRotation = displayRotation;
-        m_Impl->analysis->rotation = PreviewRotation(m_Impl->info, displayRotation);
+        m_Impl->analysis->rotation = m_Impl->Rotation(m_Impl->outputs.physicalCameras.imageAnalysis, displayRotation);
     }
 
     ui::IntSize Camera::VideoSize() const { return m_Impl->videoSize; }
@@ -1486,7 +1558,7 @@ namespace kiln::media {
         config.sampleRate = 44100;   // AudioConfigUtil.AUDIO_SAMPLE_RATE_DEFAULT, mono
         config.channels = 1;
         config.audioBitrate = DefaultAudioBitrate(config.channels, config.sampleRate);
-        config.orientationHint = PreviewRotation(m.info, options.displayRotation);
+        config.orientationHint = m.Rotation(m.outputs.physicalCameras.videoCapture, options.displayRotation);
 
         // The host owns the state until it has finished (Finalize reaches the listener even after
         // the Recording handle is gone).
@@ -1513,6 +1585,11 @@ namespace kiln::media {
         auto owner = m_Impl;
         Impl& m = *owner;
         if (m.outputs.preview == surface && m.outputs.previewSize == size) return;
+        if (const auto* sensor = m.Physical(m.outputs.physicalCameras.preview); surface.nativeWindow && sensor &&
+            std::ranges::find(sensor->previewSizes, size) == sensor->previewSizes.end()) {
+            m.OnError(CameraState::Error::StreamConfig, "The physical camera does not expose that preview size.");
+            return;
+        }
         const bool detach = m.Extended() && m.HasPreview() && !surface.nativeWindow;
         m.outputs.preview = surface;
         m.outputs.previewSize = surface.nativeWindow ? size : ui::IntSize{};
@@ -1523,8 +1600,18 @@ namespace kiln::media {
         }
     }
     ui::IntSize Camera::PreviewSize() const {
-        // Preview's default: 4:3 within 1080p.
-        return ChoosePreviewSize(m_Impl->info.previewSizes, 4.0f / 3.0f);
+        // Preview's default: 4:3 within 1080p. Don't replace a physical stream with a logical one.
+        const auto& m = *m_Impl;
+        const auto* sensor = m.Physical(m.outputs.physicalCameras.preview);
+        const auto size = ChoosePreviewSize(sensor ? sensor->previewSizes : m.info.previewSizes, 4.0f / 3.0f);
+        return size.width > 0 || !sensor ? size : ChooseCaptureSize(sensor->previewSizes, 4.0f / 3.0f);
+    }
+    LensFacing Camera::PreviewLensFacing() const {
+        if (const auto* sensor = m_Impl->Physical(m_Impl->outputs.physicalCameras.preview)) return sensor->facing;
+        return m_Impl->info.facing;
+    }
+    int Camera::PreviewRotationDegrees(int displayRotation) const {
+        return m_Impl->Rotation(m_Impl->outputs.physicalCameras.preview, displayRotation);
     }
 
 }

@@ -1352,6 +1352,13 @@ devices to open before configuring the first session. `At(0)` and `At(1)` follow
 requested. Each camera can feed a separate preview or capture its own JPEG. If either device
 or session fails, both close; check their camera states.
 
+`PhysicalCameraInfos(logicalId)` lists the sensors behind a logical camera. Open the logical
+ID and set `CameraOptions::physicalCameras` to select a sensor for each output you want to
+route. Empty IDs leave those outputs on the logical camera. A selected output uses that
+sensor's sizes and orientation; controls still belong to the logical camera. Invalid IDs or
+unsupported configurations fail without quietly rerouting the stream. Vendor extension
+sessions do not allow physical output selection.
+
 To take pictures and control the camera, open a `media::Camera` with still capture. It works
 like CameraX's `Camera` from `bindToLifecycle`:
 

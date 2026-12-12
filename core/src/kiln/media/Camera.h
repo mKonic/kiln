@@ -62,6 +62,23 @@ namespace kiln::media {
     std::vector<CameraInfo> Cameras();
     std::optional<CameraInfo> FindCamera(LensFacing facing);
 
+    // A sensor behind a logical camera. Open the logical ID; these IDs select output streams.
+    struct PhysicalCameraInfo {
+        std::string id;
+        LensFacing facing = LensFacing::Back;
+        int sensorOrientation = 0;
+        std::vector<ui::IntSize> previewSizes, jpegSizes, yuvSizes;
+        bool operator==(const PhysicalCameraInfo&) const = default;
+    };
+    std::vector<PhysicalCameraInfo> PhysicalCameraInfos(const std::string& logicalCameraId);
+
+    struct PhysicalCameraOutputs {
+        // An empty ID leaves that stream on the logical camera's default routing.
+        std::string preview, imageCapture, imageAnalysis, videoCapture;
+        bool Empty() const { return preview.empty() && imageCapture.empty() && imageAnalysis.empty() && videoCapture.empty(); }
+        bool operator==(const PhysicalCameraOutputs&) const = default;
+    };
+
     // The preview size for a surface: the largest the camera offers within 1920 x 1080 (the
     // preview limit CameraX keeps), with the aspect ratio nearest `aspect` (width / height in the
     // sensor's orientation; 0: any).
@@ -419,6 +436,7 @@ namespace kiln::media {
         ui::IntSize previewSize, jpegSize, analysisSize;
         bool postviewEnabled = false;
         StillBufferFormat stillBufferFormat = StillBufferFormat::Jpeg;
+        PhysicalCameraOutputs physicalCameras;
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {
@@ -471,6 +489,7 @@ namespace kiln::media {
         };
         kiln::Function<void(std::uint64_t, const CameraRequest&, int quality, int rotation, StillCallbacks)> captureExtension;
         kiln::Function<ImageCaptureLatencyEstimate(std::uint64_t camera)> realtimeCaptureLatency;
+        kiln::Function<std::vector<PhysicalCameraInfo>(const std::string& logicalCameraId)> physicalCameras;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
@@ -486,6 +505,8 @@ namespace kiln::media {
         std::optional<VideoCaptureOptions> videoCapture;
         // Optional vendor effect for preview and JPEG capture. Incompatible with video/analysis.
         ExtensionMode extensionMode = ExtensionMode::None;
+        // Physical routes apply to regular Camera2 sessions, not vendor extensions.
+        PhysicalCameraOutputs physicalCameras;
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when
@@ -556,6 +577,8 @@ namespace kiln::media {
         // The preview's surface (CameraPreview sets it); an empty surface stops the preview.
         void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size);
         ui::IntSize PreviewSize() const;   // the size CameraPreview asks for
+        LensFacing PreviewLensFacing() const;
+        int PreviewRotationDegrees(int displayRotation) const;
 
         struct Impl;
 

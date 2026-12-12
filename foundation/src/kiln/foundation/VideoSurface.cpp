@@ -77,12 +77,11 @@ namespace kiln::foundation {
 
     void CameraPreview(const Modifier& modifier, media::Camera& camera, CameraPreviewOptions options) {
         auto& c = *rt::Composition::Current();
-        const media::CameraInfo& info = camera.Info();
         const ui::IntSize size = camera.PreviewSize();
         const int displayRotation = c.Read(ui::LocalConfiguration).displayRotation;
-        const int rotation = media::PreviewRotation(info, displayRotation);
+        const int rotation = camera.PreviewRotationDegrees(displayRotation);
         c.SideEffect([&camera, displayRotation] { camera.SetTargetRotation(displayRotation); });
-        const bool mirror = info.facing == media::LensFacing::Front;
+        const bool mirror = camera.PreviewLensFacing() == media::LensFacing::Front;
         // The frames come in the sensor's orientation (an image reader takes no transform from
         // the camera) and are turned here, as CameraX turns a TextureView's.
         auto& elementSize = RememberState(ui::IntSize{});

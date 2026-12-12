@@ -946,6 +946,84 @@ TEST(CameraConcurrentGroupWaitsForBothDevicesAndClosesTogether) {
     CHECK(configures.size() == 4 && closes.size() == 4);
 }
 
+TEST(CameraPhysicalOutputsUseDeclaredSensorsOnTheLogicalDevice) {
+    struct Reset { ~Reset() { SetCameraHost({}); } } reset;
+    CameraHost::Callbacks session;
+    CameraOutputs configured;
+    int opens = 0, closes = 0, configureCount = 0, captures = 0;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{ { .id = "logical", .sensorOrientation = 90,
+            .previewSizes = { { 1920, 1080 } }, .jpegSizes = { { 4000, 3000 } }, .yuvSizes = { { 640, 480 } },
+            .hasFlashUnit = true, .maxZoomRatio = 5 } }; },
+        .open = [&](const std::string& id, CameraHost::Callbacks cb) {
+            CHECK(id == "logical");
+            session = std::move(cb);
+            ++opens;
+            return std::uint64_t(81);
+        },
+        .configure = [&](std::uint64_t id, const CameraOutputs& o, const CameraRequest&) {
+            CHECK(id == 81);
+            configured = o;
+            ++configureCount;
+            return true;
+        },
+        .capture = [&](std::uint64_t id, const CameraRequest&, int quality, int orientation, auto done) {
+            CHECK(id == 81 && quality == 95 && orientation == 180);
+            ++captures;
+            done({ 0xFF, 0xD8 }, {});
+        },
+        .close = [&](std::uint64_t id) { CHECK(id == 81); ++closes; },
+        .physicalCameras = [](const std::string& id) {
+            if (id != "logical") return std::vector<PhysicalCameraInfo>{};
+            return std::vector<PhysicalCameraInfo>{ { .id = "wide", .sensorOrientation = 270, .previewSizes = { { 1280, 720 } },
+                .jpegSizes = { { 1600, 1200 } }, .yuvSizes = { { 320, 240 } } },
+                { .id = "front", .facing = LensFacing::Front, .sensorOrientation = 90, .previewSizes = { { 640, 480 } } },
+                { .id = "logical" }, { .id = "" } };
+        },
+    });
+    const auto physical = PhysicalCameraInfos("logical");
+    CHECK(PhysicalCameraInfos("").empty() && PhysicalCameraInfos("wide").empty());
+    CHECK(physical.size() == 2 && physical[0].id == "front" && physical[1].id == "wide");
+    {
+        Camera nonexistent("logical", { .physicalCameras = { .preview = "missing" } });
+        Camera wrongFormat("logical", { .imageCapture = ImageCaptureOptions{}, .physicalCameras = { .imageCapture = "front" } });
+        Camera unbound("logical", { .physicalCameras = { .imageAnalysis = "wide" } });
+        Camera extended("logical", { .extensionMode = ExtensionMode::Hdr, .physicalCameras = { .preview = "front" } });
+        for (const auto* camera : { &nonexistent, &wrongFormat, &unbound, &extended })
+            CHECK(camera->State().type == CameraState::Type::Closed && camera->State().error == CameraState::Error::StreamConfig);
+        CHECK(opens == 0);
+    }
+    {
+        const auto routes = PhysicalCameraOutputs{ "front", "wide", "wide", "wide" };
+        Camera camera("logical", { .imageCapture = ImageCaptureOptions{}, .imageAnalysis = ImageAnalysisOptions{},
+            .videoCapture = VideoCaptureOptions{}, .physicalCameras = routes });
+        CHECK(camera.Info().id == "logical" && camera.Info().hasFlashUnit && camera.State().zoom.maxZoomRatio == 5);
+        CHECK((camera.PreviewSize() == ui::IntSize{ 640, 480 }));
+        CHECK(camera.PreviewLensFacing() == LensFacing::Front && camera.PreviewRotationDegrees(90) == 180);
+        CHECK((camera.VideoSize() == ui::IntSize{ 1280, 720 }));
+        camera.SetPreviewSurface({ reinterpret_cast<void*>(1) }, camera.PreviewSize());
+        CHECK(configureCount == 0 && opens == 1);
+        session.onOpened();
+        CHECK((configured.physicalCameras == routes && configured.previewSize == ui::IntSize{ 640, 480 } &&
+            configured.jpegSize == ui::IntSize{ 1600, 1200 } && configured.analysisSize == ui::IntSize{ 320, 240 }));
+        int rotation = -1;
+        camera.SetAnalyzer([&](const ImageFrame& f) { rotation = f.rotationDegrees; });
+        session.onAnalysisFrame({});
+        CHECK(rotation == 270);
+        camera.SetTargetRotation(90);
+        session.onAnalysisFrame({});
+        CHECK(rotation == 180);
+        camera.SetAnalyzer({});
+        camera.TakePicture({}, [&](auto r) { CHECK(r.error == ImageCaptureResult::Error::None && r.rotationDegrees == 180); }, 90);
+        CHECK(captures == 1);
+        camera.SetPreviewSurface({ reinterpret_cast<void*>(2) }, { 1920, 1080 });
+        CHECK(camera.State().error == CameraState::Error::StreamConfig && closes == 1);
+        session.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Closed && configureCount == 1);
+    }
+    CHECK(closes == 1);
+}
+
 TEST(RecordingLimitsMatchCameraX) {
     using kiln::media::detail::RecordingLimits;
     const RecordingLimits limits(1000, 100);
