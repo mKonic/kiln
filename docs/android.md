@@ -1316,7 +1316,9 @@ if (auto back = kiln::media::FindCamera(kiln::media::LensFacing::Back))
 
 `media::Cameras()` lists the cameras with their facing, sensor orientation, sizes, flash, zoom
 range and exposure range. The preview is 4:3 within 1080p, as in CameraX, and a front camera's
-preview is mirrored.
+preview is mirrored. `kiln/media/CameraExtensions.h` queries vendor extension capabilities by
+camera ID, including declared output sizes and optional controls. The query reports no effects
+when the device does not expose them (including before Android 13, as in the pinned CameraX).
 
 To take pictures and control the camera, open a `media::Camera` with still capture. It works
 like CameraX's `Camera` from `bindToLifecycle`:

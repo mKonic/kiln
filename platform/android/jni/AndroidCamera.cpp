@@ -1173,6 +1173,7 @@ namespace kiln::android {
     }
 
     void InstallCamera() {
+        InstallCameraExtensionQuery();
         media::CameraHost h;
         h.cameras = ListCameras;
         h.open = Open;

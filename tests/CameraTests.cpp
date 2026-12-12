@@ -3,6 +3,7 @@
 #include "Check.h"
 
 #include "kiln/media/Camera.h"
+#include "kiln/media/CameraExtensions.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/runtime/Task.h"
 
@@ -442,6 +443,31 @@ TEST(CameraImageAnalysisAsCameraX) {
     camera.SetAnalyzer({});
     fake.callbacks.onAnalysisFrame(f);
     CHECK(frames == 1);
+}
+
+TEST(CameraExtensionsUseOnlyDeclaredCapabilities) {
+    struct Reset { ~Reset() { SetCameraExtensionQuery({}); } } reset;
+    CHECK(IsExtensionAvailable("0", ExtensionMode::None));
+    CHECK(!ExtensionCapabilities("0", ExtensionMode::Hdr)); // no platform query on host
+    const CameraExtensionCapabilities supported{ .previewSizes = { { 1280, 720 } }, .jpegSizes = { { 4000, 3000 } },
+                                                 .strengthAvailable = true };
+    const auto vendor = static_cast<ExtensionMode>(1200);
+    int queries = 0;
+    SetCameraExtensionQuery([&](std::string_view id, ExtensionMode mode) -> std::optional<CameraExtensionCapabilities> {
+        ++queries;
+        CHECK(!id.empty() && mode != ExtensionMode::None);
+        if (id == "0" && (mode == ExtensionMode::Hdr || mode == vendor)) return supported;
+        return std::nullopt;
+    });
+    CHECK(IsExtensionAvailable("0", ExtensionMode::None));
+    CHECK(!ExtensionCapabilities("0", ExtensionMode::None));
+    CHECK(!IsExtensionAvailable({}, ExtensionMode::Night));
+    CHECK(queries == 0);
+    CHECK(IsExtensionAvailable("0", ExtensionMode::Hdr));
+    CHECK(!IsExtensionAvailable("1", ExtensionMode::Hdr));
+    CHECK(ExtensionCapabilities("0", vendor) == supported);
+    CHECK(!ExtensionCapabilities("0", ExtensionMode::Night));
+    CHECK(queries == 4);
 }
 
 TEST(RecordingLimitsMatchCameraX) {

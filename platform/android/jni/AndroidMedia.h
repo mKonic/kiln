@@ -11,6 +11,7 @@ namespace kiln::android {
     void InstallMedia();
     // media::CameraHost (the NDK's camera2).
     void InstallCamera();
+    void InstallCameraExtensionQuery();
     // Audio focus, becoming noisy and media sessions (dev.kiln.KilnMedia, KilnMediaService).
     void InstallMediaSession(JNIEnv* env);
 

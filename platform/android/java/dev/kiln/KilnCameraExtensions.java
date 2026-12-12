@@ -1,0 +1,83 @@
+package dev.kiln;
+
+import android.content.Context;
+import android.graphics.ImageFormat;
+import android.graphics.SurfaceTexture;
+import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraExtensionCharacteristics;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
+import android.os.Build;
+import android.util.Size;
+import java.util.Collections;
+import java.util.List;
+
+/** Camera2 capability query for the pinned CameraX extension path (API 33+). */
+final class KilnCameraExtensions {
+    private KilnCameraExtensions() {}
+
+    private static int toCamera2(int mode) {
+        return switch (mode) {
+            case 1 -> CameraExtensionCharacteristics.EXTENSION_BOKEH;
+            case 2 -> CameraExtensionCharacteristics.EXTENSION_HDR;
+            case 3 -> CameraExtensionCharacteristics.EXTENSION_NIGHT;
+            case 4 -> CameraExtensionCharacteristics.EXTENSION_FACE_RETOUCH;
+            case 5 -> CameraExtensionCharacteristics.EXTENSION_AUTOMATIC;
+            default -> mode;
+        };
+    }
+
+    static boolean isQuirkDisabled(String brand, String model, String id, int mode) {
+        if (mode == 0 || !"Samsung".equalsIgnoreCase(brand)) return false;
+        if ("SM-A528B".equalsIgnoreCase(model)) return "0".equals(id) && (mode == 1 || mode == 2 || mode == 4);
+        if ("SM-S901U".equalsIgnoreCase(model) || "SM-S908U1".equalsIgnoreCase(model)) return "3".equals(id);
+        return "SM-F946U1".equalsIgnoreCase(model) && mode == 5 && ("1".equals(id) || "3".equals(id));
+    }
+
+    private static List<Size> sizes(CameraExtensionCharacteristics c, int mode, int format) {
+        try { return c.getExtensionSupportedSizes(mode, format); }
+        catch (IllegalArgumentException ignored) { return Collections.emptyList(); }
+    }
+
+    private static int[] flatten(List<Size> sizes) {
+        int[] out = new int[sizes.size() * 2];
+        int i = 0;
+        for (Size size : sizes) { out[i++] = size.getWidth(); out[i++] = size.getHeight(); }
+        return out;
+    }
+
+    // Rows: PRIVATE preview, JPEG, YUV, JPEG/R, optional feature bits.
+    static int[][] query(String id, int mode) {
+        if (Build.VERSION.SDK_INT < 33 || mode <= 0 || isQuirkDisabled(Build.BRAND, Build.MODEL, id, mode)) return null;
+        final Context context = KilnContent.context();
+        final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
+        if (manager == null) return null;
+        final int extension = toCamera2(mode);
+        try {
+            final CameraExtensionCharacteristics c = manager.getCameraExtensionCharacteristics(id);
+            if (Build.VERSION.SDK_INT >= 37) {
+                // Android 37 can explicitly recognize modes not in the standard list.
+                if (!c.isExtensionSupported(extension)) return null;
+            } else if (!c.getSupportedExtensions().contains(extension)) return null;
+            int bits = 0;
+            if (Build.VERSION.SDK_INT >= 34) {
+                if (c.getAvailableCaptureRequestKeys(extension).contains(CaptureRequest.EXTENSION_STRENGTH)) bits |= 1;
+                if (c.getAvailableCaptureResultKeys(extension).contains(CaptureResult.EXTENSION_CURRENT_TYPE)) bits |= 2;
+                if (!("Xiaomi".equalsIgnoreCase(Build.BRAND) && "dada".equalsIgnoreCase(Build.DEVICE))) {
+                    if (c.isPostviewAvailable(extension)) bits |= 4;
+                    if (c.isCaptureProcessProgressAvailable(extension)) bits |= 8;
+                }
+            }
+            return new int[][] {
+                flatten(c.getExtensionSupportedSizes(extension, SurfaceTexture.class)),
+                flatten(sizes(c, extension, ImageFormat.JPEG)),
+                flatten(sizes(c, extension, ImageFormat.YUV_420_888)),
+                Build.VERSION.SDK_INT >= 35 ? flatten(sizes(c, extension, ImageFormat.JPEG_R)) : new int[0],
+                new int[] { bits }
+            };
+        } catch (CameraAccessException | IllegalArgumentException | SecurityException e) {
+            return null;
+        }
+    }
+}
