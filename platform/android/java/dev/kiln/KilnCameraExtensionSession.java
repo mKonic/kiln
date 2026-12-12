@@ -5,6 +5,7 @@ import android.content.Context;
 import android.graphics.ImageFormat;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraExtensionCharacteristics;
 import android.hardware.camera2.CameraExtensionSession;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
@@ -17,6 +18,7 @@ import android.media.ImageReader;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Size;
 import android.view.Surface;
 
 import java.nio.ByteBuffer;
@@ -31,6 +33,7 @@ final class KilnCameraExtensionSession {
     private final long handle;
     private final int mode;
     private CameraDevice camera;
+    private CameraExtensionCharacteristics characteristics;
     private Outputs current;
     private final HashSet<Outputs> allocated = new HashSet<>();
     private boolean closed, supportsStrength, observesMode;
@@ -41,14 +44,30 @@ final class KilnCameraExtensionSession {
     private static native void nativePicture(long handle, long token, byte[] jpeg, String error);
     // -1 is capture start; 0–100 is processing progress for the same capture token.
     private static native void nativeCaptureEvent(long handle, long token, int progress);
+    private static native void nativePostview(long handle, long token, int width, int height, int rotation, byte[][] planes, int[] strides);
     private static native void nativeExtensionResult(long handle, int strength, int mode);
 
-    private static final int REPORT_START = 1, REPORT_PROGRESS = 2;
+    private static final int REPORT_START = 1, REPORT_PROGRESS = 2, REPORT_POSTVIEW = 4;
+    private static final class Postview {
+        final long timestamp;
+        final int width, height;
+        final byte[][] planes;
+        final int[] strides;
+        Postview(long timestamp, int width, int height, byte[][] planes, int[] strides) {
+            this.timestamp = timestamp;
+            this.width = width;
+            this.height = height;
+            this.planes = planes;
+            this.strides = strides;
+        }
+    }
     private static final class Picture {
         final long token;
         final int quality, orientation, events;
         long startedAt = -1, resultAt = -1, bufferAt = -1;
         byte[] jpeg;
+        Postview postview;
+        boolean postviewSent;
         Picture(long token, int quality, int orientation, int events) {
             this.token = token;
             this.quality = quality;
@@ -62,15 +81,20 @@ final class KilnCameraExtensionSession {
 
     private static final class Outputs {
         final Surface preview;
-        final ImageReader pictures;
+        final ImageReader pictures, postviews;
         CameraExtensionSession session;
         Picture picture;
         boolean released;
-        Outputs(Surface preview, ImageReader pictures) { this.preview = preview; this.pictures = pictures; }
+        Outputs(Surface preview, ImageReader pictures, ImageReader postviews) {
+            this.preview = preview;
+            this.pictures = pictures;
+            this.postviews = postviews;
+        }
         void release() {
             if (released) return;
             released = true;
             if (pictures != null) pictures.close();
+            if (postviews != null) postviews.close();
             if (preview != null) preview.release();
         }
     }
@@ -95,9 +119,9 @@ final class KilnCameraExtensionSession {
         // configuration callback is authoritative about whether the outputs are accepted.
         if (Build.VERSION.SDK_INT >= 34) {
             try {
-                final var info = manager.getCameraExtensionCharacteristics(id);
-                supportsStrength = info.getAvailableCaptureRequestKeys(mode).contains(CaptureRequest.EXTENSION_STRENGTH);
-                observesMode = info.getAvailableCaptureResultKeys(mode).contains(CaptureResult.EXTENSION_CURRENT_TYPE);
+                characteristics = manager.getCameraExtensionCharacteristics(id);
+                supportsStrength = characteristics.getAvailableCaptureRequestKeys(mode).contains(CaptureRequest.EXTENSION_STRENGTH);
+                observesMode = characteristics.getAvailableCaptureResultKeys(mode).contains(CaptureResult.EXTENSION_CURRENT_TYPE);
             } catch (CameraAccessException | RuntimeException ignored) {}
         }
         try {
@@ -133,20 +157,44 @@ final class KilnCameraExtensionSession {
         nativeError(handle, error, message);
     }
 
-    boolean configure(Surface preview, int width, int height) {
-        boolean queued = main.post(() -> configureNow(preview, width, height));
+    boolean configure(Surface preview, int width, int height, boolean postviewEnabled) {
+        boolean queued = main.post(() -> configureNow(preview, width, height, postviewEnabled));
         if (!queued && preview != null) preview.release();
         return queued;
     }
 
-    private void configureNow(Surface preview, int width, int height) {
+    private ImageReader createPostview(Size stillSize) {
+        if (Build.VERSION.SDK_INT < 34 || characteristics == null) return null;
+        // The postview format must match JPEG on API 34. CameraX prefers YUV thereafter.
+        int[] formats = Build.VERSION.SDK_INT >= 35
+                ? new int[] { ImageFormat.YUV_420_888, ImageFormat.JPEG, ImageFormat.JPEG_R }
+                : new int[] { ImageFormat.JPEG };
+        for (int format : formats) {
+            try {
+                Size best = null;
+                long bestArea = 0;
+                for (Size size : characteristics.getPostviewSupportedSizes(mode, stillSize, format)) {
+                    long area = (long) size.getWidth() * size.getHeight();
+                    if (size.getWidth() > 0 && size.getHeight() > 0 && area > bestArea) {
+                        best = size;
+                        bestArea = area;
+                    }
+                }
+                if (best != null) return ImageReader.newInstance(best.getWidth(), best.getHeight(), format, 2);
+            } catch (RuntimeException ignored) {} // Optional; try another declared format or omit it.
+        }
+        return null;
+    }
+
+    private void configureNow(Surface preview, int width, int height, boolean postviewEnabled) {
         if (closed || camera == null) { if (preview != null) preview.release(); return; }
         retire();
         if (preview == null && width <= 0) return;
         Outputs next = null;
         try {
             ImageReader reader = width > 0 && height > 0 ? ImageReader.newInstance(width, height, ImageFormat.JPEG, 2) : null;
-            final Outputs out = new Outputs(preview, reader);
+            ImageReader postviews = reader != null && postviewEnabled ? createPostview(new Size(width, height)) : null;
+            final Outputs out = new Outputs(preview, reader, postviews);
             next = out;
             allocated.add(out);
             current = out;
@@ -156,7 +204,8 @@ final class KilnCameraExtensionSession {
                 configs.add(new OutputConfiguration(reader.getSurface()));
                 reader.setOnImageAvailableListener(images -> receive(out, images), main);
             }
-            camera.createExtensionSession(new ExtensionSessionConfiguration(mode, configs, executor,
+            if (postviews != null) postviews.setOnImageAvailableListener(images -> receivePostview(out, images), main);
+            var config = new ExtensionSessionConfiguration(mode, configs, executor,
                 new CameraExtensionSession.StateCallback() {
                     @Override public void onConfigured(CameraExtensionSession session) {
                         out.session = session;
@@ -180,7 +229,10 @@ final class KilnCameraExtensionSession {
                         release(out);
                         if (current == out && !closed) fail(4, "The extension session closed.");
                     }
-                }));
+                });
+            if (Build.VERSION.SDK_INT >= 34 && postviews != null)
+                config.setPostviewOutputConfiguration(new OutputConfiguration(postviews.getSurface()));
+            camera.createExtensionSession(config);
         } catch (CameraAccessException | RuntimeException e) {
             if (next != null) release(next);
             else if (preview != null) preview.release();
@@ -268,7 +320,40 @@ final class KilnCameraExtensionSession {
 
     private void deliver(Outputs out) {
         Picture shot = out.picture;
-        if (shot != null && shot.jpeg != null && shot.matches(shot.bufferAt)) finish(out, shot.jpeg, null);
+        if (shot == null) return;
+        final Postview frame = shot.postview;
+        if (!shot.postviewSent && frame != null && shot.matches(frame.timestamp)) {
+            shot.postviewSent = true;
+            shot.postview = null;
+            nativePostview(handle, shot.token, frame.width, frame.height, shot.orientation, frame.planes, frame.strides);
+        }
+        if (shot.jpeg != null && shot.matches(shot.bufferAt)) finish(out, shot.jpeg, null);
+    }
+
+    private void receivePostview(Outputs out, ImageReader images) {
+        if (out.released) return;
+        try (Image image = images.acquireNextImage()) {
+            Picture shot = out.picture;
+            if (image == null || current != out || shot == null || shot.postviewSent || (shot.events & REPORT_POSTVIEW) == 0) return;
+            final long stamp = image.getTimestamp();
+            if (shot.startedAt >= 0 && shot.resultAt >= 0 && !shot.matches(stamp)) return;
+            final boolean yuv = image.getFormat() == ImageFormat.YUV_420_888;
+            final Image.Plane[] planes = image.getPlanes();
+            if (planes.length != (yuv ? 3 : 1)) return;
+            byte[][] bytes = new byte[planes.length][];
+            int[] strides = yuv ? new int[6] : null;
+            for (int i = 0; i < planes.length; i++) {
+                ByteBuffer buffer = planes[i].getBuffer();
+                bytes[i] = new byte[buffer.remaining()];
+                buffer.get(bytes[i]);
+                if (yuv) {
+                    strides[i * 2] = planes[i].getRowStride();
+                    strides[i * 2 + 1] = planes[i].getPixelStride();
+                }
+            }
+            shot.postview = new Postview(stamp, image.getWidth(), image.getHeight(), bytes, strides);
+            deliver(out);
+        } catch (RuntimeException ignored) {} // A bad preview must not fail the still capture.
     }
 
     private void receive(Outputs out, ImageReader images) {
@@ -306,6 +391,7 @@ final class KilnCameraExtensionSession {
         try {
             CaptureRequest.Builder request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
             request.addTarget(out.pictures.getSurface());
+            if (out.postviews != null) request.addTarget(out.postviews.getSurface());
             // Camera2 extensions always expose these JPEG output keys.
             request.set(CaptureRequest.JPEG_QUALITY, (byte) Math.min(100, Math.max(1, picture.quality)));
             request.set(CaptureRequest.JPEG_ORIENTATION, picture.orientation);

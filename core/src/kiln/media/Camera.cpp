@@ -1,6 +1,7 @@
 #include "kiln/media/Camera.h"
 
 #include "kiln/Log.h"
+#include "kiln/graphics/Image.h"
 
 #include <algorithm>
 #include <cmath>
@@ -400,7 +401,7 @@ namespace kiln::media {
         };
         struct InFlightPicture {
             ImageCaptureCallbacks callbacks;
-            bool started = false;
+            bool started = false, postviewDelivered = false;
             int progress = -1;
         };
         std::deque<Picture> pictures;
@@ -501,10 +502,14 @@ namespace kiln::media {
             });
         }
 
-        void Configure() {
-            if (!open || !Host().configure) return;
+        bool ConfigureOutputs() {
+            if (!open || !Host().configure) return true;
             applied = Request();
-            if (!Host().configure(handle, outputs, applied))
+            return Host().configure(handle, outputs, applied);
+        }
+
+        void Configure() {
+            if (!ConfigureOutputs() && open)
                 SetState([](CameraState& s) {
                     s.error = CameraState::Error::StreamConfig;
                     s.errorMessage = "the camera cannot stream to these outputs";
@@ -513,12 +518,14 @@ namespace kiln::media {
 
         void OnOpened() {
             open = true;
-            SetState([](CameraState& s) {
+            // StateFlow collectors resume synchronously and may immediately queue a still.
+            const bool configured = ConfigureOutputs();
+            if (!open) return;
+            SetState([&](CameraState& s) {
                 s.type = CameraState::Type::Open;
-                s.error = CameraState::Error::None;
-                s.errorMessage.clear();
+                s.error = configured ? CameraState::Error::None : CameraState::Error::StreamConfig;
+                s.errorMessage = configured ? "" : "the camera cannot stream to these outputs";
             });
-            Configure();
         }
         void OnError(CameraState::Error e, std::string message) {
             const bool fatal = e != CameraState::Error::OtherRecoverable;
@@ -689,6 +696,7 @@ namespace kiln::media {
             m.info.previewSizes = caps->previewSizes;
             m.info.jpegSizes = caps->jpegSizes;
             m.captureProgressAvailable = caps->captureProcessProgressAvailable;
+            m.outputs.postviewEnabled = caps->postviewAvailable && options.imageCapture && options.imageCapture->postviewEnabled;
             m.SetState([&](CameraState& s) {
                 if (caps->strengthAvailable) s.extensionStrength = 100;
                 if (caps->currentModeAvailable) s.currentExtensionMode = options.extensionMode;
@@ -1078,6 +1086,12 @@ namespace kiln::media {
                         shot->callbacks.onCaptureStarted();
                     };
                     if (i->captureProgressAvailable && shot->callbacks.onCaptureProcessProgressed) callbacks.onProgress = progress;
+                    if (i->outputs.postviewEnabled && shot->callbacks.onPostviewBitmapAvailable)
+                        callbacks.onPostview = [weak, shot](const gfx::ImageBitmap& bitmap) {
+                            auto i = weak.lock();
+                            if (!i || i->inflight != shot || !bitmap || std::exchange(shot->postviewDelivered, true)) return;
+                            shot->callbacks.onPostviewBitmapAvailable(bitmap);
+                        };
                     callbacks.onJpeg = std::move(onJpeg);
                     Host().captureExtension(i->handle, i->Request(), jpegQuality, orientation, std::move(callbacks));
                 } else if (Host().capture) {

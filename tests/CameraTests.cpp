@@ -2,6 +2,7 @@
 // and ImageCapture's pipeline (CapturePipeline's 3A, the queue, saving), through a fake camera2.
 #include "Check.h"
 
+#include "kiln/graphics/Image.h"
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraExtensions.h"
 #include "kiln/media/internal/RecordingLimits.h"
@@ -653,6 +654,62 @@ TEST(CameraExtensionCaptureProgressIsOrderedAndScopedToTheShot) {
     auto unsupported = pop();
     CHECK(!unsupported.onProgress);
     unsupported.onJpeg({ 0xFF }, {});
+}
+
+TEST(CameraExtensionPostviewNeedsOptInAndArrivesBeforeTheJpeg) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
+    CameraHost::Callbacks session;
+    CameraHost::StillCallbacks shot;
+    bool configured = false, supported = false, asked = false;
+    SetCameraExtensionQuery([&](std::string_view, ExtensionMode) {
+        return CameraExtensionCapabilities{ .jpegSizes = { { 640, 480 } }, .postviewAvailable = supported };
+    });
+    SetCameraHost({
+        .configure = [&](std::uint64_t, const CameraOutputs& outputs, const CameraRequest&) {
+            CHECK(outputs.postviewEnabled == (asked && supported));
+            configured = true;
+            return true;
+        },
+        .openExtension = [&](const std::string&, ExtensionMode, CameraHost::Callbacks callbacks) {
+            session = std::move(callbacks);
+            return std::uint64_t(37);
+        },
+        .captureExtension = [&](std::uint64_t, const CameraRequest&, int, int, auto callbacks) {
+            CHECK(configured); // StateFlow observers may capture inside the Open notification.
+            CHECK(bool(callbacks.onPostview) == (asked && supported));
+            shot = std::move(callbacks);
+        },
+    });
+    auto& dispatcher = rt::Dispatcher::Main();
+    const std::array<std::uint8_t, 8> pixels{ 0, 0, 0, 255, 0, 0, 0, 255 };
+    const auto bitmap = gfx::ImageBitmap::FromPixels(2, 1, pixels);
+    for (auto [supportsPostview, requestsPostview] : { std::pair{ true, true }, std::pair{ false, true }, std::pair{ true, false } }) {
+        configured = false;
+        supported = supportsPostview;
+        asked = requestsPostview;
+        std::vector<int> events;
+        Camera camera("back", { .imageCapture = ImageCaptureOptions{ .postviewEnabled = asked }, .extensionMode = ExtensionMode::Hdr });
+        auto observer = rt::Launch(dispatcher, camera.StateFlow().Collect([&](const CameraState& state) {
+            if (state.type != CameraState::Type::Open) return;
+            camera.TakePictureWithCallbacks({}, {
+                .onPostviewBitmapAvailable = [&](const gfx::ImageBitmap& view) {
+                    CHECK(view.Width() == 2 && view.Height() == 1);
+                    events.push_back(1);
+                },
+                .onFinished = [&](auto result) { CHECK(result.error == ImageCaptureResult::Error::None); events.push_back(2); },
+            });
+        }));
+        session.onOpened();
+        CHECK(bool(shot.onJpeg));
+        if (shot.onJpeg) {
+            if (shot.onPostview) { shot.onPostview({}); shot.onPostview(bitmap); shot.onPostview(bitmap); }
+            shot.onJpeg({ 0xFF }, {});
+            if (shot.onPostview) shot.onPostview(bitmap);
+            CHECK((events == (asked && supported ? std::vector<int>{ 1, 2 } : std::vector<int>{ 2 })));
+        }
+        shot = {};
+        observer.Cancel();
+    }
 }
 
 TEST(RecordingLimitsMatchCameraX) {

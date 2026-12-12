@@ -27,6 +27,8 @@
 #include <variant>
 #include <vector>
 
+namespace kiln::gfx { class ImageBitmap; }
+
 namespace kiln::media {
 
     // CameraCharacteristics.LENS_FACING.
@@ -175,6 +177,7 @@ namespace kiln::media {
         FlashMode flashMode = FlashMode::Off;
         int jpegQuality = 0;                 // 1..100; 0: 100 maximizing quality, 95 minimizing latency
         float targetAspectRatio = 0;          // width / height in the sensor's orientation; 0: the largest size
+        bool postviewEnabled = false;        // vendor provisional bitmap, if the mode supports it
     };
     // Where a picture goes (OutputFileOptions): a file, or, with `file` empty, the JPEG bytes
     // to the callback (OnImageCapturedCallback).
@@ -195,6 +198,7 @@ namespace kiln::media {
         // if declared. This is distinct from the final JPEG/save result.
         kiln::Function<void()> onCaptureStarted;
         kiln::Function<void(int)> onCaptureProcessProgressed;
+        kiln::Function<void(const gfx::ImageBitmap&)> onPostviewBitmapAvailable;
         kiln::Function<void(ImageCaptureResult)> onFinished;
     };
 
@@ -405,6 +409,7 @@ namespace kiln::media {
     struct CameraOutputs {
         ui::PlatformSurface preview;
         ui::IntSize previewSize, jpegSize, analysisSize;
+        bool postviewEnabled = false;
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {
@@ -449,6 +454,7 @@ namespace kiln::media {
         struct StillCallbacks {
             kiln::Function<void()> onStarted;
             kiln::Function<void(int)> onProgress;
+            kiln::Function<void(const gfx::ImageBitmap&)> onPostview;
             kiln::Function<void(std::vector<std::uint8_t>, std::string)> onJpeg;
         };
         kiln::Function<void(std::uint64_t, const CameraRequest&, int quality, int rotation, StillCallbacks)> captureExtension;

@@ -1,7 +1,9 @@
 #include "AndroidCameraExtensionSession.h"
 
+#include "kiln/graphics/Exif.h"
+#include "kiln/graphics/Image.h"
 #include "kiln/jvm/Jvm.h"
-#include "kiln/runtime/Task.h"
+#include "kiln/runtime/TaskDispatchers.h"
 
 #include <android/native_window_jni.h>
 #include <bit>
@@ -13,12 +15,15 @@ namespace kiln::android {
         // The NDK cameras use increasing low handles. The high bit selects the Java host.
         constexpr std::uint64_t kExtension = std::uint64_t{ 1 } << 63;
         using StillCallbacks = media::CameraHost::StillCallbacks;
+        struct JpegResult { std::vector<std::uint8_t> bytes; std::string error; };
         struct Device {
             rt::Dispatcher* main = nullptr;
             jvm::Global<jobject> java;
             media::CameraHost::Callbacks callbacks;
             std::uint64_t token = 0;
             StillCallbacks picture;
+            std::optional<JpegResult> waitingJpeg;
+            bool decodingPostview = false;
             bool closed = false;   // dispatcher thread only
         };
         std::mutex g_Mutex;
@@ -41,15 +46,86 @@ namespace kiln::android {
                     if (!d->closed && d->callbacks.onError) d->callbacks.onError(media::CameraState::Error(reason), std::move(text));
                 });
         }
+        void FinishPicture(Device& d, JpegResult jpeg) {
+            d.decodingPostview = false;
+            d.waitingJpeg.reset();
+            std::exchange(d.picture, {}).onJpeg(std::move(jpeg.bytes), std::move(jpeg.error));
+        }
+
         void JNICALL Picture(JNIEnv* env, jclass, jlong handle, jlong token, jbyteArray image, jstring message) {
             if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) {
-                auto jpeg = image ? jvm::ToBytes(env, image) : std::vector<std::uint8_t>{};
-                auto why = message ? jvm::ToString(env, message) : std::string{};
-                d->main->PostFromAnyThread([d, token, jpeg = std::move(jpeg), why = std::move(why)]() mutable {
-                    if (!d->closed && std::uint64_t(token) == d->token && d->picture.onJpeg)
-                        std::exchange(d->picture, {}).onJpeg(std::move(jpeg), std::move(why));
+                JpegResult result{ image ? jvm::ToBytes(env, image) : std::vector<std::uint8_t>{},
+                                   message ? jvm::ToString(env, message) : std::string{} };
+                d->main->PostFromAnyThread([d, token, result = std::move(result)]() mutable {
+                    if (d->closed || std::uint64_t(token) != d->token || !d->picture.onJpeg) return;
+                    // Defer only for a provisional frame we've already received, never for
+                    // a missing postview. Failure still completes immediately.
+                    if (d->decodingPostview && !result.bytes.empty()) d->waitingJpeg = std::move(result);
+                    else FinishPicture(*d, std::move(result));
                 });
             }
+        }
+
+        struct PostviewFrame {
+            int width, height, rotation;
+            bool yuv;
+            std::array<std::vector<std::uint8_t>, 3> planes;
+            std::array<jint, 6> strides{};
+
+            gfx::ImageBitmap Decode() const {
+                // AImageDecoder applies JPEG EXIF already, including HAL-rotated images.
+                if (!yuv) return gfx::ImageBitmap::Decode(planes[0]);
+                if (width <= 0 || height <= 0) return {};
+                media::ImageFrame frame{ .width = width, .height = height, .planeCount = 3 };
+                for (int i = 0; i < 3; ++i) {
+                    const auto cols = i == 0 ? width : width / 2 + width % 2;
+                    const auto rows = i == 0 ? height : height / 2 + height % 2;
+                    const int row = strides[i * 2], pixel = strides[i * 2 + 1];
+                    if (row <= 0 || pixel <= 0 || std::uint64_t(rows - 1) * row + std::uint64_t(cols - 1) * pixel >= planes[i].size()) return {};
+                    frame.planes[i] = { planes[i].data(), planes[i].size(), row, pixel };
+                }
+                auto rgba = media::YuvToRgba(frame);
+                int w = width, h = height;
+                if (rotation) rgba = gfx::ApplyExifOrientation(rgba, w, h, { false, rotation });
+                return gfx::ImageBitmap::FromPixels(w, h, rgba, true);
+            }
+        };
+
+        void JNICALL Postview(JNIEnv* env, jclass, jlong handle, jlong token, jint width, jint height, jint rotation,
+                             jobjectArray planes, jintArray strides) {
+            auto d = Find(std::bit_cast<std::uint64_t>(handle));
+            if (!d || !planes) return;
+            try {
+                PostviewFrame frame{ width, height, rotation, strides != nullptr };
+                const auto count = env->GetArrayLength(planes);
+                if (count != (frame.yuv ? 3 : 1)) return;
+                if (frame.yuv) {
+                    if (env->GetArrayLength(strides) != 6) return;
+                    env->GetIntArrayRegion(strides, 0, 6, frame.strides.data());
+                    jvm::Check(env);
+                }
+                for (jsize i = 0; i < count; ++i) {
+                    jvm::Local<jbyteArray> bytes(static_cast<jbyteArray>(env->GetObjectArrayElement(planes, i)), env);
+                    jvm::Check(env);
+                    if (!bytes) return;
+                    frame.planes[i] = jvm::ToBytes(env, bytes.get());
+                }
+                d->main->PostFromAnyThread([d, token, frame = std::move(frame)]() mutable {
+                    if (d->closed || std::uint64_t(token) != d->token || !d->picture.onPostview || d->decodingPostview) return;
+                    d->decodingPostview = true;
+                    rt::TaskDispatchers::Platform().Default().Execute([d, token, frame = std::move(frame)] {
+                        gfx::ImageBitmap bitmap;
+                        try { bitmap = frame.Decode(); } catch (const std::exception&) {}
+                        d->main->PostFromAnyThread([d, token, bitmap = std::move(bitmap)] {
+                            if (d->closed || std::uint64_t(token) != d->token || !d->picture.onJpeg) return;
+                            d->decodingPostview = false;
+                            if (auto view = std::exchange(d->picture.onPostview, {}); view && bitmap) view(bitmap);
+                            if (!d->closed && std::uint64_t(token) == d->token && d->waitingJpeg)
+                                FinishPicture(*d, std::move(*d->waitingJpeg));
+                        });
+                    });
+                });
+            } catch (const std::exception&) {} // Malformed or unavailable postview is optional.
         }
 
         void JNICALL CaptureEvent(JNIEnv*, jclass, jlong handle, jlong token, jint progress) {
@@ -79,6 +155,7 @@ namespace kiln::android {
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
                     { "nativePicture", "(JJ[BLjava/lang/String;)V", reinterpret_cast<void*>(&Picture) },
                     { "nativeCaptureEvent", "(JJI)V", reinterpret_cast<void*>(&CaptureEvent) },
+                    { "nativePostview", "(JJIII[[B[I)V", reinterpret_cast<void*>(&Postview) },
                     { "nativeExtensionResult", "(JII)V", reinterpret_cast<void*>(&ExtensionResult) },
                 };
                 const auto result = env->RegisterNatives(cls.get(), callbacks, std::size(callbacks));
@@ -126,12 +203,13 @@ namespace kiln::android {
         if (!d || !d->java) return false;
         try {
             auto* env = jvm::Env();
-            const auto configure = jvm::detail::Method(env, Bridge(env), "configure", "(Landroid/view/Surface;II)Z");
+            const auto configure = jvm::detail::Method(env, Bridge(env), "configure", "(Landroid/view/Surface;IIZ)Z");
             auto* window = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
             jvm::Local<jobject> preview(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             jvm::Check(env);
             if (window && !preview) return false;
-            const bool result = env->CallBooleanMethod(d->java.get(), configure, preview.get(), outputs.jpegSize.width, outputs.jpegSize.height);
+            const bool result = env->CallBooleanMethod(d->java.get(), configure, preview.get(), outputs.jpegSize.width,
+                outputs.jpegSize.height, jboolean(outputs.postviewEnabled));
             jvm::Check(env);
             return result;
         } catch (const std::exception&) { return false; }
@@ -143,7 +221,7 @@ namespace kiln::android {
             if (callbacks.onJpeg) callbacks.onJpeg({}, "The extension has no ready JPEG output.");
             return;
         }
-        const jint flags = (callbacks.onStarted ? 1 : 0) | (callbacks.onProgress ? 2 : 0);
+        const jint flags = (callbacks.onStarted ? 1 : 0) | (callbacks.onProgress ? 2 : 0) | (callbacks.onPostview ? 4 : 0);
         d->picture = std::move(callbacks);
         try {
             auto* env = jvm::Env();
@@ -191,6 +269,7 @@ namespace kiln::android {
             g_Devices.erase(handle);
         }
         d->closed = true;
+        d->waitingJpeg.reset();
         d->picture = {};  // the Camera impl fails its pending request on source loss
         if (!d->java) return;
         try {
