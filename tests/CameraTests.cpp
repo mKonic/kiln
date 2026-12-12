@@ -3,6 +3,7 @@
 #include "Check.h"
 
 #include "kiln/media/Camera.h"
+#include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/runtime/Task.h"
 
 #include <cstdio>
@@ -443,6 +444,25 @@ TEST(CameraImageAnalysisAsCameraX) {
     CHECK(frames == 1);
 }
 
+TEST(RecordingLimitsMatchCameraX) {
+    using kiln::media::detail::RecordingLimits;
+    const RecordingLimits limits(1000, 100);
+    CHECK(limits.FitsPayload(0, 950));        // first video keyframe + pending audio
+    CHECK(!limits.FitsPayload(0, 951));
+    CHECK(limits.FitsPayload(900, 50));
+    CHECK(!limits.FitsPayload(900, 51));
+    CHECK(limits.FitsTime(0, {}));
+    CHECK(limits.FitsTime(60'000, 20'000));  // exactly 100ms including its estimated length
+    CHECK(!limits.FitsTime(60'001, 20'000));
+    CHECK(limits.FitsTime(62'000, 42'000));  // same duration limit, independent audio history
+    CHECK(!limits.FitsTime(100'001, 100'000));
+    CHECK(RecordingLimits(10, 0).FitsPayload(0, 10));   // round 9.5 up
+    constexpr auto max = std::numeric_limits<std::int64_t>::max();
+    CHECK(RecordingLimits(0, max).FitsTime(max, 0));     // milliseconds saturate, not overflow
+    CHECK(!RecordingLimits(0, 0).FitsPayload(max, 1));
+    CHECK(!RecordingLimits(max, max).FitsPayload(0, max));
+}
+
 TEST(CameraVideoCaptureAsCameraX) {
     // QualitySelector.getPrioritizedQualities.
     const std::vector<Quality> supported{ Quality::Uhd, Quality::Fhd, Quality::Hd, Quality::Sd };
@@ -499,6 +519,7 @@ TEST(CameraVideoCaptureAsCameraX) {
         Recording r = camera.StartRecording({ .file = "/tmp/a.mp4", .durationLimitMs = 2000 }, true, listen, 90, true);
         CHECK(config && (config->size == ui::IntSize{ 1920, 1080 }) && config->videoBitrate == 9'000'000 && config->audio && config->muted);
         CHECK(config->orientationHint == 0 && config->sampleRate == 44'100 && config->channels == 1 && config->audioBitrate == 71'662);
+        CHECK(config->durationLimitMs == 2000 && config->fileSizeLimitBytes == 0);
         // A second one while it runs: refused.
         Recording second = camera.StartRecording({ .file = "/tmp/b.mp4" }, false, listen);
         d.RunPending();
@@ -513,20 +534,20 @@ TEST(CameraVideoCaptureAsCameraX) {
         r.Pause();
         r.Resume();
         CHECK(mutes == 1 && pauses == 2 && events[2].type == VideoRecordEvent::Type::Pause && events[3].type == VideoRecordEvent::Type::Resume);
-        // The duration limit stops it; the host finishes; Finalize carries the limit and the file.
-        recording.onStatus({ .recordedDurationNanos = 2'000'000'000, .numBytesRecorded = 5000 });
-        CHECK(stops == 1 && events.back().stats.audioState == RecordingStats::AudioState::Active);
-        recording.onFinished(VideoRecordEvent::Error::None, {}, "/tmp/a.mp4");
+        // The host finishes at the limit; a status event doesn't ask it to stop again.
+        recording.onStatus({ .recordedDurationNanos = 1'980'000'000, .numBytesRecorded = 5000 });
+        CHECK(stops == 0 && events.back().stats.audioState == RecordingStats::AudioState::Active);
+        recording.onFinished(VideoRecordEvent::Error::DurationLimitReached, {}, "/tmp/a.mp4");
         CHECK(events.back().type == VideoRecordEvent::Type::Finalize && events.back().error == VideoRecordEvent::Error::DurationLimitReached);
         CHECK(events.back().outputUri == "/tmp/a.mp4" && !r.Active());
         r.Stop();
-        CHECK(stops == 1);
+        CHECK(stops == 0);
         // Destroying a recording stops it.
         {
             Recording scoped = camera.StartRecording({ .file = "/tmp/c.mp4" }, false, listen);
             CHECK(scoped.Active());
         }
-        CHECK(stops == 2);
+        CHECK(stops == 1);
         recording.onFinished(VideoRecordEvent::Error::NoValidData, "No valid data was recorded.", {});
         CHECK(events.back().error == VideoRecordEvent::Error::NoValidData && events.back().outputUri.empty());
         // OutputOptions rejects bad limits and coordinates before it starts a host recording.
@@ -546,11 +567,12 @@ TEST(CameraVideoCaptureAsCameraX) {
         events.clear();
         const RecordingLocation loc{ -90, 180 };
         Recording fd = camera.StartFileDescriptorRecording({ .fileDescriptor = 9, .fileSizeLimitBytes = 1200, .location = loc }, false, listen);
-        CHECK(config && config->fileDescriptor == 9 && config->file.empty() && !config->mediaStore && config->location == loc);
+        CHECK(config && config->fileDescriptor == 9 && config->fileSizeLimitBytes == 1200 &&
+              config->file.empty() && !config->mediaStore && config->location == loc);
         recording.onStarted();
-        recording.onStatus({ .numBytesRecorded = 1200 });
-        CHECK(stops == 3 && fd.Active());
-        recording.onFinished(VideoRecordEvent::Error::None, {}, {});
+        recording.onStatus({ .numBytesRecorded = 1100 });
+        CHECK(stops == 1 && fd.Active());
+        recording.onFinished(VideoRecordEvent::Error::FileSizeLimitReached, {}, {});
         CHECK(!fd.Active() && events.back().error == VideoRecordEvent::Error::FileSizeLimitReached && events.back().outputUri.empty());
 
         // The camera closing ends a recording as its source going.
@@ -559,9 +581,9 @@ TEST(CameraVideoCaptureAsCameraX) {
         Recording last = camera.StartMediaStoreRecording(options, false, listen);
         CHECK(config && config->file.empty() && config->mediaStore == options);
         fake.callbacks.onError(CameraState::Error::CameraFatal, "gone");
-        CHECK(stops == 4 && events.empty());
+        CHECK(stops == 2 && events.empty());
         last.Stop();
-        CHECK(stops == 4);
+        CHECK(stops == 2);
         recording.onFinished(VideoRecordEvent::Error::None, {}, "content://media/external/video/media/7");
         CHECK(events.size() == 1 && events[0].type == VideoRecordEvent::Type::Finalize && events[0].error == VideoRecordEvent::Error::SourceInactive);
         CHECK(!last.Active() && events.back().outputUri == "content://media/external/video/media/7");

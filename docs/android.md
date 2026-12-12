@@ -1376,8 +1376,10 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   - The listener gets CameraX's start, status (duration, bytes, audio state), pause, resume,
     and finalize events. The finalize event's `outputUri` can contain a path or a published
     `content://` URI even when `error` reports a limit or a lost camera, if the recording was saved.
-  - A file size or duration limit ends the recording. If it captured nothing, the recorder
-    removes the empty file it opened by path or the pending MediaStore row.
+  - Recording stops before writing a sample that would exceed the limit, using the muxer's
+    estimated final sample duration and reserving 5% of the size limit for MP4 overhead.
+    If it captured nothing, the recorder removes the empty file it opened by path or the
+    pending MediaStore row.
 
 ### Your own rendering
 

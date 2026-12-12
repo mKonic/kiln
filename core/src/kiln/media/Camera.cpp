@@ -317,10 +317,9 @@ namespace kiln::media {
     struct Recording::State {
         std::uint64_t handle = 0;                 // the host's; 0 once finished
         kiln::Function<void(const VideoRecordEvent&)> listener;
-        std::int64_t fileSizeLimitBytes = 0, durationLimitMs = 0;
         RecordingStats stats;
         bool audio = false, paused = false, muted = false, finished = false, stopping = false;
-        VideoRecordEvent::Error stopReason = VideoRecordEvent::Error::None;   // a limit reached
+        VideoRecordEvent::Error stopReason = VideoRecordEvent::Error::None;   // source loss when the host has no error
 
         void Emit(VideoRecordEvent::Type type, VideoRecordEvent::Error error = VideoRecordEvent::Error::None, std::string message = {},
                   std::string uri = {}) {
@@ -1047,8 +1046,8 @@ namespace kiln::media {
         };
         RecordingConfig config;
         const bool validDestination = std::visit([&](auto& options) {
-            state->fileSizeLimitBytes = options.fileSizeLimitBytes;
-            state->durationLimitMs = options.durationLimitMs;
+            config.fileSizeLimitBytes = options.fileSizeLimitBytes;
+            config.durationLimitMs = options.durationLimitMs;
             config.location = options.location;
             if constexpr (requires { options.file; }) {
                 config.file = std::move(options.file);
@@ -1063,7 +1062,7 @@ namespace kiln::media {
         }, output);
         if (!validDestination)
             return fail(VideoRecordEvent::Error::InvalidOutputOptions, "Invalid recording destination.");
-        if (state->fileSizeLimitBytes < 0 || state->durationLimitMs < 0)
+        if (config.fileSizeLimitBytes < 0 || config.durationLimitMs < 0)
             return fail(VideoRecordEvent::Error::InvalidOutputOptions, "Recording limits must not be negative.");
         if (const auto& loc = config.location; loc &&
             !(loc->latitude >= -90 && loc->latitude <= 90 && loc->longitude >= -180 && loc->longitude <= 180))
@@ -1097,13 +1096,6 @@ namespace kiln::media {
                 if (s->stats.audioState == RecordingStats::AudioState::Active || s->stats.audioState == RecordingStats::AudioState::Disabled)
                     s->stats.audioState = audioState;   // muted / disabled as the recording knows it
                 s->Emit(VideoRecordEvent::Type::Status);
-                // The output's limits.
-                const bool size = s->fileSizeLimitBytes > 0 && stats.numBytesRecorded >= s->fileSizeLimitBytes;
-                const bool duration = s->durationLimitMs > 0 && stats.recordedDurationNanos / 1'000'000 >= s->durationLimitMs;
-                if ((size || duration) && !s->stopping && s->stopReason == VideoRecordEvent::Error::None) {
-                    s->stopReason = size ? VideoRecordEvent::Error::FileSizeLimitReached : VideoRecordEvent::Error::DurationLimitReached;
-                    s->RequestStop();
-                }
             },
             .onFinished = [owner](VideoRecordEvent::Error e, std::string message, std::string uri) { owner->Finish(e, std::move(message), std::move(uri)); },
         });

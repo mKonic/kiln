@@ -7,6 +7,7 @@
 #include "AndroidRecordingOutput.h"
 
 #include "kiln/media/Camera.h"
+#include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/ContentResolver.h"
 
@@ -539,14 +540,20 @@ namespace kiln::android {
             bool paused = false;
             std::int64_t pauseStartUs = 0, pausedTotalUs = 0;
             std::vector<std::pair<std::int64_t, std::int64_t>> pauses;   // [start, end) in source time
-            // The muxer starts once every track has its format; samples wait until then.
+            // Start on a video keyframe, with the first audio format and packet if enabled.
             std::mutex muxMutex;
+            using CodecFormat = std::unique_ptr<AMediaFormat, decltype(&AMediaFormat_delete)>;
+            CodecFormat videoFormat{ nullptr, AMediaFormat_delete }, audioFormat{ nullptr, AMediaFormat_delete };
             int videoTrack = -1, audioTrack = -1;
             bool started = false, audioEnabled = false;
-            struct Pending { int track; std::vector<std::uint8_t> data; AMediaCodecBufferInfo info; };
-            std::vector<Pending> pending;
+            struct Pending { std::vector<std::uint8_t> data; AMediaCodecBufferInfo info; };
+            std::optional<Pending> pendingVideo;
+            std::deque<Pending> pendingAudio;
+            static constexpr std::size_t kAudioCacheSize = 60;   // Recorder.AUDIO_CACHE_SIZE
+            media::detail::RecordingLimits limits{ 0, 0 };
             std::int64_t firstUs = -1, lastUs = 0, bytes = 0;
-            bool videoWritten = false, reportedStart = false, muxFailed = false;
+            std::optional<std::int64_t> previousVideoUs, previousAudioUs;
+            bool videoWritten = false, reportedStart = false, outputStopped = false;
             std::atomic<int> amplitude{ 0 };          // 0..32767
             std::atomic<media::RecordingStats::AudioState> audioState{ media::RecordingStats::AudioState::Disabled };
             media::VideoRecordEvent::Error error = media::VideoRecordEvent::Error::None;
@@ -570,36 +577,69 @@ namespace kiln::android {
                 return us - skipped;
             }
 
-            // Under muxMutex. Stop through the main thread, which owns the capture session.
-            void FailMuxer(const char* message) {
-                if (muxFailed) return;
-                muxFailed = true;
-                error = media::VideoRecordEvent::Error::RecorderError;
-                errorMessage = message;
+            void RequestKeyFrame() const {
+                AMediaFormat* p = AMediaFormat_new();
+                AMediaFormat_setInt32(p, AMEDIACODEC_KEY_REQUEST_SYNC_FRAME, 0);
+                AMediaCodec_setParameters(video, p);
+                AMediaFormat_delete(p);
+            }
+
+            using Error = media::VideoRecordEvent::Error;
+            // Under muxMutex. Drop later samples; the main thread owns the capture session.
+            void StopWriting(Error reason, const char* message) {
+                if (outputStopped) return;
+                outputStopped = true;
+                if (error == Error::None) {
+                    error = reason;
+                    errorMessage = message;
+                }
                 main->PostFromAnyThread([id = id] { StopRecording(id); });
             }
-            void Write(int track, const std::uint8_t* data, const AMediaCodecBufferInfo& info) {
+            void Write(bool isVideo, const std::uint8_t* data, const AMediaCodecBufferInfo& info) {
                 std::lock_guard lock(muxMutex);
-                if (muxFailed) return;
-                if (!started) {
-                    pending.push_back({ track, std::vector<std::uint8_t>(data + info.offset, data + info.offset + info.size), info });
-                    pending.back().info.offset = 0;
+                if (outputStopped) return;
+                if (started) {
+                    WriteLocked(isVideo, data, info);
                     return;
                 }
-                WriteLocked(track, data, info);
+                if (stopping) return;
+                if (isVideo && !(info.flags & 1 /* KEY_FRAME */)) {
+                    pendingVideo.reset();
+                    RequestKeyFrame();
+                    return;
+                }
+                Pending sample{ std::vector<std::uint8_t>(data + info.offset, data + info.offset + info.size), info };
+                sample.info.offset = 0;
+                if (isVideo) pendingVideo = std::move(sample);
+                else {
+                    if (pendingAudio.size() == kAudioCacheSize) pendingAudio.pop_front();
+                    pendingAudio.push_back(std::move(sample));
+                }
+                StartMuxerIfReady();
             }
-            void WriteLocked(int track, const std::uint8_t* data, const AMediaCodecBufferInfo& info) {
-                if (firstUs < 0) firstUs = info.presentationTimeUs;
+            void WriteLocked(bool isVideo, const std::uint8_t* data, const AMediaCodecBufferInfo& info) {
+                if (outputStopped || info.presentationTimeUs < firstUs) return;
+                auto& previousUs = isVideo ? previousVideoUs : previousAudioUs;
                 AMediaCodecBufferInfo i = info;
-                i.presentationTimeUs = std::max<std::int64_t>(0, info.presentationTimeUs - firstUs);
-                if (AMediaMuxer_writeSampleData(muxer, std::size_t(track), data, &i) != AMEDIA_OK) {
-                    FailMuxer("The muxer cannot write the sample.");
+                i.presentationTimeUs -= firstUs;
+                if (!limits.FitsPayload(bytes, info.size)) {
+                    StopWriting(Error::FileSizeLimitReached, "The file size limit was reached.");
                     return;
                 }
-                if (track == videoTrack) videoWritten = true;
+                if (!limits.FitsTime(i.presentationTimeUs, previousUs)) {
+                    StopWriting(Error::DurationLimitReached, "The duration limit was reached.");
+                    return;
+                }
+                const int track = isVideo ? videoTrack : audioTrack;
+                if (AMediaMuxer_writeSampleData(muxer, std::size_t(track), data, &i) != AMEDIA_OK) {
+                    StopWriting(Error::RecorderError, "The muxer cannot write the sample.");
+                    return;
+                }
+                previousUs = i.presentationTimeUs;
+                if (isVideo) videoWritten = true;
                 bytes += info.size;
                 lastUs = std::max(lastUs, i.presentationTimeUs);
-                if (track != videoTrack) return;
+                if (!isVideo) return;
                 media::RecordingStats st;
                 st.recordedDurationNanos = lastUs * 1000;
                 st.numBytesRecorded = bytes;
@@ -613,38 +653,48 @@ namespace kiln::android {
                 });
             }
             void StartMuxerIfReady() {
-                // Under muxMutex.
-                if (started || muxFailed || videoTrack < 0 || (audioEnabled && audioTrack < 0)) return;
+                // Under muxMutex. Don't start with an empty track if the first batch cannot fit.
+                if (started || stopping || outputStopped || !videoFormat || !pendingVideo ||
+                    (audioEnabled && (!audioFormat || pendingAudio.empty()))) return;
+                firstUs = pendingVideo->info.presentationTimeUs;
+                std::int64_t firstBytes = pendingVideo->info.size;
+                for (const auto& a : pendingAudio)
+                    if (a.info.presentationTimeUs >= firstUs) firstBytes += a.info.size;
+                if (!limits.FitsPayload(0, firstBytes)) {
+                    StopWriting(Error::FileSizeLimitReached, "The initial samples exceed the file size limit.");
+                    return;
+                }
+                // Recorder registers video before audio, independent of callback order.
+                videoTrack = int(AMediaMuxer_addTrack(muxer, videoFormat.get()));
+                if (videoTrack >= 0 && audioEnabled) audioTrack = int(AMediaMuxer_addTrack(muxer, audioFormat.get()));
+                if (videoTrack < 0 || (audioEnabled && audioTrack < 0)) {
+                    StopWriting(Error::RecorderError, "The muxer cannot add an encoder track.");
+                    return;
+                }
+                videoFormat.reset();
+                audioFormat.reset();
                 if (AMediaMuxer_start(muxer) != AMEDIA_OK) {
-                    FailMuxer("The muxer cannot start.");
+                    StopWriting(Error::RecorderError, "The muxer cannot start.");
                     return;
                 }
                 started = true;
-                // Samples in time order across the tracks.
-                std::stable_sort(pending.begin(), pending.end(), [](const Pending& a, const Pending& b) {
-                    return a.info.presentationTimeUs < b.info.presentationTimeUs;
-                });
-                // The file starts with a video key frame.
-                bool keyFrameSeen = false;
-                for (auto& p : pending) {
-                    if (muxFailed) break;
-                    if (p.track == videoTrack && (p.info.flags & 1 /* KEY_FRAME */)) keyFrameSeen = true;
-                    if (!keyFrameSeen) continue;
-                    WriteLocked(p.track, p.data.data(), p.info);
+                WriteLocked(true, pendingVideo->data.data(), pendingVideo->info);
+                for (auto& a : pendingAudio) {
+                    if (outputStopped) break;
+                    WriteLocked(false, a.data.data(), a.info);
                 }
-                pending.clear();
+                pendingVideo.reset();
+                pendingAudio.clear();
             }
-            void AddTrack(AMediaCodec* codec, bool isVideo) {
-                AMediaFormat* format = AMediaCodec_getOutputFormat(codec);
+            void SetOutputFormat(AMediaCodec* codec, bool isVideo) {
                 std::lock_guard lock(muxMutex);
-                const ssize_t track = AMediaMuxer_addTrack(muxer, format);
-                AMediaFormat_delete(format);
-                if (track < 0) {
-                    FailMuxer("The muxer cannot add an encoder track.");
+                if (outputStopped || started || stopping) return;
+                auto& format = isVideo ? videoFormat : audioFormat;
+                format.reset(AMediaCodec_getOutputFormat(codec));
+                if (!format) {
+                    StopWriting(Error::RecorderError, "The encoder has no output format.");
                     return;
                 }
-                if (isVideo) videoTrack = int(track);
-                else audioTrack = int(track);
                 StartMuxerIfReady();
             }
             // Drains an encoder's output into the muxer; true at the end of the stream.
@@ -652,7 +702,7 @@ namespace kiln::android {
                 AMediaCodecBufferInfo info{};
                 const ssize_t index = AMediaCodec_dequeueOutputBuffer(codec, &info, timeoutUs);
                 if (index == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {
-                    AddTrack(codec, isVideo);
+                    SetOutputFormat(codec, isVideo);
                     return false;
                 }
                 if (index < 0) return false;
@@ -662,7 +712,7 @@ namespace kiln::android {
                 if (data && info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG)) {
                     if (auto t = MapTime(info.presentationTimeUs)) {
                         info.presentationTimeUs = *t;
-                        Write(isVideo ? videoTrack : audioTrack, data, info);
+                        Write(isVideo, data, info);
                     }
                 }
                 AMediaCodec_releaseOutputBuffer(codec, std::size_t(index), false);
@@ -712,7 +762,7 @@ namespace kiln::android {
                 AMediaCodecBufferInfo info{};
                 const ssize_t index = AMediaCodec_dequeueOutputBuffer(audio, &info, 0);
                 if (index == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {
-                    AddTrack(audio, false);
+                    SetOutputFormat(audio, false);
                     return true;
                 }
                 if (index < 0) return false;
@@ -721,7 +771,7 @@ namespace kiln::android {
                 if (data && info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG))
                     if (auto t = MapTime(info.presentationTimeUs)) {
                         info.presentationTimeUs = *t;
-                        Write(audioTrack, data, info);
+                        Write(false, data, info);
                     }
                 AMediaCodec_releaseOutputBuffer(audio, std::size_t(index), false);
                 return true;
@@ -791,6 +841,7 @@ namespace kiln::android {
             r->id = g_NextRecorder++;
             r->camera = camera;
             r->config = config;
+            r->limits = { config.fileSizeLimitBytes, config.durationLimitMs };
             r->callbacks = std::move(callbacks);
             r->main = d->main;
             r->clock = d->realtimeTimestamps ? CLOCK_BOOTTIME : CLOCK_MONOTONIC;
@@ -883,13 +934,7 @@ namespace kiln::android {
                 if (paused) r.pauseStartUs = r.NowUs();
                 else r.pauses.push_back({ r.pauseStartUs, r.NowUs() });
             }
-            if (!paused) {
-                // A key frame to resume on.
-                AMediaFormat* p = AMediaFormat_new();
-                AMediaFormat_setInt32(p, AMEDIACODEC_KEY_REQUEST_SYNC_FRAME, 0);
-                AMediaCodec_setParameters(r.video, p);
-                AMediaFormat_delete(p);
-            }
+            if (!paused) r.RequestKeyFrame();   // resume on a keyframe
         }
         void MuteRecording(std::uint64_t id, bool muted) {
             auto it = g_Recorders.find(id);

@@ -354,6 +354,9 @@ namespace kiln::media {
         // Borrowed only during startRecording; the host takes its own duplicate if needed.
         std::optional<int> fileDescriptor;
         std::optional<RecordingLocation> location;
+        // The host enforces limits before muxing a sample, so a slow main-thread listener cannot
+        // let it write past them. Zero means unlimited.
+        std::int64_t fileSizeLimitBytes = 0, durationLimitMs = 0;
         bool operator==(const RecordingConfig&) const = default;
     };
     struct RecordingCallbacks {
