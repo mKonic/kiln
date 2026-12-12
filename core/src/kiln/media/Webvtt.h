@@ -32,6 +32,9 @@ namespace kiln::media {
     inline constexpr const char* kRubyPositionAnnotation = "ruby-position";
     inline constexpr const char* kVoiceAnnotation = "voice";
     inline constexpr const char* kTextCombineUprightAnnotation = "text-combine-upright";
+    // TextEmphasisSpan: "<shape> <fill> <position>", shape none / circle / dot / sesame, fill
+    // unknown / filled / open, position before / after / unknown.
+    inline constexpr const char* kTextEmphasisAnnotation = "text-emphasis";
 
     // TextAnnotation.Position.
     inline constexpr int kTextAnnotationPositionUnknown = -1, kTextAnnotationPositionBefore = 1, kTextAnnotationPositionAfter = 2;
@@ -106,13 +109,13 @@ namespace kiln::media {
 
     // WebvttSubtitle: the cues showing at a time (those without a line stacked from the bottom),
     // and the times they change.
-    class WebvttSubtitle {
+    class WebvttSubtitle final : public LegacySubtitle {
     public:
         explicit WebvttSubtitle(std::vector<WebvttCueInfo> cueInfos);
-        int GetNextEventTimeIndex(std::int64_t timeUs) const;   // kIndexUnset past the last
-        int GetEventTimeCount() const { return int(m_SortedTimes.size()); }
-        std::int64_t GetEventTime(int index) const { return m_SortedTimes.at(std::size_t(index)); }
-        std::vector<Cue> GetCues(std::int64_t timeUs) const;
+        int GetNextEventTimeIndex(std::int64_t timeUs) const override;   // kIndexUnset past the last
+        int GetEventTimeCount() const override { return int(m_SortedTimes.size()); }
+        std::int64_t GetEventTime(int index) const override { return m_SortedTimes.at(std::size_t(index)); }
+        std::vector<Cue> GetCues(std::int64_t timeUs) const override;
         // LegacySubtitleUtil.toCuesWithTiming.
         void ToCuesWithTiming(const SubtitleOutputOptions& options, const kiln::Function<void(CuesWithTiming)>& output) const;
 

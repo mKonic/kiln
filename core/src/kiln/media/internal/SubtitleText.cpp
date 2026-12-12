@@ -105,6 +105,18 @@ namespace kiln::media::detail {
                 case Span::Kind::AbsoluteSize: style.fontSize = text::Sp(span.size); break;
                 case Span::Kind::RelativeSize: style.fontSize = text::Em(span.size); break;
                 case Span::Kind::TextCombine: b.AddStringAnnotation(kTextCombineUprightAnnotation, "", span.start, span.end); continue;
+                case Span::Kind::TextEmphasis: {
+                    static const char* const shapes[] = { "none", "circle", "dot", "sesame" };
+                    static const char* const fills[] = { "unknown", "filled", "open" };
+                    const std::string value = std::string(span.markShape >= 0 && span.markShape <= 3 ? shapes[span.markShape] : "none") + " " +
+                                              (span.markFill >= 0 && span.markFill <= 2 ? fills[span.markFill] : "unknown") + " " +
+                                              (span.position == kTextAnnotationPositionAfter    ? "after"
+                                               : span.position == kTextAnnotationPositionBefore ? "before"
+                                                                                                 : "unknown");
+                    b.AddStringAnnotation(kTextEmphasisAnnotation, value, span.start, span.end);
+                    continue;
+                }
+                case Span::Kind::DeleteText: continue;   // TTML's marker, removed before this
                 case Span::Kind::Voice: b.AddStringAnnotation(kVoiceAnnotation, span.value, span.start, span.end); continue;
                 case Span::Kind::Ruby:
                     b.AddStringAnnotation(kRubyAnnotation, span.value, span.start, span.end);

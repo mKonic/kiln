@@ -119,6 +119,18 @@ namespace kiln::media {
         std::vector<CuesWithTiming> m_List;   // by start time
     };
 
+    // Subtitle: the legacy whole-file model (cues by time) some parsers build first.
+    class LegacySubtitle {
+    public:
+        virtual ~LegacySubtitle() = default;
+        virtual int GetNextEventTimeIndex(std::int64_t timeUs) const = 0;   // kIndexUnset past the last
+        virtual int GetEventTimeCount() const = 0;
+        virtual std::int64_t GetEventTime(int index) const = 0;
+        virtual std::vector<Cue> GetCues(std::int64_t timeUs) const = 0;
+    };
+    // LegacySubtitleUtil.toCuesWithTiming: the subtitle's cue lists, from options.startTimeUs.
+    void ToCuesWithTiming(const LegacySubtitle& subtitle, const SubtitleOutputOptions& options, const kiln::Function<void(CuesWithTiming)>& output);
+
     // Text lines as ParsableByteArray.readLine reads them: a byte order mark chooses UTF-8 or
     // UTF-16 (UTF-8 without one); lines end at \n, \r or \r\n.
     class SubtitleLineReader {

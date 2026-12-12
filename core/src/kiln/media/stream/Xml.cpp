@@ -121,8 +121,7 @@ namespace kiln::media::stream {
                     m_Pos++;
                 }
             }
-            for (const auto& [n, v] : t.attributes)
-                if (n == attributeName) Fail("duplicate attribute " + attributeName);
+            // kXML2 appends a repeated attribute (its duplicate checks are commented out).
             t.attributes.emplace_back(std::move(attributeName), std::move(value));
         }
         return t;
@@ -290,14 +289,15 @@ namespace kiln::media::stream {
         return result;
     }
 
+    // getAttributeValue scans from the last attribute back: a repeated name gives its last value.
     std::optional<std::string> XmlPullParser::GetAttributeValue(const std::string& name) const {
-        for (const auto& [n, v] : m_Attributes)
-            if (n == name) return v;
+        for (std::size_t i = m_Attributes.size(); i-- > 0;)
+            if (m_Attributes[i].first == name) return m_Attributes[i].second;
         return std::nullopt;
     }
 
     std::optional<std::string> XmlPullParser::GetAttributeValue(const std::string& ns, const std::string& name) const {
-        for (std::size_t i = 0; i < m_Attributes.size(); ++i)
+        for (std::size_t i = m_Attributes.size(); i-- > 0;)
             if (m_Attributes[i].first == name && GetAttributeNamespace(int(i)) == ns) return m_Attributes[i].second;
         return std::nullopt;
     }
@@ -307,9 +307,10 @@ namespace kiln::media::stream {
     std::string XmlPullParser::ResolvePrefix(const std::string& prefix) const {
         if (prefix == "xml") return "http://www.w3.org/XML/1998/namespace";
         if (prefix == "xmlns") return "http://www.w3.org/2000/xmlns/";
+        // The latest declaration first: inner scopes, and the later of two in one element.
         for (auto scope = m_NamespaceScopes.rbegin(); scope != m_NamespaceScopes.rend(); ++scope)
-            for (const auto& [p, uri] : *scope)
-                if (p == prefix) return uri;
+            for (auto d = scope->rbegin(); d != scope->rend(); ++d)
+                if (d->first == prefix) return d->second;
         if (!prefix.empty()) Fail("undefined prefix: " + prefix);
         return "";
     }
@@ -321,7 +322,10 @@ namespace kiln::media::stream {
         std::vector<std::pair<std::string, std::string>> attributes;
         for (auto& [name, value] : m_Attributes) {
             if (name == "xmlns") scope.emplace_back("", value);
-            else if (name.starts_with("xmlns:")) scope.emplace_back(name.substr(6), value);
+            else if (name.starts_with("xmlns:")) {
+                if (value.empty()) Fail("illegal empty namespace");
+                scope.emplace_back(name.substr(6), value);
+            }
             else attributes.emplace_back(std::move(name), std::move(value));
         }
         m_NamespaceScopes.push_back(std::move(scope));

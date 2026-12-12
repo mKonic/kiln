@@ -183,4 +183,40 @@ namespace kiln::media {
         return s.substr(b, e - b);
     }
 
+
+    void ToCuesWithTiming(const LegacySubtitle& subtitle, const SubtitleOutputOptions& options, const kiln::Function<void(CuesWithTiming)>& output) {
+        const int count = subtitle.GetEventTimeCount();
+        auto startIndex = [&]() {
+            if (options.startTimeUs == kTimeUnset) return 0;
+            int next = subtitle.GetNextEventTimeIndex(options.startTimeUs);
+            if (next == kIndexUnset) next = count;
+            if (next > 0 && subtitle.GetEventTime(next - 1) == options.startTimeUs) --next;
+            return next;
+        }();
+        auto outputEvent = [&](int index) {
+            const std::int64_t start = subtitle.GetEventTime(index);
+            std::vector<Cue> cues = subtitle.GetCues(start);
+            if (cues.empty()) return;   // already in the previous one's duration
+            if (index == count - 1) throw std::logic_error("the last cue list must be empty");
+            const std::int64_t duration = subtitle.GetEventTime(index + 1) - start;
+            if (duration > 0) output(CuesWithTiming(std::move(cues), start, duration));
+        };
+        bool startedInMiddleOfCue = false;
+        if (options.startTimeUs != kTimeUnset && startIndex < count) {
+            std::vector<Cue> cuesAtStart = subtitle.GetCues(options.startTimeUs);
+            const std::int64_t firstEvent = subtitle.GetEventTime(startIndex);
+            if (!cuesAtStart.empty() && options.startTimeUs < firstEvent) {
+                output(CuesWithTiming(std::move(cuesAtStart), options.startTimeUs, firstEvent - options.startTimeUs));
+                startedInMiddleOfCue = true;
+            }
+        }
+        for (int i = startIndex; i < count; ++i) outputEvent(i);
+        if (options.outputAllCues) {
+            const int endIndex = startedInMiddleOfCue ? startIndex - 1 : startIndex;
+            for (int i = 0; i < endIndex; ++i) outputEvent(i);
+            if (startedInMiddleOfCue)
+                output(CuesWithTiming(subtitle.GetCues(options.startTimeUs), subtitle.GetEventTime(endIndex), options.startTimeUs - subtitle.GetEventTime(endIndex)));
+        }
+    }
+
 }

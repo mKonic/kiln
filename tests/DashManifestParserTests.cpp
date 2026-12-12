@@ -604,7 +604,14 @@ TEST(XmlPullParserResolvesNamespaces) {
     // Without namespace processing, names keep their prefixes.
     XmlPullParser raw(doc);
     CHECK(raw.Next() == XmlPullParser::START_TAG && raw.GetAttributeValue("ttp:frameRate") == "25" && raw.GetNamespace().empty());
-    // An undeclared prefix is an error.
+    // An undeclared prefix is an error, as is an empty prefixed namespace.
     XmlPullParser undeclared("<a:b/>", true);
     CHECK_THROWS(undeclared.Next());
+    XmlPullParser empty(R"(<a xmlns:p=""/>)", true);
+    CHECK_THROWS(empty.Next());
+    // kXML2 keeps a repeated attribute, and the last one wins, xmlns included.
+    XmlPullParser repeated(R"(<a xmlns="urn:one" xmlns="urn:two" x="1" x="2"/>)", true);
+    CHECK(repeated.Next() == XmlPullParser::START_TAG && repeated.GetNamespace() == "urn:two" && repeated.GetAttributeValue("x") == "2");
+    XmlPullParser repeatedRaw(R"(<a x="1" x="2"/>)");
+    CHECK(repeatedRaw.Next() == XmlPullParser::START_TAG && repeatedRaw.GetAttributeCount() == 2 && repeatedRaw.GetAttributeValue("x") == "2");
 }

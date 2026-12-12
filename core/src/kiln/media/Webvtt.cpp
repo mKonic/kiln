@@ -208,7 +208,9 @@ namespace kiln::media {
         }
     }
 
-    std::uint32_t ParseCssColor(std::string_view raw) {
+    std::uint32_t ParseCssColor(std::string_view raw) { return detail::ParseColorInternal(raw, true); }
+
+    std::uint32_t detail::ParseColorInternal(std::string_view raw, bool alphaHasFloatFormat) {
         if (raw.empty()) throw std::invalid_argument("empty colour");
         std::string e;
         for (char c : raw) if (c != ' ') e += c;
@@ -240,7 +242,12 @@ namespace kiln::media {
             if (!v.starts_with(prefix) || v.size() < prefix.size() + 1 || v.back() != ')') return std::nullopt;
             return SplitAll(v.substr(prefix.size(), v.size() - prefix.size() - 1), ',');
         };
-        if (e.starts_with("rgba")) {
+        if (e.starts_with("rgba") && !alphaHasFloatFormat) {
+            // ^rgba\((\d{1,3}),(\d{1,3}),(\d{1,3}),(\d{1,3})\)$, the alpha 0 to 255.
+            if (auto p = inside("rgba("); p && p->size() == 4 && AllDigits((*p)[0], 1, 3) && AllDigits((*p)[1], 1, 3) && AllDigits((*p)[2], 1, 3) &&
+                                          AllDigits((*p)[3], 1, 3))
+                return Argb(std::stoi((*p)[3]), std::stoi((*p)[0]), std::stoi((*p)[1]), std::stoi((*p)[2]));
+        } else if (e.starts_with("rgba")) {
             // ^rgba\((\d{1,3}),(\d{1,3}),(\d{1,3}),(\d*\.?\d*?)\)$, the alpha 0 to 1.
             if (auto p = inside("rgba("); p && p->size() == 4 && AllDigits((*p)[0], 1, 3) && AllDigits((*p)[1], 1, 3) && AllDigits((*p)[2], 1, 3)) {
                 const std::string& a = (*p)[3];
@@ -957,38 +964,7 @@ namespace kiln::media {
     }
 
     void WebvttSubtitle::ToCuesWithTiming(const SubtitleOutputOptions& options, const kiln::Function<void(CuesWithTiming)>& output) const {
-        const int count = GetEventTimeCount();
-        auto startIndex = [&]() {
-            if (options.startTimeUs == kTimeUnset) return 0;
-            int next = GetNextEventTimeIndex(options.startTimeUs);
-            if (next == kIndexUnset) next = count;
-            if (next > 0 && GetEventTime(next - 1) == options.startTimeUs) --next;
-            return next;
-        }();
-        auto outputEvent = [&](int index) {
-            const std::int64_t start = GetEventTime(index);
-            std::vector<Cue> cues = GetCues(start);
-            if (cues.empty()) return;   // already in the previous one's duration
-            if (index == count - 1) throw std::logic_error("the last cue list must be empty");
-            const std::int64_t duration = GetEventTime(index + 1) - start;
-            if (duration > 0) output(CuesWithTiming(std::move(cues), start, duration));
-        };
-        bool startedInMiddleOfCue = false;
-        if (options.startTimeUs != kTimeUnset && startIndex < count) {
-            std::vector<Cue> cuesAtStart = GetCues(options.startTimeUs);
-            const std::int64_t firstEvent = GetEventTime(startIndex);
-            if (!cuesAtStart.empty() && options.startTimeUs < firstEvent) {
-                output(CuesWithTiming(std::move(cuesAtStart), options.startTimeUs, firstEvent - options.startTimeUs));
-                startedInMiddleOfCue = true;
-            }
-        }
-        for (int i = startIndex; i < count; ++i) outputEvent(i);
-        if (options.outputAllCues) {
-            const int endIndex = startedInMiddleOfCue ? startIndex - 1 : startIndex;
-            for (int i = 0; i < endIndex; ++i) outputEvent(i);
-            if (startedInMiddleOfCue)
-                output(CuesWithTiming(GetCues(options.startTimeUs), GetEventTime(endIndex), options.startTimeUs - GetEventTime(endIndex)));
-        }
+        media::ToCuesWithTiming(*this, options, output);
     }
 
     // --- WebvttParser ------------------------------------------------------------------------------

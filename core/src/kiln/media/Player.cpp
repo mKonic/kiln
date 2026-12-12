@@ -5,6 +5,7 @@
 #include "kiln/media/Captioning.h"
 #include "kiln/media/Ssa.h"
 #include "kiln/media/Subrip.h"
+#include "kiln/media/Ttml.h"
 #include "kiln/media/Webvtt.h"
 #include "kiln/net/Http.h"
 #include "kiln/runtime/Task.h"
@@ -43,10 +44,12 @@ namespace kiln::media {
                 if (path.ends_with(".vtt")) mime = "text/vtt";
                 else if (path.ends_with(".srt")) mime = "application/x-subrip";
                 else if (path.ends_with(".ssa") || path.ends_with(".ass")) mime = "text/x-ssa";
+                else if (path.ends_with(".ttml") || path.ends_with(".dfxp")) mime = "application/ttml+xml";
             }
             if (mime == "text/vtt") return std::make_unique<WebvttParser>();
             if (mime == "application/x-subrip") return std::make_unique<SubripParser>();
             if (mime == "text/x-ssa") return std::make_unique<SsaParser>();
+            if (mime == "application/ttml+xml") return std::make_unique<TtmlParser>();
             return nullptr;
         }
 

@@ -21,12 +21,16 @@ namespace kiln::media::detail {
     // Float.parseFloat: trimmed; a signed decimal with an optional exponent and f / d suffix, NaN
     // or Infinity.
     float JavaParseFloat(std::string_view raw);
+    // ColorParser.parseColorInternal: #RRGGBB, #RRGGBBAA, rgb(), rgba() (alpha 0 to 1 when
+    // alphaHasFloatFormat, CSS; else 0 to 255, TTML) or a colour name; std::invalid_argument.
+    std::uint32_t ParseColorInternal(std::string_view expression, bool alphaHasFloatFormat);
     // Util.split(value, regex) for a one-character separator: String.split with limit -1.
     std::vector<std::string> SplitAll(std::string_view s, char sep);
 
     // SpannableStringBuilder with the spans media3 sets (UTF-16, so positions are Java's).
     struct Span {
-        enum class Kind { Style, Underline, Strikethrough, Foreground, Background, Typeface, AbsoluteSize, RelativeSize, TextCombine, Ruby, Voice };
+        enum class Kind { Style, Underline, Strikethrough, Foreground, Background, Typeface, AbsoluteSize, RelativeSize, TextCombine, Ruby, Voice,
+                              TextEmphasis, DeleteText };
         Kind kind;
         int start = 0, end = 0;
         static constexpr int kStyleBold = 1, kStyleItalic = 2;   // Typeface.BOLD, ITALIC
@@ -34,7 +38,8 @@ namespace kiln::media::detail {
         std::uint32_t color = 0;
         float size = 0;                // AbsoluteSize (px, dip), RelativeSize
         std::string value;             // Typeface family, ruby text, voice
-        int position = kTextAnnotationPositionUnknown;   // Ruby
+        int position = kTextAnnotationPositionUnknown;   // Ruby, TextEmphasis
+        int markShape = 0, markFill = 0;                  // TextEmphasis (TextEmphasisSpan's constants)
     };
     struct Spannable {
         std::u16string text;
