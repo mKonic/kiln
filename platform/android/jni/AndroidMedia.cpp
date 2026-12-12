@@ -15,6 +15,8 @@
 #include "kiln/media/Webvtt.h"
 #include "kiln/media/stream/SegmentProbe.h"
 #include "kiln/media/stream/AdaptiveSource.h"
+#include "kiln/media/stream/CeaTrackBuffer.h"
+#include "kiln/media/stream/CeaTransport.h"
 #include "kiln/media/stream/MatroskaText.h"
 #include "kiln/media/stream/Mp4Text.h"
 #include "kiln/media/stream/BandwidthMeter.h"
@@ -234,8 +236,10 @@ namespace kiln::android {
                 enum class Kind { Format, Sample, End, NoTrack } kind = Kind::Sample;
                 FormatPtr format;   // Format: the piece's track format
                 std::int64_t minPresentationUs = media::stream::kTimeUnset;
+                std::optional<std::pair<int, std::int64_t>> pieceBoundary;   // discontinuity number and piece start
                 std::vector<std::uint8_t> data;   // Sample
                 std::int64_t timeUs = 0;
+                bool encrypted = false;
             };
             virtual ~SampleSource() = default;
             virtual std::optional<Item> Pop() = 0;
@@ -405,7 +409,8 @@ namespace kiln::android {
                         continue;
                     }
                     first = false;
-                    Push({ .kind = Item::Kind::Format, .format = std::move(format), .minPresentationUs = piece->MinPresentationUs() });
+                    Push({ .kind = Item::Kind::Format, .format = std::move(format), .minPresentationUs = piece->MinPresentationUs(),
+                           .pieceBoundary = std::pair(piece->Discontinuity(), piece->StartUs()) });
                     // Known once the piece can open (CanOpen waits for TS and packed audio's).
                     const std::int64_t offsetUs = piece->TimeOffsetUs().value_or(piece->StartUs());
                     for (;;) {
@@ -424,6 +429,8 @@ namespace kiln::android {
                         }
                         sample.data.resize(std::size_t(n));
                         sample.timeUs = sampleUs + offsetUs;
+                        sample.minPresentationUs = piece->MinPresentationUs();
+                        sample.encrypted = m_Video && (AMediaExtractor_getSampleFlags(e.extractor) & AMEDIAEXTRACTOR_SAMPLE_FLAG_ENCRYPTED);
                         Push(std::move(sample));
                         AMediaExtractor_advance(e.extractor);
                     }
@@ -761,6 +768,9 @@ namespace kiln::android {
                 m_Audio.reset();
                 m_EmbeddedText.reset();
                 m_EmbeddedTextParser.reset();
+                m_InbandCaptions.reset();
+                m_InbandTrack = -1;
+                m_InbandDiscontinuity.reset();
                 m_MatroskaText.reset();
                 m_MatroskaTrack = 0;
                 m_MatroskaTextBusy = false;
@@ -1079,6 +1089,10 @@ namespace kiln::android {
                 if (!periodPositionUs && LiveControlled()) m_LiveSpeedControl.SetTargetLiveOffsetOverrideUs(startUs < 0 ? kTimeUnset : LiveOffsetUs(positionUs));
                 m_StreamSelection = SelectStreamGroups();
                 const StreamSelection& sel = m_StreamSelection;
+                if (sel.videoGroup >= 0) {
+                    const auto& captions = m_Adaptive->Groups()[sel.videoGroup].embeddedCaptions;
+                    if (!captions.empty()) m_InbandCaptions = std::make_unique<CeaTrackBuffer>(captions);
+                }
                 ReportStreamTracks();
                 if (sel.videoGroup < 0 && sel.audioGroup < 0) return Fail("no audio or video in " + uri, media::PlaybackException::ParsingContainerUnsupported);
                 const bool muxed = sel.audioGroup >= 0 && sel.audioGroup == sel.videoGroup;
@@ -1295,6 +1309,12 @@ namespace kiln::android {
                         audio.trackSelected = { int(i) == sel.audioGroup };
                         m_State.tracks.groups.push_back(std::move(audio));
                     }
+                    for (std::size_t c = 0; c < g.embeddedCaptions.size(); ++c) {
+                        const auto& format = g.embeddedCaptions[c];
+                        m_State.tracks.groups.push_back({ .id = g.id + ":cc:" + std::to_string(c), .type = media::TrackType::Text,
+                                                         .formats = { format }, .trackSupported = { videoHere && !format.drmInitData },
+                                                         .trackSelected = { false } });
+                    }
                 }
             }
 
@@ -1351,6 +1371,57 @@ namespace kiln::android {
 
             // The reader's items into the decoder: formats (codec-specific data, or a drain for a
             // new decoder), samples, and the end.
+            void CaptionPiece(const Track& track, const SampleSource::Item& item) {
+                if (!track.video || !m_InbandCaptions || !item.pieceBoundary) return;
+                const auto [discontinuity, startUs] = *item.pieceBoundary;
+                if (m_InbandDiscontinuity && *m_InbandDiscontinuity != discontinuity) m_InbandCaptions->Discontinuity(startUs);
+                m_InbandDiscontinuity = discontinuity;
+            }
+            void CaptionSample(const Track& track, const SampleSource::Item& item) {
+                if (!track.video || !m_InbandCaptions || item.encrypted || item.timeUs < item.minPresentationUs) return;
+                using namespace media::stream;
+                std::optional<CeaVideoCodec> codec;
+                if (track.mime == MimeTypes::VIDEO_H264) codec = CeaVideoCodec::Avc;
+                else if (track.mime == MimeTypes::VIDEO_H265) codec = CeaVideoCodec::Hevc;
+                else if (track.mime == MimeTypes::VIDEO_MPEG2) codec = CeaVideoCodec::Mpeg2;
+                if (codec) ReadCeaVideoSample(item.data, *codec, [&](auto data) { m_InbandCaptions->Queue(item.timeUs, data); });
+            }
+            void ProcessInbandCaptions() {
+                if (!m_InbandCaptions) return;
+                if (auto cues = m_InbandCaptions->Advance(ClockUs(), m_InbandTrack); cues && onCues)
+                    onCues({ std::move(*cues) }, false, m_LoadId, m_TextGeneration, media::CueReplacementBehavior::Replace);
+            }
+            // No rendering surface is needed to read captions. Advance the same sample
+            // reader near the clock; attaching a surface after reading reseeks the video.
+            void FeedCaptionVideoWithoutSurface(Track& t) {
+                if (!t.video || !t.stream || !m_InbandCaptions || m_InbandTrack < 0) return;
+                const auto through = ClockUs() + 250'000;
+                for (int i = 0; i < 8 && !t.inputDone; ++i) {
+                    if (!t.pending) t.pending = t.sampleReader->Pop();
+                    if (!t.pending) break;
+                    auto& item = *t.pending;
+                    switch (item.kind) {
+                        case SampleSource::Item::Kind::Format: {
+                            CaptionPiece(t, item);
+                            const char* mime = nullptr;
+                            AMediaFormat_getString(item.format.get(), AMEDIAFORMAT_KEY_MIME, &mime);
+                            t.mime = mime ? mime : "";
+                            if (t.format) AMediaFormat_delete(t.format);
+                            t.format = item.format.release();
+                            break;
+                        }
+                        case SampleSource::Item::Kind::Sample:
+                            if (item.timeUs > through) return;
+                            CaptionSample(t, item);
+                            t.fed = true;
+                            break;
+                        case SampleSource::Item::Kind::End: t.inputDone = true; break;
+                        case SampleSource::Item::Kind::NoTrack: break;
+                    }
+                    t.pending.reset();
+                }
+            }
+
             void FeedStreamInput(Track& t) {
                 for (int i = 0; i < 8 && !t.inputDone; ++i) {
                     if (t.reinitFormat) {
@@ -1367,6 +1438,7 @@ namespace kiln::android {
                     }
                     TrackReader::Item& item = *t.pending;
                     if (item.kind == TrackReader::Item::Kind::Format) {
+                        CaptionPiece(t, item);
                         if (item.minPresentationUs != media::stream::kTimeUnset) t.seekTargetUs = std::max(t.seekTargetUs, item.minPresentationUs);
                         const char* mime = nullptr;
                         AMediaFormat_getString(item.format.get(), AMEDIAFORMAT_KEY_MIME, &mime);
@@ -1397,6 +1469,7 @@ namespace kiln::android {
                         t.pending.reset();
                         return;
                     }
+                    CaptionSample(t, item);
                     const size_t n = buffer ? std::min(capacity, item.data.size()) : 0;
                     if (n) std::memcpy(buffer, item.data.data(), n);
                     AMediaCodec_queueInputBuffer(t.codec, size_t(idx), 0, n, std::uint64_t(std::max<std::int64_t>(item.timeUs, 0)), 0);
@@ -1436,6 +1509,7 @@ namespace kiln::android {
                 m_EmbeddedText.reset();
                 m_EmbeddedTextParser.reset();
                 m_MatroskaTrack = 0;
+                m_InbandTrack = -1;
                 m_MatroskaTextBusy = false;
                 if (m_MatroskaText) m_MatroskaText->Select(0);
                 m_TextGroup = group;
@@ -1466,6 +1540,16 @@ namespace kiln::android {
                     return;
                 }
                 const auto& groups = m_Adaptive->Groups();
+                if (m_InbandCaptions && track == 0) {
+                    const auto& video = groups[m_StreamSelection.videoGroup];
+                    for (std::size_t i = 0; i < video.embeddedCaptions.size(); ++i) {
+                        if (group != video.id + ":cc:" + std::to_string(i) || video.embeddedCaptions[i].drmInitData) continue;
+                        m_InbandTrack = int(i);
+                        if (auto cues = m_InbandCaptions->Current(m_InbandTrack); cues && onCues)
+                            onCues({ std::move(*cues) }, false, m_LoadId, m_TextGeneration, media::CueReplacementBehavior::Replace);
+                        return;
+                    }
+                }
                 for (std::size_t i = 0; i < groups.size(); ++i) {
                     if (groups[i].id != group || groups[i].type != media::TrackType::Text) continue;
                     if (track < 0 || track >= int(groups[i].formats.size()) || !TextSupported(groups[i].formats[std::size_t(track)])) return;
@@ -2002,6 +2086,11 @@ namespace kiln::android {
                     RestartMatroskaText();
                     if (onCues) onCues({}, true, m_LoadId, m_TextGeneration, {});
                 }
+                if (m_InbandCaptions) {
+                    m_InbandCaptions->Reset();
+                    m_InbandDiscontinuity.reset();
+                    if (m_InbandTrack >= 0 && onCues) onCues({}, true, m_LoadId, m_TextGeneration, {});
+                }
                 if (m_EmbeddedText) {
                     AMediaExtractor_seekTo(m_EmbeddedText->extractor, us, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
                     m_EmbeddedText->inputDone = false;
@@ -2111,7 +2200,7 @@ namespace kiln::android {
 
             // --- decoding ------------------------------------------------------------------------
             void FeedInput(Track& t) {
-                if (!t.codec) return;
+                if (!t.codec) return FeedCaptionVideoWithoutSurface(t);
                 if (t.streamed) return FeedStreamInput(t);
                 for (int i = 0; i < 4 && !t.inputDone; ++i) {
                     ssize_t idx = AMediaCodec_dequeueInputBuffer(t.codec, 0);
@@ -2396,6 +2485,7 @@ namespace kiln::android {
                     ProcessMatroskaText();
                 }
                 if (m_Video) FeedInput(*m_Video);
+                ProcessInbandCaptions();
                 if (m_Audio) FeedInput(*m_Audio);
                 if (m_Audio) DrainAudio();
                 if (m_Video) DrainVideo();
@@ -2573,6 +2663,9 @@ namespace kiln::android {
             std::string m_TextGroup;
             int m_TextTrack = -1;
             std::uint64_t m_TextGeneration = 0;
+            std::unique_ptr<media::stream::CeaTrackBuffer> m_InbandCaptions;
+            int m_InbandTrack = -1;
+            std::optional<int> m_InbandDiscontinuity;
             std::unique_ptr<Track> m_EmbeddedText;
             std::unique_ptr<media::SubtitleParser> m_EmbeddedTextParser;
             std::int64_t m_EmbeddedTextReadThroughUs = media::kTimeUnset;

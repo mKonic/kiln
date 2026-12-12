@@ -1,5 +1,9 @@
 #include "Check.h"
+#include "kiln/media/stream/CeaTrackBuffer.h"
 #include "kiln/media/stream/CeaTransport.h"
+#include "kiln/media/stream/StreamUtil.h"
+
+#include <bit>
 
 using namespace kiln::media::stream;
 
@@ -57,4 +61,38 @@ TEST(CeaTransportChecksMessageBoundariesAndMpeg2UserData) {
                      0, 2, 0x94, 0x29, 0x80 }; // a short cc_data payload followed by another SEI
     CHECK(Extract(sei, CeaVideoCodec::Avc).empty());
     CHECK(Extract(Bytes{ 0, 0, 1, 6, 4, 0xff, 0xff }, CeaVideoCodec::Avc).empty());
+}
+
+TEST(CeaTransportRetainsUnselectedChannelsAndClearsAtDiscontinuities) {
+    using namespace kiln::media;
+    const auto parity = [](int v) { return std::uint8_t(v | ((std::popcount(unsigned(v)) % 2) ? 0 : 0x80)); };
+    const auto triplet = [&](int field, int a, int b) { return Bytes{ std::uint8_t(0xfc + field), parity(a), parity(b) }; };
+    const auto show = [&](int field, int a, int b) {
+        auto msg = triplet(field, 0x14 + field, 0x29);
+        Append(msg, triplet(field, a, b));
+        return msg;
+    };
+    const auto text = [](const auto& group) {
+        return group && group->cues.size() == 1 ? group->cues.front().text.Text() : std::string();
+    };
+    CeaTrackBuffer track({ Format{ .sampleMimeType = MimeTypes::APPLICATION_CEA608, .accessibilityChannel = 1 },
+                           Format{ .sampleMimeType = MimeTypes::APPLICATION_CEA608, .accessibilityChannel = 3 } });
+    track.Queue(200, triplet(0, 'B', 'B'));   // later PTS arrives first
+    track.Queue(100, show(0, 'A', 'A'));
+    track.Queue(100, show(1, 'C', 'C'));
+    CHECK(!track.Advance(99, 0));
+    CHECK_EQ(text(track.Advance(100, 0)), "AA");
+    CHECK_EQ(text(track.Current(1)), "CC");
+    CHECK(!track.Advance(200, 1));
+    CHECK_EQ(text(track.Current(0)), "AABB");
+    track.Queue(350, triplet(0, 'X', 'X'));
+    track.Discontinuity(300);
+    CHECK(!track.Advance(299, 0));
+    const auto clear = track.Advance(300, 0);
+    CHECK(clear && clear->startTimeUs == 300 && clear->cues.empty());
+    CHECK(!track.Advance(350, 0));
+    track.Queue(400, show(1, 'D', 'D'));
+    CHECK_EQ(text(track.Advance(400, 1)), "DD");
+    track.Reset();
+    CHECK(!track.Current(1));
 }

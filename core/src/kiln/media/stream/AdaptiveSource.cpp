@@ -308,6 +308,10 @@ namespace kiln::media::stream {
                         main.embeddedAudio = DeriveAudioFormat(unique[0]->format, mv.muxedAudioFormat, false);
                     if (main.type == TrackType::Video && audioCodecs == 0 && videoCodecs == 0 && audios.empty())
                         main.embeddedAudio = Format{};   // unknown codecs: the segments may hold audio
+                    if (main.type == TrackType::Video && mv.muxedCaptionFormats) {
+                        main.embeddedCaptions = *mv.muxedCaptionFormats;
+                        for (auto& caption : main.embeddedCaptions) caption.cueReplacementBehavior = CueReplacementBehavior::Replace;
+                    }
                     m_Groups.push_back(std::move(main));
                     m_GroupUrls.push_back(std::move(urls));
                 }
@@ -537,6 +541,59 @@ namespace kiln::media::stream {
         // DashMediaSource.MIN_LIVE_DEFAULT_START_POSITION_US.
         constexpr std::int64_t kMinLiveStartPositionUs = 5'000'000;
 
+        // DashMediaPeriod.getClosedCaptionTrackFormats: the first recognized descriptor
+        // of the grouped sets. An absent or malformed service list gives one default service.
+        std::vector<Format> DashCaptionFormats(const std::vector<AdaptationSet>& sets, const std::vector<int>& group) {
+            const auto service = [](std::string_view value, bool is608) -> std::optional<std::pair<int, std::string_view>> {
+                if (value.find_first_of("\r\n") != std::string_view::npos) return {};
+                if (is608) {
+                    if (!value.starts_with("CC")) return {};
+                    value.remove_prefix(2);
+                }
+                if (value.empty() || value.front() < '1' || value.front() > '4') return {};
+                const int channel = value.front() - '0';
+                value.remove_prefix(1);
+                const std::string_view prefix = is608 ? "=" : "=lang:";
+                if (!value.starts_with(prefix)) return {};
+                value.remove_prefix(prefix.size());
+                if (value.empty()) return {};
+                if (!is608) {
+                    const auto comma = value.find(',');
+                    if (comma != std::string_view::npos && comma == value.size() - 1) return {};
+                    value = value.substr(0, comma);
+                    if (value.empty() || value.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") !=
+                                             std::string_view::npos) return {};
+                }
+                return std::pair(channel, value);
+            };
+            for (int index : group) {
+                const auto& set = sets[std::size_t(index)];
+                for (const auto& d : set.accessibilityDescriptors) {
+                    const bool is608 = d.schemeIdUri == "urn:scte:dash:cc:cea-608:2015";
+                    if (!is608 && d.schemeIdUri != "urn:scte:dash:cc:cea-708:2015") continue;
+                    Format base;
+                    base.id = std::to_string(set.id) + (is608 ? ":cea608" : ":cea708");
+                    base.sampleMimeType = is608 ? MimeTypes::APPLICATION_CEA608 : MimeTypes::APPLICATION_CEA708;
+                    base.cueReplacementBehavior = CueReplacementBehavior::Replace;
+                    std::vector<Format> result;
+                    std::string_view services = d.value;
+                    for (;;) {
+                        const auto semicolon = services.find(';');
+                        const auto parsed = service(services.substr(0, semicolon), is608);
+                        if (!parsed) return { base };
+                        auto f = base;
+                        f.accessibilityChannel = parsed->first;
+                        f.language = NormalizeLanguageCode(parsed->second);
+                        f.id += ':' + std::to_string(parsed->first);
+                        result.push_back(std::move(f));
+                        if (semicolon == std::string_view::npos) return result;
+                        services.remove_prefix(semicolon + 1);
+                    }
+                }
+            }
+            return {};
+        }
+
         class DashSource final : public AdaptiveSource {
         public:
             DashSource(std::shared_ptr<SegmentFetcher> fetcher, std::function<std::int64_t()> now) : AdaptiveSource(Protocol::Dash, std::move(fetcher), std::move(now)) {}
@@ -722,9 +779,12 @@ namespace kiln::media::stream {
                     for (int i : list)
                         for (const auto& rep : sets[std::size_t(i)].representations) g.formats.push_back(rep->format);
                     if (g.formats.empty()) continue;
-                    if (g.type == TrackType::Video && !havePrimary) {
-                        g.primary = true;
-                        havePrimary = true;
+                    if (g.type == TrackType::Video) {
+                        g.embeddedCaptions = DashCaptionFormats(sets, list);
+                        if (!havePrimary) {
+                            g.primary = true;
+                            havePrimary = true;
+                        }
                     }
                     m_GroupSets.push_back(list);
                     m_Groups.push_back(std::move(g));

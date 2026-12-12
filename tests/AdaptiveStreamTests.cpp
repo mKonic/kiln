@@ -222,6 +222,28 @@ TEST(AdaptiveStream_hls_variantsFormOneVideoGroupWithMuxedAudio) {
     CHECK_EQ(t.segments[2].sequence, std::int64_t(2));
 }
 
+TEST(AdaptiveStream_hls_exposesMuxedCaptionServicesWithoutSubtitleUrls) {
+    HlsFixture f;
+    f.http->Set("https://x/master.m3u8", R"(#EXTM3U
+#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="English",LANGUAGE="en-US",DEFAULT=YES,AUTOSELECT=YES,INSTREAM-ID="CC1"
+#EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS,GROUP-ID="cc",NAME="Spanish",LANGUAGE="es",INSTREAM-ID="SERVICE12"
+#EXT-X-STREAM-INF:BANDWIDTH=500000,RESOLUTION=640x360,CODECS="avc1.64001e,mp4a.40.2",CLOSED-CAPTIONS="cc"
+low/index.m3u8
+)");
+    const auto source = f.Open();
+    CHECK_EQ(source->Groups().size(), 1u);
+    const auto& captions = source->Groups().front().embeddedCaptions;
+    CHECK_EQ(captions.size(), 2u);
+    if (captions.size() != 2) return;
+    CHECK_EQ(captions[0].sampleMimeType, MimeTypes::APPLICATION_CEA608);
+    CHECK_EQ(captions[0].accessibilityChannel, 1);
+    CHECK(captions[0].selectionFlags & kSelectionFlagDefault);
+    CHECK_EQ(captions[1].sampleMimeType, MimeTypes::APPLICATION_CEA708);
+    CHECK_EQ(captions[1].accessibilityChannel, 12);
+    CHECK_EQ(captions[1].language, "es");
+    CHECK(captions[1].cueReplacementBehavior == CueReplacementBehavior::Replace);
+}
+
 TEST(AdaptiveStream_hls_redirect_resolvesAgainstTheUrlThatAnswered) {
     HlsFixture f;
     f.http->redirects["https://short/s"] = "https://x/master.m3u8";
@@ -469,6 +491,43 @@ TEST(AdaptiveStream_dash_template_groupsSegmentsAndOffsets) {
     CHECK(piece->TimeOffsetUs() == std::optional<std::int64_t>(2'000'000));
     const Bytes bytes = ReadAll(*piece);
     CHECK_EQ(std::string(bytes.begin(), bytes.end()), std::string("INITa1SEGa12SEGa13SEGa14"));
+}
+
+TEST(AdaptiveStream_dash_readsCaptionServicesFromGroupedVideoSets) {
+    HlsFixture f;
+    const auto open = [&](std::string scheme, std::string value) {
+        f.http->Set("https://d/cc.mpd", R"(<MPD type="static" mediaPresentationDuration="PT2S">
+          <Period><AdaptationSet id="1" mimeType="video/mp4">
+            <SupplementalProperty schemeIdUri="urn:mpeg:dash:adaptation-set-switching:2016" value="2"/>
+            <Representation id="v1" codecs="avc1.64001e" bandwidth="128"><BaseURL>v1.mp4</BaseURL></Representation>
+          </AdaptationSet><AdaptationSet id="2" mimeType="video/mp4">
+            <Accessibility schemeIdUri=")" + scheme + R"(" value=")" + value + R"("/>
+            <Representation id="v2" codecs="avc1.64001e" bandwidth="256"><BaseURL>v2.mp4</BaseURL></Representation>
+          </AdaptationSet></Period></MPD>)");
+        auto s = AdaptiveSource::Open("https://d/cc.mpd", "", f.fetcher, [&] { return f.nowMs.load(); });
+        CHECK_EQ(s->Groups().size(), 1u);
+        return s->Groups().front().embeddedCaptions;
+    };
+    auto captions = open("urn:scte:dash:cc:cea-608:2015", "CC1=eng;CC3=spa");
+    CHECK_EQ(captions.size(), 2u);
+    if (captions.size() == 2) {
+        CHECK_EQ(captions[0].sampleMimeType, MimeTypes::APPLICATION_CEA608);
+        CHECK_EQ(captions[0].language, NormalizeLanguageCode("eng"));
+        CHECK_EQ(captions[1].accessibilityChannel, 3);
+        CHECK_EQ(captions[1].id, "2:cea608:3");
+    }
+    captions = open("urn:scte:dash:cc:cea-708:2015", "1=lang:eng;4=lang:spa,er:1");
+    CHECK_EQ(captions.size(), 2u);
+    if (captions.size() == 2) {
+        CHECK_EQ(captions[1].sampleMimeType, MimeTypes::APPLICATION_CEA708);
+        CHECK_EQ(captions[1].accessibilityChannel, 4);
+    }
+    captions = open("urn:scte:dash:cc:cea-708:2015", "1=lang:eng;invalid");
+    CHECK_EQ(captions.size(), 1u);
+    if (!captions.empty()) {
+        CHECK_EQ(captions[0].accessibilityChannel, -1);
+        CHECK_EQ(captions[0].id, "2:cea708");
+    }
 }
 
 TEST(AdaptiveStream_dash_ttmlDocumentsKeepTheirPeriodTimeline) {

@@ -63,6 +63,8 @@ namespace kiln::media::stream {
         // embeddedAudio is that audio's format when it plays from them (no audio renditions).
         bool primary = false;
         std::optional<Format> embeddedAudio;
+        // These text tracks share the video's samples, not separate rendition URLs.
+        std::vector<Format> embeddedCaptions;
     };
 
     // Where the player's window lies on the period's timeline.

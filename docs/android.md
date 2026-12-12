@@ -1187,6 +1187,10 @@ void Live(kiln::media::Player& player) {
   A stream's audio languages and subtitles appear in `tracks` and are chosen like a file's.
   Subtitle renditions can carry standalone WebVTT, standalone DASH TTML, or WebVTT and TTML
   in fragmented MP4.
+* **Closed captions.** HLS `CLOSED-CAPTIONS` renditions and DASH CEA accessibility descriptors
+  expose their CEA-608/708 services as text tracks. Captions come from the selected video's
+  H.264/H.265 SEI messages or MPEG-2 user data, even without a video surface. Separate MP4
+  `c608` tracks and unannounced services are not supported yet.
 * **Live streams.** `IsCurrentMediaItemLive()` and `IsCurrentMediaItemDynamic()` say whether the
   stream is live and whether its window moves. Playback starts behind the live edge by the
   target offset. That offset comes from `liveConfiguration`, else from the stream (an HLS hold
