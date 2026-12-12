@@ -1155,9 +1155,10 @@ kiln::media::MediaItem WithSubtitles() {
 * **Your own drawing.** `PlayerState::currentCues` and `PlayerListener::onCues` give text or
   bitmap cues. Text uses `AnnotatedString`; bitmap cues carry an `ImageBitmap`.
 * **Embedded timed text.** On Android, MP4 tx3g tracks are selectable under `tracks`. A new
-  sample replaces the previous cues; an empty sample clears them. Seekable local Matroska files
-  (including app assets) expose embedded SubRip, SSA/ASS, WebVTT, PGS, VobSub and DVB tracks.
-  Matroska subtitle extraction over HTTP is not supported yet.
+  sample replaces the previous cues; an empty sample clears them. Seekable local MP4 and
+  QuickTime files also expose separate CEA-608 (`c608`) tracks. Seekable local Matroska files
+  expose embedded SubRip, SSA/ASS, WebVTT, PGS, VobSub and DVB tracks. These local subtitle
+  readers work with app assets; they do not extract `c608` or Matroska tracks over HTTP.
 
 ### Streaming
 
@@ -1189,8 +1190,8 @@ void Live(kiln::media::Player& player) {
   in fragmented MP4.
 * **Closed captions.** HLS `CLOSED-CAPTIONS` renditions and DASH CEA accessibility descriptors
   expose their CEA-608/708 services as text tracks. Captions come from the selected video's
-  H.264/H.265 SEI messages or MPEG-2 user data, even without a video surface. Separate MP4
-  `c608` tracks and unannounced services are not supported yet.
+  H.264/H.265 SEI messages or MPEG-2 user data, even without a video surface. Unannounced
+  services are not discovered yet.
 * **Live streams.** `IsCurrentMediaItemLive()` and `IsCurrentMediaItemDynamic()` say whether the
   stream is live and whether its window moves. Playback starts behind the live edge by the
   target offset. That offset comes from `liveConfiguration`, else from the stream (an HLS hold

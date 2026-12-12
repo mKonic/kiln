@@ -1,0 +1,323 @@
+// Sample table and c608 handling based on Media3's BoxParser and Mp4Extractor.
+// SPDX-License-Identifier: Apache-2.0
+
+#include "kiln/media/stream/Mp4CaptionReader.h"
+
+#include "kiln/media/stream/StreamUtil.h"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <stdexcept>
+
+namespace kiln::media::stream {
+
+    namespace {
+        using Wide = __int128_t;
+        using Bytes = std::span<const std::uint8_t>;
+        constexpr std::uint32_t Tag(std::string_view s) {
+            return (std::uint32_t(s[0]) << 24) | (std::uint32_t(s[1]) << 16) | (std::uint32_t(s[2]) << 8) | std::uint32_t(s[3]);
+        }
+        std::uint32_t Be32(Bytes bytes) {
+            return (std::uint32_t(bytes[0]) << 24) | (std::uint32_t(bytes[1]) << 16) | (std::uint32_t(bytes[2]) << 8) | bytes[3];
+        }
+        std::uint64_t Be64(Bytes bytes) { return (std::uint64_t(Be32(bytes)) << 32) | Be32(bytes.subspan(4)); }
+        std::int64_t Time(Wide value) {
+            if (value <= kTimeUnset || value > INT64_MAX) throw std::invalid_argument("MP4 caption timestamp out of range");
+            return std::int64_t(value);
+        }
+        struct Box {
+            std::uint32_t type = 0;
+            std::uint64_t body = 0, end = 0;
+            explicit operator bool() const { return type != 0; }
+        };
+        void ReadExactly(const Mp4CaptionReadAt& read, std::uint64_t pos, std::span<std::uint8_t> bytes) {
+            while (!bytes.empty()) {
+                const auto n = read(pos, bytes.data(), bytes.size());
+                if (n == 0 || n > bytes.size()) throw std::invalid_argument("truncated MP4 read");
+                pos += n;
+                bytes = bytes.subspan(n);
+            }
+        }
+        Box ReadBox(const Mp4CaptionReadAt& read, std::uint64_t pos, std::uint64_t end) {
+            std::array<std::uint8_t, 8> bytes;
+            if (end - pos < bytes.size()) throw std::invalid_argument("truncated MP4 header");
+            ReadExactly(read, pos, bytes);
+            std::uint64_t size = Be32(bytes), header = 8;
+            const auto tag = Be32(Bytes(bytes).subspan(4));
+            if (size == 1) {
+                if (end - pos < 16) throw std::invalid_argument("truncated MP4 extended size");
+                ReadExactly(read, pos + 8, bytes);
+                size = Be64(bytes);
+                header = 16;
+            } else if (size == 0) size = end - pos;
+            if (size < header || size > end - pos) throw std::invalid_argument("invalid MP4 box boundary");
+            return { tag, pos + header, pos + size };
+        }
+        Box Child(const Mp4CaptionReadAt& read, Box parent, std::uint32_t type) {
+            for (auto pos = parent.body; parent.end - pos >= 8;) {
+                const auto b = ReadBox(read, pos, parent.end);
+                if (b.type == type) return b;
+                pos = b.end;
+            }
+            return {};
+        }
+        class Table {
+        public:
+            Table(const Mp4CaptionReadAt& read, Box box) : m_Read(read), m_Pos(box.body), m_End(box.end) {}
+            void Skip(std::uint64_t n) {
+                if (n > m_End - m_Pos) throw std::invalid_argument("truncated MP4 table");
+                m_Pos += n;
+            }
+            std::uint8_t U8() { return Take(1)[0]; }
+            std::uint16_t U16() { const auto b = Take(2); return (std::uint16_t(b[0]) << 8) | b[1]; }
+            std::uint32_t U32() { return Be32(Take(4)); }
+            std::int32_t I32() { return std::bit_cast<std::int32_t>(U32()); }
+            std::uint64_t U64() { return Be64(Take(8)); }
+            std::int64_t I64() { return std::bit_cast<std::int64_t>(U64()); }
+        private:
+            Bytes Take(std::size_t n) {
+                if (n > m_End - m_Pos) throw std::invalid_argument("truncated MP4 table");
+                if (m_Pos < m_CacheStart || m_Pos + n > m_CacheEnd) {
+                    m_CacheStart = m_Pos;
+                    m_CacheEnd = std::min(m_End - m_Pos, std::uint64_t(m_Cache.size())) + m_Pos;
+                    ReadExactly(m_Read, m_Pos, std::span(m_Cache).first(m_CacheEnd - m_CacheStart));
+                }
+                const auto b = Bytes(m_Cache).subspan(m_Pos - m_CacheStart, n);
+                m_Pos += n;
+                return b;
+            }
+            const Mp4CaptionReadAt& m_Read;
+            std::uint64_t m_Pos, m_End, m_CacheStart = 0, m_CacheEnd = 0;
+            std::array<std::uint8_t, 4096> m_Cache;
+        };
+        struct SampleSizes {
+            Table table;
+            std::uint32_t fixed = 0, compact = 0, count;
+            std::optional<std::uint8_t> nibble;
+            SampleSizes(const Mp4CaptionReadAt& r, Box box) : table(r, box) {
+                table.Skip(4);
+                if (box.type == Tag("stsz")) fixed = table.U32();
+                else {
+                    compact = table.U32() & 0xff;
+                    if (compact != 4 && compact != 8 && compact != 16) throw std::invalid_argument("invalid compact sample size");
+                }
+                count = table.U32();
+            }
+            std::uint32_t Next() {
+                if (fixed) return fixed;
+                if (compact == 8) return table.U8();
+                if (compact == 16) return table.U16();
+                if (compact != 4) return table.U32();
+                if (nibble) { const auto value = *nibble; nibble.reset(); return value; }
+                const auto b = table.U8();
+                nibble = b & 0xf;
+                return b >> 4;
+            }
+        };
+        struct TimeRuns {
+            Table table;
+            std::uint32_t runs = 0, remaining = 0;
+            std::int32_t value = 0;
+            bool missing;
+            TimeRuns(const Mp4CaptionReadAt& r, Box b) : table(r, b), missing(!b) {
+                if (b) { table.Skip(4); runs = table.U32(); }
+            }
+            std::int32_t Next() {
+                if (missing) return 0;
+                while (remaining == 0) {
+                    if (!runs) throw std::invalid_argument("MP4 time table ended early");
+                    --runs;
+                    remaining = table.U32();
+                    value = table.I32(); // Media3 accepts signed offsets even in version 0.
+                }
+                --remaining;
+                return value;
+            }
+        };
+        struct ChunkRun { std::uint32_t first, count, description; };
+        ChunkRun NextChunkRun(Table& t) { return { t.U32(), t.U32(), t.U32() }; }
+        struct MediaHeader { std::uint32_t timescale; std::string language; };
+        MediaHeader ReadHeader(const Mp4CaptionReadAt& read, Box box, bool mdhd) {
+            Table t(read, box);
+            const bool longHeader = t.U32() >> 24 == 1;
+            t.Skip(longHeader ? 16 : 8);
+            MediaHeader out{ .timescale = t.U32() };
+            if (mdhd) {
+                t.Skip(longHeader ? 8 : 4);
+                const int lang = t.U16();
+                for (int shift : { 10, 5, 0 }) out.language += char(0x60 + ((lang >> shift) & 31));
+                if (out.language == "und" || out.language.find_first_not_of("abcdefghijklmnopqrstuvwxyz") != std::string::npos)
+                    out.language.clear();
+                else out.language = NormalizeLanguageCode(out.language);
+            }
+            return out;
+        }
+        bool InMdat(const std::vector<Box>& media, std::uint64_t pos, std::uint32_t size) {
+            auto i = std::upper_bound(media.begin(), media.end(), pos, [](auto offset, const Box& b) { return offset < b.body; });
+            if (i == media.begin()) return false;
+            --i;
+            return i->end >= pos && size <= i->end - pos;
+        }
+
+        // A zero-duration single edit shifts the timeline; normal edits select and
+        // concatenate ranges, with media time -1 inserting an empty span.
+        std::vector<Mp4CaptionSample> ApplyEdits(const Mp4CaptionReadAt& read, Box elst, std::uint32_t movieScale,
+                                                 std::uint32_t mediaScale, std::vector<Mp4CaptionSample> samples) {
+            std::ranges::stable_sort(samples, {}, &Mp4CaptionSample::timeUs); // still in mdhd units
+            std::vector<Mp4CaptionSample> result;
+            if (elst && movieScale) {
+                Table edit(read, elst);
+                const bool ver1 = edit.U32() >> 24 == 1;
+                const auto count = edit.U32();
+                Wide onMovie = 0;
+                for (std::uint32_t i = 0; i < count; ++i) {
+                    const auto duration = ver1 ? edit.U64() : edit.U32();
+                    const auto from = ver1 ? edit.I64() : edit.I32();
+                    if (edit.U32() != 0x10000 || from < -1) throw std::invalid_argument("unsupported MP4 edit rate");
+                    if (from >= 0) {
+                        if (count == 1 && duration == 0) {
+                            for (auto& sample : samples) sample.timeUs = Time((Wide(sample.timeUs) - from) * 1'000'000 / mediaScale);
+                            return samples;
+                        }
+                        for (auto s = std::ranges::lower_bound(samples, from, {}, &Mp4CaptionSample::timeUs); s != samples.end(); ++s) {
+                            const Wide relative = Wide(s->timeUs) - from;
+                            if (relative * movieScale >= Wide(duration) * mediaScale) break;
+                            auto sample = *s;
+                            sample.timeUs = Time(onMovie * 1'000'000 / movieScale + relative * 1'000'000 / mediaScale);
+                            result.push_back(sample);
+                        }
+                    }
+                    onMovie += duration;
+                }
+                if (count) return result;
+            }
+            for (auto& sample : samples) sample.timeUs = Time(Wide(sample.timeUs) * 1'000'000 / mediaScale);
+            return samples;
+        }
+
+        std::optional<Mp4CaptionTrack> ReadTrack(const Mp4CaptionReadAt& read, Box track, const std::vector<Box>& media,
+                                                  std::uint32_t movieScale, std::uint64_t length) {
+            const auto mdia = Child(read, track, Tag("mdia"));
+            const auto stbl = Child(read, Child(read, mdia, Tag("minf")), Tag("stbl"));
+            const auto stsd = Child(read, stbl, Tag("stsd"));
+            if (!stsd || stsd.end - stsd.body < 8) return {};
+            std::vector<bool> descriptions{ false }; // BMFF uses one-based descriptions.
+            for (auto pos = stsd.body + 8; stsd.end - pos >= 8;) {
+                const auto entry = ReadBox(read, pos, stsd.end);
+                pos = entry.end;
+                bool caption = false;
+                if (entry.type == Tag("c608") && entry.end - entry.body >= 8) {
+                    Table header(read, entry);
+                    header.Skip(6);
+                    caption = header.U16() == 1; // data reference to this file
+                }
+                descriptions.push_back(caption);
+            }
+            if (descriptions.size() == 1 || !std::all_of(descriptions.begin() + 1, descriptions.end(), [](bool c608) { return c608; })) return {};
+            const auto header = ReadHeader(read, Child(read, mdia, Tag("mdhd")), true);
+            if (!header.timescale) return {};
+            Table tkhd(read, Child(read, track, Tag("tkhd")));
+            const bool ver1 = tkhd.U32() >> 24 == 1;
+            tkhd.Skip(ver1 ? 16 : 8);
+            const auto id = tkhd.U32();
+            if (!id) return {};
+
+            auto sizeBox = Child(read, stbl, Tag("stsz"));
+            if (!sizeBox) sizeBox = Child(read, stbl, Tag("stz2"));
+            if (!sizeBox) return {};
+            SampleSizes sizes(read, sizeBox);
+            if (!sizes.count || sizes.count > length / 8) return {};
+            auto offsetBox = Child(read, stbl, Tag("stco"));
+            if (!offsetBox) offsetBox = Child(read, stbl, Tag("co64"));
+            const bool wideOffsets = offsetBox.type == Tag("co64");
+            Table offsets(read, offsetBox);
+            offsets.Skip(4);
+            const auto chunkCount = offsets.U32();
+            Table maps(read, Child(read, stbl, Tag("stsc")));
+            maps.Skip(4);
+            auto mappingCount = maps.U32();
+            if (!mappingCount || !chunkCount) return {};
+            auto next = NextChunkRun(maps);
+            if (next.first != 1) return {};
+            ChunkRun run{};
+            const auto stts = Child(read, stbl, Tag("stts"));
+            if (!stts) return {};
+            TimeRuns durations(read, stts), composition(read, Child(read, stbl, Tag("ctts")));
+            std::uint64_t consumed = 0;
+            Wide time = 0;
+            Mp4CaptionTrack result;
+            for (std::uint64_t chunk = 1; chunk <= chunkCount && consumed < sizes.count; ++chunk) {
+                if (chunk == next.first) {
+                    run = next;
+                    if (--mappingCount) {
+                        next = NextChunkRun(maps);
+                        if (next.first <= chunk) throw std::invalid_argument("unordered MP4 chunk runs");
+                    } else next = {};
+                }
+                if (run.description == 0 || run.description >= descriptions.size()) throw std::invalid_argument("unknown MP4 description");
+                auto position = wideOffsets ? offsets.U64() : offsets.U32();
+                for (std::uint32_t i = 0; i < run.count && consumed < sizes.count; ++i, ++consumed) {
+                    const auto size = sizes.Next();
+                    const auto pts = Time(time + composition.Next());
+                    time += durations.Next();
+                    if (position > length || size > length - position) throw std::invalid_argument("MP4 sample outside source");
+                    if (descriptions[run.description] && size >= 8 && InMdat(media, position, size))
+                        result.samples.push_back({ pts, position, size });
+                    position += size;
+                }
+            }
+            if (result.samples.empty()) return {};
+            result.samples = ApplyEdits(read, Child(read, Child(read, track, Tag("edts")), Tag("elst")),
+                                        movieScale, header.timescale, std::move(result.samples));
+            if (result.samples.empty()) return {};
+            result.format.id = std::to_string(id);
+            result.format.sampleMimeType = MimeTypes::APPLICATION_MP4CEA608;
+            result.format.containerMimeType = MimeTypes::VIDEO_MP4;
+            result.format.language = header.language;
+            result.format.cueReplacementBehavior = CueReplacementBehavior::Replace;
+            return result;
+        }
+    }
+
+    std::vector<Mp4CaptionTrack> ReadMp4CaptionTracks(std::uint64_t length, const Mp4CaptionReadAt& readAt) {
+        std::vector<Mp4CaptionTrack> result;
+        if (!readAt) return result;
+        try {
+            Box movie;
+            std::vector<Box> media;
+            for (std::uint64_t pos = 0; length - pos >= 8;) {
+                const auto box = ReadBox(readAt, pos, length);
+                if (box.type == Tag("moov")) movie = box;
+                else if (box.type == Tag("mdat")) media.push_back(box);
+                pos = box.end;
+            }
+            if (!movie || media.empty()) return result;
+            const auto mvhd = Child(readAt, movie, Tag("mvhd"));
+            const auto movieScale = mvhd ? ReadHeader(readAt, mvhd, false).timescale : 0;
+            for (auto pos = movie.body; movie.end - pos >= 8;) {
+                const auto typeOffset = pos + 4;
+                const auto box = ReadBox(readAt, pos, movie.end);
+                pos = box.end;
+                if (box.type != Tag("trak")) continue;
+                try {
+                    if (auto track = ReadTrack(readAt, box, media, movieScale, length)) {
+                        track->trackBoxTypeOffset = typeOffset;
+                        result.push_back(std::move(*track));
+                    }
+                } catch (const std::invalid_argument&) {
+                    // One malformed caption track doesn't prevent A/V or other caption tracks.
+                }
+            }
+        } catch (const std::invalid_argument&) {}
+        return result;
+    }
+
+    std::span<const std::uint8_t> Mp4CaptionPairs(Bytes sample) {
+        if (sample.size() < 8 || Be32(sample.subspan(4)) != Tag("cdat")) return {};
+        const auto length = Be32(sample);
+        if (length < 8 || length > sample.size()) return {};
+        return sample.subspan(8, length - 8);
+    }
+
+}

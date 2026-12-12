@@ -237,10 +237,12 @@ paths = ["libraries/common/src/main/java/androidx/media3/common/text",
 
 [[media3.group]]
 name = "caption-transport"
-kiln = "core/src/kiln/media/stream (CeaTransport, CeaTrackBuffer, AdaptiveSource), platform/android/jni/AndroidMedia"
+kiln = "core/src/kiln/media/stream (CeaTransport, CeaTrackBuffer, AdaptiveSource, Mp4CaptionReader), platform/android/jni/AndroidMedia"
 paths = ["libraries/container/src/main/java/androidx/media3/container/NalUnitUtil.java",
          "libraries/container/src/main/java/androidx/media3/container/ReorderingBufferQueue.java",
          "libraries/extractor/src/main/java/androidx/media3/extractor/CeaUtil.java",
+         "libraries/extractor/src/main/java/androidx/media3/extractor/mp4/BoxParser.java",
+         "libraries/extractor/src/main/java/androidx/media3/extractor/mp4/Mp4Extractor.java",
          "libraries/extractor/src/main/java/androidx/media3/extractor/ts/SeiReader.java",
          "libraries/extractor/src/main/java/androidx/media3/extractor/ts/UserDataReader.java",
          "libraries/exoplayer_dash/src/main/java/androidx/media3/exoplayer/dash/DashMediaPeriod.java",
