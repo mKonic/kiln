@@ -20,16 +20,33 @@ namespace kiln::navigation3 {
 
     using SceneTransitionSpec = kiln::Function<foundation::ContentTransform(foundation::AnimatedContentTransitionScope&)>;
     using PredictivePopTransitionSpec = kiln::Function<foundation::ContentTransform(foundation::AnimatedContentTransitionScope&, ui::SwipeEdge)>;
+    // The latest event of the back gesture in progress (the last one once it has ended). Calling
+    // it before a gesture has started throws std::logic_error.
+    using BackEventProvider = kiln::Function<foundation::NavigationEvent()>;
+    // predictivePopTransformSpec: the enter and exit set by hand while a back gesture is in
+    // progress, reading backEvent() for the gesture's progress, edge and touch position.
+    using PredictivePopTransformSpec =
+        kiln::Function<std::shared_ptr<foundation::MutableContentTransform>(foundation::AnimatedContentTransitionScope&, const BackEventProvider& backEvent)>;
+    // A scene's own predictive pop transition: nullopt falls back to the display's.
+    using ScenePredictivePopTransitionSpec =
+        kiln::Function<std::optional<foundation::ContentTransform>(foundation::AnimatedContentTransitionScope&, ui::SwipeEdge)>;
 
-    // NavDisplay's metadata keys: a scene (its last entry) can bring its own transitions.
+    // NavDisplay's metadata keys: a scene (its last entry) can bring its own transitions. With
+    // both PredictivePopTransformKey and PredictivePopTransitionKey, the transform is used; one
+    // that returns null falls back to the other, then to the display's.
     namespace NavDisplayKeys {
         inline constexpr NavMetadataKey<SceneTransitionSpec> TransitionKey{ "androidx.navigation3.ui.NavDisplay.TransitionKey" };
         inline constexpr NavMetadataKey<SceneTransitionSpec> PopTransitionKey{ "androidx.navigation3.ui.NavDisplay.PopTransitionKey" };
-        inline constexpr NavMetadataKey<PredictivePopTransitionSpec> PredictivePopTransitionKey{ "androidx.navigation3.ui.NavDisplay.PredictivePopTransitionKey" };
+        inline constexpr NavMetadataKey<ScenePredictivePopTransitionSpec> PredictivePopTransitionKey{ "androidx.navigation3.ui.NavDisplay.PredictivePopTransitionKey" };
+        inline constexpr NavMetadataKey<PredictivePopTransformSpec> PredictivePopTransformKey{ "androidx.navigation3.ui.NavDisplay.PredictivePopTransformKey" };
         inline NavMetadata TransitionSpec(SceneTransitionSpec spec) { return Metadata([&](MetadataScope& s) { s.Put(TransitionKey, std::move(spec)); }); }
         inline NavMetadata PopTransitionSpec(SceneTransitionSpec spec) { return Metadata([&](MetadataScope& s) { s.Put(PopTransitionKey, std::move(spec)); }); }
-        inline NavMetadata PredictivePopTransitionSpecOf(PredictivePopTransitionSpec spec) {
+        inline NavMetadata PredictivePopTransitionSpecOf(ScenePredictivePopTransitionSpec spec) {
             return Metadata([&](MetadataScope& s) { s.Put(PredictivePopTransitionKey, std::move(spec)); });
+        }
+        // predictivePopTransformSpec: the spec may return null to fall back.
+        inline NavMetadata PredictivePopTransformSpecOf(PredictivePopTransformSpec spec) {
+            return Metadata([&](MetadataScope& s) { s.Put(PredictivePopTransformKey, std::move(spec)); });
         }
     }
 
@@ -65,7 +82,12 @@ namespace kiln::navigation3 {
         std::optional<foundation::SizeTransform> sizeTransform;
         SceneTransitionSpec transitionSpec = DefaultTransitionSpec();
         SceneTransitionSpec popTransitionSpec = DefaultPopTransitionSpec();
+        // Used while a back gesture is in progress, set along the gesture's progress (the
+        // NavDisplay overloads that take a predictivePopTransitionSpec).
         PredictivePopTransitionSpec predictivePopTransitionSpec = DefaultPredictivePopTransitionSpec();
+        // Set: replaces predictivePopTransitionSpec with a transform of its own (the
+        // NavDisplayTransform overloads).
+        PredictivePopTransformSpec predictivePopTransformSpec;
     };
 
     namespace detail {
@@ -143,7 +165,8 @@ namespace kiln::navigation3 {
             foundation::AnimatedVisibilityScope* animatedContentScope = nullptr;
             bool isPop = false;
             bool started = false;
-            float lastProgress = 0;
+            // The gesture's latest event, kept once it ends (backEventProvider).
+            std::optional<foundation::NavigationEvent> lastEvent;
             std::map<std::uint64_t, std::shared_ptr<const std::set<std::string>>> excluded;
         };
     }
@@ -167,8 +190,7 @@ namespace kiln::navigation3 {
             const ScenePtr<T> previousScene = sceneState.previousScenes.empty() ? nullptr : sceneState.previousScenes.back();
             const foundation::NavigationEventTransitionState gesture = navigationEventState.TransitionState();
             const bool inPredictiveBack = gesture.inProgress && previousScene;
-            const ui::SwipeEdge swipeEdge = gesture.inProgress ? gesture.latestEvent.swipeEdge : ui::SwipeEdge::None;
-            if (gesture.inProgress) book->lastProgress = gesture.latestEvent.progress;
+            if (gesture.inProgress) book->lastEvent = gesture.latestEvent;
 
             const ScenePtr<T> targetScene = inPredictiveBack ? previousScene : scene;
             const std::uint64_t targetKey = detail::SceneKey(*targetScene);
@@ -302,13 +324,24 @@ namespace kiln::navigation3 {
                     return t;
                 },
                 options.contentAlignment,
-                [bookRef, opts, inPredictiveBack, swipeEdge](AnimatedContentTransitionScope& scope) -> std::shared_ptr<foundation::MutableContentTransform> {
+                [bookRef, opts, inPredictiveBack](AnimatedContentTransitionScope& scope) -> std::shared_ptr<foundation::MutableContentTransform> {
                     if (!inPredictiveBack) return nullptr;
-                    ContentTransform spec;
+                    const BackEventProvider backEvent = [bookRef] {
+                        if (!bookRef->lastEvent) throw std::logic_error("backEvent() can only be read after a predictive back gesture has started.");
+                        return *bookRef->lastEvent;
+                    };
+                    const kiln::Function<float()> progress = [backEvent] { return backEvent().progress; };
+                    // The initial scene's transform, then its transition, then the display's.
                     auto it = bookRef->sceneMap.find(scope.initialState.value);
-                    const PredictivePopTransitionSpec* own = it == bookRef->sceneMap.end() ? nullptr : Get(it->second->Metadata(), NavDisplayKeys::PredictivePopTransitionKey);
-                    spec = own ? (*own)(scope, swipeEdge) : opts.predictivePopTransitionSpec(scope, swipeEdge);
-                    return detail::ToMutableTransform(spec, [bookRef] { return bookRef->lastProgress; });
+                    if (it != bookRef->sceneMap.end()) {
+                        const NavMetadata metadata = it->second->Metadata();
+                        if (const auto* own = Get(metadata, NavDisplayKeys::PredictivePopTransformKey))
+                            if (auto t = (*own)(scope, backEvent)) return t;
+                        if (const auto* own = Get(metadata, NavDisplayKeys::PredictivePopTransitionKey))
+                            if (auto spec = (*own)(scope, backEvent().swipeEdge)) return detail::ToMutableTransform(*spec, progress);
+                    }
+                    if (opts.predictivePopTransformSpec) return opts.predictivePopTransformSpec(scope, backEvent);
+                    return detail::ToMutableTransform(opts.predictivePopTransitionSpec(scope, backEvent().swipeEdge), progress);
                 });
 
             // The overlay scenes above the AnimatedContent, topmost last.

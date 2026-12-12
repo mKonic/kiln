@@ -138,6 +138,33 @@ TEST(DataStoreHandlesCorruption) {
     std::filesystem::remove_all(dir);
 }
 
+// ReplaceFileCorruptionHandlerTest: when writing the replacement fails, the read throws the
+// CorruptionException, with the write's error nested in it.
+TEST(DataStoreCorruptionWithAFailedReplacementWriteThrowsTheCorruption) {
+    const std::string dir = test::MakeTempDir("kiln-datastore-");
+    const std::string path = dir + "/corrupt.pb";
+    std::ofstream(path, std::ios::binary) << "garbage";
+    Serializer<int> failingWrite = ByteSerializer();
+    failingWrite.writeTo = [](const int&) -> std::string { throw std::runtime_error("disk full"); };
+    auto store = DataStoreFactory::Create(failingWrite, path, ReplaceFileCorruptionHandler<int>([](const CorruptionException&) { return 42; }));
+    auto out = std::make_shared<Out>();
+    auto nested = std::make_shared<std::string>();
+    Run([&] { return [](auto s, auto o, auto n) -> rt::Task<> {
+        try {
+            co_await rt::First(s->Data());
+        } catch (const CorruptionException& e) {
+            o->threw = true;
+            o->what = e.what();
+            try { std::rethrow_if_nested(e); } catch (const std::runtime_error& inner) { *n = inner.what(); }
+        }
+    }(store, out, nested); });
+    CHECK(out->threw);
+    CHECK_EQ(out->what, std::string("not one byte"));
+    CHECK_EQ(*nested, std::string("disk full"));
+    CHECK_EQ(Read(path), std::string("garbage"));   // the corrupt file is left as it was
+    std::filesystem::remove_all(dir);
+}
+
 TEST(DataStoreRunsMigrationsOnceBeforeReading) {
     const std::string dir = test::MakeTempDir("kiln-datastore-");
     const std::string path = dir + "/migrated.pb";

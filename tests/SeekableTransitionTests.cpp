@@ -11,6 +11,7 @@
 #include "kiln/animation/Animation.h"
 #include "kiln/foundation/AnimatedVisibility.h"
 #include "kiln/foundation/Compose.h"
+#include "kiln/foundation/Subcompose.h"
 #include "kiln/foundation/Transition.h"
 #include "kiln/runtime/CoroutineScope.h"
 #include "kiln/runtime/SnapshotFlow.h"
@@ -44,10 +45,15 @@ namespace {
         void Draw() { for (auto& [out, read] : drawn) read(); }
         // One frame: the frame callbacks (animations), then the recomposition, then what it
         // dispatched (effects).
+        // wallOffset: time the frames' clock has lost to work on the main thread (the wall-clock
+        // MonotonicFrameClock wrappers upstream). layout: measure and lay out after recomposing.
+        std::int64_t wallOffset = 0;
+        bool layout = false;
         void Frame() {
             now += 16 * Ms;
-            d.RunFrame(now);
+            d.RunFrame(now + wallOffset);
             composition.Recompose();
+            if (layout) owner.MeasureAndLayout({ 400, 600 });
             Draw();
             d.RunPending();
         }
@@ -223,7 +229,7 @@ TEST(SeekableUpdatedTransition) {
         auto& t = UpdateTransition(state);
         value = AnimateInt<std::uint64_t>(t, [](std::uint64_t s) { return s == 0 ? 0 : 1000; },
                                           [](const Transition<std::uint64_t>::Segment&) { return Linear(200); });
-        AnimatedContent(t, Modifier{}, [](rt::Key k) { if (k == rt::Key(std::int64_t(1))) Box(SizeMod(Modifier{}, ui::Dp(100), ui::Dp(100))); },
+        AnimatedContent(t, Modifier{}, [](rt::Key k) { if (k.value == 1) Box(SizeMod(Modifier{}, ui::Dp(100), ui::Dp(100))); },
                         [](AnimatedContentTransitionScope&) { return TogetherWith(FadeIn(Linear(1000)), FadeOut(Linear(1000))); });
         duration = t.Core().TotalDurationNanos();
     });
@@ -1507,4 +1513,155 @@ TEST(SeekableChildTransitionWithDurationScaleSeeking) {   // childTransitionWith
     rule.AdvanceTimeByFrame();
     CHECK_EQ(s.value1, 1000.0f);
     CHECK_EQ(s.value2, 1000.0f);
+}
+
+namespace {
+    using U = std::uint64_t;
+    using USeg = Transition<U>::Segment;
+    int ZeroElse(U s, int other) { return s == 0 ? 0 : other; }
+    const auto Fade300 = [](AnimatedContentTransitionScope&) { return TogetherWith(FadeIn(Linear(300)), FadeOut(Linear(300))); };
+    rt::Task<> AnimateU(SeekableTransitionState<U>* s, U target) { co_await s->AnimateTo(target); }
+    Modifier Fill() { return SizeMod(Modifier{}, ui::Dp(400), ui::Dp(600)); }
+}
+
+// animateToDoesNotSkipFramesDuringTargetLayout (b/553804644): 400 ms spent in the target's first
+// measure is not taken as animation progress.
+TEST(SeekableAnimateToDoesNotSkipFramesDuringTargetLayout) {
+    SeekableTransitionState<U> state(0);
+    int value = -1;
+    bool targetMeasured = false;
+    Rule rule;
+    rule.layout = true;
+    Rule* r = &rule;
+    rule.SetContent([&] {
+        auto& t = UpdateTransition(state);
+        value = AnimateInt<U>(t, [](U s) { return ZeroElse(s, 1000); }, [](const USeg&) { return Linear(300); });
+        AnimatedContent(t, Fill(), [&, r](rt::Key k) {
+            if (k.value == 1) {
+                bool& firstMeasure = rt::Composition::Current()->Remember<bool>([] { return true; });
+                Box(LayoutMod(Fill(), [&firstMeasure, &targetMeasured, r](MeasureScope& s, Measurable& m, const Constraints& c) {
+                    if (firstMeasure) {
+                        r->wallOffset += 400 * Ms;   // a 400 ms block, longer than the transition
+                        firstMeasure = false;
+                        targetMeasured = true;
+                    }
+                    Placeable* p = &m.Measure(c);
+                    return s.Layout(p->Width(), p->Height(), [p](PlacementScope& place) { place.Place(*p, 0, 0); });
+                }));
+            } else {
+                Box(Fill());
+            }
+        }, Fade300);
+    });
+    rule.autoAdvance = false;
+    rt::Job& animation = rule.Launch(AnimateU(&state, 1));
+    rule.AdvanceTimeByFrame();   // composes and measures the target, losing 400 ms
+    rule.WaitForIdle();
+    CHECK(targetMeasured);
+    CHECK_NEAR(state.Fraction(), 0.0f, 0.01f);
+    CHECK_EQ(value, 0);
+    CHECK(!animation.Done());
+    rule.AdvanceTimeByFrame();   // one 60 Hz step, not the 400 ms
+    rule.WaitForIdle();
+    CHECK_NEAR(state.Fraction(), 16.666667f / 300.0f, 0.01f);
+    CHECK_NEAR(float(value), 56.0f, 1.0f);
+    CHECK(!animation.Done());
+    rule.autoAdvance = true;
+    rule.WaitForIdle();
+    CHECK(animation.Done());
+    CHECK_EQ(value, 1000);
+}
+
+// animateToDoesNotSkipFramesDuringSubcomposeTargetLayout: the same with the target's animation
+// subcomposed in its first measure.
+TEST(SeekableAnimateToDoesNotSkipFramesDuringSubcomposeTargetLayout) {
+    SeekableTransitionState<U> state(0);
+    int value = -1;
+    bool subcomposed = false;
+    Rule rule;
+    rule.layout = true;
+    Rule* r = &rule;
+    rule.SetContent([&] {
+        auto& t = UpdateTransition(state);
+        Transition<U>* tp = &t;
+        AnimatedContent(t, Fill(), [&, r, tp](rt::Key k) {
+            if (k.value == 1) {
+                bool& firstSubcompose = rt::Composition::Current()->Remember<bool>([] { return true; });
+                SubcomposeLayout(Fill(), [&, r, tp](SubcomposeMeasureScope& s, const Constraints& c) {
+                    std::vector<Placeable*> ps;
+                    for (Measurable* m : s.Subcompose(rt::Key(std::int64_t(0)), [&value, tp] {
+                             value = AnimateInt<U>(*tp, [](U st) { return ZeroElse(st, 1000); }, [](const USeg&) { return Linear(300); });
+                             Box(Fill());
+                         }))
+                        ps.push_back(&m->Measure(c));
+                    if (firstSubcompose) {
+                        r->wallOffset += 400 * Ms;
+                        firstSubcompose = false;
+                        subcomposed = true;
+                    }
+                    return s.Layout(c.maxWidth, c.maxHeight, [ps](PlacementScope& place) { for (Placeable* p : ps) place.Place(*p, 0, 0); });
+                });
+            } else {
+                Box(Fill());
+            }
+        }, Fade300);
+    });
+    rule.autoAdvance = false;
+    rt::Job& animation = rule.Launch(AnimateU(&state, 1));
+    rule.AdvanceTimeByFrame();
+    rule.WaitForIdle();
+    CHECK(subcomposed);
+    CHECK_NEAR(state.Fraction(), 0.0f, 0.01f);
+    CHECK(!animation.Done());
+    rule.AdvanceTimeByFrame();
+    rule.WaitForIdle();
+    CHECK_NEAR(state.Fraction(), 16.666667f / 300.0f, 0.01f);
+    CHECK_NEAR(float(value), 56.0f, 1.0f);
+    CHECK(!animation.Done());
+    rule.autoAdvance = true;
+    rule.WaitForIdle();
+    CHECK(animation.Done());
+    CHECK_EQ(value, 1000);
+}
+
+// ongoingAnimationDoesNotHitchOnRecomposition: a recomposition of the same target doesn't cap or
+// skip frames, and an animation already running keeps its full delta into the next target.
+TEST(SeekableOngoingAnimationDoesNotHitchOnRecomposition) {
+    St state(AnimStates::From);
+    int value = -1;
+    rt::State<bool> addExtra(false);
+    Rule rule;
+    rule.autoAdvance = false;
+    rule.SetContent([&] {
+        auto& t = UpdateTransition(state);
+        value = AnimateInt<AnimStates>(t, Three, LinearSpec());
+        if (addExtra.Get()) (void)AnimateInt<AnimStates>(t, [](AnimStates s) { return s == AnimStates::From ? 0 : 500; }, LinearSpec());
+    });
+    rule.Launch(AnimateTask(&state, AnimStates::To));
+    rule.AdvanceTimeByFrame();   // composes To and takes the start time
+    rule.AdvanceTimeBy(160);
+    rule.WaitForIdle();
+    CHECK_NEAR(float(value), 533.0f, 1.0f);
+    addExtra.Set(true);
+    rule.AdvanceTimeBy(16);   // 176 ms
+    rule.WaitForIdle();
+    CHECK_NEAR(float(value), 586.7f, 1.0f);
+    rule.AdvanceTimeBy(16);   // 192 ms: no frame skipped after the recomposition
+    rule.WaitForIdle();
+    CHECK_NEAR(float(value), 640.0f, 1.0f);
+    rule.AdvanceTimeBy(96);   // 288 ms, a frame before To
+    rule.WaitForIdle();
+    CHECK_NEAR(float(value), 960.0f, 1.0f);
+    rt::Job& other = rule.Launch(AnimateTask(&state, AnimStates::Other));
+    rule.AdvanceTimeBy(16);   // 304 ms: the initial value animation reaches 1000 while Other composes
+    rule.WaitForIdle();
+    CHECK_NEAR(float(value), 1000.0f, 1.0f);
+    rule.wallOffset += 144 * Ms;
+    rule.AdvanceTimeBy(16);   // the whole 160 ms: an animation was already running
+    rule.WaitForIdle();
+    CHECK_NEAR(float(value), 1533.3f, 1.0f);
+    rule.AdvanceTimeBy(5000);
+    rule.WaitForIdle();
+    CHECK(other.Done());
+    CHECK_EQ(value, 2000);
 }

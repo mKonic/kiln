@@ -24,6 +24,7 @@
 
 #include <deque>
 #include <memory>
+#include <exception>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -167,9 +168,23 @@ namespace kiln::datastore {
                     corrupt = e;
                 }
                 if (corrupt) {
-                    // handleCorruption: the replacement is written before it is served.
+                    // handleCorruption: the replacement is written before it is served. A failed
+                    // write throws the CorruptionException, with the write's error nested
+                    // (addSuppressed); cancellation destroys the frame and throws nothing.
                     value = (*self->m_Corruption)(*corrupt);
-                    co_await self->Write(value);
+                    std::exception_ptr writeError;
+                    try {
+                        co_await self->Write(value);
+                    } catch (...) {
+                        writeError = std::current_exception();
+                    }
+                    if (writeError) {
+                        try {
+                            std::rethrow_exception(writeError);
+                        } catch (...) {
+                            std::throw_with_nested(*corrupt);
+                        }
+                    }
                 }
             }
             // DataMigrationInitializer: one update over every migration that applies, then the

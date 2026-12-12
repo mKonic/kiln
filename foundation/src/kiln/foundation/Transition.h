@@ -789,6 +789,7 @@ namespace kiln::foundation {
             Hold hold(&m_Mutex, co_await Mutate());
             EndAllAnimations();
             m_LastFrame = Unspecified;
+            m_FirstFrameAfterComposition = false;
             m_Fraction.Set(0);
             const float reset = target == m_Current.Peek() ? TransitionCore::ResetAnimationSnapCurrent
                               : target == m_Target.Peek()  ? TransitionCore::ResetAnimationSnapTarget
@@ -837,6 +838,7 @@ namespace kiln::foundation {
                 }(this, joined));
             } else {
                 m_LastFrame = Unspecified;
+                m_FirstFrameAfterComposition = false;
             }
             co_await WaitForCompositionAfterTargetStateChange();
             SeekToFraction();
@@ -860,8 +862,12 @@ namespace kiln::foundation {
                 SetTarget(newTarget);
             }
             if (!(newTarget == m_ComposedTarget)) {
+                const bool wasRunning = m_LastFrame != Unspecified;
                 co_await DoOneFrame();   // a frame for the composition, not skipped while waiting
                 co_await WaitForCompositionAfterTargetStateChange();
+                // The time spent composing and laying out the new target doesn't move the
+                // animation by more than a frame.
+                if (!wasRunning) m_FirstFrameAfterComposition = true;
             }
             if (!(m_Current.Peek() == newTarget)) {
                 if (m_Fraction.Peek() < 1) {
@@ -906,9 +912,11 @@ namespace kiln::foundation {
             t.Core().SetSeeking(true);
         }
         void TransitionRemoved() { m_Transition = nullptr; }
-        // LaunchedEffect(currentState, targetState): the composition caught up.
-        void Composed() {
+        // LaunchedEffect(currentState, targetState): the composition caught up with
+        // `composedTarget`. A later target is still being composed: its waiter keeps waiting.
+        void Composed(const S& composedTarget) {
             CheckTotalDuration();
+            if (!(composedTarget == m_Target.Peek())) return;
             m_ComposedTarget = m_Target.Peek();
             if (m_Waiter) {
                 auto h = std::exchange(m_Waiter, {});
@@ -941,6 +949,7 @@ namespace kiln::foundation {
 
     private:
         static constexpr std::int64_t Unspecified = std::numeric_limits<std::int64_t>::min();
+        static constexpr std::int64_t MaxFirstFrameDeltaNanos = 16'666'667;
         TransitionCore& Core() { return m_Transition->Core(); }
 
         void SetCurrent(const S& s) { if (!(m_Current.Peek() == s)) { m_Current.Set(s); m_Version.Set(m_Version.Peek() + 1); } m_Transition->SetCurrent(s); }
@@ -1077,7 +1086,11 @@ namespace kiln::foundation {
         void AnimateOneFrameAt(std::int64_t frame) {
             CheckTotalDuration();
             // An unspecified last frame (or a clock going back) moves nothing.
-            const std::int64_t delta = m_LastFrame == Unspecified || frame == Unspecified ? 0 : frame - m_LastFrame;
+            std::int64_t delta = m_LastFrame == Unspecified || frame == Unspecified ? 0 : frame - m_LastFrame;
+            if (m_FirstFrameAfterComposition) {
+                m_FirstFrameAfterComposition = false;
+                delta = std::min(delta, MaxFirstFrameDeltaNanos);
+            }
             m_LastFrame = frame;
             const float scale = m_DurationScale;
             const std::int64_t deltaPlay = scale <= 0 || std::isnan(scale) ? 0 : std::llround(double(delta) / double(scale));
@@ -1127,11 +1140,13 @@ namespace kiln::foundation {
             if (scale <= 0 || std::isnan(scale)) {
                 EndAllAnimations();
                 m_LastFrame = Unspecified;
+                m_FirstFrameAfterComposition = false;
                 co_return;
             }
             if (m_LastFrame == Unspecified) co_await FirstFrame();   // the start time
             while (!m_InitialValueAnimations.empty() || m_CurrentAnimation) co_await AnimateOneFrame();
             m_LastFrame = Unspecified;
+            m_FirstFrameAfterComposition = false;
         }
 
         rt::State<S> m_Current, m_Target;
@@ -1143,6 +1158,8 @@ namespace kiln::foundation {
         std::int64_t m_TotalDurationNanos = 0;
         MutatorMutex m_Mutex;
         std::int64_t m_LastFrame = Unspecified;
+        // The next frame is the first after waiting for the new target's composition.
+        bool m_FirstFrameAfterComposition = false;
         float m_DurationScale = 1;
         std::vector<std::shared_ptr<TransitionCore::SeekingAnimation>> m_InitialValueAnimations;
         std::shared_ptr<TransitionCore::SeekingAnimation> m_CurrentAnimation;
@@ -1162,7 +1179,8 @@ namespace kiln::foundation {
             return kiln::Function<void()>([sp, tp] { tp->Core().OnTransitionEnd(); sp->TransitionRemoved(); });
         }, key);
         // The composition caught up with the state (and its children with their durations).
-        c.LaunchedEffect(rt::Keys(state.StateVersion()), [sp]() -> rt::Task<> { sp->Composed(); co_return; }, key);
+        // The target this composition saw: a newer one is left to its own composition.
+        c.LaunchedEffect(rt::Keys(state.StateVersion()), [sp, composed = state.TargetState()]() -> rt::Task<> { sp->Composed(composed); co_return; }, key);
         c.SideEffect([sp] { sp->CheckTotalDuration(); });
         return t;
     }

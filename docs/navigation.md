@@ -113,6 +113,25 @@ void App() {
 Navigation 3 also supports scenes, which show more than one entry at a time, such as a
 list and detail side by side on a large screen.
 
+During a back gesture, `predictivePopTransitionSpec` runs the pop transition along the
+gesture's progress. To move the screens yourself, set `predictivePopTransformSpec`
+instead. `backEvent()` gives the gesture's latest progress, edge and touch position:
+
+<!-- prelude: using Route = std::string; -->
+```cpp
+NavDisplayOptions<Route> options;
+options.predictivePopTransformSpec = [](AnimatedContentTransitionScope&, const BackEventProvider& backEvent) {
+    return MakeMutableContentTransform(false, false, {}, {}, [backEvent](MutableContentTransform& t) {
+        t.InitialContentTransform([backEvent](TransformScope& s, IntSize size) {
+            s.SetOffset({ int(backEvent().progress * size.width), 0 });
+        });
+    });
+};
+```
+
+A scene can set its own with the entry metadata `NavDisplayKeys::PredictivePopTransformSpecOf`
+or `PredictivePopTransitionSpecOf`. Either can return null to fall back to the display's.
+
 `ResultEventBus` (`kiln/navigation3/ResultEventBus.h`) queues results by key. Use
 `RemoveResult(key)` to discard one key. When resetting a bus kept outside composition,
 `RemoveAllResults()` closes its current channels and clears all pending keys. New sends
