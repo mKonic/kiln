@@ -18,25 +18,25 @@ final class KilnCameraExtensions {
     private KilnCameraExtensions() {}
 
     static int toCamera2(int mode) {
-        return switch (mode) {
-            case 1 -> CameraExtensionCharacteristics.EXTENSION_BOKEH;
-            case 2 -> CameraExtensionCharacteristics.EXTENSION_HDR;
-            case 3 -> CameraExtensionCharacteristics.EXTENSION_NIGHT;
-            case 4 -> CameraExtensionCharacteristics.EXTENSION_FACE_RETOUCH;
-            case 5 -> CameraExtensionCharacteristics.EXTENSION_AUTOMATIC;
-            default -> mode;
-        };
+        switch (mode) {
+            case 1: return CameraExtensionCharacteristics.EXTENSION_BOKEH;
+            case 2: return CameraExtensionCharacteristics.EXTENSION_HDR;
+            case 3: return CameraExtensionCharacteristics.EXTENSION_NIGHT;
+            case 4: return CameraExtensionCharacteristics.EXTENSION_FACE_RETOUCH;
+            case 5: return CameraExtensionCharacteristics.EXTENSION_AUTOMATIC;
+            default: return mode;
+        }
     }
 
     static int toCameraX(int mode) {
-        return switch (mode) {
-            case CameraExtensionCharacteristics.EXTENSION_BOKEH -> 1;
-            case CameraExtensionCharacteristics.EXTENSION_HDR -> 2;
-            case CameraExtensionCharacteristics.EXTENSION_NIGHT -> 3;
-            case CameraExtensionCharacteristics.EXTENSION_FACE_RETOUCH -> 4;
-            case CameraExtensionCharacteristics.EXTENSION_AUTOMATIC -> 5;
-            default -> mode;
-        };
+        switch (mode) {
+            case CameraExtensionCharacteristics.EXTENSION_BOKEH: return 1;
+            case CameraExtensionCharacteristics.EXTENSION_HDR: return 2;
+            case CameraExtensionCharacteristics.EXTENSION_NIGHT: return 3;
+            case CameraExtensionCharacteristics.EXTENSION_FACE_RETOUCH: return 4;
+            case CameraExtensionCharacteristics.EXTENSION_AUTOMATIC: return 5;
+            default: return mode;
+        }
     }
 
     static boolean isQuirkDisabled(String brand, String model, String id, int mode) {
@@ -84,13 +84,16 @@ final class KilnCameraExtensions {
                 // Android 37 can explicitly recognize modes not in the standard list.
                 if (!c.isExtensionSupported(extension)) return null;
             } else if (!c.getSupportedExtensions().contains(extension)) return null;
+            var keys = KilnCameraExtensionRequest.keys(c, extension);
             int bits = 0;
             if (Build.VERSION.SDK_INT >= 34) {
-                if (c.getAvailableCaptureRequestKeys(extension).contains(CaptureRequest.EXTENSION_STRENGTH)) bits |= 1;
-                if (c.getAvailableCaptureResultKeys(extension).contains(CaptureResult.EXTENSION_CURRENT_TYPE)) bits |= 2;
+                if (keys.contains(CaptureRequest.EXTENSION_STRENGTH)) bits |= 1;
+                try {
+                    if (c.getAvailableCaptureResultKeys(extension).contains(CaptureResult.EXTENSION_CURRENT_TYPE)) bits |= 2;
+                } catch (RuntimeException ignored) {}
                 if (!("Xiaomi".equalsIgnoreCase(Build.BRAND) && "dada".equalsIgnoreCase(Build.DEVICE))) {
-                    if (c.isPostviewAvailable(extension)) bits |= 4;
-                    if (c.isCaptureProcessProgressAvailable(extension)) bits |= 8;
+                    try { if (c.isPostviewAvailable(extension)) bits |= 4; } catch (RuntimeException ignored) {}
+                    try { if (c.isCaptureProcessProgressAvailable(extension)) bits |= 8; } catch (RuntimeException ignored) {}
                 }
             }
             return new int[][] {
@@ -98,7 +101,7 @@ final class KilnCameraExtensions {
                 flatten(sizes(c, extension, ImageFormat.JPEG)),
                 flatten(sizes(c, extension, ImageFormat.YUV_420_888)),
                 Build.VERSION.SDK_INT >= 35 ? flatten(sizes(c, extension, ImageFormat.JPEG_R)) : new int[0],
-                new int[] { bits }
+                new int[] { bits, KilnCameraExtensionRequest.controls(keys) }
             };
         } catch (CameraAccessException | IllegalArgumentException | SecurityException e) {
             return null;

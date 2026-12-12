@@ -359,6 +359,7 @@ namespace kiln::media {
         // Regions to set (an empty rectangle with weight 0 resets them); none: not set.
         std::optional<std::vector<MeteringRectangle>> afRegions, aeRegions, awbRegions;
         bool aeLock = false, awbLock = false;
+        std::uint64_t revision = 0; // Extension request/frame correlation; ignored by regular cameras.
         bool operator==(const CameraRequest&) const = default;
     };
     // CONTROL_AF_TRIGGER / CONTROL_AE_PRECAPTURE_TRIGGER for one request.
@@ -366,6 +367,8 @@ namespace kiln::media {
     // A completed frame's 3A states (CaptureResult CONTROL_AF_STATE, _AE_STATE, _AWB_STATE).
     struct CameraFrameResult {
         int afState = 0, aeState = 0, awbState = 0;
+        std::uint64_t requestRevision = 0;
+        std::optional<int> exposureCompensation;
     };
     // camera2's states kiln reads.
     inline constexpr int kAfStateInactive = 0, kAfStatePassiveScan = 1, kAfStatePassiveFocused = 2, kAfStateActiveScan = 3,
@@ -425,6 +428,7 @@ namespace kiln::media {
             kiln::Function<void(const ImageFrame& frame)> onAnalysisFrame;
             // Actual extension request/result state. An absent value does not clear state.
             kiln::Function<void(std::optional<int> strength, std::optional<ExtensionMode> mode)> onExtensionResult;
+            kiln::Function<void(std::uint64_t revision, std::string message)> onExtensionRequestError;
         };
         kiln::Function<std::uint64_t(const std::string& cameraId, Callbacks callbacks)> open;
         // (Re)configures the capture session with these outputs and starts the repeating request.

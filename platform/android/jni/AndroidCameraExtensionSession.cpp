@@ -7,6 +7,7 @@
 
 #include <android/native_window_jni.h>
 #include <bit>
+#include <limits>
 #include <map>
 #include <mutex>
 
@@ -147,6 +148,46 @@ namespace kiln::android {
                 });
         }
 
+        void PostRequestError(std::shared_ptr<Device> d, std::uint64_t revision, std::string message) {
+            auto* main = d->main;
+            main->PostFromAnyThread([d = std::move(d), revision, message = std::move(message)]() mutable {
+                if (!d->closed && d->callbacks.onExtensionRequestError) d->callbacks.onExtensionRequestError(revision, std::move(message));
+            });
+        }
+
+        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jlong revision, jint af, jint ae, jint awb, jint ev) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) {
+                const media::CameraFrameResult frame{
+                    .afState = af, .aeState = ae, .awbState = awb, .requestRevision = std::bit_cast<std::uint64_t>(revision),
+                    .exposureCompensation = ev != std::numeric_limits<jint>::min() ? std::optional<int>(ev) : std::nullopt,
+                };
+                d->main->PostFromAnyThread([d, frame] { if (!d->closed && d->callbacks.onResult) d->callbacks.onResult(frame); });
+            }
+        }
+
+        void JNICALL RequestError(JNIEnv* env, jclass, jlong handle, jlong revision, jstring message) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle)))
+                PostRequestError(std::move(d), std::bit_cast<std::uint64_t>(revision), jvm::ToString(env, message));
+        }
+
+        jvm::Local<jintArray> PackRequest(JNIEnv* env, const media::CameraRequest& request) {
+            const int flags = (request.torch ? 1 : 0) | (request.aeLock ? 2 : 0) | (request.awbLock ? 4 : 0) | (request.cropRegion ? 8 : 0);
+            const auto crop = request.cropRegion.value_or(ui::IntRect{});
+            std::vector<jint> values{ flags, request.afMode, request.aeMode, request.aeCompensation,
+                crop.left, crop.top, crop.right, crop.bottom };
+            for (const auto* regions : { &request.afRegions, &request.aeRegions, &request.awbRegions }) {
+                values.push_back(*regions ? jint((*regions)->size()) : -1);
+                if (*regions) for (const auto& region : **regions)
+                    values.insert(values.end(), { region.rect.left, region.rect.top, region.rect.right, region.rect.bottom, region.weight });
+            }
+            const auto count = jsize(values.size());
+            jvm::Local<jintArray> data(env->NewIntArray(count), env);
+            jvm::Check(env);
+            if (data) env->SetIntArrayRegion(data.get(), 0, count, values.data());
+            jvm::Check(env);
+            return data;
+        }
+
         jclass Bridge(JNIEnv* env) {
             static const auto type = [env] {
                 auto cls = jvm::FindClass("dev/kiln/KilnCameraExtensionSession");
@@ -157,6 +198,8 @@ namespace kiln::android {
                     { "nativeCaptureEvent", "(JJI)V", reinterpret_cast<void*>(&CaptureEvent) },
                     { "nativePostview", "(JJIII[[B[I)V", reinterpret_cast<void*>(&Postview) },
                     { "nativeExtensionResult", "(JII)V", reinterpret_cast<void*>(&ExtensionResult) },
+                    { "nativeFrame", "(JJIIII)V", reinterpret_cast<void*>(&Frame) },
+                    { "nativeRequestError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&RequestError) },
                 };
                 const auto result = env->RegisterNatives(cls.get(), callbacks, std::size(callbacks));
                 jvm::Check(env);
@@ -198,24 +241,51 @@ namespace kiln::android {
         return 0;
     }
 
-    bool ConfigureExtensionCamera(std::uint64_t handle, const media::CameraOutputs& outputs) {
+    bool ConfigureExtensionCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request) {
         const auto d = Find(handle);
         if (!d || !d->java) return false;
         try {
             auto* env = jvm::Env();
-            const auto configure = jvm::detail::Method(env, Bridge(env), "configure", "(Landroid/view/Surface;IIZ)Z");
+            const auto configure = jvm::detail::Method(env, Bridge(env), "configure", "(Landroid/view/Surface;IIZJF[I)Z");
+            auto data = PackRequest(env, request);
+            if (!data) return false;
             auto* window = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
             jvm::Local<jobject> preview(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             jvm::Check(env);
             if (window && !preview) return false;
             const bool result = env->CallBooleanMethod(d->java.get(), configure, preview.get(), outputs.jpegSize.width,
-                outputs.jpegSize.height, jboolean(outputs.postviewEnabled));
+                outputs.jpegSize.height, jboolean(outputs.postviewEnabled), std::bit_cast<jlong>(request.revision), jfloat(request.zoomRatio), data.get());
             jvm::Check(env);
             return result;
         } catch (const std::exception&) { return false; }
     }
 
-    void CaptureExtensionCamera(std::uint64_t handle, int quality, int orientation, StillCallbacks callbacks) {
+    namespace {
+        void SubmitRequest(std::uint64_t handle, const media::CameraRequest& request, std::optional<media::CameraTrigger> trigger) {
+            auto d = Find(handle);
+            if (!d || !d->java) return;
+            try {
+                auto* env = jvm::Env();
+                auto* cls = Bridge(env);
+                auto data = PackRequest(env, request);
+                if (data) {
+                    const auto revision = std::bit_cast<jlong>(request.revision);
+                    const auto zoom = jfloat(request.zoomRatio);
+                    const bool queued = trigger
+                        ? env->CallBooleanMethod(d->java.get(), jvm::detail::Method(env, cls, "trigger", "(JF[II)Z"), revision, zoom, data.get(), jint(*trigger))
+                        : env->CallBooleanMethod(d->java.get(), jvm::detail::Method(env, cls, "updateRequest", "(JF[I)Z"), revision, zoom, data.get());
+                    jvm::Check(env);
+                    if (queued) return;
+                }
+            } catch (const std::exception&) {}
+            PostRequestError(std::move(d), request.revision, "Cannot queue the extension control request.");
+        }
+    }
+
+    void UpdateExtensionRequest(std::uint64_t handle, const media::CameraRequest& request) { SubmitRequest(handle, request, std::nullopt); }
+    void TriggerExtensionRequest(std::uint64_t handle, const media::CameraRequest& request, media::CameraTrigger trigger) { SubmitRequest(handle, request, trigger); }
+
+    void CaptureExtensionCamera(std::uint64_t handle, const media::CameraRequest& request, int quality, int orientation, StillCallbacks callbacks) {
         const auto d = Find(handle);
         if (!d || !d->java || d->picture.onJpeg) {
             if (callbacks.onJpeg) callbacks.onJpeg({}, "The extension has no ready JPEG output.");
@@ -225,10 +295,14 @@ namespace kiln::android {
         d->picture = std::move(callbacks);
         try {
             auto* env = jvm::Env();
-            const auto capture = jvm::detail::Method(env, Bridge(env), "capture", "(JIII)Z");
-            const bool result = env->CallBooleanMethod(d->java.get(), capture, jlong(++d->token), quality, orientation, flags);
-            jvm::Check(env);
-            if (result) return;
+            const auto capture = jvm::detail::Method(env, Bridge(env), "capture", "(JIIIJF[I)Z");
+            auto data = PackRequest(env, request);
+            if (data) {
+                const bool result = env->CallBooleanMethod(d->java.get(), capture, std::bit_cast<jlong>(++d->token), quality, orientation,
+                    flags, std::bit_cast<jlong>(request.revision), jfloat(request.zoomRatio), data.get());
+                jvm::Check(env);
+                if (result) return;
+            }
         } catch (const std::exception&) {}
         if (d->picture.onJpeg) std::exchange(d->picture, {}).onJpeg({}, "Cannot submit the extension capture request.");
     }

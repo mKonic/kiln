@@ -24,6 +24,7 @@ import android.view.Surface;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.Executor;
 
 /** A selected Camera2 extension. All Java state is confined to the activity's main looper. */
@@ -34,6 +35,8 @@ final class KilnCameraExtensionSession {
     private final int mode;
     private CameraDevice camera;
     private CameraExtensionCharacteristics characteristics;
+    private Set<?> requestKeys = Set.of();
+    private boolean reportsControlFrames;
     private Outputs current;
     private final HashSet<Outputs> allocated = new HashSet<>();
     private boolean closed, supportsStrength, observesMode;
@@ -46,6 +49,8 @@ final class KilnCameraExtensionSession {
     private static native void nativeCaptureEvent(long handle, long token, int progress);
     private static native void nativePostview(long handle, long token, int width, int height, int rotation, byte[][] planes, int[] strides);
     private static native void nativeExtensionResult(long handle, int strength, int mode);
+    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int ev);
+    private static native void nativeRequestError(long handle, long revision, String message);
 
     private static final int REPORT_START = 1, REPORT_PROGRESS = 2, REPORT_POSTVIEW = 4;
     private static final class Postview {
@@ -68,7 +73,9 @@ final class KilnCameraExtensionSession {
         byte[] jpeg;
         Postview postview;
         boolean postviewSent;
-        Picture(long token, int quality, int orientation, int events) {
+        final KilnCameraExtensionRequest controls;
+        Picture(long token, int quality, int orientation, int events, KilnCameraExtensionRequest controls) {
+            this.controls = controls;
             this.token = token;
             this.quality = quality;
             this.orientation = orientation;
@@ -83,12 +90,16 @@ final class KilnCameraExtensionSession {
         final Surface preview;
         final ImageReader pictures, postviews;
         CameraExtensionSession session;
+        KilnCameraExtensionRequest controls;
+        int pendingTrigger = -1;
+        long repeatingId;
         Picture picture;
         boolean released;
-        Outputs(Surface preview, ImageReader pictures, ImageReader postviews) {
+        Outputs(Surface preview, ImageReader pictures, ImageReader postviews, KilnCameraExtensionRequest controls) {
             this.preview = preview;
             this.pictures = pictures;
             this.postviews = postviews;
+            this.controls = controls;
         }
         void release() {
             if (released) return;
@@ -117,13 +128,15 @@ final class KilnCameraExtensionSession {
         if (manager == null) { fail(6, "Camera service is unavailable."); return; }
         // Optional control metadata must not prevent opening the selected session. Its own
         // configuration callback is authoritative about whether the outputs are accepted.
-        if (Build.VERSION.SDK_INT >= 34) {
-            try {
-                characteristics = manager.getCameraExtensionCharacteristics(id);
-                supportsStrength = characteristics.getAvailableCaptureRequestKeys(mode).contains(CaptureRequest.EXTENSION_STRENGTH);
+        try {
+            characteristics = manager.getCameraExtensionCharacteristics(id);
+            requestKeys = KilnCameraExtensionRequest.keys(characteristics, mode);
+            reportsControlFrames = KilnCameraExtensionRequest.controls(requestKeys) != 0;
+            if (Build.VERSION.SDK_INT >= 34) {
+                supportsStrength = requestKeys.contains(CaptureRequest.EXTENSION_STRENGTH);
                 observesMode = characteristics.getAvailableCaptureResultKeys(mode).contains(CaptureResult.EXTENSION_CURRENT_TYPE);
-            } catch (CameraAccessException | RuntimeException ignored) {}
-        }
+            }
+        } catch (CameraAccessException | RuntimeException ignored) {}
         try {
             manager.openCamera(id, executor, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice device) {
@@ -157,8 +170,9 @@ final class KilnCameraExtensionSession {
         nativeError(handle, error, message);
     }
 
-    boolean configure(Surface preview, int width, int height, boolean postviewEnabled) {
-        boolean queued = main.post(() -> configureNow(preview, width, height, postviewEnabled));
+    boolean configure(Surface preview, int width, int height, boolean postviewEnabled, long revision, float zoom, int[] values) {
+        var controls = new KilnCameraExtensionRequest(revision, zoom, values);
+        boolean queued = main.post(() -> configureNow(preview, width, height, postviewEnabled, controls));
         if (!queued && preview != null) preview.release();
         return queued;
     }
@@ -186,7 +200,7 @@ final class KilnCameraExtensionSession {
         return null;
     }
 
-    private void configureNow(Surface preview, int width, int height, boolean postviewEnabled) {
+    private void configureNow(Surface preview, int width, int height, boolean postviewEnabled, KilnCameraExtensionRequest controls) {
         if (closed || camera == null) { if (preview != null) preview.release(); return; }
         retire();
         if (preview == null && width <= 0) return;
@@ -194,7 +208,7 @@ final class KilnCameraExtensionSession {
         try {
             ImageReader reader = width > 0 && height > 0 ? ImageReader.newInstance(width, height, ImageFormat.JPEG, 2) : null;
             ImageReader postviews = reader != null && postviewEnabled ? createPostview(new Size(width, height)) : null;
-            final Outputs out = new Outputs(preview, reader, postviews);
+            final Outputs out = new Outputs(preview, reader, postviews, controls);
             next = out;
             allocated.add(out);
             current = out;
@@ -213,6 +227,11 @@ final class KilnCameraExtensionSession {
                         if (out.preview != null) {
                             try {
                                 startPreview(out);
+                                if (out.pendingTrigger >= 0) {
+                                    int trigger = out.pendingTrigger;
+                                    out.pendingTrigger = -1;
+                                    triggerNow(out, out.controls, trigger);
+                                }
                             } catch (CameraAccessException | RuntimeException e) {
                                 fail(4, "Cannot start the extension preview: " + e.getMessage());
                                 return;
@@ -282,15 +301,84 @@ final class KilnCameraExtensionSession {
         if (changedStrength >= 0 || changedMode >= 0) nativeExtensionResult(handle, changedStrength, changedMode);
     }
 
+    private void observeFrame(Outputs out, KilnCameraExtensionRequest controls, TotalCaptureResult result) {
+        if (current != out || closed || out.controls.revision != controls.revision) return;
+        observeResult(out, result);
+        if (!reportsControlFrames) return;
+        final Integer af = result.get(CaptureResult.CONTROL_AF_STATE), ae = result.get(CaptureResult.CONTROL_AE_STATE);
+        final Integer awb = result.get(CaptureResult.CONTROL_AWB_STATE), ev = result.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION);
+        nativeFrame(handle, controls.revision, af == null ? -1 : af, ae == null ? -1 : ae, awb == null ? -1 : awb,
+            ev == null ? Integer.MIN_VALUE : ev);
+    }
+
     private void startPreview(Outputs out) throws CameraAccessException {
+        final var controls = out.controls;
+        final long repeatingId = out.repeatingId + 1;
         CaptureRequest.Builder request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
         request.addTarget(out.preview);
+        controls.apply(request, requestKeys, -1);
         applyStrength(request);
         out.session.setRepeatingRequest(request.build(), executor, new CameraExtensionSession.ExtensionCaptureCallback() {
             @Override public void onCaptureResultAvailable(CameraExtensionSession s, CaptureRequest r, TotalCaptureResult result) {
-                observeResult(out, result);
+                if (out.repeatingId == repeatingId) observeFrame(out, controls, result);
             }
         });
+        out.repeatingId = repeatingId;
+    }
+
+    boolean updateRequest(long revision, float zoom, int[] values) {
+        return main.post(() -> {
+            final Outputs out = current;
+            if (closed || out == null) {
+                nativeRequestError(handle, revision, "The extension session is not active.");
+                return;
+            }
+            if (!reportsControlFrames) {
+                nativeRequestError(handle, revision, "The extension did not expose control request keys.");
+                return;
+            }
+            out.controls = new KilnCameraExtensionRequest(revision, zoom, values);
+            if (out.preview == null || out.session == null) return;
+            try { startPreview(out); }
+            catch (CameraAccessException | RuntimeException e) {
+                nativeRequestError(handle, revision, "The extension rejected the control request: " + e.getMessage());
+            }
+        });
+    }
+
+    boolean trigger(long revision, float zoom, int[] values, int trigger) {
+        return main.post(() -> {
+            final Outputs out = current;
+            if (closed || out == null || out.preview == null) {
+                nativeRequestError(handle, revision, "The extension has no preview trigger surface.");
+                return;
+            }
+            if (out.session == null) { out.pendingTrigger = trigger; return; }
+            triggerNow(out, new KilnCameraExtensionRequest(revision, zoom, values), trigger);
+        });
+    }
+
+    private void triggerNow(Outputs out, KilnCameraExtensionRequest controls, int trigger) {
+        try {
+            CaptureRequest.Builder request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            request.addTarget(out.preview);
+            controls.apply(request, requestKeys, trigger);
+            applyStrength(request);
+            out.session.capture(request.build(), executor, new CameraExtensionSession.ExtensionCaptureCallback() {
+                @Override public void onCaptureResultAvailable(CameraExtensionSession s, CaptureRequest r, TotalCaptureResult result) {
+                    observeFrame(out, controls, result);
+                }
+                @Override public void onCaptureFailed(CameraExtensionSession s, CaptureRequest r) {
+                    if (current == out && out.controls.revision == controls.revision)
+                        nativeRequestError(handle, controls.revision, "The extension trigger failed.");
+                }
+                @Override public void onCaptureFailed(CameraExtensionSession s, CaptureRequest r, int reason) {
+                    onCaptureFailed(s, r);
+                }
+            });
+        } catch (CameraAccessException | RuntimeException e) {
+            nativeRequestError(handle, controls.revision, "The extension rejected the trigger: " + e.getMessage());
+        }
     }
 
     private void release(Outputs out) {
@@ -375,14 +463,15 @@ final class KilnCameraExtensionSession {
         }
     }
 
-    boolean capture(long token, int quality, int orientation, int events) {
+    boolean capture(long token, int quality, int orientation, int events, long revision, float zoom, int[] values) {
+        var controls = new KilnCameraExtensionRequest(revision, zoom, values);
         return main.post(() -> {
             Outputs out = current;
             if (closed || out == null || out.released || out.pictures == null || out.picture != null) {
                 nativePicture(handle, token, null, "The extension has no JPEG output.");
                 return;
             }
-            out.picture = new Picture(token, quality, orientation, events);
+            out.picture = new Picture(token, quality, orientation, events, controls);
             if (out.session != null) submit(out, out.picture);
         });
     }
@@ -392,6 +481,7 @@ final class KilnCameraExtensionSession {
             CaptureRequest.Builder request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
             request.addTarget(out.pictures.getSurface());
             if (out.postviews != null) request.addTarget(out.postviews.getSurface());
+            picture.controls.apply(request, requestKeys, -1);
             // Camera2 extensions always expose these JPEG output keys.
             request.set(CaptureRequest.JPEG_QUALITY, (byte) Math.min(100, Math.max(1, picture.quality)));
             request.set(CaptureRequest.JPEG_ORIENTATION, picture.orientation);
@@ -414,7 +504,7 @@ final class KilnCameraExtensionSession {
                     onCaptureFailed(s, r);
                 }
                 @Override public void onCaptureResultAvailable(CameraExtensionSession s, CaptureRequest r, TotalCaptureResult result) {
-                    observeResult(out, result);
+                    if (current == out && out.controls.revision == picture.controls.revision) observeResult(out, result);
                     if (current == out && out.picture == picture) {
                         Long stamp = result.get(CaptureResult.SENSOR_TIMESTAMP);
                         if (stamp != null) { picture.resultAt = stamp; deliver(out); }

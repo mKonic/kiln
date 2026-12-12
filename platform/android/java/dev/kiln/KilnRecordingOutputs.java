@@ -32,9 +32,11 @@ final class KilnRecordingOutputs {
         // CameraX StorageUtil checks the cause chain, not just the wrapper exception.
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Throwable cause = error; cause != null && seen.add(cause); cause = cause.getCause()) {
-            if ((cause instanceof ErrnoException errno && (errno.errno == OsConstants.ENOSPC || errno.errno == OsConstants.EDQUOT))
-                    || (cause.getMessage() != null && cause.getMessage().contains("No space left on device")))
-                return true;
+            if (cause instanceof ErrnoException) {
+                int errno = ((ErrnoException) cause).errno;
+                if (errno == OsConstants.ENOSPC || errno == OsConstants.EDQUOT) return true;
+            }
+            if (cause.getMessage() != null && cause.getMessage().contains("No space left on device")) return true;
         }
         return false;
     }
@@ -44,12 +46,18 @@ final class KilnRecordingOutputs {
         try {
             Uri uri = Uri.parse(collection);
             if (!ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()) || uri.getPathSegments().isEmpty()) return -1;
-            File root = switch (uri.getPathSegments().get(0)) {
-                case MediaStore.VOLUME_EXTERNAL, MediaStore.VOLUME_EXTERNAL_PRIMARY -> Environment.getExternalStorageDirectory();
-                case MediaStore.VOLUME_INTERNAL -> Environment.getDataDirectory();
-                default -> null;
-            };
-            return root == null ? -1 : new StatFs(root.getPath()).getAvailableBytes();
+            final File root;
+            switch (uri.getPathSegments().get(0)) {
+                case MediaStore.VOLUME_EXTERNAL:
+                case MediaStore.VOLUME_EXTERNAL_PRIMARY:
+                    root = Environment.getExternalStorageDirectory();
+                    break;
+                case MediaStore.VOLUME_INTERNAL:
+                    root = Environment.getDataDirectory();
+                    break;
+                default: return -1;
+            }
+            return new StatFs(root.getPath()).getAvailableBytes();
         } catch (RuntimeException e) {
             return -1;
         }

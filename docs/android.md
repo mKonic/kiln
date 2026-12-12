@@ -1332,7 +1332,10 @@ current scene. Missing components are not zero, and `TotalMs()` requires both es
 supports it, processing progress before the final JPEG or save result. Set
 `ImageCaptureOptions::postviewEnabled` to request an early bitmap from a supported extension;
 `onPostviewBitmapAvailable` receives it when available, before the final result. A missing
-postview does not prevent JPEG capture.
+postview does not prevent JPEG capture. Extension zoom, torch, exposure compensation and
+metering depend on the selected mode's declared request keys, not on the regular camera's
+controls. Live controls need an attached preview. Unsupported metering planes are ignored
+when the action also contains supported planes.
 
 To take pictures and control the camera, open a `media::Camera` with still capture. It works
 like CameraX's `Camera` from `bindToLifecycle`:

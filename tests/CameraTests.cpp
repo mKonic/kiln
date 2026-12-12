@@ -712,6 +712,81 @@ TEST(CameraExtensionPostviewNeedsOptInAndArrivesBeforeTheJpeg) {
     }
 }
 
+TEST(CameraExtensionControlsUseDeclaredKeysAndCurrentRequestResults) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
+    const auto caps = CameraExtensionCapabilities{
+        .previewSizes = { { 640, 480 } }, .jpegSizes = { { 640, 480 } },
+        .controls = { .cropRegion = true, .autofocus = true, .afRegions = true, .aeRegions = true, .torch = true,
+                      .exposureCompensation = true },
+    };
+    SetCameraExtensionQuery([&](std::string_view, ExtensionMode) { return caps; });
+    CameraHost::Callbacks session;
+    CameraRequest active;
+    std::vector<CameraTrigger> triggers;
+    int submitted = 0;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{ { .id = "back", .hasFlashUnit = true, .minZoomRatio = .5f,
+            .maxZoomRatio = 4, .zoomRatioControl = true, .activeArray = { 0, 0, 4000, 3000 },
+            .exposureCompensationMin = -4, .exposureCompensationMax = 4, .exposureCompensationStepNumerator = 1,
+            .exposureCompensationStepDenominator = 2, .maxAfRegions = 1, .maxAeRegions = 1, .maxAwbRegions = 1,
+            .afModes = { 1, 4 }, .aeModes = { 1, 2, 3 }, .aeLockAvailable = true } }; },
+        .configure = [&](std::uint64_t, const CameraOutputs&, const CameraRequest& r) { active = r; return true; },
+        .setRequest = [&](std::uint64_t, const CameraRequest& r) { active = r; ++submitted; },
+        .trigger = [&](std::uint64_t, const CameraRequest& r, CameraTrigger trigger) {
+            CHECK(r.revision == active.revision);
+            triggers.push_back(trigger);
+        },
+        .openExtension = [&](const std::string&, ExtensionMode, CameraHost::Callbacks callbacks) {
+            session = std::move(callbacks);
+            return std::uint64_t(42);
+        },
+    });
+    int zoomDone = 0, torchDone = 0, evDone = 0, focused = 0;
+    Camera camera("back", { .imageCapture = ImageCaptureOptions{ .flashMode = FlashMode::Auto }, .extensionMode = ExtensionMode::Hdr });
+    const auto af = FocusMeteringAction::Of({ .x = .75f, .y = .5f }, kMeteringAf | kMeteringAwb);
+    CHECK(!camera.Info().hasFlashUnit && camera.GetFlashMode() == FlashMode::Off);
+    CHECK(camera.State().zoom.minZoomRatio == 1 && camera.State().zoom.maxZoomRatio == 4);
+    CHECK(camera.State().exposure.isExposureCompensationSupported);
+    CHECK(camera.IsFocusMeteringSupported(af));
+    CHECK(!camera.IsFocusMeteringSupported(FocusMeteringAction::Of({}, kMeteringAwb)));
+    session.onOpened();
+    camera.SetZoomRatio(2, [&](auto e) { CHECK(e && e->kind == CameraError::Kind::OperationCanceled); });
+    CHECK(submitted == 0);
+    camera.SetPreviewSurface({ reinterpret_cast<void*>(1) }, { 640, 480 });
+    const auto initial = active.revision;
+    camera.SetZoomRatio(2, [&](auto error) { CHECK(!error); ++zoomDone; });
+    CHECK((active.revision > initial && active.cropRegion == ui::IntRect{ 1000, 750, 3000, 2250 }));
+    camera.EnableTorch(true, [&](auto error) { CHECK(!error); ++torchDone; });
+    camera.SetExposureCompensationIndex(2, [&](auto error) { CHECK(!error); ++evDone; });
+    CHECK(active.torch && active.aeCompensation == 2 && active.aeMode == 1);
+    session.onResult({ .aeState = kAeStateConverged, .requestRevision = initial, .exposureCompensation = 2 });
+    CHECK(zoomDone == 0 && torchDone == 0 && evDone == 0);
+    session.onResult({ .aeState = kAeStateSearching, .requestRevision = active.revision, .exposureCompensation = 2 });
+    CHECK(zoomDone == 1 && torchDone == 1 && evDone == 0);
+    session.onResult({ .aeState = kAeStateConverged, .requestRevision = active.revision, .exposureCompensation = 1 });
+    CHECK(evDone == 0);
+    session.onResult({ .aeState = -1, .requestRevision = active.revision, .exposureCompensation = 2 });
+    CHECK(evDone == 1);
+    camera.StartFocusAndMetering(af, [&](auto result, auto error) { CHECK(result && result->isFocusSuccessful && !error); ++focused; });
+    CHECK(active.afRegions && !active.awbRegions && active.afMode == 1);
+    CHECK((triggers == std::vector{ CameraTrigger::AfStart }));
+    session.onResult({ .afState = -1, .requestRevision = active.revision });
+    CHECK(focused == 0);
+    session.onResult({ .afState = kAfStateFocusedLocked, .requestRevision = active.revision });
+    CHECK(focused == 1);
+    camera.SetZoomRatio(3, [&](auto error) { CHECK(error && error->message == "vendor rejected"); });
+    const auto rejected = active.revision;
+    session.onExtensionRequestError(rejected, "vendor rejected");
+    camera.SetZoomRatio(3, [&](auto error) { CHECK(!error); ++zoomDone; });
+    CHECK(active.revision > rejected);
+    session.onExtensionRequestError(rejected, "stale");
+    session.onResult({ .requestRevision = active.revision });
+    CHECK(zoomDone == 2);
+    camera.EnableTorch(false, [&](auto error) { CHECK(error && error->kind == CameraError::Kind::OperationCanceled); ++torchDone; });
+    camera.SetPreviewSurface({}, {});
+    CHECK(torchDone == 2);
+}
+
 TEST(RecordingLimitsMatchCameraX) {
     using kiln::media::detail::RecordingLimits;
     const RecordingLimits limits(1000, 100);

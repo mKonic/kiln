@@ -36,6 +36,8 @@ namespace kiln::android {
                 if (!data || env->GetArrayLength(data.get()) != 5) return std::nullopt;
                 const auto features = ReadRow(env, data.get(), 4);
                 const auto bits = features.empty() ? 0 : features.front();
+                const auto controls = features.size() >= 2 ? features[1] : 0;
+                const auto has = [controls](unsigned n) { return (controls & (1u << n)) != 0; };
                 return media::CameraExtensionCapabilities{
                     .previewSizes = ReadSizes(env, data.get(), 0),
                     .jpegSizes = ReadSizes(env, data.get(), 1),
@@ -45,6 +47,7 @@ namespace kiln::android {
                     .currentModeAvailable = (bits & 2) != 0,
                     .postviewAvailable = (bits & 4) != 0,
                     .captureProcessProgressAvailable = (bits & 8) != 0,
+                    .controls = { has(0), has(1), has(2), has(3), has(4), has(5), has(6), has(7), has(8), has(9), has(10) },
                 };
             } catch (const std::exception&) { return std::nullopt; }
         }

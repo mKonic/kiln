@@ -13,10 +13,19 @@ namespace kiln::media {
     // the device's integer value directly.
     enum class ExtensionMode { None = 0, Bokeh = 1, Hdr = 2, Night = 3, FaceRetouch = 4, Auto = 5 };
 
+    struct CameraExtensionControls {
+        bool zoomRatio = false, cropRegion = false;
+        bool autofocus = false, afRegions = false, aeRegions = false, awbRegions = false;
+        bool flash = false, torch = false, exposureCompensation = false;
+        bool aeLock = false, awbLock = false;
+        bool operator==(const CameraExtensionControls&) const = default;
+    };
+
     struct CameraExtensionCapabilities {
         std::vector<ui::IntSize> previewSizes, jpegSizes, yuvSizes, jpegRSizes;
         bool strengthAvailable = false, currentModeAvailable = false;
         bool postviewAvailable = false, captureProcessProgressAvailable = false;
+        CameraExtensionControls controls;
         bool operator==(const CameraExtensionCapabilities&) const = default;
     };
 

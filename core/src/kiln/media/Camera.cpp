@@ -379,9 +379,12 @@ namespace kiln::media {
         std::optional<std::vector<MeteringRectangle>> afRegions, aeRegions, awbRegions;
         bool aeLock = false, awbLock = false;
         CameraRequest applied;
+        CameraExtensionControls extensionControls;
+        bool physicalFlash = false;
+        std::uint64_t requestRevision = 0;
 
         // Operations completing with the next frame that carries their request.
-        CameraDone zoomDone, torchDone, evDone;
+        CameraDone zoomDone, torchDone, evDone, focusCancelDone;
         // The focus and metering in progress.
         struct Focus {
             kiln::Function<void(std::optional<FocusMeteringResult>, std::optional<CameraError>)> done;
@@ -468,6 +471,11 @@ namespace kiln::media {
             if (Has(info.afModes, kAfModeContinuousPicture)) return kAfModeContinuousPicture;
             return Has(info.afModes, kAfModeAuto) ? kAfModeAuto : kAfModeOff;
         }
+        bool Extended() const { return options.extensionMode != ExtensionMode::None; }
+        bool HasPreview() const { return outputs.preview.nativeWindow != nullptr; }
+        bool HasExtensionZoom() const { return info.zoomRatioControl || extensionControls.cropRegion; }
+        bool HasExtensionMetering() const { return info.maxAfRegions > 0 || info.maxAeRegions > 0 || info.maxAwbRegions > 0; }
+
         CameraRequest Request() const {
             CameraRequest r;
             if (info.zoomRatioControl) r.zoomRatio = zoomRatio;
@@ -485,12 +493,14 @@ namespace kiln::media {
             r.awbRegions = awbRegions;
             r.aeLock = aeLock;
             r.awbLock = awbLock;
+            r.revision = requestRevision;
             return r;
         }
         void Apply() {
             if (!open) return;
             CameraRequest r = Request();
             if (r == applied) return;
+            if (Extended()) r.revision = ++requestRevision;
             applied = r;
             if (Host().setRequest) Host().setRequest(handle, r);
         }
@@ -504,16 +514,19 @@ namespace kiln::media {
 
         bool ConfigureOutputs() {
             if (!open || !Host().configure) return true;
+            if (Extended()) ++requestRevision;
             applied = Request();
             return Host().configure(handle, outputs, applied);
         }
 
         void Configure() {
-            if (!ConfigureOutputs() && open)
-                SetState([](CameraState& s) {
-                    s.error = CameraState::Error::StreamConfig;
-                    s.errorMessage = "the camera cannot stream to these outputs";
-                });
+            if (ConfigureOutputs() || !open) return;
+            const auto revision = requestRevision;
+            SetState([](CameraState& s) {
+                s.error = CameraState::Error::StreamConfig;
+                s.errorMessage = "the camera cannot stream to these outputs";
+            });
+            if (Extended()) OnExtensionRequestError(revision, "The extension preview could not be configured.");
         }
 
         void OnOpened() {
@@ -543,6 +556,7 @@ namespace kiln::media {
             if (zoomDone) std::exchange(zoomDone, {})(Canceled("Camera is not active."));
             if (torchDone) std::exchange(torchDone, {})(Canceled("Camera is not active."));
             if (evDone) std::exchange(evDone, {})(Canceled("Camera is not active."));
+            if (focusCancelDone) std::exchange(focusCancelDone, {})(Canceled("Camera is not active."));
             if (focus) {
                 auto f = std::exchange(focus, {});
                 f->timeout.Cancel();
@@ -568,7 +582,35 @@ namespace kiln::media {
             for (auto& p : pending)
                 if (p.callbacks.onFinished) p.callbacks.onFinished({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
         }
+        void OnExtensionRequestError(std::uint64_t revision, const std::string& message) {
+            if (!open || !Extended() || revision != requestRevision) return;
+            applied.revision = 0; // Do not deduplicate a retry of a rejected request.
+            const auto error = Canceled(message);
+            auto zoom = std::exchange(zoomDone, {}), torchOp = std::exchange(torchDone, {});
+            auto ev = std::exchange(evDone, {}), cancel = std::exchange(focusCancelDone, {});
+            auto f = std::exchange(focus, {});
+            if (f) { f->timeout.Cancel(); f->autoCancel.Cancel(); }
+            waiters.clear();
+            if (zoom) zoom(error);
+            if (torchOp) torchOp(error);
+            if (ev) ev(error);
+            if (cancel) cancel(error);
+            if (f && f->done) f->done(std::nullopt, error);
+        }
+
         void OnResult(const CameraFrameResult& r) {
+            if (Extended()) {
+                if (!open || r.requestRevision != requestRevision) return;
+                const bool aeReady = r.aeState < 0 || r.aeState == kAeStateConverged || r.aeState == kAeStateFlashRequired || r.aeState == kAeStateLocked;
+                auto zoom = std::exchange(zoomDone, {}), torchOp = std::exchange(torchDone, {});
+                auto ev = aeReady && r.exposureCompensation == evIndex ? std::exchange(evDone, {}) : CameraDone{};
+                auto cancel = std::exchange(focusCancelDone, {});
+                if (zoom) zoom(std::nullopt);
+                if (torchOp) torchOp(std::nullopt);
+                if (ev) ev(std::nullopt);
+                if (cancel) cancel(std::nullopt);
+                if (!open || r.requestRevision != requestRevision) return;
+            }
             lastResult = r;
             // A waiter may add waiters: run a snapshot, keep those not done.
             auto run = std::move(waiters);
@@ -605,7 +647,8 @@ namespace kiln::media {
                 awbRegions = info.maxAwbRegions > 0 ? std::optional(DefaultRegions()) : std::nullopt;
             }
             aeLock = awbLock = false;
-            if (open && Host().trigger) Host().trigger(handle, Request(), CameraTrigger::AfCancel);
+            if (open && Host().trigger && (!Extended() || (HasPreview() && extensionControls.autofocus)))
+                Host().trigger(handle, Request(), CameraTrigger::AfCancel);
             Apply();
         }
     };
@@ -695,6 +738,23 @@ namespace kiln::media {
             }
             m.info.previewSizes = caps->previewSizes;
             m.info.jpegSizes = caps->jpegSizes;
+            m.extensionControls = caps->controls;
+            m.physicalFlash = m.info.hasFlashUnit;
+            m.info.hasFlashUnit &= caps->controls.flash;
+            if (!m.info.hasFlashUnit) m.flashMode = FlashMode::Off;
+            m.info.zoomRatioControl &= caps->controls.zoomRatio;
+            if (!m.info.zoomRatioControl) m.info.minZoomRatio = 1;
+            if (!m.HasExtensionZoom()) m.info.maxZoomRatio = 1;
+            if (!caps->controls.autofocus || !caps->controls.afRegions) m.info.maxAfRegions = 0;
+            if (!caps->controls.aeRegions) m.info.maxAeRegions = 0;
+            if (!caps->controls.awbRegions) m.info.maxAwbRegions = 0;
+            m.info.aeLockAvailable &= caps->controls.aeLock;
+            m.info.awbLockAvailable &= caps->controls.awbLock;
+            if (!caps->controls.exposureCompensation) {
+                m.info.exposureCompensationMin = m.info.exposureCompensationMax = 0;
+                m.info.exposureCompensationStepNumerator = 0;
+                m.info.exposureCompensationStepDenominator = 1;
+            }
             m.captureProgressAvailable = caps->captureProcessProgressAvailable;
             m.outputs.postviewEnabled = caps->postviewAvailable && options.imageCapture && options.imageCapture->postviewEnabled;
             m.SetState([&](CameraState& s) {
@@ -728,6 +788,9 @@ namespace kiln::media {
                     if (s.extensionStrength && strength && *strength >= 0 && *strength <= 100) s.extensionStrength = strength;
                     if (s.currentExtensionMode && mode && int(*mode) >= 0) s.currentExtensionMode = mode;
                 });
+            },
+            .onExtensionRequestError = [weak](std::uint64_t revision, std::string message) {
+                if (auto i = weak.lock()) i->OnExtensionRequestError(revision, message);
             },
         };
         m.handle = extended ? Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks))
@@ -765,32 +828,39 @@ namespace kiln::media {
     // ZoomControl.setZoomRatio / setLinearZoom: the state changes at once; the operation completes
     // when the camera has the value, or is cancelled by the next one.
     void Camera::SetZoomRatio(float ratio, CameraDone done) {
-        Impl& m = *m_Impl;
-        if (m.options.extensionMode != ExtensionMode::None) {
+        auto owner = m_Impl;
+        Impl& m = *owner;
+        if (m.Extended() && !m.HasExtensionZoom()) {
             if (done) done(CameraError{ CameraError::Kind::IllegalState, "Zoom is not exposed by the extension session." });
             return;
         }
-        if (ratio > m.info.maxZoomRatio || ratio < m.info.minZoomRatio) {
+        if (m.Extended() && (!m.open || !m.HasPreview() || !Host().setRequest)) {
+            if (done) done(Canceled("The extension has no active preview request."));
+            return;
+        }
+        if (!std::isfinite(ratio) || ratio > m.info.maxZoomRatio || ratio < m.info.minZoomRatio) {
             if (done) done(Argument(Format("Requested zoomRatio %g is not within valid range [%g, %g]", ratio, m.info.minZoomRatio, m.info.maxZoomRatio)));
             return;
         }
         if (m.zoomDone) std::exchange(m.zoomDone, {})(Canceled("Cancelled due to another zoom value being set."));
         m.zoomRatio = ratio;
+        if (m.open) m.zoomDone = std::move(done);
         m.SetState([&](CameraState& s) { s.zoom = m.Zoom(ratio); });
         if (!m.open) {
             if (done) done(Canceled("Camera is not active."));
             return;
         }
-        m.zoomDone = std::move(done);
         m.Apply();
-        std::weak_ptr<Impl> weak = m_Impl;
+        if (m.Extended()) return;
+        std::weak_ptr<Impl> weak = owner;
         m.OnNextFrame([weak] {
             if (auto i = weak.lock(); i && i->zoomDone) std::exchange(i->zoomDone, {})(std::nullopt);
         });
     }
     void Camera::SetLinearZoom(float linearZoom, CameraDone done) {
-        Impl& m = *m_Impl;
-        if (linearZoom > 1 || linearZoom < 0) {
+        auto owner = m_Impl;
+        Impl& m = *owner;
+        if (!std::isfinite(linearZoom) || linearZoom > 1 || linearZoom < 0) {
             char buf[96];
             std::snprintf(buf, sizeof buf, "Requested linearZoom %g is not within valid range [0, 1]", double(linearZoom));
             if (done) done(Argument(buf));
@@ -799,31 +869,31 @@ namespace kiln::media {
         const float ratio = ZoomRatioFromLinearZoom(linearZoom, m.info.minZoomRatio, m.info.maxZoomRatio);
         SetZoomRatio(std::clamp(ratio, m.info.minZoomRatio, m.info.maxZoomRatio), std::move(done));
         // The linear value asked for, not the one recomputed from the ratio (ZoomValue.LinearZoom).
-        if (m.options.extensionMode == ExtensionMode::None && m.state.Value().zoom.zoomRatio == ratio)
+        if ((!m.Extended() || (m.HasExtensionZoom() && m.open && m.HasPreview() && Host().setRequest)) && m.state.Value().zoom.zoomRatio == ratio)
             m.SetState([&](CameraState& s) { s.zoom.linearZoom = linearZoom; });
     }
 
     // TorchControl.setTorchAsync.
     void Camera::EnableTorch(bool on, CameraDone done) {
-        Impl& m = *m_Impl;
-        if (m.options.extensionMode != ExtensionMode::None) {
-            if (done) done(CameraError{ CameraError::Kind::IllegalState, "Torch is not exposed by the extension session." });
+        auto owner = m_Impl;
+        Impl& m = *owner;
+        if (!(m.Extended() ? m.physicalFlash && m.extensionControls.torch : m.info.hasFlashUnit)) {
+            if (done) done(CameraError{ CameraError::Kind::IllegalState,
+                m.Extended() ? "Torch is not exposed by the extension session." : "No flash unit" });
             return;
         }
-        if (!m.info.hasFlashUnit) {
-            if (done) done(CameraError{ CameraError::Kind::IllegalState, "No flash unit" });
-            return;
-        }
-        if (!m.open) {
+        if (!m.open || (m.Extended() && (!m.HasPreview() || !Host().setRequest))) {
             if (done) done(Canceled("Camera is not active."));
             return;
         }
         if (m.torchDone) std::exchange(m.torchDone, {})(Canceled("There is a new enableTorch being set"));
         m.torch = on;
-        m.SetState([&](CameraState& s) { s.torch = on ? TorchState::On : TorchState::Off; });
         m.torchDone = std::move(done);
+        m.SetState([&](CameraState& s) { s.torch = on ? TorchState::On : TorchState::Off; });
+        if (!m.open) return;
         m.Apply();
-        std::weak_ptr<Impl> weak = m_Impl;
+        if (m.Extended()) return;
+        std::weak_ptr<Impl> weak = owner;
         m.OnNextFrame([weak] {
             if (auto i = weak.lock(); i && i->torchDone) std::exchange(i->torchDone, {})(std::nullopt);
         });
@@ -831,9 +901,10 @@ namespace kiln::media {
 
     // EvCompControl.updateAsync.
     void Camera::SetExposureCompensationIndex(int index, CameraDone done) {
-        Impl& m = *m_Impl;
+        auto owner = m_Impl;
+        Impl& m = *owner;
         const ExposureState& e = m.state.Value().exposure;
-        if (m.options.extensionMode != ExtensionMode::None || !e.isExposureCompensationSupported) {
+        if (!e.isExposureCompensationSupported) {
             if (done) done(Argument("ExposureCompensation is not supported"));
             return;
         }
@@ -843,16 +914,18 @@ namespace kiln::media {
                               std::to_string(e.rangeUpper) + " .. " + std::to_string(e.rangeLower) + "]"));
             return;
         }
-        if (!m.open) {
+        if (!m.open || (m.Extended() && (!m.HasPreview() || !Host().setRequest))) {
             if (done) done(Canceled("Camera is not active."));
             return;
         }
         if (m.evDone) std::exchange(m.evDone, {})(Canceled("Cancelled by another setExposureCompensationIndex()"));
         m.evIndex = index;
-        m.SetState([&](CameraState& s) { s.exposure.exposureCompensationIndex = index; });
         m.evDone = std::move(done);
+        m.SetState([&](CameraState& s) { s.exposure.exposureCompensationIndex = index; });
+        if (!m.open) return;
         m.Apply();
-        std::weak_ptr<Impl> weak = m_Impl;
+        if (m.Extended()) return;
+        std::weak_ptr<Impl> weak = owner;
         m.OnNextFrame([weak] {
             if (auto i = weak.lock(); i && i->evDone) std::exchange(i->evDone, {})(std::nullopt);
         });
@@ -860,7 +933,6 @@ namespace kiln::media {
 
     bool Camera::IsFocusMeteringSupported(const FocusMeteringAction& a) const {
         const Impl& m = *m_Impl;
-        if (m.options.extensionMode != ExtensionMode::None) return false;
         const ui::IntRect crop = m.CropRegion();
         const float aspect = m.DefaultAspectRatio();
         return !MeteringRegionsFromMeteringPoints(a.afPoints, m.info.maxAfRegions, crop, aspect).empty()
@@ -872,11 +944,7 @@ namespace kiln::media {
     void Camera::StartFocusAndMetering(FocusMeteringAction action,
                                        kiln::Function<void(std::optional<FocusMeteringResult>, std::optional<CameraError>)> done) {
         Impl& m = *m_Impl;
-        if (m.options.extensionMode != ExtensionMode::None) {
-            if (done) done(std::nullopt, CameraError{ CameraError::Kind::IllegalState, "Metering is not exposed by the extension session." });
-            return;
-        }
-        if (!m.open) {
+        if (!m.open || (m.Extended() && (!m.HasPreview() || !Host().setRequest))) {
             if (done) done(std::nullopt, Canceled("Camera is not active."));
             return;
         }
@@ -922,9 +990,9 @@ namespace kiln::media {
         // toFocusMeteringResult: focused when AF was triggered and locked in focus (or the camera
         // has no AF to trigger).
         const bool afAuto = Has(m.info.afModes, kAfModeAuto);
-        auto result = [triggerAf = f->triggerAf, afAuto](const CameraFrameResult& r) {
+        auto result = [triggerAf = f->triggerAf, afAuto, extended = m.Extended()](const CameraFrameResult& r) {
             if (!triggerAf) return FocusMeteringResult{ false };
-            if (!afAuto) return FocusMeteringResult{ true };
+            if (!afAuto) return FocusMeteringResult{ !extended || r.afState == kAfStatePassiveFocused || r.afState == kAfStateFocusedLocked };
             return FocusMeteringResult{ r.afState == kAfStateFocusedLocked };
         };
         const bool lockSomething = lockAf || f->lockAe || f->lockAwb;
@@ -952,6 +1020,7 @@ namespace kiln::media {
                     i->aeLock = lockAe;
                     i->awbLock = lockAwb;
                     i->Apply();
+                    if (i->Extended()) return false; // Wait for a result of the lock request.
                     if (!lockAf) {
                         finish(result(r));
                         return true;
@@ -959,6 +1028,7 @@ namespace kiln::media {
                 }
                 if (lockAf && r.afState != kAfStateFocusedLocked && r.afState != kAfStateNotFocusedLocked) return false;
                 if ((lockAe || lockAwb) && !fo->aeAwbLocked) return false;
+                if (i->Extended() && ((lockAe && r.aeState != kAeStateLocked) || (lockAwb && r.awbState != kAwbStateLocked))) return false;
                 finish(result(r));
                 return true;
             });
@@ -979,11 +1049,11 @@ namespace kiln::media {
 
     void Camera::CancelFocusAndMetering(CameraDone done) {
         Impl& m = *m_Impl;
-        if (m.options.extensionMode != ExtensionMode::None) {
+        if (m.Extended() && !m.HasExtensionMetering()) {
             if (done) done(CameraError{ CameraError::Kind::IllegalState, "Metering is not exposed by the extension session." });
             return;
         }
-        if (!m.open) {
+        if (!m.open || (m.Extended() && (!m.HasPreview() || !Host().setRequest))) {
             if (done) done(Canceled("Camera is not active."));
             return;
         }
@@ -993,6 +1063,10 @@ namespace kiln::media {
             f->autoCancel.Cancel();
             if (f->done) f->done(std::nullopt, Canceled("Cancelled by cancelFocusAndMetering()"));
         }
+        if (m.Extended()) {
+            if (m.focusCancelDone) std::exchange(m.focusCancelDone, {})(Canceled("Cancelled by another cancelFocusAndMetering()"));
+            m.focusCancelDone = std::move(done);
+        }
         m.CancelFocusNow();
         if (done) m.OnNextFrame([d = std::move(done)]() mutable { d(std::nullopt); });
     }
@@ -1000,6 +1074,7 @@ namespace kiln::media {
     // --- ImageCapture -----------------------------------------------------------------------------
 
     void Camera::SetFlashMode(FlashMode mode) {
+        if (m_Impl->Extended() && !m_Impl->info.hasFlashUnit) return;
         m_Impl->flashMode = mode;
         m_Impl->Apply();
     }
@@ -1275,11 +1350,17 @@ namespace kiln::media {
     }
 
     void Camera::SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size) {
-        Impl& m = *m_Impl;
+        auto owner = m_Impl;
+        Impl& m = *owner;
         if (m.outputs.preview == surface && m.outputs.previewSize == size) return;
+        const bool detach = m.Extended() && m.HasPreview() && !surface.nativeWindow;
         m.outputs.preview = surface;
         m.outputs.previewSize = surface.nativeWindow ? size : ui::IntSize{};
         m.Configure();
+        if (detach && !m.HasPreview()) {
+            m.OnExtensionRequestError(m.requestRevision, "The extension preview was detached.");
+            if (!m.HasPreview()) m.CancelFocusNow();
+        }
     }
     ui::IntSize Camera::PreviewSize() const {
         // Preview's default: 4:3 within 1080p.

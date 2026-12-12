@@ -1179,14 +1179,16 @@ namespace kiln::android {
         h.cameras = ListCameras;
         h.open = Open;
         h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) {
-            return IsExtensionCamera(handle) ? ConfigureExtensionCamera(handle, o) : Configure(handle, o, r);
+            return IsExtensionCamera(handle) ? ConfigureExtensionCamera(handle, o, r) : Configure(handle, o, r);
         };
-        h.setRequest = SetRequest;
-        h.trigger = Trigger;
+        h.setRequest = [](std::uint64_t handle, const media::CameraRequest& r) {
+            if (IsExtensionCamera(handle)) UpdateExtensionRequest(handle, r); else SetRequest(handle, r);
+        };
+        h.trigger = [](std::uint64_t handle, const media::CameraRequest& r, media::CameraTrigger trigger) {
+            if (IsExtensionCamera(handle)) TriggerExtensionRequest(handle, r, trigger); else Trigger(handle, r, trigger);
+        };
         h.capture = Capture;
-        h.captureExtension = [](std::uint64_t handle, const media::CameraRequest&, int quality, int orientation, media::CameraHost::StillCallbacks callbacks) {
-            CaptureExtensionCamera(handle, quality, orientation, std::move(callbacks));
-        };
+        h.captureExtension = CaptureExtensionCamera;
         h.close = [](std::uint64_t handle) { if (IsExtensionCamera(handle)) CloseExtensionCamera(handle); else Close(handle); };
         h.openExtension = OpenExtensionCamera;
         h.setExtensionStrength = SetExtensionStrength;
