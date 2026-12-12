@@ -3,6 +3,7 @@
 // Track selection (media3's TrackSelectionParameters and DefaultTrackSelector's choices): which
 // of an item's tracks play, from the app's preferences and the media's own flags.
 
+#include "kiln/media/CueReplacementBehavior.h"
 #include "kiln/media/MediaItem.h"
 #include "kiln/media/stream/DrmInitData.h"
 
@@ -58,6 +59,7 @@ namespace kiln::media {
         // The pixel aspect ratio, and raw audio's C.ENCODING_PCM_* (-1: not raw).
         float pixelWidthHeightRatio = 1;
         int pcmEncoding = -1;
+        CueReplacementBehavior cueReplacementBehavior = CueReplacementBehavior::Merge;
         void SetBitrates(int average, int peak) {
             averageBitrate = average;
             peakBitrate = peak;

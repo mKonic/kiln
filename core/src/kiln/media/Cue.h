@@ -7,6 +7,7 @@
 // A cue is text, or an image (bitmap: TTML images and the image formats) placed the same way.
 
 #include "kiln/graphics/Image.h"
+#include "kiln/media/CueReplacementBehavior.h"
 #include "kiln/media/MediaItem.h"
 #include "kiln/text/AnnotatedString.h"
 #include <kiln/Function.h>
@@ -88,10 +89,6 @@ namespace kiln::media {
         static SubtitleOutputOptions CuesAfterThenRemainingCuesBefore(std::int64_t us) { return { us, true }; }
     };
 
-    // Format.CueReplacementBehavior: a new CuesWithTiming joins the ones still showing (merge) or
-    // replaces them.
-    enum class CueReplacementBehavior { Merge, Replace };
-
     class SubtitleParser {
     public:
         virtual ~SubtitleParser() = default;
@@ -119,6 +116,23 @@ namespace kiln::media {
 
     private:
         std::vector<CuesWithTiming> m_List;   // by start time
+    };
+
+    // ExoPlayer's replacement resolver: only the latest group to start can show. It is
+    // retired by its own end time or a later group (including an empty group that clears it).
+    class ReplacingCuesResolver {
+    public:
+        bool AddCues(CuesWithTiming cues, std::int64_t currentPositionUs);
+        std::vector<Cue> GetCuesAtTimeUs(std::int64_t timeUs) const;
+        void DiscardCuesBeforeTimeUs(std::int64_t timeUs);
+        std::int64_t GetPreviousCueChangeTimeUs(std::int64_t timeUs) const;
+        std::int64_t GetNextCueChangeTimeUs(std::int64_t timeUs) const;
+        void Clear() { m_List.clear(); }
+        bool Empty() const { return m_List.empty(); }
+
+    private:
+        std::vector<CuesWithTiming>::const_iterator StartingAfter(std::int64_t timeUs) const;
+        std::vector<CuesWithTiming> m_List;
     };
 
     // Subtitle: the legacy whole-file model (cues by time) some parsers build first.

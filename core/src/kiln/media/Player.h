@@ -189,15 +189,15 @@ namespace kiln::media {
         // New track preferences for the current load (it reports its Tracks with what plays).
         virtual void SetTrackSelectionParameters(TrackSelectionParameters) {}
         // The text track of the media's own (one of its Text groups) the player chose; "" none.
-        // Its cues come through onCues, timed on the period's timeline.
-        virtual void SetTextTrack(std::string /*groupId*/, int /*track*/) {}
+        // Its cues come through onCues, timed on the period's timeline and tagged with the selection.
+        virtual void SetTextTrack(std::string /*groupId*/, int /*track*/, std::uint64_t /*selection*/) {}
         // The state of the load it belongs to; looped: repeat started the item again.
         kiln::Function<void(const PlayerState&, std::uint64_t loadId)> onState;
         kiln::Function<void(std::uint64_t loadId)> onLooped;
         kiln::Function<void(std::uint64_t loadId)> onRenderedFirstFrame;
         // Cues of the chosen text track as they load; reset: forget the ones before (a seek, a
         // new track).
-        kiln::Function<void(std::vector<CuesWithTiming> cues, bool reset, std::uint64_t loadId)> onCues;
+        kiln::Function<void(std::vector<CuesWithTiming> cues, bool reset, std::uint64_t loadId, std::uint64_t selection)> onCues;
     };
     // The platform's engines (Android installs one; tests install their own).
     void SetPlayerEngineFactory(kiln::Function<std::unique_ptr<PlayerEngine>()> factory);

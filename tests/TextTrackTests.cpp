@@ -28,7 +28,8 @@ namespace {
         return s;
     }
     // CuesListTestUtil: the text throughout [start, end), changes at both ends.
-    bool TextBetween(const MergingCuesResolver& r, std::int64_t start, std::int64_t end, const std::string& text) {
+    template<class Resolver>
+    bool TextBetween(const Resolver& r, std::int64_t start, std::int64_t end, const std::string& text) {
         return Texts(r.GetCuesAtTimeUs(start)) == text && Texts(r.GetCuesAtTimeUs((start + end) / 2)) == text
                && Texts(r.GetCuesAtTimeUs(end - 1)) == text && r.GetPreviousCueChangeTimeUs(end - 1) == start
                && r.GetNextCueChangeTimeUs(start) == end;
@@ -106,6 +107,49 @@ TEST(MergingCuesResolverAsMedia3) {
         r.Clear();
         CHECK(r.GetPreviousCueChangeTimeUs(999'999'999) == kTimeUnset && r.GetNextCueChangeTimeUs(0) == kTimeEndOfSource);
     }
+}
+
+TEST(ReplacingCuesResolverUsesTheLatestGroup) {
+    ReplacingCuesResolver r;
+    CHECK(r.Empty() && r.GetCuesAtTimeUs(0).empty());
+    CHECK_EQ(r.GetPreviousCueChangeTimeUs(0), kTimeUnset);
+    CHECK_EQ(r.GetNextCueChangeTimeUs(0), kTimeEndOfSource);
+    CHECK_THROWS(r.AddCues(CuesWithTiming(kFirst(), kTimeUnset, kTimeUnset), 0));
+    // Arrive out of order; the later group still replaces the earlier open-ended one.
+    CHECK(!r.AddCues(CuesWithTiming(kSecond(), 6'000'000, 1'000'000), 0));
+    CHECK(!r.AddCues(CuesWithTiming(kFirst(), 3'000'000, kTimeUnset), 6'500'000));
+    CHECK_EQ(r.GetNextCueChangeTimeUs(0), 3'000'000);
+    CHECK(TextBetween(r, 3'000'000, 6'000'000, "first cue"));
+    CHECK(TextBetween(r, 6'000'000, 7'000'000, "second group: cue1|second group: cue2"));
+    CHECK(r.GetCuesAtTimeUs(7'000'000).empty()); // the first doesn't return
+    CHECK_EQ(r.GetNextCueChangeTimeUs(7'000'000), kTimeEndOfSource);
+    CHECK_EQ(r.GetPreviousCueChangeTimeUs(9'000'000), 7'000'000);
+    // At the same time, the last delivered wins. An empty sample clears an open-ended cue.
+    CHECK(r.AddCues(CuesWithTiming(kThird(), 6'000'000, kTimeUnset), 6'000'000));
+    CHECK_EQ(r.GetNextCueChangeTimeUs(6'000'000), kTimeEndOfSource);
+    CHECK_EQ(Texts(r.GetCuesAtTimeUs(99'000'000)), "third cue");
+    r.AddCues(CuesWithTiming({}, 8'000'000, kTimeUnset), 0);
+    CHECK(TextBetween(r, 6'000'000, 8'000'000, "third cue"));
+    CHECK(r.GetCuesAtTimeUs(8'000'000).empty());
+}
+
+TEST(ReplacingCuesResolverDiscardsOnlyRetiredGroups) {
+    ReplacingCuesResolver r;
+    r.AddCues(CuesWithTiming(kFirst(), 3'000'000, 1'000'000), 0);
+    r.AddCues(CuesWithTiming(kSecond(), 5'000'000, kTimeUnset), 0);
+    r.AddCues(CuesWithTiming(kThird(), 8'000'000, 2'000'000), 0);
+    CHECK(TextBetween(r, 4'000'000, 5'000'000, ""));
+    r.DiscardCuesBeforeTimeUs(4'000'000);
+    CHECK_EQ(Texts(r.GetCuesAtTimeUs(3'999'999)), "first cue"); // keep the exact end boundary
+    r.DiscardCuesBeforeTimeUs(6'000'000);
+    CHECK(r.GetCuesAtTimeUs(3'999'999).empty());
+    CHECK_EQ(r.GetNextCueChangeTimeUs(0), 5'000'000);
+    CHECK(TextBetween(r, 5'000'000, 8'000'000, "second group: cue1|second group: cue2"));
+    r.DiscardCuesBeforeTimeUs(9'000'000);
+    CHECK(r.GetCuesAtTimeUs(7'000'000).empty());
+    CHECK(TextBetween(r, 8'000'000, 10'000'000, "third cue"));
+    r.Clear();
+    CHECK(r.Empty() && r.GetPreviousCueChangeTimeUs(99'000'000) == kTimeUnset);
 }
 
 TEST(TextTrackSelectionAsDefaultTrackSelector) {
@@ -274,15 +318,17 @@ TEST(PlayerShowsTheMediasOwnTextTracks) {
         EngineLoad load;
         std::string textGroup;
         int textTrack = -2, textCalls = 0;
+        std::uint64_t textSelection = 0;
         void Load(EngineLoad l) override { load = l; }
         void SetPlayWhenReady(bool) override {}
         void SeekTo(std::int64_t) override {}
         void SetRepeat(bool) override {}
         void SetVolume(float) override {}
         void SetSurface(ui::PlatformSurface) override {}
-        void SetTextTrack(std::string group, int track) override {
+        void SetTextTrack(std::string group, int track, std::uint64_t selection) override {
             textGroup = std::move(group);
             textTrack = track;
+            textSelection = selection;
             ++textCalls;
         }
         void Report(std::int64_t positionMs, std::int64_t windowInPeriodMs) {
@@ -295,7 +341,7 @@ TEST(PlayerShowsTheMediasOwnTextTracks) {
             text.id = "subtitle:English";
             text.type = TrackType::Text;
             text.formats = { { .language = "en", .sampleMimeType = "text/vtt", .selectionFlags = kSelectionFlagDefault },
-                             { .language = "fr", .sampleMimeType = "text/vtt" } };
+                             { .language = "fr", .sampleMimeType = "text/3gpp", .cueReplacementBehavior = CueReplacementBehavior::Replace } };
             text.trackSupported = { true, true };
             text.trackSelected = { false, false };
             s.tracks.groups.push_back(text);
@@ -323,7 +369,7 @@ TEST(PlayerShowsTheMediasOwnTextTracks) {
             if (g.id == "subtitle:English") selected = g.trackSelected[0] && !g.trackSelected[1];
         CHECK(selected);
         // Its cues, timed on the period's timeline, show at window position + 100 s.
-        engine->onCues({ CuesWithTiming(CuesOf({ "Bonjour" }), 104'000'000, 2'000'000) }, true, engine->load.loadId);
+        engine->onCues({ CuesWithTiming(CuesOf({ "Bonjour" }), 104'000'000, 2'000'000) }, true, engine->load.loadId, engine->textSelection);
         d.RunPending();
         CHECK(Texts(p.State().currentCues.cues) == "Bonjour");
         engine->Report(7'000, 100'000);
@@ -331,13 +377,23 @@ TEST(PlayerShowsTheMediasOwnTextTracks) {
         CHECK(p.State().currentCues.cues.empty());
         // A reset (a seek) forgets the cues before.
         engine->Report(5'000, 100'000);
-        engine->onCues({}, true, engine->load.loadId);
+        engine->onCues({}, true, engine->load.loadId, engine->textSelection);
         d.RunPending();
         CHECK(p.State().currentCues.cues.empty());
-        // Preferring French: the other track of the group.
+        // Preferring French switches to replacing samples. Already-posted cues from the old
+        // selection must not be shown or clear the replacement resolver.
+        const auto englishSelection = engine->textSelection;
         p.SetTrackSelectionParameters({ .preferredTextLanguages = { "fr" } });
         d.RunPending();
         CHECK_EQ(engine->textTrack, 1);
+        engine->onCues({ CuesWithTiming(kFirst(), 103'000'000, kTimeUnset), CuesWithTiming(kThird(), 104'000'000, kTimeUnset),
+                         CuesWithTiming({}, 106'000'000, kTimeUnset) }, false, engine->load.loadId, engine->textSelection);
+        engine->onCues({ CuesWithTiming(kSecond(), 104'000'000, 2'000'000) }, true, engine->load.loadId, englishSelection);
+        d.RunPending();
+        CHECK_EQ(Texts(p.State().currentCues.cues), "third cue");
+        engine->Report(6'000, 100'000);
+        d.RunPending();
+        CHECK(p.State().currentCues.cues.empty());
         // An override picks the track whatever the preferences say.
         p.SetTrackSelectionParameters(TrackSelectionParameters{}.SetOverrideForType({ .type = TrackType::Text, .groupId = "subtitle:English", .trackIndices = { 0 } }));
         d.RunPending();

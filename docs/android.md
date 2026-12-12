@@ -1154,9 +1154,10 @@ kiln::media::MediaItem WithSubtitles() {
   (`kiln/foundation/Subtitles.h`) can draw cues over your own content with a custom style.
 * **Your own drawing.** `PlayerState::currentCues` and `PlayerListener::onCues` give text or
   bitmap cues. Text uses `AnnotatedString`; bitmap cues carry an `ImageBitmap`.
-* Subtitles inside the media file (MP4 tx3g, MKV text tracks) are listed in `tracks` but not
-  shown yet. The C++ media library can parse tx3g, MP4 WebVTT, Blu-ray PGS, DVD VobSub and
-  DVB subtitle samples when the caller supplies the container timing.
+* **Embedded timed text.** On Android, MP4 tx3g tracks are selectable under `tracks`. A new
+  sample replaces the previous cues; an empty sample clears them. MKV subtitle tracks and
+  MP4 WebVTT are not shown yet. The C++ media library can decode their samples, including
+  Blu-ray PGS, DVD VobSub and DVB bitmaps, when the caller supplies the container timing.
 
 ### Streaming
 

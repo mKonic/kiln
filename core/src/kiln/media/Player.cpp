@@ -18,6 +18,7 @@
 #include <cmath>
 #include <map>
 #include <stdexcept>
+#include <variant>
 
 namespace kiln::media {
 
@@ -113,17 +114,17 @@ namespace kiln::media {
         int nextListener = 1;
         std::weak_ptr<Shared> self;
 
-        // Text (TextRenderer over a MergingCuesResolver): the current item's selected subtitle,
-        // read and parsed in the background, its cues at the position.
+        // TextRenderer: the current item's subtitle, read in the background; cue groups merge
+        // or replace one another according to the selected subtitle's format.
         TrackSelectionParameters trackSelection;
         int selectedText = -1;                   // in the current item's subtitleConfigurations
-        // Or a text track of the media's own (an adaptive stream's): the engine loads its cues.
+        // The engine loads embedded and adaptive text tracks.
         std::string streamTextGroup;
         int streamTextTrack = -1;
         std::string engineTextGroups;            // the engine's text groups last seen (re-select when they change)
         std::uint64_t textGeneration = 0;
         rt::Job textLoad, cueTimer;
-        MergingCuesResolver cueResolver;
+        std::variant<MergingCuesResolver, ReplacingCuesResolver> cueResolver;
         CueGroup cues;
         // When the engine last reported the position, to tell where playback is between reports.
         std::int64_t reportedPositionMs = -1;
@@ -222,7 +223,7 @@ namespace kiln::media {
             ++textGeneration;
             textLoad.Cancel();
             cueTimer.Cancel();
-            cueResolver.Clear();
+            cueResolver.emplace<MergingCuesResolver>();
             selectedText = -1;
             streamTextGroup.clear();
             streamTextTrack = -1;
@@ -237,7 +238,8 @@ namespace kiln::media {
             std::vector<MediaItem::SubtitleConfiguration> candidates = subtitles;
             std::vector<bool> supported;
             for (const auto& s : subtitles) supported.push_back(SubtitleParserFor(s) != nullptr);
-            std::vector<std::pair<std::string, int>> mediaText;   // group, track
+            struct TextTrack { std::string group; int index; CueReplacementBehavior mode; };
+            std::vector<TextTrack> mediaText;
             for (const auto& g : engineState.tracks.groups) {
                 if (g.type != TrackType::Text) continue;
                 for (std::size_t i = 0; i < g.formats.size(); ++i) {
@@ -245,7 +247,7 @@ namespace kiln::media {
                     candidates.push_back({ .mimeType = f.sampleMimeType, .language = f.language, .label = f.label, .id = f.id,
                                            .selectionFlags = f.selectionFlags, .roleFlags = f.roleFlags });
                     supported.push_back(i < g.trackSupported.size() && g.trackSupported[i]);
-                    mediaText.emplace_back(g.id, int(i));
+                    mediaText.push_back({ g.id, int(i), f.cueReplacementBehavior });
                 }
             }
             const auto captioning = trackSelection.usePreferredTextLanguagesAndRoleFlagsFromCaptioningManager ? CaptioningPreferredLanguage() : std::nullopt;
@@ -257,17 +259,19 @@ namespace kiln::media {
                 for (std::size_t i = 0; i < subtitles.size(); ++i)
                     if (o->groupId == "s" + std::to_string(i) && o->track == 0 && supported[i]) chosen = int(i);
                 for (std::size_t i = 0; i < mediaText.size(); ++i)
-                    if (o->groupId == mediaText[i].first && o->track == mediaText[i].second && supported[subtitles.size() + i]) chosen = int(subtitles.size() + i);
+                    if (o->groupId == mediaText[i].group && o->track == mediaText[i].index && supported[subtitles.size() + i]) chosen = int(subtitles.size() + i);
             } else {
                 chosen = SelectTextTrack(candidates, supported, trackSelection, captioning, SelectedAudioLanguage());
             }
             if (chosen >= int(subtitles.size())) {
-                streamTextGroup = mediaText[std::size_t(chosen) - subtitles.size()].first;
-                streamTextTrack = mediaText[std::size_t(chosen) - subtitles.size()].second;
+                const auto& track = mediaText[std::size_t(chosen) - subtitles.size()];
+                streamTextGroup = track.group;
+                streamTextTrack = track.index;
+                if (track.mode == CueReplacementBehavior::Replace) cueResolver.emplace<ReplacingCuesResolver>();
             } else {
                 selectedText = chosen;
             }
-            if (engine) engine->SetTextTrack(streamTextGroup, streamTextTrack);
+            if (engine) engine->SetTextTrack(streamTextGroup, streamTextTrack, textGeneration);
             if (selectedText < 0) return;
             const auto subtitle = subtitles[std::size_t(selectedText)];
             const std::uint64_t generation = textGeneration;
@@ -283,7 +287,7 @@ namespace kiln::media {
                 }
                 auto shared = weak.lock();
                 if (!shared || shared->textGeneration != generation) co_return;
-                for (auto& c : parsed) shared->cueResolver.AddCues(std::move(c), 0);
+                for (auto& c : parsed) std::get<MergingCuesResolver>(shared->cueResolver).AddCues(std::move(c), 0);
                 shared->Publish();
             }(self, subtitle, generation));
         }
@@ -338,13 +342,14 @@ namespace kiln::media {
         void UpdateCues() {
             cueTimer.Cancel();
             CueGroup next;
-            if ((selectedText >= 0 || !streamTextGroup.empty()) && current < Count() && !cueResolver.Empty()) {
+            if ((selectedText >= 0 || !streamTextGroup.empty()) && current < Count()) std::visit([&](const auto& resolver) {
+                if (resolver.Empty()) return;
                 // The media's own cues are timed on the period's timeline.
                 const std::int64_t us = (MediaPositionMs() + (streamTextGroup.empty() ? 0 : engineState.positionInFirstPeriodMs)) * 1000;
-                next.cues = cueResolver.GetCuesAtTimeUs(us);
-                const std::int64_t previous = cueResolver.GetPreviousCueChangeTimeUs(us);
+                next.cues = resolver.GetCuesAtTimeUs(us);
+                const std::int64_t previous = resolver.GetPreviousCueChangeTimeUs(us);
                 next.presentationTimeUs = previous == kTimeUnset ? 0 : previous;
-                const std::int64_t change = cueResolver.GetNextCueChangeTimeUs(us);
+                const std::int64_t change = resolver.GetNextCueChangeTimeUs(us);
                 if (change != kTimeEndOfSource && engineState.isPlaying && playWhenReady) {
                     const auto delayMs = std::max<std::int64_t>(1, std::int64_t(std::ceil(double(change - us) / 1000.0 / parameters.speed)));
                     cueTimer = rt::Launch(rt::Dispatcher::Main(), [](std::weak_ptr<Shared> weak, std::int64_t ms) -> rt::Task<> {
@@ -352,7 +357,7 @@ namespace kiln::media {
                         if (auto shared = weak.lock()) shared->Publish();
                     }(self, delayMs));
                 }
-            }
+            }, cueResolver);
             if (next.cues != cues.cues) {
                 cues = std::move(next);
                 Notify([&](PlayerListener& l) { if (l.onCues) l.onCues(cues); });
@@ -780,12 +785,14 @@ namespace kiln::media {
                 if (auto shared = weak.lock()) shared->OnLooped(id);
             });
         };
-        m_Shared->engine->onCues = [main, weak](std::vector<CuesWithTiming> cues, bool reset, std::uint64_t id) {
-            main->PostFromAnyThread([weak, cues = std::move(cues), reset, id]() mutable {
+        m_Shared->engine->onCues = [main, weak](std::vector<CuesWithTiming> cues, bool reset, std::uint64_t id, std::uint64_t selection) {
+            main->PostFromAnyThread([weak, cues = std::move(cues), reset, id, selection]() mutable {
                 auto shared = weak.lock();
-                if (!shared || id != shared->loadId || shared->loadId == 0 || shared->streamTextGroup.empty()) return;
-                if (reset) shared->cueResolver.Clear();
-                for (auto& c : cues) shared->cueResolver.AddCues(std::move(c), 0);
+                if (!shared || id != shared->loadId || shared->loadId == 0 || selection != shared->textGeneration || shared->streamTextGroup.empty()) return;
+                std::visit([&](auto& resolver) {
+                    if (reset) resolver.Clear();
+                    for (auto& c : cues) resolver.AddCues(std::move(c), 0);
+                }, shared->cueResolver);
                 shared->Publish();
             });
         };

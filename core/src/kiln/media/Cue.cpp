@@ -1,6 +1,7 @@
 #include "kiln/media/Cue.h"
 
 #include <algorithm>
+#include <iterator>
 #include <stdexcept>
 
 namespace kiln::media {
@@ -76,6 +77,51 @@ namespace kiln::media {
             if (timeUs < c.endTimeUs) result = result == kTimeUnset ? c.endTimeUs : std::min(result, c.endTimeUs);
         }
         return result != kTimeUnset ? result : kTimeEndOfSource;
+    }
+
+    std::vector<CuesWithTiming>::const_iterator ReplacingCuesResolver::StartingAfter(std::int64_t timeUs) const {
+        return std::upper_bound(m_List.begin(), m_List.end(), timeUs,
+                                [](std::int64_t time, const CuesWithTiming& group) { return time < group.startTimeUs; });
+    }
+
+    bool ReplacingCuesResolver::AddCues(CuesWithTiming cues, std::int64_t positionUs) {
+        if (cues.startTimeUs == kTimeUnset) throw std::invalid_argument("cues need a start time");
+        const auto next = StartingAfter(cues.startTimeUs);
+        const bool shown = positionUs >= cues.startTimeUs && (cues.endTimeUs == kTimeUnset || positionUs < cues.endTimeUs) &&
+                           (next == m_List.end() || positionUs < next->startTimeUs);
+        m_List.insert(next, std::move(cues));
+        return shown;
+    }
+
+    std::vector<Cue> ReplacingCuesResolver::GetCuesAtTimeUs(std::int64_t timeUs) const {
+        const auto next = StartingAfter(timeUs);
+        if (next == m_List.begin()) return {};
+        const auto& current = *std::prev(next);
+        return current.endTimeUs == kTimeUnset || timeUs < current.endTimeUs ? current.cues : std::vector<Cue>{};
+    }
+
+    void ReplacingCuesResolver::DiscardCuesBeforeTimeUs(std::int64_t timeUs) {
+        auto next = StartingAfter(timeUs);
+        if (next == m_List.begin()) return;
+        const auto end = std::prev(next)->endTimeUs;
+        if (end == kTimeUnset || end >= timeUs) --next;
+        m_List.erase(m_List.cbegin(), next);
+    }
+
+    std::int64_t ReplacingCuesResolver::GetPreviousCueChangeTimeUs(std::int64_t timeUs) const {
+        const auto next = StartingAfter(timeUs);
+        if (next == m_List.begin()) return kTimeUnset;
+        const auto& current = *std::prev(next);
+        return current.endTimeUs != kTimeUnset && current.endTimeUs <= timeUs ? current.endTimeUs : current.startTimeUs;
+    }
+
+    std::int64_t ReplacingCuesResolver::GetNextCueChangeTimeUs(std::int64_t timeUs) const {
+        const auto next = StartingAfter(timeUs);
+        if (next != m_List.begin()) {
+            const auto end = std::prev(next)->endTimeUs;
+            if (end != kTimeUnset && end > timeUs && (next == m_List.end() || end < next->startTimeUs)) return end;
+        }
+        return next == m_List.end() ? kTimeEndOfSource : next->startTimeUs;
     }
 
     namespace {

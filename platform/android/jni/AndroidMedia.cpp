@@ -9,6 +9,7 @@
 #include "kiln/jvm/Jvm.h"
 #include "kiln/media/LivePlaybackSpeedControl.h"
 #include "kiln/media/Player.h"
+#include "kiln/media/Tx3g.h"
 #include "kiln/media/rtsp/RtspSession.h"
 #include "kiln/media/Webvtt.h"
 #include "kiln/media/stream/SegmentProbe.h"
@@ -532,7 +533,7 @@ namespace kiln::android {
             AMediaDataSource* dataSource = nullptr;
             AMediaFormat* format = nullptr;
             AMediaCodec* codec = nullptr;
-            bool inputDone = false, outputDone = false;
+            bool inputDone = false, outputDone = false, codecHasOutputFormat = false;
             std::int64_t seekTargetUs = 0;   // frames before it are decoded, not shown or played
 
             // An adaptive stream's track: its samples come from a reader thread.
@@ -552,6 +553,7 @@ namespace kiln::android {
             AMediaFormat* reinitFormat = nullptr;
 
             void ReleaseCodec() {
+                codecHasOutputFormat = false;
                 if (codec) {
                     AMediaCodec_stop(codec);
                     AMediaCodec_delete(codec);
@@ -615,12 +617,8 @@ namespace kiln::android {
                     m_TrackSelectionChanged = true;
                 });
             }
-            void SetTextTrack(std::string groupId, int track) override {
-                Command([&] {
-                    m_TextGroupWanted = std::move(groupId);
-                    m_TextTrackWanted = track;
-                    m_TextChanged = true;
-                });
+            void SetTextTrack(std::string groupId, int track, std::uint64_t selection) override {
+                Command([&] { m_TextWanted = TextSelection{ std::move(groupId), track, selection }; });
             }
             // AAudio's usage and content type have AudioAttributes' values; used when the stream
             // next opens.
@@ -670,7 +668,7 @@ namespace kiln::android {
                     // and its buffered position moves while paused).
                     bool busy = m_Prepared && (m_Playing || !m_FirstFrameRendered || NeedsDecoding() || StreamsBusy());
                     if (busy) m_Cv.wait_for(lock, std::chrono::milliseconds(10));
-                    else m_Cv.wait(lock, [this] { return m_Quit || m_UriChanged || m_SeekUs || m_PlayWhenReady != m_PlayingWanted || m_AppliedSurface != m_SurfaceGeneration || m_RepeatWanted != m_Repeat || m_VolumeWanted != m_Volume || m_ParamsWanted != m_Params || m_TrackSelectionChanged || m_TextChanged; });
+                    else m_Cv.wait(lock, [this] { return m_Quit || m_UriChanged || m_SeekUs || m_PlayWhenReady != m_PlayingWanted || m_AppliedSurface != m_SurfaceGeneration || m_RepeatWanted != m_Repeat || m_VolumeWanted != m_Volume || m_ParamsWanted != m_Params || m_TrackSelectionChanged || m_TextWanted.has_value(); });
                     if (m_Quit) break;
                     // Take the commands.
                     std::optional<media::EngineLoad> load;
@@ -684,9 +682,7 @@ namespace kiln::android {
                     std::optional<media::TrackSelectionParameters> trackSelection;
                     if (m_TrackSelectionChanged) trackSelection = m_TrackSelectionWanted;
                     m_TrackSelectionChanged = false;
-                    std::optional<std::pair<std::string, int>> text;
-                    if (m_TextChanged) text = std::make_pair(m_TextGroupWanted, m_TextTrackWanted);
-                    m_TextChanged = false;
+                    auto text = std::exchange(m_TextWanted, std::nullopt);
                     ANativeWindow* window = nullptr;
                     bool surfaceChanged = m_AppliedSurface != m_SurfaceGeneration;
                     std::uint64_t generation = m_SurfaceGeneration;
@@ -727,7 +723,7 @@ namespace kiln::android {
                     }
                     if (parametersChanged) ApplyParameters(parameters);
                     if (trackSelection) ApplyTrackSelection(std::move(*trackSelection));
-                    if (text) ApplyTextTrack(text->first, text->second);
+                    if (text) ApplyTextTrack(std::move(text->group), text->track, text->generation);
                     m_PlayingWanted = play;
                     if (m_Prepared) {
                         SetPlaying(play && m_State.state != media::PlaybackState::Ended);
@@ -759,6 +755,8 @@ namespace kiln::android {
                 CloseAudio();
                 m_Video.reset();
                 m_Audio.reset();
+                m_EmbeddedText.reset();
+                m_EmbeddedTextParser.reset();
                 m_Rtsp.reset();   // TEARDOWN, the loaders stop
                 m_Source.reset();
                 m_VideoStream.reset();
@@ -852,20 +850,13 @@ namespace kiln::android {
                 } else {
                     m_ReportedVideoSize = {};   // the video renderer is disabled (clearReportedVideoSize)
                 }
-                if (m_Audio) {
-                    m_Audio->codec = AMediaCodec_createDecoderByType(m_Audio->mime.c_str());
-                    if (!m_Audio->codec || AMediaCodec_configure(m_Audio->codec, m_Audio->format, nullptr, nullptr, 0) != AMEDIA_OK
-                        || AMediaCodec_start(m_Audio->codec) != AMEDIA_OK)
-                        return Fail("no decoder for " + m_Audio->mime, media::PlaybackException::DecoderInitFailed);
-                    AMediaFormat_getInt32(m_Audio->format, AMEDIAFORMAT_KEY_SAMPLE_RATE, &m_SampleRate);
-                    AMediaFormat_getInt32(m_Audio->format, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &m_Channels);
-                    ConfigureSonic();
-                }
+                if (m_Audio && !CreateAudioCodec()) return;
                 m_Prepared = true;
                 m_State.hasVideo = bool(m_Video);
                 m_State.hasAudio = bool(m_Audio);
                 if (m_Video && m_LastWindow) CreateVideoCodec(m_LastWindow);
                 StartFrom(startUs);
+                if (!m_Adaptive && !m_TextGroup.empty()) ApplyTextTrack(m_TextGroup, m_TextTrack, m_TextGeneration);
             }
 
             std::unique_ptr<Track> OpenTrack(int index) {
@@ -873,12 +864,27 @@ namespace kiln::android {
                 t->index = index;
                 t->extractor = NewExtractor(*m_Source, &t->dataSource);
                 if (!t->extractor) return nullptr;
-                AMediaExtractor_selectTrack(t->extractor, size_t(index));
+                if (AMediaExtractor_selectTrack(t->extractor, size_t(index)) != AMEDIA_OK) return nullptr;
                 t->format = AMediaExtractor_getTrackFormat(t->extractor, size_t(index));
+                if (!t->format) return nullptr;
                 const char* mime = nullptr;
                 AMediaFormat_getString(t->format, AMEDIAFORMAT_KEY_MIME, &mime);
                 t->mime = mime ? mime : "";
                 return t;
+            }
+
+            bool CreateAudioCodec() {
+                Track& t = *m_Audio;
+                t.codec = AMediaCodec_createDecoderByType(t.mime.c_str());
+                if (!t.codec || AMediaCodec_configure(t.codec, t.format, nullptr, nullptr, 0) != AMEDIA_OK || AMediaCodec_start(t.codec) != AMEDIA_OK) {
+                    Fail("no decoder for " + t.mime, media::PlaybackException::DecoderInitFailed);
+                    return false;
+                }
+                AMediaFormat_getInt32(t.format, AMEDIAFORMAT_KEY_SAMPLE_RATE, &m_SampleRate);
+                AMediaFormat_getInt32(t.format, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &m_Channels);
+                m_AudioOpened = false;
+                ConfigureSonic();
+                return true;
             }
 
             bool CreateVideoCodec(ANativeWindow* window) {
@@ -1104,7 +1110,7 @@ namespace kiln::android {
                 m_Network = true;
                 FinishOpen(positionUs);
                 // Reopened for new track preferences: the text track goes on.
-                if (!m_TextGroup.empty() && m_Prepared) ApplyTextTrack(m_TextGroup, m_TextTrack);
+                if (!m_TextGroup.empty() && m_Prepared) ApplyTextTrack(m_TextGroup, m_TextTrack, m_TextGeneration);
             }
 
             // DefaultTrackSelector over the stream's groups: the first video group (adaptive over
@@ -1308,13 +1314,7 @@ namespace kiln::android {
                     if (m_LastWindow) CreateVideoCodec(m_LastWindow);
                     return;
                 }
-                t.codec = AMediaCodec_createDecoderByType(t.mime.c_str());
-                if (!t.codec || AMediaCodec_configure(t.codec, t.format, nullptr, nullptr, 0) != AMEDIA_OK || AMediaCodec_start(t.codec) != AMEDIA_OK)
-                    return Fail("no decoder for " + t.mime, media::PlaybackException::DecoderInitFailed);
-                AMediaFormat_getInt32(t.format, AMEDIAFORMAT_KEY_SAMPLE_RATE, &m_SampleRate);
-                AMediaFormat_getInt32(t.format, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &m_Channels);
-                m_AudioOpened = false;
-                ConfigureSonic();
+                CreateAudioCodec();
             }
 
             // The reader's items into the decoder: formats (codec-specific data, or a drain for a
@@ -1396,14 +1396,32 @@ namespace kiln::android {
                 return f.sampleMimeType == "text/vtt" && f.containerMimeType.find("mp4") == std::string::npos;
             }
             // The player's text track: its own loader, from where playback is.
-            void ApplyTextTrack(const std::string& group, int track) {
+            void ApplyTextTrack(std::string group, int track, std::uint64_t generation) {
                 m_TextStream.reset();
                 m_TextPiece.reset();
                 m_TextDelivered.clear();
+                m_EmbeddedText.reset();
+                m_EmbeddedTextParser.reset();
                 m_TextGroup = group;
                 m_TextTrack = track;
-                if (onCues) onCues({}, true, m_LoadId);
-                if (!m_Adaptive || group.empty()) return;
+                m_TextGeneration = generation;
+                if (onCues) onCues({}, true, m_LoadId, m_TextGeneration);
+                if (group.empty()) return;
+                if (!m_Adaptive) {
+                    if (!m_Source || track != 0) return;
+                    for (std::size_t i = 0; i < m_Formats.size(); ++i) {
+                        const auto& format = m_Formats[i];
+                        if (group != "m" + std::to_string(i) || !IsTx3g(format.sampleMimeType)) continue;
+                        m_EmbeddedText = OpenTrack(int(i));
+                        if (!m_EmbeddedText) return;
+                        m_EmbeddedTextParser = std::make_unique<media::Tx3gParser>(format.initializationData);
+                        const auto positionUs = std::max<std::int64_t>(ClockUs(), 0);
+                        m_EmbeddedTextReadThroughUs = media::kTimeUnset;
+                        if (positionUs > 0) AMediaExtractor_seekTo(m_EmbeddedText->extractor, positionUs, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
+                        return;
+                    }
+                    return;
+                }
                 const auto& groups = m_Adaptive->Groups();
                 for (std::size_t i = 0; i < groups.size(); ++i) {
                     if (groups[i].id != group || groups[i].type != media::TrackType::Text) continue;
@@ -1416,6 +1434,42 @@ namespace kiln::android {
                     return;
                 }
             }
+            // TextRenderer with a separate progressive extractor, advancing through the current
+            // sample and one future sample so the player's cue timer knows the next change.
+            void ProcessEmbeddedText() {
+                if (!m_EmbeddedText || m_EmbeddedText->inputDone || !onCues) return;
+                const std::int64_t nowUs = ClockUs();
+                if (m_EmbeddedTextReadThroughUs > nowUs) return;
+                auto* extractor = m_EmbeddedText->extractor;
+                std::vector<media::CuesWithTiming> fresh;
+                std::vector<std::uint8_t> bytes;
+                for (int guard = 0; guard < 16; ++guard) {
+                    const std::int64_t timeUs = AMediaExtractor_getSampleTime(extractor);
+                    const ssize_t size = AMediaExtractor_getSampleSize(extractor);
+                    if (timeUs < 0 || size < 0) { m_EmbeddedText->inputDone = true; break; }
+                    if ((AMediaExtractor_getSampleFlags(extractor) & AMEDIAEXTRACTOR_SAMPLE_FLAG_ENCRYPTED) == 0) {
+                        bytes.resize(std::size_t(size));
+                        if (bytes.empty()) {
+                            fresh.emplace_back(std::vector<media::Cue>{}, timeUs, media::kTimeUnset);
+                        } else if (AMediaExtractor_readSampleData(extractor, bytes.data(), bytes.size()) == size) {
+                            try {
+                                m_EmbeddedTextParser->Parse(bytes, media::SubtitleOutputOptions::AllCues(), [&](media::CuesWithTiming parsed) {
+                                    // SubtitleTranscodingTrackOutput: tx3g sample-relative timing.
+                                    const auto start = parsed.startTimeUs == media::kTimeUnset ? timeUs : timeUs + parsed.startTimeUs;
+                                    fresh.emplace_back(std::move(parsed.cues), start, parsed.durationUs);
+                                });
+                            } catch (const std::exception&) {
+                                // A malformed subtitle sample does not stop audio or video.
+                            }
+                        }
+                    }
+                    m_EmbeddedText->inputDone = !AMediaExtractor_advance(extractor);
+                    m_EmbeddedTextReadThroughUs = timeUs;
+                    if (m_EmbeddedText->inputDone || (timeUs > nowUs && AMediaExtractor_getSampleTime(extractor) != timeUs)) break;
+                }
+                if (!fresh.empty()) onCues(std::move(fresh), false, m_LoadId, m_TextGeneration);
+            }
+
             // Loaded WebVTT segments, parsed and placed on the period's timeline, to the player.
             void ProcessText() {
                 if (!m_TextStream || !onCues) return;
@@ -1436,7 +1490,7 @@ namespace kiln::android {
                             for (const auto& cue : c.cues) key += "/" + cue.text.Text();
                             if (m_TextDelivered.insert(std::move(key)).second) fresh.push_back(std::move(c));
                         }
-                        if (!fresh.empty()) onCues(std::move(fresh), false, m_LoadId);
+                        if (!fresh.empty()) onCues(std::move(fresh), false, m_LoadId, m_TextGeneration);
                         m_TextPieceDone = true;
                     }
                     if (!m_TextPiece->Ended() || m_TextPiece->IsLast()) return;
@@ -1643,10 +1697,35 @@ namespace kiln::android {
 
             // --- tracks ---------------------------------------------------------------------------
             // A track's Format from the extractor (its id the container's track id, else n + 1).
+            static bool IsTx3g(std::string_view mime) {
+                return mime == "text/3gpp-tt" || mime == "text/3gpp" || mime == "application/x-quicktime-tx3g";
+            }
+
+            // MPEG4Extractor returns the full tx3g atoms in TEXT_FORMAT_DATA rather than
+            // Media3's sample entry payload. Strip the atom and SampleEntry headers.
+            static void ReadTx3gInitializationData(AMediaFormat* f, media::Format& format) {
+                void* ptr = nullptr;
+                std::size_t size = 0;
+                if (!AMediaFormat_getBuffer(f, AMEDIAFORMAT_KEY_TEXT_FORMAT_DATA, &ptr, &size) || !ptr) return;
+                auto data = std::span(static_cast<const std::uint8_t*>(ptr), size);
+                while (data.size() >= 16) {
+                    const auto length = (std::uint32_t(data[0]) << 24) | (std::uint32_t(data[1]) << 16) |
+                                        (std::uint32_t(data[2]) << 8) | data[3];
+                    if (length < 16 || length > data.size()) break;
+                    if (std::memcmp(data.data() + 4, "tx3g", 4) == 0)
+                        format.initializationData.emplace_back(data.begin() + 16, data.begin() + length);
+                    data = data.subspan(length);
+                }
+            }
+
             static media::Format FormatOf(AMediaFormat* f, int index) {
                 media::Format out;
                 const char* s = nullptr;
                 if (AMediaFormat_getString(f, AMEDIAFORMAT_KEY_MIME, &s) && s) out.sampleMimeType = s;
+                if (IsTx3g(out.sampleMimeType)) {
+                    out.cueReplacementBehavior = media::CueReplacementBehavior::Replace;
+                    ReadTx3gInitializationData(f, out);
+                }
                 if (AMediaFormat_getString(f, AMEDIAFORMAT_KEY_LANGUAGE, &s) && s && std::strcmp(s, "und") != 0) out.language = media::NormalizeLanguageCode(s);
                 std::int32_t v = 0;
                 out.id = std::to_string(AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_TRACK_ID, &v) ? v : index + 1);
@@ -1711,7 +1790,8 @@ namespace kiln::android {
                     g.id = "m" + std::to_string(i);
                     g.type = m_Types[i];
                     g.formats = { m_Formats[i] };
-                    g.trackSupported = { m_Types[i] == media::TrackType::Video || m_Types[i] == media::TrackType::Audio };
+                    g.trackSupported = { m_Types[i] == media::TrackType::Video || m_Types[i] == media::TrackType::Audio ||
+                                         IsTx3g(m_Formats[i].sampleMimeType) };
                     g.trackSelected = { int(i) == video || int(i) == audio };
                     m_State.tracks.groups.push_back(std::move(g));
                 }
@@ -1802,7 +1882,14 @@ namespace kiln::android {
                     m_TextStream->Start(us);
                     m_TextPiece.reset();
                     m_TextDelivered.clear();
-                    if (onCues) onCues({}, true, m_LoadId);
+                    if (onCues) onCues({}, true, m_LoadId, m_TextGeneration);
+                }
+                if (m_EmbeddedText) {
+                    AMediaExtractor_seekTo(m_EmbeddedText->extractor, us, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
+                    m_EmbeddedText->inputDone = false;
+                    m_EmbeddedTextParser->Reset();
+                    m_EmbeddedTextReadThroughUs = media::kTimeUnset;
+                    if (onCues) onCues({}, true, m_LoadId, m_TextGeneration);
                 }
                 for (Track* t : { m_Video.get(), m_Audio.get() }) {
                     if (!t) continue;
@@ -1812,11 +1899,20 @@ namespace kiln::android {
                         t->pendingConfig.clear();
                         if (t->reinitFormat) AMediaFormat_delete(t->reinitFormat);
                         t->reinitFormat = nullptr;
-                        t->fed = false;
                     } else {
                         AMediaExtractor_seekTo(t->extractor, us, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
                     }
-                    if (t->codec) AMediaCodec_flush(t->codec);
+                    if (t->codec && (t->fed || t->inputDone)) {
+                        // A flush before the first output format can discard the codec-specific
+                        // data queued at startup. Recreate the decoder to submit that data again.
+                        if (t->codecHasOutputFormat) {
+                            AMediaCodec_flush(t->codec);
+                        } else {
+                            t->ReleaseCodec();
+                            if (!(t == m_Video.get() ? CreateVideoCodec(m_LastWindow) : CreateAudioCodec())) return;
+                        }
+                    }
+                    t->fed = false;
                     t->inputDone = t->outputDone = false;
                     t->seekTargetUs = us;
                 }
@@ -1912,7 +2008,9 @@ namespace kiln::android {
                     }
                     // A negative time (gapless priming before the edit list's start) cannot be a
                     // buffer's time: it decodes at 0.
-                    AMediaCodec_queueInputBuffer(t.codec, size_t(idx), 0, size_t(size), std::uint64_t(std::max<std::int64_t>(AMediaExtractor_getSampleTime(t.extractor), 0)), 0);
+                    if (AMediaCodec_queueInputBuffer(t.codec, size_t(idx), 0, size_t(size),
+                                                     std::uint64_t(std::max<std::int64_t>(AMediaExtractor_getSampleTime(t.extractor), 0)), 0) == AMEDIA_OK)
+                        t.fed = true;
                     AMediaExtractor_advance(t.extractor);
                 }
             }
@@ -1966,6 +2064,7 @@ namespace kiln::android {
                     AMediaCodecBufferInfo info{};
                     ssize_t idx = AMediaCodec_dequeueOutputBuffer(t.codec, &info, 0);
                     if (idx == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {
+                        t.codecHasOutputFormat = true;
                         AMediaFormat* f = AMediaCodec_getOutputFormat(t.codec);
                         AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_SAMPLE_RATE, &m_SampleRate);
                         AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &m_Channels);
@@ -2060,6 +2159,7 @@ namespace kiln::android {
                         AMediaCodecBufferInfo info{};
                         ssize_t idx = AMediaCodec_dequeueOutputBuffer(t.codec, &info, 0);
                         if (idx == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {
+                            t.codecHasOutputFormat = true;
                             AMediaFormat* f = AMediaCodec_getOutputFormat(t.codec);
                             DecodedVideoSize(f);
                             AMediaFormat_delete(f);
@@ -2173,6 +2273,8 @@ namespace kiln::android {
                     RefreshWindow();
                     UpdateLiveSpeed();
                     ProcessText();
+                } else {
+                    ProcessEmbeddedText();
                 }
                 if (m_Video) FeedInput(*m_Video);
                 if (m_Audio) FeedInput(*m_Audio);
@@ -2347,9 +2449,14 @@ namespace kiln::android {
             std::vector<int> m_VideoTracks;
             // The text track (wanted: shared, m_Mutex): its loader, the piece being read, and the
             // cues already given (a cue repeated across segments goes once).
-            std::string m_TextGroupWanted, m_TextGroup;
-            int m_TextTrackWanted = -1, m_TextTrack = -1;
-            bool m_TextChanged = false;
+            struct TextSelection { std::string group; int track; std::uint64_t generation; };
+            std::optional<TextSelection> m_TextWanted;
+            std::string m_TextGroup;
+            int m_TextTrack = -1;
+            std::uint64_t m_TextGeneration = 0;
+            std::unique_ptr<Track> m_EmbeddedText;
+            std::unique_ptr<media::SubtitleParser> m_EmbeddedTextParser;
+            std::int64_t m_EmbeddedTextReadThroughUs = media::kTimeUnset;
             std::shared_ptr<media::stream::SegmentStream> m_TextStream;
             std::shared_ptr<media::stream::StreamPiece> m_TextPiece;
             bool m_TextPieceDone = false;
