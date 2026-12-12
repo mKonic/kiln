@@ -316,6 +316,7 @@ namespace kiln::anim {
                 for (std::size_t i = 0; i < m_Timeline.times.size(); ++i)
                     if (Mode(i) != ArcMode::Linear) m_Arcs = true;
             }
+            bool HasStraightPath() const { return !m_Arcs && m_Frames.empty(); }
             // Play time in whole milliseconds after the delay, within the duration (the default,
             // non-nanosecond path of VectorizedKeyframesSpec).
             std::int64_t ClampedMs(std::int64_t n) const { return std::clamp<std::int64_t>(n / 1000000 - m_DelayMs, 0, m_DurMs); }
@@ -490,6 +491,10 @@ namespace kiln::anim {
     SpecPtr Repeatable(int it, SpecPtr s, RepeatMode m, std::int64_t off) { return std::make_shared<RepeatableSpec>(it, std::move(s), m, off); }
 
     SpecPtr Tween(int d, int delay, Easing e) { return std::make_shared<TweenSpec>(d, delay, std::move(e)); }
+    bool detail::HasStraightPath(const SpecPtr& spec) {
+        if (const auto* k = dynamic_cast<const KeyframesSpec*>(spec.get())) return k->HasStraightPath();
+        return dynamic_cast<const TweenSpec*>(spec.get()) || dynamic_cast<const SnapSpec*>(spec.get());
+    }
     std::optional<Easing> TweenEasing(const SpecPtr& spec) {
         if (const auto* t = dynamic_cast<const TweenSpec*>(spec.get())) return t->GetEasing();
         return std::nullopt;

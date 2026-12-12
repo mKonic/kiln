@@ -1,7 +1,8 @@
-// compose animation's CapturedAnimatedVisibilityTest, ported on ComposeUiTest (8 of 9;
-// fadingOutPixelVerification compares captured pixels, which kiln's tests do not do: the
-// disposal it also checks is covered by the first case).
+// compose animation's CapturedAnimatedVisibilityTest, ported on ComposeUiTest.
 #include "Check.h"
+#include "DrawInspection.h"
+#include "kiln/foundation/Draw.h"
+#include "kiln/foundation/GraphicsLayer.h"
 
 #include "kiln/animation/Easing.h"
 #include "kiln/animation/Spec.h"
@@ -48,6 +49,79 @@ TEST(CapturedAnimatedVisibilityDisposesContentImmediatelyOnExit) {
     CHECK(!present);
     rule.MainClock().autoAdvance = true;
     rule.WaitForIdle();
+}
+
+TEST(CapturedAnimatedVisibilityFadingOutReplaysDisposedContent) {
+    rt::State<bool> visible(true);
+    bool present = false;
+    DrawInspection draw;
+    ComposeUiTest rule;
+    rule.MainClock().autoAdvance = false;
+    rule.SetContent([&] {
+        const auto square = [](ui::Color color) {
+            return DrawBehind(SizeMod({}, Dp(40), Dp(40)), [color](ui::DrawScope& d) { d.DrawRect(color, {}, d.GetSize()); });
+        };
+        Box(square(ui::Color::White()), Alignment::TopStart(), false, [&, square] {
+            CapturedAnimatedVisibility(visible.Get(), {}, [&, square] {
+                Presence(&present);
+                Box(square(ui::Color::Red()));
+            }, EnterTransition::None(), FadeOut(anim::Tween(160, 0, anim::Linear())));
+        });
+    });
+    auto checkDraw = [&](bool red) {
+        draw.Capture(rule);
+        CHECK_EQ(draw.commands.size(), red ? 2u : 1u);
+        if (!draw.commands.empty()) CHECK_EQ(draw.commands.front().color, ui::Color::White());
+        if (red && draw.commands.size() == 2) CHECK_EQ(draw.commands.back().color, ui::Color::Red());
+        for (const auto& cmd : draw.commands) CHECK_EQ(cmd.bounds, (ui::Rect{ 0, 0, 40, 40 }));
+    };
+    rule.MainClock().AdvanceTimeByFrame();
+    CHECK(present);
+    checkDraw(true);
+    CHECK(std::ranges::all_of(draw.layerAlphas, [](float a) { return a == 1; }));
+    visible.Set(false);
+    rule.MainClock().AdvanceTimeByFrame();
+    CHECK(!present);
+    rule.MainClock().AdvanceTimeBy(96);   // start frame + 80 ms, halfway through the exit
+    checkDraw(true);
+    CHECK(std::ranges::find(draw.layerAlphas, .5f) != draw.layerAlphas.end());
+    rule.MainClock().AdvanceTimeBy(100);
+    rule.WaitForIdle();
+    checkDraw(false);
+}
+
+TEST(CapturedAnimatedVisibilityFreezesTheLastChildLayerOnExit) {
+    rt::State<bool> visible(true);
+    rt::State<ui::Color> tint(ui::Color::Blue());
+    layer::GraphicsLayerPtr child;
+    DrawInspection draw;
+    ComposeUiTest rule;
+    rule.SetContent([&] {
+        CapturedAnimatedVisibility(visible.Get(), {}, [&] {
+            child = layer::RememberGraphicsLayer();
+            Box(DrawBehind(SizeMod({}, Dp(20), Dp(20)), [&](ui::DrawScope& d) {
+                const auto color = tint.Get();
+                child->Record(d, d.Direction(), { 20, 20 }, [color](ui::DrawScope& s) { s.DrawRect(color, {}, s.GetSize()); });
+                layer::DrawLayer(d, *child);
+            }));
+        }, EnterTransition::None(), FadeOut(anim::Tween(160, 0, anim::Linear())));
+    });
+    auto check = [&](ui::Color expected) {
+        draw.Capture(rule);
+        CHECK_EQ(draw.commands.size(), 1u);
+        if (!draw.commands.empty()) CHECK_EQ(draw.commands.front().color, expected);
+    };
+    check(ui::Color::Blue());
+    tint.Set(ui::Color::Red());
+    rule.WaitForIdle();
+    check(ui::Color::Red());
+    rule.MainClock().autoAdvance = false;
+    visible.Set(false);
+    rule.MainClock().AdvanceTimeByFrame();
+    CHECK(child->IsReleased());
+    tint.Set(ui::Color::Green());
+    rule.MainClock().AdvanceTimeBy(96);
+    check(ui::Color::Red());
 }
 
 TEST(CapturedAnimatedVisibilityMutableTransitionState) {

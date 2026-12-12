@@ -47,6 +47,8 @@ namespace kiln::anim {
                    float visibilityThreshold = spring::DefaultDisplacementThreshold);
     namespace detail {
         bool IsSpringSpec(const SpecPtr& spec);
+        // Straight spatial path, regardless of easing: tween, snap or a linear arc.
+        bool HasStraightPath(const SpecPtr& spec);
         // delayed(animationSpec, startDelayNanos) (internal upstream): holds the initial value and
         // velocity for the delay, then runs `spec`.
         SpecPtr Delayed(SpecPtr spec, std::int64_t startDelayNanos);

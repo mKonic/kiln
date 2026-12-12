@@ -282,10 +282,15 @@ namespace kiln::ui {
         void Record(kiln::Function<void(DrawScope&)> op);
         // Replays a recording under the current transform, clip and alpha.
         void Replay(const DisplayList& list);
+        // Resolve live child and layer references while they're still attached. The resulting
+        // commands can be replayed after disposal (CapturedAnimatedVisibility).
+        void CaptureFrame(const DisplayList& live, DisplayList& frame);
+        bool IsCapturingFrame() const { return m_Recording && m_Recording == m_Capture; }
         // A command that draws live content (a node's children): recorded like Record, and also
         // handed to the collector a discarded recording set, which records that content again
         // without drawing it (an invisible layer keeps the layers inside it current).
         void RecordLive(kiln::Function<void(DrawScope&)> op) {
+            if (IsCapturingFrame()) { op(*this); return; }
             if (m_LiveCollector) m_LiveCollector->push_back(op);
             Record(std::move(op));
         }
@@ -344,6 +349,7 @@ namespace kiln::ui {
         void MaskLayer(const Layer& l);
         Size m_Size;
         DisplayList* m_Recording = nullptr;
+        DisplayList* m_Capture = nullptr;
         DisplayList* m_LiveCollector = nullptr;
         bool m_RecordOnly = false;
         struct Recording { DisplayList* list; State state; std::vector<State> stack; };

@@ -94,8 +94,8 @@ namespace kiln::foundation {
     // does not set stays at rest (alpha 1, scale 1, no offset, centred origin, no veil).
     class TransformScope {
     public:
-        float Alpha() const { return m_Alpha.Get(); }
-        void SetAlpha(float v) { m_Alpha.Set(v); m_AlphaMutated.Set(true); }
+        float Alpha() const { return m_Alpha; }
+        void SetAlpha(float v) { m_Alpha = v; m_AlphaMutated.Set(true); }
         float Scale() const { return m_Scale.Get(); }
         void SetScale(float v) { m_Scale.Set(v); m_ScaleMutated.Set(true); }
         TransformOrigin GetTransformOrigin() const { return m_Origin.Get(); }
@@ -114,7 +114,8 @@ namespace kiln::foundation {
         void Reset();
 
     private:
-        rt::State<float> m_Alpha{ 1 }, m_Scale{ 1 };
+        float m_Alpha = 1;   // placement refreshes the only reader, the container's layer
+        rt::State<float> m_Scale{ 1 };
         rt::State<TransformOrigin> m_Origin{ TransformOrigin::Center() };
         rt::State<ui::Color> m_Veil{ ui::Color::Transparent() };
         rt::State<bool> m_AlphaMutated{ false }, m_ScaleMutated{ false }, m_OriginMutated{ false }, m_VeilMutated{ false };

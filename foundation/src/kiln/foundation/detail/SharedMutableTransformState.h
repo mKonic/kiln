@@ -114,7 +114,6 @@ namespace kiln::foundation::detail {
             std::optional<float> scaleHandoffVelocity;
             std::optional<ui::Offset> slideHandoffVelocity;
             float sharedElementProgressHandoffVelocity = 0;
-            IntSize lastFullSize{};   // the content's size at the last layout
 
             // startCatchUp: an interrupted transition catches up with the hand-set values with
             // springs, the hand-set changes applied on top.
@@ -177,15 +176,22 @@ namespace kiln::foundation::detail {
 
             float CombinedScale(float transitionValue) {
                 activeTransitionScale = transitionValue;
-                const bool mutated = IsMutating() && transformScope.ScaleMutated();
+                // Shared elements observe scale and origin. The container doesn't: placement
+                // refreshes its layer explicitly after evaluating the gesture.
+                bool mutated = false;
+                float manual = 1;
+                if (IsMutating()) rt::Observation::Untracked([&] {
+                    mutated = transformScope.ScaleMutated();
+                    if (mutated) manual = transformScope.Scale();
+                });
                 const MutationPhase p = mutationPhase.Get();
                 float combined = transitionValue;
                 if (p == MutationPhase::MutatingCatchingUp && catchUpScale.IsRunning())
-                    combined = catchUpScale.Float() + (transformScope.Scale() - initialManualScale);
-                else if (p == MutationPhase::MutatingCatchingUp || p == MutationPhase::Mutating) combined = transformScope.Scale();
+                    combined = catchUpScale.Float() + (manual - initialManualScale);
+                else if (p == MutationPhase::MutatingCatchingUp || p == MutationPhase::Mutating) combined = manual;
                 if (IsMutating()) {
                     lastScale = combined;
-                    lastManualScale = mutated ? transformScope.Scale() : 1.0f;
+                    lastManualScale = manual;
                     if (mutated) Track(m_ScaleTracker, m_LastScaleMillis, { combined, 0 });
                 }
                 return combined;
@@ -199,15 +205,13 @@ namespace kiln::foundation::detail {
                     const anim::Vec& v = catchUpTransformOrigin.Value();
                     combined = { v[0], v[1] };
                 } else if (p == MutationPhase::MutatingCatchingUp || p == MutationPhase::Mutating) {
-                    combined = transformScope.GetTransformOrigin();
+                    rt::Observation::Untracked([&] { combined = ActiveTransformOrigin(); });
                 }
                 if (IsMutating()) lastTransformOrigin = combined;
                 return combined;
             }
 
-            IntOffset CombinedSlide(IntOffset transitionValue, IntSize fullSize) {
-                lastFullSize = fullSize;
-                EvaluateTransformBlock(fullSize);
+            IntOffset CombinedSlide(IntOffset transitionValue) {
                 activeTransitionSlide = transitionValue;
                 const bool mutated = IsMutating() && transformScope.OffsetMutated();
                 const MutationPhase p = mutationPhase.Get();

@@ -90,7 +90,7 @@ namespace kiln::foundation {
     }
 
     void TransformScope::Reset() {
-        m_Alpha.Set(1);
+        m_Alpha = 1;
         m_AlphaMutated.Set(false);
         m_Scale.Set(1);
         m_ScaleMutated.Set(false);
@@ -193,7 +193,6 @@ namespace kiln::foundation {
             kiln::Function<IntOffset(IntSize)> slideAt;  // null: none
             Alignment alignment;
             kiln::Function<void(IntSize full)> measured;   // the main pass's full size
-            kiln::Function<void()> beforePlace;            // before the child is placed
             bool operator==(const EnterExitParams&) const { return false; }   // new lambdas each frame
         };
         struct EnterExitNode final : ModifierNode, LayoutModifier {
@@ -216,9 +215,8 @@ namespace kiln::foundation {
                 if (params.measured) params.measured(full);
                 const IntSize size = params.sizeAt ? c.Constrain(params.sizeAt(full)) : measured;
                 const IntOffset align = params.alignment.Align(full, size, s.Direction());
-                const IntOffset slide = params.slideAt ? params.slideAt(full) : IntOffset{};
-                return s.Layout(size.width, size.height, [&p, align, slide, this](PlacementScope& place) {
-                    if (params.beforePlace) params.beforePlace();
+                return s.Layout(size.width, size.height, [&p, align, full, this](PlacementScope& place) {
+                    const IntOffset slide = params.slideAt ? params.slideAt(full) : IntOffset{};
                     place.Place(p, align.x + slide.x, align.y + slide.y);
                 });
             }
@@ -308,22 +306,29 @@ namespace kiln::foundation {
                                             const EnterTransition& enter, const ExitTransition& exit, rt::Key key) {
             auto& c = *rt::Composition::Current();
             c.Section([&] {
-                const layer::GraphicsLayerPtr captured = layer::RememberGraphicsLayer();
                 auto& state = c.Remember<std::shared_ptr<Captured>>([] { return std::make_shared<Captured>(); });
                 auto& policy = c.Remember<std::shared_ptr<CapturedPolicy>>([&] { return std::make_shared<CapturedPolicy>(state); });
                 const bool exiting = !t.TargetState();
                 state->exiting = exiting;
-                auto st = state;
                 auto pol = policy;
-                AnimatedEnterExit(t, detail::LookaheadHide(modifier, t), [captured, st, pol, exiting, content] {
-                    // While there, the content draws through the layer (recording its frame);
-                    // while exiting, the layer's last recording draws instead.
-                    Modifier draw = DrawWithContent(Modifier{}, [captured, st](ContentDrawScope& s) {
-                        if (!st->exiting) {
-                            const ui::Size size = s.GetSize();
-                            captured->Record(s, { int(size.width), int(size.height) }, [](ContentDrawScope& d) { d.DrawContent(); });
+                AnimatedEnterExit(t, detail::LookaheadHide(modifier, t), [pol, exiting, content] {
+                    auto frame = rt::Composition::Current()->Remember<std::shared_ptr<ui::DisplayList>>([] { return std::make_shared<ui::DisplayList>(); });
+                    Modifier draw = DrawWithContent(Modifier{}, [frame, exiting](ContentDrawScope& s) {
+                        // A normal recording looks up the children at replay time. Resolve them
+                        // on each visible frame (including child-only invalidations), then keep
+                        // the last frame when the children leave composition.
+                        if (exiting) {
+                            s.Record([frame](DrawScope& d) { d.Replay(*frame); });
+                            return;
                         }
-                        layer::DrawLayer(s, *captured);
+                        auto live = std::make_shared<ui::DisplayList>();
+                        s.BeginRecording(*live);
+                        s.DrawContent();
+                        s.EndRecording();
+                        s.Record([frame, live](DrawScope& d) {
+                            d.CaptureFrame(*live, *frame);
+                            d.Replay(*frame);
+                        });
                     });
                     Layout(draw, pol, exiting ? kiln::Function<void()>([] {}) : content);
                 }, enter, exit, key);
@@ -547,15 +552,16 @@ namespace kiln::foundation {
             };
         }
         // combinedSlide runs the hand-set block in layout, then the layer reads its values.
-        // While mutating, the layer takes the values combinedSlide's block just set before the
-        // child is placed (updateLayerBlock), so content placed by root position (shared
-        // elements in place) is mapped through this frame's scale.
-        auto& layerRefresh = c.Remember<std::shared_ptr<LayerBlockRefresh>>([] { return std::make_shared<LayerBlockRefresh>(); }, {}, key);
-        {
-            auto handle = layerRefresh;
-            p.beforePlace = [state, handle] { if (state->IsMutating()) (*handle)(); };
-        }
-        p.slideAt = [slideOffset, state](IntSize full) { return state->CombinedSlide(slideOffset ? slideOffset(full) : IntOffset{}, full); };
+        // Evaluate the gesture in placement, not measure. Refresh the container layer
+        // before placing any in-place shared elements that query its transform.
+        auto layerRefresh = c.Remember<std::shared_ptr<LayerBlockRefresh>>([] { return std::make_shared<LayerBlockRefresh>(); }, {}, key);
+        p.slideAt = [slideOffset, state, layerRefresh](IntSize full) {
+            if (state->IsMutating()) {
+                state->EvaluateTransformBlock(full);
+                (*layerRefresh)();
+            }
+            return state->CombinedSlide(slideOffset ? slideOffset(full) : IntOffset{});
+        };
         // The distances the progress values stand for, from the full size.
         {
             auto slideTo = slide ? slide->offset : kiln::Function<IntOffset(IntSize)>();

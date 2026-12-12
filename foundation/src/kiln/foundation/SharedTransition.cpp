@@ -1,4 +1,5 @@
 #include "kiln/foundation/SharedTransitionInternal.h"
+#include "kiln/foundation/detail/LookaheadAnimationVisualDebugHelper.h"
 #include <kiln/Function.h>
 
 #include "kiln/foundation/Compose.h"
@@ -609,9 +610,17 @@ namespace kiln::foundation {
                     place.Place(p, 0, 0);
                 });
             }
+            std::optional<std::int64_t> debugStart;
             void Draw(ContentDrawScope& s) override {
                 s.DrawContent();
+                const auto& config = VisualDebugConfig(*this);
+                const bool debug = config.isEnabled && params.root->scope.IsTransitionActive();
+                if (debug) {
+                    if (!debugStart) debugStart = rt::Dispatcher::Main().LastFrameTimeNanos();
+                    s.DrawRect(config.overlayColor, {}, s.GetSize());
+                } else debugStart.reset();
                 params.root->DrawInOverlay(s);
+                if (debug) DrawProgressIndicator(s, params.root->lookaheadRoot ? SizeF(params.root->lookaheadRoot->Size()) : s.GetSize(), *debugStart);
             }
         };
 
@@ -770,9 +779,11 @@ namespace kiln::foundation {
             // lays out and draws in the space below it (where its child is); kiln draws it in
             // its own, so the recording is shifted back to the child's origin.
             ui::Offset childOffset;
+            ui::Size childSize;
             explicit BoundsNode(BoundsParams p) : params(std::move(p)) {}
             void PlaceChild(ui::PlacementScope& place, ui::Placeable& p, int x, int y) {
                 childOffset = { float(x), float(y) };
+                childSize = { float(p.Width()), float(p.Height()) };
                 place.Place(p, x, y);
             }
             ui::LayoutModifier* AsLayout() override { return this; }
@@ -793,6 +804,7 @@ namespace kiln::foundation {
             }
             void OnParamsChanged() {
                 if (attached == params.entry) return;
+                debugTarget.reset();
                 if (attached) attached->isAttached.Set(false);
                 attached = params.entry;
                 Entry().isAttached.Set(IsAttached());
@@ -805,6 +817,7 @@ namespace kiln::foundation {
                 OnObservedReadsChanged();
             }
             void OnReset() override {
+                debugTarget.reset();
                 boundsBeforeDetached.reset();
                 isPlaced = false;
                 ReleaseLayer();
@@ -969,6 +982,13 @@ namespace kiln::foundation {
                 } else {
                     Entry().boundsAnimation->Animate(current, target.TargetBounds(), {}, forcedHandoffBounds, forcedHandoffVelocity);
                 }
+                // Capture the path at the start of the transition, even if the layer isn't
+                // drawn until a later frame. Rebuild it only when the destination changes.
+                if (VisualDebugConfig(*this).isEnabled && debugTarget != target.TargetBounds()) {
+                    if (!debug) debug = std::make_unique<LookaheadAnimationVisualDebugHelper>();
+                    debugTarget = target.TargetBounds();
+                    debug->CalculatePath(Entry().boundsAnimation->Spec(), current, *debugTarget);
+                }
                 forcedHandoffBounds.reset();
                 forcedHandoffVelocity.reset();
                 const std::optional<Rect> animated = Entry().boundsAnimation->Value();
@@ -997,12 +1017,40 @@ namespace kiln::foundation {
                 PlaceChild(place, p, int(std::lround(local.x)), int(std::lround(local.y)));
             }
 
+            std::unique_ptr<LookaheadAnimationVisualDebugHelper> debug;
+            std::optional<Rect> debugTarget;
+            void DrawDebug(ContentDrawScope& s, const std::optional<Rect>& bounds, bool overlay) {
+                const auto& config = VisualDebugConfig(*this);
+                if (!config.isEnabled || !Entry().IsEnabled()) return;
+                if (!debug) debug = std::make_unique<LookaheadAnimationVisualDebugHelper>();
+                const bool active = Element().scope.IsTransitionActive();
+                const bool configured = Element().BoundsTransformIsActive();
+                const auto* target = Element().State()->Target();
+                const auto count = Element().EnabledEntries().size();
+                const auto label = config.showKeyLabels ? Entry().userState->DebugLabel() : std::string{};
+                s.Save();
+                if (!overlay) s.Translate(childOffset);
+                if (active && configured && count > 2) {
+                    debug->DrawMismatch(s, *this, childSize, label, int(count - 1));
+                } else if (active && !configured && !Element().FoundMatch()) {
+                    debug->DrawMismatch(s, *this, childSize, label, 0);
+                } else if (active && configured && target && bounds && *bounds != target->TargetBounds()) {
+                    debug->DrawActive(s, *this, MakeRect(TopLeft(*bounds), childSize), target->TargetBounds(), Element().key.value, label);
+                } else {
+                    debugTarget.reset();
+                    debug->DrawInactive(s, *this, childSize, label);
+                }
+                s.Restore();
+            }
             void Draw(ContentDrawScope& s) override {
                 const std::optional<Rect> bounds = Element().State()->CurrentBounds();
                 if (!Entry().ShouldRenderInOverlay()) {
                     Entry().clipPathInOverlay.reset();
                     ReleaseLayer();
-                    if (Entry().ShouldRenderInPlace()) s.DrawContent();
+                    if (Entry().ShouldRenderInPlace()) {
+                        s.DrawContent();
+                        DrawDebug(s, bounds, false);
+                    }
                     return;
                 }
                 Entry().clipPathInOverlay = bounds && Entry().overlayClip
@@ -1010,9 +1058,11 @@ namespace kiln::foundation {
                 if (!Entry().layer) Entry().layer = layer::RequireGraphicsContext(*this).CreateGraphicsLayer();
                 const ui::Size size = s.GetSize();
                 const ui::Offset at = childOffset;
-                Entry().layer->Record(s, { int(size.width), int(size.height) }, [at](ContentDrawScope& d) {
+                Entry().layer->Record(s, { int(size.width), int(size.height) }, [this, at, bounds](ContentDrawScope& d) {
                     d.Translate({ -at.x, -at.y });
                     d.DrawContent();
+                    d.Translate(at);
+                    DrawDebug(d, bounds, true);
                 });
                 if (Entry().ShouldRenderInPlace()) {
                     s.Save();

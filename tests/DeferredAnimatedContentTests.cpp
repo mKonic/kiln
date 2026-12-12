@@ -1,8 +1,9 @@
 // compose animation's DeferredAnimatedContentTest, ported on ComposeUiTest (density 1; upstream's
 // device density is 3 where a threshold is in pixels of a dp size, so those are divided by 3).
-// States are content keys: "A" = 1, "B" = 2, "C" = 3. testVeilMatchParentSize_isPreservedDuringHandoff
-// is triaged: it reads captured pixels.
+// States are content keys: "A" = 1, "B" = 2, "C" = 3. Render checks inspect display-list replay.
 #include "Check.h"
+#include "DrawInspection.h"
+#include "kiln/foundation/Draw.h"
 
 #include "kiln/animation/Easing.h"
 #include "kiln/animation/Spec.h"
@@ -984,4 +985,81 @@ TEST(DeferredAnimatedContentMutableTransformOverridesUnmutatedPropertiesToRestin
     rule.MainClock().AdvanceTimeByFrame();
     rule.WaitForIdle();
     CHECK(Near(targetWidth, 0, 1));
+}
+
+namespace {
+    struct GestureDraw {
+        DeferredTransitionState<std::uint64_t> state{ A };
+        DrawInspection draw;
+        DeferredRule rule;
+        explicit GestureDraw(kiln::Function<void(TransformScope&, IntSize)> gesture, bool targetVeil = false) {
+            auto transform = MakeMutableContentTransform(false, targetVeil);
+            if (targetVeil) transform->TargetContentTransform(gesture);
+            else transform->InitialContentTransform(gesture);
+            const Dp d(targetVeil ? 200 : 100);
+            rule.SetContent([this, transform, d, targetVeil] {
+                Box(SizeMod({}, d, d), Alignment::TopStart(), false, [this, transform, d, targetVeil] {
+                    auto& transition = RememberDeferredTransition(state);
+                    DeferredAnimatedContent(transition, {}, [d, targetVeil](rt::Key k) {
+                        auto m = SizeMod({}, d, d);
+                        if (!targetVeil && k.value == A) m = DrawBehind(m, [](ui::DrawScope& s) { s.DrawRect(ui::Color::Red(), {}, s.GetSize()); });
+                        Box(m);
+                    }, [targetVeil](Scope&) { return LinearFade(targetVeil ? 1000 : 100); }, Alignment::TopStart(), [transform](Scope&) { return transform; });
+                });
+            });
+            if (targetVeil) rule.MainClock().autoAdvance = false;
+            state.Defer(B);
+        }
+        void Capture() {
+            rule.WaitForIdle();
+            draw.Capture(rule);
+        }
+    };
+}
+
+TEST(DeferredAnimatedContentAlphaOnlyGestureUpdatesRenderedAlphaEveryFrame) {
+    rt::State<float> alpha(.5f);
+    GestureDraw g([&](TransformScope& s, IntSize) { s.SetAlpha(alpha.Get()); });
+    for (float v : { .5f, .2f }) {
+        alpha.Set(v);
+        g.Capture();
+        CHECK(std::ranges::find(g.draw.layerAlphas, v) != g.draw.layerAlphas.end());
+    }
+}
+
+TEST(DeferredAnimatedContentVeilOnlyGestureUpdatesRenderedVeilEveryFrame) {
+    rt::State<float> alpha(.5f);
+    GestureDraw g([&](TransformScope& s, IntSize) { s.SetVeil(ui::Color::Black().WithAlpha(alpha.Get())); });
+    for (float v : { .5f, .2f }) {
+        alpha.Set(v);
+        g.Capture();
+        CHECK(std::ranges::any_of(g.draw.commands, [v](const auto& c) { return c.color == ui::Color::Black().WithAlpha(v); }));
+    }
+}
+
+TEST(DeferredAnimatedContentScaleGestureUpdatesRenderedScaleAndTransformOriginEveryFrame) {
+    rt::State<float> scale(1);
+    rt::State<TransformOrigin> origin(TransformOrigin::Center());
+    GestureDraw g([&](TransformScope& s, IntSize) { s.SetScale(scale.Get()); s.SetTransformOrigin(origin.Get()); });
+    auto check = [&](ui::Rect expected) {
+        g.Capture();
+        CHECK(std::ranges::any_of(g.draw.commands, [&](const auto& c) { return c.color == ui::Color::Red() && c.bounds == expected; }));
+    };
+    check({ 0, 0, 100, 100 });
+    scale.Set(.5f);
+    check({ 25, 25, 75, 75 });
+    origin.Set({ 0, 0 });
+    check({ 0, 0, 50, 50 });
+}
+
+TEST(DeferredAnimatedContentVeilMatchParentSizeIsPreservedDuringHandoff) {
+    GestureDraw g([](TransformScope& s, IntSize) { s.SetScale(.5f); s.SetVeil(ui::Color::Red()); }, true);
+    g.rule.MainClock().AdvanceTimeBy(80);
+    g.rule.WaitForIdle();
+    g.state.AnimateTo(B);
+    g.rule.MainClock().AdvanceTimeByFrame();
+    g.Capture();
+    CHECK(std::ranges::any_of(g.draw.commands, [](const auto& c) {
+        return c.color.Alpha() > 0 && c.bounds == (ui::Rect{ 0, 0, 200, 200 });
+    }));
 }

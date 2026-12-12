@@ -1,4 +1,5 @@
 #include "kiln/ui/Draw.h"
+#include "kiln/ui/DrawInspection.h"
 #include "kiln/text/HighContrastText.h"
 #include <kiln/Function.h>
 
@@ -75,8 +76,18 @@ namespace kiln::ui {
         else op(*this);
     }
 
+    void DrawScope::CaptureFrame(const DisplayList& live, DisplayList& frame) {
+        frame.clear();
+        BeginRecording(frame);
+        DisplayList* outer = m_Capture;
+        m_Capture = &frame;
+        Replay(live);
+        m_Capture = outer;
+        EndRecording();
+    }
+
     void DrawScope::Replay(const DisplayList& list) {
-        if (m_Recording) {
+        if (m_Recording && !IsCapturingFrame()) {
             // Replayed when the enclosing recording replays, not inlined now: commands that draw
             // live content (a node's children) then run against the real target.
             auto copy = std::make_shared<const DisplayList>(list);
@@ -292,7 +303,10 @@ namespace kiln::ui {
 
     void DrawScope::DrawRect(Color color, Offset p, Size s) {
         if (m_Recording) { m_Recording->push_back([=](DrawScope& d) { d.DrawRect(color, p, s); }); return; }
-        if (!m_Target.quads) return;   // a headless draw (tests): nothing to record
+        if (!m_Target.quads) {
+            if (auto* probe = detail::DrawInspection::current) probe->Rectangle(m_State.m, { p.x, p.y, p.x + s.width, p.y + s.height }, color);
+            return;
+        }
         if (color.Alpha() * m_State.alpha <= 0) return;
         ApplyTransform();
         m_Target.quads->FillRect({ p.x, p.y, s.width, s.height }, Scaled(ToRgba(color), m_State.alpha));
@@ -316,7 +330,10 @@ namespace kiln::ui {
             m_Recording->push_back([copy, p, color, colors](DrawScope& d) { d.DrawParagraph(*copy, p, color, colors); });
             return;
         }
-        if (!m_Target.quads) return;   // a headless draw (tests): nothing to record
+        if (!m_Target.quads) {
+            if (auto* probe = detail::DrawInspection::current) probe->Paragraph(m_State.m, { p.x, p.y, p.x + para.width, p.y + para.height });
+            return;
+        }
         ApplyTransform();
         // TextMotion.Static (no subpixel positioning): Skia puts each glyph on a whole device
         // pixel. Under a translation that is a whole-pixel shift of the glyph's quad; scaled or
@@ -376,6 +393,10 @@ namespace kiln::ui {
 
     void DrawScope::DrawPath(const gfx::Path& path, Color color, const gfx::Stroke* stroke) {
         if (m_Recording) { m_Recording->push_back([path, color, st = Opt(stroke)](DrawScope& d) { d.DrawPath(path, color, st ? &*st : nullptr); }); return; }
+        if (!m_Target.quads) {
+            if (auto* probe = detail::DrawInspection::current) probe->Path(m_State.m, path, gfx::Brush::SolidColor(color), stroke);
+            return;
+        }
         if (color.Alpha() * m_State.alpha <= 0) return;
         PathCoverage(path, stroke, Scaled(ToRgba(color), m_State.alpha), nullptr);
     }
@@ -840,6 +861,10 @@ namespace kiln::ui {
 
     void DrawScope::DrawPath(const gfx::Path& path, const gfx::Brush& b, const gfx::Stroke* stroke, float alpha, const gfx::ColorFilter* filter) {
         if (m_Recording) { m_Recording->push_back([path, b, st = Opt(stroke), alpha, f = Opt(filter)](DrawScope& d) { d.DrawPath(path, b, st ? &*st : nullptr, alpha, f ? &*f : nullptr); }); return; }
+        if (!m_Target.quads) {
+            if (auto* probe = detail::DrawInspection::current) probe->Path(m_State.m, path, b, stroke);
+            return;
+        }
         if (b.IsLayered()) {
             Rect bounds = path.Bounds();
             if (stroke) {
@@ -1335,6 +1360,7 @@ namespace kiln::ui {
 
     void DrawScope::BeginLayer(Rect bounds, float alpha, const gfx::Path* clipPath, gfx::BlendMode blend, const gfx::ColorFilter* colorFilter) {
         if (m_Recording) { m_Recording->push_back([bounds, alpha, cp = Opt(clipPath), blend, f = Opt(colorFilter)](DrawScope& d) { d.BeginLayer(bounds, alpha, cp ? &*cp : nullptr, blend, f ? &*f : nullptr); }); return; }
+        if (!m_Target.quads && detail::DrawInspection::current) detail::DrawInspection::current->Layer(m_State.m, bounds, alpha);
         BeginLayerImpl(bounds, alpha, clipPath, false, blend, colorFilter);
     }
 

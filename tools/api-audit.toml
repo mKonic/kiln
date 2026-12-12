@@ -91,7 +91,7 @@ modules = [
     "foundation/src/kiln/foundation/AnimatedVisibility.h", "foundation/src/kiln/foundation/Transition.h",
     "foundation/src/kiln/foundation/SharedTransition.h",
     "foundation/src/kiln/foundation/SharedTransitionInternal.h", "foundation/src/kiln/foundation/GraphicsLayer.h",
-    "foundation/src/kiln/foundation/AnimateBounds.h"]
+    "foundation/src/kiln/foundation/AnimateBounds.h", "foundation/src/kiln/foundation/LookaheadAnimationVisualDebug.h"]
 "compose/foundation/foundation-layout" = ["foundation/src/kiln/foundation/Compose.h",
     "foundation/src/kiln/foundation/Layouts.h", "foundation/src/kiln/foundation/Arrangement.h",
     "foundation/src/kiln/foundation/Flow.h", "foundation/src/kiln/foundation/Grid.h",
@@ -1743,8 +1743,6 @@ rememberNavigationEventDispatcherOwner = "the dispatcher is per window (BackDisp
 NavigationForwardHandler = "forward navigation: Android sends no forward events"
 PagerScope = "an empty scope: pager content takes the page index"
 createZeroVectorFrom = "Kotlin vector-converter helper: Vec{} is zero"
-CustomizedLookaheadAnimationVisualDebugging = "Android Studio tooling"
-LookaheadAnimationVisualDebugging = "Android Studio tooling"
 GestureCancellationException = "coroutine cancellation: kiln's gesture tasks end by Job cancellation"
 LocalBackgroundTextMeasurementExecutor = "JVM executors: kiln measures text on the UI thread"
 LocalTextFieldContentObserverRegistrationExecutor = "JVM executors: kiln measures text on the UI thread"

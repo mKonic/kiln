@@ -1,0 +1,16 @@
+#pragma once
+
+// Headless display-list inspection. Only the replay pass of a draw without a renderer
+// reports commands. Bounds are local, before clipping, and the transform maps them to root.
+#include "kiln/ui/Draw.h"
+
+namespace kiln::ui::detail {
+    struct DrawInspection {
+        virtual ~DrawInspection() = default;
+        virtual void Rectangle(const gfx::Matrix&, Rect, Color) {}
+        virtual void Path(const gfx::Matrix&, const gfx::Path&, const gfx::Brush&, const gfx::Stroke*) {}
+        virtual void Paragraph(const gfx::Matrix&, Rect) {}
+        virtual void Layer(const gfx::Matrix&, Rect, float) {}
+        inline static thread_local DrawInspection* current = nullptr;
+    };
+}

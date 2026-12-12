@@ -2,9 +2,9 @@
 
 // A retained drawing layer (androidx.compose.ui.graphics.layer.GraphicsLayer): a recording of
 // draw commands plus the properties it is drawn with (position, transform, alpha, clip to an
-// outline, shadow, compositing). Recorded once, it can be drawn any number of times, anywhere,
-// also after what drew it is gone: CapturedAnimatedVisibility draws an exiting content's last
-// frame this way, shared elements draw their content in the transition's overlay.
+// outline, shadow, compositing). Shared elements record their content once and draw the layer
+// in the transition's overlay. Children and nested layers stay live unless CaptureFrame resolves
+// them before disposal.
 
 #include "kiln/foundation/Layouts.h"
 #include <kiln/Function.h>

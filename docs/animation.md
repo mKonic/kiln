@@ -128,7 +128,7 @@ auto& open = RememberState(false);
 SharedTransitionLayout(Modifier{}, [&open](SharedTransitionScope& shared) {
     AnimatedContent(kiln::rt::Key(open.Get() ? "detail" : "list"), Modifier{}, [&open, &shared](kiln::rt::Key k) {
         auto* scope = kiln::rt::Composition::Current()->Read(LocalAnimatedVisibilityScope);
-        auto& title = shared.RememberSharedContentState(kiln::rt::Key("title"));
+        auto& title = shared.RememberSharedContentState("title");
         const bool detail = k == kiln::rt::Key("detail");
         Text("Title", shared.SharedElement(Clickable(Modifier{}, [&open] { open.Set(!open.Peek()); }), title, *scope),
              { .fontSize = Sp(detail ? 32 : 16) });
@@ -137,3 +137,23 @@ SharedTransitionLayout(Modifier{}, [&open](SharedTransitionScope& shared) {
 ```
 
 The gallery's "Shared elements" section opens cards into a page with `SharedBounds`.
+
+## Inspect a transition
+
+Wrap a `SharedTransitionLayout` or `AnimateBounds` example in
+`LookaheadAnimationVisualDebugging` from `kiln/foundation/LookaheadAnimationVisualDebug.h`.
+The app draws the current and target bounds, a dashed path and a diamond at the current
+center. Hatching marks a key with no match; a thick red outline marks multiple matches.
+
+<!-- prelude: auto screen = [] {}; -->
+```cpp
+LookaheadAnimationVisualDebugging([screen] {
+    CustomizedLookaheadAnimationVisualDebugging(Color::Blue(), screen);
+}, { .showKeyLabels = true });
+```
+
+The inner call overrides the path and border color for `screen`. Omit it to assign colors
+by key. Pass a string directly to `RememberSharedContentState` for a readable label; an
+already hashed `rt::Key` displays its numeric ID. To change options at runtime, provide
+`LocalLookaheadAnimationVisualDebugConfig` with an `std::optional<LookaheadAnimationVisualDebugConfig>`.
+A null value disables diagnostics, as does leaving out the wrapper.

@@ -1883,7 +1883,7 @@ namespace kiln::ui {
         scope.SetDirection(GetLayoutDirection());
         static_cast<Density&>(scope) = NodeDensity();
         const std::uint64_t generation = m_Owner ? m_Owner->DrawGeneration() : 0;
-        if (!g_DrawRetention || scope.IsRecording()) {
+        if (!g_DrawRetention || (scope.IsRecording() && !scope.IsCapturingFrame())) {
             // Drawn straight through (retention off), or into an enclosing recording, which
             // keeps its own copy (a layer's record { drawContent() }).
             DrawCoordinator(0, scope);

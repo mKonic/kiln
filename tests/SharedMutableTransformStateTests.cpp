@@ -99,10 +99,10 @@ TEST(SharedMutableTransformStateSlideDuplicateTimestampsHandoffVelocityIsZero) {
     state.UpdateMutationState(true, true);
     state.transformScope.SetOffset({ 100, -50 });
     time.now = 0;
-    state.CombinedSlide({}, { 200, 200 });
-    state.CombinedSlide({}, { 200, 200 });
+    state.CombinedSlide({});
+    state.CombinedSlide({});
     time.now = 7;
-    state.CombinedSlide({}, { 200, 200 });
+    state.CombinedSlide({});
     state.UpdateMutationState(false, true);
     CHECK(state.slideHandoffVelocity.has_value());
     CHECK_EQ(state.slideHandoffVelocity.value_or(ui::Offset{ NAN, NAN }).x, 0.0f);
@@ -130,7 +130,7 @@ TEST(SharedMutableTransformStateMutatingWithoutMutationsOverridesToRestingValues
     state.UpdateMutationState(true, true);
     CHECK_EQ(state.CombinedAlpha(0), 1.0f);
     CHECK_EQ(state.CombinedScale(0.5f), 1.0f);
-    CHECK(state.CombinedSlide({ 200, 100 }, { 300, 300 }) == (IntOffset{ 0, 0 }));
+    CHECK(state.CombinedSlide({ 200, 100 }) == (IntOffset{ 0, 0 }));
     CHECK(state.CombinedTransformOrigin(TransformOrigin{ 0, 0 }) == TransformOrigin::Center());
     CHECK(state.CombinedVeil(Color::Red()) == Color::Red().WithAlpha(0));
 
@@ -146,7 +146,7 @@ TEST(SharedMutableTransformStateNotMutatingPreservesTransitionValues) {
     SharedMutableTransformState state;
     CHECK_EQ(state.CombinedAlpha(0), 0.0f);
     CHECK_EQ(state.CombinedScale(0.5f), 0.5f);
-    CHECK(state.CombinedSlide({ 200, 100 }, { 300, 300 }) == (IntOffset{ 200, 100 }));
+    CHECK(state.CombinedSlide({ 200, 100 }) == (IntOffset{ 200, 100 }));
     CHECK(state.CombinedTransformOrigin(TransformOrigin{ 0, 0 }) == (TransformOrigin{ 0, 0 }));
     CHECK(state.CombinedVeil(Color::Red()) == Color::Red());
 }

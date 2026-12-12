@@ -58,7 +58,7 @@ namespace kiln::foundation::layer {
 
     void DrawLayer(ui::DrawScope& scope, GraphicsLayer& layer) {
         if (layer.m_Released) return;
-        if (scope.IsRecording()) {
+        if (scope.IsRecording() && !scope.IsCapturingFrame()) {
             // By reference: the outer recording draws what this layer holds then, also when it
             // is recorded later in the frame (a RenderNode drawn before its content records:
             // the shared transition overlay draws before the shared content).

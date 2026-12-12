@@ -1,4 +1,5 @@
 #include "kiln/foundation/AnimateBounds.h"
+#include "kiln/foundation/detail/LookaheadAnimationVisualDebugHelper.h"
 
 #include "kiln/animation/Animatable.h"
 #include "kiln/runtime/State.h"
@@ -88,6 +89,8 @@ namespace kiln::foundation {
                 if (m_AnimatedValue.Peek() != std::optional(animated)) m_AnimatedValue.Set(animated);
             }
 
+            std::unique_ptr<detail::LookaheadAnimationVisualDebugHelper> debug;
+            Rect TargetBounds() const { return RectOf(m_TargetOffset - m_AdditionalOffset, m_TargetSize); }
             void Cancel() { m_Job.Cancel(); }
             Size currentSize = Size::Unspecified();
 
@@ -107,6 +110,7 @@ namespace kiln::foundation {
                         m_Pending = false;
                         const Rect from = CurrentBounds().value_or(target);
                         anim::SpecPtr spec = transform ? transform(from, target) : DefaultBoundsSpec();
+                        if (debug) debug->CalculatePath(spec, from, target, m_Animatable->Velocity());
                         // Starts at once (Launch runs to the first suspension), so IsIdle is accurate
                         // for the approach checks that follow.
                         m_Job = rt::Launch(rt::Dispatcher::Main(), AnimateRect(m_Animatable.get(), ToVec(target), std::move(spec)));
@@ -135,7 +139,7 @@ namespace kiln::foundation {
         };
 
         // BoundsAnimationModifierNode.
-        struct BoundsAnimationNode final : ui::ModifierNode, ui::ApproachLayoutModifier {
+        struct BoundsAnimationNode final : ui::ModifierNode, ui::ApproachLayoutModifier, ui::DrawModifier {
             BoundsAnimationParams params;
             DeferredBoundsAnimation bounds;
             bool parentsDirty = true;
@@ -145,11 +149,35 @@ namespace kiln::foundation {
             void OnDetach() override { bounds.Cancel(); }
             ui::LayoutModifier* AsLayout() override { return this; }
 
+            ui::DrawModifier* AsDraw() override { return params.inner ? this : nullptr; }
+            Offset childOffset;
+            Size childSize;
+            void Draw(ui::ContentDrawScope& s) override {
+                s.DrawContent();
+                const auto& config = detail::VisualDebugConfig(*this);
+                if (!config.isEnabled || !bounds.debug) return;
+                const auto id = Owner()->CompositeKeyHash();
+                const auto label = config.showKeyLabels ? std::to_string(id) : std::string{};
+                s.Save();
+                s.Translate(childOffset);
+                if (auto current = bounds.Value()) {
+                    // Draw the border around the actual measured content. The animation may
+                    // already have advanced by the time placement reads its offset.
+                    const Rect placed = RectOf({ current->left, current->top }, childSize);
+                    bounds.debug->DrawActive(s, *this, placed, bounds.TargetBounds(), id, label);
+                } else bounds.debug->DrawInactive(s, *this, childSize, label);
+                s.Restore();
+            }
+
             bool IsMeasurementApproachInProgress(IntSize lookaheadSize) override {
                 bounds.UpdateTargetSize({ float(lookaheadSize.width), float(lookaheadSize.height) });
                 return !bounds.IsIdle();
             }
             bool IsPlacementApproachInProgress(ui::PlacementScope& place, const LayoutCoordinates&) override {
+                if (params.inner) {
+                    if (!detail::VisualDebugConfig(*this).isEnabled) bounds.debug.reset();
+                    else if (!bounds.debug) bounds.debug = std::make_unique<detail::LookaheadAnimationVisualDebugHelper>();
+                }
                 bounds.UpdateTargetOffsetAndAnimate(*params.scope, place, parentsDirty, params.animateMotionFrameOfReference, params.transform);
                 parentsDirty = params.animateMotionFrameOfReference;
                 return !bounds.IsIdle();
@@ -180,7 +208,10 @@ namespace kiln::foundation {
                         topLeft = { current->left, current->top };
                     }
                     const Offset at = positionInScope ? topLeft - *positionInScope : Offset{};
-                    place.Place(p, ui::RoundJava(at.x), ui::RoundJava(at.y));
+                    const auto offset = Round(at);
+                    childOffset = { float(offset.x), float(offset.y) };
+                    childSize = { float(p.Width()), float(p.Height()) };
+                    place.Place(p, offset.x, offset.y);
                 });
             }
         };

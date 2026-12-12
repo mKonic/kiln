@@ -22,6 +22,9 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace kiln::foundation {
@@ -87,6 +90,7 @@ namespace kiln::foundation {
     public:
         SharedContentState(rt::Key key, SharedContentConfig config) : m_Key(key), m_Config(std::move(config)) {}
         const rt::Key& Key() const { return m_Key; }
+        std::string DebugLabel() const { return m_Label ? *m_Label : std::to_string(m_Key.value); }
         // isMatchFound: content with the same key is visible elsewhere and the bounds transform.
         bool IsMatchFound() const;
         // prepareTransitionWithInitialVelocity: the leaving content's velocity (a fling that
@@ -111,7 +115,9 @@ namespace kiln::foundation {
         void SetInternalState(detail::SharedElementEntry* e) { if (m_Internal.Peek() != e) m_Internal.Set(e); }
 
     private:
+        friend class SharedTransitionScope;
         rt::Key m_Key;
+        std::optional<std::string> m_Label;
         rt::State<SharedContentConfig, rt::NeverEqual> m_Config;
         rt::State<detail::SharedElementEntry*> m_Internal{ nullptr };
     };
@@ -164,6 +170,21 @@ namespace kiln::foundation {
         OverlayClipPtr MakeOverlayClip(std::shared_ptr<const gfx::Shape> clipShape) const;
         // rememberSharedContentState(key, config).
         SharedContentState& RememberSharedContentState(rt::Key key, std::optional<SharedContentConfig> config = std::nullopt);
+        // Remember the original key for visual debugging. A pre-hashed rt::Key has
+        // only its numeric identifier left.
+        template<typename T> requires (std::is_convertible_v<T, std::string_view> || std::is_integral_v<std::remove_cvref_t<T>>)
+        SharedContentState& RememberSharedContentState(T&& key, std::optional<SharedContentConfig> config = std::nullopt) {
+            if constexpr (std::is_integral_v<std::remove_cvref_t<T>>) {
+                auto& state = RememberSharedContentState(rt::Key(std::int64_t(key)), std::move(config));
+                if (!state.m_Label) state.m_Label = std::to_string(key);
+                return state;
+            } else {
+                const std::string_view label(key);
+                auto& state = RememberSharedContentState(rt::Key(label), std::move(config));
+                if (!state.m_Label) state.m_Label = label;
+                return state;
+            }
+        }
         // SharedContentConfig(deferredTransitionBehavior).
         static SharedContentConfig MakeSharedContentConfig(DeferredTransitionBehavior behavior = DeferredTransitionBehavior::FollowContainer);
 
