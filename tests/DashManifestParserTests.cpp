@@ -580,3 +580,31 @@ TEST(DashManifestParser_parse_multipleLocationsWithRelativeUrls_parsedCorrectly)
     CHECK_EQ(manifest->locations.at(1).serviceLocation, std::string("loc2"));
     CHECK_EQ(manifest->location, std::string("https://example.com/location2/manifest.mpd"));
 }
+
+// KXmlParser with setNamespaceAware(true): local names, prefixes resolved through the xmlns
+// declarations in scope, declarations not reported as attributes.
+TEST(XmlPullParserResolvesNamespaces) {
+    const std::string doc = R"(<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttp="http://www.w3.org/ns/ttml#parameter" ttp:frameRate="25" xml:lang="en">
+<body><p xmlns:tts="urn:styling" tts:color="red" begin="1s">a<br/></p></body></tt>)";
+    XmlPullParser p(doc, /*namespaceAware=*/true);
+    CHECK(p.Next() == XmlPullParser::START_TAG && p.GetName() == "tt" && p.GetNamespace() == "http://www.w3.org/ns/ttml");
+    CHECK(p.GetAttributeCount() == 2);   // the two xmlns declarations are not attributes
+    CHECK(p.GetAttributeValue("http://www.w3.org/ns/ttml#parameter", "frameRate") == "25");
+    CHECK(p.GetAttributeValue("frameRate") == "25" && p.GetAttributeName(0) == "frameRate");
+    CHECK(p.GetAttributeValue("http://www.w3.org/XML/1998/namespace", "lang") == "en");
+    CHECK(!p.GetAttributeValue("", "frameRate"));
+    p.Next();   // whitespace text
+    CHECK(p.Next() == XmlPullParser::START_TAG && p.GetName() == "body");
+    CHECK(p.Next() == XmlPullParser::START_TAG && p.GetName() == "p" && p.GetNamespace() == "http://www.w3.org/ns/ttml");
+    CHECK(p.GetAttributeValue("urn:styling", "color") == "red" && p.GetAttributeNamespace(1) == "");
+    CHECK(p.Next() == XmlPullParser::TEXT && p.GetText() == "a");
+    CHECK(p.Next() == XmlPullParser::START_TAG && p.GetName() == "br");
+    CHECK(p.Next() == XmlPullParser::END_TAG && p.GetName() == "br");
+    CHECK(p.Next() == XmlPullParser::END_TAG && p.GetName() == "p");
+    // Without namespace processing, names keep their prefixes.
+    XmlPullParser raw(doc);
+    CHECK(raw.Next() == XmlPullParser::START_TAG && raw.GetAttributeValue("ttp:frameRate") == "25" && raw.GetNamespace().empty());
+    // An undeclared prefix is an error.
+    XmlPullParser undeclared("<a:b/>", true);
+    CHECK_THROWS(undeclared.Next());
+}

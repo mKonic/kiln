@@ -29,7 +29,7 @@ namespace kiln::media::stream {
         }
     }
 
-    XmlPullParser::XmlPullParser(std::string input) : m_Input(std::move(input)) {
+    XmlPullParser::XmlPullParser(std::string input, bool namespaceAware) : m_Input(std::move(input)), m_NamespaceAware(namespaceAware) {
         if (m_Input.compare(0, 3, "\xEF\xBB\xBF") == 0) m_Pos = 3;
         // The XML declaration belongs to START_DOCUMENT; KXmlParser never reports it.
         if (LookingAt("<?xml") && m_Pos + 5 < m_Input.size() && IsSpace(m_Input[m_Pos + 5])) ReadUntil("?>", "XML declaration");
@@ -211,14 +211,26 @@ namespace kiln::media::stream {
         m_Type = t.type;
         m_Text = std::move(t.text);
         m_Degenerated = t.degenerated;
+        m_AttributeNamespaces.clear();
         if (t.type == START_TAG) {
             m_Name = std::move(t.name);
             m_Attributes = std::move(t.attributes);
             m_Stack.push_back(m_Name);
+            m_Namespace.clear();
+            if (m_NamespaceAware) ProcessNamespaces();
         } else if (t.type == END_TAG) {
             m_Name = std::move(t.name);
             m_Attributes.clear();
             m_Stack.pop_back();
+            m_Namespace.clear();
+            if (m_NamespaceAware && !m_NamespaceScopes.empty()) {
+                // The end tag's name in the scope it closes, then that scope's declarations end.
+                const std::size_t colon = m_Name.find(':');
+                const std::string prefix = colon == std::string::npos ? "" : m_Name.substr(0, colon);
+                m_Namespace = ResolvePrefix(prefix);
+                if (colon != std::string::npos) m_Name = m_Name.substr(colon + 1);
+                m_NamespaceScopes.pop_back();
+            }
         } else if (t.type == ENTITY_REF) {
             m_Name = std::move(t.name);
             m_Attributes.clear();
@@ -282,6 +294,50 @@ namespace kiln::media::stream {
         for (const auto& [n, v] : m_Attributes)
             if (n == name) return v;
         return std::nullopt;
+    }
+
+    std::optional<std::string> XmlPullParser::GetAttributeValue(const std::string& ns, const std::string& name) const {
+        for (std::size_t i = 0; i < m_Attributes.size(); ++i)
+            if (m_Attributes[i].first == name && GetAttributeNamespace(int(i)) == ns) return m_Attributes[i].second;
+        return std::nullopt;
+    }
+
+    // KXmlParser.getNamespace(prefix): the innermost declaration, xml predefined; "" for an
+    // unprefixed name without a default namespace.
+    std::string XmlPullParser::ResolvePrefix(const std::string& prefix) const {
+        if (prefix == "xml") return "http://www.w3.org/XML/1998/namespace";
+        if (prefix == "xmlns") return "http://www.w3.org/2000/xmlns/";
+        for (auto scope = m_NamespaceScopes.rbegin(); scope != m_NamespaceScopes.rend(); ++scope)
+            for (const auto& [p, uri] : *scope)
+                if (p == prefix) return uri;
+        if (!prefix.empty()) Fail("undefined prefix: " + prefix);
+        return "";
+    }
+
+    // KXmlParser.adjustNsp: the element's xmlns declarations open a scope (and are taken out of
+    // the attributes); the element and its attributes get local names and namespaces.
+    void XmlPullParser::ProcessNamespaces() {
+        std::vector<std::pair<std::string, std::string>> scope;
+        std::vector<std::pair<std::string, std::string>> attributes;
+        for (auto& [name, value] : m_Attributes) {
+            if (name == "xmlns") scope.emplace_back("", value);
+            else if (name.starts_with("xmlns:")) scope.emplace_back(name.substr(6), value);
+            else attributes.emplace_back(std::move(name), std::move(value));
+        }
+        m_NamespaceScopes.push_back(std::move(scope));
+        for (auto& [name, value] : attributes) {
+            const std::size_t colon = name.find(':');
+            if (colon == std::string::npos) {
+                m_AttributeNamespaces.emplace_back();   // unprefixed attributes have no namespace
+            } else {
+                m_AttributeNamespaces.push_back(ResolvePrefix(name.substr(0, colon)));
+                name = name.substr(colon + 1);
+            }
+        }
+        m_Attributes = std::move(attributes);
+        const std::size_t colon = m_Name.find(':');
+        m_Namespace = ResolvePrefix(colon == std::string::npos ? "" : m_Name.substr(0, colon));
+        if (colon != std::string::npos) m_Name = m_Name.substr(colon + 1);
     }
 
     // --- XmlSerializer -------------------------------------------------------------------------
