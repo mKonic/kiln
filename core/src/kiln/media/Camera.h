@@ -12,6 +12,7 @@
 //   camera.SetZoomRatio(2);
 //   camera.TakePicture({ .file = dir + "/photo.jpg" }, [](media::ImageCaptureResult r) { ... });
 
+#include "kiln/media/CameraExtensions.h"
 #include "kiln/runtime/Flow.h"
 #include "kiln/ui/ExternalSurface.h"
 #include "kiln/ui/Geometry.h"
@@ -144,6 +145,9 @@ namespace kiln::media {
         ZoomState zoom;
         ExposureState exposure;
         TorchState torch = TorchState::Off;
+        // Empty when the device does not expose the extension result control.
+        std::optional<int> extensionStrength;
+        std::optional<ExtensionMode> currentExtensionMode;
         bool operator==(const CameraState&) const = default;
     };
 
@@ -402,6 +406,8 @@ namespace kiln::media {
             // The latest analysis frame (YUV), on the camera's image thread; frames that come
             // while it runs are dropped (STRATEGY_KEEP_ONLY_LATEST).
             kiln::Function<void(const ImageFrame& frame)> onAnalysisFrame;
+            // Actual extension request/result state. An absent value does not clear state.
+            kiln::Function<void(std::optional<int> strength, std::optional<ExtensionMode> mode)> onExtensionResult;
         };
         kiln::Function<std::uint64_t(const std::string& cameraId, Callbacks callbacks)> open;
         // (Re)configures the capture session with these outputs and starts the repeating request.
@@ -425,6 +431,9 @@ namespace kiln::media {
         // A persistent recording retains its encoder, muxer and audio with no camera (0).
         // Returns false if the requested camera session cannot be configured.
         kiln::Function<bool(std::uint64_t recording, std::uint64_t camera)> bindRecordingSource;
+        // Opens a vendor extension session, never falling back to the regular camera.
+        kiln::Function<std::uint64_t(const std::string& cameraId, ExtensionMode mode, Callbacks callbacks)> openExtension;
+        kiln::Function<bool(std::uint64_t camera, int strength)> setExtensionStrength;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
@@ -438,6 +447,8 @@ namespace kiln::media {
         std::optional<ImageAnalysisOptions> imageAnalysis;
         // VideoCapture with a Recorder: StartRecording records.
         std::optional<VideoCaptureOptions> videoCapture;
+        // Optional vendor effect for preview and JPEG capture. Incompatible with video/analysis.
+        ExtensionMode extensionMode = ExtensionMode::None;
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when
@@ -453,6 +464,9 @@ namespace kiln::media {
         const CameraInfo& Info() const;
         const CameraState& State() const;
         rt::MutableStateFlow<CameraState>& StateFlow();
+        // 0 disables extension processing; 100 is the vendor default. The result state
+        // updates only when capture results report the applied value. False if not supported.
+        bool SetExtensionStrength(int strength);
 
         // CameraControl.
         void SetZoomRatio(float ratio, CameraDone done = {});

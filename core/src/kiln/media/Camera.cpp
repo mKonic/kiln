@@ -672,13 +672,28 @@ namespace kiln::media {
         for (auto& c : Cameras())
             if (c.id == cameraId) m.info = c;
         if (m.info.id.empty()) m.info.id = cameraId;
+        const bool extended = options.extensionMode != ExtensionMode::None;
+        if (extended) {
+            const auto caps = ExtensionCapabilities(cameraId, options.extensionMode);
+            if (!caps || !Host().openExtension || options.videoCapture || options.imageAnalysis ||
+                (options.imageCapture && caps->jpegSizes.empty()) || (!options.imageCapture && caps->previewSizes.empty())) {
+                m.OnError(CameraState::Error::StreamConfig, "The camera extension does not support these outputs.");
+                return;
+            }
+            m.info.previewSizes = caps->previewSizes;
+            m.info.jpegSizes = caps->jpegSizes;
+            m.SetState([&](CameraState& s) {
+                if (caps->strengthAvailable) s.extensionStrength = 100;
+                if (caps->currentModeAvailable) s.currentExtensionMode = options.extensionMode;
+            });
+        }
         m.SetState([&](CameraState& s) {
             s.zoom = m.Zoom(1);
             s.exposure = { 0, m.info.exposureCompensationMin, m.info.exposureCompensationMax, m.info.exposureCompensationStepNumerator,
                            m.info.exposureCompensationStepDenominator,
                            m.info.exposureCompensationMin != 0 || m.info.exposureCompensationMax != 0 };
         });
-        if (!Host().open) {
+        if (!extended && !Host().open) {
             m.SetState([](CameraState& s) {
                 s.type = CameraState::Type::Closed;
                 s.error = CameraState::Error::CameraFatal;
@@ -688,12 +703,20 @@ namespace kiln::media {
         }
         m.SetState([](CameraState& s) { s.type = CameraState::Type::Opening; });
         std::weak_ptr<Impl> weak = m_Impl;
-        m.handle = Host().open(m.info.id, {
+        CameraHost::Callbacks callbacks{
             .onOpened = [weak] { if (auto i = weak.lock()) i->OnOpened(); },
             .onError = [weak](CameraState::Error e, std::string message) { if (auto i = weak.lock()) i->OnError(e, std::move(message)); },
             .onResult = [weak](const CameraFrameResult& r) { if (auto i = weak.lock()) i->OnResult(r); },
             .onAnalysisFrame = [a = m.analysis](const ImageFrame& f) { a->Deliver(f); },
-        });
+            .onExtensionResult = [weak](std::optional<int> strength, std::optional<ExtensionMode> mode) {
+                if (auto i = weak.lock(); i && i->open) i->SetState([&](CameraState& s) {
+                    if (s.extensionStrength && strength && *strength >= 0 && *strength <= 100) s.extensionStrength = strength;
+                    if (s.currentExtensionMode && mode && int(*mode) >= 0) s.currentExtensionMode = mode;
+                });
+            },
+        };
+        m.handle = extended ? Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks))
+                            : Host().open(m.info.id, std::move(callbacks));
         if (!m.handle) m.OnError(CameraState::Error::CameraFatal, "the camera cannot be opened");
         const ImageCaptureOptions* ic = options.imageCapture ? &*options.imageCapture : nullptr;
         if (ic) m.outputs.jpegSize = ChooseCaptureSize(m.info.jpegSizes, ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f);
@@ -718,11 +741,20 @@ namespace kiln::media {
     const CameraInfo& Camera::Info() const { return m_Impl->info; }
     const CameraState& Camera::State() const { return m_Impl->state.Value(); }
     rt::MutableStateFlow<CameraState>& Camera::StateFlow() { return m_Impl->state; }
+    bool Camera::SetExtensionStrength(int strength) {
+        const Impl& m = *m_Impl;
+        return strength >= 0 && strength <= 100 && m.open && m.state.Value().extensionStrength &&
+               Host().setExtensionStrength && Host().setExtensionStrength(m.handle, strength);
+    }
 
     // ZoomControl.setZoomRatio / setLinearZoom: the state changes at once; the operation completes
     // when the camera has the value, or is cancelled by the next one.
     void Camera::SetZoomRatio(float ratio, CameraDone done) {
         Impl& m = *m_Impl;
+        if (m.options.extensionMode != ExtensionMode::None) {
+            if (done) done(CameraError{ CameraError::Kind::IllegalState, "Zoom is not exposed by the extension session." });
+            return;
+        }
         if (ratio > m.info.maxZoomRatio || ratio < m.info.minZoomRatio) {
             if (done) done(Argument(Format("Requested zoomRatio %g is not within valid range [%g, %g]", ratio, m.info.minZoomRatio, m.info.maxZoomRatio)));
             return;
@@ -752,12 +784,17 @@ namespace kiln::media {
         const float ratio = ZoomRatioFromLinearZoom(linearZoom, m.info.minZoomRatio, m.info.maxZoomRatio);
         SetZoomRatio(std::clamp(ratio, m.info.minZoomRatio, m.info.maxZoomRatio), std::move(done));
         // The linear value asked for, not the one recomputed from the ratio (ZoomValue.LinearZoom).
-        if (m.state.Value().zoom.zoomRatio == ratio) m.SetState([&](CameraState& s) { s.zoom.linearZoom = linearZoom; });
+        if (m.options.extensionMode == ExtensionMode::None && m.state.Value().zoom.zoomRatio == ratio)
+            m.SetState([&](CameraState& s) { s.zoom.linearZoom = linearZoom; });
     }
 
     // TorchControl.setTorchAsync.
     void Camera::EnableTorch(bool on, CameraDone done) {
         Impl& m = *m_Impl;
+        if (m.options.extensionMode != ExtensionMode::None) {
+            if (done) done(CameraError{ CameraError::Kind::IllegalState, "Torch is not exposed by the extension session." });
+            return;
+        }
         if (!m.info.hasFlashUnit) {
             if (done) done(CameraError{ CameraError::Kind::IllegalState, "No flash unit" });
             return;
@@ -781,7 +818,7 @@ namespace kiln::media {
     void Camera::SetExposureCompensationIndex(int index, CameraDone done) {
         Impl& m = *m_Impl;
         const ExposureState& e = m.state.Value().exposure;
-        if (!e.isExposureCompensationSupported) {
+        if (m.options.extensionMode != ExtensionMode::None || !e.isExposureCompensationSupported) {
             if (done) done(Argument("ExposureCompensation is not supported"));
             return;
         }
@@ -808,6 +845,7 @@ namespace kiln::media {
 
     bool Camera::IsFocusMeteringSupported(const FocusMeteringAction& a) const {
         const Impl& m = *m_Impl;
+        if (m.options.extensionMode != ExtensionMode::None) return false;
         const ui::IntRect crop = m.CropRegion();
         const float aspect = m.DefaultAspectRatio();
         return !MeteringRegionsFromMeteringPoints(a.afPoints, m.info.maxAfRegions, crop, aspect).empty()
@@ -819,6 +857,10 @@ namespace kiln::media {
     void Camera::StartFocusAndMetering(FocusMeteringAction action,
                                        kiln::Function<void(std::optional<FocusMeteringResult>, std::optional<CameraError>)> done) {
         Impl& m = *m_Impl;
+        if (m.options.extensionMode != ExtensionMode::None) {
+            if (done) done(std::nullopt, CameraError{ CameraError::Kind::IllegalState, "Metering is not exposed by the extension session." });
+            return;
+        }
         if (!m.open) {
             if (done) done(std::nullopt, Canceled("Camera is not active."));
             return;
@@ -922,6 +964,10 @@ namespace kiln::media {
 
     void Camera::CancelFocusAndMetering(CameraDone done) {
         Impl& m = *m_Impl;
+        if (m.options.extensionMode != ExtensionMode::None) {
+            if (done) done(CameraError{ CameraError::Kind::IllegalState, "Metering is not exposed by the extension session." });
+            return;
+        }
         if (!m.open) {
             if (done) done(Canceled("Camera is not active."));
             return;
@@ -957,8 +1003,10 @@ namespace kiln::media {
             const bool flash = m.info.hasFlashUnit && !m.torch
                             && (m.flashMode == FlashMode::On
                                 || (m.flashMode == FlashMode::Auto && m.lastResult && m.lastResult->aeState == kAeStateFlashRequired));
-            const bool precapture = m.info.hasFlashUnit && (flash || maxQuality);
-            const bool afTrigger = maxQuality && m.SupportsAfTrigger();
+            // Extension capture owns its vendor 3A sequence inside CameraExtensionSession.
+            const bool usesRegularPipeline = m.options.extensionMode == ExtensionMode::None;
+            const bool precapture = usesRegularPipeline && m.info.hasFlashUnit && (flash || maxQuality);
+            const bool afTrigger = usesRegularPipeline && maxQuality && m.SupportsAfTrigger();
             const std::int64_t limit = flash ? kCheck3aWithFlashTimeoutMs : kCheck3aTimeoutMs;
             const int jpegQuality = ic.jpegQuality > 0 ? ic.jpegQuality : maxQuality ? 100 : 95;
             const int orientation = PreviewRotation(m.info, picture.displayRotation);

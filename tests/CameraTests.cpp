@@ -470,6 +470,67 @@ TEST(CameraExtensionsUseOnlyDeclaredCapabilities) {
     CHECK(queries == 4);
 }
 
+TEST(CameraExtensionSessionUsesOnlyItsDeclaredOutputs) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
+    SetCameraExtensionQuery([](std::string_view id, ExtensionMode mode) -> std::optional<CameraExtensionCapabilities> {
+        if (id != "back" || mode != ExtensionMode::Hdr) return std::nullopt;
+        return CameraExtensionCapabilities{ .previewSizes = { { 1280, 960 } }, .jpegSizes = { { 2560, 1920 } },
+                                            .strengthAvailable = true, .currentModeAvailable = true };
+    });
+    CameraHost::Callbacks callbacks;
+    CameraOutputs selected;
+    int regular = 0, extended = 0, closed = 0, shots = 0, triggers = 0, requestedStrength = -1;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{ { .id = "back", .sensorOrientation = 90, .previewSizes = { { 640, 480 } },
+            .jpegSizes = { { 4000, 3000 } }, .hasFlashUnit = true, .maxZoomRatio = 4 } }; },
+        .open = [&](const std::string&, CameraHost::Callbacks) { ++regular; return std::uint64_t(1); },
+        .configure = [&](std::uint64_t id, const CameraOutputs& o, const CameraRequest&) { CHECK(id == 2); selected = o; return true; },
+        .trigger = [&](std::uint64_t, const CameraRequest&, CameraTrigger) { ++triggers; },
+        .capture = [&](std::uint64_t id, const CameraRequest&, int quality, int rotation, auto done) {
+            CHECK(id == 2 && quality == 100 && rotation == 90);
+            ++shots;
+            done({ 0xFF, 0xD8 }, {});
+        },
+        .close = [&](std::uint64_t id) { CHECK(id == 2); ++closed; },
+        .openExtension = [&](const std::string& id, ExtensionMode mode, CameraHost::Callbacks c) {
+            CHECK(id == "back" && mode == ExtensionMode::Hdr);
+            callbacks = std::move(c);
+            ++extended;
+            return std::uint64_t(2);
+        },
+        .setExtensionStrength = [&](std::uint64_t id, int strength) { CHECK(id == 2); requestedStrength = strength; return true; },
+    });
+    {
+        Camera night("back", { .extensionMode = ExtensionMode::Night });
+        Camera analysis("back", { .imageAnalysis = ImageAnalysisOptions{}, .extensionMode = ExtensionMode::Hdr });
+        Camera video("back", { .videoCapture = VideoCaptureOptions{}, .extensionMode = ExtensionMode::Hdr });
+        for (const Camera* unsupported : { &night, &analysis, &video })
+            CHECK(unsupported->State().type == CameraState::Type::Closed && unsupported->State().error == CameraState::Error::StreamConfig);
+        CHECK(regular == 0 && extended == 0);
+    }
+    {
+        Camera hdr("back", { .imageCapture = ImageCaptureOptions{ .captureMode = CaptureMode::MaximizeQuality, .flashMode = FlashMode::On },
+                            .extensionMode = ExtensionMode::Hdr });
+        CHECK(hdr.State().type == CameraState::Type::Opening && extended == 1 && regular == 0);
+        callbacks.onOpened();
+        CHECK(hdr.State().type == CameraState::Type::Open);
+        CHECK(hdr.State().extensionStrength == 100 && hdr.State().currentExtensionMode == ExtensionMode::Hdr);
+        CHECK(!hdr.SetExtensionStrength(-1) && !hdr.SetExtensionStrength(101) && requestedStrength == -1);
+        CHECK(hdr.SetExtensionStrength(50) && requestedStrength == 50 && hdr.State().extensionStrength == 100);
+        callbacks.onExtensionResult(48, ExtensionMode::Night);
+        callbacks.onExtensionResult(101, std::nullopt);
+        CHECK(hdr.State().extensionStrength == 48 && hdr.State().currentExtensionMode == ExtensionMode::Night);
+        CHECK((hdr.PreviewSize() == ui::IntSize{ 1280, 960 } && selected.jpegSize == ui::IntSize{ 2560, 1920 } && selected.analysisSize.width == 0));
+        std::optional<CameraError> zoom;
+        hdr.SetZoomRatio(2, [&](auto e) { zoom = std::move(e); });
+        CHECK(zoom && zoom->kind == CameraError::Kind::IllegalState && hdr.State().zoom.zoomRatio == 1);
+        ImageCaptureResult photo;
+        hdr.TakePicture({}, [&](auto result) { photo = std::move(result); });
+        CHECK((shots == 1 && triggers == 0 && photo.error == ImageCaptureResult::Error::None && photo.jpeg == std::vector<std::uint8_t>{ 0xFF, 0xD8 }));
+    }
+    CHECK(closed == 1);
+}
+
 TEST(RecordingLimitsMatchCameraX) {
     using kiln::media::detail::RecordingLimits;
     const RecordingLimits limits(1000, 100);

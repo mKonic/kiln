@@ -4,6 +4,7 @@
 // settings. Callbacks come on camera2's threads and find their camera by handle, so a closed
 // camera's late callbacks find nothing.
 #include "AndroidMedia.h"
+#include "AndroidCameraExtensionSession.h"
 #include "AndroidRecordingOutput.h"
 
 #include "kiln/media/Camera.h"
@@ -1177,11 +1178,18 @@ namespace kiln::android {
         media::CameraHost h;
         h.cameras = ListCameras;
         h.open = Open;
-        h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) { return Configure(handle, o, r); };
+        h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) {
+            return IsExtensionCamera(handle) ? ConfigureExtensionCamera(handle, o) : Configure(handle, o, r);
+        };
         h.setRequest = SetRequest;
         h.trigger = Trigger;
-        h.capture = Capture;
-        h.close = Close;
+        h.capture = [](std::uint64_t handle, const media::CameraRequest& request, int quality, int orientation, Done done) {
+            if (IsExtensionCamera(handle)) CaptureExtensionCamera(handle, quality, orientation, std::move(done));
+            else Capture(handle, request, quality, orientation, std::move(done));
+        };
+        h.close = [](std::uint64_t handle) { if (IsExtensionCamera(handle)) CloseExtensionCamera(handle); else Close(handle); };
+        h.openExtension = OpenExtensionCamera;
+        h.setExtensionStrength = SetExtensionStrength;
         h.startRecording = StartRecording;
         h.pauseRecording = PauseRecording;
         h.muteRecording = MuteRecording;

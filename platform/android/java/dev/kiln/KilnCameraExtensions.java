@@ -17,13 +17,24 @@ import java.util.List;
 final class KilnCameraExtensions {
     private KilnCameraExtensions() {}
 
-    private static int toCamera2(int mode) {
+    static int toCamera2(int mode) {
         return switch (mode) {
             case 1 -> CameraExtensionCharacteristics.EXTENSION_BOKEH;
             case 2 -> CameraExtensionCharacteristics.EXTENSION_HDR;
             case 3 -> CameraExtensionCharacteristics.EXTENSION_NIGHT;
             case 4 -> CameraExtensionCharacteristics.EXTENSION_FACE_RETOUCH;
             case 5 -> CameraExtensionCharacteristics.EXTENSION_AUTOMATIC;
+            default -> mode;
+        };
+    }
+
+    static int toCameraX(int mode) {
+        return switch (mode) {
+            case CameraExtensionCharacteristics.EXTENSION_BOKEH -> 1;
+            case CameraExtensionCharacteristics.EXTENSION_HDR -> 2;
+            case CameraExtensionCharacteristics.EXTENSION_NIGHT -> 3;
+            case CameraExtensionCharacteristics.EXTENSION_FACE_RETOUCH -> 4;
+            case CameraExtensionCharacteristics.EXTENSION_AUTOMATIC -> 5;
             default -> mode;
         };
     }

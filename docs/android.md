@@ -1319,6 +1319,12 @@ range and exposure range. The preview is 4:3 within 1080p, as in CameraX, and a 
 preview is mirrored. `kiln/media/CameraExtensions.h` queries vendor extension capabilities by
 camera ID, including declared output sizes and optional controls. The query reports no effects
 when the device does not expose them (including before Android 13, as in the pinned CameraX).
+Set `CameraOptions::extensionMode` to use an available effect such as `ExtensionMode::Hdr`.
+The extension session accepts preview and JPEG capture, not video or frame analysis. If the
+camera rejects the mode or output combination, it reports `CameraState::Error::StreamConfig`
+instead of silently switching to the regular camera. On supported devices, use
+`SetExtensionStrength(0..100)` and observe the reported `extensionStrength` and
+`currentExtensionMode` in `StateFlow()`.
 
 To take pictures and control the camera, open a `media::Camera` with still capture. It works
 like CameraX's `Camera` from `bindToLifecycle`:
