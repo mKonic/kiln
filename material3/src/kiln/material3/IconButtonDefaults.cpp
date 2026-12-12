@@ -4,12 +4,13 @@
 #include "kiln/material3/tokens/FilledIconButtonTokens.h"
 #include "kiln/material3/tokens/FilledTonalIconButtonTokens.h"
 #include "kiln/material3/tokens/IconButtonTokens.h"
+#include "kiln/material3/tokens/StandardIconButtonTokens.h"
 #include "kiln/material3/tokens/OutlinedIconButtonTokens.h"
-#include "kiln/material3/tokens/XSmallIconButtonTokens.h"
-#include "kiln/material3/tokens/SmallIconButtonTokens.h"
-#include "kiln/material3/tokens/MediumIconButtonTokens.h"
-#include "kiln/material3/tokens/LargeIconButtonTokens.h"
-#include "kiln/material3/tokens/XLargeIconButtonTokens.h"
+#include "kiln/material3/tokens/IconButtonXSmallTokens.h"
+#include "kiln/material3/tokens/IconButtonSmallTokens.h"
+#include "kiln/material3/tokens/IconButtonMediumTokens.h"
+#include "kiln/material3/tokens/IconButtonLargeTokens.h"
+#include "kiln/material3/tokens/IconButtonXLargeTokens.h"
 
 namespace kiln::material3::IconButtonDefaults {
 
@@ -27,7 +28,7 @@ namespace kiln::material3::IconButtonDefaults {
             return { Color::Transparent(), content, Color::Transparent(), disabled.WithAlpha(alpha), checkedContainer, checkedContent };
         }
         foundation::BorderStroke Border(bool enabled, Color color) {
-            return { SmallIconButtonTokens::OutlinedOutlineWidth, enabled ? color : color.WithAlpha(OutlinedIconButtonTokens::DisabledOpacity) };
+            return { IconButtonSmallTokens::OutlinedOutlineWidth, enabled ? color : color.WithAlpha(OutlinedIconButtonTokens::DisabledOpacity) };
         }
         ui::DpSize Container(IconButtonWidthOption width, Dp height, Dp icon, Dp narrow, Dp uniform, Dp wide) {
             Dp space;
@@ -106,31 +107,31 @@ namespace kiln::material3::IconButtonDefaults {
     ShapePtr standardShape() { return smallRoundShape(); }
     ShapePtr filledShape() { return smallRoundShape(); }
     ShapePtr outlinedShape() { return smallRoundShape(); }
-    ShapePtr extraSmallRoundShape() { return Value(XSmallIconButtonTokens::ContainerShapeRound); }
-    ShapePtr extraSmallSquareShape() { return Value(XSmallIconButtonTokens::ContainerShapeSquare); }
-    ShapePtr extraSmallPressedShape() { return Value(XSmallIconButtonTokens::PressedContainerShape); }
-    ShapePtr extraSmallSelectedRoundShape() { return Value(XSmallIconButtonTokens::SelectedContainerShapeRound); }
-    ShapePtr extraSmallSelectedSquareShape() { return Value(XSmallIconButtonTokens::SelectedContainerShapeSquare); }
-    ShapePtr smallRoundShape() { return Value(SmallIconButtonTokens::ContainerShapeRound); }
-    ShapePtr smallSquareShape() { return Value(SmallIconButtonTokens::ContainerShapeSquare); }
-    ShapePtr smallPressedShape() { return Value(SmallIconButtonTokens::PressedContainerShape); }
-    ShapePtr smallSelectedRoundShape() { return Value(SmallIconButtonTokens::SelectedContainerShapeRound); }
-    ShapePtr smallSelectedSquareShape() { return Value(SmallIconButtonTokens::SelectedContainerShapeSquare); }
-    ShapePtr mediumRoundShape() { return Value(MediumIconButtonTokens::ContainerShapeRound); }
-    ShapePtr mediumSquareShape() { return Value(MediumIconButtonTokens::ContainerShapeSquare); }
-    ShapePtr mediumPressedShape() { return Value(MediumIconButtonTokens::PressedContainerShape); }
-    ShapePtr mediumSelectedRoundShape() { return Value(MediumIconButtonTokens::SelectedContainerShapeRound); }
-    ShapePtr mediumSelectedSquareShape() { return Value(MediumIconButtonTokens::SelectedContainerShapeSquare); }
-    ShapePtr largeRoundShape() { return Value(LargeIconButtonTokens::ContainerShapeRound); }
-    ShapePtr largeSquareShape() { return Value(LargeIconButtonTokens::ContainerShapeSquare); }
-    ShapePtr largePressedShape() { return Value(LargeIconButtonTokens::PressedContainerShape); }
-    ShapePtr largeSelectedRoundShape() { return Value(LargeIconButtonTokens::SelectedContainerShapeRound); }
-    ShapePtr largeSelectedSquareShape() { return Value(LargeIconButtonTokens::SelectedContainerShapeSquare); }
-    ShapePtr extraLargeRoundShape() { return Value(XLargeIconButtonTokens::ContainerShapeRound); }
-    ShapePtr extraLargeSquareShape() { return Value(XLargeIconButtonTokens::ContainerShapeSquare); }
-    ShapePtr extraLargePressedShape() { return Value(XLargeIconButtonTokens::PressedContainerShape); }
-    ShapePtr extraLargeSelectedRoundShape() { return Value(XLargeIconButtonTokens::SelectedContainerShapeRound); }
-    ShapePtr extraLargeSelectedSquareShape() { return Value(XLargeIconButtonTokens::SelectedContainerShapeSquare); }
+    ShapePtr extraSmallRoundShape() { return Value(IconButtonXSmallTokens::ContainerShapeRound); }
+    ShapePtr extraSmallSquareShape() { return Value(IconButtonXSmallTokens::ContainerShapeSquare); }
+    ShapePtr extraSmallPressedShape() { return Value(IconButtonXSmallTokens::PressedContainerShape); }
+    ShapePtr extraSmallSelectedRoundShape() { return Value(IconButtonXSmallTokens::SelectedContainerShapeRound); }
+    ShapePtr extraSmallSelectedSquareShape() { return Value(IconButtonXSmallTokens::SelectedContainerShapeSquare); }
+    ShapePtr smallRoundShape() { return Value(IconButtonSmallTokens::ContainerShapeRound); }
+    ShapePtr smallSquareShape() { return Value(IconButtonSmallTokens::ContainerShapeSquare); }
+    ShapePtr smallPressedShape() { return Value(IconButtonSmallTokens::PressedContainerShape); }
+    ShapePtr smallSelectedRoundShape() { return Value(IconButtonSmallTokens::SelectedContainerShapeRound); }
+    ShapePtr smallSelectedSquareShape() { return Value(IconButtonSmallTokens::SelectedContainerShapeSquare); }
+    ShapePtr mediumRoundShape() { return Value(IconButtonMediumTokens::ContainerShapeRound); }
+    ShapePtr mediumSquareShape() { return Value(IconButtonMediumTokens::ContainerShapeSquare); }
+    ShapePtr mediumPressedShape() { return Value(IconButtonMediumTokens::PressedContainerShape); }
+    ShapePtr mediumSelectedRoundShape() { return Value(IconButtonMediumTokens::SelectedContainerShapeRound); }
+    ShapePtr mediumSelectedSquareShape() { return Value(IconButtonMediumTokens::SelectedContainerShapeSquare); }
+    ShapePtr largeRoundShape() { return Value(IconButtonLargeTokens::ContainerShapeRound); }
+    ShapePtr largeSquareShape() { return Value(IconButtonLargeTokens::ContainerShapeSquare); }
+    ShapePtr largePressedShape() { return Value(IconButtonLargeTokens::PressedContainerShape); }
+    ShapePtr largeSelectedRoundShape() { return Value(IconButtonLargeTokens::SelectedContainerShapeRound); }
+    ShapePtr largeSelectedSquareShape() { return Value(IconButtonLargeTokens::SelectedContainerShapeSquare); }
+    ShapePtr extraLargeRoundShape() { return Value(IconButtonXLargeTokens::ContainerShapeRound); }
+    ShapePtr extraLargeSquareShape() { return Value(IconButtonXLargeTokens::ContainerShapeSquare); }
+    ShapePtr extraLargePressedShape() { return Value(IconButtonXLargeTokens::PressedContainerShape); }
+    ShapePtr extraLargeSelectedRoundShape() { return Value(IconButtonXLargeTokens::SelectedContainerShapeRound); }
+    ShapePtr extraLargeSelectedSquareShape() { return Value(IconButtonXLargeTokens::SelectedContainerShapeSquare); }
     IconButtonShapes shapes(ShapePtr shape, ShapePtr pressedShape) {
         return IconButtonShapes{ smallRoundShape(), smallPressedShape() }.Copy(std::move(shape), std::move(pressedShape));
     }
@@ -139,38 +140,38 @@ namespace kiln::material3::IconButtonDefaults {
             .Copy(std::move(shape), std::move(pressedShape), std::move(checkedShape));
     }
 
-    const Dp ExtraSmallIconSize = XSmallIconButtonTokens::IconSize, SmallIconSize = SmallIconButtonTokens::IconSize,
-             MediumIconSize = MediumIconButtonTokens::IconSize, LargeIconSize = LargeIconButtonTokens::IconSize,
-             ExtraLargeIconSize = XLargeIconButtonTokens::IconSize;
+    const Dp ExtraSmallIconSize = IconButtonXSmallTokens::IconSize, SmallIconSize = IconButtonSmallTokens::IconSize,
+             MediumIconSize = IconButtonMediumTokens::IconSize, LargeIconSize = IconButtonLargeTokens::IconSize,
+             ExtraLargeIconSize = IconButtonXLargeTokens::IconSize;
     ui::DpSize extraSmallContainerSize(IconButtonWidthOption width) {
-        return Container(width, XSmallIconButtonTokens::ContainerHeight, XSmallIconButtonTokens::IconSize,
-                         XSmallIconButtonTokens::NarrowLeadingSpace + XSmallIconButtonTokens::NarrowTrailingSpace,
-                         XSmallIconButtonTokens::DefaultLeadingSpace * 2,
-                         XSmallIconButtonTokens::WideLeadingSpace + XSmallIconButtonTokens::WideTrailingSpace);
+        return Container(width, IconButtonXSmallTokens::ContainerHeight, IconButtonXSmallTokens::IconSize,
+                         IconButtonXSmallTokens::NarrowLeadingSpace + IconButtonXSmallTokens::NarrowTrailingSpace,
+                         IconButtonXSmallTokens::DefaultLeadingSpace * 2,
+                         IconButtonXSmallTokens::WideLeadingSpace + IconButtonXSmallTokens::WideTrailingSpace);
     }
     ui::DpSize smallContainerSize(IconButtonWidthOption width) {
-        return Container(width, SmallIconButtonTokens::ContainerHeight, SmallIconButtonTokens::IconSize,
-                         SmallIconButtonTokens::NarrowLeadingSpace + SmallIconButtonTokens::NarrowTrailingSpace,
-                         SmallIconButtonTokens::DefaultLeadingSpace * 2,
-                         SmallIconButtonTokens::WideLeadingSpace + SmallIconButtonTokens::WideTrailingSpace);
+        return Container(width, IconButtonSmallTokens::ContainerHeight, IconButtonSmallTokens::IconSize,
+                         IconButtonSmallTokens::NarrowLeadingSpace + IconButtonSmallTokens::NarrowTrailingSpace,
+                         IconButtonSmallTokens::DefaultLeadingSpace * 2,
+                         IconButtonSmallTokens::WideLeadingSpace + IconButtonSmallTokens::WideTrailingSpace);
     }
     ui::DpSize mediumContainerSize(IconButtonWidthOption width) {
-        return Container(width, MediumIconButtonTokens::ContainerHeight, MediumIconButtonTokens::IconSize,
-                         MediumIconButtonTokens::NarrowLeadingSpace + MediumIconButtonTokens::NarrowTrailingSpace,
-                         MediumIconButtonTokens::DefaultLeadingSpace * 2,
-                         MediumIconButtonTokens::WideLeadingSpace + MediumIconButtonTokens::WideTrailingSpace);
+        return Container(width, IconButtonMediumTokens::ContainerHeight, IconButtonMediumTokens::IconSize,
+                         IconButtonMediumTokens::NarrowLeadingSpace + IconButtonMediumTokens::NarrowTrailingSpace,
+                         IconButtonMediumTokens::DefaultLeadingSpace * 2,
+                         IconButtonMediumTokens::WideLeadingSpace + IconButtonMediumTokens::WideTrailingSpace);
     }
     ui::DpSize largeContainerSize(IconButtonWidthOption width) {
-        return Container(width, LargeIconButtonTokens::ContainerHeight, LargeIconButtonTokens::IconSize,
-                         LargeIconButtonTokens::NarrowLeadingSpace + LargeIconButtonTokens::NarrowTrailingSpace,
-                         LargeIconButtonTokens::UniformLeadingSpace * 2,
-                         LargeIconButtonTokens::WideLeadingSpace + LargeIconButtonTokens::WideTrailingSpace);
+        return Container(width, IconButtonLargeTokens::ContainerHeight, IconButtonLargeTokens::IconSize,
+                         IconButtonLargeTokens::NarrowLeadingSpace + IconButtonLargeTokens::NarrowTrailingSpace,
+                         IconButtonLargeTokens::DefaultLeadingSpace * 2,
+                         IconButtonLargeTokens::WideLeadingSpace + IconButtonLargeTokens::WideTrailingSpace);
     }
     ui::DpSize extraLargeContainerSize(IconButtonWidthOption width) {
-        return Container(width, XLargeIconButtonTokens::ContainerHeight, XLargeIconButtonTokens::IconSize,
-                         XLargeIconButtonTokens::NarrowLeadingSpace + XLargeIconButtonTokens::NarrowTrailingSpace,
-                         XLargeIconButtonTokens::DefaultLeadingSpace * 2,
-                         XLargeIconButtonTokens::WideLeadingSpace + XLargeIconButtonTokens::WideTrailingSpace);
+        return Container(width, IconButtonXLargeTokens::ContainerHeight, IconButtonXLargeTokens::IconSize,
+                         IconButtonXLargeTokens::NarrowLeadingSpace + IconButtonXLargeTokens::NarrowTrailingSpace,
+                         IconButtonXLargeTokens::DefaultLeadingSpace * 2,
+                         IconButtonXLargeTokens::WideLeadingSpace + IconButtonXLargeTokens::WideTrailingSpace);
     }
 
 

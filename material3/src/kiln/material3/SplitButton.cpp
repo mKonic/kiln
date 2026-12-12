@@ -15,7 +15,7 @@
 #include "kiln/material3/tokens/SplitButtonSmallTokens.h"
 #include "kiln/material3/tokens/SplitButtonXLargeTokens.h"
 #include "kiln/material3/tokens/SplitButtonXSmallTokens.h"
-#include "kiln/material3/tokens/StateTokens.h"
+#include "kiln/material3/tokens/StateLayerTokens.h"
 
 #include <array>
 
@@ -121,7 +121,7 @@ namespace kiln::material3 {
             if (action.checked) m = DrawWithContent(std::move(m), [checked, shape, contentColor](ContentDrawScope& s) {
                 s.DrawContent();
                 if (checked) DrawOutline(s, shape->CreateOutline(s.GetSize(), s.Direction(), s),
-                                         contentColor.WithAlpha(contentColor.Alpha() * StateTokens::PressedStateLayerOpacity));
+                                         contentColor.WithAlpha(contentColor.Alpha() * StateLayerTokens::PressedOpacity));
             });
             m = Semantics(std::move(m), [](SemanticsConfiguration& config) { config.role = Role::Button; });
             if (action.checked) Surface(checked, std::move(action.onCheckedChange), m, surface, body, o.enabled, source);

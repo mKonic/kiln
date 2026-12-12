@@ -257,7 +257,7 @@ namespace kiln::material3 {
                 const int actionX = dismissX - actionWidth;
                 int textY, containerHeight, actionY;
                 if (oneLine) {
-                    containerHeight = std::max(m.RoundToPx(T::SingleLineContainerHeight), std::max(actionHeight, dismissHeight));
+                    containerHeight = std::max(m.RoundToPx(T::ContainerHeight), std::max(actionHeight, dismissHeight));
                     textY = (containerHeight - text.Height()) / 2;
                     actionY = 0;
                     if (action) {
@@ -266,7 +266,7 @@ namespace kiln::material3 {
                     }
                 } else {
                     textY = m.RoundToPx(HeightToFirstLine) - first;
-                    containerHeight = std::max(m.RoundToPx(T::TwoLinesContainerHeight), textY + text.Height());
+                    containerHeight = std::max(m.RoundToPx(T::LargeContainerHeight), textY + text.Height());
                     actionY = action ? (containerHeight - action->Height()) / 2 : 0;
                 }
                 const int dismissY = dismiss ? (containerHeight - dismiss->Height()) / 2 : 0;
@@ -284,7 +284,7 @@ namespace kiln::material3 {
             const bool hasAction = bool(s.action), hasDismiss = bool(s.dismissAction);
             auto policy = std::make_shared<ui::LambdaMeasurePolicy>([hasAction, hasDismiss](ui::MeasureScope& m, std::span<ui::Measurable* const> children,
                                                                                             const ui::Constraints& cs) {
-                const int minContainerHeight = m.RoundToPx(T::SingleLineContainerHeight);
+                const int minContainerHeight = m.RoundToPx(T::ContainerHeight);
                 const int containerWidth = std::min(cs.maxWidth, m.RoundToPx(ContainerMaxWidth));
                 std::size_t i = 1;
                 ui::Placeable* action = hasAction ? &children[i++]->Measure(cs) : nullptr;

@@ -12,7 +12,7 @@
 #include "kiln/material3/Tooltip.h"
 #include "kiln/material3/internal/GetString.h"
 #include "kiln/material3/internal/Icons.h"
-#include "kiln/material3/tokens/ButtonGroupSmallTokens.h"
+#include "kiln/material3/tokens/StandardButtonGroupSmallTokens.h"
 #include "kiln/material3/tokens/ConnectedButtonGroupSmallTokens.h"
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
 #include "kiln/material3/tokens/ShapeTokens.h"
@@ -459,7 +459,7 @@ namespace kiln::material3 {
     // --- ButtonGroupDefaults -------------------------------------------------------------------
 
     namespace ButtonGroupDefaults {
-        Arrangement HorizontalArrangement() { return Arrangement::SpacedBy(ButtonGroupSmallTokens::BetweenSpace); }
+        Arrangement HorizontalArrangement() { return Arrangement::SpacedBy(StandardButtonGroupSmallTokens::BetweenSpace); }
         const Dp ConnectedSpaceBetween = ConnectedButtonGroupSmallTokens::BetweenSpace;
         ShapePtr connectedLeadingButtonShape() { return Connected().leading; }
         ShapePtr connectedLeadingButtonPressShape() { return Connected().leadingPressed; }

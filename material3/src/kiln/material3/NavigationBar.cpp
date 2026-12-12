@@ -30,7 +30,7 @@ namespace kiln::material3 {
 
     namespace {
         constexpr Dp NavigationBarHeight = NavigationBarTokens::TallContainerHeight;
-        constexpr Dp IndicatorHorizontalPadding{ (NavigationBarVerticalItemTokens::ActiveIndicatorWidth.value - NavigationBarVerticalItemTokens::IconSize.value) / 2 };
+        constexpr Dp IndicatorHorizontalPadding{ (NavigationBarVerticalItemTokens::ActiveIndicatorWidth.value - NavigationBarTokens::ItemIconSize.value) / 2 };
         constexpr Dp IndicatorVerticalPadding = internal::NavigationBarIndicatorVerticalPadding;
         constexpr Dp IndicatorVerticalOffset{ 12 };
 
@@ -163,7 +163,7 @@ namespace kiln::material3 {
         const auto label = o.label;
         const auto styledLabel = [=] {
             const Color textColor = AnimateColorAsState(colors.TextColor(selected, enabled), colorSpec);
-            internal::ProvideContentColorTextStyle(textColor, Value(NavigationBarTokens::LabelTextFont), label);
+            internal::ProvideContentColorTextStyle(textColor, Value(NavigationBarVerticalItemTokens::LabelTextFont), label);
         };
 
         auto& itemWidth = c.Remember<std::shared_ptr<rt::State<int>>>([] { return std::make_shared<rt::State<int>>(0); });

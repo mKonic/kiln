@@ -7,6 +7,7 @@
 #include <kiln/Function.h>
 #include "kiln/foundation/Interaction.h"
 #include "kiln/foundation/Shapes.h"
+#include "kiln/material3/tokens/FabLargeTokens.h"
 
 #include <optional>
 
@@ -57,7 +58,7 @@ namespace kiln::material3 {
     namespace FloatingActionButtonDefaults {
         inline constexpr float ShowHideTargetScale = 0.2f;
         extern const ui::Dp MediumIconSize;
-        inline constexpr ui::Dp LargeIconSize{ 36 };  // upstream corrects the generated token
+        inline constexpr ui::Dp LargeIconSize = tokens::FabLargeTokens::IconSize;
         foundation::ShapePtr shape();
         foundation::ShapePtr smallShape();
         foundation::ShapePtr mediumShape();

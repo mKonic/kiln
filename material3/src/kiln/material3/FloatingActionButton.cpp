@@ -40,13 +40,13 @@ namespace kiln::material3 {
         Metrics IconMetrics(FabSize size) {
             switch (size) {
                 case FabSize::Small: return { FabSmallTokens::ContainerWidth, FabSmallTokens::ContainerHeight, {}, {}, {},
-                                              FloatingActionButtonDefaults::smallShape(), ExtendedFabPrimaryTokens::LabelTextFont };
+                                              FloatingActionButtonDefaults::smallShape(), ExtendedFabSmallTokens::LabelText };
                 case FabSize::Medium: return { FabMediumTokens::ContainerWidth, FabMediumTokens::ContainerHeight, {}, {}, {},
-                                               FloatingActionButtonDefaults::mediumShape(), ExtendedFabPrimaryTokens::LabelTextFont };
+                                               FloatingActionButtonDefaults::mediumShape(), ExtendedFabSmallTokens::LabelText };
                 case FabSize::Large: return { FabLargeTokens::ContainerWidth, FabLargeTokens::ContainerHeight, {}, {}, {},
-                                              FloatingActionButtonDefaults::largeShape(), ExtendedFabPrimaryTokens::LabelTextFont };
+                                              FloatingActionButtonDefaults::largeShape(), ExtendedFabSmallTokens::LabelText };
                 default: return { FabBaselineTokens::ContainerWidth, FabBaselineTokens::ContainerHeight, {}, {}, {},
-                                  FloatingActionButtonDefaults::shape(), ExtendedFabPrimaryTokens::LabelTextFont };
+                                  FloatingActionButtonDefaults::shape(), ExtendedFabSmallTokens::LabelText };
             }
         }
         Metrics ExtendedMetrics(FabSize size) {
@@ -55,13 +55,13 @@ namespace kiln::material3 {
                     ExtendedFabSmallTokens::LeadingSpace, ExtendedFabSmallTokens::TrailingSpace, ExtendedFabSmallTokens::IconLabelSpace,
                     FloatingActionButtonDefaults::smallExtendedFabShape(), TypographyKeyTokens::TitleMedium };
                 case FabSize::Medium: return { ExtendedFabMediumTokens::ContainerHeight, ExtendedFabMediumTokens::ContainerHeight,
-                    ExtendedFabMediumTokens::LeadingSpace, ExtendedFabMediumTokens::TrailingSpace, Dp(12),
+                    ExtendedFabMediumTokens::LeadingSpace, ExtendedFabMediumTokens::TrailingSpace, ExtendedFabMediumTokens::IconLabelSpace,
                     FloatingActionButtonDefaults::mediumExtendedFabShape(), TypographyKeyTokens::TitleLarge };
                 case FabSize::Large: return { ExtendedFabLargeTokens::ContainerHeight, ExtendedFabLargeTokens::ContainerHeight,
-                    ExtendedFabLargeTokens::LeadingSpace, ExtendedFabLargeTokens::TrailingSpace, Dp(16),
+                    ExtendedFabLargeTokens::LeadingSpace, ExtendedFabLargeTokens::TrailingSpace, ExtendedFabLargeTokens::IconLabelSpace,
                     FloatingActionButtonDefaults::largeExtendedFabShape(), TypographyKeyTokens::HeadlineSmall };
                 default: return { Dp(80), FabBaselineTokens::ContainerHeight, Dp(16), Dp(20), Dp(12),
-                    FloatingActionButtonDefaults::extendedFabShape(), ExtendedFabPrimaryTokens::LabelTextFont };
+                    FloatingActionButtonDefaults::extendedFabShape(), ExtendedFabSmallTokens::LabelText };
             }
         }
         void Fab(kiln::Function<void()> click, const ui::Modifier& m, const FloatingActionButtonOptions& o,
@@ -180,11 +180,11 @@ namespace kiln::material3 {
         const Dp MediumIconSize = FabMediumTokens::IconSize;
         ShapePtr shape() { return Value(FabBaselineTokens::ContainerShape); }
         ShapePtr smallShape() { return Value(FabSmallTokens::ContainerShape); }
-        ShapePtr mediumShape() { return ShapeDefaults::LargeIncreased(); }
+        ShapePtr mediumShape() { return Value(FabMediumTokens::ContainerShape); }
         ShapePtr largeShape() { return Value(FabLargeTokens::ContainerShape); }
-        ShapePtr extendedFabShape() { return Value(ExtendedFabPrimaryTokens::ContainerShape); }
+        ShapePtr extendedFabShape() { return Value(ExtendedFabSmallTokens::ContainerShape); }
         ShapePtr smallExtendedFabShape() { return Value(ExtendedFabSmallTokens::ContainerShape); }
-        ShapePtr mediumExtendedFabShape() { return ShapeDefaults::LargeIncreased(); }
+        ShapePtr mediumExtendedFabShape() { return Value(ExtendedFabMediumTokens::ContainerShape); }
         ShapePtr largeExtendedFabShape() { return Value(ExtendedFabLargeTokens::ContainerShape); }
         ui::Color containerColor() { return Value(FabPrimaryContainerTokens::ContainerColor); }
         FloatingActionButtonElevation elevation() { return { FabPrimaryContainerTokens::ContainerElevation, FabPrimaryContainerTokens::PressedContainerElevation,

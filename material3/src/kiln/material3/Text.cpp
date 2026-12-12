@@ -5,7 +5,7 @@
 #include "kiln/foundation/Semantics.h"
 #include "kiln/foundation/VectorPainter.h"
 #include "kiln/material3/MaterialTheme.h"
-#include "kiln/material3/tokens/SmallIconButtonTokens.h"
+#include "kiln/material3/tokens/IconButtonSmallTokens.h"
 
 namespace kiln::material3 {
 
@@ -98,7 +98,7 @@ namespace kiln::material3 {
         // defaultSizeFor: painters without an intrinsic size take 24 dp.
         const auto intrinsic = painter ? painter->IntrinsicSize() : std::nullopt;
         if (!intrinsic || (std::isinf(intrinsic->width) && std::isinf(intrinsic->height)))
-            m = foundation::SizeMod(std::move(m), tokens::SmallIconButtonTokens::IconSize, tokens::SmallIconButtonTokens::IconSize);
+            m = foundation::SizeMod(std::move(m), tokens::IconButtonSmallTokens::IconSize, tokens::IconButtonSmallTokens::IconSize);
         m = foundation::Paint(std::move(m), std::move(painter), true, foundation::Alignment::Center(), foundation::ContentScale::Fit(), 1, filter);
         if (contentDescription) {
             m = foundation::Semantics(std::move(m), [d = *contentDescription](ui::SemanticsConfiguration& c) {

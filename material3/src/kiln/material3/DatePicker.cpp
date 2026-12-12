@@ -164,12 +164,12 @@ namespace kiln::material3 {
             c.weekdayContentColor = Value(DatePickerModalTokens::WeekdaysLabelTextColor);
             c.subheadContentColor = Value(DatePickerModalTokens::RangeSelectionMonthSubheadColor);
             c.navigationContentColor = MaterialTheme::colorScheme().onSurfaceVariant;
-            c.yearContentColor = Value(DatePickerModalTokens::SelectionYearUnselectedLabelTextColor);
+            c.yearContentColor = Value(DatePickerModalTokens::YearUnselectedLabelTextColor);
             c.disabledYearContentColor = disabled(c.yearContentColor);
             c.currentYearContentColor = Value(DatePickerModalTokens::DateTodayLabelTextColor);
-            c.selectedYearContentColor = Value(DatePickerModalTokens::SelectionYearSelectedLabelTextColor);
+            c.selectedYearContentColor = Value(DatePickerModalTokens::YearSelectedLabelTextColor);
             c.disabledSelectedYearContentColor = disabled(c.selectedYearContentColor);
-            c.selectedYearContainerColor = Value(DatePickerModalTokens::SelectionYearSelectedContainerColor);
+            c.selectedYearContainerColor = Value(DatePickerModalTokens::YearSelectedContainerColor);
             c.disabledSelectedYearContainerColor = disabled(c.selectedYearContainerColor);
             c.dayContentColor = Value(DatePickerModalTokens::DateUnselectedLabelTextColor);
             c.disabledDayContentColor = disabled(c.dayContentColor);
@@ -179,7 +179,7 @@ namespace kiln::material3 {
             c.disabledSelectedDayContainerColor = disabled(c.selectedDayContainerColor);
             c.todayContentColor = Value(DatePickerModalTokens::DateTodayLabelTextColor);
             c.todayDateBorderColor = Value(DatePickerModalTokens::DateTodayContainerOutlineColor);
-            c.dayInSelectionRangeContentColor = Value(DatePickerModalTokens::SelectionDateInRangeLabelTextColor);
+            c.dayInSelectionRangeContentColor = Value(DatePickerModalTokens::SelectionDateInRangeRangeLabelTextColor);
             c.dayInSelectionRangeContainerColor = Value(DatePickerModalTokens::RangeSelectionActiveIndicatorContainerColor);
             c.dividerColor = Value(DividerTokens::Color);
             c.dateTextFieldColors = OutlinedTextFieldDefaults::colors();
@@ -733,7 +733,7 @@ namespace kiln::material3 {
                 const Color container = AnimateColorAsState(containerTarget, spec);
                 const Color content = AnimateColorAsState(contentTarget, spec);
                 SurfaceOptions o;
-                o.shape = Value(DatePickerModalTokens::SelectionYearStateLayerShape);
+                o.shape = Value(DatePickerModalTokens::YearStateLayerShape);
                 o.color = container;
                 // The current year is outlined like today.
                 if (currentYear && !selected) o.border = BorderStroke(DatePickerModalTokens::DateTodayContainerOutlineWidth, colors.todayDateBorderColor);
@@ -756,7 +756,7 @@ namespace kiln::material3 {
                             ui::FocusRequester* currentYearFocusRequester, kiln::Function<void()> onShiftTab, kiln::Function<void()> onTab) {
                 auto& c = *rt::Composition::Current();
                 const CalendarModel* m = &model;
-                ProvideTextStyle(Value(DatePickerModalTokens::SelectionYearLabelTextFont), [=] {
+                ProvideTextStyle(Value(DatePickerModalTokens::YearLabelTextFont), [=] {
                     const int currentYear = m->Today().year;
                     const int displayedYear = m->GetMonth(displayedMonthMillis).year;
                     // Starts a row above the displayed year, for quicker picks of earlier years.
@@ -770,7 +770,7 @@ namespace kiln::material3 {
                         s.Items(yearRange.Count(), [=](int i) {
                             const int year = i + yearRange.first;
                             const std::string localized = ToLocalString(year, locale);
-                            ui::Modifier m = RequiredSize({}, DatePickerModalTokens::SelectionYearContainerWidth, DatePickerModalTokens::SelectionYearContainerHeight);
+                            ui::Modifier m = RequiredSize({}, DatePickerModalTokens::YearContainerWidth, DatePickerModalTokens::YearContainerHeight);
                             m = OnKeyEvent(std::move(m), [onShiftTab, onTab](const ui::KeyEvent& e) {
                                 if (IsShiftTab(e)) { onShiftTab(); return true; }
                                 if (IsTab(e)) { onTab(); return true; }

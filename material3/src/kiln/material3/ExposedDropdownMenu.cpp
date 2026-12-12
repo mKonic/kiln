@@ -305,26 +305,26 @@ namespace kiln::material3 {
 #define KILN_AUTOCOMPLETE_COLORS(T, c)                                                                                   \
     do {                                                                                                                  \
         const auto disabled = [](tokens::ColorToken t, float alpha) { return Value(t).WithAlpha(alpha); };                 \
-        c.focusedTextColor = Value(T::FieldFocusInputTextColor);                                                          \
-        c.unfocusedTextColor = Value(T::FieldInputTextColor);                                                             \
-        c.disabledTextColor = disabled(T::FieldDisabledInputTextColor, T::FieldDisabledInputTextOpacity);                 \
-        c.errorTextColor = Value(T::FieldErrorInputTextColor);                                                            \
-        c.cursorColor = Value(T::TextFieldCaretColor);                                                                    \
-        c.errorCursorColor = Value(T::TextFieldErrorFocusCaretColor);                                                     \
-        c.focusedLeadingIconColor = Value(T::TextFieldFocusLeadingIconColor);                                             \
-        c.unfocusedLeadingIconColor = Value(T::TextFieldLeadingIconColor);                                                \
-        c.disabledLeadingIconColor = disabled(T::TextFieldDisabledLeadingIconColor, T::TextFieldDisabledLeadingIconOpacity); \
-        c.errorLeadingIconColor = Value(T::TextFieldErrorLeadingIconColor);                                               \
-        c.focusedTrailingIconColor = Value(T::TextFieldFocusTrailingIconColor);                                           \
-        c.unfocusedTrailingIconColor = Value(T::TextFieldTrailingIconColor);                                              \
-        c.disabledTrailingIconColor = disabled(T::TextFieldDisabledTrailingIconColor, T::TextFieldDisabledTrailingIconOpacity); \
-        c.errorTrailingIconColor = Value(T::TextFieldErrorTrailingIconColor);                                             \
-        c.focusedLabelColor = Value(T::FieldFocusLabelTextColor);                                                         \
-        c.unfocusedLabelColor = Value(T::FieldLabelTextColor);                                                            \
-        c.disabledLabelColor = Value(T::FieldDisabledLabelTextColor);                                                     \
-        c.errorLabelColor = Value(T::FieldErrorLabelTextColor);                                                           \
-        const Color supporting = Value(T::FieldSupportingTextColor);                                                      \
-        const Color disabledSupporting = disabled(T::FieldDisabledSupportingTextColor, T::FieldDisabledSupportingTextOpacity); \
+        c.focusedTextColor = Value(T::FocusInputTextColor);                                                          \
+        c.unfocusedTextColor = Value(T::InputTextColor);                                                             \
+        c.disabledTextColor = disabled(T::DisabledInputTextColor, T::DisabledInputTextOpacity);                 \
+        c.errorTextColor = Value(T::ErrorInputTextColor);                                                            \
+        c.cursorColor = Value(T::CaretColor);                                                                    \
+        c.errorCursorColor = Value(T::ErrorFocusCaretColor);                                                     \
+        c.focusedLeadingIconColor = Value(T::FocusLeadingIconColor);                                             \
+        c.unfocusedLeadingIconColor = Value(T::LeadingIconColor);                                                \
+        c.disabledLeadingIconColor = disabled(T::DisabledLeadingIconColor, T::DisabledLeadingIconOpacity); \
+        c.errorLeadingIconColor = Value(T::ErrorLeadingIconColor);                                               \
+        c.focusedTrailingIconColor = Value(T::FocusTrailingIconColor);                                           \
+        c.unfocusedTrailingIconColor = Value(T::TrailingIconColor);                                              \
+        c.disabledTrailingIconColor = disabled(T::DisabledTrailingIconColor, T::DisabledTrailingIconOpacity); \
+        c.errorTrailingIconColor = Value(T::ErrorTrailingIconColor);                                             \
+        c.focusedLabelColor = Value(T::FocusLabelTextColor);                                                         \
+        c.unfocusedLabelColor = Value(T::LabelTextColor);                                                            \
+        c.disabledLabelColor = Value(T::DisabledLabelTextColor);                                                     \
+        c.errorLabelColor = Value(T::ErrorLabelTextColor);                                                           \
+        const Color supporting = Value(T::SupportingTextColor);                                                      \
+        const Color disabledSupporting = disabled(T::DisabledSupportingTextColor, T::DisabledSupportingTextOpacity); \
         c.focusedPlaceholderColor = c.unfocusedPlaceholderColor = c.errorPlaceholderColor = supporting;                    \
         c.disabledPlaceholderColor = disabledSupporting;                                                                  \
         c.focusedPrefixColor = c.unfocusedPrefixColor = c.errorPrefixColor = supporting;                                   \
@@ -337,11 +337,11 @@ namespace kiln::material3 {
         namespace T = tokens::FilledAutocompleteTokens;
         TextFieldColors c = TextFieldDefaults::colors();
         KILN_AUTOCOMPLETE_COLORS(T, c);
-        c.focusedContainerColor = c.unfocusedContainerColor = c.disabledContainerColor = c.errorContainerColor = Value(T::TextFieldContainerColor);
-        c.focusedIndicatorColor = Value(T::TextFieldFocusActiveIndicatorColor);
-        c.unfocusedIndicatorColor = Value(T::TextFieldActiveIndicatorColor);
-        c.disabledIndicatorColor = Value(T::TextFieldDisabledActiveIndicatorColor).WithAlpha(T::TextFieldDisabledActiveIndicatorOpacity);
-        c.errorIndicatorColor = Value(T::TextFieldErrorActiveIndicatorColor);
+        c.focusedContainerColor = c.unfocusedContainerColor = c.disabledContainerColor = c.errorContainerColor = Value(T::ContainerColor);
+        c.focusedIndicatorColor = Value(T::FocusActiveIndicatorColor);
+        c.unfocusedIndicatorColor = Value(T::ActiveIndicatorColor);
+        c.disabledIndicatorColor = Value(T::DisabledActiveIndicatorColor).WithAlpha(T::DisabledActiveIndicatorOpacity);
+        c.errorIndicatorColor = Value(T::ErrorActiveIndicatorColor);
         return c;
     }
 
@@ -350,10 +350,10 @@ namespace kiln::material3 {
         TextFieldColors c = OutlinedTextFieldDefaults::colors();
         KILN_AUTOCOMPLETE_COLORS(T, c);
         c.focusedContainerColor = c.unfocusedContainerColor = c.disabledContainerColor = c.errorContainerColor = Color::Transparent();
-        c.focusedIndicatorColor = Value(T::TextFieldFocusOutlineColor);
-        c.unfocusedIndicatorColor = Value(T::TextFieldOutlineColor);
-        c.disabledIndicatorColor = Value(T::TextFieldDisabledOutlineColor).WithAlpha(T::TextFieldDisabledOutlineOpacity);
-        c.errorIndicatorColor = Value(T::TextFieldErrorOutlineColor);
+        c.focusedIndicatorColor = Value(T::FocusOutlineColor);
+        c.unfocusedIndicatorColor = Value(T::OutlineColor);
+        c.disabledIndicatorColor = Value(T::DisabledOutlineColor).WithAlpha(T::DisabledOutlineOpacity);
+        c.errorIndicatorColor = Value(T::ErrorOutlineColor);
         return c;
     }
 

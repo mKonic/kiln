@@ -13,6 +13,7 @@
 #include "kiln/foundation/Layouts.h"
 #include "kiln/foundation/Shapes.h"
 #include "kiln/material3/FloatingActionButton.h"
+#include "kiln/material3/tokens/FloatingToolbarFabTokens.h"
 #include "kiln/runtime/State.h"
 #include "kiln/ui/NestedScroll.h"
 
@@ -91,7 +92,7 @@ namespace kiln::material3 {
         inline constexpr ui::Dp ScrollDistanceThreshold{ 40 };
         // The FAB beside a toolbar: this size expanded, the larger one collapsed.
         inline constexpr ui::Dp FabSizeMin{ 56 }, FabSizeMax{ 80 };
-        inline constexpr ui::Dp ToolbarToFabGap{ 8 };
+        inline constexpr ui::Dp ToolbarToFabGap = tokens::FloatingToolbarFabTokens::BetweenSpace;
         anim::SpecPtr animationSpec();
 
         // The toolbar slides off `exitDirection` as content scrolls up and back as it scrolls down.

@@ -183,7 +183,7 @@ namespace kiln::material3 {
                 const int visible = UpdateTarget(*state, state->expanded ? count : 0, spec);
                 std::vector<ui::Placeable*> placeables;
                 int width = 0, height = 0;
-                const int spacing = s.RoundToPx(FabMenuBaselineTokens::ListItemBetweenSpace);
+                const int spacing = s.RoundToPx(FabMenuBaselineTokens::ItemBetweenSpace);
                 const int bottom = state->buttonHeight > 0 ? state->buttonHeight + s.RoundToPx(Dp(16)) + s.RoundToPx(FabMenuBaselineTokens::CloseButtonBetweenSpace) : 0;
                 float visibleHeight = float(bottom);
                 bool anyVisible = false;
@@ -258,15 +258,15 @@ namespace kiln::material3 {
         SurfaceOptions surface;
         surface.color = container;
         surface.contentColor = foreground;
-        surface.shape = Value(FabMenuBaselineTokens::ListItemContainerShape);
+        surface.shape = Value(FabMenuBaselineTokens::ItemContainerShape);
         const auto animated = modifier.With<ItemAnimationNode>(AnimationParams{ progress, Value(MotionSchemeKeyTokens::FastSpatial), Value(MotionSchemeKeyTokens::FastEffects) });
         const auto style = MaterialTheme::typography().titleMedium;
         c.Provide(LocalMinimumInteractiveComponentSize, Dp(0), [=] {
             Surface(click, animated, surface, [=] {
                 auto row = ui::Modifier{}.With<WidthNode>(WidthParams{ progress, scope.horizontalAlignment });
-                row = SizeIn(row, FabMenuBaselineTokens::ListItemContainerHeight, FabMenuBaselineTokens::ListItemContainerHeight, Dp::Unspecified(), Dp::Unspecified());
-                row = Padding(row, PaddingValues{ FabMenuBaselineTokens::ListItemLeadingSpace, Dp(0), FabMenuBaselineTokens::ListItemTrailingSpace, Dp(0) });
-                Row(row, Arrangement::SpacedBy(FabMenuBaselineTokens::ListItemIconLabelSpace, ui::AlignmentH::CenterHorizontally()), ui::AlignmentV::CenterVertically(), [=] {
+                row = SizeIn(row, FabMenuBaselineTokens::ItemContainerHeight, FabMenuBaselineTokens::ItemContainerHeight, Dp::Unspecified(), Dp::Unspecified());
+                row = Padding(row, PaddingValues{ FabMenuBaselineTokens::ItemLeadingSpace, Dp(0), FabMenuBaselineTokens::ItemTrailingSpace, Dp(0) });
+                Row(row, Arrangement::SpacedBy(FabMenuBaselineTokens::ItemIconLabelSpace, ui::AlignmentH::CenterHorizontally()), ui::AlignmentV::CenterVertically(), [=] {
                     icon();
                     rt::Composition::Current()->Provide(LocalTextStyle(), style, text);
                 });

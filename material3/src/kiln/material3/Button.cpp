@@ -15,6 +15,7 @@
 #include "kiln/material3/tokens/ButtonSmallTokens.h"
 #include "kiln/material3/tokens/ButtonXLargeTokens.h"
 #include "kiln/material3/tokens/ButtonXSmallTokens.h"
+#include "kiln/material3/tokens/ColorSchemeKeyTokens.h"
 #include "kiln/material3/tokens/ElevatedButtonTokens.h"
 #include "kiln/material3/tokens/FilledButtonTokens.h"
 #include "kiln/material3/tokens/FilledTonalButtonTokens.h"
@@ -215,7 +216,7 @@ namespace kiln::material3 {
         const PaddingValues TextButtonContentPadding{ TextButtonHorizontalPadding, ButtonVerticalPadding, TextButtonHorizontalPadding, ButtonVerticalPadding };
         const PaddingValues TextButtonWithIconContentPadding{ TextButtonHorizontalPadding, ButtonVerticalPadding, Dp(16), ButtonVerticalPadding };
         PaddingValues SmallContentPadding() { return SmallPadding(false, false); }
-        PaddingValues ExtraSmallContentPadding() { return { Dp(12), Dp(6), Dp(12), Dp(6) }; }
+        PaddingValues ExtraSmallContentPadding() { return { ButtonXSmallTokens::LeadingSpace, Dp(6), ButtonXSmallTokens::TrailingSpace, Dp(6) }; }
         PaddingValues MediumContentPadding() { return MediumPadding(false, false); }
         PaddingValues LargeContentPadding() { return LargePadding(false, false); }
         PaddingValues ExtraLargeContentPadding() { return { ButtonXLargeTokens::LeadingSpace, Dp(48), ButtonXLargeTokens::TrailingSpace, Dp(48) }; }
@@ -225,7 +226,7 @@ namespace kiln::material3 {
                  LargeContainerHeight = ButtonLargeTokens::ContainerHeight, ExtraLargeContainerHeight = ButtonXLargeTokens::ContainerHeight;
         const Dp ExtraSmallIconSize = ButtonXSmallTokens::IconSize, SmallIconSize = ButtonSmallTokens::IconSize, MediumIconSize = ButtonMediumTokens::IconSize,
                  LargeIconSize = ButtonLargeTokens::IconSize, ExtraLargeIconSize = ButtonXLargeTokens::IconSize;
-        const Dp IconSpacing = ButtonSmallTokens::IconLabelSpace, ExtraSmallIconSpacing{ 4 }, MediumIconSpacing = ButtonMediumTokens::IconLabelSpace,
+        const Dp IconSpacing = ButtonSmallTokens::IconLabelSpace, ExtraSmallIconSpacing = ButtonXSmallTokens::IconLabelSpace, MediumIconSpacing = ButtonMediumTokens::IconLabelSpace,
                  LargeIconSpacing = ButtonLargeTokens::IconLabelSpace, ExtraLargeIconSpacing = ButtonXLargeTokens::IconLabelSpace;
 
         ShapePtr squareShape() { return Value(ButtonSmallTokens::ContainerShapeSquare); }
@@ -260,8 +261,10 @@ namespace kiln::material3 {
         ButtonColors filledTonalButtonColors() {
             const ColorScheme& cs = MaterialTheme::colorScheme();
             return { FromToken(cs, FilledTonalButtonTokens::ContainerColor), FromToken(cs, FilledTonalButtonTokens::LabelTextColor),
-                     FromToken(cs, FilledTonalButtonTokens::DisabledContainerColor).WithAlpha(FilledTonalButtonTokens::DisabledContainerOpacity),
-                     FromToken(cs, FilledTonalButtonTokens::DisabledLabelTextColor).WithAlpha(FilledTonalButtonTokens::DisabledLabelTextOpacity) };
+                     // The v41 tokens moved these to 0.1 and OnSurfaceVariant; Compose keeps the old
+                     // values until its visual update (b/588071802).
+                     FromToken(cs, FilledTonalButtonTokens::DisabledContainerColor).WithAlpha(0.12f),
+                     FromToken(cs, ColorSchemeKeyTokens::OnSurface).WithAlpha(FilledTonalButtonTokens::DisabledLabelTextOpacity) };
         }
         ButtonColors outlinedButtonColors() {
             const ColorScheme& cs = MaterialTheme::colorScheme();
@@ -271,7 +274,7 @@ namespace kiln::material3 {
         ButtonColors textButtonColors() {
             const ColorScheme& cs = MaterialTheme::colorScheme();
             return { Color::Transparent(), FromToken(cs, ColorSchemeKeyTokens::Primary), Color::Transparent(),
-                     FromToken(cs, TextButtonTokens::DisabledLabelColor).WithAlpha(TextButtonTokens::DisabledLabelOpacity) };
+                     FromToken(cs, TextButtonTokens::DisabledLabelTextColor).WithAlpha(TextButtonTokens::DisabledLabelTextOpacity) };
         }
 
         ButtonColors buttonColors(Color containerColor, Color contentColor, Color disabledContainerColor, Color disabledContentColor) {
@@ -300,7 +303,7 @@ namespace kiln::material3 {
         }
         ButtonElevation filledTonalButtonElevation() {
             return { FilledTonalButtonTokens::ContainerElevation, FilledTonalButtonTokens::PressedContainerElevation,
-                     FilledTonalButtonTokens::FocusContainerElevation, FilledTonalButtonTokens::HoverContainerElevation, Dp(0) };
+                     FilledTonalButtonTokens::FocusedContainerElevation, FilledTonalButtonTokens::HoveredContainerElevation, Dp(0) };
         }
         ButtonElevation buttonElevation(std::optional<Dp> defaultElevation, std::optional<Dp> pressedElevation,
                                          std::optional<Dp> focusedElevation, std::optional<Dp> hoveredElevation, std::optional<Dp> disabledElevation) {

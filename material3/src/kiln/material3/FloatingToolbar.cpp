@@ -15,6 +15,8 @@
 #include "kiln/material3/tokens/ElevationTokens.h"
 #include "kiln/material3/tokens/FloatingToolbarTokens.h"
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
+#include "kiln/material3/tokens/StandardToolbarTokens.h"
+#include "kiln/material3/tokens/VibrantToolbarTokens.h"
 #include "kiln/runtime/Saveable.h"
 #include "kiln/ui/Locals.h"
 
@@ -469,13 +471,13 @@ namespace kiln::material3 {
         ExitTransition verticalExitTransition(ui::AlignmentV shrinkTowards) { return ShrinkVertically(animationSpec(), shrinkTowards); }
 
         FloatingToolbarColors standardFloatingToolbarColors() {
-            const Color container = Value(FloatingToolbarTokens::StandardContainerColor);
+            const Color container = Value(StandardToolbarTokens::ContainerColor);
             const Color fab = Value(ColorSchemeKeyTokens::PrimaryContainer);
             return { container, ContentColorFor(container), fab, ContentColorFor(fab) };
         }
         FloatingToolbarColors standardFloatingToolbarColors(Color a, Color b, Color c, Color d) { return standardFloatingToolbarColors().Copy(a, b, c, d); }
         FloatingToolbarColors vibrantFloatingToolbarColors() {
-            const Color container = Value(FloatingToolbarTokens::VibrantContainerColor);
+            const Color container = Value(VibrantToolbarTokens::ContainerColor);
             const Color fab = Value(ColorSchemeKeyTokens::TertiaryContainer);
             return { container, ContentColorFor(container), fab, ContentColorFor(fab) };
         }

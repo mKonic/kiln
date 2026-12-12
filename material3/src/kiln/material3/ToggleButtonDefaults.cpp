@@ -8,7 +8,7 @@
 #include "kiln/material3/tokens/ButtonXLargeTokens.h"
 #include "kiln/material3/tokens/ElevatedButtonTokens.h"
 #include "kiln/material3/tokens/FilledButtonTokens.h"
-#include "kiln/material3/tokens/TonalButtonTokens.h"
+#include "kiln/material3/tokens/FilledTonalButtonTokens.h"
 #include "kiln/material3/tokens/OutlinedButtonTokens.h"
 
 namespace kiln::material3 {
@@ -79,10 +79,10 @@ namespace kiln::material3 {
     namespace FilledTonalToggleButtonDefaults {
         ToggleButtonElevation elevation() { return ButtonDefaults::filledTonalButtonElevation(); }
         ToggleButtonColors colors() {
-            return { Value(TonalButtonTokens::UnselectedContainerColor), Value(TonalButtonTokens::UnselectedLabelTextColor),
-                     Value(TonalButtonTokens::DisabledContainerColor).WithAlpha(TonalButtonTokens::DisabledContainerOpacity),
-                     Value(TonalButtonTokens::DisabledLabelTextColor).WithAlpha(TonalButtonTokens::DisabledLabelTextOpacity),
-                     Value(TonalButtonTokens::SelectedContainerColor), Value(TonalButtonTokens::SelectedLabelTextColor) };
+            return { Value(FilledTonalButtonTokens::UnselectedContainerColor), Value(FilledTonalButtonTokens::UnselectedLabelTextColor),
+                     Value(FilledTonalButtonTokens::DisabledContainerColor).WithAlpha(FilledTonalButtonTokens::DisabledContainerOpacity),
+                     Value(FilledTonalButtonTokens::DisabledLabelTextColor).WithAlpha(FilledTonalButtonTokens::DisabledLabelTextOpacity),
+                     Value(FilledTonalButtonTokens::SelectedContainerColor), Value(FilledTonalButtonTokens::SelectedLabelTextColor) };
         }
         ToggleButtonColors colors(ui::Color container, ui::Color content, ui::Color disabledContainer, ui::Color disabledContent,
                                   ui::Color checkedContainer, ui::Color checkedContent) {

@@ -330,11 +330,11 @@ namespace kiln::material3 {
         const Dp TonalElevation = ElevationTokens::Level0;
         const Dp ShadowElevation = ElevationTokens::Level0;
         const Dp InputFieldHeight = SearchBarTokens::ContainerHeight;
-        const Dp dockedDropdownGapSize{ 2 };
+        const Dp dockedDropdownGapSize = SearchViewTokens::ContainedDockedBarResultsGap;
         ShapePtr inputFieldShape() { return Value(SearchBarTokens::ContainerShape); }
         ShapePtr fullScreenShape() { return Value(SearchViewTokens::FullScreenContainerShape); }
         Color collapsedContainedSearchBarColor() { return Value(SearchBarTokens::ContainerColor); }
-        Color fullScreenContainedSearchBarColor() { return Value(ColorSchemeKeyTokens::SurfaceContainerLow); }
+        Color fullScreenContainedSearchBarColor() { return Value(SearchViewTokens::ContainedBackgroundColor); }
         ShapePtr dockedShape() { return Value(SearchViewTokens::DockedContainerShape); }
         ShapePtr dockedDropdownShape() { return RoundedCorner(Dp(12)); }
         Color dockedDropdownScrimColor() { return Value(ScrimTokens::ContainerColor).WithAlpha(ScrimTokens::ContainerOpacity); }
@@ -386,7 +386,7 @@ namespace kiln::material3 {
                                                      std::optional<Color> appBar, std::optional<Color> scrolledAppBar,
                                                      std::optional<Color> navigationIcon, std::optional<Color> actionIcon) {
             return { search ? std::move(*search) : colors(),
-                     scrolledSearch ? *scrolledSearch : Value(ColorSchemeKeyTokens::SurfaceContainerHighest),
+                     scrolledSearch ? *scrolledSearch : Value(AppBarTokens::SearchOnScrollContainerColor),
                      appBar ? *appBar : Value(AppBarTokens::ContainerColor),
                      scrolledAppBar ? *scrolledAppBar : Value(AppBarTokens::OnScrollContainerColor),
                      navigationIcon ? *navigationIcon : Value(AppBarTokens::LeadingIconColor),

@@ -11,7 +11,9 @@ added here instead of being dropped.
   ColorToken / ShapeToken / TypographyToken / MotionSchemeToken   key ids (Kotlin value classes)
   N.dp, N.sp                     ui::Dp, text::TextUnit
   Color(red =, green =, blue =)  ui::Color
+  Color(0xAARRGGBB)               ui::Color
   FontWeight.X / FontFamily.X    text::FontWeight, FontFamilyToken (a generic family)
+  FontWeight(N), "string"         text::FontWeight, const char*
   CubicBezierEasing(a, b, c, d)  CubicBezierEasing (ToEasing() builds the curve)
   RoundedCornerShape, CircleShape, RectangleShape   ShapeValue (ToShape() builds the shape)
   CornerSize(N.dp)               foundation::CornerSize
@@ -78,6 +80,9 @@ class Translator:
         if m:
             r, g, b = (int(x) for x in m.groups())
             return f"ui::Color(0xFF{r:02X}{g:02X}{b:02X}u)", "ui::Color"
+        m = re.fullmatch(r"Color\(0x([0-9A-Fa-f]{8})\)", e)
+        if m:
+            return f"ui::Color(0x{m.group(1).upper()}u)", "ui::Color"
         m = re.fullmatch(r"(ColorToken|ShapeToken|TypographyToken|MotionSchemeToken)\((\d+)\)", e)
         if m:
             return f"{m.group(1)}{{ {m.group(2)} }}", m.group(1)
@@ -85,6 +90,12 @@ class Translator:
         if m:
             a = ", ".join(fnum(x.rstrip("f")) for x in m.groups())
             return f"CubicBezierEasing{{ {a} }}", "CubicBezierEasing"
+        m = re.fullmatch(r'"([^"\\]*)"', e)
+        if m:
+            return f'"{m.group(1)}"', "const char*"
+        m = re.fullmatch(r"FontWeight\((\d+)\)", e)
+        if m:
+            return f"text::FontWeight({m.group(1)})", "text::FontWeight"
         m = re.fullmatch(r"FontWeight\.(\w+)", e)
         if m:
             return f"text::FontWeight::{m.group(1)}()", "text::FontWeight"
@@ -95,8 +106,9 @@ class Translator:
         if m:
             d = f"foundation::CornerSize{{ {fnum(m.group(1))}, 0.0f, 0.0f }}"
             return f"ShapeValue{{ false, {d}, {d}, {d}, {d} }}", "ShapeValue"
-        m = re.fullmatch(r"RoundedCornerShape\(topStart = ([\d.]+)\.dp, topEnd = ([\d.]+)\.dp, "
-                         r"bottomEnd = ([\d.]+)\.dp, bottomStart = ([\d.]+)\.dp\)", e)
+        # Named or positional; both run topStart, topEnd, bottomEnd, bottomStart.
+        m = re.fullmatch(r"RoundedCornerShape\((?:topStart = )?([\d.]+)\.dp, (?:topEnd = )?([\d.]+)\.dp, "
+                         r"(?:bottomEnd = )?([\d.]+)\.dp, (?:bottomStart = )?([\d.]+)\.dp\)", e)
         if m:
             d = ", ".join(f"foundation::CornerSize{{ {fnum(x)}, 0.0f, 0.0f }}" for x in m.groups())
             return f"ShapeValue{{ false, {d} }}", "ShapeValue"
@@ -239,7 +251,7 @@ def typography(path, tr, outdir):
               "    // DefaultPlatformTextStyle.android.kt) and DefaultLineHeightStyle.",
               "    inline text::TextStyle DefaultTextStyle() {",
               "        text::TextStyle s;",
-              "        s.paragraph.includeFontPadding = false;",
+              "        s.paragraph.platformStyle = text::PlatformParagraphStyle{ false };",
               "        s.paragraph.lineHeightStyle = DefaultLineHeightStyle();",
               "        return s;",
               "    }",

@@ -6,6 +6,7 @@
 #include "kiln/material3/MaterialTheme.h"
 #include "kiln/material3/Scaffold.h"
 #include "kiln/material3/Surface.h"
+#include "kiln/material3/tokens/NavigationBarHorizontalItemTokens.h"
 #include "kiln/material3/tokens/NavigationBarTokens.h"
 #include "kiln/material3/tokens/NavigationBarVerticalItemTokens.h"
 
@@ -144,7 +145,7 @@ namespace kiln::material3 {
         p.selected = selected;
         p.onClick = std::move(onClick);
         p.icon = std::move(icon);
-        p.labelTextStyle = Value(NavigationBarTokens::LabelTextFont);
+        p.labelTextStyle = Value(top ? NavigationBarVerticalItemTokens::LabelTextFont : NavigationBarHorizontalItemTokens::LabelTextFont);
         p.indicatorShape = Value(NavigationBarTokens::ItemActiveIndicatorShape);
         p.indicatorWidth = NavigationBarVerticalItemTokens::ActiveIndicatorWidth;
         const Dp horizontal = top ? internal::TopIconIndicatorHorizontalPadding : internal::StartIconIndicatorHorizontalPadding;

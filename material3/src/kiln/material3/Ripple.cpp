@@ -2,14 +2,14 @@
 
 #include "kiln/material3/MaterialTheme.h"
 #include "kiln/material3/ripple/Ripple.h"
-#include "kiln/material3/tokens/StateTokens.h"
+#include "kiln/material3/tokens/StateLayerTokens.h"
 
 namespace kiln::material3 {
 
     namespace RippleDefaults {
         RippleAlpha DefaultRippleAlpha() {
-            return { tokens::StateTokens::DraggedStateLayerOpacity, tokens::StateTokens::FocusStateLayerOpacity,
-                     tokens::StateTokens::HoverStateLayerOpacity, tokens::StateTokens::PressedStateLayerOpacity };
+            return { tokens::StateLayerTokens::DraggedOpacity, tokens::StateLayerTokens::FocusOpacity,
+                     tokens::StateLayerTokens::HoverOpacity, tokens::StateLayerTokens::PressedOpacity };
         }
         RippleThemeConfiguration OpacityFocusThemeConfiguration() { return {}; }
         RippleThemeConfiguration InsetFocusRingThemeConfiguration() {
@@ -50,15 +50,15 @@ namespace kiln::material3 {
                 using Opacity = ripple::RippleNodeConfiguration::Opacity;
                 using Focus = ripple::RippleNodeConfiguration::Focus;
                 config.press = m_Options.enablePressIndication
-                                   ? Opacity::Of(alpha ? alpha->pressedAlpha : tokens::StateTokens::PressedStateLayerOpacity) : Opacity::None();
+                                   ? Opacity::Of(alpha ? alpha->pressedAlpha : tokens::StateLayerTokens::PressedOpacity) : Opacity::None();
                 config.hover = m_Options.enableHoverIndication
-                                   ? Opacity::Of(alpha ? alpha->hoveredAlpha : tokens::StateTokens::HoverStateLayerOpacity) : Opacity::None();
+                                   ? Opacity::Of(alpha ? alpha->hoveredAlpha : tokens::StateLayerTokens::HoverOpacity) : Opacity::None();
                 config.drag = m_Options.enableDragIndication
-                                  ? Opacity::Of(alpha ? alpha->draggedAlpha : tokens::StateTokens::DraggedStateLayerOpacity) : Opacity::None();
+                                  ? Opacity::Of(alpha ? alpha->draggedAlpha : tokens::StateLayerTokens::DraggedOpacity) : Opacity::None();
                 if (!m_Options.enableFocusIndication) {
                     config.focus = Focus::None();
                 } else if (!theme.focus) {
-                    config.focus = Focus::Of(alpha ? alpha->focusedAlpha : tokens::StateTokens::FocusStateLayerOpacity);
+                    config.focus = Focus::Of(alpha ? alpha->focusedAlpha : tokens::StateLayerTokens::FocusOpacity);
                 } else {
                     ripple::RippleNodeConfiguration::InsetRing ring;
                     ring.shape = m_Options.focusRingShape;
