@@ -233,6 +233,10 @@ namespace kiln::foundation {
         // onTransitionEnd: currentState becomes targetState, in its child transitions too.
         virtual void Finish() = 0;
         virtual bool TargetReached() const = 0;
+        // A deferred transition (RememberDeferredTransition), or a child of one.
+        virtual bool DeferredBase() const { return false; }
+        // The DeferredTransition itself (no parent), not a transition derived from it.
+        bool IsDeferredRoot() const { return DeferredBase() && !m_ParentTransition; }
         // A child transition whose animations belong to its parent (AnimatedVisibility's
         // EnterExitTransition): it reaches its target with the parent.
         bool followsParent = false;
@@ -282,6 +286,7 @@ namespace kiln::foundation {
         // such a transition).
         std::optional<S> PendingTargetState() const { return m_Pending.Get(); }
         bool IsDeferred() const { return m_Deferred; }
+        bool DeferredBase() const override { return m_Deferred; }
         Segment CurrentSegment() const { return { m_Current.Peek(), m_Target.Peek() }; }
         bool IsRunning() const { return Core().RunningObserved(); }
         // A child transition runs its animations on its parent's clock.

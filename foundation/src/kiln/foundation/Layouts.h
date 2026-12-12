@@ -338,6 +338,13 @@ namespace kiln::foundation {
     // graphicsLayer { }: the block sets the properties; state it reads is observed, so an
     // animated value redraws the layer without recomposing the caller.
     Modifier GraphicsLayer(Modifier m, kiln::Function<void(GraphicsLayerParams&)> block);
+    // LayerBlockRefresh: runs a block layer's block again now (updateLayerBlock), so a layout
+    // placing children inside it maps them through values it has just changed.
+    struct LayerBlockRefresh {
+        kiln::Function<void()> refresh;   // set while the layer is attached
+        void operator()() const { if (refresh) refresh(); }
+    };
+    Modifier GraphicsLayer(Modifier m, kiln::Function<void(GraphicsLayerParams&)> block, std::shared_ptr<LayerBlockRefresh> handle);
     // A graphics layer to place a child in (Placeable.placeWithLayer { }): pass it to
     // PlacementScope::PlaceWithLayer. Layers with equal params count as the same layer.
     std::shared_ptr<ui::DrawModifier> PlacementLayer(const GraphicsLayerParams& p);

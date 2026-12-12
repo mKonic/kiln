@@ -678,17 +678,25 @@ namespace kiln::foundation {
         // (graphicsLayer { }): a change redraws the layer without recomposing.
         struct LayerSpec : GraphicsLayerParams {
             std::shared_ptr<const kiln::Function<void(GraphicsLayerParams&)>> block;
+            std::shared_ptr<LayerBlockRefresh> refreshHandle;
             // Modifier.shadow: the elevation in dp, made px with the layer's density at draw.
             float shadowElevationDp = 0;
             bool operator==(const LayerSpec& o) const {
-                return block == o.block && shadowElevationDp == o.shadowElevationDp && (block || static_cast<const GraphicsLayerParams&>(*this) == o);
+                return block == o.block && refreshHandle == o.refreshHandle && shadowElevationDp == o.shadowElevationDp && (block || static_cast<const GraphicsLayerParams&>(*this) == o);
             }
         };
         struct LayerNode final : ModifierNode, DrawModifier {
             LayerSpec params;
             explicit LayerNode(LayerSpec p) : params(std::move(p)) { Resolve(); }
-            void OnParamsChanged() { Resolve(); InvalidateDraw(); InvalidateSemantics(); }
-            void OnDetach() override { m_Watch.Unsubscribe(); }
+            void OnParamsChanged() { Resolve(); InvalidateDraw(); InvalidateSemantics(); Hook(); }
+            void OnAttach() override { Hook(); }
+            void OnDetach() override {
+                m_Watch.Unsubscribe();
+                if (params.refreshHandle) params.refreshHandle->refresh = {};
+            }
+            void Hook() {
+                if (params.refreshHandle && IsAttached()) params.refreshHandle->refresh = [this] { Resolve(); InvalidateLayerTransform(); };
+            }
             struct Watch final : rt::Subscriber {
                 LayerNode* node = nullptr;
                 void OnStateChanged() override { node->Resolve(); node->InvalidateLayerTransform(); node->InvalidateSemantics(true); }   // an animated layer moves; it changes no configuration
@@ -1011,6 +1019,13 @@ namespace kiln::foundation {
     Modifier GraphicsLayer(Modifier m, kiln::Function<void(GraphicsLayerParams&)> block) {
         LayerSpec spec;
         spec.block = std::make_shared<const kiln::Function<void(GraphicsLayerParams&)>>(std::move(block));
+        return m.With<LayerNode>(spec);
+    }
+
+    Modifier GraphicsLayer(Modifier m, kiln::Function<void(GraphicsLayerParams&)> block, std::shared_ptr<LayerBlockRefresh> handle) {
+        LayerSpec spec;
+        spec.block = std::make_shared<const kiln::Function<void(GraphicsLayerParams&)>>(std::move(block));
+        spec.refreshHandle = std::move(handle);
         return m.With<LayerNode>(spec);
     }
 

@@ -193,6 +193,7 @@ namespace kiln::foundation {
             kiln::Function<IntOffset(IntSize)> slideAt;  // null: none
             Alignment alignment;
             kiln::Function<void(IntSize full)> measured;   // the main pass's full size
+            kiln::Function<void()> beforePlace;            // before the child is placed
             bool operator==(const EnterExitParams&) const { return false; }   // new lambdas each frame
         };
         struct EnterExitNode final : ModifierNode, LayoutModifier {
@@ -216,7 +217,8 @@ namespace kiln::foundation {
                 const IntSize size = params.sizeAt ? c.Constrain(params.sizeAt(full)) : measured;
                 const IntOffset align = params.alignment.Align(full, size, s.Direction());
                 const IntOffset slide = params.slideAt ? params.slideAt(full) : IntOffset{};
-                return s.Layout(size.width, size.height, [&p, align, slide](PlacementScope& place) {
+                return s.Layout(size.width, size.height, [&p, align, slide, this](PlacementScope& place) {
+                    if (params.beforePlace) params.beforePlace();
                     place.Place(p, align.x + slide.x, align.y + slide.y);
                 });
             }
@@ -545,6 +547,14 @@ namespace kiln::foundation {
             };
         }
         // combinedSlide runs the hand-set block in layout, then the layer reads its values.
+        // While mutating, the layer takes the values combinedSlide's block just set before the
+        // child is placed (updateLayerBlock), so content placed by root position (shared
+        // elements in place) is mapped through this frame's scale.
+        auto& layerRefresh = c.Remember<std::shared_ptr<LayerBlockRefresh>>([] { return std::make_shared<LayerBlockRefresh>(); }, {}, key);
+        {
+            auto handle = layerRefresh;
+            p.beforePlace = [state, handle] { if (state->IsMutating()) (*handle)(); };
+        }
         p.slideAt = [slideOffset, state](IntSize full) { return state->CombinedSlide(slideOffset ? slideOffset(full) : IntOffset{}, full); };
         // The distances the progress values stand for, from the full size.
         {
@@ -582,16 +592,22 @@ namespace kiln::foundation {
         Modifier m = modifier;
         if (veilMatchParent) m = DrawWithContent(std::move(m), drawVeil);
         if (clip) m = ClipToBounds(std::move(m));
+        // A deferred phase shares its transform state with shared content inside; its
+        // coordinates (the pivot's frame) are the enter/exit node's own, outside the slide.
+        // (provideTransformState = transition is DeferredTransition, the one AnimatedVisibility /
+        // AnimatedContent was called on, whose child `t` is: also after a hand-off has dropped
+        // the transform, so shared content reads the hand-off values. An animateEnterExit
+        // further in provides none, leaving its container's.)
+        const TransitionBase* calledOn = t.ParentTransition();
+        if (mutableTransform || (calledOn && calledOn->IsDeferredRoot())) m = m.With<TransformStateNode>(TransformStateParams{ state });
         m = EnterExitLayout(std::move(m), std::move(p));
-        // A deferred phase shares its transform state with shared content inside.
-        if (mutableTransform) m = m.With<TransformStateNode>(TransformStateParams{ state });
         m = GraphicsLayer(std::move(m), [state, alpha, scale, origin](GraphicsLayerParams& l) {
             l.alpha = state->CombinedAlpha(alpha);
             l.scaleX = l.scaleY = state->CombinedScale(scale);
             const TransformOrigin o = state->CombinedTransformOrigin(origin);
             l.originX = o.pivotFractionX;
             l.originY = o.pivotFractionY;
-        });
+        }, layerRefresh);
         if (!veilMatchParent) m = DrawWithContent(std::move(m), drawVeil);
         m = m.Then(inner);
         auto& scope = c.Remember<std::shared_ptr<AnimatedVisibilityScope>>([] { return std::make_shared<AnimatedVisibilityScope>(); }, {}, key);
