@@ -863,10 +863,11 @@ namespace {
                         if (!it.htmlText) e->SetObjectArrayElement(jitems, jsize(i * 3 + 1), nullptr);
                         if (!it.uri) e->SetObjectArrayElement(jitems, jsize(i * 3 + 2), nullptr);
                     }
-                    std::vector<std::string> mimes = d.metadata.mimeTypes;
+                    const auto& description = d.metadata.mimeTypes.empty() && !d.clip.clipMetadata.mimeTypes.empty() ? d.clip.clipMetadata : d.metadata;
+                    std::vector<std::string> mimes = description.mimeTypes;
                     if (mimes.empty()) mimes.push_back(d.clip.items.empty() || d.clip.items[0].text ? "text/plain" : "*/*");
                     jobjectArray jmimes = JavaStrings(e, mimes);
-                    jstring label = JavaString(e, kiln::foundation::ToUtf16(d.metadata.label));
+                    jstring label = JavaString(e, kiln::foundation::ToUtf16(description.label));
                     jbyteArray px = nullptr;
                     if (!rgba.empty()) {
                         px = e->NewByteArray(jsize(rgba.size()));
@@ -1055,9 +1056,12 @@ namespace {
             clip.setClip = [w](const std::optional<kiln::ui::ClipEntry>& entry) {
                 JNIEnv* e = MainEnv();
                 if (!entry) { e->CallVoidMethod(w->view, setClipAll, nullptr); return; }
-                std::vector<std::optional<std::string>> triples;
-                for (const auto& item : entry->items) { triples.push_back(item.text); triples.push_back(item.htmlText); triples.push_back(item.uri); }
-                jobjectArray a = JavaOptionalStrings(e, triples);
+                // Same representation as getClipboardClip: description then item triples.
+                const auto& meta = entry->clipMetadata;
+                std::vector<std::optional<std::string>> parts{ meta.label, std::to_string(meta.mimeTypes.size()) };
+                for (const auto& type : meta.mimeTypes) parts.emplace_back(type);
+                for (const auto& item : entry->items) { parts.push_back(item.text); parts.push_back(item.htmlText); parts.push_back(item.uri); }
+                jobjectArray a = JavaOptionalStrings(e, parts);
                 e->CallVoidMethod(w->view, setClipAll, a);
                 e->DeleteLocalRef(a);
             };
@@ -2567,7 +2571,7 @@ namespace {
         kiln::ui::ClipMetadata meta;
         meta.label = kiln::foundation::ToUtf8(FromJava(env, label));
         for (const auto& t : StringsFromJava(env, types)) meta.mimeTypes.push_back(t.value_or(""));
-        kiln::ui::ClipEntry entry{ { kiln::ui::ClipItem{ std::nullopt, std::nullopt, kiln::foundation::ToUtf8(FromJava(env, uri)) } } };
+        kiln::ui::ClipEntry entry{ { kiln::ui::ClipItem{ std::nullopt, std::nullopt, kiln::foundation::ToUtf8(FromJava(env, uri)) } }, meta };
         std::optional<std::string> linkUri;
         if (link) linkUri = kiln::foundation::ToUtf8(FromJava(env, link));
         const bool taken = s->CommitContent(entry, meta, linkUri, permission);
@@ -3443,6 +3447,7 @@ namespace {
                 env->ReleaseStringUTFChars(label, c);
             }
             meta.mimeTypes = e.mimeTypes;
+            e.clip->clipMetadata = meta;
             e.metadata = std::move(meta);
         }
         if (local) e.localState = g_LocalDragState;
@@ -3838,7 +3843,7 @@ namespace {
     // --- AndroidView: the window's KilnInteropViews holds the Views ------------------------------
 
     struct InteropMethods {
-        jmethodID interop, context, create, view, release, measure, intrinsic, place, target, touch;
+        jmethodID interop, context, create, view, release, measure, intrinsic, place, target, touch, interaction;
     };
     InteropMethods g_Interop{};
 
@@ -3857,6 +3862,7 @@ namespace {
             g_Interop.place = env->GetMethodID(ic, "place", "(IIIIIZ)V");
             g_Interop.target = env->GetMethodID(ic, "target", "(ILandroid/view/Surface;)V");
             g_Interop.touch = env->GetMethodID(ic, "touch", "(IFFZ)Z");
+            g_Interop.interaction = env->GetMethodID(ic, "setInteractionEnabled", "(IZ)V");
             env->DeleteLocalRef(ic);
         }
         // The holder container is made on first use, so windows without Views have none.
@@ -3890,6 +3896,10 @@ namespace {
             i.env->DeleteLocalRef(view);
         };
         host.release = [w](int id) { Interop i(w); i.env->CallVoidMethod(i.object, g_Interop.release, jint(id)); };
+        host.setInteractionEnabled = [w](int id, bool enabled) {
+            Interop i(w);
+            i.env->CallVoidMethod(i.object, g_Interop.interaction, jint(id), jboolean(enabled));
+        };
         host.measure = [w, unpack](int id, const kiln::ui::Constraints& c) {
             Interop i(w);
             return unpack(i.env->CallLongMethod(i.object, g_Interop.measure, jint(id), jint(c.minWidth), jint(c.maxWidth), jint(c.minHeight), jint(c.maxHeight)));

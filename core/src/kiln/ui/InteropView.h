@@ -67,6 +67,8 @@ namespace kiln::ui {
         // top left in the window; cancel: an ACTION_CANCEL made from it. Returns whether the
         // View took it (on a down, whether it wants the rest of the gesture).
         kiln::Function<bool(int id, Offset origin, bool cancel)> touch;
+        // The owning hierarchy can block focus and accessibility without hiding the View.
+        kiln::Function<void(int id, bool enabled)> setInteractionEnabled;
     };
 
 }

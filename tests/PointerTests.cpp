@@ -4,6 +4,7 @@
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Scrollable2D.h"
+#include "kiln/ui/IndirectPointer.h"
 #include "kiln/ui/Locals.h"
 #include "kiln/ui/VelocityTracker.h"
 
@@ -135,6 +136,44 @@ TEST(TouchTargetExpandsSmallNodes) {
     h.Touch(PointerEventType::Move, 25, 50, true, 110);  // outside both bounds
     h.Touch(PointerEventType::Release, 25, 50, false, 130);
     CHECK_EQ(clicks, 1);
+}
+
+TEST(IndirectPointerVelocityUsesPadHistoryAndIgnoresLiftPosition) {
+    VelocityTracker tracker;
+    for (int gap : { 5, 40, 41 }) {
+        tracker.AddIndirectPointerInputChange({ .pressed = true, .isConsumed = true });
+        CHECK(tracker.CalculateVelocity() == Offset{});
+        tracker.AddIndirectPointerInputChange({ .uptimeMillis = 30, .position = { 9, -18 }, .pressed = true, .previousPressed = true,
+            .historical = { { 10, { 1, -2 } }, { 20, { 4, -8 } } }, .isConsumed = true });
+        const auto v = tracker.CalculateVelocity();
+        CHECK_NEAR(v.x, 600.f, .1f);
+        CHECK_NEAR(v.y, -1200.f, .1f);
+        tracker.AddIndirectPointerInputChange({ .uptimeMillis = 30 + gap, .position = { 500, 500 }, .previousPressed = true, .isConsumed = true });
+        CHECK(tracker.CalculateVelocity() == (gap > 40 ? Offset{} : v));
+    }
+}
+
+TEST(IndirectPointerHistoryFiltersNonFiniteCoordinatesPerPointer) {
+    IndirectPointerAdapter adapter;
+    RawIndirectPointerEvent raw;
+    raw.action = RawIndirectPointerEvent::Action::Move;
+    raw.uptimeMillis = 30;
+    raw.pointers = {
+        { 1, { 25, 30 }, 1, { { 10, { 5, 10 } }, { 20, { 15, 20 } } } },
+        { 2, { 300, 400 }, 1, { { 10, { 100, 200 } }, { 20, { NAN, 210 } } } },
+        { 3, { 3, 4 }, 1, { { 10, { INFINITY, 10 } }, { 20, { 15, NAN } } } },
+    };
+    IndirectPointerEvent event;
+    CHECK(adapter.Convert(raw, event));
+    CHECK_EQ(event.changes.size(), 3u);
+    const auto& a = event.changes.at(0);
+    CHECK_EQ(a.historical.size(), 2u);
+    CHECK_EQ(a.historical.at(0).uptimeMillis, 10);
+    CHECK((a.historical.at(1).position == Offset{ 15, 20 }));
+    const auto& b = event.changes.at(1);
+    CHECK_EQ(b.historical.size(), 1u);
+    CHECK((b.historical.at(0).position == Offset{ 100, 200 }));
+    CHECK(event.changes.at(2).historical.empty());
 }
 
 TEST(DragCrossesSlopThenFollowsAndReportsVelocity) {

@@ -37,7 +37,10 @@ namespace kiln::foundation {
     // interactionBarrier: focus targets that this node fully covers (drawn above them, within
     // its visible bounds) cannot take focus and are skipped by focus search; one that is focused
     // when the barrier comes to cover it loses focus. Ancestors and descendants are not covered.
-    Modifier InteractionBarrier(Modifier m);
+    Modifier InteractionBarrier(Modifier m, bool enabled = true);
+    // Disabling a subtree cancels active gestures and evicts focus. Touches then
+    // pass through to siblings; a nested true cannot override a disabled ancestor.
+    Modifier EnableUserInteraction(Modifier m, bool enabled);
     // onRotaryScrollEvent / onPreRotaryScrollEvent: rotary encoder turns, when focused.
     Modifier OnRotaryScrollEvent(Modifier m, kiln::Function<bool(const RotaryScrollEvent&)> onEvent,
                                  kiln::Function<bool(const RotaryScrollEvent&)> onPreEvent = {});

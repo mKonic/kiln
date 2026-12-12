@@ -32,7 +32,10 @@ namespace kiln::foundation {
         enum class Source : std::uint8_t { Keyboard, DragAndDrop, Clipboard };
         TransferableContent(ui::ClipEntry clip, ui::ClipMetadata metadata, Source source, std::optional<std::string> linkUri = std::nullopt,
                             int permission = 0)
-            : clipEntry(std::move(clip)), clipMetadata(std::move(metadata)), source(source), linkUri(std::move(linkUri)), permission(permission) {}
+            : clipEntry(std::move(clip)), clipMetadata(std::move(metadata)), source(source), linkUri(std::move(linkUri)), permission(permission) {
+            if (clipMetadata.mimeTypes.empty()) clipMetadata = clipEntry.clipMetadata;
+            else clipEntry.clipMetadata = clipMetadata;
+        }
         ui::ClipEntry clipEntry;
         ui::ClipMetadata clipMetadata;
         Source source;
@@ -45,7 +48,7 @@ namespace kiln::foundation {
         // consume: drops the items `predicate` takes; null when it took them all, this when none.
         std::shared_ptr<const TransferableContent> Consume(const kiln::Function<bool(const ui::ClipItem&)>& predicate,
                                                            const std::shared_ptr<const TransferableContent>& self) const;
-        // ClipEntry.readPlainText: the items' texts joined with line breaks, null without text.
+        // Unlike ClipEntry::ReadPlainText, join the remaining items' texts with line breaks.
         std::optional<std::string> ReadPlainText() const;
     };
     using TransferableContentPtr = std::shared_ptr<const TransferableContent>;

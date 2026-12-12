@@ -263,9 +263,9 @@ namespace kiln::ui {
         // A node's own configuration from its modifiers (leftmost wins for single values).
         // Every node with a semantics modifier (BuildSemanticsTree's allNodes: Compose's tree, a
         // test tag alone making a node), else only those with content.
-        thread_local bool t_AllNodes = false;
+        thread_local bool t_AllNodes = false, t_Uncovered = false;
         bool OwnConfig(LayoutNode& n, SemanticsConfiguration& out) {
-            return CalculateSemanticsConfiguration(n, out) && (t_AllNodes || out.HasContent() || out.mergeDescendants || out.isTraversalGroup);
+            return CalculateSemanticsConfiguration(n, out) && (t_AllNodes || (t_Uncovered && n.GetOwner() && n.GetOwner()->IsInteractionBarrier(n)) || out.HasContent() || out.mergeDescendants || out.isTraversalGroup);
         }
         // findCoordinatorToGetBounds: the space of the outermost semantics modifier that is
         // important for bounds (a merging one first when the node merges), else the node's inner
@@ -287,7 +287,7 @@ namespace kiln::ui {
         // Collects descendants' content into `into` (stopping at nodes that merge their own).
         void MergeDescendants(LayoutNode& n, SemanticsConfiguration& into) {
             for (LayoutNode* c : n.ZSortedChildren()) {
-                if (!c->IsPlaced()) continue;
+                if (!c->IsPlaced() || (t_Uncovered && c->IsUserInteractionDisabled())) continue;
                 SemanticsConfiguration cc;
                 const bool has = OwnConfig(*c, cc);
                 if (has && cc.mergeDescendants) continue;   // a separate merged node
@@ -315,7 +315,7 @@ namespace kiln::ui {
         // below it (a clickable row's button), not stopping at nodes that only add content.
         void BuildMergingChildren(LayoutNode& n, const Rect& clip, std::vector<SemanticsNode>& out) {
             for (LayoutNode* c : n.ZSortedChildren()) {
-                if (!c->IsPlaced()) continue;
+                if (!c->IsPlaced() || (t_Uncovered && c->IsUserInteractionDisabled())) continue;
                 SemanticsConfiguration cc;
                 const bool has = OwnConfig(*c, cc);
                 if (has && cc.mergeDescendants) Build(*c, clip, out);
@@ -325,7 +325,7 @@ namespace kiln::ui {
         // `clip`: the ancestors' clip in root coordinates; bounds are clipped by it
         // (SemanticsNode.boundsInRoot uses the clipped coordinator bounds).
         void Build(LayoutNode& n, const Rect& clip, std::vector<SemanticsNode>& out) {
-            if (!n.IsPlaced() && n.Parent()) return;
+            if ((!n.IsPlaced() && n.Parent()) || (t_Uncovered && n.IsUserInteractionDisabled())) return;
             const Rect inner = ClipOf(n, clip);
             SemanticsConfiguration cfg;
             if (OwnConfig(n, cfg)) {
@@ -412,8 +412,9 @@ namespace kiln::ui {
         root.unclippedBoundsInRoot = root.boundsInRoot;
         t_Unmerged = !merged;
         t_AllNodes = allNodes;
+        t_Uncovered = uncoveredOnly;
         for (LayoutNode* c : m_Root->Children()) Build(*c, root.boundsInRoot, root.children);
-        t_Unmerged = t_AllNodes = false;
+        t_Unmerged = t_AllNodes = t_Uncovered = false;
         if (!uncoveredOnly) return root;
         Region unaccounted{ { Round(root.boundsInRoot) } };
         KeepUncovered(root, unaccounted);

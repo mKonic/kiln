@@ -205,7 +205,9 @@ namespace kiln::foundation {
         struct BarrierParams { bool operator==(const BarrierParams&) const { return true; } };
         // InteractionBarrierNode: registers with the owner while attached; an empty pointer
         // handler, like Compose's.
-        struct BarrierNode final : ModifierNode, PointerInputModifier {
+        struct BarrierNode final : ModifierNode, PointerInputModifier, SemanticsModifier {
+            SemanticsModifier* AsSemantics() override { return this; }
+            void ApplySemantics(SemanticsConfiguration&) override {}
             BarrierParams params;
             ui::Owner* owner = nullptr;
             explicit BarrierNode(BarrierParams p) : params(p) {}
@@ -215,16 +217,37 @@ namespace kiln::foundation {
             void OnCancelPointerInput() override {}
             void OnAttach() override {
                 owner = Owner() ? Owner()->GetOwner() : nullptr;
-                if (owner) owner->RegisterInteractionBarrier(Owner());
+                if (owner) owner->RegisterInteractionBarrier(this);
             }
             void OnDetach() override {
-                if (owner) owner->UnregisterInteractionBarrier(Owner());
+                if (owner) owner->UnregisterInteractionBarrier(this);
                 owner = nullptr;
             }
         };
     }
 
-    Modifier InteractionBarrier(Modifier m) { return m.With<BarrierNode>(BarrierParams{}); }
+    Modifier InteractionBarrier(Modifier m, bool enabled) { return enabled ? m.With<BarrierNode>(BarrierParams{}) : m; }
+
+    namespace {
+        struct UserInteractionNode final : ModifierNode, SemanticsModifier {
+            bool params;
+            bool disabled = false;
+            explicit UserInteractionNode(bool enabled) : params(enabled) {}
+            SemanticsModifier* AsSemantics() override { return this; }
+            bool IsImportantForBounds() const override { return false; }
+            void ApplySemantics(SemanticsConfiguration&) override {}
+            void SetDisabled(bool value) {
+                if (value == disabled) return;
+                disabled = value;
+                Owner()->ChangeDisabledInteractionCount(value ? 1 : -1);
+            }
+            void OnParamsChanged() { if (IsAttached()) SetDisabled(!params); }
+            void OnAttach() override { SetDisabled(!params); }
+            void OnDetach() override { SetDisabled(false); }
+        };
+    }
+
+    Modifier EnableUserInteraction(Modifier m, bool enabled) { return m.With<UserInteractionNode>(enabled); }
 
     Modifier OnInterceptKeyBeforeSoftKeyboard(Modifier m, kiln::Function<bool(const KeyEvent&)> onKey, kiln::Function<bool(const KeyEvent&)> onPre) {
         return m.With<SoftKeyNode>(KeyParams{ Latest(std::move(onKey)), Latest(std::move(onPre)) });

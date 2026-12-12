@@ -242,7 +242,7 @@ namespace kiln::ui {
     }
 
     bool Owner::CanFocus(const FocusTargetNode& t) const {
-        if (t.m_IsRoot) return false;
+        if (t.m_IsRoot || (t.Owner() && t.Owner()->IsInUserInteractionDisabledSubtree())) return false;
         if (!t.FetchFocusProperties().canFocus) return false;
         switch (t.focusability) {
             case Focusability::Always: return true;
@@ -254,13 +254,13 @@ namespace kiln::ui {
 
     bool Owner::Eligible(const FocusTargetNode& t) const {
         LayoutNode* n = NodeOf(t);
-        return n && n->m_Owner == this && n->IsModifierPlaced(&t) && !IsOccludedByInteractionBarrier(t);
+        return n && n->m_Owner == this && n->IsModifierPlaced(&t) && !n->IsInUserInteractionDisabledSubtree() && !IsOccludedByInteractionBarrier(t);
     }
 
     namespace {
         // Bounds in root, cut by every ancestor's clipping modifiers (each in its own space).
-        Rect ClippedBoundsInRoot(const LayoutNode& n) {
-            Rect r = n.BoundsInRoot();
+        Rect ClippedBoundsInRoot(const LayoutNode& n, const ModifierNode* at) {
+            Rect r = n.RectInRoot(std::nullopt, at);
             for (const LayoutNode* p = n.Parent(); p; p = p->Parent())
                 for (const ModifierNode* m : p->ModifierNodes()) {
                     if (!m->ClipsChildren()) continue;
@@ -277,11 +277,17 @@ namespace kiln::ui {
         const LayoutNode* mine = NodeOf(t);
         if (!mine || mine->m_Owner != this) return false;
         // Unclipped, so off-screen scroll items stay eligible.
-        const Rect target = mine->BoundsInRoot();
-        for (const LayoutNode* barrier : m_Barriers) {
-            if (barrier == mine || !barrier->IsPlaced() || barrier->m_Owner != this) continue;
+        return IsOccludedByInteractionBarrier(*mine, mine->RectInRoot(std::nullopt, &t));
+    }
+
+    bool Owner::IsOccludedByInteractionBarrier(const LayoutNode& node, Rect target) const {
+        if (m_Barriers.empty() || !node.IsPlaced()) return false;
+        const LayoutNode* mine = &node;
+        for (const ModifierNode* modifier : m_Barriers) {
+            const LayoutNode* barrier = modifier->Owner();
+            if (!barrier || barrier == mine || !barrier->IsPlaced() || barrier->m_Owner != this || barrier->IsInUserInteractionDisabledSubtree()) continue;
             // Clipped: a barrier blocks only where it is visible.
-            const Rect b = ClippedBoundsInRoot(*barrier);
+            const Rect b = ClippedBoundsInRoot(*barrier, modifier);
             if (b.right <= b.left || b.bottom <= b.top) continue;
             if (!(b.left <= target.left && b.right >= target.right && b.top <= target.top && b.bottom >= target.bottom)) continue;
             // Lowest common ancestor; an ancestor or descendant barrier does not occlude.
@@ -349,7 +355,8 @@ namespace kiln::ui {
         // invalidateFocus: a focused target that can no longer take focus lets it go.
         if (m_ActiveFocus) {
             const FocusTargetNode& t = *m_ActiveFocus;
-            if (!t.FetchFocusProperties().canFocus || t.focusability == Focusability::Never || IsOccludedByInteractionBarrier(t)) {
+            if (t.Owner()->IsInUserInteractionDisabledSubtree() || !t.FetchFocusProperties().canFocus ||
+                t.focusability == Focusability::Never || IsOccludedByInteractionBarrier(t)) {
                 ClearFocus(true);   // dispatches to everyone
                 return;
             }
@@ -458,6 +465,7 @@ namespace kiln::ui {
     }
 
     bool Owner::RequestFocus(FocusTargetNode& t, FocusDirection dir) {
+        if (t.Owner() && t.Owner()->IsInUserInteractionDisabledSubtree()) return false;
         if (!CanFocus(t)) return FindChildForEnter(t, dir, [&](FocusTargetNode& c) { return RequestFocus(c, dir); });
         if (IsOccludedByInteractionBarrier(t)) return false;
         if (m_ActiveFocus == &t) { DispatchFocusEvents(); return true; }
@@ -601,12 +609,14 @@ namespace kiln::ui {
         std::vector<FocusTargetNode*> acc;
         kiln::Function<void(FocusTargetNode&)> collect = [&](FocusTargetNode& n) {
             for (FocusTargetNode* c : FocusChildren(n)) {
-                if (!Eligible(*c)) continue;
+                // A focus group can be entered from a side effect before first layout.
+                if (!c->Owner() || c->Owner()->IsInUserInteractionDisabledSubtree() || IsOccludedByInteractionBarrier(*c)) continue;
                 if (CanFocus(*c)) acc.push_back(c); else collect(*c);
             }
         };
         collect(t);
         if (acc.size() <= 1) return !acc.empty() && onFound(*acc.front());
+        std::erase_if(acc, [&](auto* c) { return !Eligible(*c); });
         const FocusDirection d = dir == FocusDirection::Enter ? FocusDirection::Right : dir;   // b/244528858
         const Rect fr = FocusRect(t);
         const Rect start = (d == FocusDirection::Right || d == FocusDirection::Down) ? Rect{ fr.left, fr.top, fr.left, fr.top }
@@ -859,7 +869,9 @@ namespace kiln::ui {
                 default: break;
             }
             if (dest == FocusProperties::Cancel()) return std::nullopt;
-            if (dest) return dest->FindFocusTarget(onFound);
+            if (dest) return dest->FindFocusTarget([&](FocusTargetNode& t) {
+                return t.Owner() && !t.Owner()->IsInUserInteractionDisabledSubtree() && !IsOccludedByInteractionBarrier(t) && onFound(t);
+            });
         }
         auto offer = [&](FocusTargetNode& n) { return &n != source && !n.m_IsRoot && onFound(n); };
         switch (d) {
@@ -912,6 +924,7 @@ namespace kiln::ui {
         std::vector<T*> path;
         if (!m_ActiveFocus) return path;
         LayoutNode* n = NodeOf(*m_ActiveFocus);
+        if (n && n->IsInUserInteractionDisabledSubtree()) return path;
         std::vector<LayoutNode*> line;
         for (LayoutNode* p = n ? n->m_Parent : nullptr; p; p = p->m_Parent) line.insert(line.begin(), p);
         for (LayoutNode* p : line)

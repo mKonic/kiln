@@ -162,7 +162,7 @@ namespace kiln::ui {
 
     std::vector<AutofillStructureNode> AutofillManager::Structure() {
         AccessibilityDelegate& a11y = m_Owner.Accessibility();
-        const auto& nodes = a11y.Nodes();
+        const auto& nodes = a11y.ServiceNodes();
         std::vector<AutofillStructureNode> out;
         m_CredentialRequests.clear();
         auto populate = [&](const AccessibilityNode& n, int parentIndex) {
@@ -177,7 +177,7 @@ namespace kiln::ui {
             if (c.onLongClick) s.longClickable = true;
             if (c.requestFocus) s.focusable = true;
             const SemanticsConfiguration merged = a11y.MergedConfig(n);
-            if (merged.disabled) s.enabled = false;
+            if (merged.disabled || a11y.InteractionBlocked(n)) s.enabled = false;
             const bool hasSetTextAction = bool(c.setText);
             if (c.contentDataType) s.autofillType = *c.contentDataType;
             else if (hasSetTextAction) s.autofillType = autofill::kTypeText;
@@ -259,7 +259,7 @@ namespace kiln::ui {
 
     void AutofillManager::PerformAutofill(int id, const FillableData& value) {
         const AccessibilityNode* n = m_Owner.Accessibility().FindAnyNode(id);
-        if (n && n->config.onFillData) n->config.onFillData(value);
+        if (n && !m_Owner.Accessibility().InteractionBlocked(*n) && n->config.onFillData) n->config.onFillData(value);
     }
 
 }

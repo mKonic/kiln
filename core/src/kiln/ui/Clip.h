@@ -34,11 +34,24 @@ namespace kiln::ui {
                 return concrete.compare(0, slash + 1, desired, 0, slash + 1) == 0;
             return desired == concrete;
         }
+        bool HasText() const { return HasMimeType("text/*"); }
+        bool HasHtml() const { return HasMimeType("text/html"); }
+        // ClipData.newHtmlText advertises only text/html but requires fallback text.
+        bool HasPlainText() const { return HasMimeType("text/plain") || HasHtml(); }
+        bool HasUrl() const { return HasMimeType("text/uri-list"); }
         bool operator==(const ClipMetadata&) const = default;
     };
 
     struct ClipEntry {
         std::vector<ClipItem> items;
+        ClipMetadata clipMetadata;
+        static ClipEntry WithText(std::string plainText, std::optional<std::string> html = {});
+        static ClipEntry WithUrl(std::string url, std::optional<std::string> plainText = {}, std::optional<std::string> html = {});
+        // Only the first item. The representations are already materialized by the host.
+        std::optional<std::string> ReadText() const;
+        std::optional<std::string> ReadPlainText() const;
+        std::optional<std::string> ReadHtml() const;
+        std::optional<std::string> ReadUrl() const;
         bool operator==(const ClipEntry&) const = default;
     };
 

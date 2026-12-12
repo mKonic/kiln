@@ -6,6 +6,7 @@
 
 #include "kiln/foundation/AndroidView.h"
 #include "kiln/foundation/Compose.h"
+#include "kiln/foundation/Focus.h"
 #include "kiln/foundation/Lazy.h"
 
 #include <map>
@@ -26,6 +27,7 @@ namespace {
         std::vector<std::string> log;
         std::map<int, IntRect> placed;
         std::map<int, bool> visible;
+        std::vector<bool> interaction;
         bool takeTouches = true;
         std::vector<std::pair<Offset, bool>> touches;
         int made = 0;
@@ -43,6 +45,7 @@ namespace {
             host.measure = [](int, const Constraints& c) { return IntSize{ std::min(c.maxWidth, 60), std::min(c.maxHeight, 40) }; };
             host.place = [this](int id, IntRect r, bool v) { placed[id] = r; visible[id] = v; };
             host.touch = [this](int, Offset origin, bool cancel) { touches.push_back({ origin, cancel }); return takeTouches; };
+            host.setInteractionEnabled = [this](int, bool enabled) { interaction.push_back(enabled); };
             owner.SetInteropViewHost(std::move(host));
         }
         ~Harness() { composition.SetContent([] {}); Pump(); }
@@ -85,6 +88,25 @@ TEST(AndroidViewIsMadeMeasuredAndPlaced) {
     CHECK_EQ(h.placed[1].top, 20);
     CHECK_EQ(h.placed[1].right - h.placed[1].left, 60);   // what the View measured
     CHECK_EQ(h.placed[1].bottom - h.placed[1].top, 40);
+}
+
+TEST(UserInteractionDisabledBlocksAndroidViewWithoutHidingIt) {
+    rt::State<bool> enabled(true);
+    Harness h;
+    h.Run([&] {
+        Box(EnableUserInteraction({}, enabled.Get()), Alignment::TopStart(), false, [] {
+            AndroidView([](void*, void*) { return nullptr; });
+        });
+    });
+    enabled.Set(false); h.Pump();
+    CHECK(h.visible[1]);
+    CHECK(h.interaction == std::vector<bool>{ false });
+    h.Touch(PointerEventType::Press, 10, 10, true);
+    h.Touch(PointerEventType::Release, 10, 10, false);
+    CHECK(h.touches.empty());
+    enabled.Set(true); h.Pump();
+    CHECK((h.interaction == std::vector<bool>{ false, true }));
+    CHECK_EQ(h.made, 1);
 }
 
 TEST(AndroidViewUpdatesWhenWhatItReadsChanges) {

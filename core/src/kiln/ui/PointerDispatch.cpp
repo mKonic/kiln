@@ -75,6 +75,7 @@ namespace kiln::ui {
     void Owner::HitTest(LayoutNode& n, const Mat3& parentInner, Offset p, PointerType type, std::vector<HitEntry>& path,
                         std::vector<HitEntry>& near, float& nearDistance, std::vector<HitEntry>& ancestors) {
         if (!n.IsPlaced() && &n != m_Root.get()) return;
+        if (n.IsUserInteractionDisabled()) return;
         std::vector<LayoutNode::HitStep> steps;
         Mat3 inner;
         n.HitSteps(parentInner, steps, inner);

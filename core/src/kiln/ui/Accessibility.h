@@ -202,6 +202,13 @@ namespace kiln::ui {
 
         // currentSemanticsNodes: rebuilt after a semantics or layout change.
         const std::unordered_map<int, AccessibilityNode>& Nodes();
+        // Content capture and autofill must still describe disabled content, but
+        // must not let it occlude the enabled nodes behind it.
+        const std::unordered_map<int, AccessibilityNode>& ServiceNodes() {
+            Nodes();
+            return m_ServiceNodes.empty() ? m_Nodes : m_ServiceNodes;
+        }
+        bool InteractionBlocked(const AccessibilityNode& node) const;
         const AccessibilityNode* Find(int id) { const auto& n = Nodes(); auto it = n.find(id); return it == n.end() ? nullptr : &it->second; }
 
         // createAccessibilityNodeInfo (null for an unknown or hidden-sensitive node).
@@ -287,6 +294,7 @@ namespace kiln::ui {
         bool m_Enabled = false;
         bool m_Invalid = true;
         std::unordered_map<int, AccessibilityNode> m_Nodes;   // currentSemanticsNodes
+        std::unordered_map<int, AccessibilityNode> m_ServiceNodes;
         std::unordered_map<int, AccessibilityNode> m_All;     // every semantics node
         std::unordered_map<int, int> m_IdToBefore, m_IdToAfter;
         std::unordered_map<int, int> m_DrawingOrder;

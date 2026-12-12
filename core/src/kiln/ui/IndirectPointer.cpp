@@ -1,5 +1,7 @@
 #include "kiln/ui/IndirectPointer.h"
 
+#include <cmath>
+
 namespace kiln::ui {
 
     bool IndirectPointerAdapter::Convert(const RawIndirectPointerEvent& raw, IndirectPointerEvent& out) {
@@ -21,7 +23,9 @@ namespace kiln::ui {
             c.position = p.position;
             c.pressed = int(i) != upIndex;
             c.pressure = p.pressure;
-            c.historical = p.historical;
+            c.historical.reserve(p.historical.size());
+            for (const auto& h : p.historical)
+                if (std::isfinite(h.position.x) && std::isfinite(h.position.y)) c.historical.push_back(h);
             auto prev = m_Previous.find(p.id);
             if (prev != m_Previous.end()) {
                 c.previousUptimeMillis = prev->second.uptime;

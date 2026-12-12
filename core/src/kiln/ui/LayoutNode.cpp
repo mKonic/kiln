@@ -938,6 +938,8 @@ namespace kiln::ui {
     void LayoutNode::DispatchUnplaced() {
         if (!m_Placed) return;
         m_Placed = false;
+        if (m_Owner && m_Owner->m_CancelPointerInputOnUnplaced && !m_Owner->m_Pointers.empty())
+            m_Owner->CancelPointerInputInSubtree(*this);
         // Cached children stay attached and measured. Replay placement when they return, even
         // if their constraints and measurement results have not changed.
         m_LayoutDirty = true;
@@ -2348,6 +2350,18 @@ namespace kiln::ui {
         }
         // onBarrierPositionChanged: a barrier that now covers the focused target takes focus away.
         if (!m_Barriers.empty() && m_ActiveFocus && IsOccludedByInteractionBarrier(*m_ActiveFocus)) ClearFocus(true);
+        if (m_InteropHost.setInteractionEnabled && (HasInteractionFilters() || !m_BlockedInteropViews.empty())) {
+            std::vector<std::pair<int, bool>> changes;
+            for (const auto& [id, client] : m_InteropViews) {
+                const auto* node = client->Node();
+                if (!node) continue;
+                const bool blocked = node->IsInUserInteractionDisabledSubtree() ||
+                    (!m_Barriers.empty() && IsOccludedByInteractionBarrier(*node, node->BoundsInRoot()));
+                if (blocked ? m_BlockedInteropViews.insert(id).second : m_BlockedInteropViews.erase(id) != 0)
+                    changes.emplace_back(id, !blocked);
+            }
+            for (const auto& [id, enabled] : changes) if (m_InteropViews.contains(id)) m_InteropHost.setInteractionEnabled(id, enabled);
+        }
         if (m_Autofill) m_Autofill->OnEndApplyChanges();
         m_Rects.Dispatch(*this, m_LaidOutThisPass);
         m_LaidOutThisPass = false;
@@ -2447,50 +2461,86 @@ namespace kiln::ui {
 
     void Owner::SetClipboardText(const std::string& text) {
         if (m_Clipboard.setText) m_Clipboard.setText(text);
-        else { m_LocalClip = text; m_LocalStyledClip.reset(); }
+        else if (m_Clipboard.setClip) m_Clipboard.setClip(ClipEntry::WithText(text));
+        else { m_LocalClip = ClipEntry::WithText(text); m_LocalStyledClip.reset(); }
     }
     void Owner::SetClipboardClip(const std::optional<ClipEntry>& entry) {
         if (m_Clipboard.setClip) { m_Clipboard.setClip(entry); return; }
-        const ClipItem* first = entry && !entry->items.empty() ? &entry->items.front() : nullptr;
-        if (first && first->text) { SetClipboardText(*first->text); return; }
-        if (!m_Clipboard.setText) { m_LocalClip.reset(); m_LocalStyledClip.reset(); }
+        if (m_Clipboard.setText) {
+            if (entry) if (auto text = entry->ReadPlainText()) m_Clipboard.setText(*text);
+            return;
+        }
+        m_LocalStyledClip.reset();
+        if (!entry || entry->items.empty()) { m_LocalClip.reset(); return; }
+        m_LocalClip = entry;
+        auto& metadata = m_LocalClip->clipMetadata;
+        if (!metadata.mimeTypes.empty()) return;
+        // Legacy aggregate entries carry items without a description. Mirror the
+        // Android host's type inference only for those, not for received clips.
+        auto add = [&](const char* type) { if (!metadata.HasMimeType(type)) metadata.mimeTypes.emplace_back(type); };
+        for (const auto& item : entry->items) {
+            if (item.htmlText) add("text/html");
+            else if (item.text) add("text/plain");
+            if (item.uri) add("text/uri-list");
+        }
     }
 
     void Owner::SetClipboardAnnotatedText(const text::AnnotatedString& text) {
         if (m_Clipboard.setAnnotatedText) { m_Clipboard.setAnnotatedText(text); return; }
-        if (m_Clipboard.setText) { m_Clipboard.setText(text.Text()); return; }
+        if (m_Clipboard.setText || m_Clipboard.setClip) { SetClipboardText(text.Text()); return; }
         // convertToCharSequence keeps the span styles only.
         text::AnnotatedStringBuilder b;
         b.Append(text.Text());
         for (const auto& r : text.SpanStyles()) b.AddStyle(r.item, r.start, r.end);
-        m_LocalClip = text.Text();
+        m_LocalClip = ClipEntry::WithText(text.Text());
         m_LocalStyledClip = b.ToAnnotatedString();
     }
     std::optional<text::AnnotatedString> Owner::ClipboardAnnotatedText() const {
         if (m_Clipboard.getAnnotatedText) return m_Clipboard.getAnnotatedText();
-        if (m_Clipboard.getText) {
-            const auto t = m_Clipboard.getText();
-            return t ? std::optional<text::AnnotatedString>(*t) : std::nullopt;
-        }
-        if (m_LocalStyledClip) return m_LocalStyledClip;
-        return m_LocalClip ? std::optional<text::AnnotatedString>(*m_LocalClip) : std::nullopt;
+        if (!m_Clipboard.getText && !m_Clipboard.getClip && m_LocalStyledClip) return m_LocalStyledClip;
+        const auto t = ClipboardText();
+        return t ? std::optional<text::AnnotatedString>(*t) : std::nullopt;
     }
     std::optional<std::string> Owner::ClipboardText() const {
-        return m_Clipboard.getText ? m_Clipboard.getText() : m_LocalClip;
+        if (m_Clipboard.getText) return m_Clipboard.getText();
+        if (m_Clipboard.getClip) {
+            const auto clip = m_Clipboard.getClip();
+            return clip ? clip->first.ReadPlainText() : std::nullopt;
+        }
+        return m_LocalClip ? m_LocalClip->ReadPlainText() : std::nullopt;
     }
     bool Owner::ClipboardHasText() const {
-        return m_Clipboard.hasText ? m_Clipboard.hasText() : m_LocalClip.has_value();
+        if (m_Clipboard.hasText) return m_Clipboard.hasText();
+        if (auto metadata = ClipboardMetadata()) return metadata->HasText();
+        return false;
     }
     std::optional<std::pair<ClipEntry, ClipMetadata>> Owner::ClipboardClip() const {
-        if (m_Clipboard.getClip) return m_Clipboard.getClip();
-        const auto text = ClipboardText();
+        if (m_Clipboard.getClip) {
+            auto clip = m_Clipboard.getClip();
+            if (clip) clip->first.clipMetadata = clip->second;
+            return clip;
+        }
+        if (!m_Clipboard.getText) {
+            if (!m_LocalClip) return std::nullopt;
+            return std::pair{ *m_LocalClip, m_LocalClip->clipMetadata };
+        }
+        const auto text = m_Clipboard.getText();
         if (!text) return std::nullopt;
-        return std::pair{ ClipEntry{ { ClipItem{ *text, std::nullopt, std::nullopt } } }, ClipMetadata{ "plain text", { "text/plain" } } };
+        auto entry = ClipEntry::WithText(*text);
+        return std::pair{ entry, entry.clipMetadata };
     }
     std::optional<ClipMetadata> Owner::ClipboardMetadata() const {
         if (m_Clipboard.getMetadata) return m_Clipboard.getMetadata();
-        if (!ClipboardHasText()) return std::nullopt;
-        return ClipMetadata{ "plain text", { "text/plain" } };
+        if (m_Clipboard.getClip) {
+            const auto clip = m_Clipboard.getClip();
+            return clip ? std::optional(clip->second) : std::nullopt;
+        }
+        if (m_Clipboard.hasText || m_Clipboard.getText) {
+            if (m_Clipboard.hasText ? m_Clipboard.hasText() : m_Clipboard.getText().has_value())
+                return ClipMetadata{ "plain text", { "text/plain" } };
+            return std::nullopt;
+        }
+        return m_LocalClip ? std::optional(m_LocalClip->clipMetadata) : std::nullopt;
     }
 
     void Owner::ToolbarObserver::OnStateChanged() {
@@ -2558,6 +2608,42 @@ namespace kiln::ui {
         m_ToolbarDataObserver.Unsubscribe();
         m_ToolbarBoundsObserver.Unsubscribe();
         client->OnClosed();
+    }
+
+    bool LayoutNode::IsInUserInteractionDisabledSubtree() const {
+        if (m_Owner && !m_Owner->m_DisabledInteractionCount) return false;
+        for (auto* n = this; n; n = n->Parent()) if (n->IsUserInteractionDisabled()) return true;
+        return false;
+    }
+
+    void LayoutNode::ChangeDisabledInteractionCount(int delta) {
+        m_DisabledInteractionCount += delta;
+        if (!m_Owner) return;
+        m_Owner->m_DisabledInteractionCount += delta;
+        // The active target is revalidated at the start of MeasureAndLayout.
+        // Don't enqueue this node: OnDetach can run after the owner forgot it.
+        m_Owner->InvalidateSemantics();
+        if (delta > 0) m_Owner->CancelPointerInputInSubtree(*this);
+    }
+
+    void Owner::CancelPointerInputInSubtree(LayoutNode& root) {
+        // Remove each tracked modifier before calling it. A callback can detach
+        // another handler, and a multi-touch gesture may have several paths.
+        for (;;) {
+            PointerInputModifier* cancel = nullptr;
+            for (auto& [id, t] : m_Pointers) {
+                for (auto it = t.path.rbegin(); it != t.path.rend(); ++it) {
+                    for (auto* node = it->node; node; node = node->Parent()) {
+                        if (node == &root) { cancel = it->mod; break; }
+                    }
+                    if (cancel) break;
+                }
+                if (cancel) break;
+            }
+            if (!cancel) break;
+            ForgetPointerModifier(cancel);
+            cancel->OnCancelPointerInput();
+        }
     }
 
     void Owner::ForgetPointerModifier(PointerInputModifier* m) {

@@ -1092,22 +1092,26 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
     }
 
     /**
-     * Clipboard.setClipEntry: (text, html, uri) per item; null clears the clipboard (API 28+).
-     * The MIME types follow the items (text/plain, text/html, the content type of a URI).
+     * Clipboard.setClipEntry: same layout as getClipboardClip. Infer types only for
+     * legacy entries without a description. Null or no items clears the clipboard.
      */
     void setClipboardClip(String[] items) {
         android.content.ClipboardManager cm = clipboard();
         if (cm == null) return;
-        if (items == null || items.length < 3) {
-            if (android.os.Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip();
+        int typeCount = items == null ? 0 : Integer.parseInt(items[1]);
+        int start = 2 + typeCount;
+        if (items == null || items.length < start + 3) {
+            cm.clearPrimaryClip();
             return;
         }
         java.util.LinkedHashSet<String> types = new java.util.LinkedHashSet<>();
-        android.content.ClipData.Item[] list = new android.content.ClipData.Item[items.length / 3];
-        for (int i = 0; i < list.length; i++) {
-            String text = items[3 * i], html = items[3 * i + 1], uri = items[3 * i + 2];
+        for (int i = 2; i < start; ++i) types.add(items[i]);
+        android.content.ClipData.Item[] list = new android.content.ClipData.Item[(items.length - start) / 3];
+        for (int i = 0, k = start; i < list.length; i++, k += 3) {
+            String text = items[k], html = items[k + 1], uri = items[k + 2];
             android.net.Uri u = uri != null ? android.net.Uri.parse(uri) : null;
             list[i] = new android.content.ClipData.Item(text, html, null, u);
+            if (typeCount != 0) continue;
             if (html != null) types.add(android.content.ClipDescription.MIMETYPE_TEXT_HTML);
             else if (text != null) types.add(android.content.ClipDescription.MIMETYPE_TEXT_PLAIN);
             if (u != null) {
@@ -1115,7 +1119,7 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
                 types.add(t != null ? t : android.content.ClipDescription.MIMETYPE_TEXT_URILIST);
             }
         }
-        android.content.ClipData clip = new android.content.ClipData(new android.content.ClipDescription("", types.toArray(new String[0])), list[0]);
+        android.content.ClipData clip = new android.content.ClipData(new android.content.ClipDescription(items[0], types.toArray(new String[0])), list[0]);
         for (int i = 1; i < list.length; i++) clip.addItem(list[i]);
         cm.setPrimaryClip(clip);
     }

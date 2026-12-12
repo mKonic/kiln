@@ -81,6 +81,24 @@ TextField(name, FocusRequesterModifier(Modifier{}, requester));
 requester.RequestFocus();
 ```
 
+### Turning off interaction
+
+`EnableUserInteraction(m, false)` keeps content visible but stops it taking input. Touches
+pass through to whatever is behind it, and any gesture already in progress is cancelled.
+The content and everything inside it can't take focus, and it loses focus if it has it.
+Accessibility services still see it, but report it as not interactive. Embedded Android
+views inside it are blocked too.
+
+`InteractionBarrier(m)` stops input where the barrier is drawn instead: content under the
+barrier's bounds can't be touched, focused or reached by accessibility services. Pass
+`false` as the second argument to switch the barrier off without changing the modifier
+chain.
+
+<!-- prelude: bool busy = true; -->
+```cpp
+Button([] {}, EnableUserInteraction(Modifier{}, !busy), {}, [] { Text("Save"); });
+```
+
 ## Text fields
 
 A text field edits a `TextFieldState`, which holds the text and selection:

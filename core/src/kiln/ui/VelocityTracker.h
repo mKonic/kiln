@@ -34,12 +34,16 @@ namespace kiln::ui {
         Strategy m_Strategy;
     };
 
+    struct IndirectPointerInputChange;
+
     class VelocityTracker {
     public:
         void AddPosition(std::int64_t timeMillis, Offset p) { m_X.AddDataPoint(timeMillis, p.x); m_Y.AddDataPoint(timeMillis, p.y); }
         // Lsq2VelocityTracker.addPointerInputChange: reset on down; an up more than 40 ms after
         // the last move resets (the finger stopped before lifting).
         void AddPointerInputChange(const PointerInputChange& c, Offset offset = {});
+        // Indirect events are already in device coordinates, independent of the window.
+        void AddIndirectPointerInputChange(const IndirectPointerInputChange& c);
         Offset CalculateVelocity(Offset maximum = { 3.4e38f, 3.4e38f }) const {
             return { m_X.CalculateVelocity(maximum.x), m_Y.CalculateVelocity(maximum.y) };
         }

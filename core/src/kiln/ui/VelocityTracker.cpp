@@ -1,4 +1,5 @@
 #include "kiln/ui/VelocityTracker.h"
+#include "kiln/ui/IndirectPointer.h"
 
 #include <cmath>
 #include <vector>
@@ -103,6 +104,15 @@ namespace kiln::ui {
         return v > 0 ? std::min(v, maximum) : std::max(v, -maximum);
     }
 
+    void VelocityTracker::AddIndirectPointerInputChange(const IndirectPointerInputChange& c) {
+        if (c.ChangedToDownIgnoreConsumed()) Reset();
+        if (!c.ChangedToUpIgnoreConsumed()) {
+            for (const auto& h : c.historical) AddPosition(h.uptimeMillis, h.position);
+            AddPosition(c.uptimeMillis, c.position);
+        } else if (c.uptimeMillis - m_LastMove > kAssumeStoppedMs) Reset();
+        m_LastMove = c.uptimeMillis;
+    }
+
     void VelocityTracker::AddPointerInputChange(const PointerInputChange& c, Offset offset) {
         if (c.ChangedToDownIgnoreConsumed()) Reset();
         // Place all samples in a stable coordinate space, even if the host view moves.
@@ -111,7 +121,7 @@ namespace kiln::ui {
         if (!c.ChangedToUpIgnoreConsumed())
             for (const HistoricalChange& h : c.historical) AddPosition(h.uptimeMillis, h.originalEventPosition + offset);
         if (!c.ChangedToUpIgnoreConsumed()) AddPosition(c.uptimeMillis, c.originalEventPosition + offset);
-        if (c.ChangedToUpIgnoreConsumed() && c.uptimeMillis - m_LastMove > 40) Reset();
+        if (c.ChangedToUpIgnoreConsumed() && c.uptimeMillis - m_LastMove > kAssumeStoppedMs) Reset();
         m_LastMove = c.uptimeMillis;
     }
 

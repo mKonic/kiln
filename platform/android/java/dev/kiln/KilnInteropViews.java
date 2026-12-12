@@ -439,6 +439,17 @@ final class KilnInteropViews {
         return ((long) h.getMeasuredWidth() << 32) | (h.getMeasuredHeight() & 0xffffffffL);
     }
 
+    void setInteractionEnabled(int id, boolean enabled) {
+        Holder h = holders.get(id);
+        if (h == null) return;
+        // Block the holder, not the app's View: its own enabled and focusable
+        // settings must survive re-enabling the Compose subtree.
+        h.setDescendantFocusability(enabled ? ViewGroup.FOCUS_BEFORE_DESCENDANTS : ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        h.setImportantForAccessibility(enabled ? View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                                               : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        if (!enabled && h.hasFocus()) h.clearFocus();
+    }
+
     void place(int id, int l, int t, int r, int b, boolean visible) {
         Holder h = holders.get(id);
         if (h == null) return;

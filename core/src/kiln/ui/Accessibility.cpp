@@ -325,11 +325,17 @@ namespace kiln::ui {
         return m_Nodes;
     }
 
+    bool AccessibilityDelegate::InteractionBlocked(const AccessibilityNode& node) const {
+        return node.layout && (node.layout->IsInUserInteractionDisabledSubtree() ||
+            m_Owner.IsOccludedByInteractionBarrier(*node.layout, node.boundsInRoot.Empty() ? node.unclippedBoundsInRoot : node.boundsInRoot));
+    }
+
     void AccessibilityDelegate::Rebuild() {
         m_Invalid = false;
         Tree tree{ m_Owner, {}, {} };
         tree.minTouch = m_Owner.GetDensity().ToPx(m_Owner.Config().minimumTouchTargetSize);
         m_Nodes.clear();
+        m_ServiceNodes.clear();
         tree.Add(m_Owner.WindowRoot(), kHostViewId, kInvalidId);
         auto& all = tree.all;
         // Touch bounds (onClick nodes grow to the minimum touch target).
@@ -357,11 +363,16 @@ namespace kiln::ui {
             if (!a.config.onClick) return space;
             return tree.TouchBounds(space, {}, false);
         };
+        bool services = false;
+        const auto disabled = [](const AccessibilityNode& a) { return a.layout && a.layout->IsInUserInteractionDisabledSubtree(); };
+        const auto subtract = [&](const AccessibilityNode& a) {
+            return !disabled(a) && (a.important || (!services && a.layout && m_Owner.IsInteractionBarrier(*a.layout)));
+        };
         auto visit = [&](const AccessibilityNode& a, const IntRect& b, bool hidden) {
             AccessibilityNode copy = a;
             copy.adjustedBounds = b;
             copy.isInMergingHiddenSubtree = hidden;
-            m_Nodes[a.id] = std::move(copy);
+            (services ? m_ServiceNodes : m_Nodes)[a.id] = std::move(copy);
         };
         auto addFake = [&](const AccessibilityNode& a, bool hidden) {
             auto p = all.find(a.parent);
@@ -382,7 +393,7 @@ namespace kiln::ui {
             return !(visible.left == mine.left && visible.top == mine.top && visible.right == mine.right && visible.bottom == mine.bottom);
         };
         kiln::Function<void(const AccessibilityNode&, Region&, bool)> partial = [&](const AccessibilityNode& a, Region& unaccounted, bool hiddenIn) {
-            if (!a.fake && (!a.layout || !IsPlacedNode(*a.layout))) return;
+            if ((!services && disabled(a)) || (!a.fake && (!a.layout || !IsPlacedNode(*a.layout)))) return;
             if (unaccounted.Empty()) { if (a.fake) addFake(a, hiddenIn); return; }
             if (a.fake) { addFake(a, hiddenIn); return; }
             const Rect cur = a.touchBoundsInRoot.Empty() ? unclipped(a) : a.touchBoundsInRoot;
@@ -394,11 +405,12 @@ namespace kiln::ui {
                 visit(a, region.Bounds(), hidden);
                 for (auto it = a.replacedChildren.rbegin(); it != a.replacedChildren.rend(); ++it)
                     if (auto c = all.find(*it); c != all.end()) partial(c->second, unaccounted, hidden);
-                if (a.important) unaccounted.Difference(r);
+                if (subtract(a)) unaccounted.Difference(r);
             }
         };
         kiln::Function<void(const AccessibilityNode&, Region&, bool)> rec = [&](const AccessibilityNode& a, Region& unaccounted, bool hiddenIn) {
             const bool isRoot = a.id == kHostViewId;
+            if (!isRoot && !services && disabled(a)) return;
             if ((unaccounted.Empty() && !isRoot) || (!a.fake && (!a.layout || !IsPlacedNode(*a.layout)))) return;
             if (a.fake) { addFake(a, hiddenIn); return; }
             const IntRect touch = RoundRect(a.touchBoundsInRoot);
@@ -422,7 +434,7 @@ namespace kiln::ui {
                     for (auto it = a.replacedChildren.rbegin(); it != a.replacedChildren.rend(); ++it)
                         if (auto c = all.find(*it); c != all.end()) rec(c->second, unaccounted, hidden);
                 }
-                if (a.important) unaccounted.Difference(clipped);
+                if (subtract(a)) unaccounted.Difference(clipped);
             } else if (isRoot) {
                 visit(a, region.Bounds(), hidden);
             }
@@ -431,6 +443,12 @@ namespace kiln::ui {
             Region unaccounted;
             unaccounted.Set(RoundRect(r->second.boundsInRoot));
             rec(r->second, unaccounted, false);
+            if (m_Owner.HasInteractionFilters()) {
+                services = true;
+                Region serviceRegion;
+                serviceRegion.Set(RoundRect(r->second.boundsInRoot));
+                rec(r->second, serviceRegion, false);
+            }
         }
 
         m_All = std::move(all);
@@ -616,7 +634,7 @@ namespace kiln::ui {
             if (n.config.clearAndSet) return;
             for (int id : n.children) {
                 const AccessibilityNode* c = FindAny(id);
-                if (!c || c->config.mergeDescendants) continue;
+                if (!c || c->config.mergeDescendants || InteractionBlocked(*c)) continue;
                 out.Merge(c->config);
                 mergeInto(*c);
             }
@@ -1324,7 +1342,7 @@ namespace kiln::ui {
             const AccessibilityNode* next = nullptr;
             for (auto it = at->children.rbegin(); it != at->children.rend(); ++it) {
                 const AccessibilityNode* c = FindAny(*it);
-                if (!c || !c->layout || !c->layout->IsPlaced()) continue;
+                if (!c || !c->layout || !c->layout->IsPlaced() || c->layout->IsInUserInteractionDisabledSubtree()) continue;
                 if (c->touchBoundsInRoot.Contains({ x, y })) { next = c; break; }
             }
             at = next;
@@ -1946,6 +1964,7 @@ namespace kiln::ui {
     }
 
     void ContentCaptureManager::UpdateTranslationOnAppeared(const AccessibilityNode& node) {
+        if (m_Delegate.InteractionBlocked(node)) return;
         const auto& c = node.config;
         if (!m_ShowTranslated && c.isShowingTextSubstitution == std::optional(true)) {
             if (c.showTextSubstitution) c.showTextSubstitution(false);
@@ -1958,7 +1977,7 @@ namespace kiln::ui {
         if (!m_Enabled) return;
         UpdateTranslationOnAppeared(node);
         if (auto e = ToViewStructure(node, index)) m_Buffered.push_back(std::move(*e));
-        const auto& nodes = m_Delegate.Nodes();
+        const auto& nodes = m_Delegate.ServiceNodes();
         int i = 0;
         for (int k : node.replacedChildren) {
             auto it = nodes.find(k);
@@ -1999,7 +2018,7 @@ namespace kiln::ui {
     }
 
     void ContentCaptureManager::SendAppearEvents(const AccessibilityNode& node, const Copy& old) {
-        const auto& nodes = m_Delegate.Nodes();
+        const auto& nodes = m_Delegate.ServiceNodes();
         int i = 0;
         for (int k : node.replacedChildren) {
             auto it = nodes.find(k);
@@ -2015,7 +2034,7 @@ namespace kiln::ui {
     }
 
     void ContentCaptureManager::UpdateCopy() {
-        const auto& nodes = m_Delegate.Nodes();
+        const auto& nodes = m_Delegate.ServiceNodes();
         auto copy = [&](const AccessibilityNode& n) {
             Copy c;
             c.config = n.config;
@@ -2029,7 +2048,7 @@ namespace kiln::ui {
 
     void ContentCaptureManager::CheckForChanges() {
         if (!m_Enabled) return;
-        const auto& nodes = m_Delegate.Nodes();
+        const auto& nodes = m_Delegate.ServiceNodes();
         // sendContentCaptureDisappearEvents.
         for (const auto& [id, copy] : m_Previous)
             if (!nodes.count(id)) {

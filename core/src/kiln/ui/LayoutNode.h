@@ -135,6 +135,9 @@ namespace kiln::ui {
         // zSortedChildren: by zIndex, then placement order (how they draw, last on top).
         std::vector<LayoutNode*> ZSortedChildren() const;
         bool IsPlaced() const { return m_Placed; }
+        bool IsUserInteractionDisabled() const { return m_DisabledInteractionCount != 0; }
+        bool IsInUserInteractionDisabledSubtree() const;
+        void ChangeDisabledInteractionCount(int delta);
         // A modifier's coordinator may be unplaced even when the outer node is placed (a
         // layout modifier can hide what it wraps). Null checks the innermost content.
         bool IsModifierPlaced(const ModifierNode* at = nullptr) const;
@@ -294,6 +297,7 @@ namespace kiln::ui {
         std::vector<std::shared_ptr<const ModifierElement>> m_Elements;
         std::vector<std::unique_ptr<ModifierNode>> m_Nodes;
         bool m_HasLayoutAware = false;
+        int m_DisabledInteractionCount = 0;
         void DispatchPlaced();
         void DispatchRemeasured();
         void DispatchUnplaced();
@@ -487,6 +491,9 @@ namespace kiln::ui {
         void InvalidateFocusOf(LayoutNode& n) { ScheduleFocusInvalidation(n); }
         bool ClearFocus(bool force = false);
         // autoClearFocusBehavior (ComposeView's).
+        // Optional on the owner, as Compose's isCancelPointerInputOnUnplacedEnabled
+        // is off by default. This does not detach or reset the rest of the node.
+        void SetCancelPointerInputOnUnplaced(bool enabled) { m_CancelPointerInputOnUnplaced = enabled; }
         void SetAutoClearFocusBehavior(AutoClearFocusBehavior b) { m_AutoClearFocus = b; }
         // preferredFrameRate: content drawn in a frame votes (a rate in Hz, or a category as a
         // negative value); the host reads the last frame's result after drawing.
@@ -522,11 +529,15 @@ namespace kiln::ui {
         bool DispatchIndirectPointerEvent(IndirectPointerEvent& event);
         // Interaction barriers (InteractionBarrierNode): a focus target that a barrier drawn
         // above it fully covers cannot take focus, is skipped by search, and loses focus.
-        void RegisterInteractionBarrier(const LayoutNode* n) { m_Barriers.push_back(n); }
-        void UnregisterInteractionBarrier(const LayoutNode* n) {
-            m_Barriers.erase(std::remove(m_Barriers.begin(), m_Barriers.end(), n), m_Barriers.end());
-        }
+        void RegisterInteractionBarrier(const ModifierNode* n) { m_Barriers.push_back(n); }
+        void UnregisterInteractionBarrier(const ModifierNode* n) { std::erase(m_Barriers, n); }
         bool IsOccludedByInteractionBarrier(const FocusTargetNode& t) const;
+        bool IsOccludedByInteractionBarrier(const LayoutNode& node, Rect target) const;
+        bool HasInteractionFilters() const { return m_DisabledInteractionCount != 0 || !m_Barriers.empty(); }
+        bool IsInteractionBarrier(const LayoutNode& node) const {
+            for (auto* m : m_Barriers) if (m->Owner() == &node) return true;
+            return false;
+        }
         void DispatchIndirectPointerCancel();
         // The modifiers of one kind on the focused path, root first (the key dispatch path).
         template <typename T> std::vector<T*> FocusedPath(T* (ModifierNode::*as)());
@@ -655,7 +666,7 @@ namespace kiln::ui {
         std::optional<text::AnnotatedString> ClipboardAnnotatedText() const;
         std::optional<std::string> ClipboardText() const;
         bool ClipboardHasText() const;
-        // Clipboard.getClipEntry with its metadata (text items only without a host).
+        // Clipboard.getClipEntry with its metadata (also retained on the entry).
         std::optional<std::pair<ClipEntry, ClipMetadata>> ClipboardClip() const;
         std::optional<ClipMetadata> ClipboardMetadata() const;
         // Content URIs from clips and the keyboard (ContentResolver.openInputStream), and the
@@ -831,6 +842,7 @@ namespace kiln::ui {
             return id;
         }
         void RemoveInteropView(int id) {
+            m_BlockedInteropViews.erase(id);
             if (m_InteropViews.erase(id) && m_InteropHost.release) m_InteropHost.release(id);
         }
         // The View on `node`'s element (0: none), for accessibility.
@@ -946,7 +958,7 @@ namespace kiln::ui {
         RectRegistry m_Rects;
         MagnifierHost m_Magnifier;
         ContentHost m_Content;
-        std::optional<std::string> m_LocalClip;   // without a host (tests): an in-process clipboard
+        std::optional<ClipEntry> m_LocalClip;   // without a host (tests): an in-process clipboard
         std::optional<text::AnnotatedString> m_LocalStyledClip;
         TextToolbarHost m_ToolbarHost;
         TextToolbarClient* m_ToolbarClient = nullptr;
@@ -1060,6 +1072,7 @@ namespace kiln::ui {
         std::shared_ptr<gfx::shadow::ShadowContext> m_ShadowContext = std::make_shared<gfx::shadow::ShadowContext>();
         ViewConfiguration m_Config;
         InputDevices m_InputDevices;
+        bool m_CancelPointerInputOnUnplaced = false;
         AutoClearFocusBehavior m_AutoClearFocus = AutoClearFocusBehavior::Default;
         FrameRateVote m_FrameRate, m_LastFrameRate;
         struct Tracked { std::vector<HitEntry> path; Offset position, windowOriginOnScreen; bool pressed = false; std::int64_t uptime = 0; PointerType type{}; };
@@ -1067,7 +1080,9 @@ namespace kiln::ui {
         bool m_ProcessingPointer = false;
         FocusTargetNode m_RootFocus;
         FocusTargetNode* m_ActiveFocus = nullptr;
-        std::vector<const LayoutNode*> m_Barriers;
+        int m_DisabledInteractionCount = 0;
+        std::vector<const ModifierNode*> m_Barriers;
+        void CancelPointerInputInSubtree(LayoutNode& root);
         std::set<LayoutNode*> m_FocusInvalid;
         bool m_FocusTargetLost = false;   // the focused node went away: every state changes
         bool m_FocusCaptured = false;
@@ -1085,6 +1100,7 @@ namespace kiln::ui {
         InteropViewHost m_InteropHost;
         SpellCheckHost m_SpellCheckHost;
         std::map<int, InteropViewClient*> m_InteropViews;
+        std::unordered_set<int> m_BlockedInteropViews;
         int m_NextInteropView = 1;
         std::map<int, ExternalSurfaceEntry> m_ExternalSurfaces;
         int m_NextExternalSurface = 1;
