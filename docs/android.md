@@ -1159,9 +1159,10 @@ kiln::media::MediaItem WithSubtitles() {
   QuickTime files, including fragmented MP4, also expose separate CEA-608 (`c608`) tracks.
   Matroska files expose embedded
   SubRip, SSA/ASS, WebVTT, PGS, VobSub and DVB tracks from local files, app assets, or HTTP
-  servers that support byte ranges. Local standalone MPEG-TS files expose the closed-caption
-  services declared in their PMT. Standalone TS and `c608` caption extraction over HTTP are
-  not supported yet.
+  servers that support byte ranges. Standalone MPEG-TS files expose the caption services
+  declared in their PMT, both locally and over HTTP with byte ranges. HTTP `c608` tracks and
+  embedded Matroska or MPEG-TS captions from servers without byte-range support are not yet
+  supported.
 
 ### Streaming
 

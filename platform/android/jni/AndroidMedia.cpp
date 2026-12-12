@@ -5,6 +5,7 @@
 // media::stream's loaders: each track reads their pieces (runs of one rendition's segments)
 // through an extractor per piece, switching renditions at segment boundaries.
 #include "AndroidMedia.h"
+#include "AndroidTsCaptions.h"
 
 #include "kiln/jvm/Jvm.h"
 #include "kiln/media/Cea608.h"
@@ -827,6 +828,7 @@ namespace kiln::android {
                 m_EmbeddedTextParser.reset();
                 m_InbandCaptions.reset();
                 m_InbandFormats.clear();
+                m_RemoteTsCaptions.reset();
                 m_ProgressiveCaptionInput.reset();
                 m_ProgressiveCaptionVideo = -1;
                 m_ProgressiveCaptionNextUs = media::kTimeUnset;
@@ -905,11 +907,16 @@ namespace kiln::android {
                         const std::string_view mime(value);
                         if (!m_Source->url.empty() && (mime.find("matroska") != std::string_view::npos || mime.ends_with("/webm"))) {
                             m_RemoteMatroskaText = std::make_unique<media::stream::RemoteMatroskaText>(net::GetHttpEngine(), m_Source->url);
-                        } else if ((mime == "video/mp2ts" || mime == media::stream::MimeTypes::VIDEO_MP2T) && LocalSourceSize(*m_Source) &&
-                                   std::ranges::find(m_Types, media::TrackType::Video) != m_Types.end()) {
-                            if (auto captions = media::stream::ReadTsCaptionServices(LocalSourceSize(*m_Source), [&](auto at, auto bytes) {
-                                return ReadLocalSource(*m_Source, at, bytes.data(), bytes.size());
-                            })) m_InbandFormats = std::move(*captions);
+                        } else if (mime == "video/mp2ts" || mime == media::stream::MimeTypes::VIDEO_MP2T) {
+                            const auto first = std::ranges::find(m_Types, media::TrackType::Video);
+                            if (first != m_Types.end()) {
+                                m_ProgressiveCaptionVideo = int(first - m_Types.begin());
+                                if (!m_Source->url.empty()) {
+                                    m_RemoteTsCaptions = std::make_unique<AndroidTsCaptions>(net::GetHttpEngine(), m_Source->url, m_ProgressiveCaptionVideo);
+                                } else if (auto captions = media::stream::ReadTsCaptionServices(LocalSourceSize(*m_Source), [&](auto at, auto bytes) {
+                                    return ReadLocalSource(*m_Source, at, bytes.data(), bytes.size());
+                                })) m_InbandFormats = std::move(*captions);
+                            }
                         }
                     }
                 }
@@ -917,9 +924,6 @@ namespace kiln::android {
                 if (probeSource) AMediaDataSource_delete(probeSource);
                 if (!anyAudioOrVideo) return Fail("no audio or video in " + uri, media::PlaybackException::ParsingContainerUnsupported);
                 const auto [videoIndex, audioIndex] = SelectTracks();
-                const auto firstVideo = std::ranges::find(m_Types, media::TrackType::Video);
-                if (firstVideo != m_Types.end() && !m_InbandFormats.empty())
-                    m_ProgressiveCaptionVideo = int(firstVideo - m_Types.begin());
                 ReportTracks(videoIndex, audioIndex);
                 if (videoIndex >= 0 && !(m_Video = OpenTrack(videoIndex)))
                     return Fail("cannot read the video of " + uri, media::PlaybackException::ParsingContainerMalformed);
@@ -927,7 +931,7 @@ namespace kiln::android {
                     return Fail("cannot read the audio of " + uri, media::PlaybackException::ParsingContainerMalformed);
                 for (Track* t : { m_Video.get(), m_Audio.get() }) {
                     if (!t || startUs <= 0) continue;
-                    AMediaExtractor_seekTo(t->extractor, startUs, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
+                    SeekProgressiveTrack(*t, startUs);
                     t->seekTargetUs = startUs;
                 }
                 m_State.durationMs = m_DurationUs >= 0 ? m_DurationUs / 1000 : -1;
@@ -996,6 +1000,20 @@ namespace kiln::android {
                 AMediaFormat_getString(t->format, AMEDIAFORMAT_KEY_MIME, &mime);
                 t->mime = mime ? mime : "";
                 return t;
+            }
+
+            void SeekProgressiveTrack(Track& t, std::int64_t positionUs) {
+                const auto result = AMediaExtractor_seekTo(t.extractor, positionUs, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
+                if (!m_RemoteTsCaptions || (result == AMEDIA_OK && AMediaExtractor_getSampleTrackIndex(t.extractor) >= 0)) return;
+                // AOSP's URL TS extractor can scan to EOS when the last sync point
+                // it knows precedes the target, even with PREVIOUS_SYNC. Retain the
+                // original target and let the codec discard the preroll instead.
+                if (AMediaExtractor_seekTo(t.extractor, 0, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC) == AMEDIA_OK &&
+                    AMediaExtractor_getSampleTrackIndex(t.extractor) >= 0) return;
+                if (auto fresh = OpenTrack(t.index)) {
+                    std::swap(t.extractor, fresh->extractor);
+                    std::swap(t.dataSource, fresh->dataSource);
+                }
             }
 
             bool CreateAudioCodec() {
@@ -1067,7 +1085,7 @@ namespace kiln::android {
                 if (window && CreateVideoCodec(window)) {
                     // Decode from the keyframe before the clock, showing from the clock on.
                     std::int64_t now = ClockUs();
-                    AMediaExtractor_seekTo(m_Video->extractor, now, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
+                    SeekProgressiveTrack(*m_Video, now);
                     m_Video->inputDone = m_Video->outputDone = false;
                     m_Video->seekTargetUs = now;
                     m_FirstFrameRendered = false;
@@ -1500,12 +1518,8 @@ namespace kiln::android {
             }
             void CaptionPayload(const Track& track, std::int64_t timeUs, std::span<const std::uint8_t> bytes) {
                 if (!track.video || !m_InbandCaptions) return;
-                using namespace media::stream;
-                std::optional<CeaVideoCodec> codec;
-                if (track.mime == MimeTypes::VIDEO_H264) codec = CeaVideoCodec::Avc;
-                else if (track.mime == MimeTypes::VIDEO_H265) codec = CeaVideoCodec::Hevc;
-                else if (track.mime == MimeTypes::VIDEO_MPEG2) codec = CeaVideoCodec::Mpeg2;
-                if (codec) ReadCeaVideoSample(bytes, *codec, [&](auto data) { m_InbandCaptions->Queue(timeUs, data); });
+                if (auto codec = CaptionVideoCodec(track.mime))
+                    media::stream::ReadCeaVideoSample(bytes, *codec, [&](auto data) { m_InbandCaptions->Queue(timeUs, data); });
             }
             void CaptionSample(const Track& track, const SampleSource::Item& item) {
                 if (!item.encrypted && item.timeUs >= item.minPresentationUs) CaptionPayload(track, item.timeUs, item.data);
@@ -1515,15 +1529,15 @@ namespace kiln::android {
                 // A separate cursor replays CEA commands from the beginning to recover state.
                 if (m_ProgressiveCaptionVideo < 0 || m_InbandTrack < 0) return;
                 m_ProgressiveCaptionInput.reset();
-                m_ProgressiveCaptionInput = OpenTrack(m_ProgressiveCaptionVideo);
+                if (m_RemoteTsCaptions) m_RemoteTsCaptions->Restart(true);
+                else m_ProgressiveCaptionInput = OpenTrack(m_ProgressiveCaptionVideo);
                 m_ProgressiveCaptionNextUs = media::kTimeUnset;
-                m_ProgressiveCaptionPreroll = bool(m_ProgressiveCaptionInput);
+                m_ProgressiveCaptionPreroll = m_RemoteTsCaptions || m_ProgressiveCaptionInput;
                 m_InbandCaptions = std::make_unique<media::stream::CeaTrackBuffer>(m_InbandFormats);
             }
-            void FeedProgressiveCaptions() {
+            void FeedProgressiveCaptions(std::int64_t through) {
                 auto* t = m_ProgressiveCaptionInput.get();
                 if (!t || t->inputDone) return;
-                const auto through = ClockUs() + 250'000;
                 for (int i = 0; i < 64 && !t->inputDone; ++i) {
                     const auto size = AMediaExtractor_getSampleSize(t->extractor);
                     if (size < 0) { t->inputDone = true; break; }
@@ -1538,12 +1552,27 @@ namespace kiln::android {
                 }
             }
             void ProcessInbandCaptions() {
-                FeedProgressiveCaptions();
-                if (!m_InbandCaptions) return;
+                if (!m_RemoteTsCaptions && !m_InbandCaptions) return;
                 const auto now = ClockUs();
+                const auto through = now + 250'000;
+                bool prerollPending = false;
+                if (m_RemoteTsCaptions) {
+                    auto update = m_RemoteTsCaptions->Poll(through);
+                    if (update.formats) {
+                        m_InbandFormats = std::move(*update.formats);
+                        ReportTracks(m_SelectedVideo, m_SelectedAudio);
+                    }
+                    if (m_InbandCaptions)
+                        for (const auto& packet : update.packets) m_InbandCaptions->Queue(packet.timeUs, packet.data);
+                    prerollPending = !update.ended && update.nextUs <= now;
+                } else {
+                    FeedProgressiveCaptions(through);
+                    prerollPending = m_ProgressiveCaptionInput && !m_ProgressiveCaptionInput->inputDone && m_ProgressiveCaptionNextUs <= now;
+                }
+                if (!m_InbandCaptions) return;
                 auto cues = m_InbandCaptions->Advance(now, m_InbandTrack);
-                if (m_ProgressiveCaptionPreroll && m_ProgressiveCaptionInput) {
-                    if (!m_ProgressiveCaptionInput->inputDone && m_ProgressiveCaptionNextUs <= now) return;
+                if (m_ProgressiveCaptionPreroll) {
+                    if (prerollPending) return;
                     m_ProgressiveCaptionPreroll = false;
                     if (!cues) cues = m_InbandCaptions->Current(m_InbandTrack);
                 }
@@ -1670,6 +1699,8 @@ namespace kiln::android {
                 m_MatroskaTrack = 0;
                 m_InbandTrack = -1;
                 m_ProgressiveCaptionInput.reset();
+                m_ProgressiveCaptionPreroll = false;
+                if (m_RemoteTsCaptions) m_RemoteTsCaptions->Restart(false);
                 if (!m_Adaptive) m_InbandCaptions.reset();
                 m_Mp4CaptionPlayback.reset();
                 m_MatroskaTextBusy = false;
@@ -1946,6 +1977,7 @@ namespace kiln::android {
                 if (m_Rtsp) return true;   // samples arrive without a wake-up
                 if (!m_Adaptive) return Mp4CaptionsDue(m_ClockBaseUs) || (m_MatroskaTextBusy && m_MatroskaReadThroughUs <= m_ClockBaseUs) ||
                                         (m_ProgressiveCaptionInput && !m_ProgressiveCaptionInput->inputDone && m_ProgressiveCaptionNextUs <= m_ClockBaseUs + 250'000) ||
+                                        (m_RemoteTsCaptions && m_RemoteTsCaptions->Busy()) ||
                                         (m_RemoteMatroskaText && m_RemoteMatroskaText->Busy());
                 if (m_State.state == media::PlaybackState::Buffering) return true;
                 // A subtitle can arrive after playback has paused and A/V has finished loading.
@@ -2340,7 +2372,7 @@ namespace kiln::android {
                         if (t->reinitFormat) AMediaFormat_delete(t->reinitFormat);
                         t->reinitFormat = nullptr;
                     } else {
-                        AMediaExtractor_seekTo(t->extractor, us, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
+                        SeekProgressiveTrack(*t, us);
                     }
                     if (t->codec && (t->fed || t->inputDone)) {
                         // A flush before the first output format can discard the codec-specific
@@ -2899,6 +2931,7 @@ namespace kiln::android {
             std::uint64_t m_TextGeneration = 0;
             std::vector<media::Format> m_InbandFormats;
             int m_ProgressiveCaptionVideo = -1;
+            std::unique_ptr<AndroidTsCaptions> m_RemoteTsCaptions;
             std::unique_ptr<Track> m_ProgressiveCaptionInput;
             std::int64_t m_ProgressiveCaptionNextUs = media::kTimeUnset;
             bool m_ProgressiveCaptionPreroll = false;
