@@ -1024,6 +1024,63 @@ TEST(CameraPhysicalOutputsUseDeclaredSensorsOnTheLogicalDevice) {
     CHECK(closes == 1);
 }
 
+TEST(CameraDualPhysicalPreviewUsesOneDeviceAndIndependentSurfaces) {
+    struct Reset { ~Reset() { SetCameraHost({}); } } reset;
+    CameraHost::Callbacks session;
+    CameraOutputs current;
+    int opens = 0, configures = 0, closes = 0;
+    SetCameraHost({
+        .open = [&](const std::string& id, CameraHost::Callbacks cb) {
+            CHECK(id == "logical");
+            session = std::move(cb);
+            ++opens;
+            return std::uint64_t(40);
+        },
+        .configure = [&](std::uint64_t id, const CameraOutputs& outputs, const CameraRequest&) {
+            CHECK(id == 40);
+            current = outputs;
+            ++configures;
+            return true;
+        },
+        .close = [&](std::uint64_t id) { CHECK(id == 40); ++closes; },
+        .physicalCameras = [](const std::string&) {
+            return std::vector<PhysicalCameraInfo>{
+                { .id = "wide", .facing = LensFacing::Front, .sensorOrientation = 90, .previewSizes = { { 1280, 960 } } },
+                { .id = "ultrawide", .facing = LensFacing::Front, .sensorOrientation = 270, .previewSizes = { { 640, 480 } } },
+            };
+        },
+    });
+    const auto secondary = CameraPreviewStream::Secondary;
+    {
+        Camera onlySecond("logical", { .physicalCameras = { .secondaryPreview = "wide" } });
+        Camera duplicate("logical", { .physicalCameras = { .preview = "wide", .secondaryPreview = "wide" } });
+        Camera unknown("logical", { .physicalCameras = { .preview = "wide", .secondaryPreview = "missing" } });
+        CHECK(onlySecond.State().error == CameraState::Error::StreamConfig && duplicate.State().error == CameraState::Error::StreamConfig &&
+              unknown.State().error == CameraState::Error::StreamConfig && opens == 0);
+    }
+    {
+        Camera camera("logical", { .physicalCameras = { .preview = "wide", .secondaryPreview = "ultrawide" } });
+        CHECK((camera.PreviewSize() == ui::IntSize{ 1280, 960 } && camera.PreviewSize(secondary) == ui::IntSize{ 640, 480 }));
+        CHECK(camera.PreviewRotationDegrees(90) == 180 && camera.PreviewRotationDegrees(90, secondary) == 0 &&
+              camera.PreviewLensFacing(secondary) == LensFacing::Front);
+        const ui::PlatformSurface a{ reinterpret_cast<void*>(1) }, b{ reinterpret_cast<void*>(2) };
+        camera.SetPreviewSurface(a, camera.PreviewSize());
+        camera.SetPreviewSurface(b, camera.PreviewSize(secondary), secondary);
+        CHECK(opens == 1 && configures == 0);
+        session.onOpened();
+        CHECK(configures == 1 && current.preview == a && current.secondaryPreview == b &&
+              current.physicalCameras.preview == "wide" && current.physicalCameras.secondaryPreview == "ultrawide");
+        camera.SetPreviewSurface({}, {});
+        CHECK(configures == 2 && !current.preview.nativeWindow && current.secondaryPreview == b);
+        camera.SetPreviewSurface(a, camera.PreviewSize());
+        camera.SetPreviewSurface({}, {}, secondary);
+        CHECK(configures == 4 && current.preview == a && !current.secondaryPreview.nativeWindow);
+        camera.SetPreviewSurface(a, camera.PreviewSize(secondary), secondary);
+        CHECK(configures == 4 && closes == 1 && camera.State().error == CameraState::Error::StreamConfig);
+    }
+    CHECK(closes == 1);
+}
+
 TEST(RecordingLimitsMatchCameraX) {
     using kiln::media::detail::RecordingLimits;
     const RecordingLimits limits(1000, 100);

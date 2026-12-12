@@ -410,6 +410,9 @@ namespace kiln::media {
             const auto it = std::ranges::find(physicalInfos, id, &PhysicalCameraInfo::id);
             return it != physicalInfos.end() ? &*it : nullptr;
         }
+        const std::string& PreviewPhysicalId(CameraPreviewStream stream) const {
+            return stream == CameraPreviewStream::Secondary ? outputs.physicalCameras.secondaryPreview : outputs.physicalCameras.preview;
+        }
         int Rotation(const std::string& physicalId, int displayRotation) const {
             if (const auto* sensor = Physical(physicalId)) return RotateFromSensor(sensor->facing, sensor->sensorOrientation, displayRotation);
             return PreviewRotation(info, displayRotation);
@@ -516,7 +519,7 @@ namespace kiln::media {
             return Has(info.afModes, kAfModeAuto) ? kAfModeAuto : kAfModeOff;
         }
         bool Extended() const { return options.extensionMode != ExtensionMode::None; }
-        bool HasPreview() const { return outputs.preview.nativeWindow != nullptr; }
+        bool HasPreview() const { return outputs.preview.nativeWindow || outputs.secondaryPreview.nativeWindow; }
         bool HasExtensionRequestOutput() const { return HasPreview() || outputs.jpegSize.width > 0; }
         bool HasExtensionZoom() const { return info.zoomRatioControl || extensionControls.cropRegion; }
         bool HasExtensionMetering() const { return info.maxAfRegions > 0 || info.maxAeRegions > 0 || info.maxAwbRegions > 0; }
@@ -699,8 +702,8 @@ namespace kiln::media {
         // --- focus and metering (FocusMeteringControl) -------------------------------------------
 
         float DefaultAspectRatio() const {
-            if (outputs.previewSize.width > 0 && outputs.previewSize.height > 0)
-                return float(outputs.previewSize.width) / float(outputs.previewSize.height);
+            const auto size = outputs.preview.nativeWindow ? outputs.previewSize : outputs.secondaryPreviewSize;
+            if (size.width > 0 && size.height > 0) return float(size.width) / float(size.height);
             const ui::IntRect c = CropRegion();
             return c.Height() > 0 ? float(c.Width()) / float(c.Height()) : 1.0f;
         }
@@ -871,7 +874,12 @@ namespace kiln::media {
                 const auto* sensor = m.Physical(id);
                 return enabled && sensor && ChooseCaptureSize(sensor->*sizes).width > 0;
             };
+            if (!routes.secondaryPreview.empty() && (routes.preview.empty() || routes.preview == routes.secondaryPreview)) {
+                m.OnError(CameraState::Error::StreamConfig, "Dual physical preview requires two distinct sensor IDs.");
+                return;
+            }
             if (!canRoute(routes.preview, true, &PhysicalCameraInfo::previewSizes) ||
+                !canRoute(routes.secondaryPreview, true, &PhysicalCameraInfo::previewSizes) ||
                 !canRoute(routes.imageCapture, options.imageCapture.has_value(), &PhysicalCameraInfo::jpegSizes) ||
                 !canRoute(routes.imageAnalysis, options.imageAnalysis.has_value(), &PhysicalCameraInfo::yuvSizes) ||
                 !canRoute(routes.videoCapture, options.videoCapture.has_value(), &PhysicalCameraInfo::previewSizes)) {
@@ -1581,37 +1589,52 @@ namespace kiln::media {
         return Recording(state);
     }
 
-    void Camera::SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size) {
+    void Camera::SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size) { SetPreviewSurface(surface, size, CameraPreviewStream::Primary); }
+    void Camera::SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream) {
         auto owner = m_Impl;
         Impl& m = *owner;
-        if (m.outputs.preview == surface && m.outputs.previewSize == size) return;
-        if (const auto* sensor = m.Physical(m.outputs.physicalCameras.preview); surface.nativeWindow && sensor &&
+        const bool secondary = stream == CameraPreviewStream::Secondary;
+        if (secondary && m.outputs.physicalCameras.secondaryPreview.empty()) return;
+        auto& window = secondary ? m.outputs.secondaryPreview : m.outputs.preview;
+        auto& dimensions = secondary ? m.outputs.secondaryPreviewSize : m.outputs.previewSize;
+        const auto other = secondary ? m.outputs.preview : m.outputs.secondaryPreview;
+        if (!surface.nativeWindow) size = {};
+        if (window == surface && dimensions == size) return;
+        if (surface.nativeWindow && surface == other) {
+            m.OnError(CameraState::Error::StreamConfig, "Two camera previews cannot share the same surface.");
+            return;
+        }
+        if (const auto* sensor = m.Physical(m.PreviewPhysicalId(stream)); surface.nativeWindow && sensor &&
             std::ranges::find(sensor->previewSizes, size) == sensor->previewSizes.end()) {
             m.OnError(CameraState::Error::StreamConfig, "The physical camera does not expose that preview size.");
             return;
         }
         const bool detach = m.Extended() && m.HasPreview() && !surface.nativeWindow;
-        m.outputs.preview = surface;
-        m.outputs.previewSize = surface.nativeWindow ? size : ui::IntSize{};
+        window = surface;
+        dimensions = size;
         m.Configure();
         if (detach && !m.HasPreview()) {
             m.OnExtensionRequestError(m.requestRevision, "The extension preview was detached.");
             if (!m.HasPreview()) m.CancelFocusNow();
         }
     }
-    ui::IntSize Camera::PreviewSize() const {
+    ui::IntSize Camera::PreviewSize() const { return PreviewSize(CameraPreviewStream::Primary); }
+    ui::IntSize Camera::PreviewSize(CameraPreviewStream stream) const {
         // Preview's default: 4:3 within 1080p. Don't replace a physical stream with a logical one.
         const auto& m = *m_Impl;
-        const auto* sensor = m.Physical(m.outputs.physicalCameras.preview);
+        const auto* sensor = m.Physical(m.PreviewPhysicalId(stream));
+        if (!sensor && stream == CameraPreviewStream::Secondary) return {};
         const auto size = ChoosePreviewSize(sensor ? sensor->previewSizes : m.info.previewSizes, 4.0f / 3.0f);
         return size.width > 0 || !sensor ? size : ChooseCaptureSize(sensor->previewSizes, 4.0f / 3.0f);
     }
-    LensFacing Camera::PreviewLensFacing() const {
-        if (const auto* sensor = m_Impl->Physical(m_Impl->outputs.physicalCameras.preview)) return sensor->facing;
+    LensFacing Camera::PreviewLensFacing() const { return PreviewLensFacing(CameraPreviewStream::Primary); }
+    LensFacing Camera::PreviewLensFacing(CameraPreviewStream stream) const {
+        if (const auto* sensor = m_Impl->Physical(m_Impl->PreviewPhysicalId(stream))) return sensor->facing;
         return m_Impl->info.facing;
     }
-    int Camera::PreviewRotationDegrees(int displayRotation) const {
-        return m_Impl->Rotation(m_Impl->outputs.physicalCameras.preview, displayRotation);
+    int Camera::PreviewRotationDegrees(int displayRotation) const { return PreviewRotationDegrees(displayRotation, CameraPreviewStream::Primary); }
+    int Camera::PreviewRotationDegrees(int displayRotation, CameraPreviewStream stream) const {
+        return m_Impl->Rotation(m_Impl->PreviewPhysicalId(stream), displayRotation);
     }
 
 }

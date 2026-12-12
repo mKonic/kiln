@@ -1357,7 +1357,10 @@ ID and set `CameraOptions::physicalCameras` to select a sensor for each output y
 route. Empty IDs leave those outputs on the logical camera. A selected output uses that
 sensor's sizes and orientation; controls still belong to the logical camera. Invalid IDs or
 unsupported configurations fail without quietly rerouting the stream. Vendor extension
-sessions do not allow physical output selection.
+sessions do not allow physical output selection. Set `physicalCameras.preview` and
+`physicalCameras.secondaryPreview` to two different members of the same logical camera to
+show two previews from one device. Pass `CameraPreviewOptions{ .stream =
+CameraPreviewStream::Secondary }` to the second `CameraPreview`.
 
 To take pictures and control the camera, open a `media::Camera` with still capture. It works
 like CameraX's `Camera` from `bindToLifecycle`:

@@ -72,12 +72,15 @@ namespace kiln::android {
             ACameraDevice* device = nullptr;
             ACameraCaptureSession* session = nullptr;
             ACaptureSessionOutputContainer* outputs = nullptr;
-            ACaptureSessionOutput* previewOutput = nullptr;
+            struct PreviewOutput {
+                ACaptureSessionOutput* output = nullptr;
+                ACameraOutputTarget* target = nullptr;
+                ANativeWindow* window = nullptr;
+            };
+            std::array<PreviewOutput, 2> previews;
             ACaptureSessionOutput* jpegOutput = nullptr;
-            ACameraOutputTarget* previewTarget = nullptr;
             ACameraOutputTarget* jpegTarget = nullptr;
             ACaptureRequest* repeating = nullptr;
-            ANativeWindow* preview = nullptr;
             AImageReader* reader = nullptr;
             ANativeWindow* readerWindow = nullptr;   // owned by the reader
             AImageReader* analysis = nullptr;        // YUV_420_888 frames for ImageAnalysis
@@ -112,22 +115,24 @@ namespace kiln::android {
                     session = nullptr;
                 }
                 if (repeating) ACaptureRequest_free(std::exchange(repeating, nullptr));
-                if (previewTarget) ACameraOutputTarget_free(std::exchange(previewTarget, nullptr));
+                for (auto& preview : previews) if (preview.target) ACameraOutputTarget_free(std::exchange(preview.target, nullptr));
                 if (analysisTarget) ACameraOutputTarget_free(std::exchange(analysisTarget, nullptr));
                 if (recordTarget) ACameraOutputTarget_free(std::exchange(recordTarget, nullptr));
                 if (jpegTarget) ACameraOutputTarget_free(std::exchange(jpegTarget, nullptr));
                 if (outputs) {
-                    if (previewOutput) ACaptureSessionOutputContainer_remove(outputs, previewOutput);
+                    for (auto& preview : previews) if (preview.output) ACaptureSessionOutputContainer_remove(outputs, preview.output);
                     if (jpegOutput) ACaptureSessionOutputContainer_remove(outputs, jpegOutput);
                     if (analysisOutput) ACaptureSessionOutputContainer_remove(outputs, analysisOutput);
                     if (recordOutput) ACaptureSessionOutputContainer_remove(outputs, recordOutput);
                     ACaptureSessionOutputContainer_free(std::exchange(outputs, nullptr));
                 }
-                if (previewOutput) ACaptureSessionOutput_free(std::exchange(previewOutput, nullptr));
+                for (auto& preview : previews) {
+                    if (preview.output) ACaptureSessionOutput_free(std::exchange(preview.output, nullptr));
+                    if (preview.window) ANativeWindow_release(std::exchange(preview.window, nullptr));
+                }
                 if (jpegOutput) ACaptureSessionOutput_free(std::exchange(jpegOutput, nullptr));
                 if (analysisOutput) ACaptureSessionOutput_free(std::exchange(analysisOutput, nullptr));
                 if (recordOutput) ACaptureSessionOutput_free(std::exchange(recordOutput, nullptr));
-                if (preview) ANativeWindow_release(std::exchange(preview, nullptr));
             }
             // On the main thread (Close): the session, the device, then the readers. A callback
             // may still hold the Device (plain data then), never its camera2 objects.
@@ -473,7 +478,8 @@ namespace kiln::android {
                 AImageReader_setImageListener(d->analysis, &listener);
                 AImageReader_getWindow(d->analysis, &d->analysisWindow);
             }
-            if (!outputs.preview.nativeWindow && !d->readerWindow && !d->analysisWindow && !d->recordWindow) return true;   // nothing to stream to yet
+            if (!outputs.preview.nativeWindow && !outputs.secondaryPreview.nativeWindow && !d->readerWindow && !d->analysisWindow && !d->recordWindow)
+                return true;   // nothing to stream to yet
             if (ACaptureSessionOutputContainer_create(&d->outputs) != ACAMERA_OK) return false;
             auto add = [&](ANativeWindow* window, const std::string& physicalId, ACaptureSessionOutput*& output, ACameraOutputTarget*& target) {
                 const auto created = physicalId.empty() ? ACaptureSessionOutput_create(window, &output)
@@ -482,11 +488,14 @@ namespace kiln::android {
                        ACameraOutputTarget_create(window, &target) == ACAMERA_OK;
             };
             const auto& routes = outputs.physicalCameras;
-            if (outputs.preview.nativeWindow) {
-                d->preview = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
-                ANativeWindow_acquire(d->preview);
-                if (!add(d->preview, routes.preview, d->previewOutput, d->previewTarget)) return false;
-            }
+            const auto addPreview = [&](std::size_t slot, ui::PlatformSurface surface, const std::string& physicalId) {
+                if (!surface.nativeWindow) return true;
+                auto& preview = d->previews[slot];
+                preview.window = static_cast<ANativeWindow*>(surface.nativeWindow);
+                ANativeWindow_acquire(preview.window);
+                return add(preview.window, physicalId, preview.output, preview.target);
+            };
+            if (!addPreview(0, outputs.preview, routes.preview) || !addPreview(1, outputs.secondaryPreview, routes.secondaryPreview)) return false;
             if (d->readerWindow && !add(d->readerWindow, routes.imageCapture, d->jpegOutput, d->jpegTarget)) return false;
             if (d->analysisWindow && !add(d->analysisWindow, routes.imageAnalysis, d->analysisOutput, d->analysisTarget)) return false;
             if (d->recordWindow && !add(d->recordWindow, routes.videoCapture, d->recordOutput, d->recordTarget)) return false;
@@ -508,9 +517,9 @@ namespace kiln::android {
             d->resultCallbacks.onCaptureCompleted = &OnCompleted;
             d->stillCallbacks = d->resultCallbacks;
             d->stillCallbacks.onCaptureFailed = &OnStillFailed;
-            if (d->previewTarget || d->analysisTarget || d->recordTarget) {
+            if (d->previews[0].target || d->previews[1].target || d->analysisTarget || d->recordTarget) {
                 if (ACameraDevice_createCaptureRequest(d->device, TEMPLATE_PREVIEW, &d->repeating) != ACAMERA_OK) return false;
-                if (d->previewTarget) ACaptureRequest_addTarget(d->repeating, d->previewTarget);
+                for (const auto& preview : d->previews) if (preview.target) ACaptureRequest_addTarget(d->repeating, preview.target);
                 if (d->analysisTarget) ACaptureRequest_addTarget(d->repeating, d->analysisTarget);
                 if (d->recordTarget) ACaptureRequest_addTarget(d->repeating, d->recordTarget);
                 Apply(d->repeating, request);
@@ -534,10 +543,13 @@ namespace kiln::android {
 
         void Trigger(std::uint64_t handle, const media::CameraRequest& request, media::CameraTrigger trigger) {
             auto d = Find(handle);
-            if (!d || !d->session || (!d->previewTarget && !d->analysisTarget)) return;
+            if (!d || !d->session) return;
+            auto* target = d->previews[0].target ? d->previews[0].target : d->previews[1].target;
+            if (!target) target = d->analysisTarget;
+            if (!target) return;
             ACaptureRequest* r = nullptr;
             if (ACameraDevice_createCaptureRequest(d->device, TEMPLATE_PREVIEW, &r) != ACAMERA_OK) return;
-            ACaptureRequest_addTarget(r, d->previewTarget ? d->previewTarget : d->analysisTarget);
+            ACaptureRequest_addTarget(r, target);
             Apply(r, request, trigger);
             ACameraCaptureSession_capture(d->session, &d->resultCallbacks, 1, &r, nullptr);
             ACaptureRequest_free(r);
@@ -555,7 +567,9 @@ namespace kiln::android {
                 return;
             }
             ACaptureRequest_addTarget(r, d->jpegTarget);
-            if (d->previewTarget) ACaptureRequest_addTarget(r, d->previewTarget);
+            // The still does not need to target both preview sensors. Keep the primary
+            // preview if present, as on an ordinary Camera2 session.
+            if (d->previews[0].target) ACaptureRequest_addTarget(r, d->previews[0].target);
             Apply(r, request);
             const std::uint8_t q = std::uint8_t(std::clamp(quality, 1, 100));
             ACaptureRequest_setEntry_u8(r, ACAMERA_JPEG_QUALITY, 1, &q);

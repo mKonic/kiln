@@ -37,6 +37,7 @@ namespace kiln::foundation {
     struct CameraPreviewOptions {
         bool tapToFocus = true, pinchToZoom = true;
         kiln::Function<void(bool focused)> onTapToFocus;
+        media::CameraPreviewStream stream = media::CameraPreviewStream::Primary;
     };
     // A camera's preview (PreviewView), upright on the display, 4:3 within 1080p.
     void CameraPreview(const Modifier& modifier, media::Camera& camera, CameraPreviewOptions options = {});

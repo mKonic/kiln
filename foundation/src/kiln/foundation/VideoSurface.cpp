@@ -77,11 +77,14 @@ namespace kiln::foundation {
 
     void CameraPreview(const Modifier& modifier, media::Camera& camera, CameraPreviewOptions options) {
         auto& c = *rt::Composition::Current();
-        const ui::IntSize size = camera.PreviewSize();
+        const auto stream = options.stream;
+        const bool secondary = stream == media::CameraPreviewStream::Secondary;
+        const ui::IntSize size = camera.PreviewSize(stream);
+        if (secondary && size.width <= 0) return;  // No second physical preview bound.
         const int displayRotation = c.Read(ui::LocalConfiguration).displayRotation;
-        const int rotation = camera.PreviewRotationDegrees(displayRotation);
+        const int rotation = camera.PreviewRotationDegrees(displayRotation, stream);
         c.SideEffect([&camera, displayRotation] { camera.SetTargetRotation(displayRotation); });
-        const bool mirror = camera.PreviewLensFacing() == media::LensFacing::Front;
+        const bool mirror = camera.PreviewLensFacing(stream) == media::LensFacing::Front;
         // The frames come in the sensor's orientation (an image reader takes no transform from
         // the camera) and are turned here, as CameraX turns a TextureView's.
         auto& elementSize = RememberState(ui::IntSize{});
@@ -120,13 +123,14 @@ namespace kiln::foundation {
         std::optional<std::array<float, 9>> transform;
         const ui::IntSize e = elementSize.Get();
         if (e.width > 0 && e.height > 0) transform = media::PreviewTransform(rotation, mirror, float(e.width), float(e.height));
-        AndroidEmbeddedExternalSurface(m, true, size, transform, [cam, size](AndroidExternalSurfaceScope& scope) {
-            scope.OnSurface([cam, size](SurfaceCoroutineScope& surface, Surface window, int, int) -> rt::Task<> {
-                cam->SetPreviewSurface(window, size);
-                surface.OnDestroyed([cam](Surface) { cam->SetPreviewSurface({}, {}); });
+        const auto key = reinterpret_cast<std::uintptr_t>(cam) | std::uintptr_t(secondary);
+        AndroidEmbeddedExternalSurface(m, true, size, transform, [cam, size, stream](AndroidExternalSurfaceScope& scope) {
+            scope.OnSurface([cam, size, stream](SurfaceCoroutineScope& surface, Surface window, int, int) -> rt::Task<> {
+                cam->SetPreviewSurface(window, size, stream);
+                surface.OnDestroyed([cam, stream](Surface) { cam->SetPreviewSurface({}, {}, stream); });
                 co_return;
             });
-        }, rt::Key(std::int64_t(reinterpret_cast<std::intptr_t>(cam))));
+        }, rt::Key(std::int64_t(key)));
     }
 
     void CameraPreview(const Modifier& modifier, const std::string& cameraId, kiln::Function<void(std::string)> onError) {

@@ -75,7 +75,11 @@ namespace kiln::media {
     struct PhysicalCameraOutputs {
         // An empty ID leaves that stream on the logical camera's default routing.
         std::string preview, imageCapture, imageAnalysis, videoCapture;
-        bool Empty() const { return preview.empty() && imageCapture.empty() && imageAnalysis.empty() && videoCapture.empty(); }
+        // Dual preview: this and preview must identify distinct sensors of the same logical camera.
+        std::string secondaryPreview;
+        bool Empty() const {
+            return preview.empty() && imageCapture.empty() && imageAnalysis.empty() && videoCapture.empty() && secondaryPreview.empty();
+        }
         bool operator==(const PhysicalCameraOutputs&) const = default;
     };
 
@@ -430,6 +434,7 @@ namespace kiln::media {
 
     // The session's outputs: the preview surface (none: no preview yet), a JPEG stream for still
     // capture and a YUV_420_888 stream for analysis (an empty size: none).
+    enum class CameraPreviewStream { Primary, Secondary };
     enum class StillBufferFormat { Jpeg = 0, JpegR = 1, Yuv420 = 2 };
     struct CameraOutputs {
         ui::PlatformSurface preview;
@@ -437,6 +442,8 @@ namespace kiln::media {
         bool postviewEnabled = false;
         StillBufferFormat stillBufferFormat = StillBufferFormat::Jpeg;
         PhysicalCameraOutputs physicalCameras;
+        ui::PlatformSurface secondaryPreview;
+        ui::IntSize secondaryPreviewSize;
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {
@@ -576,9 +583,13 @@ namespace kiln::media {
 
         // The preview's surface (CameraPreview sets it); an empty surface stops the preview.
         void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size);
+        void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream);
         ui::IntSize PreviewSize() const;   // the size CameraPreview asks for
+        ui::IntSize PreviewSize(CameraPreviewStream stream) const;
         LensFacing PreviewLensFacing() const;
+        LensFacing PreviewLensFacing(CameraPreviewStream stream) const;
         int PreviewRotationDegrees(int displayRotation) const;
+        int PreviewRotationDegrees(int displayRotation, CameraPreviewStream stream) const;
 
         struct Impl;
 
