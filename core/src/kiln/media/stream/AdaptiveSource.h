@@ -65,6 +65,7 @@ namespace kiln::media::stream {
         std::optional<Format> embeddedAudio;
         // These text tracks share the video's samples, not separate rendition URLs.
         std::vector<Format> embeddedCaptions;
+        bool discoverTsCaptions = false;   // HLS must prepare tracks from its TS, not just the playlist
     };
 
     // Where the player's window lies on the period's timeline.

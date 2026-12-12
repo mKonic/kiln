@@ -2,6 +2,7 @@
 
 #include "kiln/media/stream/SegmentProbe.h"
 #include "kiln/media/smoothstreaming/SsInitSegment.h"
+#include "kiln/media/stream/TsCaptionServices.h"
 
 #include <algorithm>
 #include <chrono>
@@ -534,6 +535,13 @@ namespace kiln::media::stream {
                         bytes.erase(bytes.begin(), bytes.begin() + std::ptrdiff_t(Id3TagsLength(bytes)));
                     }
                     target->SetTimeOffset(offsetUs);
+                }
+                if (newPiece && timeline.container == SegmentContainer::Ts && m_Group.discoverTsCaptions) {
+                    std::optional<std::vector<Format>> captions;
+                    if (!target->m_Parts.empty() && target->m_Parts.front().init)
+                        captions = ReadTsCaptionServices(target->m_Parts.front().bytes, true);
+                    if (!captions) captions = ReadTsCaptionServices(bytes, true);
+                    if (captions) target->m_TsCaptionFormats = std::move(*captions);
                 }
                 if (timeline.container == SegmentContainer::Mp4) NeutralizeSegmentIndices(bytes);
                 if (segment.fragmentTrackId) ss::SetFragmentTrackIds(bytes, segment.fragmentTrackId);

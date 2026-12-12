@@ -1190,8 +1190,9 @@ void Live(kiln::media::Player& player) {
   in fragmented MP4.
 * **Closed captions.** HLS `CLOSED-CAPTIONS` renditions and DASH CEA accessibility descriptors
   expose their CEA-608/708 services as text tracks. Captions come from the selected video's
-  H.264/H.265 SEI messages or MPEG-2 user data, even without a video surface. Unannounced
-  services are not discovered yet.
+  H.264/H.265 SEI messages or MPEG-2 user data, even without a video surface. When HLS must read
+  the first TS segment to discover its tracks, it uses the PMT's caption services, or defaults
+  to CC1 if the PMT doesn't list any. `CLOSED-CAPTIONS=NONE` suppresses discovery.
 * **Live streams.** `IsCurrentMediaItemLive()` and `IsCurrentMediaItemDynamic()` say whether the
   stream is live and whether its window moves. Playback starts behind the live edge by the
   target offset. That offset comes from `liveConfiguration`, else from the stream (an HLS hold

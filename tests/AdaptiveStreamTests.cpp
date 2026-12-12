@@ -202,6 +202,7 @@ TEST(AdaptiveStream_hls_variantsFormOneVideoGroupWithMuxedAudio) {
     CHECK_EQ(g.id, std::string("main"));
     CHECK(g.type == TrackType::Video);
     CHECK(g.primary);
+    CHECK(!g.discoverTsCaptions); // codec declarations allow chunkless track discovery
     CHECK_EQ(g.formats.size(), std::size_t(2));
     CHECK_EQ(g.formats[1].sampleMimeType, std::string("video/avc"));
     CHECK_EQ(g.formats[1].codecs, std::string("avc1.64001f"));
@@ -232,6 +233,7 @@ low/index.m3u8
 )");
     const auto source = f.Open();
     CHECK_EQ(source->Groups().size(), 1u);
+    CHECK(!source->Groups().front().discoverTsCaptions);
     const auto& captions = source->Groups().front().embeddedCaptions;
     CHECK_EQ(captions.size(), 2u);
     if (captions.size() != 2) return;
@@ -274,7 +276,20 @@ TEST(AdaptiveStream_hls_mediaPlaylistAlone) {
     CHECK_EQ(source->Groups().size(), std::size_t(1));
     CHECK_EQ(source->Groups()[0].formats.size(), std::size_t(1));
     CHECK(source->Groups()[0].embeddedAudio.has_value());
+    CHECK(source->Groups()[0].discoverTsCaptions);
     CHECK_EQ(source->Segments(0, 0).segments.size(), std::size_t(3));
+}
+
+TEST(AdaptiveStream_hls_explicitCaptionNoneDisablesTsDiscovery) {
+    HlsFixture f;
+    f.http->Set("https://x/master.m3u8", R"(#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=500000,RESOLUTION=640x360,CLOSED-CAPTIONS=NONE
+low/index.m3u8
+)");
+    const auto source = f.Open();
+    CHECK_EQ(source->Groups().size(), 1u);
+    CHECK(source->Groups().front().embeddedCaptions.empty());
+    CHECK(!source->Groups().front().discoverTsCaptions);
 }
 
 TEST(AdaptiveStream_hls_fixedTrack_loadsOnePieceWithTsTimestamps) {

@@ -823,6 +823,7 @@ namespace kiln::android {
                 m_EmbeddedText.reset();
                 m_EmbeddedTextParser.reset();
                 m_InbandCaptions.reset();
+                m_InbandFormats.clear();
                 m_InbandTrack = -1;
                 m_InbandDiscontinuity.reset();
                 m_Mp4Captions.clear();
@@ -1151,11 +1152,7 @@ namespace kiln::android {
                 if (!periodPositionUs && LiveControlled()) m_LiveSpeedControl.SetTargetLiveOffsetOverrideUs(startUs < 0 ? kTimeUnset : LiveOffsetUs(positionUs));
                 m_StreamSelection = SelectStreamGroups();
                 const StreamSelection& sel = m_StreamSelection;
-                if (sel.videoGroup >= 0) {
-                    const auto& captions = m_Adaptive->Groups()[sel.videoGroup].embeddedCaptions;
-                    if (!captions.empty()) m_InbandCaptions = std::make_unique<CeaTrackBuffer>(captions);
-                }
-                ReportStreamTracks();
+                if (sel.videoGroup >= 0) m_InbandFormats = m_Adaptive->Groups()[sel.videoGroup].embeddedCaptions;
                 if (sel.videoGroup < 0 && sel.audioGroup < 0) return Fail("no audio or video in " + uri, media::PlaybackException::ParsingContainerUnsupported);
                 const bool muxed = sel.audioGroup >= 0 && sel.audioGroup == sel.videoGroup;
                 auto makeStream = [&](int group, const std::vector<int>& tracks, int readers) {
@@ -1207,9 +1204,15 @@ namespace kiln::android {
                     if (first->minPresentationUs != kTimeUnset) t->seekTargetUs = std::max(t->seekTargetUs, first->minPresentationUs);
                     return t;
                 };
-                if (m_VideoStream && sel.videoGroup >= 0 && m_Adaptive->Groups()[std::size_t(sel.videoGroup)].type == media::TrackType::Video)
+                if (m_VideoStream && sel.videoGroup >= 0 && m_Adaptive->Groups()[std::size_t(sel.videoGroup)].type == media::TrackType::Video) {
                     m_Video = openTrack(m_VideoStream, 0, true);
+                    if (m_InbandFormats.empty()) {
+                        if (const auto first = m_VideoStream->FirstPiece()) m_InbandFormats = first->TsCaptionFormats();
+                    }
+                    if (m_Video && !m_InbandFormats.empty()) m_InbandCaptions = std::make_unique<CeaTrackBuffer>(m_InbandFormats);
+                }
                 if (m_AudioStream) m_Audio = openTrack(m_AudioStream, muxed ? 1 : 0, false);
+                ReportStreamTracks();
                 // A reader without its track (the variants' segments hold no audio after all)
                 // must not hold segments back.
                 if (muxed && !m_Audio) m_VideoStream->DetachReader(1);
@@ -1371,10 +1374,11 @@ namespace kiln::android {
                         audio.trackSelected = { int(i) == sel.audioGroup };
                         m_State.tracks.groups.push_back(std::move(audio));
                     }
-                    for (std::size_t c = 0; c < g.embeddedCaptions.size(); ++c) {
-                        const auto& format = g.embeddedCaptions[c];
+                    const auto& captions = videoHere ? m_InbandFormats : g.embeddedCaptions;
+                    for (std::size_t c = 0; c < captions.size(); ++c) {
+                        const auto& format = captions[c];
                         m_State.tracks.groups.push_back({ .id = g.id + ":cc:" + std::to_string(c), .type = media::TrackType::Text,
-                                                         .formats = { format }, .trackSupported = { videoHere && !format.drmInitData },
+                                                         .formats = { format }, .trackSupported = { videoHere && bool(m_Video) && !format.drmInitData },
                                                          .trackSelected = { false } });
                     }
                 }
@@ -1611,8 +1615,8 @@ namespace kiln::android {
                 const auto& groups = m_Adaptive->Groups();
                 if (m_InbandCaptions && track == 0) {
                     const auto& video = groups[m_StreamSelection.videoGroup];
-                    for (std::size_t i = 0; i < video.embeddedCaptions.size(); ++i) {
-                        if (group != video.id + ":cc:" + std::to_string(i) || video.embeddedCaptions[i].drmInitData) continue;
+                    for (std::size_t i = 0; i < m_InbandFormats.size(); ++i) {
+                        if (group != video.id + ":cc:" + std::to_string(i) || m_InbandFormats[i].drmInitData) continue;
                         m_InbandTrack = int(i);
                         if (auto cues = m_InbandCaptions->Current(m_InbandTrack); cues && onCues)
                             onCues({ std::move(*cues) }, false, m_LoadId, m_TextGeneration, media::CueReplacementBehavior::Replace);
@@ -2787,6 +2791,7 @@ namespace kiln::android {
             std::string m_TextGroup;
             int m_TextTrack = -1;
             std::uint64_t m_TextGeneration = 0;
+            std::vector<media::Format> m_InbandFormats;
             std::unique_ptr<media::stream::CeaTrackBuffer> m_InbandCaptions;
             int m_InbandTrack = -1;
             std::optional<int> m_InbandDiscontinuity;

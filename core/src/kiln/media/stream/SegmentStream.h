@@ -72,6 +72,8 @@ namespace kiln::media::stream {
         // Every byte is in (reads past the end return 0).
         bool IsComplete() const;
         const Format& GetFormat() const { return m_Format; }
+        // Discovered in the first TS segment (or its EXT-X-MAP) before publishing the piece.
+        const std::vector<Format>& TsCaptionFormats() const { return m_TsCaptionFormats; }
         SegmentContainer Container() const { return m_Container; }
         std::int64_t StartUs() const { return m_StartUs; }
         // The end of the last loaded segment on the period timeline.
@@ -100,6 +102,7 @@ namespace kiln::media::stream {
 
         const int m_Track;
         const Format m_Format;
+        std::vector<Format> m_TsCaptionFormats;   // written only before publication
         const SegmentContainer m_Container;
         const std::int64_t m_StartUs, m_MediaSourceOffset;
         const int m_Discontinuity;
