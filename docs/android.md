@@ -1125,7 +1125,8 @@ void Episodes(kiln::media::Player& player) {
 
 ### Subtitles
 
-Give an item its subtitle files, WebVTT or SubRip, from the same kinds of URI as the media.
+Give an item its subtitle files, WebVTT, SubRip or SubStation Alpha (`.ssa`, `.ass`), from the
+same kinds of URI as the media.
 `VideoSurface` draws them over the video:
 
 ```cpp
@@ -1144,14 +1145,15 @@ kiln::media::MediaItem WithSubtitles() {
   When the user has turned captions on in the system settings, their language wins.
   `SetTrackTypeDisabled(TrackType::Text, true)` turns subtitles off.
 * **How they look.** Cues are placed, styled and sized as the file says: WebVTT positions,
-  alignment, `<b>`, `<i>`, `<u>`, colour classes and `STYLE` blocks, and SubRip's HTML and
-  `{\an}` tags. They are drawn in the user's caption style and text size from the system
+  alignment, `<b>`, `<i>`, `<u>`, colour classes and `STYLE` blocks, SubRip's HTML and
+  `{\an}` tags, and SubStation Alpha's styles (colours, size, bold, italic, underline,
+  strikeout, boxes), layers and `{\an}`, `{\pos}` and `{\move}` overrides. They are drawn in the user's caption style and text size from the system
   settings. `Subtitles` (`kiln/foundation/Subtitles.h`) draws them over anything else, with
   your own style if you like.
 * **Your own drawing.** `PlayerState::currentCues` and `PlayerListener::onCues` give the cues
   as `AnnotatedString`s.
 * Subtitles inside the media file (MP4 tx3g, MKV text tracks) are listed in `tracks` but not
-  shown. TTML and SSA files are not read.
+  shown yet. TTML files are not read yet.
 
 ### Streaming
 
