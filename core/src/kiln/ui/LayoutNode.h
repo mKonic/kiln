@@ -84,6 +84,10 @@ namespace kiln::ui {
         // remeasure request dirties it too, so the parent's next measure reaches every changed
         // child, as if they were the parent's own children (upstream has no such node).
         void SetForwardsChildRemeasure(bool v) { m_ForwardsChildRemeasure = v; }
+        // A wrapper node whose children its parent places (SubcomposeLayout's slot holders,
+        // virtual nodes upstream): the holder's own layout pass doesn't unplace them; the
+        // parent's pass tracks whether they were placed.
+        void SetChildrenPlacedByParent(bool v) { m_ChildrenPlacedByParent = v; }
         // The virtual node a child was folded from, else its parent.
         LayoutNode* FoldedParent() const { return m_FoldedParent ? m_FoldedParent : m_Parent; }
 
@@ -341,7 +345,7 @@ namespace kiln::ui {
         std::optional<Density> m_LocalDensity;
         bool m_ZIndexFromChildren = false;
 
-        bool m_Virtual = false, m_IsVirtualLookaheadRoot = false, m_ForwardsChildRemeasure = false;
+        bool m_Virtual = false, m_IsVirtualLookaheadRoot = false, m_ForwardsChildRemeasure = false, m_ChildrenPlacedByParent = false;
         LayoutNode* m_FoldedParent = nullptr;
         std::vector<rt::TreeNode*> m_Composed;   // as composed (virtual nodes not folded)
         std::vector<LayoutNode*> m_Virtuals;     // virtual nodes folded into this one
@@ -491,8 +495,9 @@ namespace kiln::ui {
         void InvalidateFocusOf(LayoutNode& n) { ScheduleFocusInvalidation(n); }
         bool ClearFocus(bool force = false);
         // autoClearFocusBehavior (ComposeView's).
-        // Optional on the owner, as Compose's isCancelPointerInputOnUnplacedEnabled
-        // is off by default. This does not detach or reset the rest of the node.
+        // isCancelPointerInputOnUnplacedEnabled (on by default): an unplaced node still in the
+        // composition has its pointer input cancelled and leaves the hit path. This does not
+        // detach or reset the rest of the node.
         void SetCancelPointerInputOnUnplaced(bool enabled) { m_CancelPointerInputOnUnplaced = enabled; }
         void SetAutoClearFocusBehavior(AutoClearFocusBehavior b) { m_AutoClearFocus = b; }
         // preferredFrameRate: content drawn in a frame votes (a rate in Hz, or a category as a
@@ -1072,7 +1077,7 @@ namespace kiln::ui {
         std::shared_ptr<gfx::shadow::ShadowContext> m_ShadowContext = std::make_shared<gfx::shadow::ShadowContext>();
         ViewConfiguration m_Config;
         InputDevices m_InputDevices;
-        bool m_CancelPointerInputOnUnplaced = false;
+        bool m_CancelPointerInputOnUnplaced = true;
         AutoClearFocusBehavior m_AutoClearFocus = AutoClearFocusBehavior::Default;
         FrameRateVote m_FrameRate, m_LastFrameRate;
         struct Tracked { std::vector<HitEntry> path; Offset position, windowOriginOnScreen; bool pressed = false; std::int64_t uptime = 0; PointerType type{}; };

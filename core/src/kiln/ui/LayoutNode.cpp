@@ -1290,7 +1290,14 @@ namespace kiln::ui {
         if (m_Owner) m_Owner->m_LayoutDirty.erase(this);
         m_NextPlaceOrder = 0;
         const LayoutDirection dir = GetLayoutDirection();
-        for (LayoutNode* c : m_Children) c->m_PlacedThisPass = false;
+        // A slot holder's children are placed by its parent's pass, not by the holder's.
+        if (!m_ChildrenPlacedByParent) {
+            for (LayoutNode* c : m_Children) {
+                c->m_PlacedThisPass = false;
+                if (c->m_ChildrenPlacedByParent)
+                    for (LayoutNode* g : c->m_Children) g->m_PlacedThisPass = false;
+            }
+        }
         const bool innerWasPlaced = m_Coordinators.back()->placed;
         for (std::size_t i = 1; i < m_Coordinators.size(); ++i) m_Coordinators[i]->placed = false;
         m_InLayout = true;
@@ -1332,10 +1339,18 @@ namespace kiln::ui {
         // Children this pass did not place stop drawing and hit testing, including descendants
         // of retained lazy slots that are still attached (markSubtreeAsNotPlaced).
         bool childUnplaced = false;
-        for (LayoutNode* c : m_Children) {
-            if (c->m_PlacedThisPass || !c->m_Placed) continue;
-            c->DispatchUnplaced();
-            childUnplaced = true;
+        if (!m_ChildrenPlacedByParent) {
+            for (LayoutNode* c : m_Children) {
+                if (c->m_ChildrenPlacedByParent)
+                    for (LayoutNode* g : c->m_Children) {
+                        if (g->m_PlacedThisPass || !g->m_Placed) continue;
+                        g->DispatchUnplaced();
+                        childUnplaced = true;
+                    }
+                if (c->m_PlacedThisPass || !c->m_Placed) continue;
+                c->DispatchUnplaced();
+                childUnplaced = true;
+            }
         }
         if (childUnplaced && m_Owner) m_Owner->InvalidateSemantics();
         InvalidateDraw();

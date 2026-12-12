@@ -211,6 +211,7 @@ namespace kiln::foundation {
                 policy->state = &st;
                 slot.holder->SetMeasurePolicy(policy);
                 slot.holder->SetZIndexFromChildren(true);
+                slot.holder->SetChildrenPlacedByParent(true);
                 if (st.node) {
                     std::vector<LayoutNode*> children(st.node->Children().begin(), st.node->Children().end());
                     children.push_back(slot.holder.get());

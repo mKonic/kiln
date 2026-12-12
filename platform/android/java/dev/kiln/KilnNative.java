@@ -130,6 +130,7 @@ final class KilnNative {
     static native boolean keepSplashScreen(long elapsedMillis);
     static native void setHighContrastText(boolean enabled, boolean background);
     static native void pictureInPictureModeChanged(boolean inPictureInPictureMode);
+    static native void pictureInPictureActionClicked(String id);
     static native void pictureInPictureUiStateChanged(boolean stashed, boolean transitioningToPip);
     static native void multiWindowModeChanged(boolean inMultiWindowMode);
     /** Folds of the window: left, top, right, bottom, hinge, halfOpened per fold. */

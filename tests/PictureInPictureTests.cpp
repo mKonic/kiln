@@ -42,3 +42,45 @@ TEST(PictureInPictureGoesThroughTheHostAndIsState) {
     CHECK(seen == (std::vector<bool>{ false, true, false }));
     ui::SetPictureInPictureHost({});
 }
+
+// PictureInPictureParamsCompatTest: the primary actions must be in their lists, the host gets
+// every action, and a tap runs the applied action's onClick (only while it's enabled).
+TEST(PictureInPictureActionsCheckPrimariesAndDeliverClicks) {
+    std::vector<ui::PictureInPictureParams> applied;
+    ui::SetPictureInPictureHost({ .apply = [&](const ui::PictureInPictureParams& p, bool) { applied.push_back(p); return true; } });
+    std::vector<std::string> clicked;
+    const auto action = [&](std::string id, bool enabled = true) {
+        return ui::PictureInPictureAction{ .id = id, .title = id, .icon = "ic_media_play", .enabled = enabled, .onClick = [&clicked, id] { clicked.push_back(id); } };
+    };
+    bool threw = false;
+    try {
+        ui::SetPictureInPictureParams({ .actions = { action("play") }, .primaryAction = "skip" });
+    } catch (const std::invalid_argument& e) {
+        threw = std::string(e.what()) == "Primary action must be one of the actions.";
+    }
+    CHECK(threw);
+    threw = false;
+    try {
+        ui::SetPictureInPictureParams({ .overlayActions = { action("cta") }, .primaryOverlayAction = "play" });
+    } catch (const std::invalid_argument&) {
+        threw = true;
+    }
+    CHECK(threw);
+    CHECK(applied.empty());   // refused before reaching the host
+
+    CHECK(ui::SetPictureInPictureParams({ .actions = { action("play"), action("next", false) }, .primaryAction = "play",
+                                          .overlayActions = { action("cta"), action("skip") }, .primaryOverlayAction = "cta",
+                                          .closeAction = action("close"), .expandedAspectWidth = 1, .expandedAspectHeight = 1 }));
+    CHECK_EQ(applied.size(), std::size_t(1));
+    CHECK(applied[0].actions.size() == 2 && applied[0].overlayActions.size() == 2 && applied[0].closeAction && applied[0].primaryOverlayAction == "cta");
+    for (const char* id : { "play", "next", "skip", "close", "unknown" }) ui::PictureInPictureActionClicked(id);
+    CHECK(clicked == std::vector<std::string>({ "play", "skip", "close" }));
+    // New params replace the actions: the old ones no longer run.
+    CHECK(ui::SetPictureInPictureParams({ .actions = { action("pause") } }));
+    clicked.clear();
+    ui::PictureInPictureActionClicked("play");
+    ui::PictureInPictureActionClicked("pause");
+    CHECK(clicked == std::vector<std::string>({ "pause" }));
+    ui::SetPictureInPictureParams({});
+    ui::SetPictureInPictureHost({});
+}

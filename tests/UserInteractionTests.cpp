@@ -1,6 +1,7 @@
 // EnableUserInteractionHostTest and InteractionBarrierHostTest. Dispatch through the
 // owner, not a semantics click, to exercise the hit path and cancellation.
 #include "Check.h"
+#include "kiln/foundation/Subcompose.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Focus.h"
 #include "kiln/foundation/Gestures.h"
@@ -75,11 +76,11 @@ TEST(UserInteractionDisabledPassesThroughAndCancelsMidGesture) {
     }
 }
 
-TEST(UserInteractionUnplacedPointerPathCanCancelAndRestart) {
+TEST(UserInteractionUnplacedPointerPathCancelsAndRestarts) {
     rt::State<bool> placed(true);
     int cancels = 0, clicks = 0;
     Harness h;
-    h.owner.SetCancelPointerInputOnUnplaced(true);
+    // isCancelPointerInputOnUnplacedEnabled is the default.
     h.Run([&] {
         auto layout = LayoutMod({}, [&](MeasureScope& s, Measurable& m, const Constraints& constraints) {
             auto& child = m.Measure(constraints);
@@ -98,6 +99,41 @@ TEST(UserInteractionUnplacedPointerPathCanCancelAndRestart) {
     placed.Set(true); h.Pump();
     CHECK_EQ(clicks, 0);
     h.Click();
+    CHECK_EQ(clicks, 1);
+}
+
+// A SubcomposeLayout's slot content is placed by the layout's own pass: its holder re-laying
+// out (the slot remeasured) doesn't unplace it, so a gesture inside isn't cancelled; content the
+// layout stops placing still cancels.
+TEST(UserInteractionSubcomposedContentKeepsItsGestureWhenTheSlotRelaysOut) {
+    rt::State<int> width(100);
+    rt::State<bool> placed(true);
+    int cancels = 0, clicks = 0;
+    Harness h;
+    h.Run([&] {
+        SubcomposeLayout(Modifier{}, [&](SubcomposeMeasureScope& s, const Constraints& c) {
+            std::vector<Placeable*> ps;
+            for (Measurable* m : s.Subcompose(rt::Key(std::int64_t(0)), [&] {
+                     Box(Clickable(SizeMod(Modifier{}, Dp(float(width.Get())), Dp(100)).With<Record>(&cancels), [&] { ++clicks; }));
+                 }))
+                ps.push_back(&m->Measure(c));
+            const bool place = placed.Get();
+            // Its size changes with the content's: the slot holders take this size, so they
+            // re-lay out too.
+            return s.Layout(width.Get() + 50, c.maxHeight, [ps, place](PlacementScope& p) {
+                if (place) for (Placeable* pl : ps) p.Place(*pl, 0, 0);
+            });
+        });
+    });
+    h.Touch(true);
+    width.Set(120); h.Pump();   // the slot and its holder lay out again
+    CHECK_EQ(cancels, 0);
+    h.Touch(false);
+    CHECK_EQ(clicks, 1);
+    h.Touch(true);
+    placed.Set(false); h.Pump();
+    CHECK_EQ(cancels, 1);
+    h.Touch(false);
     CHECK_EQ(clicks, 1);
 }
 

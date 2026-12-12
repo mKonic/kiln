@@ -2,6 +2,8 @@
 
 #include "kiln/runtime/State.h"
 
+#include <stdexcept>
+
 namespace kiln::ui {
 
     namespace {
@@ -10,11 +12,39 @@ namespace kiln::ui {
         ScreenOrientation& Requested() { static ScreenOrientation o = ScreenOrientation::Unspecified; return o; }
     }
 
-    bool EnterPictureInPictureMode(const PictureInPictureParams& params) {
-        return Host().apply && Host().apply(params, true);
+    namespace {
+        // The applied params' actions by id, for their clicks.
+        std::vector<PictureInPictureAction>& Applied() { static auto* a = new std::vector<PictureInPictureAction>; return *a; }
+
+        void RequirePrimary(const std::vector<PictureInPictureAction>& actions, const std::optional<std::string>& primary, const char* message) {
+            if (!primary) return;
+            for (const auto& a : actions)
+                if (a.id == *primary) return;
+            throw std::invalid_argument(message);
+        }
+
+        bool Apply(const PictureInPictureParams& params, bool enter) {
+            RequirePrimary(params.actions, params.primaryAction, "Primary action must be one of the actions.");
+            RequirePrimary(params.overlayActions, params.primaryOverlayAction, "Primary overlay action must be one of the overlay actions.");
+            if (!Host().apply || !Host().apply(params, enter)) return false;
+            auto& applied = Applied();
+            applied.clear();
+            applied.insert(applied.end(), params.actions.begin(), params.actions.end());
+            applied.insert(applied.end(), params.overlayActions.begin(), params.overlayActions.end());
+            if (params.closeAction) applied.push_back(*params.closeAction);
+            return true;
+        }
     }
-    bool SetPictureInPictureParams(const PictureInPictureParams& params) {
-        return Host().apply && Host().apply(params, false);
+
+    bool EnterPictureInPictureMode(const PictureInPictureParams& params) { return Apply(params, true); }
+    bool SetPictureInPictureParams(const PictureInPictureParams& params) { return Apply(params, false); }
+
+    void PictureInPictureActionClicked(const std::string& id) {
+        // A copy: the click may apply other params.
+        kiln::Function<void()> onClick;
+        for (const auto& a : Applied())
+            if (a.id == id && a.enabled) { onClick = a.onClick; break; }
+        if (onClick) onClick();
     }
     bool IsInPictureInPictureMode() { return InPip().Get(); }
 

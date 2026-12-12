@@ -886,6 +886,22 @@ void Player() {
 * `SetPictureInPictureParams` sets the params ahead of time. With `autoEnter` the window
   enters by itself when the user goes home, and `sourceRectHint` (window pixels) is the part
   of the screen the system animates from.
+* `actions` are the buttons in the window's menu. Each one has an `id`, a `title`, an `icon`
+  and an `onClick` that runs when the user taps it. The icon is a drawable resource name,
+  or `"asset:"` followed by a path. `closeAction` replaces the close button (Android 13+).
+  `overlayActions` show on the window itself, such as a media app's skip button, and
+  `primaryAction` and `primaryOverlayAction` highlight one action. These three need Android
+  17 QPR2.
+
+  ```cpp
+  bool playing = true;
+  ui::SetPictureInPictureParams({
+      .aspectWidth = 16, .aspectHeight = 9, .autoEnter = true,
+      .actions = { { .id = "play", .title = playing ? "Pause" : "Play",
+                     .icon = playing ? "ic_media_pause" : "ic_media_play",
+                     .onClick = [] { /* toggle the player */ } } },
+  });
+  ```
 * Android allows aspect ratios from 2.39:1 to 1:2.39; entering with another fails and
   returns false, as it does when the activity does not declare picture-in-picture.
 * `ui::SetRequestedOrientation(ui::ScreenOrientation::SensorLandscape)` asks for an

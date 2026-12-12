@@ -1805,6 +1805,15 @@ namespace {
         if (g_Host && g_Host->app) g_Host->app->SetHighContrastText(enabled, background);
     }
 
+    // A picture-in-picture action's PendingIntent came back (KilnPip's receiver, main thread).
+    void PictureInPictureActionClicked(JNIEnv* env, jclass, jstring id) {
+        const char* chars = env->GetStringUTFChars(id, nullptr);
+        const std::string s = chars ? chars : "";
+        if (chars) env->ReleaseStringUTFChars(id, chars);
+        kiln::ui::PictureInPictureActionClicked(s);
+        if (g_Host && g_Host->app) g_Host->app->RequestFrame();
+    }
+
     void PictureInPictureModeChanged(JNIEnv*, jclass, jboolean inPip) {
         kiln::ui::SetInPictureInPictureMode(inPip);
         if (g_Host && g_Host->app) g_Host->app->RequestFrame();
@@ -1816,7 +1825,9 @@ namespace {
         if (!c) { env->ExceptionClear(); return; }
         static jclass pip = static_cast<jclass>(env->NewGlobalRef(c));
         env->DeleteLocalRef(c);
-        static jmethodID apply = env->GetStaticMethodID(pip, "apply", "(Landroid/view/View;ZII[IZZLjava/lang/String;Ljava/lang/String;)Z");
+        static jmethodID apply = env->GetStaticMethodID(
+            pip, "apply",
+            "(Landroid/view/View;ZII[IZZLjava/lang/String;Ljava/lang/String;II[I[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Z[ZLjava/lang/String;Ljava/lang/String;)Z");
         static jmethodID setOrientation = env->GetStaticMethodID(pip, "setRequestedOrientation", "(Landroid/view/View;I)V");
         static jmethodID orientation = env->GetStaticMethodID(pip, "requestedOrientation", "(Landroid/view/View;)I");
         kiln::ui::PictureInPictureHost host;
@@ -1830,12 +1841,45 @@ namespace {
                 e->SetIntArrayRegion(hint, 0, 4, r);
             }
             jstring title = e->NewStringUTF(p.title.c_str()), subtitle = e->NewStringUTF(p.subtitle.c_str());
+            // The actions as parallel arrays: the menu's (0), the overlay's (1), the close action (2).
+            std::vector<std::pair<int, const kiln::ui::PictureInPictureAction*>> all;
+            for (const auto& a : p.actions) all.emplace_back(0, &a);
+            for (const auto& a : p.overlayActions) all.emplace_back(1, &a);
+            if (p.closeAction) all.emplace_back(2, &*p.closeAction);
+            const jsize n = jsize(all.size());
+            jclass stringClass = e->FindClass("java/lang/String");
+            jintArray kinds = e->NewIntArray(n);
+            jbooleanArray enabled = e->NewBooleanArray(n), showIcon = e->NewBooleanArray(n);
+            jobjectArray ids = e->NewObjectArray(n, stringClass, nullptr), titles = e->NewObjectArray(n, stringClass, nullptr),
+                         descriptions = e->NewObjectArray(n, stringClass, nullptr), icons = e->NewObjectArray(n, stringClass, nullptr);
+            const auto put = [e](jobjectArray array, jsize i, const std::string& v) {
+                jstring js = e->NewStringUTF(v.c_str());
+                e->SetObjectArrayElement(array, i, js);
+                e->DeleteLocalRef(js);
+            };
+            for (jsize i = 0; i < n; ++i) {
+                const auto& [kind, a] = all[std::size_t(i)];
+                const jint k = kind;
+                const jboolean en = a->enabled, show = a->showIcon;
+                e->SetIntArrayRegion(kinds, i, 1, &k);
+                e->SetBooleanArrayRegion(enabled, i, 1, &en);
+                e->SetBooleanArrayRegion(showIcon, i, 1, &show);
+                put(ids, i, a->id);
+                put(titles, i, a->title);
+                put(descriptions, i, a->contentDescription);
+                put(icons, i, a->icon);
+            }
+            jstring primary = p.primaryAction ? e->NewStringUTF(p.primaryAction->c_str()) : nullptr;
+            jstring primaryOverlay = p.primaryOverlayAction ? e->NewStringUTF(p.primaryOverlayAction->c_str()) : nullptr;
             const bool ok = e->CallStaticBooleanMethod(pip, apply, g_Host->view, jboolean(enter), jint(p.aspectWidth), jint(p.aspectHeight), hint,
-                                                       jboolean(p.autoEnter), jboolean(p.seamlessResize), title, subtitle);
+                                                       jboolean(p.autoEnter), jboolean(p.seamlessResize), title, subtitle, jint(p.expandedAspectWidth),
+                                                       jint(p.expandedAspectHeight), kinds, ids, titles, descriptions, icons, enabled, showIcon, primary,
+                                                       primaryOverlay);
             if (e->ExceptionCheck()) e->ExceptionClear();
             if (hint) e->DeleteLocalRef(hint);
-            e->DeleteLocalRef(title);
-            e->DeleteLocalRef(subtitle);
+            for (jobject o : { jobject(title), jobject(subtitle), jobject(stringClass), jobject(kinds), jobject(enabled), jobject(showIcon), jobject(ids),
+                               jobject(titles), jobject(descriptions), jobject(icons), jobject(primary), jobject(primaryOverlay) })
+                if (o) e->DeleteLocalRef(o);
             return ok;
         };
         host.setOrientation = [](int o) {
@@ -4061,6 +4105,7 @@ extern "C" JNIEXPORT jint kiln_jni_onload(JavaVM* vm) {
         { "keepSplashScreen", "(J)Z", reinterpret_cast<void*>(&KeepSplashScreen) },
         { "setHighContrastText", "(ZZ)V", reinterpret_cast<void*>(&SetHighContrastText) },
         { "pictureInPictureModeChanged", "(Z)V", reinterpret_cast<void*>(&PictureInPictureModeChanged) },
+        { "pictureInPictureActionClicked", "(Ljava/lang/String;)V", reinterpret_cast<void*>(&PictureInPictureActionClicked) },
         { "pictureInPictureUiStateChanged", "(ZZ)V", reinterpret_cast<void*>(&PictureInPictureUiStateChanged) },
         { "multiWindowModeChanged", "(Z)V", reinterpret_cast<void*>(&MultiWindowModeChanged) },
         { "setDisplayFolds", "(I[I)V", reinterpret_cast<void*>(&SetDisplayFolds) },
