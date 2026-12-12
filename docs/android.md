@@ -1364,10 +1364,16 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     With audio, it also records AAC from the microphone, which needs
     `android.permission.RECORD_AUDIO`.
   - It returns a `Recording` you can pause, resume, mute or stop. Destroying it stops it.
-  - The listener gets CameraX's events: start, status (duration, bytes, audio state), pause,
-    resume, and a final event with the file or one of CameraX's error codes.
-  - A file size or duration limit ends the recording. A recording that captured nothing deletes
-    its empty file.
+  - `StartMediaStoreRecording` saves to Android's shared video library. Pass a collection URI
+    (`content://media/external/video/media` by default) and Android column names such as
+    `_display_name` and `relative_path` in `MediaStoreOutputOptions::contentValues`. The row
+    stays pending until the MP4 is finalized.
+  - The listener gets CameraX's start, status (duration, bytes, audio state), pause, resume,
+    and finalize events. The finalize event's `outputUri` is the file path or the published
+    `content://` URI. It can be nonempty even when `error`
+    reports a limit or a lost camera, if the recording was saved.
+  - A file size or duration limit ends the recording. A recording that captured nothing removes
+    its empty file or pending row.
 
 ### Your own rendering
 

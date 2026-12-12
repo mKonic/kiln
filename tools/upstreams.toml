@@ -138,6 +138,13 @@ name = "alarms"
 kiln = "core/src/kiln/work/Alarm, KilnAlarms.java"
 paths = ["core/core/src/main/java/androidx/core/app/AlarmManagerCompat.java"]
 
+[[androidx.group]]
+name = "camera"
+kiln = "core/src/kiln/media/Camera, platform/android/jni/AndroidCamera and AndroidRecordingOutput, foundation/src/kiln/foundation/VideoSurface"
+paths = ["camera/camera-core/api/current.txt", "camera/camera-video/api/current.txt", "camera/camera-extensions/api/current.txt",
+         "camera/camera-core/src/main/java/androidx/camera/core", "camera/camera-video/src/main/java/androidx/camera/video",
+         "camera/camera-extensions/src/main/java/androidx/camera/extensions"]
+
 [material-color-utilities]
 kind = "git"
 repo = "https://github.com/material-foundation/material-color-utilities.git"

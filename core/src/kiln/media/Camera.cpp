@@ -317,9 +317,9 @@ namespace kiln::media {
     struct Recording::State {
         std::uint64_t handle = 0;                 // the host's; 0 once finished
         kiln::Function<void(const VideoRecordEvent&)> listener;
-        FileOutputOptions output;
+        std::int64_t fileSizeLimitBytes = 0, durationLimitMs = 0;
         RecordingStats stats;
-        bool audio = false, paused = false, muted = false, finished = false;
+        bool audio = false, paused = false, muted = false, finished = false, stopping = false;
         VideoRecordEvent::Error stopReason = VideoRecordEvent::Error::None;   // a limit reached
 
         void Emit(VideoRecordEvent::Type type, VideoRecordEvent::Error error = VideoRecordEvent::Error::None, std::string message = {},
@@ -337,10 +337,15 @@ namespace kiln::media {
             }
             if (listener) listener(e);
         }
-        void Finish(VideoRecordEvent::Error error, std::string message, bool kept) {
+        void RequestStop() {
+            if (finished || stopping || !handle || !Host().stopRecording) return;
+            stopping = true;
+            Host().stopRecording(handle);
+        }
+        void Finish(VideoRecordEvent::Error error, std::string message, std::string outputUri) {
             if (finished) return;
             if (error == VideoRecordEvent::Error::None) error = stopReason;
-            Emit(VideoRecordEvent::Type::Finalize, error, std::move(message), kept ? output.file : std::string());
+            Emit(VideoRecordEvent::Type::Finalize, error, std::move(message), std::move(outputUri));
         }
     };
 
@@ -524,8 +529,11 @@ namespace kiln::media {
             capturing = false;
             if (inflight && *inflight) std::exchange(*inflight, {})({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
             inflight.reset();
-            // A recording ends with its source (the host stops it with the camera).
-            if (auto r = recording.lock()) r->Finish(VideoRecordEvent::Error::SourceInactive, "The camera closed.", true);
+            // Finalize only after the host closes the muxer and publishes the output.
+            if (auto r = recording.lock(); r && !r->finished) {
+                if (!r->stopping) r->stopReason = VideoRecordEvent::Error::SourceInactive;
+                r->RequestStop();
+            }
             for (auto& p : pending)
                 if (p.done) p.done({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
         }
@@ -581,19 +589,19 @@ namespace kiln::media {
     Recording::~Recording() { Stop(); }
     bool Recording::Active() const { return m_State && !m_State->finished; }
     void Recording::Pause() {
-        if (!Active() || m_State->paused) return;
+        if (!Active() || m_State->stopping || m_State->paused) return;
         m_State->paused = true;
         if (m_State->handle && Host().pauseRecording) Host().pauseRecording(m_State->handle, true);
         m_State->Emit(VideoRecordEvent::Type::Pause);
     }
     void Recording::Resume() {
-        if (!Active() || !m_State->paused) return;
+        if (!Active() || m_State->stopping || !m_State->paused) return;
         m_State->paused = false;
         if (m_State->handle && Host().pauseRecording) Host().pauseRecording(m_State->handle, false);
         m_State->Emit(VideoRecordEvent::Type::Resume);
     }
     void Recording::Mute(bool muted) {
-        if (!Active() || !m_State->audio || m_State->muted == muted) return;
+        if (!Active() || m_State->stopping || !m_State->audio || m_State->muted == muted) return;
         m_State->muted = muted;
         m_State->stats.audioState = muted ? RecordingStats::AudioState::Muted : RecordingStats::AudioState::Active;
         if (m_State->handle && Host().muteRecording) Host().muteRecording(m_State->handle, muted);
@@ -601,8 +609,7 @@ namespace kiln::media {
     void Recording::Stop() {
         if (!Active()) return;
         // The host finishes it (Finalize) once the file is complete.
-        if (m_State->handle && Host().stopRecording) Host().stopRecording(m_State->handle);
-        else m_State->Finish(VideoRecordEvent::Error::SourceInactive, "The recording has no source.", false);
+        m_State->RequestStop();
     }
 
     Camera::Camera(std::string cameraId, CameraOptions options) : m_Impl(std::make_shared<Impl>()) {
@@ -1008,27 +1015,42 @@ namespace kiln::media {
 
     Recording Camera::StartRecording(FileOutputOptions output, bool withAudio, kiln::Function<void(const VideoRecordEvent&)> listener,
                                      int displayRotation, bool initialMuted) {
+        return StartRecordingTo(std::move(output), {}, withAudio, std::move(listener), displayRotation, initialMuted);
+    }
+
+    Recording Camera::StartMediaStoreRecording(MediaStoreOutputOptions output, bool withAudio,
+                                                kiln::Function<void(const VideoRecordEvent&)> listener,
+                                                int displayRotation, bool initialMuted) {
+        return StartRecordingTo({}, std::move(output), withAudio, std::move(listener), displayRotation, initialMuted);
+    }
+
+    Recording Camera::StartRecordingTo(FileOutputOptions output, std::optional<MediaStoreOutputOptions> mediaStore,
+                                       bool withAudio, kiln::Function<void(const VideoRecordEvent&)> listener,
+                                       int displayRotation, bool initialMuted) {
         Impl& m = *m_Impl;
         auto state = std::make_shared<Recording::State>();
         state->listener = std::move(listener);
-        state->output = output;
+        state->fileSizeLimitBytes = mediaStore ? mediaStore->fileSizeLimitBytes : output.fileSizeLimitBytes;
+        state->durationLimitMs = mediaStore ? mediaStore->durationLimitMs : output.durationLimitMs;
         state->audio = withAudio;
         state->muted = withAudio && initialMuted;
         state->stats.audioState = !withAudio ? RecordingStats::AudioState::Disabled
                                 : state->muted ? RecordingStats::AudioState::Muted : RecordingStats::AudioState::Active;
         // Failures before it starts are reported as CameraX does, after start returns.
         auto fail = [&](VideoRecordEvent::Error e, std::string message) {
-            rt::Dispatcher::Main().Post([state, e, message] { state->Finish(e, message, false); });
+            rt::Dispatcher::Main().Post([state, e, message] { state->Finish(e, message, {}); });
             return Recording(state);
         };
-        if (output.file.empty()) return fail(VideoRecordEvent::Error::InvalidOutputOptions, "The output file is empty.");
+        if (mediaStore ? !mediaStore->collectionUri.starts_with("content://media/") : output.file.empty())
+            return fail(VideoRecordEvent::Error::InvalidOutputOptions, "Invalid recording destination.");
         if (!m.options.videoCapture || m.videoSize.width <= 0 || !m.open || !Host().startRecording)
             return fail(VideoRecordEvent::Error::SourceInactive, "The camera is not active.");
         if (auto active = m.recording.lock(); active && !active->finished)
             return fail(VideoRecordEvent::Error::RecorderError, "A recording is already in progress.");
 
         RecordingConfig config;
-        config.file = output.file;
+        config.file = std::move(output.file);
+        config.mediaStore = std::move(mediaStore);
         config.size = m.videoSize;
         config.frameRate = 30;
         config.videoBitrate = m.options.videoCapture->targetVideoEncodingBitRate > 0 ? m.options.videoCapture->targetVideoEncodingBitRate
@@ -1054,14 +1076,14 @@ namespace kiln::media {
                     s->stats.audioState = audioState;   // muted / disabled as the recording knows it
                 s->Emit(VideoRecordEvent::Type::Status);
                 // The output's limits.
-                const bool size = s->output.fileSizeLimitBytes > 0 && stats.numBytesRecorded >= s->output.fileSizeLimitBytes;
-                const bool duration = s->output.durationLimitMs > 0 && stats.recordedDurationNanos >= s->output.durationLimitMs * 1'000'000;
-                if ((size || duration) && s->stopReason == VideoRecordEvent::Error::None) {
+                const bool size = s->fileSizeLimitBytes > 0 && stats.numBytesRecorded >= s->fileSizeLimitBytes;
+                const bool duration = s->durationLimitMs > 0 && stats.recordedDurationNanos / 1'000'000 >= s->durationLimitMs;
+                if ((size || duration) && !s->stopping && s->stopReason == VideoRecordEvent::Error::None) {
                     s->stopReason = size ? VideoRecordEvent::Error::FileSizeLimitReached : VideoRecordEvent::Error::DurationLimitReached;
-                    if (s->handle && Host().stopRecording) Host().stopRecording(s->handle);
+                    s->RequestStop();
                 }
             },
-            .onFinished = [owner](VideoRecordEvent::Error e, std::string message, bool kept) { owner->Finish(e, std::move(message), kept); },
+            .onFinished = [owner](VideoRecordEvent::Error e, std::string message, std::string uri) { owner->Finish(e, std::move(message), std::move(uri)); },
         });
         if (!state->handle) return fail(VideoRecordEvent::Error::RecorderError, "The recorder cannot start.");
         m.recording = state;

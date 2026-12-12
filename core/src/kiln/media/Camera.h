@@ -22,6 +22,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace kiln::media {
@@ -244,6 +246,16 @@ namespace kiln::media {
         std::int64_t fileSizeLimitBytes = 0;
         std::int64_t durationLimitMs = 0;
     };
+    // CameraX MediaStoreOutputOptions. Content values use Android column names;
+    // the recorder owns IS_PENDING and defaults MIME_TYPE to video/mp4.
+    struct MediaStoreOutputOptions {
+        using Value = std::variant<std::monostate, bool, std::int64_t, double, std::string, std::vector<std::uint8_t>>;
+        std::string collectionUri = "content://media/external/video/media";
+        std::vector<std::pair<std::string, Value>> contentValues;
+        std::int64_t fileSizeLimitBytes = 0;
+        std::int64_t durationLimitMs = 0;
+        bool operator==(const MediaStoreOutputOptions&) const = default;
+    };
     // RecordingStats with AudioStats.
     struct RecordingStats {
         std::int64_t recordedDurationNanos = 0, numBytesRecorded = 0;
@@ -254,7 +266,7 @@ namespace kiln::media {
         bool operator==(const RecordingStats&) const = default;
     };
     // VideoRecordEvent: Start, Status (while it records), Pause, Resume, Finalize (once, with
-    // VideoRecordEvent.Finalize's error codes and the file written).
+    // VideoRecordEvent.Finalize's error codes and the output that was kept).
     struct VideoRecordEvent {
         enum class Type { Start, Status, Pause, Resume, Finalize };
         enum class Error { None = 0, Unknown = 1, FileSizeLimitReached = 2, InsufficientStorage = 3, SourceInactive = 4,
@@ -323,6 +335,7 @@ namespace kiln::media {
         bool audio = false, muted = false;
         int sampleRate = 44100, channels = 1, audioBitrate = 0;
         int orientationHint = 0;              // MediaMuxer.setOrientationHint
+        std::optional<MediaStoreOutputOptions> mediaStore;
         bool operator==(const RecordingConfig&) const = default;
     };
     struct RecordingCallbacks {
@@ -330,7 +343,8 @@ namespace kiln::media {
         // finished (stopped, or failed with an error) once.
         kiln::Function<void()> onStarted;
         kiln::Function<void(const RecordingStats& stats)> onStatus;
-        kiln::Function<void(VideoRecordEvent::Error error, std::string message, bool kept)> onFinished;
+        // published output URI/path (empty when no usable output was kept).
+        kiln::Function<void(VideoRecordEvent::Error error, std::string message, std::string outputUri)> onFinished;
     };
 
     // The session's outputs: the preview surface (none: no preview yet), a JPEG stream for still
@@ -431,6 +445,9 @@ namespace kiln::media {
         // The listener gets every VideoRecordEvent on the main thread.
         Recording StartRecording(FileOutputOptions output, bool withAudio, kiln::Function<void(const VideoRecordEvent&)> listener,
                                  int displayRotation = 0, bool initialMuted = false);
+        Recording StartMediaStoreRecording(MediaStoreOutputOptions output, bool withAudio,
+                                           kiln::Function<void(const VideoRecordEvent&)> listener,
+                                           int displayRotation = 0, bool initialMuted = false);
         // The quality the recorder chose (its size), or an empty size without VideoCapture.
         ui::IntSize VideoSize() const;
 
@@ -441,6 +458,9 @@ namespace kiln::media {
         struct Impl;
 
     private:
+        Recording StartRecordingTo(FileOutputOptions file, std::optional<MediaStoreOutputOptions> mediaStore,
+                                   bool withAudio, kiln::Function<void(const VideoRecordEvent&)> listener,
+                                   int displayRotation, bool initialMuted);
         std::shared_ptr<Impl> m_Impl;
     };
 

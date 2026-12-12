@@ -57,6 +57,9 @@ modules = [
     "window/window | ^(WindowInfoTracker|WindowLayoutInfo|FoldingFeature|DisplayFeature|WindowMetrics\\w*)(\\.|$)",
     "compose/ui/ui-test",
     "appcompat/appcompat | ^AppCompatDelegate(\\.|$)",
+    "camera/camera-core",
+    "camera/camera-video",
+    "camera/camera-extensions",
     "media3: | ^(Player|MediaItem|MediaMetadata|PlaybackParameters|AudioAttributes|PlaybackException|Tracks|VideoSize|ExoPlayer|MediaSession|MediaSessionService|MediaNotification)(\\.|$)",
 ]
 
@@ -178,6 +181,9 @@ modules = [
     "material3/src/kiln/material3/adaptive/WindowAdaptiveInfo.h"]
 "appcompat/appcompat" = ["core/src/kiln/ui/NightMode.h", "core/src/kiln/ui/AppLocales.h",
     "core/src/kiln/ui/Configuration.h"]
+"camera/camera-core" = ["core/src/kiln/media/Camera*.h", "foundation/src/kiln/foundation/VideoSurface.h"]
+"camera/camera-video" = ["core/src/kiln/media/Camera*.h"]
+"camera/camera-extensions" = ["core/src/kiln/media/Camera*.h"]
 "media3:" = ["core/src/kiln/media", "core/src/kiln/ui/ExternalSurface.h",
     "foundation/src/kiln/foundation/VideoSurface.h", "foundation/src/kiln/foundation/Subtitles.h"]
 

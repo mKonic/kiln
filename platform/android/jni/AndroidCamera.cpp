@@ -4,9 +4,11 @@
 // settings. Callbacks come on camera2's threads and find their camera by handle, so a closed
 // camera's late callbacks find nothing.
 #include "AndroidMedia.h"
+#include "AndroidRecordingOutput.h"
 
 #include "kiln/media/Camera.h"
 #include "kiln/runtime/Task.h"
+#include "kiln/ui/ContentResolver.h"
 
 #include <aaudio/AAudio.h>
 #include <android/log.h>
@@ -446,7 +448,10 @@ namespace kiln::android {
                 if (d->recordTarget) ACaptureRequest_addTarget(d->repeating, d->recordTarget);
                 Apply(d->repeating, request);
                 s = ACameraCaptureSession_setRepeatingRequest(d->session, &d->resultCallbacks, 1, &d->repeating, nullptr);
-                if (s != ACAMERA_OK) ReportError(d, media::CameraState::Error::OtherRecoverable, StatusText(s));
+                if (s != ACAMERA_OK) {
+                    ReportError(d, media::CameraState::Error::OtherRecoverable, StatusText(s));
+                    return false;
+                }
             }
             return true;
         }
@@ -511,7 +516,9 @@ namespace kiln::android {
         // --- recording (Recorder: an H.264 encoder fed by the camera, AAC from the microphone,
         // an MP4 muxer) --------------------------------------------------------------------------
 
-        struct Recorder : std::enable_shared_from_this<Recorder> {
+        void StopRecording(std::uint64_t id, media::VideoRecordEvent::Error reason = media::VideoRecordEvent::Error::None);
+
+        struct Recorder {
             std::uint64_t id = 0, camera = 0;
             media::RecordingConfig config;
             media::RecordingCallbacks callbacks;
@@ -523,6 +530,8 @@ namespace kiln::android {
             AAudioStream* mic = nullptr;
             AMediaMuxer* muxer = nullptr;
             int fd = -1;
+            bool openedFile = false;
+            std::string pendingVideoUri;
             std::thread videoThread, audioThread;
             std::atomic<bool> stopping{ false }, muted{ false };
             // Pause: samples between pausing and resuming are dropped and the time skipped.
@@ -537,9 +546,9 @@ namespace kiln::android {
             struct Pending { int track; std::vector<std::uint8_t> data; AMediaCodecBufferInfo info; };
             std::vector<Pending> pending;
             std::int64_t firstUs = -1, lastUs = 0, bytes = 0;
-            bool videoWritten = false, reportedStart = false;
+            bool videoWritten = false, reportedStart = false, muxFailed = false;
             std::atomic<int> amplitude{ 0 };          // 0..32767
-            media::RecordingStats::AudioState audioState = media::RecordingStats::AudioState::Disabled;
+            std::atomic<media::RecordingStats::AudioState> audioState{ media::RecordingStats::AudioState::Disabled };
             media::VideoRecordEvent::Error error = media::VideoRecordEvent::Error::None;
             std::string errorMessage;
 
@@ -561,8 +570,17 @@ namespace kiln::android {
                 return us - skipped;
             }
 
+            // Under muxMutex. Stop through the main thread, which owns the capture session.
+            void FailMuxer(const char* message) {
+                if (muxFailed) return;
+                muxFailed = true;
+                error = media::VideoRecordEvent::Error::RecorderError;
+                errorMessage = message;
+                main->PostFromAnyThread([id = id] { StopRecording(id); });
+            }
             void Write(int track, const std::uint8_t* data, const AMediaCodecBufferInfo& info) {
                 std::lock_guard lock(muxMutex);
+                if (muxFailed) return;
                 if (!started) {
                     pending.push_back({ track, std::vector<std::uint8_t>(data + info.offset, data + info.offset + info.size), info });
                     pending.back().info.offset = 0;
@@ -571,11 +589,14 @@ namespace kiln::android {
                 WriteLocked(track, data, info);
             }
             void WriteLocked(int track, const std::uint8_t* data, const AMediaCodecBufferInfo& info) {
-                if (track == videoTrack) videoWritten = true;
                 if (firstUs < 0) firstUs = info.presentationTimeUs;
                 AMediaCodecBufferInfo i = info;
                 i.presentationTimeUs = std::max<std::int64_t>(0, info.presentationTimeUs - firstUs);
-                if (AMediaMuxer_writeSampleData(muxer, std::size_t(track), data, &i) != AMEDIA_OK) return;
+                if (AMediaMuxer_writeSampleData(muxer, std::size_t(track), data, &i) != AMEDIA_OK) {
+                    FailMuxer("The muxer cannot write the sample.");
+                    return;
+                }
+                if (track == videoTrack) videoWritten = true;
                 bytes += info.size;
                 lastUs = std::max(lastUs, i.presentationTimeUs);
                 if (track != videoTrack) return;
@@ -593,10 +614,9 @@ namespace kiln::android {
             }
             void StartMuxerIfReady() {
                 // Under muxMutex.
-                if (started || videoTrack < 0 || (audioEnabled && audioTrack < 0)) return;
+                if (started || muxFailed || videoTrack < 0 || (audioEnabled && audioTrack < 0)) return;
                 if (AMediaMuxer_start(muxer) != AMEDIA_OK) {
-                    error = media::VideoRecordEvent::Error::RecorderError;
-                    errorMessage = "the muxer cannot start";
+                    FailMuxer("The muxer cannot start.");
                     return;
                 }
                 started = true;
@@ -607,6 +627,7 @@ namespace kiln::android {
                 // The file starts with a video key frame.
                 bool keyFrameSeen = false;
                 for (auto& p : pending) {
+                    if (muxFailed) break;
                     if (p.track == videoTrack && (p.info.flags & 1 /* KEY_FRAME */)) keyFrameSeen = true;
                     if (!keyFrameSeen) continue;
                     WriteLocked(p.track, p.data.data(), p.info);
@@ -618,6 +639,10 @@ namespace kiln::android {
                 std::lock_guard lock(muxMutex);
                 const ssize_t track = AMediaMuxer_addTrack(muxer, format);
                 AMediaFormat_delete(format);
+                if (track < 0) {
+                    FailMuxer("The muxer cannot add an encoder track.");
+                    return;
+                }
                 if (isVideo) videoTrack = int(track);
                 else audioTrack = int(track);
                 StartMuxerIfReady();
@@ -728,6 +753,8 @@ namespace kiln::android {
                 if (mic) AAudioStream_close(mic);
                 if (muxer) AMediaMuxer_delete(muxer);
                 if (fd >= 0) close(fd);
+                if (!pendingVideoUri.empty()) FinishRecordingVideo(pendingVideoUri, false);
+                if (openedFile) unlink(config.file.c_str());
             }
         };
 
@@ -771,10 +798,18 @@ namespace kiln::android {
                 __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: no H.264 encoder for %dx%d", config.size.width, config.size.height);
                 return 0;
             }
-            r->fd = open(config.file.c_str(), O_CREAT | O_TRUNC | O_RDWR | O_CLOEXEC, 0644);
+            if (config.mediaStore) {
+                r->pendingVideoUri = InsertRecordingVideo(*config.mediaStore);
+                if (!r->pendingVideoUri.empty()) r->fd = ui::GetContentResolver().OpenFileDescriptor(r->pendingVideoUri, "rw");
+            } else {
+                r->fd = open(config.file.c_str(), O_CREAT | O_TRUNC | O_RDWR | O_CLOEXEC, 0644);
+                r->openedFile = r->fd >= 0;
+            }
             if (r->fd < 0 || !(r->muxer = AMediaMuxer_new(r->fd, AMEDIAMUXER_OUTPUT_FORMAT_MPEG_4))) {
-                __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: cannot write %s", config.file.c_str());
-                return 0;
+                const auto failed = r->callbacks.onFinished;
+                d->main->Post([failed] { if (failed) failed(media::VideoRecordEvent::Error::InvalidOutputOptions,
+                                                           "The recording destination cannot be opened.", {}); });
+                return r->id;
             }
             AMediaMuxer_setOrientationHint(r->muxer, config.orientationHint);
             if (config.audio) {
@@ -805,7 +840,11 @@ namespace kiln::android {
             }
             // The camera renders into the encoder: the session with its surface too.
             d->recordWindow = r->input;
-            Configure(camera, d->lastOutputs, d->settings);
+            if (!Configure(camera, d->lastOutputs, d->settings)) {
+                d->recordWindow = nullptr;
+                Configure(camera, d->lastOutputs, d->settings);
+                return 0;
+            }
             r->videoThread = std::thread([r] { r->VideoLoop(); });
             if (r->audioEnabled) r->audioThread = std::thread([r] { r->AudioLoop(); });
             g_Recorders[r->id] = r;
@@ -841,7 +880,7 @@ namespace kiln::android {
 
         // Ends the recording: the camera stops feeding the encoder, the streams end, the file is
         // finished on a thread of its own, then onFinished runs on the main thread.
-        void StopRecording(std::uint64_t id, media::VideoRecordEvent::Error reason = media::VideoRecordEvent::Error::None) {
+        void StopRecording(std::uint64_t id, media::VideoRecordEvent::Error reason) {
             auto it = g_Recorders.find(id);
             if (it == g_Recorders.end()) return;
             std::shared_ptr<Recorder> r = std::move(it->second);
@@ -851,8 +890,11 @@ namespace kiln::android {
                 if (d->device) Configure(r->camera, d->lastOutputs, d->settings);
             }
             if (reason != media::VideoRecordEvent::Error::None) {
-                r->error = reason;
-                r->errorMessage = "the camera closed";
+                std::lock_guard lock(r->muxMutex);
+                if (r->error == media::VideoRecordEvent::Error::None) {
+                    r->error = reason;
+                    r->errorMessage = "The camera closed.";
+                }
             }
             r->stopping = true;
             AMediaCodec_signalEndOfInputStream(r->video);
@@ -864,22 +906,43 @@ namespace kiln::android {
                 {
                     std::lock_guard lock(r->muxMutex);
                     kept = r->started && r->videoWritten;
-                    if (r->started) AMediaMuxer_stop(r->muxer);
+                    if (r->started && AMediaMuxer_stop(r->muxer) != AMEDIA_OK) {
+                        kept = false;
+                        if (r->error == media::VideoRecordEvent::Error::None) {
+                            r->error = media::VideoRecordEvent::Error::RecorderError;
+                            r->errorMessage = "The muxer cannot finalize the video.";
+                        }
+                    }
                 }
                 AMediaMuxer_delete(std::exchange(r->muxer, nullptr));
                 close(std::exchange(r->fd, -1));
                 auto error = r->error;
                 std::string message = r->errorMessage;
+                std::string outputUri;
+                if (!r->pendingVideoUri.empty()) {
+                    if (kept && FinishRecordingVideo(r->pendingVideoUri, true)) {
+                        outputUri = std::exchange(r->pendingVideoUri, {});
+                    } else {
+                        if (kept) {
+                            kept = false;
+                            error = media::VideoRecordEvent::Error::RecorderError;
+                            message = "The video could not be published to MediaStore.";
+                        }
+                        if (FinishRecordingVideo(r->pendingVideoUri, false)) r->pendingVideoUri.clear();
+                    }
+                } else if (r->openedFile) {
+                    if (kept) outputUri = r->config.file;
+                    else unlink(r->config.file.c_str());
+                    r->openedFile = false;
+                }
                 if (!kept) {
-                    // ERROR_NO_VALID_DATA: nothing was recorded; the empty file goes.
-                    unlink(r->config.file.c_str());
                     if (error == media::VideoRecordEvent::Error::None) {
                         error = media::VideoRecordEvent::Error::NoValidData;
                         message = "No valid data was recorded.";
                     }
                 }
-                r->main->PostFromAnyThread([r, error, message, kept]() mutable {
-                    if (r->callbacks.onFinished) r->callbacks.onFinished(error, message, kept);
+                r->main->PostFromAnyThread([r, error, message = std::move(message), outputUri = std::move(outputUri)]() mutable {
+                    if (r->callbacks.onFinished) r->callbacks.onFinished(error, std::move(message), std::move(outputUri));
                     r.reset();   // the codecs go here, on the main thread
                 });
             }).detach();

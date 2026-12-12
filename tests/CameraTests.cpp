@@ -487,6 +487,14 @@ TEST(CameraVideoCaptureAsCameraX) {
         CHECK(events.size() == 1 && events[0].type == VideoRecordEvent::Type::Finalize && events[0].error == VideoRecordEvent::Error::SourceInactive);
         fake.callbacks.onOpened();
         events.clear();
+        Recording invalid = camera.StartMediaStoreRecording({ .collectionUri = "file:///tmp/video.mp4" }, false, listen);
+        invalid.Stop();
+        CHECK(events.empty() && !config);
+        d.RunPending();
+        CHECK(events.size() == 1 && events[0].type == VideoRecordEvent::Type::Finalize &&
+              events[0].error == VideoRecordEvent::Error::InvalidOutputOptions && events[0].outputUri.empty());
+        CHECK(!invalid.Active() && stops == 0);
+        events.clear();
         Recording r = camera.StartRecording({ .file = "/tmp/a.mp4", .durationLimitMs = 2000 }, true, listen, 90, true);
         CHECK(config && (config->size == ui::IntSize{ 1920, 1080 }) && config->videoBitrate == 9'000'000 && config->audio && config->muted);
         CHECK(config->orientationHint == 0 && config->sampleRate == 44'100 && config->channels == 1 && config->audioBitrate == 71'662);
@@ -507,7 +515,7 @@ TEST(CameraVideoCaptureAsCameraX) {
         // The duration limit stops it; the host finishes; Finalize carries the limit and the file.
         recording.onStatus({ .recordedDurationNanos = 2'000'000'000, .numBytesRecorded = 5000 });
         CHECK(stops == 1 && events.back().stats.audioState == RecordingStats::AudioState::Active);
-        recording.onFinished(VideoRecordEvent::Error::None, {}, true);
+        recording.onFinished(VideoRecordEvent::Error::None, {}, "/tmp/a.mp4");
         CHECK(events.back().type == VideoRecordEvent::Type::Finalize && events.back().error == VideoRecordEvent::Error::DurationLimitReached);
         CHECK(events.back().outputUri == "/tmp/a.mp4" && !r.Active());
         r.Stop();
@@ -518,12 +526,20 @@ TEST(CameraVideoCaptureAsCameraX) {
             CHECK(scoped.Active());
         }
         CHECK(stops == 2);
-        recording.onFinished(VideoRecordEvent::Error::NoValidData, "No valid data was recorded.", false);
+        recording.onFinished(VideoRecordEvent::Error::NoValidData, "No valid data was recorded.", {});
         CHECK(events.back().error == VideoRecordEvent::Error::NoValidData && events.back().outputUri.empty());
         // The camera closing ends a recording as its source going.
-        Recording last = camera.StartRecording({ .file = "/tmp/d.mp4" }, false, listen);
+        events.clear();
+        const MediaStoreOutputOptions options{ .contentValues = { { "_display_name", std::string("A test video") } } };
+        Recording last = camera.StartMediaStoreRecording(options, false, listen);
+        CHECK(config && config->file.empty() && config->mediaStore == options);
         fake.callbacks.onError(CameraState::Error::CameraFatal, "gone");
-        CHECK(events.back().type == VideoRecordEvent::Type::Finalize && events.back().error == VideoRecordEvent::Error::SourceInactive);
+        CHECK(stops == 3 && events.empty());
+        last.Stop();
+        CHECK(stops == 3);
+        recording.onFinished(VideoRecordEvent::Error::None, {}, "content://media/external/video/media/7");
+        CHECK(events.size() == 1 && events[0].type == VideoRecordEvent::Type::Finalize && events[0].error == VideoRecordEvent::Error::SourceInactive);
+        CHECK(!last.Active() && events.back().outputUri == "content://media/external/video/media/7");
     }
     d.RunPending();
 }
