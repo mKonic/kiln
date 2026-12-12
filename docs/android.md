@@ -1352,6 +1352,15 @@ devices to open before configuring the first session. `At(0)` and `At(1)` follow
 requested. Each camera can feed a separate preview or capture its own JPEG. If either device
 or session fails, both close; check their camera states.
 
+Use `ConcurrentCameraComposition::Open` instead to combine a declared pair into one preview
+and one MP4 recording. Pass the composition to `CameraPreview` and keep it alive while the
+preview is mounted. Set `ConcurrentCompositionOptions::layers` at open or call
+`SetCompositionSettings` to change the layout during recording. For picture-in-picture, leave
+one layer full size and scale and offset the other. Larger `zOrder` draws on top; a tie follows
+camera order. Placement uses normalized coordinates with positive Y up. The preview mirrors
+front cameras; a recording mirrors a layer only if you request it with negative scale. A
+composed recording ends when the pair closes and cannot be detached or rebound.
+
 `PhysicalCameraInfos(logicalId)` lists the sensors behind a logical camera. Open the logical
 ID and set `CameraOptions::physicalCameras` to select a sensor for each output you want to
 route. Empty IDs leave those outputs on the logical camera. A selected output uses that

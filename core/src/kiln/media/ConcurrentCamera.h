@@ -27,6 +27,32 @@ namespace kiln::media {
         std::array<std::unique_ptr<Camera>, 2> m_Cameras;
     };
 
+    struct ConcurrentCompositionOptions {
+        VideoCaptureOptions videoCapture;
+        std::array<CameraCompositionSettings, 2> layers;
+        bool autoRotationEnabled = false;
+    };
+
+    // A declared pair feeding one composited preview and one recording, not two independent
+    // recordings. An error in either camera ends the shared session.
+    class ConcurrentCameraComposition {
+    public:
+        static std::unique_ptr<ConcurrentCameraComposition> Open(std::array<std::string, 2> cameraIds,
+                                                                  ConcurrentCompositionOptions options = {}, CameraError* error = nullptr);
+        ~ConcurrentCameraComposition();
+        const CameraState& State() const;
+        rt::MutableStateFlow<CameraState>& StateFlow();
+        ui::IntSize PreviewSize(int displayRotation = 0) const;
+        bool SetPreviewSurface(ui::PlatformSurface surface, int displayRotation = 0);
+        bool SetCompositionSettings(const std::array<CameraCompositionSettings, 2>& settings);
+        Recording StartRecording(RecordingDestination output, RecordingStartOptions options,
+                                 kiln::Function<void(const VideoRecordEvent&)> listener);
+    private:
+        ConcurrentCameraComposition() = default;
+        std::shared_ptr<detail::CameraCompositor> m_Compositor;
+        std::unique_ptr<ConcurrentCamera> m_Pair;
+    };
+
     using ConcurrentCameraQuery = kiln::Function<std::vector<std::vector<std::string>>()>;
     void SetConcurrentCameraQuery(ConcurrentCameraQuery query, kiln::Function<bool()> platformFeature = {});
     namespace detail { bool ConcurrentCameraFeatureAvailable(); }

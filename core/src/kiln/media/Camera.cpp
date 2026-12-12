@@ -384,6 +384,7 @@ namespace kiln::media {
     struct detail::ConcurrentOpen {
         std::array<std::weak_ptr<Camera::Impl>, 2> members;
         std::array<bool, 2> ready{};
+        std::shared_ptr<CameraCompositor> compositor;
         bool started = false, stopped = false;
 
         void Opened(std::size_t slot);
@@ -508,6 +509,9 @@ namespace kiln::media {
         // VideoCapture: the recorder's size, and the recording in progress.
         ui::IntSize videoSize;
         std::weak_ptr<Recording::State> recording;
+        // Only the secondary camera's recorder drives a composed pair. The other device stays
+        // a producer and never acquires an encoder of its own.
+        std::array<std::pair<LensFacing, int>, 2> compositionSensors;
 
         CameraState Base() const { return state.Value(); }
         void SetState(const std::function<void(CameraState&)>& f) {
@@ -791,6 +795,7 @@ namespace kiln::media {
             const auto handle = std::exchange(camera->handle, 0);
             if (handle && Host().close) Host().close(handle);
         }
+        if (compositor) compositor->Close();
         for (const auto& camera : cameras) if (camera) {
             camera->Lost();
             camera->SetState([&](CameraState& state) {
@@ -1079,6 +1084,79 @@ namespace kiln::media {
 
     ConcurrentCamera::~ConcurrentCamera() {
         if (m_Cameras[0]) m_Cameras[0]->m_Impl->group->Stop(CameraState::Error::None, {});
+    }
+
+    namespace {
+        bool ValidComposition(const std::array<CameraCompositionSettings, 2>& settings) {
+            return std::ranges::all_of(settings, [](const CameraCompositionSettings& s) {
+                return s.alpha >= 0 && s.alpha <= 1 && std::abs(s.offsetX) <= 1 && std::abs(s.offsetY) <= 1 &&
+                       std::isfinite(s.scaleX) && std::isfinite(s.scaleY) && s.roundedCornerRatio >= 0 && s.roundedCornerRatio <= 1 &&
+                       s.borderWidthRatio >= 0 && s.borderWidthRatio <= 1 && s.zOrder >= 0;
+            });
+        }
+        ui::IntSize RotatedSize(ui::IntSize size, int rotation) {
+            if (rotation % 180 != 0) std::swap(size.width, size.height);
+            return size;
+        }
+    }
+
+    std::unique_ptr<ConcurrentCameraComposition> ConcurrentCameraComposition::Open(std::array<std::string, 2> cameraIds,
+                                                                                    ConcurrentCompositionOptions options,
+                                                                                    CameraError* error) {
+        const auto fail = [&](CameraError::Kind kind, const char* message) -> std::unique_ptr<ConcurrentCameraComposition> {
+            if (error) *error = { kind, message };
+            return {};
+        };
+        if (!ValidComposition(options.layers)) return fail(CameraError::Kind::IllegalArgument, "Invalid camera composition settings.");
+        if (!Host().createCompositor) return fail(CameraError::Kind::IllegalState, "Camera composition is unavailable on this platform.");
+        auto owner = std::unique_ptr<ConcurrentCameraComposition>(new ConcurrentCameraComposition);
+        owner->m_Pair = ConcurrentCamera::Open({{
+            { std::move(cameraIds[0]), {} },
+            { std::move(cameraIds[1]), { .videoCapture = std::move(options.videoCapture), .autoRotationEnabled = options.autoRotationEnabled } },
+        }}, error);
+        if (!owner->m_Pair) return {};
+        const auto& pair = *owner->m_Pair;
+        const auto group = pair.At(1).m_Impl->group;
+        const std::array sizes{ pair.At(0).PreviewSize(), pair.At(1).PreviewSize() };
+        if (pair.At(1).VideoSize().width <= 0 || std::ranges::any_of(sizes, [](ui::IntSize s) { return s.width <= 0 || s.height <= 0; }))
+            return fail(CameraError::Kind::IllegalArgument, "The pair cannot supply the requested preview and recording sizes.");
+        owner->m_Compositor = Host().createCompositor(sizes, [weak = std::weak_ptr(group)] {
+            if (auto active = weak.lock()) active->Stop(CameraState::Error::StreamConfig, "The camera compositor failed.");
+        });
+        group->compositor = owner->m_Compositor;
+        if (!owner->m_Compositor || !owner->m_Compositor->SetComposition(options.layers))
+            return fail(CameraError::Kind::IllegalState, "The camera compositor could not be configured.");
+        for (int i = 0; i < 2; ++i) {
+            auto& camera = pair.At(i);
+            const auto input = owner->m_Compositor->Input(i);
+            if (!input.nativeWindow) return fail(CameraError::Kind::IllegalState, "The camera compositor has no input surface.");
+            pair.At(1).m_Impl->compositionSensors[i] = { camera.Info().facing, camera.Info().sensorOrientation };
+            camera.SetPreviewSurface(input, sizes[i]);
+        }
+        return owner;
+    }
+
+    ConcurrentCameraComposition::~ConcurrentCameraComposition() = default;
+    const CameraState& ConcurrentCameraComposition::State() const { return m_Pair->At(1).State(); }
+    rt::MutableStateFlow<CameraState>& ConcurrentCameraComposition::StateFlow() { return m_Pair->At(1).StateFlow(); }
+    ui::IntSize ConcurrentCameraComposition::PreviewSize(int displayRotation) const {
+        const auto& pacing = m_Pair->At(1);
+        return RotatedSize(pacing.PreviewSize(), pacing.PreviewRotationDegrees(displayRotation));
+    }
+    bool ConcurrentCameraComposition::SetPreviewSurface(ui::PlatformSurface surface, int displayRotation) {
+        detail::CameraLayerTransforms transforms;
+        for (int i = 0; i < 2; ++i) {
+            const auto& camera = m_Pair->At(i);
+            transforms[i] = { camera.PreviewRotationDegrees(displayRotation), camera.PreviewLensFacing() == LensFacing::Front };
+        }
+        return m_Compositor->SetPreview(surface, transforms);
+    }
+    bool ConcurrentCameraComposition::SetCompositionSettings(const std::array<CameraCompositionSettings, 2>& settings) {
+        return ValidComposition(settings) && m_Compositor->SetComposition(settings);
+    }
+    Recording ConcurrentCameraComposition::StartRecording(RecordingDestination output, RecordingStartOptions options,
+                                                           kiln::Function<void(const VideoRecordEvent&)> listener) {
+        return m_Pair->At(1).StartRecordingWithOptions(std::move(output), options, std::move(listener));
     }
 
     const CameraInfo& Camera::Info() const { return m_Impl->info; }
@@ -1580,6 +1658,8 @@ namespace kiln::media {
             return fail(VideoRecordEvent::Error::SourceInactive, "The camera is not active.");
         if (auto active = m.recording.lock(); active && !active->finished)
             return fail(VideoRecordEvent::Error::RecorderError, "A recording is already in progress.");
+        if (options.persistent && m.group && m.group->compositor)
+            return fail(VideoRecordEvent::Error::InvalidOutputOptions, "A composed recording cannot detach from its camera pair.");
         if (options.persistent && !Host().bindRecordingSource)
             return fail(VideoRecordEvent::Error::RecorderError, "The host cannot retain a detached recording.");
 
@@ -1593,7 +1673,19 @@ namespace kiln::media {
         config.sampleRate = 44100;   // AudioConfigUtil.AUDIO_SAMPLE_RATE_DEFAULT, mono
         config.channels = 1;
         config.audioBitrate = DefaultAudioBitrate(config.channels, config.sampleRate);
-        config.orientationHint = m.Rotation(m.outputs.physicalCameras.videoCapture, m.sensorRotation.value_or(options.displayRotation));
+        const auto rotation = m.sensorRotation.value_or(options.displayRotation);
+        config.orientationHint = m.Rotation(m.outputs.physicalCameras.videoCapture, rotation);
+        if (m.group && m.group->compositor) {
+            config.compositor = m.group->compositor;
+            // The compositor rotates pixels for the encoder. Applying an MP4 hint as well
+            // would rotate both the image and the placement of its layers a second time.
+            config.size = RotatedSize(config.size, config.orientationHint);
+            config.orientationHint = 0;
+            for (int i = 0; i < 2; ++i) {
+                const auto [facing, sensor] = m.compositionSensors[i];
+                config.encoderTransforms[i] = { RotateFromSensor(facing, sensor, rotation), false };
+            }
+        }
 
         // The host owns the state until it has finished (Finalize reaches the listener even after
         // the Recording handle is gone).

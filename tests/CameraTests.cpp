@@ -995,6 +995,91 @@ TEST(CameraConcurrentDiscoveryUsesDeclaredAvailablePairs) {
     CHECK(AvailableConcurrentCameraInfos().empty() && queries == 2);
 }
 
+TEST(CameraConcurrentCompositionSharesOneRecorderAndClosesBothProducers) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetConcurrentCameraQuery({}); } } reset;
+    SetConcurrentCameraQuery([] { return std::vector<std::vector<std::string>>{ { "0", "1" } }; });
+    std::vector<int> released;
+    std::array<int, 3> windows{};
+    struct Compositor : media::detail::CameraCompositor {
+        std::vector<int>& released;
+        std::array<int, 3>& windows;
+        int updates = 0;
+        media::detail::CameraLayerTransforms previewTransforms;
+        ui::PlatformSurface preview;
+        Compositor(std::vector<int>& r, std::array<int, 3>& w) : released(r), windows(w) {}
+        ui::PlatformSurface Input(int i) const override { return { &windows[i] }; }
+        bool SetPreview(ui::PlatformSurface s, const media::detail::CameraLayerTransforms& t) override {
+            preview = s; previewTransforms = t; return true;
+        }
+        bool SetEncoder(ui::PlatformSurface, const media::detail::CameraLayerTransforms&) override { return true; }
+        bool SetComposition(std::span<const CameraCompositionSettings> settings) override {
+            ++updates; return settings.size() == 2;
+        }
+        void Close() override { released.push_back(3); }
+    };
+    auto compositor = std::make_shared<Compositor>(released, windows);
+    std::array<CameraHost::Callbacks, 2> callbacks;
+    std::vector<std::uint64_t> configured;
+    std::optional<RecordingConfig> recording;
+    kiln::Function<void()> compositorFailed;
+    int opens = 0;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{
+            { .id = "0", .facing = LensFacing::Back, .sensorOrientation = 90, .previewSizes = { { 640, 480 } } },
+            { .id = "1", .facing = LensFacing::Front, .sensorOrientation = 270, .previewSizes = { { 640, 480 } } },
+        }; },
+        .open = [&](const std::string& id, CameraHost::Callbacks c) {
+            const int slot = id == "0" ? 0 : 1;
+            callbacks[slot] = std::move(c);
+            ++opens;
+            return std::uint64_t(slot + 1);
+        },
+        .configure = [&](std::uint64_t id, const CameraOutputs& outputs, const CameraRequest&) {
+            CHECK(outputs.preview.nativeWindow == &windows[id - 1]);
+            configured.push_back(id);
+            return true;
+        },
+        .close = [&](std::uint64_t id) { released.push_back(int(id)); },
+        .startRecording = [&](std::uint64_t id, const RecordingConfig& config, RecordingCallbacks) {
+            CHECK(id == 2);
+            recording = config;
+            return std::uint64_t(4);
+        },
+        .stopRecording = [&](std::uint64_t id) { released.push_back(int(id)); },
+        .createCompositor = [&](std::span<const ui::IntSize> sizes, kiln::Function<void()> error) {
+            CHECK((sizes.size() == 2 && sizes[0] == ui::IntSize{ 640, 480 } && sizes[1] == sizes[0]));
+            compositorFailed = std::move(error);
+            return compositor;
+        },
+    });
+    ConcurrentCompositionOptions settings;
+    settings.layers[1].alpha = -1;
+    CHECK(!ConcurrentCameraComposition::Open({ "0", "1" }, settings) && opens == 0);
+    settings.layers[1] = { .scaleX = -.5f, .scaleY = .5f, .zOrder = 1 };
+    auto pair = ConcurrentCameraComposition::Open({ "0", "1" }, settings);
+    CHECK(pair && opens == 2 && compositor->updates == 1);
+    if (!pair) return;
+    callbacks[0].onOpened();
+    CHECK(configured.empty());
+    callbacks[1].onOpened();
+    CHECK((configured == std::vector<std::uint64_t>{ 1, 2 } && pair->State().type == CameraState::Type::Open));
+    CHECK((pair->PreviewSize() == ui::IntSize{ 480, 640 }));
+    CHECK(pair->SetPreviewSurface({ &windows[2] }, 90) && compositor->preview.nativeWindow == &windows[2]);
+    CHECK((compositor->previewTransforms == media::detail::CameraLayerTransforms{{ { 0, false }, { 0, true } }}));
+    settings.layers[1].offsetX = .4f;
+    CHECK(pair->SetCompositionSettings(settings.layers) && compositor->updates == 2);
+    auto video = pair->StartRecording(FileOutputOptions{ .file = "shared.mp4" }, {}, {});
+    CHECK(video.Active() && recording && recording->compositor == compositor);
+    if (!recording || !compositorFailed) return;
+    CHECK((recording->size == ui::IntSize{ 480, 640 } && recording->orientationHint == 0));
+    CHECK((recording->encoderTransforms == media::detail::CameraLayerTransforms{{ { 90, false }, { 270, false } }}));
+    CHECK(configured.size() == 2);
+    compositorFailed();
+    CHECK((released == std::vector<int>{ 1, 2, 3, 4 } && pair->State().error == CameraState::Error::StreamConfig));
+    pair.reset();
+    CHECK(released.size() == 4);
+}
+
 TEST(CameraConcurrentGroupWaitsForBothDevicesAndClosesTogether) {
     struct Reset { ~Reset() { SetCameraHost({}); SetConcurrentCameraQuery({}); } } reset;
     SetConcurrentCameraQuery([] { return std::vector<std::vector<std::string>>{ { "0", "1" } }; });

@@ -14,6 +14,7 @@
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Subtitles.h"
 #include "kiln/media/Camera.h"
+#include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/Player.h"
 
 #include <string>
@@ -41,6 +42,8 @@ namespace kiln::foundation {
     };
     // A camera's preview (PreviewView), upright on the display, 4:3 within 1080p.
     void CameraPreview(const Modifier& modifier, media::Camera& camera, CameraPreviewOptions options = {});
+    // The shared preview of a concurrent pair. The compositor already orients and mirrors it.
+    void CameraPreview(const Modifier& modifier, media::ConcurrentCameraComposition& camera);
     // A camera opened for the preview alone. onError: the camera failed or
     // android.permission.CAMERA is not granted.
     void CameraPreview(const Modifier& modifier, const std::string& cameraId, kiln::Function<void(std::string)> onError = {});

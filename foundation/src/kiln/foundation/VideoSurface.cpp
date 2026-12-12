@@ -133,6 +133,34 @@ namespace kiln::foundation {
         }, rt::Key(std::int64_t(key)));
     }
 
+    void CameraPreview(const Modifier& modifier, media::ConcurrentCameraComposition& camera) {
+        auto& c = *rt::Composition::Current();
+        const int rotation = c.Read(ui::LocalConfiguration).displayRotation;
+        const auto size = camera.PreviewSize(rotation);
+        if (size.width <= 0 || size.height <= 0) return;
+        struct Binding { ui::PlatformSurface window; int rotation = 0; };
+        auto* cam = &camera;
+        const auto key = rt::Key(std::int64_t(reinterpret_cast<std::intptr_t>(cam)));
+        auto binding = c.Remember<std::shared_ptr<Binding>>([] { return std::make_shared<Binding>(); }, {}, key);
+        c.SideEffect([cam, binding, rotation] {
+            if (std::exchange(binding->rotation, rotation) != rotation && binding->window.nativeWindow)
+                cam->SetPreviewSurface(binding->window, rotation);
+        });
+        auto m = AspectRatio(modifier, float(size.width) / float(size.height));
+        AndroidEmbeddedExternalSurface(m, true, size, {}, [cam, binding](AndroidExternalSurfaceScope& scope) {
+            scope.OnSurface([cam, binding](SurfaceCoroutineScope& lifetime, Surface window, int, int) -> rt::Task<> {
+                binding->window = window;
+                cam->SetPreviewSurface(window, binding->rotation);
+                lifetime.OnDestroyed([cam, binding](Surface destroyed) {
+                    if (binding->window != destroyed) return;
+                    binding->window = {};
+                    cam->SetPreviewSurface({});
+                });
+                co_return;
+            });
+        }, key);
+    }
+
     void CameraPreview(const Modifier& modifier, const std::string& cameraId, kiln::Function<void(std::string)> onError) {
         auto& c = *rt::Composition::Current();
         auto& camera = c.RememberNew<media::Camera>(rt::Keys{ cameraId }, {}, cameraId);

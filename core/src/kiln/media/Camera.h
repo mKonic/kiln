@@ -12,6 +12,7 @@
 //   camera.SetZoomRatio(2);
 //   camera.TakePicture({ .file = dir + "/photo.jpg" }, [](media::ImageCaptureResult r) { ... });
 
+#include "kiln/media/CameraComposition.h"
 #include "kiln/media/CameraExtensions.h"
 #include "kiln/runtime/Flow.h"
 #include "kiln/ui/ExternalSurface.h"
@@ -419,6 +420,8 @@ namespace kiln::media {
         // let it write past them. Zero means unlimited.
         std::int64_t fileSizeLimitBytes = 0, durationLimitMs = 0;
         bool persistent = false;
+        std::shared_ptr<detail::CameraCompositor> compositor;
+        detail::CameraLayerTransforms encoderTransforms;
         bool operator==(const RecordingConfig&) const = default;
     };
     struct RecordingCallbacks {
@@ -497,6 +500,7 @@ namespace kiln::media {
         kiln::Function<void(std::uint64_t, const CameraRequest&, int quality, int rotation, StillCallbacks)> captureExtension;
         kiln::Function<ImageCaptureLatencyEstimate(std::uint64_t camera)> realtimeCaptureLatency;
         kiln::Function<std::vector<PhysicalCameraInfo>(const std::string& logicalCameraId)> physicalCameras;
+        kiln::Function<std::shared_ptr<detail::CameraCompositor>(std::span<const ui::IntSize>, kiln::Function<void()>)> createCompositor;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
@@ -599,6 +603,7 @@ namespace kiln::media {
     private:
         friend class Recording;
         friend class ConcurrentCamera;
+        friend class ConcurrentCameraComposition;
         Camera(std::string cameraId, CameraOptions options, std::shared_ptr<detail::ConcurrentOpen> group, std::size_t slot);
         std::shared_ptr<Impl> m_Impl;
     };

@@ -4,6 +4,7 @@
 // settings. Callbacks come on camera2's threads and find their camera by handle, so a closed
 // camera's late callbacks find nothing.
 #include "AndroidMedia.h"
+#include "AndroidCameraCompositor.h"
 #include "AndroidCameraExtensionSession.h"
 #include "AndroidRecordingOutput.h"
 
@@ -1044,12 +1045,17 @@ namespace kiln::android {
                                                 : media::RecordingStats::AudioState::SourceError;
                 if (!r->audioEnabled) __android_log_print(ANDROID_LOG_WARN, "kiln", "camera: recording without audio (no microphone)");
             }
-            // The camera renders into the encoder: the session with its surface too.
-            d->recordWindow = r->input;
-            if (!Configure(camera, d->lastOutputs, d->settings)) {
-                d->recordWindow = nullptr;
-                Configure(camera, d->lastOutputs, d->settings);
-                return 0;
+            if (config.compositor) {
+                // Both Camera2 sessions keep their existing processor inputs. The encoder
+                // receives the composited output instead of a third camera target.
+                if (!config.compositor->SetEncoder({ .nativeWindow = r->input }, config.encoderTransforms)) return 0;
+            } else {
+                d->recordWindow = r->input;
+                if (!Configure(camera, d->lastOutputs, d->settings)) {
+                    d->recordWindow = nullptr;
+                    Configure(camera, d->lastOutputs, d->settings);
+                    return 0;
+                }
             }
             r->videoThread = std::thread([r] { r->VideoLoop(); });
             if (r->audioEnabled) r->audioThread = std::thread([r] { r->AudioLoop(); });
@@ -1127,7 +1133,10 @@ namespace kiln::android {
             std::shared_ptr<Recorder> r = std::move(it->second);
             g_Recorders.erase(it);
             r->stopping = true;
-            if (auto d = Find(r->camera); d && d->recordWindow == r->input) {
+            if (r->config.compositor) {
+                // Finish the last GL draw before ending or releasing the input surface.
+                r->config.compositor->SetEncoder({}, {});
+            } else if (auto d = Find(r->camera); d && d->recordWindow == r->input) {
                 d->recordWindow = nullptr;
                 SetRecordingStamp(*d, {});
                 if (d->device) Configure(r->camera, d->lastOutputs, d->settings);
@@ -1241,6 +1250,7 @@ namespace kiln::android {
         h.muteRecording = MuteRecording;
         h.stopRecording = [](std::uint64_t id) { StopRecording(id); };
         h.bindRecordingSource = BindRecordingSource;
+        h.createCompositor = CreateCameraCompositor;
         media::SetCameraHost(std::move(h));
     }
 

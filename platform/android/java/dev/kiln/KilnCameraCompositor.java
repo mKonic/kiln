@@ -1,0 +1,158 @@
+package dev.kiln;
+
+import android.opengl.EGL14;
+import android.opengl.EGLSurface;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.util.Log;
+import android.view.Surface;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+
+/** One or two camera inputs feeding a shared preview and/or recorder. Control calls are serialized by the owner. */
+final class KilnCameraCompositor implements AutoCloseable {
+    private static final String TAG = "KilnCameraCompositor";
+    private final HandlerThread thread = new HandlerThread("KilnCameraCompositor");
+    private final Handler handler;
+    private final Runnable onError;
+    private final KilnCameraCompositorGl.Input[] inputs;
+    private final Surface[] producerWindows;
+    private final Output[] outputs = {new Output(), new Output()};
+    private KilnCameraCompositorGl gl;
+    private KilnCameraCompositorGl.Layer[] layers;
+    private long lastInputTime;
+    private boolean renderFailed;
+    private boolean closed;
+
+    private static final class Output {
+        EGLSurface target = EGL14.EGL_NO_SURFACE;
+        Surface window;
+        int[] transforms;
+    }
+
+    private static native void nativeError(long handle);
+
+    KilnCameraCompositor(int[] sizes, long handle) {
+        if (sizes.length != 2 && sizes.length != 4) throw new IllegalArgumentException("One or two input sizes are required");
+        for (int size : sizes) if (size <= 0) throw new IllegalArgumentException("Invalid camera input size");
+        onError = () -> nativeError(handle);
+        inputs = new KilnCameraCompositorGl.Input[sizes.length / 2];
+        producerWindows = new Surface[inputs.length];
+        thread.start();
+        handler = new Handler(thread.getLooper());
+        try {
+            invoke(() -> {
+                gl = new KilnCameraCompositorGl();
+                for (int i = 0; i < inputs.length; i++) {
+                    inputs[i] = new KilnCameraCompositorGl.Input(sizes[2 * i], sizes[2 * i + 1]);
+                    producerWindows[i] = inputs[i].surface;
+                }
+                // A concurrent composition uses the second camera's cadence and timestamps.
+                inputs[inputs.length - 1].source.setOnFrameAvailableListener(source -> render(), handler);
+                return null;
+            });
+        } catch (RuntimeException failure) {
+            close();
+            throw failure;
+        }
+    }
+
+    Surface inputSurface(int index) { return producerWindows[index]; }
+
+    void setComposition(float[] values, int[] inks) {
+        final KilnCameraCompositorGl.Layer[] updated = new KilnCameraCompositorGl.Layer[inputs.length];
+        for (int i = 0; i < updated.length; i++) {
+            final KilnCameraCompositorGl.Layer layer = new KilnCameraCompositorGl.Layer();
+            final int base = 7 * i;
+            layer.sx = values[base];
+            layer.sy = values[base + 1];
+            layer.x = values[base + 2];
+            layer.y = values[base + 3];
+            layer.opacity = values[base + 4];
+            layer.radius = values[base + 5];
+            layer.border = values[base + 6];
+            layer.color = inks[2 * i];
+            layer.z = inks[2 * i + 1];
+            updated[i] = layer;
+        }
+        invoke(() -> { layers = updated; return null; });
+    }
+
+    /** Slot zero is preview; slot one is a MediaCodec input surface. A null window detaches it. */
+    void setOutput(int slot, Surface window, int[] transforms) {
+        invoke(() -> {
+            if (renderFailed && window != null) throw new IllegalStateException("The camera compositor has failed");
+            Output out = outputs[slot];
+            if (window != out.window) {
+                EGLSurface target = window != null ? gl.Attach(window) : EGL14.EGL_NO_SURFACE;
+                if (out.target != EGL14.EGL_NO_SURFACE) gl.Detach(out.target);
+                out.target = target;
+                out.window = window;
+            }
+            out.transforms = transforms;
+            return null;
+        });
+    }
+
+    private void render() {
+        if (renderFailed) return;
+        try {
+            gl.Idle();
+            boolean ready = true;
+            long stamp = 0;
+            for (KilnCameraCompositorGl.Input input : inputs) {
+                stamp = input.Update();
+                ready &= stamp > 0;
+            }
+            if (!ready || stamp <= lastInputTime) return;
+            lastInputTime = stamp;
+            for (int i = 0; i < outputs.length; i++) {
+                Output out = outputs[i];
+                if (out.target != EGL14.EGL_NO_SURFACE) gl.draw(out.target, inputs, layers, out.transforms, stamp, i == 1);
+            }
+        } catch (RuntimeException failure) {
+            renderFailed = true;
+            Log.e(TAG, "Unable to render a camera frame", failure);
+            onError.run();
+        }
+    }
+
+    private <T> T invoke(Callable<T> action) {
+        FutureTask<T> task = new FutureTask<>(action);
+        if (!handler.post(task)) throw new IllegalStateException("The camera GL thread is closed");
+        boolean interrupted = false;
+        try {
+            for (;;) {
+                try { return task.get(); }
+                catch (InterruptedException e) { interrupted = true; }
+            }
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof RuntimeException) throw (RuntimeException)e.getCause();
+            throw new IllegalStateException(e.getCause());
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Both camera producers must have been detached before releasing their input surfaces. */
+    @Override public void close() {
+        if (closed) return;
+        closed = true;
+        try {
+            invoke(() -> {
+                renderFailed = true;
+                if (gl != null) {
+                    try {
+                        for (Output output : outputs) {
+                            if (output.target != EGL14.EGL_NO_SURFACE) gl.Detach(output.target);
+                            output.window = null;
+                        }
+                        for (KilnCameraCompositorGl.Input input : inputs) if (input != null) input.close();
+                    } finally { gl.close(); }
+                }
+                return null;
+            });
+        } finally { thread.quitSafely(); }
+    }
+}

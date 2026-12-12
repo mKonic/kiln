@@ -1,0 +1,43 @@
+#pragma once
+
+#include "kiln/ui/ExternalSurface.h"
+
+#include <array>
+#include <cstdint>
+#include <span>
+
+namespace kiln::media {
+    // Scale about the center, then offset in normalized device coordinates (positive y is up).
+    // Negative scale mirrors an axis. Radius and border width are fractions of the layer's
+    // shorter half-extent. Layers with the same z-order draw in camera order.
+    struct CameraCompositionSettings {
+        float alpha = 1;
+        float offsetX = 0, offsetY = 0;
+        float scaleX = 1, scaleY = 1;
+        float roundedCornerRatio = 0, borderWidthRatio = 0;
+        std::uint32_t borderArgb = 0xFFFFFFFF;
+        int zOrder = 0;
+    };
+
+    namespace detail {
+        struct CameraLayerTransform {
+            int rotation = 0; // Clockwise in degrees, in the output's coordinate system.
+            bool mirror = false;
+            bool operator==(const CameraLayerTransform&) const = default;
+        };
+        using CameraLayerTransforms = std::array<CameraLayerTransform, 2>;
+
+        // Owned by one camera group or extension session. Attach encoder and preview separately;
+        // removing an output must finish its last draw before the caller frees the window.
+        class CameraCompositor {
+        public:
+            virtual ~CameraCompositor() = default;
+            virtual ui::PlatformSurface Input(int index) const = 0;
+            virtual bool SetPreview(ui::PlatformSurface surface, const CameraLayerTransforms& transforms) = 0;
+            virtual bool SetEncoder(ui::PlatformSurface surface, const CameraLayerTransforms& transforms) = 0;
+            virtual bool SetComposition(std::span<const CameraCompositionSettings> settings) = 0;
+            // Called after both cameras close. Idempotent, even if the recorder still holds it.
+            virtual void Close() = 0;
+        };
+    }
+}
