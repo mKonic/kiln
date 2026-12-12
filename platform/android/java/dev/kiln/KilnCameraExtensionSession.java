@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.ImageFormat;
 import android.hardware.camera2.CameraAccessException;
+import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraExtensionCharacteristics;
 import android.hardware.camera2.CameraExtensionSession;
@@ -47,7 +48,8 @@ final class KilnCameraExtensionSession {
     private boolean closed, supportsStrength, observesMode;
     private int strength = -1, observedStrength = -1, observedMode = -1;
 
-    private static native void nativeOpened(long handle);
+    private static native void nativeOpened(long handle, boolean realtimeTimestamps);
+    private static native void nativeReleased(long handle);
     private static native void nativeError(long handle, int error, String message);
     private static native void nativePicture(long handle, long token, byte[] jpeg, String error);
     // -1 is capture start; 0–100 is processing progress for the same capture token.
@@ -130,12 +132,20 @@ final class KilnCameraExtensionSession {
                 observesMode = characteristics.getAvailableCaptureResultKeys(mode).contains(CaptureResult.EXTENSION_CURRENT_TYPE);
             }
         } catch (CameraAccessException | RuntimeException ignored) {}
+        // SurfaceTexture uses the sensor timestamp domain. Keep the recorder's audio clock in
+        // that same domain when the processed preview is sent to its encoder.
+        boolean realtime = false;
+        try {
+            Integer source = manager.getCameraCharacteristics(id).get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE);
+            realtime = source != null && source == CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME;
+        } catch (CameraAccessException | RuntimeException ignored) {}
+        final boolean realtimeTimestamps = realtime;
         try {
             manager.openCamera(id, executor, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice device) {
                     if (closed) { device.close(); return; }
                     camera = device;
-                    nativeOpened(handle);
+                    nativeOpened(handle, realtimeTimestamps);
                 }
                 @Override public void onDisconnected(CameraDevice device) {
                     device.close();
@@ -150,6 +160,7 @@ final class KilnCameraExtensionSession {
                     if (!closed) fail(6, "The extension camera closed.");
                     for (Outputs out : allocated) out.release();
                     allocated.clear();
+                    nativeReleased(handle);
                 }
             });
         } catch (CameraAccessException | RuntimeException e) {

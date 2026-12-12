@@ -981,19 +981,21 @@ namespace kiln::android {
         }
 
         std::uint64_t StartRecording(std::uint64_t camera, const media::RecordingConfig& config, media::RecordingCallbacks callbacks) {
-            auto d = Find(camera);
-            if (!d || !d->device) return 0;
+            const auto d = Find(camera);
+            const auto extClock = IsExtensionCamera(camera) ? ExtensionRecordingRealtime(camera, config.compositor.get()) : std::nullopt;
+            if ((!d || !d->device) && !extClock) return 0;
             auto r = std::make_shared<Recorder>();
             r->id = g_NextRecorder++;
             r->camera = camera;
             r->config = config;
             r->limits = { config.fileSizeLimitBytes, config.durationLimitMs };
             r->callbacks = std::move(callbacks);
-            r->main = d->main;
-            r->clock = d->realtimeTimestamps ? CLOCK_BOOTTIME : CLOCK_MONOTONIC;
+            r->main = d ? d->main : &rt::Dispatcher::Main();
+            const bool realtime = d ? d->realtimeTimestamps : *extClock;
+            r->clock = realtime ? CLOCK_BOOTTIME : CLOCK_MONOTONIC;
             r->muted = config.muted;
             const auto reject = [&](media::VideoRecordEvent::Error error, const char* message) {
-                d->main->Post([failed = r->callbacks.onFinished, error, message] { if (failed) failed(error, message, {}); });
+                r->main->Post([failed = r->callbacks.onFinished, error, message] { if (failed) failed(error, message, {}); });
                 return r->id;
             };
             if (config.fileDescriptor) {

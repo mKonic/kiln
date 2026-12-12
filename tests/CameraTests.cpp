@@ -681,6 +681,83 @@ TEST(CameraExtensionSessionUsesOnlyItsDeclaredOutputs) {
     CHECK(closed == 1);
 }
 
+TEST(CameraExtensionVideoSharesOneStableProcessedPreview) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
+    CameraExtensionCapabilities caps{ .previewSizes = { { 640, 480 }, { 1280, 720 } }, .yuvSizes = { { 1600, 1200 } } };
+    int queries = 0;
+    SetCameraExtensionQuery([&](std::string_view, ExtensionMode) { ++queries; return std::optional(caps); });
+    struct Processor : media::detail::CameraCompositor {
+        mutable int upstream = 0;
+        std::vector<ui::PlatformSurface> previews;
+        ui::PlatformSurface Input(int index) const override { return index == 0 ? ui::PlatformSurface{ &upstream } : ui::PlatformSurface{}; }
+        bool SetPreview(ui::PlatformSurface surface, const media::detail::CameraLayerTransforms&) override { previews.push_back(surface); return true; }
+        bool SetEncoder(ui::PlatformSurface, const media::detail::CameraLayerTransforms&) override { return true; }
+        bool SetComposition(std::span<const CameraCompositionSettings> settings) override { return settings.size() == 1; }
+        void Close() override {}
+    };
+    auto processor = std::make_shared<Processor>();
+    CameraHost::Callbacks callbacks;
+    CameraOutputs configured;
+    RecordingCallbacks recorder;
+    kiln::Function<void()> compositorError;
+    int opens = 0, normalOpens = 0, configurations = 0, closed = 0, stopped = 0;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{ .id = "back", .facing = LensFacing::Back, .sensorOrientation = 90,
+                                                        .previewSizes = { { 1920, 1080 }, { 640, 480 } } }}; },
+        .open = [&](const std::string&, CameraHost::Callbacks) { ++normalOpens; return std::uint64_t(1); },
+        .configure = [&](std::uint64_t id, const CameraOutputs& outputs, const CameraRequest&) {
+            CHECK(id == 7 && outputs.preview == processor->Input(0) && outputs.streamSharing == processor);
+            configured = outputs;
+            ++configurations;
+            return true;
+        },
+        .close = [&](std::uint64_t id) { CHECK(id == 7); ++closed; },
+        .startRecording = [&](std::uint64_t id, const RecordingConfig& config, RecordingCallbacks cb) {
+            CHECK((id == 7 && config.compositor == processor && config.size == ui::IntSize{ 1920, 1080 } && config.orientationHint == 90));
+            recorder = std::move(cb);
+            return std::uint64_t(8);
+        },
+        .stopRecording = [&](std::uint64_t id) { CHECK(id == 8); ++stopped; },
+        .openExtension = [&](const std::string&, ExtensionMode mode, CameraHost::Callbacks cb) {
+            CHECK(mode == ExtensionMode::Hdr);
+            ++opens;
+            callbacks = std::move(cb);
+            return std::uint64_t(7);
+        },
+        .createCompositor = [&](std::span<const ui::IntSize> sizes, kiln::Function<void()> error) {
+            CHECK((sizes.size() == 1 && sizes[0] == ui::IntSize{ 1280, 720 }));
+            compositorError = std::move(error);
+            return processor;
+        },
+    });
+    const CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .extensionMode = ExtensionMode::Hdr };
+    {
+        int visible = 0;
+        Camera camera("back", options);
+        CHECK(opens == 1 && configurations == 0 && queries == 1);
+        camera.SetPreviewSurface({ &visible }, camera.PreviewSize());
+        CHECK(processor->previews.empty());
+        callbacks.onOpened();
+        CHECK((camera.State().type == CameraState::Type::Open && configured.jpegSize == ui::IntSize{ 1600, 1200 } &&
+               configured.stillBufferFormat == StillBufferFormat::Yuv420));
+        CHECK((processor->previews == std::vector<ui::PlatformSurface>{ { &visible } }));
+        bool unavailable = false;
+        camera.TakePicture({}, [&](const auto& r) { unavailable = r.error == ImageCaptureResult::Error::InvalidCamera; });
+        CHECK(unavailable); // The paired placeholder still must not expose app captures.
+        auto recording = camera.StartRecording({ .file = "effect.mp4" }, false, {});
+        CHECK(recording.Active() && bool(recorder.onFinished));
+        camera.SetPreviewSurface({}, {});
+        CHECK(configurations == 1 && processor->previews.size() == 2 && !processor->previews.back().nativeWindow);
+        if (compositorError) compositorError();
+        CHECK(camera.State().error == CameraState::Error::StreamConfig && closed == 1 && stopped == 1);
+        if (recorder.onFinished) recorder.onFinished(VideoRecordEvent::Error::SourceInactive, "effect lost", {});
+    }
+    CHECK(closed == 1 && normalOpens == 0);
+    caps.previewSizes.clear();
+    Camera unsupported("back", options);
+    CHECK(unsupported.State().error == CameraState::Error::StreamConfig && opens == 1 && normalOpens == 0);
+}
+
 TEST(CameraExtensionCaptureProgressIsOrderedAndScopedToTheShot) {
     struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
     bool progressSupported = true;

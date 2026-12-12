@@ -447,6 +447,9 @@ namespace kiln::media {
         PhysicalCameraOutputs physicalCameras;
         ui::PlatformSurface secondaryPreview;
         ui::IntSize secondaryPreviewSize;
+        // In an extension video session, preview is the processor input, not a UI window.
+        // The host keeps the processor alive until the asynchronous camera producer closes.
+        std::shared_ptr<detail::CameraCompositor> streamSharing;
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {
@@ -514,7 +517,8 @@ namespace kiln::media {
         std::optional<ImageAnalysisOptions> imageAnalysis;
         // VideoCapture with a Recorder: StartRecording records.
         std::optional<VideoCaptureOptions> videoCapture;
-        // Optional vendor effect for preview and JPEG capture. Incompatible with video/analysis.
+        // Optional vendor effect for preview and JPEG capture. Video uses the processed
+        // preview as its source. Extensions do not support image analysis.
         ExtensionMode extensionMode = ExtensionMode::None;
         // Physical routes apply to regular Camera2 sessions, not vendor extensions.
         PhysicalCameraOutputs physicalCameras;

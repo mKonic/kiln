@@ -25,7 +25,9 @@ namespace kiln::android {
             StillCallbacks picture;
             std::optional<JpegResult> waitingJpeg;
             bool decodingPostview = false;
-            bool closed = false;   // dispatcher thread only
+            bool closed = false, producerReleased = false;   // dispatcher thread only
+            bool realtimeTimestamps = false;
+            std::shared_ptr<media::detail::CameraCompositor> compositor;
         };
         std::mutex g_Mutex;
         std::map<std::uint64_t, std::shared_ptr<Device>> g_Devices;
@@ -37,9 +39,24 @@ namespace kiln::android {
             return it != g_Devices.end() ? it->second : nullptr;
         }
 
-        void JNICALL Opened(JNIEnv*, jclass, jlong handle) {
+        void JNICALL Opened(JNIEnv*, jclass, jlong handle, jboolean realtimeTimestamps) {
             if (auto d = Find(std::bit_cast<std::uint64_t>(handle)))
-                d->main->PostFromAnyThread([d] { if (!d->closed && d->callbacks.onOpened) d->callbacks.onOpened(); });
+                d->main->PostFromAnyThread([d, realtimeTimestamps] {
+                    if (d->closed || d->producerReleased) return;
+                    d->realtimeTimestamps = realtimeTimestamps;
+                    if (d->callbacks.onOpened) d->callbacks.onOpened();
+                });
+        }
+        void JNICALL Released(JNIEnv*, jclass, jlong handle) {
+            const auto id = std::bit_cast<std::uint64_t>(handle);
+            if (auto d = Find(id)) d->main->PostFromAnyThread([d, id] {
+                d->producerReleased = true;
+                if (auto processor = std::exchange(d->compositor, {})) processor->Close();
+                if (d->closed) {
+                    std::lock_guard guard(g_Mutex);
+                    g_Devices.erase(id);
+                }
+            });
         }
         void JNICALL Error(JNIEnv* env, jclass, jlong handle, jint reason, jstring message) {
             if (auto d = Find(std::bit_cast<std::uint64_t>(handle)))
@@ -200,7 +217,8 @@ namespace kiln::android {
             static const auto type = [env] {
                 auto cls = jvm::FindClass("dev/kiln/KilnCameraExtensionSession");
                 const JNINativeMethod callbacks[] = {
-                    { "nativeOpened", "(J)V", reinterpret_cast<void*>(&Opened) },
+                    { "nativeOpened", "(JZ)V", reinterpret_cast<void*>(&Opened) },
+                    { "nativeReleased", "(J)V", reinterpret_cast<void*>(&Released) },
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
                     { "nativePicture", "(JJ[BLjava/lang/String;)V", reinterpret_cast<void*>(&Picture) },
                     { "nativeCaptureEvent", "(JJI)V", reinterpret_cast<void*>(&CaptureEvent) },
@@ -252,7 +270,8 @@ namespace kiln::android {
 
     bool ConfigureExtensionCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request) {
         const auto d = Find(handle);
-        if (!d || !d->java) return false;
+        if (!d || !d->java || d->closed || d->producerReleased) return false;
+        if (outputs.streamSharing) d->compositor = outputs.streamSharing;
         try {
             auto* env = jvm::Env();
             const auto configure = jvm::detail::Method(env, Bridge(env), "configure", "(Landroid/view/Surface;IIIZJF[I)Z");
@@ -345,14 +364,21 @@ namespace kiln::android {
         } catch (const std::exception&) { return {}; }
     }
 
+    std::optional<bool> ExtensionRecordingRealtime(std::uint64_t handle, const media::detail::CameraCompositor* processor) {
+        const auto d = Find(handle);
+        if (!processor || !d || d->closed || d->producerReleased || d->compositor.get() != processor) return {};
+        return d->realtimeTimestamps;
+    }
+
     void CloseExtensionCamera(std::uint64_t handle) {
         auto d = Find(handle);
-        if (!d) return;
-        {
+        if (!d || std::exchange(d->closed, true)) return;
+        // With StreamSharing, keep the input alive until Java confirms the device and
+        // session no longer own it. All other callbacks see the tombstone immediately.
+        if (!d->compositor || d->producerReleased) {
             std::lock_guard guard(g_Mutex);
             g_Devices.erase(handle);
         }
-        d->closed = true;
         d->waitingJpeg.reset();
         d->picture = {};  // the Camera impl fails its pending request on source loss
         if (!d->java) return;
