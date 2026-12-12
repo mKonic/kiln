@@ -658,6 +658,25 @@ TEST(MovableContentMovesItsStateAndNodes) {
     CHECK_EQ(disposed, 1);
 }
 
+TEST(MovableContentDisposesBeforeTheEnclosingRemembersAreReleased) {
+    Node root("root");
+    std::weak_ptr<int> enclosing;
+    bool disposedWhileLive = false;
+    Composition c(root);
+    MovableContent<> movable([&] {
+        c.DisposableEffect({}, [&] { return [&] { disposedWhileLive = !enclosing.expired(); }; });
+    });
+    c.SetContent([&] {
+        enclosing = c.Remember<std::shared_ptr<int>>([] { return std::make_shared<int>(1); });
+        movable();
+    });
+    Composition::RecomposeAll();
+    c.SetContent([] {});
+    Composition::RecomposeAll();
+    CHECK(disposedWhileLive);
+    CHECK(enclosing.expired());
+}
+
 // The new call can be visited while the old group still belongs to the parent's old groups.
 TEST(MovableContentWaitsForItsOldSiteToLeave) {
     Node root("root");

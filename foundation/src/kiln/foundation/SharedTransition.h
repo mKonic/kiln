@@ -83,7 +83,7 @@ namespace kiln::foundation {
     };
 
     // SharedContentState: the key shared content matches by, and what is known about the match.
-    class SharedContentState {
+    class SharedContentState : public std::enable_shared_from_this<SharedContentState> {
     public:
         SharedContentState(rt::Key key, SharedContentConfig config) : m_Key(key), m_Config(std::move(config)) {}
         const rt::Key& Key() const { return m_Key; }
@@ -98,7 +98,14 @@ namespace kiln::foundation {
         SharedContentState* ParentSharedContentState() const;
         // internal
         const SharedContentConfig& Config() const { return m_Config.Get(); }
-        void SetConfig(SharedContentConfig c) { m_Config.Set(std::move(c)); }
+        void SetConfig(SharedContentConfig c) {
+            // The default config is a singleton in Compose. Reinstalling it on every
+            // recomposition needlessly invalidates every node observing isEnabled.
+            const auto& old = m_Config.Peek();
+            if (!old.isEnabled && !c.isEnabled && !old.alternativeTargetBoundsAfterRemoval && !c.alternativeTargetBoundsAfterRemoval &&
+                old.shouldKeepEnabledForOngoingAnimation == c.shouldKeepEnabledForOngoingAnimation && old.deferredTransitionBehavior == c.deferredTransitionBehavior) return;
+            m_Config.Set(std::move(c));
+        }
         bool IsEnabledByUser() const;
         detail::SharedElementEntry* InternalState() const { return m_Internal.Get(); }
         void SetInternalState(detail::SharedElementEntry* e) { if (m_Internal.Peek() != e) m_Internal.Set(e); }
@@ -147,6 +154,12 @@ namespace kiln::foundation {
                                                           PlaceholderSize placeholderSize = PlaceholderSize::ContentSize(),
                                                           bool renderInOverlayDuringTransition = true, float zIndexInOverlay = 0,
                                                           OverlayClipPtr clipInOverlayDuringTransition = nullptr);
+        // internal sharedBoundsWithCallerManagedVisibility: as sharedBounds without enter/exit or
+        // resizing, drawn while not visible as well, visible as the caller says.
+        Modifier SharedBoundsWithCallerManagedVisibility(Modifier m, SharedContentState& state, bool visible, BoundsTransform boundsTransform = {},
+                                                         PlaceholderSize placeholderSize = PlaceholderSize::ContentSize(),
+                                                         bool renderInOverlayDuringTransition = true, float zIndexInOverlay = 0,
+                                                         OverlayClipPtr clipInOverlayDuringTransition = nullptr);
         // OverlayClip(shape): clips the overlay drawing to `shape` at the animated bounds.
         OverlayClipPtr MakeOverlayClip(std::shared_ptr<const gfx::Shape> clipShape) const;
         // rememberSharedContentState(key, config).

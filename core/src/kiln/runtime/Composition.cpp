@@ -172,9 +172,12 @@ namespace kiln::rt {
         // What no composition adopted leaves now.
         auto all = t_All;
         for (Composition* c : all) {
-            if (!IsLive(c) || c->m_Parked.empty()) continue;
-            c->DisposeParked();
-            c->ApplyNodeChanges();
+            if (!IsLive(c)) continue;
+            if (!c->m_Parked.empty()) {
+                c->DisposeParked();
+                c->ApplyNodeChanges();
+            } else if (c->m_DeadSlots.empty()) continue;
+            // Also release slots held until another composition adopted the parked group.
             c->RunEffects();
         }
         return any;
@@ -639,15 +642,19 @@ namespace kiln::rt {
         // Compose's RememberEventDispatcher delivers SideEffect even if it was recorded
         // before the remember observer or effect that it needs to see.
         // Effects run untracked: their reads do not subscribe anything.
-        while (!m_Disposers.empty() || !m_Effects.empty() || !m_SideEffects.empty() || !m_DeadSlots.empty()) {
+        // A parked movable's disposers can still refer to its enclosing remembers. In a
+        // RecomposeAll batch they run only after we know that no other site adopted it.
+        while (!m_Disposers.empty() || !m_Effects.empty() || !m_SideEffects.empty() || (m_Parked.empty() && !m_DeadSlots.empty())) {
             auto disposers = std::move(m_Disposers); m_Disposers.clear();
             auto effects = std::move(m_Effects); m_Effects.clear();
             auto sideEffects = std::move(m_SideEffects); m_SideEffects.clear();
             Observation::Untracked([&] {
                 for (auto& d : disposers) d();
                 // The disposers are done with what was remembered next to them.
-                auto dead = std::move(m_DeadSlots); m_DeadSlots.clear();
-                dead.clear();
+                if (m_Parked.empty()) {
+                    auto dead = std::move(m_DeadSlots); m_DeadSlots.clear();
+                    dead.clear();
+                }
                 for (auto& e : effects) e();
                 for (auto& e : sideEffects) e();
             });

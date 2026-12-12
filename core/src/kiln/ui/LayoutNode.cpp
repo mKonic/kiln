@@ -456,8 +456,13 @@ namespace kiln::ui {
         // Children may already be destroyed (the composition frees a removed subtree bottom-up),
         // so only unhook this node itself.
         if (m_Virtual && m_Parent) std::erase(m_Parent->m_Virtuals, this);
-        if (m_Owner) m_Owner->Forget(*this);
-        for (auto& n : m_Nodes) if (n->m_Owner) { n->OnDetach(); n->OnDetachedInternal(); n->m_Owner = nullptr; }
+        if (m_Owner) {
+            m_Owner->Forget(*this);
+            for (auto& n : m_Nodes) if (n->m_Owner) { n->OnDetach(); n->OnDetachedInternal(); }
+        }
+        // onRelease: dispose subcompositions before the enclosing composition forgets the
+        // objects their effects refer to. A lazy layout's policy can outlive its layout node.
+        if (m_MeasureManaged && m_Policy && !m_Deactivated) m_Policy->OnDeactivate();
     }
 
     void LayoutNode::Watcher::OnStateChanged() {
@@ -862,7 +867,7 @@ namespace kiln::ui {
             auto& old = m_Nodes[i];
             if (!old) continue;
             if (focusKind(*old)) focusChanged = true;
-            if (m_Owner) {
+            if (m_Owner && old->m_Owner) {
                 if (auto* p = old->AsPointerInput()) m_Owner->ForgetPointerModifier(p);
                 old->OnDetach();
             }
@@ -883,7 +888,12 @@ namespace kiln::ui {
         for (std::size_t i = 0; i < next.size(); ++i) {
             const ModifierElement& e = *next[i];
             if (from[i] >= 0) {
-                nodes.push_back(std::move(m_Nodes[std::size_t(from[i])]));
+                auto& keptNode = m_Nodes[std::size_t(from[i])];
+                if (!keptNode->m_Owner) {   // reused after reset, now carrying the new parameters
+                    keptNode->m_Owner = this;
+                    attach.push_back(keptNode.get());
+                }
+                nodes.push_back(std::move(keptNode));
             } else {
                 structural = true;
                 auto n = e.Create();
@@ -1105,7 +1115,7 @@ namespace kiln::ui {
         m_Owner = &owner;
         if (m_SemanticsId == 0) m_SemanticsId = owner.NextSemanticsId();
         m_Depth = depth;
-        if (fresh) for (auto& n : m_Nodes) n->OnAttach();
+        if (fresh) for (auto& n : m_Nodes) if (n->m_Owner) n->OnAttach();
         if (fresh)
             for (auto& n : m_Nodes)
                 if (n->AsFocusTarget() || n->AsFocusEvent()) { owner.ScheduleFocusInvalidation(*this); break; }
@@ -1133,11 +1143,23 @@ namespace kiln::ui {
     }
 
     void LayoutNode::OnDeactivate() {
-        for (auto& n : m_Nodes) n->OnReset();
         if (m_Policy) m_Policy->OnDeactivate();
+        // NodeChain.resetState: detach while the old remembers are still alive. The holder
+        // leaves the layout later and must not deliver a second detach, even at destruction.
+        if (m_Owner) {
+            for (auto it = m_Nodes.rbegin(); it != m_Nodes.rend(); ++it) (*it)->OnReset();
+            for (auto& n : m_Nodes) {
+                n->OnDetach();
+                n->OnDetachedInternal();
+                n->m_Owner = nullptr;
+            }
+        }
     }
 
     void LayoutNode::OnReuse() {
+        // Lazy holders are updated before reattachment. SubcomposeLayout can already be
+        // attached: in that case SetModifier attaches kept modifiers after their update.
+        if (!m_Owner) for (auto& n : m_Nodes) n->m_Owner = this;
         InvalidateDraw();
         if (!m_RetainedMeasure) RequestRemeasure();
     }
@@ -1148,7 +1170,7 @@ namespace kiln::ui {
         for (LayoutNode* v : m_Virtuals) v->Detach();
         if (m_Owner) {
             m_Owner->Forget(*this);
-            for (auto& n : m_Nodes) { n->OnDetach(); n->OnDetachedInternal(); }
+            for (auto& n : m_Nodes) if (n->m_Owner) { n->OnDetach(); n->OnDetachedInternal(); }
         }
         m_MeasureWatch.Unsubscribe();
         m_LayoutWatch.Unsubscribe();
@@ -1232,8 +1254,14 @@ namespace kiln::ui {
     }
 
     Placeable& LayoutNode::MeasureNode(const Constraints& c) {
-        // MeasurePassDelegate.measure: the outermost lookahead root measures its lookahead first.
-        if (IsOutMostLookaheadRoot()) LookaheadMeasureNode(c);
+        // MeasurePassDelegate.measure: the outermost lookahead root measures its lookahead first,
+        // and (placed before: lookaheadReplace) re-places it, so the whole lookahead pass ends
+        // before the main one starts (DepthSortedSetsForDifferentPasses runs lookahead
+        // invalidations first); approach nodes measure against this frame's lookahead layout.
+        if (IsOutMostLookaheadRoot()) {
+            LookaheadMeasureNode(c);
+            if (m_Lookahead && m_Lookahead->placed) LookaheadLayoutIfNeeded();
+        }
         Coordinator& outer = *m_Coordinators.front();
         if (m_Measured && !m_MeasureDirty && c == m_LastConstraints) return outer;
         const IntSize before = Size();
@@ -1524,10 +1552,11 @@ namespace kiln::ui {
     }
     Offset LayoutCoordinates::PositionInParent() const {
         if (!IsAttached()) return {};
-        const Offset root = PositionInRoot();
         const LayoutNode* parent = node->Parent();
-        if (!parent) return root;
-        return LayoutNode::UnmapPoint(parent->InnerToRoot(), root).value_or(Offset{});
+        if (!parent) return PositionInRoot();
+        auto coordinates = parent->InnerCoordinates();
+        coordinates.lookahead = lookahead && parent->LookaheadRoot();
+        return coordinates.LocalPositionOf(*this);
     }
     IntSize LayoutCoordinates::ParentSize() const {
         if (!IsAttached()) return {};
@@ -2277,8 +2306,10 @@ namespace kiln::ui {
                 continue;
             }
             if (!n->m_Measured || !n->m_Parent) {
-                // Never measured: its parent has to measure it.
-                if (n->m_Parent) n->m_Parent->RequestRemeasure();
+                // A placed node may have lost its measurement when its modifier chain changed.
+                // A child deliberately left unused (e.g. subcomposed but not measured) cannot
+                // affect its parent. Leave it pending until the parent actually measures it.
+                if (n->m_Parent && (n->m_Placed || (lookaheadDirty && n->m_Lookahead->placed))) n->m_Parent->RequestRemeasure();
                 continue;
             }
             if (lookaheadDirty && !n->IsOutMostLookaheadRoot()) {
@@ -2287,31 +2318,31 @@ namespace kiln::ui {
                 const IntSize lookaheadBefore = n->La(0).Size();
                 n->LookaheadMeasureNode(n->m_Lookahead->constraints);
                 if (n->La(0).Size() != lookaheadBefore) { n->m_Parent->RequestLookaheadRemeasure(); continue; }
+                if (n->m_Lookahead->placed) n->LookaheadLayoutIfNeeded();   // lookaheadReplace, before the main measure
             }
             const IntSize before = n->Size();
             n->MeasureNode(n->m_LastConstraints);
             if (n->Size() != before) n->m_Parent->RequestMainRemeasure();
             else n->RequestMainRelayout();
         }
-        while (!m_LayoutDirty.empty()) {
-            LayoutNode* n = *m_LayoutDirty.begin();
-            m_LayoutDirty.erase(m_LayoutDirty.begin());
-            if (n->m_Placed || n == m_Root.get()) n->LayoutIfNeeded();
-            m_LaidOut = true;
-        }
-        if (m_LaidOut) {
-            m_LaidOut = false;
-            DispatchGloballyPositioned();
-        }
-        if (!m_Popups.empty()) {
-            PlacePopups();
+        const auto placePending = [&] {
             while (!m_LayoutDirty.empty()) {
                 LayoutNode* n = *m_LayoutDirty.begin();
                 m_LayoutDirty.erase(m_LayoutDirty.begin());
-                if (n->m_Placed || n == m_Root.get()) n->LayoutIfNeeded();
+                if ((n->m_Placed || n == m_Root.get()) && n->m_LayoutDirty) {
+                    // replace(): the node places its modifier chain again at the same outer
+                    // position. Inner coordinates can change without its parent placing it.
+                    n->LayoutChain();
+                    if (n->m_HasLayoutAware) n->DispatchPlaced();
+                }
                 m_LaidOut = true;
             }
             if (m_LaidOut) { m_LaidOut = false; DispatchGloballyPositioned(); }
+        };
+        placePending();
+        if (!m_Popups.empty()) {
+            PlacePopups();
+            placePending();
             for (PopupLayer* l : m_Popups)
                 if (l->properties.excludeFromSystemGesture) ReplaceViewRect(0, l, l->bounds);
         }

@@ -246,15 +246,7 @@ namespace kiln::foundation {
             for (TransitionBase* t : std::vector<TransitionBase*>(m_Transitions)) {
                 if (t->TargetReached()) continue;
                 t->SettleFinishedChildren();
-                if (t->followsParent) continue;
-                bool done = true;
-                for (const AnimationState& a : t->Animations()) if (!a.child->finished) done = false;
-                for (const TransitionBase* g : t->Transitions()) {
-                    if (!g->followsParent) { if (!g->TargetReached()) done = false; continue; }
-                    // A child that follows this one lists animations that are this one's.
-                    for (const AnimationState& a : g->Animations()) if (!a.child->finished) done = false;
-                }
-                if (done) t->Finish();
+                if (!t->followsParent && t->AllFinished()) t->Finish();
             }
         }
         // The transition this one is a child of (createChildTransition), if any.
@@ -264,6 +256,14 @@ namespace kiln::foundation {
         void RemoveTransition(TransitionBase* t) { std::erase(m_Transitions, t); if (t->m_ParentTransition == this) t->m_ParentTransition = nullptr; }
 
     protected:
+        // An EnterExitTransition follows its parent: it cannot settle independently, but
+        // both its animations and its own children (notably shared bounds) keep it alive.
+        bool AllFinished() const {
+            for (const auto* c : CoreRef().Children()) if (c->owner == this && !c->finished) return false;
+            for (const auto* t : m_Transitions)
+                if (t->followsParent ? !t->AllFinished() : !t->TargetReached()) return false;
+            return true;
+        }
         virtual const TransitionCore& CoreRef() const = 0;
         std::vector<TransitionBase*> m_Transitions;
         const TransitionBase* m_ParentTransition = nullptr;

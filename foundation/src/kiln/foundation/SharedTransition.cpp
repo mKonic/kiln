@@ -148,8 +148,8 @@ namespace kiln::foundation {
 
             class Configured final : public MatchState, public std::enable_shared_from_this<Configured> {
             public:
-                Configured(std::shared_ptr<TargetData> target, BoundsProvider* provider, Rect current)
-                    : m_Target(std::move(target)), m_Provider(provider), m_Current(current) {}
+                Configured(SharedTransitionScope& scope, std::shared_ptr<TargetData> target, BoundsProvider& provider, Rect current)
+                    : m_Scope(scope), m_Target(std::move(target)), m_Current(current) { SetProvider(provider); }
                 TargetData* Target() const override { return m_Target.get(); }
                 std::optional<Rect> CurrentBounds() const override { return m_Current.Get(); }
                 bool ActiveMatchFound() const override { return true; }
@@ -157,16 +157,27 @@ namespace kiln::foundation {
                 std::shared_ptr<MatchState> OnMatchFound(BoundsProvider*) override { return shared_from_this(); }
                 std::shared_ptr<MatchState> ConfigureActiveMatch(SharedElement&, BoundsProvider& provider, Size lookaheadSize, Offset topLeft,
                                                                  Offset structural) override {
-                    const bool changed = m_Provider.Peek() != &provider;
+                    const bool changed = m_Provider != &provider || m_Content.get() != &provider.ContentState();
                     UpdateTargetData(*m_Target, lookaheadSize, topLeft, structural, changed);
-                    m_Provider.Set(&provider);
+                    if (changed) SetProvider(provider);
                     return shared_from_this();
                 }
                 std::shared_ptr<MatchState> OnVisibleContentRemovedDuringTransition() override;
                 void UpdateBounds(const Rect& b) override { m_Current.Set(b); }
             private:
+                SharedTransitionScope& m_Scope;
                 std::shared_ptr<TargetData> m_Target;
-                rt::State<BoundsProvider*> m_Provider;
+                // The removal request runs in the next layout pass. By then the target's
+                // modifier can be destroyed or reused for a different item. Keep the original
+                // content state for its alternative-target callback, not the node.
+                void SetProvider(BoundsProvider& provider) {
+                    m_Provider = &provider;
+                    auto& state = provider.ContentState();
+                    m_Content = state.weak_from_this().lock();
+                    if (!m_Content) m_Content = std::make_shared<SharedContentState>(state.Key(), state.Config());
+                }
+                BoundsProvider* m_Provider = nullptr;   // identity only
+                std::shared_ptr<SharedContentState> m_Content;
                 rt::State<Rect> m_Current;
             };
 
@@ -195,13 +206,16 @@ namespace kiln::foundation {
                 if (!current) current = BoundsFromLastTarget(e, m_Before ? m_Before : FirstEnabledProvider(e));
                 if (!current) current = MakeRect(topLeft, lookaheadSize);
                 UpdateTargetData(*target, lookaheadSize, topLeft, structural, true);
-                return std::make_shared<Configured>(target, &provider, *current);
+                return std::make_shared<Configured>(e.scope, target, provider, *current);
             }
 
             std::shared_ptr<MatchState> Configured::OnVisibleContentRemovedDuringTransition() {
                 const TargetData& t = *m_Target;
                 const Rect last = MakeRect(t.currentMfrOffset.Peek() + t.targetStructuralOffset.Peek(), t.size.Peek());
-                const std::optional<Rect> next = m_Provider.Peek() ? m_Provider.Peek()->CalculateAlternativeTargetBounds(last) : std::nullopt;
+                const auto& alternative = m_Content->Config().alternativeTargetBoundsAfterRemoval;
+                if (!alternative) return NoMatchFoundState();
+                const auto& root = m_Scope.Root().lookaheadRoot;
+                const auto next = alternative(*m_Content, last, root ? SizeF(root->Size()) : Size{});
                 if (!next) return NoMatchFoundState();
                 auto updated = std::make_shared<TargetData>(SizeOf(*next), t.initialMfrOffset.Peek(), TopLeft(*next) - t.currentMfrOffset.Peek());
                 updated->currentMfrOffset.Set(t.currentMfrOffset.Peek());
@@ -238,7 +252,7 @@ namespace kiln::foundation {
                         break;
                     }
                 }
-                if (s != m_State.Peek()) m_State.Set(s);
+                m_State.Set(std::move(s));
                 m_Request = StateChangeRequest::NoRequest;
             }
             UpdateTargetBoundsProvider();
@@ -271,7 +285,7 @@ namespace kiln::foundation {
         void SharedTransitionStateMachine::ConfigureActiveMatch(Size lookaheadSize, Offset topLeft, Offset structural) {
             if (!m_TargetBoundsProvider) return;
             auto s = m_State.Peek()->ConfigureActiveMatch(m_Element, *m_TargetBoundsProvider, lookaheadSize, topLeft, structural);
-            if (s != m_State.Peek()) m_State.Set(s);
+            m_State.Set(std::move(s));
         }
 
         // --- BoundsAnimation ----------------------------------------------------------------------
@@ -333,13 +347,6 @@ namespace kiln::foundation {
             if (m_Parent == p) return;
             m_Parent = p;
             sharedElement->scope.Root().ZOrderChanged();
-        }
-        std::optional<Rect> SharedElementEntry::CalculateTargetBounds(const Rect& previous) const {
-            const SharedContentConfig& c = userState->Config();
-            if (!c.alternativeTargetBoundsAfterRemoval) return std::nullopt;
-            auto& root = sharedElement->scope.Root();
-            const Size layoutSize = root.lookaheadRoot ? SizeF(root.lookaheadRoot->Size()) : Size{};
-            return c.alternativeTargetBoundsAfterRemoval(*userState, previous, layoutSize);
         }
         bool SharedElementEntry::ShouldRenderAtAll() const {
             SharedElementEntry* pending = sharedElement->PendingTargetEntry();
@@ -542,6 +549,7 @@ namespace kiln::foundation {
         }
 
         void SharedTransitionRoot::OnEntryRemoved(SharedElementEntry* e) {
+            if (e->userState->InternalState() == e) e->userState->SetInternalState(nullptr);
             e->OnEntryRemoved();
             SharedElement* element = e->sharedElement;
             element->RemoveEntry(e);
@@ -796,6 +804,11 @@ namespace kiln::foundation {
                 Entry().isAttached.Set(true);
                 OnObservedReadsChanged();
             }
+            void OnReset() override {
+                boundsBeforeDetached.reset();
+                isPlaced = false;
+                ReleaseLayer();
+            }
             void OnDetach() override {
                 if (Root().root && Root().root->IsAttached() && isPlaced && Owner()) {
                     const LayoutCoordinates c = ui::RequireLayoutCoordinates(*this);
@@ -824,7 +837,7 @@ namespace kiln::foundation {
                 const LayoutCoordinates c = ui::RequireLayoutCoordinates(*this);
                 return MakeRect(Root().root->LocalPositionOf(c, {}), SizeF(c.Size()));
             }
-            std::optional<Rect> CalculateAlternativeTargetBounds(const Rect& r) const override { return Entry().CalculateTargetBounds(r); }
+            SharedContentState& ContentState() const override { return *Entry().userState; }
             // Kept once found (not while absent: the container may provide one later).
             mutable SharedTransformView* resolvedTransformState = nullptr;
             SharedTransformView* ModifierLocalTransformState() const override {
@@ -1145,6 +1158,12 @@ namespace kiln::foundation {
     Modifier SharedTransitionScope::SharedElementWithCallerManagedVisibility(Modifier m, SharedContentState& state, bool visible, BoundsTransform transform,
                                                                              PlaceholderSize placeholder, bool renderInOverlay, float zIndex, OverlayClipPtr clip) {
         return SharedBoundsImpl(std::move(m), state, nullptr, visible, std::move(transform), std::move(placeholder), true, renderInOverlay, zIndex,
+                                std::move(clip));
+    }
+
+    Modifier SharedTransitionScope::SharedBoundsWithCallerManagedVisibility(Modifier m, SharedContentState& state, bool visible, BoundsTransform transform,
+                                                                            PlaceholderSize placeholder, bool renderInOverlay, float zIndex, OverlayClipPtr clip) {
+        return SharedBoundsImpl(std::move(m), state, nullptr, visible, std::move(transform), std::move(placeholder), false, renderInOverlay, zIndex,
                                 std::move(clip));
     }
 

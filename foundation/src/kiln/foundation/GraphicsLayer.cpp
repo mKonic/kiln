@@ -57,12 +57,15 @@ namespace kiln::foundation::layer {
     }
 
     void DrawLayer(ui::DrawScope& scope, GraphicsLayer& layer) {
-        if (layer.m_Released || layer.m_List.empty()) return;
+        if (layer.m_Released) return;
         if (scope.IsRecording()) {
-            // By reference: the outer recording draws what this layer holds then.
+            // By reference: the outer recording draws what this layer holds then, also when it
+            // is recorded later in the frame (a RenderNode drawn before its content records:
+            // the shared transition overlay draws before the shared content).
             scope.Record([l = layer.shared_from_this()](ui::DrawScope& d) { DrawLayer(d, *l); });
             return;
         }
+        if (layer.m_List.empty()) return;
         // Every scope a frame draws with is a ContentDrawScope (the owner makes them).
         auto& s = static_cast<ui::ContentDrawScope&>(scope);
         GraphicsLayerParams p = layer;

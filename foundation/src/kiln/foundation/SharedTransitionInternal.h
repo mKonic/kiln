@@ -35,7 +35,7 @@ namespace kiln::foundation::detail {
     public:
         virtual ~BoundsProvider() = default;
         virtual std::optional<Rect> LastBoundsInSharedTransitionScope() const = 0;
-        virtual std::optional<Rect> CalculateAlternativeTargetBounds(const Rect& targetBoundsBeforeDisposed) const = 0;
+        virtual SharedContentState& ContentState() const = 0;
         // The deferred phase's transform state around the place (null outside one).
         virtual SharedTransformView* ModifierLocalTransformState() const { return nullptr; }
     };
@@ -74,7 +74,7 @@ namespace kiln::foundation::detail {
 
     private:
         SharedElement& m_Element;
-        rt::State<std::shared_ptr<MatchState>, rt::NeverEqual> m_State{ NoMatchFoundState() };
+        rt::State<std::shared_ptr<MatchState>> m_State{ NoMatchFoundState() };
         int m_LastHandledRequestId = 0;
         rt::State<int> m_RequestId{ 0 };
         StateChangeRequest m_Request = StateChangeRequest::NoRequest;
@@ -156,7 +156,6 @@ namespace kiln::foundation::detail {
         // while entering, the exiting content's container's).
         SharedTransformView* ActiveMutableTransformState();
         bool hasHandoffOccurred = false;
-        std::optional<Rect> CalculateTargetBounds(const Rect& previousTargetBoundsBeforeLosingTarget) const;
         bool ShouldRenderAtAll() const;
         bool ShouldRenderInOverlay() const;
         bool ShouldRenderInPlace() const;
@@ -213,6 +212,10 @@ namespace kiln::foundation::detail {
         kiln::Function<void()> invalidateOverlay;
         std::optional<ui::LayoutCoordinates> root, lookaheadRoot;
         std::shared_ptr<SharedElement> SharedElementsFor(const rt::Key& key);
+        bool HasRenderInOverlayLayer() const {
+            for (const auto* r : m_Renderers) if (!r->IsEntry() && r->Layer()) return true;
+            return false;
+        }
         void OnNodeTransitionActivenessChanged(bool active);
         void DrawInOverlay(ui::ContentDrawScope& s);
         void OnEntryAdded(SharedElementEntry* e);

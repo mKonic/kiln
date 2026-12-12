@@ -422,6 +422,25 @@ namespace {
     };
 }
 
+TEST(ModifierNodesDetachOnceBeforeTheirCompositionForgetsState) {
+    int attaches = 0, detaches = 0, atDisposal = -1;
+    {
+        Harness h;
+        const auto content = [&] {
+            h.composition.DisposableEffect({}, [&] { return [&] { atDisposal = detaches; }; });
+            Box(Modifier{}.With<LifeNode>(LifeParams{ &attaches, &detaches, 0 }));
+        };
+        h.Run(content);
+        h.composition.Deactivate();
+        CHECK_EQ(atDisposal, 1);
+        h.Run(content);
+        CHECK_EQ(attaches, 2);
+        CHECK_EQ(detaches, 1);
+    }
+    CHECK_EQ(atDisposal, 2);
+    CHECK_EQ(detaches, 2);
+}
+
 TEST(ModifierNodesSurviveAnElementInsertedOrRemovedBeforeThem) {   // NodeChain.updateFrom's structural diff
     Harness h;
     int attaches = 0, detaches = 0;
