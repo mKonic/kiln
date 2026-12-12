@@ -1194,9 +1194,10 @@ void Live(kiln::media::Player& player) {
   expose their CEA-608/708 services as text tracks. Captions come from the selected video's
   H.264/H.265 SEI messages or MPEG-2 user data, even without a video surface. When HLS must read
   the first TS segment to discover its tracks, it uses the PMT's caption services, or defaults
-  to CC1 if the PMT doesn't list any. `CLOSED-CAPTIONS=NONE` suppresses discovery. HLS can
-  keep the caption track active with video disabled. DASH captions need their parent video
-  track selected, as in Media3.
+  to CC1 if the PMT doesn't list any. `CLOSED-CAPTIONS=NONE` suppresses TS service discovery.
+  HLS also exposes separate fragmented-MP4 `c608` tracks when it prepares by opening the
+  media segments rather than just reading the playlist. HLS can keep captions active with
+  video disabled. DASH in-band captions need their parent video track selected, as in Media3.
 * **Live streams.** `IsCurrentMediaItemLive()` and `IsCurrentMediaItemDynamic()` say whether the
   stream is live and whether its window moves. Playback starts behind the live edge by the
   target offset. That offset comes from `liveConfiguration`, else from the stream (an HLS hold

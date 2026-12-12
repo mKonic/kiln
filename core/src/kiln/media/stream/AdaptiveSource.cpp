@@ -309,16 +309,15 @@ namespace kiln::media::stream {
                     if (main.type == TrackType::Video && audioCodecs == 0 && videoCodecs == 0 && audios.empty())
                         main.embeddedAudio = Format{};   // unknown codecs: the segments may hold audio
                     if (main.type == TrackType::Video) {
+                        // HlsMediaPeriod only exposes extractor-created subtitle tracks
+                        // when the variant has to open media to prepare.
+                        const bool chunkless = (audioCodecs == 1 || (audioCodecs == 0 && audios.empty())) &&
+                                               videoCodecs <= 1 && audioCodecs + videoCodecs > 0;
+                        main.discoverMp4Captions = !chunkless;
                         if (mv.muxedCaptionFormats) {
                             main.embeddedCaptions = *mv.muxedCaptionFormats;
                             for (auto& caption : main.embeddedCaptions) caption.cueReplacementBehavior = CueReplacementBehavior::Replace;
-                        } else {
-                            // HlsMediaPeriod's chunkless default exposes only tracks known from
-                            // the playlist. Preparing from TS can discover PMT services instead.
-                            const bool chunkless = (audioCodecs == 1 || (audioCodecs == 0 && audios.empty())) &&
-                                                   videoCodecs <= 1 && audioCodecs + videoCodecs > 0;
-                            main.discoverTsCaptions = !chunkless;
-                        }
+                        } else main.discoverTsCaptions = !chunkless;
                     }
                     m_Groups.push_back(std::move(main));
                     m_GroupUrls.push_back(std::move(urls));

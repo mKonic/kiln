@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cstring>
 #include <stdexcept>
 
 namespace kiln::media::stream {
@@ -291,7 +292,7 @@ namespace kiln::media::stream {
         void ReadFragmentSamples(const Mp4CaptionReadAt& read, Box moof,
                                  const SampleRange& inMdat, const FollowingMdat& followingMdat,
                                  std::uint32_t id, std::size_t descriptions, FragmentDefaults defaults, Wide& decodeTime,
-                                 std::vector<Mp4CaptionSample>& samples) {
+                                 std::vector<Mp4CaptionSample>& samples, std::int64_t mediaOffset = 0) {
             for (auto pos = moof.body; moof.end - pos >= 8;) {
                 const auto traf = ReadBox(read, pos, moof.end);
                 pos = traf.end;
@@ -302,7 +303,7 @@ namespace kiln::media::stream {
                 const auto flags = tfhd.U32();
                 if (tfhd.U32() != id) continue;
                 if (Child(read, traf, Tag("senc")) || Child(read, traf, Tag("saiz")) || Child(read, traf, Tag("saio"))) continue;
-                const auto base = flags & 1 ? tfhd.U64() : moof.start;
+                const Wide base = flags & 1 ? Wide(tfhd.U64()) - mediaOffset : moof.start;
                 auto tf = defaults;
                 if (flags & 2) tf.entry = tfhd.U32();
                 if (flags & 8) tf.duration = tfhd.U32();
@@ -602,6 +603,85 @@ namespace kiln::media::stream {
                 if (!coverage.empty() && decodeTime > priorTime) t.through = std::max(t.through, coverage.front().timeUs);
             } catch (const std::invalid_argument&) {}
         }
+    }
+
+
+    struct Mp4CaptionSegmentReader::Impl {
+        struct Track {
+            std::uint32_t id, scale;
+            std::size_t descriptions;
+            FragmentDefaults defaults;
+            std::vector<Edit> edits;
+            Wide time = 0;
+        };
+        std::uint32_t movieScale = 0;
+        std::vector<Track> tracks;
+        std::vector<Mp4CaptionTrack> headers;
+    };
+
+    namespace {
+        Mp4CaptionReadAt ReadBuffer(Bytes source) {
+            return [source](auto at, void* out, auto n) {
+                if (at >= source.size()) return std::size_t(0);
+                const auto size = std::min(n, source.size() - std::size_t(at));
+                std::memcpy(out, source.data() + at, size);
+                return size;
+            };
+        }
+    }
+
+    Mp4CaptionSegmentReader::Mp4CaptionSegmentReader(std::unique_ptr<Impl> impl) : m_Impl(std::move(impl)) {}
+    Mp4CaptionSegmentReader::~Mp4CaptionSegmentReader() = default;
+
+    std::unique_ptr<Mp4CaptionSegmentReader> Mp4CaptionSegmentReader::Open(std::span<const std::uint8_t> init) {
+        auto p = std::make_unique<Impl>();
+        const auto read = ReadBuffer(init);
+        try {
+            const auto movie = Child(read, Box{ .end = init.size() }, Tag("moov"));
+            const auto mvhd = Child(read, movie, Tag("mvhd"));
+            p->movieScale = mvhd ? ReadHeader(read, mvhd, false).timescale : 0;
+            for (const auto& track : ReadCaptionTrackBoxes(read, movie)) {
+                try {
+                    Impl::Track t{ track.id, track.header.timescale, track.descriptions,
+                        ReadFragmentDefaults(read, movie, track.id), ReadEdits(read, track.track, p->movieScale) };
+                    p->tracks.push_back(std::move(t));
+                    p->headers.push_back(FormatTrack(track));
+                } catch (const std::invalid_argument&) {}
+            }
+        } catch (const std::invalid_argument&) { return {}; }
+        if (p->tracks.empty()) return {};
+        return std::unique_ptr<Mp4CaptionSegmentReader>(new Mp4CaptionSegmentReader(std::move(p)));
+    }
+
+    const std::vector<Mp4CaptionTrack>& Mp4CaptionSegmentReader::Headers() const { return m_Impl->headers; }
+
+    std::vector<Mp4CaptionPacket> Mp4CaptionSegmentReader::Read(std::span<const std::uint8_t> media, std::int64_t offset,
+                                                             std::int64_t timeOffsetUs) {
+        const auto read = ReadBuffer(media);
+        MediaBoxes boxes{ .read = read, .length = media.size() };
+        std::vector<Mp4CaptionPacket> result;
+        try {
+            while (boxes.Advance()) {}
+            for (std::size_t i = 0; i < m_Impl->tracks.size(); ++i) {
+                auto& t = m_Impl->tracks[i];
+                try {
+                    std::vector<Mp4CaptionSample> samples;
+                    auto time = t.time;
+                    for (auto fragment : boxes.fragments) {
+                        ReadFragmentSamples(read, fragment, [&](auto at, auto n) { return boxes.Contains(at, n); },
+                            [&](auto at) { return boxes.Following(at); }, t.id, t.descriptions, t.defaults, time, samples, offset);
+                    }
+                    samples = ApplyEdits(t.edits, m_Impl->movieScale, t.scale, std::move(samples));
+                    t.time = time;
+                    for (auto sample : samples) {
+                        const auto data = Mp4CaptionPairs(media.subspan(sample.fileOffset, sample.size));
+                        if (!data.empty()) result.push_back({ i, Time(Wide(sample.timeUs) + timeOffsetUs), { data.begin(), data.end() } });
+                    }
+                } catch (const std::invalid_argument&) {}
+            }
+            std::ranges::stable_sort(result, {}, &Mp4CaptionPacket::timeUs);
+        } catch (const std::invalid_argument&) {}
+        return result;
     }
 
     std::span<const std::uint8_t> Mp4CaptionPairs(Bytes sample) {

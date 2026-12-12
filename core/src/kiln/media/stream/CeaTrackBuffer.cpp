@@ -13,6 +13,7 @@ namespace kiln::media::stream {
             std::unique_ptr<Cea608Decoder> cea608;
             std::unique_ptr<Cea708Decoder> cea708;
             std::optional<CuesWithTiming> current;
+            bool mp4 = false;
             void Reset() {
                 if (cea608) cea608->Reset();
                 if (cea708) cea708->Reset();
@@ -35,7 +36,11 @@ namespace kiln::media::stream {
         std::vector<Track> tracks;
         // nullopt: a period/discontinuity boundary, ordered among the samples. Do not
         // flush the old service when reading ahead across that boundary.
-        std::multimap<std::int64_t, std::optional<std::vector<std::uint8_t>>> events;
+        struct Packet {
+            std::optional<std::size_t> track;
+            std::vector<std::uint8_t> bytes;
+        };
+        std::multimap<std::int64_t, std::optional<Packet>> events;
     };
 
     CeaTrackBuffer::CeaTrackBuffer(const std::vector<Format>& formats) : m_Impl(std::make_unique<Impl>()) {
@@ -43,14 +48,21 @@ namespace kiln::media::stream {
             auto& track = m_Impl->tracks.emplace_back();
             if (f.sampleMimeType == MimeTypes::APPLICATION_CEA608)
                 track.cea608 = std::make_unique<Cea608Decoder>(f.accessibilityChannel);
-            else if (f.sampleMimeType == MimeTypes::APPLICATION_CEA708)
+            else if (f.sampleMimeType == MimeTypes::APPLICATION_MP4CEA608) {
+                track.mp4 = true;
+                track.cea608 = std::make_unique<Cea608Decoder>(f.accessibilityChannel, true);
+            } else if (f.sampleMimeType == MimeTypes::APPLICATION_CEA708)
                 track.cea708 = std::make_unique<Cea708Decoder>(f.accessibilityChannel);
         }
     }
     CeaTrackBuffer::~CeaTrackBuffer() = default;
 
     void CeaTrackBuffer::Queue(std::int64_t timeUs, std::span<const std::uint8_t> ccData) {
-        if (!ccData.empty()) m_Impl->events.emplace(timeUs, std::vector<std::uint8_t>(ccData.begin(), ccData.end()));
+        if (!ccData.empty()) m_Impl->events.emplace(timeUs, Impl::Packet{ {}, { ccData.begin(), ccData.end() } });
+    }
+    void CeaTrackBuffer::QueueMp4(std::size_t track, std::int64_t timeUs, std::span<const std::uint8_t> pairs) {
+        if (track < m_Impl->tracks.size() && m_Impl->tracks[track].mp4 && !pairs.empty())
+            m_Impl->events.emplace(timeUs, Impl::Packet{ track, { pairs.begin(), pairs.end() } });
     }
     void CeaTrackBuffer::Discontinuity(std::int64_t timeUs) {
         // Drop decode-ahead samples from the old rendition beyond the boundary.
@@ -75,7 +87,9 @@ namespace kiln::media::stream {
         while (!state.events.empty() && state.events.begin()->first <= now) {
             auto event = state.events.extract(state.events.begin());
             if (event.mapped()) {
-                for (auto& track : state.tracks) track.Queue(event.key(), *event.mapped());
+                const auto& packet = *event.mapped();
+                if (packet.track) state.tracks[*packet.track].Queue(event.key(), packet.bytes);
+                else for (auto& track : state.tracks) if (!track.mp4) track.Queue(event.key(), packet.bytes);
             } else {
                 for (auto& track : state.tracks) {
                     track.Reset();

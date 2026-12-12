@@ -66,6 +66,7 @@ namespace kiln::media::stream {
         // These text tracks share the video's samples, not separate rendition URLs.
         std::vector<Format> embeddedCaptions;
         bool discoverTsCaptions = false;   // HLS must prepare tracks from its TS, not just the playlist
+        bool discoverMp4Captions = false;  // HLS exposes separate c608 tracks only if it opens the media to prepare
     };
 
     // Where the player's window lies on the period's timeline.

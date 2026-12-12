@@ -9,10 +9,12 @@
 
 #include "kiln/media/stream/AdaptiveSource.h"
 #include "kiln/media/stream/AdaptiveTrackSelection.h"
+#include "kiln/media/stream/Mp4CaptionReader.h"
 
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -74,6 +76,8 @@ namespace kiln::media::stream {
         const Format& GetFormat() const { return m_Format; }
         // Discovered in the first TS segment (or its EXT-X-MAP) before publishing the piece.
         const std::vector<Format>& TsCaptionFormats() const { return m_TsCaptionFormats; }
+        const std::vector<Format>& Mp4CaptionFormats() const { return m_Mp4CaptionFormats; }
+        std::vector<Mp4CaptionPacket> TakeMp4Captions(std::int64_t throughUs);
         SegmentContainer Container() const { return m_Container; }
         std::int64_t StartUs() const { return m_StartUs; }
         // The end of the last loaded segment on the period timeline.
@@ -92,7 +96,7 @@ namespace kiln::media::stream {
             std::int64_t endUs;
             bool init;
         };
-        void Append(std::vector<std::uint8_t> bytes, std::int64_t endUs, bool init);
+        void Append(std::vector<std::uint8_t> bytes, std::int64_t endUs, bool init, std::vector<Mp4CaptionPacket> captions = {});
         // No more bytes (reads past the end return 0), the next piece still unknown.
         void Complete();
         void End(std::shared_ptr<StreamPiece> next);
@@ -103,6 +107,8 @@ namespace kiln::media::stream {
         const int m_Track;
         const Format m_Format;
         std::vector<Format> m_TsCaptionFormats;   // written only before publication
+        std::vector<Format> m_Mp4CaptionFormats;  // written only before publication
+        std::unique_ptr<Mp4CaptionSegmentReader> m_Mp4Captions;  // loader thread
         const SegmentContainer m_Container;
         const std::int64_t m_StartUs, m_MediaSourceOffset;
         const int m_Discontinuity;
@@ -114,6 +120,7 @@ namespace kiln::media::stream {
         mutable std::mutex m_Mutex;
         std::condition_variable m_Cv;
         std::vector<Part> m_Parts;
+        std::multimap<std::int64_t, Mp4CaptionPacket> m_Mp4CaptionPackets;
         std::int64_t m_LoadedBytes = 0;
         std::int64_t m_LoadedEndUs;
         // Per reader: the furthest byte asked for (whether reads will wait) and the end of the

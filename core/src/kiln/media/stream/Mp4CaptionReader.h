@@ -49,6 +49,27 @@ namespace kiln::media::stream {
         std::unique_ptr<Impl> m_Impl;
     };
 
+    struct Mp4CaptionPacket {
+        std::size_t track;
+        std::int64_t timeUs;
+        std::vector<std::uint8_t> data;
+    };
+
+    // Holds the initialization's track definitions and decode-time continuation
+    // across adjacent fragments. Packet offsets are resolved in the given media
+    // range; absolute tfhd offsets are relative to its original resource.
+    class Mp4CaptionSegmentReader {
+    public:
+        static std::unique_ptr<Mp4CaptionSegmentReader> Open(std::span<const std::uint8_t> init);
+        ~Mp4CaptionSegmentReader();
+        const std::vector<Mp4CaptionTrack>& Headers() const;
+        std::vector<Mp4CaptionPacket> Read(std::span<const std::uint8_t> media, std::int64_t offset, std::int64_t timeOffsetUs);
+    private:
+        struct Impl;
+        explicit Mp4CaptionSegmentReader(std::unique_ptr<Impl>);
+        std::unique_ptr<Impl> m_Impl;
+    };
+
     // Media3's c608/cdat transformation. Returns the two-byte (field-one) CEA-608 pairs.
     std::span<const std::uint8_t> Mp4CaptionPairs(std::span<const std::uint8_t> sample);
 

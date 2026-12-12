@@ -1,5 +1,6 @@
 #include "Check.h"
 #include "kiln/media/Cea608.h"
+#include "kiln/media/stream/CeaTrackBuffer.h"
 #include "kiln/media/stream/Mp4CaptionReader.h"
 #include "kiln/media/stream/RemoteMp4Captions.h"
 #include "kiln/media/stream/StreamUtil.h"
@@ -283,4 +284,44 @@ TEST(Mp4CaptionReaderDeliversFirstFragmentBeforeTheNextArrives) {
     captions.Select(0);
     const auto back = nextCue(100'000);
     CHECK(back && back->cues.size() == 1 && back->cues.front().text.Text() == "Hi");
+}
+
+TEST(Mp4CaptionReaderIndexesHlsByteRangesAndKeepsDecodeTimeAcrossSegments) {
+    const auto stsd = Box("stsd", Join({ Words({ 0, 1 }), Box("c608", Bytes{ 0, 0, 0, 0, 0, 0, 0, 1 }) }));
+    const auto mdhd = Box("mdhd", Words({ 0, 0, 0, 1000, 1000, 0 }));
+    const auto trak = Box("trak", Join({ Box("tkhd", Words({ 0, 0, 0, 7 })),
+        Box("mdia", Join({ mdhd, Box("minf", Box("stbl", stsd)) })) }));
+    const auto init = Box("moov", Join({ trak, Box("mvex", Box("trex", Words({ 0, 7, 1, 500, 0, 0 }))) }));
+    auto reader = Mp4CaptionSegmentReader::Open(init);
+    CHECK(reader && reader->Headers().size() == 1);
+    if (!reader || reader->Headers().empty()) return;
+    const auto format = reader->Headers()[0].format;
+    CHECK_EQ(format.sampleMimeType, MimeTypes::APPLICATION_MP4CEA608);
+    CHECK_EQ(format.id, "7");
+    const auto segment = [](std::uint32_t offset, bool start, Bytes pairs) {
+        const auto cdat = Box("cdat", pairs);
+        const auto moof = [&](std::uint32_t base) {
+            const auto tfdt = start ? Box("tfdt", Words({0, 8000})) : Bytes{};
+            return Box("moof", Box("traf", Join({ Box("tfhd", Words({0x11, 7, 0, base, std::uint32_t(cdat.size())})),
+                tfdt, Box("trun", Words({0, 1})) })));
+        };
+        return Join({ moof(offset + moof(0).size() + 8), Box("mdat", cdat) });
+    };
+    auto first = reader->Read(segment(10'000, true, { Parity(0x14), Parity(0x29), Parity('H'), Parity('i') }), 10'000, -6'000'000);
+    auto second = reader->Read(segment(20'000, false, { Parity(0x14), Parity(0x2c) }), 20'000, -6'000'000);
+    CHECK_EQ(first.size(), 1u);
+    CHECK_EQ(second.size(), 1u);
+    if (first.size() != 1 || second.size() != 1) return;
+    CHECK_EQ(first[0].timeUs, 2'000'000);
+    CHECK_EQ(second[0].timeUs, 2'500'000);
+    CeaTrackBuffer captions({ format, format, Format{ .sampleMimeType = MimeTypes::APPLICATION_CEA608 } });
+    captions.QueueMp4(first[0].track, first[0].timeUs, first[0].data);
+    captions.QueueMp4(second[0].track, second[0].timeUs, second[0].data);
+    CHECK(!captions.Advance(1'990'000, 0));
+    auto show = captions.Advance(2'100'000, 0);
+    CHECK(show && show->cues.size() == 1 && show->cues.front().text.Text() == "Hi");
+    CHECK(!captions.Current(1));
+    CHECK(!captions.Current(2));
+    auto clear = captions.Advance(2'600'000, 0);
+    CHECK(clear && clear->startTimeUs == 2'500'000 && clear->cues.empty());
 }

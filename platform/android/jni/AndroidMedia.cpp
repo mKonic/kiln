@@ -869,6 +869,10 @@ namespace kiln::android {
                 m_EmbeddedTextParser.reset();
                 m_InbandCaptions.reset();
                 m_InbandFormats.clear();
+                m_StreamMp4Captions.reset();
+                m_StreamMp4Formats.clear();
+                m_StreamMp4Piece.reset();
+                m_StreamMp4Track = -1;
                 m_RemoteTsCaptions.reset();
                 m_ProgressiveCaptionInput.reset();
                 m_ProgressiveCaptionVideo = -1;
@@ -1302,8 +1306,11 @@ namespace kiln::android {
                     return t;
                 };
                 if (m_VideoStream && sel.videoGroup >= 0 && m_Adaptive->Groups()[std::size_t(sel.videoGroup)].type == media::TrackType::Video) {
-                    if (m_InbandFormats.empty()) {
-                        if (const auto first = m_VideoStream->FirstPiece()) m_InbandFormats = first->TsCaptionFormats();
+                    if (const auto first = m_VideoStream->FirstPiece()) {
+                        if (m_InbandFormats.empty()) m_InbandFormats = first->TsCaptionFormats();
+                        m_StreamMp4Formats = first->Mp4CaptionFormats();
+                        if (!m_StreamMp4Formats.empty())
+                            m_StreamMp4Captions = std::make_unique<CeaTrackBuffer>(m_StreamMp4Formats);
                     }
                     if (sel.renderVideo || (sel.readVideoForCaptions && !m_InbandFormats.empty()))
                         m_Video = openTrack(m_VideoStream, 0, true);
@@ -1315,10 +1322,10 @@ namespace kiln::android {
                 // must not hold segments back.
                 if (muxed && !m_Audio) m_VideoStream->DetachReader(1);
                 if (!m_Video && m_VideoStream) {
-                    if (muxed) m_VideoStream->DetachReader(0);
+                    if (muxed || m_StreamMp4Captions) m_VideoStream->DetachReader(0);
                     else m_VideoStream.reset();
                 }
-                if (!m_Video && !m_Audio) return Fail("no audio or video in " + uri, media::PlaybackException::ParsingContainerUnsupported);
+                if (!m_Video && !m_Audio && !m_StreamMp4Captions) return Fail("no audio or video in " + uri, media::PlaybackException::ParsingContainerUnsupported);
                 m_Network = true;
                 FinishOpen(positionUs);
                 // Reopened for new track preferences: the text track goes on.
@@ -1451,12 +1458,12 @@ namespace kiln::android {
                     const auto carrier = [&](int i) {
                         if (i < 0) return false;
                         const auto& g = groups[std::size_t(i)];
-                        return g.type == media::TrackType::Video && (g.discoverTsCaptions || !g.embeddedCaptions.empty());
+                        return g.type == media::TrackType::Video && (g.discoverTsCaptions || g.discoverMp4Captions || !g.embeddedCaptions.empty());
                     };
                     int group = -1;
                     if (const auto* override = overrideFor(media::TrackType::Text)) {
                         for (std::size_t i = 0; i < groups.size(); ++i)
-                            if (!override->trackIndices.empty() && carrier(int(i)) && override->groupId.starts_with(groups[i].id + ":cc:")) {
+                            if (!override->trackIndices.empty() && carrier(int(i)) && (override->groupId.starts_with(groups[i].id + ":cc:") || override->groupId.starts_with(groups[i].id + ":mp4cc:"))) {
                                 group = int(i);
                                 break;
                             }
@@ -1512,6 +1519,10 @@ namespace kiln::android {
                         m_State.tracks.groups.push_back({ .id = g.id + ":cc:" + std::to_string(c), .type = media::TrackType::Text,
                                                          .formats = { format }, .trackSupported = { videoHere && bool(m_Video) && !format.drmInitData },
                                                          .trackSelected = { false } });
+                    }
+                    if (videoHere) for (const auto& format : m_StreamMp4Formats) {
+                        m_State.tracks.groups.push_back({ .id = g.id + ":mp4cc:" + format.id, .type = media::TrackType::Text,
+                                                         .formats = { format }, .trackSupported = { true }, .trackSelected = { false } });
                     }
                 }
             }
@@ -1638,6 +1649,32 @@ namespace kiln::android {
                 if (cues && onCues)
                     onCues({ std::move(*cues) }, false, m_LoadId, m_TextGeneration, media::CueReplacementBehavior::Replace);
             }
+            void ProcessStreamMp4Captions() {
+                if (!m_StreamMp4Captions || !m_VideoStream) return;
+                const auto now = ClockUs();
+                if (!m_StreamMp4Piece) m_StreamMp4Piece = m_VideoStream->FirstPiece();
+                for (int guard = 0; guard < 16 && m_StreamMp4Piece; ++guard) {
+                    const auto& formats = m_StreamMp4Piece->Mp4CaptionFormats();
+                    for (const auto& packet : m_StreamMp4Piece->TakeMp4Captions(now)) {
+                        if (packet.track >= formats.size()) continue;
+                        const auto& format = formats[packet.track];
+                        auto target = std::ranges::find(m_StreamMp4Formats, format.id, &media::Format::id);
+                        if (target == m_StreamMp4Formats.end() && formats.size() == m_StreamMp4Formats.size() &&
+                            m_StreamMp4Formats[packet.track].language == format.language)
+                            target = m_StreamMp4Formats.begin() + packet.track;
+                        if (target != m_StreamMp4Formats.end())
+                            m_StreamMp4Captions->QueueMp4(target - m_StreamMp4Formats.begin(), packet.timeUs, packet.data);
+                    }
+                    auto next = m_StreamMp4Piece->Next();
+                    if (!next || next->StartUs() > now) break;
+                    if (next->Discontinuity() != m_StreamMp4Piece->Discontinuity())
+                        m_StreamMp4Captions->Discontinuity(next->StartUs());
+                    m_StreamMp4Piece = std::move(next);
+                }
+                if (auto cues = m_StreamMp4Captions->Advance(now, m_StreamMp4Track); cues && onCues)
+                    onCues({ std::move(*cues) }, false, m_LoadId, m_TextGeneration, media::CueReplacementBehavior::Replace);
+            }
+
             // No rendering surface is needed to read captions. Advance the same sample
             // reader near the clock; attaching a surface after reading reseeks the video.
             void FeedCaptionVideoWithoutSurface(Track& t) {
@@ -1757,6 +1794,7 @@ namespace kiln::android {
                 m_EmbeddedTextParser.reset();
                 m_MatroskaTrack = 0;
                 m_InbandTrack = -1;
+                m_StreamMp4Track = -1;
                 m_ProgressiveCaptionInput.reset();
                 m_ProgressiveCaptionPreroll = false;
                 if (m_RemoteTsCaptions) m_RemoteTsCaptions->Restart(false);
@@ -1811,6 +1849,16 @@ namespace kiln::android {
                     return;
                 }
                 const auto& groups = m_Adaptive->Groups();
+                if (m_StreamMp4Captions && track == 0) {
+                    const auto& video = groups[m_StreamSelection.videoGroup];
+                    for (std::size_t i = 0; i < m_StreamMp4Formats.size(); ++i) {
+                        if (group != video.id + ":mp4cc:" + m_StreamMp4Formats[i].id) continue;
+                        m_StreamMp4Track = int(i);
+                        if (auto cues = m_StreamMp4Captions->Current(m_StreamMp4Track); cues && onCues)
+                            onCues({ std::move(*cues) }, false, m_LoadId, m_TextGeneration, media::CueReplacementBehavior::Replace);
+                        return;
+                    }
+                }
                 if (m_InbandCaptions && track == 0) {
                     const auto& video = groups[m_StreamSelection.videoGroup];
                     for (std::size_t i = 0; i < m_InbandFormats.size(); ++i) {
@@ -2407,6 +2455,11 @@ namespace kiln::android {
                     m_InbandDiscontinuity.reset();
                     if (m_InbandTrack >= 0 && onCues) onCues({}, true, m_LoadId, m_TextGeneration, {});
                 }
+                if (m_StreamMp4Captions) {
+                    m_StreamMp4Piece.reset();
+                    m_StreamMp4Captions->Reset();
+                    if (m_StreamMp4Track >= 0 && onCues) onCues({}, true, m_LoadId, m_TextGeneration, {});
+                }
                 if (m_Mp4CaptionPlayback || m_RemoteMp4Track) {
                     if (m_Mp4CaptionPlayback) m_Mp4CaptionPlayback->Reset();
                     if (m_RemoteMp4Track) m_RemoteMp4Captions->Select(m_RemoteMp4Track);
@@ -2801,6 +2854,7 @@ namespace kiln::android {
                     RefreshWindow();
                     UpdateLiveSpeed();
                     ProcessText();
+                    ProcessStreamMp4Captions();
                 } else {
                     ProcessEmbeddedText();
                     ProcessMp4Captions();
@@ -2830,6 +2884,7 @@ namespace kiln::android {
                     }
                 }
                 bool videoDone = !m_Video || !m_Video->codec || m_Video->outputDone;
+                if (m_StreamMp4Captions && m_VideoStream && !m_VideoStream->IsEnded()) videoDone = false;
                 bool audioDone = !m_Audio || (m_Audio->outputDone && m_PendingPcmOffset >= m_PendingPcm.size() && (!Stretching() || m_SonicEnded));
                 // The media's end, or the item's clipped end (ClippingMediaSource).
                 const std::int64_t clipEndUs = m_EndUs >= 0 ? m_WindowStartUs + m_EndUs : -1;
@@ -2985,7 +3040,10 @@ namespace kiln::android {
             std::string m_TextGroup;
             int m_TextTrack = -1;
             std::uint64_t m_TextGeneration = 0;
-            std::vector<media::Format> m_InbandFormats;
+            std::vector<media::Format> m_InbandFormats, m_StreamMp4Formats;
+            std::unique_ptr<media::stream::CeaTrackBuffer> m_StreamMp4Captions;
+            std::shared_ptr<media::stream::StreamPiece> m_StreamMp4Piece;
+            int m_StreamMp4Track = -1;
             int m_ProgressiveCaptionVideo = -1;
             std::unique_ptr<AndroidTsCaptions> m_RemoteTsCaptions;
             std::unique_ptr<Track> m_ProgressiveCaptionInput;

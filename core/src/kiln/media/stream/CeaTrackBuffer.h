@@ -14,6 +14,7 @@ namespace kiln::media::stream {
         explicit CeaTrackBuffer(const std::vector<Format>& formats);
         ~CeaTrackBuffer();
         void Queue(std::int64_t timeUs, std::span<const std::uint8_t> ccData);
+        void QueueMp4(std::size_t track, std::int64_t timeUs, std::span<const std::uint8_t> pairs);
         void Discontinuity(std::int64_t timeUs);
         void Reset();
         std::optional<CuesWithTiming> Advance(std::int64_t positionUs, int selectedTrack);

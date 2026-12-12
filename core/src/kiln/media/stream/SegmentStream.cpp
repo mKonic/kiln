@@ -184,12 +184,21 @@ namespace kiln::media::stream {
         return !m_Parts.empty() && m_Parts.front().init ? std::size_t(m_Parts.front().length) : 0;
     }
 
-    void StreamPiece::Append(std::vector<std::uint8_t> bytes, std::int64_t endUs, bool init) {
+    std::vector<Mp4CaptionPacket> StreamPiece::TakeMp4Captions(std::int64_t throughUs) {
+        std::lock_guard lock(m_Mutex);
+        std::vector<Mp4CaptionPacket> out;
+        while (!m_Mp4CaptionPackets.empty() && m_Mp4CaptionPackets.begin()->first <= throughUs)
+            out.push_back(std::move(m_Mp4CaptionPackets.extract(m_Mp4CaptionPackets.begin()).mapped()));
+        return out;
+    }
+
+    void StreamPiece::Append(std::vector<std::uint8_t> bytes, std::int64_t endUs, bool init, std::vector<Mp4CaptionPacket> captions) {
         {
             std::lock_guard lock(m_Mutex);
             const std::int64_t n = std::int64_t(bytes.size());
             m_Parts.push_back({ m_LoadedBytes, n, std::move(bytes), endUs, init });
             m_LoadedBytes += n;
+            for (auto& packet : captions) m_Mp4CaptionPackets.emplace(packet.timeUs, std::move(packet));
             if (!init) {
                 m_LoadedEndUs = std::max(m_LoadedEndUs, endUs);
                 ++m_MediaSegments;
@@ -504,18 +513,13 @@ namespace kiln::media::stream {
 
         try {
             if (!segment.gap) {
-                if (newPiece && segment.init) target->Append(Fetch(*segment.init), segment.startUs, true);
+                std::vector<std::uint8_t> init;
+                if (newPiece && segment.init) init = Fetch(*segment.init);
                 std::vector<std::uint8_t> bytes = Fetch(segment);
                 // fMP4 in HLS: the primary's first fragment starts the discontinuity's timestamps
                 // (its tfdt at the segment's start), which WebVTT's X-TIMESTAMP-MAP refers to. The
                 // samples themselves are placed by the segment's start.
                 if (newPiece && target->m_Adjuster && timeline.container == SegmentContainer::Mp4 && m_Group.primary && !target->m_Adjuster->IsInitialized()) {
-                    std::vector<std::uint8_t> init;
-                    {
-                        std::lock_guard pl(target->m_Mutex);
-                        for (const auto& part : target->m_Parts)
-                            if (part.init) init.insert(init.end(), part.bytes.begin(), part.bytes.end());
-                    }
                     if (std::optional<std::int64_t> decodeUs = FirstFragmentDecodeTimeUs(init, bytes))
                         if (target->m_Adjuster->TrySharedInitialize(true, segment.startUs)) target->m_Adjuster->AdjustSampleTimestamp(*decodeUs);
                 }
@@ -538,14 +542,36 @@ namespace kiln::media::stream {
                 }
                 if (newPiece && timeline.container == SegmentContainer::Ts && m_Group.discoverTsCaptions) {
                     std::optional<std::vector<Format>> captions;
-                    if (!target->m_Parts.empty() && target->m_Parts.front().init)
-                        captions = ReadTsCaptionServices(target->m_Parts.front().bytes, true);
+                    if (!init.empty()) captions = ReadTsCaptionServices(init, true);
                     if (!captions) captions = ReadTsCaptionServices(bytes, true);
                     if (captions) target->m_TsCaptionFormats = std::move(*captions);
                 }
-                if (timeline.container == SegmentContainer::Mp4) NeutralizeSegmentIndices(bytes);
+                std::vector<Mp4CaptionPacket> captions;
+                if (timeline.container == SegmentContainer::Mp4) {
+                    if (newPiece) {
+                        auto& header = init.empty() ? bytes : init;
+                        // AOSP cannot always open a movie with a separate c608 entry.
+                        // Index captions natively and give the A/V extractor an intact
+                        // layout with just those caption track types replaced by padding.
+                        auto reader = Mp4CaptionSegmentReader::Open(header);
+                        if (reader) {
+                            for (const auto& track : reader->Headers()) {
+                                std::memcpy(header.data() + track.trackBoxTypeOffset, "free", 4);
+                                if (m_Group.discoverMp4Captions) target->m_Mp4CaptionFormats.push_back(track.format);
+                            }
+                            if (m_Group.discoverMp4Captions) target->m_Mp4Captions = std::move(reader);
+                        }
+                    }
+                    if (target->m_Mp4Captions && target->m_Adjuster && target->m_Adjuster->IsInitialized()) {
+                        const auto offset = target->m_Adjuster->GetTimestampOffsetUs();
+                        captions = target->m_Mp4Captions->Read(bytes, segment.offset, offset);
+                        std::erase_if(captions, [&](const auto& cue) { return cue.timeUs < target->m_MinPresentationUs; });
+                    }
+                    NeutralizeSegmentIndices(bytes);
+                }
+                if (newPiece && segment.init) target->Append(std::move(init), segment.startUs, true);
                 if (segment.fragmentTrackId) ss::SetFragmentTrackIds(bytes, segment.fragmentTrackId);
-                target->Append(std::move(bytes), segment.EndUs(), false);
+                target->Append(std::move(bytes), segment.EndUs(), false, std::move(captions));
             }
             // This piece has all its bytes after one segment (or none, for a gap).
             if (oneSegment || segment.gap) target->Complete();
