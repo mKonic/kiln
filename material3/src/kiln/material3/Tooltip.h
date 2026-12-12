@@ -24,7 +24,14 @@ namespace kiln::material3 {
         inline constexpr std::int64_t TooltipDuration = 1500;
     }
 
-    namespace internal { class TooltipCore; }
+    class TooltipState;
+    namespace internal {
+        class TooltipCore;
+        // A persistent state restored while shown (TooltipStateImpl.hasPendingRestore /
+        // consumePendingRestore): the tooltip box shows it again.
+        bool HasPendingRestore(const TooltipState& state);
+        bool ConsumePendingRestore(const TooltipState& state);
+    }
 
     // TooltipState: whether the tooltip shows. A handle: copies share one state.
     class TooltipState {
@@ -45,6 +52,8 @@ namespace kiln::material3 {
         bool operator==(const TooltipState& o) const { return m_Core == o.m_Core; }
 
     private:
+        friend bool internal::HasPendingRestore(const TooltipState&);
+        friend bool internal::ConsumePendingRestore(const TooltipState&);
         std::shared_ptr<internal::TooltipCore> m_Core;
     };
 

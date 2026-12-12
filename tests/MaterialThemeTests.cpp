@@ -12,6 +12,7 @@
 #include "kiln/foundation/Semantics.h"
 #include "kiln/foundation/Subcompose.h"
 #include "kiln/foundation/text/Selection.h"
+#include "kiln/material3/tokens/TypographyTokens.h"
 #include "kiln/material3/MaterialTheme.h"
 #include "kiln/material3/Badge.h"
 #include "kiln/material3/Checkbox.h"
@@ -2588,6 +2589,29 @@ TEST(RangeSliderThumbsHaveSeparateSemanticsAndCannotCrossFromActionsOrKeys) {
     CHECK_EQ(state.StartValue(), state.EndValue());
 }
 
+TEST(RangeSliderThumbsAreOneAccessibilityNodeEach) {   // SliderTest.rangeSlider_thumbs_areSingleAccessibilityNodes
+    for (const bool customThumbs : { false, true }) {
+        RangeSliderState state(0.25f, 0.75f);
+        Harness h;
+        h.Run([&] { MaterialTheme([&] {
+            RangeSliderOptions o;
+            if (customThumbs) {
+                o.startThumb = [](const RangeSliderState&) { Text("S"); };
+                o.endThumb = [](const RangeSliderState&) { Text("E"); };
+            }
+            RangeSlider(state, [](SliderRange) {}, Width({}, 240_dp), o);
+        }); });
+        const auto tree = h.owner.BuildSemanticsTree();
+        CHECK_EQ(tree.children.size(), std::size_t(2));
+        for (const auto& thumb : tree.children) {
+            CHECK(thumb.config.setProgress && thumb.config.progressBarRangeInfo.has_value());
+            CHECK_EQ(thumb.config.contentDescription.size(), std::size_t(1));
+            // The thumb content is cleared: no node of its own and nothing merged in.
+            CHECK(thumb.children.empty() && thumb.config.text.empty());
+        }
+    }
+}
+
 TEST(RangeSliderOverlappingThumbsChooseDragDirectionAndCancelOnRemoval) {
     for (bool rtl : { false, true }) {
         RangeSliderState state(0.5f, 0.5f);
@@ -4174,6 +4198,105 @@ namespace {
     bool Near(float a, float b) { return std::abs(a - b) <= 0.5f; }
 }
 
+// TooltipTest restore cases (5a2d24b9bd1, ff19c8784c5): a persistent tooltip shown when its state
+// was saved shows again; a plain one doesn't; a dismiss before the restore runs wins.
+namespace {
+    struct TooltipRestore {
+        rt::SaveableStateRegistry::Values saved;
+        std::optional<TooltipState> first, second;
+        std::unique_ptr<rt::SaveableStateRegistry> registry;
+        std::unique_ptr<PhoneHarness> h;
+        bool dismissOnLaunch = false;   // a LaunchedEffect ahead of the box dismisses the state
+        // Composes two tooltips on `mutex` (the second only when `two`), restoring what was saved.
+        void Compose(bool persistent, bool two, std::shared_ptr<MutatorMutex> mutex = nullptr) {
+            h.reset();
+            registry = std::make_unique<rt::SaveableStateRegistry>(saved);
+            h = std::make_unique<PhoneHarness>();
+            rt::SaveableStateRegistry* r = registry.get();
+            Themed(*h, [this, r, persistent, two, mutex] {
+                rt::Composition::Current()->Provide(rt::LocalSaveableStateRegistry, r, [&] {
+                    const auto provider = TooltipDefaults::rememberTooltipPositionProvider(TooltipAnchorPosition::Above);
+                    first = mutex ? RememberTooltipState(false, persistent, mutex, rt::Key(1)) : RememberTooltipState(false, persistent, BasicTooltipDefaults::GlobalMutatorMutex(), rt::Key(1));
+                    if (dismissOnLaunch) {
+                        const TooltipState s = *first;
+                        rt::Composition::Current()->LaunchedEffect(rt::Keys(static_cast<const void*>(&s.Transition())), [s]() -> rt::Task<> {
+                            s.Dismiss();
+                            co_return;
+                        });
+                    }
+                    TooltipBox(provider, [](const TooltipScope& scope) { RichTooltip(scope, {}, {}, [] { Text("First"); }); }, *first, {}, {},
+                               [] { Box(SizeMod({}, ui::Dp(40), ui::Dp(40)), Alignment::TopStart(), false, {}); });
+                    if (two) {
+                        second = RememberTooltipState(false, persistent, mutex, rt::Key(2));
+                        TooltipBox(provider, [](const TooltipScope& scope) { RichTooltip(scope, {}, {}, [] { Text("Second"); }); }, *second, {}, {},
+                                   [] { Box(SizeMod({}, ui::Dp(40), ui::Dp(40)), Alignment::TopStart(), false, {}); });
+                    }
+                });
+            });
+        }
+        void Save() { saved = rt::SaveableStateRegistry::Deserialize(rt::SaveableStateRegistry::Serialize(registry->PerformSave())); }
+        std::vector<rt::Job> jobs;
+        void Show(const TooltipState& s) { jobs.push_back(rt::Launch(rt::Dispatcher::Main(), s.Show())); h->AdvanceTimeBy(1000); }
+    };
+}
+
+TEST(PersistentTooltipStateRestoresItsVisibility) {
+    {   // richTooltip_restoresVisibilityState
+        TooltipRestore t;
+        t.Compose(true, false);
+        t.Show(*t.first);
+        CHECK(t.first->IsVisible());
+        t.Save();
+        const TooltipState shown = *t.first;
+        t.jobs.clear();
+        t.Compose(true, false);
+        t.h->AdvanceTimeBy(1000);
+        CHECK(!(*t.first == shown) && t.first->IsVisible());
+        t.first->Dismiss();
+        t.h->AdvanceTimeBy(1000);
+        CHECK(!t.first->IsVisible());
+        t.Save();
+        t.Compose(true, false);
+        t.h->AdvanceTimeBy(1000);
+        CHECK(!t.first->IsVisible());
+    }
+    {   // plainTooltip_doesNotRestoreVisibilityState
+        TooltipRestore t;
+        t.Compose(false, false);
+        t.Show(*t.first);
+        CHECK(t.first->IsVisible());
+        t.Save();
+        t.jobs.clear();
+        t.Compose(false, false);
+        t.h->AdvanceTimeBy(1000);
+        CHECK(!t.first->IsVisible());
+    }
+    {   // richTooltip_restoresMutatorMutexExclusion
+        TooltipRestore t;
+        const auto mutex = std::make_shared<MutatorMutex>();
+        t.Compose(true, true, mutex);
+        t.Show(*t.first);
+        t.Save();
+        t.jobs.clear();
+        t.Compose(true, true, mutex);
+        t.h->AdvanceTimeBy(1000);
+        CHECK(t.first->IsVisible() && !t.second->IsVisible());
+        t.Show(*t.second);
+        CHECK(!t.first->IsVisible() && t.second->IsVisible());
+    }
+    {   // richTooltip_restoresVisibilityState_dismissedBeforeRestoreEffect_doesNotReopen
+        TooltipRestore t;
+        t.Compose(true, false);
+        t.Show(*t.first);
+        t.Save();
+        t.jobs.clear();
+        t.dismissOnLaunch = true;
+        t.Compose(true, false);   // the effect's dismiss runs before the restore's show
+        t.h->AdvanceTimeBy(1000);
+        CHECK(!t.first->IsVisible());
+    }
+}
+
 TEST(TooltipsWithoutContentKeepTheirMinimumSize) {
     for (bool rich : { false, true }) {
         PhoneHarness h;
@@ -5501,6 +5624,28 @@ TEST(WideNavigationRailItemGrowsForLongLabels) {
         });
         const auto b = BoundsDp(h, "item");
         CHECK(b && b->Height() > (position == NavigationItemIconPosition::Top ? 64 : 48));
+    }
+}
+
+TEST(WideNavigationRailItemLabelStyleFollowsTheIconPosition) {   // WideNavigationRailTest (3420dad3ca0)
+    for (const bool startExpanded : { true, false }) {
+        rt::State<bool> expanded(startExpanded);
+        float size = 0;
+        PhoneHarness h;
+        Themed(h, [&] {
+            WideNavigationRailItem(true, [] {}, [] { NavIcon(); }, [&] {
+                size = rt::Composition::Current()->Read(LocalTextStyle()).span.fontSize.value;
+                Text("Item");
+            }, expanded.Get(), {}, {});
+        });
+        h.AdvanceTimeBy(1000);
+        const float startSize = 14, topSize = 12;   // LabelLarge beside the icon, LabelMedium below
+        CHECK_EQ(size, startExpanded ? startSize : topSize);
+        expanded.Set(!startExpanded);
+        h.AdvanceTimeBy(16);
+        CHECK_EQ(size, startExpanded ? startSize : topSize);   // switches only at the midpoint
+        h.AdvanceTimeBy(1000);
+        CHECK_EQ(size, startExpanded ? topSize : startSize);
     }
 }
 
@@ -10009,6 +10154,82 @@ TEST(ModalBottomSheetNestedScroll) {
     }
 }
 
+// ModalBottomSheetTest (5fd64f71fba): the sheet's nested scroll flings report only the sheet's
+// own axis, only what the sheet used, and nothing when it rests on its anchor.
+namespace {
+    struct SheetFlingHarness {
+        ModalHarness h;
+        std::shared_ptr<NestedScrollDispatcher> dispatcher = std::make_shared<NestedScrollDispatcher>();
+        std::shared_ptr<ui::NestedScrollConnection> connection = std::make_shared<ui::NestedScrollConnection>();
+        std::shared_ptr<SheetState> state;
+        std::vector<rt::Job> jobs;
+        SheetFlingHarness() {
+            Themed(h, [&] {
+                state = RememberBottomSheetState(SheetValue::Hidden);
+                ModalBottomSheetOptions o;
+                o.sheetState = state;
+                ModalBottomSheet([] {}, {}, o, [&] { Box(NestedScroll(FillMax({}, Axis::Both), connection, dispatcher)); });
+            });
+            h.AdvanceTimeBy(1000);
+        }
+        void Run(rt::Task<> task) {
+            jobs.push_back(rt::Launch(rt::Dispatcher::Main(), std::move(task)));
+            h.AdvanceTimeBy(1000);
+        }
+        // From partially expanded, dragged up a little: a fling picks a new anchor only from an
+        // offset between anchors.
+        void PartiallyExpandedThenDragged() {
+            Run(state->PartialExpand());
+            CHECK(state->CurrentValue() == SheetValue::PartiallyExpanded);
+            dispatcher->DispatchPreScroll({ 0, -20 }, ui::NestedScrollSource::UserInput);
+            h.AdvanceTimeBy(16);
+        }
+    };
+    rt::Task<> PostFling(std::shared_ptr<NestedScrollDispatcher> d, ui::Offset consumed, ui::Offset available, ui::Offset* out) {
+        *out = co_await d->DispatchPostFling(consumed, available);
+    }
+    rt::Task<> PreFling(std::shared_ptr<NestedScrollDispatcher> d, ui::Offset available, ui::Offset* out) {
+        *out = co_await d->DispatchPreFling(available);
+    }
+}
+
+TEST(ModalBottomSheetPostFlingDoesNotReportTheChildsHorizontalVelocity) {
+    SheetFlingHarness t;
+    t.Run(t.state->Expand());
+    CHECK(t.state->CurrentValue() == SheetValue::Expanded);
+    ui::Offset consumed{ -1, -1 };
+    t.Run(PostFling(t.dispatcher, { 500, 0 }, {}, &consumed));
+    CHECK(consumed == ui::Offset{});
+}
+
+TEST(ModalBottomSheetPreFlingConsumesOnlyTheSheetAxis) {
+    SheetFlingHarness t;
+    t.PartiallyExpandedThenDragged();
+    ui::Offset consumed{ -1, -1 };
+    t.Run(PreFling(t.dispatcher, { 500, -1000 }, &consumed));
+    CHECK(t.state->CurrentValue() == SheetValue::Expanded);
+    CHECK_EQ(consumed.x, 0.0f);
+    CHECK_EQ(consumed.y, -1000.0f);
+}
+
+TEST(ModalBottomSheetPostFlingReportsTheSheetAxisVelocityItUsed) {
+    SheetFlingHarness t;
+    t.PartiallyExpandedThenDragged();
+    ui::Offset consumed{ -1, -1 };
+    t.Run(PostFling(t.dispatcher, {}, { 0, -1000 }, &consumed));
+    CHECK(t.state->CurrentValue() == SheetValue::Expanded);
+    CHECK_NEAR(consumed.y, -1000.0f, 1.0f);   // the snap fling leaves nothing over
+}
+
+TEST(ModalBottomSheetPostFlingSettlesAPartialDragReleasedWithoutVelocity) {
+    SheetFlingHarness t;
+    t.PartiallyExpandedThenDragged();
+    ui::Offset consumed{ -1, -1 };
+    t.Run(PostFling(t.dispatcher, {}, {}, &consumed));
+    const float anchor = t.state->Anchored().Anchors().PositionOf(t.state->CurrentValue());
+    CHECK_EQ(t.state->RequireOffset(), anchor);
+}
+
 TEST(ModalBottomSheetDragHandleClick) {
     ModalHarness h;
     std::int64_t t = 1000;
@@ -13716,6 +13937,23 @@ TEST(TimePickerSemantics) {
         const auto hour = q.Described(PickerString(material3::Strings::TimePickerHourSelection));
         CHECK(hour && hour->config.selected == true && hour->config.role == ui::Role::RadioButton && hour->config.onClick);
     }
+    {   // timePicker_display_selectableGroup_semantics: one traversal group holding both selectors
+        auto state = MakeTimePickerState(14, 23, false);
+        PhoneHarness h;
+        PickerContent(h, [state] { TimePicker(*state); });
+        PickerQuery q{ h };
+        const auto hour = q.Described(PickerString(material3::Strings::TimePickerHourSelection));
+        const auto minute = q.Described(PickerString(material3::Strings::TimePickerMinuteSelection));
+        const ui::SemanticsNode tree = h.owner.BuildSemanticsTree();
+        const auto* parent = hour ? ParentOf(tree, hour->id) : nullptr;
+        CHECK(parent && minute && parent == ParentOf(tree, minute->id));
+        if (parent) {
+            CHECK(parent->config.selectableGroup && parent->config.isTraversalGroup);
+            int selectable = 0;
+            for (const auto& c : parent->children) selectable += c.config.selected.has_value();
+            CHECK_EQ(selectable, 2);
+        }
+    }
     {   // timePicker_clockFace_hour_semantics: the dial's other 11 hours are siblings
         auto state = MakeTimePickerState(14, 23, false);
         PhoneHarness h;
@@ -13875,6 +14113,24 @@ TEST(TimeInputTypesTheTime) {
         h.AdvanceTimeBy(500);
         CHECK(FieldWithText(q, "20"));
         CHECK(q.Text("12"));
+    }
+    {   // timeInput_cursorMove_doesNotAutoAdvanceFocus: tapping or moving the cursor in a full hour
+        auto state = MakeTimePickerState(10, 23, false);
+        PhoneHarness h;
+        PickerContent(h, content(state));
+        PickerQuery q{ h };
+        q.Click(FieldWithText(q, "10"));
+        CHECK(state->Selection() == Sel::Hour);
+        TimeKey(h, ui::keys::MoveHome);
+        TimeKey(h, ui::keys::DpadRight);
+        TimeKey(h, ui::keys::MoveHome);
+        h.owner.DispatchKeyEvent({ ui::keys::DpadRight, ui::KeyEventType::KeyDown, ui::kMetaShift, 0 });
+        h.owner.DispatchKeyEvent({ ui::keys::DpadRight, ui::KeyEventType::KeyUp, ui::kMetaShift, 0 });
+        h.AdvanceTimeBy(100);
+        TimeKey(h, ui::keys::DpadRight);
+        CHECK(state->Selection() == Sel::Hour);
+        const auto hour = FieldWithText(q, "10");
+        CHECK(hour && hour->config.focused == true && hour->config.textSelection == std::pair(1, 1));
     }
     for (bool vibrant : { false, true }) {
         {   // timeInput_keyboardInput_valid: 04, then on to the minutes
@@ -14998,13 +15254,42 @@ TEST(NavigationSuiteScaffoldHidesItsSuiteAndGivesTheContentItsSpace) {   // navi
     CHECK(std::abs(BoundsDp(h, "content")->Height() - shownHeight) < 0.5f);
 }
 
-TEST(DefaultTypographyEmphasizesNothingButTheFontFamilyFormDoes) {   // Typography() vs Typography(fontFamily)
-    const Typography plain;
-    CHECK(plain.displayLargeEmphasized == plain.displayLarge);
-    CHECK(plain.labelSmallEmphasized == plain.labelSmall);
-    const Typography withFamily(text::FontFamily::SansSerif());
-    CHECK(withFamily.displayLargeEmphasized.span.fontWeight == text::FontWeight::Medium());
-    CHECK(withFamily.displayLarge.span.fontWeight == text::FontWeight::Normal());
+TEST(DefaultTypographyUsesTheEmphasizedTypeScale) {   // TypographyTest (c7e79ec85ce)
+    const Typography typ;
+    const tokens::TypographyTokens t;
+    CHECK(typ.displayLargeEmphasized == t.DisplayLargeEmphasized());
+    CHECK(typ.headlineMediumEmphasized == t.HeadlineMediumEmphasized());
+    CHECK(typ.titleSmallEmphasized == t.TitleSmallEmphasized());
+    CHECK(typ.bodyLargeEmphasized == t.BodyLargeEmphasized());
+    CHECK(typ.labelSmallEmphasized == t.LabelSmallEmphasized());
+    const std::pair<const text::TextStyle*, const text::TextStyle*> pairs[] = {
+        { &typ.displayLarge, &typ.displayLargeEmphasized }, { &typ.displayMedium, &typ.displayMediumEmphasized },
+        { &typ.displaySmall, &typ.displaySmallEmphasized }, { &typ.headlineLarge, &typ.headlineLargeEmphasized },
+        { &typ.headlineMedium, &typ.headlineMediumEmphasized }, { &typ.headlineSmall, &typ.headlineSmallEmphasized },
+        { &typ.titleLarge, &typ.titleLargeEmphasized }, { &typ.titleMedium, &typ.titleMediumEmphasized },
+        { &typ.titleSmall, &typ.titleSmallEmphasized }, { &typ.bodyLarge, &typ.bodyLargeEmphasized },
+        { &typ.bodyMedium, &typ.bodyMediumEmphasized }, { &typ.bodySmall, &typ.bodySmallEmphasized },
+        { &typ.labelLarge, &typ.labelLargeEmphasized }, { &typ.labelMedium, &typ.labelMediumEmphasized },
+        { &typ.labelSmall, &typ.labelSmallEmphasized } };
+    for (const auto& [base, emphasized] : pairs) CHECK(!(*base == *emphasized));
+    CHECK(typ.bodyLargeEmphasized.span.fontWeight == text::FontWeight::Medium());
+    CHECK(typ.labelLargeEmphasized.span.fontWeight == text::FontWeight::Bold());
+    // A font family applies to the emphasized styles too.
+    const Typography cursive(text::FontFamily::Cursive());
+    const tokens::TypographyTokens ct(text::FontFamily::Cursive());
+    CHECK(cursive.bodyLargeEmphasized == ct.BodyLargeEmphasized());
+    CHECK(cursive.labelSmallEmphasized.span.fontFamily == text::FontFamily::Cursive());
+    // An overridden baseline style leaves its emphasized style on the token.
+    Typography::Overrides o;
+    o.bodyLarge = text::TextStyle{};
+    const Typography custom(text::FontFamily::SansSerif(), o);
+    CHECK(custom.bodyLargeEmphasized == tokens::TypographyTokens(text::FontFamily::SansSerif()).BodyLargeEmphasized());
+    // Copies: changing one emphasized style changes only it, and equality sees it.
+    Typography copied = typ;
+    CHECK(copied == typ);
+    copied.titleSmallEmphasized = text::TextStyle{};
+    CHECK(copied.titleSmall == typ.titleSmall && copied.bodyLargeEmphasized == typ.bodyLargeEmphasized);
+    CHECK(!(copied == typ));
 }
 
 TEST(NavigationTransitionsSlideFadeAndDampTheGesturesVerticalFollow) {   // NavigationTransitions.kt
@@ -15272,6 +15557,51 @@ TEST(SwitchTogglesWhenItsThumbIsDraggedAcross) {
         swipe(start, 14 * toEnd);
         CHECK(!checked.Get());
     }
+}
+
+// SwitchTest.switch_clickWhileAnimating_toggles: a click while the thumb still animates toggles
+// (the drag doesn't take the press because an animation runs).
+TEST(SwitchClickWhileAnimatingToggles) {
+    rt::State<bool> checked{ false };
+    Harness h;
+    h.Run([&] { MaterialTheme([&] { Box({}, Alignment::TopStart(), false, [&] { Switch(checked.Get(), [&](bool v) { checked.Set(v); }); }); }); });
+    std::int64_t t = 1000;
+    const auto click = [&] {
+        Touch(h, t, ui::PointerEventType::Press, 26, 24, true);
+        Touch(h, t, ui::PointerEventType::Release, 26, 24, false);
+    };
+    click();
+    CHECK(checked.Get());
+    h.AdvanceTimeBy(150);   // partway through the thumb's FastSpatial animation
+    click();
+    CHECK(!checked.Get());
+    h.AdvanceTimeBy(500);
+    CHECK(!checked.Get());
+}
+
+// switch_toggleBackBeforeAnimationSettles_animatesBackToUnchecked: checked flipped back before
+// the thumb settles animates it back to the unchecked anchor.
+TEST(SwitchToggleBackBeforeTheAnimationSettlesAnimatesBack) {
+    rt::State<bool> checked{ false };
+    float spacerLeft = -1;
+    Harness h;
+    h.Run([&] {
+        MaterialTheme([&] {
+            Box({}, Alignment::TopStart(), false, [&] {
+                SwitchOptions o;
+                o.thumbContent = [&] {
+                    Spacer(OnGloballyPositioned(SizeMod({}, Dp(16), Dp(16)), [&](const ui::LayoutCoordinates& c) { spacerLeft = c.PositionInRoot().x; }));
+                };
+                Switch(checked.Get(), [&](bool v) { checked.Set(v); }, {}, o);
+            });
+        });
+    });
+    CHECK_NEAR(spacerLeft, 8.0f, 0.5f);
+    checked.Set(true);
+    h.AdvanceTimeBy(150);
+    checked.Set(false);
+    h.AdvanceTimeBy(500);
+    CHECK_NEAR(spacerLeft, 8.0f, 0.5f);
 }
 
 namespace {

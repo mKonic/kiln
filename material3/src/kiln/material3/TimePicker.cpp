@@ -708,7 +708,7 @@ namespace kiln::material3 {
             c.Provide(LocalTextStyle(), Value(TimePickerTokens::TimeSelectorLabelTextFont), [=] {
                 // The selectors are always left to right.
                 rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Ltr, [=] {
-                    Row({}, [=] {
+                    Row(SelectableGroup({}), [=] {
                         auto size = [&] {
                             return SizeMod({}, OrVibrant(shapes, TimePickerTokens::TimeSelectorContainerWidth, vibrantWidth),
                                            OrVibrant(shapes, TimePickerTokens::TimeSelectorContainerHeight, VibrantTimeFieldHeight));
@@ -1180,6 +1180,8 @@ namespace kiln::material3 {
         InputTransformationPtr TimeInputTransformation(Sel fieldSelection, TimePickerState* st, std::shared_ptr<std::optional<bool>> userOverride,
                                                        bool a11yServicesEnabled, kiln::Function<void()> onError) {
             return InputTransformationOf([=](TextFieldBuffer& b) {
+                // Selection-only edits (cursor moves, taps) also run the transformation.
+                if (b.Changes().ChangeCount() == 0) return;
                 if (b.Length() == 0) {
                     if (fieldSelection == Sel::Hour) {
                         const int target = IsPm(*st) && !st->Is24Hour() ? 12 : 0;
@@ -1318,20 +1320,6 @@ namespace kiln::material3 {
             c.LaunchedEffect(rt::Keys(int(st->Selection())), [st, selection, focus] { return FocusWhenSelected(st, selection, focus); });
         }
 
-        // shouldSwitchFocusToMinute: a digit typed at the end of a complete, valid hour.
-        bool ShouldSwitchFocusToMinute(const ui::KeyEvent& e, const TextFieldState& hour, const TimePickerState& st) {
-            const bool isDigit = e.unicode >= '0' && e.unicode <= '9';
-            const auto& text = hour.Text();
-            const bool atEnd = hour.Selection().start == 2 && text.size() == 2;
-            if (!isDigit || !atEnd) return false;
-            int value = 0;
-            for (char16_t ch : text) {
-                const int d = DigitValue(ch);
-                if (d < 0) return false;
-                value = value * 10 + d;
-            }
-            return (st.Is24Hour() && value >= 0 && value <= 23) || (!st.Is24Hour() && value >= 1 && value <= 12);
-        }
 
         rt::Task<> ReplaceText(TextFieldState* state, std::string text) {
             if (ToUtf8(state->Text()) != text) {
@@ -1389,10 +1377,8 @@ namespace kiln::material3 {
                     // The fields are always left to right.
                     rt::Composition::Current()->Provide(ui::LocalLayoutDirection, ui::LayoutDirection::Ltr, [=] {
                         Row({}, [=] {
-                            ui::Modifier hourModifier = OnKeyEvent({}, [hourState, st](const ui::KeyEvent& e) {
-                                if (ShouldSwitchFocusToMinute(e, *hourState, *st) && IsHourInputValid(*st)) st->SetSelection(Sel::Minute);
-                                return false;
-                            });
+                            // Moving on to the minute is TimeInputTransformation's alone.
+                            const ui::Modifier hourModifier;
                             KeyboardOptions hourKeys;
                             hourKeys.imeAction = ui::ImeAction::Next;
                             hourKeys.keyboardType = ui::KeyboardType::Number;

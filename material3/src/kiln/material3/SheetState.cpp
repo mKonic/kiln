@@ -161,17 +161,24 @@ namespace kiln::material3 {
                     const float offset = state->RequireOffset();
                     const float minAnchor = state->Anchored().Anchors().MinPosition();
                     if (toFling < 0 && offset > minAnchor) {
-                        // Settling to the anchor takes it all.
+                        // Settling to the anchor takes all of the sheet's own axis; the cross
+                        // axis belongs to the child.
                         auto keep = state;
                         co_await fling(toFling);
-                        co_return available;
+                        co_return ui::Offset{ 0, toFling };
                     }
                     co_return ui::Offset{};
                 }
                 rt::Task<ui::Offset> OnPostFling(ui::Offset consumed, ui::Offset available) override {
                     auto keep = state;
-                    const float used = co_await fling(available.y);
-                    co_return ui::Offset{ consumed.x, used };
+                    const float toFling = available.y;
+                    // Nothing left on the sheet axis and the sheet rests on an anchor (say a
+                    // horizontal fling in a pager): no drag at all. A partial drag released
+                    // without velocity still settles.
+                    const float rest = state->Anchored().Anchors().PositionOf(state->Anchored().CurrentValue());
+                    if (toFling == 0 && state->RequireOffset() == rest) co_return ui::Offset{};
+                    const float used = co_await fling(toFling);
+                    co_return ui::Offset{ 0, used };
                 }
             };
         }
@@ -208,8 +215,10 @@ namespace kiln::material3 {
             const float v = SheetFlingVelocity(*state, velocity, density);
             const float threshold = density.ToPx(Dp(anchored_draggable::MinFlingVelocityDp));
             const auto positional = [s = state.get()](float) { return s->PositionalThresholdPx(); };
+            const float before = state->Anchored().Offset();
             const float left = co_await state->Anchored().Fling(v, threshold, positional, std::move(spec));
-            co_return velocity - left;
+            // performFling reports what is left over; the sheet consumed the rest, and only if it moved.
+            co_return state->Anchored().Offset() != before ? velocity - left : 0.0f;
         }
 
         ui::Modifier VerticalScaleUp(ui::Modifier m, std::shared_ptr<SheetState> state) {

@@ -492,6 +492,9 @@ namespace kiln::foundation {
         std::optional<bool> reverseDirection;
         std::shared_ptr<MutableInteractionSource> interactionSource;
         std::shared_ptr<OverscrollEffect> overscroll;
+        // Whether a press drags at once, taking the gesture from children and clickables;
+        // unset: while the state is animating (state.isAnimationRunning).
+        std::optional<bool> startDragImmediately;
         PositionalThreshold positionalThreshold = anchored_draggable::DefaultPositionalThreshold;
         anim::SpecPtr snapAnimationSpec = anchored_draggable::SnapAnimationSpec();
         // The release speed that settles at the next anchor however far the drag went (a state

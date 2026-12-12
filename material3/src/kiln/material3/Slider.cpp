@@ -203,6 +203,8 @@ namespace kiln::material3 {
                         }, o.onValueChangeFinished);
                 });
                 if (o.enabled) m = Focusable(m, Focusability::Always, {}, source);
+                // The thumb content is decorative: the description stays on this adjustable node.
+                m = ClearAndSetSemantics(m, [](SemanticsConfiguration&) {});
                 Box(m, Alignment::TopStart(), false, [&state, o, isStart, source, colors] {
                     const auto thumb = isStart ? o.startThumb : o.endThumb;
                     if (thumb) thumb(state); else SliderDefaults::Thumb(source, {}, { .enabled = o.enabled, .colors = colors });

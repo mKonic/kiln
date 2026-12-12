@@ -13,12 +13,14 @@
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
 #include "kiln/material3/tokens/PlainTooltipTokens.h"
 #include "kiln/material3/tokens/RichTooltipTokens.h"
+#include "kiln/runtime/Saveable.h"
 #include "kiln/ui/LayoutNode.h"
 #include "kiln/ui/Locals.h"
 
 #include <algorithm>
 #include <coroutine>
 #include <vector>
+#include <utility>
 
 namespace kiln::material3 {
     using namespace foundation;
@@ -44,6 +46,7 @@ namespace kiln::material3 {
                 else transition.SetTargetState(true);
             }
             void Dismiss() {
+                pendingShowOnRestore = false;
                 if (label) return;
                 if (basic) {
                     basicVisible.Set(false);
@@ -81,6 +84,8 @@ namespace kiln::material3 {
             rt::State<bool> basicVisible;
             const bool persistent, basic;
             bool label = false;   // LabelStateImpl: always visible; show and dismiss do nothing
+            // A persistent tooltip restored while shown: shown again once its box is composed.
+            bool pendingShowOnRestore = false;
             const std::shared_ptr<MutatorMutex> mutex;
             std::optional<Run> running;
             std::uint64_t nextRun = 0;
@@ -124,6 +129,7 @@ namespace kiln::material3 {
         }
 
         rt::Task<> ShowTask(std::shared_ptr<TooltipCore> core, MutatePriority priority) {
+            core->pendingShowOnRestore = false;
             const std::uint64_t id = ++core->nextRun;
             std::weak_ptr<TooltipCore> weak = core;
             const std::uint64_t token = core->mutex->Acquire(priority, [weak, id] {
@@ -156,14 +162,31 @@ namespace kiln::material3 {
     rt::Task<> TooltipState::Show(MutatePriority priority) const { return m_Core->label ? NoShow() : ShowTask(m_Core, priority); }
     void TooltipState::Dismiss() const { m_Core->Dismiss(); }
     void TooltipState::OnDispose() const { m_Core->CancelShow(); }
+    namespace internal {
+        bool HasPendingRestore(const TooltipState& state) { return state.m_Core->pendingShowOnRestore; }
+        bool ConsumePendingRestore(const TooltipState& state) { return std::exchange(state.m_Core->pendingShowOnRestore, false); }
+    }
 
     TooltipState MakeTooltipState(bool initialIsVisible, bool isPersistent, std::shared_ptr<MutatorMutex> mutatorMutex) {
         return TooltipState(std::make_shared<TooltipCore>(initialIsVisible, isPersistent, std::move(mutatorMutex), false));
     }
     TooltipState RememberTooltipState(bool initialIsVisible, bool isPersistent, std::shared_ptr<MutatorMutex> mutatorMutex, rt::Key key) {
         auto& c = *rt::Composition::Current();
-        return c.Remember<TooltipState>([&] { return MakeTooltipState(initialIsVisible, isPersistent, mutatorMutex); },
-                                        rt::Keys(isPersistent, mutatorMutex.get()), key);
+        if (!isPersistent)
+            return c.Remember<TooltipState>([&] { return MakeTooltipState(initialIsVisible, false, mutatorMutex); }, rt::Keys(mutatorMutex.get()), key);
+        // A persistent tooltip keeps whether it was shown across re-creation; the restored state
+        // starts hidden and shows again once its tooltip box is composed.
+        rt::Saver<TooltipState> saver{
+            [](const TooltipState& state) { return rt::SavedValue(state.Transition().TargetState()); },
+            [mutatorMutex](const rt::SavedValue& saved) -> std::optional<TooltipState> {
+                const bool* shown = std::get_if<bool>(&saved.v);
+                if (!shown) return std::nullopt;
+                auto core = std::make_shared<TooltipCore>(false, true, mutatorMutex, false);
+                core->pendingShowOnRestore = *shown;
+                return TooltipState(std::move(core));
+            } };
+        return rt::RememberSaveable<TooltipState>([&] { return MakeTooltipState(initialIsVisible, true, mutatorMutex); }, std::move(saver),
+                                                  rt::Keys(mutatorMutex.get()), key);
     }
     namespace internal {
         TooltipState MakeBasicTooltipState(bool initialIsVisible, bool isPersistent, std::shared_ptr<MutatorMutex> mutatorMutex) {
@@ -360,7 +383,17 @@ namespace kiln::material3 {
             });
 
             c.DisposableEffect(rt::Keys(static_cast<const void*>(&state.Transition())), [state] {
-                return kiln::Function<void()>([state] { state.OnDispose(); });
+                auto restore = std::make_shared<rt::Job>();
+                if (internal::HasPendingRestore(state)) {
+                    *restore = rt::Launch(rt::Dispatcher::Main(), [](TooltipState s) -> rt::Task<> {
+                        if (!internal::ConsumePendingRestore(s)) co_return;
+                        co_await s.Show(MutatePriority::Default);
+                    }(state));
+                }
+                return kiln::Function<void()>([state, restore] {
+                    restore->Cancel();
+                    state.OnDispose();
+                });
             });
         }
     }
@@ -720,7 +753,7 @@ namespace kiln::material3 {
         Surface(tooltipModifier, surface, [maxWidth, contentColor, content = std::move(content)] {
             const Modifier box = Padding(SizeIn({}, TooltipMinWidth, TooltipMinHeight, maxWidth, Dp::Unspecified()), PlainTooltipHorizontalPadding,
                                          PlainTooltipVerticalPadding);
-            Box(box, Alignment::TopStart(), false, [&] { ProvideColorAndStyle(contentColor, Value(PlainTooltipTokens::SupportingTextFont), content); });
+            Box(box, Alignment::TopStart(), false, [&] { ProvideColorAndStyle(contentColor, Value(PlainTooltipTokens::SupportingTextType), content); });
         });
     }
 

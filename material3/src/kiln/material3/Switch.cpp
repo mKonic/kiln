@@ -158,7 +158,10 @@ namespace kiln::material3 {
         });
         const bool force = latest->forceAnimationCheck.Get();
         c.LaunchedEffect(rt::Keys(checked, force), [drag, checked, spec]() -> rt::Task<> {
-            if (checked != drag->SettledValue()) co_await drag->AnimateTo(checked, spec);
+            // Also when the thumb is off its anchor: checked flipped back before an animation settled.
+            const float target = drag->Anchors().PositionOf(checked);
+            if (checked != drag->SettledValue() || (!std::isnan(target) && drag->Offset() != target))
+                co_await drag->AnimateTo(checked, spec);
         });
         auto m = modifier;
         if (change) {
@@ -172,6 +175,7 @@ namespace kiln::material3 {
             dragOptions.enabled = options.enabled;
             dragOptions.interactionSource = source;
             dragOptions.snapAnimationSpec = spec;   // AnchoredDraggableDefaults.flingBehavior(state, animationSpec)
+            dragOptions.startDragImmediately = false;   // a click while the thumb animates still toggles
             m = AnchoredDraggable(std::move(m), *drag, Orientation::Horizontal, dragOptions);
         }
         m = RequiredSize(WrapContent(m, Axis::Both), SwitchTokens::TrackWidth, SwitchTokens::TrackHeight);

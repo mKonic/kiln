@@ -64,7 +64,7 @@ namespace kiln::foundation {
         // Unset: reversed for horizontal drags in RTL (AnchoredDraggableNode.isReverseDirection).
         d.reverseDirection = options.reverseDirection.value_or(orientation == Orientation::Horizontal &&
                                                                c.Read(ui::LocalLayoutDirection) == LayoutDirection::Rtl);
-        d.startDragImmediately = state.AnimationRunning();
+        d.startDragImmediately = options.startDragImmediately.value_or(state.AnimationRunning());
         d.onDragStarted = [weak](Offset) {
             if (auto b = weak.lock()) { b->fling.Cancel(); b->state->BeginUserDrag(); }
         };

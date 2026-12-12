@@ -201,16 +201,17 @@ namespace kiln::material3 {
         public:
             AnimatedPolicy(NavigationItemIconPosition iconPosition, std::shared_ptr<anim::Animatable> iconPositionProgress,
                            std::shared_ptr<anim::Animatable> indicatorProgress, std::shared_ptr<internal::DynamicPaddingValues> indicatorPadding,
-                           Dp topIconIndicatorToLabel, Dp startIconToLabel, PaddingValues contentPadding, bool topStyleAllowed,
+                           Dp topIconIndicatorToLabel, Dp startIconToLabel, PaddingValues contentPadding,
                            std::shared_ptr<rt::State<bool>> topStyle)
                 : m_IconPosition(iconPosition), m_IconPositionProgress(std::move(iconPositionProgress)), m_Progress(std::move(indicatorProgress)),
                   m_IndicatorPadding(std::move(indicatorPadding)), m_TopIconIndicatorToLabel(topIconIndicatorToLabel), m_StartIconToLabel(startIconToLabel),
-                  m_ContentPadding(contentPadding), m_TopStyleAllowed(topStyleAllowed), m_TopStyle(std::move(topStyle)) {}
+                  m_ContentPadding(contentPadding), m_TopStyle(std::move(topStyle)) {}
 
             ui::MeasureResult Measure(ui::MeasureScope& s, std::span<ui::Measurable* const> children, const ui::Constraints& c) override {
                 const float progress = Progress(m_Progress), positionProgress = Progress(m_IconPositionProgress);
-                // The label's text style follows the position halfway through (derivedStateOf).
-                const bool topStyle = m_TopStyleAllowed && positionProgress < 0.5f;
+                // The label's text style switches halfway through the position animation, where
+                // the label is invisible (derivedStateOf { iconPositionProgress < 0.5f }).
+                const bool topStyle = positionProgress < 0.5f;
                 if (m_TopStyle->Peek() != topStyle) m_TopStyle->Set(topStyle);
                 const ui::Constraints loose = c.CopyMaxDimensions();
                 ui::Placeable& icon = children[IconChild]->Measure(loose);
@@ -280,7 +281,6 @@ namespace kiln::material3 {
             std::shared_ptr<internal::DynamicPaddingValues> m_IndicatorPadding;
             Dp m_TopIconIndicatorToLabel, m_StartIconToLabel;
             PaddingValues m_ContentPadding;
-            bool m_TopStyleAllowed;
             std::shared_ptr<rt::State<bool>> m_TopStyle;
         };
 
@@ -391,8 +391,6 @@ namespace kiln::material3 {
                 const bool top = p.iconPosition == NavigationItemIconPosition::Top;
                 const auto progress = AnimatedProgress(p.selected, Value(MotionSchemeKeyTokens::DefaultSpatial), rt::Key(1));
                 const auto positionProgress = AnimatedProgress(!top, Value(MotionSchemeKeyTokens::DefaultSpatial), rt::Key(2));
-                // remember { derivedStateOf { ... } } keeps the position it was first composed with.
-                const bool topStyleAllowed = cc.Remember<bool>([top] { return top; });
                 const auto topStyle = cc.Remember<std::shared_ptr<rt::State<bool>>>([top] { return std::make_shared<rt::State<bool>>(top); });
                 const text::TextStyle topLabelStyle = p.topIconLabelTextStyle, startLabelStyle = p.startIconLabelTextStyle;
                 const Color textColor = p.textColor;
@@ -407,7 +405,7 @@ namespace kiln::material3 {
                 if (hasLabel)
                     policy = std::make_shared<AnimatedPolicy>(p.iconPosition, positionProgress, progress, p.indicatorPadding,
                                                               p.topIconIndicatorToLabelVerticalPadding, p.startIconToLabelHorizontalPadding, p.contentPadding,
-                                                              topStyleAllowed, topStyle);
+                                                              topStyle);
                 else   // No label: a circular indicator.
                     policy = std::make_shared<TopIconOrIconOnlyPolicy>(false, progress, p.noLabelIndicatorPadding, Dp(0), p.contentPadding, false);
                 const ShapePtr shape = p.indicatorShape;
