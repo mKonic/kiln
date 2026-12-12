@@ -421,6 +421,35 @@ TEST(AnimatedVisibilityInLookaheadScope) {
     });
 }
 
+TEST(AnimatedVisibilityInterruptedExitUsesInterruptionSpecOfEnterTransition) {
+    rt::State<bool> visible(true);
+    float offset = NAN;
+    ComposeUiTest rule;
+    rule.MainClock().autoAdvance = false;
+    rule.SetContent([&] {
+        const auto full = [](int width) { return -width; };
+        const auto slow = anim::Tween(1000, 0, anim::Linear());
+        const auto fast = anim::Tween(100, 0, anim::Linear());
+        AnimatedVisibility(visible.Get(), {}, [&] {
+            Box(OnGloballyPositioned(SizeMod({}, Dp(200), Dp(200)), [&](const LayoutCoordinates& c) { offset = c.PositionInRoot().x; }));
+        }, SlideInHorizontally(full, anim::InterruptionAware(slow, fast)), SlideOutHorizontally(full, slow));
+    });
+    rule.MainClock().AdvanceTimeByFrame();
+    CHECK_NEAR(offset, 0, .5f);
+    auto advance = [&](int ms) {
+        rule.MainClock().AdvanceTimeByFrame();
+        rule.MainClock().AdvanceTimeByFrame();
+        rule.MainClock().AdvanceTimeBy(ms);
+        rule.WaitForIdle();
+    };
+    visible.Set(false);
+    advance(500);
+    CHECK(offset < -50);
+    visible.Set(true);
+    advance(150);
+    CHECK_NEAR(offset, 0, .5f);
+}
+
 TEST(AnimatedVisibilityInterruptedExitUsesCorrectTransition) {
     rt::State<bool> visible(false);
     const int duration = 16 * 20;   // 20 frames

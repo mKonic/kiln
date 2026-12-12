@@ -96,18 +96,19 @@ namespace kiln::anim {
         const double duration = std::log(std::abs(m_Threshold / vel)) / m_Friction * 1000;
         return v0 - vel / m_Friction + vel / m_Friction * float(std::exp(m_Friction * duration / 1000.0));
     }
-    // FloatExponentialDecaySpec without the nanosecond flag: play time in whole milliseconds and a
-    // duration rounded down to one.
+    // FloatExponentialDecaySpec: keep fractional milliseconds through evaluation and duration.
     float ExponentialDecay::ValueAt(std::int64_t t, float v0, float vel) const {
-        const float dt = float(double(t / 1000000 * 1000000) / 1e9);
+        const float dt = float(double(t) / 1e9);
         return v0 - vel / m_Friction + vel / m_Friction * std::exp(m_Friction * dt);
     }
     float ExponentialDecay::VelocityAt(std::int64_t t, float, float vel) const {
-        return vel * std::exp(float(double(t / 1000000 * 1000000) / 1e9) * m_Friction);
+        return vel * std::exp(float(double(t) / 1e9) * m_Friction);
     }
     std::int64_t ExponentialDecay::DurationNanos(float, float vel) const {
-        const float ms = 1000.0f * std::log(m_Threshold / std::abs(vel)) / m_Friction;
-        return std::isfinite(ms) && ms > 0 ? std::int64_t(ms) * 1000000 : 0;
+        if (std::abs(vel) <= m_Threshold) return 0;
+        const double nanos = 1e9 * std::log(m_Threshold / std::abs(vel)) / m_Friction;
+        if (nanos >= double(INT64_MAX)) return INT64_MAX;
+        return nanos > 0 ? std::int64_t(nanos) : 0;
     }
 
 }

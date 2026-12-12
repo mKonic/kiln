@@ -37,7 +37,7 @@ namespace kiln::foundation::detail {
         virtual std::optional<Rect> LastBoundsInSharedTransitionScope() const = 0;
         virtual SharedContentState& ContentState() const = 0;
         // The deferred phase's transform state around the place (null outside one).
-        virtual SharedTransformView* ModifierLocalTransformState() const { return nullptr; }
+        virtual std::shared_ptr<SharedTransformView> ModifierLocalTransformState() const { return nullptr; }
     };
 
     // The match's states (SharedTransitionStateMachine.State).
@@ -154,7 +154,8 @@ namespace kiln::foundation::detail {
         bool ShouldSeekDuringDeferredTransition() const;
         // The transform state that moves this content in a deferred phase (its container's, or
         // while entering, the exiting content's container's).
-        SharedTransformView* ActiveMutableTransformState();
+        // Resolve once per pass. The two behavior predicates use the same driving entry.
+        std::shared_ptr<SharedTransformView> ActiveMutableTransformState();
         bool hasHandoffOccurred = false;
         bool ShouldRenderAtAll() const;
         bool ShouldRenderInOverlay() const;
@@ -168,7 +169,8 @@ namespace kiln::foundation::detail {
         rt::State<float> m_ZIndex;
         SharedElementEntry* m_Parent = nullptr;
         bool m_TransitionActive = false;
-        SharedTransformView* m_DeferredTransformState = nullptr;
+        std::weak_ptr<SharedTransformView> m_DeferredTransformState;
+        DeferredTransitionBehavior m_DeferredBehavior = DeferredTransitionBehavior::FollowContainer;
     };
 
     class SharedElement {

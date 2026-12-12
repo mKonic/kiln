@@ -1052,6 +1052,58 @@ TEST(DeferredAnimatedContentScaleGestureUpdatesRenderedScaleAndTransformOriginEv
     check({ 0, 0, 50, 50 });
 }
 
+namespace {
+    void CheckCancel(bool coalesced) {
+        DeferredTransitionState<std::uint64_t> state(A);
+        rt::State<float, rt::NeverEqual> progress(0);
+        ui::Rect outgoing, entering;
+        auto transform = Both(coalesced ? kiln::Function<void(TransformScope&, IntSize)>([&](TransformScope& s, IntSize full) {
+            s.SetOffset({ ui::RoundJava(-full.width / 2.f * (1 - progress.Get())), 0 });
+        }) : nullptr, [&](TransformScope& s, IntSize full) {
+            s.SetScale(1 - progress.Get() * .3f);
+            if (!coalesced) s.SetOffset({ ui::RoundJava(full.width / 2.f * progress.Get()), 0 });
+        });
+        DeferredRule rule;
+        rule.SetContent([&] {
+            auto& t = RememberDeferredTransition(state);
+            DeferredAnimatedContent(t, {}, [&](rt::Key k) {
+                Sized(coalesced ? 200 : 100, Tag(k.value), [&, k](const LayoutCoordinates& c) {
+                    (k.value == A ? outgoing : entering) = c.FindRootCoordinates().LocalBoundingBoxOf(c);
+                });
+            }, [coalesced](Scope& scope) {
+                if (!coalesced) return LinearFade(100);
+                return scope.targetState.value == B ? TogetherWith(SlideInHorizontally(), ScaleOut(DefaultScaleSpring(), .7f))
+                                                   : TogetherWith(FadeIn(), SlideOutHorizontally());
+            }, Alignment::TopStart(), [transform](Scope&) { return transform; });
+        });
+        const float fullWidth = outgoing.Width();
+        CHECK_EQ(fullWidth, coalesced ? 200.f : 100.f);
+        rule.MainClock().autoAdvance = false;
+        state.Defer(B);
+        rule.MainClock().AdvanceTimeByFrame();
+        const auto steps = coalesced ? std::vector{ .5f, .25f, .16f, .06f, .035f, .01f, .001f, .001f } : std::vector{ .2f, .5f, .35f, .2f, .08f, 0.f };
+        for (float p : steps) {
+            rule.MainClock().AdvanceTimeByFrame();
+            progress.Set(p);
+            rule.WaitForIdle();
+            if (p == .5f) CHECK_NEAR(outgoing.Width(), .85f * fullWidth, .5f);
+        }
+        const auto width = outgoing.Width(), left = entering.left;
+        if (coalesced) CHECK_NEAR(left, -fullWidth / 2, .5f);
+        state.AnimateTo(A);
+        for (int i = 0; i < (coalesced ? 15 : 10); ++i) {
+            rule.MainClock().AdvanceTimeByFrame();
+            rule.WaitForIdle();
+            CHECK(outgoing.Width() <= fullWidth + .5f && outgoing.Width() >= width - .5f);
+            if (coalesced) CHECK(entering.left <= left + .5f && entering.left >= -fullWidth / 2 - .5f);
+            else CHECK_NEAR(outgoing.left, 0, .5f);
+        }
+    }
+}
+
+TEST(DeferredAnimatedContentCancelAtRestingProgressDoesNotOvershoot) { CheckCancel(false); }
+TEST(DeferredAnimatedContentCancelWithCoalescedFinalFrameDoesNotBounceOrOvershoot) { CheckCancel(true); }
+
 TEST(DeferredAnimatedContentVeilMatchParentSizeIsPreservedDuringHandoff) {
     GestureDraw g([](TransformScope& s, IntSize) { s.SetScale(.5f); s.SetVeil(ui::Color::Red()); }, true);
     g.rule.MainClock().AdvanceTimeBy(80);

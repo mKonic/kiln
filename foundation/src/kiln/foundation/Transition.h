@@ -102,8 +102,9 @@ namespace kiln::foundation {
         // true when the child took a new animation.
         bool UpdateTargetValue(Child& c, const anim::Vec& target, anim::SpecPtr spec, std::optional<anim::Vec> forcedInitial = std::nullopt,
                                std::optional<anim::Vec> forcedVelocity = std::nullopt);
-        void Add(Child* c) { m_Children.push_back(c); }
-        void Remove(Child* c) { std::erase(m_Children, c); }
+        void Add(Child* c) { m_Children.push_back(c); DurationChanged(); }
+        void Remove(Child* c) { if (std::erase(m_Children, c)) DurationChanged(); }
+        void ObserveDuration() const { m_DurationVersion.Get(); }
 
         // Starts a new segment. From rest the clock restarts; mid-flight it keeps running (the
         // children retarget with a delay). A seekable transition's play time is its state's.
@@ -147,6 +148,9 @@ namespace kiln::foundation {
         void UpdateAnimation(Child& c, const anim::Vec& initial, bool interrupted);
         static void ResetAnimationValue(Child& c, float fraction);
         static void SetInitialValueAnimation(Child& c, const std::shared_ptr<SeekingAnimation>& state);
+        // The duration depends on the animations and their endpoints, not the play time.
+        void DurationChanged() { m_DurationVersion.Set(m_DurationVersion.Peek() + 1); }
+        rt::State<std::uint64_t> m_DurationVersion{ 0 };
         std::vector<Child*> m_Children;
         std::int64_t m_StartNanos = -1, m_PlayTime = 0, m_LastSeeked = 0;
         bool m_Seeking = false, m_ToolSeeking = false;
@@ -223,6 +227,7 @@ namespace kiln::foundation {
         const std::vector<TransitionBase*>& Transitions() const { return m_Transitions; }
         // totalDurationNanos: the longest of its animations and child transitions.
         std::int64_t TotalDurationNanos() const {
+            CoreRef().ObserveDuration();
             std::int64_t d = 0;
             for (const AnimationState& a : Animations()) d = std::max(d, a.DurationNanos());
             for (const TransitionBase* t : m_Transitions) d = std::max(d, t->TotalDurationNanos());
@@ -276,18 +281,22 @@ namespace kiln::foundation {
             S initialState, targetState;
             bool IsTransitioningTo(const S& from, const S& to) const { return initialState == from && targetState == to; }
         };
-        explicit Transition(S initial) : m_Current(initial), m_Target(initial) {}
+        explicit Transition(S initial) : m_Current(initial), m_Segment(initial) {}
         Transition(const Transition&) = delete;
         Transition& operator=(const Transition&) = delete;
 
         S CurrentState() const { return m_Current.Get(); }
-        S TargetState() const { return m_Target.Get(); }
+        S TargetState() const { return CurrentSegment().targetState; }
+        // The initial state only seeds an animation outside tooling seeks. Finishing the
+        // animation must not recompose its creator just to repeat that initialization.
+        S InitialAnimationState() const { return IsSeeking() ? CurrentState() : m_Current.Peek(); }
         // Set while a deferred phase holds a new target (DeferredTransitionState, or a child of
         // such a transition).
         std::optional<S> PendingTargetState() const { return m_Pending.Get(); }
         bool IsDeferred() const { return m_Deferred; }
         bool DeferredBase() const override { return m_Deferred; }
-        Segment CurrentSegment() const { return { m_Current.Peek(), m_Target.Peek() }; }
+        // A reference sees the segment settle in place; copy it for a point-in-time value.
+        const Segment& CurrentSegment() const { return m_Segment.Get(); }
         bool IsRunning() const { return Core().RunningObserved(); }
         // A child transition runs its animations on its parent's clock.
         TransitionCore& Core() { return m_Parent ? *m_Parent : m_Core; }
@@ -303,42 +312,40 @@ namespace kiln::foundation {
         void SetStates(const S& current, const S& target, bool seeking) {
             const bool parentRunning = m_Parent && m_Parent->Running();
             if (seeking || !parentRunning) {
-                if (!(target == m_Target.Peek())) { m_Target.Set(target); ++m_SegmentId; }
-                if (!(current == m_Current.Peek())) m_Current.Set(current);
-                return;
-            }
-            if (!(target == m_Target.Peek())) {
-                if (!(m_Current.Peek() == m_Target.Peek())) m_Current.Set(m_Target.Peek());
-                m_Target.Set(target);
-                ++m_SegmentId;
+                SetCurrent(current);
+                if (!(target == m_Segment.value.targetState)) m_Segment.Start(current, target);
+            } else if (!(target == m_Segment.value.targetState)) {
+                StartSegment(target);
             }
         }
 
         // Called by UpdateTransition each composition. The segment runs from the previous target
         // (currentState follows it, as upstream's updateTarget).
         void UpdateTarget(const S& target) {
-            if (target == m_Target.Peek()) return;
-            if (!(m_Current.Peek() == m_Target.Peek())) m_Current.Set(m_Target.Peek());
-            m_Target.Set(target);
-            ++m_SegmentId;
+            if (target == m_Segment.value.targetState) return;
+            StartSegment(target);
             m_Core.Begin();
         }
         // Bumped when the target changes: every child animation is remade for the new segment.
-        std::uint64_t SegmentId() const { return m_SegmentId; }
-        bool TargetReached() const override { return m_Current.Peek() == m_Target.Peek(); }
+        std::uint64_t SegmentId() const { return m_Segment.Version(); }
+        bool TargetReached() const override { return m_Current.Peek() == m_Segment.value.targetState; }
         void Finish() override {
-            if (!(m_Current.Peek() == m_Target.Peek())) m_Current.Set(m_Target.Peek());
+            SetCurrent(m_Segment.value.targetState);
             for (TransitionBase* child : std::vector<TransitionBase*>(m_Transitions)) child->Finish();
         }
-        // A SeekableTransitionState's currentState.
-        void SetCurrent(const S& s) { if (!(m_Current.Peek() == s)) m_Current.Set(s); }
+        // Settle without notifying segment readers or restarting child animations.
+        void SetCurrent(const S& s) {
+            if (m_Current.Peek() == s) return;
+            m_Current.Set(s);
+            m_Segment.value.initialState = s;
+        }
 
         // setPlaytimeAfterInitialAndTargetStateEstablished (tooling): stops the clock and shows
         // the segment initial -> target at playTimeNanos (child transitions included).
         void SetPlaytimeAfterInitialAndTargetStateEstablished(const S& initial, const S& target, std::int64_t playTimeNanos) {
-            if (!Core().ToolSeeking() || !(m_Current.Peek() == initial) || !(m_Target.Peek() == target)) {
+            if (!Core().ToolSeeking() || !(m_Current.Peek() == initial) || !(m_Segment.value.targetState == target)) {
                 SetCurrent(initial);
-                if (!(m_Target.Peek() == target)) { m_Target.Set(target); ++m_SegmentId; }
+                m_Segment.Start(initial, target);
             }
             Core().ToolSeek(playTimeNanos);
         }
@@ -347,12 +354,12 @@ namespace kiln::foundation {
         // from the pending state, so hand-moved content animates back (or settles at once).
         void UpdatePendingTarget(std::optional<S> value, rt::State<S>* stateCurrent = nullptr) {
             const std::optional<S> previous = m_Pending.Peek();
-            const bool cleared = previous && !value && m_Target.Peek() == m_Current.Peek();
+            const bool cleared = previous && !value && TargetReached();
             if (!(previous == value)) m_Pending.Set(value);
             if (cleared) {
                 m_Current.Set(*previous);
                 if (stateCurrent) stateCurrent->Set(*previous);
-                ++m_SegmentId;
+                m_Segment.Start(*previous, m_Segment.value.targetState);
                 Core().Begin();
             }
         }
@@ -362,12 +369,26 @@ namespace kiln::foundation {
         const TransitionCore& CoreRef() const override { return Core(); }
 
     private:
-        rt::State<S> m_Current, m_Target;
+        struct SegmentState : rt::StateObject {
+            explicit SegmentState(const S& initial) : value{ initial, initial } {}
+            const Segment& Get() const { RecordRead(); return value; }
+            void Start(const S& from, const S& to) {
+                RequireWritable();
+                value = { from, to };
+                RecordWrite();
+            }
+            Segment value;
+        };
+        void StartSegment(const S& target) {
+            m_Current.Set(m_Segment.value.targetState);
+            m_Segment.Start(m_Current.Peek(), target);
+        }
+        rt::State<S> m_Current;
+        SegmentState m_Segment;
         rt::State<std::optional<S>> m_Pending{ std::nullopt };
         bool m_Deferred = false;
         TransitionCore m_Core;
         TransitionCore* m_Parent = nullptr;
-        std::uint64_t m_SegmentId = 0;
     };
 
     namespace detail {
@@ -393,14 +414,14 @@ namespace kiln::foundation {
     template<typename S>
     Transition<S>& UpdateTransition(MutableTransitionState<S>& state, rt::Key key = {}, std::string_view label = {}) {
         auto& c = *rt::Composition::Current();
-        auto& t = c.RememberNew<Transition<S>>({}, key, state.CurrentState());
+        auto& t = c.RememberNew<Transition<S>>(rt::Keys(&state), key, state.m_Current.Peek());
         if (t.label != label) t.label = label;
         if (!t.IsSeeking()) t.UpdateTarget(state.TargetState());
         if (!(state.m_Current.Peek() == t.CurrentSegment().initialState)) state.m_Current.Set(t.CurrentSegment().initialState);
         auto* tp = &t;
         auto* sp = &state;
         sp->m_Running = t.Core().Running();
-        c.LaunchedEffect(rt::Keys(t.Core().Generation()), [tp, sp] {
+        c.LaunchedEffect(rt::Keys(tp, t.Core().Generation()), [tp, sp] {
             return detail::DriveTransition(tp->Core(), [tp, sp] {
                 tp->Finish();
                 sp->m_Running = false;
@@ -414,14 +435,14 @@ namespace kiln::foundation {
     template<typename S>
     Transition<S>& RememberDeferredTransition(DeferredTransitionState<S>& state, rt::Key key = {}) {
         auto& c = *rt::Composition::Current();
-        auto& t = c.RememberNew<Transition<S>>({}, key, state.CurrentState());
+        auto& t = c.RememberNew<Transition<S>>(rt::Keys(&state), key, state.m_Current.Peek());
         t.MarkDeferred();
         t.UpdateTarget(state.TargetState());
         if (!(state.m_Current.Peek() == t.CurrentSegment().initialState)) state.m_Current.Set(t.CurrentSegment().initialState);
         t.UpdatePendingTarget(state.PendingTargetState(), &state.m_Current);
         auto* tp = &t;
         auto* sp = &state;
-        c.LaunchedEffect(rt::Keys(t.Core().Generation()), [tp, sp] {
+        c.LaunchedEffect(rt::Keys(tp, t.Core().Generation()), [tp, sp] {
             return detail::DriveTransition(tp->Core(), [tp, sp] {
                 tp->Finish();
                 if (!(sp->m_Current.Peek() == tp->TargetState())) sp->m_Current.Set(tp->TargetState());
@@ -474,15 +495,15 @@ namespace kiln::foundation {
                                                const kiln::Function<anim::Vec(const anim::Vec&)>* roundTrip = nullptr,
                                                std::string_view label = {}, const kiln::Function<std::any(const anim::Vec&)>* box = nullptr) {
             auto& c = *rt::Composition::Current();
-            const anim::Vec initial = valueOf(t.CurrentState());
-            auto& child = c.RememberNew<TransitionCore::Child>({}, key, initial, dims, t.SegmentId());
+            const anim::Vec initial = valueOf(t.InitialAnimationState());
+            auto& child = c.RememberNew<TransitionCore::Child>(rt::Keys(&t), key, initial, dims, t.SegmentId());
             if (roundTrip && !child.roundTrip) child.roundTrip = *roundTrip;
             child.owner = AnimationOwnerOverride() ? AnimationOwnerOverride() : &t;
             if (child.label != label) child.label = label;
             if (box && !child.box) child.box = *box;
             auto* core = &t.Core();
             auto* cp = &child;
-            c.DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(core)), [core, cp] {
+            c.DisposableEffect(rt::Keys(core, cp), [core, cp] {
                 core->Add(cp);
                 return kiln::Function<void()>([core, cp] { core->Remove(cp); });
             }, key);
@@ -609,8 +630,10 @@ namespace kiln::foundation {
     Transition<T>& CreateChildTransition(Transition<S>& parent, kiln::Function<T(const S&)> transform, rt::Key key = {},
                                          std::string_view label = "ChildTransition") {
         auto& c = *rt::Composition::Current();
-        auto& child = c.RememberNew<Transition<T>>({}, key, transform(parent.CurrentState()));
-        if (child.label != label) child.label = label;
+        const T initial = transform(parent.InitialAnimationState());
+        auto& child = c.RememberNew<Transition<T>>(rt::Keys(&parent), key, initial);
+        if (parent.label.empty()) child.label = label;
+        else child.label = (parent.label + " > ").append(label);
         child.AttachToParent(parent.Core());
         TransitionBase* pp = &parent;
         TransitionBase* cp = &child;
@@ -618,7 +641,7 @@ namespace kiln::foundation {
             pp->AddTransition(cp);
             return kiln::Function<void()>([pp, cp] { pp->RemoveTransition(cp); });
         }, key);
-        child.SetStates(transform(parent.CurrentState()), transform(parent.TargetState()), parent.IsSeeking());
+        child.SetStates(initial, transform(parent.TargetState()), parent.IsSeeking());
         const std::optional<S> pending = parent.PendingTargetState();
         child.UpdatePendingTarget(pending ? std::optional<T>(transform(*pending)) : std::nullopt);
         if (parent.IsDeferred()) child.MarkDeferred();

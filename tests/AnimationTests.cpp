@@ -206,6 +206,75 @@ TEST(AnimateAsStateFinishedListenerAndIntTypes) {
     CHECK_EQ(finished[0].x, 20);
 }
 
+// SingleValueAnimationTest: the consumer reads only the stable holder, not the
+// request that changed the label or converter.
+TEST(AnimateAsStateReplacementInvalidatesRenderedValue) {
+    enum class Change { Label, LabelBeforeTarget, Converter };
+    for (const auto change : { Change::Label, Change::LabelBeforeTarget, Change::Converter }) {
+        rt::State<int> target(0);
+        rt::State<bool> replace(false);
+        auto converter = [] { return foundation::VectorConverter<int>{ 1, [](int x) { return Vec{ float(x) }; }, [](const Vec& v) { return int(v[0]); } }; };
+        const auto first = converter(), second = converter();
+        int rendered = -1, finished = -1, parentRuns = 0;
+        NullNode root;
+        rt::Dispatcher d;
+        rt::Composition c(root, d);
+        c.SetContent([&] {
+            ++parentRuns;
+            const bool changed = replace.Get();
+            const auto& value = foundation::AnimateValueAsStateRef<int>(target.Get(), change == Change::Converter && changed ? second : first,
+                Tween(100, 0, Linear()), [&](int x) { finished = x; }, {}, change != Change::Converter && changed ? "second" : "first");
+            const rt::Keys stable(&value);
+            c.Child([&] { rendered = value.Value(); }, {}, &stable);
+        });
+        c.Recompose();
+        CHECK_EQ(rendered, 0);
+        replace.Set(true);
+        if (change == Change::LabelBeforeTarget) {
+            c.Recompose();
+            d.RunFrame(0); c.Recompose();
+            d.RunFrame(16'000'000); c.Recompose();
+            CHECK_EQ(finished, -1);
+        }
+        target.Set(100);
+        c.Recompose();
+        for (int i = 2; i <= 12; ++i) { d.RunFrame(i * 16'000'000LL); c.Recompose(); }
+        CHECK_EQ(finished, 100);
+        CHECK_EQ(rendered, 100);
+        CHECK_EQ(parentRuns, change == Change::LabelBeforeTarget ? 3 : 2);
+    }
+}
+
+TEST(AnimateAsStateUsesInterruptedSpecAndConvertsCurrentValueOnReplacement) {
+    rt::State<int> target(0);
+    const foundation::VectorConverter<int> doubled{ 1, [](int x) { return Vec{ float(x * 2) }; }, [](const Vec& v) { return int(v[0] / 2); } };
+    for (bool label : { false, true }) {
+        target.Set(0);
+        int seen = -1;
+        NullNode root;
+        rt::Dispatcher d;
+        rt::Composition c(root, d);
+        c.SetContent([&] {
+            const int x = target.Get();
+            auto spec = InterruptionAware(Tween(1000, 0, Linear()), Tween(100, 0, Linear()));
+            if (label) seen = foundation::AnimateIntAsState(x, spec, {}, {}, x == 200 ? "second" : "first");
+            else seen = foundation::AnimateValueAsState(x, x == 200 ? doubled : foundation::converters::Int(), spec);
+        });
+        c.Recompose();
+        target.Set(100); c.Recompose();
+        d.RunFrame(0); c.Recompose();
+        d.RunFrame(500'000'000); c.Recompose();
+        CHECK_EQ(seen, 50);
+        target.Set(200); c.Recompose();
+        d.RunFrame(516'000'000); c.Recompose();
+        CHECK_EQ(seen, 50);
+        d.RunFrame(566'000'000); c.Recompose();
+        CHECK_EQ(seen, 125);
+        d.RunFrame(616'000'000); c.Recompose();
+        CHECK_EQ(seen, 200);
+    }
+}
+
 TEST(InterruptionAwareSpecPicksItsInterruptionSpec) {
     rt::Dispatcher d;
     Animatable a(0.0f);

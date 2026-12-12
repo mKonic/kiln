@@ -49,6 +49,7 @@ namespace kiln::foundation {
             if (forcedVelocity) c.velocity = *forcedVelocity;
         }
         UpdateAnimation(c, initial, !c.finished && !forcedInitial);
+        DurationChanged();
         c.finished = c.resetSnapValue == ResetAnimationSnap;
         // The target can change during a transition.
         if (c.resetSnapValue >= 0) c.Set(c.animation.Value(std::int64_t(double(c.animation.Duration()) * double(c.resetSnapValue))));
@@ -84,6 +85,7 @@ namespace kiln::foundation {
         const SeekingAnimation& state = *c.initialValueState;
         const std::int64_t initialPlayTime = std::llround(double(state.durationNanos) * double(state.value));
         const anim::Vec initial = c.AsHeld(c.initialValueAnimation->Value(initialPlayTime));
+        if (c.animation.initial != initial) DurationChanged();
         if (c.useOnlyInitialValue) c.animation.target = initial;
         c.animation.initial = initial;
         if (c.resetSnapValue == ResetNoSnap || c.useOnlyInitialValue) c.Set(initial);
@@ -138,6 +140,7 @@ namespace kiln::foundation {
         if (c.animation.initial == initial && c.animation.target == target) return;
         const auto* aware = dynamic_cast<const anim::InterruptionAwareSpec*>(c.spec.get());
         c.animation = { aware ? aware->animationSpec : c.spec, initial, target, {}, c.dims };
+        DurationChanged();
         c.useOnlyInitialValue = false;
         c.finished = false;
         // onChildAnimationUpdated: every animation shows the seeked time again.
@@ -194,10 +197,12 @@ namespace kiln::foundation {
 
     void TransitionCore::SetInitialAnimations(const std::shared_ptr<SeekingAnimation>& state) {
         for (Child* c : std::vector<Child*>(m_Children)) SetInitialValueAnimation(*c, state);
+        DurationChanged();
     }
 
     void TransitionCore::ResetAnimationFraction(float fraction) {
         for (Child* c : std::vector<Child*>(m_Children)) ResetAnimationValue(*c, fraction);
+        if (fraction == ResetAnimationSnapCurrent || fraction == ResetAnimationSnapTarget) DurationChanged();
     }
 
     void TransitionCore::ClearInitialAnimations() {

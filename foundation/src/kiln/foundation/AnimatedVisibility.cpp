@@ -2,6 +2,7 @@
 #include <kiln/Function.h>
 
 #include "kiln/foundation/Compose.h"
+#include "kiln/foundation/detail/EnterExitSpec.h"
 #include "kiln/foundation/Draw.h"
 #include "kiln/foundation/GraphicsLayer.h"
 #include "kiln/foundation/detail/SharedMutableTransformState.h"
@@ -371,7 +372,8 @@ namespace kiln::foundation {
             TransformStateParams params;
             explicit TransformStateNode(TransformStateParams p) : params(std::move(p)) {}
             ui::LayoutAwareModifier* AsLayoutAware() override { return this; }
-            void OnAttach() override { Provide(detail::LocalSharedMutableTransformState, static_cast<detail::SharedTransformView*>(params.state.get())); }
+            void OnAttach() override { Provide(detail::LocalSharedMutableTransformState, std::shared_ptr<detail::SharedTransformView>(params.state)); }
+            void OnDetach() override { params.state->parentLayoutCoordinates.reset(); }
             void OnParamsChanged() { if (IsAttached()) OnAttach(); }
             void OnPlaced(const ui::LayoutCoordinates& c) override { params.state->parentLayoutCoordinates = c; }
         };
@@ -420,9 +422,7 @@ namespace kiln::foundation {
         const EnterTransition& enter = *tracker->activeEnter;
         const ExitTransition& exit = *tracker->activeExit;
         const auto specFor = [&](auto part, anim::SpecPtr fallback) -> anim::SpecPtr {
-            if (current == EnterExitState::PreEnter && target == EnterExitState::Visible) { auto& e = enter.config.*part; return e && e->spec ? e->spec : fallback; }
-            if (current == EnterExitState::Visible && target == EnterExitState::PostExit) { auto& x = exit.config.*part; return x && x->spec ? x->spec : fallback; }
-            return fallback;
+            return detail::EnterExitSpec(current, target, enter, exit, part, std::move(fallback));
         };
         // Values by enter/exit state: rest when visible, the enter's before entering, the exit's
         // after exiting.
@@ -446,15 +446,12 @@ namespace kiln::foundation {
         const float alpha = !animateAlpha ? 1.0f : AnimateFloat<bool>(t, [&](bool s) {
             return byState(s, 1.0f, enter.config.fade ? enter.config.fade->alpha : 1.0f, exit.config.fade ? exit.config.fade->alpha : 1.0f);
         }, [&](const Seg&) {
-            const auto& f = (current == EnterExitState::Visible && target == EnterExitState::PostExit) ? exit.config.fade : enter.config.fade;
-            const bool directional = (current == EnterExitState::PreEnter && target == EnterExitState::Visible) ||
-                                     (current == EnterExitState::Visible && target == EnterExitState::PostExit);
-            return directional && f ? f->spec : DefaultEnterExitSpring();
+            return specFor(&EnterExitTransitionConfig::fade, DefaultEnterExitSpring());
         }, rt::Key("alpha"), state->AlphaHandoffValue() ? std::optional(anim::Vec{ *state->AlphaHandoffValue(), 0, 0, 0 }) : std::nullopt,
            std::nullopt, "Built-in alpha");
         const float scale = !animateScale ? 1.0f : AnimateFloat<bool>(t, [&](bool s) {
             return byState(s, 1.0f, enter.config.scale ? enter.config.scale->scale : 1.0f, exit.config.scale ? exit.config.scale->scale : 1.0f);
-        }, [&](const Seg&) { return specFor(&EnterExitTransitionConfig::scale, anim::Spring(1.0f, anim::spring::StiffnessMediumLow, 0.002f)); }, rt::Key("scale"),
+        }, [&](const Seg&) { return specFor(&EnterExitTransitionConfig::scale, DefaultScaleSpring()); }, rt::Key("scale"),
             state->ScaleHandoffValue() ? std::optional(anim::Vec{ *state->ScaleHandoffValue(), 0, 0, 0 }) : std::nullopt,
             state->scaleHandoffVelocity ? std::optional(anim::Vec{ *state->scaleHandoffVelocity, 0, 0, 0 }) : std::nullopt, "Built-in scale");
         // The scale's pivot: if only one side scales, both use its origin.
@@ -647,7 +644,7 @@ namespace kiln::foundation {
         };
         const std::uint64_t target = t.TargetState();
         auto& m = c.Remember<Contents>([&] { return Contents{ { t.CurrentState() }, {} }; }, {}, key);
-        const auto keyOf = [&contentKey](std::uint64_t s) { return contentKey ? contentKey(s) : s; };
+        const auto keyOf = [contentKey = std::move(contentKey)](std::uint64_t s) { return contentKey ? contentKey(s) : s; };
         if (t.CurrentState() == target) {
             // Not animating: only the target shows.
             if (m.visible.size() != 1 || m.visible[0] != target) {
@@ -1024,18 +1021,28 @@ namespace kiln::foundation {
                         const auto seg = t.CurrentSegment();
                         auto& cc = *rt::Composition::Current();
                         const bool isPendingContent = pending && k == *pending;
-                        // The enter spec, chosen when the content's pending role changes.
-                        struct Cached { std::optional<bool> roleKey; ContentTransform spec; std::optional<std::pair<bool, bool>> exitKey; ExitTransition exit; };
+                        // Keep z-order from the first entry even when a reversed segment
+                        // needs a new enter animation (e.g. predictive back).
+                        struct Cached {
+                            std::optional<bool> roleKey;
+                            ContentTransform spec;
+                            std::optional<std::pair<bool, bool>> segmentKey;
+                            EnterTransition enter;
+                            ExitTransition exit;
+                        };
                         auto& cached = cc.Remember<Cached>([] { return Cached{}; });
-                        if (cached.roleKey != isPendingContent) {
+                        const bool newSpec = cached.roleKey != isPendingContent;
+                        if (newSpec) {
                             cached.roleKey = isPendingContent;
                             if (isPendingContent && pendingScope) cached.spec = transitionSpec(*pendingScope);
                             else if (k != seg.initialState && k != seg.targetState) cached.spec = transitionSpec(*ScopeFor(*root, seg.initialState, k));
                             else cached.spec = transitionSpec(*root);
                         }
-                        const std::pair<bool, bool> exitKey{ seg.targetState == k, isPendingContent };
-                        if (cached.exitKey != exitKey) {
-                            cached.exitKey = exitKey;
+                        const std::pair<bool, bool> segmentKey{ seg.targetState == k, isPendingContent };
+                        if (cached.segmentKey != segmentKey) {
+                            cached.segmentKey = segmentKey;
+                            const bool reenter = !newSpec && seg.targetState == k && seg.initialState != k && !isPendingContent;
+                            cached.enter = reenter ? transitionSpec(*root).enter : cached.spec.enter;
                             if (seg.targetState == k || (isPendingContent && pendingScope)) cached.exit = ExitTransition{};
                             else if (k != seg.initialState && k != seg.targetState) cached.exit = transitionSpec(*ScopeFor(*root, k, seg.initialState)).exit;
                             else cached.exit = transitionSpec(*root).exit;
@@ -1065,7 +1072,7 @@ namespace kiln::foundation {
                         cc.DisposableEffect(rt::Keys(k), [sizes, k] {
                             return kiln::Function<void()>([sizes, k] { sizes->targetSizes.erase(k); });
                         });
-                        AnimatedEnterExit(visibility, im, [content, k] { content(StateKey(k)); }, cached.spec.enter, cached.exit, {}, transform, forceVisible,
+                        AnimatedEnterExit(visibility, im, [content, k] { content(StateKey(k)); }, cached.enter, cached.exit, {}, transform, forceVisible,
                                           sizeRecorder);
                     }, rt::Key(std::int64_t(keys[index])));
                 }

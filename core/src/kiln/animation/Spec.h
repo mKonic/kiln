@@ -88,7 +88,7 @@ namespace kiln::anim {
     // The single-dimension spring simulation, exposed for decay/snapping code and tests.
     // keyframes { durationMillis; value at ms using easing }: each keyframe's easing applies to the
     // segment starting at it (default Linear); missing 0 / duration keyframes use the start and
-    // target values. Sampled in whole milliseconds, as Compose's default.
+    // target values. Keyframe timestamps are in milliseconds, interpolation in nanoseconds.
     //
     // ArcMode (keyframe `using arcMode`): from a keyframe on, pairs of components (x, y) travel a
     // quarter ellipse instead of a line, curving below or above the straight path.

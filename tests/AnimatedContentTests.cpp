@@ -2,8 +2,7 @@
 // kiln's AnimatedContent runs over a Transition<std::uint64_t> of state values (1 = true,
 // 0 = false where upstream uses Boolean). Its slides run as progress values, so the slide case
 // checks where the contents are placed; the size transform runs on the container's own
-// animation. testAnimatedContentCleanup is left out: it checks an internal per-state size map
-// kiln does not keep (it measures one target size).
+// animation. For retention tests the payload lives in the keyed content slot.
 #include "Check.h"
 
 #include "kiln/test/ComposeUiTest.h"
@@ -53,6 +52,61 @@ namespace {
     }
     Transition<EnterExitState>& ScopeTransition() { return *rt::Composition::Current()->Read(LocalAnimatedVisibilityScope)->transition; }
     IntOffset Rounded(ui::Offset o) { return { int(std::lround(o.x)), int(std::lround(o.y)) }; }
+}
+
+TEST(AnimatedContentPredictiveBackDuringForwardTransitionUsesUpdatedEnterAndExitSpecs) {
+    SeekableTransitionState<std::uint64_t> state(0);
+    rt::State<bool> forward(false), predictive(false);
+    ui::Offset a{}, b{};
+    Transition<EnterExitState>* transitions[2]{};
+    ComposeUiTest rule;
+    rule.SetContent([&] {
+        auto& t = UpdateTransition(state);
+        const bool back = predictive.Get();
+        const auto target = std::uint64_t(forward.Get());
+        rt::Composition::Current()->LaunchedEffect(rt::Keys(back, target), [&, back, target] {
+            return [](auto* state, bool back, std::uint64_t target) -> rt::Task<> {
+                if (back) co_await state->SeekTo(.9f, std::uint64_t(0));
+                else if (state->CurrentState() != target) co_await state->AnimateTo(target);
+            }(&state, back, target);
+        });
+        AnimatedContent(t, {}, [&](rt::Key k) {
+            transitions[k.value] = &ScopeTransition();
+            Box(PositionedAt(RequiredSize({}, Dp(200), Dp(200)), k.value ? &b : &a));
+        }, [back](Scope& s) {
+            const auto dir = back ? Scope::SlideDirection::End : Scope::SlideDirection::Start;
+            auto spec = anim::Tween(back ? 500 : 1000, 0, anim::Linear());
+            return TogetherWith(s.SlideIntoContainer(dir, spec), s.SlideOutOfContainer(dir, spec));
+        });
+    });
+    CHECK_EQ(a.x, 0);
+    rule.MainClock().autoAdvance = false;
+    auto advance = [&](int ms) {
+        rule.MainClock().AdvanceTimeByFrame();
+        rule.MainClock().AdvanceTimeByFrame();
+        rule.MainClock().AdvanceTimeBy(ms);
+        rule.WaitForIdle();
+    };
+    forward.Set(true);
+    advance(500);
+    CHECK(state.CurrentState() == 0 && state.TargetState() == 1);
+    CHECK(a.x < 0 && b.x > 0);
+    const float mid = b.x;
+    predictive.Set(true);
+    advance(600);   // let the interrupted initial value animations settle
+    CHECK(state.CurrentState() == 1 && state.TargetState() == 0);
+    CHECK(b.x > mid && a.x < 0);
+    for (int i = 0; i < 2; ++i) {
+        CHECK(transitions[i] != nullptr);
+        if (!transitions[i]) continue;
+        const auto animations = transitions[i]->Animations();
+        const auto slide = std::ranges::find_if(animations, [](auto a) { return a.Label().contains("slide"); });
+        CHECK(slide != animations.end());
+        if (slide != animations.end()) {
+            CHECK_EQ(slide->DurationNanos(), 500'000'000);
+            CHECK_EQ(slide->child->targetValue[0], i == 0 ? 1.f : 0.f);
+        }
+    }
 }
 
 TEST(AnimatedContentInterruptionAfterExitFinishedRecoversExitState) {
@@ -310,6 +364,57 @@ TEST(AnimatedContentSlideInAndOutOfContainer) {
         rule.MainClock().AdvanceTimeByFrame();
     }
     rule.OnNodeWithTag("false").AssertDoesNotExist();
+}
+
+TEST(AnimatedContentCleanupDropsOldSizesForReusedContentKey) {
+    rt::State<std::uint64_t> state(0);
+    std::shared_ptr<Scope::Sizes> sizes;
+    ComposeUiTest rule;
+    rule.MainClock().autoAdvance = false;
+    rule.SetContent([&] {
+        auto& t = UpdateTransition(state.Get());
+        AnimatedContent(t, {}, [](rt::Key) { Box(RequiredSize({}, Dp(200), Dp(200))); }, [&](Scope& scope) {
+            sizes = scope.sizes;
+            return TogetherWith(FadeIn(), FadeOut());
+        }, Alignment::TopStart(), {}, [](std::uint64_t) { return 0u; });
+    });
+    rule.MainClock().AdvanceTimeByFrame();
+    CHECK(sizes && sizes->targetSizes.size() == 1);
+    for (int i = 1; i <= 5; ++i) {
+        state.Set(i);
+        rule.MainClock().AdvanceTimeByFrame();
+        CHECK(sizes && sizes->targetSizes.contains(i));
+        CHECK(sizes && sizes->targetSizes.size() <= 2);
+    }
+}
+
+TEST(AnimatedContentAndCrossfadeReleasePreviousStatePayloads) {
+    enum class Host { Plain, Animated, Crossfade };
+    for (auto host : { Host::Plain, Host::Animated, Host::Crossfade }) {
+        std::weak_ptr<int> payloads[5];
+        rt::State<std::uint64_t> state(0);
+        ComposeUiTest rule;
+        rule.SetContent([&] {
+            auto content = [&](rt::Key k) {
+                auto& payload = rt::Composition::Current()->Remember<std::shared_ptr<int>>([&] {
+                    return std::make_shared<int>(int(k.value));
+                }, rt::Keys(k.value));
+                payloads[k.value] = payload;
+                Box(RequiredSize({}, Dp(100), Dp(100)));
+            };
+            auto& t = UpdateTransition(state.Get());
+            if (host == Host::Animated) AnimatedContent(t, {}, content);
+            else if (host == Host::Crossfade) Crossfade(t, {}, content);
+            else { rt::Key key; key.value = state.Get(); content(key); }
+        });
+        for (int i = 1; i < 5; ++i) {
+            CHECK(!payloads[i - 1].expired());
+            state.Set(i);
+            rule.WaitForIdle();
+            CHECK(payloads[i - 1].expired());
+            CHECK(!payloads[i].expired());
+        }
+    }
 }
 
 TEST(AnimatedContentWithContentKey) {

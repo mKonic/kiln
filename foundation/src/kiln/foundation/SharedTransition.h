@@ -52,9 +52,12 @@ namespace kiln::foundation {
         Kind kind = Kind::RemeasureToBounds;
         ContentScale contentScale = ContentScale::FillWidth();
         Alignment alignment = Alignment::Center();
+        // Opt in per transition to fading the fixed-size layer under the scale transform.
+        bool fadeOnScaleLayer = false;
         static ResizeMode RemeasureToBounds() { return {}; }
-        static ResizeMode ScaleToBounds(ContentScale contentScale = ContentScale::FillWidth(), Alignment alignment = Alignment::Center()) {
-            return { Kind::ScaleToBounds, contentScale, alignment };
+        static ResizeMode ScaleToBounds(ContentScale contentScale = ContentScale::FillWidth(), Alignment alignment = Alignment::Center(),
+                                        bool fadeOnScaleLayer = false) {
+            return { Kind::ScaleToBounds, contentScale, alignment, fadeOnScaleLayer };
         }
     };
 

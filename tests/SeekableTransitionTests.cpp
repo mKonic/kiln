@@ -116,6 +116,41 @@ namespace {
     void ThreeValues(Rule& rule, St& s, int& out) { DrawnInt(rule, UpdateTransition(s), ZeroOneTwo, LinearSpec(1000), out); }
 }
 
+TEST(SeekableTransitionSegmentSettlesOnlyAfterFinishing) {
+    St state(AnimStates::From);
+    Transition<AnimStates>* t = nullptr;
+    int value = -1;
+    Rule rule;
+    rule.SetContent([&] {
+        EffectSeekToStart(state);
+        t = &UpdateTransition(state);
+        DrawnInt(rule, *t, FromTo, LinearSpec(), value);
+    });
+    auto run = [&](rt::Task<> task) { rule.Launch(std::move(task)); rule.WaitForIdle(); };
+    run(SeekTask(&state, 0.5f));
+    const auto& first = t->CurrentSegment();
+    CHECK(first.IsTransitioningTo(AnimStates::From, AnimStates::To));
+    CHECK_EQ(value, 500);
+    run(AnimateTask(&state));
+    CHECK(state.CurrentState() == AnimStates::To);
+    CHECK(first.IsTransitioningTo(AnimStates::To, AnimStates::To));
+    run(SnapTask(&state, AnimStates::Other));
+    CHECK(state.CurrentState() == AnimStates::Other);
+    CHECK(t->CurrentSegment().IsTransitioningTo(AnimStates::Other, AnimStates::Other));
+    run(SeekTask(&state, 0.5f, AnimStates::To));
+    const auto& second = t->CurrentSegment();
+    CHECK(second.IsTransitioningTo(AnimStates::Other, AnimStates::To));
+    run(SnapTask(&state, AnimStates::To));
+    CHECK(state.CurrentState() == AnimStates::To);
+    CHECK(second.IsTransitioningTo(AnimStates::To, AnimStates::To));
+    run(SeekTask(&state, 0.5f, AnimStates::From));
+    CHECK(t->CurrentSegment().IsTransitioningTo(AnimStates::To, AnimStates::From));
+    run(SnapTask(&state, AnimStates::To));
+    CHECK(state.CurrentState() == AnimStates::To);
+    CHECK(state.TargetState() == AnimStates::To);
+    CHECK(t->CurrentSegment().IsTransitioningTo(AnimStates::To, AnimStates::To));
+}
+
 TEST(SeekableSeekFraction) {
     St state(AnimStates::From);
     int value = -1;

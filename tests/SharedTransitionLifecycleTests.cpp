@@ -1,7 +1,9 @@
 // SharedTransitionTest: placement, movable content, layer allocation and scope activeness.
+#include "DrawInspection.h"
 #include "SharedTransitionTest.h"
 #include "kiln/foundation/Lazy.h"
 #include "kiln/foundation/SharedTransitionInternal.h"
+#include "kiln/runtime/SnapshotFlow.h"
 
 using namespace kiln::test::shared;
 
@@ -10,6 +12,95 @@ namespace {
     void ManagedBox(SharedTransitionScope& s, int key, bool visible) {
         Box(s.SharedElementWithCallerManagedVisibility(Square({}, 100), s.RememberSharedContentState(rt::Key(key)), visible));
     }
+}
+
+namespace {
+    // SharedTransitionTest.assertSharedBoundsScaleToBoundsFade. Vary the two
+    // sizes as well so the captured layer bounds identify which layer faded.
+    void SharedFade(bool onScaleLayer, bool veil) {
+        rt::State<bool> first(true);
+        SharedTransitionScope* scope = nullptr;
+        Transition<EnterExitState>* fading = nullptr;
+        Rule rule;
+        rule.SetContent([&] {
+            SharedTransitionLayout(Paint(Square({}, 100), Color::White()), [&](SharedTransitionScope& s) {
+                scope = &s;
+                for (bool incoming : { false, true }) {
+                    AnimatedVisibility(first.Get() != incoming, {}, [&, incoming] {
+                        const auto linear = anim::Tween(100, 0, anim::Linear());
+                        const bool blue = incoming != veil;
+                        if (blue) fading = AvScope().transition;
+                        auto mode = ResizeMode::ScaleToBounds();
+                        mode.fadeOnScaleLayer = onScaleLayer;
+                        auto m = s.SharedBounds({}, s.RememberSharedContentState("child"), AvScope(),
+                            blue && incoming ? FadeIn(linear) : EnterTransition::None(),
+                            blue && !incoming ? FadeOut(linear) + VeilOut(linear, Color::Black()) : ExitTransition::None(),
+                            LinearBounds(100), mode);
+                        if (blue) m = Paint(m, Color::Blue());
+                        Box(Square(m, blue ? 100 : 50));
+                    }, EnterTransition::None(), ExitTransition::None());
+                }
+            });
+        });
+        CHECK(!scope->IsTransitionActive());
+        rule.MainClock().autoAdvance = false;
+        first.Set(false);
+        WaitActive(rule, *scope);
+        bool sampled = false;
+        for (int frame = 0; frame < 15 && scope->IsTransitionActive(); ++frame) {
+            const float f = float(fading->PlayTimeNanos()) / 100'000'000.f;
+            if (f >= .3f && f <= .7f) {
+                struct Layers : DrawInspection {
+                    std::vector<float> widths;
+                    void Layer(const gfx::Matrix&, ui::Rect bounds, float alpha) override {
+                        if (alpha < 1) { layerAlphas.push_back(alpha); widths.push_back(bounds.Width()); }
+                    }
+                } draw;
+                draw.Capture(rule);
+                CHECK_EQ(draw.layerAlphas.size(), 1u);
+                if (!draw.layerAlphas.empty()) {
+                    CHECK_NEAR(draw.layerAlphas.front(), veil ? 1 - f : f, .001f);
+                    if (onScaleLayer && !veil) CHECK_NEAR(draw.widths.front(), 100.f, .01f);
+                    else CHECK(draw.widths.front() < 100 && draw.widths.front() > 50);
+                }
+                CHECK(std::ranges::any_of(draw.commands, [](const auto& cmd) { return cmd.color == Color::Blue(); }));
+                if (veil) CHECK(std::ranges::any_of(draw.commands, [f](const auto& cmd) {
+                    return cmd.color.WithAlpha(1) == Color::Black() && std::abs(cmd.color.Alpha() - f) < .01f;
+                }));
+                sampled = true;
+            }
+            rule.Frame();
+        }
+        CHECK(sampled);
+    }
+}
+
+TEST(SharedTransitionScaleToBoundsFadeUsesEnterLayerByDefault) { SharedFade(false, false); }
+TEST(SharedTransitionScaleToBoundsFadeCanUseStableSizeLayer) { SharedFade(true, false); }
+TEST(SharedTransitionScaleToBoundsFadeKeepsVeilInsideExitLayer) { SharedFade(true, true); }
+
+TEST(SharedTransitionAddingHiddenCallerManagedElementWithVisibleMatchDoesNotStartTransition) {
+    rt::State<bool> showHidden(false);
+    std::vector<bool> active;
+    Rule rule;
+    rule.SetContent([&] {
+        SharedTransitionLayout({}, [&](SharedTransitionScope& s) {
+            rt::Composition::Current()->LaunchedEffect({}, [&] {
+                return rt::SnapshotFlow<bool>([&s] { return s.IsTransitionActive(); }).Collect([&](bool v) { active.push_back(v); });
+            });
+            Column({}, [&] {
+                ManagedBox(s, 1, true);
+                if (showHidden.Get()) Box(s.SharedElementWithCallerManagedVisibility(Square({}, 50), s.RememberSharedContentState(1), false));
+            });
+        });
+    });
+    CHECK(active == std::vector<bool>{ false });
+    rule.MainClock().autoAdvance = false;
+    showHidden.Set(true);
+    for (int i = 0; i < 10; ++i) rule.Frame();
+    rule.MainClock().autoAdvance = true;
+    rule.WaitForIdle();
+    CHECK(active == std::vector<bool>{ false });
 }
 
 TEST(SharedTransitionIsTransitionActiveWithoutRemovingSharedElementEntriesInLazy) {

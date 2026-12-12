@@ -3,8 +3,8 @@
 // EasingUnitTest, IsInfiniteTest, KeyframeSplineAnimationTest, MonoSplineTest,
 // KeyframeArcAnimationTest, ArcAnimationTest), ported case by case. Value equality of specs
 // (KeyframesSpec / CubicBezierEasing equals and hashCode) has no counterpart: kiln's specs and
-// easings are shared objects without value equality. The nanosecond flag cases check the default
-// (millisecond) half only: kiln has no ComposeAnimationCoreFlags.
+// easings are shared objects without value equality. Nanosecond tests follow the new default;
+// kiln doesn't expose Compose's temporary rollback flags.
 #include "Check.h"
 
 #include "kiln/animation/Animation.h"
@@ -243,9 +243,12 @@ TEST(KeyframesOutOfRangeValuesWithForcedInitialAndTarget) {
     CHECK_EQ(At(k, delay + duration + 50), 5.0f);
 }
 
-TEST(KeyframesSampleWholeMilliseconds) {   // subMillisecondInterpolationAndFlag, flag off
+TEST(KeyframesSampleSubMillisecondPositions) {
     const SpecPtr k = Keyframes(100, { { 0, Vec{ 0 } }, { 100, Vec{ 100 } } });
-    CHECK_EQ(k->ValueAt(500'000, Vec{ 0 }, Vec{ 100 }, Vec{ 0 }, 1)[0], 0.0f);
+    CHECK_NEAR(k->ValueAt(500'000, Vec{ 0 }, Vec{ 100 }, Vec{ 0 }, 1)[0], 0.5f, 0.0001f);
+    const SpecPtr delayed = Keyframes(100, { { 50, Vec{ 20 } } }, 10);
+    CHECK_EQ(delayed->ValueAt(60 * Ms, {}, Vec{ 100 }, {}, 1)[0], 20.f);
+    CHECK_NEAR(delayed->ValueAt(60 * Ms + 500'000, {}, Vec{ 100 }, {}, 1)[0], 20.8f, 0.0001f);
 }
 
 // PhysicsAnimationTest
@@ -277,12 +280,12 @@ TEST(SpringEndSnapping) {
     CHECK_EQ(anim.ValueFromNanos(anim.DurationNanos())[0], 100.0f);
 }
 
-TEST(SpringSamplesWholeMilliseconds) {   // nanosecondPrecisionAndFlag, flag off
+TEST(SpringNanosecondPrecision) {
     const SpecPtr spring = Spring();
     const Vec from{ 0 }, to{ 100 }, v0{ 0 };
-    CHECK_EQ(spring->ValueAt(500'000, from, to, v0, 1)[0], spring->ValueAt(0, from, to, v0, 1)[0]);
-    CHECK_EQ(spring->VelocityAt(500'000, from, to, v0, 1)[0], 0.0f);
-    CHECK_EQ(spring->DurationNanos(from, to, v0, 1) % Ms, std::int64_t(0));
+    CHECK(spring->ValueAt(500'000, from, to, v0, 1)[0] > spring->ValueAt(0, from, to, v0, 1)[0]);
+    CHECK(spring->VelocityAt(500'000, from, to, v0, 1)[0] > 0.0f);
+    CHECK(spring->DurationNanos(from, to, v0, 1) % Ms != 0);
 }
 
 TEST(SpringVectorAnimationDurationAndValues) {   // per-component springs, the slowest sets the duration
@@ -325,7 +328,7 @@ TEST(ExponentialDecaySamplesAndFinishes) {
     constexpr float start = 200, velocity0 = -800;
     DecayAnimation anim(decay, start, velocity0);
     const float finish = anim.ValueFromNanos(std::numeric_limits<std::int32_t>::max())[0];
-    const std::int64_t finishNanos = DurationMs(anim) * Ms;
+    const std::int64_t finishNanos = anim.DurationNanos();
     for (std::int64_t ms = 0; ms <= 4000; ms += 200) {
         const std::int64_t t = ms * Ms;
         const float value = decay->ValueAt(t, start, velocity0), velocity = decay->VelocityAt(t, start, velocity0);
@@ -354,11 +357,11 @@ TEST(ExponentialDecayStopsAtTheVelocityThreshold) {
     CHECK_NEAR(DecayAnimation(none, finish1, finishVelocity1).ValueFromNanos(late)[0], finish, 2.0f);
 }
 
-TEST(ExponentialDecaySamplesWholeMilliseconds) {   // nanosecondPrecisionAndFlag, flag off
+TEST(ExponentialDecayNanosecondPrecision) {
     const ExponentialDecay decay;
-    CHECK_EQ(decay.ValueAt(500'000, 0, 1000), decay.ValueAt(0, 0, 1000));
-    CHECK_EQ(decay.VelocityAt(500'000, 0, 1000), decay.VelocityAt(0, 0, 1000));
-    CHECK_EQ(decay.DurationNanos(0, 1000) % Ms, std::int64_t(0));
+    CHECK(decay.ValueAt(500'000, 0, 1000) > decay.ValueAt(0, 0, 1000));
+    CHECK(decay.VelocityAt(500'000, 0, 1000) < decay.VelocityAt(0, 0, 1000));
+    CHECK(decay.DurationNanos(0, 1000) % Ms != 0);
     CHECK_EQ(decay.DurationNanos(0, 0), std::int64_t(0));
 }
 
@@ -428,10 +431,12 @@ TEST(KeyframesWithSplinePeriodicBias) {
     CHECK_NEAR(startVelocity(endBias), regularV0, 0.00001f);
 }
 
-TEST(KeyframesWithSplineSampleWholeMilliseconds) {   // subMillisecondInterpolationAndFlag, flag off
+TEST(KeyframesWithSplineSampleSubMillisecondPositions) {
     const SpecPtr k = KeyframesWithSpline(500, { { 250, Vec{ 1, 2 } } });
     const Vec start{ 0, 0 }, end{ 2, 2 }, v0{};
-    CHECK(Same2(k->ValueAt(500'000, start, end, v0, 2), k->ValueAt(0, start, end, v0, 2)));
+    const auto first = k->ValueAt(500'000, start, end, v0, 2);
+    CHECK(first[0] > 0 && first[1] > 0);
+    CHECK(k->ValueAt(250 * Ms + 500'000, start, end, v0, 2)[0] > 1);
 }
 
 TEST(KeyframesWithSplineMultipleEasing) {

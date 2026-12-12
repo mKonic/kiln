@@ -18,11 +18,23 @@ Box(SizeMod(Clickable(Background(Modifier{}, color, CornerShape::Rounded(corner)
 ```
 
 There are versions for `Float`, `Int`, `Dp`, `Color`, `Offset`, `Size`, `Rect`,
-`IntOffset` and `IntSize`, and `AnimateValueAsState` for your own types.
+`IntOffset` and `IntSize`, and `AnimateValueAsState` for your own types. To read the
+value in a layer without recomposing the caller every frame, keep a reference to the
+state for as long as its call stays composed:
+
+<!-- prelude: auto& visible = RememberState(true); -->
+```cpp
+const auto& opacity = AnimateValueAsStateRef(visible.Get() ? 1.f : 0.f, converters::Float());
+Box(GraphicsLayer({}, [&opacity](GraphicsLayerParams& p) { p.alpha = opacity.Value(); }));
+```
+
+Keep a custom `VectorConverter` across recompositions. A new converter or a different
+`label` restarts the animation at its current value without losing the layer's subscription.
 
 ## Animation specs
 
-The last argument chooses how the value moves:
+An animation spec chooses how the value moves. Durations and delays are specified in
+milliseconds; the clock samples between milliseconds at nanosecond precision:
 
 | Spec | Motion |
 |---|---|
@@ -89,6 +101,10 @@ auto& transition = UpdateTransition(selected.Get());
 const float scale = AnimateFloat<bool>(transition, [](const bool& on) { return on ? 1.2f : 1.0f; });
 ```
 
+`transition.CurrentSegment()` changes when a transition starts. At completion the
+segment's initial state becomes its target without triggering a recomposition. A later
+change to an animation's target value uses the spec for that settled segment.
+
 `RememberInfiniteTransition` repeats animations for as long as the call is in the
 composition, for loading indicators and pulses:
 
@@ -137,6 +153,10 @@ SharedTransitionLayout(Modifier{}, [&open](SharedTransitionScope& shared) {
 ```
 
 The gallery's "Shared elements" section opens cards into a page with `SharedBounds`.
+`ResizeMode::ScaleToBounds()` measures the content at its destination size and scales
+it into the animated bounds. Set `fadeOnScaleLayer` on that resize mode to fade the
+fixed-size layer instead of the changing bounds. A local `VeilOut` or `UnveilIn` keeps
+the fade on the outer layer so the veil and content fade together.
 
 ## Inspect a transition
 

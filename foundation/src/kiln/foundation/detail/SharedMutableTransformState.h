@@ -74,13 +74,7 @@ namespace kiln::foundation::detail {
                     if (current == MutationPhase::Idle || current == MutationPhase::Handoff) {
                         transformScope.Reset();
                         mutationPhase.Set(isSettled ? MutationPhase::Mutating : MutationPhase::MutatingPendingCatchUp);
-                        m_ScaleTracker.Reset();
-                        m_OffsetTracker.Reset();
-                        m_ProgressTracker.Reset();
-                        m_LastScaleMillis = m_LastSlideMillis = m_LastProgressMillis = std::numeric_limits<std::int64_t>::min();
-                        scaleHandoffVelocity.reset();
-                        slideHandoffVelocity.reset();
-                        sharedElementProgressHandoffVelocity = 0;
+                        ResetVelocityTracking();
                     }
                 } else if (IsMutating()) {
                     mutationPhase.Set(MutationPhase::Handoff);
@@ -91,7 +85,10 @@ namespace kiln::foundation::detail {
             float ResolveSharedElementProgress() {
                 if (!mutableData || !mutableData->sharedElementProgressProvider) return 0;
                 const float progress = std::clamp(mutableData->sharedElementProgressProvider(), 0.0f, 1.0f);
-                if (IsMutating()) Track(m_ProgressTracker, m_LastProgressMillis, { progress, 0 });
+                if (IsMutating()) {
+                    m_LastProgress = progress;
+                    Track(m_ProgressTracker, m_LastProgressMillis, { progress, 0 });
+                }
                 return progress;
             }
 
@@ -252,13 +249,7 @@ namespace kiln::foundation::detail {
                 lastSlide = {};
                 lastManualScale = 1;
                 lastManualSlide = {};
-                m_ScaleTracker.Reset();
-                m_OffsetTracker.Reset();
-                m_ProgressTracker.Reset();
-                m_LastScaleMillis = m_LastSlideMillis = m_LastProgressMillis = std::numeric_limits<std::int64_t>::min();
-                scaleHandoffVelocity.reset();
-                slideHandoffVelocity.reset();
-                sharedElementProgressHandoffVelocity = 0;
+                ResetVelocityTracking();
                 lastMutableData.reset();
                 mutableData.reset();
             }
@@ -289,18 +280,39 @@ namespace kiln::foundation::detail {
             }
 
         private:
+            float m_LastProgress = 0;
+            void ResetVelocityTracking() {
+                m_ScaleTracker.Reset();
+                m_OffsetTracker.Reset();
+                m_ProgressTracker.Reset();
+                m_LastScaleMillis = m_LastSlideMillis = m_LastProgressMillis = std::numeric_limits<std::int64_t>::min();
+                m_LastProgress = 0;
+                scaleHandoffVelocity.reset();
+                slideHandoffVelocity.reset();
+                sharedElementProgressHandoffVelocity = 0;
+            }
             void CalculateHandoffVelocities() {
-                const float sv = m_ScaleTracker.CalculateVelocity().x;
+                // Preserve an explicit velocity. Drop inferred momentum after a pause, or
+                // when a component is already within its resting visibility threshold.
+                const auto now = NowMillis();
+                auto recent = [now](std::int64_t t) { return t != std::numeric_limits<std::int64_t>::min() && now - t <= 40; };
+                const float threshold = anim::SpringVisibilityThreshold(DefaultScaleSpring()).value_or(0);
+                const float sv = std::abs(lastScale - activeTransitionScale) > threshold && recent(m_LastScaleMillis)
+                                     ? m_ScaleTracker.CalculateVelocity().x : 0;
                 scaleHandoffVelocity = std::isnan(sv) ? 0.0f : sv;
                 std::optional<ui::Offset> v;
                 if (lastMutableData && lastMutableData->offsetVelocityProvider) v = lastMutableData->offsetVelocityProvider();
                 if (v && !std::isnan(v->x) && !std::isnan(v->y)) {
                     slideHandoffVelocity = *v;
                 } else {
-                    const ui::Offset t = m_OffsetTracker.CalculateVelocity();
-                    slideHandoffVelocity = ui::Offset{ std::isnan(t.x) ? 0.0f : t.x, std::isnan(t.y) ? 0.0f : t.y };
+                    const bool x = std::abs(std::int64_t(lastSlide.x) - activeTransitionSlide.x) > 1;
+                    const bool y = std::abs(std::int64_t(lastSlide.y) - activeTransitionSlide.y) > 1;
+                    const ui::Offset t = (x || y) && recent(m_LastSlideMillis) ? m_OffsetTracker.CalculateVelocity() : ui::Offset{};
+                    slideHandoffVelocity = ui::Offset{ x && !std::isnan(t.x) ? t.x : 0.0f, y && !std::isnan(t.y) ? t.y : 0.0f };
                 }
-                const float pv = m_ProgressTracker.CalculateVelocity().x;
+                constexpr float resting = .002f;
+                const float pv = m_LastProgress > resting && m_LastProgress < 1 - resting && recent(m_LastProgressMillis)
+                                     ? m_ProgressTracker.CalculateVelocity().x : 0;
                 sharedElementProgressHandoffVelocity = std::isnan(pv) ? 0.0f : pv;
             }
             static void Track(ui::VelocityTracker& tracker, std::int64_t& last, ui::Offset value) {

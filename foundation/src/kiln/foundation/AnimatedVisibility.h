@@ -148,7 +148,7 @@ namespace kiln::foundation {
             // Where the container's enter/exit layout is (its onPlaced coordinates).
             std::optional<ui::LayoutCoordinates> parentLayoutCoordinates;
         };
-        inline ui::ModifierLocal<SharedTransformView*> LocalSharedMutableTransformState{ [] { return static_cast<SharedTransformView*>(nullptr); } };
+        inline ui::ModifierLocal<std::shared_ptr<SharedTransformView>> LocalSharedMutableTransformState{ [] { return std::shared_ptr<SharedTransformView>{}; } };
     }
 
     // MutableTransform: the hand-set transform of one content during a deferred phase. The block

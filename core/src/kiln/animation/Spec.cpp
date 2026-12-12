@@ -122,9 +122,7 @@ namespace kiln::anim {
             SpringSpec(float d, float k, float t) : m_D(d), m_K(k), m_T(t) {}
             SpecPtr WithThreshold(float t) const { return std::make_shared<SpringSpec>(m_D, m_K, t); }
             float Threshold() const { return m_T; }
-            // FloatSpringSpec without the nanosecond flag: play time in whole milliseconds, the
-            // duration rounded down to one.
-            static double Seconds(std::int64_t n) { return double(n / 1000000) / 1e3; }
+            static double Seconds(std::int64_t n) { return double(n) / 1e9; }
             Vec ValueAt(std::int64_t n, const Vec& f, const Vec& to, const Vec& v0, int dims) const override {
                 Vec out{};
                 for (int i = 0; i < dims; ++i) out[i] = SpringStep(m_D, m_K, f[i], v0[i], to[i], Seconds(n)).value;
@@ -138,8 +136,8 @@ namespace kiln::anim {
             std::int64_t DurationNanos(const Vec& f, const Vec& to, const Vec& v0, int dims) const override {
                 std::int64_t longest = 0;
                 for (int i = 0; i < dims; ++i)
-                    longest = std::max(longest, EstimateSpringDurationNanos(m_K, m_D, v0[i] / m_T, (f[i] - to[i]) / m_T, 1.0f) / 1000000);
-                return longest * 1000000;
+                    longest = std::max(longest, EstimateSpringDurationNanos(m_K, m_D, v0[i] / m_T, (f[i] - to[i]) / m_T, 1.0f));
+                return longest;
             }
             Vec EndVelocity(const Vec&, const Vec&, const Vec&, int) const override { return {}; }
         private:
@@ -245,6 +243,10 @@ namespace kiln::anim {
 
     SpecPtr ScaledSpec(SpecPtr spec, std::shared_ptr<const float> scale) {
         if (!spec) return spec;
+        // Keep the wrapper visible to TransitionCore: it selects the interruption
+        // spec before evaluating the distance-scaled animation.
+        if (const auto* aware = dynamic_cast<const InterruptionAwareSpec*>(spec.get()))
+            return InterruptionAware(ScaledSpec(aware->animationSpec, scale), ScaledSpec(aware->interruptionSpec, scale));
         return std::make_shared<Scaled>(std::move(spec), std::move(scale));
     }
 
@@ -259,7 +261,13 @@ namespace kiln::anim {
         return spec;
     }
     namespace {
-        // Timestamps of a keyframes spec: the keyframes, with 0 and the duration added when missing.
+        // Keyframe timestamps are still in milliseconds. Clamp before subtracting the
+        // delay so even a play time near the integer limits is safe.
+        std::int64_t KeyframePlayTime(std::int64_t n, int delayMs, int durationMs) {
+            const auto start = std::int64_t(delayMs) * 1000000;
+            const auto end = start + std::int64_t(durationMs) * 1000000;
+            return std::clamp(n, start, end) - start;
+        }
         struct Timeline {
             std::vector<int> times;
             std::vector<const Keyframe*> frames;   // null at an added 0 / duration
@@ -317,15 +325,15 @@ namespace kiln::anim {
                     if (Mode(i) != ArcMode::Linear) m_Arcs = true;
             }
             bool HasStraightPath() const { return !m_Arcs && m_Frames.empty(); }
-            // Play time in whole milliseconds after the delay, within the duration (the default,
-            // non-nanosecond path of VectorizedKeyframesSpec).
-            std::int64_t ClampedMs(std::int64_t n) const { return std::clamp<std::int64_t>(n / 1000000 - m_DelayMs, 0, m_DurMs); }
             Vec ValueAt(std::int64_t n, const Vec& from, const Vec& to, const Vec&, int dims) const override {
-                const std::int64_t ms = ClampedMs(n), play = ms * 1000000;
-                if (const Keyframe* k = m_Timeline.At(int(ms))) return k->value;
+                const auto play = KeyframePlayTime(n, m_DelayMs, m_DurMs);
+                const auto ms = int(play / 1000000);
+                if (play % 1000000 == 0) {
+                    if (const Keyframe* k = m_Timeline.At(ms)) return k->value;
+                }
                 if (ms >= m_DurMs) return to;
-                if (ms <= 0) return from;
-                const std::size_t index = m_Timeline.Entry(int(ms));
+                if (play <= 0) return from;
+                const std::size_t index = m_Timeline.Entry(ms);
                 if (m_Arcs) {
                     const float eased = m_Timeline.EasedSeconds(index, play, m_Default);
                     std::vector<float> out(static_cast<std::size_t>(Even(dims)));
@@ -347,9 +355,9 @@ namespace kiln::anim {
             // (Upstream subtracts the later value from the earlier one and applies the delay twice,
             // which reverses the sign; kiln reports the slope.)
             Vec VelocityAt(std::int64_t n, const Vec& from, const Vec& to, const Vec& v0, int dims) const override {
-                const std::int64_t ms = ClampedMs(n), play = ms * 1000000;
+                const auto play = KeyframePlayTime(n, m_DelayMs, m_DurMs);
                 if (m_Arcs) {
-                    const float eased = m_Timeline.EasedSeconds(m_Timeline.Entry(int(ms)), play, m_Default);
+                    const float eased = m_Timeline.EasedSeconds(m_Timeline.Entry(int(play / 1000000)), play, m_Default);
                     std::vector<float> out(static_cast<std::size_t>(Even(dims)));
                     Spline(from, to, dims).Slope(eased, out);
                     Vec v{};
@@ -399,11 +407,11 @@ namespace kiln::anim {
         public:
             MonoSplineSpec(int d, std::vector<Keyframe> k, int delay, float bias)
                 : m_DurMs(d), m_DelayMs(delay), m_Frames(std::move(k)), m_Bias(bias), m_Timeline(m_Frames, m_DurMs) {}
-            // Whole milliseconds after the delay, within the duration (non-nanosecond default).
-            std::int64_t Play(std::int64_t n) const { return std::clamp<std::int64_t>(n / 1000000 - m_DelayMs, 0, m_DurMs) * 1000000; }
             Vec ValueAt(std::int64_t n, const Vec& from, const Vec& to, const Vec&, int dims) const override {
-                const std::int64_t play = Play(n);
-                if (const Keyframe* k = m_Timeline.At(int(play / 1000000))) return k->value;
+                const auto play = KeyframePlayTime(n, m_DelayMs, m_DurMs);
+                if (play % 1000000 == 0) {
+                    if (const Keyframe* k = m_Timeline.At(int(play / 1000000))) return k->value;
+                }
                 if (play >= std::int64_t(m_DurMs) * 1000000) return to;
                 if (play <= 0) return from;
                 const std::size_t index = m_Timeline.Entry(int(play / 1000000));
@@ -414,7 +422,7 @@ namespace kiln::anim {
                 return v;
             }
             Vec VelocityAt(std::int64_t n, const Vec& from, const Vec& to, const Vec&, int dims) const override {
-                const std::int64_t play = Play(n);
+                const auto play = KeyframePlayTime(n, m_DelayMs, m_DurMs);
                 const std::size_t index = m_Timeline.Entry(int(play / 1000000));
                 std::vector<float> out(static_cast<std::size_t>(dims));
                 Spline(from, to, dims).Slope(m_Timeline.EasedSeconds(index, play, s_Linear), out, index);

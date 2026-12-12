@@ -1,15 +1,13 @@
 // animation-core's TransitionTest, DeferredTransitionTest, InfiniteTransitionTest and
 // DurationScaleTransitionTest (androidDeviceTest), ported to the host clock case by case.
-// Not ported: snapshotTotalDurationNanos (snapshotFlow), the recomposition-count tests (kiln has
-// no recomposition counters to observe them by), testLazyChildTransitionLabel (kiln transitions
-// carry no labels), recreatingMutableStatesAmidTransition (a transition follows one state
-// object in kiln; recreating it recreates the transition). The SeekableTransitionState variants
+// The SeekableTransitionState variants
 // (childTransitionStartsUninterrupted, DurationScale's two) are in SeekableTransitionTests.
 #include "Check.h"
 #include <kiln/Function.h>
 
 #include "kiln/animation/Animation.h"
 #include "kiln/foundation/Transition.h"
+#include "kiln/runtime/SnapshotFlow.h"
 #include "kiln/ui/LayoutNode.h"
 
 #include <cmath>
@@ -36,6 +34,179 @@ namespace {
     // The animated Oklab vector as the colour AnimateColor returns.
     bool SameColor(ui::Color a, const anim::Vec& lab) { return a == ui::FromOklab({ lab[0], lab[1], lab[2], lab[3] }); }
     using Seg = Transition<AnimStates>::Segment;
+}
+
+TEST(TransitionSegmentSettlesInPlaceWithoutRecomposingReaders) {
+    rt::State<AnimStates> target(AnimStates::From);
+    Transition<AnimStates> *parent = nullptr, *child = nullptr;
+    int compositions = 0;
+    Seg seen{};
+    Harness h;
+    h.Run([&] {
+        parent = &UpdateTransition(target.Get());
+        child = &CreateChildTransition<AnimStates, AnimStates>(*parent, [](AnimStates s) { return s; });
+        for (auto* t : { parent, child }) {
+            AnimateFloatState<AnimStates>(*t, [](AnimStates s) { return s == AnimStates::From ? 0.f : 1000.f; },
+                                          [](const Seg&) { return anim::Tween(100, 0, anim::Linear()); });
+        }
+        const rt::Keys stable(1);
+        h.composition.Child([&] { seen = parent->CurrentSegment(); ++compositions; }, {}, &stable);
+    });
+    target.Set(AnimStates::To);
+    h.Frames(2);
+    CHECK(parent->IsRunning());
+    CHECK(seen.IsTransitioningTo(AnimStates::From, AnimStates::To));
+    const int during = compositions;
+    const auto& segment = parent->CurrentSegment();
+    CHECK(segment.IsTransitioningTo(AnimStates::From, AnimStates::To));
+    CHECK(child->CurrentSegment().IsTransitioningTo(AnimStates::From, AnimStates::To));
+    h.Frame(200);
+    CHECK(!parent->IsRunning());
+    CHECK(parent->CurrentState() == AnimStates::To);
+    CHECK(segment.IsTransitioningTo(AnimStates::To, AnimStates::To));
+    CHECK(child->CurrentSegment().IsTransitioningTo(AnimStates::To, AnimStates::To));
+    CHECK_EQ(compositions, during);
+}
+
+TEST(TransitionSegmentReleasesPastParentChildAndAnimationStates) {
+    using Target = std::shared_ptr<bool>;
+    for (bool animate : { false, true }) {
+        rt::State<Target> target(std::make_shared<bool>(false));
+        Harness h;
+        h.Run([&] {
+            auto& parent = UpdateTransition(target.Get());
+            if (animate) {
+                AnimateFloatState<Target>(parent, [](const Target& s) { return *s ? 1.f : 0.f; },
+                                         [](const auto&) { return anim::Tween(50, 0, anim::Linear()); });
+            } else {
+                CreateChildTransition<Target, Target>(parent, [](const Target& s) { return s; });
+            }
+        });
+        for (int i = 0; i < 3; ++i) {
+            const std::weak_ptr<bool> old = target.Peek();
+            target.Set(std::make_shared<bool>(i % 2 == 0));
+            h.Frames(8);
+            CHECK(old.expired());
+        }
+    }
+}
+
+TEST(TransitionSegmentTargetValueChangeAfterFinishUsesSettledSpec) {
+    rt::State<bool> target(false);
+    rt::State<float> offset(0);
+    AnimatedFloat value;
+    Harness h;
+    h.Run([&] {
+        auto& t = UpdateTransition(target.Get());
+        value = AnimateFloatState<bool>(t, [&](bool s) { return s ? 100.f + offset.Get() : 0.f; }, [](const auto& segment) {
+            return segment.IsTransitioningTo(false, true) ? anim::Tween(1000, 0, anim::Linear()) : anim::Snap();
+        });
+    });
+    target.Set(true);
+    h.Frames(2);
+    h.Frame(500);
+    CHECK_EQ(value.Value(), 50.f);
+    h.Frame(1500);
+    CHECK_EQ(value.Value(), 100.f);
+    offset.Set(100.f);
+    h.Frames(6);
+    CHECK_EQ(value.Value(), 200.f);
+}
+
+TEST(DeferredTransitionSegmentSettlesAfterCancel) {
+    DeferredTransitionState<AnimStates> state(AnimStates::From);
+    Transition<AnimStates> *parent = nullptr, *child = nullptr;
+    Harness h;
+    h.Run([&] {
+        parent = &RememberDeferredTransition(state);
+        child = &CreateChildTransition<AnimStates, AnimStates>(*parent, [](AnimStates s) { return s; });
+        for (auto* t : { parent, child }) {
+            AnimateInt<AnimStates>(*t, [](AnimStates s) { return s == AnimStates::From ? 0 : 1000; },
+                                   [](const Seg&) { return anim::Tween(100, 0, anim::Linear()); });
+        }
+    });
+    state.Defer(AnimStates::To);
+    h.Frame();
+    for (auto* t : { parent, child }) CHECK(t->PendingTargetState() == AnimStates::To);
+    state.AnimateTo(AnimStates::From);
+    h.Frame();
+    for (auto* t : { parent, child }) CHECK(t->CurrentSegment().IsTransitioningTo(AnimStates::To, AnimStates::From));
+    h.Frames(5, 100);
+    for (auto* t : { parent, child }) {
+        CHECK(!t->PendingTargetState());
+        CHECK(!t->IsRunning());
+        CHECK(t->CurrentState() == AnimStates::From);
+        CHECK(t->CurrentSegment().IsTransitioningTo(AnimStates::From, AnimStates::From));
+    }
+}
+
+TEST(TransitionSegmentChildLabelsIncludeParentPath) {
+    Harness h;
+    h.Run([&] {
+        auto& plain = UpdateTransition(1);
+        auto& labeled = UpdateTransition(1, {}, "Parent");
+        auto matches = [](int s) { return s == 1; };
+        CHECK(plain.label.empty());
+        CHECK((CreateChildTransition<bool, int>(plain, matches).label == "ChildTransition"));
+        CHECK((CreateChildTransition<bool, int>(plain, matches, {}, "CustomChild").label == "CustomChild"));
+        CHECK(labeled.label == "Parent");
+        CHECK((CreateChildTransition<bool, int>(labeled, matches).label == "Parent > ChildTransition"));
+        auto& custom = CreateChildTransition<bool, int>(labeled, matches, {}, "CustomChild");
+        CHECK(custom.label == "Parent > CustomChild");
+        auto& nested = CreateChildTransition<bool, bool>(custom, [](bool s) { return s; }, {}, "Grandchild");
+        CHECK(nested.label == "Parent > CustomChild > Grandchild");
+    });
+}
+
+TEST(TransitionSegmentCallersComposeOncePerTarget) {
+    for (bool conditional : { false, true }) {
+        MutableTransitionState<bool> state(false);
+        rt::State<bool> show(false);
+        int hidden = 0, visible = 0;
+        AnimatedFloat alpha;
+        Harness h;
+        h.Run([&] {
+            if (conditional && !state.TargetState()) return;
+            auto& t = UpdateTransition(state);
+            if (conditional || show.Get() || state.CurrentState()) {
+                ++visible;
+                alpha = AnimateFloatState<bool>(t, [](bool s) { return s ? 1.f : 0.f; }, [](const auto&) { return anim::Tween(100); });
+            } else ++hidden;
+        });
+        show.Set(true);
+        state.SetTargetState(true);
+        h.Frames(12);
+        CHECK_EQ(hidden, conditional ? 0 : 1);
+        CHECK_EQ(visible, 1);
+        CHECK(state.CurrentState());
+        CHECK_EQ(alpha.Value(), 1.f);
+    }
+}
+
+TEST(TransitionSegmentSnapshotTotalDurationTracksChildChanges) {
+    rt::State<bool> target(false), extra(false);
+    std::vector<std::int64_t> durations;
+    Harness h;
+    h.Run([&] {
+        auto& t = UpdateTransition(target.Get());
+        AnimateFloatState<bool>(t, [](bool s) { return s ? 1.f : 0.f; }, [](const auto&) { return anim::Tween(100); });
+        if (extra.Get()) {
+            auto& child = CreateChildTransition<bool, bool>(t, [](bool s) { return s; });
+            AnimateFloatState<bool>(child, [](bool s) { return s ? 1.f : 0.f; }, [](const auto&) { return anim::Tween(200); });
+        }
+        h.composition.LaunchedEffect({}, [&] {
+            return rt::SnapshotFlow<std::int64_t>([&t] { return t.TotalDurationNanos(); }).Collect([&](auto d) { durations.push_back(d); });
+        });
+    });
+    CHECK(durations == std::vector<std::int64_t>{ 0 });
+    target.Set(true);
+    extra.Set(true);
+    h.Frames(2);
+    CHECK_EQ(durations.back(), 200 * Ms);
+    extra.Set(false);
+    h.Frame();
+    h.Pump();   // apply the child's removal and dispatch the snapshotFlow collector
+    CHECK_EQ(durations.back(), 100 * Ms);
 }
 
 TEST(TransitionChildrenFollowTheirAnimationsOnThePlayTime) {   // transitionTest
@@ -310,6 +481,31 @@ TEST(ChildTransitionStartsUninterruptedFromATransitionState) {   // childTransit
     h.Frames(2);
     CHECK(SameColor(color, Lab(ui::Color::Yellow())));
     CHECK_EQ(state.CurrentState(), 3);
+}
+
+TEST(TransitionSegmentRecreatingMutableStateRestartsInFlight) {
+    MutableTransitionState<AnimStates> first(AnimStates::From), second(AnimStates::From);
+    first.SetTargetState(AnimStates::To);
+    second.SetTargetState(AnimStates::To);
+    rt::State<bool> recreate(false);
+    AnimatedFloat value;
+    Harness h;
+    h.Run([&] {
+        auto& t = UpdateTransition(recreate.Get() ? second : first);
+        value = AnimateFloatState<AnimStates>(t, [](AnimStates s) { return s == AnimStates::From ? 0.f : 1000.f; },
+                                              [](const Seg&) { return anim::Tween(800); });
+    });
+    h.Frames(7);
+    CHECK(value.Value() > 0.f);
+    recreate.Set(true);
+    h.Pump();
+    CHECK_EQ(value.Value(), 0.f);
+    const anim::TargetBasedAnimation tween(anim::Tween(800), 0.f, 1000.f);
+    for (int i = 0; i <= 50; ++i) {
+        h.Frame();
+        CHECK_EQ(value.Value(), tween.ValueFromNanos(i * 16 * Ms)[0]);
+    }
+    CHECK(second.IsIdle());
 }
 
 TEST(RecreatedTransitionStateAnimatesAsExpected) {   // recreatedTransition_animatesAsExpected

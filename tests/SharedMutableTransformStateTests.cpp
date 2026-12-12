@@ -21,6 +21,82 @@ namespace {
         TestTime() { kiln::foundation::detail::TestTimeSource() = [this] { return now; }; }
         ~TestTime() { kiln::foundation::detail::TestTimeSource() = {}; }
     };
+
+    struct Handoff {
+        TestTime time;
+        float progress = 0;
+        SharedMutableTransformState state;
+        Handoff() {
+            auto data = std::make_shared<MutableTransform>();
+            data->sharedElementProgressProvider = [this] { return progress; };
+            state.SetMutableData(data);
+            state.UpdateMutationState(true, true);
+        }
+        void Sample(float scale, IntOffset offset, float p, float restingScale = 1, IntOffset restingOffset = {}) {
+            time.now += 16;
+            progress = p;
+            state.transformScope.SetScale(scale);
+            state.transformScope.SetOffset(offset);
+            state.CombinedScale(restingScale);
+            state.CombinedSlide(restingOffset);
+            state.ResolveSharedElementProgress();
+        }
+        void Moving() {
+            for (float p : { .1f, .3f, .5f }) Sample(1 - p * .3f, { int(p * 200), 0 }, p);
+        }
+        void Stop() { state.UpdateMutationState(false, false); }
+        void CheckStopped() {
+            Stop();
+            CHECK(state.scaleHandoffVelocity == 0.f);
+            CHECK(state.slideHandoffVelocity == ui::Offset{});
+            CHECK_EQ(state.sharedElementProgressHandoffVelocity, 0.f);
+        }
+    };
+}
+
+TEST(SharedMutableTransformStateHandoffWithinRestingVisibilityThreshold) {
+    Handoff h;
+    h.Sample(.95f, { 120, -120 }, .4f);
+    h.Sample(.98f, { 60, -60 }, .15f);
+    h.Sample(.995f, { 20, -20 }, .03f);
+    h.Sample(.999f, { 1, -1 }, .001f);
+    h.CheckStopped();
+}
+
+TEST(SharedMutableTransformStateHandoffAtNonZeroPreEnterRestingValues) {
+    Handoff h;
+    for (int i = 0; i < 4; ++i) h.Sample(.95f - .05f * i, { -300 - 80 * i, 0 }, 0, .8f, { -540, 0 });
+    h.CheckStopped();
+}
+
+TEST(SharedMutableTransformStateHandoffNearSharedElementProgressOne) {
+    Handoff h;
+    for (float p : { .6f, .75f, .9f, .999f }) h.Sample(1, {}, p);
+    h.CheckStopped();
+}
+
+TEST(SharedMutableTransformStateHandoffAwayFromRestPreservesTrackedVelocity) {
+    Handoff h;
+    h.Moving();
+    h.Stop();
+    CHECK(h.state.scaleHandoffVelocity.value_or(0) < 0);
+    CHECK(h.state.slideHandoffVelocity && h.state.slideHandoffVelocity->x > 0 && h.state.slideHandoffVelocity->y == 0);
+    CHECK_NEAR(h.state.sharedElementProgressHandoffVelocity, 12.5f, .5f);
+}
+
+TEST(SharedMutableTransformStateHandoffExplicitOffsetVelocityAtRest) {
+    Handoff h;
+    h.state.mutableData->offsetVelocityProvider = [] { return ui::Offset{ -500, 250 }; };
+    h.Sample(1, {}, 0);
+    h.Stop();
+    CHECK(h.state.slideHandoffVelocity == (ui::Offset{ -500, 250 }));
+}
+
+TEST(SharedMutableTransformStateHandoffAfterStalePause) {
+    Handoff h;
+    h.Moving();
+    h.time.now += 50;
+    h.CheckStopped();
 }
 
 TEST(SharedMutableTransformStateFromHandoffToMutatingResetsTransformScope) {

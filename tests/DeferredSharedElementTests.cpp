@@ -975,6 +975,76 @@ TEST(DeferredSharedElementInPlaceDeferredScaleUpdateDoesNotDoubleApplyTransform)
     CHECK(Near(b.left, 60, 1) && Near(b.top, 80, 1) && Near(b.Width(), 20, 1));
 }
 
+namespace {
+    using BehaviorMode = DeferredTransitionBehavior;
+    void AsymmetricPreview(BehaviorMode exiting, BehaviorMode entering, IRect expected, bool enteringOnly = false) {
+        State state(B);
+        rt::State<float> progress(0);
+        auto gesture = [&](TransformScope& s, IntSize) {
+            s.SetOffset(progress.Get() > 0 ? IntOffset{ 80, 80 } : IntOffset{});
+            s.SetScale(1 - progress.Get());
+        };
+        auto transform = Initial(gesture);
+        transform->TargetContentTransform(gesture);
+        transform->SharedElementProgress([&] { return progress.Get(); });
+        DeferredRule rule;
+        rule.SetContent([&] {
+            Scope300(300, [&](SharedTransitionScope& s) {
+                auto& t = RememberDeferredTransition(state);
+                auto item = [&](bool leaving) {
+                    Box(FillMax({}, Axis::Both), Alignment::TopStart(), false, [&, leaving, av = AvScope()] {
+                        auto& st = s.RememberSharedContentState("shared", Behavior(leaving ? exiting : entering));
+                        const Dp at(leaving ? 0 : 100), size(leaving ? 200 : 100);
+                        Box(Red(SizeMod(s.SharedElement(OffsetMod({}, at, at), st, av), size, size)));
+                    });
+                };
+                if (enteringOnly) {
+                    Box(FillMax({}, Axis::Both), Alignment::TopStart(), false, [&, item] {
+                        DeferredAnimatedVisibility<std::uint64_t>(t, [](auto k) { return k == B; }, {}, [item] { item(true); },
+                                                                  FadeIn(anim::Tween(1000)), FadeOut(anim::Tween(1000)));
+                        DeferredAnimatedVisibility<std::uint64_t>(t, [](auto k) { return k == A; }, {}, [item] { item(false); },
+                                                                  FadeIn(anim::Tween(1000)), FadeOut(anim::Tween(1000)), transform->targetTransform);
+                    });
+                } else {
+                    DeferredAnimatedContent(t, {}, [item](rt::Key k) { item(k.value == B); }, [](Scope&) { return Fade(1000); },
+                                            Alignment::TopStart(), [transform](Scope&) { return transform; });
+                }
+            });
+        });
+        CHECK(rule.Bounds() == (IRect{ 0, 0, 200, 200 }));
+        rule.MainClock().autoAdvance = false;
+        state.Defer(A);
+        progress.Set(.5f);
+        rule.MainClock().AdvanceTimeByFrame();
+        rule.WaitForIdle();
+        CHECK(rule.Bounds() == expected);
+        state.AnimateTo(A);
+        rule.MainClock().AdvanceTimeByFrame();
+        rule.WaitForIdle();
+        const auto handoff = rule.Bounds();
+        CHECK_NEAR(handoff.left, expected.left, 5);
+        CHECK_NEAR(handoff.top, expected.top, 5);
+        CHECK_NEAR(handoff.Width(), expected.Width(), 5);
+        CHECK_NEAR(handoff.Height(), expected.Height(), 5);
+    }
+}
+
+TEST(DeferredSharedElementAsymmetricSeekToTargetExiting) {
+    AsymmetricPreview(BehaviorMode::SeekToTarget, BehaviorMode::FollowContainer, { 50, 50, 200, 200 });
+}
+TEST(DeferredSharedElementAsymmetricFollowContainerExiting) {
+    AsymmetricPreview(BehaviorMode::FollowContainer, BehaviorMode::SeekToTarget, { 155, 155, 255, 255 });
+}
+TEST(DeferredSharedElementAsymmetricStaticExiting) {
+    AsymmetricPreview(BehaviorMode::Static, BehaviorMode::FollowContainer, { 0, 0, 200, 200 });
+}
+TEST(DeferredSharedElementAsymmetricFollowContainerExitingStaticEntering) {
+    AsymmetricPreview(BehaviorMode::FollowContainer, BehaviorMode::Static, { 155, 155, 255, 255 });
+}
+TEST(DeferredSharedElementEnteringOnlyMutableTransformDoesNotJumpAtHandoff) {
+    AsymmetricPreview(BehaviorMode::FollowContainer, BehaviorMode::FollowContainer, { 0, 0, 200, 200 }, true);
+}
+
 TEST(DeferredSharedElementInterruptedDeferralToUnmatchedStateRemainsVisible) {
     constexpr std::uint64_t C = 3;
     State* deferredState = nullptr;

@@ -3,6 +3,8 @@
 #include <kiln/Function.h>
 
 #include "kiln/foundation/Compose.h"
+#include "kiln/foundation/detail/EnterExitSpec.h"
+#include "kiln/foundation/Draw.h"
 #include "kiln/foundation/Layouts.h"
 #include "kiln/ui/LayoutNode.h"
 
@@ -363,28 +365,36 @@ namespace kiln::foundation {
             return !sharedElement->BoundsTransformIsActive() || (!ShouldRenderInOverlay() && ShouldRenderAtAll());
         }
         bool SharedElementEntry::ShouldApplyContainerTransform() const {
-            return userState->Config().deferredTransitionBehavior == DeferredTransitionBehavior::FollowContainer || !renderInOverlayDuringTransition;
+            return m_DeferredBehavior == DeferredTransitionBehavior::FollowContainer || !renderInOverlayDuringTransition;
         }
         bool SharedElementEntry::ShouldSeekDuringDeferredTransition() const {
-            return userState->Config().deferredTransitionBehavior == DeferredTransitionBehavior::SeekToTarget && renderInOverlayDuringTransition;
+            return m_DeferredBehavior == DeferredTransitionBehavior::SeekToTarget && renderInOverlayDuringTransition;
         }
-        SharedTransformView* SharedElementEntry::ActiveMutableTransformState() {
-            if (!ShouldApplyContainerTransform() && !ShouldSeekDuringDeferredTransition()) return nullptr;
-            // Only a deferred transition (or a child of one) is moved by hand.
-            if (!boundsAnimation->GetTransition().IsDeferred()) return nullptr;
-            SharedTransformView* own = boundsProvider ? boundsProvider->ModifierLocalTransformState() : nullptr;
+        std::shared_ptr<SharedTransformView> SharedElementEntry::ActiveMutableTransformState() {
+            auto& transition = boundsAnimation->GetTransition();
+            if (!transition.IsDeferred() || !boundsProvider) return nullptr;
+            auto own = boundsProvider->ModifierLocalTransformState();
             if (!own) return nullptr;
-            if (own->IsHandoffActive() && m_DeferredTransformState) return m_DeferredTransformState;
-            SharedTransformView* resolved = own;
-            if (IsDeferredEntering()) {
-                for (SharedElementEntry* e : sharedElement->EnabledEntries())
-                    if (e->IsDeferredExiting()) {
-                        if (SharedTransformView* x = e->boundsProvider ? e->boundsProvider->ModifierLocalTransformState() : nullptr) resolved = x;
-                        break;
+            const auto pending = transition.PendingTargetState();
+            auto resolved = m_DeferredTransformState.lock();
+            // The outgoing entry drives both the transform and the behavior, including
+            // the handoff frame when pendingTargetState has already been cleared.
+            const bool handoff = resolved && !pending && !own->IsMutating() &&
+                                 (own->IsHandoffActive() || (resolved->IsHandoffActive() && transition.CurrentState() != transition.TargetState()));
+            if (!handoff) {
+                SharedElementEntry* driver = this;
+                if (pending && *pending && !transition.TargetState()) {
+                    for (auto* entry : sharedElement->EnabledEntries()) {
+                        if (entry->IsDeferredExiting()) { driver = entry; break; }
                     }
+                }
+                resolved = driver != this && driver->boundsProvider ? driver->boundsProvider->ModifierLocalTransformState() : nullptr;
+                if (!resolved) resolved = own;
+                m_DeferredBehavior = driver->userState->Config().deferredTransitionBehavior;
+                if (resolved->IsMutating() || (resolved != own && own->IsMutating())) m_DeferredTransformState = resolved;
+                else m_DeferredTransformState.reset();
             }
-            if (own->IsMutating()) m_DeferredTransformState = resolved;
-            else if (!own->IsHandoffActive()) m_DeferredTransformState = nullptr;
+            if (m_DeferredBehavior == DeferredTransitionBehavior::Static && renderInOverlayDuringTransition) return nullptr;
             return resolved;
         }
 
@@ -395,7 +405,7 @@ namespace kiln::foundation {
             if (!current || !ShouldRenderInOverlay()) return;
             s.Save();
             // A container moved by hand moves (and scales) its shared content with it.
-            SharedTransformView* t = ActiveMutableTransformState();
+            auto t = ActiveMutableTransformState();
             auto& root = sharedElement->scope.Root();
             if (ShouldApplyContainerTransform() && t && t->IsMutating() && t->parentLayoutCoordinates && t->parentLayoutCoordinates->IsAttached() &&
                 root.root && root.root->IsAttached()) {
@@ -421,11 +431,11 @@ namespace kiln::foundation {
             (void)PendingTarget();
             (void)IsEnabled();
             (void)boundsAnimation->IsRunning();
-            if (SharedTransformView* t = const_cast<SharedElementEntry*>(this)->ActiveMutableTransformState()) (void)t->ObserveMutating();
+            if (auto t = const_cast<SharedElementEntry*>(this)->ActiveMutableTransformState()) (void)t->ObserveMutating();
         }
         void SharedElementEntry::UpdateTransitionActiveness() {
             const bool was = m_TransitionActive;
-            SharedTransformView* t = ActiveMutableTransformState();
+            auto t = ActiveMutableTransformState();
             m_TransitionActive = IsEnabled() && sharedElement->FoundMatch() && (boundsAnimation->IsRunning() || (t && t->IsMutating()));
             if (m_TransitionActive != was) sharedElement->scope.Root().OnNodeTransitionActivenessChanged(m_TransitionActive);
         }
@@ -831,7 +841,7 @@ namespace kiln::foundation {
                     boundsBeforeDetached.reset();
                 }
                 ReleaseLayer();
-                resolvedTransformState = nullptr;
+                resolvedTransformState.reset();
                 Entry().SetParentState(nullptr);
                 Entry().boundsProvider = nullptr;
                 Entry().isAttached.Set(false);
@@ -852,33 +862,27 @@ namespace kiln::foundation {
             }
             SharedContentState& ContentState() const override { return *Entry().userState; }
             // Kept once found (not while absent: the container may provide one later).
-            mutable SharedTransformView* resolvedTransformState = nullptr;
-            SharedTransformView* ModifierLocalTransformState() const override {
+            mutable std::weak_ptr<SharedTransformView> resolvedTransformState;
+            std::shared_ptr<SharedTransformView> ModifierLocalTransformState() const override {
                 if (!IsAttached()) return nullptr;
-                if (!resolvedTransformState) resolvedTransformState = Current(foundation::detail::LocalSharedMutableTransformState);
-                return resolvedTransformState;
+                if (auto cached = resolvedTransformState.lock()) return cached;
+                auto current = Current(foundation::detail::LocalSharedMutableTransformState);
+                resolvedTransformState = current;
+                return current;
             }
-            bool IsSeeking() {
-                if (!Entry().ShouldSeekDuringDeferredTransition()) return false;
-                SharedTransformView* t = Entry().ActiveMutableTransformState();
-                return t && t->IsMutating();
-            }
-            std::optional<Rect> SeekBounds(const Rect& base) {
-                if (!IsSeeking()) return std::nullopt;
-                SharedTransformView* t = Entry().ActiveMutableTransformState();
-                const float progress = t ? t->ResolveSharedElementProgressValue() : 0.0f;
+            std::optional<Rect> SeekBounds(const Rect& base, SharedTransformView& t) {
+                const float progress = t.ResolveSharedElementProgressValue();
                 const auto& pending = Element().PendingTargetBounds();
                 if (progress > 0 && pending) return ui::Lerp(base, *pending, progress);
                 return std::nullopt;
             }
             // updateDeferredHandoffValues: when a hand-moved phase hands off, the bounds
             // animation starts from where the hand left them, with the hand's velocity.
-            void UpdateDeferredHandoffValues() {
+            void UpdateDeferredHandoffValues(const std::shared_ptr<SharedTransformView>& m) {
                 const auto state = Element().State();
                 TargetData* target = state->Target();
                 const std::optional<Rect> current = state->CurrentBounds();
                 if (!target || !current) return;
-                SharedTransformView* m = Entry().ActiveMutableTransformState();
                 if (!m || !m->IsHandoffActive()) { Entry().hasHandoffOccurred = false; return; }
                 if (Entry().hasHandoffOccurred) return;
                 const Offset mfrDelta = target->currentMfrOffset.Peek() - target->initialMfrOffset.Peek();
@@ -934,12 +938,14 @@ namespace kiln::foundation {
                        (Element().scope.IsTransitionActive() || Entry().IsDeferredEntering() || Entry().IsDeferredExiting());
             }
             ui::MeasureResult ApproachMeasure(ui::ApproachMeasureScope& s, ui::Measurable& m, const ui::Constraints& c) override {
-                UpdateDeferredHandoffValues();
+                auto transform = Entry().ActiveMutableTransformState();
+                UpdateDeferredHandoffValues(transform);
+                const bool seeking = transform && transform->IsMutating() && Entry().ShouldSeekDuringDeferredTransition();
                 std::optional<Rect> base = forcedHandoffBounds;
                 if (!base) base = Entry().boundsAnimation->Value();
-                if (!base && IsSeeking()) if (TargetData* t = Element().State()->Target()) base = t->TargetBounds();
+                if (!base && seeking) if (TargetData* t = Element().State()->Target()) base = t->TargetBounds();
                 if (!base) base = Element().TryInitializingCurrentBounds();
-                if (base) if (auto sought = SeekBounds(*base)) base = sought;
+                if (base && seeking) if (auto sought = SeekBounds(*base, *transform)) base = sought;
                 ui::Constraints resolved = c;
                 if (base) {
                     const int w = std::max(0, int(std::lround(base->Width()))), h = std::max(0, int(std::lround(base->Height())));
@@ -994,19 +1000,23 @@ namespace kiln::foundation {
                 const std::optional<Rect> animated = Entry().boundsAnimation->Value();
                 const std::optional<ui::Offset> animatedTopLeft = animated ? std::optional(target.OffsetFromDirectManipulation(*animated)) : std::nullopt;
                 const Rect base = animatedTopLeft ? MakeRect(*animatedTopLeft, SizeOf(*animated)) : MakeRect(inScope, SizeF(c->Size()));
-                const std::optional<Rect> sought = SeekBounds(base);
+                auto mt = Entry().ActiveMutableTransformState();
+                const bool mutating = mt && mt->IsMutating();
+                const auto sought = mutating && Entry().ShouldSeekDuringDeferredTransition() ? SeekBounds(base, *mt) : std::nullopt;
                 ui::Offset topLeft;
                 if (Entry().boundsAnimation->Target() || removed) {
                     const Rect bounds = sought ? *sought : base;
                     topLeft = TopLeft(bounds);
                     Element().State()->UpdateBounds(bounds);
+                    // Placement can run after the last apply of this frame. The overlay
+                    // records the translation, not just the live child layer.
+                    if (bounds != current && Root().invalidateOverlay) Root().invalidateOverlay();
                 } else {
                     topLeft = sought ? TopLeft(*sought) : animatedTopLeft ? *animatedTopLeft : TopLeft(current);
                 }
                 // In place, a container moved by hand moves its shared content along.
                 ui::Offset finalTopLeft = topLeft;
-                SharedTransformView* mt = Entry().ActiveMutableTransformState();
-                if (Entry().ShouldApplyContainerTransform() && mt && mt->IsMutating()) {
+                if (mutating && Entry().ShouldApplyContainerTransform()) {
                     if (!Entry().boundsAnimation->IsRunning()) finalTopLeft = inScope;
                     if (mt->parentLayoutCoordinates && mt->parentLayoutCoordinates->IsAttached() && root.IsAttached()) {
                         const Offset pivot = CalculatePivot(*mt->parentLayoutCoordinates, root, mt->ActiveTransformOrigin());
@@ -1097,50 +1107,68 @@ namespace kiln::foundation {
         // The enter / exit of sharedBounds content: fade, scale and slide on the visibility
         // transition, applied only while a match is found (createEnterExitModifier with isEnabled).
         Modifier EnterExitModifier(Modifier m, Transition<EnterExitState>& t, const EnterTransition& enter, const ExitTransition& exit,
-                                   kiln::Function<bool()> isEnabled) {
+                                   kiln::Function<bool()> isEnabled, AnimatedFloat* scaleFade) {
             using Seg = Transition<EnterExitState>::Segment;
-            const auto entering = [](const Seg& s) { return s.initialState == EnterExitState::PreEnter && s.targetState == EnterExitState::Visible; };
-            const auto exiting = [](const Seg& s) { return s.initialState == EnterExitState::Visible && s.targetState == EnterExitState::PostExit; };
-            const float alpha = AnimateFloat<EnterExitState>(t, [&](EnterExitState s) {
+            const auto specFor = [&](const Seg& s, auto part, anim::SpecPtr fallback) {
+                return detail::EnterExitSpec(s.initialState, s.targetState, enter, exit, part, std::move(fallback));
+            };
+            const auto alpha = AnimateFloatState<EnterExitState>(t, [&](EnterExitState s) {
                 if (s == EnterExitState::Visible) return 1.0f;
                 if (s == EnterExitState::PreEnter) return enter.config.fade ? enter.config.fade->alpha : 1.0f;
                 return exit.config.fade ? exit.config.fade->alpha : 1.0f;
             }, [&](const Seg& s) {
-                if (entering(s) && enter.config.fade && enter.config.fade->spec) return enter.config.fade->spec;
-                if (exiting(s) && exit.config.fade && exit.config.fade->spec) return exit.config.fade->spec;
-                return DefaultEnterExitSpring();
+                return specFor(s, &EnterExitTransitionConfig::fade, DefaultEnterExitSpring());
             }, rt::Key("sharedAlpha"));
-            const float scale = AnimateFloat<EnterExitState>(t, [&](EnterExitState s) {
+            const auto scale = AnimateFloatState<EnterExitState>(t, [&](EnterExitState s) {
                 if (s == EnterExitState::Visible) return 1.0f;
                 if (s == EnterExitState::PreEnter) return enter.config.scale ? enter.config.scale->scale : 1.0f;
                 return exit.config.scale ? exit.config.scale->scale : 1.0f;
             }, [&](const Seg& s) {
-                if (entering(s) && enter.config.scale && enter.config.scale->spec) return enter.config.scale->spec;
-                if (exiting(s) && exit.config.scale && exit.config.scale->spec) return exit.config.scale->spec;
-                return DefaultEnterExitSpring();
+                return specFor(s, &EnterExitTransitionConfig::scale, DefaultScaleSpring());
             }, rt::Key("sharedScale"));
-            const float slide = AnimateFloat<EnterExitState>(t, [&](EnterExitState s) {
+            const auto slide = AnimateFloatState<EnterExitState>(t, [&](EnterExitState s) {
                 if (s == EnterExitState::Visible) return 1.0f;
                 return (s == EnterExitState::PreEnter ? enter.config.slide.has_value() : exit.config.slide.has_value()) ? 0.0f : 1.0f;
             }, [&](const Seg& s) {
-                if (entering(s) && enter.config.slide) return enter.config.slide->spec;
-                if (exiting(s) && exit.config.slide) return exit.config.slide->spec;
-                return DefaultSpatialEnterExitSpring();
+                return specFor(s, &EnterExitTransitionConfig::slide, DefaultSpatialEnterExitSpring());
             }, rt::Key("sharedSlide"));
+            const auto& veil = enter.config.veil ? enter.config.veil : exit.config.veil;
+            AnimatedColor veilColor;
+            if (veil) {
+                veilColor = AnimateColorState<EnterExitState>(t, [&](EnterExitState s) {
+                    if (s == EnterExitState::Visible) return enter.config.veil ? enter.config.veil->targetColor : exit.config.veil->initialColor;
+                    if (s == EnterExitState::PreEnter) return enter.config.veil ? enter.config.veil->initialColor : ui::Color::Transparent();
+                    return exit.config.veil ? exit.config.veil->targetColor : ui::Color::Transparent();
+                }, [&](const Seg& s) { return specFor(s, &EnterExitTransitionConfig::veil, DefaultEnterExitSpring()); }, rt::Key("sharedVeil"));
+            }
+            const auto drawVeil = [veilColor, isEnabled](ContentDrawScope& d) {
+                d.DrawContent();
+                if (isEnabled && !isEnabled()) return;
+                const auto color = veilColor.Value();
+                if (color.Alpha() > 0) d.DrawRect(color, {}, d.GetSize());
+            };
+            // A local veil is outside the scale layer. Keep the fade around both it
+            // and the content; a parent-sized veil instead draws outside the fade.
+            const bool delegate = scaleFade && (!veil || veil->matchParentSize);
+            if (delegate) *scaleFade = alpha;
+            if (veil && veil->matchParentSize) m = DrawWithContent(std::move(m), drawVeil);
             const EnterExitState target = t.TargetState();
             const auto slideCfg = target == EnterExitState::PostExit ? exit.config.slide : enter.config.slide;
             const auto scaleCfg = target == EnterExitState::PostExit ? exit.config.scale : enter.config.scale;
-            return GraphicsLayer(std::move(m), [alpha, scale, slide, slideCfg, scaleCfg, isEnabled](GraphicsLayerParams& p) {
+            m = GraphicsLayer(std::move(m), [alpha, scale, slide, slideCfg, scaleCfg, isEnabled, delegate](GraphicsLayerParams& p) {
                 if (isEnabled && !isEnabled()) return;
-                p.alpha = alpha;
-                p.scaleX = p.scaleY = scale;
+                if (!delegate) p.alpha = alpha.Value();
+                p.scaleX = p.scaleY = scale.Value();
                 if (scaleCfg) { p.originX = scaleCfg->originX; p.originY = scaleCfg->originY; }
-                if (slideCfg && slide < 1) {
+                if (slideCfg && slide.Value() < 1) {
                     const IntOffset o = slideCfg->offset({ int(p.size.width), int(p.size.height) });
-                    p.translationX = float(o.x) * (1 - slide);
-                    p.translationY = float(o.y) * (1 - slide);
+                    const float fraction = 1 - slide.Value();
+                    p.translationX = float(o.x) * fraction;
+                    p.translationY = float(o.y) * fraction;
                 }
             });
+            if (veil && !veil->matchParentSize) m = DrawWithContent(std::move(m), drawVeil);
+            return m;
         }
     }
 
@@ -1225,14 +1253,19 @@ namespace kiln::foundation {
                                         zIndex, std::move(clip));
         SharedContentState* sp = &state;
         auto matched = [sp] { return sp->IsMatchFound(); };
-        out = EnterExitModifier(std::move(out), *av.transition, enter ? *enter : SharedTransitionDefaults::EnterTransition(),
-                                exit ? *exit : SharedTransitionDefaults::ExitTransition(), matched);
         const ResizeMode mode = resizeMode ? *resizeMode : SharedTransitionDefaults::ResizeMode();
-        if (mode.kind == ResizeMode::Kind::ScaleToBounds) {
+        const bool scale = mode.kind == ResizeMode::Kind::ScaleToBounds;
+        AnimatedFloat scaleFade;
+        out = EnterExitModifier(std::move(out), *av.transition, enter ? *enter : SharedTransitionDefaults::EnterTransition(),
+                                exit ? *exit : SharedTransitionDefaults::ExitTransition(), matched, scale && mode.fadeOnScaleLayer ? &scaleFade : nullptr);
+        if (scale) {
             // createContentScaleModifier: Crop clips to the bounds.
             if (mode.contentScale.kind == ContentScale::Kind::Crop)
                 out = GraphicsLayer(std::move(out), [matched](GraphicsLayerParams& p) { p.clip = matched(); });
             out = out.With<SkipNode>(SkipParams{ mode, matched });
+            if (scaleFade.child) out = GraphicsLayer(std::move(out), [matched, scaleFade](GraphicsLayerParams& p) {
+                if (matched()) p.alpha = scaleFade.Value();
+            });
         }
         return out;
     }
@@ -1252,7 +1285,8 @@ namespace kiln::foundation {
                                                                       rt::Key(std::int64_t(reinterpret_cast<std::uintptr_t>(parent))));
             } else {
                 auto& ts = c.Remember<std::shared_ptr<MutableTransitionState<bool>>>([&] {
-                    return std::make_shared<MutableTransitionState<bool>>(element->EnabledEntries().empty() ? callerVisible : !callerVisible);
+                    // A newly composed hidden match has nothing to animate from.
+                    return std::make_shared<MutableTransitionState<bool>>(callerVisible && element->EnabledEntries().empty());
                 });
                 ts->SetTargetState(callerVisible);
                 bounds = &UpdateTransition(*ts);
