@@ -310,7 +310,6 @@ namespace kiln::test {
         d.AdvanceTimeBy(std::chrono::milliseconds(step));
         m_Clock.m_Millis += step;
         m_FrameNanos = m_Clock.m_Millis * 1'000'000;
-        d.RunPending();
         d.RunFrame(m_FrameNanos);
         struct InFrame {
             bool& flag;

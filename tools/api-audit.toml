@@ -182,6 +182,8 @@ modules = [
     "foundation/src/kiln/foundation/VideoSurface.h", "foundation/src/kiln/foundation/Subtitles.h"]
 
 [renamed]
+AndroidUiDispatcher = "Dispatcher"
+"AndroidUiDispatcher.dispatch" = "PostFromAnyThread"
 "PagingSourceFactory.invoke" = "operator"   # a kiln::Function, called
 "MediaItem.LocalConfiguration" = "MediaItem"   # uri, mimeType and subtitles are MediaItem's own fields
 "CreationExtras.kt.plus" = "operator"   # operator+
@@ -1632,6 +1634,8 @@ ViewTreeLifecycleOwner = "Android View tree; a kiln window's owners are set on i
 ViewTreeViewModelStoreOwner = "Android View tree; a kiln window's owners are set on its ui::Owner (SetHostViewModelStoreOwner)"
 AndroidViewModel = "needs an Android Application object, which kiln apps do not have"
 AndroidViewModelFactory = "needs an Android Application object, which kiln apps do not have"
+LifecycleOwnerHostDefaultKey = "Android view_tree_lifecycle_owner tag: App provides the window owner via LocalLifecycleOwner (CurrentLifecycleOwner)"
+SavedStateRegistryOwnerHostDefaultKey = "Android view_tree_saved_state_registry_owner tag: App provides the window owner via LocalSavedStateRegistryOwner (CurrentSavedStateRegistryOwner)"
 ViewModelStoreOwnerHostDefaultKey = "Compose's host-default lookup; kiln falls back to the window's owner (CurrentViewModelStoreOwner)"
 hasKeysMissingFrom = "kiln's configuration is a struct of typed fields; Equivalent compares them"
 DelegatingNode = "kiln nodes implement several capability interfaces themselves; nothing to delegate to"

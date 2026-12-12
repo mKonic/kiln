@@ -2,37 +2,91 @@
 #include <kiln/Function.h>
 
 #include <algorithm>
+#include <atomic>
 #include <utility>
 
 namespace kiln::rt {
+
+    namespace {
+        std::mutex tracerMutex;
+        std::shared_ptr<UiDispatcherTracer> dispatcherTracer;
+        std::atomic<bool> tracerInstalled{ false };
+        std::atomic<std::int64_t> nextFlow{ 1 };
+
+        std::shared_ptr<UiDispatcherTracer> EnabledTracer() {
+            if (!tracerInstalled.load(std::memory_order_acquire)) return {};
+            std::shared_ptr<UiDispatcherTracer> tracer;
+            {
+                std::lock_guard lock(tracerMutex);
+                tracer = dispatcherTracer;
+            }
+            if (tracer && !tracer->IsEnabled()) tracer.reset();
+            return tracer;
+        }
+        struct DispatchSection {
+            UiDispatcherTracer* tracer;
+            DispatchSection(UiDispatcherTracer* t, std::string_view name, std::span<const std::int64_t> flows = {}) : tracer(t) {
+                if (tracer) tracer->BeginSection(name, flows);
+            }
+            ~DispatchSection() { if (tracer) tracer->EndSection(); }
+        };
+    }
+
+    void Dispatcher::SetTracer(std::shared_ptr<UiDispatcherTracer> tracer) {
+        std::lock_guard lock(tracerMutex);
+        dispatcherTracer.swap(tracer);
+        tracerInstalled.store(bool(dispatcherTracer), std::memory_order_release);
+    }
+    void Dispatcher::RemoveTracer() { SetTracer(nullptr); }
 
     Dispatcher& Dispatcher::Main() {
         thread_local Dispatcher d;
         return d;
     }
 
-    void Dispatcher::Post(kiln::Function<void()> fn) {
-        m_Queue.push_back(std::move(fn));
-        if (wake) wake();
-    }
+    void Dispatcher::Post(kiln::Function<void()> fn) { Enqueue(std::move(fn), false); }
+    void Dispatcher::PostFromAnyThread(kiln::Function<void()> fn) { Enqueue(std::move(fn), true); }
 
-    void Dispatcher::PostFromAnyThread(kiln::Function<void()> fn) {
-        std::lock_guard lock(m_RemoteMutex);
-        m_Remote.push_back(std::move(fn));
-        if (m_RemoteWake) m_RemoteWake();
-    }
-
-    void Dispatcher::RunPending() {
+    void Dispatcher::Enqueue(kiln::Function<void()> fn, bool remote) {
+        const auto tracer = EnabledTracer();
+        const std::int64_t flow = tracer ? nextFlow.fetch_add(1, std::memory_order_relaxed) : 0;
+        if (tracer) tracer->Instant("UiDispatcher:Queued", { &flow, 1 });
+        std::size_t size;
         {
-            std::lock_guard lock(m_RemoteMutex);
-            for (auto& fn : m_Remote) m_Queue.push_back(std::move(fn));
-            m_Remote.clear();
+            std::lock_guard lock(m_QueueMutex);
+            m_Queue.push_back({ std::move(fn), flow });
+            size = m_Queue.size();
+            if (remote && m_RemoteWake) m_RemoteWake();
         }
-        // Drain including work posted while draining (trampoline, AndroidUiDispatcher:77-96).
-        while (!m_Queue.empty()) {
-            auto queue = std::move(m_Queue);
-            m_Queue.clear();
-            for (auto& fn : queue) fn();
+        if (tracer) tracer->Counter("UiDispatcher:QueueSize", std::int64_t(size));
+        if (!remote && wake) wake();
+    }
+
+    void Dispatcher::RunPending() { Drain("UiDispatcher:HandlerRun"); }
+
+    void Dispatcher::Drain(std::string_view section) {
+        // AndroidUiDispatcher.performTrampolineDispatch: take one at a time. A task posted
+        // by another thread during the drain also runs before this frame's callbacks.
+        {
+            const auto tracer = EnabledTracer();
+            DispatchSection dispatch(tracer.get(), section);
+            for (;;) {
+                std::optional<Posted> task;
+                std::size_t size;
+                {
+                    std::lock_guard lock(m_QueueMutex);
+                    if (!m_Queue.empty()) {
+                        task.emplace(std::move(m_Queue.front()));
+                        m_Queue.pop_front();
+                    }
+                    size = m_Queue.size();
+                }
+                if (tracer) tracer->Counter("UiDispatcher:QueueSize", std::int64_t(size));
+                if (!task) break;
+                if (tracer && !task->flowId) task->flowId = nextFlow.fetch_add(1, std::memory_order_relaxed);
+                DispatchSection work(tracer.get(), "UiDispatcher:UiTask", { &task->flowId, 1 });
+                task->run();
+            }
         }
         const auto now = Now();
         std::vector<Timer> due;
@@ -50,6 +104,7 @@ namespace kiln::rt {
     }
 
     void Dispatcher::RunFrame(std::int64_t frameTimeNanos) {
+        Drain("UiDispatcher:ChoreographerFrame");
         m_LastFrameNanos = frameTimeNanos;
         auto waiters = std::move(m_FrameWaiters);
         m_FrameWaiters.clear();

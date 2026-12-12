@@ -13,11 +13,14 @@
 #include <kiln/Function.h>
 #include <coroutine>
 #include <cstdint>
+#include <deque>
 #include <exception>
 #include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -154,21 +157,38 @@ namespace kiln::rt {
         std::shared_ptr<JobState> m_State;
     };
 
+    // AndroidUiDispatcher.android.kt: a Queued instant and a UiTask section share a flow
+    // ID. Posting and queue counters can come from any thread. Sections run on the UI
+    // thread. Implementations must not throw or keep the borrowed spans.
+    class UiDispatcherTracer {
+    public:
+        virtual ~UiDispatcherTracer() = default;
+        virtual bool IsEnabled() const = 0;
+        virtual void Instant(std::string_view name, std::span<const std::int64_t> flowIds) = 0;
+        virtual void BeginSection(std::string_view name, std::span<const std::int64_t> flowIds) = 0;
+        virtual void EndSection() = 0;
+        virtual void Counter(std::string_view name, std::int64_t value) = 0;
+    };
+
     // The main-thread dispatcher: a task queue drained before each frame and on idle, frame
     // waiters resumed together with the vsync time, and timers.
     class Dispatcher {
     public:
         using Clock = std::chrono::steady_clock;
 
+        // Process-wide, including dispatchers that already exist. In-flight sections
+        // always close on the tracer they opened on.
+        static void SetTracer(std::shared_ptr<UiDispatcherTracer> tracer);
+        static void RemoveTracer();
+
         void Post(kiln::Function<void()> fn);
-        // Post from another thread (a background task handing its result back): queued under a
-        // lock, run by the next RunPending on this dispatcher's thread; wakes the host through
-        // the remote wake (which must be safe to call from any thread).
+        // Thread-safe, with the same FIFO order as Post. Wakes the host through the
+        // remote wake (which must be safe to call from any thread).
         void PostFromAnyThread(kiln::Function<void()> fn);
-        void SetRemoteWake(kiln::Function<void()> fn) { std::lock_guard lock(m_RemoteMutex); m_RemoteWake = std::move(fn); }
-        // Runs posted work, then due timers. The host calls this before each frame and when idle.
+        void SetRemoteWake(kiln::Function<void()> fn) { std::lock_guard lock(m_QueueMutex); m_RemoteWake = std::move(fn); }
+        // Runs posted work, then due timers, on an idle wake.
         void RunPending();
-        // Resumes every NextFrame() waiter with the same frame time (animations step together).
+        // Drains pending work before resuming every NextFrame() waiter at the same vsync.
         void RunFrame(std::int64_t frameTimeNanos);
         // The frame time RunFrame last ran with (AnimationUtils.currentAnimationTimeMillis while drawing).
         std::int64_t LastFrameTimeNanos() const { return m_LastFrameNanos; }
@@ -199,9 +219,11 @@ namespace kiln::rt {
     private:
         struct FrameWaiter { std::uint64_t id; std::coroutine_handle<> h; std::int64_t* out; std::weak_ptr<JobState> job; };
         struct Timer { std::uint64_t id; Clock::time_point at; std::coroutine_handle<> h; std::weak_ptr<JobState> job; };
-        std::vector<kiln::Function<void()>> m_Queue;
-        std::mutex m_RemoteMutex;
-        std::vector<kiln::Function<void()>> m_Remote;
+        struct Posted { kiln::Function<void()> run; std::int64_t flowId; };
+        void Enqueue(kiln::Function<void()> fn, bool remote);
+        void Drain(std::string_view section);
+        std::mutex m_QueueMutex;
+        std::deque<Posted> m_Queue;
         kiln::Function<void()> m_RemoteWake;
         std::vector<FrameWaiter> m_FrameWaiters;
         std::vector<Timer> m_Timers;

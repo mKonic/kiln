@@ -679,7 +679,6 @@ namespace kiln {
         // vsync time, then stages (state apply + recomposition, measure, layout), then drawing.
         {
             trace::Section s("Recomposer:animation");
-            m_Dispatcher.RunPending();
             m_Dispatcher.RunFrame(std::int64_t(timeSeconds * 1e9));
         }
         phase(m_Phases.animate);

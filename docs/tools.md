@@ -50,7 +50,7 @@ bundletool, downloaded once to `~/.cache/kiln` and checked against its checksum,
 | `tools/bridge-test` | Runs the JVM bridge's checks on a device: no activity, with one, and after it |
 | `tools/vtouchpad/run [script]` | Plays trackpad gestures on a rooted device that has no trackpad |
 | `tools/docs-check [file.md...]` | Compiles the C++ and C code blocks in `docs/` against the host build |
-| `tools/api-audit --scoped [module...]` | Checks upstream API names against each module's native counterpart headers. In `tools/api-audit.toml`, a key can be qualified by file (`IntOffset.kt.minus`) or module (`glance/glance:Alignment.Horizontal`) so that it maps one name only |
+| `tools/api-audit --scoped [module...]` | Checks API names at the revisions in `tools/upstreams.toml` against each module's native headers. Use `--androidx DIR` or `--media3 DIR` to review API dumps from a working tree instead. Qualify names in `tools/api-audit.toml` by file (`IntOffset.kt.minus`) or module (`glance/glance:Alignment.Horizontal`) to map one name only |
 
 ## Testing
 
@@ -180,6 +180,11 @@ adb shell atrace --async_dump -a com.example.notes > trace.txt
 Add sections of your own with `kiln::trace::Section` (`kiln/Trace.h`): it lasts for its
 scope, and costs one check when nothing is being recorded. `kiln::trace::Counter` plots a
 value. From C, `kiln_trace_begin` and `kiln_trace_end`.
+
+To trace posted work across threads, pass a `std::shared_ptr<kiln::rt::UiDispatcherTracer>`
+to `kiln::rt::Dispatcher::SetTracer`. Match the flow ID of `UiDispatcher:Queued` on the
+posting thread to `UiDispatcher:UiTask` on the dispatcher thread. Queue size counters
+can arrive on either thread. `Dispatcher::RemoveTracer()` stops tracing process-wide.
 
 ## App size
 

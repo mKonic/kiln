@@ -12,12 +12,13 @@ A name that kiln spells differently, or that does not apply (Android views, tool
 plumbing), goes in tools/api-audit.toml with the kiln spelling or the reason ("Class.member" for
 members). Use --scoped to require matches in the module's declared counterpart headers;
 without it the original repository-wide name inventory is available for comparison.
+By default read the revisions in upstreams.toml, not the working trees. An explicit --androidx
+or --media3 directory selects its on-disk API dumps instead (for reviewing an update).
 """
-import argparse, fnmatch, os, re, sys, tomllib
+import argparse, fnmatch, io, os, re, subprocess, sys, tomllib
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_ANDROIDX = os.path.expanduser("~/dev/os/inspiration/androidx-compose")
-DEFAULT_MEDIA3 = os.path.expanduser("~/dev/os/inspiration/media3")
 # Members every class has, or that only Kotlin / Java plumbing uses.
 PLUMBING = {"equals", "hashcode", "tostring", "copy", "describecontents", "writetoparcel", "values", "valueof",
             "entries", "getentries", "creator", "newarray", "createfromparcel", "builder", "build", "companion"}
@@ -119,10 +120,10 @@ def counterpart_ids(headers, name, cache):
     return ids
 
 
-def class_members(path, class_filter):
+def class_members(dump, class_filter):
     """Yields (class, member) for each public member of the followed, non-deprecated classes."""
     cls = None
-    with open(path) as f:
+    with io.StringIO(dump) as f:
         for line in f:
             m = CLASS.match(line)
             if m:
@@ -201,11 +202,11 @@ def operator_known(name, member, headers):
     return False
 
 
-def api_names(path, class_filter=None):
+def api_names(dump, class_filter=None):
     """Yields (group, name): group is the Kotlin file (FooKt) for top-level members, else the class."""
     cls = None          # current class name
     top_level = False   # the class is a FooKt file facade
-    with open(path) as f:
+    with io.StringIO(dump) as f:
         for line in f:
             m = CLASS.match(line)
             if m:
@@ -246,14 +247,26 @@ def triage_keys(name):
     return [".".join(parts[i:]).lower() for i in range(len(parts))]
 
 
+def api_dump(upstream, override, path):
+    if override:
+        return (Path(override) / path).read_text(encoding="utf-8")
+    checkout = Path(upstream["checkout"]).expanduser()
+    if not checkout.is_absolute():
+        checkout = Path(ROOT) / checkout
+    spec = f"{upstream['rev']}:{path}"
+    return subprocess.check_output(["git", "-C", checkout, "show", spec], encoding="utf-8")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--androidx", default=DEFAULT_ANDROIDX)
-    ap.add_argument("--media3", default=DEFAULT_MEDIA3)
+    ap.add_argument("--androidx", help="read working-tree API dumps instead of the pinned AndroidX revision")
+    ap.add_argument("--media3", help="read api.txt from this directory instead of the pinned Media3 revision")
     ap.add_argument("--no-members", action="store_true")
     ap.add_argument("--scoped", action="store_true", help="match names only in each module's native counterpart headers")
     ap.add_argument("modules", nargs="*")
     a = ap.parse_args()
+    with open(os.path.join(ROOT, "tools", "upstreams.toml"), "rb") as f:
+        upstreams = tomllib.load(f)
     with open(os.path.join(ROOT, "tools", "api-audit.toml"), "rb") as f:
         triage = tomllib.load(f)
     renamed = {k.lower(): v for k, v in triage.get("renamed", {}).items()}
@@ -282,16 +295,16 @@ def main():
                 headers, ids, cache = scope_cache[selectors]
             except (KeyError, ValueError) as e:
                 ap.error(f"{module}: {e}" if isinstance(e, ValueError) else f"{module}: no header scope configured")
-        if module.startswith("media3:"):
-            path = os.path.join(a.media3, "api.txt")
-        else:
-            path = os.path.join(a.androidx, module, "api", "current.txt")
-        if not os.path.exists(path):
-            print(f"## {module}: no api/current.txt (add it to the sparse checkout)")
-            continue
+        try:
+            if module.startswith("media3:"):
+                dump = api_dump(upstreams["media3"], a.media3, "api.txt")
+            else:
+                dump = api_dump(upstreams["androidx"], a.androidx, f"{module}/api/current.txt")
+        except (OSError, subprocess.CalledProcessError) as e:
+            ap.error(f"{module}: cannot read API dump: {e}")
         missing = {}
         seen = set()
-        for group, name in api_names(path, class_filter):
+        for group, name in api_names(dump, class_filter):
             key = name.split("::")[-1]
             if (group, key) in seen:
                 continue
@@ -315,7 +328,7 @@ def main():
             missing.setdefault(group, []).append(name)
         if not a.no_members:
             seen_members = set()
-            for cls, member in class_members(path, class_filter):
+            for cls, member in class_members(dump, class_filter):
                 short = cls.split(".")[-1]
                 key = f"{short}.{member}".lower()
                 if key in seen_members or member.lower() in PLUMBING:
