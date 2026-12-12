@@ -231,9 +231,11 @@ namespace kiln::foundation {
     // leaves the composition) while it goes to false.
     // In a deferred phase (the transition has a pending target) mutableTransform moves the
     // content by hand; forceVisible keeps it composed after its exit (interrupted content).
+    // `inner` goes inside the enter/exit modifiers: it sees the content's own size.
     void AnimatedEnterExit(Transition<bool>& visibility, const Modifier& modifier, kiln::Function<void()> content,
                            const EnterTransition& enter, const ExitTransition& exit, rt::Key key = {},
-                           std::shared_ptr<MutableTransform> mutableTransform = nullptr, bool forceVisible = false);
+                           std::shared_ptr<MutableTransform> mutableTransform = nullptr, bool forceVisible = false,
+                           const Modifier& inner = {});
 
     namespace detail {
         // AnimatedVisibilityImpl's layout: in a lookahead pass, content on its way out takes no

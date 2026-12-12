@@ -372,7 +372,7 @@ namespace kiln::foundation {
 
     void AnimatedEnterExit(Transition<bool>& t, const Modifier& modifier, kiln::Function<void()> content,
                            const EnterTransition& enterArg, const ExitTransition& exitArg, rt::Key key,
-                           std::shared_ptr<MutableTransform> mutableTransform, bool forceVisible) {
+                           std::shared_ptr<MutableTransform> mutableTransform, bool forceVisible, const Modifier& inner) {
         auto& c = *rt::Composition::Current();
         auto& tracker = c.Remember<std::shared_ptr<EnterExitTracker>>([] { return std::make_shared<EnterExitTracker>(); }, {}, key);
         // targetEnterExit: where each of the transition's states puts this content.
@@ -593,6 +593,7 @@ namespace kiln::foundation {
             l.originY = o.pivotFractionY;
         });
         if (!veilMatchParent) m = DrawWithContent(std::move(m), drawVeil);
+        m = m.Then(inner);
         auto& scope = c.Remember<std::shared_ptr<AnimatedVisibilityScope>>([] { return std::make_shared<AnimatedVisibilityScope>(); }, {}, key);
         scope->transition = &scopeTransition;
         // AnimatedEnterExitMeasurePolicy measures the content with the incoming constraints,
@@ -886,7 +887,8 @@ namespace kiln::foundation {
                 pd.target = target;
                 pd.scope = pending ? ScopeFor(*root, target, *pending) : nullptr;
                 pd.transform = nullptr;
-                if (pending) pd.transform = target != *pending && mutableTransformSpec ? mutableTransformSpec(*pd.scope) : MakeMutableContentTransform();
+                // One content key on both sides: one content, moved by neither side's transform.
+                if (pending) pd.transform = contentKey(target) != contentKey(*pending) && mutableTransformSpec ? mutableTransformSpec(*pd.scope) : MakeMutableContentTransform();
             }
             auto pendingScope = pd.scope;
             auto mutableData = pd.transform;
@@ -1022,10 +1024,12 @@ namespace kiln::foundation {
                         const bool forceVisible = deferred && int(index) >= int(order.size()) - MaxInterruptionRetention;
                         const char* role = k == target ? "target" : isPendingContent && k != current ? "pending" : "other";
                         Modifier im = LayoutId(ZIndex(Modifier{}, cached.spec.targetContentZIndex), role);
-                        // targetSizeMap[state]: the content's lookahead size, else its measured one.
+                        // targetSizeMap[state] (the AnimatedVisibilityScope's targetSize): the
+                        // content's own lookahead size, else its measured one, inside the
+                        // enter/exit modifiers (an expanding content counts at its full size).
                         auto& sawLookahead = cc.Remember<std::shared_ptr<bool>>([] { return std::make_shared<bool>(false); });
                         auto seen = sawLookahead;
-                        im = LayoutMod(std::move(im), [sizes, k, seen, isTarget = k == target](MeasureScope& s, Measurable& measurable, const Constraints& cs) {
+                        Modifier sizeRecorder = LayoutMod(Modifier{}, [sizes, k, seen, isTarget = k == target](MeasureScope& s, Measurable& measurable, const Constraints& cs) {
                             Placeable& p = measurable.Measure(cs);
                             const IntSize sz{ p.Width(), p.Height() };
                             if (s.IsLookingAhead()) *seen = true;
@@ -1039,7 +1043,8 @@ namespace kiln::foundation {
                         cc.DisposableEffect(rt::Keys(k), [sizes, k] {
                             return kiln::Function<void()>([sizes, k] { sizes->targetSizes.erase(k); });
                         });
-                        AnimatedEnterExit(visibility, im, [content, k] { content(StateKey(k)); }, cached.spec.enter, cached.exit, {}, transform, forceVisible);
+                        AnimatedEnterExit(visibility, im, [content, k] { content(StateKey(k)); }, cached.spec.enter, cached.exit, {}, transform, forceVisible,
+                                          sizeRecorder);
                     }, rt::Key(std::int64_t(keys[index])));
                 }
             });
