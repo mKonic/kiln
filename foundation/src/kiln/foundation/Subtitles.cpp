@@ -81,9 +81,34 @@ namespace kiln::foundation {
             return text::AnnotatedString(t.Text(), std::move(kept));
         }
 
+        // SubtitlePainter.setupBitmapLayout / drawBitmapLayout: the image at its anchors, scaled
+        // to the cue's size (and bitmapHeight, else its aspect ratio), filtered.
+        void PaintBitmapCue(ui::DrawScope& d, const Cue& cue, int parentLeft, int parentTop, int parentRight, int parentBottom) {
+            const gfx::ImageBitmap& bitmap = cue.bitmap;
+            if (bitmap.Width() <= 0 || bitmap.Height() <= 0) return;
+            const int parentWidth = parentRight - parentLeft, parentHeight = parentBottom - parentTop;
+            const float anchorX = float(parentLeft) + float(parentWidth) * cue.position;
+            const float anchorY = float(parentTop) + float(parentHeight) * cue.line;
+            const int width = int(std::lround(float(parentWidth) * cue.size));
+            const int height = cue.bitmapHeight != Cue::kDimenUnset ? int(std::lround(float(parentHeight) * cue.bitmapHeight))
+                                                                    : int(std::lround(float(width) * (float(bitmap.Height()) / float(bitmap.Width()))));
+            const int x = int(std::lround(cue.positionAnchor == Cue::kAnchorTypeEnd      ? anchorX - float(width)
+                                          : cue.positionAnchor == Cue::kAnchorTypeMiddle ? anchorX - float(width / 2)
+                                                                                         : anchorX));
+            const int y = int(std::lround(cue.lineAnchor == Cue::kAnchorTypeEnd      ? anchorY - float(height)
+                                          : cue.lineAnchor == Cue::kAnchorTypeMiddle ? anchorY - float(height / 2)
+                                                                                     : anchorY));
+            d.DrawImage(bitmap, { 0, 0, float(bitmap.Width()), float(bitmap.Height()) }, { float(x), float(y) }, { float(width), float(height) }, 1,
+                        nullptr, gfx::FilterQuality::Medium);
+        }
+
         // SubtitlePainter.draw for a text cue in the box [left, right) x [top, bottom).
         void PaintCue(ui::DrawScope& d, TextMeasurer& measurer, const Cue& cue, const CaptionStyle& style, float defaultTextSizePx,
                       float cueTextSizePx, float bottomPaddingFraction, int parentLeft, int parentTop, int parentRight, int parentBottom) {
+            if (cue.bitmap) {
+                PaintBitmapCue(d, cue, parentLeft, parentTop, parentRight, parentBottom);
+                return;
+            }
             if (cue.text.Empty()) return;
             const std::uint32_t windowColor = cue.windowColorSet ? cue.windowColor : style.windowColor;
             const int parentWidth = parentRight - parentLeft, parentHeight = parentBottom - parentTop;

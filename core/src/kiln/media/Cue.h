@@ -4,9 +4,9 @@
 // of text to show over the video, placed in the viewport by line and position; CuesWithTiming is
 // what a parser reads (cues and when they show); CueGroup is what shows at a moment.
 //
-// Not ported: bitmap cues (Cue.bitmap, bitmapHeight), which only the image subtitle formats
-// (PGS, DVB, VobSub) produce, and those formats aren't ported.
+// A cue is text, or an image (bitmap: TTML images and the image formats) placed the same way.
 
+#include "kiln/graphics/Image.h"
 #include "kiln/media/MediaItem.h"
 #include "kiln/text/AnnotatedString.h"
 #include <kiln/Function.h>
@@ -39,6 +39,9 @@ namespace kiln::media {
         enum class Alignment { Normal, Center, Opposite };
 
         text::AnnotatedString text;
+        // An image cue: drawn size wide (bitmapHeight high, unset: keeping its aspect ratio).
+        gfx::ImageBitmap bitmap;
+        float bitmapHeight = kDimenUnset;
         std::optional<Alignment> textAlignment;     // unset: centred
         std::optional<Alignment> multiRowAlignment;
         float line = kDimenUnset;

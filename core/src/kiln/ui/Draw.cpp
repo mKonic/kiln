@@ -889,7 +889,12 @@ namespace kiln::ui {
     void DrawScope::DrawImage(const gfx::ImageBitmap& image, Rect src, Offset dst, Size size, float alpha, const gfx::ColorFilter* filter,
                               gfx::FilterQuality quality) {
         if (m_Recording) { m_Recording->push_back([image, src, dst, size, alpha, f = Opt(filter), quality](DrawScope& d) { d.DrawImage(image, src, dst, size, alpha, f ? &*f : nullptr, quality); }); return; }
-        if (!m_Target.quads || !m_Target.images || !image) return;
+        if (!m_Target.quads) {
+            if (auto* probe = detail::DrawInspection::current; probe && image)
+                probe->Image(m_State.m, { dst.x, dst.y, dst.x + size.width, dst.y + size.height }, image, quality);
+            return;
+        }
+        if (!m_Target.images || !image) return;
         const float a = alpha * m_State.alpha;
         if (a <= 0) return;
         const AtlasPage* page = m_Target.images->PageFor(image);

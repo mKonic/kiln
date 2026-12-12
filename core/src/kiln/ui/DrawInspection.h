@@ -11,6 +11,7 @@ namespace kiln::ui::detail {
         virtual void Path(const gfx::Matrix&, const gfx::Path&, const gfx::Brush&, const gfx::Stroke*) {}
         virtual void Paragraph(const gfx::Matrix&, Rect) {}
         virtual void Layer(const gfx::Matrix&, Rect, float) {}
+        virtual void Image(const gfx::Matrix&, Rect, const gfx::ImageBitmap&, gfx::FilterQuality) {}
         inline static thread_local DrawInspection* current = nullptr;
     };
 }
