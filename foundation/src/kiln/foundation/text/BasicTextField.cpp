@@ -151,7 +151,14 @@ namespace kiln::foundation {
                 }
                 f->selection->SetTextToolbarShown(true);
             }
+            // isPasswordInput: a password field or a password keyboard type.
+            bool PasswordInput() const { return options.isPassword || ui::IsPasswordKeyboard(keyboard.keyboardType.value_or(ui::KeyboardType::Text)); }
             void UpdateBehaviors(const std::optional<std::string>& localeList) {
+                if (PasswordInput()) {   // no smart selection (TextClassifier) for passwords
+                    if (selection) selection->platformSelectionBehaviors = nullptr;
+                    behaviors.reset();
+                    return;
+                }
                 std::vector<std::string> locales = SplitLocaleList(localeList);
                 if (behaviors && behaviors->GetOwner() == owner && behaviors->Locales() == locales) return;
                 if (selection) selection->platformSelectionBehaviors = nullptr;
@@ -1172,6 +1179,8 @@ namespace kiln::foundation {
         f.toolbar.toolbarProvider = rt::Composition::Current()->Read(LocalTextContextMenuToolbarProvider);
         f.keyboard = resolved;
         f.selection->Update(f.owner, f.selection->density, options.enabled, options.readOnly, options.isPassword);
+        if (const bool pk = ui::IsPasswordKeyboard(resolved.keyboardType.value_or(ui::KeyboardType::Text)); f.selection->passwordKeyboard.Peek() != pk)
+            f.selection->passwordKeyboard.Set(pk);
         if (f.owner) f.UpdateBehaviors(options.textStyle.span.localeList);
         f.layout->onTextLayout = options.onTextLayout;
         if (f.SpellCheckOn()) f.RequestSpellCheck();
@@ -1189,8 +1198,7 @@ namespace kiln::foundation {
                             options.inputTransformation, comp.Read(LocalAutofillHighlightColor) };
         // stylusHandwriting: a stroke on or near the field focuses it and starts handwriting
         // (password fields only focus).
-        const ui::KeyboardType kt = resolved.keyboardType.value_or(ui::KeyboardType::Text);
-        const bool handwritingEnabled = !options.isPassword && kt != ui::KeyboardType::Password && kt != ui::KeyboardType::NumberPassword;
+        const bool handwritingEnabled = !f.PasswordInput();
         StylusHandwritingCallbacks hw;
         hw.isFocused = [field] { return field->nodeFocused; };
         hw.requestFocus = [field] { field->RequestFocus(); };

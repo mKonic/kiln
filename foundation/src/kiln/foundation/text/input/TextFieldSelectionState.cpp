@@ -833,6 +833,7 @@ namespace kiln::foundation {
     }
 
     void TextFieldSelectionState::LookUp() {
+        if (!IsCopyAllowed()) return;
         const TextFieldCharSequence v = textFieldState.VisualText();
         StartLookUpActivity(owner, v.text.substr(std::size_t(v.selection.Min()), std::size_t(v.selection.Length())));
     }
@@ -869,12 +870,16 @@ namespace kiln::foundation {
                 scope.Separator();
             }
         }
-        AddPlatformTextContextMenuItems(scope, owner, Editable(), &v.text, v.selection, platformSelectionBehaviors, [&](TextContextMenuBuilderScope& sc) {
+        // Password input: no text for the TextClassifier or the process text activities, and no
+        // Look Up (TextView's parity for passwords).
+        const bool passwordInput = IsPasswordInput();
+        AddPlatformTextContextMenuItems(scope, owner, Editable(), passwordInput ? nullptr : &v.text, v.selection,
+                                        passwordInput ? nullptr : platformSelectionBehaviors, [&](TextContextMenuBuilderScope& sc) {
             sc.Separator();
             item(sc, TextContextMenuKeys::Cut, IsCutAllowed(), [this] { Cut(); });
             item(sc, TextContextMenuKeys::Copy, IsCopyAllowed(), [this] { Copy(m_TextToolbarShown.Peek()); });
             item(sc, TextContextMenuKeys::Paste, CanShowPasteMenuItem(), [this] { Paste(); });
-            item(sc, TextContextMenuKeys::LookUp, CanShowLookUpMenuItem(), [this] { LookUp(); });
+            if (!passwordInput) item(sc, TextContextMenuKeys::LookUp, CanShowLookUpMenuItem(), [this] { LookUp(); });
             item(sc, TextContextMenuKeys::SelectAll, CanShowSelectAllMenuItem(), [this] { SelectAll(); }, TextToolbarState::Selection,
                  [this] { return !m_TextToolbarShown.Peek(); });
             item(sc, TextContextMenuKeys::Autofill, CanShowAutofillMenuItem() && owner && owner->Autofill(), [this] { Autofill(); });

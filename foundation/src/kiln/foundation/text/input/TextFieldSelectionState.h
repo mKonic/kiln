@@ -72,6 +72,10 @@ namespace kiln::foundation {
         // Smart selection (null: none), and the toolbar handler the core node keeps
         // (ToolbarRequester).
         PlatformSelectionBehaviors* platformSelectionBehaviors = nullptr;
+        // A password keyboard type (KeyboardType.isPassword), observed so an open toolbar
+        // follows it; with isPassword, the field's text stays out of the platform's menu items.
+        rt::State<bool> passwordKeyboard{ false };
+        bool IsPasswordInput() const { return isPassword || passwordKeyboard.Get(); }
         TextContextMenuToolbarHandler* toolbarHandler = nullptr;
         // requestAutofillAction (null: no Autofill item).
         kiln::Function<void()> requestAutofill;

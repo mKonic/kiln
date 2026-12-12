@@ -820,6 +820,59 @@ TEST(SmartSelectionGrowsTheWordAndLeadsTheToolbar) {
     CHECK(!h.owner.TextToolbarShown());
 }
 
+// 573825f8145: password fields (a password keyboard type, or a secure text field) get no smart
+// selection or TextClassifier, no process text items and no Look Up.
+TEST(PasswordFieldsKeepTheirTextFromTheClassifierAndProcessText) {
+    for (const bool secure : { false, true }) {
+        FieldHarness h;
+        h.owner.Config().longPressTimeoutMillis = 40;
+        int sessions = 0, suggested = 0;
+        ui::TextClassifierHost host;
+        host.createSession = [&](ui::SelectedTextType) { ++sessions; return 1; };
+        host.suggestSelection = [&](int, const std::u16string& text, int, int, const std::vector<std::string>&, auto done) {
+            ++suggested;
+            done(std::pair{ 0, int(text.size()) }, ui::TextClassificationInfo{ 7, { "Map" }, false });
+        };
+        host.classifyText = [&](int, const std::u16string&, int, int, const std::vector<std::string>&, auto done) {
+            done(ui::TextClassificationInfo{ 8, { "Other" }, false });
+        };
+        host.releaseClassification = [](int) {};
+        host.processTextActivities = [] { return std::vector<std::string>{ "Translate" }; };
+        host.processText = [](int, bool, const std::u16string&) {};
+        h.owner.SetTextClassifierHost(host);
+        TextFieldState state("hello big world");
+        h.comp.SetContent([&] {
+            Column(Modifier{}, [&] {
+                if (secure) {
+                    BasicSecureTextFieldOptions o;
+                    o.textStyle = text::TextStyle(text::Sp(20));
+                    o.textObfuscationMode = TextObfuscationMode::Visible;
+                    BasicSecureTextField(state, {}, o);
+                } else {
+                    BasicTextFieldOptions o = Style20();
+                    o.keyboardOptions.keyboardType = ui::KeyboardType::NumberPasswordSigned;
+                    BasicTextField(state, {}, o);
+                }
+            });
+        });
+        h.Pump({ 300, 300 });
+        using ui::PointerEventType;
+        using ui::PointerType;
+        SendPointer(h, PointerType::Touch, PointerEventType::Press, 75, 10, true);
+        WaitMs(h, 80);
+        SendPointer(h, PointerType::Touch, PointerEventType::Release, 75, 10, false);
+        h.Pump({ 300, 300 });
+        CHECK_EQ(sessions, 0);
+        CHECK_EQ(suggested, 0);
+        CHECK(h.owner.TextToolbarShown() && !h.owner.TextToolbarEntries().empty());
+        for (const auto& e : h.owner.TextToolbarEntries()) {
+            CHECK(e.kind != ui::TextToolbarEntry::Kind::Classification);
+            CHECK(e.label != "Translate");
+            CHECK(e.id != ui::TextToolbarItemId::LookUp);
+        }
+    }
+}
+
 TEST(SecureFieldMasksAndRevealsTheLastTypedCharacter) {
     FieldHarness h;
     TextFieldState state("");
