@@ -15,6 +15,7 @@
 #include "kiln/media/Webvtt.h"
 #include "kiln/media/stream/SegmentProbe.h"
 #include "kiln/media/stream/AdaptiveSource.h"
+#include "kiln/media/stream/MatroskaText.h"
 #include "kiln/media/stream/Mp4Text.h"
 #include "kiln/media/stream/BandwidthMeter.h"
 #include "kiln/media/stream/SegmentStream.h"
@@ -41,6 +42,7 @@
 #include <algorithm>
 #include <chrono>
 #include <atomic>
+#include <cerrno>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
@@ -759,6 +761,9 @@ namespace kiln::android {
                 m_Audio.reset();
                 m_EmbeddedText.reset();
                 m_EmbeddedTextParser.reset();
+                m_MatroskaText.reset();
+                m_MatroskaTrack = 0;
+                m_MatroskaTextBusy = false;
                 m_Rtsp.reset();   // TEARDOWN, the loaders stop
                 m_Source.reset();
                 m_VideoStream.reset();
@@ -819,6 +824,7 @@ namespace kiln::android {
                 AMediaExtractor_delete(probe);
                 if (probeSource) AMediaDataSource_delete(probeSource);
                 if (!anyAudioOrVideo) return Fail("no audio or video in " + uri, media::PlaybackException::ParsingContainerUnsupported);
+                OpenMatroskaText();
                 const auto [videoIndex, audioIndex] = SelectTracks();
                 ReportTracks(videoIndex, audioIndex);
                 if (videoIndex >= 0 && !(m_Video = OpenTrack(videoIndex)))
@@ -833,6 +839,30 @@ namespace kiln::android {
                 m_State.durationMs = m_DurationUs >= 0 ? m_DurationUs / 1000 : -1;
                 m_Network = uri.starts_with("http://") || uri.starts_with("https://");
                 FinishOpen(std::max<std::int64_t>(startUs, 0));
+            }
+
+            // The platform's MatroskaExtractor only exposes A/V, so inspect the seekable source
+            // for subtitle tracks without handing its video or audio samples to another decoder.
+            void OpenMatroskaText() {
+                const Source& source = *m_Source;
+                const auto size = source.bytes ? std::int64_t(source.bytes->size()) : source.length;
+                if (size <= 0 || (!source.bytes && source.fd < 0)) return;
+                try {
+                    m_MatroskaText = media::stream::MatroskaTextExtractor::Open(std::uint64_t(size),
+                        [&source](std::uint64_t position, std::span<std::uint8_t> dest) -> std::size_t {
+                            if (source.bytes) {
+                                const auto n = std::min(dest.size(), source.bytes->size() - std::size_t(position));
+                                std::memcpy(dest.data(), source.bytes->data() + position, n);
+                                return n;
+                            }
+                            ssize_t n;
+                            do { n = pread64(source.fd, dest.data(), dest.size(), source.offset + off64_t(position)); }
+                            while (n < 0 && errno == EINTR);
+                            return n > 0 ? std::size_t(n) : 0;
+                        });
+                } catch (const std::exception&) {
+                    // Missing or malformed text metadata isn't an audio/video playback failure.
+                }
             }
 
             // Both kinds of source: the decoders and the start (startUs on the clock's timeline).
@@ -1405,6 +1435,9 @@ namespace kiln::android {
                 m_TextDelivered.clear();
                 m_EmbeddedText.reset();
                 m_EmbeddedTextParser.reset();
+                m_MatroskaTrack = 0;
+                m_MatroskaTextBusy = false;
+                if (m_MatroskaText) m_MatroskaText->Select(0);
                 m_TextGroup = group;
                 m_TextTrack = track;
                 m_TextGeneration = generation;
@@ -1412,6 +1445,13 @@ namespace kiln::android {
                 if (group.empty()) return;
                 if (!m_Adaptive) {
                     if (!m_Source || track != 0) return;
+                    if (m_MatroskaText) for (const auto& text : m_MatroskaText->Tracks()) {
+                        if (group != "mkv:" + text.format.id || !text.supported) continue;
+                        m_MatroskaTrack = text.number;
+                        m_MatroskaReplacement = text.format.cueReplacementBehavior == media::CueReplacementBehavior::Replace;
+                        RestartMatroskaText();
+                        return;
+                    }
                     for (std::size_t i = 0; i < m_Formats.size(); ++i) {
                         const auto& format = m_Formats[i];
                         if (group != "m" + std::to_string(i) || !IsTx3g(format.sampleMimeType)) continue;
@@ -1437,6 +1477,35 @@ namespace kiln::android {
                     return;
                 }
             }
+            void RestartMatroskaText() {
+                m_MatroskaReadThroughUs = media::kTimeUnset;
+                m_MatroskaTextBusy = m_MatroskaText->Select(m_MatroskaTrack);
+            }
+
+            void ProcessMatroskaText() {
+                if (!m_MatroskaTextBusy || !onCues) return;
+                const auto now = ClockUs();
+                if (m_MatroskaReadThroughUs > now) return;
+                std::vector<media::CuesWithTiming> fresh;
+                try {
+                    // Advance a bounded slice between A/V decoder turns. Reads only skip the
+                    // headers of video/audio blocks; only selected subtitle bytes are copied.
+                    for (int budget = 0; budget < 256 && m_MatroskaTextBusy && m_MatroskaReadThroughUs <= now; ++budget)
+                        m_MatroskaTextBusy = m_MatroskaText->Scan(1, [&](media::CuesWithTiming cues) {
+                            m_MatroskaReadThroughUs = std::max(m_MatroskaReadThroughUs, cues.startTimeUs);
+                            if (cues.startTimeUs <= now && !fresh.empty() &&
+                                m_MatroskaReplacement && fresh.back().startTimeUs <= cues.startTimeUs) {
+                                fresh.back() = std::move(cues);
+                            } else if (m_MatroskaReplacement || cues.endTimeUs > now) {
+                                fresh.push_back(std::move(cues));
+                            }
+                        });
+                } catch (const std::exception&) {
+                    m_MatroskaTextBusy = false;
+                }
+                if (!fresh.empty()) onCues(std::move(fresh), false, m_LoadId, m_TextGeneration, {});
+            }
+
             // TextRenderer with a separate progressive extractor, advancing through the current
             // sample and one future sample so the player's cue timer knows the next change.
             void ProcessEmbeddedText() {
@@ -1573,7 +1642,7 @@ namespace kiln::android {
 
             bool StreamsBusy() const {
                 if (m_Rtsp) return true;   // samples arrive without a wake-up
-                if (!m_Adaptive) return false;
+                if (!m_Adaptive) return m_MatroskaTextBusy && m_MatroskaReadThroughUs <= m_ClockBaseUs;
                 if (m_State.state == media::PlaybackState::Buffering) return true;
                 // A subtitle can arrive after playback has paused and A/V has finished loading.
                 // Keep consuming available text until its loader is caught up.
@@ -1836,6 +1905,10 @@ namespace kiln::android {
                     g.trackSelected = { int(i) == video || int(i) == audio };
                     m_State.tracks.groups.push_back(std::move(g));
                 }
+                if (m_MatroskaText) for (const auto& track : m_MatroskaText->Tracks()) {
+                    m_State.tracks.groups.push_back({ .id = "mkv:" + track.format.id, .type = media::TrackType::Text,
+                                                     .formats = { track.format }, .trackSupported = { track.supported }, .trackSelected = { false } });
+                }
             }
             // New preferences: when the chosen tracks change, the media opens again where it is.
             void ApplyTrackSelection(media::TrackSelectionParameters p) {
@@ -1923,6 +1996,10 @@ namespace kiln::android {
                     m_TextStream->Start(us);
                     m_TextPiece.reset();
                     m_TextDelivered.clear();
+                    if (onCues) onCues({}, true, m_LoadId, m_TextGeneration, {});
+                }
+                if (m_MatroskaTrack) {
+                    RestartMatroskaText();
                     if (onCues) onCues({}, true, m_LoadId, m_TextGeneration, {});
                 }
                 if (m_EmbeddedText) {
@@ -2316,6 +2393,7 @@ namespace kiln::android {
                     ProcessText();
                 } else {
                     ProcessEmbeddedText();
+                    ProcessMatroskaText();
                 }
                 if (m_Video) FeedInput(*m_Video);
                 if (m_Audio) FeedInput(*m_Audio);
@@ -2498,6 +2576,10 @@ namespace kiln::android {
             std::unique_ptr<Track> m_EmbeddedText;
             std::unique_ptr<media::SubtitleParser> m_EmbeddedTextParser;
             std::int64_t m_EmbeddedTextReadThroughUs = media::kTimeUnset;
+            std::unique_ptr<media::stream::MatroskaTextExtractor> m_MatroskaText;
+            std::uint64_t m_MatroskaTrack = 0;
+            bool m_MatroskaTextBusy = false, m_MatroskaReplacement = false;
+            std::int64_t m_MatroskaReadThroughUs = media::kTimeUnset;
             std::shared_ptr<media::stream::SegmentStream> m_TextStream;
             std::shared_ptr<media::stream::StreamPiece> m_TextPiece;
             bool m_TextPieceDone = false;

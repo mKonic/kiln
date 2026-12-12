@@ -1,0 +1,36 @@
+#pragma once
+
+#include "kiln/media/Cue.h"
+#include "kiln/media/TrackSelection.h"
+
+#include <memory>
+
+namespace kiln::media::stream {
+
+    // Matroska/WebM subtitle-only extraction, using a seekable source read by offset. The
+    // Android platform extractor handles audio/video; it doesn't expose these subtitle tracks.
+    struct MatroskaTextTrack {
+        std::uint64_t number = 0;
+        Format format;
+        bool supported = false;
+    };
+
+    class MatroskaTextExtractor {
+    public:
+        using ReadAt = kiln::Function<std::size_t(std::uint64_t, std::span<std::uint8_t>)>;
+        // Reads the EBML header and track table, skipping clusters and their video/audio data.
+        // Returns null for a different container; invalid Matroska throws std::invalid_argument.
+        static std::unique_ptr<MatroskaTextExtractor> Open(std::uint64_t size, ReadAt readAt);
+        ~MatroskaTextExtractor();
+        const std::vector<MatroskaTextTrack>& Tracks() const;
+        // Selection resets the selected parser. Scan returns false at the end, or true after
+        // processing up to the caller's element budget. Only selected subtitle data is decoded.
+        bool Select(std::uint64_t trackNumber);
+        bool Scan(std::size_t elementBudget, const kiln::Function<void(CuesWithTiming)>& output);
+    private:
+        struct Impl;
+        explicit MatroskaTextExtractor(std::unique_ptr<Impl>);
+        std::unique_ptr<Impl> m_Impl;
+    };
+
+}

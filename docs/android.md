@@ -1155,9 +1155,9 @@ kiln::media::MediaItem WithSubtitles() {
 * **Your own drawing.** `PlayerState::currentCues` and `PlayerListener::onCues` give text or
   bitmap cues. Text uses `AnnotatedString`; bitmap cues carry an `ImageBitmap`.
 * **Embedded timed text.** On Android, MP4 tx3g tracks are selectable under `tracks`. A new
-  sample replaces the previous cues; an empty sample clears them. MKV subtitle tracks are not
-  shown yet. The C++ media library can decode Blu-ray PGS, DVD VobSub and DVB sample bitmaps
-  when the caller supplies the container timing.
+  sample replaces the previous cues; an empty sample clears them. Seekable local Matroska files
+  (including app assets) expose embedded SubRip, SSA/ASS, WebVTT, PGS, VobSub and DVB tracks.
+  Matroska subtitle extraction over HTTP is not supported yet.
 
 ### Streaming
 
