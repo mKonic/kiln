@@ -1,8 +1,10 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/ConcurrentCamera.h"
+#include "kiln/media/internal/CameraAutoRotation.h"
 
 #include "kiln/Log.h"
 #include "kiln/graphics/Image.h"
+#include "kiln/ui/Sensors.h"
 
 #include <algorithm>
 #include <cmath>
@@ -483,6 +485,26 @@ namespace kiln::media {
         };
         std::shared_ptr<Analysis> analysis = std::make_shared<Analysis>();
         int targetRotation = 0;
+        std::optional<int> sensorRotation;
+        ui::SensorSubscription rotationSensor;
+
+        void UpdateAnalysisRotation() {
+            analysis->rotation = Rotation(outputs.physicalCameras.imageAnalysis, sensorRotation.value_or(targetRotation));
+        }
+        void StartAutoRotation() {
+            if (!options.autoRotationEnabled || rotationSensor ||
+                (!options.imageCapture && !options.imageAnalysis && !options.videoCapture)) return;
+            rotationSensor = ui::ListenToSensor(ui::SensorType::Accelerometer, ui::kSensorDelayNormal,
+                [weak = weak_from_this()](const ui::SensorEvent& e) {
+                    auto camera = weak.lock();
+                    if (!camera || !camera->open || e.valueCount < 3) return;
+                    const auto rotation = detail::CameraAutoRotation(e.values[0], e.values[1], e.values[2], camera->sensorRotation);
+                    if (rotation == camera->sensorRotation) return;
+                    camera->sensorRotation = rotation;
+                    camera->UpdateAnalysisRotation();
+                });
+        }
+
         // VideoCapture: the recorder's size, and the recording in progress.
         ui::IntSize videoSize;
         std::weak_ptr<Recording::State> recording;
@@ -595,6 +617,7 @@ namespace kiln::media {
         }
 
         void PublishOpen(bool configured) {
+            StartAutoRotation();
             SetState([&](CameraState& s) {
                 s.type = CameraState::Type::Open;
                 s.error = configured ? CameraState::Error::None : CameraState::Error::StreamConfig;
@@ -620,6 +643,9 @@ namespace kiln::media {
         // The camera is gone: pending operations fail as CameraX's do when it closes.
         void Lost() {
             open = false;
+            rotationSensor.Reset();
+            sensorRotation.reset();
+            UpdateAnalysisRotation();
             waiters.clear();
             if (zoomDone) std::exchange(zoomDone, {})(Canceled("Camera is not active."));
             if (torchDone) std::exchange(torchDone, {})(Canceled("Camera is not active."));
@@ -1479,7 +1505,8 @@ namespace kiln::media {
             if (callbacks.onFinished) callbacks.onFinished({ .error = ImageCaptureResult::Error::InvalidCamera, .message = "Not bound to a valid Camera" });
             return;
         }
-        m.pictures.push_back({ std::move(output), std::move(callbacks), displayRotation });
+        // The still queue must not inherit subsequent sensor updates while another shot is active.
+        m.pictures.push_back({ std::move(output), std::move(callbacks), m.sensorRotation.value_or(displayRotation) });
         RunNextPicture(owner);
     }
 
@@ -1489,7 +1516,7 @@ namespace kiln::media {
     }
     void Camera::SetTargetRotation(int displayRotation) {
         m_Impl->targetRotation = displayRotation;
-        m_Impl->analysis->rotation = m_Impl->Rotation(m_Impl->outputs.physicalCameras.imageAnalysis, displayRotation);
+        m_Impl->UpdateAnalysisRotation();
     }
 
     ui::IntSize Camera::VideoSize() const { return m_Impl->videoSize; }
@@ -1566,7 +1593,7 @@ namespace kiln::media {
         config.sampleRate = 44100;   // AudioConfigUtil.AUDIO_SAMPLE_RATE_DEFAULT, mono
         config.channels = 1;
         config.audioBitrate = DefaultAudioBitrate(config.channels, config.sampleRate);
-        config.orientationHint = m.Rotation(m.outputs.physicalCameras.videoCapture, options.displayRotation);
+        config.orientationHint = m.Rotation(m.outputs.physicalCameras.videoCapture, m.sensorRotation.value_or(options.displayRotation));
 
         // The host owns the state until it has finished (Finalize reaches the listener even after
         // the Recording handle is gone).

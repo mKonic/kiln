@@ -1400,6 +1400,11 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   that arrive while it runs are dropped, as CameraX's keep-only-latest strategy does.
   `AnalysisFormat::Rgba8888` converts frames the way CameraX does. To hand results to the UI,
   take `rt::Dispatcher::Main()` on the main thread, then call its `PostFromAnyThread`.
+* **Auto-rotation.** Set `CameraOptions::autoRotationEnabled` to follow the device's physical
+  orientation, even when the display stays put. It is off by default. Stills use the orientation
+  when requested, analysis frames report the latest valid orientation, and a recording keeps
+  the orientation it started with. Without a valid sensor reading, the supplied rotation is
+  used. This does not rotate the preview or change Android's rotation settings.
 * **Video.** Add `.videoCapture = kiln::media::VideoCaptureOptions{}` to the options to bind
   CameraX's `Recorder`:
   - The quality selector picks FHD, then HD, then SD, falling back as CameraX does, and the

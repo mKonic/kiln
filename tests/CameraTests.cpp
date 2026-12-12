@@ -6,9 +6,12 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraExtensions.h"
 #include "kiln/media/ConcurrentCamera.h"
+#include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/runtime/Task.h"
+#include "kiln/ui/Sensors.h"
 
+#include <cmath>
 #include <cstdio>
 #include <deque>
 #include <fstream>
@@ -97,6 +100,113 @@ namespace {
         bool Ok() const { return called && !error; }
         bool Failed(CameraError::Kind k) const { return called && error && error->kind == k; }
     };
+}
+
+TEST(CameraAutoRotationUsesHysteresisAndSnapshotsQueuedShots) {
+    struct Reset { ~Reset() { ui::SetSensorHost({}); } } reset;
+    auto reading = [](int degrees, float z = 0.0f) {
+        const float rad = degrees * 0.017453292519943295f;
+        return ui::SensorEvent{ .values = { -std::sin(rad), std::cos(rad), z }, .valueCount = 3 };
+    };
+    auto classify = [&](int degrees, std::optional<int> current = {}) {
+        const auto e = reading(degrees);
+        return kiln::media::detail::CameraAutoRotation(e.values[0], e.values[1], 0, current);
+    };
+    CHECK(classify(44) == 0 && classify(45) == 270 && classify(135) == 180 && classify(225) == 90 && classify(315) == 0);
+    CHECK(classify(49, 0) == 0 && classify(50, 0) == 270 && classify(40, 270) == 270 && classify(39, 270) == 0);
+    CHECK(classify(139, 270) == 270 && classify(140, 270) == 180 && classify(319, 90) == 90 && classify(320, 90) == 0);
+    CHECK(kiln::media::detail::CameraAutoRotation(.1f, .1f, 1, 90) == 90);
+    CHECK(!kiln::media::detail::CameraAutoRotation(0, 0, 1, {}));
+
+    FakeCamera fake;
+    fake.info.yuvSizes = { { 640, 480 } };
+    fake.Install();
+    auto host = GetCameraHost();
+    RecordingCallbacks recording;
+    std::vector<int> recordedOrientations;
+    host.startRecording = [&](std::uint64_t, const RecordingConfig& config, RecordingCallbacks cb) {
+        recordedOrientations.push_back(config.orientationHint);
+        recording = std::move(cb);
+        return std::uint64_t(3);
+    };
+    SetCameraHost(std::move(host));
+    kiln::Function<void(const ui::SensorEvent&)> sensor, lateSensor;
+    int started = 0, stopped = 0;
+    ui::SetSensorHost({
+        .start = [&](ui::SensorType type, int period, auto callback) {
+            CHECK(type == ui::SensorType::Accelerometer && period == ui::kSensorDelayNormal);
+            sensor = std::move(callback);
+            ++started;
+            return 17;
+        },
+        .stop = [&](int id) { CHECK(id == 17); ++stopped; lateSensor = std::exchange(sensor, {}); },
+    });
+    {
+        int analysisOrientation = -1;
+        Camera camera("0", { .imageCapture = ImageCaptureOptions{}, .imageAnalysis = ImageAnalysisOptions{},
+                             .videoCapture = VideoCaptureOptions{}, .autoRotationEnabled = true });
+        CHECK(started == 0);
+        fake.callbacks.onOpened();
+        CHECK(started == 1 && bool(sensor));
+        if (!sensor) return;
+        camera.SetAnalyzer([&](const ImageFrame& frame) { analysisOrientation = frame.rotationDegrees; });
+        camera.SetTargetRotation(90);
+        sensor(reading(90, 8));
+        fake.callbacks.onAnalysisFrame({});
+        CHECK(analysisOrientation == 0);
+        sensor(reading(90));
+        camera.SetTargetRotation(0);
+        fake.callbacks.onAnalysisFrame({});
+        CHECK(analysisOrientation == 180 && camera.PreviewRotationDegrees(0) == 90);
+
+        camera.TakePicture({}, {});
+        auto first = camera.StartRecording({ .file = "first.mp4" }, false, {});
+        sensor(reading(180));
+        camera.TakePicture({}, {});
+        sensor(reading(0));
+        CHECK(first.Active() && (recordedOrientations == std::vector<int>{ 180 }));
+        if (!recording.onFinished) return;
+        recording.onFinished(VideoRecordEvent::Error::None, {}, "first.mp4");
+        auto second = camera.StartRecording({ .file = "second.mp4" }, false, {});
+        CHECK(second.Active() && (recordedOrientations == std::vector<int>{ 180, 90 }));
+        recording.onFinished(VideoRecordEvent::Error::None, {}, "second.mp4");
+
+        auto finish = [&] {
+            auto shot = std::move(fake.captures.front());
+            fake.captures.pop_front();
+            shot.done({ 0xFF }, {});
+        };
+        CHECK(fake.captures.size() == 1 && fake.captures.front().orientation == 180);
+        if (fake.captures.empty()) return;
+        finish();
+        CHECK(fake.captures.size() == 1 && fake.captures.front().orientation == 270);
+        if (fake.captures.empty()) return;
+        finish();
+
+        fake.callbacks.onError(CameraState::Error::CameraFatal, "camera lost");
+        CHECK(stopped == 1 && !sensor && bool(lateSensor));
+        if (lateSensor) lateSensor(reading(180));
+        fake.callbacks.onAnalysisFrame({});
+        CHECK(analysisOrientation == 90);
+    }
+    CHECK(stopped == 1);
+    {
+        Camera previewOnly("0", { .autoRotationEnabled = true });
+        fake.callbacks.onOpened();
+        CHECK(started == 1);
+    }
+    {
+        Camera noAuto("0", { .imageCapture = ImageCaptureOptions{} });
+        fake.callbacks.onOpened();
+        noAuto.TakePicture({}, {}, 180);
+        CHECK(started == 1 && fake.captures.size() == 1 && fake.captures.front().orientation == 270);
+        fake.captures.clear();
+    }
+    ui::SetSensorHost({});
+    Camera noSensor("0", { .imageCapture = ImageCaptureOptions{}, .autoRotationEnabled = true });
+    fake.callbacks.onOpened();
+    noSensor.TakePicture({}, {}, 90);
+    CHECK(fake.captures.size() == 1 && fake.captures.front().orientation == 0);
 }
 
 TEST(CameraZoomMathAsCameraX) {

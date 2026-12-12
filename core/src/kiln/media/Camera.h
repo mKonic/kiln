@@ -514,6 +514,9 @@ namespace kiln::media {
         ExtensionMode extensionMode = ExtensionMode::None;
         // Physical routes apply to regular Camera2 sessions, not vendor extensions.
         PhysicalCameraOutputs physicalCameras;
+        // Follow device orientation for stills, analysis and new recordings, not preview.
+        // Until an orientation is available, use the caller's rotation as usual.
+        bool autoRotationEnabled = false;
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when
@@ -548,11 +551,11 @@ namespace kiln::media {
         // ImageCapture.
         void SetFlashMode(FlashMode mode);
         FlashMode GetFlashMode() const;
-        // Takes a picture, upright for this display rotation (targetRotation; Surface.ROTATION_*
-        // in degrees). done runs once, on the main thread.
         // Per-session estimate for the current scene/settings. Each component can be
         // unavailable independently. Call on the camera's dispatcher, like its controls.
         ImageCaptureLatencyEstimate GetRealtimeCaptureLatencyEstimate() const;
+        // Takes a picture upright for the supplied rotation (Surface.ROTATION_* in degrees),
+        // or the sensor rotation when autoRotationEnabled. done runs once on the main thread.
         void TakePicture(OutputFileOptions output, kiln::Function<void(ImageCaptureResult)> done, int displayRotation = 0);
         void TakePictureWithCallbacks(OutputFileOptions output, ImageCaptureCallbacks callbacks, int displayRotation = 0);
 
@@ -561,8 +564,8 @@ namespace kiln::media {
         // results to the UI with a dispatcher taken on the main thread (rt::Dispatcher::Main()
         // is the calling thread's) and PostFromAnyThread.
         void SetAnalyzer(kiln::Function<void(const ImageFrame&)> analyzer);
-        // The display rotation (Surface.ROTATION_* in degrees) frames' rotation is relative to
-        // (setTargetRotation; CameraPreview sets it).
+        // Analysis target rotation in degrees (CameraPreview sets it). With auto-rotation it is
+        // the fallback until the first valid sensor orientation.
         void SetTargetRotation(int displayRotation);
 
         // Recorder.prepareRecording(...).start: one recording at a time (another while one runs
