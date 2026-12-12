@@ -258,10 +258,15 @@ namespace kiln::test {
         m_Owner.SetDensity({ options.density, options.fontScale });
         m_Owner.SetInputMode(options.inputMode);
         m_Owner.SetText(options.text ? options.text : &m_DefaultText);
+        if (!options.effectContext.Get<ui::TestMode>()) options.effectContext.Set(ui::TestMode::Default);
+        rt::EffectContext::Scope context(std::make_shared<rt::EffectContext>(std::move(options.effectContext)));
         m_Composition = std::make_unique<rt::Composition>(m_Owner.Root(), d);
     }
 
     ComposeUiTest::~ComposeUiTest() {
+        // Never run test callbacks while disposing the content: their captures may
+        // already be gone. RunComposeUiTest performs the final synchronization.
+        m_Integrity.reset();
         m_Composition->SetContent([] {});
         m_InFrame = true;
         Pump();
@@ -271,6 +276,7 @@ namespace kiln::test {
     }
 
     void ComposeUiTest::SetContent(kiln::Function<void()> content) {
+        CheckUiThread();
         m_Composition->SetContent([this, content = std::move(content)] {
             const auto density = m_Owner.ObservedDensity();
             ui::Configuration config;
@@ -305,6 +311,7 @@ namespace kiln::test {
     }
 
     void ComposeUiTest::RunFrame() {
+        CheckUiThread();
         auto& d = rt::Dispatcher::Main();
         const auto step = MainTestClock::frameDelayMillis - m_Clock.m_Millis % MainTestClock::frameDelayMillis;
         d.AdvanceTimeBy(std::chrono::milliseconds(step));
@@ -323,6 +330,7 @@ namespace kiln::test {
     }
 
     void ComposeUiTest::CheckUiThread() const {
+        CheckSnapshotAccess();
         if (std::this_thread::get_id() != m_UiThread) throw std::logic_error("ComposeUiTest must be driven on its UI thread");
     }
     bool ComposeUiTest::HasPendingWork() const {
@@ -347,6 +355,7 @@ namespace kiln::test {
         std::optional<Clock::time_point> deadline;
         for (int frames = 0;;) {
             for (int i = 0; i < 100 && Pump(); ++i) {}
+            ThrowSnapshotFailure();
             if (m_Clock.autoAdvance && (rt::Dispatcher::Main().HasFrameWaiters() || m_Composition->HasInvalidScopes() || rt::Observation::HasPendingChanges())) {
                 if (++frames > kMaxFrames)
                     throw ComposeNotIdleException("WaitForIdle: frames were still wanted after a minute of the clock (an endless animation?)");
@@ -374,13 +383,15 @@ namespace kiln::test {
         CheckUiThread();
         using Clock = std::chrono::steady_clock;
         const auto end = Clock::now() + std::chrono::milliseconds(timeoutMillis);
-        Pump();
-        while (!condition()) {
+        for (;;) {
+            Pump();
+            const bool done = condition();
+            ThrowSnapshotFailure();
+            if (done) break;
             if (Clock::now() >= end)
                 throw ComposeTimeoutException(std::format("WaitUntil: the condition{} still failed after {} ms", description.empty() ? "" : " (" + description + ")", timeoutMillis));
             if (m_Clock.autoAdvance) RunFrame();
             std::this_thread::sleep_until(std::min(end, Clock::now() + std::chrono::milliseconds(10)));
-            Pump();
         }
     }
     void ComposeUiTest::WaitUntilNodeCount(SemanticsMatcher matcher, int count, std::int64_t timeoutMillis, bool unmerged) {
@@ -417,8 +428,14 @@ namespace kiln::test {
         }
     }
 
-    SemanticsNodeInteraction ComposeUiTest::OnNode(SemanticsMatcher m, bool unmerged) { return { *this, Matching(std::move(m)), unmerged }; }
-    SemanticsNodeInteractionCollection ComposeUiTest::OnAllNodes(SemanticsMatcher m, bool unmerged) { return { *this, Matching(std::move(m)), unmerged }; }
+    SemanticsNodeInteraction ComposeUiTest::OnNode(SemanticsMatcher m, bool unmerged) {
+        CheckSnapshotAccess();
+        return { *this, Matching(std::move(m)), unmerged };
+    }
+    SemanticsNodeInteractionCollection ComposeUiTest::OnAllNodes(SemanticsMatcher m, bool unmerged) {
+        CheckSnapshotAccess();
+        return { *this, Matching(std::move(m)), unmerged };
+    }
     SemanticsNodeInteraction ComposeUiTest::OnNodeWithText(std::string text, bool substring, bool ignoreCase, bool unmerged) {
         return OnNode(HasText(std::move(text), substring, ignoreCase), unmerged);
     }
@@ -439,6 +456,7 @@ namespace kiln::test {
 
     void MainTestClock::AdvanceTimeByFrame() { m_Test.RunFrame(); }
     void MainTestClock::AdvanceTimeBy(std::int64_t ms, bool ignoreFrameDuration) {
+        m_Test.CheckUiThread();
         if (ms <= 0) return;
         if (!ignoreFrameDuration && ms % frameDelayMillis) ms += frameDelayMillis - ms % frameDelayMillis;
         for (auto step = frameDelayMillis - m_Millis % frameDelayMillis; ms >= step; step = frameDelayMillis) {
@@ -452,11 +470,14 @@ namespace kiln::test {
         }
     }
     void MainTestClock::AdvanceTimeUntil(const kiln::Function<bool()>& condition, std::int64_t timeoutMillis) {
+        m_Test.CheckUiThread();
         const std::int64_t end = m_Millis + timeoutMillis;
         while (!condition()) {
+            m_Test.ThrowSnapshotFailure();
             if (m_Millis >= end) throw ComposeTimeoutException(std::format("AdvanceTimeUntil: the condition still failed after {} ms", timeoutMillis));
             m_Test.RunFrame();
         }
+        m_Test.ThrowSnapshotFailure();
     }
 
     // --- interactions ----------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 #include "kiln/runtime/Composition.h"
+#include "kiln/runtime/EffectContext.h"
 #include "kiln/Trace.h"
 
 #include <optional>
@@ -7,6 +8,7 @@
 #include <bit>
 
 #include <algorithm>
+#include <ranges>
 
 namespace kiln::rt {
 
@@ -141,6 +143,7 @@ namespace kiln::rt {
     // --- Composition --------------------------------------------------------------------------
 
     Composition::Composition(TreeNode& root, Dispatcher& dispatcher) : m_Root(root), m_Dispatcher(dispatcher) {
+        m_EffectContext = EffectContext::Current();
         t_All.push_back(this);
     }
 
@@ -187,7 +190,7 @@ namespace kiln::rt {
         std::erase(t_All, this);
         m_Destroying = true;
         ClearComposition();
-        for (auto& d : m_Disposers) d();
+        for (auto& d : std::views::reverse(m_Disposers)) d();
         m_DeadSlots.clear();
     }
 
@@ -224,7 +227,7 @@ namespace kiln::rt {
         ClearComposition();
         auto disposers = std::exchange(m_Disposers, {});
         Observation::Untracked([&] {
-            for (auto& dispose : disposers) {
+            for (auto& dispose : std::views::reverse(disposers)) {
                 try { dispose(); }
                 catch (...) {} // One cleanup failure must not hide the composition error or skip other cleanup.
             }
@@ -490,6 +493,7 @@ namespace kiln::rt {
     }
 
     void Composition::InsertAwaiting(const std::shared_ptr<MovableHandle>& handle, Scope& placeholder) {
+        EffectContext::Scope context(m_EffectContext);
         placeholder.m_AwaitingInsert = false;
         Scope* parent = placeholder.m_Parent;
         Group* g = nullptr;
@@ -622,6 +626,7 @@ namespace kiln::rt {
     }
 
     void Composition::ApplyNodeChanges() {
+        EffectContext::Scope context(m_EffectContext);
         FrameGateScope gate(CurrentFrameGate());   // nodes attaching start their work under it
         auto dirty = std::move(m_ChildrenDirty);
         m_ChildrenDirty.clear();
@@ -637,6 +642,7 @@ namespace kiln::rt {
     void Composition::RunEffects() {
         if (m_Disposers.empty() && m_Effects.empty() && m_SideEffects.empty() && m_DeadSlots.empty()) return;
         trace::Section section("Compose:sideeffects");
+        EffectContext::Scope context(m_EffectContext);
         FrameGateScope gate(CurrentFrameGate());
         // Disposers first, then remember/effect activation, then SideEffect callbacks.
         // Compose's RememberEventDispatcher delivers SideEffect even if it was recorded
@@ -649,7 +655,9 @@ namespace kiln::rt {
             auto effects = std::move(m_Effects); m_Effects.clear();
             auto sideEffects = std::move(m_SideEffects); m_SideEffects.clear();
             Observation::Untracked([&] {
-                for (auto& d : disposers) d();
+                // RememberEventDispatcher walks leaving slots backwards, including
+                // trailing remembers after a keyed group that was itself removed.
+                for (auto& d : std::views::reverse(disposers)) d();
                 // The disposers are done with what was remembered next to them.
                 if (m_Parked.empty()) {
                     auto dead = std::move(m_DeadSlots); m_DeadSlots.clear();
@@ -668,6 +676,7 @@ namespace kiln::rt {
         // Traced only when there is something to recompose, as Compose's composer does.
         std::optional<trace::Section> section;
         if (!m_Pending.empty()) section.emplace("Compose:recompose");
+        EffectContext::Scope context(m_EffectContext);
         FrameGateScope gate(CurrentFrameGate());
         bool recomposed = false;
         m_PassId = ++t_PassCounter;

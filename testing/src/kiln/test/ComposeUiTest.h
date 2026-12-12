@@ -13,6 +13,7 @@
 // A failed assertion throws kiln::test::AssertionError, its message saying what was expected
 // and what the matching nodes look like (printToString).
 
+#include "kiln/runtime/ApplyObserver.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/test/IdlingResource.h"
 #include "kiln/test/InputInjection.h"
@@ -20,6 +21,7 @@
 #include "kiln/test/TestFailurePolicy.h"
 #include "kiln/ui/LayoutNode.h"
 #include "kiln/ui/Semantics.h"
+#include "kiln/ui/TestMode.h"
 #include <kiln/Function.h>
 
 #include <array>
@@ -27,6 +29,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <source_location>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -302,6 +305,7 @@ namespace kiln::test {
         ui::InputMode inputMode = ui::InputMode::Touch;
         ui::Dp boundsAssertionTolerance = ui::Dp::Unspecified();
         TestFailurePolicy failurePolicy;
+        rt::EffectContext effectContext;   // TestMode::Default unless explicitly overridden
     };
 
     // ComposeUiTest (runComposeUiTest / createComposeRule): one window of content.
@@ -316,6 +320,13 @@ namespace kiln::test {
         ui::Owner& Owner() { return m_Owner; }
         float Density() const { return m_Options.density; }
         MainTestClock& MainClock() { return m_Clock; }
+
+        // Runs after every state apply, not on registration. The block must only read
+        // state; no node lookups or synchronization. Dispose checks pending writes.
+        // Errors are rethrown on the next synchronization or at RunComposeUiTest exit.
+        rt::ObserverHandle RunOnEachSnapshotApply(kiln::Function<void()> block,
+                                                  std::source_location registration = std::source_location::current());
+        std::string SnapshotFailureTrace(const std::exception_ptr& failure) const;
 
         // Drains ready UI work, auto-advances animations, and waits for registered resources.
         void WaitForIdle();
@@ -402,7 +413,11 @@ namespace kiln::test {
         void RunFrame();
         bool Pump();   // one pass; true when it recomposed
         void CheckUiThread() const;
-        void WaitForIdleImplicitly() { if (!m_SuppressImplicitWait) WaitForIdle(); }
+        void WaitForIdleImplicitly() { CheckSnapshotAccess(); if (!m_SuppressImplicitWait) WaitForIdle(); }
+        void CheckSnapshotAccess() const;
+        void ThrowSnapshotFailure();
+        struct Integrity;
+        std::shared_ptr<Integrity> m_Integrity;
 
         ComposeUiTestOptions m_Options;
         MonospaceText m_DefaultText;

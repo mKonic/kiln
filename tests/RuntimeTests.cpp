@@ -561,6 +561,22 @@ TEST(RememberUpdatedStateKeepsALaunchedEffectOnTheLatestValue) {
     CHECK_EQ(seen, (std::vector<int>{1, 2}));
 }
 
+TEST(SnapshotFlowFirstCollectorCanReadNoState) {
+    State<bool> state(false);
+    auto& d = Dispatcher::Main();
+    std::vector<bool> seen;
+    int constantRuns = 0;
+    auto first = Launch(d, SnapshotFlow<int>([&] { ++constantRuns; return 1; }).Collect([](int v) { CHECK_EQ(v, 1); }));
+    d.RunPending();
+    auto second = Launch(d, SnapshotFlow<bool>([&] { return state.Get(); }).Collect([&](bool value) { seen.push_back(value); }));
+    d.RunPending();
+    state.Set(true);
+    Observation::ApplyChanges();
+    d.RunPending();
+    CHECK_EQ(constantRuns, 1);
+    CHECK((seen == std::vector<bool>{ false, true }));
+}
+
 TEST(SnapshotFlowEmitsDistinctValuesAfterChangesApply) {
     Dispatcher& d = Dispatcher::Main();
     State<int> a(1), b(10);
@@ -837,6 +853,75 @@ TEST(NestedObservationOfTheSameSubscriberKeepsItsReads) {
     inside.Set(2);
     Observation::ApplyChanges();
     CHECK_EQ(s.changes, 2);
+}
+
+namespace {
+    struct RememberEvent final : RememberObserver {
+        std::vector<int>& events;
+        int id;
+        RememberEvent(std::vector<int>& log, int key) : events(log), id(key) {}
+        void OnRemembered() override { events.push_back(id); }
+        void OnForgotten() override { events.push_back(-id); }
+    };
+}
+
+TEST(RememberObserverTailSlotsForgottenAfterKeyedGroups) {
+    for (bool multiple : { false, true }) {
+        std::vector<int> log;
+        State<int> key(1);
+        State<bool> includeTail(true);
+        Node root("root");
+        Composition c(root);
+        c.SetContent([&] {
+            auto keyed = [&](int k) {
+                c.Child([&, k] {
+                    c.RememberNew<RememberEvent>({}, {}, log, k);
+                    Emit(c, "item" + std::to_string(k));
+                }, Key(k));
+            };
+            keyed(key.Get());
+            if (multiple) keyed(2);
+            if (!includeTail.Get()) return;
+            c.RememberNew<RememberEvent>({}, {}, log, 3);
+            if (multiple) {
+                Emit(c, "trailing");
+                c.RememberNew<RememberEvent>({}, {}, log, 4);
+            }
+        });
+        c.Recompose();
+        CHECK(log == (multiple ? std::vector<int>{ 1, 2, 3, 4 } : std::vector<int>{ 1, 3 }));
+        log.clear();
+        key.Set(100);
+        includeTail.Set(false);
+        c.Recompose();
+        CHECK(log == (multiple ? std::vector<int>{ -4, -3, -1, 100 } : std::vector<int>{ -3, -1, 100 }));
+    }
+}
+
+TEST(MovableContentMovesWhileRemovingTailGroups) {
+    std::vector<int> log;
+    State<bool> inMain(true);
+    State<int> count(2);
+    Node main("main"), sub("sub");
+    Composition a(main), b(sub);
+    MovableContent<> content(kiln::Function<void()>([&] {
+        auto& c = *Composition::Current();
+        c.RememberNew<RememberEvent>({}, {}, log, 1);
+        for (int i = 0; i < count.Get(); ++i) {
+            c.RememberNew<RememberEvent>({}, {}, log, i + 2);
+            Emit(c, "item" + std::to_string(i));
+        }
+    }));
+    a.SetContent([&] { if (inMain.Get()) { Emit(a, "padding"); content(); } });
+    b.SetContent([&] { if (!inMain.Get()) content(); });
+    Composition::RecomposeAll();
+    CHECK_EQ(main.Dump(), "main(padding,item0,item1)");
+    CHECK((log == std::vector<int>{ 1, 2, 3 }));
+    inMain.Set(false);
+    count.Set(1);
+    Composition::RecomposeAll();
+    CHECK_EQ(main.Dump() + sub.Dump(), "mainsub(item0)");
+    CHECK((log == std::vector<int>{ 1, 2, 3, -3 }));
 }
 
 TEST(RememberObserverHearsRememberedAndForgotten) {

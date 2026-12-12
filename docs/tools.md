@@ -132,6 +132,29 @@ t.OnNodeWithText("Row 40").PerformScrollTo().AssertIsDisplayed();
   `RunComposeUiTest`, a `TestFailurePolicy` can save a semantics dump and notify handlers before
   rethrowing the original failure.
 
+- **Test mode.** `ui::TestMode::IsInTestMode()` is true in test content, its effects and
+  child windows. From a modifier node pass `*this`. Use
+  `options.effectContext.Set(ui::TestMode::Disabled)` to opt out. Add independent flags with
+  `options.effectContext.Set(std::make_shared<MyFlags>())` and read them with
+  `ui::TestMode::Current<MyFlags>()`, where `MyFlags` derives from `ui::TestMode::Element`.
+- **State invariants.** `RunOnEachSnapshotApply` checks each batch of state changes, before
+  the UI updates. The block may read state but not modify it, find nodes or wait. The first
+  exception is rethrown at the next synchronization or at `RunComposeUiTest` exit. A failure
+  handler can inspect `snapshotTrace` for the registration and available write sites.
+  `Dispose()` checks pending writes before stopping. Captured state must outlive the checks.
+
+```cpp
+kiln::rt::State<int> count(0);
+kiln::test::RunComposeUiTest([&](kiln::test::ComposeUiTest& t) {
+    auto handle = t.RunOnEachSnapshotApply([&] {
+        if (count.Get() < 0) throw kiln::test::AssertionError("negative count");
+    });
+    count.Set(1);
+    t.WaitForIdle();
+    handle.Dispose();
+});
+```
+
 The default text layout is monospace, so measurements are the same on every machine. Pass
 `ComposeUiTestOptions::text` to use another text layout.
 

@@ -286,6 +286,9 @@ namespace kiln::rt {
                     restored = saved->second;
                 return std::make_shared<SaveableStateRegistry>(std::move(restored));
             }, Keys(h));
+            // Forgotten in reverse order: save the registry before the content's
+            // rememberSaveable providers unregister themselves.
+            c->Provide(LocalSaveableStateRegistry, registry.get(), content);
             c->DisposableEffect(Keys(h), [h, weak, shared, key, registry] {
                 auto keep = weak.lock();
                 if (shared && !keep) return kiln::Function<void()>{};
@@ -298,7 +301,6 @@ namespace kiln::rt {
                     else if (auto live = weak.lock()) live->Close(key, registry.get());
                 });
             });
-            c->Provide(LocalSaveableStateRegistry, registry.get(), content);
         }, Key(std::string_view(key)));
     }
 

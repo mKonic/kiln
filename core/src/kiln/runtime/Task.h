@@ -27,6 +27,7 @@
 namespace kiln::rt {
 
     class Dispatcher;
+    class EffectContext;
 
     // Shared by every frame of one launched task tree.
     // Holds a job's frames: while `held`, its NextFrame waits (an animation does not start). A
@@ -37,6 +38,7 @@ namespace kiln::rt {
     struct JobState {
         Dispatcher* dispatcher = nullptr;
         std::shared_ptr<const FrameGate> gate;
+        std::shared_ptr<const EffectContext> context;
         bool cancelled = false;
         bool done = false;
         // What escaped the root task: rethrown where it was resumed (the dispatcher's caller), as

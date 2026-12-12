@@ -1,4 +1,5 @@
 #include "kiln/runtime/State.h"
+#include "kiln/runtime/ApplyObserver.h"
 #include <kiln/Function.h>
 
 namespace kiln::rt {
@@ -13,6 +14,7 @@ namespace kiln::rt {
             bool untracked = false;
             std::unordered_map<StateObject*, std::vector<Read>> readers;
             std::unordered_set<StateObject*> changed;
+            std::vector<std::weak_ptr<ApplyObserver>> observers;
             kiln::Function<void()> listener;
             std::unordered_set<Subscriber*>* notifying = nullptr;
         };
@@ -38,6 +40,9 @@ namespace kiln::rt {
         }
     }
 
+    ApplyObserver::~ApplyObserver() { std::erase_if(R().observers, [](const auto& weak) { return weak.expired(); }); }
+    void ApplyObserver::Register(const std::shared_ptr<ApplyObserver>& observer) { R().observers.push_back(observer); }
+
     Subscriber::~Subscriber() { Observation::Forget(this); }
     void Subscriber::Unsubscribe() { Observation::Forget(this); }
 
@@ -59,6 +64,10 @@ namespace kiln::rt {
         Registry& r = R();
         const bool first = r.changed.empty();
         r.changed.insert(object);
+        if (!r.observers.empty()) {
+            const auto observers = r.observers;
+            for (const auto& weak : observers) if (auto o = weak.lock()) o->OnWrite(object);
+        }
         if (first && r.listener) r.listener();
     }
 
@@ -116,6 +125,10 @@ namespace kiln::rt {
         if (r.changed.empty()) return false;
         std::unordered_set<StateObject*> changed;
         changed.swap(r.changed);
+        if (!r.observers.empty()) {
+            const auto observers = r.observers;
+            for (const auto& weak : observers) if (auto o = weak.lock()) o->OnApply(changed);
+        }
         // Collect first: notifying can re-track subscribers and mutate the reader lists.
         std::vector<Subscriber*> notify;
         std::unordered_set<Subscriber*> seen;

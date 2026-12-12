@@ -39,6 +39,7 @@ namespace kiln::test {
         } catch (...) {
             FailureContext context{std::current_exception(), {}};
             try {
+                context.snapshotTrace = test.SnapshotFailureTrace(context.error);
                 if (auto artifact = SaveHierarchy(test, options.failurePolicy)) context.artifacts.push_back(std::move(*artifact));
             } catch (...) {} // Reporting must not hide the error under test.
             for (const auto& handler : options.failurePolicy.failureHandlers) if (handler) {

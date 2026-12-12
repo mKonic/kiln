@@ -1,4 +1,5 @@
 #include "kiln/runtime/Task.h"
+#include "kiln/runtime/EffectContext.h"
 #include <kiln/Function.h>
 
 #include <algorithm>
@@ -164,6 +165,7 @@ namespace kiln::rt {
 
     void ResumeJob(const std::shared_ptr<JobState>& job, std::coroutine_handle<> h) {
         if (!job) { h.resume(); return; }
+        EffectContext::Scope context(job->context);
         ++job->resuming;
         h.resume();
         --job->resuming;
@@ -194,6 +196,7 @@ namespace kiln::rt {
         auto state = std::make_shared<JobState>();
         state->dispatcher = &dispatcher;
         state->gate = std::move(gate);
+        state->context = EffectContext::Current();
         auto h = task.Release();
         h.promise().job = state;
         state->root = h;

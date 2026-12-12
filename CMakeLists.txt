@@ -76,6 +76,21 @@ add_library(kiln_ui_test STATIC ${KILN_UI_TEST_SOURCES})
 target_include_directories(kiln_ui_test PUBLIC testing/src)
 target_link_libraries(kiln_ui_test PUBLIC kiln_foundation)
 target_compile_options(kiln_ui_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+# Optional write-site diagnostics for UI test assertions. libstdc++ ships
+# std::stacktrace in a separate archive on hosts that support it.
+if(NOT ANDROID)
+    include(CheckCXXSourceCompiles)
+    include(CMakePushCheckState)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_LIBRARIES stdc++exp)
+    check_cxx_source_compiles("#include <stacktrace>
+        int main() { return std::stacktrace::current().empty(); }" KILN_TEST_STACKTRACE)
+    cmake_pop_check_state()
+    if(KILN_TEST_STACKTRACE)
+        target_link_libraries(kiln_ui_test PRIVATE stdc++exp)
+        set_source_files_properties(testing/src/kiln/test/StateIntegrity.cpp PROPERTIES COMPILE_DEFINITIONS KILN_TEST_STACKTRACE)
+    endif()
+endif()
 
 # sqlite: the SQLite amalgamation (vendor/sqlite; the NDK does not export the platform's) built
 # with androidx sqlite-bundled's options, and kiln's wrapper (connections, statements, a

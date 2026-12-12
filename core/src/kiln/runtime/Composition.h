@@ -331,12 +331,17 @@ namespace kiln::rt {
             m_ParentContext = scope;
             // Taken now: the scope can be gone by the time this composition is disposed.
             m_InheritedGate = scope && scope->m_Composition ? scope->m_Composition->CurrentFrameGate() : nullptr;
+            m_EffectContext = EffectContextOf(scope);
         }
         // Jobs this composition launches (LaunchedEffect, RememberCoroutineScope) take this gate,
         // or the one of the composition it is nested in (a dialog's content until its window shows).
         void SetFrameGate(std::shared_ptr<const FrameGate> gate) { m_FrameGate = std::move(gate); }
         std::shared_ptr<const FrameGate> CurrentFrameGate() const {
             return m_FrameGate ? m_FrameGate : m_InheritedGate;
+        }
+        const std::shared_ptr<const EffectContext>& ApplyCoroutineContext() const { return m_EffectContext; }
+        static std::shared_ptr<const EffectContext> EffectContextOf(const Scope* scope) {
+            return scope && scope->m_Composition ? scope->m_Composition->ApplyCoroutineContext() : nullptr;
         }
         Scope* CurrentScope() const { return m_Current; }
 
@@ -431,6 +436,7 @@ namespace kiln::rt {
         std::vector<Frame> m_Stack;
         Scope* m_Current = nullptr;
         Scope* m_ParentContext = nullptr;
+        std::shared_ptr<const EffectContext> m_EffectContext;
         std::shared_ptr<const FrameGate> m_FrameGate, m_InheritedGate;
 
         struct Invalidation {

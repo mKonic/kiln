@@ -3,6 +3,7 @@
 #include <kiln/Function.h>
 #include <exception>
 #include <filesystem>
+#include <string>
 #include <vector>
 
 namespace kiln::test {
@@ -15,6 +16,7 @@ namespace kiln::test {
     struct FailureContext {
         std::exception_ptr error;
         std::vector<FailureArtifact> artifacts;
+        std::string snapshotTrace;   // registration and available write sites for a failed state assertion
     };
 
     using TestFailureHandler = kiln::Function<void(const FailureContext&)>;
