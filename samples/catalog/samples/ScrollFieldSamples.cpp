@@ -92,4 +92,22 @@ namespace catalog::samples {
             m3::ScrollField(*unitState, "Select unit", SizeMod({}, 120_dp, SD::ScrollFieldHeight), u);
         });
     }
+
+    void FlingScrollFieldSample() {
+        const auto state = m3::RememberScrollFieldState(100);
+        Frame([state] {
+            m3::ScrollFieldOptions o;
+            o.flingBehavior = SD::flingBehavior(*state, 25, nullptr, kiln::anim::Spring(1.0f, kiln::anim::spring::StiffnessLow, 1.0f));
+            m3::ScrollField(*state, "Select value between 0 and 99", SizeMod({}, 100_dp, SD::ScrollFieldHeight), o);
+        });
+    }
+
+    void OvershootScrollFieldSample() {
+        const auto state = m3::RememberScrollFieldState(100);
+        Frame([state] {
+            m3::ScrollFieldOptions o;
+            o.selectionAnimationSpec = SD::overshootSelectionAnimationSpec();
+            m3::ScrollField(*state, "Overshoot scroll field", SizeMod({}, 100_dp, 120_dp), o);
+        });
+    }
 }

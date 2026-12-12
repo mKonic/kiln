@@ -13723,6 +13723,64 @@ TEST(ScrollFieldSelectsOptions) {
     }
 }
 
+TEST(ScrollFieldFlingBehaviorAndSelectionSpec) {   // ScrollFieldTest (e29747e5935, bc0c1e35aa3)
+    for (const int maxItems : { 1, 25 }) {   // scrollField_flingBehavior_maxFlingItems / multiItemFling
+        std::shared_ptr<ScrollFieldState> state;
+        PhoneHarness h;
+        PickerContent(h, [&state, maxItems] {
+            state = RememberScrollFieldState(100, 0);
+            ScrollFieldOptions o;
+            o.flingBehavior = ScrollFieldDefaults::flingBehavior(*state, maxItems);
+            ScrollField(*state, std::nullopt, SizeMod({}, 100_dp, ScrollFieldDefaults::ScrollFieldHeight), o);
+        });
+        PickerQuery q{ h };
+        const auto field = FieldNode(q);
+        CHECK(field.has_value());
+        if (!field) continue;
+        const float x = (field->boundsInRoot.left + field->boundsInRoot.right) / 2, cy = (field->boundsInRoot.top + field->boundsInRoot.bottom) / 2;
+        std::int64_t t = 30000;
+        // A quick upward swipe over 48 dp, ending near 1500 dp/s.
+        const float d = h.owner.GetDensity().density;
+        Touch(h, t, ui::PointerEventType::Press, x, cy + 24 * d, true);
+        for (int i = 1; i <= 2; ++i) Touch(h, t, ui::PointerEventType::Move, x, cy + 24 * d - 24 * d * float(i), true);
+        Touch(h, t, ui::PointerEventType::Release, x, cy - 24 * d, false);
+        h.AdvanceTimeBy(3000);
+        if (maxItems == 1) CHECK_EQ(state->SelectedOption(), 1);
+        else CHECK(state->SelectedOption() > 1);
+        CHECK_EQ(state->Pager().CurrentPageOffsetFraction(), 0.0f);
+    }
+    {   // scrollField_flingBehavior_invalidMaxFlingItems
+        std::shared_ptr<ScrollFieldState> state;
+        PhoneHarness h;
+        PickerContent(h, [&state] { state = RememberScrollFieldState(100, 0); });
+        CHECK_THROWS(ScrollFieldDefaults::flingBehavior(*state, 0));
+    }
+    {   // scrollField_selectionAnimationSpec_propagated, scrollField_overshootSelectionAnimationSpec
+        std::shared_ptr<ScrollFieldState> state;
+        anim::SpecPtr overshoot, captured;
+        float maxFraction = 0;
+        PhoneHarness h;
+        PickerContent(h, [&] {
+            state = RememberScrollFieldState(10, 0);
+            overshoot = ScrollFieldDefaults::overshootSelectionAnimationSpec();
+            ScrollFieldOptions o;
+            o.selectionAnimationSpec = overshoot;
+            o.field = [&](int index, bool selected, bool enabled) {
+                captured = rt::Composition::Current()->Read(internal::LocalSelectionAnimationSpec());
+                const float fraction = AnimateFloatAsState(selected ? 1.0f : 0.0f, captured);
+                if (index == 1) maxFraction = std::max(maxFraction, fraction);
+                ScrollFieldDefaults::Item(index, selected, {}, enabled);
+            };
+            ScrollField(*state, std::nullopt, {}, o);
+        });
+        CHECK(captured == overshoot);
+        rt::Job job = rt::Launch(rt::Dispatcher::Main(), state->AnimateScrollToOption(1));
+        for (int i = 0; i < 100; ++i) h.AdvanceTimeBy(16);
+        CHECK_EQ(state->SelectedOption(), 1);
+        CHECK(maxFraction > 1.0f);
+    }
+}
+
 TEST(ScrollFieldItemSpacing) {
     for (Dp height : { ScrollFieldDefaults::ItemHeight, Dp(80) }) {
         PhoneHarness h;

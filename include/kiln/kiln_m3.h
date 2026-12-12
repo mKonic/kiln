@@ -1607,6 +1607,8 @@ struct kiln_m3_shapes {
     const kiln_shape* large_increased;
     const kiln_shape* extra_large_increased;
     const kiln_shape* extra_extra_large;
+    const kiln_shape* full;
+    const kiln_shape* none;
 };
 KILN_API void kiln_m3_shapes_init(kiln_m3_shapes* s);
 struct kiln_m3_typography {
@@ -1993,6 +1995,8 @@ struct kiln_m3_scroll_field_options {
     kiln_m3_fn_int_to_string field_accessibility_description;
     kiln_interaction_source* interaction_source;
     kiln_m3_fn_int_bool_bool field;
+    const kiln_fling_behavior* fling_behavior;
+    const kiln_anim_spec* selection_animation_spec;
     float item_height;
 };
 KILN_API void kiln_m3_scroll_field_options_init(kiln_m3_scroll_field_options* s);
@@ -3227,6 +3231,8 @@ KILN_API const kiln_shape* kiln_m3_shape_defaults_large_increased(kiln_key key);
 KILN_API const kiln_shape* kiln_m3_shape_defaults_extra_large(kiln_key key);
 KILN_API const kiln_shape* kiln_m3_shape_defaults_extra_large_increased(kiln_key key);
 KILN_API const kiln_shape* kiln_m3_shape_defaults_extra_extra_large(kiln_key key);
+KILN_API const kiln_shape* kiln_m3_shape_defaults_full(kiln_key key);
+KILN_API const kiln_shape* kiln_m3_shape_defaults_none(kiln_key key);
 KILN_API kiln_corner_size kiln_m3_shape_defaults_corner_none(kiln_key key);
 KILN_API kiln_corner_size kiln_m3_shape_defaults_corner_extra_small(kiln_key key);
 KILN_API kiln_corner_size kiln_m3_shape_defaults_corner_small(kiln_key key);
@@ -3380,7 +3386,10 @@ KILN_API void kiln_m3_scrim(kiln_key key, const char* content_description, const
 KILN_API kiln_m3_scroll_field_state* kiln_m3_remember_scroll_field_state(kiln_key key, int32_t item_count, int32_t index);
 KILN_API const kiln_shape* kiln_m3_scroll_field_defaults_shape(kiln_key key);
 KILN_API void kiln_m3_scroll_field_defaults_colors(kiln_key key, kiln_m3_scroll_field_colors* out);
-KILN_API void kiln_m3_scroll_field_defaults_item(kiln_key key, int32_t index, bool selected, bool enabled, const kiln_m3_scroll_field_colors* colors);
+KILN_API void kiln_m3_scroll_field_defaults_item(kiln_key key, int32_t index, bool selected, const kiln_modifier* modifier, bool enabled, const kiln_anim_spec* selection_animation_spec, const kiln_m3_scroll_field_colors* colors);
+KILN_API const kiln_fling_behavior* kiln_m3_scroll_field_defaults_fling_behavior(kiln_key key, kiln_m3_scroll_field_state* state, int32_t max_fling_items, kiln_decay_spec* decay_animation_spec, const kiln_anim_spec* snap_animation_spec);
+KILN_API const kiln_anim_spec* kiln_m3_scroll_field_defaults_selection_animation_spec(kiln_key key);
+KILN_API const kiln_anim_spec* kiln_m3_scroll_field_defaults_overshoot_selection_animation_spec(kiln_key key);
 KILN_API void kiln_m3_scroll_field(kiln_key key, kiln_m3_scroll_field_state* state, const char* content_description, const kiln_modifier* modifier, const kiln_m3_scroll_field_options* options);
 /* Scrollbar.h */
 KILN_API kiln_color kiln_m3_non_interactive_scrollbar_defaults_thumb_color(kiln_key key);

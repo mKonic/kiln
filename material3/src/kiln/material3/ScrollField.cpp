@@ -18,6 +18,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
+#include <string>
 
 namespace kiln::material3 {
 
@@ -58,6 +60,13 @@ namespace kiln::material3 {
                                                              rt::Keys(reinterpret_cast<std::uintptr_t>(&pager), count), key);
     }
 
+    namespace internal {
+        rt::Local<anim::SpecPtr>& LocalSelectionAnimationSpec() {
+            static rt::Local<anim::SpecPtr> local{ nullptr };
+            return local;
+        }
+    }
+
     namespace ScrollFieldDefaults {
         ShapePtr shape() { return ShapeDefaults::Large(); }
 
@@ -67,19 +76,31 @@ namespace kiln::material3 {
                      cs.onSurface.WithAlpha(DisabledAlpha), cs.onSurface.WithAlpha(DisabledAlpha) };
         }
 
-        void Item(int index, bool selected, bool enabled, std::optional<ScrollFieldColors> colors) {
+        void Item(int index, bool selected, const ui::Modifier& modifier, bool enabled, anim::SpecPtr selectionAnimationSpec,
+                  std::optional<ScrollFieldColors> colors) {
             const ScrollFieldColors c = colors.value_or(ScrollFieldDefaults::colors());
             const Color target = enabled ? (selected ? c.selectedContentColor : c.contentColor)
                                          : (selected ? c.disabledSelectedContentColor : c.disabledContentColor);
-            const auto spec = MaterialTheme::motionScheme()->FastSpatialSpec();
+            anim::SpecPtr spec = selectionAnimationSpec;
+            if (!spec) spec = rt::Composition::Current()->Read(internal::LocalSelectionAnimationSpec());
+            if (!spec) spec = ScrollFieldDefaults::selectionAnimationSpec();
             const float fraction = AnimateFloatAsState(selected ? 1.0f : 0.0f, spec);
             const Color color = AnimateColorAsState(target, spec);
             const auto& t = MaterialTheme::typography();
             TextOptions o;
             o.style = text::Lerp(t.displayMedium, t.displayLargeEmphasized, std::clamp(fraction, 0.0f, 1.0f));
             o.color = color;
-            Text(internal::ToLocalString(index, ui::PlatformLocale(), 2), {}, o);
+            Text(internal::ToLocalString(index, ui::PlatformLocale(), 2), modifier, o);
         }
+
+        foundation::TargetedFlingBehavior flingBehavior(ScrollFieldState& state, int maxFlingItems,
+                                                        std::shared_ptr<const anim::DecaySpec> decayAnimationSpec, anim::SpecPtr snapAnimationSpec) {
+            if (maxFlingItems < 1)
+                throw std::invalid_argument("maxFlingItems must be greater than or equal to 1. You have used " + std::to_string(maxFlingItems) + ".");
+            return PagerFlingBehavior(state.Pager(), PagerSnapDistance::AtMost(maxFlingItems), std::move(decayAnimationSpec), std::move(snapAnimationSpec));
+        }
+        anim::SpecPtr selectionAnimationSpec() { return MaterialTheme::motionScheme()->FastSpatialSpec(); }
+        anim::SpecPtr overshootSelectionAnimationSpec() { return anim::Spring(0.4f, anim::spring::StiffnessMediumLow); }
     }
 
     void ScrollField(ScrollFieldState& state, std::optional<std::string> contentDescription, const ui::Modifier& modifier,
@@ -92,7 +113,7 @@ namespace kiln::material3 {
         auto describe = options.fieldAccessibilityDescription ? options.fieldAccessibilityDescription
                                                               : kiln::Function<std::string(int)>([locale](int i) { return internal::ToLocalString(i, locale); });
         auto field = options.field ? options.field : kiln::Function<void(int, bool, bool)>([colors](int i, bool selected, bool enabled) {
-            ScrollFieldDefaults::Item(i, selected, enabled, colors);
+            ScrollFieldDefaults::Item(i, selected, {}, enabled, nullptr, colors);
         });
         ScrollFieldState* st = &state;
         PagerState* pager = &state.Pager();
@@ -132,20 +153,24 @@ namespace kiln::material3 {
         po.horizontalAlignment = ui::AlignmentH::CenterHorizontally();
         po.snapPosition = SnapPosition::Center();
         po.userScrollEnabled = enabled;
-        VerticalPager(m, *pager, [=](int page) {
-            const int index = page % st->ItemCount();
-            const bool selected = pager->CurrentPage() == page;
-            ui::Modifier item = FocusPropertiesMod(FillMax({}, Axis::Vertical), [](ui::FocusProperties& p) { p.canFocus = false; });
-            ClickableOptions co;
-            co.enabled = enabled;
-            co.indication = nullptr;
-            item = Clickable(std::move(item), [scope, st, index] { scope->Launch(st->AnimateScrollToOption(index)); }, co);
-            item = Semantics(std::move(item), [selected](ui::SemanticsConfiguration& sc) { sc.selected = selected; });
-            // Last: taller content (the larger selected text) stays centred over its neighbours
-            // instead of being clipped, while the click area stays one item tall.
-            item = WrapContent(std::move(item), Axis::Vertical, ui::Alignment::Center(), true);
-            Box(item, ui::Alignment::Center(), false, [field, index, selected, enabled] { field(index, selected, enabled); });
-        }, po);
+        po.flingBehavior = foundation::AsFlingBehavior(options.flingBehavior ? options.flingBehavior : ScrollFieldDefaults::flingBehavior(state));
+        const anim::SpecPtr selectionSpec = options.selectionAnimationSpec ? options.selectionAnimationSpec : ScrollFieldDefaults::selectionAnimationSpec();
+        rt::Composition::Current()->Provide(internal::LocalSelectionAnimationSpec(), selectionSpec, [&] {
+            VerticalPager(m, *pager, [=](int page) {
+                const int index = page % st->ItemCount();
+                const bool selected = pager->CurrentPage() == page;
+                ui::Modifier item = FocusPropertiesMod(FillMax({}, Axis::Vertical), [](ui::FocusProperties& p) { p.canFocus = false; });
+                ClickableOptions co;
+                co.enabled = enabled;
+                co.indication = nullptr;
+                item = Clickable(std::move(item), [scope, st, index] { scope->Launch(st->AnimateScrollToOption(index)); }, co);
+                item = Semantics(std::move(item), [selected](ui::SemanticsConfiguration& sc) { sc.selected = selected; });
+                // Last: taller content (the larger selected text) stays centred over its neighbours
+                // instead of being clipped, while the click area stays one item tall.
+                item = WrapContent(std::move(item), Axis::Vertical, ui::Alignment::Center(), true);
+                Box(item, ui::Alignment::Center(), false, [field, index, selected, enabled] { field(index, selected, enabled); });
+            }, po);
+        });
     }
 
 }

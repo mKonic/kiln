@@ -1461,6 +1461,8 @@ namespace kpp::m3 {
     inline const kiln_shape* shape_defaults_extra_large(kpp::Key key = {}) { return kiln_m3_shape_defaults_extra_large(key); }
     inline const kiln_shape* shape_defaults_extra_large_increased(kpp::Key key = {}) { return kiln_m3_shape_defaults_extra_large_increased(key); }
     inline const kiln_shape* shape_defaults_extra_extra_large(kpp::Key key = {}) { return kiln_m3_shape_defaults_extra_extra_large(key); }
+    inline const kiln_shape* shape_defaults_full(kpp::Key key = {}) { return kiln_m3_shape_defaults_full(key); }
+    inline const kiln_shape* shape_defaults_none(kpp::Key key = {}) { return kiln_m3_shape_defaults_none(key); }
     inline kiln_corner_size shape_defaults_corner_none(kpp::Key key = {}) { return kiln_m3_shape_defaults_corner_none(key); }
     inline kiln_corner_size shape_defaults_corner_extra_small(kpp::Key key = {}) { return kiln_m3_shape_defaults_corner_extra_small(key); }
     inline kiln_corner_size shape_defaults_corner_small(kpp::Key key = {}) { return kiln_m3_shape_defaults_corner_small(key); }
@@ -1600,7 +1602,10 @@ namespace kpp::m3 {
     inline ScrollFieldState remember_scroll_field_state(int32_t item_count, int32_t index, kpp::Key key = {}) { return ScrollFieldState(kiln_m3_remember_scroll_field_state(key, item_count, index)); }
     inline const kiln_shape* scroll_field_defaults_shape(kpp::Key key = {}) { return kiln_m3_scroll_field_defaults_shape(key); }
     inline kiln_m3_scroll_field_colors scroll_field_defaults_colors(kpp::Key key = {}) { kiln_m3_scroll_field_colors o; kiln_m3_scroll_field_colors_init(&o); kiln_m3_scroll_field_defaults_colors(key, &o); return o; }
-    inline void scroll_field_defaults_item(int32_t index, bool selected, bool enabled, const kiln_m3_scroll_field_colors* colors = {}, kpp::Key key = {}) { kiln_m3_scroll_field_defaults_item(key, index, selected, enabled, colors); }
+    inline void scroll_field_defaults_item(int32_t index, bool selected, kpp::Modifier modifier, bool enabled, const kiln_anim_spec* selection_animation_spec = {}, const kiln_m3_scroll_field_colors* colors = {}, kpp::Key key = {}) { kiln_m3_scroll_field_defaults_item(key, index, selected, modifier, enabled, selection_animation_spec, colors); }
+    inline const kiln_fling_behavior* scroll_field_defaults_fling_behavior(ScrollFieldState state, int32_t max_fling_items, kiln_decay_spec* decay_animation_spec = {}, const kiln_anim_spec* snap_animation_spec = {}, kpp::Key key = {}) { return kiln_m3_scroll_field_defaults_fling_behavior(key, state, max_fling_items, decay_animation_spec, snap_animation_spec); }
+    inline const kiln_anim_spec* scroll_field_defaults_selection_animation_spec(kpp::Key key = {}) { return kiln_m3_scroll_field_defaults_selection_animation_spec(key); }
+    inline const kiln_anim_spec* scroll_field_defaults_overshoot_selection_animation_spec(kpp::Key key = {}) { return kiln_m3_scroll_field_defaults_overshoot_selection_animation_spec(key); }
     inline void scroll_field(ScrollFieldState state, kpp::Str content_description, kpp::Modifier modifier = {}, const kiln_m3_scroll_field_options* options = {}, kpp::Key key = {}) { kiln_m3_scroll_field(key, state, content_description.c_str(), modifier, options); }
     inline kiln_color non_interactive_scrollbar_defaults_thumb_color(kpp::Key key = {}) { return kiln_m3_non_interactive_scrollbar_defaults_thumb_color(key); }
     inline kpp::Modifier non_interactive_scrollbar(kpp::Modifier m, const kiln_scroll_indicator_state* state, kiln_orientation orientation, const kiln_m3_non_interactive_scrollbar_options* options = {}, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_non_interactive_scrollbar(key, m, state, orientation, options))); }

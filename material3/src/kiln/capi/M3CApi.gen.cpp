@@ -4755,6 +4755,8 @@ kiln::material3::Shapes ToCpp(const kiln_m3_shapes* in) {
     if (c.large_increased) v.largeIncreased = std::dynamic_pointer_cast<const kiln::foundation::CornerBasedShape>(kiln::capi::ToShape(c.large_increased));
     if (c.extra_large_increased) v.extraLargeIncreased = std::dynamic_pointer_cast<const kiln::foundation::CornerBasedShape>(kiln::capi::ToShape(c.extra_large_increased));
     if (c.extra_extra_large) v.extraExtraLarge = std::dynamic_pointer_cast<const kiln::foundation::CornerBasedShape>(kiln::capi::ToShape(c.extra_extra_large));
+    if (c.full) v.full = std::dynamic_pointer_cast<const kiln::foundation::CornerBasedShape>(kiln::capi::ToShape(c.full));
+    if (c.none) v.none = kiln::capi::ToShape(c.none);
     return v;
 }
 void FromCpp(const kiln::material3::Shapes& v, kiln_m3_shapes* out) {
@@ -4770,6 +4772,8 @@ void FromCpp(const kiln::material3::Shapes& v, kiln_m3_shapes* out) {
     c.large_increased = kiln::capi::TransientShape(v.largeIncreased);
     c.extra_large_increased = kiln::capi::TransientShape(v.extraLargeIncreased);
     c.extra_extra_large = kiln::capi::TransientShape(v.extraExtraLarge);
+    c.full = kiln::capi::TransientShape(v.full);
+    c.none = kiln::capi::TransientShape(v.none);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -6085,6 +6089,8 @@ kiln::material3::ScrollFieldOptions ToCpp(const kiln_m3_scroll_field_options* in
     if (c.field_accessibility_description.call) v.fieldAccessibilityDescription = ToCpp_kiln_m3_fn_int_to_string(c.field_accessibility_description);
     if (c.interaction_source) v.interactionSource = (c.interaction_source ? c.interaction_source->source : nullptr);
     if (c.field.call) v.field = ToCpp_kiln_m3_fn_int_bool_bool(c.field);
+    if (c.fling_behavior) v.flingBehavior = (c.fling_behavior ? c.fling_behavior->targeted : kiln::foundation::TargetedFlingBehavior{});
+    if (c.selection_animation_spec) v.selectionAnimationSpec = (c.selection_animation_spec ? c.selection_animation_spec->spec : nullptr);
     v.itemHeight = kiln::capi::ToDp(c.item_height);
     return v;
 }
@@ -6096,6 +6102,8 @@ void FromCpp(const kiln::material3::ScrollFieldOptions& v, kiln_m3_scroll_field_
     c.enabled = bool(v.enabled);
     c.colors = ([&]() -> const kiln_m3_scroll_field_colors* { if (!(v.colors)) return nullptr;  return FromCppTransient((*(v.colors))); }());
     c.interaction_source = kiln::capi::TransientSource(v.interactionSource);
+    c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior);
+    c.selection_animation_spec = kiln::capi::TransientSpec(v.selectionAnimationSpec);
     c.item_height = (v.itemHeight).value;
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -13941,6 +13949,20 @@ KILN_API const kiln_shape* kiln_m3_shape_defaults_extra_extra_large(kiln_key key
         return kiln::capi::TransientShape((*r));
     } KILN_CAPI_CATCH({})
 }
+KILN_API const kiln_shape* kiln_m3_shape_defaults_full(kiln_key key) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ShapeDefaults::Full())>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ShapeDefaults::Full()); });
+        return kiln::capi::TransientShape((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_shape* kiln_m3_shape_defaults_none(kiln_key key) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ShapeDefaults::None())>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ShapeDefaults::None()); });
+        return kiln::capi::TransientShape((*r));
+    } KILN_CAPI_CATCH({})
+}
 KILN_API kiln_corner_size kiln_m3_shape_defaults_corner_none(kiln_key key) {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::material3::ShapeDefaults::CornerNone())>> r;
@@ -15105,14 +15127,41 @@ KILN_API void kiln_m3_scroll_field_defaults_colors(kiln_key key, kiln_m3_scroll_
         FromCpp((*r), out);
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_m3_scroll_field_defaults_item(kiln_key key, int32_t index, bool selected, bool enabled, const kiln_m3_scroll_field_colors* colors) {
+KILN_API void kiln_m3_scroll_field_defaults_item(kiln_key key, int32_t index, bool selected, const kiln_modifier* modifier, bool enabled, const kiln_anim_spec* selection_animation_spec, const kiln_m3_scroll_field_colors* colors) {
     KILN_CAPI_TRY {
         auto&& a0 = index;
         auto&& a1 = selected;
-        auto&& a2 = enabled;
-        auto&& a3 = (colors ? std::optional<kiln::material3::ScrollFieldColors>(ToCpp(colors)) : std::nullopt);
-        kiln::capi::InGroup(key, [&] { kiln::material3::ScrollFieldDefaults::Item(a0, a1, a2, a3); });
+        auto&& a2 = kiln::capi::ToModifier(modifier);
+        auto&& a3 = enabled;
+        auto&& a4 = (selection_animation_spec ? selection_animation_spec->spec : nullptr);
+        auto&& a5 = (colors ? std::optional<kiln::material3::ScrollFieldColors>(ToCpp(colors)) : std::nullopt);
+        kiln::capi::InGroup(key, [&] { kiln::material3::ScrollFieldDefaults::Item(a0, a1, a2, a3, a4, a5); });
     } KILN_CAPI_CATCH()
+}
+KILN_API const kiln_fling_behavior* kiln_m3_scroll_field_defaults_fling_behavior(kiln_key key, kiln_m3_scroll_field_state* state, int32_t max_fling_items, kiln_decay_spec* decay_animation_spec, const kiln_anim_spec* snap_animation_spec) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *state->ptr;
+        auto&& a1 = max_fling_items;
+        auto&& a2 = (decay_animation_spec ? std::const_pointer_cast<const kiln::anim::DecaySpec>(std::static_pointer_cast<const kiln::anim::DecaySpec>(decay_animation_spec->p)) : std::shared_ptr<const kiln::anim::DecaySpec>{});
+        auto&& a3 = (snap_animation_spec ? snap_animation_spec->spec : nullptr);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ScrollFieldDefaults::flingBehavior(a0, a1, a2, a3))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ScrollFieldDefaults::flingBehavior(a0, a1, a2, a3)); });
+        return kiln::capi::TransientFling((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_anim_spec* kiln_m3_scroll_field_defaults_selection_animation_spec(kiln_key key) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ScrollFieldDefaults::selectionAnimationSpec())>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ScrollFieldDefaults::selectionAnimationSpec()); });
+        return kiln::capi::TransientSpec((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_anim_spec* kiln_m3_scroll_field_defaults_overshoot_selection_animation_spec(kiln_key key) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::ScrollFieldDefaults::overshootSelectionAnimationSpec())>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::ScrollFieldDefaults::overshootSelectionAnimationSpec()); });
+        return kiln::capi::TransientSpec((*r));
+    } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_m3_scroll_field(kiln_key key, kiln_m3_scroll_field_state* state, const char* content_description, const kiln_modifier* modifier, const kiln_m3_scroll_field_options* options) {
     KILN_CAPI_TRY {

@@ -2581,6 +2581,14 @@ pub fn shape_defaults_extra_extra_large() -> *const sys::kiln_shape {
     unsafe { sys::kiln_m3_shape_defaults_extra_extra_large(here()) }
 }
 #[track_caller]
+pub fn shape_defaults_full() -> *const sys::kiln_shape {
+    unsafe { sys::kiln_m3_shape_defaults_full(here()) }
+}
+#[track_caller]
+pub fn shape_defaults_none() -> *const sys::kiln_shape {
+    unsafe { sys::kiln_m3_shape_defaults_none(here()) }
+}
+#[track_caller]
 pub fn shape_defaults_corner_none() -> sys::kiln_corner_size {
     unsafe { sys::kiln_m3_shape_defaults_corner_none(here()) }
 }
@@ -3204,8 +3212,20 @@ pub fn scroll_field_defaults_colors() -> sys::kiln_m3_scroll_field_colors {
     out
 }
 #[track_caller]
-pub fn scroll_field_defaults_item(index: i32, selected: bool, enabled: bool, colors: *const sys::kiln_m3_scroll_field_colors) {
-    unsafe { sys::kiln_m3_scroll_field_defaults_item(here(), index, selected, enabled, colors) }
+pub fn scroll_field_defaults_item(index: i32, selected: bool, modifier: Modifier, enabled: bool, selection_animation_spec: *const sys::kiln_anim_spec, colors: *const sys::kiln_m3_scroll_field_colors) {
+    unsafe { sys::kiln_m3_scroll_field_defaults_item(here(), index, selected, modifier.raw(), enabled, selection_animation_spec, colors) }
+}
+#[track_caller]
+pub fn scroll_field_defaults_fling_behavior(state: *mut sys::kiln_m3_scroll_field_state, max_fling_items: i32, decay_animation_spec: *mut sys::kiln_decay_spec, snap_animation_spec: *const sys::kiln_anim_spec) -> *const sys::kiln_fling_behavior {
+    unsafe { sys::kiln_m3_scroll_field_defaults_fling_behavior(here(), state, max_fling_items, decay_animation_spec, snap_animation_spec) }
+}
+#[track_caller]
+pub fn scroll_field_defaults_selection_animation_spec() -> *const sys::kiln_anim_spec {
+    unsafe { sys::kiln_m3_scroll_field_defaults_selection_animation_spec(here()) }
+}
+#[track_caller]
+pub fn scroll_field_defaults_overshoot_selection_animation_spec() -> *const sys::kiln_anim_spec {
+    unsafe { sys::kiln_m3_scroll_field_defaults_overshoot_selection_animation_spec(here()) }
 }
 #[track_caller]
 pub fn scroll_field(state: *mut sys::kiln_m3_scroll_field_state, content_description: Option<&str>, modifier: Modifier, options: *const sys::kiln_m3_scroll_field_options) {

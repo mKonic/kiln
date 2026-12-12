@@ -1476,7 +1476,7 @@ namespace kiln::material3 {
                     ScrollFieldOptions hourOptions;
                     hourOptions.fieldAccessibilityDescription = [format, hourSuffix, is24](int index) { return format(hourSuffix, is24 ? index : index + 1); };
                     hourOptions.itemHeight = itemHeight;
-                    hourOptions.field = [is24](int index, bool selected, bool enabled) { ScrollFieldDefaults::Item(is24 ? index : index + 1, selected, enabled); };
+                    hourOptions.field = [is24](int index, bool selected, bool enabled) { ScrollFieldDefaults::Item(is24 ? index : index + 1, selected, {}, enabled); };
                     ScrollField(*hourField, hourDescription, SizeMod({}, Dp(100), fieldHeight), hourOptions);
                     DisplaySeparator(SizeMod({}, OrVibrant(vibrant, DisplaySeparatorWidth, VibrantSeparatorWidth),
                                              OrVibrant(vibrant, TimeInputTokens::PeriodSelectorContainerHeight, fieldHeight)));
