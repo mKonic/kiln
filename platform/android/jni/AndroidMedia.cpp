@@ -8,7 +8,6 @@
 #include "AndroidTsCaptions.h"
 
 #include "kiln/jvm/Jvm.h"
-#include "kiln/media/Cea608.h"
 #include "kiln/media/LivePlaybackSpeedControl.h"
 #include "kiln/media/Player.h"
 #include "kiln/media/Ttml.h"
@@ -23,6 +22,7 @@
 #include "kiln/media/stream/Mp4CaptionReader.h"
 #include "kiln/media/stream/Mp4Text.h"
 #include "kiln/media/stream/RemoteMatroskaText.h"
+#include "kiln/media/stream/RemoteMp4Captions.h"
 #include "kiln/media/stream/BandwidthMeter.h"
 #include "kiln/media/stream/SegmentStream.h"
 #include "kiln/media/stream/TsCaptionServices.h"
@@ -53,6 +53,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -79,6 +80,9 @@ namespace kiln::android {
             std::string url;
             std::shared_ptr<std::vector<std::uint8_t>> bytes;
             std::vector<std::uint64_t> captionBoxTypes; // separate c608 tracks read by kiln
+            std::unique_ptr<media::stream::HttpRangeSource> rangeAv;
+            std::uint64_t rangeSize = 0;
+            std::mutex rangeMutex; // Its platform extractors may read on different Binder threads.
             ~Source() { if (fd >= 0) close(fd); }
         };
 
@@ -113,16 +117,30 @@ namespace kiln::android {
         // AOSP's MP4 extractor can reject the movie on an unsupported c608 sample
         // entry. Its A/V reader sees those caption-only tracks as padding. The
         // original file, track sample offsets, and A/V data are unchanged.
-        ssize_t ReadLocalAv(void* user, off64_t offset, void* buffer, size_t size) {
-            const auto& source = *static_cast<const Source*>(user);
+        ssize_t ReadCaptionMaskedAv(void* user, off64_t offset, void* buffer, size_t size) {
+            auto& source = *static_cast<Source*>(user);
             if (!size) return 0;
             if (offset < 0) return -1;
             const auto start = std::uint64_t(offset);
             // Binder's CallbackDataSource retains a short final read when the next
             // read returns zero. Returning -1 discards that read as an I/O error.
-            if (start >= LocalSourceSize(source)) return 0;
-            const auto n = ReadLocalSource(source, start, buffer, size);
-            if (!n) return -1;
+            const auto length = source.rangeAv ? source.rangeSize : LocalSourceSize(source);
+            if (start >= length) return 0;
+            std::size_t n = 0;
+            if (source.rangeAv) {
+                auto out = std::span(static_cast<std::uint8_t*>(buffer), std::size_t(std::min<std::uint64_t>(size, length - start)));
+                try {
+                    std::lock_guard lock(source.rangeMutex);
+                    while (n < out.size()) {
+                        const auto got = source.rangeAv->ReadAt(start + n, out.subspan(n));
+                        if (!got) return -1;
+                        n += got;
+                    }
+                } catch (const std::exception&) { return -1; }
+            } else {
+                n = ReadLocalSource(source, start, buffer, size);
+                if (!n) return -1;
+            }
             const auto end = start + n;
             auto* dest = static_cast<char*>(buffer);
             constexpr char kPadding[] = "free";
@@ -132,7 +150,25 @@ namespace kiln::android {
             }
             return ssize_t(n);
         }
-        ssize_t LocalAvSize(void* user) { return ssize_t(LocalSourceSize(*static_cast<const Source*>(user))); }
+        ssize_t CaptionMaskedAvSize(void* user) {
+            const auto& source = *static_cast<const Source*>(user);
+            return ssize_t(source.rangeAv ? source.rangeSize : LocalSourceSize(source));
+        }
+        bool OpenRemoteMp4Av(Source& source) {
+            try {
+                auto reader = std::make_unique<media::stream::HttpRangeSource>(net::GetHttpEngine(), source.url);
+                const auto length = reader->Open();
+                if (!length || length > std::uint64_t(std::numeric_limits<ssize_t>::max())) return false;
+                auto boxes = media::stream::ReadMp4CaptionBoxTypes(length, [&](auto at, void* dest, auto bytes) {
+                    return reader->ReadAt(at, std::span(static_cast<std::uint8_t*>(dest), bytes));
+                });
+                if (boxes.empty()) return false;
+                source.captionBoxTypes = std::move(boxes);
+                source.rangeSize = length;
+                source.rangeAv = std::move(reader);
+                return true;
+            } catch (const std::exception&) { return false; }
+        }
         void MemoryClose(void*) {}
 
         std::unique_ptr<Source> OpenSource(const std::string& uri, std::string& error) {
@@ -633,15 +669,15 @@ namespace kiln::android {
         AMediaExtractor* NewExtractor(Source& s, AMediaDataSource** dataSource) {
             AMediaExtractor* ex = AMediaExtractor_new();
             media_status_t r;
-            if (!s.url.empty()) {
-                r = AMediaExtractor_setDataSource(ex, s.url.c_str());
-            } else if (!s.captionBoxTypes.empty()) {
+            if (!s.captionBoxTypes.empty()) {
                 *dataSource = AMediaDataSource_new();
                 AMediaDataSource_setUserdata(*dataSource, &s);
-                AMediaDataSource_setReadAt(*dataSource, &ReadLocalAv);
-                AMediaDataSource_setGetSize(*dataSource, &LocalAvSize);
+                AMediaDataSource_setReadAt(*dataSource, &ReadCaptionMaskedAv);
+                AMediaDataSource_setGetSize(*dataSource, &CaptionMaskedAvSize);
                 AMediaDataSource_setClose(*dataSource, &MemoryClose);
                 r = AMediaExtractor_setDataSourceCustom(ex, *dataSource);
+            } else if (!s.url.empty()) {
+                r = AMediaExtractor_setDataSource(ex, s.url.c_str());
             } else if (s.bytes) {
                 *dataSource = AMediaDataSource_new();
                 AMediaDataSource_setUserdata(*dataSource, s.bytes.get());
@@ -835,8 +871,11 @@ namespace kiln::android {
                 m_ProgressiveCaptionPreroll = false;
                 m_InbandTrack = -1;
                 m_InbandDiscontinuity.reset();
-                m_Mp4Captions.clear();
                 m_Mp4CaptionPlayback.reset();
+                m_Mp4Captions.clear();
+                m_RemoteMp4Captions.reset();
+                m_RemoteMp4Formats.clear();
+                m_RemoteMp4Track.reset();
                 m_MatroskaText.reset();
                 m_RemoteMatroskaText.reset();
                 m_RemoteMatroskaTracks.clear();
@@ -878,6 +917,14 @@ namespace kiln::android {
                 OpenLocalTextTracks();
                 AMediaDataSource* probeSource = nullptr;
                 AMediaExtractor* probe = NewExtractor(*m_Source, &probeSource);
+                // Preserve the native URL path unless AOSP cannot open the movie.
+                // In that case try masking only validated caption-only track boxes.
+                if (!m_Source->url.empty() && (!probe || !AMediaExtractor_getTrackCount(probe)) && OpenRemoteMp4Av(*m_Source)) {
+                    if (probe) AMediaExtractor_delete(probe);
+                    if (probeSource) AMediaDataSource_delete(probeSource);
+                    probeSource = nullptr;
+                    probe = NewExtractor(*m_Source, &probeSource);
+                }
                 if (!probe) {
                     if (probeSource) AMediaDataSource_delete(probeSource);
                     return Fail("cannot read " + uri, media::PlaybackException::ParsingContainerUnsupported);
@@ -907,6 +954,8 @@ namespace kiln::android {
                         const std::string_view mime(value);
                         if (!m_Source->url.empty() && (mime.find("matroska") != std::string_view::npos || mime.ends_with("/webm"))) {
                             m_RemoteMatroskaText = std::make_unique<media::stream::RemoteMatroskaText>(net::GetHttpEngine(), m_Source->url);
+                        } else if (!m_Source->url.empty() && (m_Source->rangeAv || mime.ends_with("/mp4") || mime.ends_with("/quicktime"))) {
+                            m_RemoteMp4Captions = std::make_unique<media::stream::RemoteMp4Captions>(net::GetHttpEngine(), m_Source->url);
                         } else if (mime == "video/mp2ts" || mime == media::stream::MimeTypes::VIDEO_MP2T) {
                             const auto first = std::ranges::find(m_Types, media::TrackType::Video);
                             if (first != m_Types.end()) {
@@ -1703,6 +1752,8 @@ namespace kiln::android {
                 if (m_RemoteTsCaptions) m_RemoteTsCaptions->Restart(false);
                 if (!m_Adaptive) m_InbandCaptions.reset();
                 m_Mp4CaptionPlayback.reset();
+                m_RemoteMp4Track.reset();
+                if (m_RemoteMp4Captions) m_RemoteMp4Captions->Select({});
                 m_MatroskaTextBusy = false;
                 if (m_MatroskaText) m_MatroskaText->Select(0);
                 if (m_RemoteMatroskaText) m_RemoteMatroskaText->Select(0);
@@ -1719,10 +1770,15 @@ namespace kiln::android {
                         RestartProgressiveCaptions();
                         return;
                     }
-                    for (std::size_t i = 0; i < m_Mp4Captions.size(); ++i) {
-                        const auto& format = m_Mp4Captions[i].format;
-                        if (group != "mp4cc:" + format.id) continue;
-                        m_Mp4CaptionPlayback = std::make_unique<Mp4CaptionPlayback>(i, format.accessibilityChannel);
+                    for (const auto& caption : m_Mp4Captions) {
+                        if (group != "mp4cc:" + caption.format.id) continue;
+                        m_Mp4CaptionPlayback = std::make_unique<media::stream::Mp4CaptionPlayback>(caption);
+                        return;
+                    }
+                    for (std::size_t i = 0; i < m_RemoteMp4Formats.size(); ++i) {
+                        if (group != "mp4cc:" + m_RemoteMp4Formats[i].id) continue;
+                        m_RemoteMp4Track = i;
+                        m_RemoteMp4Captions->Select(i);
                         return;
                     }
                     for (const auto& text : MatroskaTracks()) {
@@ -1766,39 +1822,25 @@ namespace kiln::android {
                     return;
                 }
             }
-            bool Mp4CaptionsDue(std::int64_t positionUs) const {
-                if (!m_Mp4CaptionPlayback) return false;
-                const auto& state = *m_Mp4CaptionPlayback;
-                const auto& samples = m_Mp4Captions[state.track].samples;
-                return state.next < samples.size() && samples[state.next].timeUs <= positionUs;
-            }
             void ProcessMp4Captions() {
-                if (!m_Mp4CaptionPlayback || !m_Source || !onCues) return;
-                auto& state = *m_Mp4CaptionPlayback;
-                const auto& samples = m_Mp4Captions[state.track].samples;
-                const auto now = ClockUs();
-                try {
-                    // Rebuild the state of pop-on and roll-up captions after a seek. Do not
-                    // display intermediate preroll cues or block the A/V loop on a long file.
-                    for (int count = 0; count < 64 && Mp4CaptionsDue(now); ++count) {
-                        const auto& sample = samples[state.next++];
-                        state.bytes.resize(sample.size);
-                        std::size_t read = 0;
-                        while (read < state.bytes.size()) {
-                            const auto n = ReadLocalSource(*m_Source, sample.fileOffset + read, state.bytes.data() + read, state.bytes.size() - read);
-                            if (!n) break;
-                            read += n;
-                        }
-                        if (read != state.bytes.size()) continue;
-                        const auto payload = media::stream::Mp4CaptionPairs(state.bytes);
-                        if (payload.empty()) continue;
-                        state.decoder.Queue(sample.timeUs, payload);
-                        if (auto out = state.decoder.Dequeue(sample.timeUs)) state.latest = std::move(out->cues);
+                if (m_RemoteMp4Captions) {
+                    auto update = m_RemoteMp4Captions->Poll(ClockUs());
+                    if (update.formats) {
+                        m_RemoteMp4Formats = std::move(*update.formats);
+                        ReportTracks(m_SelectedVideo, m_SelectedAudio);
                     }
-                    if (Mp4CaptionsDue(now)) return;
-                    if (auto timeout = state.decoder.Dequeue(now)) state.latest = std::move(timeout->cues);
-                    if (auto cues = std::exchange(state.latest, std::nullopt))
-                        onCues({ std::move(*cues) }, false, m_LoadId, m_TextGeneration, media::CueReplacementBehavior::Replace);
+                    if (m_RemoteMp4Track && onCues) {
+                        if (update.failed) onCues({}, true, m_LoadId, m_TextGeneration, {});
+                        else if (update.cue)
+                            onCues({ std::move(*update.cue) }, false, m_LoadId, m_TextGeneration, media::CueReplacementBehavior::Replace);
+                    }
+                    return;
+                }
+                if (!m_Mp4CaptionPlayback || !m_Source || !onCues) return;
+                try {
+                    if (auto cues = m_Mp4CaptionPlayback->Advance(ClockUs(), [&](auto offset, void* buffer, auto size) {
+                        return ReadLocalSource(*m_Source, offset, buffer, size);
+                    })) onCues({ std::move(*cues) }, false, m_LoadId, m_TextGeneration, media::CueReplacementBehavior::Replace);
                 } catch (const std::exception&) {
                     m_Mp4CaptionPlayback.reset();
                     onCues({}, true, m_LoadId, m_TextGeneration, {});
@@ -1975,7 +2017,9 @@ namespace kiln::android {
 
             bool StreamsBusy() const {
                 if (m_Rtsp) return true;   // samples arrive without a wake-up
-                if (!m_Adaptive) return Mp4CaptionsDue(m_ClockBaseUs) || (m_MatroskaTextBusy && m_MatroskaReadThroughUs <= m_ClockBaseUs) ||
+                if (!m_Adaptive) return (m_Mp4CaptionPlayback && m_Mp4CaptionPlayback->Due(m_ClockBaseUs)) ||
+                                        (m_RemoteMp4Captions && m_RemoteMp4Captions->Busy()) ||
+                                        (m_MatroskaTextBusy && m_MatroskaReadThroughUs <= m_ClockBaseUs) ||
                                         (m_ProgressiveCaptionInput && !m_ProgressiveCaptionInput->inputDone && m_ProgressiveCaptionNextUs <= m_ClockBaseUs + 250'000) ||
                                         (m_RemoteTsCaptions && m_RemoteTsCaptions->Busy()) ||
                                         (m_RemoteMatroskaText && m_RemoteMatroskaText->Busy());
@@ -2244,9 +2288,12 @@ namespace kiln::android {
                 for (std::size_t i = 0; i < m_InbandFormats.size(); ++i)
                     m_State.tracks.groups.push_back({ .id = "ts:cc:" + std::to_string(i), .type = media::TrackType::Text,
                                                      .formats = { m_InbandFormats[i] }, .trackSupported = { m_ProgressiveCaptionVideo >= 0 }, .trackSelected = { false } });
-                for (const auto& track : m_Mp4Captions)
-                    m_State.tracks.groups.push_back({ .id = "mp4cc:" + track.format.id, .type = media::TrackType::Text,
-                                                     .formats = { track.format }, .trackSupported = { true }, .trackSelected = { false } });
+                const auto reportMp4Caption = [&](const auto& format) {
+                    m_State.tracks.groups.push_back({ .id = "mp4cc:" + format.id, .type = media::TrackType::Text,
+                                                     .formats = { format }, .trackSupported = { true }, .trackSelected = { false } });
+                };
+                for (const auto& track : m_Mp4Captions) reportMp4Caption(track.format);
+                for (const auto& format : m_RemoteMp4Formats) reportMp4Caption(format);
                 for (const auto& track : MatroskaTracks()) {
                     m_State.tracks.groups.push_back({ .id = "mkv:" + track.format.id, .type = media::TrackType::Text,
                                                      .formats = { track.format }, .trackSupported = { track.supported }, .trackSelected = { false } });
@@ -2350,10 +2397,9 @@ namespace kiln::android {
                     m_InbandDiscontinuity.reset();
                     if (m_InbandTrack >= 0 && onCues) onCues({}, true, m_LoadId, m_TextGeneration, {});
                 }
-                if (m_Mp4CaptionPlayback) {
-                    m_Mp4CaptionPlayback->decoder.Reset();
-                    m_Mp4CaptionPlayback->next = 0;
-                    m_Mp4CaptionPlayback->latest.reset();
+                if (m_Mp4CaptionPlayback || m_RemoteMp4Track) {
+                    if (m_Mp4CaptionPlayback) m_Mp4CaptionPlayback->Reset();
+                    if (m_RemoteMp4Track) m_RemoteMp4Captions->Select(m_RemoteMp4Track);
                     if (onCues) onCues({}, true, m_LoadId, m_TextGeneration, {});
                 }
                 if (m_EmbeddedText) {
@@ -2942,15 +2988,11 @@ namespace kiln::android {
             std::unique_ptr<Track> m_EmbeddedText;
             std::unique_ptr<media::SubtitleParser> m_EmbeddedTextParser;
             std::int64_t m_EmbeddedTextReadThroughUs = media::kTimeUnset;
-            struct Mp4CaptionPlayback {
-                Mp4CaptionPlayback(std::size_t index, int channel) : track(index), decoder(channel, true) {}
-                std::size_t track, next = 0;
-                media::Cea608Decoder decoder;
-                std::vector<std::uint8_t> bytes;
-                std::optional<media::CuesWithTiming> latest;
-            };
             std::vector<media::stream::Mp4CaptionTrack> m_Mp4Captions;
-            std::unique_ptr<Mp4CaptionPlayback> m_Mp4CaptionPlayback;
+            std::unique_ptr<media::stream::Mp4CaptionPlayback> m_Mp4CaptionPlayback;
+            std::unique_ptr<media::stream::RemoteMp4Captions> m_RemoteMp4Captions;
+            std::vector<media::Format> m_RemoteMp4Formats;
+            std::optional<std::size_t> m_RemoteMp4Track;
             std::unique_ptr<media::stream::MatroskaTextExtractor> m_MatroskaText;
             std::unique_ptr<media::stream::RemoteMatroskaText> m_RemoteMatroskaText;
             std::vector<media::stream::MatroskaTextTrack> m_RemoteMatroskaTracks;

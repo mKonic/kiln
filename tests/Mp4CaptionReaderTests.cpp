@@ -1,10 +1,13 @@
 #include "Check.h"
 #include "kiln/media/Cea608.h"
 #include "kiln/media/stream/Mp4CaptionReader.h"
+#include "kiln/media/stream/RemoteMp4Captions.h"
 #include "kiln/media/stream/StreamUtil.h"
 
 #include <bit>
+#include <chrono>
 #include <cstring>
+#include <thread>
 
 using namespace kiln::media;
 using namespace kiln::media::stream;
@@ -141,4 +144,66 @@ TEST(Mp4CaptionReaderIndexesClearFragmentRunsWithTrexAndTfdt) {
             CHECK_EQ(samples.back().fileOffset, file.size() - 10);
         }
     }
+}
+
+TEST(Mp4CaptionReaderFindsCaptionHeadersBeforeReadingAnyFragments) {
+    for (bool hasCaptions : { false, true }) {
+        const auto init = File(false, hasCaptions);
+        const auto file = Join({ init, Box("moof", Box("traf", {})), Box("mdat", Bytes(8192)) });
+        bool touchedFragments = false;
+        const auto read = [&](auto offset, void* out, auto size) {
+            const auto n = std::min<std::size_t>(size, 7);
+            touchedFragments |= offset + n > init.size();
+            std::memcpy(out, file.data() + offset, n);
+            return n;
+        };
+        const auto boxes = ReadMp4CaptionBoxTypes(file.size(), read);
+        CHECK_EQ(boxes.size(), hasCaptions ? 1u : 0u);
+        CHECK(!touchedFragments);
+        if (!boxes.empty()) {
+            const auto offset = boxes.front();
+            CHECK(offset < init.size() && init.size() - offset >= 4);
+            if (offset < init.size() && init.size() - offset >= 4)
+                CHECK_EQ(std::string_view(reinterpret_cast<const char*>(init.data() + offset), 4), "trak");
+        }
+        if (!hasCaptions) {
+            CHECK(ReadMp4CaptionTracks(file.size(), read).empty());
+            CHECK(!touchedFragments);
+        }
+    }
+}
+
+TEST(Mp4CaptionReaderRemotePlaybackRestartsSelectedTrack) {
+    struct RangeFixture final : kiln::net::HttpEngine {
+        const Bytes movie = File(false, true);
+        kiln::net::HttpResponse Execute(const kiln::net::HttpRequest& req, kiln::net::HttpCall&) override {
+            if (req.headers.Get("Range") != "bytes=0-65535") return { .status = 416 };
+            return { .status = 206, .headers = { { "Content-Range", "bytes 0-" + std::to_string(movie.size() - 1) + "/" + std::to_string(movie.size()) } },
+                     .body = std::string(reinterpret_cast<const char*>(movie.data()), movie.size()) };
+        }
+    };
+    RemoteMp4Captions captions(std::make_shared<RangeFixture>(), "https://fixture.test/captions.mp4");
+    auto poll = [&](auto at, auto done) {
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        do {
+            auto update = captions.Poll(at);
+            if (done(update) || update.failed) return update;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while (std::chrono::steady_clock::now() < until);
+        return captions.Poll(at);
+    };
+    auto metadata = poll(0, [](const auto& u) { return u.formats.has_value(); });
+    CHECK(metadata.formats && metadata.formats->size() == 1 && metadata.formats->front().id == "7");
+    if (!metadata.formats || metadata.formats->empty()) return;
+    const auto advance = [&](auto at) { return poll(at, [](const auto& u) { return u.cue.has_value(); }); };
+    captions.Select(0);
+    auto first = advance(300'000);
+    CHECK(first.cue && first.cue->startTimeUs == 250'000 && first.cue->cues.size() == 1 && first.cue->cues.front().text.Text() == "Hi");
+    auto clear = advance(700'000);
+    CHECK(clear.cue && clear.cue->startTimeUs == 650'000 && clear.cue->cues.empty());
+    captions.Select({});
+    CHECK(!captions.Poll(300'000).cue);
+    captions.Select(0);
+    auto restored = advance(300'000);
+    CHECK(restored.cue && restored.cue->cues.size() == 1 && restored.cue->cues.front().text.Text() == "Hi");
 }

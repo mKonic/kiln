@@ -331,78 +331,108 @@ namespace kiln::media::stream {
             }
         }
 
-        std::optional<Mp4CaptionTrack> ReadTrack(const Mp4CaptionReadAt& read, Box track, Box movie,
-                                                 const std::vector<Box>& media, const std::vector<Box>& fragments,
-                                                 std::uint32_t movieScale, std::uint64_t length) {
+        struct CaptionTrackBox {
+            Box track, stbl;
+            MediaHeader header;
+            std::uint32_t id;
+            std::size_t descriptions;
+        };
+        std::optional<CaptionTrackBox> ReadTrackBox(const Mp4CaptionReadAt& read, Box track) {
             const auto mdia = Child(read, track, Tag("mdia"));
             const auto stbl = Child(read, Child(read, mdia, Tag("minf")), Tag("stbl"));
             const auto stsd = Child(read, stbl, Tag("stsd"));
             if (!stsd || stsd.end - stsd.body < 8) return {};
-            std::vector<bool> descriptions{ false }; // BMFF uses one-based descriptions.
-            for (auto pos = stsd.body + 8; stsd.end - pos >= 8;) {
+            Table descriptions(read, stsd);
+            descriptions.Skip(4);
+            const auto count = descriptions.U32();
+            if (!count || count > (stsd.end - stsd.body - 8) / 16) return {};
+            auto pos = stsd.body + 8;
+            for (std::uint32_t i = 0; i < count; ++i) {
                 const auto entry = ReadBox(read, pos, stsd.end);
                 pos = entry.end;
-                bool caption = false;
-                if (entry.type == Tag("c608") && entry.end - entry.body >= 8) {
-                    Table header(read, entry);
-                    header.Skip(6);
-                    caption = header.U16() == 1; // data reference to this file
-                }
-                descriptions.push_back(caption);
+                if (entry.type != Tag("c608") || entry.end - entry.body < 8) return {};
+                Table header(read, entry);
+                header.Skip(6);
+                if (header.U16() != 1) return {}; // Only self-contained sample descriptions.
             }
-            if (descriptions.size() == 1 || !std::all_of(descriptions.begin() + 1, descriptions.end(), [](bool c608) { return c608; })) return {};
-            const auto header = ReadHeader(read, Child(read, mdia, Tag("mdhd")), true);
+            if (pos != stsd.end) return {};
+            auto header = ReadHeader(read, Child(read, mdia, Tag("mdhd")), true);
             if (!header.timescale) return {};
             Table tkhd(read, Child(read, track, Tag("tkhd")));
             const bool ver1 = tkhd.U32() >> 24 == 1;
             tkhd.Skip(ver1 ? 16 : 8);
             const auto id = tkhd.U32();
             if (!id) return {};
-
-            Wide time = 0;
-            Mp4CaptionTrack result;
-            result.samples = ReadStaticSamples(read, stbl, media, descriptions.size(), length, time);
-            if (!fragments.empty()) ReadFragmentSamples(read, fragments, media, id, descriptions.size(),
-                                                        ReadFragmentDefaults(read, movie, id), time, result.samples);
-            if (result.samples.empty()) return {};
-            result.samples = ApplyEdits(read, Child(read, Child(read, track, Tag("edts")), Tag("elst")),
-                                        movieScale, header.timescale, std::move(result.samples));
-            if (result.samples.empty()) return {};
-            result.format.id = std::to_string(id);
-            result.format.sampleMimeType = MimeTypes::APPLICATION_MP4CEA608;
-            result.format.containerMimeType = MimeTypes::VIDEO_MP4;
-            result.format.language = header.language;
-            result.format.cueReplacementBehavior = CueReplacementBehavior::Replace;
+            return CaptionTrackBox{ track, stbl, std::move(header), id, std::size_t(count) + 1 };
+        }
+        std::vector<CaptionTrackBox> ReadCaptionTrackBoxes(const Mp4CaptionReadAt& read, Box movie) {
+            std::vector<CaptionTrackBox> result;
+            for (auto pos = movie.body; movie.end - pos >= 8;) {
+                const auto box = ReadBox(read, pos, movie.end);
+                pos = box.end;
+                if (box.type != Tag("trak")) continue;
+                try {
+                    if (auto track = ReadTrackBox(read, box)) result.push_back(std::move(*track));
+                } catch (const std::invalid_argument&) {
+                    // An invalid track does not prevent discovery of other caption tracks.
+                }
+            }
             return result;
         }
+
+        std::optional<Mp4CaptionTrack> ReadTrack(const Mp4CaptionReadAt& read, const CaptionTrackBox& track, Box movie,
+                                                 const std::vector<Box>& media, const std::vector<Box>& fragments,
+                                                 std::uint32_t movieScale, std::uint64_t length) {
+            Wide time = 0;
+            Mp4CaptionTrack result;
+            result.samples = ReadStaticSamples(read, track.stbl, media, track.descriptions, length, time);
+            if (!fragments.empty()) ReadFragmentSamples(read, fragments, media, track.id, track.descriptions,
+                                                        ReadFragmentDefaults(read, movie, track.id), time, result.samples);
+            if (result.samples.empty()) return {};
+            result.samples = ApplyEdits(read, Child(read, Child(read, track.track, Tag("edts")), Tag("elst")),
+                                        movieScale, track.header.timescale, std::move(result.samples));
+            if (result.samples.empty()) return {};
+            result.format.id = std::to_string(track.id);
+            result.format.sampleMimeType = MimeTypes::APPLICATION_MP4CEA608;
+            result.format.containerMimeType = MimeTypes::VIDEO_MP4;
+            result.format.language = track.header.language;
+            result.format.cueReplacementBehavior = CueReplacementBehavior::Replace;
+            result.trackBoxTypeOffset = track.track.start + 4;
+            return result;
+        }
+    }
+
+    std::vector<std::uint64_t> ReadMp4CaptionBoxTypes(std::uint64_t length, const Mp4CaptionReadAt& readAt) {
+        std::vector<std::uint64_t> result;
+        if (!readAt) return result;
+        try {
+            const auto movie = Child(readAt, Box{ .end = length }, Tag("moov"));
+            for (const auto& track : ReadCaptionTrackBoxes(readAt, movie)) result.push_back(track.track.start + 4);
+        } catch (const std::invalid_argument&) {}
+        return result;
     }
 
     std::vector<Mp4CaptionTrack> ReadMp4CaptionTracks(std::uint64_t length, const Mp4CaptionReadAt& readAt) {
         std::vector<Mp4CaptionTrack> result;
         if (!readAt) return result;
         try {
-            Box movie;
+            const auto movie = Child(readAt, Box{ .end = length }, Tag("moov"));
+            const auto tracks = ReadCaptionTrackBoxes(readAt, movie);
+            if (tracks.empty()) return result;
             std::vector<Box> media, fragments;
             for (std::uint64_t pos = 0; length - pos >= 8;) {
                 const auto box = ReadBox(readAt, pos, length);
-                if (box.type == Tag("moov")) movie = box;
-                else if (box.type == Tag("mdat")) media.push_back(box);
+                if (box.type == Tag("mdat")) media.push_back(box);
                 else if (box.type == Tag("moof")) fragments.push_back(box);
                 pos = box.end;
             }
-            if (!movie || media.empty()) return result;
+            if (media.empty()) return result;
             const auto mvhd = Child(readAt, movie, Tag("mvhd"));
             const auto movieScale = mvhd ? ReadHeader(readAt, mvhd, false).timescale : 0;
-            for (auto pos = movie.body; movie.end - pos >= 8;) {
-                const auto typeOffset = pos + 4;
-                const auto box = ReadBox(readAt, pos, movie.end);
-                pos = box.end;
-                if (box.type != Tag("trak")) continue;
+            for (const auto& box : tracks) {
                 try {
-                    if (auto track = ReadTrack(readAt, box, movie, media, fragments, movieScale, length)) {
-                        track->trackBoxTypeOffset = typeOffset;
+                    if (auto track = ReadTrack(readAt, box, movie, media, fragments, movieScale, length))
                         result.push_back(std::move(*track));
-                    }
                 } catch (const std::invalid_argument&) {
                     // One malformed caption track doesn't prevent A/V or other caption tracks.
                 }

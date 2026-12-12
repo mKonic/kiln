@@ -1156,13 +1156,12 @@ kiln::media::MediaItem WithSubtitles() {
   bitmap cues. Text uses `AnnotatedString`; bitmap cues carry an `ImageBitmap`.
 * **Embedded timed text.** On Android, MP4 tx3g tracks are selectable under `tracks`. A new
   sample replaces the previous cues; an empty sample clears them. Seekable local MP4 and
-  QuickTime files, including fragmented MP4, also expose separate CEA-608 (`c608`) tracks.
-  Matroska files expose embedded
-  SubRip, SSA/ASS, WebVTT, PGS, VobSub and DVB tracks from local files, app assets, or HTTP
-  servers that support byte ranges. Standalone MPEG-TS files expose the caption services
-  declared in their PMT, both locally and over HTTP with byte ranges. HTTP `c608` tracks and
-  embedded Matroska or MPEG-TS captions from servers without byte-range support are not yet
-  supported.
+  QuickTime files, including fragmented MP4, also expose separate CEA-608 (`c608`) tracks
+  from local files, app assets, or HTTP servers that support byte ranges. Matroska files
+  expose embedded SubRip, SSA/ASS, WebVTT, PGS, VobSub and DVB tracks from the same
+  sources. Standalone MPEG-TS files expose the caption services declared in their PMT,
+  both locally and over HTTP with byte ranges. Embedded captions in these containers
+  aren't supported over HTTP without byte-range access.
 
 ### Streaming
 
