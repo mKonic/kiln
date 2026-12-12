@@ -1148,10 +1148,11 @@ kiln::media::MediaItem WithSubtitles() {
   alignment, `<b>`, `<i>`, `<u>`, colour classes and `STYLE` blocks, SubRip's HTML and
   `{\an}` tags, and SubStation Alpha's styles (colours, size, bold, italic, underline,
   strikeout, boxes), layers and `{\an}`, `{\pos}` and `{\move}` overrides. TTML supports
-  regions, styles and images. Text uses the system caption style and scale. The parser also
-  preserves ruby, emphasis and text-combine annotations, which the canvas does not yet draw;
-  the canvas repositions vertical cues for horizontal drawing. `Subtitles`
-  (`kiln/foundation/Subtitles.h`) can draw cues over your own content with a custom style.
+  regions, styles and images. Text uses the system caption style and scale. The default
+  Canvas output repositions vertical cues for horizontal drawing, as in Media3. On Android,
+  `SubtitleOutput::Web` displays vertical text, ruby, emphasis and text-combine upright;
+  bitmap cues still use Canvas. Pass the same output option to `Subtitles`
+  (`kiln/foundation/Subtitles.h`) to use it over your own content.
 * **Your own drawing.** `PlayerState::currentCues` and `PlayerListener::onCues` give text or
   bitmap cues. Text uses `AnnotatedString`; bitmap cues carry an `ImageBitmap`.
 * **Embedded timed text.** On Android, MP4 tx3g tracks are selectable under `tracks`. A new
@@ -1159,8 +1160,15 @@ kiln::media::MediaItem WithSubtitles() {
   including fragmented MP4, also expose separate CEA-608 (`c608`) tracks. Matroska files
   expose embedded SubRip, SSA/ASS, WebVTT, PGS, VobSub and DVB tracks. Standalone MPEG-TS
   files expose the caption services declared in their PMT. These tracks work from local
-  files, app assets, and HTTP. Without byte ranges, seeking may replay earlier data,
-  and separate MP4 `c608` tracks may take longer to discover.
+  files, app assets, and HTTP. Without byte ranges, seeking may replay earlier data.
+
+```cpp
+void RichCaptions(const kiln::ui::Modifier& modifier, kiln::media::Player& player) {
+    kiln::foundation::VideoSurface(modifier, player, {
+        .subtitles = { .output = kiln::foundation::SubtitleOutput::Web },
+    });
+}
+```
 
 ### Streaming
 

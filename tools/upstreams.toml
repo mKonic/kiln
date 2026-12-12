@@ -233,7 +233,10 @@ paths = ["libraries/common/src/main/java/androidx/media3/common/text",
          "libraries/extractor/src/main/java/androidx/media3/extractor/text",
          "libraries/exoplayer/src/main/java/androidx/media3/exoplayer/text",
          "libraries/ui/src/main/java/androidx/media3/ui/SubtitlePainter.java",
-         "libraries/ui/src/main/java/androidx/media3/ui/CanvasSubtitleOutput.java"]
+         "libraries/ui/src/main/java/androidx/media3/ui/CanvasSubtitleOutput.java",
+         "libraries/ui/src/main/java/androidx/media3/ui/SubtitleView.java",
+         "libraries/ui/src/main/java/androidx/media3/ui/WebViewSubtitleOutput.java",
+         "libraries/ui/src/main/java/androidx/media3/ui/SpannedToHtmlConverter.java"]
 
 [[media3.group]]
 name = "caption-transport"

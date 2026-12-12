@@ -12,18 +12,22 @@
 namespace kiln::foundation {
 
     void VideoSurface(const Modifier& modifier, media::Player& player, bool keepAspectRatio, bool showSubtitles) {
+        VideoSurface(modifier, player, VideoSurfaceOptions{ .keepAspectRatio = keepAspectRatio, .showSubtitles = showSubtitles });
+    }
+
+    void VideoSurface(const Modifier& modifier, media::Player& player, VideoSurfaceOptions options) {
         const media::PlayerState& s = rt::CollectAsState(player.StateFlow()).Get();
         Modifier m = modifier;
-        if (keepAspectRatio && s.videoSize.width > 0 && s.videoSize.height > 0) {
+        if (options.keepAspectRatio && s.videoSize.width > 0 && s.videoSize.height > 0) {
             // PlayerView: the shown size with its pixel aspect ratio.
             m = AspectRatio(m, float(s.videoSize.width) * s.videoSize.pixelWidthHeightRatio / float(s.videoSize.height));
-        } else if (keepAspectRatio && s.videoWidth > 0 && s.videoHeight > 0) {
+        } else if (options.keepAspectRatio && s.videoWidth > 0 && s.videoHeight > 0) {
             const bool turned = s.rotationDegrees % 180 != 0;
             m = AspectRatio(m, turned ? float(s.videoHeight) / float(s.videoWidth) : float(s.videoWidth) / float(s.videoHeight));
         }
         media::Player* p = &player;
         // PlayerView: the subtitles over the picture, in the same frame.
-        Box(m, Alignment::TopStart(), false, [p, showSubtitles] {
+        Box(m, Alignment::TopStart(), false, [p, options = std::move(options)] {
             AndroidExternalSurface(MatchParentSize(Modifier{}), true, {}, AndroidExternalSurfaceZOrder::Behind, false, [p](AndroidExternalSurfaceScope& scope) {
                 scope.OnSurface([p](SurfaceCoroutineScope& surface, Surface window, int, int) -> rt::Task<> {
                     p->SetSurface(window);
@@ -32,7 +36,7 @@ namespace kiln::foundation {
                     co_return;
                 });
             });
-            if (showSubtitles) Subtitles(MatchParentSize(Modifier{}), *p);
+            if (options.showSubtitles) Subtitles(MatchParentSize(Modifier{}), *p, options.subtitles);
         });
     }
 

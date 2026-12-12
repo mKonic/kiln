@@ -29,6 +29,8 @@ namespace kiln::foundation {
         ui::InteropViewBlock onReset;
         // The View leaves for good.
         ui::InteropViewBlock onRelease;
+        // A passive overlay draws normally but doesn't participate in pointer hit testing.
+        bool acceptsPointerInput = true;
     };
 
     // factory(env, context): a new View (a local reference) for the window's Context.

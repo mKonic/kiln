@@ -45,7 +45,7 @@ namespace kiln::foundation {
                 if (m_Owner && m_Id) { m_Kept = false; Release(); }   // kept for reuse, then dropped
             }
 
-            ui::PointerInputModifier* AsPointerInput() override { return this; }
+            ui::PointerInputModifier* AsPointerInput() override { return params->options.acceptsPointerInput ? this : nullptr; }
             ui::GlobalPositionAwareModifier* AsGlobalPositionAware() override { return this; }
             ui::LayoutAwareModifier* AsLayoutAware() override { return this; }
             ui::DrawModifier* AsDraw() override { return this; }

@@ -12,6 +12,7 @@
 // anything.
 
 #include "kiln/foundation/Compose.h"
+#include "kiln/foundation/Subtitles.h"
 #include "kiln/media/Camera.h"
 #include "kiln/media/Player.h"
 
@@ -23,6 +24,13 @@ namespace kiln::foundation {
     // the video is stretched to the element. showSubtitles: the player's subtitles over it
     // (Subtitles, as PlayerView shows them).
     void VideoSurface(const Modifier& modifier, media::Player& player, bool keepAspectRatio = true, bool showSubtitles = true);
+
+    struct VideoSurfaceOptions {
+        bool keepAspectRatio = true;
+        bool showSubtitles = true;
+        SubtitleViewOptions subtitles;
+    };
+    void VideoSurface(const Modifier& modifier, media::Player& player, VideoSurfaceOptions options);
 
     // CameraController's gestures over the preview: a tap focuses and meters there
     // (onTapToFocus: whether it focused), a pinch zooms.

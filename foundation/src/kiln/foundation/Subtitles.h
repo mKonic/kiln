@@ -9,7 +9,8 @@
 //   }
 //   Subtitles(MatchParentSize(Modifier{}), player);   // or over anything else
 //
-// Vertical cues are drawn horizontally, repositioned as media3's canvas output does.
+// Canvas (the default) draws vertical cues horizontally, as Media3's Canvas output does.
+// Web output on Android preserves vertical writing, ruby and other embedded text features.
 
 #include "kiln/foundation/Compose.h"
 #include "kiln/media/Captioning.h"
@@ -18,6 +19,8 @@
 #include <optional>
 
 namespace kiln::foundation {
+
+    enum class SubtitleOutput { Canvas, Web };
 
     struct SubtitleViewOptions {
         // SubtitleView's DEFAULT_TEXT_SIZE_FRACTION and DEFAULT_BOTTOM_PADDING_FRACTION.
@@ -29,6 +32,7 @@ namespace kiln::foundation {
         bool applyEmbeddedStyles = true;      // the cues' own colours, styles and window colour
         bool applyEmbeddedFontSizes = true;   // the cues' own sizes
         float bottomPaddingFraction = kDefaultBottomPaddingFraction;
+        SubtitleOutput output = SubtitleOutput::Canvas;
     };
 
     void Subtitles(const Modifier& modifier, const media::CueGroup& cues, SubtitleViewOptions options = {});

@@ -1,10 +1,17 @@
 #include "kiln/foundation/Subtitles.h"
 
+#include "kiln/foundation/AndroidView.h"
 #include "kiln/foundation/Draw.h"
+#include "kiln/foundation/Layouts.h"
+#include "kiln/foundation/detail/SubtitleHtml.h"
 #include "kiln/foundation/text/TextMeasurer.h"
 #include "kiln/media/Webvtt.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/runtime/Flow.h"
+
+#if defined(__ANDROID__)
+#include "kiln/jvm/Jvm.h"
+#endif
 
 #include <cmath>
 
@@ -30,7 +37,7 @@ namespace kiln::foundation {
         }
 
         // removeAllEmbeddedStyling: the window colour and every span but the language features
-        // (ruby, voice, text-combine-upright); removeEmbeddedFontSizes: sizes only.
+        // (ruby, emphasis and text-combine-upright); removeEmbeddedFontSizes: sizes only.
         Cue StripStyling(Cue cue, bool all) {
             cue.textSize = Cue::kDimenUnset;
             cue.textSizeType = Cue::kTypeUnset;
@@ -43,7 +50,9 @@ namespace kiln::foundation {
                     s.fontSize = {};
                     if (s == text::SpanStyle{}) continue;
                     kept.push_back({ s, a.start, a.end, a.tag });
-                } else if (std::holds_alternative<text::StringAnnotation>(a.item) || !all) {
+                } else if (!all || (std::holds_alternative<text::StringAnnotation>(a.item) &&
+                    (a.tag == media::kRubyAnnotation || a.tag == media::kRubyPositionAnnotation ||
+                     a.tag == media::kTextCombineUprightAnnotation || a.tag == media::kTextEmphasisAnnotation))) {
                     kept.push_back(a);
                 }
             }
@@ -234,6 +243,34 @@ namespace kiln::foundation {
                                                           : SubtitleViewOptions::kDefaultTextSizeFraction * media::CaptioningFontScale();
         const float bottomPadding = options.bottomPaddingFraction;
         TextMeasurer* m = &measurer;
+#if defined(__ANDROID__)
+        if (options.output == SubtitleOutput::Web) {
+            const auto density = rt::Composition::Current()->Read(ui::LocalDensity).density;
+            auto html = detail::SubtitleHtml(cues, style, textSize, bottomPadding, density);
+            std::erase_if(cues, [](const Cue& cue) { return !cue.bitmap; });
+            Box(DrawBehind(modifier, [bitmaps = std::move(cues)](ui::DrawScope& d) {
+                for (const auto& cue : bitmaps) PaintBitmapCue(d, cue, 0, 0, int(d.GetSize().width), int(d.GetSize().height));
+            }), Alignment::TopStart(), false, [html = std::move(html)] {
+                AndroidView(AndroidViewClass("dev.kiln.KilnSubtitleView"), MatchParentSize(Modifier{}), {
+                    .update = [html](void* e, void* v) {
+                        auto* env = static_cast<JNIEnv*>(e);
+                        auto view = static_cast<jobject>(v);
+                        jvm::Local<jclass> cls(env->GetObjectClass(view), env);
+                        auto text = jvm::ToJava(env, html);
+                        env->CallVoidMethod(view, env->GetMethodID(cls.get(), "showDocument", "(Ljava/lang/String;)V"), text.get());
+                    },
+                    .onRelease = [](void* e, void* v) {
+                        auto* env = static_cast<JNIEnv*>(e);
+                        auto view = static_cast<jobject>(v);
+                        jvm::Local<jclass> cls(env->GetObjectClass(view), env);
+                        env->CallVoidMethod(view, env->GetMethodID(cls.get(), "releaseDocument", "()V"));
+                    },
+                    .acceptsPointerInput = false,
+                });
+            });
+            return;
+        }
+#endif
         Box(DrawBehind(modifier, [m, cues = std::move(cues), style, textSize, bottomPadding](ui::DrawScope& d) {
             // CanvasSubtitleOutput.dispatchDraw (no padding of its own).
             const int width = int(d.GetSize().width), height = int(d.GetSize().height);
