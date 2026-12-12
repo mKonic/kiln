@@ -1,8 +1,12 @@
 #include "Check.h"
 #include "kiln/media/stream/MatroskaText.h"
+#include "kiln/media/stream/RemoteMatroskaText.h"
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
+#include <thread>
 
 using namespace kiln::media;
 using namespace kiln::media::stream;
@@ -116,4 +120,51 @@ TEST(MatroskaTextKeepsBitmapReplacementAndRejectsUnsupportedTracks) {
     CHECK_EQ(cues[1].startTimeUs, 100'000);
     CHECK(cues[1].cues.empty());
     CHECK(!Open(Bytes{ 0, 0, 0, 12, 'f', 't', 'y', 'p' }, read));
+}
+
+TEST(RemoteMatroskaTextLoadsOnlyNeededRangesAndRestartsAfterSeek) {
+    struct RangeEngine : kiln::net::HttpEngine {
+        Bytes data;
+        std::atomic<std::size_t> transferred{};
+        kiln::net::HttpResponse Execute(const kiln::net::HttpRequest& request, kiln::net::HttpCall&) override {
+            const auto range = request.headers.Get("Range").value();
+            const auto dash = range.find('-');
+            const std::size_t first = std::stoull(range.substr(6, dash - 6));
+            const std::size_t last = std::min<std::size_t>(std::stoull(range.substr(dash + 1)), data.size() - 1);
+            if (first > last) return { .status = 416 };
+            const auto count = last - first + 1;
+            transferred += count;
+            return { .status = 206,
+                     .headers = { { "Content-Range", "bytes " + std::to_string(first) + "-" + std::to_string(last) + "/" + std::to_string(data.size()) } },
+                     .body = std::string(reinterpret_cast<const char*>(data.data() + first), count) };
+        }
+    };
+    auto http = std::make_shared<RangeEngine>();
+    http->data = File(Track(3, "S_TEXT/UTF8"),
+        Ebml(0x1f43b675, Join({ Ebml(0xe7, { 0 }), TextBlock(3, 50, 500, "First"),
+                               Ebml(0xa3, Block(1, 0, Bytes(1 << 20))), TextBlock(3, 700, 500, "Next") })));
+    RemoteMatroskaText mkv(http, "https://example.test/movie.mkv");
+    const auto poll = [&](int position, auto ready) {
+        RemoteMatroskaText::Update update;
+        for (int i = 0; i < 500; ++i) {
+            update = mkv.Poll(position);
+            if (ready(update)) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return update;
+    };
+    const auto groups = poll(800'000, [](const auto& update) { return update.tracks.has_value(); });
+    CHECK(groups.tracks && groups.tracks->size() == 1 && groups.tracks->front().supported);
+    mkv.Select(3);
+    auto later = poll(800'000, [](const auto& update) { return !update.cues.empty(); });
+    CHECK_EQ(later.cues.size(), 1u);
+    if (!later.cues.empty()) CHECK_EQ(later.cues[0].cues.front().text.Text(), "Next");
+    mkv.Poll(100'000);
+    mkv.Select(3);
+    auto earlier = poll(100'000, [](const auto& update) { return !update.cues.empty(); });
+    CHECK(!earlier.cues.empty());
+    if (!earlier.cues.empty()) CHECK_EQ(earlier.cues[0].cues.front().text.Text(), "First");
+    CHECK(http->transferred.load() < http->data.size() / 4);
+    mkv.Select(0);
+    CHECK(mkv.Poll(800'000).cues.empty());
 }

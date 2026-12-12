@@ -21,6 +21,7 @@
 #include "kiln/media/stream/MatroskaText.h"
 #include "kiln/media/stream/Mp4CaptionReader.h"
 #include "kiln/media/stream/Mp4Text.h"
+#include "kiln/media/stream/RemoteMatroskaText.h"
 #include "kiln/media/stream/BandwidthMeter.h"
 #include "kiln/media/stream/SegmentStream.h"
 #include "kiln/net/Http.h"
@@ -827,6 +828,8 @@ namespace kiln::android {
                 m_Mp4Captions.clear();
                 m_Mp4CaptionPlayback.reset();
                 m_MatroskaText.reset();
+                m_RemoteMatroskaText.reset();
+                m_RemoteMatroskaTracks.clear();
                 m_MatroskaTrack = 0;
                 m_MatroskaTextBusy = false;
                 m_Rtsp.reset();   // TEARDOWN, the loaders stop
@@ -886,6 +889,13 @@ namespace kiln::android {
                     anyAudioOrVideo = anyAudioOrVideo || m_Types.back() == media::TrackType::Video || m_Types.back() == media::TrackType::Audio;
                     m_Formats.push_back(format);
                     AMediaFormat_delete(f);
+                }
+                if (anyAudioOrVideo && !m_Source->url.empty()) {
+                    FormatPtr container(AMediaExtractor_getFileFormat(probe));
+                    const char* value = nullptr;
+                    if (container && AMediaFormat_getString(container.get(), AMEDIAFORMAT_KEY_MIME, &value) && value &&
+                        (std::string_view(value).find("matroska") != std::string_view::npos || std::string_view(value).ends_with("/webm")))
+                        m_RemoteMatroskaText = std::make_unique<media::stream::RemoteMatroskaText>(net::GetHttpEngine(), m_Source->url);
                 }
                 AMediaExtractor_delete(probe);
                 if (probeSource) AMediaDataSource_delete(probeSource);
@@ -1565,6 +1575,7 @@ namespace kiln::android {
                 m_Mp4CaptionPlayback.reset();
                 m_MatroskaTextBusy = false;
                 if (m_MatroskaText) m_MatroskaText->Select(0);
+                if (m_RemoteMatroskaText) m_RemoteMatroskaText->Select(0);
                 m_TextGroup = group;
                 m_TextTrack = track;
                 m_TextGeneration = generation;
@@ -1578,10 +1589,9 @@ namespace kiln::android {
                         m_Mp4CaptionPlayback = std::make_unique<Mp4CaptionPlayback>(i, format.accessibilityChannel);
                         return;
                     }
-                    if (m_MatroskaText) for (const auto& text : m_MatroskaText->Tracks()) {
+                    for (const auto& text : MatroskaTracks()) {
                         if (group != "mkv:" + text.format.id || !text.supported) continue;
                         m_MatroskaTrack = text.number;
-                        m_MatroskaReplacement = text.format.cueReplacementBehavior == media::CueReplacementBehavior::Replace;
                         RestartMatroskaText();
                         return;
                     }
@@ -1659,29 +1669,34 @@ namespace kiln::android {
                 }
             }
 
+            const std::vector<media::stream::MatroskaTextTrack>& MatroskaTracks() const {
+                return m_MatroskaText ? m_MatroskaText->Tracks() : m_RemoteMatroskaTracks;
+            }
             void RestartMatroskaText() {
                 m_MatroskaReadThroughUs = media::kTimeUnset;
-                m_MatroskaTextBusy = m_MatroskaText->Select(m_MatroskaTrack);
+                if (m_RemoteMatroskaText) m_RemoteMatroskaText->Select(m_MatroskaTrack);
+                else m_MatroskaTextBusy = m_MatroskaText && m_MatroskaText->Select(m_MatroskaTrack);
             }
 
             void ProcessMatroskaText() {
+                if (m_RemoteMatroskaText) {
+                    auto update = m_RemoteMatroskaText->Poll(ClockUs());
+                    if (update.tracks) {
+                        m_RemoteMatroskaTracks = std::move(*update.tracks);
+                        ReportTracks(m_SelectedVideo, m_SelectedAudio);
+                    }
+                    if (m_MatroskaTrack && onCues && !update.cues.empty())
+                        onCues(std::move(update.cues), false, m_LoadId, m_TextGeneration, {});
+                    return;
+                }
                 if (!m_MatroskaTextBusy || !onCues) return;
                 const auto now = ClockUs();
                 if (m_MatroskaReadThroughUs > now) return;
                 std::vector<media::CuesWithTiming> fresh;
                 try {
-                    // Advance a bounded slice between A/V decoder turns. Reads only skip the
-                    // headers of video/audio blocks; only selected subtitle bytes are copied.
-                    for (int budget = 0; budget < 256 && m_MatroskaTextBusy && m_MatroskaReadThroughUs <= now; ++budget)
-                        m_MatroskaTextBusy = m_MatroskaText->Scan(1, [&](media::CuesWithTiming cues) {
-                            m_MatroskaReadThroughUs = std::max(m_MatroskaReadThroughUs, cues.startTimeUs);
-                            if (cues.startTimeUs <= now && !fresh.empty() &&
-                                m_MatroskaReplacement && fresh.back().startTimeUs <= cues.startTimeUs) {
-                                fresh.back() = std::move(cues);
-                            } else if (m_MatroskaReplacement || cues.endTimeUs > now) {
-                                fresh.push_back(std::move(cues));
-                            }
-                        });
+                    // Advance a bounded slice between A/V decoder turns. Skip video/audio
+                    // samples by their headers; only copy selected subtitle payloads.
+                    m_MatroskaTextBusy = m_MatroskaText->ScanThrough(256, now, m_MatroskaReadThroughUs, fresh);
                 } catch (const std::exception&) {
                     m_MatroskaTextBusy = false;
                 }
@@ -1824,7 +1839,8 @@ namespace kiln::android {
 
             bool StreamsBusy() const {
                 if (m_Rtsp) return true;   // samples arrive without a wake-up
-                if (!m_Adaptive) return Mp4CaptionsDue(m_ClockBaseUs) || (m_MatroskaTextBusy && m_MatroskaReadThroughUs <= m_ClockBaseUs);
+                if (!m_Adaptive) return Mp4CaptionsDue(m_ClockBaseUs) || (m_MatroskaTextBusy && m_MatroskaReadThroughUs <= m_ClockBaseUs) ||
+                                        (m_RemoteMatroskaText && m_RemoteMatroskaText->Busy());
                 if (m_State.state == media::PlaybackState::Buffering) return true;
                 // A subtitle can arrive after playback has paused and A/V has finished loading.
                 // Keep consuming available text until its loader is caught up.
@@ -2090,7 +2106,7 @@ namespace kiln::android {
                 for (const auto& track : m_Mp4Captions)
                     m_State.tracks.groups.push_back({ .id = "mp4cc:" + track.format.id, .type = media::TrackType::Text,
                                                      .formats = { track.format }, .trackSupported = { true }, .trackSelected = { false } });
-                if (m_MatroskaText) for (const auto& track : m_MatroskaText->Tracks()) {
+                for (const auto& track : MatroskaTracks()) {
                     m_State.tracks.groups.push_back({ .id = "mkv:" + track.format.id, .type = media::TrackType::Text,
                                                      .formats = { track.format }, .trackSupported = { track.supported }, .trackSelected = { false } });
                 }
@@ -2787,8 +2803,10 @@ namespace kiln::android {
             std::vector<media::stream::Mp4CaptionTrack> m_Mp4Captions;
             std::unique_ptr<Mp4CaptionPlayback> m_Mp4CaptionPlayback;
             std::unique_ptr<media::stream::MatroskaTextExtractor> m_MatroskaText;
+            std::unique_ptr<media::stream::RemoteMatroskaText> m_RemoteMatroskaText;
+            std::vector<media::stream::MatroskaTextTrack> m_RemoteMatroskaTracks;
             std::uint64_t m_MatroskaTrack = 0;
-            bool m_MatroskaTextBusy = false, m_MatroskaReplacement = false;
+            bool m_MatroskaTextBusy = false;
             std::int64_t m_MatroskaReadThroughUs = media::kTimeUnset;
             std::shared_ptr<media::stream::SegmentStream> m_TextStream;
             std::shared_ptr<media::stream::StreamPiece> m_TextPiece;

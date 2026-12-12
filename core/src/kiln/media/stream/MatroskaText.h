@@ -27,6 +27,9 @@ namespace kiln::media::stream {
         // processing up to the caller's element budget. Only selected subtitle data is decoded.
         bool Select(std::uint64_t trackNumber);
         bool Scan(std::size_t elementBudget, const kiln::Function<void(CuesWithTiming)>& output);
+        // Read through the first future cue. Keep active merged cues or the most recent
+        // replacement group, plus that future cue so the player can schedule its change.
+        bool ScanThrough(std::size_t budget, std::int64_t positionUs, std::int64_t& throughUs, std::vector<CuesWithTiming>& output);
     private:
         struct Impl;
         explicit MatroskaTextExtractor(std::unique_ptr<Impl>);

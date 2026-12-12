@@ -454,4 +454,20 @@ namespace kiln::media::stream {
         return m_Impl->parser && m_Impl->Scan(budget, output);
     }
 
+    bool MatroskaTextExtractor::ScanThrough(std::size_t budget, std::int64_t now, std::int64_t& through,
+                                            std::vector<CuesWithTiming>& output) {
+        if (!m_Impl->parser) return false;
+        const bool replacement = m_Impl->tracks[m_Impl->selected].format.cueReplacementBehavior == CueReplacementBehavior::Replace;
+        const auto collect = [&](CuesWithTiming cue) {
+            through = std::max(through, cue.startTimeUs);
+            if (replacement && cue.startTimeUs <= now && !output.empty() && output.back().startTimeUs <= cue.startTimeUs)
+                output.back() = std::move(cue);
+            else if (replacement || cue.endTimeUs > now)
+                output.push_back(std::move(cue));
+        };
+        for (std::size_t i = 0; i < budget && through <= now; ++i)
+            if (!m_Impl->Scan(1, collect)) return false;
+        return true;
+    }
+
 }
