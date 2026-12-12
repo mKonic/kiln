@@ -95,6 +95,8 @@ namespace kiln::media {
     class SubtitleParser {
     public:
         virtual ~SubtitleParser() = default;
+        // A seek or discontinuity starts a new subtitle stream state.
+        virtual void Reset() {}
         virtual CueReplacementBehavior GetCueReplacementBehavior() const = 0;
         virtual void Parse(std::span<const std::uint8_t> data, const SubtitleOutputOptions& options,
                            const kiln::Function<void(CuesWithTiming)>& output) = 0;

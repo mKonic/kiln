@@ -226,6 +226,15 @@ name = "session"
 kiln = "core/src/kiln/media/MediaSession (MediaNotificationManager's rules), KilnMedia.java / KilnMediaService.java (DefaultMediaNotificationProvider, MediaSessionService)"
 paths = ["libraries/session/src/main/java/androidx/media3/session/MediaNotificationManager.java", "libraries/session/src/main/java/androidx/media3/session/DefaultMediaNotificationProvider.java", "libraries/session/src/main/java/androidx/media3/session/MediaSessionService.java"]
 
+[[media3.group]]
+name = "subtitle-samples"
+kiln = "core/src/kiln/media (Cue, subtitle parsers), foundation/src/kiln/foundation/Subtitles"
+paths = ["libraries/common/src/main/java/androidx/media3/common/text",
+         "libraries/extractor/src/main/java/androidx/media3/extractor/text",
+         "libraries/exoplayer/src/main/java/androidx/media3/exoplayer/text",
+         "libraries/ui/src/main/java/androidx/media3/ui/SubtitlePainter.java",
+         "libraries/ui/src/main/java/androidx/media3/ui/CanvasSubtitleOutput.java"]
+
 [aosp-frameworks-base]
 kind = "gitiles"
 repo = "https://android.googlesource.com/platform/frameworks/base"

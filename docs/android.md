@@ -1147,15 +1147,16 @@ kiln::media::MediaItem WithSubtitles() {
 * **How they look.** Cues are placed, styled and sized as the file says: WebVTT positions,
   alignment, `<b>`, `<i>`, `<u>`, colour classes and `STYLE` blocks, SubRip's HTML and
   `{\an}` tags, and SubStation Alpha's styles (colours, size, bold, italic, underline,
-  strikeout, boxes), layers and `{\an}`, `{\pos}` and `{\move}` overrides. TTML brings its
-  regions, styles, rubies, text emphasis, vertical text and images. They are drawn in the user's caption style and text size from the system
-  settings. `Subtitles` (`kiln/foundation/Subtitles.h`) draws them over anything else, with
-  your own style if you like.
+  strikeout, boxes), layers and `{\an}`, `{\pos}` and `{\move}` overrides. TTML supports
+  regions, styles and images. Text uses the system caption style and scale. The parser also
+  preserves ruby, emphasis and text-combine annotations, which the canvas does not yet draw;
+  the canvas repositions vertical cues for horizontal drawing. `Subtitles`
+  (`kiln/foundation/Subtitles.h`) can draw cues over your own content with a custom style.
 * **Your own drawing.** `PlayerState::currentCues` and `PlayerListener::onCues` give text or
   bitmap cues. Text uses `AnnotatedString`; bitmap cues carry an `ImageBitmap`.
 * Subtitles inside the media file (MP4 tx3g, MKV text tracks) are listed in `tracks` but not
-  shown yet. The C++ media library can parse individual tx3g, MP4 WebVTT, Blu-ray PGS and
-  DVD VobSub samples when the caller supplies the container timing.
+  shown yet. The C++ media library can parse tx3g, MP4 WebVTT, Blu-ray PGS, DVD VobSub and
+  DVB subtitle samples when the caller supplies the container timing.
 
 ### Streaming
 

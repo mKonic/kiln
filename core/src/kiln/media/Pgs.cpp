@@ -14,8 +14,6 @@ namespace kiln::media {
 
         constexpr int kPalette = 0x14, kPicture = 0x15, kIdentifier = 0x16, kEnd = 0x80;
 
-        std::uint8_t Channel(double value) { return static_cast<std::uint8_t>(std::clamp(static_cast<int>(value), 0, 255)); }
-
         // The PGS escape code describes a short or long run (optional palette index), or an
         // end-of-line marker. Media3 flattens the lines, so the marker consumes no pixels.
         template<class Run>
@@ -60,11 +58,8 @@ namespace kiln::media {
             void SetPalette(Bytes data) {
                 if (data.size() % 5 != 2) return;
                 colors.fill({});
-                for (std::size_t i = 2; i < data.size(); i += 5) {
-                    const int y = data[i + 1], cr = data[i + 2] - 128, cb = data[i + 3] - 128;
-                    colors[data[i]] = { Channel(y + 1.40200 * cr), Channel(y - 0.34414 * cb - 0.71414 * cr),
-                                        Channel(y + 1.77200 * cb), data[i + 4] };
-                }
+                for (std::size_t i = 2; i < data.size(); i += 5)
+                    colors[data[i]] = detail::YCrCbToRgba(data[i + 1], data[i + 2], data[i + 3], data[i + 4]);
                 colorsSet = true;
             }
 

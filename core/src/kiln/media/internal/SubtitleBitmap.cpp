@@ -1,5 +1,6 @@
 #include "kiln/media/internal/SubtitleBitmap.h"
 
+#include <algorithm>
 #include <zlib.h>
 
 namespace kiln::media::detail {
@@ -29,10 +30,19 @@ namespace kiln::media::detail {
         }
     }
 
-    Cue MakeBitmapCue(std::span<const Rgba> rgba, int width, int height, int x, int y, int planeWidth, int planeHeight) {
+    Rgba YCrCbToRgba(int y, int cr, int cb, std::uint8_t alpha) {
+        const auto channel = [](double v) { return static_cast<std::uint8_t>(std::clamp(static_cast<int>(v), 0, 255)); };
+        cr -= 128;
+        cb -= 128;
+        return { channel(y + 1.40200 * cr), channel(y - 0.34414 * cb - 0.71414 * cr),
+                 channel(y + 1.77200 * cb), alpha };
+    }
+
+    Cue MakeBitmapCue(std::span<const Rgba> rgba, int width, int height, int x, int y, int planeWidth, int planeHeight,
+                      bool premultiplied) {
         const auto* bytes = reinterpret_cast<const std::uint8_t*>(rgba.data());
         Cue cue;
-        cue.bitmap = gfx::ImageBitmap::FromPixels(width, height, { bytes, rgba.size_bytes() });
+        cue.bitmap = gfx::ImageBitmap::FromPixels(width, height, { bytes, rgba.size_bytes() }, premultiplied);
         cue.position = float(x) / planeWidth;
         cue.positionAnchor = Cue::kAnchorTypeStart;
         cue.line = float(y) / planeHeight;

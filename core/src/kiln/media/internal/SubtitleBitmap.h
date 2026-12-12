@@ -20,6 +20,9 @@ namespace kiln::media::detail {
     bool MaybeInflate(SubtitleBytes input, std::vector<std::uint8_t>& output,
                       std::size_t maxBytes = std::numeric_limits<int>::max());
 
-    Cue MakeBitmapCue(std::span<const Rgba> rgba, int width, int height, int x, int y, int planeWidth, int planeHeight);
+    Rgba YCrCbToRgba(int y, int cr, int cb, std::uint8_t alpha);
+
+    Cue MakeBitmapCue(std::span<const Rgba> rgba, int width, int height, int x, int y, int planeWidth, int planeHeight,
+                      bool premultiplied = false);
 
 }
