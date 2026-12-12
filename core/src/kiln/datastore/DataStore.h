@@ -106,6 +106,15 @@ namespace kiln::datastore {
             });
         }
 
+        // fetchCurrentData: a one-shot read. Unlike Current(), waits for loading and
+        // migrations and propagates read failures. A later read may retry.
+        rt::Task<T> FetchCurrentData() {
+            return [](std::shared_ptr<DataStore> self) -> rt::Task<T> {
+                co_await self->EnsureLoaded();
+                co_return self->m_State.Value();
+            }(this->shared_from_this());
+        }
+
         // updateData: transform of the latest value, written when it differs; the new value.
         // Transforms run one at a time in the order made; a failed write throws and keeps the
         // old value.

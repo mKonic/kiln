@@ -20,14 +20,24 @@ rev = "8bb05338948"      # 2026-11-14 (ported 65fb6f62fed; e9be53192c5 already h
 [[androidx.group]]
 name = "runtime"
 kiln = "core/src/kiln/runtime"
-paths = ["compose/runtime/runtime/src/commonMain", "compose/runtime/runtime-saveable/src"]
+paths = ["compose/runtime/runtime/src", "compose/runtime/runtime-saveable/src"]
 
 [[androidx.group]]
 name = "ui"
 kiln = "core/src/kiln/ui, core/src/kiln/text, core/src/kiln/graphics, platform/android"
 paths = ["compose/ui/ui/src", "compose/ui/ui-geometry/src", "compose/ui/ui-graphics/src",
          "compose/ui/ui-text/src", "compose/ui/ui-unit/src", "core/core/src/main/java/androidx/core/view",
-         "activity/activity/src", "activity/activity-compose/src", "window/window-core/src"]
+         "activity/activity/src", "activity/activity-compose/src", "window/window-core/src", "window/window/src"]
+
+[[androidx.group]]
+name = "platform"
+kiln = "core/src/kiln/ui and platform/android (notifications, sharing, splash screens, biometric, custom tabs)"
+paths = ["biometric/biometric/src", "browser/browser/src", "core/core-splashscreen/src",
+         "core/core/src/main/java/androidx/core/app/Notification*Compat.java",
+         "core/core/src/main/java/androidx/core/app/Person.java", "core/core/src/main/java/androidx/core/app/RemoteInput.java",
+         "core/core/src/main/java/androidx/core/app/ShareCompat.java", "core/core/src/main/java/androidx/core/content/LocusIdCompat.java",
+         "core/core/src/main/java/androidx/core/content/pm/Shortcut*Compat.java",
+         "core/core/src/main/java/androidx/core/graphics/drawable/IconCompat.java", "core/core/src/main/java/androidx/core/os/LocaleListCompat.java"]
 
 [[androidx.group]]
 name = "animation"
@@ -70,13 +80,16 @@ paths = ["navigation/navigation-common/src", "navigation/navigation-runtime/src"
 
 [[androidx.group]]
 name = "lifecycle"
-kiln = "none yet (navigation3's lifecycle caps; design/api-gaps.md)"
-paths = ["lifecycle/lifecycle-common/src", "lifecycle/lifecycle-runtime-compose/src"]
+kiln = "core/src/kiln/lifecycle and core/src/kiln/runtime/Saveable (owners, ViewModel stores and saved state)"
+paths = ["lifecycle/lifecycle-common/src", "lifecycle/lifecycle-runtime/src", "lifecycle/lifecycle-runtime-compose/src",
+         "lifecycle/lifecycle-process/src", "lifecycle/lifecycle-viewmodel/src", "lifecycle/lifecycle-viewmodel-compose/src",
+         "lifecycle/lifecycle-viewmodel-savedstate/src", "lifecycle/lifecycle-viewmodel-navigation3/src",
+         "savedstate/savedstate/src", "savedstate/savedstate-compose/src"]
 
 [[androidx.group]]
 name = "datastore"
 kiln = "core/src/kiln/datastore (Preferences over a file; DataStore's single-process behaviour)"
-paths = ["datastore/datastore-preferences-core/src", "datastore/datastore-core/src"]
+paths = ["datastore/datastore-preferences-core/src", "datastore/datastore-preferences/src", "datastore/datastore-core/src"]
 
 [[androidx.group]]
 name = "sqlite"
@@ -101,7 +114,7 @@ paths = ["work/work-runtime/src/main/java/androidx/work"]
 [[androidx.group]]
 name = "ui-test"
 kiln = "kiln_ui_test (testing/src/kiln/test: finders, filters, actions, asserts, touch injection, MainTestClock)"
-paths = ["compose/ui/ui-test/src/commonMain"]
+paths = ["compose/ui/ui-test/src"]
 
 [[androidx.group]]
 name = "catalog"

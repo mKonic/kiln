@@ -305,10 +305,26 @@ namespace kiln::sqlite {
             VerifyPrepackagedFile();
             m_PrepackagedVerified = true;
         }
-        Connection c = OpenInitialConnection();
-        // After an auto-close only the connection is configured again (the auto-open callback).
-        if (std::exchange(m_AutoClosed, false)) ConfigureConnection(c);
-        else ConfigureDatabase(c);
+        Connection c;
+        if (m_AutoClosed) {
+            // Reopening an already configured database is not an initial open.
+            c = Connection::Open(m_Path);
+            ConfigureConnection(c);
+        } else {
+            auto open = [&] {
+                Connection initial = OpenInitialConnection();
+                ConfigureDatabase(initial);
+                return initial;
+            };
+            try {
+                c = open();
+            } catch (const std::exception& error) {
+                // The local connection has unwound before recovery gets access to the file.
+                if (!m_Options.openFailureHandler) throw;
+                m_Options.openFailureHandler(error);
+                c = open();
+            }
+        }
         // TriggerBasedInvalidationTracker.configureConnection
         c.Execute("PRAGMA temp_store = MEMORY");
         c.Execute("PRAGMA recursive_triggers = 1");
@@ -320,6 +336,7 @@ namespace kiln::sqlite {
             m_NeedsSync = true;
         }
         m_Writer = std::move(c);
+        m_AutoClosed = false;
         m_Configured = true;
         return m_Writer;
     }

@@ -91,6 +91,13 @@ namespace kiln::datastore {
         // missing file is empty preferences; a file that cannot be read throws (from the flow,
         // and from Edit), and the next read tries again.
         rt::Flow<Preferences> Data();
+        // A one-shot read that waits for the first load, just like DataStore<T>.
+        rt::Task<Preferences> FetchCurrentData() {
+            return [](std::shared_ptr<PreferencesDataStore> self) -> rt::Task<Preferences> {
+                co_await self->EnsureLoaded();
+                co_return self->m_State.Value();
+            }(shared_from_this());
+        }
         // The preferences now (empty until the file was read).
         const Preferences& Current() const { return m_State.Value(); }
         // edit { }: applied to the latest preferences, then written; the flow emits once the

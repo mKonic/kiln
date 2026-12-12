@@ -52,6 +52,10 @@ namespace kiln::sqlite {
 
     enum class JournalMode { WriteAheadLogging, Truncate };
 
+    // Runs under the initial open lock after rollback and close. Return to retry once,
+    // or throw to stop. Do not call the database being opened from the handler.
+    using OpenFailureHandler = kiln::Function<void(const std::exception&)>;
+
     struct DatabaseOptions {
         // The file: Context.getDatabasePath(name) (ui::DatabasePath). Empty for a database in
         // memory, which lives as long as the Database.
@@ -102,6 +106,8 @@ namespace kiln::sqlite {
         int autoCloseTimeoutMs = 0;
         // setQueryCoroutineContext: the pool Read and Write run on (the IO pool when null).
         rt::BackgroundDispatcher* queryDispatcher = nullptr;
+        // setOpenFailureHandler: invoked only if the built-in recovery did not succeed.
+        OpenFailureHandler openFailureHandler;
     };
 
     // MigrationContainer.findMigrationPath: the migrations from start to end, taking the

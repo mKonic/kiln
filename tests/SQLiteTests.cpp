@@ -325,6 +325,47 @@ TEST(SQLiteDatabaseDestructiveFromPrepackagedAndClear) {
     std::remove(packaged.c_str());
 }
 
+TEST(SQLiteDatabaseOpenFailureHandlerSeesRolledBackFileBeforeRetry) {
+    const auto path = TempFile("retry.db");
+    int created = 0, handled = 0;
+    auto db = Database::Open({ .path = path, .onCreate = [&](Connection& c) {
+        c.ExecuteScript(kSchema);
+        if (++created == 1) throw std::runtime_error("schema failed");
+    }, .openFailureHandler = [&](const std::exception& e) {
+        ++handled;
+        CHECK_EQ(std::string(e.what()), "schema failed");
+        Connection other = Connection::Open(path);
+        other.Execute("BEGIN EXCLUSIVE");
+        auto q = other.Query("SELECT name FROM sqlite_master WHERE name='note'");
+        CHECK(!q.Step());
+        other.Execute("ROLLBACK");
+    } });
+    CHECK(db->ReadBlocking(Titles).empty());
+    CHECK(created == 2 && handled == 1);
+    db->ReadBlocking([](Connection&) {});
+    CHECK(created == 2 && handled == 1);
+}
+
+TEST(SQLiteDatabaseOpenFailureHandlerRetriesOncePerOperationUnlessItThrows) {
+    int opened = 0, handled = 0;
+    auto db = Database::Open({ .onOpen = [&](Connection&) {
+        if (++opened < 4) throw std::runtime_error("failed to open");
+    }, .openFailureHandler = [&](const std::exception&) {
+        if (++handled == 2) throw std::runtime_error("abort recovery");
+    } });
+    auto open = [&]() -> std::string {
+        try { db->ReadBlocking([](Connection&) {}); }
+        catch (const std::runtime_error& e) { return e.what(); }
+        return {};
+    };
+    CHECK_EQ(open(), "failed to open");
+    CHECK(opened == 2 && handled == 1);
+    CHECK_EQ(open(), "abort recovery");
+    CHECK(opened == 3 && handled == 2);
+    CHECK(open().empty());
+    CHECK(opened == 4 && handled == 2);
+}
+
 // allowDataLossOnRecovery (tryOpenInitialConnection), setConnectionPoolTimeout,
 // setSingleConnectionPool.
 TEST(SQLiteDatabaseRecoveryPoolTimeoutAndSingleConnection) {

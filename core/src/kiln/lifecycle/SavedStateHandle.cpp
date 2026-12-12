@@ -134,11 +134,23 @@ namespace kiln::lifecycle {
 
         class Controller final : public std::enable_shared_from_this<Controller> {
         public:
-            Controller(SavedStateRegistryOwner& owner, ViewModelStoreOwner& viewModelStoreOwner) : m_Owner(&owner), m_ViewModelOwner(&viewModelStoreOwner) {}
+            Controller(SavedStateRegistryOwner& owner, ViewModelStoreOwner& viewModelStoreOwner)
+                : m_Registry(owner.SavedStateRegistry()) {
+                // Both owner wrappers can leave composition before ON_CREATE or the next
+                // save. Keep the store's handles, not pointers to the wrappers.
+                Attach(viewModelStoreOwner);
+            }
+            void Attach(ViewModelStoreOwner& owner) {
+                auto factory = ViewModelFactory([](InitializerViewModelFactoryBuilder& b) {
+                    Initializer<HandlesHolder>(b, [](const CreationExtras&) { return std::make_shared<HandlesHolder>(); });
+                });
+                m_Holder = ViewModelProvider::Create(owner, factory).Get<HandlesHolder>();
+            }
 
             SavedState SaveState() {
+                if (m_Holder->IsCleared()) return {};
                 std::map<std::string, SavedState> out = m_Restored;
-                for (const auto& [key, handle] : Holder().handles) {
+                for (const auto& [key, handle] : m_Holder->handles) {
                     SavedState saved = handle->SaveState();
                     if (!SavedStateMap(saved).empty()) out[key] = std::move(saved);
                 }
@@ -147,10 +159,9 @@ namespace kiln::lifecycle {
             }
             void PerformRestore() {
                 if (m_IsRestored) return;
-                if (auto restored = m_Owner->SavedStateRegistry().ConsumeRestored(kSavedStateKey))
+                if (auto restored = m_Registry.ConsumeRestored(kSavedStateKey))
                     for (auto& [k, v] : SavedStateMap(*restored)) m_Restored[k] = v;
                 m_IsRestored = true;
-                Holder();
             }
             std::optional<SavedState> ConsumeRestoredStateForKey(const std::string& key) {
                 PerformRestore();
@@ -161,7 +172,7 @@ namespace kiln::lifecycle {
                 return result;
             }
             std::shared_ptr<SavedStateHandle> GetOrCreateHandle(const std::string& key, const std::optional<SavedState>& defaultArgs) {
-                auto& handles = Holder().handles;
+                auto& handles = m_Holder->handles;
                 auto it = handles.find(key);
                 if (it == handles.end()) it = handles.emplace(key, SavedStateHandle::CreateHandle(ConsumeRestoredStateForKey(key), defaultArgs)).first;
                 return it->second;
@@ -176,7 +187,10 @@ namespace kiln::lifecycle {
                 return it->second.controller.lock();
             }
             static std::shared_ptr<Controller> GetOrCreate(SavedStateRegistryOwner& owner, ViewModelStoreOwner& viewModelStoreOwner) {
-                if (auto c = GetOrNull(owner)) return c;
+                if (auto c = GetOrNull(owner)) {
+                    if (c->m_Holder->IsCleared()) c->Attach(viewModelStoreOwner);
+                    return c;
+                }
                 auto controller = std::make_shared<Controller>(owner, viewModelStoreOwner);
                 rt::SaveableStateRegistry& registry = owner.SavedStateRegistry();
                 // The registry keeps the controller, as it keeps a SavedStateProvider.
@@ -199,15 +213,6 @@ namespace kiln::lifecycle {
             }
 
         private:
-            HandlesHolder& Holder() {
-                if (!m_Holder || m_Holder->IsCleared()) {
-                    auto factory = ViewModelFactory([](InitializerViewModelFactoryBuilder& b) {
-                        Initializer<HandlesHolder>(b, [](const CreationExtras&) { return std::make_shared<HandlesHolder>(); });
-                    });
-                    m_Holder = ViewModelProvider::Create(*m_ViewModelOwner, factory).Get<HandlesHolder>();
-                }
-                return *m_Holder;
-            }
             struct Registration {
                 std::weak_ptr<Controller> controller;
                 std::weak_ptr<const char> alive;
@@ -216,8 +221,7 @@ namespace kiln::lifecycle {
                 static std::unordered_map<const rt::SaveableStateRegistry*, Registration> table;
                 return table;
             }
-            SavedStateRegistryOwner* m_Owner;
-            ViewModelStoreOwner* m_ViewModelOwner;
+            rt::SaveableStateRegistry& m_Registry;
             std::map<std::string, SavedState> m_Restored;
             bool m_IsRestored = false;
             std::shared_ptr<HandlesHolder> m_Holder;
@@ -315,7 +319,8 @@ namespace kiln::lifecycle {
                                                                  ViewModelProvider::FactoryPtr defaultFactory) {
         auto owner = std::make_shared<SavedStoreOwner>(viewModelStore, savedStateRegistryOwner, std::move(defaultArgs), defaultCreationExtras,
                                                        std::move(defaultFactory));
-        if (!Controller::GetOrNull(*owner)) EnableSavedStateHandles(*owner, *owner);
+        if (Controller::GetOrNull(*owner)) Controller::GetOrCreate(*owner, *owner);
+        else EnableSavedStateHandles(*owner, *owner);
         return owner;
     }
 
@@ -372,37 +377,40 @@ namespace kiln::lifecycle {
     }
 
     ViewModelStoreProvider::ReferenceToken ViewModelStoreProvider::AcquireToken(const std::string& key) {
-        Holder().GetOrCreate(key).refCount++;
-        std::shared_ptr<Entry> entry = m_Holder->entries[key];
-        return MakeCloseable([this, key, weak = std::weak_ptr<Entry>(entry)] {
-            auto e = weak.lock();
-            if (!e) return;
-            e->refCount--;
-            if (e->disposable && e->refCount <= 0) {
-                m_Owners.erase(key);
-                if (m_Holder) m_Holder->Remove(key);
-            }
+        auto& entry = Holder().GetOrCreate(key);
+        ++entry.refCount;
+        return MakeCloseable([holder = m_Holder, owners = std::weak_ptr(m_Owners), key] {
+            const auto it = holder->entries.find(key);
+            if (it == holder->entries.end() || --it->second->refCount > 0) return;
+            // Dispose the wrapper even if the store is still needed. A token can be
+            // closed after the provider that issued it has gone away.
+            if (auto cache = owners.lock()) cache->erase(key);
+            if (it->second->disposable) holder->Remove(key);
         });
     }
     ViewModelStore& ViewModelStoreProvider::GetOrCreate(const std::string& key) { return Holder().GetOrCreate(key).store; }
 
     std::shared_ptr<ViewModelStoreOwner> ViewModelStoreProvider::GetOrCreateOwner(const std::string& key, SavedStateRegistryOwner* savedStateRegistryOwner) {
-        auto& owner = m_Owners[key];
-        if (!owner) {
+        auto& cached = (*m_Owners)[key];
+        const auto registry = savedStateRegistryOwner ? savedStateRegistryOwner->SavedStateRegistry().AliveToken() : std::weak_ptr<const char>{};
+        // Compare lifetime tokens, not old wrapper pointers. The previous registry may
+        // already be gone, and a new one can occupy exactly the same address.
+        if (!cached.owner || cached.registry.owner_before(registry) || registry.owner_before(cached.registry)) {
             ViewModelStore& store = GetOrCreate(key);
-            owner = savedStateRegistryOwner ? MakeViewModelStoreOwner(store, *savedStateRegistryOwner, m_DefaultArgs, m_DefaultExtras, m_DefaultFactory)
-                                            : MakeViewModelStoreOwner(store, m_DefaultArgs, m_DefaultExtras, m_DefaultFactory);
+            cached.owner = savedStateRegistryOwner ? MakeViewModelStoreOwner(store, *savedStateRegistryOwner, m_DefaultArgs, m_DefaultExtras, m_DefaultFactory)
+                                                   : MakeViewModelStoreOwner(store, m_DefaultArgs, m_DefaultExtras, m_DefaultFactory);
+            cached.registry = registry;
         }
-        return owner;
+        return cached.owner;
     }
     void ViewModelStoreProvider::ClearKey(const std::string& key) {
-        m_Owners.erase(key);
+        m_Owners->erase(key);
         Holder().ClearKey(key);
     }
     void ViewModelStoreProvider::ClearAllKeys() {
         auto& entries = Holder().entries;
         if (auto it = entries.find(ProviderMarkerKey); it != entries.end() && it->second->refCount > 0) return;
-        m_Owners.clear();
+        m_Owners->clear();
         // stateHolder.onCleared(): every key without a token goes.
         auto snapshot = entries;
         for (auto& [key, entry] : snapshot) {

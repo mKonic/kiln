@@ -28,6 +28,9 @@ namespace kiln::navigation3 {
             std::vector<NavEntryDecorator<T>> latestDecorators;
             // The latest back stack's content keys (not the entries: their content holds this).
             std::vector<std::string> latestKeys;
+            // A pop can coincide with disposal of the entire display, before another
+            // composition gets to update latestKeys. Check the live source on disposal.
+            kiln::Function<bool(const std::string&)> stillPresent;
         };
 
         // One entry's decoration: rebuilt when the entry or the decorators change, so the
@@ -87,7 +90,8 @@ namespace kiln::navigation3 {
                 state->keysInBackStack.insert(contentKey);
                 c.DisposableEffect(rt::Keys(contentKey, listHash), [state, contentKey] {
                     return kiln::Function<void()>([state, contentKey] {
-                        const bool inLatest = std::find(state->latestKeys.begin(), state->latestKeys.end(), contentKey) != state->latestKeys.end();
+                        const bool inLatest = std::find(state->latestKeys.begin(), state->latestKeys.end(), contentKey) != state->latestKeys.end() &&
+                                              (!state->stillPresent || state->stillPresent(contentKey));
                         const bool popped = !inLatest && state->keysInBackStack.erase(contentKey) > 0;
                         if (popped && !state->keysInComposition.contains(contentKey))
                             for (auto it = state->latestDecorators.rbegin(); it != state->latestDecorators.rend(); ++it) it->OnPop(contentKey);
@@ -101,12 +105,13 @@ namespace kiln::navigation3 {
     // decorators (these first, then the ones the entries already had).
     template<typename T>
     NavEntries<T> RememberDecoratedNavEntries(const NavEntries<T>& entries, const std::vector<NavEntryDecorator<T>>& entryDecorators = {},
-                                              rt::Key key = {}) {
+                                              rt::Key key = {}, kiln::Function<bool(const std::string&)> stillPresent = {}) {
         // Returns a value, so it is not a restartable scope of its own (like Compose).
         auto& c = *rt::Composition::Current();
         NavEntries<T> decorated;
         auto& state = c.Remember<std::shared_ptr<detail::DecorationState<T>>>([] { return std::make_shared<detail::DecorationState<T>>(); }, {}, key);
         state->latestDecorators = entryDecorators;
+        state->stillPresent = std::move(stillPresent);
         for (const auto& e : entries) decorated.push_back(detail::DecorateEntry(e, entryDecorators, state));
         state->latestKeys.clear();
         for (const auto& e : decorated) state->latestKeys.push_back(e.ContentKey());
@@ -118,7 +123,8 @@ namespace kiln::navigation3 {
     // again only when the keys change.
     template<typename T>
     NavEntries<T> RememberDecoratedNavEntries(const std::vector<T>& backStack, const std::vector<NavEntryDecorator<T>>& entryDecorators,
-                                              const kiln::Function<NavEntry<T>(const T&)>& entryProvider, rt::Key key = {}) {
+                                              const kiln::Function<NavEntry<T>(const T&)>& entryProvider, rt::Key key = {},
+                                              std::weak_ptr<const rt::StateList<T>> liveStack = {}) {
         auto& c = *rt::Composition::Current();
         struct Cache { std::vector<T> keys; NavEntries<T> entries; bool valid = false; };
         auto& cache = c.Remember<std::shared_ptr<Cache>>([] { return std::make_shared<Cache>(); }, {}, key);
@@ -128,7 +134,19 @@ namespace kiln::navigation3 {
             for (const auto& k : backStack) cache->entries.push_back(entryProvider(k));
             cache->valid = true;
         }
-        return RememberDecoratedNavEntries(cache->entries, entryDecorators, key);
+        kiln::Function<bool(const std::string&)> stillPresent;
+        if (!liveStack.expired()) {
+            stillPresent = [cache, liveStack](const std::string& contentKey) {
+                auto stack = liveStack.lock();
+                if (!stack) return true;   // losing the stack alone is not a pop
+                const auto& current = stack->Get();
+                for (std::size_t i = 0; i < cache->entries.size(); ++i) {
+                    if (cache->entries[i].ContentKey() == contentKey && std::find(current.begin(), current.end(), cache->keys[i]) != current.end()) return true;
+                }
+                return false;
+            };
+        }
+        return RememberDecoratedNavEntries(cache->entries, entryDecorators, key, std::move(stillPresent));
     }
 
     // SaveableStateHolderNavEntryDecorator: rememberSaveable inside an entry saves into the
@@ -157,33 +175,36 @@ namespace kiln::navigation3 {
     class NavBackStack {
     public:
         NavBackStack() = default;
-        NavBackStack(std::initializer_list<T> keys) { for (const auto& k : keys) m_Keys.Add(k); }
-        explicit NavBackStack(const std::vector<T>& keys) { for (const auto& k : keys) m_Keys.Add(k); }
-        std::vector<T> ToList() const { return m_Keys.Get(); }
-        std::size_t Size() const { return m_Keys.Size(); }
-        bool Empty() const { return m_Keys.Size() == 0; }
-        const T& operator[](std::size_t i) const { return m_Keys[i]; }
-        const T& Last() const { return m_Keys[m_Keys.Size() - 1]; }
+        NavBackStack(const NavBackStack&) = delete;
+        NavBackStack& operator=(const NavBackStack&) = delete;
+        std::weak_ptr<const rt::StateList<T>> LiveKeys() const { return m_Keys; }
+        NavBackStack(std::initializer_list<T> keys) { for (const auto& k : keys) m_Keys->Add(k); }
+        explicit NavBackStack(const std::vector<T>& keys) { for (const auto& k : keys) m_Keys->Add(k); }
+        std::vector<T> ToList() const { return m_Keys->Get(); }
+        std::size_t Size() const { return m_Keys->Size(); }
+        bool Empty() const { return m_Keys->Size() == 0; }
+        const T& operator[](std::size_t i) const { return (*m_Keys)[i]; }
+        const T& Last() const { return (*m_Keys)[m_Keys->Size() - 1]; }
         std::optional<T> LastOrNull() const { return Empty() ? std::nullopt : std::optional<T>(Last()); }
-        void Add(T key) { m_Keys.Add(std::move(key)); }
-        void RemoveAt(std::size_t i) { m_Keys.RemoveAt(i); }
+        void Add(T key) { m_Keys->Add(std::move(key)); }
+        void RemoveAt(std::size_t i) { m_Keys->RemoveAt(i); }
         // removeLastOrNull
         std::optional<T> RemoveLast() {
             if (Empty()) return std::nullopt;
             T last = Last();
-            m_Keys.RemoveAt(m_Keys.Size() - 1);
+            m_Keys->RemoveAt(m_Keys->Size() - 1);
             return last;
         }
-        void Clear() { m_Keys.Clear(); }
-        void Set(std::vector<T> keys) { m_Keys.Update([&](std::vector<T>& v) { v = std::move(keys); }); }
+        void Clear() { m_Keys->Clear(); }
+        void Set(std::vector<T> keys) { m_Keys->Update([&](std::vector<T>& v) { v = std::move(keys); }); }
         // MutableList (NavBackStack is a SnapshotStateList): each change is one state write.
-        void Add(std::size_t index, T key) { m_Keys.Insert(index, std::move(key)); }
-        void Set(std::size_t index, T key) { m_Keys.Update([&](std::vector<T>& v) { v.at(index) = std::move(key); }); }
+        void Add(std::size_t index, T key) { m_Keys->Insert(index, std::move(key)); }
+        void Set(std::size_t index, T key) { m_Keys->Update([&](std::vector<T>& v) { v.at(index) = std::move(key); }); }
         void AddAll(const std::vector<T>& keys) {
-            if (!keys.empty()) m_Keys.Update([&](std::vector<T>& v) { v.insert(v.end(), keys.begin(), keys.end()); });
+            if (!keys.empty()) m_Keys->Update([&](std::vector<T>& v) { v.insert(v.end(), keys.begin(), keys.end()); });
         }
         void AddAll(std::size_t index, const std::vector<T>& keys) {
-            if (!keys.empty()) m_Keys.Update([&](std::vector<T>& v) { v.insert(v.begin() + std::ptrdiff_t(index), keys.begin(), keys.end()); });
+            if (!keys.empty()) m_Keys->Update([&](std::vector<T>& v) { v.insert(v.begin() + std::ptrdiff_t(index), keys.begin(), keys.end()); });
         }
         bool Contains(const T& key) const { return IndexOf(key) >= 0; }
         bool ContainsAll(const std::vector<T>& keys) const {
@@ -192,13 +213,13 @@ namespace kiln::navigation3 {
             return true;
         }
         std::ptrdiff_t IndexOf(const T& key) const {
-            const auto& v = m_Keys.Get();
+            const auto& v = m_Keys->Get();
             for (std::size_t i = 0; i < v.size(); ++i)
                 if (v[i] == key) return std::ptrdiff_t(i);
             return -1;
         }
         std::ptrdiff_t LastIndexOf(const T& key) const {
-            const auto& v = m_Keys.Get();
+            const auto& v = m_Keys->Get();
             for (std::size_t i = v.size(); i-- > 0;)
                 if (v[i] == key) return std::ptrdiff_t(i);
             return -1;
@@ -207,7 +228,7 @@ namespace kiln::navigation3 {
         bool Remove(const T& key) {
             const std::ptrdiff_t i = IndexOf(key);
             if (i < 0) return false;
-            m_Keys.RemoveAt(std::size_t(i));
+            m_Keys->RemoveAt(std::size_t(i));
             return true;
         }
         bool RemoveAll(const std::vector<T>& keys) {
@@ -217,24 +238,40 @@ namespace kiln::navigation3 {
             return Filter([&](const T& k) { return std::find(keys.begin(), keys.end(), k) != keys.end(); });
         }
         std::vector<T> SubList(std::size_t from, std::size_t to) const {
-            const auto& v = m_Keys.Get();
+            const auto& v = m_Keys->Get();
             return std::vector<T>(v.begin() + std::ptrdiff_t(from), v.begin() + std::ptrdiff_t(to));
         }
         // iterator: over the keys as they are now.
-        auto begin() const { return m_Keys.Get().begin(); }
-        auto end() const { return m_Keys.Get().end(); }
+        auto begin() const { return m_Keys->Get().begin(); }
+        auto end() const { return m_Keys->Get().end(); }
 
     private:
         template<typename Keep> bool Filter(Keep keep) {
             std::vector<T> kept;
-            for (const auto& k : m_Keys.Get())
+            for (const auto& k : m_Keys->Get())
                 if (keep(k)) kept.push_back(k);
-            if (kept.size() == m_Keys.Size()) return false;
+            if (kept.size() == m_Keys->Size()) return false;
             Set(std::move(kept));
             return true;
         }
-        rt::StateList<T> m_Keys;
+        std::shared_ptr<rt::StateList<T>> m_Keys = std::make_shared<rt::StateList<T>>();
     };
+
+    // A plain vector is a snapshot; use the observable overloads to track pops even
+    // when the display leaves composition before it can see a new snapshot.
+    template<typename T>
+    NavEntries<T> RememberDecoratedNavEntries(const NavBackStack<T>& backStack, const std::vector<NavEntryDecorator<T>>& decorators,
+                                              const kiln::Function<NavEntry<T>(const T&)>& provider, rt::Key key = {}) {
+        return RememberDecoratedNavEntries(backStack.ToList(), decorators, provider, key, backStack.LiveKeys());
+    }
+    template<typename T>
+    NavEntries<T> RememberDecoratedNavEntries(const NavBackStack<NavEntry<T>>& entries, const std::vector<NavEntryDecorator<T>>& decorators = {},
+                                              rt::Key key = {}) {
+        return RememberDecoratedNavEntries(entries.ToList(), decorators, key, [live = entries.LiveKeys()](const std::string& contentKey) {
+            const auto stack = live.lock();
+            return !stack || std::ranges::any_of(stack->Get(), [&](const auto& e) { return e.ContentKey() == contentKey; });
+        });
+    }
 
     // rememberNavBackStack(elements): a back stack saved (each key with keySaver) and restored.
     template<typename T>

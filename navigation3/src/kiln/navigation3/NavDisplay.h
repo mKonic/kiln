@@ -359,13 +359,13 @@ namespace kiln::navigation3 {
     // NavDisplay(backStack, entryProvider, ...).
     template<typename T>
     void NavDisplay(const std::vector<T>& backStack, const kiln::Function<NavEntry<T>(const T&)>& entryProvider, const Modifier& modifier = {},
-                    const NavDisplayOptions<T>& options = {}, rt::Key key = {}) {
+                    const NavDisplayOptions<T>& options = {}, rt::Key key = {}, std::weak_ptr<const rt::StateList<T>> liveStack = {}) {
         if (backStack.empty()) throw std::invalid_argument("NavDisplay backstack cannot be empty");
         auto& c = *rt::Composition::Current();
-        c.Child([backStack, entryProvider, modifier, options] {
+        c.Child([backStack, entryProvider, modifier, options, liveStack] {
             const std::vector<NavEntryDecorator<T>> decorators =
                 options.entryDecorators ? *options.entryDecorators : std::vector<NavEntryDecorator<T>>{ RememberSaveableStateHolderNavEntryDecorator<T>() };
-            const NavEntries<T> entries = RememberDecoratedNavEntries(backStack, decorators, entryProvider);
+            const NavEntries<T> entries = RememberDecoratedNavEntries(backStack, decorators, entryProvider, {}, liveStack);
             NavDisplay(entries, modifier, options);
         }, key);
     }
@@ -378,7 +378,7 @@ namespace kiln::navigation3 {
             auto* stack = &backStack;
             options.onBack = [stack] { stack->RemoveLast(); };
         }
-        NavDisplay(backStack.ToList(), entryProvider, modifier, options, key);
+        NavDisplay(backStack.ToList(), entryProvider, modifier, options, key, backStack.LiveKeys());
     }
 
 }

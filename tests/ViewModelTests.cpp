@@ -52,6 +52,17 @@ namespace {
         }
     };
 
+    // A registry for a child store, with no controller of its own yet.
+    struct ChildRegistry final : SavedStateRegistryOwner {
+        LifecycleRegistry lifecycle{ *this };
+        rt::SaveableStateRegistry saved;
+        explicit ChildRegistry(rt::SaveableStateRegistry::Values values = {}) : saved(std::move(values)) {
+            lifecycle.SetCurrentState(State::Created);
+        }
+        Lifecycle& GetLifecycle() override { return lifecycle; }
+        rt::SaveableStateRegistry& SavedStateRegistry() override { return saved; }
+    };
+
     struct Harness {
         ui::Owner owner;
         rt::Composition composition{ owner.Root(), rt::Dispatcher::Main() };
@@ -150,6 +161,70 @@ TEST(SavedStateHandleSurvivesSaveAndRestore) {
     CHECK(h.Get("computed") == rt::SavedValue(std::string("now")));
     CHECK(h.GetOrCreateSavedStateHandle("child").Get("x") == rt::SavedValue(true));
     CHECK(h.Remove("count") == rt::SavedValue(4) && !h.Contains("count"));
+}
+
+TEST(ViewModelStoreProviderReattachesHandlesWhenSavedStateRegistryChanges) {
+    ViewModelStoreProvider provider(nullptr);
+    ChildRegistry first, second;
+    auto original = provider.GetOrCreateOwner("key", &first);
+    auto vm = ViewModelProvider::Create(*original).Get<WithHandle>();
+    vm->handle->Set("value", 1);
+    auto replacement = provider.GetOrCreateOwner("key", &second);
+    CHECK(replacement != original);
+    CHECK(&replacement->GetViewModelStore() == &original->GetViewModelStore());
+    CHECK(ViewModelProvider::Create(*replacement).Get<WithHandle>() == vm);
+    vm->handle->Set("value", 2);
+    ChildRegistry restored(second.saved.PerformSave());
+    ViewModelStoreProvider fresh(nullptr);
+    auto wrapper = fresh.GetOrCreateOwner("key", &restored);
+    auto after = ViewModelProvider::Create(*wrapper).Get<WithHandle>();
+    CHECK(after->handle->Get("value") == rt::SavedValue(2));
+}
+
+TEST(ViewModelStoreProviderReleasingLastTokenEvictsWrapperButKeepsStore) {
+    ViewModelStore parent;
+    auto provider = std::make_shared<ViewModelStoreProvider>(&parent);
+    auto token = provider->AcquireToken("key");
+    auto other = provider->AcquireToken("key");
+    auto first = provider->GetOrCreateOwner("key");
+    auto vm = ViewModelProvider::Create(*first).Get<Counter>();
+    token->Close();
+    CHECK(provider->GetOrCreateOwner("key") == first);
+    other->Close();
+    auto second = provider->GetOrCreateOwner("key");
+    CHECK(first != second);
+    CHECK(ViewModelProvider::Create(*second).Get<Counter>() == vm && !vm->IsCleared());
+    auto late = provider->AcquireToken("key");
+    provider->ClearKey("key");
+    provider.reset();
+    late->Close();
+    CHECK(vm->IsCleared());
+}
+
+TEST(RememberViewModelStoreOwnerKeepsDisposableStoreAcrossRegistryChange) {
+    auto provider = std::make_shared<ViewModelStoreProvider>(nullptr);
+    auto registry = std::make_shared<ChildRegistry>();
+    rt::State<bool> useRegistry(false);
+    ViewModelStoreOwnerPtr owner;
+    std::shared_ptr<Counter> vm;
+    {
+        Harness h;
+        h.Run([&] {
+            owner = RememberViewModelStoreOwner(provider, "key", useRegistry.Get() ? registry : nullptr);
+            vm = ViewModelOf<Counter>(owner);
+        });
+        auto first = owner;
+        auto before = vm;
+        provider->ClearKey("key");
+        CHECK(!vm->IsCleared());
+        useRegistry.Set(true);
+        rt::Observation::ApplyChanges();
+        h.Pump();
+        CHECK(owner != first && vm == before && !vm->IsCleared());
+    }
+    CHECK(vm->IsCleared());
+    owner.reset();
+    CHECK(registry->saved.PerformSave().empty());
 }
 
 TEST(ComposedStoresClearWhenTheirPlaceLeaves) {

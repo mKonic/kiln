@@ -17,6 +17,7 @@
 #include <stdexcept>
 #include <string>
 #include <typeinfo>
+#include <utility>
 
 namespace kiln::navigation3 {
 
@@ -40,6 +41,14 @@ namespace kiln::navigation3 {
             m_Generation.Set(m_Generation.Peek() + 1);
         }
         template<typename T> void RemoveResult() { RemoveResult(KeyOf<T>()); }
+
+        // Clear the map before closing: a resumed receiver may send to a fresh channel.
+        void RemoveAllResults() {
+            if (m_Channels.empty()) return;
+            auto channels = std::exchange(m_Channels, {});
+            m_Generation.Set(m_Generation.Peek() + 1);
+            for (auto& [_, channel] : channels) channel->Close();
+        }
 
         // The key's channel, created on first use (getResultFlow).
         const std::shared_ptr<Channel>& ChannelFor(const std::string& resultKey) {

@@ -3,6 +3,7 @@
 #include "Check.h"
 
 #include "kiln/datastore/DataStore.h"
+#include "kiln/datastore/Preferences.h"
 
 #include <chrono>
 #include <cstdio>
@@ -75,6 +76,46 @@ TEST(DataStoreReadsUpdatesAndPersists) {
     Run([&] { return [](auto s, auto o) -> rt::Task<> { o->value = co_await rt::First(s->Data()); }(again, out); });
     CHECK(out->value == std::optional<int>(9));
     std::filesystem::remove_all(dir);
+}
+
+TEST(DataStoreFetchCurrentDataWaitsForTheFirstReadAndReturnsDurableUpdates) {
+    const auto dir = test::MakeTempDir("kiln-fetch-");
+    auto store = DataStoreFactory::Create(ByteSerializer(), dir + "/value.pb");
+    auto prefs = PreferencesDataStore::OpenFile(dir + "/prefs");
+    const auto count = IntKey("count");
+    Run([&]() -> rt::Task<> {
+        int first = co_await store->FetchCurrentData();
+        CHECK_EQ(first, 0);
+        co_await store->UpdateData([](int) { return 1; });
+        int next = co_await store->FetchCurrentData();
+        CHECK_EQ(next, 1);
+        co_await prefs->Edit([](MutablePreferences& p) { p.Set(IntKey("count"), 3); });
+        auto before = co_await prefs->FetchCurrentData();
+        co_await prefs->Edit([](MutablePreferences& p) { p.Set(IntKey("count"), 4); });
+        auto after = co_await prefs->FetchCurrentData();
+        CHECK(before.Get(count) == 3 && after.Get(count) == 4);
+    });
+}
+
+TEST(DataStoreFetchCurrentDataRetriesFailedReadsAndHandlesCorruption) {
+    const auto path = test::MakeTempDir("kiln-fetch-") + "/corrupt.pb";
+    std::ofstream(path) << "invalid";
+    int reads = 0, handled = 0;
+    auto serializer = ByteSerializer();
+    serializer.readFrom = [&](std::string_view) -> int {
+        if (++reads == 1) throw std::runtime_error("read failed");
+        throw CorruptionException("not one byte");
+    };
+    auto store = DataStoreFactory::Create(serializer, path, ReplaceFileCorruptionHandler<int>([&](const auto&) { ++handled; return 3; }));
+    Run([&]() -> rt::Task<> {
+        bool threw = false;
+        try { co_await store->FetchCurrentData(); } catch (const std::runtime_error& e) { threw = std::string(e.what()) == "read failed"; }
+        CHECK(threw && handled == 0);
+        const int recovered = co_await store->FetchCurrentData();
+        const int cached = co_await store->FetchCurrentData();
+        CHECK(recovered == 3 && cached == 3 && reads == 2 && handled == 1);
+        CHECK_EQ(Read(path), std::string(1, char(3)));
+    });
 }
 
 TEST(DataStoreHandlesCorruption) {

@@ -85,6 +85,8 @@ rt::Task<> Bigger(std::shared_ptr<datastore::DataStore<Settings>> store) {
 * Create the store once with
   `datastore::DataStoreFactory::Create(serializer, datastore::DataStoreFile("settings.pb"))`
   and keep it. A second store on the same file while the first is alive throws.
+* For one read, `co_await store->FetchCurrentData()` waits for the first load and migrations.
+  It works for both typed and preferences stores. If a read fails, the next call retries.
 * `Data()` is a flow of the value; `UpdateData` returns the new value once it is written.
   A value equal to the old one is not written.
 * `readFrom` throws `CorruptionException` for bytes that are not a value. The read then
@@ -173,6 +175,9 @@ rt::Flow<std::vector<std::string>> NoteTitles(std::shared_ptr<sqlite::Database> 
 * An app can ship its data: `createFromAsset` (or `createFromFile`) copies a prepackaged
   database in place on first open, and again when a destructive migration would replace the
   file anyway. `onOpenPrepackagedDatabase` sees the copy before it is used.
+* If the initial open or schema setup still fails after built-in recovery, `openFailureHandler`
+  receives the exception after the connection closes. Return to retry once, or throw to
+  stop. Other operations wait for recovery, so don't call the database from the handler.
 * `ClearAllTables()` deletes every row and keeps the schema. `autoCloseTimeoutMs` closes
   idle connections, which open again on the next use. `allowDataLossOnRecovery` replaces a
   file that is corrupt instead of failing. `singleConnection`, `maxReaders` and

@@ -211,6 +211,63 @@ TEST(EntriesMoveBetweenScenesAsSharedElements) {
     CHECK(!shared->IsTransitionActive());
 }
 
+TEST(Nav3DecoratorsObservePopsBeforeDisplayDisposalWithoutRecomposition) {
+    for (bool useEntries : { false, true }) {
+        using Entry = NavEntry<std::string>;
+        kiln::Function<Entry(const std::string&)> provider = [](const std::string& k) { return Entry(k, k, {}, [](const auto&) {}); };
+        NavBackStack<std::string> stack{ "kept", "popped" };
+        NavBackStack<Entry> entries{ provider("kept"), provider("popped") };
+        std::vector<std::string> popped;
+        const std::vector<NavEntryDecorator<std::string>> decorators{
+            NavEntryDecorator<std::string>([&](const std::string& k) { popped.push_back(k); }, [](const Entry& e) { e.Content(); })
+        };
+        rt::State<bool> shown(true);
+        Harness h;
+        h.Run([&] {
+            if (!shown.Get()) return;
+            h.composition.Child([&] {
+                auto decorated = useEntries ? RememberDecoratedNavEntries(entries, decorators)
+                                            : RememberDecoratedNavEntries(stack, decorators, provider);
+                decorated.back().Content();
+            });
+        });
+        CHECK(popped.empty());
+        shown.Set(false);
+        if (useEntries) entries.RemoveLast();
+        else stack.RemoveLast();
+        rt::Observation::ApplyChanges();
+        h.Pump();
+        CHECK(popped == (std::vector<std::string>{ "popped" }));
+    }
+}
+
+TEST(ResultEventBusRemoveAllResultsClosesChannelsAndDropsBufferedResults) {
+    ResultEventBus bus;
+    auto first = bus.ChannelFor("first"), second = bus.ChannelFor("second");
+    int received = 0;
+    auto collect = [&](std::shared_ptr<ResultEventBus::Channel> channel) -> rt::Task<> {
+        while (auto result = co_await channel->Next()) received += std::any_cast<int>(*result);
+    };
+    auto a = rt::Launch(rt::Dispatcher::Main(), collect(first));
+    auto b = rt::Launch(rt::Dispatcher::Main(), collect(second));
+    bus.SendResult("first", 1);
+    bus.SendResult("second", 2);
+    bus.SendResult(42);   // buffered with no receiver
+    rt::Dispatcher::Main().RunPending();
+    CHECK_EQ(received, 3);
+    CHECK(!a.Done() && !b.Done());
+    bus.RemoveAllResults();
+    rt::Dispatcher::Main().RunPending();
+    CHECK(a.Done() && b.Done() && first->Closed() && second->Closed());
+    CHECK(!bus.ChannelFor(ResultEventBus::KeyOf<int>())->TryReceive());
+    bus.SendResult("first", 5);
+    rt::Dispatcher::Main().RunPending();
+    CHECK_EQ(received, 3);
+    CHECK(bus.ChannelFor("first") != first && bus.ChannelFor("second") != second);
+    auto next = bus.ChannelFor("first")->TryReceive();
+    CHECK(next && std::any_cast<int>(*next) == 5);
+}
+
 TEST(ResultEventBusDeliversResultsToTheWaitingEntry) {
     Harness h;
     std::vector<int> received;

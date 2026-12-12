@@ -135,7 +135,12 @@ namespace kiln::lifecycle {
         MutableCreationExtras m_DefaultExtras;
         ViewModelProvider::FactoryPtr m_DefaultFactory;
         std::shared_ptr<StateHolder> m_Holder;
-        std::map<std::string, std::shared_ptr<ViewModelStoreOwner>> m_Owners;
+        struct CachedOwner {
+            std::shared_ptr<ViewModelStoreOwner> owner;
+            std::weak_ptr<const char> registry;
+        };
+        using OwnerCache = std::map<std::string, CachedOwner>;
+        std::shared_ptr<OwnerCache> m_Owners = std::make_shared<OwnerCache>();
     };
 
 }

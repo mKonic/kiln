@@ -72,7 +72,8 @@ namespace kiln::lifecycle {
         auto& owner = c->Remember<ViewModelStoreOwnerPtr>(
             [&] { return provider->GetOrCreateOwner(ownerKey, savedStateRegistryOwner.get()); },
             rt::Keys(static_cast<const void*>(provider.get()), ownerKey, static_cast<const void*>(savedStateRegistryOwner.get())), key);
-        c->DisposableEffect(rt::Keys(static_cast<const void*>(owner.get())), [provider, ownerKey] {
+        // A replacement registry recreates the wrapper, not the reference to its store.
+        c->DisposableEffect(rt::Keys(static_cast<const void*>(provider.get()), ownerKey), [provider, ownerKey] {
             auto token = provider->AcquireToken(ownerKey);
             return kiln::Function<void()>([token] { token->Close(); });
         }, key);

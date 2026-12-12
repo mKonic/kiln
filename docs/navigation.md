@@ -113,6 +113,11 @@ void App() {
 Navigation 3 also supports scenes, which show more than one entry at a time, such as a
 list and detail side by side on a large screen.
 
+`ResultEventBus` (`kiln/navigation3/ResultEventBus.h`) queues results by key. Use
+`RemoveResult(key)` to discard one key. When resetting a bus kept outside composition,
+`RemoveAllResults()` closes its current channels and clears all pending keys. New sends
+use fresh channels.
+
 ## Adaptive layouts
 
 The Material 3 adaptive components build on navigation:
