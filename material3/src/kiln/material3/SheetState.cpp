@@ -169,7 +169,7 @@ namespace kiln::material3 {
                     }
                     co_return ui::Offset{};
                 }
-                rt::Task<ui::Offset> OnPostFling(ui::Offset consumed, ui::Offset available) override {
+                rt::Task<ui::Offset> OnPostFling(ui::Offset, ui::Offset available) override {
                     auto keep = state;
                     const float toFling = available.y;
                     // Nothing left on the sheet axis and the sheet rests on an anchor (say a
