@@ -698,6 +698,9 @@ namespace kpp {
             return Recording(kiln_camera_start_recording(m_C, file.c_str(), withAudio, fileSizeLimitBytes, durationLimitMs, displayRotation,
                                                          listener.release()));
         }
+        Recording startRecording(const kiln_recording_options& options, Callback<kiln_fn_record_event> listener) {
+            return Recording(kiln_camera_start_recording_with_options(m_C, &options, listener.release()));
+        }
         // With video capture: Camera::video(id, ...).
         static Camera video(const char* cameraId, bool imageCapture = true, Key key = {}) {
             return Camera(kiln_remember_video_camera(key, cameraId, imageCapture, true));

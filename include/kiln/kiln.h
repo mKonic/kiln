@@ -1339,6 +1339,41 @@ typedef struct kiln_fn_record_event { void (*call)(void* user, const kiln_record
  * the caller's: kiln_recording_stop and kiln_recording_free (which stops it). */
 KILN_API kiln_recording* kiln_camera_start_recording(kiln_camera* camera, const char* file, bool with_audio, int64_t file_size_limit_bytes,
                                                      int64_t duration_limit_ms, int32_t display_rotation, kiln_fn_record_event listener);
+typedef enum kiln_recording_destination_kind {
+    KILN_RECORDING_FILE, KILN_RECORDING_DESCRIPTOR, KILN_RECORDING_MEDIA_STORE
+} kiln_recording_destination_kind;
+typedef enum kiln_media_store_value_kind {
+    KILN_MEDIA_STORE_NULL, KILN_MEDIA_STORE_BOOL, KILN_MEDIA_STORE_INTEGER,
+    KILN_MEDIA_STORE_REAL, KILN_MEDIA_STORE_STRING, KILN_MEDIA_STORE_BLOB
+} kiln_media_store_value_kind;
+typedef struct kiln_media_store_value {
+    const char* column;
+    int32_t kind;                    /* kiln_media_store_value_kind */
+    int64_t integer;                 /* INTEGER or BOOL (zero is false) */
+    double real;                     /* REAL */
+    const char* string;              /* STRING (UTF-8) */
+    const uint8_t* bytes;            /* BLOB */
+    size_t byte_count;
+} kiln_media_store_value;
+typedef struct kiln_recording_options {
+    size_t size;
+    int32_t destination;            /* kiln_recording_destination_kind */
+    const char* file;
+    int32_t descriptor;             /* writable and seekable; caller owns it */
+    const char* collection_uri;      /* NULL: content://media/external/video/media */
+    const kiln_media_store_value* content_values;
+    size_t content_value_count;
+    bool with_audio, initial_muted, has_location;
+    double latitude, longitude;      /* MP4 coordinates when has_location is true */
+    int64_t file_size_limit_bytes, duration_limit_ms;
+    int32_t display_rotation;
+} kiln_recording_options;
+KILN_API void kiln_recording_options_init(kiln_recording_options* options);
+/* Copies options before returning, including strings/bytes, and duplicates a borrowed FD.
+ * Free the returned recording handle with kiln_recording_free. Finalize carries the path or
+ * published content URI if saved (always empty for a descriptor). */
+KILN_API kiln_recording* kiln_camera_start_recording_with_options(kiln_camera* camera, const kiln_recording_options* options,
+                                                                  kiln_fn_record_event listener);
 KILN_API void kiln_recording_pause(kiln_recording* recording);
 KILN_API void kiln_recording_resume(kiln_recording* recording);
 KILN_API void kiln_recording_mute(kiln_recording* recording, bool muted);

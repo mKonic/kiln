@@ -1244,6 +1244,116 @@ TEST(CApiCameraControlsAndPictures) {
     media::SetCameraHost({});
 }
 
+TEST(CApiCameraRecordingDestinations) {
+    media::CameraHost::Callbacks cameraCallbacks;
+    media::RecordingCallbacks callbacks;
+    media::RecordingConfig config;
+    media::CameraInfo info{ .id = "0", .previewSizes = { { 640, 480 } } };
+    int starts = 0, stops = 0;
+    media::SetCameraHost({
+        .cameras = [&] { return std::vector{ info }; },
+        .open = [&](const std::string&, media::CameraHost::Callbacks c) {
+            cameraCallbacks = std::move(c);
+            rt::Dispatcher::Main().Post([&] { cameraCallbacks.onOpened(); });
+            return std::uint64_t(1);
+        },
+        .close = [](std::uint64_t) {},
+        .startRecording = [&](std::uint64_t, const media::RecordingConfig& c, media::RecordingCallbacks cb) {
+            ++starts;
+            config = c;
+            callbacks = std::move(cb);
+            return std::uint64_t(starts);
+        },
+        .stopRecording = [&](std::uint64_t) { ++stops; },
+    });
+    {
+        Harness h;
+        kiln_camera* camera = nullptr;
+        h.composition.SetContent([&] { camera = kiln_remember_video_camera(KILN_HERE, "0", false, true); });
+        h.Pump();
+        CHECK(camera != nullptr);
+        struct Event {
+            int finalized = 0, dropped = 0;
+            int error = -1;
+            std::string uri;
+        } event;
+        kiln_fn_record_event listen{
+            [](void* user, const kiln_record_event* e) {
+                if (e->type != int(media::VideoRecordEvent::Type::Finalize)) return;
+                auto& result = *static_cast<Event*>(user);
+                ++result.finalized;
+                result.error = e->error;
+                result.uri = e->uri;
+            }, &event, [](void* user) { ++static_cast<Event*>(user)->dropped; },
+        };
+        kiln_recording_options o;
+        kiln_recording_options_init(&o);
+        CHECK(o.size == sizeof(o) && o.destination == KILN_RECORDING_FILE && o.descriptor == -1);
+        char filename[] = "one.mp4";
+        std::uint8_t bytes[] = { 1, 2, 3 };
+        const kiln_media_store_value fields[] = {
+            { .column = "_display_name", .kind = KILN_MEDIA_STORE_STRING, .string = filename },
+            { .column = "null", .kind = KILN_MEDIA_STORE_NULL },
+            { .column = "pending", .kind = KILN_MEDIA_STORE_BOOL, .integer = 1 },
+            { .column = "duration", .kind = KILN_MEDIA_STORE_INTEGER, .integer = 99 },
+            { .column = "real", .kind = KILN_MEDIA_STORE_REAL, .real = 2.5 },
+            { .column = "blob", .kind = KILN_MEDIA_STORE_BLOB, .bytes = bytes, .byte_count = sizeof(bytes) },
+        };
+        o.destination = KILN_RECORDING_MEDIA_STORE;
+        o.content_values = fields;
+        o.content_value_count = std::size(fields);
+        o.has_location = o.with_audio = o.initial_muted = true;
+        o.latitude = 9;
+        o.longitude = -18;
+        o.file_size_limit_bytes = 60200;
+        o.duration_limit_ms = 3000;
+        auto* shared = kiln_camera_start_recording_with_options(camera, &o, listen);
+        filename[0] = 'n';
+        bytes[0] = 0;
+        CHECK(shared && starts == 1 && config.mediaStore.has_value());
+        if (config.mediaStore) {
+            CHECK(config.mediaStore->collectionUri == "content://media/external/video/media");
+            const std::vector<std::pair<std::string, media::MediaStoreOutputOptions::Value>> expected{
+                { "_display_name", std::string("one.mp4") }, { "null", std::monostate{} }, { "pending", true },
+                { "duration", std::int64_t(99) }, { "real", 2.5 }, { "blob", std::vector<std::uint8_t>{ 1, 2, 3 } },
+            };
+            CHECK(config.mediaStore->contentValues == expected);
+        }
+        CHECK((config.location == media::RecordingLocation{ 9, -18 } && config.audio && config.muted));
+        CHECK(config.fileSizeLimitBytes == 60200 && config.durationLimitMs == 3000);
+        kiln_recording_stop(shared);
+        CHECK(stops == 1 && event.finalized == 0 && event.dropped == 0);
+        callbacks.onFinished(media::VideoRecordEvent::Error::None, {}, "content://media/external/video/media/1");
+        kiln_recording_free(shared);
+        callbacks = {};
+        CHECK(event.finalized == 1 && event.dropped == 1 && event.error == 0 && event.uri == "content://media/external/video/media/1");
+
+        kiln_recording_options_init(&o);
+        o.destination = KILN_RECORDING_DESCRIPTOR;
+        o.descriptor = 42;   // borrowed; this host records the options without touching it
+        auto* borrowed = kiln_camera_start_recording_with_options(camera, &o, listen);
+        CHECK(borrowed && starts == 2 && config.fileDescriptor == 42 && !config.location);
+        callbacks.onFinished(media::VideoRecordEvent::Error::DurationLimitReached, {}, {});
+        kiln_recording_free(borrowed);
+        callbacks = {};
+        CHECK(event.finalized == 2 && event.dropped == 2 && event.error == 9 && event.uri.empty());
+
+        // Both the existing path-only ABI and malformed-option callback ownership stay intact.
+        auto* old = kiln_camera_start_recording(camera, "legacy.mp4", false, 0, 1000, 0, listen);
+        CHECK(old && starts == 3 && config.file == "legacy.mp4" && config.durationLimitMs == 1000);
+        callbacks.onFinished(media::VideoRecordEvent::Error::None, {}, "legacy.mp4");
+        kiln_recording_free(old);
+        callbacks = {};
+        CHECK(event.finalized == 3 && event.dropped == 3 && event.uri == "legacy.mp4");
+        o.destination = KILN_RECORDING_MEDIA_STORE;
+        o.content_value_count = 1;
+        CHECK(kiln_camera_start_recording_with_options(camera, &o, listen) == nullptr);
+        CHECK(kiln_camera_start_recording_with_options(nullptr, &o, listen) == nullptr);
+        CHECK(event.finalized == 3 && event.dropped == 5 && starts == 3 && stops == 1);
+    }
+    media::SetCameraHost({});
+}
+
 TEST(CApiPlayerPlaylistAndTracks) {
     {
         Harness h;

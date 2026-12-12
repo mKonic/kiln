@@ -24,6 +24,8 @@ pub use kiln_sys as sys;
 
 pub mod m3;
 pub mod material3;
+mod recording;
+pub use recording::{MediaStoreValue, RecordingDestination, RecordingOptions};
 
 use std::ffi::{c_void, CStr, CString};
 use std::panic::Location;

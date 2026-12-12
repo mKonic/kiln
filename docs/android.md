@@ -1383,6 +1383,10 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     data, it removes that incomplete output. File paths can create missing parent directories.
     For file paths and known MediaStore volumes, the recorder checks for at least 50 MiB of
     available space, reports `InsufficientStorage`, and keeps any playable partial output.
+  - C uses `kiln_camera_start_recording_with_options` with an initialized
+    `kiln_recording_options`. kiln++ accepts those options in `Camera::startRecording`, and
+    Rust uses `Camera::start_recording_with_options` with a `RecordingDestination` and
+    `RecordingOptions`. The existing file-path calls are unchanged.
 
 ### Your own rendering
 
