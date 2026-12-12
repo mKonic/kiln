@@ -20,7 +20,9 @@ namespace kiln::media::stream {
         using ReadAt = kiln::Function<std::size_t(std::uint64_t, std::span<std::uint8_t>)>;
         // Reads the EBML header and track table, skipping clusters and their video/audio data.
         // Returns null for a different container; invalid Matroska throws std::invalid_argument.
-        static std::unique_ptr<MatroskaTextExtractor> Open(std::uint64_t size, ReadAt readAt);
+        // Sequential streams read element headers without read-ahead; size can
+        // be UINT64_MAX if the HTTP response does not declare a content length.
+        static std::unique_ptr<MatroskaTextExtractor> Open(std::uint64_t size, ReadAt readAt, bool prefetchHeaders = true);
         ~MatroskaTextExtractor();
         const std::vector<MatroskaTextTrack>& Tracks() const;
         // Selection resets the selected parser. Scan returns false at the end, or true after

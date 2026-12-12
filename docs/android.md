@@ -1158,10 +1158,9 @@ kiln::media::MediaItem WithSubtitles() {
   sample replaces the previous cues; an empty sample clears them. Seekable local MP4 and
   QuickTime files, including fragmented MP4, also expose separate CEA-608 (`c608`) tracks
   from local files, app assets, or HTTP servers that support byte ranges. Matroska files
-  expose embedded SubRip, SSA/ASS, WebVTT, PGS, VobSub and DVB tracks from the same
-  sources. Standalone MPEG-TS files expose the caption services declared in their PMT,
-  both locally and over HTTP with byte ranges. Embedded captions in these containers
-  aren't supported over HTTP without byte-range access.
+  expose embedded SubRip, SSA/ASS, WebVTT, PGS, VobSub and DVB tracks. Standalone MPEG-TS
+  files expose the caption services declared in their PMT. Matroska and standalone MPEG-TS
+  captions also work over HTTP without byte ranges; seeking may replay earlier data.
 
 ### Streaming
 

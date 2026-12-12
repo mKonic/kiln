@@ -23,14 +23,14 @@ namespace kiln::android {
 
     namespace {
         struct Cursor {
-            HttpRangeSource& source;
-            std::uint64_t size;
+            TsReadAt read;
+            std::optional<std::uint64_t> size;
             AMediaDataSource* data = nullptr;
             AMediaExtractor* extractor = nullptr;
             std::optional<CeaVideoCodec> codec;
             std::vector<std::uint8_t> bytes;
 
-            Cursor(HttpRangeSource& source, std::uint64_t size) : source(source), size(size) {}
+            Cursor(TsReadAt read, std::optional<std::uint64_t> size) : read(std::move(read)), size(size) {}
             ~Cursor() {
                 if (extractor) AMediaExtractor_delete(extractor);
                 if (data) AMediaDataSource_delete(data);
@@ -39,24 +39,28 @@ namespace kiln::android {
                 if (at < 0) return -1;
                 auto& cursor = *static_cast<Cursor*>(self);
                 const auto position = std::uint64_t(at);
-                if (position >= cursor.size) return 0;
-                auto out = std::span(static_cast<std::uint8_t*>(buffer), std::size_t(std::min<std::uint64_t>(count, cursor.size - position)));
+                if (cursor.size && position >= *cursor.size) return 0;
+                const auto remaining = cursor.size ? *cursor.size - position : count;
+                auto out = std::span(static_cast<std::uint8_t*>(buffer), std::size_t(std::min<std::uint64_t>(count, remaining)));
                 try {
                     std::size_t done = 0;
                     while (done < out.size()) {
-                        const auto n = cursor.source.ReadAt(position + done, out.subspan(done));
-                        if (!n) return -1;
+                        const auto n = cursor.read(position + done, out.subspan(done));
+                        if (!n) return cursor.size ? -1 : ssize_t(done);
                         done += n;
                     }
                     return ssize_t(done);
                 } catch (const std::exception&) { return -1; }
             }
             bool Open(int videoTrack) {
-                if (size > std::numeric_limits<ssize_t>::max()) return false;
+                if (size && *size > std::numeric_limits<ssize_t>::max()) return false;
                 data = AMediaDataSource_new();
                 AMediaDataSource_setUserdata(data, this);
                 AMediaDataSource_setReadAt(data, &Read);
-                AMediaDataSource_setGetSize(data, [](void* self) { return ssize_t(static_cast<Cursor*>(self)->size); });
+                AMediaDataSource_setGetSize(data, [](void* self) {
+                    const auto value = static_cast<Cursor*>(self)->size;
+                    return value ? ssize_t(*value) : ssize_t(-1);
+                });
                 AMediaDataSource_setClose(data, [](void*) {});
                 extractor = AMediaExtractor_new();
                 if (AMediaExtractor_setDataSourceCustom(extractor, data) != AMEDIA_OK ||
@@ -90,7 +94,7 @@ namespace kiln::android {
     }
 
     AndroidTsCaptions::AndroidTsCaptions(std::shared_ptr<net::HttpEngine> http, std::string uri, int videoTrack)
-        : m_Source(std::move(http), std::move(uri)), m_VideoTrack(videoTrack), m_Worker([this] { Run(); }) {}
+        : m_Source(http, uri), m_Forward(std::move(http), std::move(uri)), m_VideoTrack(videoTrack), m_Worker([this] { Run(); }) {}
 
     AndroidTsCaptions::~AndroidTsCaptions() {
         {
@@ -98,6 +102,7 @@ namespace kiln::android {
             m_Closed = true;
         }
         m_Source.Cancel();
+        m_Forward.Cancel();
         m_Ready.notify_one();
         m_Worker.join();
     }
@@ -135,13 +140,19 @@ namespace kiln::android {
     }
 
     void AndroidTsCaptions::Run() {
-        std::uint64_t size = 0;
+        std::optional<std::uint64_t> size;
         std::optional<std::vector<media::Format>> formats;
+        bool forward = false;
+        const auto read = [&](auto at, auto out) {
+            return forward ? m_Forward.ReadAt(at, out) : m_Source.ReadAt(at, out);
+        };
         try {
             jvm::Env(); // Required when creating an NDK extractor with a custom source.
-            size = m_Source.Open();
-            if (size) formats = ReadTsCaptionServices(size, [&](auto at, auto out) { return m_Source.ReadAt(at, out); });
+            if (const auto length = m_Source.Open()) size = length;
+            else if ((forward = m_Forward.Open())) size = m_Forward.Length();
+            if (size || forward) formats = ReadTsCaptionServices(size.value_or(UINT64_MAX), read);
         } catch (const std::exception&) {}
+        if (!formats || formats->empty()) m_Forward.Cancel();
         std::unique_ptr<Cursor> cursor;
         std::unique_lock lock(m_Mutex);
         m_Preparing = false;
@@ -163,7 +174,7 @@ namespace kiln::android {
             Update fresh;
             try {
                 if (!cursor) {
-                    cursor = std::make_unique<Cursor>(m_Source, size);
+                    cursor = std::make_unique<Cursor>(read, size);
                     if (!cursor->Open(m_VideoTrack)) cursor.reset();
                 }
                 if (cursor) fresh = cursor->ReadThrough(through);

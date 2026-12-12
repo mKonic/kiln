@@ -1053,12 +1053,15 @@ namespace kiln::android {
 
             void SeekProgressiveTrack(Track& t, std::int64_t positionUs) {
                 const auto result = AMediaExtractor_seekTo(t.extractor, positionUs, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
-                if (!m_RemoteTsCaptions || (result == AMEDIA_OK && AMediaExtractor_getSampleTrackIndex(t.extractor) >= 0)) return;
-                // AOSP's URL TS extractor can scan to EOS when the last sync point
-                // it knows precedes the target, even with PREVIOUS_SYNC. Retain the
-                // original target and let the codec discard the preroll instead.
-                if (AMediaExtractor_seekTo(t.extractor, 0, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC) == AMEDIA_OK &&
-                    AMediaExtractor_getSampleTrackIndex(t.extractor) >= 0) return;
+                if (!m_RemoteTsCaptions && !m_RemoteMatroskaText) return;                const auto canDecodeHere = [&] {
+                    return AMediaExtractor_getSampleTrackIndex(t.extractor) >= 0 &&
+                           (!t.video || (AMediaExtractor_getSampleFlags(t.extractor) & AMEDIAEXTRACTOR_SAMPLE_FLAG_SYNC));
+                };
+                if (result == AMEDIA_OK && canDecodeHere()) return;
+                // AOSP's URL extractors can run to EOS (TS) or return a non-sync
+                // frame (Matroska without ranges) for a previous-sync seek. Rewind
+                // and keep the original target so the codec discards the preroll.
+                if (AMediaExtractor_seekTo(t.extractor, 0, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC) == AMEDIA_OK && canDecodeHere()) return;
                 if (auto fresh = OpenTrack(t.index)) {
                     std::swap(t.extractor, fresh->extractor);
                     std::swap(t.dataSource, fresh->dataSource);

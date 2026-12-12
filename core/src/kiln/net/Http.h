@@ -26,6 +26,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -123,6 +124,11 @@ namespace kiln::net {
 
         // Set by Fetch.
         kiln::Function<void(std::int64_t, std::int64_t)> progressSink;
+        // Optional streaming consumer for successful responses, in place of
+        // accumulating the body or writing responseFile. The span is valid
+        // only for this call. Length is -1 when absent or decoded from gzip.
+        // Return false to stop reading. Invoked on the HTTP engine's thread.
+        kiln::Function<bool(int status, std::int64_t length, std::span<const std::uint8_t>)> bodySink;
 
     private:
         std::atomic<bool> m_Cancelled{ false };

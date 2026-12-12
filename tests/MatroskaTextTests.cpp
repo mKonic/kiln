@@ -159,8 +159,10 @@ TEST(RemoteMatroskaTextLoadsOnlyNeededRangesAndRestartsAfterSeek) {
     auto later = poll(800'000, [](const auto& update) { return !update.cues.empty(); });
     CHECK_EQ(later.cues.size(), 1u);
     if (!later.cues.empty()) CHECK_EQ(later.cues[0].cues.front().text.Text(), "Next");
-    mkv.Poll(100'000);
+    // Selection restarts the parser before the A/V thread finishes its seek.
+    // The old clock must not make it skip cues for the new position.
     mkv.Select(3);
+    CHECK(!mkv.Busy());
     auto earlier = poll(100'000, [](const auto& update) { return !update.cues.empty(); });
     CHECK(!earlier.cues.empty());
     if (!earlier.cues.empty()) CHECK_EQ(earlier.cues[0].cues.front().text.Text(), "First");

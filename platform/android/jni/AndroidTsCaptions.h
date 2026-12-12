@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kiln/media/stream/CeaTransport.h"
+#include "kiln/media/stream/HttpForwardSource.h"
 #include "kiln/media/stream/HttpRangeSource.h"
 #include "kiln/media/stream/TsCaptionServices.h"
 
@@ -36,6 +37,7 @@ namespace kiln::android {
         void Run();
 
         media::stream::HttpRangeSource m_Source;
+        media::stream::HttpForwardSource m_Forward;
         int m_VideoTrack;
         mutable std::mutex m_Mutex;
         std::condition_variable m_Ready;

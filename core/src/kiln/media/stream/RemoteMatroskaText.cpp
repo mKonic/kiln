@@ -1,5 +1,7 @@
 #include "kiln/media/stream/RemoteMatroskaText.h"
 
+#include "kiln/media/stream/HttpForwardSource.h"
+
 #include <condition_variable>
 #include <thread>
 
@@ -7,24 +9,31 @@ namespace kiln::media::stream {
 
     struct RemoteMatroskaText::Impl {
         explicit Impl(std::shared_ptr<net::HttpEngine> http, std::string uri)
-            : source(std::move(http), std::move(uri)), worker([this] { Run(); }) {}
+            : source(http, uri), forward(std::move(http), std::move(uri)), worker([this] { Run(); }) {}
         ~Impl() {
             {
                 std::lock_guard lock(mutex);
                 closed = true;
             }
             source.Cancel();
+            forward.Cancel();
             cv.notify_one();
             worker.join();
         }
-        bool WantsScan() const { return scanning && throughUs <= positionUs && update.cues.empty(); }
+        bool WantsScan() const { return scanning && positionUs != kTimeUnset && throughUs <= positionUs && update.cues.empty(); }
         void Run() {
             std::unique_ptr<MatroskaTextExtractor> reader;
             try {
                 const auto size = source.Open();
                 if (size) reader = MatroskaTextExtractor::Open(size, [&](auto at, auto data) { return source.ReadAt(at, data); });
+                else if (forward.Open()) reader = MatroskaTextExtractor::Open(forward.Length().value_or(UINT64_MAX),
+                    [&](auto at, auto data) { return forward.ReadAt(at, data); }, false);
             } catch (const std::exception&) {
                 // An unreadable subtitle source leaves A/V playback alone.
+            }
+            if (!reader || reader->Tracks().empty()) {
+                forward.Cancel();
+                reader.reset();
             }
             std::unique_lock lock(mutex);
             preparing = false;
@@ -58,6 +67,7 @@ namespace kiln::media::stream {
         }
 
         HttpRangeSource source;
+        HttpForwardSource forward;
         mutable std::mutex mutex;
         std::condition_variable cv;
         bool closed = false, preparing = true, scanning = false;
@@ -88,6 +98,9 @@ namespace kiln::media::stream {
             std::lock_guard lock(state.mutex);
             state.track = track;
             ++state.selection;
+            // The next poll supplies the new clock, after the A/V seek. Scanning
+            // at the previous playback position could discard still-active cues.
+            state.positionUs = kTimeUnset;
             state.throughUs = kTimeUnset;
             state.update.cues.clear();
             state.scanning = track != 0;

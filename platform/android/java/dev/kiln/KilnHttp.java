@@ -44,6 +44,7 @@ final class KilnHttp {
 
     /** Body bytes received so far; false when the call was cancelled. */
     private static native boolean progress(long call, long received, long total);
+    private static native boolean deliverBody(long call, int status, long total, byte[] bytes, int count);
     private static native void networkChanged(boolean connected, boolean validated, boolean metered, int transport);
 
     /**
@@ -52,7 +53,7 @@ final class KilnHttp {
      * net::HttpError::Kind's names.
      */
     static Object[] execute(long call, String method, String url, String[] headers, byte[] body, String bodyFile,
-                            String responseFile, int connectTimeoutMs, int readTimeoutMs) {
+                            String responseFile, int connectTimeoutMs, int readTimeoutMs, boolean streamResponse) {
         HttpURLConnection connection = null;
         try {
             URL target = new URL(url);
@@ -90,18 +91,25 @@ final class KilnHttp {
             }
             long total = connection.getContentLengthLong();
             byte[] bytes = null;
-            InputStream in = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
+            InputStream in = streamResponse && (status < 200 || status >= 300) ? null
+                    : status >= 400 ? connection.getErrorStream() : connection.getInputStream();
             if (in != null) {
                 try (InputStream stream = in;
-                     OutputStream out = responseFile != null ? new FileOutputStream(responseFile) : new ByteArrayOutputStream()) {
+                     OutputStream out = streamResponse ? null : responseFile != null ? new FileOutputStream(responseFile) : new ByteArrayOutputStream()) {
                     byte[] buffer = new byte[16384];
                     long received = 0;
+                    String encoding = connection.getContentEncoding();
+                    long decodedLength = encoding == null || "identity".equalsIgnoreCase(encoding) ? total : -1;
                     for (int n; (n = stream.read(buffer)) > 0; ) {
-                        out.write(buffer, 0, n);
+                        if (out == null) {
+                            if (!deliverBody(call, status, decodedLength, buffer, n)) return error("Io", "stream consumer stopped");
+                        } else {
+                            out.write(buffer, 0, n);
+                        }
                         received += n;
                         if (!progress(call, received, total)) return error("Cancelled", "cancelled");
                     }
-                    if (responseFile == null) bytes = ((ByteArrayOutputStream) out).toByteArray();
+                    if (out instanceof ByteArrayOutputStream) bytes = ((ByteArrayOutputStream) out).toByteArray();
                 }
             }
             String message = connection.getResponseMessage();

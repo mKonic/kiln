@@ -3,6 +3,7 @@
 #include "kiln/media/stream/BandwidthMeter.h"
 #include "kiln/net/Http.h"
 
+#include <array>
 #include <string>
 
 namespace kiln::android {
@@ -50,7 +51,7 @@ namespace kiln::android {
                 env->GetJavaVM(&m_Vm);
                 m_Class = static_cast<jclass>(env->NewGlobalRef(c));
                 m_Execute = env->GetStaticMethodID(m_Class, "execute",
-                    "(JLjava/lang/String;Ljava/lang/String;[Ljava/lang/String;[BLjava/lang/String;Ljava/lang/String;II)[Ljava/lang/Object;");
+                    "(JLjava/lang/String;Ljava/lang/String;[Ljava/lang/String;[BLjava/lang/String;Ljava/lang/String;IIZ)[Ljava/lang/Object;");
                 m_Cancel = env->GetStaticMethodID(m_Class, "cancel", "(J)V");
                 jclass s = env->FindClass("java/lang/String");
                 m_String = static_cast<jclass>(env->NewGlobalRef(s));
@@ -96,7 +97,7 @@ namespace kiln::android {
                     }
                 });
                 auto* result = static_cast<jobjectArray>(env->CallStaticObjectMethod(m_Class, m_Execute, handle, method, url, headers, body, bodyFile,
-                    responseFile, jint(request.connectTimeoutMs), jint(request.readTimeoutMs)));
+                    responseFile, jint(request.connectTimeoutMs), jint(request.readTimeoutMs), call.bodySink ? JNI_TRUE : JNI_FALSE));
                 call.SetAbort(nullptr);
                 if (env->ExceptionCheck()) {
                     env->ExceptionClear();
@@ -135,6 +136,17 @@ namespace kiln::android {
             auto* c = reinterpret_cast<net::HttpCall*>(static_cast<std::intptr_t>(call));
             return c->Progress(received, total) ? JNI_TRUE : JNI_FALSE;
         }
+        jboolean DeliverBody(JNIEnv* env, jclass, jlong call, jint status, jlong total, jbyteArray bytes, jint count) {
+            auto* c = reinterpret_cast<net::HttpCall*>(static_cast<std::intptr_t>(call));
+            std::array<std::uint8_t, 16384> copy;
+            if (count < 0 || std::size_t(count) > copy.size() || c->Cancelled() || !c->bodySink) return JNI_FALSE;
+            // The consumer may wait for buffer space. Do not pin a Java array while it waits.
+            env->GetByteArrayRegion(bytes, 0, count, reinterpret_cast<jbyte*>(copy.data()));
+            if (env->ExceptionCheck()) return JNI_FALSE;
+            try {
+                return c->bodySink(status, total, std::span(copy).first(std::size_t(count))) ? JNI_TRUE : JNI_FALSE;
+            } catch (const std::exception&) { return JNI_FALSE; }
+        }
         // KilnHttp.networkChanged: on the main thread.
         void NetworkChanged(JNIEnv*, jclass, jboolean connected, jboolean validated, jboolean metered, jint transport) {
             net::NetworkState s;
@@ -155,9 +167,10 @@ namespace kiln::android {
         if (!c) { env->ExceptionClear(); return; }
         static const JNINativeMethod methods[] = {
             { "progress", "(JJJ)Z", reinterpret_cast<void*>(&Progress) },
+            { "deliverBody", "(JIJ[BI)Z", reinterpret_cast<void*>(&DeliverBody) },
             { "networkChanged", "(ZZZI)V", reinterpret_cast<void*>(&NetworkChanged) },
         };
-        env->RegisterNatives(c, methods, 2);
+        env->RegisterNatives(c, methods, 3);
         net::SetHttpEngine(std::make_shared<AndroidHttpEngine>(env, c));
         env->DeleteLocalRef(c);
         if (jclass networkType = env->FindClass("dev/kiln/KilnNetworkType")) {

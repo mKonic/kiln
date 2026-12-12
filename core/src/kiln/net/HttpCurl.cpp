@@ -12,6 +12,7 @@ namespace kiln::net {
 
     namespace {
         struct Transfer {
+            CURL* handle = nullptr;
             const HttpRequest* request = nullptr;
             HttpCall* call = nullptr;
             HttpResponse response;
@@ -24,7 +25,18 @@ namespace kiln::net {
         std::size_t OnBody(char* data, std::size_t size, std::size_t count, void* user) {
             auto* t = static_cast<Transfer*>(user);
             const std::size_t n = size * count;
-            if (t->out) {
+            if (t->call->bodySink) {
+                long status = 0;
+                curl_easy_getinfo(t->handle, CURLINFO_RESPONSE_CODE, &status);
+                if (status >= 200 && status < 300) {
+                    curl_off_t total = -1;
+                    if (!t->response.headers.Contains("Content-Encoding"))
+                        curl_easy_getinfo(t->handle, CURLINFO_CONTENT_LENGTH_DOWNLOAD_T, &total);
+                    try {
+                        if (!t->call->bodySink(int(status), total, std::span(reinterpret_cast<const std::uint8_t*>(data), n))) return 0;
+                    } catch (const std::exception&) { return 0; }
+                }
+            } else if (t->out) {
                 if (std::fwrite(data, 1, n, t->out) != n) { t->writeFailed = true; return 0; }
             } else {
                 t->response.body.append(data, n);
@@ -90,6 +102,7 @@ namespace kiln::net {
                 CURL* curl = curl_easy_init();
                 if (!curl) throw HttpError(HttpError::Kind::Io, "curl: no handle");
                 Transfer t;
+                t.handle = curl;
                 t.request = &request;
                 t.call = &call;
                 curl_slist* headers = nullptr;
@@ -104,7 +117,7 @@ namespace kiln::net {
                     }
                 } cleanup{ curl, headers, t };
 
-                if (!request.responseFile.empty()) {
+                if (!call.bodySink && !request.responseFile.empty()) {
                     t.out = std::fopen(request.responseFile.c_str(), "wb");
                     if (!t.out) throw HttpError(HttpError::Kind::Io, "cannot write " + request.responseFile);
                 }

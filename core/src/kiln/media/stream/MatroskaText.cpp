@@ -53,7 +53,8 @@ namespace kiln::media::stream {
         // end of a large video block merely to find its next element. Payload reads are exact.
         class Input {
         public:
-            Input(std::uint64_t size, MatroskaTextExtractor::ReadAt readAt) : m_Size(size), m_ReadAt(std::move(readAt)) {}
+            Input(std::uint64_t size, MatroskaTextExtractor::ReadAt readAt, bool prefetchHeaders)
+                : m_Size(size), m_ReadAt(std::move(readAt)), m_PrefetchHeaders(prefetchHeaders) {}
             std::uint64_t Size() const { return m_Size; }
             void Read(std::uint64_t at, std::span<std::uint8_t> dest) {
                 if (at > m_Size || dest.size() > m_Size - at) throw std::invalid_argument("truncated EBML payload");
@@ -65,15 +66,27 @@ namespace kiln::media::stream {
                 }
             }
             Bytes Header(std::uint64_t at, std::size_t n) {
+                if (at > m_Size || n > m_Size - at) throw std::invalid_argument("truncated EBML header");
                 if (at < m_WindowStart || at - m_WindowStart > m_WindowSize || n > m_WindowSize - (at - m_WindowStart)) {
+                    const auto count = m_PrefetchHeaders ? std::min<std::uint64_t>(m_Window.size(), m_Size - at) : n;
+                    m_WindowSize = 0;
+                    Read(at, std::span(m_Window).first(count));
                     m_WindowStart = at;
-                    m_WindowSize = std::min<std::uint64_t>(m_Window.size(), m_Size - at);
-                    Read(at, std::span(m_Window).first(m_WindowSize));
+                    m_WindowSize = count;
                 }
                 return Bytes(m_Window).subspan(std::size_t(at - m_WindowStart), n);
             }
             Element ReadElement(std::uint64_t at, std::uint64_t end) {
-                const auto header = Header(at, std::min<std::uint64_t>(12, end - at));
+                auto n = std::min<std::uint64_t>(12, end - at);
+                if (!m_PrefetchHeaders) {
+                    if (!n) throw std::invalid_argument("truncated EBML element");
+                    const auto idLen = std::uint64_t(1 + std::countl_zero(Header(at, 1).front()));
+                    if (idLen > 4 || idLen >= n) throw std::invalid_argument("invalid EBML element ID");
+                    const auto sizeLen = std::uint64_t(1 + std::countl_zero(Header(at + idLen, 1).front()));
+                    if (sizeLen > 8 || sizeLen > n - idLen) throw std::invalid_argument("invalid EBML element size");
+                    n = idLen + sizeLen;
+                }
+                const auto header = Header(at, n);
                 const auto id = ReadVint(header, false, 4);
                 const auto bytes = ReadVint(header.subspan(id.length), true);
                 const auto begin = at + id.length + bytes.length;
@@ -101,6 +114,7 @@ namespace kiln::media::stream {
         private:
             std::uint64_t m_Size;
             MatroskaTextExtractor::ReadAt m_ReadAt;
+            const bool m_PrefetchHeaders;
             std::array<std::uint8_t, 4096> m_Window;
             std::uint64_t m_WindowStart = 0;
             std::size_t m_WindowSize = 0;
@@ -428,8 +442,8 @@ namespace kiln::media::stream {
     MatroskaTextExtractor::MatroskaTextExtractor(std::unique_ptr<Impl> impl) : m_Impl(std::move(impl)) {}
     MatroskaTextExtractor::~MatroskaTextExtractor() = default;
 
-    std::unique_ptr<MatroskaTextExtractor> MatroskaTextExtractor::Open(std::uint64_t size, ReadAt readAt) {
-        auto impl = std::make_unique<Impl>(Impl{ .input = Input(size, std::move(readAt)) });
+    std::unique_ptr<MatroskaTextExtractor> MatroskaTextExtractor::Open(std::uint64_t size, ReadAt readAt, bool prefetchHeaders) {
+        auto impl = std::make_unique<Impl>(Impl{ .input = Input(size, std::move(readAt), prefetchHeaders) });
         if (!impl->ReadHeader()) return nullptr;
         return std::unique_ptr<MatroskaTextExtractor>(new MatroskaTextExtractor(std::move(impl)));
     }
