@@ -249,6 +249,17 @@ TEST(ImageMemoryCacheKeepsEvictedImagesWeakly) {
         const auto v = order.Get("k");
         CHECK(v && v->image.Width() == 10);
     }
+    {   // equal-sized images go newest first; setting the same image refreshes its metadata
+        MemoryCache weak(1 << 20, false);
+        auto a = image(10), b = image(10);
+        weak.Set("key", { a, false, "a" });
+        weak.Set("key", { b, false, "b" });
+        const auto newest = weak.Get("key");
+        CHECK(newest && newest->image == b && newest->diskCacheKey == "b");
+        weak.Set("key", { b, true, "b2" });
+        const auto refreshed = weak.Get("key");
+        CHECK(refreshed && refreshed->image == b && refreshed->sampled && refreshed->diskCacheKey == "b2");
+    }
     {   // the strong LRU's evictions and replacements move to the weak cache
         MemoryCache cache(2 * 400);
         auto a = image(10), b = image(10), c = image(10);

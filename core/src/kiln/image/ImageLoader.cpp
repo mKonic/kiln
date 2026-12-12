@@ -195,15 +195,9 @@ namespace kiln::image {
         std::vector<WeakValue>& values = m_Weak[key];
         // Sorted descending by size; the same image replaces its entry.
         WeakValue added{ gfx::ImageBitmap::Weak(value.image), value.sampled, value.diskCacheKey, size };
-        auto it = values.begin();
-        for (; it != values.end(); ++it) {
-            if (size >= it->size) {
-                if (it->image.Lock() == value.image) *it = std::move(added);
-                else values.insert(it, std::move(added));
-                break;
-            }
-        }
-        if (it == values.end()) values.push_back(std::move(added));
+        const auto it = std::find_if(values.begin(), values.end(), [size](const WeakValue& cached) { return size >= cached.size; });
+        if (it != values.end() && it->image.Lock() == value.image) *it = std::move(added);
+        else values.insert(it, std::move(added));
         CleanUpWeakIfNecessary();
     }
     void MemoryCache::CleanUpWeakIfNecessary() {
