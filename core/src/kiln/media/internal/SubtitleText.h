@@ -45,6 +45,11 @@ namespace kiln::media::detail {
         std::u16string text;
         std::vector<Span> spans;
         int Length() const { return int(text.size()); }
+        void Append(const Spannable& tail) {
+            const int offset = Length();
+            text += tail.text;
+            for (const auto& span : tail.spans) SetSpan(span, span.start + offset, span.end + offset);
+        }
         void SetSpan(Span s, int start, int end) {
             s.start = start;
             s.end = end;
