@@ -33,6 +33,8 @@ namespace kiln::material3 {
     using internal::Lerp;
 
     namespace {
+        // Shape equality (Shape.equals), not identity.
+        bool ShapeIs(const ShapePtr& a, const ShapePtr& b) { return a == b || (a && b && a->Equals(*b)); }
         constexpr Dp SearchBarCornerRadius{ 28 };   // InputFieldHeight / 2
 
         rt::Task<> Collapse(std::shared_ptr<SearchBarState> s) { co_await s->AnimateToCollapsed(); }
@@ -382,7 +384,7 @@ namespace kiln::material3 {
                 cc.Child([=] {
                     const ShapePtr fullScreen = SearchBarDefaults::fullScreenShape();
                     ShapePtr shape;
-                    if (params.collapsedShape == CircleShape() && fullScreen == RectangleShape()) {
+                    if (ShapeIs(params.collapsedShape, CircleShape()) && ShapeIs(fullScreen, RectangleShape())) {
                         // The shape animates only between the default spec values.
                         const float fraction = std::max(1 - state->Progress(), Transform(events->last.Get()));
                         const float radius = SearchBarCornerRadius.value * fraction;
@@ -778,7 +780,9 @@ namespace kiln::material3 {
                 // The corners round off with the progress (only the default shape animates).
                 const float progress = back->progress->Float();
                 ShapePtr animated;
-                if (shape == SearchBarDefaults::inputFieldShape()) animated = RoundedCorner(Dp(SearchBarCornerRadius.value * (1 - progress)));
+                // Only the default spec shapes animate (a theme's custom full or none doesn't).
+                if (ShapeIs(shape, CircleShape()) && ShapeIs(SearchBarDefaults::fullScreenShape(), RectangleShape()))
+                    animated = RoundedCorner(Dp(SearchBarCornerRadius.value * (1 - progress)));
                 else if (progress == 1) animated = SearchBarDefaults::fullScreenShape();
                 else animated = shape;
                 SurfaceOptions so;

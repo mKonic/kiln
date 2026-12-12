@@ -20,6 +20,8 @@ namespace kiln::material3 {
         CornerBasedShapePtr ExtraLarge();
         CornerBasedShapePtr ExtraLargeIncreased();
         CornerBasedShapePtr ExtraExtraLarge();
+        CornerBasedShapePtr Full();   // CircleShape
+        foundation::ShapePtr None();  // RectangleShape
         // The corner sizes (internal in material3).
         foundation::CornerSize CornerNone();
         foundation::CornerSize CornerExtraSmall();
@@ -42,6 +44,9 @@ namespace kiln::material3 {
         CornerBasedShapePtr largeIncreased = ShapeDefaults::LargeIncreased();
         CornerBasedShapePtr extraLargeIncreased = ShapeDefaults::ExtraLargeIncreased();
         CornerBasedShapePtr extraExtraLarge = ShapeDefaults::ExtraExtraLarge();
+        // The CornerFull and CornerNone tokens, overridable like the rest.
+        CornerBasedShapePtr full = ShapeDefaults::Full();
+        foundation::ShapePtr none = ShapeDefaults::None();
 
         // Shapes.equals: shape by shape (Shape equality, not identity).
         bool operator==(const Shapes& o) const;
@@ -54,7 +59,7 @@ namespace kiln::material3 {
     CornerBasedShapePtr Start(const CornerBasedShapePtr& shape, foundation::CornerSize endSize = ShapeDefaults::CornerNone());
     CornerBasedShapePtr End(const CornerBasedShapePtr& shape, foundation::CornerSize startSize = ShapeDefaults::CornerNone());
 
-    // Shapes.fromToken (ShapeKeyTokens id to shape; RectangleShape for an unknown id).
+    // Shapes.fromToken (ShapeKeyTokens id to shape; `none` for an unknown id).
     foundation::ShapePtr FromToken(const Shapes& shapes, tokens::ShapeToken token);
 
 }

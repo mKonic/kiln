@@ -14,6 +14,11 @@ namespace kiln::material3 {
         CornerBasedShapePtr ExtraLarge() { return tokens::ShapeTokens::CornerExtraLarge.ToCornerBasedShape(); }
         CornerBasedShapePtr ExtraLargeIncreased() { return tokens::ShapeTokens::CornerExtraLargeIncreased.ToCornerBasedShape(); }
         CornerBasedShapePtr ExtraExtraLarge() { return tokens::ShapeTokens::CornerExtraExtraLarge.ToCornerBasedShape(); }
+        CornerBasedShapePtr Full() {
+            static const CornerBasedShapePtr s = std::dynamic_pointer_cast<const foundation::CornerBasedShape>(foundation::CircleShape());
+            return s;
+        }
+        foundation::ShapePtr None() { return foundation::RectangleShape(); }
         foundation::CornerSize CornerNone() { return tokens::ShapeTokens::CornerValueNone; }
         foundation::CornerSize CornerExtraSmall() { return tokens::ShapeTokens::CornerValueExtraSmall; }
         foundation::CornerSize CornerSmall() { return tokens::ShapeTokens::CornerValueSmall; }
@@ -31,12 +36,17 @@ namespace kiln::material3 {
             if (a == b) return true;
             return a && b && a->Equals(*b);
         }
+        bool Same(const foundation::ShapePtr& a, const foundation::ShapePtr& b) {
+            if (a == b) return true;
+            return a && b && a->Equals(*b);
+        }
     }
 
     bool Shapes::operator==(const Shapes& o) const {
         return Same(extraSmall, o.extraSmall) && Same(small, o.small) && Same(medium, o.medium) && Same(large, o.large) &&
                Same(extraLarge, o.extraLarge) && Same(largeIncreased, o.largeIncreased) &&
-               Same(extraLargeIncreased, o.extraLargeIncreased) && Same(extraExtraLarge, o.extraExtraLarge);
+               Same(extraLargeIncreased, o.extraLargeIncreased) && Same(extraExtraLarge, o.extraExtraLarge) &&
+               Same(full, o.full) && Same(none, o.none);
     }
 
     CornerBasedShapePtr Top(const CornerBasedShapePtr& s, foundation::CornerSize bottomSize) {
@@ -60,16 +70,16 @@ namespace kiln::material3 {
         if (t == K::CornerExtraLargeTop) return Top(s.extraLarge);
         if (t == K::CornerExtraSmall) return s.extraSmall;
         if (t == K::CornerExtraSmallTop) return Top(s.extraSmall);
-        if (t == K::CornerFull) return foundation::CircleShape();
+        if (t == K::CornerFull) return s.full;
         if (t == K::CornerLarge) return s.large;
         if (t == K::CornerLargeIncreased) return s.largeIncreased;
         if (t == K::CornerLargeEnd) return End(s.large);
         if (t == K::CornerLargeTop) return Top(s.large);
         if (t == K::CornerMedium) return s.medium;
-        if (t == K::CornerNone) return foundation::RectangleShape();
+        if (t == K::CornerNone) return s.none;
         if (t == K::CornerSmall) return s.small;
         if (t == K::CornerLargeStart) return Start(s.large);
-        return foundation::RectangleShape();
+        return s.none;
     }
 
 }

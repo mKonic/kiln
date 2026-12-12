@@ -196,6 +196,28 @@ TEST(ShapesResolveTokensAndHalfRoundedForms) {
     CHECK(FromToken(s, tokens::ShapeKeyTokens::CornerSmall) == s.small);
 }
 
+TEST(ShapesFullAndNoneBackTheirTokens) {   // ShapesTest (d4a527371ec)
+    const auto eq = [](const foundation::ShapePtr& a, const foundation::ShapePtr& b) { return a == b || (a && b && a->Equals(*b)); };
+    CHECK(eq(ShapeDefaults::Full(), foundation::CircleShape()) && eq(ShapeDefaults::None(), foundation::RectangleShape()));
+    const Shapes defaults;
+    CHECK(eq(defaults.full, foundation::CircleShape()) && eq(defaults.none, foundation::RectangleShape()));
+    CHECK(eq(FromToken(defaults, tokens::ShapeToken{ -1 }), foundation::RectangleShape()));
+    // Custom full and a non-corner-based none drive the tokens, unknown ids included.
+    Shapes custom;
+    custom.full = std::dynamic_pointer_cast<const foundation::CornerBasedShape>(foundation::RoundedCorner(ui::Dp(12)));
+    custom.none = foundation::CutCorner(ui::Dp(1));
+    CHECK(FromToken(custom, tokens::ShapeKeyTokens::CornerFull) == custom.full);
+    CHECK(FromToken(custom, tokens::ShapeKeyTokens::CornerNone) == custom.none);
+    CHECK(FromToken(custom, tokens::ShapeToken{ -1 }) == custom.none);
+    // Copies keep them, and equality sees them.
+    Shapes copied = custom;
+    CHECK(copied == custom);
+    CHECK(!(defaults == custom));
+    Shapes otherNone;
+    otherNone.none = foundation::RoundedCorner(ui::Dp(2));
+    CHECK(!(defaults == otherNone));
+}
+
 TEST(MaterialThemeProvidesItsValuesToTheSubtree) {
     Harness h;
     Color outer, inner, selectionHandle, contentFor;
