@@ -6,6 +6,8 @@
 #include "kiln/media/stream/StreamUtil.h"
 
 #include <algorithm>
+#include <array>
+#include <cstring>
 #include <vector>
 
 namespace kiln::media::stream {
@@ -127,44 +129,89 @@ namespace kiln::media::stream {
             }
             return {};
         }
+        class ProgramProbe {
+        public:
+            explicit ProgramProbe(bool defaultCc1) : m_DefaultCc1(defaultCc1) {}
+            // First complete, current, CRC-checked PMT for the selected program.
+            std::optional<std::vector<Format>> Push(Bytes packet) {
+                if (packet[0] != 0x47 || (packet[1] & 0x80) || (packet[3] & 0xc0)) return {};
+                const int pid = ((packet[1] & 31) << 8) | packet[2];
+                if (pid != 0 && pid != m_PmtPid) return {};
+                const int flags = (packet[3] >> 4) & 3;
+                const bool start = packet[1] & 0x40;
+                const auto offset = std::size_t(4 + ((flags & 2) ? 1 + packet[4] : 0));
+                if (!(flags & 1) || offset >= kPacket) return {};
+                const bool discontinuity = (flags & 2) && packet[4] && (packet[5] & 0x80);
+                const auto payload = packet.subspan(offset);
+                std::optional<std::vector<Format>> result;
+                if (!pid) {
+                    m_Pat.Push(payload, start, packet[3] & 15, discontinuity, [&](Bytes section) {
+                        if (section.size() < 8 || section[0] != 0) return;
+                        for (std::size_t i = 8; i + 4 <= section.size(); i += 4) {
+                            if (section[i] == 0 && section[i + 1] == 0) continue;
+                            const int next = ((section[i + 2] & 31) << 8) | section[i + 3];
+                            if (m_PmtPid != next) m_Pmt = {};
+                            m_PmtPid = next;
+                            break;
+                        }
+                    });
+                } else {
+                    m_Pmt.Push(payload, start, packet[3] & 15, discontinuity, [&](Bytes section) {
+                        if (!result) result = VideoServices(section, m_DefaultCc1);
+                    });
+                }
+                return result;
+            }
+
+        private:
+            SectionReader m_Pat, m_Pmt;
+            int m_PmtPid = -1;
+            const bool m_DefaultCc1;
+        };
+
+        std::optional<std::size_t> PacketStart(Bytes bytes) {
+            for (std::size_t at = 0; at < bytes.size() && bytes.size() - at > kPacket; ++at)
+                if (bytes[at] == 0x47 && bytes[at + kPacket] == 0x47) return at;
+            return {};
+        }
     }
 
     std::optional<std::vector<Format>> ReadTsCaptionServices(Bytes bytes, bool defaultCc1) {
-        std::size_t first = 0;
-        // Seekable TS inputs can have leading padding. Confirm packet cadence
-        // before consuming PSI; never scan arbitrary video as a PAT/PMT.
-        while (first + kPacket < bytes.size() && (bytes[first] != 0x47 || bytes[first + kPacket] != 0x47)) ++first;
-        SectionReader pat, pmt;
-        int pmtPid = -1;
-        std::optional<std::vector<Format>> result;
-        for (std::size_t at = first; bytes.size() - at >= kPacket; at += kPacket) {
-            const auto packet = bytes.subspan(at, kPacket);
-            if (packet[0] != 0x47 || (packet[1] & 0x80) || (packet[3] & 0xc0)) continue;
-            const int pid = ((packet[1] & 31) << 8) | packet[2];
-            if (pid != 0 && pid != pmtPid) continue;
-            const int flags = (packet[3] >> 4) & 3;
-            const bool start = packet[1] & 0x40;
-            const auto offset = std::size_t(4 + ((flags & 2) ? 1 + packet[4] : 0));
-            if (!(flags & 1) || offset >= kPacket) continue;
-            const bool discontinuity = (flags & 2) && packet[4] && (packet[5] & 0x80);
-            const auto payload = packet.subspan(offset);
-            if (!pid) {
-                pat.Push(payload, start, packet[3] & 15, discontinuity, [&](Bytes section) {
-                    if (section.size() < 8 || section[0] != 0) return;
-                    for (std::size_t i = 8; i + 4 <= section.size(); i += 4) {
-                        if (section[i] == 0 && section[i + 1] == 0) continue;
-                        const int next = ((section[i + 2] & 31) << 8) | section[i + 3];
-                        if (pmtPid != next) pmt = {};
-                        pmtPid = next;
-                        break;
-                    }
-                });
-            } else {
-                pmt.Push(payload, start, packet[3] & 15, discontinuity, [&](Bytes section) {
-                    if (!result) result = VideoServices(section, defaultCc1);
-                });
-                if (result) return result;
+        const auto first = PacketStart(bytes);
+        if (!first) return {};
+        ProgramProbe probe(defaultCc1);
+        for (std::size_t at = *first; bytes.size() - at >= kPacket; at += kPacket)
+            if (auto found = probe.Push(bytes.subspan(at, kPacket))) return found;
+        return {};
+    }
+
+    std::optional<std::vector<Format>> ReadTsCaptionServices(std::uint64_t size, const TsReadAt& read) {
+        if (!read || size < 2 * kPacket) return {};
+        std::array<std::uint8_t, 32 * kPacket> storage;
+        ProgramProbe probe(false);
+        std::uint64_t pos = 0;
+        std::size_t retained = 0;
+        bool aligned = false;
+        while (pos < size) {
+            const auto needed = std::size_t(std::min<std::uint64_t>(storage.size() - retained, size - pos));
+            const auto n = read(pos, std::span(storage).subspan(retained, needed));
+            if (!n || n > needed) return {};
+            pos += n;
+            auto bytes = Bytes(storage).first(retained + n);
+            if (!aligned) {
+                if (auto at = PacketStart(bytes)) {
+                    bytes = bytes.subspan(*at);
+                    aligned = true;
+                } else if (bytes.size() > kPacket) bytes = bytes.last(kPacket);
             }
+            if (aligned) {
+                while (bytes.size() >= kPacket) {
+                    if (auto found = probe.Push(bytes.first(kPacket))) return found;
+                    bytes = bytes.subspan(kPacket);
+                }
+            }
+            retained = bytes.size();
+            std::memmove(storage.data(), bytes.data(), retained);
         }
         return {};
     }

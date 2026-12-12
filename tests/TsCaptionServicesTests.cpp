@@ -84,3 +84,21 @@ TEST(TsCaptionServicesFallsBackToCc1OnlyWhenRequestedAndNoDescriptor) {
     const auto explicitNone = ReadTsCaptionServices(Transport({ 0x86, 1, 0 }), true);
     CHECK(explicitNone && explicitNone->empty());
 }
+
+TEST(TsCaptionServicesFindsProgressiveProgramAfterPartialReads) {
+    auto ts = Transport({ 0x86, 7, 1, 'e', 'n', 'g', 0x7f, 0, 0 });
+    ts.resize(ts.size() + 100'000); // the caller needn't read all video data
+    std::size_t bytes = 0;
+    const auto actual = ReadTsCaptionServices(ts.size(), [&](std::uint64_t at, std::span<std::uint8_t> buffer) {
+        const auto size = std::min<std::size_t>({ buffer.size(), ts.size() - std::size_t(at), 29 });
+        std::copy_n(ts.begin() + std::size_t(at), size, buffer.begin());
+        bytes += size;
+        return size;
+    });
+    CHECK(actual && actual->size() == 1);
+    if (actual && actual->size() == 1) {
+        CHECK_EQ(actual->front().language, "en");
+        CHECK_EQ(actual->front().accessibilityChannel, 1);
+    }
+    CHECK(bytes < 600);
+}
