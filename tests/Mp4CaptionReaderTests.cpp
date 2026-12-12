@@ -93,3 +93,52 @@ TEST(Mp4CaptionReaderSkipsUnsupportedOrTruncatedSamples) {
     }).empty());
     CHECK(Mp4CaptionPairs(Bytes{ 0, 0, 0, 10, 'c', 'd', 'a', 't', 0x94 }).empty());
 }
+
+TEST(Mp4CaptionReaderIndexesClearFragmentRunsWithTrexAndTfdt) {
+    const auto stsd = Box("stsd", Join({ Words({ 0, 1 }), Box("c608", Bytes{ 0, 0, 0, 0, 0, 0, 0, 1 }) }));
+    const auto stbl = Box("stbl", Join({ stsd, Box("stsz", Words({ 0, 0, 0 })) }));
+    const auto mdhd = Box("mdhd", Words({ 0, 0, 0, 1000, 1000, std::uint32_t(((5 << 10) | (14 << 5) | 7) << 16) }));
+    const auto trak = Box("trak", Join({ Box("tkhd", Words({ 0, 0, 0, 7 })),
+                                        Box("mdia", Join({ mdhd, Box("minf", stbl) })) }));
+    const auto movie = Box("moov", Join({ Box("mvhd", Words({ 0, 0, 0, 1000, 2000 })), trak,
+                                           Box("mvex", Box("trex", Words({ 0, 7, 1, 500, 12, 0 }))) }));
+    const auto tfhd = Box("tfhd", Words({ 0x020000, 7 }));
+    const auto tfdt = Box("tfdt", Words({ 0x01000000, 0, 400 }));
+    const auto first = [&](std::uint32_t distance) {
+        const auto trun = Box("trun", Words({ 0x01000801, 1, distance, std::bit_cast<std::uint32_t>(-50) }));
+        return Box("moof", Box("traf", Join({ tfhd, tfdt, trun })));
+    };
+    const auto emptyOffset = first(0);
+    const auto firstFragment = first(emptyOffset.size() + 8);
+    const auto mdat1 = Box("mdat", Box("cdat", Bytes{ Parity(0x14), Parity(0x29), Parity('H'), Parity('i') }));
+    const auto next = [&](bool encrypted) {
+        Bytes header = tfhd;
+        const std::size_t frag2Offset = movie.size() + firstFragment.size() + mdat1.size();
+        const auto trun = Box("trun", Words({ 0x200, 1, 10 }));
+        const auto protection = encrypted ? Box("senc", Words({ 0, 1 })) : Bytes{};
+        const auto build = [&](std::uint32_t dataOffset) {
+            header = Box("tfhd", Words({ 1, 7, 0, dataOffset }));
+            return Box("moof", Box("traf", Join({ header, trun, protection })));
+        };
+        const auto moof = build(frag2Offset + build(0).size() + 8);
+        return Join({ movie, firstFragment, mdat1, moof, Box("mdat", Box("cdat", Bytes{ Parity(0x14), Parity(0x2c) })) });
+    };
+    for (bool encrypted : { false, true }) {
+        const auto file = next(encrypted);
+        const auto tracks = ReadMp4CaptionTracks(file.size(), [&](auto offset, void* out, auto size) {
+            std::memcpy(out, file.data() + offset, size);
+            return size;
+        });
+        CHECK_EQ(tracks.size(), 1u);
+        if (tracks.empty()) continue;
+        const auto& samples = tracks.front().samples;
+        CHECK_EQ(samples.size(), encrypted ? 1u : 2u);
+        if (samples.empty()) continue;
+        CHECK_EQ(samples.front().timeUs, 350'000);
+        CHECK_EQ(samples.front().fileOffset, movie.size() + firstFragment.size() + 8);
+        if (samples.size() == 2) {
+            CHECK_EQ(samples.back().timeUs, 900'000);
+            CHECK_EQ(samples.back().fileOffset, file.size() - 10);
+        }
+    }
+}

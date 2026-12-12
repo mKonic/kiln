@@ -28,7 +28,7 @@ namespace kiln::media::stream {
         }
         struct Box {
             std::uint32_t type = 0;
-            std::uint64_t body = 0, end = 0;
+            std::uint64_t body = 0, end = 0, start = 0;
             explicit operator bool() const { return type != 0; }
         };
         void ReadExactly(const Mp4CaptionReadAt& read, std::uint64_t pos, std::span<std::uint8_t> bytes) {
@@ -52,7 +52,7 @@ namespace kiln::media::stream {
                 header = 16;
             } else if (size == 0) size = end - pos;
             if (size < header || size > end - pos) throw std::invalid_argument("invalid MP4 box boundary");
-            return { tag, pos + header, pos + size };
+            return { tag, pos + header, pos + size, pos };
         }
         Box Child(const Mp4CaptionReadAt& read, Box parent, std::uint32_t type) {
             for (auto pos = parent.body; parent.end - pos >= 8;) {
@@ -75,6 +75,7 @@ namespace kiln::media::stream {
             std::int32_t I32() { return std::bit_cast<std::int32_t>(U32()); }
             std::uint64_t U64() { return Be64(Take(8)); }
             std::int64_t I64() { return std::bit_cast<std::int64_t>(U64()); }
+            std::uint64_t Left() const { return m_End - m_Pos; }
         private:
             Bytes Take(std::size_t n) {
                 if (n > m_End - m_Pos) throw std::invalid_argument("truncated MP4 table");
@@ -153,7 +154,7 @@ namespace kiln::media::stream {
             }
             return out;
         }
-        bool InMdat(const std::vector<Box>& media, std::uint64_t pos, std::uint32_t size) {
+        bool InMdat(const std::vector<Box>& media, std::uint64_t pos, std::uint64_t size) {
             auto i = std::upper_bound(media.begin(), media.end(), pos, [](auto offset, const Box& b) { return offset < b.body; });
             if (i == media.begin()) return false;
             --i;
@@ -196,8 +197,143 @@ namespace kiln::media::stream {
             return samples;
         }
 
-        std::optional<Mp4CaptionTrack> ReadTrack(const Mp4CaptionReadAt& read, Box track, const std::vector<Box>& media,
-                                                  std::uint32_t movieScale, std::uint64_t length) {
+        std::vector<Mp4CaptionSample> ReadStaticSamples(const Mp4CaptionReadAt& read, Box stbl, const std::vector<Box>& media,
+                                                        std::size_t descriptions, std::uint64_t length, Wide& time) {
+            auto sizeBox = Child(read, stbl, Tag("stsz"));
+            if (!sizeBox) sizeBox = Child(read, stbl, Tag("stz2"));
+            if (!sizeBox) return {};
+            SampleSizes sizes(read, sizeBox);
+            if (!sizes.count) return {};
+            if (sizes.count > length / 8) throw std::invalid_argument("invalid MP4 sample count");
+            auto offsetBox = Child(read, stbl, Tag("stco"));
+            if (!offsetBox) offsetBox = Child(read, stbl, Tag("co64"));
+            const bool wideOffsets = offsetBox.type == Tag("co64");
+            Table offsets(read, offsetBox);
+            offsets.Skip(4);
+            const auto chunkCount = offsets.U32();
+            Table maps(read, Child(read, stbl, Tag("stsc")));
+            maps.Skip(4);
+            auto mappingCount = maps.U32();
+            if (!mappingCount || !chunkCount) return {};
+            auto next = NextChunkRun(maps);
+            if (next.first != 1) return {};
+            ChunkRun run{};
+            const auto stts = Child(read, stbl, Tag("stts"));
+            if (!stts) return {};
+            TimeRuns durations(read, stts), composition(read, Child(read, stbl, Tag("ctts")));
+            std::uint64_t consumed = 0;
+            std::vector<Mp4CaptionSample> result;
+            for (std::uint64_t chunk = 1; chunk <= chunkCount && consumed < sizes.count; ++chunk) {
+                if (chunk == next.first) {
+                    run = next;
+                    if (--mappingCount) {
+                        next = NextChunkRun(maps);
+                        if (next.first <= chunk) throw std::invalid_argument("unordered MP4 chunk runs");
+                    } else next = {};
+                }
+                if (run.description == 0 || run.description >= descriptions) throw std::invalid_argument("unknown MP4 description");
+                auto position = wideOffsets ? offsets.U64() : offsets.U32();
+                for (std::uint32_t i = 0; i < run.count && consumed < sizes.count; ++i, ++consumed) {
+                    const auto size = sizes.Next();
+                    const auto pts = Time(time + composition.Next());
+                    time += durations.Next();
+                    if (position > length || size > length - position) throw std::invalid_argument("MP4 sample outside source");
+                    if (size >= 8 && InMdat(media, position, size))
+                        result.push_back({ pts, position, size });
+                    position += size;
+                }
+            }
+            return result;
+        }
+
+        struct FragmentDefaults { std::uint32_t entry = 1, duration = 0, size = 0; };
+        FragmentDefaults ReadFragmentDefaults(const Mp4CaptionReadAt& read, Box movie, std::uint32_t id) {
+            const auto mvex = Child(read, movie, Tag("mvex"));
+            for (auto pos = mvex.body; mvex.end - pos >= 8;) {
+                const auto box = ReadBox(read, pos, mvex.end);
+                pos = box.end;
+                if (box.type != Tag("trex")) continue;
+                Table t(read, box);
+                t.Skip(4);
+                if (t.U32() == id) return { t.U32(), t.U32(), t.U32() };
+            }
+            return {};
+        }
+
+        // Match FragmentedMp4Extractor's moof-relative default and explicit tfhd/trun
+        // offsets. Index the clear caption runs without reading their mdat payloads.
+        void ReadFragmentSamples(const Mp4CaptionReadAt& read, const std::vector<Box>& fragments, const std::vector<Box>& media,
+                                 std::uint32_t id, std::size_t descriptions, FragmentDefaults defaults, Wide decodeTime,
+                                 std::vector<Mp4CaptionSample>& samples) {
+            for (const auto& moof : fragments) {
+                for (auto pos = moof.body; moof.end - pos >= 8;) {
+                    const auto traf = ReadBox(read, pos, moof.end);
+                    pos = traf.end;
+                    if (traf.type != Tag("traf")) continue;
+                    const auto header = Child(read, traf, Tag("tfhd"));
+                    if (!header) continue;
+                    Table tfhd(read, header);
+                    const auto flags = tfhd.U32();
+                    if (tfhd.U32() != id) continue;
+                    if (Child(read, traf, Tag("senc")) || Child(read, traf, Tag("saiz")) || Child(read, traf, Tag("saio"))) continue;
+                    const auto base = flags & 1 ? tfhd.U64() : moof.start;
+                    auto tf = defaults;
+                    if (flags & 2) tf.entry = tfhd.U32();
+                    if (flags & 8) tf.duration = tfhd.U32();
+                    if (flags & 0x10) tf.size = tfhd.U32();
+                    if (!tf.entry || tf.entry >= descriptions) continue;
+                    if (const auto dt = Child(read, traf, Tag("tfdt"))) {
+                        Table tfdt(read, dt);
+                        decodeTime = tfdt.U32() >> 24 == 1 ? tfdt.U64() : tfdt.U32();
+                    }
+                    Wide offset = base;
+                    bool first = true;
+                    for (auto runPos = traf.body; traf.end - runPos >= 8;) {
+                        const auto run = ReadBox(read, runPos, traf.end);
+                        runPos = run.end;
+                        if (run.type != Tag("trun")) continue;
+                        Table trun(read, run);
+                        const auto runFlags = trun.U32();
+                        const auto count = trun.U32();
+                        if (runFlags & 1) offset = Wide(base) + trun.I32();
+                        if (runFlags & 4) trun.Skip(4);
+                        if (!count) continue;
+                        if (first && !(runFlags & 1) && offset == moof.start) {
+                            const auto next = std::lower_bound(media.begin(), media.end(), moof.end,
+                                [](const Box& item, auto at) { return item.body < at; });
+                            if (next == media.end()) break;
+                            offset = next->body;
+                        }
+                        first = false;
+                        const bool duration = runFlags & 0x100, size = runFlags & 0x200;
+                        const bool sampleFlags = runFlags & 0x400, composition = runFlags & 0x800;
+                        const std::uint32_t fields = 4 * (unsigned(duration) + size + sampleFlags + composition);
+                        if (fields && count > trun.Left() / fields) throw std::invalid_argument("truncated MP4 fragment samples");
+                        if (!fields && !tf.size) { decodeTime += Wide(tf.duration) * count; continue; }
+                        if ((!size && tf.size) && (offset < 0 || offset > UINT64_MAX ||
+                            !InMdat(media, std::uint64_t(offset), std::uint64_t(tf.size) * count)))
+                            throw std::invalid_argument("MP4 fragment run outside mdat");
+                        for (std::uint32_t i = 0; i < count; ++i) {
+                            const auto delta = duration ? trun.U32() : tf.duration;
+                            const auto length = size ? trun.U32() : tf.size;
+                            if (sampleFlags) trun.Skip(4);
+                            const auto pts = Time(decodeTime + (composition ? trun.I32() : 0));
+                            if (length) {
+                                if (offset < 0 || offset > UINT64_MAX || !InMdat(media, std::uint64_t(offset), length))
+                                    throw std::invalid_argument("MP4 fragment sample outside mdat");
+                                if (length >= 8) samples.push_back({ pts, std::uint64_t(offset), length });
+                            }
+                            offset += length;
+                            decodeTime += delta;
+                        }
+                    }
+                }
+            }
+        }
+
+        std::optional<Mp4CaptionTrack> ReadTrack(const Mp4CaptionReadAt& read, Box track, Box movie,
+                                                 const std::vector<Box>& media, const std::vector<Box>& fragments,
+                                                 std::uint32_t movieScale, std::uint64_t length) {
             const auto mdia = Child(read, track, Tag("mdia"));
             const auto stbl = Child(read, Child(read, mdia, Tag("minf")), Tag("stbl"));
             const auto stsd = Child(read, stbl, Tag("stsd"));
@@ -223,50 +359,11 @@ namespace kiln::media::stream {
             const auto id = tkhd.U32();
             if (!id) return {};
 
-            auto sizeBox = Child(read, stbl, Tag("stsz"));
-            if (!sizeBox) sizeBox = Child(read, stbl, Tag("stz2"));
-            if (!sizeBox) return {};
-            SampleSizes sizes(read, sizeBox);
-            if (!sizes.count || sizes.count > length / 8) return {};
-            auto offsetBox = Child(read, stbl, Tag("stco"));
-            if (!offsetBox) offsetBox = Child(read, stbl, Tag("co64"));
-            const bool wideOffsets = offsetBox.type == Tag("co64");
-            Table offsets(read, offsetBox);
-            offsets.Skip(4);
-            const auto chunkCount = offsets.U32();
-            Table maps(read, Child(read, stbl, Tag("stsc")));
-            maps.Skip(4);
-            auto mappingCount = maps.U32();
-            if (!mappingCount || !chunkCount) return {};
-            auto next = NextChunkRun(maps);
-            if (next.first != 1) return {};
-            ChunkRun run{};
-            const auto stts = Child(read, stbl, Tag("stts"));
-            if (!stts) return {};
-            TimeRuns durations(read, stts), composition(read, Child(read, stbl, Tag("ctts")));
-            std::uint64_t consumed = 0;
             Wide time = 0;
             Mp4CaptionTrack result;
-            for (std::uint64_t chunk = 1; chunk <= chunkCount && consumed < sizes.count; ++chunk) {
-                if (chunk == next.first) {
-                    run = next;
-                    if (--mappingCount) {
-                        next = NextChunkRun(maps);
-                        if (next.first <= chunk) throw std::invalid_argument("unordered MP4 chunk runs");
-                    } else next = {};
-                }
-                if (run.description == 0 || run.description >= descriptions.size()) throw std::invalid_argument("unknown MP4 description");
-                auto position = wideOffsets ? offsets.U64() : offsets.U32();
-                for (std::uint32_t i = 0; i < run.count && consumed < sizes.count; ++i, ++consumed) {
-                    const auto size = sizes.Next();
-                    const auto pts = Time(time + composition.Next());
-                    time += durations.Next();
-                    if (position > length || size > length - position) throw std::invalid_argument("MP4 sample outside source");
-                    if (descriptions[run.description] && size >= 8 && InMdat(media, position, size))
-                        result.samples.push_back({ pts, position, size });
-                    position += size;
-                }
-            }
+            result.samples = ReadStaticSamples(read, stbl, media, descriptions.size(), length, time);
+            if (!fragments.empty()) ReadFragmentSamples(read, fragments, media, id, descriptions.size(),
+                                                        ReadFragmentDefaults(read, movie, id), time, result.samples);
             if (result.samples.empty()) return {};
             result.samples = ApplyEdits(read, Child(read, Child(read, track, Tag("edts")), Tag("elst")),
                                         movieScale, header.timescale, std::move(result.samples));
@@ -285,11 +382,12 @@ namespace kiln::media::stream {
         if (!readAt) return result;
         try {
             Box movie;
-            std::vector<Box> media;
+            std::vector<Box> media, fragments;
             for (std::uint64_t pos = 0; length - pos >= 8;) {
                 const auto box = ReadBox(readAt, pos, length);
                 if (box.type == Tag("moov")) movie = box;
                 else if (box.type == Tag("mdat")) media.push_back(box);
+                else if (box.type == Tag("moof")) fragments.push_back(box);
                 pos = box.end;
             }
             if (!movie || media.empty()) return result;
@@ -301,7 +399,7 @@ namespace kiln::media::stream {
                 pos = box.end;
                 if (box.type != Tag("trak")) continue;
                 try {
-                    if (auto track = ReadTrack(readAt, box, media, movieScale, length)) {
+                    if (auto track = ReadTrack(readAt, box, movie, media, fragments, movieScale, length)) {
                         track->trackBoxTypeOffset = typeOffset;
                         result.push_back(std::move(*track));
                     }

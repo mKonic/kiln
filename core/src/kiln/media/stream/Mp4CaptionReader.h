@@ -20,8 +20,8 @@ namespace kiln::media::stream {
         std::uint64_t trackBoxTypeOffset = 0;   // position of the 'trak' type, not its size
     };
 
-    // QuickTime c608 tracks from a seekable progressive MP4/MOV. Reads the container
-    // headers and caption sample tables, not audio/video data or the caption payloads.
+    // QuickTime c608 tracks from a seekable MP4/MOV, including fragmented files.
+    // Reads metadata and sample tables, not audio/video or caption payloads.
     std::vector<Mp4CaptionTrack> ReadMp4CaptionTracks(std::uint64_t length, const Mp4CaptionReadAt& readAt);
 
     // Media3's c608/cdat transformation. Returns the two-byte (field-one) CEA-608 pairs.
