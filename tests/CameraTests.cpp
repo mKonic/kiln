@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <deque>
 #include <fstream>
+#include <limits>
 
 using namespace kiln;
 using namespace kiln::media;
@@ -528,15 +529,39 @@ TEST(CameraVideoCaptureAsCameraX) {
         CHECK(stops == 2);
         recording.onFinished(VideoRecordEvent::Error::NoValidData, "No valid data was recorded.", {});
         CHECK(events.back().error == VideoRecordEvent::Error::NoValidData && events.back().outputUri.empty());
+        // OutputOptions rejects bad limits and coordinates before it starts a host recording.
+        config.reset();
+        events.clear();
+        const auto badFile = camera.StartRecording({ .file = "/tmp/d.mp4", .fileSizeLimitBytes = -1 }, false, listen);
+        const auto badLocation = camera.StartMediaStoreRecording({ .location = RecordingLocation{ 0, std::numeric_limits<double>::quiet_NaN() } },
+                                                                  false, listen);
+        const auto badFd = camera.StartFileDescriptorRecording({}, false, listen);
+        CHECK(events.empty() && !config);
+        d.RunPending();
+        CHECK(events.size() == 3);
+        for (const auto& event : events)
+            CHECK(event.type == VideoRecordEvent::Type::Finalize && event.error == VideoRecordEvent::Error::InvalidOutputOptions && event.outputUri.empty());
+        CHECK(!badFile.Active() && !badLocation.Active() && !badFd.Active() && !config);
+
+        events.clear();
+        const RecordingLocation loc{ -90, 180 };
+        Recording fd = camera.StartFileDescriptorRecording({ .fileDescriptor = 9, .fileSizeLimitBytes = 1200, .location = loc }, false, listen);
+        CHECK(config && config->fileDescriptor == 9 && config->file.empty() && !config->mediaStore && config->location == loc);
+        recording.onStarted();
+        recording.onStatus({ .numBytesRecorded = 1200 });
+        CHECK(stops == 3 && fd.Active());
+        recording.onFinished(VideoRecordEvent::Error::None, {}, {});
+        CHECK(!fd.Active() && events.back().error == VideoRecordEvent::Error::FileSizeLimitReached && events.back().outputUri.empty());
+
         // The camera closing ends a recording as its source going.
         events.clear();
         const MediaStoreOutputOptions options{ .contentValues = { { "_display_name", std::string("A test video") } } };
         Recording last = camera.StartMediaStoreRecording(options, false, listen);
         CHECK(config && config->file.empty() && config->mediaStore == options);
         fake.callbacks.onError(CameraState::Error::CameraFatal, "gone");
-        CHECK(stops == 3 && events.empty());
+        CHECK(stops == 4 && events.empty());
         last.Stop();
-        CHECK(stops == 3);
+        CHECK(stops == 4);
         recording.onFinished(VideoRecordEvent::Error::None, {}, "content://media/external/video/media/7");
         CHECK(events.size() == 1 && events[0].type == VideoRecordEvent::Type::Finalize && events[0].error == VideoRecordEvent::Error::SourceInactive);
         CHECK(!last.Active() && events.back().outputUri == "content://media/external/video/media/7");

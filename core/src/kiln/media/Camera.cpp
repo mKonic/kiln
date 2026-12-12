@@ -1015,23 +1015,27 @@ namespace kiln::media {
 
     Recording Camera::StartRecording(FileOutputOptions output, bool withAudio, kiln::Function<void(const VideoRecordEvent&)> listener,
                                      int displayRotation, bool initialMuted) {
-        return StartRecordingTo(std::move(output), {}, withAudio, std::move(listener), displayRotation, initialMuted);
+        return StartRecordingTo(std::move(output), withAudio, std::move(listener), displayRotation, initialMuted);
     }
 
     Recording Camera::StartMediaStoreRecording(MediaStoreOutputOptions output, bool withAudio,
                                                 kiln::Function<void(const VideoRecordEvent&)> listener,
                                                 int displayRotation, bool initialMuted) {
-        return StartRecordingTo({}, std::move(output), withAudio, std::move(listener), displayRotation, initialMuted);
+        return StartRecordingTo(std::move(output), withAudio, std::move(listener), displayRotation, initialMuted);
     }
 
-    Recording Camera::StartRecordingTo(FileOutputOptions output, std::optional<MediaStoreOutputOptions> mediaStore,
-                                       bool withAudio, kiln::Function<void(const VideoRecordEvent&)> listener,
+    Recording Camera::StartFileDescriptorRecording(FileDescriptorOutputOptions output, bool withAudio,
+                                                     kiln::Function<void(const VideoRecordEvent&)> listener,
+                                                     int displayRotation, bool initialMuted) {
+        return StartRecordingTo(std::move(output), withAudio, std::move(listener), displayRotation, initialMuted);
+    }
+
+    Recording Camera::StartRecordingTo(RecordingDestination output, bool withAudio,
+                                       kiln::Function<void(const VideoRecordEvent&)> listener,
                                        int displayRotation, bool initialMuted) {
         Impl& m = *m_Impl;
         auto state = std::make_shared<Recording::State>();
         state->listener = std::move(listener);
-        state->fileSizeLimitBytes = mediaStore ? mediaStore->fileSizeLimitBytes : output.fileSizeLimitBytes;
-        state->durationLimitMs = mediaStore ? mediaStore->durationLimitMs : output.durationLimitMs;
         state->audio = withAudio;
         state->muted = withAudio && initialMuted;
         state->stats.audioState = !withAudio ? RecordingStats::AudioState::Disabled
@@ -1041,16 +1045,34 @@ namespace kiln::media {
             rt::Dispatcher::Main().Post([state, e, message] { state->Finish(e, message, {}); });
             return Recording(state);
         };
-        if (mediaStore ? !mediaStore->collectionUri.starts_with("content://media/") : output.file.empty())
+        RecordingConfig config;
+        const bool validDestination = std::visit([&](auto& options) {
+            state->fileSizeLimitBytes = options.fileSizeLimitBytes;
+            state->durationLimitMs = options.durationLimitMs;
+            config.location = options.location;
+            if constexpr (requires { options.file; }) {
+                config.file = std::move(options.file);
+                return !config.file.empty();
+            } else if constexpr (requires { options.fileDescriptor; }) {
+                config.fileDescriptor = options.fileDescriptor;
+                return *config.fileDescriptor >= 0;
+            } else {
+                config.mediaStore = std::move(options);
+                return config.mediaStore->collectionUri.starts_with("content://media/");
+            }
+        }, output);
+        if (!validDestination)
             return fail(VideoRecordEvent::Error::InvalidOutputOptions, "Invalid recording destination.");
+        if (state->fileSizeLimitBytes < 0 || state->durationLimitMs < 0)
+            return fail(VideoRecordEvent::Error::InvalidOutputOptions, "Recording limits must not be negative.");
+        if (const auto& loc = config.location; loc &&
+            !(loc->latitude >= -90 && loc->latitude <= 90 && loc->longitude >= -180 && loc->longitude <= 180))
+            return fail(VideoRecordEvent::Error::InvalidOutputOptions, "Recording coordinates are out of range.");
         if (!m.options.videoCapture || m.videoSize.width <= 0 || !m.open || !Host().startRecording)
             return fail(VideoRecordEvent::Error::SourceInactive, "The camera is not active.");
         if (auto active = m.recording.lock(); active && !active->finished)
             return fail(VideoRecordEvent::Error::RecorderError, "A recording is already in progress.");
 
-        RecordingConfig config;
-        config.file = std::move(output.file);
-        config.mediaStore = std::move(mediaStore);
         config.size = m.videoSize;
         config.frameRate = 30;
         config.videoBitrate = m.options.videoCapture->targetVideoEncodingBitRate > 0 ? m.options.videoCapture->targetVideoEncodingBitRate

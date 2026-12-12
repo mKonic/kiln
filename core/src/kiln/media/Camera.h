@@ -240,11 +240,25 @@ namespace kiln::media {
         QualitySelector qualitySelector;
         int targetVideoEncodingBitRate = 0;   // 0: the default for the size
     };
+    // Optional coordinates supplied by the app; written as ISO-6709 metadata in the MP4.
+    struct RecordingLocation {
+        double latitude = 0, longitude = 0;
+        bool operator==(const RecordingLocation&) const = default;
+    };
     // FileOutputOptions: the file, and limits that end the recording (0: none).
     struct FileOutputOptions {
         std::string file;
         std::int64_t fileSizeLimitBytes = 0;
         std::int64_t durationLimitMs = 0;
+        std::optional<RecordingLocation> location;
+    };
+    // The descriptor must be seekable and writable (not append-only). It belongs to the
+    // caller, who can close it once StartFileDescriptorRecording returns.
+    struct FileDescriptorOutputOptions {
+        int fileDescriptor = -1;
+        std::int64_t fileSizeLimitBytes = 0;
+        std::int64_t durationLimitMs = 0;
+        std::optional<RecordingLocation> location;
     };
     // CameraX MediaStoreOutputOptions. Content values use Android column names;
     // the recorder owns IS_PENDING and defaults MIME_TYPE to video/mp4.
@@ -254,6 +268,7 @@ namespace kiln::media {
         std::vector<std::pair<std::string, Value>> contentValues;
         std::int64_t fileSizeLimitBytes = 0;
         std::int64_t durationLimitMs = 0;
+        std::optional<RecordingLocation> location;
         bool operator==(const MediaStoreOutputOptions&) const = default;
     };
     // RecordingStats with AudioStats.
@@ -336,6 +351,9 @@ namespace kiln::media {
         int sampleRate = 44100, channels = 1, audioBitrate = 0;
         int orientationHint = 0;              // MediaMuxer.setOrientationHint
         std::optional<MediaStoreOutputOptions> mediaStore;
+        // Borrowed only during startRecording; the host takes its own duplicate if needed.
+        std::optional<int> fileDescriptor;
+        std::optional<RecordingLocation> location;
         bool operator==(const RecordingConfig&) const = default;
     };
     struct RecordingCallbacks {
@@ -379,8 +397,8 @@ namespace kiln::media {
                             kiln::Function<void(std::vector<std::uint8_t> jpeg, std::string error)> done)> capture;
         // Closes it; its surfaces are free when this returns.
         kiln::Function<void(std::uint64_t camera)> close;
-        // Recording: the host adds the encoder's surface to the session and records into the
-        // file; returns a handle, 0 if it cannot start (onFinished is not called then).
+        // Recording: the host adds the encoder's surface to the session and writes the output.
+        // Returns a handle, or 0 if it cannot start (onFinished is not called then).
         kiln::Function<std::uint64_t(std::uint64_t camera, const RecordingConfig& config, RecordingCallbacks callbacks)> startRecording;
         kiln::Function<void(std::uint64_t recording, bool paused)> pauseRecording;
         kiln::Function<void(std::uint64_t recording, bool muted)> muteRecording;
@@ -448,6 +466,9 @@ namespace kiln::media {
         Recording StartMediaStoreRecording(MediaStoreOutputOptions output, bool withAudio,
                                            kiln::Function<void(const VideoRecordEvent&)> listener,
                                            int displayRotation = 0, bool initialMuted = false);
+        Recording StartFileDescriptorRecording(FileDescriptorOutputOptions output, bool withAudio,
+                                                kiln::Function<void(const VideoRecordEvent&)> listener,
+                                                int displayRotation = 0, bool initialMuted = false);
         // The quality the recorder chose (its size), or an empty size without VideoCapture.
         ui::IntSize VideoSize() const;
 
@@ -458,8 +479,9 @@ namespace kiln::media {
         struct Impl;
 
     private:
-        Recording StartRecordingTo(FileOutputOptions file, std::optional<MediaStoreOutputOptions> mediaStore,
-                                   bool withAudio, kiln::Function<void(const VideoRecordEvent&)> listener,
+        using RecordingDestination = std::variant<FileOutputOptions, MediaStoreOutputOptions, FileDescriptorOutputOptions>;
+        Recording StartRecordingTo(RecordingDestination output, bool withAudio,
+                                   kiln::Function<void(const VideoRecordEvent&)> listener,
                                    int displayRotation, bool initialMuted);
         std::shared_ptr<Impl> m_Impl;
     };

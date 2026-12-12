@@ -1368,12 +1368,16 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     (`content://media/external/video/media` by default) and Android column names such as
     `_display_name` and `relative_path` in `MediaStoreOutputOptions::contentValues`. The row
     stays pending until the MP4 is finalized.
+  - `StartFileDescriptorRecording` takes a seekable, writable file descriptor. The recorder
+    duplicates it before returning, so the caller can close their copy. It does not delete the
+    destination or report a URI for a descriptor.
+  - For any destination, `location` optionally stores the app-supplied latitude and longitude as
+    ISO-6709 metadata in the MP4. No coordinates are looked up or stored by default.
   - The listener gets CameraX's start, status (duration, bytes, audio state), pause, resume,
-    and finalize events. The finalize event's `outputUri` is the file path or the published
-    `content://` URI. It can be nonempty even when `error`
-    reports a limit or a lost camera, if the recording was saved.
-  - A file size or duration limit ends the recording. A recording that captured nothing removes
-    its empty file or pending row.
+    and finalize events. The finalize event's `outputUri` can contain a path or a published
+    `content://` URI even when `error` reports a limit or a lost camera, if the recording was saved.
+  - A file size or duration limit ends the recording. If it captured nothing, the recorder
+    removes the empty file it opened by path or the pending MediaStore row.
 
 ### Your own rendering
 

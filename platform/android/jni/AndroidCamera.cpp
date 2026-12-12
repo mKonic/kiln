@@ -772,6 +772,18 @@ namespace kiln::android {
             return c;
         }
 
+        // CameraX duplicates ParcelFileDescriptor at start; never let muxer cleanup close the
+        // caller's descriptor. Reject pipes before the muxer tries to seek back to MP4 headers.
+        int DuplicateRecordingDescriptor(int source) {
+            const int fd = fcntl(source, F_DUPFD_CLOEXEC, 0);
+            if (fd < 0) return -1;
+            const int flags = fcntl(fd, F_GETFL);
+            if (flags >= 0 && (flags & O_ACCMODE) != O_RDONLY && !(flags & O_APPEND) && lseek(fd, 0, SEEK_CUR) >= 0)
+                return fd;
+            close(fd);
+            return -1;
+        }
+
         std::uint64_t StartRecording(std::uint64_t camera, const media::RecordingConfig& config, media::RecordingCallbacks callbacks) {
             auto d = Find(camera);
             if (!d || !d->device) return 0;
@@ -783,6 +795,16 @@ namespace kiln::android {
             r->main = d->main;
             r->clock = d->realtimeTimestamps ? CLOCK_BOOTTIME : CLOCK_MONOTONIC;
             r->muted = config.muted;
+            const auto reject = [&](media::VideoRecordEvent::Error error, const char* message) {
+                d->main->Post([failed = r->callbacks.onFinished, error, message] { if (failed) failed(error, message, {}); });
+                return r->id;
+            };
+            if (config.fileDescriptor) {
+                r->fd = DuplicateRecordingDescriptor(*config.fileDescriptor);
+                r->config.fileDescriptor.reset();
+                if (r->fd < 0)
+                    return reject(media::VideoRecordEvent::Error::InvalidOutputOptions, "The recording descriptor must be writable and seekable.");
+            }
             // The video encoder (VideoEncoderConfig): a surface input, a key frame a second.
             AMediaFormat* vf = AMediaFormat_new();
             AMediaFormat_setString(vf, AMEDIAFORMAT_KEY_MIME, "video/avc");
@@ -801,17 +823,16 @@ namespace kiln::android {
             if (config.mediaStore) {
                 r->pendingVideoUri = InsertRecordingVideo(*config.mediaStore);
                 if (!r->pendingVideoUri.empty()) r->fd = ui::GetContentResolver().OpenFileDescriptor(r->pendingVideoUri, "rw");
-            } else {
+            } else if (!config.fileDescriptor) {
                 r->fd = open(config.file.c_str(), O_CREAT | O_TRUNC | O_RDWR | O_CLOEXEC, 0644);
                 r->openedFile = r->fd >= 0;
             }
-            if (r->fd < 0 || !(r->muxer = AMediaMuxer_new(r->fd, AMEDIAMUXER_OUTPUT_FORMAT_MPEG_4))) {
-                const auto failed = r->callbacks.onFinished;
-                d->main->Post([failed] { if (failed) failed(media::VideoRecordEvent::Error::InvalidOutputOptions,
-                                                           "The recording destination cannot be opened.", {}); });
-                return r->id;
-            }
+            if (r->fd < 0 || !(r->muxer = AMediaMuxer_new(r->fd, AMEDIAMUXER_OUTPUT_FORMAT_MPEG_4)))
+                return reject(media::VideoRecordEvent::Error::InvalidOutputOptions, "The recording destination cannot be opened.");
             AMediaMuxer_setOrientationHint(r->muxer, config.orientationHint);
+            if (const auto& loc = config.location; loc &&
+                AMediaMuxer_setLocation(r->muxer, float(loc->latitude), float(loc->longitude)) != AMEDIA_OK)
+                return reject(media::VideoRecordEvent::Error::RecorderError, "The muxer cannot store the recording coordinates.");
             if (config.audio) {
                 // The microphone (AudioSource: MIC, 16-bit PCM) and AAC-LC.
                 AAudioStreamBuilder* b = nullptr;
