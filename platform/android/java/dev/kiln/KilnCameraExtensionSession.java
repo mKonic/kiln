@@ -39,17 +39,24 @@ final class KilnCameraExtensionSession {
     private static native void nativeOpened(long handle);
     private static native void nativeError(long handle, int error, String message);
     private static native void nativePicture(long handle, long token, byte[] jpeg, String error);
+    // -1 is capture start; 0–100 is processing progress for the same capture token.
+    private static native void nativeCaptureEvent(long handle, long token, int progress);
     private static native void nativeExtensionResult(long handle, int strength, int mode);
 
+    private static final int REPORT_START = 1, REPORT_PROGRESS = 2;
     private static final class Picture {
         final long token;
-        final int quality, orientation;
-        long startedAt = -1, bufferAt = -1;
+        final int quality, orientation, events;
+        long startedAt = -1, resultAt = -1, bufferAt = -1;
         byte[] jpeg;
-        Picture(long token, int quality, int orientation) {
+        Picture(long token, int quality, int orientation, int events) {
             this.token = token;
             this.quality = quality;
             this.orientation = orientation;
+            this.events = events;
+        }
+        boolean matches(long timestamp) {
+            return timestamp >= 0 && (timestamp == startedAt || timestamp == resultAt);
         }
     }
 
@@ -261,35 +268,36 @@ final class KilnCameraExtensionSession {
 
     private void deliver(Outputs out) {
         Picture shot = out.picture;
-        if (shot == null || shot.startedAt < 0 || shot.jpeg == null) return;
-        if (shot.startedAt == shot.bufferAt) finish(out, shot.jpeg, null);
-        else shot.jpeg = null; // stale image from a retired request
+        if (shot != null && shot.jpeg != null && shot.matches(shot.bufferAt)) finish(out, shot.jpeg, null);
     }
 
     private void receive(Outputs out, ImageReader images) {
         if (out.released) return;
         try (Image image = images.acquireNextImage()) {
             if (image == null || current != out || out.picture == null) return;
+            Picture shot = out.picture;
             long stamp = image.getTimestamp();
-            if (out.picture.startedAt >= 0 && out.picture.startedAt != stamp) return;
+            // Multi-frame capture may stamp the processed image with its result timestamp
+            // rather than the first exposure. Keep the buffer until that result can match it.
+            if (shot.startedAt >= 0 && shot.resultAt >= 0 && !shot.matches(stamp)) return;
             ByteBuffer data = image.getPlanes()[0].getBuffer();
-            out.picture.jpeg = new byte[data.remaining()];
-            data.get(out.picture.jpeg);
-            out.picture.bufferAt = stamp;
+            shot.jpeg = new byte[data.remaining()];
+            data.get(shot.jpeg);
+            shot.bufferAt = stamp;
             deliver(out);
         } catch (RuntimeException e) {
             if (current == out) finish(out, null, "Cannot read the extension JPEG.");
         }
     }
 
-    boolean capture(long token, int quality, int orientation) {
+    boolean capture(long token, int quality, int orientation, int events) {
         return main.post(() -> {
             Outputs out = current;
             if (closed || out == null || out.released || out.pictures == null || out.picture != null) {
                 nativePicture(handle, token, null, "The extension has no JPEG output.");
                 return;
             }
-            out.picture = new Picture(token, quality, orientation);
+            out.picture = new Picture(token, quality, orientation, events);
             if (out.session != null) submit(out, out.picture);
         });
     }
@@ -299,12 +307,19 @@ final class KilnCameraExtensionSession {
             CaptureRequest.Builder request = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
             request.addTarget(out.pictures.getSurface());
             // Camera2 extensions always expose these JPEG output keys.
-            request.set(CaptureRequest.JPEG_QUALITY, (byte) picture.quality);
+            request.set(CaptureRequest.JPEG_QUALITY, (byte) Math.min(100, Math.max(1, picture.quality)));
             request.set(CaptureRequest.JPEG_ORIENTATION, picture.orientation);
             applyStrength(request);
             out.session.capture(request.build(), executor, new CameraExtensionSession.ExtensionCaptureCallback() {
                 @Override public void onCaptureStarted(CameraExtensionSession s, CaptureRequest r, long timestamp) {
-                    if (current == out && out.picture == picture) { picture.startedAt = timestamp; deliver(out); }
+                    if (current != out || out.picture != picture || picture.startedAt >= 0) return;
+                    picture.startedAt = timestamp;
+                    if ((picture.events & REPORT_START) != 0) nativeCaptureEvent(handle, picture.token, -1);
+                    deliver(out);
+                }
+                @Override public void onCaptureProcessProgressed(CameraExtensionSession s, CaptureRequest r, int progress) {
+                    if (current == out && out.picture == picture && (picture.events & REPORT_PROGRESS) != 0 && progress >= 0 && progress <= 100)
+                        nativeCaptureEvent(handle, picture.token, progress);
                 }
                 @Override public void onCaptureFailed(CameraExtensionSession s, CaptureRequest r) {
                     if (out.picture == picture) finish(out, null, "The extension still capture failed.");
@@ -314,6 +329,10 @@ final class KilnCameraExtensionSession {
                 }
                 @Override public void onCaptureResultAvailable(CameraExtensionSession s, CaptureRequest r, TotalCaptureResult result) {
                     observeResult(out, result);
+                    if (current == out && out.picture == picture) {
+                        Long stamp = result.get(CaptureResult.SENSOR_TIMESTAMP);
+                        if (stamp != null) { picture.resultAt = stamp; deliver(out); }
+                    }
                 }
                 @Override public void onCaptureSequenceAborted(CameraExtensionSession s, int seq) {
                     if (out.picture == picture) finish(out, null, "The extension still capture was cancelled.");

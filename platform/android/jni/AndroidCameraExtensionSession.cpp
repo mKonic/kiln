@@ -12,13 +12,13 @@ namespace kiln::android {
     namespace {
         // The NDK cameras use increasing low handles. The high bit selects the Java host.
         constexpr std::uint64_t kExtension = std::uint64_t{ 1 } << 63;
-        using PictureDone = kiln::Function<void(std::vector<std::uint8_t>, std::string)>;
+        using StillCallbacks = media::CameraHost::StillCallbacks;
         struct Device {
             rt::Dispatcher* main = nullptr;
             jvm::Global<jobject> java;
             media::CameraHost::Callbacks callbacks;
             std::uint64_t token = 0;
-            PictureDone picture;
+            StillCallbacks picture;
             bool closed = false;   // dispatcher thread only
         };
         std::mutex g_Mutex;
@@ -46,10 +46,20 @@ namespace kiln::android {
                 auto jpeg = image ? jvm::ToBytes(env, image) : std::vector<std::uint8_t>{};
                 auto why = message ? jvm::ToString(env, message) : std::string{};
                 d->main->PostFromAnyThread([d, token, jpeg = std::move(jpeg), why = std::move(why)]() mutable {
-                    if (!d->closed && std::uint64_t(token) == d->token && d->picture)
-                        std::exchange(d->picture, {})(std::move(jpeg), std::move(why));
+                    if (!d->closed && std::uint64_t(token) == d->token && d->picture.onJpeg)
+                        std::exchange(d->picture, {}).onJpeg(std::move(jpeg), std::move(why));
                 });
             }
+        }
+
+        void JNICALL CaptureEvent(JNIEnv*, jclass, jlong handle, jlong token, jint progress) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle)))
+                d->main->PostFromAnyThread([d, token, progress] {
+                    if (d->closed || std::uint64_t(token) != d->token || !d->picture.onJpeg) return;
+                    if (progress == -1) {
+                        if (auto started = std::exchange(d->picture.onStarted, {})) started();
+                    } else if (auto update = d->picture.onProgress) update(progress);
+                });
         }
 
         void JNICALL ExtensionResult(JNIEnv*, jclass, jlong handle, jint strength, jint mode) {
@@ -68,6 +78,7 @@ namespace kiln::android {
                     { "nativeOpened", "(J)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
                     { "nativePicture", "(JJ[BLjava/lang/String;)V", reinterpret_cast<void*>(&Picture) },
+                    { "nativeCaptureEvent", "(JJI)V", reinterpret_cast<void*>(&CaptureEvent) },
                     { "nativeExtensionResult", "(JII)V", reinterpret_cast<void*>(&ExtensionResult) },
                 };
                 const auto result = env->RegisterNatives(cls.get(), callbacks, std::size(callbacks));
@@ -126,21 +137,22 @@ namespace kiln::android {
         } catch (const std::exception&) { return false; }
     }
 
-    void CaptureExtensionCamera(std::uint64_t handle, int quality, int orientation, PictureDone done) {
+    void CaptureExtensionCamera(std::uint64_t handle, int quality, int orientation, StillCallbacks callbacks) {
         const auto d = Find(handle);
-        if (!d || !d->java || d->picture) {
-            if (done) done({}, "The extension has no ready JPEG output.");
+        if (!d || !d->java || d->picture.onJpeg) {
+            if (callbacks.onJpeg) callbacks.onJpeg({}, "The extension has no ready JPEG output.");
             return;
         }
-        d->picture = std::move(done);
+        const jint flags = (callbacks.onStarted ? 1 : 0) | (callbacks.onProgress ? 2 : 0);
+        d->picture = std::move(callbacks);
         try {
             auto* env = jvm::Env();
-            const auto capture = jvm::detail::Method(env, Bridge(env), "capture", "(JII)Z");
-            const bool result = env->CallBooleanMethod(d->java.get(), capture, jlong(++d->token), quality, orientation);
+            const auto capture = jvm::detail::Method(env, Bridge(env), "capture", "(JIII)Z");
+            const bool result = env->CallBooleanMethod(d->java.get(), capture, jlong(++d->token), quality, orientation, flags);
             jvm::Check(env);
             if (result) return;
         } catch (const std::exception&) {}
-        if (d->picture) std::exchange(d->picture, {})({}, "Cannot submit the extension capture request.");
+        if (d->picture.onJpeg) std::exchange(d->picture, {}).onJpeg({}, "Cannot submit the extension capture request.");
     }
 
     bool SetExtensionStrength(std::uint64_t handle, int strength) {

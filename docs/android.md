@@ -1328,6 +1328,8 @@ instead of silently switching to the regular camera. On supported devices, use
 camera for a static JPEG latency range. An active still-capture session can also report
 `GetRealtimeCaptureLatencyEstimate()`, with separate capture and processing times for the
 current scene. Missing components are not zero, and `TotalMs()` requires both estimates.
+`TakePictureWithCallbacks` can report when an extension shot begins and, when the vendor
+supports it, processing progress before the final JPEG or save result.
 
 To take pictures and control the camera, open a `media::Camera` with still capture. It works
 like CameraX's `Camera` from `bindToLifecycle`:

@@ -190,6 +190,13 @@ namespace kiln::media {
         std::vector<std::uint8_t> jpeg;        // without a file: the picture
         int rotationDegrees = 0;              // its EXIF orientation (ImageInfo.getRotationDegrees)
     };
+    struct ImageCaptureCallbacks {
+        // Extension shots can report capture start, then vendor processing progress (0–100)
+        // if declared. This is distinct from the final JPEG/save result.
+        kiln::Function<void()> onCaptureStarted;
+        kiln::Function<void(int)> onCaptureProcessProgressed;
+        kiln::Function<void(ImageCaptureResult)> onFinished;
+    };
 
     // --- ImageAnalysis --------------------------------------------------------------------------
 
@@ -439,6 +446,12 @@ namespace kiln::media {
         // Opens a vendor extension session, never falling back to the regular camera.
         kiln::Function<std::uint64_t(const std::string& cameraId, ExtensionMode mode, Callbacks callbacks)> openExtension;
         kiln::Function<bool(std::uint64_t camera, int strength)> setExtensionStrength;
+        struct StillCallbacks {
+            kiln::Function<void()> onStarted;
+            kiln::Function<void(int)> onProgress;
+            kiln::Function<void(std::vector<std::uint8_t>, std::string)> onJpeg;
+        };
+        kiln::Function<void(std::uint64_t, const CameraRequest&, int quality, int rotation, StillCallbacks)> captureExtension;
         kiln::Function<ImageCaptureLatencyEstimate(std::uint64_t camera)> realtimeCaptureLatency;
     };
     void SetCameraHost(CameraHost host);
@@ -493,6 +506,7 @@ namespace kiln::media {
         // unavailable independently. Call on the camera's dispatcher, like its controls.
         ImageCaptureLatencyEstimate GetRealtimeCaptureLatencyEstimate() const;
         void TakePicture(OutputFileOptions output, kiln::Function<void(ImageCaptureResult)> done, int displayRotation = 0);
+        void TakePictureWithCallbacks(OutputFileOptions output, ImageCaptureCallbacks callbacks, int displayRotation = 0);
 
         // ImageAnalysis.setAnalyzer: called on the camera's image thread with each frame, upright
         // for the target rotation; frames that come while it runs are dropped. Empty: none. Hand

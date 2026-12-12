@@ -395,13 +395,19 @@ namespace kiln::media {
         // Pictures, one at a time (TakePictureManager).
         struct Picture {
             OutputFileOptions output;
-            kiln::Function<void(ImageCaptureResult)> done;
+            ImageCaptureCallbacks callbacks;
             int displayRotation = 0;
+        };
+        struct InFlightPicture {
+            ImageCaptureCallbacks callbacks;
+            bool started = false;
+            int progress = -1;
         };
         std::deque<Picture> pictures;
         bool capturing = false;
-        // The picture camera2 has: answered once, by its JPEG or by the camera closing.
-        std::shared_ptr<kiln::Function<void(ImageCaptureResult)>> inflight;
+        bool captureProgressAvailable = false;
+        // Active request identity, even for callers that don't ask for a final callback.
+        std::shared_ptr<InFlightPicture> inflight;
 
         // The analyzer, read on the camera's image thread.
         struct Analysis {
@@ -539,8 +545,8 @@ namespace kiln::media {
             auto pending = std::move(pictures);
             pictures.clear();
             capturing = false;
-            if (inflight && *inflight) std::exchange(*inflight, {})({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
-            inflight.reset();
+            if (auto shot = std::exchange(inflight, {}); shot && shot->callbacks.onFinished)
+                std::exchange(shot->callbacks.onFinished, {})({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
             // Finalize only after the host closes the muxer and publishes the output.
             if (auto r = recording.lock(); r && !r->finished) {
                 r->source.reset();
@@ -553,7 +559,7 @@ namespace kiln::media {
                 }
             }
             for (auto& p : pending)
-                if (p.done) p.done({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
+                if (p.callbacks.onFinished) p.callbacks.onFinished({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
         }
         void OnResult(const CameraFrameResult& r) {
             lastResult = r;
@@ -682,6 +688,7 @@ namespace kiln::media {
             }
             m.info.previewSizes = caps->previewSizes;
             m.info.jpegSizes = caps->jpegSizes;
+            m.captureProgressAvailable = caps->captureProcessProgressAvailable;
             m.SetState([&](CameraState& s) {
                 if (caps->strengthAvailable) s.extensionStrength = 100;
                 if (caps->currentModeAvailable) s.currentExtensionMode = options.extensionMode;
@@ -1012,16 +1019,26 @@ namespace kiln::media {
             const int orientation = PreviewRotation(m.info, picture.displayRotation);
             std::weak_ptr<Camera::Impl> weak = self;
 
-            auto answer = std::make_shared<kiln::Function<void(ImageCaptureResult)>>(std::move(picture.done));
-            m.inflight = answer;
-            auto shoot = std::make_shared<kiln::Function<void()>>();
-            *shoot = [weak, picture = std::move(picture), answer, precapture, afTrigger, jpegQuality, orientation]() mutable {
+            auto shot = std::make_shared<Camera::Impl::InFlightPicture>();
+            shot->callbacks = std::move(picture.callbacks);
+            m.inflight = shot;
+            auto progress = [weak, shot](int value) {
+                if (value < 0 || value > 100 || value <= shot->progress) return;
                 auto i = weak.lock();
-                if (!i || !i->open || !Host().capture) return;
-                Host().capture(i->handle, i->Request(), jpegQuality, orientation,
-                               [weak, picture = std::move(picture), answer, precapture, afTrigger, orientation](std::vector<std::uint8_t> jpeg, std::string error) mutable {
+                if (!i || i->inflight != shot) return;
+                shot->progress = value;
+                if (shot->callbacks.onCaptureProcessProgressed) shot->callbacks.onCaptureProcessProgressed(value);
+            };
+            auto shoot = std::make_shared<kiln::Function<void()>>();
+            *shoot = [weak, file = std::move(picture.output.file), shot, progress, precapture, afTrigger, jpegQuality, orientation]() mutable {
+                auto i = weak.lock();
+                if (!i || !i->open || i->inflight != shot) return;
+                auto onJpeg = [weak, file = std::move(file), shot, progress, precapture, afTrigger, orientation](std::vector<std::uint8_t> jpeg, std::string error) mutable {
                     auto i = weak.lock();
-                    if (!i || !*answer) return;   // answered already (the camera closed)
+                    if (!i || i->inflight != shot) return;
+                    // CameraX emits the final progress before the image if processing was seen.
+                    if (!jpeg.empty() && shot->progress >= 0) progress(100);
+                    if (i->inflight != shot) return; // A progress listener can close the camera.
                     // unlock3APostCapture.
                     if (i->open && Host().trigger) {
                         if (precapture) Host().trigger(i->handle, i->Request(), CameraTrigger::AePrecaptureCancel);
@@ -1032,27 +1049,40 @@ namespace kiln::media {
                     if (jpeg.empty()) {
                         r.error = ImageCaptureResult::Error::CaptureFailed;
                         r.message = error.empty() ? "Capture failed." : error;
-                    } else if (!picture.output.file.empty()) {
+                    } else if (!file.empty()) {
                         // ImageSaver: written whole, or not at all.
-                        const std::string temp = picture.output.file + ".tmp";
+                        const std::string temp = file + ".tmp";
                         std::FILE* f = std::fopen(temp.c_str(), "wb");
                         const bool ok = f && std::fwrite(jpeg.data(), 1, jpeg.size(), f) == jpeg.size();
                         if (f) std::fclose(f);
-                        if (ok && std::rename(temp.c_str(), picture.output.file.c_str()) == 0) {
-                            r.savedUri = picture.output.file;
+                        if (ok && std::rename(temp.c_str(), file.c_str()) == 0) {
+                            r.savedUri = file;
                         } else {
                             std::remove(temp.c_str());
                             r.error = ImageCaptureResult::Error::FileIo;
-                            r.message = "Failed to write to the file: " + picture.output.file;
+                            r.message = "Failed to write to the file: " + file;
                         }
                     } else {
                         r.jpeg = std::move(jpeg);
                     }
                     i->capturing = false;
                     i->inflight.reset();
-                    std::exchange(*answer, {})(std::move(r));
+                    if (shot->callbacks.onFinished) std::exchange(shot->callbacks.onFinished, {})(std::move(r));
                     RunNextPicture(i);
-                });
+                };
+                if (i->options.extensionMode != ExtensionMode::None && Host().captureExtension) {
+                    CameraHost::StillCallbacks callbacks;
+                    if (shot->callbacks.onCaptureStarted) callbacks.onStarted = [weak, shot] {
+                        auto i = weak.lock();
+                        if (!i || i->inflight != shot || std::exchange(shot->started, true)) return;
+                        shot->callbacks.onCaptureStarted();
+                    };
+                    if (i->captureProgressAvailable && shot->callbacks.onCaptureProcessProgressed) callbacks.onProgress = progress;
+                    callbacks.onJpeg = std::move(onJpeg);
+                    Host().captureExtension(i->handle, i->Request(), jpegQuality, orientation, std::move(callbacks));
+                } else if (Host().capture) {
+                    Host().capture(i->handle, i->Request(), jpegQuality, orientation, std::move(onJpeg));
+                } else onJpeg({}, "The camera has no capture stream.");
             };
 
             if (!precapture && !afTrigger) {
@@ -1110,13 +1140,18 @@ namespace kiln::media {
     }
 
     void Camera::TakePicture(OutputFileOptions output, kiln::Function<void(ImageCaptureResult)> done, int displayRotation) {
-        Impl& m = *m_Impl;
+        TakePictureWithCallbacks(std::move(output), { .onFinished = std::move(done) }, displayRotation);
+    }
+
+    void Camera::TakePictureWithCallbacks(OutputFileOptions output, ImageCaptureCallbacks callbacks, int displayRotation) {
+        auto owner = m_Impl; // A synchronous capture callback can destroy the Camera.
+        Impl& m = *owner;
         if (!m.options.imageCapture || !m.open || m.outputs.jpegSize.width <= 0) {
-            if (done) done({ .error = ImageCaptureResult::Error::InvalidCamera, .message = "Not bound to a valid Camera" });
+            if (callbacks.onFinished) callbacks.onFinished({ .error = ImageCaptureResult::Error::InvalidCamera, .message = "Not bound to a valid Camera" });
             return;
         }
-        m.pictures.push_back({ std::move(output), std::move(done), displayRotation });
-        RunNextPicture(m_Impl);
+        m.pictures.push_back({ std::move(output), std::move(callbacks), displayRotation });
+        RunNextPicture(owner);
     }
 
     void Camera::SetAnalyzer(kiln::Function<void(const ImageFrame&)> analyzer) {

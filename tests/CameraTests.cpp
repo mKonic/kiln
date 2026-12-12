@@ -569,6 +569,92 @@ TEST(CameraExtensionSessionUsesOnlyItsDeclaredOutputs) {
     CHECK(closed == 1);
 }
 
+TEST(CameraExtensionCaptureProgressIsOrderedAndScopedToTheShot) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
+    bool progressSupported = true;
+    SetCameraExtensionQuery([&](std::string_view, ExtensionMode) {
+        return CameraExtensionCapabilities{ .jpegSizes = { { 640, 480 } }, .captureProcessProgressAvailable = progressSupported };
+    });
+    CameraHost::Callbacks session;
+    std::deque<CameraHost::StillCallbacks> captures;
+    SetCameraHost({
+        .openExtension = [&](const std::string&, ExtensionMode, CameraHost::Callbacks callbacks) {
+            session = std::move(callbacks);
+            return std::uint64_t(19);
+        },
+        .captureExtension = [&](std::uint64_t id, const CameraRequest&, int, int, auto callbacks) {
+            CHECK(id == 19);
+            captures.push_back(std::move(callbacks));
+        },
+    });
+    const auto options = CameraOptions{ .imageCapture = ImageCaptureOptions{}, .extensionMode = ExtensionMode::Hdr };
+    std::vector<int> events;
+    auto camera = std::make_unique<Camera>("back", options);
+    session.onOpened();
+    auto pop = [&] {
+        auto capture = std::move(captures.front());
+        captures.pop_front();
+        return capture;
+    };
+    auto update = [&](int value) { events.push_back(value); };
+    camera->TakePictureWithCallbacks({}, {
+        .onCaptureStarted = [&] { events.push_back(-1); },
+        .onCaptureProcessProgressed = update,
+        .onFinished = [&](auto result) { CHECK(result.error == ImageCaptureResult::Error::None); events.push_back(101); },
+    });
+    camera->TakePictureWithCallbacks({}, { .onCaptureProcessProgressed = update }); // No final callback.
+    camera->TakePictureWithCallbacks({}, {
+        .onCaptureProcessProgressed = update,
+        .onFinished = [&](auto result) { CHECK(result.error == ImageCaptureResult::Error::CaptureFailed); events.push_back(102); },
+    });
+    CHECK(captures.size() == 1);
+    if (captures.size() != 1) return;
+    auto first = pop();
+    first.onStarted();
+    first.onStarted();
+    first.onProgress(20);
+    first.onProgress(20);
+    first.onProgress(10);
+    first.onProgress(101);
+    first.onJpeg({ 0xFF }, {});
+    first.onProgress(100); // Late callbacks belong to the old shot.
+    first.onStarted();
+    first.onJpeg({ 0xFF }, {});
+    CHECK((events == std::vector<int>{ -1, 20, 100, 101 }));
+    CHECK(captures.size() == 1);
+    if (captures.size() != 1) return;
+    auto second = pop();
+    second.onJpeg({ 0xFF }, {}); // No progress was reported; don't invent 100.
+    CHECK((events == std::vector<int>{ -1, 20, 100, 101 }));
+    CHECK(captures.size() == 1);
+    if (captures.size() != 1) return;
+    auto failed = pop();
+    failed.onProgress(30);
+    failed.onJpeg({}, "vendor failed");
+    CHECK((events == std::vector<int>{ -1, 20, 100, 101, 30, 102 }));
+    camera->TakePictureWithCallbacks({}, {
+        .onCaptureProcessProgressed = [&](int value) { if (value == 100) camera.reset(); },
+        .onFinished = [&](auto result) { CHECK(result.error == ImageCaptureResult::Error::CameraClosed); events.push_back(103); },
+    });
+    CHECK(captures.size() == 1);
+    if (captures.size() != 1) return;
+    auto closing = pop();
+    closing.onProgress(80);
+    closing.onJpeg({ 0xFF }, {});
+    CHECK(!camera && !events.empty() && events.back() == 103);
+    closing.onJpeg({}, "late failure");
+    CHECK(events.size() == 7);
+    progressSupported = false;
+    camera = std::make_unique<Camera>("back", options);
+    session.onOpened();
+    camera->TakePictureWithCallbacks({}, { .onCaptureProcessProgressed = update });
+    CHECK(captures.size() == 1);
+    if (captures.size() != 1) return;
+    auto unsupported = pop();
+    CHECK(!unsupported.onProgress);
+    unsupported.onJpeg({ 0xFF }, {});
+}
+
 TEST(RecordingLimitsMatchCameraX) {
     using kiln::media::detail::RecordingLimits;
     const RecordingLimits limits(1000, 100);

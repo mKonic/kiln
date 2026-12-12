@@ -1183,9 +1183,9 @@ namespace kiln::android {
         };
         h.setRequest = SetRequest;
         h.trigger = Trigger;
-        h.capture = [](std::uint64_t handle, const media::CameraRequest& request, int quality, int orientation, Done done) {
-            if (IsExtensionCamera(handle)) CaptureExtensionCamera(handle, quality, orientation, std::move(done));
-            else Capture(handle, request, quality, orientation, std::move(done));
+        h.capture = Capture;
+        h.captureExtension = [](std::uint64_t handle, const media::CameraRequest&, int quality, int orientation, media::CameraHost::StillCallbacks callbacks) {
+            CaptureExtensionCamera(handle, quality, orientation, std::move(callbacks));
         };
         h.close = [](std::uint64_t handle) { if (IsExtensionCamera(handle)) CloseExtensionCamera(handle); else Close(handle); };
         h.openExtension = OpenExtensionCamera;
