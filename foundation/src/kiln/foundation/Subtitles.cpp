@@ -85,19 +85,20 @@ namespace kiln::foundation {
         // to the cue's size (and bitmapHeight, else its aspect ratio), filtered.
         void PaintBitmapCue(ui::DrawScope& d, const Cue& cue, int parentLeft, int parentTop, int parentRight, int parentBottom) {
             const gfx::ImageBitmap& bitmap = cue.bitmap;
-            if (bitmap.Width() <= 0 || bitmap.Height() <= 0) return;
+            if (bitmap.Width() <= 0 || bitmap.Height() <= 0 || cue.position == Cue::kDimenUnset || cue.line == Cue::kDimenUnset) return;
             const int parentWidth = parentRight - parentLeft, parentHeight = parentBottom - parentTop;
             const float anchorX = float(parentLeft) + float(parentWidth) * cue.position;
             const float anchorY = float(parentTop) + float(parentHeight) * cue.line;
-            const int width = int(std::lround(float(parentWidth) * cue.size));
-            const int height = cue.bitmapHeight != Cue::kDimenUnset ? int(std::lround(float(parentHeight) * cue.bitmapHeight))
-                                                                    : int(std::lround(float(width) * (float(bitmap.Height()) / float(bitmap.Width()))));
-            const int x = int(std::lround(cue.positionAnchor == Cue::kAnchorTypeEnd      ? anchorX - float(width)
-                                          : cue.positionAnchor == Cue::kAnchorTypeMiddle ? anchorX - float(width / 2)
-                                                                                         : anchorX));
-            const int y = int(std::lround(cue.lineAnchor == Cue::kAnchorTypeEnd      ? anchorY - float(height)
-                                          : cue.lineAnchor == Cue::kAnchorTypeMiddle ? anchorY - float(height / 2)
-                                                                                     : anchorY));
+            const double width = std::round(float(parentWidth) * cue.size);
+            const double height = std::round(cue.bitmapHeight != Cue::kDimenUnset ? float(parentHeight) * cue.bitmapHeight
+                                               : float(width) * (float(bitmap.Height()) / float(bitmap.Width())));
+            if (!(width > 0 && width <= INT_MAX && height > 0 && height <= INT_MAX)) return;
+            const auto origin = [](float position, double size, int anchor) {
+                return std::round(position - (anchor == Cue::kAnchorTypeEnd ? size
+                                              : anchor == Cue::kAnchorTypeMiddle ? std::trunc(size / 2) : 0));
+            };
+            const double x = origin(anchorX, width, cue.positionAnchor), y = origin(anchorY, height, cue.lineAnchor);
+            if (!(x >= INT_MIN && y >= INT_MIN && x + width <= INT_MAX && y + height <= INT_MAX)) return;
             d.DrawImage(bitmap, { 0, 0, float(bitmap.Width()), float(bitmap.Height()) }, { float(x), float(y) }, { float(width), float(height) }, 1,
                         nullptr, gfx::FilterQuality::Medium);
         }

@@ -7,6 +7,7 @@
 #include "kiln/test/ComposeUiTest.h"
 
 #include <cmath>
+#include <limits>
 #include <vector>
 
 using namespace kiln;
@@ -59,4 +60,23 @@ TEST(SubtitlesDrawImageCuesAtTheirAnchors) {
         CHECK(std::abs(b.bounds.right - float(w)) < 0.5f && std::abs(b.bounds.bottom - float(h)) < 0.5f);
         CHECK(std::abs(b.bounds.Width() - float(bw)) < 0.5f && std::abs(b.bounds.Height() - float(bh)) < 0.5f);
     }
+}
+
+TEST(SubtitlesSkipsImageCuesWithUnusableGeometry) {
+    const std::vector<std::uint8_t> rgba(4, 255);
+    Cue valid;
+    valid.bitmap = gfx::ImageBitmap::FromPixels(1, 1, rgba);
+    valid.position = valid.line = 0.25f;
+    valid.size = 0.5f;
+    Cue unset = valid, nonfinite = valid, oversized = valid;
+    unset.line = Cue::kDimenUnset; // e.g. an image with no usable TTML region
+    nonfinite.bitmapHeight = std::numeric_limits<float>::quiet_NaN();
+    oversized.size = std::numeric_limits<float>::max();
+    media::CueGroup group{ .cues = { unset, nonfinite, oversized, valid } };
+    ComposeUiTest rule;
+    rule.SetContent([&] { Subtitles(SizeMod({}, Dp(200), Dp(100)), group); });
+    rule.WaitForIdle();
+    DrawInspection draw;
+    draw.Capture(rule);
+    CHECK_EQ(draw.images.size(), 1u);
 }

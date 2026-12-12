@@ -178,7 +178,6 @@ namespace kiln::media {
         // TtmlNode.
         class TtmlNode {
         public:
-            static constexpr const char* kTagTt = "tt";
             std::optional<std::string> tag, text;
             bool isTextNode = false;
             std::int64_t startTimeUs = kTimeUnset, endTimeUs = kTimeUnset;
