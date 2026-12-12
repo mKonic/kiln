@@ -390,6 +390,40 @@ TEST(MemoKeysSkipChildren) {
     CHECK_EQ(runs, 2);    // its own read still invalidates it
 }
 
+TEST(StateChangeOnlyInvalidatesReadersOfOlderVersions) {
+    State<int> value(0);
+    Node root("root");
+    Composition c(root);
+    int before = 0, after = 0;
+    c.SetContent([&] {
+        c.Child([&] {
+            ++before;
+            const int old = value.Get();
+            value.Set(1);
+            Emit(c, std::to_string(old) + std::to_string(value.Get()));
+        });
+        c.Child([&] { ++after; Emit(c, std::to_string(value.Get())); });
+    });
+    c.Recompose();
+    CHECK_EQ(root.Dump(), std::string("root(11,1)"));
+    CHECK_EQ(before, 2);
+    CHECK_EQ(after, 1);
+}
+
+TEST(DerivedRefreshBeforeApplyNotifiesExistingReaders) {
+    State<int> value(0);
+    Derived<int> doubled([&] { return value.Get() * 2; });
+    Node root("root");
+    Composition c(root);
+    int rendered = -1;
+    c.SetContent([&] { rendered = doubled.Get(); });
+    c.Recompose();
+    value.Set(5);
+    CHECK_EQ(doubled.Get(), 10);
+    c.Recompose();
+    CHECK_EQ(rendered, 10);
+}
+
 TEST(DerivedValuesAreFreshAndNotify) {
     Node root("root");
     Composition c(root);

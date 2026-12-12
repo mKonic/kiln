@@ -4,10 +4,14 @@
 namespace kiln::rt {
 
     namespace {
+        struct Read {
+            Subscriber* subscriber;
+            std::uint64_t version;
+        };
         struct Registry {
             Subscriber* reader = nullptr;
             bool untracked = false;
-            std::unordered_map<StateObject*, std::vector<Subscriber*>> readers;
+            std::unordered_map<StateObject*, std::vector<Read>> readers;
             std::unordered_set<StateObject*> changed;
             kiln::Function<void()> listener;
             std::unordered_set<Subscriber*>* notifying = nullptr;
@@ -28,9 +32,9 @@ namespace kiln::rt {
             thread_local RegistryHolder holder;
             return holder.registry;
         }
-        void Erase(std::vector<Subscriber*>& v, Subscriber* s) {
+        void Erase(std::vector<Read>& v, Subscriber* s) {
             for (std::size_t i = 0; i < v.size(); ++i)
-                if (v[i] == s) { v[i] = v.back(); v.pop_back(); return; }
+                if (v[i].subscriber == s) { v[i] = v.back(); v.pop_back(); return; }
         }
     }
 
@@ -45,7 +49,10 @@ namespace kiln::rt {
         Registry& r = R();
         if (!r.reader || r.untracked) return;
         auto* obj = const_cast<StateObject*>(object);
-        if (r.reader->m_Reads.insert(obj).second) r.readers[obj].push_back(r.reader);
+        // A scope may read a write made earlier in this very composition. It already
+        // saw that change. Keep the *first* version so a later backwards write still
+        // invalidates the scope even if it reads the object again before returning.
+        if (r.reader->m_Reads.insert(obj).second) r.readers[obj].push_back({ r.reader, obj->Version() });
     }
 
     void Observation::OnWrite(StateObject* object) {
@@ -58,7 +65,7 @@ namespace kiln::rt {
     void Observation::Forget(StateObject* object) {
         Registry& r = R();
         if (auto it = r.readers.find(object); it != r.readers.end()) {
-            for (Subscriber* s : it->second) s->m_Reads.erase(object);
+            for (const Read& read : it->second) read.subscriber->m_Reads.erase(object);
             r.readers.erase(it);
         }
         r.changed.erase(object);
@@ -114,8 +121,8 @@ namespace kiln::rt {
         std::unordered_set<Subscriber*> seen;
         for (StateObject* obj : changed)
             if (auto it = r.readers.find(obj); it != r.readers.end())
-                for (Subscriber* s : it->second)
-                    if (seen.insert(s).second) notify.push_back(s);
+                for (const auto& [s, version] : it->second)
+                    if (version != obj->Version() && seen.insert(s).second) notify.push_back(s);
         // A subscriber disposed by an earlier notification (a scope removed by its parent's
         // recomposition) is dropped from `seen` by Forget and skipped here.
         r.notifying = &seen;
@@ -147,22 +154,18 @@ namespace kiln::rt {
         for (StateObject* dep : Reads()) m_DepVersions[dep] = dep->Version();
         if (changed) ++m_Version;
         if (!m_AnnouncedVersionSet) { m_AnnouncedVersion = m_Version; m_AnnouncedVersionSet = true; }
+        // A Get() before apply may have already consumed the changed dependency.
+        // Announce the new result now so existing readers are still notified.
+        if (m_Version != m_AnnouncedVersion) {
+            m_AnnouncedVersion = m_Version;
+            Observation::OnWrite(this);
+        }
     }
 
     void DerivedBase::Refresh() {
         if (Stale()) Compute();
     }
 
-    void DerivedBase::OnStateChanged() {
-        // A dependency changed: if the value differs, readers of the derived value are notified
-        // on the next apply pass (the Recomposer applies until nothing is pending).
-        // Compare against what readers last heard, not against the pre-call version: a Get()
-        // between the write and this apply may already have recomputed.
-        Refresh();
-        if (m_Version != m_AnnouncedVersion) {
-            m_AnnouncedVersion = m_Version;
-            Observation::OnWrite(this);
-        }
-    }
+    void DerivedBase::OnStateChanged() { Refresh(); }
 
 }
