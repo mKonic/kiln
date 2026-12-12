@@ -48,7 +48,27 @@ namespace kiln::android {
                 };
             } catch (const std::exception&) { return std::nullopt; }
         }
+
+        std::optional<media::CaptureLatencyRange> QueryLatency(std::string_view cameraId, media::ExtensionMode mode, ui::IntSize size) {
+            try {
+                auto* env = jvm::Env();
+                static auto cls = jvm::FindClass("dev/kiln/KilnCameraExtensions");
+                auto id = jvm::ToJava(env, cameraId);
+                const auto method = jvm::detail::StaticMethod(env, cls.get(), "estimatedLatency", "(Ljava/lang/String;III)[J");
+                jvm::Local<jlongArray> data(static_cast<jlongArray>(env->CallStaticObjectMethod(cls.get(), method, id.get(),
+                    jint(mode), jint(size.width), jint(size.height))), env);
+                jvm::Check(env);
+                if (!data || env->GetArrayLength(data.get()) != 2) return std::nullopt;
+                jlong values[2];
+                env->GetLongArrayRegion(data.get(), 0, 2, values);
+                jvm::Check(env);
+                return media::CaptureLatencyRange{ values[0], values[1] };
+            } catch (const std::exception&) { return std::nullopt; }
+        }
     }
 
-    void InstallCameraExtensionQuery() { media::SetCameraExtensionQuery(QueryExtension); }
+    void InstallCameraExtensionQuery() {
+        media::SetCameraExtensionQuery(QueryExtension);
+        media::SetCameraExtensionLatencyQuery(QueryLatency);
+    }
 }

@@ -1190,6 +1190,7 @@ namespace kiln::android {
         h.close = [](std::uint64_t handle) { if (IsExtensionCamera(handle)) CloseExtensionCamera(handle); else Close(handle); };
         h.openExtension = OpenExtensionCamera;
         h.setExtensionStrength = SetExtensionStrength;
+        h.realtimeCaptureLatency = RealtimeExtensionCaptureLatency;
         h.startRecording = StartRecording;
         h.pauseRecording = PauseRecording;
         h.muteRecording = MuteRecording;

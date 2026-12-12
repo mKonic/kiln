@@ -165,6 +165,11 @@ namespace kiln::media {
     // ImageCapture.CAPTURE_MODE_* and FLASH_MODE_*.
     enum class CaptureMode { MaximizeQuality = 0, MinimizeLatency = 1 };
     enum class FlashMode { Auto = 0, On = 1, Off = 2 };
+    struct ImageCaptureLatencyEstimate {
+        std::optional<std::int64_t> captureMs, processingMs;
+        std::optional<std::int64_t> TotalMs() const;
+        bool operator==(const ImageCaptureLatencyEstimate&) const = default;
+    };
     struct ImageCaptureOptions {
         CaptureMode captureMode = CaptureMode::MinimizeLatency;
         FlashMode flashMode = FlashMode::Off;
@@ -434,6 +439,7 @@ namespace kiln::media {
         // Opens a vendor extension session, never falling back to the regular camera.
         kiln::Function<std::uint64_t(const std::string& cameraId, ExtensionMode mode, Callbacks callbacks)> openExtension;
         kiln::Function<bool(std::uint64_t camera, int strength)> setExtensionStrength;
+        kiln::Function<ImageCaptureLatencyEstimate(std::uint64_t camera)> realtimeCaptureLatency;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
@@ -483,6 +489,9 @@ namespace kiln::media {
         FlashMode GetFlashMode() const;
         // Takes a picture, upright for this display rotation (targetRotation; Surface.ROTATION_*
         // in degrees). done runs once, on the main thread.
+        // Per-session estimate for the current scene/settings. Each component can be
+        // unavailable independently. Call on the camera's dispatcher, like its controls.
+        ImageCaptureLatencyEstimate GetRealtimeCaptureLatencyEstimate() const;
         void TakePicture(OutputFileOptions output, kiln::Function<void(ImageCaptureResult)> done, int displayRotation = 0);
 
         // ImageAnalysis.setAnalyzer: called on the camera's image thread with each frame, upright

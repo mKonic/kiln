@@ -10,4 +10,5 @@ namespace kiln::android {
                                 kiln::Function<void(std::vector<std::uint8_t>, std::string)> done);
     void CloseExtensionCamera(std::uint64_t handle);
     bool SetExtensionStrength(std::uint64_t handle, int strength);
+    media::ImageCaptureLatencyEstimate RealtimeExtensionCaptureLatency(std::uint64_t handle);
 }

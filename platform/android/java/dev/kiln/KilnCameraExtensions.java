@@ -58,6 +58,19 @@ final class KilnCameraExtensions {
         return out;
     }
 
+    static long[] estimatedLatency(String id, int mode, int width, int height) {
+        if (Build.VERSION.SDK_INT < 33 || mode <= 0 || isQuirkDisabled(Build.BRAND, Build.MODEL, id, mode)) return null;
+        final Context context = KilnContent.context();
+        final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
+        if (manager == null) return null;
+        try {
+            final var characteristics = manager.getCameraExtensionCharacteristics(id);
+            final var range = characteristics.getEstimatedCaptureLatencyRangeMillis(toCamera2(mode),
+                new Size(width, height), ImageFormat.JPEG);
+            return range == null ? null : new long[] { range.getLower(), range.getUpper() };
+        } catch (CameraAccessException | RuntimeException e) { return null; }
+    }
+
     // Rows: PRIVATE preview, JPEG, YUV, JPEG/R, optional feature bits.
     static int[][] query(String id, int mode) {
         if (Build.VERSION.SDK_INT < 33 || mode <= 0 || isQuirkDisabled(Build.BRAND, Build.MODEL, id, mode)) return null;

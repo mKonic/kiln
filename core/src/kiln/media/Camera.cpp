@@ -1093,6 +1093,22 @@ namespace kiln::media {
         }
     }
 
+    std::optional<std::int64_t> ImageCaptureLatencyEstimate::TotalMs() const {
+        if (!captureMs || !processingMs || *captureMs < 0 || *processingMs < 0 ||
+            *processingMs > std::numeric_limits<std::int64_t>::max() - *captureMs) return std::nullopt;
+        return *captureMs + *processingMs;
+    }
+
+    ImageCaptureLatencyEstimate Camera::GetRealtimeCaptureLatencyEstimate() const {
+        const auto& m = *m_Impl;
+        if (!m.open || m.options.extensionMode == ExtensionMode::None || !m.options.imageCapture ||
+            m.outputs.jpegSize.width <= 0 || !Host().realtimeCaptureLatency) return {};
+        auto estimate = Host().realtimeCaptureLatency(m.handle);
+        if (estimate.captureMs && *estimate.captureMs < 0) estimate.captureMs.reset();
+        if (estimate.processingMs && *estimate.processingMs < 0) estimate.processingMs.reset();
+        return estimate;
+    }
+
     void Camera::TakePicture(OutputFileOptions output, kiln::Function<void(ImageCaptureResult)> done, int displayRotation) {
         Impl& m = *m_Impl;
         if (!m.options.imageCapture || !m.open || m.outputs.jpegSize.width <= 0) {

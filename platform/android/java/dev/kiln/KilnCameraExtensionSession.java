@@ -181,6 +181,16 @@ final class KilnCameraExtensionSession {
         }
     }
 
+    // Called synchronously by the camera's dispatcher, which runs on this looper on Android.
+    long[] realtimeCaptureLatency() {
+        if (Build.VERSION.SDK_INT < 34 || Looper.myLooper() != main.getLooper() || closed ||
+            current == null || current.session == null || current.pictures == null) return null;
+        try {
+            final var latency = current.session.getRealtimeStillCaptureLatency();
+            return latency == null ? null : new long[] { latency.getCaptureLatency(), latency.getProcessingLatency() };
+        } catch (CameraAccessException | RuntimeException e) { return null; }
+    }
+
     boolean setStrength(int next) {
         if (next < 0 || next > 100) return false;
         return main.post(() -> {

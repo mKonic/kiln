@@ -470,6 +470,35 @@ TEST(CameraExtensionsUseOnlyDeclaredCapabilities) {
     CHECK(queries == 4);
 }
 
+TEST(CameraExtensionStaticLatencyMatchesPinnedDefaultJpegSize) {
+    struct Reset { ~Reset() { SetCameraExtensionQuery({}); SetCameraExtensionLatencyQuery({}); } } reset;
+    int discovery = 0, estimates = 0;
+    std::vector<ui::IntSize> sizes{ { 4000, 3000 }, { 1920, 1080 }, { 1280, 1440 }, { 1440, 1280 } };
+    ui::IntSize queried;
+    std::optional<CaptureLatencyRange> response{ CaptureLatencyRange{ 0, 5'000'000'000 } };
+    SetCameraExtensionQuery([&](std::string_view, ExtensionMode mode) -> std::optional<CameraExtensionCapabilities> {
+        ++discovery;
+        return mode == ExtensionMode::Hdr ? std::optional(CameraExtensionCapabilities{ .jpegSizes = sizes }) : std::nullopt;
+    });
+    SetCameraExtensionLatencyQuery([&](std::string_view id, ExtensionMode mode, ui::IntSize size) {
+        CHECK(id == "back" && mode == ExtensionMode::Hdr);
+        queried = size;
+        ++estimates;
+        return response;
+    });
+    CHECK(!EstimatedCaptureLatencyRange("back", ExtensionMode::None) && discovery == 0);
+    CHECK(!EstimatedCaptureLatencyRange("back", ExtensionMode::Night) && discovery == 1 && estimates == 0);
+    CHECK(IsExtensionAvailable("back", ExtensionMode::Hdr) && estimates == 0);
+    CHECK(EstimatedCaptureLatencyRange("back", ExtensionMode::Hdr) == response);
+    CHECK((queried == ui::IntSize{ 1280, 1440 })); // First minimum-area size wins ties.
+    sizes.clear();
+    CHECK(EstimatedCaptureLatencyRange("back", ExtensionMode::Hdr) == response && queried == ui::IntSize{});
+    response = CaptureLatencyRange{ 10, 9 };
+    CHECK(!EstimatedCaptureLatencyRange("back", ExtensionMode::Hdr));
+    response.reset();
+    CHECK(!EstimatedCaptureLatencyRange("back", ExtensionMode::Hdr) && estimates == 4);
+}
+
 TEST(CameraExtensionSessionUsesOnlyItsDeclaredOutputs) {
     struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
     SetCameraExtensionQuery([](std::string_view id, ExtensionMode mode) -> std::optional<CameraExtensionCapabilities> {
@@ -479,7 +508,8 @@ TEST(CameraExtensionSessionUsesOnlyItsDeclaredOutputs) {
     });
     CameraHost::Callbacks callbacks;
     CameraOutputs selected;
-    int regular = 0, extended = 0, closed = 0, shots = 0, triggers = 0, requestedStrength = -1;
+    int regular = 0, extended = 0, closed = 0, shots = 0, triggers = 0, requestedStrength = -1, estimates = 0;
+    ImageCaptureLatencyEstimate latency{ 12, 61 };
     SetCameraHost({
         .cameras = [] { return std::vector<CameraInfo>{ { .id = "back", .sensorOrientation = 90, .previewSizes = { { 640, 480 } },
             .jpegSizes = { { 4000, 3000 } }, .hasFlashUnit = true, .maxZoomRatio = 4 } }; },
@@ -499,6 +529,7 @@ TEST(CameraExtensionSessionUsesOnlyItsDeclaredOutputs) {
             return std::uint64_t(2);
         },
         .setExtensionStrength = [&](std::uint64_t id, int strength) { CHECK(id == 2); requestedStrength = strength; return true; },
+        .realtimeCaptureLatency = [&](std::uint64_t id) { CHECK(id == 2); ++estimates; return latency; },
     });
     {
         Camera night("back", { .extensionMode = ExtensionMode::Night });
@@ -512,8 +543,15 @@ TEST(CameraExtensionSessionUsesOnlyItsDeclaredOutputs) {
         Camera hdr("back", { .imageCapture = ImageCaptureOptions{ .captureMode = CaptureMode::MaximizeQuality, .flashMode = FlashMode::On },
                             .extensionMode = ExtensionMode::Hdr });
         CHECK(hdr.State().type == CameraState::Type::Opening && extended == 1 && regular == 0);
+        CHECK(hdr.GetRealtimeCaptureLatencyEstimate() == ImageCaptureLatencyEstimate{} && estimates == 0);
         callbacks.onOpened();
         CHECK(hdr.State().type == CameraState::Type::Open);
+        CHECK(hdr.GetRealtimeCaptureLatencyEstimate().TotalMs() == 73);
+        latency = { -1, 0 };
+        const auto partial = hdr.GetRealtimeCaptureLatencyEstimate();
+        CHECK(!partial.captureMs && partial.processingMs == 0 && !partial.TotalMs() && estimates == 2);
+        const ImageCaptureLatencyEstimate overflow{ std::numeric_limits<std::int64_t>::max(), 1 };
+        CHECK(!overflow.TotalMs());
         CHECK(hdr.State().extensionStrength == 100 && hdr.State().currentExtensionMode == ExtensionMode::Hdr);
         CHECK(!hdr.SetExtensionStrength(-1) && !hdr.SetExtensionStrength(101) && requestedStrength == -1);
         CHECK(hdr.SetExtensionStrength(50) && requestedStrength == 50 && hdr.State().extensionStrength == 100);

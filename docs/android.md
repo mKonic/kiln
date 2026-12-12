@@ -1324,7 +1324,10 @@ The extension session accepts preview and JPEG capture, not video or frame analy
 camera rejects the mode or output combination, it reports `CameraState::Error::StreamConfig`
 instead of silently switching to the regular camera. On supported devices, use
 `SetExtensionStrength(0..100)` and observe the reported `extensionStrength` and
-`currentExtensionMode` in `StateFlow()`.
+`currentExtensionMode` in `StateFlow()`. `EstimatedCaptureLatencyRange(id, mode)` asks the
+camera for a static JPEG latency range. An active still-capture session can also report
+`GetRealtimeCaptureLatencyEstimate()`, with separate capture and processing times for the
+current scene. Missing components are not zero, and `TotalMs()` requires both estimates.
 
 To take pictures and control the camera, open a `media::Camera` with still capture. It works
 like CameraX's `Camera` from `bindToLifecycle`:

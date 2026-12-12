@@ -155,6 +155,22 @@ namespace kiln::android {
         } catch (const std::exception&) { return false; }
     }
 
+    media::ImageCaptureLatencyEstimate RealtimeExtensionCaptureLatency(std::uint64_t handle) {
+        const auto d = Find(handle);
+        if (!d || !d->java) return {};
+        try {
+            auto* env = jvm::Env();
+            const auto method = jvm::detail::Method(env, Bridge(env), "realtimeCaptureLatency", "()[J");
+            jvm::Local<jlongArray> data(static_cast<jlongArray>(env->CallObjectMethod(d->java.get(), method)), env);
+            jvm::Check(env);
+            if (!data || env->GetArrayLength(data.get()) != 2) return {};
+            jlong values[2];
+            env->GetLongArrayRegion(data.get(), 0, 2, values);
+            jvm::Check(env);
+            return { values[0], values[1] };
+        } catch (const std::exception&) { return {}; }
+    }
+
     void CloseExtensionCamera(std::uint64_t handle) {
         auto d = Find(handle);
         if (!d) return;

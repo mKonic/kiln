@@ -3,6 +3,7 @@
 #include "kiln/ui/Geometry.h"
 #include <kiln/Function.h>
 
+#include <cstdint>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -24,6 +25,17 @@ namespace kiln::media {
     std::optional<CameraExtensionCapabilities> ExtensionCapabilities(std::string_view cameraId, ExtensionMode mode);
     bool IsExtensionAvailable(std::string_view cameraId, ExtensionMode mode);
 
+    struct CaptureLatencyRange {
+        std::int64_t minimumMs = 0, maximumMs = 0;
+        bool operator==(const CaptureLatencyRange&) const = default;
+    };
+
+    // Characteristics estimate for the extension's default JPEG size, independent of an open
+    // session. Empty when the mode or the platform's estimate is unavailable.
+    std::optional<CaptureLatencyRange> EstimatedCaptureLatencyRange(std::string_view cameraId, ExtensionMode mode);
+
     using CameraExtensionQuery = kiln::Function<std::optional<CameraExtensionCapabilities>(std::string_view, ExtensionMode)>;
+    using CameraExtensionLatencyQuery = kiln::Function<std::optional<CaptureLatencyRange>(std::string_view, ExtensionMode, ui::IntSize)>;
     void SetCameraExtensionQuery(CameraExtensionQuery query);
+    void SetCameraExtensionLatencyQuery(CameraExtensionLatencyQuery query);
 }
