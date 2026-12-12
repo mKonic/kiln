@@ -8869,6 +8869,50 @@ TEST(TextFieldPrefixAndSuffixPosition) {
     }
 }
 
+TEST(TextFieldSlotsAppearWhenAddedLater) {   // TextFieldTest / OutlinedTextFieldTest (0ae38d2fd8b)
+    for (const bool outlined : { false, true }) {
+        {   // prefix, suffix and placeholder initially null, then given
+            rt::State<bool> given(false);
+            foundation::TextFieldState state;
+            PhoneHarness h;
+            Themed(h, [&] {
+                TextFieldOptions o;
+                if (given.Get()) {
+                    o.prefix = [] { Box(Tag(SizeMod({}, 8_dp, 8_dp), "prefix")); };
+                    o.suffix = [] { Box(Tag(SizeMod({}, 8_dp, 8_dp), "suffix")); };
+                    o.placeholder = [] { Box(Tag(SizeMod({}, 8_dp, 8_dp), "placeholder")); };
+                }
+                if (outlined) OutlinedTextField(state, Width({}, 300_dp), o); else TextField(state, Width({}, 300_dp), o);
+            });
+            h.AdvanceTimeBy(300);
+            CHECK(!UnclippedBoundsDp(h, "prefix") && !UnclippedBoundsDp(h, "suffix") && !UnclippedBoundsDp(h, "placeholder"));
+            given.Set(true);
+            h.AdvanceTimeBy(300);
+            CHECK(UnclippedBoundsDp(h, "prefix") && UnclippedBoundsDp(h, "suffix") && UnclippedBoundsDp(h, "placeholder"));
+        }
+        {   // a suffix removed and given back follows the current visibility
+            rt::State<bool> hasSuffix(true);
+            foundation::TextFieldState state;
+            PhoneHarness h;
+            Themed(h, [&] {
+                TextFieldOptions o;
+                o.label = [](const TextFieldLabelScope&) { Text("Label"); };
+                if (hasSuffix.Get()) o.suffix = [] { Box(Tag(SizeMod({}, 8_dp, 8_dp), "suffix")); };
+                if (outlined) OutlinedTextField(state, Width({}, 300_dp), o); else TextField(state, Width({}, 300_dp), o);
+            });
+            h.AdvanceTimeBy(300);
+            CHECK(!UnclippedBoundsDp(h, "suffix"));   // empty and unfocused, label expanded: hidden
+            hasSuffix.Set(false);
+            h.AdvanceTimeBy(300);
+            state.SetTextAndPlaceCursorAtEnd("ABC");
+            h.AdvanceTimeBy(300);
+            hasSuffix.Set(true);
+            h.AdvanceTimeBy(300);
+            CHECK(UnclippedBoundsDp(h, "suffix"));
+        }
+    }
+}
+
 TEST(TextFieldLabelStartsPastTheLeadingIcon) {
     for (bool icons : { true, false }) {
         PhoneHarness h;
