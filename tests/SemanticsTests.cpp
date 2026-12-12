@@ -116,6 +116,63 @@ TEST(EmptyClearAndSetHidesDescendants) {
     CHECK_EQ(Count(h.owner.BuildSemanticsTree(false)), 1);
 }
 
+// SemanticsModifierNodeTest: apply on attach and changes to observed reads, not on each
+// tree query. Changing a semantic property must not recompose the content that supplied it.
+TEST(SemanticsObservesStateWithoutRecomposition) {
+    rt::State<std::string> text("first");
+    int compositions = 0, applications = 0;
+    Harness h;
+    h.Run([&] {
+        ++compositions;
+        Box(Semantics(SizeMod({}, Dp(10), Dp(10)), [&](SemanticsConfiguration& c) {
+            ++applications;
+            c.text = { text.Get() };
+        }));
+    });
+    CHECK_EQ(applications, 1);
+    const auto before = h.owner.SemanticsConfigVersion();
+    for (int i = 0; i < 3; ++i) CHECK_EQ(h.owner.BuildSemanticsTree().children[0].config.text[0], "first");
+    CHECK_EQ(applications, 1);
+    text.Set("second");
+    h.composition.Recompose();
+    CHECK_EQ(compositions, 1);
+    CHECK_EQ(applications, 2);
+    CHECK(h.owner.SemanticsConfigVersion() != before);
+    CHECK_EQ(h.owner.BuildSemanticsTree().children[0].config.text[0], "second");
+    h.composition.Deactivate();
+    text.Set("gone");
+    rt::Observation::ApplyChanges();
+    CHECK_EQ(applications, 2);
+}
+
+TEST(SemanticsTracksNewCapturesEvenWhenTheResultIsEqual) {
+    rt::State<bool> first(true), left(false), right(false);
+    int clicks = 0, compositions = 0;
+    Harness h;
+    h.Run([&] {
+        ++compositions;
+        const bool useLeft = first.Get();
+        Box(ClearAndSetSemantics(SizeMod({}, Dp(10), Dp(10)), [&, useLeft](SemanticsConfiguration& c) {
+            c.selected = (useLeft ? left : right).Get();
+            c.onClick = [&, useLeft] { clicks += useLeft ? 1 : 2; return true; };
+        }));
+    });
+    const auto before = h.owner.SemanticsConfigVersion();
+    first.Set(false);
+    h.composition.Recompose();
+    CHECK_EQ(h.owner.SemanticsConfigVersion(), before);
+    CHECK(h.owner.BuildSemanticsTree().children[0].config.onClick());
+    CHECK_EQ(clicks, 2);
+    left.Set(true);
+    h.composition.Recompose();
+    CHECK_EQ(h.owner.SemanticsConfigVersion(), before);
+    right.Set(true);
+    h.composition.Recompose();
+    CHECK(h.owner.SemanticsConfigVersion() != before);
+    CHECK(h.owner.BuildSemanticsTree().children[0].config.selected == true);
+    CHECK_EQ(compositions, 2);
+}
+
 TEST(SemanticsVersionBumpsOnChangeAndIdsStayStable) {
     Harness h;
     rt::State<std::string> label("one");

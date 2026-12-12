@@ -797,7 +797,7 @@ namespace kiln::material3 {
         struct ClockTextGeometry {
             ui::Offset center;
             ui::IntOffset parentCenter;
-            ui::Rect bounds;
+            rt::State<ui::Rect> bounds;
         };
 
         rt::Task<> RequestDialFocus(AnalogPtr s) {
@@ -836,7 +836,7 @@ namespace kiln::material3 {
                 const ui::IntSize parent = lc.ParentSize(), size = lc.GetSize();
                 const ui::Offset pos = lc.PositionInParent();
                 geometry->parentCenter = { parent.width / 2, parent.height / 2 };
-                geometry->bounds = { pos.x, pos.y, pos.x + float(size.width), pos.y + float(size.height) };
+                geometry->bounds.Set({ pos.x, pos.y, pos.x + float(size.width), pos.y + float(size.height) });
                 geometry->center = { pos.x + float(size.width) / 2, pos.y + float(size.height) / 2 };
             });
             m = MinimumInteractiveComponentSize(std::move(m));
@@ -887,7 +887,7 @@ namespace kiln::material3 {
             m = Semantics(std::move(m), [s, geometry, density, onClick, autoSwitchToMinute](ui::SemanticsConfiguration& cfg) {
                 cfg.onClick = [onClick, autoSwitchToMinute] { onClick(autoSwitchToMinute); return true; };
                 const ui::DpOffset pos = SelectorPos(*s);
-                cfg.selected = geometry->bounds.Contains({ density.ToPx(pos.x), density.ToPx(pos.y) });
+                cfg.selected = geometry->bounds.Get().Contains({ density.ToPx(pos.x), density.ToPx(pos.y) });
             }, true);
             const text::TextStyle style = Value(TimePickerTokens::ClockDialLabelTextFont);
             Box(m, ui::Alignment::Center(), false, [text, description, style] {
