@@ -750,3 +750,43 @@ TEST(WebvttSubtitleSlicesAsLegacySubtitleUtil) {
     CHECK(run(consecutive, O::CuesAfterThenRemainingCuesBefore(1'500'000)) == "15+5:A;20+20:B;10+5:A;");
     CHECK(run(overlapping, O::CuesAfterThenRemainingCuesBefore(2'500'000)) == "25+5:AB;30+10:B;10+10:A;20+5:AB;");
 }
+
+// media3's Mp4WebvttParserTest.
+TEST(Mp4WebvttParserReadsCueBoxes) {
+    const std::vector<std::uint8_t> single = { 0x00, 0x00, 0x00, 0x1C, 0x76, 0x74, 0x74, 0x63, 0x00, 0x00, 0x00, 0x14, 0x70, 0x61, 0x79, 0x6c,
+                                               0x48, 0x65, 0x6c, 0x6c, 0x6f, 0x20, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x0a };
+    const std::vector<std::uint8_t> twoCues = { 0x00, 0x00, 0x00, 0x1B, 0x76, 0x74, 0x74, 0x63, 0x00, 0x00, 0x00, 0x13, 0x70, 0x61, 0x79, 0x6c,
+                                                0x48, 0x65, 0x6c, 0x6c, 0x6f, 0x20, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x00, 0x00, 0x00, 0x17, 0x76,
+                                                0x74, 0x74, 0x63, 0x00, 0x00, 0x00, 0x0F, 0x70, 0x61, 0x79, 0x6c, 0x42, 0x79, 0x65, 0x20, 0x42,
+                                                0x79, 0x65 };
+    const std::vector<std::uint8_t> noCue = { 0x00, 0x00, 0x00, 0x1B, 0x74, 0x74, 0x74, 0x63, 0x00, 0x00, 0x00, 0x13, 0x70, 0x61, 0x79, 0x6c,
+                                              0x48, 0x65, 0x6c, 0x6c, 0x6f, 0x20, 0x57, 0x6f, 0x72, 0x6c, 0x64 };
+    const std::vector<std::uint8_t> incompleteHeader = { 0x00, 0x00, 0x00, 0x23, 0x76, 0x74, 0x74, 0x63, 0x00, 0x00, 0x00, 0x14, 0x70, 0x61, 0x79,
+                                                         0x6c, 0x48, 0x65, 0x6c, 0x6c, 0x6f, 0x20, 0x57, 0x6f, 0x72, 0x6c, 0x64, 0x0a, 0x00, 0x00,
+                                                         0x00, 0x07, 0x76, 0x74, 0x74 };
+    Mp4WebvttParser parser;
+    CHECK(parser.GetCueReplacementBehavior() == CueReplacementBehavior::Replace);
+    auto sameCue = [](const Cue& actual, const Cue& expected) {
+        return actual.line == expected.line && actual.lineAnchor == expected.lineAnchor && actual.lineType == expected.lineType &&
+               actual.position == expected.position && actual.positionAnchor == expected.positionAnchor && actual.size == expected.size &&
+               actual.text.Text() == expected.text.Text() && actual.textAlignment == expected.textAlignment;
+    };
+    {   // singleCueSample: the line feed is trimmed
+        const auto all = parser.ParseAll(single);
+        CHECK(all.size() == 1 && all[0].startTimeUs == kTimeUnset && all[0].cues.size() == 1);
+        if (all.size() == 1 && all[0].cues.size() == 1) CHECK(sameCue(all[0].cues[0], webvtt::NewCueForText(AnnotatedString("Hello World"))));
+    }
+    {   // twoCuesSample
+        const auto all = parser.ParseAll(twoCues);
+        CHECK(all.size() == 1 && all[0].cues.size() == 2);
+        if (all.size() == 1 && all[0].cues.size() == 2) {
+            CHECK(sameCue(all[0].cues[0], webvtt::NewCueForText(AnnotatedString("Hello World"))));
+            CHECK(sameCue(all[0].cues[1], webvtt::NewCueForText(AnnotatedString("Bye Bye"))));
+        }
+    }
+    {   // noCueSample
+        const auto all = parser.ParseAll(noCue);
+        CHECK(all.size() == 1 && all[0].cues.empty() && all[0].startTimeUs == kTimeUnset && all[0].durationUs == kTimeUnset && all[0].endTimeUs == kTimeUnset);
+    }
+    CHECK_THROWS(parser.ParseAll(incompleteHeader));   // sampleWithIncompleteHeader
+}

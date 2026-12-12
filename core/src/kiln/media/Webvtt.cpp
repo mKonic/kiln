@@ -1022,4 +1022,67 @@ namespace kiln::media {
         WebvttSubtitle(std::move(infos)).ToCuesWithTiming(options, output);
     }
 
+    // --- Mp4WebvttParser -----------------------------------------------------------------------
+
+    namespace {
+        constexpr int kBoxHeaderSize = 8;
+        constexpr std::uint32_t kTypePayl = 0x7061796c, kTypeSttg = 0x73747467, kTypeVttc = 0x76747463;
+
+        // ParsableByteArray's big-endian reads; skipBytes / getData past the end throw as Java's do.
+        struct BoxReader {
+            std::span<const std::uint8_t> data;
+            std::size_t position = 0;
+            std::size_t Left() const { return data.size() - position; }
+            std::int32_t ReadInt() {
+                if (Left() < 4) throw std::invalid_argument("Mp4Webvtt sample is truncated");
+                const std::uint32_t v = (std::uint32_t(data[position]) << 24) | (std::uint32_t(data[position + 1]) << 16) |
+                                        (std::uint32_t(data[position + 2]) << 8) | std::uint32_t(data[position + 3]);
+                position += 4;
+                return std::int32_t(v);
+            }
+            std::string_view Take(std::int64_t n) {
+                if (n < 0 || std::uint64_t(n) > Left()) throw std::invalid_argument("Mp4Webvtt box size out of range");
+                const std::string_view s(reinterpret_cast<const char*>(data.data()) + position, std::size_t(n));
+                position += std::size_t(n);
+                return s;
+            }
+        };
+
+        Cue ParseVttCueBox(BoxReader& sample, std::int64_t remaining) {
+            std::optional<Cue> builder;
+            std::optional<text::AnnotatedString> cueText;
+            while (remaining > 0) {
+                if (remaining < kBoxHeaderSize) throw std::invalid_argument("Incomplete vtt cue box header found.");
+                const std::int32_t boxSize = sample.ReadInt();
+                const std::uint32_t boxType = std::uint32_t(sample.ReadInt());
+                remaining -= kBoxHeaderSize;
+                const std::int64_t payloadLength = std::int64_t(boxSize) - kBoxHeaderSize;
+                const std::string payload(sample.Take(payloadLength));
+                remaining -= payloadLength;
+                if (boxType == kTypeSttg) builder = webvtt::ParseCueSettingsList(payload);
+                else if (boxType == kTypePayl) cueText = webvtt::ParseCueText(nullptr, JavaTrim(payload), {});
+                // other boxes (iden, ctim) are ignored
+            }
+            if (!cueText) cueText = text::AnnotatedString("");
+            if (builder) {
+                builder->text = std::move(*cueText);
+                return std::move(*builder);
+            }
+            return webvtt::NewCueForText(std::move(*cueText));
+        }
+    }
+
+    void Mp4WebvttParser::Parse(std::span<const std::uint8_t> data, const SubtitleOutputOptions&, const kiln::Function<void(CuesWithTiming)>& output) {
+        BoxReader r{ data };
+        std::vector<Cue> cues;
+        while (r.Left() > 0) {
+            if (r.Left() < std::size_t(kBoxHeaderSize)) throw std::invalid_argument("Incomplete Mp4Webvtt Top Level box header found.");
+            const std::int32_t boxSize = r.ReadInt();
+            const std::uint32_t boxType = std::uint32_t(r.ReadInt());
+            if (boxType == kTypeVttc) cues.push_back(ParseVttCueBox(r, std::int64_t(boxSize) - kBoxHeaderSize));
+            else r.Take(std::int64_t(boxSize) - kBoxHeaderSize);
+        }
+        output(CuesWithTiming(std::move(cues), kTimeUnset, kTimeUnset));
+    }
+
 }

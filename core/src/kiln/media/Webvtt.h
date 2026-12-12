@@ -92,6 +92,18 @@ namespace kiln::media {
                    const kiln::Function<void(CuesWithTiming)>& output) override;
     };
 
+    // WebVTT in MP4 samples (ISO/IEC 14496-30, DASH and HLS fMP4 text): media3's Mp4WebvttParser.
+    // A sample's vttc boxes are cues, each with its payl text and sttg settings; other boxes are
+    // skipped. Times come from the container (unset here). Throws std::invalid_argument on a
+    // box header cut short.
+    class Mp4WebvttParser final : public SubtitleParser {
+    public:
+        static constexpr CueReplacementBehavior kCueReplacementBehavior = CueReplacementBehavior::Replace;
+        CueReplacementBehavior GetCueReplacementBehavior() const override { return kCueReplacementBehavior; }
+        void Parse(std::span<const std::uint8_t> data, const SubtitleOutputOptions& options,
+                   const kiln::Function<void(CuesWithTiming)>& output) override;
+    };
+
     // WebvttSubtitle: the cues showing at a time (those without a line stacked from the bottom),
     // and the times they change.
     class WebvttSubtitle {
