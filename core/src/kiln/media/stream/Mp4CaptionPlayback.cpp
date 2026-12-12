@@ -17,7 +17,7 @@ namespace kiln::media::stream {
         return m_Next < m_Samples.size() && m_Samples[m_Next].timeUs <= positionUs;
     }
 
-    std::optional<CuesWithTiming> Mp4CaptionPlayback::Advance(std::int64_t positionUs, const Mp4CaptionReadAt& read) {
+    std::optional<CuesWithTiming> Mp4CaptionPlayback::Advance(std::int64_t positionUs, const Mp4CaptionReadAt& read, bool publish) {
         for (int count = 0; count < 64 && Due(positionUs); ++count) {
             const auto& sample = m_Samples[m_Next++];
             m_Bytes.resize(sample.size);
@@ -33,7 +33,7 @@ namespace kiln::media::stream {
             m_Decoder.Queue(sample.timeUs, payload);
             if (auto out = m_Decoder.Dequeue(sample.timeUs)) m_Latest = std::move(out->cues);
         }
-        if (Due(positionUs)) return {};
+        if (Due(positionUs) || !publish) return {};
         if (auto timeout = m_Decoder.Dequeue(positionUs)) m_Latest = std::move(timeout->cues);
         return std::exchange(m_Latest, {});
     }

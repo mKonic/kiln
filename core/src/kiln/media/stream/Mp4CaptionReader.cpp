@@ -159,47 +159,66 @@ namespace kiln::media::stream {
             }
             return out;
         }
-        bool InMdat(const std::vector<Box>& media, std::uint64_t pos, std::uint64_t size) {
+        bool InMdat(std::span<const Box> media, std::uint64_t pos, std::uint64_t size) {
             auto i = std::upper_bound(media.begin(), media.end(), pos, [](auto offset, const Box& b) { return offset < b.body; });
             if (i == media.begin()) return false;
             --i;
             return i->end >= pos && size <= i->end - pos;
         }
 
+        struct Edit { std::uint64_t duration; std::int64_t from; };
+        std::vector<Edit> ReadEdits(const Mp4CaptionReadAt& read, Box track, std::uint32_t movieScale) {
+            const auto elst = Child(read, Child(read, track, Tag("edts")), Tag("elst"));
+            if (!elst || !movieScale) return {};
+            Table edit(read, elst);
+            const bool ver1 = edit.U32() >> 24 == 1;
+            const auto count = edit.U32();
+            if (count > edit.Left() / (ver1 ? 20 : 12)) throw std::invalid_argument("truncated MP4 edit list");
+            std::vector<Edit> result;
+            for (std::uint32_t i = 0; i < count; ++i) {
+                const auto duration = ver1 ? edit.U64() : edit.U32();
+                const auto from = ver1 ? edit.I64() : edit.I32();
+                if (edit.U32() != 0x10000 || from < -1) throw std::invalid_argument("unsupported MP4 edit rate");
+                result.push_back({ duration, from });
+            }
+            return result;
+        }
+        bool NeedsFullTimeline(std::span<const Edit> edits, std::uint32_t movieScale, std::uint32_t mediaScale) {
+            Wide end = 0;
+            for (const auto& e : edits) {
+                if (e.from < 0) continue;
+                const Wide from = Wide(e.from) * movieScale;
+                if (from < end) return true;
+                end = from + Wide(e.duration) * mediaScale;
+            }
+            return false;
+        }
+
         // A zero-duration single edit shifts the timeline; normal edits select and
         // concatenate ranges, with media time -1 inserting an empty span.
-        std::vector<Mp4CaptionSample> ApplyEdits(const Mp4CaptionReadAt& read, Box elst, std::uint32_t movieScale,
+        std::vector<Mp4CaptionSample> ApplyEdits(std::span<const Edit> edits, std::uint32_t movieScale,
                                                  std::uint32_t mediaScale, std::vector<Mp4CaptionSample> samples) {
             std::ranges::stable_sort(samples, {}, &Mp4CaptionSample::timeUs); // still in mdhd units
-            std::vector<Mp4CaptionSample> result;
-            if (elst && movieScale) {
-                Table edit(read, elst);
-                const bool ver1 = edit.U32() >> 24 == 1;
-                const auto count = edit.U32();
-                Wide onMovie = 0;
-                for (std::uint32_t i = 0; i < count; ++i) {
-                    const auto duration = ver1 ? edit.U64() : edit.U32();
-                    const auto from = ver1 ? edit.I64() : edit.I32();
-                    if (edit.U32() != 0x10000 || from < -1) throw std::invalid_argument("unsupported MP4 edit rate");
-                    if (from >= 0) {
-                        if (count == 1 && duration == 0) {
-                            for (auto& sample : samples) sample.timeUs = Time((Wide(sample.timeUs) - from) * 1'000'000 / mediaScale);
-                            return samples;
-                        }
-                        for (auto s = std::ranges::lower_bound(samples, from, {}, &Mp4CaptionSample::timeUs); s != samples.end(); ++s) {
-                            const Wide relative = Wide(s->timeUs) - from;
-                            if (relative * movieScale >= Wide(duration) * mediaScale) break;
-                            auto sample = *s;
-                            sample.timeUs = Time(onMovie * 1'000'000 / movieScale + relative * 1'000'000 / mediaScale);
-                            result.push_back(sample);
-                        }
-                    }
-                    onMovie += duration;
-                }
-                if (count) return result;
+            if (edits.empty() || (edits.size() == 1 && edits[0].from >= 0 && edits[0].duration == 0)) {
+                const auto from = edits.empty() ? 0 : edits[0].from;
+                for (auto& sample : samples) sample.timeUs = Time((Wide(sample.timeUs) - from) * 1'000'000 / mediaScale);
+                return samples;
             }
-            for (auto& sample : samples) sample.timeUs = Time(Wide(sample.timeUs) * 1'000'000 / mediaScale);
-            return samples;
+            std::vector<Mp4CaptionSample> result;
+            Wide onMovie = 0;
+            for (auto [duration, from] : edits) {
+                if (from >= 0) {
+                    for (auto s = std::ranges::lower_bound(samples, from, {}, &Mp4CaptionSample::timeUs); s != samples.end(); ++s) {
+                        const Wide relative = Wide(s->timeUs) - from;
+                        if (relative * movieScale >= Wide(duration) * mediaScale) break;
+                        auto sample = *s;
+                        sample.timeUs = Time(onMovie * 1'000'000 / movieScale + relative * 1'000'000 / mediaScale);
+                        result.push_back(sample);
+                    }
+                }
+                onMovie += duration;
+            }
+            return result;
         }
 
         std::vector<Mp4CaptionSample> ReadStaticSamples(const Mp4CaptionReadAt& read, Box stbl,
@@ -267,70 +286,70 @@ namespace kiln::media::stream {
 
         // Match FragmentedMp4Extractor's moof-relative default and explicit tfhd/trun
         // offsets. Index the clear caption runs without reading their mdat payloads.
-        void ReadFragmentSamples(const Mp4CaptionReadAt& read, const std::vector<Box>& fragments, const std::vector<Box>& media,
-                                 std::uint32_t id, std::size_t descriptions, FragmentDefaults defaults, Wide decodeTime,
+        using SampleRange = kiln::Function<bool(std::uint64_t, std::uint64_t)>;
+        using FollowingMdat = kiln::Function<std::optional<std::uint64_t>(std::uint64_t)>;
+        void ReadFragmentSamples(const Mp4CaptionReadAt& read, Box moof,
+                                 const SampleRange& inMdat, const FollowingMdat& followingMdat,
+                                 std::uint32_t id, std::size_t descriptions, FragmentDefaults defaults, Wide& decodeTime,
                                  std::vector<Mp4CaptionSample>& samples) {
-            for (const auto& moof : fragments) {
-                for (auto pos = moof.body; moof.end - pos >= 8;) {
-                    const auto traf = ReadBox(read, pos, moof.end);
-                    pos = traf.end;
-                    if (traf.type != Tag("traf")) continue;
-                    const auto header = Child(read, traf, Tag("tfhd"));
-                    if (!header) continue;
-                    Table tfhd(read, header);
-                    const auto flags = tfhd.U32();
-                    if (tfhd.U32() != id) continue;
-                    if (Child(read, traf, Tag("senc")) || Child(read, traf, Tag("saiz")) || Child(read, traf, Tag("saio"))) continue;
-                    const auto base = flags & 1 ? tfhd.U64() : moof.start;
-                    auto tf = defaults;
-                    if (flags & 2) tf.entry = tfhd.U32();
-                    if (flags & 8) tf.duration = tfhd.U32();
-                    if (flags & 0x10) tf.size = tfhd.U32();
-                    if (!tf.entry || tf.entry >= descriptions) continue;
-                    if (const auto dt = Child(read, traf, Tag("tfdt"))) {
-                        Table tfdt(read, dt);
-                        decodeTime = tfdt.U32() >> 24 == 1 ? tfdt.U64() : tfdt.U32();
+            for (auto pos = moof.body; moof.end - pos >= 8;) {
+                const auto traf = ReadBox(read, pos, moof.end);
+                pos = traf.end;
+                if (traf.type != Tag("traf")) continue;
+                const auto header = Child(read, traf, Tag("tfhd"));
+                if (!header) continue;
+                Table tfhd(read, header);
+                const auto flags = tfhd.U32();
+                if (tfhd.U32() != id) continue;
+                if (Child(read, traf, Tag("senc")) || Child(read, traf, Tag("saiz")) || Child(read, traf, Tag("saio"))) continue;
+                const auto base = flags & 1 ? tfhd.U64() : moof.start;
+                auto tf = defaults;
+                if (flags & 2) tf.entry = tfhd.U32();
+                if (flags & 8) tf.duration = tfhd.U32();
+                if (flags & 0x10) tf.size = tfhd.U32();
+                if (!tf.entry || tf.entry >= descriptions) continue;
+                if (const auto dt = Child(read, traf, Tag("tfdt"))) {
+                    Table tfdt(read, dt);
+                    decodeTime = tfdt.U32() >> 24 == 1 ? tfdt.U64() : tfdt.U32();
+                }
+                Wide offset = base;
+                bool first = true;
+                for (auto runPos = traf.body; traf.end - runPos >= 8;) {
+                    const auto run = ReadBox(read, runPos, traf.end);
+                    runPos = run.end;
+                    if (run.type != Tag("trun")) continue;
+                    Table trun(read, run);
+                    const auto runFlags = trun.U32();
+                    const auto count = trun.U32();
+                    if (runFlags & 1) offset = Wide(base) + trun.I32();
+                    if (runFlags & 4) trun.Skip(4);
+                    if (!count) continue;
+                    if (first && !(runFlags & 1) && offset == moof.start) {
+                        const auto next = followingMdat(moof.end);
+                        if (!next) break;
+                        offset = *next;
                     }
-                    Wide offset = base;
-                    bool first = true;
-                    for (auto runPos = traf.body; traf.end - runPos >= 8;) {
-                        const auto run = ReadBox(read, runPos, traf.end);
-                        runPos = run.end;
-                        if (run.type != Tag("trun")) continue;
-                        Table trun(read, run);
-                        const auto runFlags = trun.U32();
-                        const auto count = trun.U32();
-                        if (runFlags & 1) offset = Wide(base) + trun.I32();
-                        if (runFlags & 4) trun.Skip(4);
-                        if (!count) continue;
-                        if (first && !(runFlags & 1) && offset == moof.start) {
-                            const auto next = std::lower_bound(media.begin(), media.end(), moof.end,
-                                [](const Box& item, auto at) { return item.body < at; });
-                            if (next == media.end()) break;
-                            offset = next->body;
+                    first = false;
+                    const bool duration = runFlags & 0x100, size = runFlags & 0x200;
+                    const bool sampleFlags = runFlags & 0x400, composition = runFlags & 0x800;
+                    const std::uint32_t fields = 4 * (unsigned(duration) + size + sampleFlags + composition);
+                    if (fields && count > trun.Left() / fields) throw std::invalid_argument("truncated MP4 fragment samples");
+                    if (!fields && !tf.size) { decodeTime += Wide(tf.duration) * count; continue; }
+                    if ((!size && tf.size) && (offset < 0 || offset > UINT64_MAX ||
+                        !inMdat(std::uint64_t(offset), std::uint64_t(tf.size) * count)))
+                        throw std::invalid_argument("MP4 fragment run outside mdat");
+                    for (std::uint32_t i = 0; i < count; ++i) {
+                        const auto delta = duration ? trun.U32() : tf.duration;
+                        const auto length = size ? trun.U32() : tf.size;
+                        if (sampleFlags) trun.Skip(4);
+                        const auto pts = Time(decodeTime + (composition ? trun.I32() : 0));
+                        if (length) {
+                            if (offset < 0 || offset > UINT64_MAX || !inMdat(std::uint64_t(offset), length))
+                                throw std::invalid_argument("MP4 fragment sample outside mdat");
+                            if (length >= 8) samples.push_back({ pts, std::uint64_t(offset), length });
                         }
-                        first = false;
-                        const bool duration = runFlags & 0x100, size = runFlags & 0x200;
-                        const bool sampleFlags = runFlags & 0x400, composition = runFlags & 0x800;
-                        const std::uint32_t fields = 4 * (unsigned(duration) + size + sampleFlags + composition);
-                        if (fields && count > trun.Left() / fields) throw std::invalid_argument("truncated MP4 fragment samples");
-                        if (!fields && !tf.size) { decodeTime += Wide(tf.duration) * count; continue; }
-                        if ((!size && tf.size) && (offset < 0 || offset > UINT64_MAX ||
-                            !InMdat(media, std::uint64_t(offset), std::uint64_t(tf.size) * count)))
-                            throw std::invalid_argument("MP4 fragment run outside mdat");
-                        for (std::uint32_t i = 0; i < count; ++i) {
-                            const auto delta = duration ? trun.U32() : tf.duration;
-                            const auto length = size ? trun.U32() : tf.size;
-                            if (sampleFlags) trun.Skip(4);
-                            const auto pts = Time(decodeTime + (composition ? trun.I32() : 0));
-                            if (length) {
-                                if (offset < 0 || offset > UINT64_MAX || !InMdat(media, std::uint64_t(offset), length))
-                                    throw std::invalid_argument("MP4 fragment sample outside mdat");
-                                if (length >= 8) samples.push_back({ pts, std::uint64_t(offset), length });
-                            }
-                            offset += length;
-                            decodeTime += delta;
-                        }
+                        offset += length;
+                        decodeTime += delta;
                     }
                 }
             }
@@ -399,29 +418,24 @@ namespace kiln::media::stream {
                 else if (box.type == Tag("moof")) fragments.push_back(box);
                 return true;
             }
-            bool Contains(std::uint64_t at, std::uint32_t size) {
+            bool Contains(std::uint64_t at, std::uint64_t size) {
                 // For ordinary fast-start MP4, the first mdat header proves the
                 // range. Do not skip the entire file just to inspect its tail.
                 while (next <= at && Advance()) {}
                 return InMdat(media, at, size);
             }
+            std::optional<std::uint64_t> Following(std::uint64_t at) {
+                for (;;) {
+                    const auto nextMedia = std::lower_bound(media.begin(), media.end(), at,
+                        [](const Box& box, auto start) { return box.body < start; });
+                    if (nextMedia != media.end()) return nextMedia->body;
+                    if (!Advance()) return {};
+                }
+            }
         };
 
-        std::optional<Mp4CaptionTrack> ReadTrack(const Mp4CaptionReadAt& read, const CaptionTrackBox& track, Box movie,
-                                                 MediaBoxes& boxes, bool fragmented, std::uint32_t movieScale) {
-            Wide time = 0;
+        Mp4CaptionTrack FormatTrack(const CaptionTrackBox& track) {
             Mp4CaptionTrack result;
-            result.samples = ReadStaticSamples(read, track.stbl, [&](auto at, auto size) { return boxes.Contains(at, size); },
-                                               track.descriptions, boxes.length, time);
-            if (fragmented || result.samples.empty()) {
-                while (boxes.Advance()) {}
-                if (!boxes.fragments.empty()) ReadFragmentSamples(read, boxes.fragments, boxes.media, track.id, track.descriptions,
-                                                                   ReadFragmentDefaults(read, movie, track.id), time, result.samples);
-            }
-            if (result.samples.empty()) return {};
-            result.samples = ApplyEdits(read, Child(read, Child(read, track.track, Tag("edts")), Tag("elst")),
-                                        movieScale, track.header.timescale, std::move(result.samples));
-            if (result.samples.empty()) return {};
             result.format.id = std::to_string(track.id);
             result.format.sampleMimeType = MimeTypes::APPLICATION_MP4CEA608;
             result.format.containerMimeType = MimeTypes::VIDEO_MP4;
@@ -430,7 +444,25 @@ namespace kiln::media::stream {
             result.trackBoxTypeOffset = track.track.start + 4;
             return result;
         }
+        std::optional<Mp4CaptionTrack> ReadTrack(const Mp4CaptionReadAt& read, const CaptionTrackBox& track, Box movie,
+                                                 MediaBoxes& boxes, bool fragmented, std::uint32_t movieScale) {
+            Wide time = 0;
+            auto samples = ReadStaticSamples(read, track.stbl, [&](auto at, auto size) { return boxes.Contains(at, size); },
+                                             track.descriptions, boxes.length, time);
+            if (fragmented || samples.empty()) {
+                while (boxes.Advance()) {}
+                const auto defaults = ReadFragmentDefaults(read, movie, track.id);
+                for (auto fragment : boxes.fragments)
+                    ReadFragmentSamples(read, fragment, [&](auto at, auto n) { return boxes.Contains(at, n); },
+                        [&](auto at) { return boxes.Following(at); }, track.id, track.descriptions, defaults, time, samples);
+            }
+            if (samples.empty()) return {};
+            auto result = FormatTrack(track);
+            result.samples = ApplyEdits(ReadEdits(read, track.track, movieScale), movieScale, track.header.timescale, std::move(samples));
+            return result.samples.empty() ? std::nullopt : std::optional(std::move(result));
+        }
     }
+
 
     std::vector<std::uint64_t> ReadMp4CaptionBoxTypes(std::uint64_t length, const Mp4CaptionReadAt& readAt) {
         std::vector<std::uint64_t> result;
@@ -463,6 +495,113 @@ namespace kiln::media::stream {
             }
         } catch (const std::invalid_argument&) {}
         return result;
+    }
+
+    struct Mp4CaptionIndex::Impl {
+        struct Timing {
+            std::uint32_t id, mediaScale;
+            std::size_t descriptions;
+            FragmentDefaults defaults;
+            std::vector<Edit> edits;
+            Wide decodeTime = 0;
+            std::int64_t through = kTimeUnset;
+            std::uint64_t revision = 0;
+        };
+        Impl(std::uint64_t size, Mp4CaptionReadAt reader)
+            : read(std::move(reader)), boxes{ .read = read, .length = size } {}
+        Mp4CaptionReadAt read;
+        MediaBoxes boxes;
+        std::uint32_t movieScale = 0;
+        std::size_t nextFragment = 0;
+        bool done = false;
+        std::vector<Timing> times;
+        std::vector<Mp4CaptionTrack> tracks;
+    };
+
+    Mp4CaptionIndex::Mp4CaptionIndex(std::unique_ptr<Impl> impl) : m_Impl(std::move(impl)) {}
+    Mp4CaptionIndex::~Mp4CaptionIndex() = default;
+
+    std::unique_ptr<Mp4CaptionIndex> Mp4CaptionIndex::Open(std::uint64_t length, Mp4CaptionReadAt readAt) {
+        if (!readAt) return {};
+        auto p = std::make_unique<Impl>(length, std::move(readAt));
+        try {
+            const auto movie = Child(p->read, Box{ .end = length }, Tag("moov"));
+            const auto boxes = ReadCaptionTrackBoxes(p->read, movie);
+            if (boxes.empty()) return {};
+            if (!Child(p->read, movie, Tag("mvex"))) {
+                p->tracks = ReadMp4CaptionTracks(length, p->read);
+                p->done = true;
+            } else {
+                const auto mvhd = Child(p->read, movie, Tag("mvhd"));
+                p->movieScale = mvhd ? ReadHeader(p->read, mvhd, false).timescale : 0;
+                for (const auto& track : boxes) {
+                    try {
+                        auto edits = ReadEdits(p->read, track.track, p->movieScale);
+                        if (NeedsFullTimeline(edits, p->movieScale, track.header.timescale)) {
+                            // Repeated or reordered edit ranges require knowing the full sample list.
+                            p->tracks = ReadMp4CaptionTracks(length, p->read);
+                            p->times.clear();
+                            p->done = true;
+                            break;
+                        }
+                        Impl::Timing t{ track.id, track.header.timescale, track.descriptions,
+                            ReadFragmentDefaults(p->read, movie, track.id), std::move(edits) };
+                        auto result = FormatTrack(track);
+                        result.samples = ReadStaticSamples(p->read, track.stbl, [&](auto at, auto n) { return p->boxes.Contains(at, n); },
+                                                           track.descriptions, length, t.decodeTime);
+                        result.samples = ApplyEdits(t.edits, p->movieScale, t.mediaScale, std::move(result.samples));
+                        if (!result.samples.empty()) t.through = result.samples.back().timeUs;
+                        p->tracks.push_back(std::move(result));
+                        p->times.push_back(std::move(t));
+                    } catch (const std::invalid_argument&) {}
+                }
+                if (p->boxes.next == 0) p->boxes.next = movie.end;
+            }
+        } catch (const std::invalid_argument&) { return {}; }
+        if (p->tracks.empty()) return {};
+        return std::unique_ptr<Mp4CaptionIndex>(new Mp4CaptionIndex(std::move(p)));
+    }
+
+    const std::vector<Mp4CaptionTrack>& Mp4CaptionIndex::Tracks() const { return m_Impl->tracks; }
+    bool Mp4CaptionIndex::NeedsMore(std::size_t track, std::int64_t positionUs) const {
+        return !m_Impl->done && m_Impl->times[track].through <= positionUs;
+    }
+
+    std::uint64_t Mp4CaptionIndex::Revision(std::size_t track) const {
+        return m_Impl->done && m_Impl->times.empty() ? 0 : m_Impl->times[track].revision;
+    }
+
+    void Mp4CaptionIndex::ReadNextFragment() {
+        auto& p = *m_Impl;
+        if (p.done) return;
+        while (p.nextFragment >= p.boxes.fragments.size()) {
+            if (!p.boxes.Advance()) { p.done = true; return; }
+        }
+        const auto fragment = p.boxes.fragments[p.nextFragment++];
+        for (std::size_t i = 0; i < p.tracks.size(); ++i) {
+            auto& t = p.times[i];
+            try {
+                // Keep malformed or encrypted fragments isolated from other tracks.
+                auto decodeTime = t.decodeTime;
+                std::vector<Mp4CaptionSample> fresh;
+                ReadFragmentSamples(p.read, fragment, [&](auto at, auto n) { return p.boxes.Contains(at, n); },
+                    [&](auto at) { return p.boxes.Following(at); }, t.id, t.descriptions, t.defaults, decodeTime, fresh);
+                const auto end = Time(decodeTime);
+                const auto priorTime = t.decodeTime;
+                const auto coverage = ApplyEdits(t.edits, p.movieScale, t.mediaScale, { Mp4CaptionSample{ end, 0, 0 } });
+                fresh = ApplyEdits(t.edits, p.movieScale, t.mediaScale, std::move(fresh));
+                auto& samples = p.tracks[i].samples;
+                const bool reordered = !samples.empty() && !fresh.empty() && samples.back().timeUs > fresh.front().timeUs;
+                samples.insert(samples.end(), fresh.begin(), fresh.end());
+                if (reordered) {
+                    std::ranges::stable_sort(samples, {}, &Mp4CaptionSample::timeUs);
+                    ++t.revision;
+                }
+                t.decodeTime = decodeTime;
+                if (!samples.empty()) t.through = std::max(t.through, samples.back().timeUs);
+                if (!coverage.empty() && decodeTime > priorTime) t.through = std::max(t.through, coverage.front().timeUs);
+            } catch (const std::invalid_argument&) {}
+        }
     }
 
     std::span<const std::uint8_t> Mp4CaptionPairs(Bytes sample) {

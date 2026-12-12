@@ -230,3 +230,57 @@ TEST(Mp4CaptionReaderDoesNotReadPastTheStaticSampleRanges) {
     CHECK(!readTail);
     CHECK(tracks.size() == 1 && tracks.front().samples.size() == 2);
 }
+
+TEST(Mp4CaptionReaderDeliversFirstFragmentBeforeTheNextArrives) {
+    const auto stsd = Box("stsd", Join({ Words({ 0, 1 }), Box("c608", Bytes{ 0, 0, 0, 0, 0, 0, 0, 1 }) }));
+    const auto mdhd = Box("mdhd", Words({ 0, 0, 0, 1000, 1000, 0 }));
+    const auto trak = Box("trak", Join({ Box("tkhd", Words({ 0, 0, 0, 7 })),
+        Box("mdia", Join({ mdhd, Box("minf", Box("stbl", stsd)) })) }));
+    const auto init = Box("moov", Join({ trak, Box("mvex", Box("trex", Words({ 0, 7, 1, 500, 0, 0 }))) }));
+    const auto fragment = [](const Bytes& commands) {
+        const auto cdat = Box("cdat", commands);
+        const auto tfhd = Box("tfhd", Words({ 0x020010, 7, std::uint32_t(cdat.size()) }));
+        const auto header = [&](std::uint32_t offset) {
+            return Box("moof", Box("traf", Join({ tfhd, Box("trun", Words({ 1, 1, offset })) })));
+        };
+        return Join({ header(header(0).size() + 8), Box("mdat", cdat) });
+    };
+    struct LiveFixture final : kiln::net::HttpEngine {
+        Bytes first, last;
+        std::atomic<bool> allowLast{ false };
+        kiln::net::HttpResponse Execute(const kiln::net::HttpRequest&, kiln::net::HttpCall& call) override {
+            if (!call.bodySink) return { .status = 200 };
+            if (!call.bodySink(200, -1, first)) return {};
+            while (!allowLast.load() && !call.Cancelled()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            if (!call.Cancelled()) call.bodySink(200, -1, last);
+            return { .status = 200 };
+        }
+    };
+    auto server = std::make_shared<LiveFixture>();
+    server->first = Join({ init, fragment({ Parity(0x14), Parity(0x29), Parity('H'), Parity('i') }) });
+    server->last = fragment({ Parity(0x14), Parity(0x2c) });
+    RemoteMp4Captions captions(server, "https://fixture.test/live.mov");
+    const auto poll = [&](int timeUs, auto ready) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        do {
+            auto update = captions.Poll(timeUs);
+            if (ready(update) || update.failed) return update;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        } while (std::chrono::steady_clock::now() < deadline);
+        return captions.Poll(timeUs);
+    };
+    const auto formats = poll(100'000, [](const auto& u) { return u.formats.has_value(); });
+    CHECK(formats.formats && formats.formats->size() == 1);
+    if (!formats.formats) return;
+    const auto nextCue = [&](int at) { return poll(at, [](const auto& u) { return u.cue.has_value(); }).cue; };
+    captions.Select(0);
+    const auto first = nextCue(100'000);
+    CHECK(first && first->startTimeUs == 0 && first->cues.size() == 1 && first->cues.front().text.Text() == "Hi");
+    CHECK(!server->allowLast.load());
+    server->allowLast = true;
+    const auto clear = nextCue(600'000);
+    CHECK(clear && clear->startTimeUs == 500'000 && clear->cues.empty());
+    captions.Select(0);
+    const auto back = nextCue(100'000);
+    CHECK(back && back->cues.size() == 1 && back->cues.front().text.Text() == "Hi");
+}

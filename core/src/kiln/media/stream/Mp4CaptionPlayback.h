@@ -12,10 +12,10 @@ namespace kiln::media::stream {
         explicit Mp4CaptionPlayback(const Mp4CaptionTrack& track);
         void Reset();
         bool Due(std::int64_t positionUs) const;
-        std::optional<CuesWithTiming> Advance(std::int64_t positionUs, const Mp4CaptionReadAt& read);
+        std::optional<CuesWithTiming> Advance(std::int64_t positionUs, const Mp4CaptionReadAt& read, bool publish = true);
 
     private:
-        std::span<const Mp4CaptionSample> m_Samples;
+        const std::vector<Mp4CaptionSample>& m_Samples;
         Cea608Decoder m_Decoder;
         std::size_t m_Next = 0;
         std::vector<std::uint8_t> m_Bytes;

@@ -4,6 +4,7 @@
 
 #include <kiln/Function.h>
 
+#include <memory>
 #include <span>
 
 namespace kiln::media::stream {
@@ -29,6 +30,24 @@ namespace kiln::media::stream {
     // Reads metadata and sample tables, not audio/video or caption payloads.
     // Pass UINT64_MAX for an HTTP response without a declared length.
     std::vector<Mp4CaptionTrack> ReadMp4CaptionTracks(std::uint64_t length, const Mp4CaptionReadAt& readAt);
+
+    // Offset-based caption index for a growing progressive fragment stream.
+    // Tracks are stable after Open. Only their sample vectors grow. All reads
+    // are synchronous; remote playback drives the index on its caption worker.
+    class Mp4CaptionIndex {
+    public:
+        static std::unique_ptr<Mp4CaptionIndex> Open(std::uint64_t length, Mp4CaptionReadAt readAt);
+        ~Mp4CaptionIndex();
+        const std::vector<Mp4CaptionTrack>& Tracks() const;
+        bool NeedsMore(std::size_t track, std::int64_t positionUs) const;
+        std::uint64_t Revision(std::size_t track) const;
+        void ReadNextFragment();
+
+    private:
+        struct Impl;
+        explicit Mp4CaptionIndex(std::unique_ptr<Impl> impl);
+        std::unique_ptr<Impl> m_Impl;
+    };
 
     // Media3's c608/cdat transformation. Returns the two-byte (field-one) CEA-608 pairs.
     std::span<const std::uint8_t> Mp4CaptionPairs(std::span<const std::uint8_t> sample);
