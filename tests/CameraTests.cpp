@@ -478,6 +478,84 @@ TEST(RecordingStorageReserveMatchesCameraX) {
     CHECK(!storage.NeedsRefresh(std::numeric_limits<std::int64_t>::max()));
 }
 
+TEST(PersistentRecordingRebindsAndFinalizesLikeCameraX) {
+    auto& dispatcher = rt::Dispatcher::Main();
+    struct ResetHost { ~ResetHost() { SetCameraHost({}); } } reset;
+    std::vector<CameraHost::Callbacks> cameras;
+    RecordingCallbacks callbacks;
+    std::vector<std::uint64_t> sources, closed;
+    int stops = 0, starts = 0;
+    bool allowBind = true;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{
+            { .id = "back", .previewSizes = { { 640, 480 } } },
+            { .id = "front", .facing = LensFacing::Front, .previewSizes = { { 640, 480 } } },
+            { .id = "large", .previewSizes = { { 1280, 720 } } },
+        }; },
+        .open = [&](const std::string&, CameraHost::Callbacks cb) {
+            cameras.push_back(std::move(cb));
+            return std::uint64_t(cameras.size());
+        },
+        .close = [&](std::uint64_t camera) { closed.push_back(camera); },
+        .startRecording = [&](std::uint64_t camera, const RecordingConfig& config, RecordingCallbacks cb) {
+            CHECK(config.persistent && config.audio);
+            ++starts;
+            sources.push_back(camera);
+            callbacks = std::move(cb);
+            return std::uint64_t(23);
+        },
+        .stopRecording = [&](std::uint64_t id) { CHECK(id == 23); ++stops; },
+        .bindRecordingSource = [&](std::uint64_t id, std::uint64_t camera) {
+            CHECK(id == 23);
+            if (camera && !allowBind) return false;
+            sources.push_back(camera);
+            return true;
+        },
+    });
+    std::vector<VideoRecordEvent> events;
+    const auto listen = [&](const VideoRecordEvent& event) { events.push_back(event); };
+    const CameraOptions options{ .videoCapture = VideoCaptureOptions{} };
+    auto back = std::make_unique<Camera>("back", options);
+    cameras[0].onOpened();
+    auto r = back->StartRecordingWithOptions(FileOutputOptions{ .file = "persistent.mp4" }, { .withAudio = true, .persistent = true }, listen);
+    CHECK(r.Active() && r.IsPersistent() && starts == 1);
+    callbacks.onStarted();
+    back.reset();
+    CHECK(r.Active() && stops == 0 && events.size() == 1);
+    CHECK((sources == std::vector<std::uint64_t>{ 1, 0 } && closed == std::vector<std::uint64_t>{ 1 }));
+
+    Camera front("front", options);
+    CHECK(r.BindSource(front).has_value()); // not open yet
+    cameras[1].onOpened();
+    r.Pause();
+    allowBind = false;
+    CHECK(r.BindSource(front).has_value() && r.Active() && stops == 0);
+    allowBind = true;
+    CHECK(!r.BindSource(front));
+    CHECK(!r.BindSource(front));   // same source is a no-op
+    CHECK(events.back().type == VideoRecordEvent::Type::Pause);
+    r.Resume();
+    CHECK(events.back().type == VideoRecordEvent::Type::Resume);
+    CHECK(!r.DetachSource());
+    CHECK((sources == std::vector<std::uint64_t>{ 1, 0, 2, 0 }));
+    r.Stop();
+    r.Stop();
+    CHECK(r.Active() && stops == 1 && r.BindSource(front).has_value());
+    callbacks.onFinalStats({ .recordedDurationNanos = 200'000'000, .numBytesRecorded = 2222, .audioState = RecordingStats::AudioState::Active });
+    callbacks.onFinished(VideoRecordEvent::Error::None, {}, "persistent.mp4");
+    CHECK(events.back().stats.numBytesRecorded == 2222 && events.back().stats.recordedDurationNanos == 200'000'000);
+    CHECK(!r.Active() && events.size() == 4 && events.back().error == VideoRecordEvent::Error::None && events.back().outputUri == "persistent.mp4");
+
+    auto changed = front.StartRecordingWithOptions(FileOutputOptions{ .file = "changed.mp4" }, { .withAudio = true, .persistent = true }, listen);
+    CHECK(changed.Active() && starts == 2 && !changed.DetachSource());
+    Camera large("large", options);
+    cameras[2].onOpened();
+    CHECK(changed.BindSource(large).has_value() && stops == 2);
+    callbacks.onFinished(VideoRecordEvent::Error::None, {}, "changed.mp4");
+    CHECK(!changed.Active() && events.back().error == VideoRecordEvent::Error::SourceInactive && events.back().outputUri == "changed.mp4");
+    dispatcher.RunPending();
+}
+
 TEST(CameraVideoCaptureAsCameraX) {
     // QualitySelector.getPrioritizedQualities.
     const std::vector<Quality> supported{ Quality::Uhd, Quality::Fhd, Quality::Hd, Quality::Sd };

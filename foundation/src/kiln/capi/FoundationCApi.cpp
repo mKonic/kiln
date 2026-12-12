@@ -2228,22 +2228,20 @@ namespace {
 KILN_API void kiln_recording_options_init(kiln_recording_options* o) {
     if (o) *o = { .size = sizeof(*o), .destination = KILN_RECORDING_FILE, .descriptor = -1 };
 }
-KILN_API kiln_recording* kiln_camera_start_recording_with_options(kiln_camera* c, const kiln_recording_options* in,
-                                                                  kiln_fn_record_event listener) {
+static kiln_recording* StartCameraRecording(kiln_camera* c, const kiln_recording_options* in,
+                                            kiln_fn_record_event listener, bool persistent) {
     TRY {
         auto event = RecordingEventListener(listener);
         if (!c || !c->camera) return nullptr;
         const auto o = ReadOptions(in, kiln_recording_options_init);
         const auto location = o.has_location ? std::optional{ media::RecordingLocation{ o.latitude, o.longitude } } : std::nullopt;
-        auto r = std::make_unique<kiln_recording>();
+        media::RecordingDestination destination;
         switch (o.destination) {
             case KILN_RECORDING_FILE:
-                r->recording = c->camera->StartRecording({ ToString(o.file), o.file_size_limit_bytes, o.duration_limit_ms, location },
-                                                        o.with_audio, std::move(event), o.display_rotation, o.initial_muted);
+                destination = media::FileOutputOptions{ ToString(o.file), o.file_size_limit_bytes, o.duration_limit_ms, location };
                 break;
             case KILN_RECORDING_DESCRIPTOR:
-                r->recording = c->camera->StartFileDescriptorRecording({ o.descriptor, o.file_size_limit_bytes, o.duration_limit_ms, location },
-                                                                      o.with_audio, std::move(event), o.display_rotation, o.initial_muted);
+                destination = media::FileDescriptorOutputOptions{ o.descriptor, o.file_size_limit_bytes, o.duration_limit_ms, location };
                 break;
             case KILN_RECORDING_MEDIA_STORE: {
                 if (o.content_value_count && !o.content_values) return nullptr;
@@ -2257,14 +2255,25 @@ KILN_API kiln_recording* kiln_camera_start_recording_with_options(kiln_camera* c
                     if (!column.column || !value) return nullptr;
                     output.contentValues.emplace_back(column.column, std::move(*value));
                 }
-                r->recording = c->camera->StartMediaStoreRecording(std::move(output), o.with_audio, std::move(event),
-                                                                   o.display_rotation, o.initial_muted);
+                destination = std::move(output);
                 break;
             }
             default: return nullptr;
         }
+        auto r = std::make_unique<kiln_recording>();
+        r->recording = c->camera->StartRecordingWithOptions(std::move(destination),
+            { .withAudio = o.with_audio, .displayRotation = o.display_rotation, .initialMuted = o.initial_muted, .persistent = persistent },
+            std::move(event));
         return r.release();
     } CATCH(nullptr)
+}
+KILN_API kiln_recording* kiln_camera_start_recording_with_options(kiln_camera* c, const kiln_recording_options* in,
+                                                                  kiln_fn_record_event listener) {
+    return StartCameraRecording(c, in, listener, false);
+}
+KILN_API kiln_recording* kiln_camera_start_persistent_recording(kiln_camera* c, const kiln_recording_options* in,
+                                                               kiln_fn_record_event listener) {
+    return StartCameraRecording(c, in, listener, true);
 }
 KILN_API kiln_recording* kiln_camera_start_recording(kiln_camera* c, const char* file, bool audio, int64_t sizeLimit, int64_t durationLimit,
                                                      int32_t rotation, kiln_fn_record_event listener) {
@@ -2272,6 +2281,11 @@ KILN_API kiln_recording* kiln_camera_start_recording(kiln_camera* c, const char*
         .file = file, .with_audio = audio, .file_size_limit_bytes = sizeLimit, .duration_limit_ms = durationLimit,
         .display_rotation = rotation };
     return kiln_camera_start_recording_with_options(c, &options, listener);
+}
+KILN_API bool kiln_recording_is_persistent(const kiln_recording* r) { TRY { return r && r->recording.IsPersistent(); } CATCH(false) }
+KILN_API bool kiln_recording_detach_source(kiln_recording* r) { TRY { return r && !r->recording.DetachSource(); } CATCH(false) }
+KILN_API bool kiln_recording_bind_source(kiln_recording* r, kiln_camera* c) {
+    TRY { return r && c && c->camera && !r->recording.BindSource(*c->camera); } CATCH(false)
 }
 KILN_API void kiln_recording_pause(kiln_recording* r) { TRY { if (r) r->recording.Pause(); } CATCH_VOID }
 KILN_API void kiln_recording_resume(kiln_recording* r) { TRY { if (r) r->recording.Resume(); } CATCH_VOID }

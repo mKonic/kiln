@@ -37,6 +37,14 @@ pub struct RecordingOptions {
     pub file_size_limit_bytes: i64,
     pub duration_limit_ms: i64,
     pub location: Option<(f64, f64)>,
+    /// Keep the recording and any audio alive when its video source is lost or detached.
+    pub persistent: bool,
+}
+
+impl Recording {
+    pub fn is_persistent(&self) -> bool { unsafe { sys::kiln_recording_is_persistent(self.0) } }
+    pub fn detach_source(&self) -> bool { unsafe { sys::kiln_recording_detach_source(self.0) } }
+    pub fn bind_source(&self, camera: &Camera) -> bool { unsafe { sys::kiln_recording_bind_source(self.0, camera.0) } }
 }
 
 impl Camera {
@@ -107,7 +115,8 @@ impl Camera {
                 o.content_value_count = columns.len();
             }
         }
-        let r = unsafe { sys::kiln_camera_start_recording_with_options(self.0, &o, listener.into_callback()) };
+        let start = if options.persistent { sys::kiln_camera_start_persistent_recording } else { sys::kiln_camera_start_recording_with_options };
+        let r = unsafe { start(self.0, &o, listener.into_callback()) };
         (!r.is_null()).then_some(Recording(r))
     }
 }

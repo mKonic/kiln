@@ -271,6 +271,14 @@ namespace kiln::media {
         std::optional<RecordingLocation> location;
         bool operator==(const MediaStoreOutputOptions&) const = default;
     };
+    using RecordingDestination = std::variant<FileOutputOptions, MediaStoreOutputOptions, FileDescriptorOutputOptions>;
+    struct RecordingStartOptions {
+        bool withAudio = false;
+        int displayRotation = 0;
+        bool initialMuted = false;
+        // CameraX asPersistentRecording: a lost/unbound source does not end the recording.
+        bool persistent = false;
+    };
     // RecordingStats with AudioStats.
     struct RecordingStats {
         std::int64_t recordedDurationNanos = 0, numBytesRecorded = 0;
@@ -305,6 +313,11 @@ namespace kiln::media {
         void Mute(bool muted);
         void Stop();
         bool Active() const;
+        bool IsPersistent() const;
+        // Binds a detached persistent recording to a compatible open camera. A different
+        // recording resolution ends it with SourceInactive, preserving any usable clip.
+        std::optional<CameraError> BindSource(Camera& camera);
+        std::optional<CameraError> DetachSource();
         struct State;
 
     private:
@@ -357,6 +370,7 @@ namespace kiln::media {
         // The host enforces limits before muxing a sample, so a slow main-thread listener cannot
         // let it write past them. Zero means unlimited.
         std::int64_t fileSizeLimitBytes = 0, durationLimitMs = 0;
+        bool persistent = false;
         bool operator==(const RecordingConfig&) const = default;
     };
     struct RecordingCallbacks {
@@ -366,6 +380,8 @@ namespace kiln::media {
         kiln::Function<void(const RecordingStats& stats)> onStatus;
         // published output URI/path (empty when no usable output was kept).
         kiln::Function<void(VideoRecordEvent::Error error, std::string message, std::string outputUri)> onFinished;
+        // Last stats, including audio drained while detached; delivered before onFinished.
+        kiln::Function<void(const RecordingStats& stats)> onFinalStats;
     };
 
     // The session's outputs: the preview surface (none: no preview yet), a JPEG stream for still
@@ -406,6 +422,9 @@ namespace kiln::media {
         kiln::Function<void(std::uint64_t recording, bool paused)> pauseRecording;
         kiln::Function<void(std::uint64_t recording, bool muted)> muteRecording;
         kiln::Function<void(std::uint64_t recording)> stopRecording;
+        // A persistent recording retains its encoder, muxer and audio with no camera (0).
+        // Returns false if the requested camera session cannot be configured.
+        kiln::Function<bool(std::uint64_t recording, std::uint64_t camera)> bindRecordingSource;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
@@ -472,6 +491,8 @@ namespace kiln::media {
         Recording StartFileDescriptorRecording(FileDescriptorOutputOptions output, bool withAudio,
                                                 kiln::Function<void(const VideoRecordEvent&)> listener,
                                                 int displayRotation = 0, bool initialMuted = false);
+        Recording StartRecordingWithOptions(RecordingDestination output, RecordingStartOptions options,
+                                            kiln::Function<void(const VideoRecordEvent&)> listener);
         // The quality the recorder chose (its size), or an empty size without VideoCapture.
         ui::IntSize VideoSize() const;
 
@@ -482,10 +503,7 @@ namespace kiln::media {
         struct Impl;
 
     private:
-        using RecordingDestination = std::variant<FileOutputOptions, MediaStoreOutputOptions, FileDescriptorOutputOptions>;
-        Recording StartRecordingTo(RecordingDestination output, bool withAudio,
-                                   kiln::Function<void(const VideoRecordEvent&)> listener,
-                                   int displayRotation, bool initialMuted);
+        friend class Recording;
         std::shared_ptr<Impl> m_Impl;
     };
 

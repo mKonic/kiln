@@ -318,6 +318,9 @@ namespace kiln::media {
         std::uint64_t handle = 0;                 // the host's; 0 once finished
         kiln::Function<void(const VideoRecordEvent&)> listener;
         RecordingStats stats;
+        std::weak_ptr<Camera::Impl> source;
+        ui::IntSize size;
+        bool persistent = false;
         bool audio = false, paused = false, muted = false, finished = false, stopping = false;
         VideoRecordEvent::Error stopReason = VideoRecordEvent::Error::None;   // source loss when the host has no error
 
@@ -336,6 +339,12 @@ namespace kiln::media {
             }
             if (listener) listener(e);
         }
+        void UpdateStats(const RecordingStats& latest) {
+            const auto audioState = stats.audioState;
+            stats = latest;
+            if (stats.audioState == RecordingStats::AudioState::Active || stats.audioState == RecordingStats::AudioState::Disabled)
+                stats.audioState = audioState;   // muted / disabled as the recording knows it
+        }
         void RequestStop() {
             if (finished || stopping || !handle || !Host().stopRecording) return;
             stopping = true;
@@ -343,7 +352,11 @@ namespace kiln::media {
         }
         void Finish(VideoRecordEvent::Error error, std::string message, std::string outputUri) {
             if (finished) return;
-            if (error == VideoRecordEvent::Error::None) error = stopReason;
+            if (error == VideoRecordEvent::Error::None ||
+                (error == VideoRecordEvent::Error::NoValidData && stopReason != VideoRecordEvent::Error::None)) {
+                error = stopReason;
+                if (error == VideoRecordEvent::Error::SourceInactive && message.empty()) message = "The recording source is inactive.";
+            }
             Emit(VideoRecordEvent::Type::Finalize, error, std::move(message), std::move(outputUri));
         }
     };
@@ -530,8 +543,14 @@ namespace kiln::media {
             inflight.reset();
             // Finalize only after the host closes the muxer and publishes the output.
             if (auto r = recording.lock(); r && !r->finished) {
-                if (!r->stopping) r->stopReason = VideoRecordEvent::Error::SourceInactive;
-                r->RequestStop();
+                r->source.reset();
+                if (r->persistent && !r->stopping && Host().bindRecordingSource && Host().bindRecordingSource(r->handle, 0)) {
+                    // Closing a camera removes only the video source of a persistent recorder.
+                    recording.reset();
+                } else {
+                    if (!r->stopping) r->stopReason = VideoRecordEvent::Error::SourceInactive;
+                    r->RequestStop();
+                }
             }
             for (auto& p : pending)
                 if (p.done) p.done({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
@@ -587,6 +606,41 @@ namespace kiln::media {
     }
     Recording::~Recording() { Stop(); }
     bool Recording::Active() const { return m_State && !m_State->finished; }
+    bool Recording::IsPersistent() const { return m_State && m_State->persistent; }
+    std::optional<CameraError> Recording::BindSource(Camera& camera) {
+        if (!IsPersistent() || !Active() || m_State->stopping || !m_State->handle || !Host().bindRecordingSource)
+            return CameraError{ CameraError::Kind::IllegalState, "The recording cannot accept a source." };
+        auto& target = *camera.m_Impl;
+        if (auto current = m_State->source.lock()) {
+            if (current.get() == &target) return {};
+            return CameraError{ CameraError::Kind::IllegalState, "Detach the previous recording source first." };
+        }
+        if (!target.open || !target.options.videoCapture || target.videoSize.width <= 0)
+            return CameraError{ CameraError::Kind::IllegalState, "The camera has no active video source." };
+        if (auto existing = target.recording.lock(); existing && !existing->finished)
+            return CameraError{ CameraError::Kind::IllegalState, "The camera already has a recording." };
+        if (m_State->size != target.videoSize) {
+            m_State->stopReason = VideoRecordEvent::Error::SourceInactive;
+            m_State->RequestStop();
+            return Argument("The recording resolution changed.");
+        }
+        if (!Host().bindRecordingSource(m_State->handle, target.handle))
+            return CameraError{ CameraError::Kind::IllegalState, "The camera cannot bind the recording stream." };
+        m_State->source = camera.m_Impl;
+        target.recording = m_State;
+        return {};
+    }
+    std::optional<CameraError> Recording::DetachSource() {
+        if (!IsPersistent() || !Active() || m_State->stopping || !m_State->handle || !Host().bindRecordingSource)
+            return CameraError{ CameraError::Kind::IllegalState, "The recording cannot detach its source." };
+        if (auto source = m_State->source.lock()) {
+            if (!Host().bindRecordingSource(m_State->handle, 0))
+                return CameraError{ CameraError::Kind::IllegalState, "The camera cannot detach the recording stream." };
+            source->recording.reset();
+            m_State->source.reset();
+        }
+        return {};
+    }
     void Recording::Pause() {
         if (!Active() || m_State->stopping || m_State->paused) return;
         m_State->paused = true;
@@ -1014,30 +1068,30 @@ namespace kiln::media {
 
     Recording Camera::StartRecording(FileOutputOptions output, bool withAudio, kiln::Function<void(const VideoRecordEvent&)> listener,
                                      int displayRotation, bool initialMuted) {
-        return StartRecordingTo(std::move(output), withAudio, std::move(listener), displayRotation, initialMuted);
+        return StartRecordingWithOptions(std::move(output), { withAudio, displayRotation, initialMuted }, std::move(listener));
     }
 
     Recording Camera::StartMediaStoreRecording(MediaStoreOutputOptions output, bool withAudio,
                                                 kiln::Function<void(const VideoRecordEvent&)> listener,
                                                 int displayRotation, bool initialMuted) {
-        return StartRecordingTo(std::move(output), withAudio, std::move(listener), displayRotation, initialMuted);
+        return StartRecordingWithOptions(std::move(output), { withAudio, displayRotation, initialMuted }, std::move(listener));
     }
 
     Recording Camera::StartFileDescriptorRecording(FileDescriptorOutputOptions output, bool withAudio,
                                                      kiln::Function<void(const VideoRecordEvent&)> listener,
                                                      int displayRotation, bool initialMuted) {
-        return StartRecordingTo(std::move(output), withAudio, std::move(listener), displayRotation, initialMuted);
+        return StartRecordingWithOptions(std::move(output), { withAudio, displayRotation, initialMuted }, std::move(listener));
     }
 
-    Recording Camera::StartRecordingTo(RecordingDestination output, bool withAudio,
-                                       kiln::Function<void(const VideoRecordEvent&)> listener,
-                                       int displayRotation, bool initialMuted) {
+    Recording Camera::StartRecordingWithOptions(RecordingDestination output, RecordingStartOptions options,
+                                                kiln::Function<void(const VideoRecordEvent&)> listener) {
         Impl& m = *m_Impl;
         auto state = std::make_shared<Recording::State>();
         state->listener = std::move(listener);
-        state->audio = withAudio;
-        state->muted = withAudio && initialMuted;
-        state->stats.audioState = !withAudio ? RecordingStats::AudioState::Disabled
+        state->persistent = options.persistent;
+        state->audio = options.withAudio;
+        state->muted = options.withAudio && options.initialMuted;
+        state->stats.audioState = !state->audio ? RecordingStats::AudioState::Disabled
                                 : state->muted ? RecordingStats::AudioState::Muted : RecordingStats::AudioState::Active;
         // Failures before it starts are reported as CameraX does, after start returns.
         auto fail = [&](VideoRecordEvent::Error e, std::string message) {
@@ -1045,18 +1099,18 @@ namespace kiln::media {
             return Recording(state);
         };
         RecordingConfig config;
-        const bool validDestination = std::visit([&](auto& options) {
-            config.fileSizeLimitBytes = options.fileSizeLimitBytes;
-            config.durationLimitMs = options.durationLimitMs;
-            config.location = options.location;
-            if constexpr (requires { options.file; }) {
-                config.file = std::move(options.file);
+        const bool validDestination = std::visit([&](auto& dest) {
+            config.fileSizeLimitBytes = dest.fileSizeLimitBytes;
+            config.durationLimitMs = dest.durationLimitMs;
+            config.location = dest.location;
+            if constexpr (requires { dest.file; }) {
+                config.file = std::move(dest.file);
                 return !config.file.empty();
-            } else if constexpr (requires { options.fileDescriptor; }) {
-                config.fileDescriptor = options.fileDescriptor;
+            } else if constexpr (requires { dest.fileDescriptor; }) {
+                config.fileDescriptor = dest.fileDescriptor;
                 return *config.fileDescriptor >= 0;
             } else {
-                config.mediaStore = std::move(options);
+                config.mediaStore = std::move(dest);
                 return config.mediaStore->collectionUri.starts_with("content://media/");
             }
         }, output);
@@ -1071,17 +1125,20 @@ namespace kiln::media {
             return fail(VideoRecordEvent::Error::SourceInactive, "The camera is not active.");
         if (auto active = m.recording.lock(); active && !active->finished)
             return fail(VideoRecordEvent::Error::RecorderError, "A recording is already in progress.");
+        if (options.persistent && !Host().bindRecordingSource)
+            return fail(VideoRecordEvent::Error::RecorderError, "The host cannot retain a detached recording.");
 
         config.size = m.videoSize;
+        config.persistent = options.persistent;
         config.frameRate = 30;
         config.videoBitrate = m.options.videoCapture->targetVideoEncodingBitRate > 0 ? m.options.videoCapture->targetVideoEncodingBitRate
                                                                                     : DefaultVideoBitrate(m.videoSize, config.frameRate);
-        config.audio = withAudio;
+        config.audio = options.withAudio;
         config.muted = state->muted;
         config.sampleRate = 44100;   // AudioConfigUtil.AUDIO_SAMPLE_RATE_DEFAULT, mono
         config.channels = 1;
         config.audioBitrate = DefaultAudioBitrate(config.channels, config.sampleRate);
-        config.orientationHint = PreviewRotation(m.info, displayRotation);
+        config.orientationHint = PreviewRotation(m.info, options.displayRotation);
 
         // The host owns the state until it has finished (Finalize reaches the listener even after
         // the Recording handle is gone).
@@ -1091,15 +1148,15 @@ namespace kiln::media {
             .onStatus = [owner](const RecordingStats& stats) {
                 auto s = owner;
                 if (s->finished) return;
-                const auto audioState = s->stats.audioState;
-                s->stats = stats;
-                if (s->stats.audioState == RecordingStats::AudioState::Active || s->stats.audioState == RecordingStats::AudioState::Disabled)
-                    s->stats.audioState = audioState;   // muted / disabled as the recording knows it
+                s->UpdateStats(stats);
                 s->Emit(VideoRecordEvent::Type::Status);
             },
             .onFinished = [owner](VideoRecordEvent::Error e, std::string message, std::string uri) { owner->Finish(e, std::move(message), std::move(uri)); },
+            .onFinalStats = [owner](const RecordingStats& stats) { if (!owner->finished) owner->UpdateStats(stats); },
         });
         if (!state->handle) return fail(VideoRecordEvent::Error::RecorderError, "The recorder cannot start.");
+        state->size = config.size;
+        state->source = m_Impl;
         m.recording = state;
         return Recording(state);
     }

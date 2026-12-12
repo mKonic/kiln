@@ -687,6 +687,9 @@ namespace kpp {
             void resume() { kiln_recording_resume(m_R); }
             void mute(bool m) { kiln_recording_mute(m_R, m); }
             void stop() { kiln_recording_stop(m_R); }
+            bool isPersistent() const { return kiln_recording_is_persistent(m_R); }
+            bool detachSource() { return kiln_recording_detach_source(m_R); }
+            bool bindSource(const Camera& camera) { return kiln_recording_bind_source(m_R, camera.m_C); }
 
         private:
             friend class Camera;
@@ -700,6 +703,9 @@ namespace kpp {
         }
         Recording startRecording(const kiln_recording_options& options, Callback<kiln_fn_record_event> listener) {
             return Recording(kiln_camera_start_recording_with_options(m_C, &options, listener.release()));
+        }
+        Recording startPersistentRecording(const kiln_recording_options& options, Callback<kiln_fn_record_event> listener) {
+            return Recording(kiln_camera_start_persistent_recording(m_C, &options, listener.release()));
         }
         // With video capture: Camera::video(id, ...).
         static Camera video(const char* cameraId, bool imageCapture = true, Key key = {}) {

@@ -49,6 +49,22 @@ namespace kiln::android {
 
         using Done = kiln::Function<void(std::vector<std::uint8_t>, std::string)>;
 
+        std::int64_t ClockUs(clockid_t clock) {
+            timespec t{};
+            clock_gettime(clock, &t);
+            return std::int64_t(t.tv_sec) * 1'000'000 + t.tv_nsec / 1000;
+        }
+
+        struct RecordingSourceStamp {
+            // The first capture result from the new session identifies its timestamp domain.
+            // Session identity is guarded by g_Mutex, and sensorUs publishes the other values.
+            ACameraCaptureSession* session = nullptr;
+            clockid_t recordingClock = CLOCK_MONOTONIC;
+            bool realtime = false;
+            std::int64_t recordingUs = 0;
+            std::atomic<std::int64_t> sensorUs{ -1 };
+        };
+
         struct Device {
             std::uint64_t handle = 0;
             ACameraDevice* device = nullptr;
@@ -70,6 +86,7 @@ namespace kiln::android {
             ANativeWindow* recordWindow = nullptr;
             ACaptureSessionOutput* recordOutput = nullptr;
             ACameraOutputTarget* recordTarget = nullptr;
+            std::shared_ptr<RecordingSourceStamp> recordingStamp;   // g_Mutex, only for rebinding video
             media::CameraOutputs lastOutputs;
             bool realtimeTimestamps = false;         // SENSOR_INFO_TIMESTAMP_SOURCE: CLOCK_BOOTTIME
             std::atomic<bool> lost{ false };          // disconnected or failed: no more sessions
@@ -263,11 +280,24 @@ namespace kiln::android {
         }
 
         // Each completed frame's 3A states, for the controls and the capture pipeline.
-        void OnCompleted(void* context, ACameraCaptureSession*, ACaptureRequest*, const ACameraMetadata* result) {
+        void OnCompleted(void* context, ACameraCaptureSession* session, ACaptureRequest*, const ACameraMetadata* result) {
             auto d = Find(context);
-            if (!d || !d->main || !d->callbacks.onResult) return;
+            if (!d || !d->main) return;
             media::CameraFrameResult r;
             ACameraMetadata_const_entry e{};
+            {
+                std::lock_guard lock(g_Mutex);
+                if (const auto& stamp = d->recordingStamp; stamp && stamp->session == session && stamp->sensorUs < 0 &&
+                    ACameraMetadata_getConstEntry(result, ACAMERA_SENSOR_TIMESTAMP, &e) == ACAMERA_OK && e.count) {
+                    const auto sensorUs = e.data.i64[0] / 1000;
+                    const auto now = ClockUs(stamp->recordingClock);
+                    stamp->recordingUs = stamp->realtime && stamp->recordingClock != CLOCK_BOOTTIME
+                        ? sensorUs + now - ClockUs(CLOCK_BOOTTIME)
+                        : stamp->realtime ? sensorUs : now;
+                    stamp->sensorUs = sensorUs;
+                }
+            }
+            if (!d->callbacks.onResult) return;
             if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AF_STATE, &e) == ACAMERA_OK && e.count) r.afState = e.data.u8[0];
             if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AE_STATE, &e) == ACAMERA_OK && e.count) r.aeState = e.data.u8[0];
             if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AWB_STATE, &e) == ACAMERA_OK && e.count) r.awbState = e.data.u8[0];
@@ -383,7 +413,8 @@ namespace kiln::android {
             return d->handle;
         }
 
-        bool Configure(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request) {
+        bool Configure(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request,
+                       bool reportFailure = true) {
             auto d = Find(handle);
             if (!d || !d->device || d->lost) return false;
             d->CloseSession();
@@ -437,8 +468,12 @@ namespace kiln::android {
             d->sessionCallbacks.onActive = [](void*, ACameraCaptureSession*) {};
             camera_status_t s = ACameraDevice_createCaptureSession(d->device, d->outputs, &d->sessionCallbacks, &d->session);
             if (s != ACAMERA_OK) {
-                ReportError(d, media::CameraState::Error::StreamConfig, StatusText(s));
+                if (reportFailure) ReportError(d, media::CameraState::Error::StreamConfig, StatusText(s));
                 return false;
+            }
+            {
+                std::lock_guard lock(g_Mutex);
+                if (d->recordingStamp) d->recordingStamp->session = d->session;
             }
             d->resultCallbacks = {};
             d->resultCallbacks.context = ctx;
@@ -453,7 +488,7 @@ namespace kiln::android {
                 Apply(d->repeating, request);
                 s = ACameraCaptureSession_setRepeatingRequest(d->session, &d->resultCallbacks, 1, &d->repeating, nullptr);
                 if (s != ACAMERA_OK) {
-                    ReportError(d, media::CameraState::Error::OtherRecoverable, StatusText(s));
+                    if (reportFailure) ReportError(d, media::CameraState::Error::OtherRecoverable, StatusText(s));
                     return false;
                 }
             }
@@ -557,16 +592,20 @@ namespace kiln::android {
             media::detail::RecordingStorage storage;
             std::int64_t firstUs = -1, lastUs = 0, bytes = 0;
             std::optional<std::int64_t> previousVideoUs, previousAudioUs;
-            bool videoWritten = false, reportedStart = false, outputStopped = false;
+            bool videoAttached = true, videoWritten = false, reportedStart = false, outputStopped = false;
+            std::shared_ptr<RecordingSourceStamp> videoStamp;
+            std::int64_t videoOffsetUs = 0;
             std::atomic<int> amplitude{ 0 };          // 0..32767
             std::atomic<media::RecordingStats::AudioState> audioState{ media::RecordingStats::AudioState::Disabled };
             media::VideoRecordEvent::Error error = media::VideoRecordEvent::Error::None;
             std::string errorMessage;
 
-            std::int64_t NowUs() const {
-                timespec t{};
-                clock_gettime(clock, &t);
-                return std::int64_t(t.tv_sec) * 1'000'000 + t.tv_nsec / 1000;
+            std::int64_t NowUs() const { return ClockUs(clock); }
+            void SetVideoSource(bool attached, std::shared_ptr<RecordingSourceStamp> stamp = {}) {
+                std::lock_guard lock(muxMutex);
+                videoAttached = attached;
+                if (!attached) pendingVideo.reset();
+                videoStamp = std::move(stamp);
             }
             // A sample's time in the file: before any pause it ends at, less the paused time; in
             // a pause: dropped.
@@ -614,9 +653,23 @@ namespace kiln::android {
                 }
                 main->PostFromAnyThread([id = id] { StopRecording(id); });
             }
-            void Write(bool isVideo, const std::uint8_t* data, const AMediaCodecBufferInfo& info) {
+            void Write(bool isVideo, const std::uint8_t* data, AMediaCodecBufferInfo info) {
                 std::lock_guard lock(muxMutex);
                 if (outputStopped) return;
+                if (isVideo) {
+                    if (!videoAttached) return;
+                    if (videoStamp) {
+                        const auto firstSensorUs = videoStamp->sensorUs.load();
+                        if (firstSensorUs < 0 || info.presentationTimeUs < firstSensorUs) return;
+                        if (!(info.flags & 1 /* KEY_FRAME */)) { RequestKeyFrame(); return; }
+                        videoOffsetUs = videoStamp->recordingUs - firstSensorUs;
+                    }
+                    info.presentationTimeUs += videoOffsetUs;
+                }
+                auto time = MapTime(info.presentationTimeUs);
+                if (!time || (isVideo && previousVideoUs && *time - firstUs <= *previousVideoUs)) return;
+                if (isVideo) videoStamp.reset();
+                info.presentationTimeUs = *time;
                 if (started) {
                     WriteLocked(isVideo, data, info);
                     return;
@@ -635,6 +688,10 @@ namespace kiln::android {
                     pendingAudio.push_back(std::move(sample));
                 }
                 StartMuxerIfReady();
+            }
+            media::RecordingStats Stats() const {
+                return { .recordedDurationNanos = lastUs * 1000, .numBytesRecorded = bytes,
+                         .audioState = audioState, .audioAmplitude = double(amplitude.load()) / 32767.0 };
             }
             void WriteLocked(bool isVideo, const std::uint8_t* data, const AMediaCodecBufferInfo& info) {
                 if (outputStopped || info.presentationTimeUs < firstUs) return;
@@ -659,11 +716,7 @@ namespace kiln::android {
                 bytes += info.size;
                 lastUs = std::max(lastUs, i.presentationTimeUs);
                 if (!isVideo) return;
-                media::RecordingStats st;
-                st.recordedDurationNanos = lastUs * 1000;
-                st.numBytesRecorded = bytes;
-                st.audioState = audioState;
-                st.audioAmplitude = double(amplitude.load()) / 32767.0;
+                const auto st = Stats();
                 const bool first = !reportedStart;
                 reportedStart = true;
                 main->PostFromAnyThread([cb = callbacks.onStarted, status = callbacks.onStatus, st, first]() mutable {
@@ -766,12 +819,8 @@ namespace kiln::android {
                 std::size_t size = 0;
                 std::uint8_t* data = AMediaCodec_getOutputBuffer(codec, std::size_t(index), &size);
                 const bool end = info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM;
-                if (data && info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG)) {
-                    if (auto t = MapTime(info.presentationTimeUs)) {
-                        info.presentationTimeUs = *t;
-                        Write(isVideo, data, info);
-                    }
-                }
+                if (data && info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG))
+                    Write(isVideo, data, info);
                 AMediaCodec_releaseOutputBuffer(codec, std::size_t(index), false);
                 return end;
             }
@@ -826,10 +875,7 @@ namespace kiln::android {
                 std::size_t size = 0;
                 std::uint8_t* data = AMediaCodec_getOutputBuffer(audio, std::size_t(index), &size);
                 if (data && info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG))
-                    if (auto t = MapTime(info.presentationTimeUs)) {
-                        info.presentationTimeUs = *t;
-                        Write(false, data, info);
-                    }
+                    Write(false, data, info);
                 AMediaCodec_releaseOutputBuffer(audio, std::size_t(index), false);
                 return true;
             }
@@ -969,6 +1015,47 @@ namespace kiln::android {
             return r->id;
         }
 
+        void SetRecordingStamp(Device& device, std::shared_ptr<RecordingSourceStamp> stamp) {
+            std::lock_guard lock(g_Mutex);
+            device.recordingStamp = std::move(stamp);
+        }
+
+        bool BindRecordingSource(std::uint64_t id, std::uint64_t camera) {
+            auto it = g_Recorders.find(id);
+            if (it == g_Recorders.end() || !it->second->config.persistent || it->second->stopping) return false;
+            auto& r = *it->second;
+            if (r.camera == camera) return true;
+            if (!camera) {
+                r.SetVideoSource(false);
+                if (auto old = Find(r.camera); old && old->recordWindow == r.input) {
+                    old->recordWindow = nullptr;
+                    SetRecordingStamp(*old, {});
+                    if (old->session) ACameraCaptureSession_abortCaptures(old->session);
+                    if (!Configure(r.camera, old->lastOutputs, old->settings, false)) old->CloseSession();
+                }
+                r.camera = 0;
+                return true;
+            }
+            if (r.camera) return false;
+            auto d = Find(camera);
+            if (!d || !d->device || d->lost || d->recordWindow) return false;
+            auto stamp = std::make_shared<RecordingSourceStamp>();
+            stamp->recordingClock = r.clock;
+            stamp->realtime = d->realtimeTimestamps;
+            SetRecordingStamp(*d, stamp);
+            d->recordWindow = r.input;
+            if (!Configure(camera, d->lastOutputs, d->settings, false)) {
+                d->recordWindow = nullptr;
+                SetRecordingStamp(*d, {});
+                Configure(camera, d->lastOutputs, d->settings);
+                return false;
+            }
+            r.camera = camera;
+            r.SetVideoSource(true, std::move(stamp));
+            r.RequestKeyFrame();
+            return true;
+        }
+
         void PauseRecording(std::uint64_t id, bool paused) {
             auto it = g_Recorders.find(id);
             if (it == g_Recorders.end()) return;
@@ -1000,6 +1087,7 @@ namespace kiln::android {
             r->stopping = true;
             if (auto d = Find(r->camera); d && d->recordWindow == r->input) {
                 d->recordWindow = nullptr;
+                SetRecordingStamp(*d, {});
                 if (d->device) Configure(r->camera, d->lastOutputs, d->settings);
             }
             AMediaCodec_signalEndOfInputStream(r->video);
@@ -1049,6 +1137,7 @@ namespace kiln::android {
                     }
                 }
                 r->main->PostFromAnyThread([r, error, message = std::move(message), outputUri = std::move(outputUri)]() mutable {
+                    if (r->callbacks.onFinalStats) r->callbacks.onFinalStats(r->Stats());
                     if (r->callbacks.onFinished) r->callbacks.onFinished(error, std::move(message), std::move(outputUri));
                     r.reset();   // the codecs go here, on the main thread
                 });
@@ -1064,12 +1153,19 @@ namespace kiln::android {
                 d = std::move(it->second);
                 g_Devices.erase(it);
             }
-            // Its recordings end with it (their files are finished).
-            std::vector<std::uint64_t> recordings;
-            for (auto& [id, r] : g_Recorders)
-                if (r->camera == handle) recordings.push_back(id);
+            // Ordinary recordings end with this source. Persistent recordings keep their
+            // encoder/muxer/audio and become available to a later camera.
+            std::vector<std::uint64_t> end;
+            for (auto& [id, r] : g_Recorders) {
+                if (r->camera != handle) continue;
+                if (r->config.persistent) {
+                    r->SetVideoSource(false);
+                    r->camera = 0;
+                } else end.push_back(id);
+            }
             d->recordWindow = nullptr;   // the device is gone from the map: nothing is reconfigured
-            for (auto id : recordings) StopRecording(id, media::VideoRecordEvent::Error::SourceInactive);
+            SetRecordingStamp(*d, {});
+            for (auto id : end) StopRecording(id, media::VideoRecordEvent::Error::SourceInactive);
             // Closing the session and device here (synchronously) frees the windows; callbacks
             // still in flight find no device, or a closed one.
             d->Shutdown();
@@ -1080,7 +1176,7 @@ namespace kiln::android {
         media::CameraHost h;
         h.cameras = ListCameras;
         h.open = Open;
-        h.configure = Configure;
+        h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) { return Configure(handle, o, r); };
         h.setRequest = SetRequest;
         h.trigger = Trigger;
         h.capture = Capture;
@@ -1089,6 +1185,7 @@ namespace kiln::android {
         h.pauseRecording = PauseRecording;
         h.muteRecording = MuteRecording;
         h.stopRecording = [](std::uint64_t id) { StopRecording(id); };
+        h.bindRecordingSource = BindRecordingSource;
         media::SetCameraHost(std::move(h));
     }
 

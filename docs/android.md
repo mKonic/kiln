@@ -1387,6 +1387,13 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     `kiln_recording_options`. kiln++ accepts those options in `Camera::startRecording`, and
     Rust uses `Camera::start_recording_with_options` with a `RecordingDestination` and
     `RecordingOptions`. The existing file-path calls are unchanged.
+  - For a persistent recording, pass `.persistent = true` in `RecordingStartOptions` to
+    `Camera::StartRecordingWithOptions`. Closing the camera, or calling `DetachSource()`, removes
+    the video source without finishing the output. Audio continues unless the recording is
+    paused. Call `BindSource()` with an open camera of the same recording size, or `Stop()` even
+    while detached. A different recording size ends it with `SourceInactive`. In C, use
+    `kiln_camera_start_persistent_recording`; kiln++ has `startPersistentRecording` and Rust has
+    `RecordingOptions::persistent`.
 
 ### Your own rendering
 

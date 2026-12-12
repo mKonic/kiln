@@ -1374,6 +1374,13 @@ KILN_API void kiln_recording_options_init(kiln_recording_options* options);
  * published content URI if saved (always empty for a descriptor). */
 KILN_API kiln_recording* kiln_camera_start_recording_with_options(kiln_camera* camera, const kiln_recording_options* options,
                                                                   kiln_fn_record_event listener);
+/* Persistent recordings keep the output and audio alive when their camera closes or is
+ * detached. Rebind only to an open camera with compatible video size. */
+KILN_API kiln_recording* kiln_camera_start_persistent_recording(kiln_camera* camera, const kiln_recording_options* options,
+                                                               kiln_fn_record_event listener);
+KILN_API bool kiln_recording_is_persistent(const kiln_recording* recording);
+KILN_API bool kiln_recording_detach_source(kiln_recording* recording);
+KILN_API bool kiln_recording_bind_source(kiln_recording* recording, kiln_camera* camera);
 KILN_API void kiln_recording_pause(kiln_recording* recording);
 KILN_API void kiln_recording_resume(kiln_recording* recording);
 KILN_API void kiln_recording_mute(kiln_recording* recording, bool muted);

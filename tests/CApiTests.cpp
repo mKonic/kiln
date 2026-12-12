@@ -1250,6 +1250,7 @@ TEST(CApiCameraRecordingDestinations) {
     media::RecordingConfig config;
     media::CameraInfo info{ .id = "0", .previewSizes = { { 640, 480 } } };
     int starts = 0, stops = 0;
+    std::vector<std::uint64_t> bound;
     media::SetCameraHost({
         .cameras = [&] { return std::vector{ info }; },
         .open = [&](const std::string&, media::CameraHost::Callbacks c) {
@@ -1265,6 +1266,7 @@ TEST(CApiCameraRecordingDestinations) {
             return std::uint64_t(starts);
         },
         .stopRecording = [&](std::uint64_t) { ++stops; },
+        .bindRecordingSource = [&](std::uint64_t, std::uint64_t source) { bound.push_back(source); return true; },
     });
     {
         Harness h;
@@ -1350,6 +1352,18 @@ TEST(CApiCameraRecordingDestinations) {
         CHECK(kiln_camera_start_recording_with_options(camera, &o, listen) == nullptr);
         CHECK(kiln_camera_start_recording_with_options(nullptr, &o, listen) == nullptr);
         CHECK(event.finalized == 3 && event.dropped == 5 && starts == 3 && stops == 1);
+
+        kiln_recording_options_init(&o);
+        o.file = "retained.mp4";
+        auto* retained = kiln_camera_start_persistent_recording(camera, &o, listen);
+        CHECK(retained && config.persistent && kiln_recording_is_persistent(retained));
+        CHECK(kiln_recording_detach_source(retained));
+        CHECK(kiln_recording_bind_source(retained, camera));
+        CHECK((bound == std::vector<std::uint64_t>{ 0, 1 }));
+        callbacks.onFinished(media::VideoRecordEvent::Error::None, {}, "retained.mp4");
+        kiln_recording_free(retained);
+        callbacks = {};
+        CHECK(event.finalized == 4 && event.dropped == 6 && event.uri == "retained.mp4");
     }
     media::SetCameraHost({});
 }
