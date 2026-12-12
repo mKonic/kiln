@@ -30,11 +30,13 @@ target_compile_options(kiln_core PRIVATE -Wall -Wextra -Wno-missing-field-initia
 kiln_embed_shaders(kiln_core render/shaders)
 if(ANDROID)
     # Locale matching uses the NDK's ICU API even without the JNI platform layer.
-    target_link_libraries(kiln_core PRIVATE icu)
+    # PGS subtitle samples may be zlib-compressed; Android exports zlib from the NDK.
+    target_link_libraries(kiln_core PRIVATE icu z)
 else()
     # net::Fetch on the desktop (Android goes through HttpURLConnection).
     find_package(CURL REQUIRED)
-    target_link_libraries(kiln_core PRIVATE CURL::libcurl)
+    find_package(ZLIB REQUIRED)
+    target_link_libraries(kiln_core PRIVATE CURL::libcurl ZLIB::ZLIB)
 endif()
 
 # Volition's commands (the debug endpoint): linked whole into debug apps and the tests only.

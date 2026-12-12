@@ -80,7 +80,7 @@ fn link_android(build: &Path) {
     for lib in ["c++_static", "c++abi"] {
         println!("cargo:rustc-link-lib=static:-bundle={lib}");
     }
-    for lib in ["android", "jnigraphics", "log", "vulkan", "m"] {
+    for lib in ["android", "jnigraphics", "log", "vulkan", "z", "m"] {
         println!("cargo:rustc-link-lib=dylib={lib}");
     }
 }

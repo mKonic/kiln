@@ -1151,10 +1151,11 @@ kiln::media::MediaItem WithSubtitles() {
   regions, styles, rubies, text emphasis, vertical text and images. They are drawn in the user's caption style and text size from the system
   settings. `Subtitles` (`kiln/foundation/Subtitles.h`) draws them over anything else, with
   your own style if you like.
-* **Your own drawing.** `PlayerState::currentCues` and `PlayerListener::onCues` give the cues
-  as `AnnotatedString`s.
+* **Your own drawing.** `PlayerState::currentCues` and `PlayerListener::onCues` give text or
+  bitmap cues. Text uses `AnnotatedString`; bitmap cues carry an `ImageBitmap`.
 * Subtitles inside the media file (MP4 tx3g, MKV text tracks) are listed in `tracks` but not
-  shown yet.
+  shown yet. The C++ media library can parse individual tx3g, MP4 WebVTT, Blu-ray PGS and
+  DVD VobSub samples when the caller supplies the container timing.
 
 ### Streaming
 
