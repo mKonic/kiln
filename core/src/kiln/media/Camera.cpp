@@ -473,6 +473,7 @@ namespace kiln::media {
         }
         bool Extended() const { return options.extensionMode != ExtensionMode::None; }
         bool HasPreview() const { return outputs.preview.nativeWindow != nullptr; }
+        bool HasExtensionRequestOutput() const { return HasPreview() || outputs.jpegSize.width > 0; }
         bool HasExtensionZoom() const { return info.zoomRatioControl || extensionControls.cropRegion; }
         bool HasExtensionMetering() const { return info.maxAfRegions > 0 || info.maxAeRegions > 0 || info.maxAwbRegions > 0; }
 
@@ -582,6 +583,14 @@ namespace kiln::media {
             for (auto& p : pending)
                 if (p.callbacks.onFinished) p.callbacks.onFinished({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
         }
+        void OnExtensionRequestAccepted(std::uint64_t revision) {
+            if (!open || !Extended() || HasPreview() || revision != requestRevision) return;
+            auto zoom = std::exchange(zoomDone, {}), torchOp = std::exchange(torchDone, {});
+            if (zoom) zoom(std::nullopt);
+            if (torchOp) torchOp(std::nullopt);
+            // Exposure needs a matching result. Acceptance does not synthesize one.
+        }
+
         void OnExtensionRequestError(std::uint64_t revision, const std::string& message) {
             if (!open || !Extended() || revision != requestRevision) return;
             applied.revision = 0; // Do not deduplicate a retry of a rejected request.
@@ -732,12 +741,26 @@ namespace kiln::media {
         if (extended) {
             const auto caps = ExtensionCapabilities(cameraId, options.extensionMode);
             if (!caps || !Host().openExtension || options.videoCapture || options.imageAnalysis ||
-                (options.imageCapture && caps->jpegSizes.empty()) || (!options.imageCapture && caps->previewSizes.empty())) {
+                (!options.imageCapture && caps->previewSizes.empty())) {
                 m.OnError(CameraState::Error::StreamConfig, "The camera extension does not support these outputs.");
                 return;
             }
             m.info.previewSizes = caps->previewSizes;
             m.info.jpegSizes = caps->jpegSizes;
+            if (options.imageCapture) {
+                const auto format = options.imageCapture->outputFormat;
+                if (format == ImageCaptureFormat::JpegUltraHdr) {
+                    m.info.jpegSizes = caps->jpegRSizes;
+                    m.outputs.stillBufferFormat = StillBufferFormat::JpegR;
+                } else if (format == ImageCaptureFormat::Jpeg && caps->jpegSizes.empty()) {
+                    m.info.jpegSizes = caps->yuvSizes;
+                    m.outputs.stillBufferFormat = StillBufferFormat::Yuv420;
+                }
+                if ((format != ImageCaptureFormat::Jpeg && format != ImageCaptureFormat::JpegUltraHdr) || m.info.jpegSizes.empty()) {
+                    m.OnError(CameraState::Error::StreamConfig, "The camera extension does not report the requested still format.");
+                    return;
+                }
+            }
             m.extensionControls = caps->controls;
             m.physicalFlash = m.info.hasFlashUnit;
             m.info.hasFlashUnit &= caps->controls.flash;
@@ -761,6 +784,9 @@ namespace kiln::media {
                 if (caps->strengthAvailable) s.extensionStrength = 100;
                 if (caps->currentModeAvailable) s.currentExtensionMode = options.extensionMode;
             });
+        } else if (options.imageCapture && options.imageCapture->outputFormat != ImageCaptureFormat::Jpeg) {
+            m.OnError(CameraState::Error::StreamConfig, "This still format requires a supported extension session.");
+            return;
         }
         m.SetState([&](CameraState& s) {
             s.zoom = m.Zoom(1);
@@ -791,6 +817,9 @@ namespace kiln::media {
             },
             .onExtensionRequestError = [weak](std::uint64_t revision, std::string message) {
                 if (auto i = weak.lock()) i->OnExtensionRequestError(revision, message);
+            },
+            .onExtensionRequestAccepted = [weak](std::uint64_t revision) {
+                if (auto i = weak.lock()) i->OnExtensionRequestAccepted(revision);
             },
         };
         m.handle = extended ? Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks))
@@ -834,8 +863,8 @@ namespace kiln::media {
             if (done) done(CameraError{ CameraError::Kind::IllegalState, "Zoom is not exposed by the extension session." });
             return;
         }
-        if (m.Extended() && (!m.open || !m.HasPreview() || !Host().setRequest)) {
-            if (done) done(Canceled("The extension has no active preview request."));
+        if (m.Extended() && (!m.open || !m.HasExtensionRequestOutput() || !Host().setRequest)) {
+            if (done) done(Canceled("The extension has no active capture request."));
             return;
         }
         if (!std::isfinite(ratio) || ratio > m.info.maxZoomRatio || ratio < m.info.minZoomRatio) {
@@ -869,7 +898,7 @@ namespace kiln::media {
         const float ratio = ZoomRatioFromLinearZoom(linearZoom, m.info.minZoomRatio, m.info.maxZoomRatio);
         SetZoomRatio(std::clamp(ratio, m.info.minZoomRatio, m.info.maxZoomRatio), std::move(done));
         // The linear value asked for, not the one recomputed from the ratio (ZoomValue.LinearZoom).
-        if ((!m.Extended() || (m.HasExtensionZoom() && m.open && m.HasPreview() && Host().setRequest)) && m.state.Value().zoom.zoomRatio == ratio)
+        if ((!m.Extended() || (m.HasExtensionZoom() && m.open && m.HasExtensionRequestOutput() && Host().setRequest)) && m.state.Value().zoom.zoomRatio == ratio)
             m.SetState([&](CameraState& s) { s.zoom.linearZoom = linearZoom; });
     }
 
@@ -882,7 +911,7 @@ namespace kiln::media {
                 m.Extended() ? "Torch is not exposed by the extension session." : "No flash unit" });
             return;
         }
-        if (!m.open || (m.Extended() && (!m.HasPreview() || !Host().setRequest))) {
+        if (!m.open || (m.Extended() && (!m.HasExtensionRequestOutput() || !Host().setRequest))) {
             if (done) done(Canceled("Camera is not active."));
             return;
         }
@@ -914,7 +943,7 @@ namespace kiln::media {
                               std::to_string(e.rangeUpper) + " .. " + std::to_string(e.rangeLower) + "]"));
             return;
         }
-        if (!m.open || (m.Extended() && (!m.HasPreview() || !Host().setRequest))) {
+        if (!m.open || (m.Extended() && (!m.HasExtensionRequestOutput() || !Host().setRequest))) {
             if (done) done(Canceled("Camera is not active."));
             return;
         }
@@ -1129,6 +1158,7 @@ namespace kiln::media {
                     }
                     ImageCaptureResult r;
                     r.rotationDegrees = orientation;
+                    r.format = i->options.imageCapture->outputFormat;
                     if (jpeg.empty()) {
                         r.error = ImageCaptureResult::Error::CaptureFailed;
                         r.message = error.empty() ? "Capture failed." : error;

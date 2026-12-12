@@ -1334,8 +1334,14 @@ supports it, processing progress before the final JPEG or save result. Set
 `onPostviewBitmapAvailable` receives it when available, before the final result. A missing
 postview does not prevent JPEG capture. Extension zoom, torch, exposure compensation and
 metering depend on the selected mode's declared request keys, not on the regular camera's
-controls. Live controls need an attached preview. Unsupported metering planes are ignored
-when the action also contains supported planes.
+controls. Metering needs an attached preview and ignores unsupported planes when the action
+contains supported ones. In a still-only session, zoom and torch apply to subsequent shots;
+exposure compensation completes only after a capture reports the requested value.
+
+For a mode that declares JPEG/R on Android 15 or later, set
+`ImageCaptureOptions::outputFormat` to `ImageCaptureFormat::JpegUltraHdr` to capture Ultra HDR
+with its gain map intact. This request fails if JPEG/R is unavailable. The default JPEG output
+uses the mode's JPEG buffer when available, or encodes its YUV still buffer as JPEG.
 
 To take pictures and control the camera, open a `media::Camera` with still capture. It works
 like CameraX's `Camera` from `bindToLifecycle`:

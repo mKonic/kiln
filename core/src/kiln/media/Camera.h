@@ -167,6 +167,8 @@ namespace kiln::media {
     // ImageCapture.CAPTURE_MODE_* and FLASH_MODE_*.
     enum class CaptureMode { MaximizeQuality = 0, MinimizeLatency = 1 };
     enum class FlashMode { Auto = 0, On = 1, Off = 2 };
+    // CameraX ImageCapture output formats supported in an extension session.
+    enum class ImageCaptureFormat { Jpeg = 0, JpegUltraHdr = 1 };
     struct ImageCaptureLatencyEstimate {
         std::optional<std::int64_t> captureMs, processingMs;
         std::optional<std::int64_t> TotalMs() const;
@@ -178,6 +180,7 @@ namespace kiln::media {
         int jpegQuality = 0;                 // 1..100; 0: 100 maximizing quality, 95 minimizing latency
         float targetAspectRatio = 0;          // width / height in the sensor's orientation; 0: the largest size
         bool postviewEnabled = false;        // vendor provisional bitmap, if the mode supports it
+        ImageCaptureFormat outputFormat = ImageCaptureFormat::Jpeg;
     };
     // Where a picture goes (OutputFileOptions): a file, or, with `file` empty, the JPEG bytes
     // to the callback (OnImageCapturedCallback).
@@ -192,6 +195,7 @@ namespace kiln::media {
         std::string savedUri;                 // the file written (OutputFileResults.getSavedUri)
         std::vector<std::uint8_t> jpeg;        // without a file: the picture
         int rotationDegrees = 0;              // its EXIF orientation (ImageInfo.getRotationDegrees)
+        ImageCaptureFormat format = ImageCaptureFormat::Jpeg;
     };
     struct ImageCaptureCallbacks {
         // Extension shots can report capture start, then vendor processing progress (0–100)
@@ -409,10 +413,12 @@ namespace kiln::media {
 
     // The session's outputs: the preview surface (none: no preview yet), a JPEG stream for still
     // capture and a YUV_420_888 stream for analysis (an empty size: none).
+    enum class StillBufferFormat { Jpeg = 0, JpegR = 1, Yuv420 = 2 };
     struct CameraOutputs {
         ui::PlatformSurface preview;
         ui::IntSize previewSize, jpegSize, analysisSize;
         bool postviewEnabled = false;
+        StillBufferFormat stillBufferFormat = StillBufferFormat::Jpeg;
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {
@@ -429,6 +435,8 @@ namespace kiln::media {
             // Actual extension request/result state. An absent value does not clear state.
             kiln::Function<void(std::optional<int> strength, std::optional<ExtensionMode> mode)> onExtensionResult;
             kiln::Function<void(std::uint64_t revision, std::string message)> onExtensionRequestError;
+            // Still-only settings can be accepted with no repeating frame yet.
+            kiln::Function<void(std::uint64_t revision)> onExtensionRequestAccepted;
         };
         kiln::Function<std::uint64_t(const std::string& cameraId, Callbacks callbacks)> open;
         // (Re)configures the capture session with these outputs and starts the repeating request.

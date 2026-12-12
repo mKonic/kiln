@@ -21,14 +21,19 @@ import android.os.Looper;
 import android.util.Size;
 import android.view.Surface;
 
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 /** A selected Camera2 extension. All Java state is confined to the activity's main looper. */
 final class KilnCameraExtensionSession {
+    private static final Executor JPEG_ENCODER = Executors.newSingleThreadExecutor(work -> {
+        Thread t = new Thread(work, "KilnCameraJpeg");
+        t.setDaemon(true);
+        return t;
+    });
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Executor executor = command -> main.post(command);
     private final long handle;
@@ -51,28 +56,16 @@ final class KilnCameraExtensionSession {
     private static native void nativeExtensionResult(long handle, int strength, int mode);
     private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int ev);
     private static native void nativeRequestError(long handle, long revision, String message);
+    private static native void nativeRequestAccepted(long handle, long revision);
 
     private static final int REPORT_START = 1, REPORT_PROGRESS = 2, REPORT_POSTVIEW = 4;
-    private static final class Postview {
-        final long timestamp;
-        final int width, height;
-        final byte[][] planes;
-        final int[] strides;
-        Postview(long timestamp, int width, int height, byte[][] planes, int[] strides) {
-            this.timestamp = timestamp;
-            this.width = width;
-            this.height = height;
-            this.planes = planes;
-            this.strides = strides;
-        }
-    }
+    private static final int BUFFER_JPEG = 0, BUFFER_JPEG_R = 1, BUFFER_YUV420 = 2;
     private static final class Picture {
         final long token;
         final int quality, orientation, events;
-        long startedAt = -1, resultAt = -1, bufferAt = -1;
-        byte[] jpeg;
-        Postview postview;
-        boolean postviewSent;
+        long startedAt = -1, resultAt = -1;
+        KilnCameraExtensionImage image, postview;
+        boolean postviewSent, encoding;
         final KilnCameraExtensionRequest controls;
         Picture(long token, int quality, int orientation, int events, KilnCameraExtensionRequest controls) {
             this.controls = controls;
@@ -170,19 +163,19 @@ final class KilnCameraExtensionSession {
         nativeError(handle, error, message);
     }
 
-    boolean configure(Surface preview, int width, int height, boolean postviewEnabled, long revision, float zoom, int[] values) {
+    boolean configure(Surface preview, int width, int height, int bufferFormat, boolean postviewEnabled, long revision, float zoom, int[] values) {
         var controls = new KilnCameraExtensionRequest(revision, zoom, values);
-        boolean queued = main.post(() -> configureNow(preview, width, height, postviewEnabled, controls));
+        boolean queued = main.post(() -> configureNow(preview, width, height, bufferFormat, postviewEnabled, controls));
         if (!queued && preview != null) preview.release();
         return queued;
     }
 
-    private ImageReader createPostview(Size stillSize) {
+    private ImageReader createPostview(Size stillSize, int stillFormat) {
         if (Build.VERSION.SDK_INT < 34 || characteristics == null) return null;
-        // The postview format must match JPEG on API 34. CameraX prefers YUV thereafter.
+        // Postview must match the still format on API 34. CameraX prefers YUV thereafter.
         int[] formats = Build.VERSION.SDK_INT >= 35
                 ? new int[] { ImageFormat.YUV_420_888, ImageFormat.JPEG, ImageFormat.JPEG_R }
-                : new int[] { ImageFormat.JPEG };
+                : new int[] { stillFormat };
         for (int format : formats) {
             try {
                 Size best = null;
@@ -200,14 +193,24 @@ final class KilnCameraExtensionSession {
         return null;
     }
 
-    private void configureNow(Surface preview, int width, int height, boolean postviewEnabled, KilnCameraExtensionRequest controls) {
+    private void configureNow(Surface preview, int width, int height, int bufferFormat, boolean postviewEnabled, KilnCameraExtensionRequest controls) {
         if (closed || camera == null) { if (preview != null) preview.release(); return; }
         retire();
         if (preview == null && width <= 0) return;
         Outputs next = null;
         try {
-            ImageReader reader = width > 0 && height > 0 ? ImageReader.newInstance(width, height, ImageFormat.JPEG, 2) : null;
-            ImageReader postviews = reader != null && postviewEnabled ? createPostview(new Size(width, height)) : null;
+            final int stillFormat;
+            switch (bufferFormat) {
+                case BUFFER_JPEG: stillFormat = ImageFormat.JPEG; break;
+                case BUFFER_JPEG_R:
+                    if (Build.VERSION.SDK_INT < 35) throw new IllegalArgumentException("JPEG/R extensions require Android 15.");
+                    stillFormat = ImageFormat.JPEG_R;
+                    break;
+                case BUFFER_YUV420: stillFormat = ImageFormat.YUV_420_888; break;
+                default: throw new IllegalArgumentException("Unknown extension still format.");
+            }
+            ImageReader reader = width > 0 && height > 0 ? ImageReader.newInstance(width, height, stillFormat, 2) : null;
+            ImageReader postviews = reader != null && postviewEnabled ? createPostview(new Size(width, height), stillFormat) : null;
             final Outputs out = new Outputs(preview, reader, postviews, controls);
             next = out;
             allocated.add(out);
@@ -236,7 +239,7 @@ final class KilnCameraExtensionSession {
                                 fail(4, "Cannot start the extension preview: " + e.getMessage());
                                 return;
                             }
-                        }
+                        } else if (out.pictures != null && reportsControlFrames) nativeRequestAccepted(handle, out.controls.revision);
                         if (out.picture != null) submit(out, out.picture);
                     }
                     @Override public void onConfigureFailed(CameraExtensionSession session) {
@@ -338,7 +341,11 @@ final class KilnCameraExtensionSession {
                 return;
             }
             out.controls = new KilnCameraExtensionRequest(revision, zoom, values);
-            if (out.preview == null || out.session == null) return;
+            if (out.session == null) return; // onConfigured uses the most recent settings.
+            if (out.preview == null) {
+                if (out.pictures != null) nativeRequestAccepted(handle, revision);
+                return;
+            }
             try { startPreview(out); }
             catch (CameraAccessException | RuntimeException e) {
                 nativeRequestError(handle, revision, "The extension rejected the control request: " + e.getMessage());
@@ -409,13 +416,34 @@ final class KilnCameraExtensionSession {
     private void deliver(Outputs out) {
         Picture shot = out.picture;
         if (shot == null) return;
-        final Postview frame = shot.postview;
-        if (!shot.postviewSent && frame != null && shot.matches(frame.timestamp)) {
+        final KilnCameraExtensionImage postview = shot.postview;
+        if (!shot.postviewSent && postview != null && shot.matches(postview.timestamp)) {
             shot.postviewSent = true;
             shot.postview = null;
-            nativePostview(handle, shot.token, frame.width, frame.height, shot.orientation, frame.planes, frame.strides);
+            nativePostview(handle, shot.token, postview.width, postview.height, shot.orientation, postview.planes, postview.strides);
         }
-        if (shot.jpeg != null && shot.matches(shot.bufferAt)) finish(out, shot.jpeg, null);
+        final KilnCameraExtensionImage image = shot.image;
+        if (image == null || shot.encoding || !shot.matches(image.timestamp)) return;
+        shot.image = null;
+        if (!image.isYuv()) {
+            finish(out, image.planes[0], null);
+            return;
+        }
+        shot.encoding = true;
+        try {
+            JPEG_ENCODER.execute(() -> {
+                byte[] converted = null;
+                try { converted = image.encodeJpeg(shot.quality, shot.orientation); }
+                catch (RuntimeException | OutOfMemoryError ignored) {}
+                final byte[] jpeg = converted;
+                main.post(() -> {
+                    if (!closed && current == out && out.picture == shot)
+                        finish(out, jpeg, jpeg == null ? "Cannot encode the extension YUV image as JPEG." : null);
+                });
+            });
+        } catch (RuntimeException e) {
+            finish(out, null, "Cannot queue the extension JPEG encoding.");
+        }
     }
 
     private void receivePostview(Outputs out, ImageReader images) {
@@ -425,21 +453,7 @@ final class KilnCameraExtensionSession {
             if (image == null || current != out || shot == null || shot.postviewSent || (shot.events & REPORT_POSTVIEW) == 0) return;
             final long stamp = image.getTimestamp();
             if (shot.startedAt >= 0 && shot.resultAt >= 0 && !shot.matches(stamp)) return;
-            final boolean yuv = image.getFormat() == ImageFormat.YUV_420_888;
-            final Image.Plane[] planes = image.getPlanes();
-            if (planes.length != (yuv ? 3 : 1)) return;
-            byte[][] bytes = new byte[planes.length][];
-            int[] strides = yuv ? new int[6] : null;
-            for (int i = 0; i < planes.length; i++) {
-                ByteBuffer buffer = planes[i].getBuffer();
-                bytes[i] = new byte[buffer.remaining()];
-                buffer.get(bytes[i]);
-                if (yuv) {
-                    strides[i * 2] = planes[i].getRowStride();
-                    strides[i * 2 + 1] = planes[i].getPixelStride();
-                }
-            }
-            shot.postview = new Postview(stamp, image.getWidth(), image.getHeight(), bytes, strides);
+            shot.postview = KilnCameraExtensionImage.copy(image);
             deliver(out);
         } catch (RuntimeException ignored) {} // A bad preview must not fail the still capture.
     }
@@ -447,19 +461,20 @@ final class KilnCameraExtensionSession {
     private void receive(Outputs out, ImageReader images) {
         if (out.released) return;
         try (Image image = images.acquireNextImage()) {
-            if (image == null || current != out || out.picture == null) return;
             Picture shot = out.picture;
+            if (image == null || current != out || shot == null || shot.encoding) return;
             long stamp = image.getTimestamp();
-            // Multi-frame capture may stamp the processed image with its result timestamp
-            // rather than the first exposure. Keep the buffer until that result can match it.
+            // A processed still may use the result timestamp rather than the first exposure.
             if (shot.startedAt >= 0 && shot.resultAt >= 0 && !shot.matches(stamp)) return;
-            ByteBuffer data = image.getPlanes()[0].getBuffer();
-            shot.jpeg = new byte[data.remaining()];
-            data.get(shot.jpeg);
-            shot.bufferAt = stamp;
-            deliver(out);
+            if (image.getFormat() != images.getImageFormat()) {
+                finish(out, null, "The extension returned a different still format.");
+                return;
+            }
+            shot.image = KilnCameraExtensionImage.copy(image);
+            if (shot.image == null) finish(out, null, "Cannot read the extension image planes.");
+            else deliver(out);
         } catch (RuntimeException e) {
-            if (current == out) finish(out, null, "Cannot read the extension JPEG.");
+            if (current == out) finish(out, null, "Cannot read the extension photo.");
         }
     }
 
@@ -482,9 +497,11 @@ final class KilnCameraExtensionSession {
             request.addTarget(out.pictures.getSurface());
             if (out.postviews != null) request.addTarget(out.postviews.getSurface());
             picture.controls.apply(request, requestKeys, -1);
-            // Camera2 extensions always expose these JPEG output keys.
-            request.set(CaptureRequest.JPEG_QUALITY, (byte) Math.min(100, Math.max(1, picture.quality)));
-            request.set(CaptureRequest.JPEG_ORIENTATION, picture.orientation);
+            if (out.pictures.getImageFormat() != ImageFormat.YUV_420_888) {
+                // Camera2 extensions always expose these output keys for JPEG/JPEG-R.
+                request.set(CaptureRequest.JPEG_QUALITY, (byte) Math.min(100, Math.max(1, picture.quality)));
+                request.set(CaptureRequest.JPEG_ORIENTATION, picture.orientation);
+            }
             applyStrength(request);
             out.session.capture(request.build(), executor, new CameraExtensionSession.ExtensionCaptureCallback() {
                 @Override public void onCaptureStarted(CameraExtensionSession s, CaptureRequest r, long timestamp) {
@@ -504,7 +521,10 @@ final class KilnCameraExtensionSession {
                     onCaptureFailed(s, r);
                 }
                 @Override public void onCaptureResultAvailable(CameraExtensionSession s, CaptureRequest r, TotalCaptureResult result) {
-                    if (current == out && out.controls.revision == picture.controls.revision) observeResult(out, result);
+                    if (current == out && out.controls.revision == picture.controls.revision) {
+                        if (out.preview == null) observeFrame(out, picture.controls, result);
+                        else observeResult(out, result);
+                    }
                     if (current == out && out.picture == picture) {
                         Long stamp = result.get(CaptureResult.SENSOR_TIMESTAMP);
                         if (stamp != null) { picture.resultAt = stamp; deliver(out); }

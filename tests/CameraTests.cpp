@@ -749,9 +749,9 @@ TEST(CameraExtensionControlsUseDeclaredKeysAndCurrentRequestResults) {
     CHECK(camera.State().exposure.isExposureCompensationSupported);
     CHECK(camera.IsFocusMeteringSupported(af));
     CHECK(!camera.IsFocusMeteringSupported(FocusMeteringAction::Of({}, kMeteringAwb)));
-    session.onOpened();
     camera.SetZoomRatio(2, [&](auto e) { CHECK(e && e->kind == CameraError::Kind::OperationCanceled); });
     CHECK(submitted == 0);
+    session.onOpened();
     camera.SetPreviewSurface({ reinterpret_cast<void*>(1) }, { 640, 480 });
     const auto initial = active.revision;
     camera.SetZoomRatio(2, [&](auto error) { CHECK(!error); ++zoomDone; });
@@ -785,6 +785,84 @@ TEST(CameraExtensionControlsUseDeclaredKeysAndCurrentRequestResults) {
     camera.EnableTorch(false, [&](auto error) { CHECK(error && error->kind == CameraError::Kind::OperationCanceled); ++torchDone; });
     camera.SetPreviewSurface({}, {});
     CHECK(torchDone == 2);
+}
+
+TEST(CameraExtensionStillFormatUsesDeclaredBuffersWithoutDowngradingHdr) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
+    SetCameraExtensionQuery([](std::string_view, ExtensionMode mode) {
+        return CameraExtensionCapabilities{
+            .jpegSizes = mode == ExtensionMode::Night ? std::vector<ui::IntSize>{} : std::vector<ui::IntSize>{ { 640, 480 } },
+            .yuvSizes = { { 1280, 960 } },
+            .jpegRSizes = mode == ExtensionMode::Hdr ? std::vector<ui::IntSize>{ { 1920, 1440 } } : std::vector<ui::IntSize>{},
+        };
+    });
+    CameraHost::Callbacks session;
+    CameraOutputs configured;
+    int opens = 0, ordinary = 0;
+    const std::vector<std::uint8_t> bytesAsDelivered{ 0xFF, 0xD8, 7, 8, 0xFF, 0xD9 };
+    SetCameraHost({
+        .open = [&](const std::string&, CameraHost::Callbacks) { ++ordinary; return std::uint64_t(1); },
+        .configure = [&](std::uint64_t, const CameraOutputs& outputs, const CameraRequest&) { configured = outputs; return true; },
+        .openExtension = [&](const std::string&, ExtensionMode, CameraHost::Callbacks callbacks) {
+            session = std::move(callbacks);
+            ++opens;
+            return std::uint64_t(50);
+        },
+        .captureExtension = [&](std::uint64_t, const CameraRequest&, int, int, auto callbacks) { callbacks.onJpeg(bytesAsDelivered, {}); },
+    });
+    const auto jpeg = ImageCaptureFormat::Jpeg, hdr = ImageCaptureFormat::JpegUltraHdr;
+    struct Choice { ExtensionMode extension; ImageCaptureFormat output; StillBufferFormat input; ui::IntSize size; };
+    for (auto c : { Choice{ ExtensionMode::Hdr, jpeg, StillBufferFormat::Jpeg, { 640, 480 } },
+                    Choice{ ExtensionMode::Night, jpeg, StillBufferFormat::Yuv420, { 1280, 960 } },
+                    Choice{ ExtensionMode::Hdr, hdr, StillBufferFormat::JpegR, { 1920, 1440 } } }) {
+        Camera camera("back", { .imageCapture = ImageCaptureOptions{ .outputFormat = c.output }, .extensionMode = c.extension });
+        session.onOpened();
+        CHECK(configured.jpegSize == c.size && configured.stillBufferFormat == c.input);
+        camera.TakePicture({}, [&](auto result) {
+            CHECK(result.error == ImageCaptureResult::Error::None && result.format == c.output && result.jpeg == bytesAsDelivered);
+        });
+    }
+    Camera yuvHdr("back", { .imageCapture = ImageCaptureOptions{ .outputFormat = hdr }, .extensionMode = ExtensionMode::Night });
+    Camera normalHdr("back", { .imageCapture = ImageCaptureOptions{ .outputFormat = hdr } });
+    CHECK(yuvHdr.State().type == CameraState::Type::Closed && yuvHdr.State().error == CameraState::Error::StreamConfig);
+    CHECK(normalHdr.State().type == CameraState::Type::Closed && normalHdr.State().error == CameraState::Error::StreamConfig);
+    CHECK(opens == 3 && ordinary == 0);
+}
+
+TEST(CameraExtensionStillOnlyAcceptsSettingsBeforeActualExposureResult) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
+    SetCameraExtensionQuery([](std::string_view, ExtensionMode) {
+        return CameraExtensionCapabilities{ .jpegSizes = { { 640, 480 } }, .controls = { .zoomRatio = true, .exposureCompensation = true } };
+    });
+    CameraHost::Callbacks session;
+    CameraRequest latest;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{ { .id = "back", .maxZoomRatio = 4, .zoomRatioControl = true,
+            .exposureCompensationMin = -3, .exposureCompensationMax = 3 } }; },
+        .configure = [](std::uint64_t, const CameraOutputs&, const CameraRequest&) { return true; },
+        .setRequest = [&](std::uint64_t, const CameraRequest& r) { latest = r; },
+        .openExtension = [&](const std::string&, ExtensionMode, CameraHost::Callbacks callbacks) {
+            session = std::move(callbacks);
+            return std::uint64_t(51);
+        },
+        .captureExtension = [&](std::uint64_t, const CameraRequest& r, int, int, auto callbacks) {
+            CHECK(r.revision == latest.revision && r.zoomRatio == 2 && r.aeCompensation == 1);
+            session.onResult({ .aeState = -1, .requestRevision = r.revision, .exposureCompensation = 1 });
+            callbacks.onJpeg({ 0xFF }, {});
+        },
+    });
+    int completed = 0;
+    Camera camera("back", { .imageCapture = ImageCaptureOptions{}, .extensionMode = ExtensionMode::Hdr });
+    session.onOpened();
+    camera.SetZoomRatio(2, [&](auto e) { CHECK(!e); ++completed; });
+    const auto prior = latest.revision;
+    camera.SetExposureCompensationIndex(1, [&](auto e) { CHECK(!e); ++completed; });
+    session.onExtensionRequestAccepted(prior);
+    CHECK(completed == 0);
+    session.onExtensionRequestAccepted(latest.revision);
+    CHECK(completed == 1);
+    camera.TakePicture({}, [&](auto r) { CHECK(r.error == ImageCaptureResult::Error::None); });
+    CHECK(completed == 2);
 }
 
 TEST(RecordingLimitsMatchCameraX) {
