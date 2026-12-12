@@ -221,6 +221,73 @@ TEST(ImageMemoryCacheIsAnLruByBytes) {
     RemoveTree(loader.Disk().Directory());
 }
 
+// WeakMemoryCacheTest / RealMemoryCache: evicted images stay findable while something holds them.
+TEST(ImageMemoryCacheKeepsEvictedImagesWeakly) {
+    auto image = [](int side) { std::vector<std::uint8_t> px(std::size_t(side * side * 4), 1); return gfx::ImageBitmap::FromPixels(side, side, px); };
+    {   // imagesWithSameKeyAreRetrievedBySizeDescending, smallestImageInsertedLastIsNotDropped
+        MemoryCache weak(1 << 20, /*strongReferences=*/false);
+        std::vector<gfx::ImageBitmap> held;
+        for (int side : { 1, 3, 5, 7, 8, 4, 6, 2 }) {
+            held.push_back(image(side));
+            weak.Set("key", { held.back() });
+        }
+        CHECK_EQ(weak.Count(), std::size_t(0));   // nothing strong
+        for (int side = 8; side >= 1; --side) {
+            const auto v = weak.Get("key");
+            CHECK(v && v->image.Width() == side);
+            for (auto& h : held)
+                if (h && h.Width() == side) h = {};   // collected
+        }
+        CHECK(!weak.Get("key"));
+        MemoryCache order(1 << 20, false);
+        auto large = image(30), medium = image(20), small = image(10);
+        order.Set("k", { large });
+        order.Set("k", { medium });
+        order.Set("k", { small });
+        large = {};
+        medium = {};
+        const auto v = order.Get("k");
+        CHECK(v && v->image.Width() == 10);
+    }
+    {   // the strong LRU's evictions and replacements move to the weak cache
+        MemoryCache cache(2 * 400);
+        auto a = image(10), b = image(10), c = image(10);
+        cache.Set("a", { a });
+        cache.Set("b", { b });
+        cache.Set("c", { c });   // a is evicted, but still held here
+        CHECK_EQ(cache.Count(), std::size_t(2));
+        CHECK(cache.Get("a") && cache.Get("a")->image == a);
+        a = {};
+        CHECK(!cache.Get("a"));
+        // Larger than the strong cache: kept weakly only.
+        auto big = image(40);
+        cache.Set("big", { big });
+        CHECK(cache.Get("big") && cache.Count() == 2);
+        // Remove takes both; the keys list both.
+        const auto keys = cache.Keys();
+        CHECK(std::find(keys.begin(), keys.end(), "big") != keys.end() && std::find(keys.begin(), keys.end(), "c") != keys.end());
+        CHECK(cache.Remove("big") && !cache.Get("big"));
+        // Weak references off: evicted images are gone.
+        MemoryCache strongOnly(400, true, false);
+        auto x = image(10), y = image(10);
+        strongOnly.Set("x", { x });
+        strongOnly.Set("y", { y });
+        CHECK(!strongOnly.Get("x") && strongOnly.Get("y"));
+    }
+    {   // placeholderMemoryCacheKey: the cached image is the placeholder, and the result says so
+        ImageLoader loader({ .memoryCacheBytes = 1 << 20, .diskCacheDirectory = TempDir() });
+        auto thumb = image(4);
+        loader.Memory().Set("thumb", { thumb });
+        ImageRequest r;
+        r.data = "file:///nonexistent";
+        r.placeholderMemoryCacheKey = "thumb";
+        CHECK(loader.CachedPlaceholder(r) == thumb);
+        r.placeholderMemoryCacheKey = "missing";
+        CHECK(!loader.CachedPlaceholder(r));
+        RemoveTree(loader.Disk().Directory());
+    }
+}
+
 TEST(ImageDiskCacheDropsTheLeastRecentlyUsed) {
     const std::string dir = TempDir();
     DiskCache disk(dir + "/cache", 100);
@@ -298,6 +365,13 @@ TEST(ImageLoaderLoadsFromEachSourceAndCaches) {
     const std::string image = FakeImage(30, 60, 1, 2, 3);
     ImageResult data = Load(loader, { .data = "data:image/x-kimg;base64," + Base64(image) });
     CHECK(data && data.image.Width() == 30 && data.image.Height() == 60 && data.image.Pixels()[0] == 1);
+    // placeholderMemoryCacheKey: the result says whether that image was in the memory cache.
+    ImageRequest withPlaceholder{ .data = "data:image/x-kimg;base64," + Base64(FakeImage(31, 60)) };
+    withPlaceholder.placeholderMemoryCacheKey = data.memoryCacheKey;
+    CHECK(Load(loader, withPlaceholder).isPlaceholderCached);
+    withPlaceholder.placeholderMemoryCacheKey = "not cached";
+    withPlaceholder.data = "data:image/x-kimg;base64," + Base64(FakeImage(32, 60));
+    CHECK(!Load(loader, withPlaceholder).isPlaceholderCached);
     const std::string file = dir + "/b.img";
     if (FILE* f = std::fopen(file.c_str(), "wb")) { std::fwrite(image.data(), 1, image.size(), f); std::fclose(f); }
     ImageResult fromFile = Load(loader, { .data = file, .width = 15, .height = 15 });

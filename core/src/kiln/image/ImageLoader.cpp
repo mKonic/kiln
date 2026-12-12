@@ -124,39 +124,95 @@ namespace kiln::image {
 
     // --- MemoryCache ----------------------------------------------------------------------------
 
-    const MemoryCache::Value* MemoryCache::Get(const std::string& key) {
-        auto it = m_Map.find(key);
-        if (it == m_Map.end()) return nullptr;
-        m_Order.splice(m_Order.begin(), m_Order, it->second);
-        return &it->second->second;
+    std::optional<MemoryCache::Value> MemoryCache::Get(const std::string& key) {
+        if (auto it = m_Map.find(key); it != m_Map.end()) {
+            m_Order.splice(m_Order.begin(), m_Order, it->second);
+            return it->second->second;
+        }
+        auto w = m_Weak.find(key);
+        if (w == m_Weak.end()) return std::nullopt;
+        std::optional<Value> found;
+        for (const WeakValue& v : w->second)   // the first (largest) image not yet released
+            if (gfx::ImageBitmap image = v.image.Lock()) { found = Value{ std::move(image), v.sampled, v.diskCacheKey }; break; }
+        CleanUpWeakIfNecessary();
+        return found;
     }
     void MemoryCache::Set(const std::string& key, Value value) {
-        Remove(key);
         const std::size_t bytes = value.image.ByteCount();
-        if (bytes > m_Max) return;   // larger than the whole cache: not kept (LruCache)
+        if (auto it = m_Map.find(key); it != m_Map.end()) {   // the replaced value goes to the weak cache (entryRemoved)
+            Entry old = std::move(*it->second);
+            m_Size -= old.second.image.ByteCount();
+            m_Order.erase(it->second);
+            m_Map.erase(it);
+            SetWeak(old.first, old.second, old.second.image.ByteCount());
+        }
+        if (!m_Strong || bytes > m_Max) {   // not kept strongly (LruCache refuses it): weakly instead
+            SetWeak(key, value, bytes);
+            return;
+        }
         m_Order.emplace_front(key, std::move(value));
         m_Map[key] = m_Order.begin();
         m_Size += bytes;
         TrimToSize(m_Max);
     }
     bool MemoryCache::Remove(const std::string& key) {
-        auto it = m_Map.find(key);
-        if (it == m_Map.end()) return false;
-        m_Size -= it->second->second.image.ByteCount();
-        m_Order.erase(it->second);
-        m_Map.erase(it);
-        return true;
+        // Both caches, without short-circuiting (RealMemoryCache.remove).
+        bool removedStrong = false;
+        if (auto it = m_Map.find(key); it != m_Map.end()) {
+            m_Size -= it->second->second.image.ByteCount();
+            m_Order.erase(it->second);
+            m_Map.erase(it);
+            removedStrong = true;
+        }
+        const bool removedWeak = m_Weak.erase(key) > 0;
+        return removedStrong || removedWeak;
     }
     void MemoryCache::Clear() {
         m_Order.clear();
         m_Map.clear();
         m_Size = 0;
+        m_Weak.clear();
+        m_WeakOperations = 0;
     }
     void MemoryCache::TrimToSize(std::size_t bytes) {
         while (m_Size > bytes && !m_Order.empty()) {
-            m_Size -= m_Order.back().second.image.ByteCount();
-            m_Map.erase(m_Order.back().first);
+            Entry old = std::move(m_Order.back());
+            m_Size -= old.second.image.ByteCount();
+            m_Map.erase(old.first);
             m_Order.pop_back();
+            SetWeak(old.first, old.second, old.second.image.ByteCount());
+        }
+    }
+    std::vector<std::string> MemoryCache::Keys() const {
+        std::vector<std::string> keys;
+        for (const auto& e : m_Order) keys.push_back(e.first);
+        for (const auto& [key, values] : m_Weak)
+            if (!m_Map.contains(key)) keys.push_back(key);
+        return keys;
+    }
+    void MemoryCache::SetWeak(const std::string& key, const Value& value, std::size_t size) {
+        if (!m_WeakEnabled || !value.image) return;
+        std::vector<WeakValue>& values = m_Weak[key];
+        // Sorted descending by size; the same image replaces its entry.
+        WeakValue added{ gfx::ImageBitmap::Weak(value.image), value.sampled, value.diskCacheKey, size };
+        auto it = values.begin();
+        for (; it != values.end(); ++it) {
+            if (size >= it->size) {
+                if (it->image.Lock() == value.image) *it = std::move(added);
+                else values.insert(it, std::move(added));
+                break;
+            }
+        }
+        if (it == values.end()) values.push_back(std::move(added));
+        CleanUpWeakIfNecessary();
+    }
+    void MemoryCache::CleanUpWeakIfNecessary() {
+        if (m_WeakOperations++ < 10) return;
+        m_WeakOperations = 0;
+        for (auto it = m_Weak.begin(); it != m_Weak.end();) {
+            std::erase_if(it->second, [](const WeakValue& v) { return v.image.Expired(); });
+            if (it->second.empty()) it = m_Weak.erase(it);
+            else ++it;
         }
     }
 
@@ -266,7 +322,9 @@ namespace kiln::image {
 
     ImageLoader::ImageLoader() : ImageLoader(Options{}) {}
     ImageLoader::ImageLoader(Options options)
-        : m_Options(std::move(options)), m_Memory(m_Options.memoryCacheBytes ? m_Options.memoryCacheBytes : DefaultMemoryBytes()) {}
+        : m_Options(std::move(options)),
+          m_Memory(m_Options.memoryCacheBytes ? m_Options.memoryCacheBytes : DefaultMemoryBytes(), m_Options.memoryCacheStrongReferences,
+                   m_Options.memoryCacheWeakReferences) {}
 
     ImageLoader& ImageLoader::Default() {
         static auto* loader = new ImageLoader();
@@ -453,7 +511,7 @@ namespace kiln::image {
         const std::string key = MemoryKeyFor(r);
         // isCacheValueValidForSize: a size in the key has already matched.
         const bool sizeInKey = !r.transformations.empty() && r.memoryCacheKey.empty();
-        const MemoryCache::Value* v = m_Memory.Get(key);
+        const std::optional<MemoryCache::Value> v = m_Memory.Get(key);
         if (!v || !(sizeInKey || CachedSizeSatisfies(*v, r))) return std::nullopt;
         ImageResult result;
         result.image = v->image;
@@ -462,6 +520,12 @@ namespace kiln::image {
         result.memoryCacheKey = key;
         result.diskCacheKey = v->diskCacheKey;
         return result;
+    }
+
+    gfx::ImageBitmap ImageLoader::CachedPlaceholder(const ImageRequest& r) {
+        if (r.placeholderMemoryCacheKey.empty()) return {};
+        const std::optional<MemoryCache::Value> v = m_Memory.Get(r.placeholderMemoryCacheKey);
+        return v ? v->image : gfx::ImageBitmap{};
     }
 
     rt::Job ImageLoader::Enqueue(ImageRequest request, kiln::Function<void(ImageResult)> done) {
@@ -479,8 +543,12 @@ namespace kiln::image {
         }
         const bool memory = r.memoryCachePolicy.read || r.memoryCachePolicy.write;
         const std::string key = MemoryKeyFor(r);
+        const bool placeholderCached = bool(CachedPlaceholder(r));
         if (memory && r.memoryCachePolicy.read)
-            if (auto hit = Peek(r)) co_return std::move(*hit);
+            if (auto hit = Peek(r)) {
+                hit->isPlaceholderCached = placeholderCached;
+                co_return std::move(*hit);
+            }
         try {
             Fetched fetched = co_await FetchData(this, r);
             auto bytes = std::make_shared<std::vector<std::uint8_t>>(std::move(fetched.bytes));
@@ -499,6 +567,7 @@ namespace kiln::image {
             result.sampled = decoded.sampled;
             result.dataSource = fetched.source;
             result.diskCacheKey = fetched.diskCacheKey;
+            result.isPlaceholderCached = placeholderCached;
         } catch (const std::exception& e) {
             result.error = e.what();
             co_return result;

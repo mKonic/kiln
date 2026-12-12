@@ -73,6 +73,18 @@ namespace kiln::gfx {
     private:
         struct Data { int width = 0, height = 0; std::vector<std::uint8_t> rgba; std::uint64_t id = 0; };
         std::shared_ptr<const Data> m_Data;
+    public:
+        // A handle that does not keep the pixels alive (WeakReference<Image>); Lock() is empty
+        // once the last ImageBitmap is gone.
+        class Weak {
+        public:
+            Weak() = default;
+            explicit Weak(const ImageBitmap& image) : m_Data(image.m_Data) {}
+            ImageBitmap Lock() const { ImageBitmap b; b.m_Data = m_Data.lock(); return b; }
+            bool Expired() const { return m_Data.expired(); }
+        private:
+            std::weak_ptr<const Data> m_Data;
+        };
     };
 
     // Decoded straight-alpha RGBA, or nullopt.

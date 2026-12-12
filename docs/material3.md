@@ -229,3 +229,10 @@ too.
   It loads at the size it is first drawn at.
 * **Without content.** `ImageLoader::Enqueue` loads in the background, for example to preload
   images. `Peek` returns what the memory cache already has for a request.
+* **A cached thumbnail first.** `ImageRequest::placeholderMemoryCacheKey` names a memory cache
+  key, for example the list item's thumbnail on a detail screen. That image shows while the
+  request loads, instead of `placeholder`, and the crossfade starts from it.
+  `ImageResult::isPlaceholderCached` says whether it was there.
+* **Memory.** Images the memory cache drops stay findable while something else still draws
+  them. `ImageLoader::Options::memoryCacheStrongReferences` and `memoryCacheWeakReferences`
+  turn either part off.

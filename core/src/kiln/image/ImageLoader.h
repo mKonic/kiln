@@ -19,8 +19,10 @@
 #include <list>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace kiln::image {
 
@@ -92,6 +94,9 @@ namespace kiln::image {
         CachePolicy memoryCachePolicy, diskCachePolicy, networkCachePolicy;
         // The keys in the caches; empty: from data.
         std::string memoryCacheKey, diskCacheKey;
+        // A memory cache key whose image shows while this one loads, instead of the placeholder
+        // (placeholderMemoryCacheKey); empty: none.
+        std::string placeholderMemoryCacheKey;
         // Applied in order to the decoded image; part of the memory cache key (with the size,
         // unless memoryCacheKey is given).
         Transformations transformations;
@@ -105,15 +110,20 @@ namespace kiln::image {
         bool sampled = false;              // decoded smaller than the source
         std::string memoryCacheKey;        // set when it is in the memory cache
         std::string diskCacheKey;          // set when the bytes came through the disk cache
+        bool isPlaceholderCached = false;  // the placeholderMemoryCacheKey image was in the memory cache
         explicit operator bool() const { return bool(image); }
     };
 
-    // A strong LRU cache of decoded images by key, bounded by pixel bytes. Main thread only.
+    // Decoded images by key (RealMemoryCache): a strong LRU bounded by pixel bytes, and weak
+    // references to what it evicts (WeakMemoryCache), found while something else still holds
+    // the image. Main thread only.
     class MemoryCache {
     public:
         struct Value { gfx::ImageBitmap image; bool sampled = false; std::string diskCacheKey; };
-        explicit MemoryCache(std::size_t maxBytes) : m_Max(maxBytes) {}
-        const Value* Get(const std::string& key);
+        explicit MemoryCache(std::size_t maxBytes, bool strongReferences = true, bool weakReferences = true)
+            : m_Max(strongReferences ? maxBytes : 0), m_Strong(strongReferences), m_WeakEnabled(weakReferences) {}
+        // The strong entry, else the largest weakly held one still alive.
+        std::optional<Value> Get(const std::string& key);
         void Set(const std::string& key, Value value);
         bool Remove(const std::string& key);
         void Clear();
@@ -122,13 +132,21 @@ namespace kiln::image {
         std::size_t Size() const { return m_Size; }
         std::size_t MaxSize() const { return m_Max; }
         void SetMaxSize(std::size_t bytes) { m_Max = bytes; TrimToSize(bytes); }
-        std::size_t Count() const { return m_Map.size(); }
+        std::size_t Count() const { return m_Map.size(); }   // strong entries
+        std::vector<std::string> Keys() const;              // strong and weak
 
     private:
+        struct WeakValue { gfx::ImageBitmap::Weak image; bool sampled = false; std::string diskCacheKey; std::size_t size = 0; };
+        void SetWeak(const std::string& key, const Value& value, std::size_t size);
+        void CleanUpWeakIfNecessary();
         using Entry = std::pair<std::string, Value>;
         std::list<Entry> m_Order;   // most recent first
         std::unordered_map<std::string, std::list<Entry>::iterator> m_Map;
         std::size_t m_Size = 0, m_Max;
+        bool m_Strong, m_WeakEnabled;
+        // Per key, sorted by size (largest first); cleaned every 10 operations (CLEAN_UP_INTERVAL).
+        std::unordered_map<std::string, std::vector<WeakValue>> m_Weak;
+        int m_WeakOperations = 0;
     };
 
     // Encoded bytes in files under a directory, least recently used dropped beyond maxBytes.
@@ -164,6 +182,8 @@ namespace kiln::image {
             // Bytes of decoded images kept in memory. 0: Coil's default, a fifth of the app's
             // memory class on Android (ActivityManager), 15% of 512 MB elsewhere.
             std::size_t memoryCacheBytes = 0;
+            // MemoryCache.Builder: the strong LRU and the weak references to evicted images.
+            bool memoryCacheStrongReferences = true, memoryCacheWeakReferences = true;
             // The disk cache's directory and size. Empty: <cache dir>/image_cache; 0: 2% of
             // the free space, between 10 and 250 MB.
             std::string diskCacheDirectory;
@@ -180,6 +200,9 @@ namespace kiln::image {
         // The memory cache's image for the request, if it has one that satisfies it (what
         // Execute would return at once); nothing is loaded. Main thread.
         std::optional<ImageResult> Peek(const ImageRequest& request);
+        // The memory cache's image under request.placeholderMemoryCacheKey (the target's onStart
+        // placeholder), if it has one.
+        gfx::ImageBitmap CachedPlaceholder(const ImageRequest& request);
         // ImageRequest.enqueue: loads it in the background (on the main dispatcher) and hands the
         // result over; dispose the job to cancel it (no result then). Preloading: without done.
         rt::Job Enqueue(ImageRequest request, kiln::Function<void(ImageResult)> done = {});

@@ -106,7 +106,11 @@ namespace kiln::foundation {
             if (h->TryMemory(px)) co_return;
             AsyncImageState loading;
             loading.kind = AsyncImageState::Kind::Loading;
-            loading.painter = options.placeholder;
+            // onStart: the memory cache's placeholderMemoryCacheKey image, else the placeholder.
+            std::shared_ptr<Painter> placeholder = options.placeholder;
+            if (gfx::ImageBitmap cached = h->Loader().CachedPlaceholder(h->request))
+                placeholder = std::make_shared<BitmapPainter>(cached, options.filterQuality);
+            loading.painter = placeholder;
             h->Set(std::move(loading));
             image::ImageResult result = co_await h->Loader().Execute(h->Sized(px));
             h->loaded = true;
@@ -116,7 +120,7 @@ namespace kiln::foundation {
                 done.painter = std::make_shared<BitmapPainter>(result.image, options.filterQuality);
                 // maybeNewCrossfadePainter with CrossfadeTransition.Factory: not from memory.
                 if (options.crossfadeMillis > 0 && result.dataSource != image::DataSource::MemoryCache)
-                    done.painter = std::make_shared<CrossfadePainter>(options.placeholder, done.painter, options.contentScale, options.crossfadeMillis);
+                    done.painter = std::make_shared<CrossfadePainter>(placeholder, done.painter, options.contentScale, options.crossfadeMillis);
             } else {
                 done.kind = AsyncImageState::Kind::Error;
                 done.painter = options.error;
