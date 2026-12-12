@@ -245,7 +245,11 @@ namespace kiln::foundation {
                 if (t->followsParent) continue;
                 bool done = true;
                 for (const AnimationState& a : t->Animations()) if (!a.child->finished) done = false;
-                for (const TransitionBase* g : t->Transitions()) if (!g->followsParent && !g->TargetReached()) done = false;
+                for (const TransitionBase* g : t->Transitions()) {
+                    if (!g->followsParent) { if (!g->TargetReached()) done = false; continue; }
+                    // A child that follows this one lists animations that are this one's.
+                    for (const AnimationState& a : g->Animations()) if (!a.child->finished) done = false;
+                }
                 if (done) t->Finish();
             }
         }
@@ -284,17 +288,24 @@ namespace kiln::foundation {
         TransitionCore& Core() { return m_Parent ? *m_Parent : m_Core; }
         const TransitionCore& Core() const { return m_Parent ? *m_Parent : m_Core; }
 
-        // createChildTransition: states come from the parent each composition, no clock of its own.
+        // createChildTransition: no clock of its own. Seeking, both states follow the parent's
+        // (setPlaytimeAfterInitialAndTargetStateEstablished); otherwise only the target does
+        // (updateTarget: on a change, currentState becomes the previous target) and the child
+        // reaches it in a frame of its parent (or with it). `current` (the parent's current
+        // state, transformed) is used only while the parent is not running, when nothing would
+        // move the child.
         void AttachToParent(TransitionCore& parent) { m_Parent = &parent; }
-        void SetStates(const S& current, const S& target) {
-            if (!(target == m_Target.Peek())) {
+        void SetStates(const S& current, const S& target, bool seeking) {
+            const bool parentRunning = m_Parent && m_Parent->Running();
+            if (seeking || !parentRunning) {
+                if (!(target == m_Target.Peek())) { m_Target.Set(target); ++m_SegmentId; }
                 if (!(current == m_Current.Peek())) m_Current.Set(current);
+                return;
+            }
+            if (!(target == m_Target.Peek())) {
+                if (!(m_Current.Peek() == m_Target.Peek())) m_Current.Set(m_Target.Peek());
                 m_Target.Set(target);
                 ++m_SegmentId;
-            } else if (!(current == m_Current.Peek())) {
-                // A child that reached its target in a frame stays there while its parent runs.
-                const bool settledEarly = m_Current.Peek() == m_Target.Peek() && !(current == target);
-                if (!settledEarly) m_Current.Set(current);
             }
         }
 
@@ -435,6 +446,21 @@ namespace kiln::foundation {
         // A child animation of `t` towards valueOf(target) with specFor(segment).
         // forcedInitial: restart from this value (with forcedVelocity) when it is new or the target
         // changes (DeferredAnimation.animate's forcedInitialValue).
+        // The transition that lists the animations made while set (AnimatedEnterExit's are its
+        // EnterExitTransition child's, as upstream creates them on that child, while running on
+        // the parent's clock).
+        inline const TransitionBase*& AnimationOwnerOverride() {
+            thread_local const TransitionBase* owner = nullptr;
+            return owner;
+        }
+        struct ScopedAnimationOwner {
+            const TransitionBase* previous;
+            explicit ScopedAnimationOwner(const TransitionBase* owner) : previous(AnimationOwnerOverride()) { AnimationOwnerOverride() = owner; }
+            ~ScopedAnimationOwner() { Release(); }
+            void Release() { AnimationOwnerOverride() = previous; }
+            ScopedAnimationOwner(const ScopedAnimationOwner&) = delete;
+            ScopedAnimationOwner& operator=(const ScopedAnimationOwner&) = delete;
+        };
         // AnimateChildRef: the child animation itself, its value not read here (a State).
         template<typename S>
         TransitionCore::Child& AnimateChildRef(Transition<S>& t, int dims, const kiln::Function<anim::Vec(const S&)>& valueOf,
@@ -446,7 +472,7 @@ namespace kiln::foundation {
             const anim::Vec initial = valueOf(t.CurrentState());
             auto& child = c.RememberNew<TransitionCore::Child>({}, key, initial, dims, t.SegmentId());
             if (roundTrip && !child.roundTrip) child.roundTrip = *roundTrip;
-            child.owner = &t;
+            child.owner = AnimationOwnerOverride() ? AnimationOwnerOverride() : &t;
             if (child.label != label) child.label = label;
             if (box && !child.box) child.box = *box;
             auto* core = &t.Core();
@@ -587,7 +613,7 @@ namespace kiln::foundation {
             pp->AddTransition(cp);
             return kiln::Function<void()>([pp, cp] { pp->RemoveTransition(cp); });
         }, key);
-        child.SetStates(transform(parent.CurrentState()), transform(parent.TargetState()));
+        child.SetStates(transform(parent.CurrentState()), transform(parent.TargetState()), parent.IsSeeking());
         const std::optional<S> pending = parent.PendingTargetState();
         child.UpdatePendingTarget(pending ? std::optional<T>(transform(*pending)) : std::nullopt);
         if (parent.IsDeferred()) child.MarkDeferred();

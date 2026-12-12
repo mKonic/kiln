@@ -129,6 +129,9 @@ namespace kiln::foundation {
             std::optional<EnterExitState> lastTarget;
             bool startCatchUp = false;
             bool hasBeenVisible = false;
+            // The EnterExitTransition child's own states (createChildTransition): the current
+            // one set at creation, then the previous target on a change, the target once settled.
+            std::optional<EnterExitState> childCurrent, childTarget, childPending;
             // The enter / exit in use: kept from before a target change so an interrupted
             // animation still knows its ends (trackActiveEnter / trackActiveExit).
             std::optional<EnterTransition> activeEnter;
@@ -385,7 +388,22 @@ namespace kiln::foundation {
             if (pendingVisible) return EnterExitState::PreEnter;
             return tracker->hasBeenVisible ? EnterExitState::PostExit : EnterExitState::PreEnter;
         };
-        const EnterExitState current = stateOf(t.CurrentState()), target = stateOf(t.TargetState());
+        const EnterExitState target = stateOf(t.TargetState());
+        if (seeking || !tracker->childCurrent) {
+            tracker->childCurrent = stateOf(t.CurrentState());
+        } else if (tracker->childTarget && *tracker->childTarget != target) {
+            tracker->childCurrent = *tracker->childTarget;
+        }
+        tracker->childTarget = target;
+        if (t.CurrentState() == t.TargetState() && !pending) tracker->childCurrent = target;   // settled
+        if (!seeking) {
+            // updatePendingTarget: a pending state cleared on a settled child becomes its current
+            // one, so the hand-set values of the deferred phase animate back to the target.
+            const std::optional<EnterExitState> pendingNow = pending ? std::optional(stateOf(*pending)) : std::nullopt;
+            if (tracker->childPending && !pendingNow && *tracker->childCurrent == target) tracker->childCurrent = *tracker->childPending;
+            tracker->childPending = pendingNow;
+        }
+        const EnterExitState current = *tracker->childCurrent;
         const std::optional<EnterExitState> pendingState = pending ? std::optional(stateOf(*pending)) : std::nullopt;
         tracker->Update(mutableTransform, pendingState, current, target);
         auto state = tracker->state;
@@ -406,6 +424,11 @@ namespace kiln::foundation {
             return e == EnterExitState::Visible ? visibleValue : e == EnterExitState::PreEnter ? preEnter : postExit;
         };
         using Seg = Transition<bool>::Segment;
+        // AnimatedVisibilityScope: the content sees the enter/exit state as a child transition.
+        // The enter/exit animations below run on t's clock but are listed as this child's.
+        auto& scopeTransition = CreateChildTransition<EnterExitState, bool>(t, stateOf, rt::Key("enterExitScope"), "EnterExitTransition");
+        scopeTransition.followsParent = true;
+        detail::ScopedAnimationOwner listedUnderScope(&scopeTransition);
         // shouldAnimateAlpha / Scale / Veil: each animation is composed only while a side has
         // its part or a hand-set value still needs it, so one that appears later starts from
         // its own rest value.
@@ -466,17 +489,16 @@ namespace kiln::foundation {
         const float slideP = !animateSlide ? 1.0f : AnimateFloat<bool>(t, progressOf(&EnterExitTransitionConfig::slide),
                                                 [&](const Seg&) { return anim::ScaledSpec(specFor(&EnterExitTransitionConfig::slide, slideSpec), slideDistance); },
                                                 rt::Key("slide"), std::nullopt, std::nullopt, "Built-in slide progress");
-        // A hand-off of a hand-set offset: from the last offset to the side's target offset.
+        // A hand-off of a hand-set offset: the offset itself animates in layout (its targets
+        // come from the full size) from the last offset, with the hand-set velocity
+        // (slideAnimation.animate's forcedInitialValue / forcedInitialVelocity).
         const std::optional<IntOffset> slideHandoff = state->SlideHandoffValue();
-        float slideHandoffVelocity = 0;
-        const float slideHandoffP = AnimateFloat<bool>(t, [&](bool) { return slideHandoff ? 1.0f : 0.0f; },
-                                                       [&](const Seg&) { return anim::ScaledSpec(specFor(&EnterExitTransitionConfig::slide, slideSpec), slideDistance); }, rt::Key("slideHandoff"),
-                                                       slideHandoff ? std::optional(anim::Vec{}) : std::nullopt,
-                                                       slideHandoff ? std::optional(anim::Vec{ slideHandoffVelocity, 0, 0, 0 }) : std::nullopt, "Built-in slide hand-off progress");
+        auto* slideHandoffAnim = &CreateDeferredAnimation(t, 2, rt::Key("slideHandoffOffset"));
         const float sizeP = !animateSize ? 1.0f : AnimateFloat<bool>(t, progressOf(&EnterExitTransitionConfig::changeSize),
                                                [&](const Seg&) { return anim::ScaledSpec(specFor(&EnterExitTransitionConfig::changeSize, SizeSpring()), sizeDistance); },
                                                rt::Key("size"), std::nullopt, std::nullopt, "Built-in shrink/expand progress");
 
+        listedUnderScope.Release();
         // Gone unless visible somewhere, held, or pending to show. Upstream remembers
         // hasBeenVisible inside the part that leaves with the content, so the next enter starts
         // from PreEnter.
@@ -485,6 +507,9 @@ namespace kiln::foundation {
         const bool held = exitArg.config.hold && t.IsRunning();
         if (!(forceVisible || t.CurrentState() || t.TargetState() || pendingVisible || held || seeking)) {
             tracker->hasBeenVisible = false;
+            tracker->childCurrent.reset();
+            tracker->childTarget.reset();
+            tracker->childPending.reset();
             return;
         }
 
@@ -497,12 +522,20 @@ namespace kiln::foundation {
         kiln::Function<IntOffset(IntSize)> slideOffset;
         if (slideHandoff) {
             const IntOffset from = *slideHandoff;
-            auto to = slide ? slide->offset : kiln::Function<IntOffset(IntSize)>();
-            const bool visibleTarget = target == EnterExitState::Visible;
-            slideOffset = [from, to, visibleTarget, slideHandoffP](IntSize full) {
-                const IntOffset end = visibleTarget || !to ? IntOffset{} : to(full);
-                return IntOffset{ int(std::lround(float(from.x) + float(end.x - from.x) * slideHandoffP)),
-                                  int(std::lround(float(from.y) + float(end.y - from.y) * slideHandoffP)) };
+            const ui::Offset v = state->slideHandoffVelocity.value_or(ui::Offset{});
+            auto enterSlide = enter.config.slide ? enter.config.slide->offset : kiln::Function<IntOffset(IntSize)>();
+            auto exitSlide = exit.config.slide ? exit.config.slide->offset : kiln::Function<IntOffset(IntSize)>();
+            const EnterExitState hidden = stateOf(false);
+            const anim::SpecPtr spec = specFor(&EnterExitTransitionConfig::slide, slideSpec);
+            slideOffset = [slideHandoffAnim, from, v, enterSlide, exitSlide, hidden, spec](IntSize full) {
+                const anim::Vec& o = slideHandoffAnim->Animate([spec](const Seg&) { return spec; },
+                    [=](const bool& visible) {
+                        const auto& f = visible ? kiln::Function<IntOffset(IntSize)>() : hidden == EnterExitState::PreEnter ? enterSlide : exitSlide;
+                        const IntOffset at = f ? f(full) : IntOffset{};
+                        return anim::Vec{ float(at.x), float(at.y), 0, 0 };
+                    },
+                    anim::Vec{ float(from.x), float(from.y), 0, 0 }, anim::Vec{ v.x, v.y, 0, 0 });
+                return IntOffset{ int(std::lround(o[0])), int(std::lround(o[1])) };
             };
         } else if (slide) {
             auto f = slide->offset;
@@ -560,9 +593,6 @@ namespace kiln::foundation {
             l.originY = o.pivotFractionY;
         });
         if (!veilMatchParent) m = DrawWithContent(std::move(m), drawVeil);
-        // AnimatedVisibilityScope: the content sees the enter/exit state as a child transition.
-        auto& scopeTransition = CreateChildTransition<EnterExitState, bool>(t, stateOf, rt::Key("enterExitScope"), "EnterExitTransition");
-        scopeTransition.followsParent = true;   // the enter/exit animations above are t's
         auto& scope = c.Remember<std::shared_ptr<AnimatedVisibilityScope>>([] { return std::make_shared<AnimatedVisibilityScope>(); }, {}, key);
         scope->transition = &scopeTransition;
         // AnimatedEnterExitMeasurePolicy measures the content with the incoming constraints,

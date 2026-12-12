@@ -454,6 +454,8 @@ namespace kiln::ui {
 
         // Measures dirty nodes (root with the window size) and places what moved.
         void MeasureAndLayout(IntSize window);
+        // requestOnPositionedCallback: the next MeasureAndLayout checks the position-aware nodes.
+        void RequestOnPositionedCallback() { m_LaidOut = true; }
         void Draw(const DrawTarget& target);
         // The window's light for elevation shadows (the host sets it from the display and the
         // window's place on it); unset, the framework light over a window at the display's

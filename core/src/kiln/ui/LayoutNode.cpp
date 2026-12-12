@@ -74,6 +74,10 @@ namespace kiln::ui {
 
     void ModifierNode::InvalidateMeasure() { if (m_Owner) m_Owner->RequestRemeasure(); }
     void ModifierNode::InvalidatePlacement() { if (m_Owner) m_Owner->RequestRelayout(); }
+    void ModifierNode::InvalidateLayerTransform() {
+        InvalidateDraw();
+        if (m_Owner && m_Owner->GetOwner()) m_Owner->GetOwner()->RequestOnPositionedCallback();
+    }
     void ModifierNode::InvalidateParentData() { if (m_Owner) m_Owner->UpdateParentData(); }
 
     bool ModifierNode::IsAttached() const { return m_Owner && m_Owner->GetOwner(); }

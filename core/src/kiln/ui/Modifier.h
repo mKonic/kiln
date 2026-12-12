@@ -222,6 +222,9 @@ namespace kiln::ui {
         // invalidatePlacement / invalidateParentData.
         void InvalidatePlacement();
         void InvalidateParentData();
+        // A layer's transform changed (updateLayerParameters): draw again and run the
+        // onGloballyPositioned callbacks at the next layout pass (requestOnPositionedCallback).
+        void InvalidateLayerTransform();
 
     private:
         friend class LayoutNode;

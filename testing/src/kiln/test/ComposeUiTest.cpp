@@ -318,6 +318,9 @@ namespace kiln::test {
             ~InFrame() { flag = false; }
         } inFrame(m_InFrame);
         Pump();
+        // The frame draws too (Choreographer's draw traversal), into no target: draw-time
+        // reads and their side effects (a veil, a layer block) happen as on a device.
+        m_Owner.Draw(ui::DrawTarget{});
     }
 
     void ComposeUiTest::CheckUiThread() const {
