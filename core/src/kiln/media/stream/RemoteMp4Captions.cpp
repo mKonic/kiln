@@ -48,8 +48,9 @@ namespace kiln::media::stream {
         };
         std::vector<Mp4CaptionTrack> tracks;
         try {
-            if (const auto length = m_Source.Open()) tracks = ReadMp4CaptionTracks(length, read);
+            if (m_Source.Open()) tracks = ReadMp4CaptionTracks(m_Source.Length().value_or(UINT64_MAX), read);
         } catch (const std::exception&) {}
+        if (tracks.empty()) m_Source.Cancel();
         std::optional<Mp4CaptionPlayback> player;
         std::unique_lock lock(m_Mutex);
         m_Preparing = false;

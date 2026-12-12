@@ -174,36 +174,59 @@ TEST(Mp4CaptionReaderFindsCaptionHeadersBeforeReadingAnyFragments) {
 }
 
 TEST(Mp4CaptionReaderRemotePlaybackRestartsSelectedTrack) {
-    struct RangeFixture final : kiln::net::HttpEngine {
+    struct HttpFixture final : kiln::net::HttpEngine {
+        explicit HttpFixture(bool range) : range(range) {}
+        const bool range;
         const Bytes movie = File(false, true);
-        kiln::net::HttpResponse Execute(const kiln::net::HttpRequest& req, kiln::net::HttpCall&) override {
+        kiln::net::HttpResponse Execute(const kiln::net::HttpRequest& req, kiln::net::HttpCall& call) override {
+            if (!range) {
+                if (call.bodySink) call.bodySink(200, -1, movie);
+                return { .status = 200 };
+            }
             if (req.headers.Get("Range") != "bytes=0-65535") return { .status = 416 };
             return { .status = 206, .headers = { { "Content-Range", "bytes 0-" + std::to_string(movie.size() - 1) + "/" + std::to_string(movie.size()) } },
                      .body = std::string(reinterpret_cast<const char*>(movie.data()), movie.size()) };
         }
     };
-    RemoteMp4Captions captions(std::make_shared<RangeFixture>(), "https://fixture.test/captions.mp4");
-    auto poll = [&](auto at, auto done) {
-        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-        do {
-            auto update = captions.Poll(at);
-            if (done(update) || update.failed) return update;
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        } while (std::chrono::steady_clock::now() < until);
-        return captions.Poll(at);
-    };
-    auto metadata = poll(0, [](const auto& u) { return u.formats.has_value(); });
-    CHECK(metadata.formats && metadata.formats->size() == 1 && metadata.formats->front().id == "7");
-    if (!metadata.formats || metadata.formats->empty()) return;
-    const auto advance = [&](auto at) { return poll(at, [](const auto& u) { return u.cue.has_value(); }); };
-    captions.Select(0);
-    auto first = advance(300'000);
-    CHECK(first.cue && first.cue->startTimeUs == 250'000 && first.cue->cues.size() == 1 && first.cue->cues.front().text.Text() == "Hi");
-    auto clear = advance(700'000);
-    CHECK(clear.cue && clear.cue->startTimeUs == 650'000 && clear.cue->cues.empty());
-    captions.Select({});
-    CHECK(!captions.Poll(300'000).cue);
-    captions.Select(0);
-    auto restored = advance(300'000);
-    CHECK(restored.cue && restored.cue->cues.size() == 1 && restored.cue->cues.front().text.Text() == "Hi");
+    for (bool ranges : { false, true }) {
+        RemoteMp4Captions captions(std::make_shared<HttpFixture>(ranges), "https://fixture.test/captions.mp4");
+        auto poll = [&](auto at, auto done) {
+            const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+            do {
+                auto update = captions.Poll(at);
+                if (done(update) || update.failed) return update;
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            } while (std::chrono::steady_clock::now() < until);
+            return captions.Poll(at);
+        };
+        auto metadata = poll(0, [](const auto& u) { return u.formats.has_value(); });
+        CHECK(metadata.formats && metadata.formats->size() == 1 && metadata.formats->front().id == "7");
+        if (!metadata.formats || metadata.formats->empty()) continue;
+        const auto advance = [&](auto at) { return poll(at, [](const auto& u) { return u.cue.has_value(); }); };
+        captions.Select(0);
+        auto first = advance(300'000);
+        CHECK(first.cue && first.cue->startTimeUs == 250'000 && first.cue->cues.size() == 1 && first.cue->cues.front().text.Text() == "Hi");
+        auto clear = advance(700'000);
+        CHECK(clear.cue && clear.cue->startTimeUs == 650'000 && clear.cue->cues.empty());
+        captions.Select({});
+        CHECK(!captions.Poll(300'000).cue);
+        captions.Select(0);
+        auto restored = advance(300'000);
+        CHECK(restored.cue && restored.cue->cues.size() == 1 && restored.cue->cues.front().text.Text() == "Hi");
+    }
+}
+
+TEST(Mp4CaptionReaderDoesNotReadPastTheStaticSampleRanges) {
+    const auto init = File(false, true);
+    const auto file = Join({ init, Box("free", Bytes(64)), Box("mdat", Bytes(1024)) });
+    bool readTail = false;
+    const auto tracks = ReadMp4CaptionTracks(UINT64_MAX, [&](auto at, void* dest, auto size) {
+        if (at >= file.size()) return std::size_t(0);
+        const auto count = std::min<std::size_t>({ size, 7, file.size() - at });
+        readTail |= at + count > init.size();
+        std::memcpy(dest, file.data() + at, count);
+        return count;
+    });
+    CHECK(!readTail);
+    CHECK(tracks.size() == 1 && tracks.front().samples.size() == 2);
 }

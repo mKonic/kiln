@@ -1,6 +1,6 @@
 #pragma once
 
-#include "kiln/media/stream/HttpRangeSource.h"
+#include "kiln/media/stream/HttpMediaSource.h"
 #include "kiln/media/stream/Mp4CaptionPlayback.h"
 
 #include <condition_variable>
@@ -26,7 +26,7 @@ namespace kiln::media::stream {
         bool WantsRead() const;
         void Run();
 
-        HttpRangeSource m_Source;
+        HttpMediaSource m_Source;
         mutable std::mutex m_Mutex;
         std::condition_variable m_Ready;
         std::optional<std::size_t> m_Track;

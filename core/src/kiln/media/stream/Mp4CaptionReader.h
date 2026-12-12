@@ -27,6 +27,7 @@ namespace kiln::media::stream {
 
     // QuickTime c608 tracks from a seekable MP4/MOV, including fragmented files.
     // Reads metadata and sample tables, not audio/video or caption payloads.
+    // Pass UINT64_MAX for an HTTP response without a declared length.
     std::vector<Mp4CaptionTrack> ReadMp4CaptionTracks(std::uint64_t length, const Mp4CaptionReadAt& readAt);
 
     // Media3's c608/cdat transformation. Returns the two-byte (field-one) CEA-608 pairs.

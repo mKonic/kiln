@@ -39,10 +39,15 @@ namespace kiln::media::stream {
                 bytes = bytes.subspan(n);
             }
         }
-        Box ReadBox(const Mp4CaptionReadAt& read, std::uint64_t pos, std::uint64_t end) {
+        Box ReadBox(const Mp4CaptionReadAt& read, std::uint64_t pos, std::uint64_t end, bool allowEof = false) {
             std::array<std::uint8_t, 8> bytes;
-            if (end - pos < bytes.size()) throw std::invalid_argument("truncated MP4 header");
-            ReadExactly(read, pos, bytes);
+            if (end < pos || end - pos < bytes.size()) throw std::invalid_argument("truncated MP4 header");
+            if (allowEof) {
+                const auto first = read(pos, bytes.data(), bytes.size());
+                if (!first) return {};
+                if (first > bytes.size()) throw std::invalid_argument("invalid MP4 source read");
+                ReadExactly(read, pos + first, std::span(bytes).subspan(first));
+            } else ReadExactly(read, pos, bytes);
             std::uint64_t size = Be32(bytes), header = 8;
             const auto tag = Be32(Bytes(bytes).subspan(4));
             if (size == 1) {
@@ -197,7 +202,8 @@ namespace kiln::media::stream {
             return samples;
         }
 
-        std::vector<Mp4CaptionSample> ReadStaticSamples(const Mp4CaptionReadAt& read, Box stbl, const std::vector<Box>& media,
+        std::vector<Mp4CaptionSample> ReadStaticSamples(const Mp4CaptionReadAt& read, Box stbl,
+                                                        const kiln::Function<bool(std::uint64_t, std::uint32_t)>& inMdat,
                                                         std::size_t descriptions, std::uint64_t length, Wide& time) {
             auto sizeBox = Child(read, stbl, Tag("stsz"));
             if (!sizeBox) sizeBox = Child(read, stbl, Tag("stz2"));
@@ -238,8 +244,7 @@ namespace kiln::media::stream {
                     const auto pts = Time(time + composition.Next());
                     time += durations.Next();
                     if (position > length || size > length - position) throw std::invalid_argument("MP4 sample outside source");
-                    if (size >= 8 && InMdat(media, position, size))
-                        result.push_back({ pts, position, size });
+                    if (size >= 8 && inMdat(position, size)) result.push_back({ pts, position, size });
                     position += size;
                 }
             }
@@ -380,14 +385,39 @@ namespace kiln::media::stream {
             return result;
         }
 
+        struct MediaBoxes {
+            const Mp4CaptionReadAt& read;
+            std::uint64_t length, next = 0;
+            std::vector<Box> media, fragments;
+
+            bool Advance() {
+                if (length - next < 8) return false;
+                const auto box = ReadBox(read, next, length, length == UINT64_MAX);
+                if (!box) { next = length; return false; }
+                next = box.end;
+                if (box.type == Tag("mdat")) media.push_back(box);
+                else if (box.type == Tag("moof")) fragments.push_back(box);
+                return true;
+            }
+            bool Contains(std::uint64_t at, std::uint32_t size) {
+                // For ordinary fast-start MP4, the first mdat header proves the
+                // range. Do not skip the entire file just to inspect its tail.
+                while (next <= at && Advance()) {}
+                return InMdat(media, at, size);
+            }
+        };
+
         std::optional<Mp4CaptionTrack> ReadTrack(const Mp4CaptionReadAt& read, const CaptionTrackBox& track, Box movie,
-                                                 const std::vector<Box>& media, const std::vector<Box>& fragments,
-                                                 std::uint32_t movieScale, std::uint64_t length) {
+                                                 MediaBoxes& boxes, bool fragmented, std::uint32_t movieScale) {
             Wide time = 0;
             Mp4CaptionTrack result;
-            result.samples = ReadStaticSamples(read, track.stbl, media, track.descriptions, length, time);
-            if (!fragments.empty()) ReadFragmentSamples(read, fragments, media, track.id, track.descriptions,
-                                                        ReadFragmentDefaults(read, movie, track.id), time, result.samples);
+            result.samples = ReadStaticSamples(read, track.stbl, [&](auto at, auto size) { return boxes.Contains(at, size); },
+                                               track.descriptions, boxes.length, time);
+            if (fragmented || result.samples.empty()) {
+                while (boxes.Advance()) {}
+                if (!boxes.fragments.empty()) ReadFragmentSamples(read, boxes.fragments, boxes.media, track.id, track.descriptions,
+                                                                   ReadFragmentDefaults(read, movie, track.id), time, result.samples);
+            }
             if (result.samples.empty()) return {};
             result.samples = ApplyEdits(read, Child(read, Child(read, track.track, Tag("edts")), Tag("elst")),
                                         movieScale, track.header.timescale, std::move(result.samples));
@@ -419,19 +449,13 @@ namespace kiln::media::stream {
             const auto movie = Child(readAt, Box{ .end = length }, Tag("moov"));
             const auto tracks = ReadCaptionTrackBoxes(readAt, movie);
             if (tracks.empty()) return result;
-            std::vector<Box> media, fragments;
-            for (std::uint64_t pos = 0; length - pos >= 8;) {
-                const auto box = ReadBox(readAt, pos, length);
-                if (box.type == Tag("mdat")) media.push_back(box);
-                else if (box.type == Tag("moof")) fragments.push_back(box);
-                pos = box.end;
-            }
-            if (media.empty()) return result;
+            MediaBoxes boxes{ .read = readAt, .length = length };
+            const bool fragmented = bool(Child(readAt, movie, Tag("mvex")));
             const auto mvhd = Child(readAt, movie, Tag("mvhd"));
             const auto movieScale = mvhd ? ReadHeader(readAt, mvhd, false).timescale : 0;
-            for (const auto& box : tracks) {
+            for (const auto& trackBox : tracks) {
                 try {
-                    if (auto track = ReadTrack(readAt, box, movie, media, fragments, movieScale, length))
+                    if (auto track = ReadTrack(readAt, trackBox, movie, boxes, fragmented, movieScale))
                         result.push_back(std::move(*track));
                 } catch (const std::invalid_argument&) {
                     // One malformed caption track doesn't prevent A/V or other caption tracks.

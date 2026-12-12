@@ -80,9 +80,9 @@ namespace kiln::android {
             std::string url;
             std::shared_ptr<std::vector<std::uint8_t>> bytes;
             std::vector<std::uint64_t> captionBoxTypes; // separate c608 tracks read by kiln
-            std::unique_ptr<media::stream::HttpRangeSource> rangeAv;
-            std::uint64_t rangeSize = 0;
-            std::mutex rangeMutex; // Its platform extractors may read on different Binder threads.
+            std::unique_ptr<media::stream::HttpMediaSource> httpAv;
+            std::optional<std::uint64_t> httpAvSize;
+            std::mutex httpAvMutex; // Its platform extractors may read on different Binder threads.
             ~Source() { if (fd >= 0) close(fd); }
         };
 
@@ -124,16 +124,19 @@ namespace kiln::android {
             const auto start = std::uint64_t(offset);
             // Binder's CallbackDataSource retains a short final read when the next
             // read returns zero. Returning -1 discards that read as an I/O error.
-            const auto length = source.rangeAv ? source.rangeSize : LocalSourceSize(source);
-            if (start >= length) return 0;
+            const auto length = source.httpAv ? source.httpAvSize : std::optional(LocalSourceSize(source));
+            if (length && start >= *length) return 0;
             std::size_t n = 0;
-            if (source.rangeAv) {
-                auto out = std::span(static_cast<std::uint8_t*>(buffer), std::size_t(std::min<std::uint64_t>(size, length - start)));
+            if (source.httpAv) {
+                auto out = std::span(static_cast<std::uint8_t*>(buffer), length ? std::size_t(std::min<std::uint64_t>(size, *length - start)) : size);
                 try {
-                    std::lock_guard lock(source.rangeMutex);
+                    std::lock_guard lock(source.httpAvMutex);
                     while (n < out.size()) {
-                        const auto got = source.rangeAv->ReadAt(start + n, out.subspan(n));
-                        if (!got) return -1;
+                        const auto got = source.httpAv->ReadAt(start + n, out.subspan(n));
+                        if (!got) {
+                            if (length) return -1;
+                            break; // unknown-length HTTP response reached EOF
+                        }
                         n += got;
                     }
                 } catch (const std::exception&) { return -1; }
@@ -152,20 +155,22 @@ namespace kiln::android {
         }
         ssize_t CaptionMaskedAvSize(void* user) {
             const auto& source = *static_cast<const Source*>(user);
-            return ssize_t(source.rangeAv ? source.rangeSize : LocalSourceSize(source));
+            if (!source.httpAv) return ssize_t(LocalSourceSize(source));
+            return source.httpAvSize ? ssize_t(*source.httpAvSize) : -1;
         }
         bool OpenRemoteMp4Av(Source& source) {
             try {
-                auto reader = std::make_unique<media::stream::HttpRangeSource>(net::GetHttpEngine(), source.url);
-                const auto length = reader->Open();
-                if (!length || length > std::uint64_t(std::numeric_limits<ssize_t>::max())) return false;
-                auto boxes = media::stream::ReadMp4CaptionBoxTypes(length, [&](auto at, void* dest, auto bytes) {
+                auto reader = std::make_unique<media::stream::HttpMediaSource>(net::GetHttpEngine(), source.url);
+                if (!reader->Open()) return false;
+                const auto length = reader->Length();
+                if (length && *length > std::uint64_t(std::numeric_limits<ssize_t>::max())) return false;
+                auto boxes = media::stream::ReadMp4CaptionBoxTypes(length.value_or(UINT64_MAX), [&](auto at, void* dest, auto bytes) {
                     return reader->ReadAt(at, std::span(static_cast<std::uint8_t*>(dest), bytes));
                 });
                 if (boxes.empty()) return false;
                 source.captionBoxTypes = std::move(boxes);
-                source.rangeSize = length;
-                source.rangeAv = std::move(reader);
+                source.httpAvSize = length;
+                source.httpAv = std::move(reader);
                 return true;
             } catch (const std::exception&) { return false; }
         }
@@ -954,7 +959,7 @@ namespace kiln::android {
                         const std::string_view mime(value);
                         if (!m_Source->url.empty() && (mime.find("matroska") != std::string_view::npos || mime.ends_with("/webm"))) {
                             m_RemoteMatroskaText = std::make_unique<media::stream::RemoteMatroskaText>(net::GetHttpEngine(), m_Source->url);
-                        } else if (!m_Source->url.empty() && (m_Source->rangeAv || mime.ends_with("/mp4") || mime.ends_with("/quicktime"))) {
+                        } else if (!m_Source->url.empty() && (m_Source->httpAv || mime.ends_with("/mp4") || mime.ends_with("/quicktime"))) {
                             m_RemoteMp4Captions = std::make_unique<media::stream::RemoteMp4Captions>(net::GetHttpEngine(), m_Source->url);
                         } else if (mime == "video/mp2ts" || mime == media::stream::MimeTypes::VIDEO_MP2T) {
                             const auto first = std::ranges::find(m_Types, media::TrackType::Video);
@@ -1053,7 +1058,9 @@ namespace kiln::android {
 
             void SeekProgressiveTrack(Track& t, std::int64_t positionUs) {
                 const auto result = AMediaExtractor_seekTo(t.extractor, positionUs, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
-                if (!m_RemoteTsCaptions && !m_RemoteMatroskaText) return;                const auto canDecodeHere = [&] {
+                const bool sequentialMp4 = m_Source && m_Source->httpAv && !m_Source->httpAv->UsesRanges();
+                if (!m_RemoteTsCaptions && !m_RemoteMatroskaText && !sequentialMp4) return;
+                const auto canDecodeHere = [&] {
                     return AMediaExtractor_getSampleTrackIndex(t.extractor) >= 0 &&
                            (!t.video || (AMediaExtractor_getSampleFlags(t.extractor) & AMEDIAEXTRACTOR_SAMPLE_FLAG_SYNC));
                 };
