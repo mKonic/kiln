@@ -218,7 +218,7 @@ namespace kiln::work {
             b = (b & ~(0xC0ull << 56)) | (0x80ull << 56);                  // the IETF variant
             char out[37];
             std::snprintf(out, sizeof out, "%08" PRIx32 "-%04" PRIx32 "-%04" PRIx32 "-%04" PRIx32 "-%012" PRIx64, std::uint32_t(a >> 32),
-                          std::uint32_t((a >> 16) & 0xFFFF), std::uint32_t(a & 0xFFFF), std::uint32_t(b >> 48), b & 0xFFFFFFFFFFFFull);
+                          std::uint32_t((a >> 16) & 0xFFFF), std::uint32_t(a & 0xFFFF), std::uint32_t(b >> 48), std::uint64_t(b & 0xFFFFFFFFFFFFull));
             return out;
         }
 

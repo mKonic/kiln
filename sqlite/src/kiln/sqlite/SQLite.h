@@ -67,8 +67,10 @@ namespace kiln::sqlite {
         void Bind(int index, T v) { BindLong(index, std::int64_t(v)); }
         // Binds args to parameters 1, 2, ...
         template<typename... A> Statement& BindAll(const A&... args) {
-            int i = 0;
-            (Bind(++i, args), ...);
+            if constexpr (sizeof...(A) > 0) {
+                int i = 0;
+                (Bind(++i, args), ...);
+            }
             return *this;
         }
 

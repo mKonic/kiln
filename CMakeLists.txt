@@ -331,6 +331,8 @@ file(GLOB KILN_TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 # tests/capi: content written in C against include/kiln (the header must stay valid C).
 file(GLOB KILN_CAPI_TEST_SOURCES CONFIGURE_DEPENDS tests/capi/*.c tests/capi/*.cpp)
 set_source_files_properties(${KILN_CAPI_TEST_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Wpedantic;-Werror")
+# Only the upstream quantizer tests include mcu's private implementation headers.
+set_source_files_properties(tests/ColorQuantizerTests.cpp PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/vendor/material-color-utilities")
 add_executable(kiln_tests ${KILN_TEST_SOURCES} ${KILN_CAPI_TEST_SOURCES})
 # App resources as an app has them: R:: names and, everywhere (no Android Resources in the test
 # process), the generated tables.

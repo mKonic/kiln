@@ -7,6 +7,7 @@
 #include "kiln/lifecycle/ProcessLifecycleOwner.h"
 #include "kiln/image/ImageLoader.h"
 #include "kiln/Trace.h"
+#include "kiln/runtime/AnimationTime.h"
 #include "kiln/text/HighContrastText.h"
 
 #include <optional>
@@ -651,6 +652,12 @@ namespace kiln {
 
     void App::Frame(double timeSeconds) {
         trace::Section frameSection("kiln:frame");
+#ifdef __ANDROID__
+        rt::AnimationTimeScope animationTime(std::int64_t(timeSeconds * 1000));
+#else
+        // GLFW's clock starts at initialization, not boot.
+        rt::AnimationTimeScope animationTime(rt::AnimationTimeScope::Millis());
+#endif
         m_MainPresented = false;
         for (auto& w : m_Windows) w->presented = false;
         m_FramePending = false;

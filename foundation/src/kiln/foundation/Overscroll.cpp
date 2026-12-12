@@ -1,6 +1,7 @@
 #include "kiln/foundation/Overscroll.h"
 #include <kiln/Function.h>
 
+#include "kiln/runtime/AnimationTime.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/Draw.h"
@@ -13,9 +14,6 @@ namespace kiln::foundation {
     using namespace ui;
 
     namespace {
-        std::int64_t NowMillis() {
-            return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-        }
         constexpr float FlingDestretchFactor = 4;
         // EdgeEffectCompat.flingDistance: the platform spline fling's travel for a velocity.
         float FlingDistance(float density, float velocity) {
@@ -27,7 +25,7 @@ namespace kiln::foundation {
         }
     }
 
-    std::int64_t OverscrollEffect::Now() const { return clock ? clock() : NowMillis(); }
+    std::int64_t OverscrollEffect::Now() const { return clock ? clock() : rt::AnimationTimeScope::Millis(); }
 
     float OverscrollEffect::PullTop(float dy) {
         const float consumed = m_Top.OnPullDistance(dy / m_Size.height, 0.5f, Now()) * m_Size.height;
@@ -207,7 +205,7 @@ namespace kiln::foundation {
                 e.density = s.density;
                 e.UpdateSize(s.GetSize());
                 float sx = 0, sy = 0;
-                if (e.Advance(e.clock ? e.clock() : NowMillis(), sx, sy)) {
+                if (e.Advance(e.clock ? e.clock() : rt::AnimationTimeScope::Millis(), sx, sy)) {
                     auto weak = std::weak_ptr<OverscrollEffect>(params.effect);
                     rt::Dispatcher::Main().Post([weak] { if (auto p = weak.lock()) p->Invalidate(); });
                 }

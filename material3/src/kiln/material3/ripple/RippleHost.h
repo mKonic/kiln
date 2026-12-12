@@ -2,7 +2,7 @@
 
 // The platform press ripple as Compose hosts it on Android (material3-ripple androidMain):
 // RippleDrawable in its patterned style (frameworks/base RippleDrawable.java,
-// RippleAnimationSession.java, android-16.0.0_r2) drawn the way HWUI's AnimatedRippleDrawable
+// RippleAnimationSession.java, android-17.0.0_r2) drawn the way HWUI's AnimatedRippleDrawable
 // does, RippleHostView's state timing, and RippleContainer's pool of five hosts per window.
 
 #include "kiln/runtime/Task.h"
@@ -26,14 +26,14 @@ namespace kiln::material3::ripple {
     // only the pressed and enabled states are ever set, so the focus / hover background is unused.
     class RippleDrawable {
     public:
-        // One RippleAnimationSession. Times are AnimationUtils.currentAnimationTimeMillis.
+        // Animators run on frame time; RippleAnimationSession measures the exit delay with uptime.
         struct Session {
             float touchX = 0, touchY = 0;
             float originX = 0, originY = 0;   // the hotspot bounds' (integer) centre
             float radius = 0;                 // getComputedRadius()
             float width = 0, height = 0;      // shader resolution
             Color color;                      // fixed when the session starts
-            std::int64_t start = 0;
+            std::int64_t start = 0, startUptime = 0;
             std::optional<std::int64_t> exitStart;   // the exit animator's start, after its delay
             float exitFrom = 0.5f;                   // the progress it starts from
             std::optional<std::int64_t> end;         // the first exit animator's end: onSessionEnd
@@ -61,7 +61,8 @@ namespace kiln::material3::ripple {
         void Hide() { m_Sessions.clear(); Invalidate(); }
 
         // drawPatterned at frame time `now` (ms).
-        void Draw(ui::DrawScope& s, std::int64_t now);
+        void Draw(ui::DrawScope& s, std::int64_t now, std::int64_t uptime);
+        void Draw(ui::DrawScope& s, std::int64_t now) { Draw(s, now, now); }
         // Sessions still running or about to start: the host keeps drawing frames.
         bool Animating() const { return m_AddRipple || m_ExitingAnimation || !m_Sessions.empty(); }
         const std::vector<Session>& Sessions() const { return m_Sessions; }

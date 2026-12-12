@@ -130,7 +130,7 @@ kind = "git"
 repo = "https://github.com/material-foundation/material-color-utilities.git"
 branch = "main"
 checkout = "~/dev/os/inspiration/material-color-utilities"
-rev = "194144d"      # 2026-11-14, no change in cpp/; vendored copy (bd811e4) in vendor/material-color-utilities
+rev = "e7dd2e6"      # 2026-12-12, Java-equivalent quantization and stable score ordering
 
 [[material-color-utilities.group]]
 name = "cpp"
@@ -141,7 +141,7 @@ paths = ["cpp"]
 kind = "git"
 repo = "https://skia.googlesource.com/skia"
 branch = "main"
-rev = "741278733a"      # 2026-11-14, no change in the shadow paths; copied files: vendor/skia-shadow/VENDORED.txt
+rev = "89443a21ba"   # 2026-12-12: pointer annotations, cache keys and tight-bounds extrema outside the extracted subset (VENDORED.txt)
 
 [[skia.group]]
 name = "shadow"
@@ -171,7 +171,7 @@ kind = "git"
 repo = "https://github.com/coil-kt/coil.git"
 branch = "main"
 checkout = "~/dev/os/inspiration/coil"
-rev = "a6cc8e3"          # 2026-11-14
+rev = "b0a756c"          # 2026-12-12, baseline profiles and Kotlin annotations only
 
 [[coil.group]]
 name = "image"
@@ -184,7 +184,7 @@ kind = "git"
 repo = "https://github.com/googlesamples/play-billing-samples.git"
 branch = "main"
 checkout = "~/dev/os/inspiration/play-billing-samples"
-rev = "e15a5db"          # 2026-11-14
+rev = "9a0ff8e"          # 2026-12-12, no changes to purchases
 
 [[play-billing-samples.group]]
 name = "purchases"
@@ -216,7 +216,7 @@ paths = ["libraries/session/src/main/java/androidx/media3/session/MediaNotificat
 [aosp-frameworks-base]
 kind = "gitiles"
 repo = "https://android.googlesource.com/platform/frameworks/base"
-rev = "android-17.0.0_r1"
+rev = "android-17.0.0_r2"    # Uptime for ripple exit delay, frame time for EdgeEffect. Speech uses the platform services directly.
 track = "tag:android-1*"
 
 [[aosp-frameworks-base.group]]

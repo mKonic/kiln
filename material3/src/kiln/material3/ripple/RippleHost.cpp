@@ -2,6 +2,7 @@
 #include <kiln/Function.h>
 
 #include "kiln/animation/Easing.h"
+#include "kiln/runtime/AnimationTime.h"
 
 #include <algorithm>
 #include <chrono>
@@ -70,7 +71,7 @@ namespace kiln::material3::ripple {
         return s.noiseFrom + (s.noiseTo - s.noiseFrom) * f;
     }
 
-    void RippleDrawable::Draw(ui::DrawScope& s, std::int64_t now) {
+    void RippleDrawable::Draw(ui::DrawScope& s, std::int64_t now, std::int64_t uptime) {
         // onSessionEnd removed the sessions whose exit animators finished.
         std::erase_if(m_Sessions, [now](const Session& x) { return x.end && now >= *x.end; });
         s.Save();
@@ -94,15 +95,17 @@ namespace kiln::material3::ripple {
             session.height = float(m_Height);
             session.color = m_Color;
             session.start = now;
-            // The noise phase starts at the creation time and runs MAX_NOISE_PHASE (7000 / 214) past it.
+            session.startUptime = uptime;
+            // RippleDrawable seeds the shader on frame time; the session's loop ends at
+            // mStartTime (uptime) + MAX_NOISE_PHASE.
             session.noiseFrom = float(now);
-            session.noiseTo = float(now + kNoiseDuration / 214);
+            session.noiseTo = float(uptime + kNoiseDuration / 214);
             m_Sessions.push_back(session);
         }
         if (shouldExit) {
             for (Session& x : m_Sessions) {
                 // exitHardware: from the current progress to 1, delayed until the enter finishes.
-                const std::int64_t begin = now + std::max<std::int64_t>(kEnterDuration - (now - x.start), 0);
+                const std::int64_t begin = now + std::max<std::int64_t>(kEnterDuration - (uptime - x.startUptime), 0);
                 x.exitFrom = Progress(x, begin);
                 x.exitStart = begin;
                 // A second exit restarts the animator; the first one's end still ends the session.
@@ -197,7 +200,8 @@ namespace kiln::material3::ripple {
 
     void RippleHostView::Draw(ui::DrawScope& s) {
         if (!m_Ripple) return;
-        m_Ripple->Draw(s, rt::Dispatcher::Main().LastFrameTimeNanos() / 1'000'000);
+        const auto frame = rt::AnimationTimeScope::Millis();
+        m_Ripple->Draw(s, frame, rt::Dispatcher::Main().VirtualTime() ? frame : UptimeMillis());
         // The render thread animates running ripples; here each frame draws them again.
         if (m_Ripple->Animating() && !m_Frames.Active()) {
             m_Frames = rt::Launch(rt::Dispatcher::Main(), [](RippleHostView* self) -> rt::Task<> {

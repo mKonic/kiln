@@ -1,5 +1,6 @@
 #include "Check.h"
 #include "kiln/animation/Animation.h"
+#include "kiln/runtime/AnimationTime.h"
 #include "kiln/ui/MediaQuery.h"
 #include <numbers>
 #include <kiln/Function.h>
@@ -278,6 +279,36 @@ TEST(MaterialThemeProvidesTheRippleAsIndication) {
     CHECK(onAddsNode && offAddsNothing);
     CHECK(std::fabs(ripple::RippleEndRadius({ 2, 1 }, true, { 30, 40 }) - 45) < 1e-4f);
     CHECK(std::fabs(ripple::RippleEndRadius({ 2, 1 }, false, { 30, 40 }) - 25) < 1e-4f);
+}
+
+TEST(AnimationTimeUsesUptimeOutsideFramesAndDoesNotRewindAfterInput) {
+    const auto input = rt::AnimationTimeScope::Millis();
+    {
+        rt::AnimationTimeScope delayed(input - 30);
+        CHECK_EQ(rt::AnimationTimeScope::Millis(), input);
+        {
+            rt::AnimationTimeScope next(input + 16);
+            CHECK_EQ(rt::AnimationTimeScope::Millis(), input + 16);
+        }
+        CHECK_EQ(rt::AnimationTimeScope::Millis(), input);
+    }
+    CHECK(rt::AnimationTimeScope::Millis() >= input);
+}
+
+TEST(PressRippleExitDelayUsesUptimeWhenFrameTimeLags) {
+    ripple::RippleDrawable d(true);
+    d.SetBounds(100, 50);
+    ui::DrawScope scope({}, ui::LayoutDirection::Ltr, {});
+    d.SetPressedState(true);
+    d.Draw(scope, 1000, 1005);
+    CHECK_EQ(d.Sessions().front().noiseFrom, 1000);
+    CHECK_EQ(d.Sessions().front().noiseTo, 1037);
+    d.SetPressedState(false);
+    // Only 200 ms of frame time but 250 ms of uptime: schedule the remaining 200 ms.
+    d.Draw(scope, 1200, 1255);
+    CHECK(d.Sessions().front().exitStart == 1400);
+    d.Draw(scope, 1775, 1780);
+    CHECK(d.Sessions().empty());
 }
 
 TEST(PressRipplesFollowThePlatformTimeline) {
