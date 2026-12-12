@@ -1,4 +1,5 @@
 #include "kiln/media/Camera.h"
+#include "kiln/media/ConcurrentCamera.h"
 
 #include "kiln/Log.h"
 #include "kiln/graphics/Image.h"
@@ -362,7 +363,23 @@ namespace kiln::media {
         }
     };
 
+    struct detail::ConcurrentOpen {
+        std::array<std::weak_ptr<Camera::Impl>, 2> members;
+        std::array<bool, 2> ready{};
+        bool started = false, stopped = false;
+
+        void Opened(std::size_t slot);
+        void Stop(CameraState::Error error, const std::string& message);
+    };
+
+    namespace {
+        std::weak_ptr<detail::ConcurrentOpen> g_ConcurrentOpen;
+        std::vector<std::weak_ptr<Camera::Impl>> g_SingleCameras;
+    }
+
     struct Camera::Impl : std::enable_shared_from_this<Impl> {
+        std::shared_ptr<detail::ConcurrentOpen> group;
+        std::size_t groupSlot = 0;
         CameraInfo info;
         CameraOptions options;
         std::uint64_t handle = 0;
@@ -522,6 +539,7 @@ namespace kiln::media {
 
         void Configure() {
             if (ConfigureOutputs() || !open) return;
+            if (group) { group->Stop(CameraState::Error::StreamConfig, "A concurrent camera could not configure its outputs."); return; }
             const auto revision = requestRevision;
             SetState([](CameraState& s) {
                 s.error = CameraState::Error::StreamConfig;
@@ -531,10 +549,14 @@ namespace kiln::media {
         }
 
         void OnOpened() {
+            if (group) { group->Opened(groupSlot); return; }
             open = true;
             // StateFlow collectors resume synchronously and may immediately queue a still.
             const bool configured = ConfigureOutputs();
-            if (!open) return;
+            if (open) PublishOpen(configured);
+        }
+
+        void PublishOpen(bool configured) {
             SetState([&](CameraState& s) {
                 s.type = CameraState::Type::Open;
                 s.error = configured ? CameraState::Error::None : CameraState::Error::StreamConfig;
@@ -543,6 +565,8 @@ namespace kiln::media {
         }
         void OnError(CameraState::Error e, std::string message) {
             const bool fatal = e != CameraState::Error::OtherRecoverable;
+            if (group && fatal) { group->Stop(e, message); return; }
+            if (group && group->stopped) return;
             if (fatal) Lost();
             SetState([&](CameraState& s) {
                 s.error = e;
@@ -608,6 +632,7 @@ namespace kiln::media {
         }
 
         void OnResult(const CameraFrameResult& r) {
+            if (group && (!open || group->stopped)) return;
             if (Extended()) {
                 if (!open || r.requestRevision != requestRevision) return;
                 const bool aeReady = r.aeState < 0 || r.aeState == kAeStateConverged || r.aeState == kAeStateFlashRequired || r.aeState == kAeStateLocked;
@@ -661,6 +686,51 @@ namespace kiln::media {
             Apply();
         }
     };
+
+    void detail::ConcurrentOpen::Opened(std::size_t slot) {
+        if (stopped || started) return;
+        ready[slot] = true;
+        if (!ready[0] || !ready[1]) return;
+        std::array cameras{ members[0].lock(), members[1].lock() };
+        if (!cameras[0] || !cameras[1]) {
+            Stop(CameraState::Error::CameraFatal, "A concurrent camera was released during open.");
+            return;
+        }
+        started = true;
+        // Camera2 needs all devices open before creating the first capture session. NDK
+        // CreateCaptureSession reports configuration synchronously; serialize the two calls.
+        for (const auto& camera : cameras) {
+            camera->open = true;
+            if (!camera->ConfigureOutputs()) {
+                Stop(CameraState::Error::StreamConfig, "A concurrent camera could not configure its outputs.");
+                return;
+            }
+            if (stopped) return;
+        }
+        for (const auto& camera : cameras) {
+            if (stopped) return;
+            camera->PublishOpen(true);
+        }
+    }
+
+    void detail::ConcurrentOpen::Stop(CameraState::Error error, const std::string& message) {
+        if (std::exchange(stopped, true)) return;
+        const std::array cameras{ members[0].lock(), members[1].lock() };
+        // Invalidate both handles and close devices before any listener can open a replacement.
+        for (const auto& camera : cameras) if (camera) camera->open = false;
+        for (const auto& camera : cameras) if (camera) {
+            const auto handle = std::exchange(camera->handle, 0);
+            if (handle && Host().close) Host().close(handle);
+        }
+        for (const auto& camera : cameras) if (camera) {
+            camera->Lost();
+            camera->SetState([&](CameraState& state) {
+                state.type = CameraState::Type::Closed;
+                state.error = error;
+                state.errorMessage = message;
+            });
+        }
+    }
 
     Recording& Recording::operator=(Recording&& o) noexcept {
         if (this != &o) {
@@ -730,8 +800,19 @@ namespace kiln::media {
         m_State->RequestStop();
     }
 
-    Camera::Camera(std::string cameraId, CameraOptions options) : m_Impl(std::make_shared<Impl>()) {
+    Camera::Camera(std::string cameraId, CameraOptions options)
+        : Camera(std::move(cameraId), std::move(options), {}, 0) {}
+
+    Camera::Camera(std::string cameraId, CameraOptions options, std::shared_ptr<detail::ConcurrentOpen> group, std::size_t slot)
+        : m_Impl(std::make_shared<Impl>()) {
         Impl& m = *m_Impl;
+        m.group = std::move(group);
+        m.groupSlot = slot;
+        if (m.group) m.group->members[slot] = m_Impl;
+        else if (auto active = g_ConcurrentOpen.lock(); active && !active->stopped) {
+            m.OnError(CameraState::Error::CameraInUse, "Concurrent cameras are active; release the group first.");
+            return;
+        }
         m.options = options;
         if (options.imageCapture) m.flashMode = options.imageCapture->flashMode;
         for (auto& c : Cameras())
@@ -802,6 +883,17 @@ namespace kiln::media {
             });
             return;
         }
+        const ImageCaptureOptions* ic = options.imageCapture ? &*options.imageCapture : nullptr;
+        if (ic) m.outputs.jpegSize = ChooseCaptureSize(m.info.jpegSizes, ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f);
+        if (options.videoCapture) {
+            const auto prioritized = options.videoCapture->qualitySelector.PrioritizedQualities(SupportedQualities(m.info));
+            if (!prioritized.empty()) m.videoSize = QualitySize(m.info, prioritized.front());
+        }
+        if (options.imageAnalysis) {
+            m.outputs.analysisSize = ChooseAnalysisSize(m.info.yuvSizes, options.imageAnalysis->targetResolution);
+            m.analysis->format = options.imageAnalysis->format;
+            m.analysis->rotation = PreviewRotation(m.info, 0);
+        }
         m.SetState([](CameraState& s) { s.type = CameraState::Type::Opening; });
         std::weak_ptr<Impl> weak = m_Impl;
         CameraHost::Callbacks callbacks{
@@ -825,24 +917,62 @@ namespace kiln::media {
         m.handle = extended ? Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks))
                             : Host().open(m.info.id, std::move(callbacks));
         if (!m.handle) m.OnError(CameraState::Error::CameraFatal, "the camera cannot be opened");
-        const ImageCaptureOptions* ic = options.imageCapture ? &*options.imageCapture : nullptr;
-        if (ic) m.outputs.jpegSize = ChooseCaptureSize(m.info.jpegSizes, ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f);
-        if (options.videoCapture) {
-            const auto prioritized = options.videoCapture->qualitySelector.PrioritizedQualities(SupportedQualities(m.info));
-            if (!prioritized.empty()) m.videoSize = QualitySize(m.info, prioritized.front());
-        }
-        if (options.imageAnalysis) {
-            m.outputs.analysisSize = ChooseAnalysisSize(m.info.yuvSizes, options.imageAnalysis->targetResolution);
-            m.analysis->format = options.imageAnalysis->format;
-            m.analysis->rotation = PreviewRotation(m.info, 0);
+        else if (!m.group) {
+            std::erase_if(g_SingleCameras, [](const auto& camera) { return camera.expired(); });
+            g_SingleCameras.push_back(m_Impl);
         }
     }
 
     Camera::~Camera() {
         Impl& m = *m_Impl;
         SetAnalyzer({});   // waits for a frame being analyzed
-        if (m.handle && Host().close) Host().close(m.handle);
-        m.Lost();
+        if (m.group) m.group->Stop(CameraState::Error::None, {});
+        else {
+            if (m.handle && Host().close) Host().close(m.handle);
+            m.Lost();
+        }
+    }
+
+    std::unique_ptr<ConcurrentCamera> ConcurrentCamera::Open(std::array<ConcurrentCameraConfig, 2> configs, CameraError* error) {
+        auto fail = [&](CameraError::Kind kind, std::string message) -> std::unique_ptr<ConcurrentCamera> {
+            if (error) *error = { kind, std::move(message) };
+            return {};
+        };
+        const auto groups = AvailableConcurrentCameraInfos();
+        auto matches = [&](const ConcurrentCameraInfo& group) {
+            return (group[0].id == configs[0].cameraId && group[1].id == configs[1].cameraId) ||
+                   (group[1].id == configs[0].cameraId && group[0].id == configs[1].cameraId);
+        };
+        const auto pair = std::ranges::find_if(groups, matches);
+        if (pair == groups.end()) return fail(CameraError::Kind::IllegalArgument, "These IDs don't form a declared concurrent camera pair.");
+        if (!detail::ConcurrentCameraFeatureAvailable() || !Host().open || !Host().configure || !Host().close)
+            return fail(CameraError::Kind::IllegalState, "Concurrent cameras are not supported on this platform.");
+        if (auto active = g_ConcurrentOpen.lock(); active && !active->stopped)
+            return fail(CameraError::Kind::IllegalState, "Release the active concurrent camera group first.");
+        if (std::ranges::any_of(g_SingleCameras, [](const auto& weak) {
+                auto single = weak.lock();
+                return single && single->handle && single->state.Value().type != CameraState::Type::Closed;
+            })) return fail(CameraError::Kind::IllegalState, "Release the active single cameras first.");
+        for (const auto& config : configs) {
+            const auto& info = (*pair)[(*pair)[0].id == config.cameraId ? 0 : 1];
+            const auto& opts = config.options;
+            if (opts.extensionMode != ExtensionMode::None ||
+                (opts.imageCapture && (opts.imageCapture->outputFormat != ImageCaptureFormat::Jpeg || info.jpegSizes.empty())) ||
+                (opts.imageAnalysis && info.yuvSizes.empty()) || (opts.videoCapture && SupportedQualities(info).empty()))
+                return fail(CameraError::Kind::IllegalArgument, "A concurrent camera cannot supply the requested use cases.");
+        }
+        auto owner = std::unique_ptr<ConcurrentCamera>(new ConcurrentCamera);
+        auto group = std::make_shared<detail::ConcurrentOpen>();
+        g_ConcurrentOpen = group;
+        for (std::size_t i = 0; i < configs.size(); ++i) {
+            owner->m_Cameras[i].reset(new Camera(std::move(configs[i].cameraId), std::move(configs[i].options), group, i));
+            if (group->stopped) return fail(CameraError::Kind::OperationCanceled, owner->m_Cameras[i]->State().errorMessage);
+        }
+        return owner;
+    }
+
+    ConcurrentCamera::~ConcurrentCamera() {
+        if (m_Cameras[0]) m_Cameras[0]->m_Impl->group->Stop(CameraState::Error::None, {});
     }
 
     const CameraInfo& Camera::Info() const { return m_Impl->info; }

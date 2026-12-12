@@ -491,6 +491,8 @@ namespace kiln::media {
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when
     // made and closes when destroyed. Its controls (CameraControl) answer through `done`, on the
     // main thread; a control on a camera that is not open fails with OperationCanceled.
+    namespace detail { struct ConcurrentOpen; }
+
     class Camera {
     public:
         explicit Camera(std::string cameraId, CameraOptions options = {});
@@ -559,6 +561,8 @@ namespace kiln::media {
 
     private:
         friend class Recording;
+        friend class ConcurrentCamera;
+        Camera(std::string cameraId, CameraOptions options, std::shared_ptr<detail::ConcurrentOpen> group, std::size_t slot);
         std::shared_ptr<Impl> m_Impl;
     };
 

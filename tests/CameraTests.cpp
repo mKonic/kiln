@@ -5,6 +5,7 @@
 #include "kiln/graphics/Image.h"
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraExtensions.h"
+#include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/runtime/Task.h"
 
@@ -863,6 +864,86 @@ TEST(CameraExtensionStillOnlyAcceptsSettingsBeforeActualExposureResult) {
     CHECK(completed == 1);
     camera.TakePicture({}, [&](auto r) { CHECK(r.error == ImageCaptureResult::Error::None); });
     CHECK(completed == 2);
+}
+
+TEST(CameraConcurrentDiscoveryUsesDeclaredAvailablePairs) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetConcurrentCameraQuery({}); } } reset;
+    CHECK(AvailableConcurrentCameraInfos().empty());
+    std::vector<CameraInfo> available{ { .id = "back" }, { .id = "front", .facing = LensFacing::Front }, { .id = "external", .facing = LensFacing::External } };
+    int queries = 0;
+    SetCameraHost({ .cameras = [&] { return available; } });
+    SetConcurrentCameraQuery([&] {
+        ++queries;
+        return std::vector<std::vector<std::string>>{ { "front", "back" }, { "back", "front" },
+            { "external", "front" }, { "back", "back" }, { "back", "gone" }, {}, { "back" },
+            { "front", "back", "external" }, { "", "external" } };
+    });
+    const auto groups = AvailableConcurrentCameraInfos();
+    CHECK((groups == std::vector<ConcurrentCameraInfo>{ { available[0], available[1] }, { available[2], available[1] } }));
+    CHECK(queries == 1);
+    available.erase(available.begin() + 1);
+    CHECK(AvailableConcurrentCameraInfos().empty() && queries == 2);
+}
+
+TEST(CameraConcurrentGroupWaitsForBothDevicesAndClosesTogether) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetConcurrentCameraQuery({}); } } reset;
+    SetConcurrentCameraQuery([] { return std::vector<std::vector<std::string>>{ { "0", "1" } }; });
+    std::array<CameraHost::Callbacks, 2> callbacks;
+    std::vector<int> opens, configures, closes;
+    bool rejectSecond = false;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{ { .id = "0", .jpegSizes = { { 640, 480 } } },
+                                                      { .id = "1", .jpegSizes = { { 1280, 960 } } } }; },
+        .open = [&](const std::string& id, CameraHost::Callbacks c) {
+            const int i = id == "0" ? 0 : 1;
+            callbacks[i] = std::move(c);
+            opens.push_back(i);
+            return std::uint64_t(i + 1);
+        },
+        .configure = [&](std::uint64_t id, const CameraOutputs& outputs, const CameraRequest&) {
+            configures.push_back(int(id - 1));
+            CHECK(outputs.jpegSize.width == (id == 1 ? 640 : 1280));
+            return !(rejectSecond && id == 1);
+        },
+        .close = [&](std::uint64_t id) { closes.push_back(int(id - 1)); },
+    });
+    const CameraOptions still{ .imageCapture = ImageCaptureOptions{} };
+    const std::array pair{ ConcurrentCameraConfig{ "1", still }, ConcurrentCameraConfig{ "0", still } };
+    CameraError e;
+    CHECK(!ConcurrentCamera::Open({ pair[0], pair[0] }, &e) && e.kind == CameraError::Kind::IllegalArgument && opens.empty());
+    {
+        Camera single("0", still);
+        CHECK(!ConcurrentCamera::Open(pair, &e) && e.kind == CameraError::Kind::IllegalState);
+    }
+    opens.clear();
+    closes.clear();
+    auto group = ConcurrentCamera::Open(pair, &e);
+    CHECK(group && (opens == std::vector{ 1, 0 }));
+    if (!group) return;
+    Camera blocked("0");
+    CHECK(blocked.State().error == CameraState::Error::CameraInUse && opens.size() == 2);
+    CHECK(!ConcurrentCamera::Open(pair, &e) && e.kind == CameraError::Kind::IllegalState);
+    callbacks[0].onOpened();
+    callbacks[0].onOpened();
+    CHECK(configures.empty() && group->At(0).State().type == CameraState::Type::Opening && group->At(1).State().type == CameraState::Type::Opening);
+    callbacks[1].onOpened();
+    CHECK((configures == std::vector{ 1, 0 }));
+    CHECK(group->At(0).Info().id == "1" && group->At(0).State().type == CameraState::Type::Open && group->At(1).State().type == CameraState::Type::Open);
+    callbacks[0].onError(CameraState::Error::CameraInUse, "disconnected");
+    CHECK((closes == std::vector{ 1, 0 }));
+    CHECK(group->At(0).State().errorMessage == "disconnected" && group->At(1).State().type == CameraState::Type::Closed);
+    callbacks[1].onOpened();
+    CHECK(configures.size() == 2);
+    group.reset();
+    CHECK(closes.size() == 2);
+    rejectSecond = true;
+    group = ConcurrentCamera::Open(pair);
+    CHECK(bool(group));
+    if (!group) return;
+    callbacks[1].onOpened();
+    callbacks[0].onOpened();
+    CHECK(group->At(0).State().type == CameraState::Type::Closed && group->At(1).State().error == CameraState::Error::StreamConfig);
+    CHECK(configures.size() == 4 && closes.size() == 4);
 }
 
 TEST(RecordingLimitsMatchCameraX) {

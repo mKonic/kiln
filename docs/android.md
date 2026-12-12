@@ -1343,6 +1343,15 @@ For a mode that declares JPEG/R on Android 15 or later, set
 with its gain map intact. This request fails if JPEG/R is unavailable. The default JPEG output
 uses the mode's JPEG buffer when available, or encodes its YUV still buffer as JPEG.
 
+For multi-camera use, `AvailableConcurrentCameraInfos()` in `<kiln/media/ConcurrentCamera.h>`
+lists the pairs Android declares it can configure together. Two cameras listed by `Cameras()`
+aren't necessarily a concurrent pair, and a declared pair does not guarantee that every
+combination of use cases and sizes is supported. `ConcurrentCamera::Open` binds a declared pair
+with separate options per camera. Release standalone cameras first; the group waits for both
+devices to open before configuring the first session. `At(0)` and `At(1)` follow the order you
+requested. Each camera can feed a separate preview or capture its own JPEG. If either device
+or session fails, both close; check their camera states.
+
 To take pictures and control the camera, open a `media::Camera` with still capture. It works
 like CameraX's `Camera` from `bindToLifecycle`:
 
