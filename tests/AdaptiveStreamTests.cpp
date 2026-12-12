@@ -5,6 +5,7 @@
 #include "Check.h"
 
 #include "kiln/media/smoothstreaming/SsInitSegment.h"
+#include "kiln/media/Ttml.h"
 #include "kiln/media/stream/AdaptiveSource.h"
 #include "kiln/media/stream/SegmentProbe.h"
 #include "kiln/media/stream/SegmentStream.h"
@@ -467,6 +468,45 @@ TEST(AdaptiveStream_dash_template_groupsSegmentsAndOffsets) {
     CHECK(piece->TimeOffsetUs() == std::optional<std::int64_t>(2'000'000));
     const Bytes bytes = ReadAll(*piece);
     CHECK_EQ(std::string(bytes.begin(), bytes.end()), std::string("INITa1SEGa12SEGa13SEGa14"));
+}
+
+TEST(AdaptiveStream_dash_ttmlDocumentsKeepTheirPeriodTimeline) {
+    HlsFixture f;
+    f.http->Set("https://d/ttml.mpd", R"(<MPD type="static" mediaPresentationDuration="PT6S">
+        <Period start="PT0S" duration="PT2S"><AdaptationSet id="7" mimeType="application/ttml+xml" lang="en">
+          <Representation id="sub" bandwidth="16"><BaseURL>first.xml</BaseURL></Representation>
+        </AdaptationSet></Period>
+        <Period start="PT2S" duration="PT4S"><AdaptationSet id="7" mimeType="application/ttml+xml" lang="en">
+          <SegmentTemplate timescale="1000" media="text-$Number$.xml" presentationTimeOffset="500"
+                           duration="2000" startNumber="1"/>
+          <Representation id="sub" bandwidth="16"/>
+        </AdaptationSet></Period></MPD>)");
+    f.http->Set("https://d/text-1.xml", R"(<tt xmlns="http://www.w3.org/ns/ttml"><body><p begin="1s" end="2s">One</p></body></tt>)");
+    f.http->Set("https://d/text-2.xml", R"(<tt xmlns="http://www.w3.org/ns/ttml"><body><p begin="2.75s" end="3.5s">Two</p></body></tt>)");
+    auto source = AdaptiveSource::Open("https://d/ttml.mpd", "", f.fetcher, [&] { return f.nowMs.load(); });
+    CHECK_EQ(source->Groups().size(), 1u);
+    if (source->Groups().empty()) return;
+    CHECK(source->Groups()[0].type == TrackType::Text);
+    const auto timeline = source->Segments(0, 0);
+    CHECK(timeline.container == SegmentContainer::Ttml);
+    SegmentStream stream(source, {});
+    stream.Start(2'000'000);
+    CHECK(WaitFor([&] { return stream.IsEnded(); }));
+    auto piece = stream.FirstPiece();
+    for (int index = 0; index < 2; ++index) {
+        CHECK(piece && piece->IsComplete() && piece->Container() == SegmentContainer::Ttml);
+        if (!piece) return;
+        const auto offset = piece->TimeOffsetUs();
+        // DashManifestParser ignores presentationTimeOffset for standalone text.
+        CHECK_EQ(offset.value_or(kTimeUnset), 2'000'000);
+        const auto cues = TtmlParser().ParseAll(ReadAll(*piece));
+        CHECK_EQ(cues.size(), 1u);
+        if (!cues.empty()) {
+            CHECK_EQ(cues[0].startTimeUs + offset.value_or(0), index == 0 ? 3'000'000 : 4'750'000);
+            CHECK(cues[0].cues.size() == 1 && cues[0].cues[0].text.Text() == (index == 0 ? "One" : "Two"));
+        }
+        piece = piece->Next();
+    }
 }
 
 TEST(AdaptiveStream_dash_segmentBase_loadsTheSidx) {

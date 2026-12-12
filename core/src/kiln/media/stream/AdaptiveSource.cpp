@@ -657,7 +657,8 @@ namespace kiln::media::stream {
                 const std::string& mime = wanted.containerMimeType;
                 timeline.container = mime.find("webm") != std::string::npos || mime.find("matroska") != std::string::npos ? SegmentContainer::WebM
                                      : mime == MimeTypes::VIDEO_MP2T                                                         ? SegmentContainer::Ts
-                                     : mime == "text/vtt"                                                                    ? SegmentContainer::WebVtt
+                                     : mime == MimeTypes::TEXT_VTT                                                           ? SegmentContainer::WebVtt
+                                     : mime == MimeTypes::APPLICATION_TTML                                                   ? SegmentContainer::Ttml
                                                                                                                              : SegmentContainer::Mp4;
                 return timeline;
             }

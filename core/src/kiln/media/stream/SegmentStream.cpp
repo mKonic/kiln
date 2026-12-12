@@ -47,9 +47,9 @@ namespace kiln::media::stream {
           m_MinPresentationUs(minPresentationUs), m_LoadedEndUs(first.startUs), m_ReaderPositions(std::size_t(std::max(readers, 1)), 0),
           m_ReaderLast(std::size_t(std::max(readers, 1)), 0), m_NonBlocking(std::size_t(std::max(readers, 1)), false),
           m_Opening(std::size_t(std::max(readers, 1)), false), m_Waiting(std::size_t(std::max(readers, 1)), false) {
-        // WebVTT: cue times are on the period's timeline in DASH; HLS maps them by the segment's
-        // X-TIMESTAMP-MAP (left to the reader).
-        if (m_Container == SegmentContainer::WebVtt) {
+        // Standalone DASH subtitles use document time plus the period/presentation offset.
+        // HLS WebVTT maps by the segment's X-TIMESTAMP-MAP instead (left to the reader).
+        if (m_Container == SegmentContainer::WebVtt || m_Container == SegmentContainer::Ttml) {
             if (m_DashTimeOffsetUs != kTimeUnset) m_TimeOffsetUs = m_DashTimeOffsetUs;
         } else if (m_Container == SegmentContainer::WebM && m_DashTimeOffsetUs != kTimeUnset) m_TimeOffsetUs = m_DashTimeOffsetUs;
         else if (m_Container != SegmentContainer::Ts && m_Container != SegmentContainer::PackedAudio) m_TimeOffsetUs = m_StartUs;
@@ -479,10 +479,12 @@ namespace kiln::media::stream {
         }
 
         const MediaSegment& segment = segments[next];
-        // Packed audio and WebVTT: a piece per segment (upstream makes an extractor per chunk).
-        const bool packed = timeline.container == SegmentContainer::PackedAudio || timeline.container == SegmentContainer::WebVtt;
+        // Packed audio and standalone subtitles have an extractor per chunk. Each subtitle
+        // document must be parsed individually, not concatenated with the following XML or VTT.
+        const bool oneSegment = timeline.container == SegmentContainer::PackedAudio || timeline.container == SegmentContainer::WebVtt ||
+                                timeline.container == SegmentContainer::Ttml;
         const bool newPiece = !piece || track != piece->Track() || segment.discontinuity != piece->m_Discontinuity || !SameInit(segment.init, piece->m_Init)
-                           || segment.timeOffsetUs != piece->m_DashTimeOffsetUs || packed || segment.gap || minPresentationUs != kTimeUnset;
+                           || segment.timeOffsetUs != piece->m_DashTimeOffsetUs || oneSegment || segment.gap || minPresentationUs != kTimeUnset;
         std::shared_ptr<StreamPiece> target = piece;
         if (newPiece) {
             std::shared_ptr<TimestampAdjuster> adjuster =
@@ -531,9 +533,8 @@ namespace kiln::media::stream {
                 if (segment.fragmentTrackId) ss::SetFragmentTrackIds(bytes, segment.fragmentTrackId);
                 target->Append(std::move(bytes), segment.EndUs(), false);
             }
-            // A piece per packed audio segment (upstream makes an extractor per chunk); a gap's
-            // piece has nothing.
-            if (packed || segment.gap) target->Complete();
+            // This piece has all its bytes after one segment (or none, for a gap).
+            if (oneSegment || segment.gap) target->Complete();
         } catch (const net::HttpError& e) {
             if (e.kind == net::HttpError::Kind::Cancelled) {
                 lock.lock();

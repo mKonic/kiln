@@ -9,6 +9,7 @@
 #include "kiln/jvm/Jvm.h"
 #include "kiln/media/LivePlaybackSpeedControl.h"
 #include "kiln/media/Player.h"
+#include "kiln/media/Ttml.h"
 #include "kiln/media/Tx3g.h"
 #include "kiln/media/rtsp/RtspSession.h"
 #include "kiln/media/Webvtt.h"
@@ -1391,8 +1392,9 @@ namespace kiln::android {
             }
 
             // --- a stream's text (HlsMediaPeriod's subtitle wrappers, DASH text adaptation sets) ---
-            // WebVTT segments (MP4-wrapped WebVTT and TTML have no parser here).
             static bool TextSupported(const media::Format& f) {
+                if (f.drmInitData) return false;
+                if (f.sampleMimeType == "application/ttml+xml") return f.containerMimeType == "application/ttml+xml";
                 return f.sampleMimeType == "text/vtt" && f.containerMimeType.find("mp4") == std::string::npos;
             }
             // The player's text track: its own loader, from where playback is.
@@ -1485,6 +1487,10 @@ namespace kiln::android {
                         if (!cues) return;   // its timestamp source has not started yet
                         std::vector<media::CuesWithTiming> fresh;
                         for (auto& c : *cues) {
+                            if (m_TextPiece->Container() == media::stream::SegmentContainer::Ttml) {
+                                fresh.push_back(std::move(c));
+                                continue;
+                            }
                             // A cue repeated in the next segment (HLS lets segments overlap) shows once.
                             std::string key = std::to_string(c.startTimeUs) + "/" + std::to_string(c.endTimeUs);
                             for (const auto& cue : c.cues) key += "/" + cue.text.Text();
@@ -1503,11 +1509,12 @@ namespace kiln::android {
             std::optional<std::vector<media::CuesWithTiming>> ParseText(media::stream::StreamPiece& piece) {
                 std::vector<media::CuesWithTiming> cues;
                 const std::int64_t size = piece.Size();
-                if (size <= 0 || piece.Container() != media::stream::SegmentContainer::WebVtt) return cues;
+                const auto container = piece.Container();
+                if (size <= 0 || (container != media::stream::SegmentContainer::WebVtt && container != media::stream::SegmentContainer::Ttml)) return cues;
                 std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
                 if (piece.ReadAt(0, 0, bytes.data(), bytes.size()) != size) return cues;
                 try {
-                    cues = media::WebvttParser().ParseAll(bytes);
+                    cues = container == media::stream::SegmentContainer::Ttml ? media::TtmlParser().ParseAll(bytes) : media::WebvttParser().ParseAll(bytes);
                 } catch (const std::exception&) {
                     return std::vector<media::CuesWithTiming>{};   // a segment that can't be parsed shows nothing
                 }
@@ -1546,6 +1553,18 @@ namespace kiln::android {
                 if (m_Rtsp) return true;   // samples arrive without a wake-up
                 if (!m_Adaptive) return false;
                 if (m_State.state == media::PlaybackState::Buffering) return true;
+                // A subtitle can arrive after playback has paused and A/V has finished loading.
+                // Keep consuming available text until its loader is caught up.
+                if (m_TextStream) {
+                    if (m_TextStream->IsLoading()) return true;
+                    if (m_TextPiece) {
+                        const auto& adjuster = m_TextPiece->Adjuster();
+                        if (!m_TextPieceDone && m_TextPiece->IsComplete() && (!adjuster || adjuster->IsInitialized())) return true;
+                        if (m_TextPieceDone && m_TextPiece->Next()) return true;
+                    } else if (m_TextStream->FirstPiece() || (!m_TextStream->IsEnded() && m_TextStream->Error().empty())) {
+                        return true;
+                    }
+                }
                 for (const auto& st : { m_VideoStream, m_AudioStream })
                     if (st && st->IsLoading()) return true;
                 return false;

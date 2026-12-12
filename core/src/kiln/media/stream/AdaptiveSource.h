@@ -25,7 +25,7 @@
 namespace kiln::media::stream {
 
     // How a segment's bytes are packaged (DefaultHlsExtractorFactory / the DASH container type).
-    enum class SegmentContainer { Unknown, Ts, Mp4, PackedAudio, WebVtt, WebM };
+    enum class SegmentContainer { Unknown, Ts, Mp4, PackedAudio, WebVtt, WebM, Ttml };
 
     // A segment (or an initialization segment) to download.
     struct MediaSegment {
