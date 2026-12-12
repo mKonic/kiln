@@ -369,7 +369,7 @@ TEST(PlayerShowsTheMediasOwnTextTracks) {
             if (g.id == "subtitle:English") selected = g.trackSelected[0] && !g.trackSelected[1];
         CHECK(selected);
         // Its cues, timed on the period's timeline, show at window position + 100 s.
-        engine->onCues({ CuesWithTiming(CuesOf({ "Bonjour" }), 104'000'000, 2'000'000) }, true, engine->load.loadId, engine->textSelection);
+        engine->onCues({ CuesWithTiming(CuesOf({ "Bonjour" }), 104'000'000, 2'000'000) }, true, engine->load.loadId, engine->textSelection, {});
         d.RunPending();
         CHECK(Texts(p.State().currentCues.cues) == "Bonjour");
         engine->Report(7'000, 100'000);
@@ -377,7 +377,7 @@ TEST(PlayerShowsTheMediasOwnTextTracks) {
         CHECK(p.State().currentCues.cues.empty());
         // A reset (a seek) forgets the cues before.
         engine->Report(5'000, 100'000);
-        engine->onCues({}, true, engine->load.loadId, engine->textSelection);
+        engine->onCues({}, true, engine->load.loadId, engine->textSelection, {});
         d.RunPending();
         CHECK(p.State().currentCues.cues.empty());
         // Preferring French switches to replacing samples. Already-posted cues from the old
@@ -387,8 +387,8 @@ TEST(PlayerShowsTheMediasOwnTextTracks) {
         d.RunPending();
         CHECK_EQ(engine->textTrack, 1);
         engine->onCues({ CuesWithTiming(kFirst(), 103'000'000, kTimeUnset), CuesWithTiming(kThird(), 104'000'000, kTimeUnset),
-                         CuesWithTiming({}, 106'000'000, kTimeUnset) }, false, engine->load.loadId, engine->textSelection);
-        engine->onCues({ CuesWithTiming(kSecond(), 104'000'000, 2'000'000) }, true, engine->load.loadId, englishSelection);
+                         CuesWithTiming({}, 106'000'000, kTimeUnset) }, false, engine->load.loadId, engine->textSelection, {});
+        engine->onCues({ CuesWithTiming(kSecond(), 104'000'000, 2'000'000) }, true, engine->load.loadId, englishSelection, {});
         d.RunPending();
         CHECK_EQ(Texts(p.State().currentCues.cues), "third cue");
         engine->Report(6'000, 100'000);
@@ -396,6 +396,13 @@ TEST(PlayerShowsTheMediasOwnTextTracks) {
         CHECK(p.State().currentCues.cues.empty());
         // An override picks the track whatever the preferences say.
         p.SetTrackSelectionParameters(TrackSelectionParameters{}.SetOverrideForType({ .type = TrackType::Text, .groupId = "subtitle:English", .trackIndices = { 0 } }));
+        d.RunPending();
+        CHECK_EQ(engine->textTrack, 0);
+        // DASH group IDs can be identical in successive media items. Re-select for the new load.
+        const auto firstLoad = engine->load.loadId;
+        p.SetMediaUri("https://example.com/next.mpd");
+        CHECK(engine->load.loadId != firstLoad && engine->textTrack == -1);
+        engine->Report(5'000, 100'000);
         d.RunPending();
         CHECK_EQ(engine->textTrack, 0);
         p.SetTrackSelectionParameters({ .disabledTrackTypes = { TrackType::Text } });

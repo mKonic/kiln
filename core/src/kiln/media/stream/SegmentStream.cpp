@@ -42,7 +42,7 @@ namespace kiln::media::stream {
     // --- StreamPiece -----------------------------------------------------------------------------
     StreamPiece::StreamPiece(int track, Format format, SegmentContainer container, int readers, const MediaSegment& first,
                              std::shared_ptr<TimestampAdjuster> adjuster, std::int64_t minPresentationUs)
-        : m_Track(track), m_Format(std::move(format)), m_Container(container), m_StartUs(first.startUs), m_Discontinuity(first.discontinuity),
+        : m_Track(track), m_Format(std::move(format)), m_Container(container), m_StartUs(first.startUs), m_MediaSourceOffset(first.offset), m_Discontinuity(first.discontinuity),
           m_Init(first.init), m_DashTimeOffsetUs(first.timeOffsetUs), m_Adjuster(std::move(adjuster)),
           m_MinPresentationUs(minPresentationUs), m_LoadedEndUs(first.startUs), m_ReaderPositions(std::size_t(std::max(readers, 1)), 0),
           m_ReaderLast(std::size_t(std::max(readers, 1)), 0), m_NonBlocking(std::size_t(std::max(readers, 1)), false),
@@ -176,6 +176,11 @@ namespace kiln::media::stream {
     std::optional<std::int64_t> StreamPiece::TimeOffsetUs() const {
         std::lock_guard lock(m_Mutex);
         return m_TimeOffsetUs;
+    }
+
+    std::size_t StreamPiece::InitializationSize() const {
+        std::lock_guard lock(m_Mutex);
+        return !m_Parts.empty() && m_Parts.front().init ? std::size_t(m_Parts.front().length) : 0;
     }
 
     void StreamPiece::Append(std::vector<std::uint8_t> bytes, std::int64_t endUs, bool init) {
@@ -479,10 +484,11 @@ namespace kiln::media::stream {
         }
 
         const MediaSegment& segment = segments[next];
-        // Packed audio and standalone subtitles have an extractor per chunk. Each subtitle
-        // document must be parsed individually, not concatenated with the following XML or VTT.
+        // Text extraction needs one document or fragment range at a time, with its own
+        // initialization bytes and source offset. Packed audio is also one extractor per chunk.
         const bool oneSegment = timeline.container == SegmentContainer::PackedAudio || timeline.container == SegmentContainer::WebVtt ||
-                                timeline.container == SegmentContainer::Ttml;
+                                timeline.container == SegmentContainer::Ttml ||
+                                (m_Group.type == TrackType::Text && timeline.container == SegmentContainer::Mp4);
         const bool newPiece = !piece || track != piece->Track() || segment.discontinuity != piece->m_Discontinuity || !SameInit(segment.init, piece->m_Init)
                            || segment.timeOffsetUs != piece->m_DashTimeOffsetUs || oneSegment || segment.gap || minPresentationUs != kTimeUnset;
         std::shared_ptr<StreamPiece> target = piece;

@@ -17,6 +17,7 @@
 #include <climits>
 #include <cmath>
 #include <map>
+#include <ranges>
 #include <stdexcept>
 #include <variant>
 
@@ -121,7 +122,6 @@ namespace kiln::media {
         // The engine loads embedded and adaptive text tracks.
         std::string streamTextGroup;
         int streamTextTrack = -1;
-        std::string engineTextGroups;            // the engine's text groups last seen (re-select when they change)
         std::uint64_t textGeneration = 0;
         rt::Job textLoad, cueTimer;
         std::variant<MergingCuesResolver, ReplacingCuesResolver> cueResolver;
@@ -427,16 +427,17 @@ namespace kiln::media {
             if (id != loadId || loadId == 0) return;   // an earlier item's
             const PlaybackState before = CurrentPlaybackState();
             const auto audioLanguage = SelectedAudioLanguage();
+            // A new load can reuse group IDs. Compare the text groups of the current load,
+            // not a string key left over from another item. Selection flags from the engine
+            // don't matter here: the player selects the text renderer.
+            const auto onlyText = std::views::filter([](const Tracks::Group& g) { return g.type == TrackType::Text; });
+            const bool textChanged = !std::ranges::equal(engineState.tracks.groups | onlyText, s.tracks.groups | onlyText,
+                [](const Tracks::Group& a, const Tracks::Group& b) {
+                    return a.id == b.id && a.formats == b.formats && a.trackSupported == b.trackSupported;
+                });
             engineState = s;
-            // The text track follows the audio's language (DefaultTrackSelector picks them together),
-            // and is chosen again once the media's own text tracks are known.
-            std::string textGroups;
-            for (const auto& g : s.tracks.groups)
-                if (g.type == TrackType::Text) textGroups += g.id + "/" + std::to_string(g.formats.size()) + ";";
-            if (SelectedAudioLanguage() != audioLanguage || textGroups != engineTextGroups) {
-                engineTextGroups = textGroups;
-                LoadText();
-            }
+            // DefaultTrackSelector picks audio and text together (forced subtitles follow language).
+            if (SelectedAudioLanguage() != audioLanguage || textChanged) LoadText();
             const MediaItem& m = items[std::size_t(current)];
             const auto& clip = m.clippingConfiguration;
             positionMs = std::max<std::int64_t>(s.positionMs - clip.startPositionMs, 0);
@@ -785,10 +786,15 @@ namespace kiln::media {
                 if (auto shared = weak.lock()) shared->OnLooped(id);
             });
         };
-        m_Shared->engine->onCues = [main, weak](std::vector<CuesWithTiming> cues, bool reset, std::uint64_t id, std::uint64_t selection) {
-            main->PostFromAnyThread([weak, cues = std::move(cues), reset, id, selection]() mutable {
+        m_Shared->engine->onCues = [main, weak](std::vector<CuesWithTiming> cues, bool reset, std::uint64_t id, std::uint64_t selection,
+                                                       std::optional<CueReplacementBehavior> mode) {
+            main->PostFromAnyThread([weak, cues = std::move(cues), reset, id, selection, mode]() mutable {
                 auto shared = weak.lock();
                 if (!shared || id != shared->loadId || shared->loadId == 0 || selection != shared->textGeneration || shared->streamTextGroup.empty()) return;
+                if (mode == CueReplacementBehavior::Replace && !std::holds_alternative<ReplacingCuesResolver>(shared->cueResolver))
+                    shared->cueResolver.emplace<ReplacingCuesResolver>();
+                else if (mode == CueReplacementBehavior::Merge && !std::holds_alternative<MergingCuesResolver>(shared->cueResolver))
+                    shared->cueResolver.emplace<MergingCuesResolver>();
                 std::visit([&](auto& resolver) {
                     if (reset) resolver.Clear();
                     for (auto& c : cues) resolver.AddCues(std::move(c), 0);

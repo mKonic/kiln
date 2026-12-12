@@ -55,6 +55,11 @@ namespace kiln::media::stream {
         // at its first segment's start; Matroska's timecodes are absolute (the period start minus
         // the presentation time offset).
         std::optional<std::int64_t> TimeOffsetUs() const;
+        // For text fragments parsed natively: unadjusted DASH sample offset and the split
+        // between init and media bytes (the latter starts at MediaSourceOffset in its source).
+        std::int64_t DashTimeOffsetUs() const { return m_DashTimeOffsetUs; }
+        std::int64_t MediaSourceOffset() const { return m_MediaSourceOffset; }
+        std::size_t InitializationSize() const;
         // Samples before this time duplicate the previous piece (a switch to a rendition whose
         // segments are not aligned): decoded, not shown or played.
         std::int64_t MinPresentationUs() const { return m_MinPresentationUs; }
@@ -96,7 +101,7 @@ namespace kiln::media::stream {
         const int m_Track;
         const Format m_Format;
         const SegmentContainer m_Container;
-        const std::int64_t m_StartUs;
+        const std::int64_t m_StartUs, m_MediaSourceOffset;
         const int m_Discontinuity;
         const std::shared_ptr<const MediaSegment> m_Init;
         const std::int64_t m_DashTimeOffsetUs;

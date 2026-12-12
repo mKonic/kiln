@@ -15,6 +15,7 @@
 #include "kiln/media/Webvtt.h"
 #include "kiln/media/stream/SegmentProbe.h"
 #include "kiln/media/stream/AdaptiveSource.h"
+#include "kiln/media/stream/Mp4Text.h"
 #include "kiln/media/stream/BandwidthMeter.h"
 #include "kiln/media/stream/SegmentStream.h"
 #include "kiln/net/Http.h"
@@ -1394,8 +1395,8 @@ namespace kiln::android {
             // --- a stream's text (HlsMediaPeriod's subtitle wrappers, DASH text adaptation sets) ---
             static bool TextSupported(const media::Format& f) {
                 if (f.drmInitData) return false;
-                if (f.sampleMimeType == "application/ttml+xml") return f.containerMimeType == "application/ttml+xml";
-                return f.sampleMimeType == "text/vtt" && f.containerMimeType.find("mp4") == std::string::npos;
+                using namespace media::stream::MimeTypes;
+                return f.sampleMimeType == APPLICATION_TTML || f.sampleMimeType == APPLICATION_MP4VTT || f.sampleMimeType == TEXT_VTT;
             }
             // The player's text track: its own loader, from where playback is.
             void ApplyTextTrack(std::string group, int track, std::uint64_t generation) {
@@ -1407,7 +1408,7 @@ namespace kiln::android {
                 m_TextGroup = group;
                 m_TextTrack = track;
                 m_TextGeneration = generation;
-                if (onCues) onCues({}, true, m_LoadId, m_TextGeneration);
+                if (onCues) onCues({}, true, m_LoadId, m_TextGeneration, {});
                 if (group.empty()) return;
                 if (!m_Adaptive) {
                     if (!m_Source || track != 0) return;
@@ -1469,10 +1470,10 @@ namespace kiln::android {
                     m_EmbeddedTextReadThroughUs = timeUs;
                     if (m_EmbeddedText->inputDone || (timeUs > nowUs && AMediaExtractor_getSampleTime(extractor) != timeUs)) break;
                 }
-                if (!fresh.empty()) onCues(std::move(fresh), false, m_LoadId, m_TextGeneration);
+                if (!fresh.empty()) onCues(std::move(fresh), false, m_LoadId, m_TextGeneration, media::CueReplacementBehavior::Replace);
             }
 
-            // Loaded WebVTT segments, parsed and placed on the period's timeline, to the player.
+            // Loaded text segments, parsed and placed on the period's timeline, to the player.
             void ProcessText() {
                 if (!m_TextStream || !onCues) return;
                 for (int guard = 0; guard < 16; ++guard) {
@@ -1487,7 +1488,7 @@ namespace kiln::android {
                         if (!cues) return;   // its timestamp source has not started yet
                         std::vector<media::CuesWithTiming> fresh;
                         for (auto& c : *cues) {
-                            if (m_TextPiece->Container() == media::stream::SegmentContainer::Ttml) {
+                            if (m_TextPiece->Container() != media::stream::SegmentContainer::WebVtt) {
                                 fresh.push_back(std::move(c));
                                 continue;
                             }
@@ -1496,7 +1497,14 @@ namespace kiln::android {
                             for (const auto& cue : c.cues) key += "/" + cue.text.Text();
                             if (m_TextDelivered.insert(std::move(key)).second) fresh.push_back(std::move(c));
                         }
-                        if (!fresh.empty()) onCues(std::move(fresh), false, m_LoadId, m_TextGeneration);
+                        if (!fresh.empty()) {
+                            using namespace media::stream::MimeTypes;
+                            const auto& mime = m_TextPiece->GetFormat().sampleMimeType;
+                            const bool sampleVtt = m_TextPiece->Container() == media::stream::SegmentContainer::Mp4 &&
+                                                   (mime == APPLICATION_MP4VTT || mime == TEXT_VTT);
+                            onCues(std::move(fresh), false, m_LoadId, m_TextGeneration,
+                                   sampleVtt ? media::CueReplacementBehavior::Replace : media::CueReplacementBehavior::Merge);
+                        }
                         m_TextPieceDone = true;
                     }
                     if (!m_TextPiece->Ended() || m_TextPiece->IsLast()) return;
@@ -1510,11 +1518,25 @@ namespace kiln::android {
                 std::vector<media::CuesWithTiming> cues;
                 const std::int64_t size = piece.Size();
                 const auto container = piece.Container();
-                if (size <= 0 || (container != media::stream::SegmentContainer::WebVtt && container != media::stream::SegmentContainer::Ttml)) return cues;
+                using media::stream::SegmentContainer;
+                if (size <= 0 || (container != SegmentContainer::WebVtt && container != SegmentContainer::Ttml && container != SegmentContainer::Mp4))
+                    return cues;
                 std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
                 if (piece.ReadAt(0, 0, bytes.data(), bytes.size()) != size) return cues;
                 try {
-                    cues = container == media::stream::SegmentContainer::Ttml ? media::TtmlParser().ParseAll(bytes) : media::WebvttParser().ParseAll(bytes);
+                    if (container == SegmentContainer::Mp4) {
+                        auto offset = piece.DashTimeOffsetUs();
+                        if (const auto& adjuster = piece.Adjuster()) {
+                            if (!adjuster->IsInitialized()) return std::nullopt;
+                            offset = adjuster->GetTimestampOffsetUs();
+                        }
+                        const auto initSize = piece.InitializationSize();
+                        const std::span<const std::uint8_t> data(bytes);
+                        return media::stream::ParseMp4Text(data.first(initSize), data.subspan(initSize),
+                                                          piece.MediaSourceOffset(), offset == media::kTimeUnset ? 0 : offset,
+                                                          piece.GetFormat().sampleMimeType);
+                    }
+                    cues = container == SegmentContainer::Ttml ? media::TtmlParser().ParseAll(bytes) : media::WebvttParser().ParseAll(bytes);
                 } catch (const std::exception&) {
                     return std::vector<media::CuesWithTiming>{};   // a segment that can't be parsed shows nothing
                 }
@@ -1901,14 +1923,14 @@ namespace kiln::android {
                     m_TextStream->Start(us);
                     m_TextPiece.reset();
                     m_TextDelivered.clear();
-                    if (onCues) onCues({}, true, m_LoadId, m_TextGeneration);
+                    if (onCues) onCues({}, true, m_LoadId, m_TextGeneration, {});
                 }
                 if (m_EmbeddedText) {
                     AMediaExtractor_seekTo(m_EmbeddedText->extractor, us, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC);
                     m_EmbeddedText->inputDone = false;
                     m_EmbeddedTextParser->Reset();
                     m_EmbeddedTextReadThroughUs = media::kTimeUnset;
-                    if (onCues) onCues({}, true, m_LoadId, m_TextGeneration);
+                    if (onCues) onCues({}, true, m_LoadId, m_TextGeneration, {});
                 }
                 for (Track* t : { m_Video.get(), m_Audio.get() }) {
                     if (!t) continue;

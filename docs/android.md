@@ -1155,9 +1155,9 @@ kiln::media::MediaItem WithSubtitles() {
 * **Your own drawing.** `PlayerState::currentCues` and `PlayerListener::onCues` give text or
   bitmap cues. Text uses `AnnotatedString`; bitmap cues carry an `ImageBitmap`.
 * **Embedded timed text.** On Android, MP4 tx3g tracks are selectable under `tracks`. A new
-  sample replaces the previous cues; an empty sample clears them. MKV subtitle tracks and
-  MP4 WebVTT are not shown yet. The C++ media library can decode their samples, including
-  Blu-ray PGS, DVD VobSub and DVB bitmaps, when the caller supplies the container timing.
+  sample replaces the previous cues; an empty sample clears them. MKV subtitle tracks are not
+  shown yet. The C++ media library can decode Blu-ray PGS, DVD VobSub and DVB sample bitmaps
+  when the caller supplies the container timing.
 
 ### Streaming
 
@@ -1185,8 +1185,8 @@ void Live(kiln::media::Player& player) {
   than the viewport are skipped, and so are qualities over the limits in
   `TrackSelectionParameters`: `SetMaxVideoSize`, `maxVideoBitrate` and `SetViewportSize`.
   A stream's audio languages and subtitles appear in `tracks` and are chosen like a file's.
-  Standalone WebVTT and DASH TTML renditions are supported; WebVTT and TTML wrapped in
-  fragmented MP4 are not yet shown.
+  Subtitle renditions can carry standalone WebVTT, standalone DASH TTML, or WebVTT and TTML
+  in fragmented MP4.
 * **Live streams.** `IsCurrentMediaItemLive()` and `IsCurrentMediaItemDynamic()` say whether the
   stream is live and whether its window moves. Playback starts behind the live edge by the
   target offset. That offset comes from `liveConfiguration`, else from the stream (an HLS hold

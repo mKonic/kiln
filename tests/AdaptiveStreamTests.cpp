@@ -7,6 +7,7 @@
 #include "kiln/media/smoothstreaming/SsInitSegment.h"
 #include "kiln/media/Ttml.h"
 #include "kiln/media/stream/AdaptiveSource.h"
+#include "kiln/media/stream/Mp4Text.h"
 #include "kiln/media/stream/SegmentProbe.h"
 #include "kiln/media/stream/SegmentStream.h"
 
@@ -633,6 +634,18 @@ namespace {
         for (const auto& p : parts) out.insert(out.end(), p.begin(), p.end());
         return out;
     }
+    Bytes Words(std::initializer_list<std::uint32_t> values) {
+        Bytes bytes;
+        for (auto value : values)
+            bytes.insert(bytes.end(), { std::uint8_t(value >> 24), std::uint8_t(value >> 16), std::uint8_t(value >> 8), std::uint8_t(value) });
+        return bytes;
+    }
+    Bytes Mp4TextInit(const char* codec, std::uint32_t duration = 0, std::uint32_t size = 0) {
+        const auto stsd = Box("stsd", Cat({ Words({ 0, 1 }), Box(codec, Bytes(8)) }));
+        const auto mdia = Box("mdia", Cat({ Box("mdhd", Words({ 0, 0, 0, 1000, 0 })), Box("minf", Box("stbl", stsd)) }));
+        const auto trak = Box("trak", Cat({ Box("tkhd", Words({ 0, 0, 0, 1, 0, 0 })), mdia }));
+        return Box("moov", Cat({ trak, Box("mvex", Box("trex", Words({ 0, 1, 1, duration, size, 0 }))) }));
+    }
     // A SmoothStreaming fragment: moof (mfhd, traf with tfhd for trackId) and an mdat.
     Bytes SsFragment(std::uint32_t trackId, std::uint8_t fill) {
         const Bytes tfhd = Box("tfhd", { 0, 0, 0, 0, std::uint8_t(trackId >> 24), std::uint8_t(trackId >> 16), std::uint8_t(trackId >> 8), std::uint8_t(trackId) });
@@ -689,6 +702,43 @@ namespace {
 
 // SsMediaPeriod / DefaultSsChunkSource: a group per stream element, chunks from the template, and
 // a movie box written for the QualityLevel; the fragments' tfhd track ids are set to its track.
+TEST(FragmentedMp4TextVttUsesTrackDefaultsAndReplacesCues) {
+    const auto init = Mp4TextInit("wvtt", 500);
+    const auto subtitle = Box("vttc", Box("payl", { 'F', 'i', 'r', 's', 't' }));
+    const auto empty = Box("vtte", {});
+    auto header = [&](std::uint32_t offset) {
+        return Box("moof", Box("traf", Cat({ Box("tfhd", Words({ 0x20000, 1 })), Box("tfdt", Words({ 0x01000000, 0, 1000 })),
+            Box("trun", Words({ 0x01000a01, 2, offset, std::uint32_t(subtitle.size()), std::uint32_t(-50), std::uint32_t(empty.size()), 0 })) })));
+    };
+    const auto data = Cat({ header(header(0).size() + 8), Box("mdat", Cat({ subtitle, empty })) });
+    const auto cues = ParseMp4Text(init, data, 47'000, 3'000'000, MimeTypes::APPLICATION_MP4VTT);
+    CHECK_EQ(cues.size(), 2u);
+    if (cues.size() != 2) return;
+    CHECK_EQ(cues[0].startTimeUs, 3'950'000);
+    CHECK_EQ(cues[1].startTimeUs, 4'500'000);
+    CHECK_EQ(cues[0].durationUs, kTimeUnset);
+    CHECK(cues[0].cues.size() == 1 && cues[0].cues[0].text.Text() == "First");
+    CHECK(cues[1].cues.empty());
+    CHECK(ParseMp4Text(init, data, 47'000, 0, MimeTypes::APPLICATION_TTML).empty());
+    CHECK_THROWS(ParseMp4Text(init, Cat({ header(11), Box("mdat", Cat({ subtitle, empty })) }), 0, 0, MimeTypes::APPLICATION_MP4VTT));
+}
+
+TEST(FragmentedMp4TextTtmlUsesAbsoluteDocumentTimeAndFileOffsets) {
+    const std::string document = R"(<tt xmlns="http://www.w3.org/ns/ttml"><body><p begin="4s" end="5s">Four</p></body></tt>)";
+    const auto init = Mp4TextInit("stpp", 1000, document.size());
+    const auto fragment = [](std::uint32_t absoluteOffset) {
+        return Box("moof", Box("traf", Cat({ Box("tfhd", Words({ 1, 1, 0, absoluteOffset })),
+            Box("tfdt", Words({ 0, 3000 })), Box("trun", Words({ 0, 1 })) })));
+    };
+    const auto bytes = Cat({ fragment(500 + fragment(0).size() + 8), Box("mdat", Bytes(document.begin(), document.end())) });
+    auto cues = ParseMp4Text(init, bytes, 500, -300'000, MimeTypes::APPLICATION_TTML);
+    CHECK_EQ(cues.size(), 1u);
+    if (cues.empty()) return;
+    CHECK_EQ(cues[0].startTimeUs, 3'700'000);
+    CHECK_EQ(cues[0].durationUs, 1'000'000);
+    CHECK(cues[0].cues.size() == 1 && cues[0].cues[0].text.Text() == "Four");
+}
+
 TEST(AdaptiveStream_ss_vod) {
     HlsFixture f;
     f.http->Set("https://s/v.ism/Manifest", kSsVod);

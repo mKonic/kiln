@@ -957,6 +957,8 @@ namespace kiln::media::dash {
             format.id = id;
             format.containerMimeType = containerMimeType;
             format.sampleMimeType = sampleMimeType;
+            if (sampleMimeType == MimeTypes::APPLICATION_MP4VTT)
+                format.cueReplacementBehavior = CueReplacementBehavior::Replace;
             format.codecs = codecs;
             format.SetBitrates(-1, bitrate);
             format.selectionFlags = ParseSelectionFlagsFromRoleDescriptors(roleDescriptors);

@@ -196,8 +196,10 @@ namespace kiln::media {
         kiln::Function<void(std::uint64_t loadId)> onLooped;
         kiln::Function<void(std::uint64_t loadId)> onRenderedFirstFrame;
         // Cues of the chosen text track as they load; reset: forget the ones before (a seek, a
-        // new track).
-        kiln::Function<void(std::vector<CuesWithTiming> cues, bool reset, std::uint64_t loadId, std::uint64_t selection)> onCues;
+        // new track). The detected mode can override what the manifest declared (HLS WebVTT
+        // can be a standalone text file or an MP4 sample).
+        kiln::Function<void(std::vector<CuesWithTiming> cues, bool reset, std::uint64_t loadId, std::uint64_t selection,
+                            std::optional<CueReplacementBehavior> mode)> onCues;
     };
     // The platform's engines (Android installs one; tests install their own).
     void SetPlayerEngineFactory(kiln::Function<std::unique_ptr<PlayerEngine>()> factory);
