@@ -93,10 +93,11 @@ namespace kiln::foundation {
             m = AspectRatio(m, rotation % 180 != 0 ? float(size.height) / float(size.width) : float(size.width) / float(size.height));
         m = OnSizeChanged(m, [&elementSize](ui::IntSize s) { elementSize.Set(s); });
         media::Camera* cam = &camera;
+        auto binding = camera.PreviewBinding(stream);
         // CameraController's gestures: a tap focuses and meters there, a pinch zooms (twice as fast).
         if (options.tapToFocus) {
             auto onFocus = std::make_shared<kiln::Function<void(bool)>>(std::move(options.onTapToFocus));
-            m = PointerInput(m, rt::Keys{ cam, rotation, mirror }, [cam, rotation, mirror, size, onFocus, &elementSize](PointerInputScope& scope) -> rt::Task<> {
+            m = PointerInput(m, rt::Keys{ binding.key, rotation, mirror, size.width, size.height }, [cam, rotation, mirror, size, onFocus, &elementSize](PointerInputScope& scope) -> rt::Task<> {
                 co_await DetectTapGestures(scope, { .onTap = [cam, rotation, mirror, size, onFocus, &elementSize](Offset tap) {
                     const ui::IntSize e = elementSize.Get();
                     media::MeteringPoint af = media::PreviewMeteringPoint(tap, e, rotation, mirror, size);
@@ -112,7 +113,7 @@ namespace kiln::foundation {
             });
         }
         if (options.pinchToZoom) {
-            m = PointerInput(m, rt::Keys{ cam }, [cam](PointerInputScope& scope) -> rt::Task<> {
+            m = PointerInput(m, rt::Keys{ binding.key }, [cam](PointerInputScope& scope) -> rt::Task<> {
                 co_await DetectPinch(scope, [cam](float zoom) {
                     const media::ZoomState z = cam->State().zoom;
                     const float faster = zoom > 1 ? 1 + (zoom - 1) * 2 : 1 - (1 - zoom) * 2;
@@ -123,14 +124,14 @@ namespace kiln::foundation {
         std::optional<std::array<float, 9>> transform;
         const ui::IntSize e = elementSize.Get();
         if (e.width > 0 && e.height > 0) transform = media::PreviewTransform(rotation, mirror, float(e.width), float(e.height));
-        const auto key = reinterpret_cast<std::uintptr_t>(cam) | std::uintptr_t(secondary);
-        AndroidEmbeddedExternalSurface(m, true, size, transform, [cam, size, stream](AndroidExternalSurfaceScope& scope) {
-            scope.OnSurface([cam, size, stream](SurfaceCoroutineScope& surface, Surface window, int, int) -> rt::Task<> {
-                cam->SetPreviewSurface(window, size, stream);
-                surface.OnDestroyed([cam, stream](Surface) { cam->SetPreviewSurface({}, {}, stream); });
+        const auto key = rt::Key(std::int64_t(binding.key));
+        AndroidEmbeddedExternalSurface(m, true, size, transform, [update = std::move(binding.update), size](AndroidExternalSurfaceScope& scope) {
+            scope.OnSurface([update, size](SurfaceCoroutineScope& surface, Surface window, int, int) -> rt::Task<> {
+                update(window, size, true);
+                surface.OnDestroyed([update](Surface destroyed) { update(destroyed, {}, false); });
                 co_return;
             });
-        }, rt::Key(std::int64_t(key)));
+        }, key);
     }
 
     void CameraPreview(const Modifier& modifier, media::ConcurrentCameraComposition& camera) {

@@ -530,7 +530,14 @@ namespace kiln::media {
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when
     // made and closes when destroyed. Its controls (CameraControl) answer through `done`, on the
     // main thread; a control on a camera that is not open fails with OperationCanceled.
-    namespace detail { struct ConcurrentOpen; }
+    namespace detail {
+        struct ConcurrentOpen;
+        // Foundation can disconnect exactly the surface it mounted, even if a camera was replaced.
+        struct CameraPreviewBinding {
+            std::uintptr_t key = 0;
+            kiln::Function<void(ui::PlatformSurface, ui::IntSize, bool attach)> update;
+        };
+    }
 
     class Camera {
     public:
@@ -595,6 +602,7 @@ namespace kiln::media {
         // The preview's surface (CameraPreview sets it); an empty surface stops the preview.
         void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size);
         void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream);
+        detail::CameraPreviewBinding PreviewBinding(CameraPreviewStream stream) const;
         ui::IntSize PreviewSize() const;   // the size CameraPreview asks for
         ui::IntSize PreviewSize(CameraPreviewStream stream) const;
         LensFacing PreviewLensFacing() const;

@@ -2188,6 +2188,89 @@ KILN_API kiln_camera* kiln_remember_video_camera(kiln_key key, const char* id, b
         return out;
     } CATCH(nullptr)
 }
+KILN_API void kiln_camera_options_init(kiln_camera_options* o) {
+    if (!o) return;
+    *o = { .size = sizeof(*o), .capture_mode = int32_t(media::CaptureMode::MinimizeLatency),
+           .flash_mode = int32_t(media::FlashMode::Off) };
+}
+KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char* id, const kiln_camera_options* in) {
+    TRY {
+        const auto o = ReadOptions(in, kiln_camera_options_init);
+        const auto cameraId = ToString(id);
+        if (cameraId.empty() || o.extension_mode < 0 ||
+            (o.image_capture && (o.image_capture_format < KILN_CAMERA_CAPTURE_JPEG ||
+                                 o.image_capture_format > KILN_CAMERA_CAPTURE_JPEG_ULTRA_HDR))) return nullptr;
+        kiln_camera* result = nullptr;
+        InGroup(key, [&] {
+            struct Bound {
+                std::unique_ptr<media::Camera> camera;
+                rt::Keys config;
+                kiln_camera handle{};
+            };
+            auto& c = *rt::Composition::Current();
+            auto& bound = c.Remember<Bound>([] { return Bound{}; });
+            rt::Keys config{ cameraId, o.image_capture, o.video_capture, o.auto_rotation_enabled, o.capture_mode, o.flash_mode,
+                             o.extension_mode, o.image_capture_format };
+            if (!bound.camera || bound.config != config) {
+                media::CameraOptions options;
+                if (o.image_capture) options.imageCapture = media::ImageCaptureOptions{
+                    .captureMode = o.capture_mode == 0 ? media::CaptureMode::MaximizeQuality : media::CaptureMode::MinimizeLatency,
+                    .flashMode = media::FlashMode(std::clamp(o.flash_mode, 0, 2)),
+                    .outputFormat = media::ImageCaptureFormat(o.image_capture_format),
+                };
+                if (o.video_capture) options.videoCapture = media::VideoCaptureOptions{};
+                options.extensionMode = media::ExtensionMode(o.extension_mode);
+                options.autoRotationEnabled = o.auto_rotation_enabled;
+                // Close before reopening the same ID. Surface teardown ignores expired bindings.
+                bound.handle.camera = nullptr;
+                bound.camera.reset();
+                bound.camera = std::make_unique<media::Camera>(cameraId, std::move(options));
+                bound.config = std::move(config);
+            }
+            bound.handle.camera = bound.camera.get();
+            result = &bound.handle;
+        });
+        return result;
+    } CATCH(nullptr)
+}
+KILN_API bool kiln_camera_is_extension_available(const char* id, int32_t mode) {
+    TRY { return mode >= 0 && media::IsExtensionAvailable(ToString(id), media::ExtensionMode(mode)); } CATCH(false)
+}
+KILN_API void kiln_camera_get_extension_state(kiln_camera* camera, kiln_camera_extension_state* out) {
+    TRY {
+        if (!out) return;
+        *out = {};
+        if (!camera || !camera->camera) return;
+        auto& cam = *camera->camera;
+        const auto& state = rt::Composition::Current() ? rt::CollectAsState(cam.StateFlow()).Get() : cam.State();
+        out->has_strength = state.extensionStrength.has_value();
+        out->has_mode = state.currentExtensionMode.has_value();
+        out->strength = state.extensionStrength.value_or(0);
+        out->mode = int32_t(state.currentExtensionMode.value_or(media::ExtensionMode::None));
+    } CATCH_VOID
+}
+KILN_API bool kiln_camera_set_extension_strength(kiln_camera* camera, int32_t strength) {
+    TRY { return camera && camera->camera && camera->camera->SetExtensionStrength(strength); } CATCH(false)
+}
+KILN_API bool kiln_camera_estimated_capture_latency_range(const char* cameraId, int32_t mode, kiln_camera_latency_range* out) {
+    TRY {
+        if (out) *out = {};
+        if (mode < 0) return false;
+        const auto range = media::EstimatedCaptureLatencyRange(ToString(cameraId), media::ExtensionMode(mode));
+        if (!range) return false;
+        if (out) *out = { range->minimumMs, range->maximumMs };
+        return true;
+    } CATCH(false)
+}
+KILN_API void kiln_camera_get_realtime_capture_latency(kiln_camera* camera, kiln_camera_capture_latency* out) {
+    TRY {
+        if (!out) return;
+        *out = {};
+        if (!camera || !camera->camera) return;
+        const auto value = camera->camera->GetRealtimeCaptureLatencyEstimate();
+        *out = { value.captureMs.value_or(0), value.processingMs.value_or(0), value.captureMs.has_value(), value.processingMs.has_value() };
+    } CATCH_VOID
+}
 struct kiln_recording {
     kiln::media::Recording recording;
 };
@@ -2294,11 +2377,12 @@ KILN_API void kiln_recording_stop(kiln_recording* r) { TRY { if (r) r->recording
 KILN_API void kiln_recording_free(kiln_recording* r) { TRY { delete r; } CATCH_VOID }
 KILN_API void kiln_camera_get_state(kiln_camera* cam, kiln_camera_state* out) {
     TRY {
-        if (!cam || !out) return;
+        if (!out) return;
+        *out = {};
+        if (!cam || !cam->camera) { out->type = int32_t(media::CameraState::Type::Closed); return; }
         const kiln::media::CameraState& s = rt::Composition::Current() ? rt::CollectAsState(cam->camera->StateFlow()).Get() : cam->camera->State();
         static thread_local std::string message;
         message = s.errorMessage;
-        *out = {};
         out->type = int32_t(s.type);
         out->error = int32_t(s.error);
         out->error_message = message.c_str();
@@ -2313,16 +2397,22 @@ KILN_API void kiln_camera_get_state(kiln_camera* cam, kiln_camera_state* out) {
         out->has_flash_unit = cam->camera->Info().hasFlashUnit;
     } CATCH_VOID
 }
-KILN_API void kiln_camera_set_zoom_ratio(kiln_camera* c, float r, kiln_fn_camera_done d) { TRY { if (c) c->camera->SetZoomRatio(r, CameraDone(d)); } CATCH_VOID }
-KILN_API void kiln_camera_set_linear_zoom(kiln_camera* c, float z, kiln_fn_camera_done d) { TRY { if (c) c->camera->SetLinearZoom(z, CameraDone(d)); } CATCH_VOID }
-KILN_API void kiln_camera_enable_torch(kiln_camera* c, bool on, kiln_fn_camera_done d) { TRY { if (c) c->camera->EnableTorch(on, CameraDone(d)); } CATCH_VOID }
+KILN_API void kiln_camera_set_zoom_ratio(kiln_camera* c, float r, kiln_fn_camera_done d) {
+    TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->SetZoomRatio(r, std::move(done)); } CATCH_VOID
+}
+KILN_API void kiln_camera_set_linear_zoom(kiln_camera* c, float z, kiln_fn_camera_done d) {
+    TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->SetLinearZoom(z, std::move(done)); } CATCH_VOID
+}
+KILN_API void kiln_camera_enable_torch(kiln_camera* c, bool on, kiln_fn_camera_done d) {
+    TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->EnableTorch(on, std::move(done)); } CATCH_VOID
+}
 KILN_API void kiln_camera_set_exposure_compensation_index(kiln_camera* c, int32_t i, kiln_fn_camera_done d) {
-    TRY { if (c) c->camera->SetExposureCompensationIndex(i, CameraDone(d)); } CATCH_VOID
+    TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->SetExposureCompensationIndex(i, std::move(done)); } CATCH_VOID
 }
 KILN_API void kiln_camera_focus_and_meter(kiln_camera* c, float x, float y, kiln_fn_bool done) {
     TRY {
-        if (!c) return;
         auto o = Own(done);
+        if (!c || !c->camera) return;
         c->camera->StartFocusAndMetering(kiln::media::FocusMeteringAction::Of({ x, y }),
                                          [o](std::optional<kiln::media::FocusMeteringResult> r, std::optional<kiln::media::CameraError>) {
             if (!o) return;
@@ -2331,14 +2421,14 @@ KILN_API void kiln_camera_focus_and_meter(kiln_camera* c, float x, float y, kiln
         });
     } CATCH_VOID
 }
-KILN_API void kiln_camera_cancel_focus_and_metering(kiln_camera* c) { TRY { if (c) c->camera->CancelFocusAndMetering(); } CATCH_VOID }
+KILN_API void kiln_camera_cancel_focus_and_metering(kiln_camera* c) { TRY { if (c && c->camera) c->camera->CancelFocusAndMetering(); } CATCH_VOID }
 KILN_API void kiln_camera_set_flash_mode(kiln_camera* c, int32_t mode) {
-    TRY { if (c) c->camera->SetFlashMode(kiln::media::FlashMode(std::clamp(mode, 0, 2))); } CATCH_VOID
+    TRY { if (c && c->camera) c->camera->SetFlashMode(kiln::media::FlashMode(std::clamp(mode, 0, 2))); } CATCH_VOID
 }
 KILN_API void kiln_camera_take_picture(kiln_camera* c, const char* file, int32_t rotation, kiln_fn_picture done) {
     TRY {
-        if (!c) return;
         auto o = Own(done);
+        if (!c || !c->camera) return;
         c->camera->TakePicture({ .file = ToString(file) }, [o](kiln::media::ImageCaptureResult r) {
             if (!o) return;
             CallbackScope s;
@@ -2349,7 +2439,7 @@ KILN_API void kiln_camera_take_picture(kiln_camera* c, const char* file, int32_t
 }
 KILN_API void kiln_camera_preview_of(kiln_key key, const kiln_modifier* m, kiln_camera* c, bool tap, bool pinch) {
     TRY {
-        if (!c) return;
+        if (!c || !c->camera) return;
         const ui::Modifier mod = ToModifier(m);
         InGroup(key, [&] { fd::CameraPreview(mod, *c->camera, { .tapToFocus = tap, .pinchToZoom = pinch }); });
     } CATCH_VOID

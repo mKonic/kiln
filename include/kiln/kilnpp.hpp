@@ -650,6 +650,25 @@ namespace kpp {
     public:
         explicit Camera(const char* cameraId, bool imageCapture = true, int32_t captureMode = 1, int32_t flashMode = 2, Key key = {})
             : m_C(kiln_remember_camera(key, cameraId, imageCapture, captureMode, flashMode)) {}
+        Camera(const char* cameraId, const kiln_camera_options& options, Key key = {})
+            : m_C(kiln_remember_camera_with_options(key, cameraId, &options)) {}
+        static bool isExtensionAvailable(const char* cameraId, int32_t mode) { return kiln_camera_is_extension_available(cameraId, mode); }
+        static std::optional<kiln_camera_latency_range> estimatedCaptureLatency(const char* cameraId, int32_t mode) {
+            kiln_camera_latency_range result{};
+            if (!kiln_camera_estimated_capture_latency_range(cameraId, mode, &result)) return std::nullopt;
+            return result;
+        }
+        kiln_camera_extension_state extensionState() const {
+            kiln_camera_extension_state result{};
+            kiln_camera_get_extension_state(m_C, &result);
+            return result;
+        }
+        bool setExtensionStrength(int32_t strength) { return kiln_camera_set_extension_strength(m_C, strength); }
+        kiln_camera_capture_latency realtimeCaptureLatency() const {
+            kiln_camera_capture_latency result{};
+            kiln_camera_get_realtime_capture_latency(m_C, &result);
+            return result;
+        }
         kiln_camera_state state() const {
             kiln_camera_state s;
             kiln_camera_get_state(m_C, &s);

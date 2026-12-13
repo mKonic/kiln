@@ -1324,6 +1324,39 @@ KILN_API kiln_camera* kiln_remember_camera(kiln_key key, const char* camera_id, 
 /* A camera with video capture too (a Recorder with its default quality selector) when
  * video_capture; image capture as kiln_remember_camera. */
 KILN_API kiln_camera* kiln_remember_video_camera(kiln_key key, const char* camera_id, bool image_capture, bool video_capture);
+/* CameraX modes; vendor-defined modes use their declared integer value. */
+typedef enum kiln_camera_extension_mode {
+    KILN_CAMERA_EXTENSION_NONE, KILN_CAMERA_EXTENSION_BOKEH, KILN_CAMERA_EXTENSION_HDR,
+    KILN_CAMERA_EXTENSION_NIGHT, KILN_CAMERA_EXTENSION_FACE_RETOUCH, KILN_CAMERA_EXTENSION_AUTO
+} kiln_camera_extension_mode;
+typedef enum kiln_camera_capture_format {
+    KILN_CAMERA_CAPTURE_JPEG, KILN_CAMERA_CAPTURE_JPEG_ULTRA_HDR
+} kiln_camera_capture_format;
+typedef struct kiln_camera_options {
+    size_t size;
+    bool image_capture, video_capture, auto_rotation_enabled;
+    int32_t capture_mode, flash_mode; /* see kiln_remember_camera */
+    int32_t extension_mode;           /* kiln_camera_extension_mode or vendor-defined */
+    int32_t image_capture_format;     /* kiln_camera_capture_format */
+} kiln_camera_options;
+KILN_API void kiln_camera_options_init(kiln_camera_options* options);
+KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char* camera_id, const kiln_camera_options* options);
+KILN_API bool kiln_camera_is_extension_available(const char* camera_id, int32_t mode);
+typedef struct kiln_camera_extension_state {
+    bool has_strength, has_mode;
+    int32_t strength, mode;
+} kiln_camera_extension_state;
+KILN_API void kiln_camera_get_extension_state(kiln_camera* camera, kiln_camera_extension_state* out);
+KILN_API bool kiln_camera_set_extension_strength(kiln_camera* camera, int32_t strength);
+typedef struct kiln_camera_latency_range {
+    int64_t minimum_ms, maximum_ms;
+} kiln_camera_latency_range;
+KILN_API bool kiln_camera_estimated_capture_latency_range(const char* camera_id, int32_t extension_mode, kiln_camera_latency_range* out);
+typedef struct kiln_camera_capture_latency {
+    int64_t capture_ms, processing_ms;
+    bool has_capture, has_processing;
+} kiln_camera_capture_latency;
+KILN_API void kiln_camera_get_realtime_capture_latency(kiln_camera* camera, kiln_camera_capture_latency* out);
 /* A recording (Recorder): events as VideoRecordEvent (type 0 start, 1 status, 2 pause, 3 resume,
  * 4 finalize, with its error code; uri: the file on finalize). */
 typedef struct kiln_recording kiln_recording;

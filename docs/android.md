@@ -1331,6 +1331,11 @@ instead of silently switching to the regular camera. On supported devices, use
 camera for a static JPEG latency range. An active still-capture session can also report
 `GetRealtimeCaptureLatencyEstimate()`, with separate capture and processing times for the
 current scene. Missing components are not zero, and `TotalMs()` requires both estimates.
+C apps can use `kiln_remember_camera_with_options`, as can kiln++ with its options constructor
+and Rust with `remember_camera_with_options`. These options can select an extension, JPEG/R,
+and auto-rotation. Changing the selected mode replaces the session instead of changing a live
+Camera2 extension. The binding's extension-state and latency queries report missing values
+separately from zero.
 `TakePictureWithCallbacks` can report when an extension shot begins and, when the vendor
 supports it, processing progress before the final JPEG or save result. Set
 `ImageCaptureOptions::postviewEnabled` to request an early bitmap from a supported extension;

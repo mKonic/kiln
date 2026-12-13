@@ -24,6 +24,8 @@ pub use kiln_sys as sys;
 
 pub mod m3;
 pub mod material3;
+mod camera_extensions;
+pub use camera_extensions::{camera_extension_available, estimated_capture_latency, remember_camera_with_options, CameraOptions, CaptureLatency, ExtensionState};
 mod recording;
 pub use recording::{MediaStoreValue, RecordingDestination, RecordingOptions};
 

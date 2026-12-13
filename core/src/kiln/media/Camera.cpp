@@ -416,6 +416,11 @@ namespace kiln::media {
         const std::string& PreviewPhysicalId(CameraPreviewStream stream) const {
             return stream == CameraPreviewStream::Secondary ? outputs.physicalCameras.secondaryPreview : outputs.physicalCameras.preview;
         }
+        ui::PlatformSurface PreviewWindow(CameraPreviewStream stream) const {
+            if (stream == CameraPreviewStream::Secondary) return outputs.secondaryPreview;
+            return extensionVideoInputSize.width > 0 ? extensionPreview : outputs.preview;
+        }
+        void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream);
         int Rotation(const std::string& physicalId, int displayRotation) const {
             if (const auto* sensor = Physical(physicalId)) return RotateFromSensor(sensor->facing, sensor->sensorOrientation, displayRotation);
             return PreviewRotation(info, displayRotation);
@@ -1764,7 +1769,21 @@ namespace kiln::media {
     void Camera::SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size) { SetPreviewSurface(surface, size, CameraPreviewStream::Primary); }
     void Camera::SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream) {
         auto owner = m_Impl;
-        Impl& m = *owner;
+        owner->SetPreviewSurface(surface, size, stream);
+    }
+    detail::CameraPreviewBinding Camera::PreviewBinding(CameraPreviewStream stream) const {
+        // The weak reference keeps the make_shared allocation (the key) from being reused
+        // while a forgotten composition still holds a callback for this camera.
+        const auto key = reinterpret_cast<std::uintptr_t>(m_Impl.get()) | std::uintptr_t(stream == CameraPreviewStream::Secondary);
+        return { key, [weak = std::weak_ptr(m_Impl), stream](ui::PlatformSurface window, ui::IntSize size, bool attach) {
+            if (auto camera = weak.lock()) {
+                if (attach) camera->SetPreviewSurface(window, size, stream);
+                else if (camera->PreviewWindow(stream) == window) camera->SetPreviewSurface({}, {}, stream);
+            }
+        } };
+    }
+    void Camera::Impl::SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream) {
+        auto& m = *this;
         const bool secondary = stream == CameraPreviewStream::Secondary;
         if (secondary && m.outputs.physicalCameras.secondaryPreview.empty()) return;
         if (m.extensionVideoInputSize.width > 0) {

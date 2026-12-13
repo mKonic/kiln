@@ -8,8 +8,10 @@
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/RecordingLimits.h"
+#include "kiln/runtime/Composition.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/Sensors.h"
+#include <kiln/kiln.h>
 
 #include <cmath>
 #include <cstdio>
@@ -100,6 +102,34 @@ namespace {
         bool Ok() const { return called && !error; }
         bool Failed(CameraError::Kind k) const { return called && error && error->kind == k; }
     };
+}
+
+TEST(CameraPreviewBindingsIgnoreReplacedWindowsAndCameraInstances) {
+    FakeCamera host;
+    host.Install();
+    std::optional<Camera> camera;
+    camera.emplace("0");
+    host.callbacks.onOpened();
+    int first = 0, second = 0, replacement = 0;
+    const ui::IntSize size{ 640, 480 };
+    const auto old = camera->PreviewBinding(CameraPreviewStream::Primary);
+    old.update({ &first }, size, true);
+    old.update({ &second }, size, true);
+    const auto attached = host.configures;
+    old.update({ &first }, {}, false);
+    CHECK(host.configures == attached && host.outputs.preview.nativeWindow == &second);
+    camera.reset();
+    camera.emplace("0");  // the Camera object occupies the same address, but its binding must not
+    host.callbacks.onOpened();
+    const auto current = camera->PreviewBinding(CameraPreviewStream::Primary);
+    CHECK(current.key != old.key);
+    current.update({ &replacement }, size, true);
+    const auto reattached = host.configures;
+    old.update({ &first }, size, true);
+    old.update({ &second }, {}, false);
+    CHECK(host.configures == reattached && host.outputs.preview.nativeWindow == &replacement);
+    current.update({ &replacement }, {}, false);
+    CHECK(host.configures == reattached + 1 && !host.outputs.preview.nativeWindow);
 }
 
 TEST(CameraAutoRotationUsesHysteresisAndSnapshotsQueuedShots) {
@@ -679,6 +709,79 @@ TEST(CameraExtensionSessionUsesOnlyItsDeclaredOutputs) {
         CHECK((shots == 1 && triggers == 0 && photo.error == ImageCaptureResult::Error::None && photo.jpeg == std::vector<std::uint8_t>{ 0xFF, 0xD8 }));
     }
     CHECK(closed == 1);
+}
+
+TEST(CameraExtensionCBindingReplacesTheSessionAndPreservesOptionalLatency) {
+    struct Reset {
+        ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); SetCameraExtensionLatencyQuery({}); }
+    } reset;
+    constexpr int vendor = 79;
+    SetCameraExtensionQuery([](std::string_view id, ExtensionMode mode) -> std::optional<CameraExtensionCapabilities> {
+        if (id != "0" || int(mode) != vendor) return {};
+        return CameraExtensionCapabilities{ .previewSizes = { { 640, 480 } }, .jpegSizes = { { 640, 480 } },
+                                            .strengthAvailable = true, .currentModeAvailable = true };
+    });
+    SetCameraExtensionLatencyQuery([](std::string_view, ExtensionMode, ui::IntSize) {
+        return std::optional(CaptureLatencyRange{ 0, 4'000'000'000LL });
+    });
+    int live = 0, closed = 0, strength = -1;
+    CameraHost::Callbacks events;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{ .id = "0", .jpegSizes = { { 640, 480 } } }}; },
+        .open = [&](const std::string& id, CameraHost::Callbacks cb) {
+            CHECK(id == "0" && live == 0);
+            events = std::move(cb);
+            live = 1;
+            return std::uint64_t(1);
+        },
+        .configure = [](std::uint64_t, const CameraOutputs&, const CameraRequest&) { return true; },
+        .close = [&](std::uint64_t id) { CHECK(int(id) == live); live = 0; ++closed; },
+        .openExtension = [&](const std::string& id, ExtensionMode mode, CameraHost::Callbacks cb) {
+            CHECK(id == "0" && int(mode) == vendor && live == 0);
+            events = std::move(cb);
+            live = 2;
+            return std::uint64_t(2);
+        },
+        .setExtensionStrength = [&](std::uint64_t id, int value) { CHECK(id == 2); strength = value; return true; },
+        .realtimeCaptureLatency = [](std::uint64_t) { return ImageCaptureLatencyEstimate{ 0, {} }; },
+    });
+    kiln_camera_latency_range range{};
+    CHECK(kiln_camera_is_extension_available("0", vendor) && !kiln_camera_is_extension_available("0", -1));
+    CHECK(kiln_camera_estimated_capture_latency_range("0", vendor, &range) && range.minimum_ms == 0 && range.maximum_ms == 4'000'000'000LL);
+    struct Root : rt::TreeNode { void SetChildren(std::vector<rt::TreeNode*>) override {} } root;
+    rt::State<bool> useExtension(false);
+    kiln_camera* handle = nullptr;
+    {
+        rt::Composition composition(root);
+        composition.SetContent([&] {
+            kiln_camera_options options;
+            kiln_camera_options_init(&options);
+            options.image_capture = true;
+            options.extension_mode = vendor;
+            if (!useExtension.Get()) options.size = offsetof(kiln_camera_options, extension_mode);
+            handle = kiln_remember_camera_with_options(kiln_key_int(5), "0", &options);
+        });
+        composition.Recompose();
+        CHECK(handle != nullptr && live == 1);
+        if (!handle) return;
+        auto* initial = handle;
+        events.onOpened();
+        kiln_camera_extension_state effect{};
+        kiln_camera_get_extension_state(handle, &effect);
+        CHECK(!effect.has_strength && !effect.has_mode);
+        useExtension.Set(true);
+        composition.Recompose();
+        CHECK(handle == initial && live == 2 && closed == 1);
+        events.onOpened();
+        CHECK(kiln_camera_set_extension_strength(handle, 25) && strength == 25);
+        events.onExtensionResult(25, ExtensionMode(vendor));
+        kiln_camera_get_extension_state(handle, &effect);
+        CHECK(effect.has_strength && effect.strength == 25 && effect.has_mode && effect.mode == vendor);
+        kiln_camera_capture_latency latency{};
+        kiln_camera_get_realtime_capture_latency(handle, &latency);
+        CHECK(latency.has_capture && latency.capture_ms == 0 && !latency.has_processing);
+    }
+    CHECK(live == 0 && closed == 2);
 }
 
 TEST(CameraExtensionVideoSharesOneStableProcessedPreview) {
