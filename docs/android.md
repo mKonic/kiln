@@ -1223,10 +1223,10 @@ void Live(kiln::media::Player& player) {
 * Protected fragmented MP4, including DASH and HLS, can play with a compatible Android DRM
   scheme. Set `MediaItem::drmConfiguration` to the scheme UUID and the app's license URL
   and headers. Android passes its stock MediaCrypto binding and the extractor's encrypted
-  subsample metadata to the decoder. The current path requires stable DRM configuration;
-  it rejects a protection change rather than reusing keys for it. Missing licenses, missing
-  crypto metadata, or a required secure output path also stop playback. Encrypted samples
-  are never sent to a clear decoder.
+  subsample metadata to the decoder. If a protected period or piece changes keys, the player
+  requests the new license before submitting its samples. A change between clear and protected
+  decoder configurations, missing licenses or crypto metadata, and a required secure output
+  path stop playback. Encrypted samples are never sent to a clear decoder.
 
 ### Audio focus and media controls
 

@@ -21,6 +21,9 @@ namespace kiln::android {
         AndroidDrmSession& operator=(const AndroidDrmSession&) = delete;
         AMediaCrypto* Crypto() const { return m_Crypto; }
         bool RequiresSecureDecoder(std::string_view mime) const;
+        // A new protection record can require new keys without rebinding the codec.
+        void LoadKeys(const media::MediaItem::DrmConfiguration&, std::span<const std::uint8_t> initData,
+                      const char* containerMime, net::HttpCall& call, std::string_view manifestLicense);
 
     private:
         AndroidDrmSession() = default;
