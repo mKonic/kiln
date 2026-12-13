@@ -1332,12 +1332,16 @@ typedef enum kiln_camera_extension_mode {
 typedef enum kiln_camera_capture_format {
     KILN_CAMERA_CAPTURE_JPEG, KILN_CAMERA_CAPTURE_JPEG_ULTRA_HDR
 } kiln_camera_capture_format;
+typedef enum kiln_camera_still_option {
+    KILN_CAMERA_STILL_POSTVIEW = 1
+} kiln_camera_still_option;
 typedef struct kiln_camera_options {
     size_t size;
     bool image_capture, video_capture, auto_rotation_enabled;
     int32_t capture_mode, flash_mode; /* see kiln_remember_camera */
     int32_t extension_mode;           /* kiln_camera_extension_mode or vendor-defined */
     int32_t image_capture_format;     /* kiln_camera_capture_format */
+    uint64_t still_options;           /* kiln_camera_still_option flags */
 } kiln_camera_options;
 KILN_API void kiln_camera_options_init(kiln_camera_options* options);
 KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char* camera_id, const kiln_camera_options* options);
@@ -1357,6 +1361,47 @@ typedef struct kiln_camera_capture_latency {
     bool has_capture, has_processing;
 } kiln_camera_capture_latency;
 KILN_API void kiln_camera_get_realtime_capture_latency(kiln_camera* camera, kiln_camera_capture_latency* out);
+
+/* Extension sizes and feature flags are per camera and mode. Borrowed arrays are valid only
+ * during the synchronous callback. A null callback can test whether capabilities are available. */
+typedef struct kiln_camera_sizes {
+    const kiln_int_size* items;
+    size_t count;
+} kiln_camera_sizes;
+typedef struct kiln_camera_extension_capabilities {
+    kiln_camera_sizes preview, jpeg, yuv_still, jpeg_ultra_hdr;
+    bool strength, current_mode, postview, capture_progress;
+    bool zoom_ratio, crop_region, autofocus, af_regions, ae_regions, awb_regions;
+    bool flash, torch, exposure_compensation, ae_lock, awb_lock;
+} kiln_camera_extension_capabilities;
+typedef struct kiln_fn_camera_capabilities {
+    void (*call)(void* user, const kiln_camera_extension_capabilities* capabilities);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_capabilities;
+KILN_API bool kiln_camera_query_extension_capabilities(const char* camera_id, int32_t mode, kiln_fn_camera_capabilities callback);
+
+/* A shot reports supported events first, then its result. Borrowed strings, JPEG bytes and
+ * bitmap last through the callback. Retain the bitmap explicitly to draw it later. */
+typedef enum kiln_camera_picture_event_kind {
+    KILN_CAMERA_PICTURE_STARTED, KILN_CAMERA_PICTURE_PROGRESS, KILN_CAMERA_PICTURE_POSTVIEW, KILN_CAMERA_PICTURE_FINISHED
+} kiln_camera_picture_event_kind;
+typedef struct kiln_camera_picture_event {
+    int32_t kind;                  /* kiln_camera_picture_event_kind */
+    int32_t progress;              /* 0..100 for PROGRESS */
+    kiln_image_bitmap* postview;   /* for POSTVIEW; borrowed */
+    int32_t error, rotation, format;/* for FINISHED: error -1 success, capture format enum */
+    const char* message;
+    const char* saved_uri;
+    const uint8_t* jpeg;            /* in-memory capture (when file is null or empty) */
+    size_t jpeg_size;
+} kiln_camera_picture_event;
+typedef struct kiln_fn_camera_picture_event {
+    void (*call)(void* user, const kiln_camera_picture_event* event);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_picture_event;
+KILN_API void kiln_camera_take_picture_with_events(kiln_camera* camera, const char* file, int32_t display_rotation, kiln_fn_camera_picture_event callback);
 /* A recording (Recorder): events as VideoRecordEvent (type 0 start, 1 status, 2 pause, 3 resume,
  * 4 finalize, with its error code; uri: the file on finalize). */
 typedef struct kiln_recording kiln_recording;

@@ -25,7 +25,8 @@ pub use kiln_sys as sys;
 pub mod m3;
 pub mod material3;
 mod camera_extensions;
-pub use camera_extensions::{camera_extension_available, estimated_capture_latency, remember_camera_with_options, CameraOptions, CaptureLatency, ExtensionState};
+pub use camera_extensions::{camera_extension_available, estimated_capture_latency, extension_capabilities, remember_camera_with_options,
+                            CameraOptions, CaptureLatency, ExtensionCapabilities, ExtensionControls, ExtensionState, PictureEvent, PostviewBitmap};
 mod recording;
 pub use recording::{MediaStoreValue, RecordingDestination, RecordingOptions};
 
@@ -90,6 +91,8 @@ __kiln_callback!(sys::kiln_fn_int, (v: i32) -> ());
 __kiln_callback!(sys::kiln_fn_str, (s: *const ::std::ffi::c_char) -> ());
 __kiln_callback!(sys::kiln_fn_camera_done, (error: *const ::std::ffi::c_char) -> ());
 __kiln_callback!(sys::kiln_fn_picture, (error: i32, text: *const ::std::ffi::c_char) -> ());
+__kiln_callback!(sys::kiln_fn_camera_capabilities, (caps: *const sys::kiln_camera_extension_capabilities) -> ());
+__kiln_callback!(sys::kiln_fn_camera_picture_event, (event: *const sys::kiln_camera_picture_event) -> ());
 __kiln_callback!(sys::kiln_fn_record_event, (event: *const sys::kiln_record_event) -> ());
 __kiln_callback!(sys::kiln_fn_rating, (kind: i32, rated: bool, liked: bool, max_stars: i32, value: f32) -> ());
 __kiln_callback!(sys::kiln_fn_media_request, (media_id: *const ::std::ffi::c_char, uri: *const ::std::ffi::c_char, query: *const ::std::ffi::c_char) -> *const ::std::ffi::c_char);

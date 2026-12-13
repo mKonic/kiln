@@ -653,6 +653,9 @@ namespace kpp {
         Camera(const char* cameraId, const kiln_camera_options& options, Key key = {})
             : m_C(kiln_remember_camera_with_options(key, cameraId, &options)) {}
         static bool isExtensionAvailable(const char* cameraId, int32_t mode) { return kiln_camera_is_extension_available(cameraId, mode); }
+        static bool queryExtensionCapabilities(const char* cameraId, int32_t mode, Callback<kiln_fn_camera_capabilities> callback = {}) {
+            return kiln_camera_query_extension_capabilities(cameraId, mode, callback.release());
+        }
         static std::optional<kiln_camera_latency_range> estimatedCaptureLatency(const char* cameraId, int32_t mode) {
             kiln_camera_latency_range result{};
             if (!kiln_camera_estimated_capture_latency_range(cameraId, mode, &result)) return std::nullopt;
@@ -686,6 +689,9 @@ namespace kpp {
         // done(error: -1 none, uri or message).
         void takePicture(const std::string& file, Callback<kiln_fn_picture> done, int32_t displayRotation = 0) {
             kiln_camera_take_picture(m_C, file.c_str(), displayRotation, done.release());
+        }
+        void takePictureWithEvents(const char* file, Callback<kiln_fn_camera_picture_event> listener, int32_t displayRotation = 0) {
+            kiln_camera_take_picture_with_events(m_C, file, displayRotation, listener.release());
         }
         void preview(Modifier m = {}, bool tapToFocus = true, bool pinchToZoom = true, Key key = {}) {
             kiln_camera_preview_of(key, m, m_C, tapToFocus, pinchToZoom);

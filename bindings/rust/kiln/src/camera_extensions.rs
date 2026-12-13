@@ -1,4 +1,4 @@
-use crate::{here, sys, CStrBuf, Camera};
+use crate::{here, sys, CStrBuf, Camera, IntoCallback};
 
 /// Options for a remembered camera session. Extension modes use CameraX's integers, including
 /// vendor-defined values. Zero is a regular camera; default capture format is JPEG.
@@ -11,12 +11,13 @@ pub struct CameraOptions {
     pub flash_mode: i32,
     pub extension_mode: i32,
     pub image_capture_format: i32,
+    pub postview_enabled: bool,
 }
 
 impl Default for CameraOptions {
     fn default() -> Self {
         Self { image_capture: false, video_capture: false, auto_rotation: false, capture_mode: 1,
-               flash_mode: 2, extension_mode: 0, image_capture_format: 0 }
+               flash_mode: 2, extension_mode: 0, image_capture_format: 0, postview_enabled: false }
     }
 }
 
@@ -34,6 +35,7 @@ pub fn remember_camera_with_options(camera_id: &str, options: CameraOptions) -> 
         flash_mode: options.flash_mode,
         extension_mode: options.extension_mode,
         image_capture_format: options.image_capture_format,
+        still_options: if options.postview_enabled { sys::kiln_camera_still_option::KILN_CAMERA_STILL_POSTVIEW as u64 } else { 0 },
     };
     let ptr = unsafe { sys::kiln_remember_camera_with_options(here(), id.ptr(), &options) };
     (!ptr.is_null()).then_some(Camera(ptr))
@@ -78,5 +80,113 @@ impl Camera {
         unsafe { sys::kiln_camera_get_realtime_capture_latency(self.0, &mut latency) };
         CaptureLatency { capture_ms: latency.has_capture.then_some(latency.capture_ms),
                          processing_ms: latency.has_processing.then_some(latency.processing_ms) }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ExtensionControls {
+    pub zoom_ratio: bool,
+    pub crop_region: bool,
+    pub autofocus: bool,
+    pub af_regions: bool,
+    pub ae_regions: bool,
+    pub awb_regions: bool,
+    pub flash: bool,
+    pub torch: bool,
+    pub exposure_compensation: bool,
+    pub ae_lock: bool,
+    pub awb_lock: bool,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ExtensionCapabilities {
+    pub preview: Vec<(i32, i32)>,
+    pub jpeg: Vec<(i32, i32)>,
+    pub yuv_still: Vec<(i32, i32)>,
+    pub jpeg_ultra_hdr: Vec<(i32, i32)>,
+    pub strength: bool,
+    pub current_mode: bool,
+    pub postview: bool,
+    pub capture_progress: bool,
+    pub controls: ExtensionControls,
+}
+
+/// Copies declared output sizes and controls. A supported mode does not guarantee every
+/// combination can configure. YUV still sizes do not imply ImageAnalysis support.
+pub fn extension_capabilities(camera_id: &str, mode: i32) -> Option<ExtensionCapabilities> {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    let id = CStrBuf::new(camera_id);
+    let output = Rc::new(RefCell::new(None));
+    let target = output.clone();
+    let callback = move |p: *const sys::kiln_camera_extension_capabilities| {
+        let Some(c) = (unsafe { p.as_ref() }) else { return; };
+        let sizes = |s: sys::kiln_camera_sizes| {
+            if s.count == 0 || s.items.is_null() { return Vec::new(); }
+            unsafe { std::slice::from_raw_parts(s.items, s.count) }.iter().map(|s| (s.width, s.height)).collect()
+        };
+        *target.borrow_mut() = Some(ExtensionCapabilities {
+            preview: sizes(c.preview), jpeg: sizes(c.jpeg), yuv_still: sizes(c.yuv_still), jpeg_ultra_hdr: sizes(c.jpeg_ultra_hdr),
+            strength: c.strength, current_mode: c.current_mode, postview: c.postview, capture_progress: c.capture_progress,
+            controls: ExtensionControls { zoom_ratio: c.zoom_ratio, crop_region: c.crop_region, autofocus: c.autofocus,
+                af_regions: c.af_regions, ae_regions: c.ae_regions, awb_regions: c.awb_regions, flash: c.flash, torch: c.torch,
+                exposure_compensation: c.exposure_compensation, ae_lock: c.ae_lock, awb_lock: c.awb_lock },
+        });
+    };
+    unsafe { sys::kiln_camera_query_extension_capabilities(id.ptr(), mode, callback.into_callback()) };
+    let result = output.borrow_mut().take();
+    result
+}
+
+/// A provisional bitmap which can be retained past its callback.
+pub struct PostviewBitmap(*mut sys::kiln_image_bitmap);
+impl PostviewBitmap {
+    pub fn width(&self) -> i32 { unsafe { sys::kiln_image_bitmap_width(self.0) } }
+    pub fn height(&self) -> i32 { unsafe { sys::kiln_image_bitmap_height(self.0) } }
+    pub fn as_ptr(&self) -> *const sys::kiln_image_bitmap { self.0 }
+}
+impl Clone for PostviewBitmap {
+    fn clone(&self) -> Self { Self(unsafe { sys::kiln_image_bitmap_retain(self.0) }) }
+}
+impl Drop for PostviewBitmap {
+    fn drop(&mut self) { unsafe { sys::kiln_image_bitmap_release(self.0) } }
+}
+
+pub enum PictureEvent<'a> {
+    Started,
+    Progress(i32),
+    Postview(PostviewBitmap),
+    Finished { error: i32, message: String, saved_uri: String, jpeg: &'a [u8], rotation: i32, format: i32 },
+}
+
+impl Camera {
+    /// `None` returns the encoded JPEG in `Finished` rather than writing a file. Requested
+    /// extension events depend on the session and can precede an error instead of a success.
+    pub fn take_picture_with_events(&self, file: Option<&str>, display_rotation: i32,
+                                    mut listener: impl for<'a> FnMut(PictureEvent<'a>) + 'static) {
+        use crate::from_c;
+        use sys::kiln_camera_picture_event_kind::*;
+        let file = file.map(CStrBuf::new);
+        let callback = move |p: *const sys::kiln_camera_picture_event| {
+            let Some(e) = (unsafe { p.as_ref() }) else { return; };
+            match e.kind {
+                x if x == KILN_CAMERA_PICTURE_STARTED as i32 => listener(PictureEvent::Started),
+                x if x == KILN_CAMERA_PICTURE_PROGRESS as i32 => listener(PictureEvent::Progress(e.progress)),
+                x if x == KILN_CAMERA_PICTURE_POSTVIEW as i32 && !e.postview.is_null() => {
+                    let raw = unsafe { sys::kiln_image_bitmap_retain(e.postview) };
+                    listener(PictureEvent::Postview(PostviewBitmap(raw)));
+                }
+                x if x == KILN_CAMERA_PICTURE_FINISHED as i32 => {
+                    let jpeg = if e.jpeg.is_null() || e.jpeg_size == 0 { &[] } else {
+                        unsafe { std::slice::from_raw_parts(e.jpeg, e.jpeg_size) }
+                    };
+                    listener(PictureEvent::Finished { error: e.error, message: from_c(e.message), saved_uri: from_c(e.saved_uri),
+                                                      jpeg, rotation: e.rotation, format: e.format });
+                }
+                _ => {}
+            }
+        };
+        unsafe { sys::kiln_camera_take_picture_with_events(self.0, file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr),
+                                                            display_rotation, callback.into_callback()) };
     }
 }

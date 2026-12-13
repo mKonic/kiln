@@ -2210,12 +2210,13 @@ KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char
             auto& c = *rt::Composition::Current();
             auto& bound = c.Remember<Bound>([] { return Bound{}; });
             rt::Keys config{ cameraId, o.image_capture, o.video_capture, o.auto_rotation_enabled, o.capture_mode, o.flash_mode,
-                             o.extension_mode, o.image_capture_format };
+                             o.extension_mode, o.image_capture_format, o.still_options };
             if (!bound.camera || bound.config != config) {
                 media::CameraOptions options;
                 if (o.image_capture) options.imageCapture = media::ImageCaptureOptions{
                     .captureMode = o.capture_mode == 0 ? media::CaptureMode::MaximizeQuality : media::CaptureMode::MinimizeLatency,
                     .flashMode = media::FlashMode(std::clamp(o.flash_mode, 0, 2)),
+                    .postviewEnabled = (o.still_options & KILN_CAMERA_STILL_POSTVIEW) != 0,
                     .outputFormat = media::ImageCaptureFormat(o.image_capture_format),
                 };
                 if (o.video_capture) options.videoCapture = media::VideoCaptureOptions{};
@@ -2271,6 +2272,66 @@ KILN_API void kiln_camera_get_realtime_capture_latency(kiln_camera* camera, kiln
         *out = { value.captureMs.value_or(0), value.processingMs.value_or(0), value.captureMs.has_value(), value.processingMs.has_value() };
     } CATCH_VOID
 }
+KILN_API bool kiln_camera_query_extension_capabilities(const char* id, int32_t mode, kiln_fn_camera_capabilities callback) {
+    TRY {
+        auto receive = Own(callback);
+        if (mode <= 0) return false;
+        const auto caps = media::ExtensionCapabilities(ToString(id), media::ExtensionMode(mode));
+        if (!caps) return false;
+        if (!receive) return true;
+        const auto toC = [](const auto& sizes) {
+            std::vector<kiln_int_size> result;
+            result.reserve(sizes.size());
+            for (const auto& s : sizes) result.push_back({ s.width, s.height });
+            return result;
+        };
+        const auto preview = toC(caps->previewSizes), jpeg = toC(caps->jpegSizes);
+        const auto yuv = toC(caps->yuvSizes), hdr = toC(caps->jpegRSizes);
+        const auto& ctl = caps->controls;
+        const kiln_camera_extension_capabilities result{
+            { preview.data(), preview.size() }, { jpeg.data(), jpeg.size() },
+            { yuv.data(), yuv.size() }, { hdr.data(), hdr.size() },
+            caps->strengthAvailable, caps->currentModeAvailable, caps->postviewAvailable, caps->captureProcessProgressAvailable,
+            ctl.zoomRatio, ctl.cropRegion, ctl.autofocus, ctl.afRegions, ctl.aeRegions, ctl.awbRegions,
+            ctl.flash, ctl.torch, ctl.exposureCompensation, ctl.aeLock, ctl.awbLock,
+        };
+        CallbackScope scope;
+        receive->f.call(receive->f.user, &result);
+        return true;
+    } CATCH(false)
+}
+
+KILN_API void kiln_camera_take_picture_with_events(kiln_camera* camera, const char* file, int32_t rotation, kiln_fn_camera_picture_event callback) {
+    TRY {
+        auto receive = Own(callback);
+        const auto emit = [receive](const kiln_camera_picture_event& event) {
+            if (!receive) return;
+            CallbackScope scope;
+            receive->f.call(receive->f.user, &event);
+        };
+        if (!camera || !camera->camera) {
+            emit({ .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(media::ImageCaptureResult::Error::InvalidCamera),
+                   .message = "Not bound to a valid Camera" });
+            return;
+        }
+        media::ImageCaptureCallbacks events;
+        if (receive) {
+            events.onCaptureStarted = [emit] { emit({ .kind = KILN_CAMERA_PICTURE_STARTED }); };
+            events.onCaptureProcessProgressed = [emit](int progress) { emit({ .kind = KILN_CAMERA_PICTURE_PROGRESS, .progress = progress }); };
+            events.onPostviewBitmapAvailable = [emit](const gfx::ImageBitmap& bitmap) {
+                std::unique_ptr<kiln_image_bitmap, decltype(&kiln_image_bitmap_release)> handle(NewBitmap(bitmap), kiln_image_bitmap_release);
+                if (handle) emit({ .kind = KILN_CAMERA_PICTURE_POSTVIEW, .postview = handle.get() });
+            };
+            events.onFinished = [emit](media::ImageCaptureResult result) {
+                emit({ .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(result.error), .rotation = result.rotationDegrees,
+                       .format = int32_t(result.format), .message = result.message.c_str(), .saved_uri = result.savedUri.c_str(),
+                       .jpeg = result.jpeg.data(), .jpeg_size = result.jpeg.size() });
+            };
+        }
+        camera->camera->TakePictureWithCallbacks({ .file = ToString(file) }, std::move(events), rotation);
+    } CATCH_VOID
+}
+
 struct kiln_recording {
     kiln::media::Recording recording;
 };

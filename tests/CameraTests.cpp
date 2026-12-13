@@ -719,7 +719,7 @@ TEST(CameraExtensionCBindingReplacesTheSessionAndPreservesOptionalLatency) {
     SetCameraExtensionQuery([](std::string_view id, ExtensionMode mode) -> std::optional<CameraExtensionCapabilities> {
         if (id != "0" || int(mode) != vendor) return {};
         return CameraExtensionCapabilities{ .previewSizes = { { 640, 480 } }, .jpegSizes = { { 640, 480 } },
-                                            .strengthAvailable = true, .currentModeAvailable = true };
+                                            .strengthAvailable = true, .currentModeAvailable = true, .postviewAvailable = true };
     });
     SetCameraExtensionLatencyQuery([](std::string_view, ExtensionMode, ui::IntSize) {
         return std::optional(CaptureLatencyRange{ 0, 4'000'000'000LL });
@@ -734,7 +734,7 @@ TEST(CameraExtensionCBindingReplacesTheSessionAndPreservesOptionalLatency) {
             live = 1;
             return std::uint64_t(1);
         },
-        .configure = [](std::uint64_t, const CameraOutputs&, const CameraRequest&) { return true; },
+        .configure = [](std::uint64_t, const CameraOutputs& out, const CameraRequest&) { CHECK(!out.postviewEnabled); return true; },
         .close = [&](std::uint64_t id) { CHECK(int(id) == live); live = 0; ++closed; },
         .openExtension = [&](const std::string& id, ExtensionMode mode, CameraHost::Callbacks cb) {
             CHECK(id == "0" && int(mode) == vendor && live == 0);
@@ -758,7 +758,10 @@ TEST(CameraExtensionCBindingReplacesTheSessionAndPreservesOptionalLatency) {
             kiln_camera_options_init(&options);
             options.image_capture = true;
             options.extension_mode = vendor;
-            if (!useExtension.Get()) options.size = offsetof(kiln_camera_options, extension_mode);
+            options.still_options = KILN_CAMERA_STILL_POSTVIEW;
+            // A caller built before event support did not provide the still_options field.
+            options.size = useExtension.Get() ? offsetof(kiln_camera_options, still_options)
+                                              : offsetof(kiln_camera_options, extension_mode);
             handle = kiln_remember_camera_with_options(kiln_key_int(5), "0", &options);
         });
         composition.Recompose();
@@ -782,6 +785,100 @@ TEST(CameraExtensionCBindingReplacesTheSessionAndPreservesOptionalLatency) {
         CHECK(latency.has_capture && latency.capture_ms == 0 && !latency.has_processing);
     }
     CHECK(live == 0 && closed == 2);
+}
+
+TEST(CameraExtensionCEventsPreserveDeclaredSizesAndShotPayloads) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
+    int queries = 0;
+    SetCameraExtensionQuery([&](std::string_view, ExtensionMode) {
+        ++queries;
+        return CameraExtensionCapabilities{ .previewSizes = { { 640, 480 } }, .jpegSizes = { { 800, 600 } },
+            .yuvSizes = { { 1280, 960 } }, .jpegRSizes = { { 1600, 1200 } }, .strengthAvailable = true,
+            .postviewAvailable = true, .captureProcessProgressAvailable = true, .controls = { .flash = true } };
+    });
+    struct CapResult { int observed = 0, dropped = 0; } caps;
+    CHECK(kiln_camera_query_extension_capabilities("0", KILN_CAMERA_EXTENSION_HDR, {
+        .call = [](void* user, const kiln_camera_extension_capabilities* c) {
+            ++static_cast<CapResult*>(user)->observed;
+            CHECK(c->preview.count == 1 && c->preview.items[0].width == 640);
+            CHECK(c->jpeg.count == 1 && c->jpeg.items[0].height == 600);
+            CHECK(c->yuv_still.count == 1 && c->yuv_still.items[0].width == 1280);
+            CHECK(c->jpeg_ultra_hdr.count == 1 && c->jpeg_ultra_hdr.items[0].width == 1600);
+            CHECK(c->postview && c->capture_progress && c->strength && c->flash && !c->current_mode && !c->zoom_ratio);
+        }, .user = &caps, .drop = [](void* user) { ++static_cast<CapResult*>(user)->dropped; },
+    }));
+    CHECK(queries == 1 && caps.observed == 1 && caps.dropped == 1);
+    CapResult invalid;
+    kiln_camera_take_picture_with_events(nullptr, nullptr, 0, {
+        .call = [](void* user, const kiln_camera_picture_event* event) {
+            ++static_cast<CapResult*>(user)->observed;
+            CHECK(event->kind == KILN_CAMERA_PICTURE_FINISHED && event->error == int(ImageCaptureResult::Error::InvalidCamera));
+        }, .user = &invalid, .drop = [](void* user) { ++static_cast<CapResult*>(user)->dropped; },
+    });
+    CHECK(invalid.observed == 1 && invalid.dropped == 1);
+    CameraHost::Callbacks device;
+    CameraHost::StillCallbacks shot;
+    SetCameraHost({
+        .configure = [](std::uint64_t, const CameraOutputs& out, const CameraRequest&) {
+            CHECK(out.postviewEnabled && out.stillBufferFormat == StillBufferFormat::JpegR);
+            return true;
+        },
+        .openExtension = [&](const std::string&, ExtensionMode, CameraHost::Callbacks cb) {
+            device = std::move(cb);
+            return std::uint64_t(2);
+        },
+        .captureExtension = [&](std::uint64_t, const CameraRequest&, int, int, CameraHost::StillCallbacks cb) {
+            shot = std::move(cb);
+        },
+    });
+    struct Root : rt::TreeNode { void SetChildren(std::vector<rt::TreeNode*>) override {} } root;
+    rt::Composition c(root);
+    kiln_camera* camera = nullptr;
+    c.SetContent([&] {
+        kiln_camera_options options;
+        kiln_camera_options_init(&options);
+        options.extension_mode = KILN_CAMERA_EXTENSION_HDR;
+        options.image_capture = true;
+        options.image_capture_format = KILN_CAMERA_CAPTURE_JPEG_ULTRA_HDR;
+        options.still_options = KILN_CAMERA_STILL_POSTVIEW;
+        camera = kiln_remember_camera_with_options(kiln_key_int(91), "0", &options);
+    });
+    c.Recompose();
+    CHECK(camera && bool(device.onOpened));
+    if (!camera || !device.onOpened) return;
+    device.onOpened();
+    struct ShotResult {
+        std::vector<int> events, progress;
+        std::vector<std::uint8_t> bytes;
+        int errors = 0, dropped = 0;
+        kiln_image_bitmap* retained = nullptr;
+        ~ShotResult() { kiln_image_bitmap_release(retained); }
+    } result;
+    kiln_camera_take_picture_with_events(camera, nullptr, 0, {
+        .call = [](void* user, const kiln_camera_picture_event* e) {
+            auto& r = *static_cast<ShotResult*>(user);
+            r.events.push_back(e->kind);
+            if (e->kind == KILN_CAMERA_PICTURE_PROGRESS) r.progress.push_back(e->progress);
+            if (e->kind == KILN_CAMERA_PICTURE_POSTVIEW) r.retained = kiln_image_bitmap_retain(e->postview);
+            if (e->kind == KILN_CAMERA_PICTURE_FINISHED) {
+                if (e->error >= 0) ++r.errors;
+                CHECK(e->format == KILN_CAMERA_CAPTURE_JPEG_ULTRA_HDR && e->saved_uri && !*e->saved_uri);
+                if (e->jpeg_size) r.bytes.assign(e->jpeg, e->jpeg + e->jpeg_size);
+            }
+        }, .user = &result, .drop = [](void* user) { ++static_cast<ShotResult*>(user)->dropped; },
+    });
+    CHECK(shot.onStarted && shot.onProgress && shot.onPostview && shot.onJpeg);
+    if (!shot.onStarted || !shot.onProgress || !shot.onPostview || !shot.onJpeg) return;
+    shot.onStarted();
+    shot.onProgress(23);
+    const std::array<std::uint8_t, 8> rgba{ 255, 0, 0, 255, 0, 0, 255, 255 };
+    shot.onPostview(gfx::ImageBitmap::FromPixels(2, 1, rgba));
+    shot.onJpeg({ 0xFF, 0xD8, 0xFF, 0xD9 }, {});
+    shot = {};
+    CHECK((result.events == std::vector<int>{ KILN_CAMERA_PICTURE_STARTED, KILN_CAMERA_PICTURE_PROGRESS,
+        KILN_CAMERA_PICTURE_POSTVIEW, KILN_CAMERA_PICTURE_PROGRESS, KILN_CAMERA_PICTURE_FINISHED }));
+    CHECK((result.progress == std::vector<int>{ 23, 100 } && result.bytes == std::vector<std::uint8_t>{ 0xFF, 0xD8, 0xFF, 0xD9 }));
+    CHECK(result.retained && kiln_image_bitmap_width(result.retained) == 2 && result.dropped == 1 && result.errors == 0);
 }
 
 TEST(CameraExtensionVideoSharesOneStableProcessedPreview) {
