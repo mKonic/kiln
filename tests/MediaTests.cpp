@@ -5,12 +5,14 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/MediaSession.h"
 #include "kiln/media/Player.h"
+#include "kiln/media/internal/DrmRenewalInbox.h"
 #include "kiln/media/stream/DrmInitData.h"
 #include "kiln/runtime/Task.h"
 
 #include <chrono>
 #include <map>
 #include <stdexcept>
+#include <thread>
 
 using namespace kiln;
 using namespace kiln::media;
@@ -153,6 +155,67 @@ TEST(MediaPlayerDrmConfigurationBelongsOnlyToTheSelectedLoad) {
     CHECK(changed != item && engine->load.loadId != old && engine->load.drmConfiguration == changed.drmConfiguration);
     p.SetMediaUri("asset:///clear.mp4");
     CHECK(!engine->load.drmConfiguration);
+}
+
+TEST(MediaDrmRenewalWakesTheIdleWorkerAndDropsSupersededReplies) {
+    media::detail::DrmRenewalInbox inbox;
+    const auto previous = [&] {
+        std::lock_guard lock(inbox.mutex);
+        auto epoch = inbox.ArmLocked();
+        inbox.ResetLocked(true);
+        return epoch;
+    }();
+    const auto epoch = [&] { std::lock_guard lock(inbox.mutex); return inbox.ArmLocked(); }();
+    inbox.KeyRequired(previous);
+    {
+        std::lock_guard lock(inbox.mutex);
+        CHECK(!inbox.PendingLocked());
+    }
+    std::uint64_t received = 0;
+    std::thread worker([&] {
+        std::unique_lock lock(inbox.mutex);
+        if (inbox.changed.wait_for(lock, std::chrono::seconds(2), [&] { return inbox.PendingLocked(); }))
+            received = inbox.TakeRequestLocked();
+    });
+    inbox.KeyRequired(epoch);
+    inbox.KeyRequired(epoch);
+    worker.join();
+    CHECK(received == epoch);
+    auto old = std::make_shared<net::HttpCall>();
+    auto current = std::make_shared<net::HttpCall>();
+    {
+        std::lock_guard lock(inbox.mutex);
+        CHECK(!inbox.PendingLocked() && inbox.RequestActiveLocked(epoch));
+        inbox.SetCallLocked(old);
+        CHECK(inbox.ResetLocked(false) == old);
+    }
+    old->Cancel();
+    inbox.KeyRequired(epoch);
+    {
+        std::lock_guard lock(inbox.mutex);
+        CHECK(inbox.TakeRequestLocked() == epoch);
+        inbox.SetCallLocked(current);
+    }
+    inbox.PostReply({ old, "superseded" });
+    inbox.KeyRequired(epoch);
+    {
+        std::lock_guard lock(inbox.mutex);
+        CHECK(!inbox.PendingLocked());
+    }
+    inbox.PostReply({ current, "current" });
+    inbox.PostReply({ current, "duplicate" });
+    {
+        std::lock_guard lock(inbox.mutex);
+        auto reply = inbox.TakeReplyLocked();
+        CHECK(reply && reply->call == current && reply->body == "current");
+        CHECK(inbox.ResetLocked(true) == current);
+    }
+    inbox.KeyRequired(epoch);
+    inbox.PostReply({ current, "late" });
+    {
+        std::lock_guard lock(inbox.mutex);
+        CHECK(!inbox.PendingLocked());
+    }
 }
 
 // A live stream: the item's live configuration goes to the engine, the default position is

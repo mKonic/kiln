@@ -11,6 +11,10 @@ namespace kiln::android {
         const media::PlaybackException::Code code;
     };
 
+    struct DrmNotProvisioned : DrmPlaybackError {
+        DrmNotProvisioned() : DrmPlaybackError(media::PlaybackException::DrmProvisioningFailed, "Android DRM requires provisioning.") {}
+    };
+
     class AndroidDrmSession {
     public:
         static std::unique_ptr<AndroidDrmSession> Open(const media::MediaItem::DrmConfiguration&,
@@ -25,9 +29,21 @@ namespace kiln::android {
         void LoadKeys(const media::MediaItem::DrmConfiguration&, std::span<const std::uint8_t> initData,
                       const char* containerMime, net::HttpCall& call, std::string_view manifestLicense);
 
+        // The player thread talks to MediaDrm; the IO dispatcher can post the resulting HTTP
+        // request without retaining or accessing this session.
+        net::HttpRequest MakeKeyRequest(const media::MediaItem::DrmConfiguration&, std::span<const std::uint8_t> initData,
+                                        const char* containerMime, std::string_view manifestLicense);
+        net::HttpRequest MakeProvisionRequest();
+        void AcceptKeyResponse(std::string_view);
+        void AcceptProvisionResponse(std::string_view);
+        static std::string FetchResponse(net::HttpRequest, net::HttpCall&, bool provisioning);
+        void ListenForKeys(kiln::Function<void()> callback);
+
     private:
         AndroidDrmSession() = default;
+        void Provision(net::HttpCall&);
         jvm::Global<jobject> m_Peer;
         AMediaCrypto* m_Crypto = nullptr;
+        std::uint64_t m_Listener = 0;
     };
 }

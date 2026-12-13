@@ -4,11 +4,14 @@ import android.media.MediaCrypto;
 import android.media.MediaCryptoException;
 import android.media.MediaDrm;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.media.NotProvisionedException;
 import android.media.ResourceBusyException;
 import android.media.UnsupportedSchemeException;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 import java.util.UUID;
 
 /** One application-owned stock DRM session. The native playback thread owns all calls. */
@@ -73,6 +76,16 @@ final class KilnMediaDrmSession {
         return version != null && !version.isEmpty() && !version.startsWith("v5.") && !version.startsWith("14.") &&
             !version.startsWith("15.") && !version.startsWith("16.0");
     }
+
+    void listenForKeys(long token) {
+        final byte[] scope = session;
+        drm.setOnEventListener((owner, id, event, extra, data) -> {
+            if (event == MediaDrm.EVENT_KEY_REQUIRED && scope != null && Arrays.equals(scope, id))
+                nativeKeyRequired(token);
+        }, new Handler(Looper.getMainLooper()));
+    }
+
+    private static native void nativeKeyRequired(long token);
 
     void close() {
         try { if (session != null) drm.closeSession(session); }

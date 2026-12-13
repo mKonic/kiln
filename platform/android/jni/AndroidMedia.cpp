@@ -13,6 +13,7 @@
 #include "kiln/media/Player.h"
 #include "kiln/media/Ttml.h"
 #include "kiln/media/Tx3g.h"
+#include "kiln/media/internal/DrmRenewalInbox.h"
 #include "kiln/media/rtsp/RtspSession.h"
 #include "kiln/media/Webvtt.h"
 #include "kiln/media/stream/SegmentProbe.h"
@@ -28,6 +29,7 @@
 #include "kiln/media/stream/SegmentStream.h"
 #include "kiln/media/stream/TsCaptionServices.h"
 #include "kiln/net/Http.h"
+#include "kiln/runtime/TaskDispatchers.h"
 #include "kiln/ui/ContentResolver.h"
 
 #include <aaudio/AAudio.h>
@@ -669,6 +671,12 @@ namespace kiln::android {
             bool m_EndGiven = false;
         };
 
+        struct DrmRequestInfo {
+            std::vector<std::uint8_t> init;
+            std::string manifestLicense, containerMime;
+            bool operator==(const DrmRequestInfo&) const = default;
+        };
+
         struct Track {
             int index = -1;
             std::string mime;
@@ -691,6 +699,7 @@ namespace kiln::android {
             bool drmProtected = false;
             std::shared_ptr<const media::stream::DrmInitData> streamProtection;
             std::optional<media::stream::Uuid> firstStreamKey;
+            std::optional<DrmRequestInfo> rotatedKeyRequest;
             bool protectedStreamFormat = false;
             std::vector<std::size_t> clearSizes, encryptedSizes; // reused for validated subsamples
             std::optional<TrackReader::Item> pending;   // taken from the reader, waiting for an input buffer
@@ -751,22 +760,30 @@ namespace kiln::android {
         public:
             Engine() : m_Thread([this] { Run(); }) {}
             ~Engine() override {
-                std::shared_ptr<net::HttpCall> drm;
+                std::shared_ptr<net::HttpCall> drm, renewal;
                 {
                     std::lock_guard lock(m_Mutex);
                     m_Quit = true;
                     drm = m_DrmHttp;
+                    renewal = m_DrmWake->CallLocked();
                 }
                 if (drm) drm->Cancel();
+                if (renewal) renewal->Cancel();
                 m_Cv.notify_all();
                 m_Thread.join();
                 if (m_Window) ANativeWindow_release(m_Window);
             }
 
             void Load(media::EngineLoad load) override {
-                std::shared_ptr<net::HttpCall> drm;
-                Command([&] { drm = m_DrmHttp; m_Load = std::move(load); m_UriChanged = true; });
+                std::shared_ptr<net::HttpCall> drm, renewal;
+                Command([&] {
+                    drm = m_DrmHttp;
+                    renewal = m_DrmWake->CallLocked();
+                    m_Load = std::move(load);
+                    m_UriChanged = true;
+                });
                 if (drm) drm->Cancel();
+                if (renewal) renewal->Cancel();
             }
             void SetPlayWhenReady(bool play) override { Command([&] { m_PlayWhenReady = play; }); }
             void SeekTo(std::int64_t ms) override { Command([&] { m_SeekUs = ms == media::kTimeUnset ? kDefaultPositionUs : ms * 1000; }); }
@@ -803,6 +820,14 @@ namespace kiln::android {
             }
 
         private:
+            using DrmWake = media::detail::DrmRenewalInbox;
+            struct DrmRenewal {
+                std::uint64_t epoch = 0;
+                std::deque<DrmRequestInfo> requests;
+                bool provisioning = false;
+                bool triedProvisioning = false;
+            };
+
             // An adaptive stream's groups and tracks that play.
             struct StreamSelection {
                 int videoGroup = -1, audioGroup = -1;   // audioGroup == videoGroup: muxed
@@ -831,9 +856,16 @@ namespace kiln::android {
                     // A stream that buffers or loads keeps working too (its buffer decides when to play,
                     // and its buffered position moves while paused).
                     bool busy = m_Prepared && (m_Playing || !m_FirstFrameRendered || NeedsDecoding() || StreamsBusy());
-                    if (busy) m_Cv.wait_for(lock, std::chrono::milliseconds(10));
-                    else m_Cv.wait(lock, [this] { return m_Quit || m_UriChanged || m_SeekUs || m_PlayWhenReady != m_PlayingWanted || m_AppliedSurface != m_SurfaceGeneration || m_RepeatWanted != m_Repeat || m_VolumeWanted != m_Volume || m_ParamsWanted != m_Params || m_TrackSelectionChanged || m_TextWanted.has_value(); });
+                    if (busy) {
+                        if (!m_DrmWake->PendingLocked()) m_Cv.wait_for(lock, std::chrono::milliseconds(10));
+                    } else m_Cv.wait(lock, [this] {
+                        return m_Quit || m_UriChanged || m_SeekUs || m_PlayWhenReady != m_PlayingWanted || m_AppliedSurface != m_SurfaceGeneration ||
+                               m_RepeatWanted != m_Repeat || m_VolumeWanted != m_Volume || m_ParamsWanted != m_Params || m_TrackSelectionChanged ||
+                               m_TextWanted.has_value() || m_DrmWake->PendingLocked();
+                    });
                     if (m_Quit) break;
+                    auto renewalReply = m_DrmWake->TakeReplyLocked();
+                    const auto keyRequired = m_DrmWake->TakeRequestLocked();
                     // Take the commands.
                     std::optional<media::EngineLoad> load;
                     if (m_UriChanged) { load = m_Load; m_UriChanged = false; }
@@ -889,6 +921,8 @@ namespace kiln::android {
                     if (parametersChanged) ApplyParameters(parameters);
                     if (trackSelection) ApplyTrackSelection(std::move(*trackSelection));
                     if (text) ApplyTextTrack(std::move(text->group), text->track, text->generation);
+                    if (renewalReply) FinishRenewal(std::move(*renewalReply));
+                    if (keyRequired) StartRenewal(keyRequired);
                     m_PlayingWanted = play;
                     if (m_Prepared) {
                         SetPlaying(play && m_State.state != media::PlaybackState::Ended);
@@ -923,6 +957,8 @@ namespace kiln::android {
             }
 
             void Close() {
+                CancelRenewal(true);
+                m_InitialDrmRequest = {};
                 CloseAudio();
                 m_Video.reset();
                 m_Audio.reset();
@@ -1086,8 +1122,6 @@ namespace kiln::android {
             // Select only init data belonging to this authenticated DRM scheme. The native
             // extractor retains PSSH payloads but omits the v1 KID list. The protected track's
             // per-sample CryptoInfo supplies those KIDs for the standard common ClearKey atom.
-            struct DrmRequestInfo { std::vector<std::uint8_t> init; std::string manifestLicense, containerMime; };
-
             DrmRequestInfo DrmInitData() const {
                 using namespace media::stream;
                 const auto& scheme = m_DrmOptions->scheme;
@@ -1147,7 +1181,7 @@ namespace kiln::android {
                         return false;
                     }
                 }
-                const auto init = m_DrmOptions->offlineLicenseKeySetId ? DrmRequestInfo{} : DrmInitData();
+                auto init = m_DrmOptions->offlineLicenseKeySetId ? DrmRequestInfo{} : DrmInitData();
                 if (init.init.empty() && !m_DrmOptions->offlineLicenseKeySetId) {
                     Fail("The protected track has no usable DRM initialization data.", media::PlaybackException::DrmContentError);
                     return false;
@@ -1158,6 +1192,17 @@ namespace kiln::android {
                         if (track && track->drmProtected && m_DrmSession->RequiresSecureDecoder(track->mime))
                             throw DrmPlaybackError(media::PlaybackException::DrmDisallowedOperation,
                                 "This DRM session requires a secure decoder and output path.");
+                    }
+                    if (!m_DrmOptions->offlineLicenseKeySetId) {
+                        m_InitialDrmRequest = std::move(init);
+                        std::uint64_t epoch;
+                        {
+                            std::lock_guard lock(m_Mutex);
+                            epoch = m_DrmWake->ArmLocked();
+                        }
+                        m_DrmSession->ListenForKeys([weak = std::weak_ptr(m_DrmWake), epoch] {
+                            if (auto wake = weak.lock()) wake->KeyRequired(epoch);
+                        });
                     }
                 });
             }
@@ -1184,6 +1229,99 @@ namespace kiln::android {
                 if (obsolete || call->Cancelled()) { Close(); return false; }
                 if (failure) { Fail(failure->second, failure->first); return false; }
                 return true;
+            }
+
+            void CancelRenewal(bool disarm = false) {
+                std::shared_ptr<net::HttpCall> call;
+                {
+                    std::lock_guard lock(m_Mutex);
+                    call = m_DrmWake->ResetLocked(disarm);
+                }
+                if (call) call->Cancel();
+                m_DrmRenewal = {};
+            }
+
+            void RenewalFailed() {
+                // As in Media3's OPENED_WITH_KEYS state, a failed renewal does not remove
+                // already installed keys. The secure codec still checks key availability.
+                __android_log_print(ANDROID_LOG_WARN, "kiln", "media: Android DRM license renewal failed");
+                CancelRenewal();
+            }
+
+            void StartRenewal(std::uint64_t epoch) {
+                {
+                    std::lock_guard lock(m_Mutex);
+                    if (m_Quit || m_UriChanged || !m_DrmWake->RequestActiveLocked(epoch)) return;
+                }
+                if (!m_DrmSession || !m_DrmOptions || m_DrmOptions->offlineLicenseKeySetId) { CancelRenewal(); return; }
+                m_DrmRenewal.epoch = epoch;
+                bool hasRotated = false, needsInitial = false;
+                for (auto* track : { m_Video.get(), m_Audio.get() }) {
+                    if (!track || !track->drmProtected) continue;
+                    if (!track->rotatedKeyRequest) { needsInitial = true; continue; }
+                    hasRotated = true;
+                    const auto& request = *track->rotatedKeyRequest;
+                    if (std::ranges::find(m_DrmRenewal.requests, request) == m_DrmRenewal.requests.end())
+                        m_DrmRenewal.requests.push_back(request);
+                }
+                if (!hasRotated || needsInitial) {
+                    auto request = hasRotated ? DrmInitData() : m_InitialDrmRequest;
+                    if (!request.init.empty() && std::ranges::find(m_DrmRenewal.requests, request) == m_DrmRenewal.requests.end())
+                        m_DrmRenewal.requests.push_back(std::move(request));
+                }
+                if (m_DrmRenewal.requests.empty()) { RenewalFailed(); return; }
+                SendRenewalRequest(false);
+            }
+
+            void ProvisionForRenewal() {
+                if (std::exchange(m_DrmRenewal.triedProvisioning, true)) { RenewalFailed(); return; }
+                SendRenewalRequest(true);
+            }
+
+            void SendRenewalRequest(bool provision) {
+                try {
+                    const auto& data = m_DrmRenewal.requests.front();
+                    auto request = provision ? m_DrmSession->MakeProvisionRequest()
+                        : m_DrmSession->MakeKeyRequest(*m_DrmOptions, data.init, data.containerMime.c_str(), data.manifestLicense);
+                    auto call = std::make_shared<net::HttpCall>();
+                    {
+                        std::lock_guard lock(m_Mutex);
+                        if (m_Quit || m_UriChanged || !m_DrmWake->RequestActiveLocked(m_DrmRenewal.epoch)) return;
+                        m_DrmWake->SetCallLocked(call);
+                    }
+                    m_DrmRenewal.provisioning = provision;
+                    // Only opaque HTTP runs off the player thread. The IO callback never owns
+                    // the player or MediaDrm, so releasing a player doesn't wait on the server.
+                    rt::TaskDispatchers::Platform().IO().Execute([
+                            weak = std::weak_ptr(m_DrmWake), call, request = std::move(request), provision]() mutable {
+                        std::optional<std::string> body;
+                        if (!call->Cancelled()) try { body = AndroidDrmSession::FetchResponse(std::move(request), *call, provision); }
+                        catch (const std::exception&) {}
+                        if (auto wake = weak.lock()) wake->PostReply({ std::move(call), std::move(body) });
+                    });
+                } catch (const DrmNotProvisioned&) { ProvisionForRenewal(); }
+                catch (const std::exception&) { RenewalFailed(); }
+            }
+
+            void FinishRenewal(DrmWake::Reply reply) {
+                {
+                    std::lock_guard lock(m_Mutex);
+                    if (m_Quit || m_UriChanged || reply.call->Cancelled() || m_DrmWake->CallLocked() != reply.call) return;
+                    m_DrmWake->SetCallLocked({});
+                }
+                if (!reply.body) { RenewalFailed(); return; }
+                try {
+                    if (m_DrmRenewal.provisioning) m_DrmSession->AcceptProvisionResponse(*reply.body);
+                    else {
+                        m_DrmSession->AcceptKeyResponse(*reply.body);
+                        m_DrmRenewal.requests.pop_front();
+                    }
+                    if (m_DrmRenewal.requests.empty()) {
+                        __android_log_print(ANDROID_LOG_DEBUG, "kiln", "media: Android DRM license renewed");
+                        CancelRenewal();
+                    } else SendRenewalRequest(false);
+                } catch (const DrmNotProvisioned&) { ProvisionForRenewal(); }
+                catch (const std::exception&) { RenewalFailed(); }
             }
 
             bool LoadRotatedKeys(Track& track, const std::shared_ptr<const media::stream::DrmInitData>& protection,
@@ -1213,9 +1351,12 @@ namespace kiln::android {
                     return false;
                 }
                 const char* mime = data && !data->mimeType.empty() ? data->mimeType.c_str() : track.video ? "video/mp4" : "audio/mp4";
+                const std::string_view license = data ? std::string_view(data->licenseServerUrl) : std::string_view{};
+                CancelRenewal();
                 if (!WithDrmLicense([&](net::HttpCall& call) {
-                    m_DrmSession->LoadKeys(*m_DrmOptions, init, mime, call, data ? std::string_view(data->licenseServerUrl) : std::string_view{});
+                    m_DrmSession->LoadKeys(*m_DrmOptions, init, mime, call, license);
                 })) return false;
+                track.rotatedKeyRequest = DrmRequestInfo{ { init.begin(), init.end() }, std::string(license), mime };
                 track.streamProtection = protection;
                 track.firstStreamKey = key;
                 return true;
@@ -3236,9 +3377,10 @@ namespace kiln::android {
                 if (std::exchange(m_RenderedFirstFrame, false) && onRenderedFirstFrame) onRenderedFirstFrame(m_LoadId);
             }
 
-            // Shared with the main thread (m_Mutex).
-            std::mutex m_Mutex;
-            std::condition_variable m_Cv;
+            // Shared with the main thread and weak DRM callbacks; one lock and wake predicate.
+            const std::shared_ptr<DrmWake> m_DrmWake = std::make_shared<DrmWake>();
+            std::mutex& m_Mutex = m_DrmWake->mutex;
+            std::condition_variable& m_Cv = m_DrmWake->changed;
             bool m_Quit = false;
             media::EngineLoad m_Load;
             std::shared_ptr<net::HttpCall> m_DrmHttp; // m_Mutex protects cancellation on a replacement load
@@ -3275,6 +3417,8 @@ namespace kiln::android {
             std::uint64_t m_LoadId = 0, m_ReportedLoad = 0;
             std::optional<media::MediaItem::DrmConfiguration> m_DrmOptions;
             std::unique_ptr<AndroidDrmSession> m_DrmSession;
+            DrmRequestInfo m_InitialDrmRequest;
+            DrmRenewal m_DrmRenewal;
             std::int64_t m_StartUs = 0, m_EndUs = -1;   // this load's start and clipped end (-1: none)
             std::int64_t m_StartClipUs = 0;              // where a repeat starts again
             bool m_Network = false;

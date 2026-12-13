@@ -2,10 +2,25 @@
 #include "kiln/media/stream/DrmInitData.h"
 
 #include <limits>
+#include <map>
+#include <mutex>
 
 namespace kiln::android {
     namespace {
         using Error = media::PlaybackException;
+        using KeyListener = kiln::Function<void()>;
+        std::mutex g_KeyListenersMutex;
+        std::map<std::uint64_t, std::shared_ptr<KeyListener>> g_KeyListeners;
+        std::uint64_t g_NextKeyListener = 1;
+
+        void JNICALL OnKeyRequired(JNIEnv*, jclass, jlong token) {
+            std::shared_ptr<KeyListener> listener;
+            {
+                std::lock_guard lock(g_KeyListenersMutex);
+                if (auto it = g_KeyListeners.find(std::uint64_t(token)); it != g_KeyListeners.end()) listener = it->second;
+            }
+            if (listener) (*listener)();
+        }
 
         jclass Bridge() {
             static const auto bridge = jvm::FindClass("dev/kiln/KilnMediaDrmSession");
@@ -57,28 +72,53 @@ namespace kiln::android {
             return jvm::ToJava(env, std::span(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()));
         }
 
-        void Provision(JNIEnv* env, jobject peer, net::HttpCall& call) {
-            try {
-                auto method = jvm::detail::Method(env, Bridge(), "provisionRequest", "()[Ljava/lang/Object;");
-                jobject value = env->CallObjectMethod(peer, method);
-                jvm::Check(env);
-                auto request = ReadRequest(env, value);
-                if (request.data.empty()) throw DrmPlaybackError(Error::DrmProvisioningFailed, "No DRM provisioning request.");
-                std::string body = "{\"signedRequest\":\"";
-                body.append(reinterpret_cast<const char*>(request.data.data()), request.data.size());
-                body += "\"}";
-                auto reply = Post({ .url = std::move(request.url), .headers = {{"Content-Type", "application/json; charset=utf-8"}},
-                                    .body = std::move(body) }, call, Error::DrmProvisioningFailed);
-                method = jvm::detail::Method(env, Bridge(), "provideProvisioning", "([B)V");
-                auto bytes = ToJavaBytes(env, reply);
-                env->CallVoidMethod(peer, method, bytes.get());
-                jvm::Check(env);
-            } catch (const jvm::JavaException& e) {
-                if (IsException(env, e, "android/media/DeniedByServerException"))
-                    throw DrmPlaybackError(Error::DrmDeviceRevoked, "DRM provisioning was denied.");
-                throw DrmPlaybackError(Error::DrmProvisioningFailed, "Android DRM provisioning failed.");
-            }
+        [[noreturn]] void KeyError(JNIEnv* env, const jvm::JavaException& error) {
+            if (IsException(env, error, "android/media/NotProvisionedException")) throw DrmNotProvisioned();
+            if (IsException(env, error, "android/media/DeniedByServerException"))
+                throw DrmPlaybackError(Error::DrmLicenseAcquisitionFailed, "The Android DRM plugin rejected the license.");
+            throw DrmPlaybackError(Error::DrmSystemError, "The Android DRM plugin failed.");
         }
+    }
+
+    std::string AndroidDrmSession::FetchResponse(net::HttpRequest request, net::HttpCall& call, bool provisioning) {
+        return Post(std::move(request), call, provisioning ? Error::DrmProvisioningFailed : Error::DrmLicenseAcquisitionFailed);
+    }
+
+    net::HttpRequest AndroidDrmSession::MakeProvisionRequest() {
+        auto* env = jvm::Env();
+        try {
+            const auto method = jvm::detail::Method(env, Bridge(), "provisionRequest", "()[Ljava/lang/Object;");
+            const auto value = env->CallObjectMethod(m_Peer.get(), method);
+            jvm::Check(env);
+            auto request = ReadRequest(env, value);
+            if (request.data.empty()) throw DrmPlaybackError(Error::DrmProvisioningFailed, "No DRM provisioning request.");
+            std::string body = "{\"signedRequest\":\"";
+            body.append(reinterpret_cast<const char*>(request.data.data()), request.data.size());
+            body += "\"}";
+            return { .url = std::move(request.url), .headers = {{"Content-Type", "application/json; charset=utf-8"}}, .body = std::move(body) };
+        } catch (const jvm::JavaException&) {
+            throw DrmPlaybackError(Error::DrmProvisioningFailed, "Android DRM could not request provisioning.");
+        }
+    }
+
+    void AndroidDrmSession::AcceptProvisionResponse(std::string_view response) {
+        auto* env = jvm::Env();
+        try {
+            const auto method = jvm::detail::Method(env, Bridge(), "provideProvisioning", "([B)V");
+            const auto bytes = ToJavaBytes(env, response);
+            env->CallVoidMethod(m_Peer.get(), method, bytes.get());
+            jvm::Check(env);
+        } catch (const jvm::JavaException& error) {
+            if (IsException(env, error, "android/media/DeniedByServerException"))
+                throw DrmPlaybackError(Error::DrmDeviceRevoked, "DRM provisioning was denied.");
+            throw DrmPlaybackError(Error::DrmProvisioningFailed, "Android DRM provisioning failed.");
+        }
+    }
+
+    void AndroidDrmSession::Provision(net::HttpCall& call) {
+        auto response = FetchResponse(MakeProvisionRequest(), call, true);
+        if (call.Cancelled()) throw DrmPlaybackError(Error::DrmProvisioningFailed, "DRM provisioning was cancelled.");
+        AcceptProvisionResponse(response);
     }
 
     std::unique_ptr<AndroidDrmSession> AndroidDrmSession::Open(const media::MediaItem::DrmConfiguration& config,
@@ -108,7 +148,7 @@ namespace kiln::android {
                 } catch (const jvm::JavaException& error) {
                     if (!IsException(env, error, "android/media/NotProvisionedException")) throw;
                     if (provisioned) throw DrmPlaybackError(Error::DrmProvisioningFailed, "Android DRM still requires provisioning.");
-                    Provision(env, peer.get(), call);
+                    session->Provision(call);
                 }
             }
             if (offline) {
@@ -134,54 +174,83 @@ namespace kiln::android {
         }
     }
 
-    void AndroidDrmSession::LoadKeys(const media::MediaItem::DrmConfiguration& config,
-        std::span<const std::uint8_t> initData, const char* containerMime, net::HttpCall& call, std::string_view manifestLicense) {
+    net::HttpRequest AndroidDrmSession::MakeKeyRequest(const media::MediaItem::DrmConfiguration& config,
+        std::span<const std::uint8_t> initData, const char* containerMime, std::string_view manifestLicense) {
         auto* env = jvm::Env();
         try {
-            const auto cls = Bridge();
-            const auto key = jvm::detail::Method(env, cls, "keyRequest", "([BLjava/lang/String;)[Ljava/lang/Object;");
-            const auto provide = jvm::detail::Method(env, cls, "provideKeys", "([B)V");
+            const auto key = jvm::detail::Method(env, Bridge(), "keyRequest", "([BLjava/lang/String;)[Ljava/lang/Object;");
             const auto data = jvm::ToJava(env, initData);
             const auto mime = jvm::ToJava(env, containerMime);
-            bool provisioned = false;
-            for (;;) {
-                try {
-                    if (call.Cancelled()) throw DrmPlaybackError(Error::DrmLicenseAcquisitionFailed, "DRM license request cancelled.");
-                    jobject value = env->CallObjectMethod(m_Peer.get(), key, data.get(), mime.get());
-                    jvm::Check(env);
-                    auto request = ReadRequest(env, value);
-                    if (request.data.empty()) throw DrmPlaybackError(Error::DrmContentError, "Android did not produce a DRM license request.");
-                    net::HttpRequest http;
-                    if (config.forceDefaultLicenseUri) http.url = config.licenseUri;
-                    else if (!request.url.empty()) http.url = std::move(request.url);
-                    else http.url = manifestLicense.empty() ? std::string_view(config.licenseUri) : manifestLicense;
-                    http.headers.Set("Content-Type", config.scheme == media::stream::kClearkeyUuid ? "application/json" : "application/octet-stream");
-                    if (config.scheme == media::stream::kPlayreadyUuid) {
-                        http.headers.Set("Content-Type", "text/xml");
-                        http.headers.Set("SOAPAction", "http://schemas.microsoft.com/DRM/2007/03/protocols/AcquireLicense");
-                    }
-                    for (const auto& [name, value] : config.licenseRequestHeaders) http.headers.Set(name, value);
-                    http.body.assign(reinterpret_cast<const char*>(request.data.data()), request.data.size());
-                    auto reply = Post(std::move(http), call, Error::DrmLicenseAcquisitionFailed);
-                    auto response = ToJavaBytes(env, reply);
-                    env->CallVoidMethod(m_Peer.get(), provide, response.get());
-                    jvm::Check(env);
-                    return;
-                } catch (const jvm::JavaException& error) {
-                    if (!IsException(env, error, "android/media/NotProvisionedException")) throw;
-                    if (std::exchange(provisioned, true))
-                        throw DrmPlaybackError(Error::DrmProvisioningFailed, "Android DRM still requires provisioning.");
-                    Provision(env, m_Peer.get(), call);
-                }
+            const auto value = env->CallObjectMethod(m_Peer.get(), key, data.get(), mime.get());
+            jvm::Check(env);
+            auto request = ReadRequest(env, value);
+            if (request.data.empty()) throw DrmPlaybackError(Error::DrmContentError, "Android did not produce a DRM license request.");
+            net::HttpRequest http;
+            if (config.forceDefaultLicenseUri) http.url = config.licenseUri;
+            else if (!request.url.empty()) http.url = std::move(request.url);
+            else http.url = manifestLicense.empty() ? std::string_view(config.licenseUri) : manifestLicense;
+            http.headers.Set("Content-Type", config.scheme == media::stream::kClearkeyUuid ? "application/json" : "application/octet-stream");
+            if (config.scheme == media::stream::kPlayreadyUuid) {
+                http.headers.Set("Content-Type", "text/xml");
+                http.headers.Set("SOAPAction", "http://schemas.microsoft.com/DRM/2007/03/protocols/AcquireLicense");
             }
-        } catch (const jvm::JavaException& error) {
-            if (IsException(env, error, "android/media/DeniedByServerException"))
-                throw DrmPlaybackError(Error::DrmLicenseAcquisitionFailed, "The Android DRM plugin rejected the license.");
-            throw DrmPlaybackError(Error::DrmSystemError, "The Android DRM plugin failed.");
+            for (const auto& [name, value] : config.licenseRequestHeaders) http.headers.Set(name, value);
+            http.body.assign(reinterpret_cast<const char*>(request.data.data()), request.data.size());
+            return http;
+        } catch (const jvm::JavaException& error) { KeyError(env, error); }
+    }
+
+    void AndroidDrmSession::AcceptKeyResponse(std::string_view response) {
+        auto* env = jvm::Env();
+        try {
+            const auto provide = jvm::detail::Method(env, Bridge(), "provideKeys", "([B)V");
+            const auto bytes = ToJavaBytes(env, response);
+            env->CallVoidMethod(m_Peer.get(), provide, bytes.get());
+            jvm::Check(env);
+        } catch (const jvm::JavaException& error) { KeyError(env, error); }
+    }
+
+    void AndroidDrmSession::LoadKeys(const media::MediaItem::DrmConfiguration& config,
+        std::span<const std::uint8_t> initData, const char* containerMime, net::HttpCall& call, std::string_view manifestLicense) {
+        for (bool provisioned = false;; provisioned = true) {
+            try {
+                if (call.Cancelled()) throw DrmPlaybackError(Error::DrmLicenseAcquisitionFailed, "DRM license request cancelled.");
+                auto reply = FetchResponse(MakeKeyRequest(config, initData, containerMime, manifestLicense), call, false);
+                if (call.Cancelled()) throw DrmPlaybackError(Error::DrmLicenseAcquisitionFailed, "DRM license request cancelled.");
+                AcceptKeyResponse(reply);
+                return;
+            } catch (const DrmNotProvisioned&) {
+                if (provisioned) throw;
+                Provision(call);
+            }
         }
     }
 
+    void AndroidDrmSession::ListenForKeys(KeyListener callback) {
+        auto* env = jvm::Env();
+        static const auto listen = jvm::detail::Method(env, Bridge(), "listenForKeys", "(J)V");
+        static const bool registered = [&] {
+            const JNINativeMethod method{ "nativeKeyRequired", "(J)V", reinterpret_cast<void*>(&OnKeyRequired) };
+            const auto result = env->RegisterNatives(Bridge(), &method, 1);
+            jvm::Check(env);
+            return result == JNI_OK;
+        }();
+        if (!registered) throw DrmPlaybackError(Error::DrmSystemError, "Android DRM could not register its event callback.");
+        {
+            std::lock_guard lock(g_KeyListenersMutex);
+            if (m_Listener) g_KeyListeners.erase(m_Listener);
+            m_Listener = g_NextKeyListener++;
+            g_KeyListeners.emplace(m_Listener, std::make_shared<KeyListener>(std::move(callback)));
+        }
+        env->CallVoidMethod(m_Peer.get(), listen, jlong(m_Listener));
+        jvm::Check(env);
+    }
+
     AndroidDrmSession::~AndroidDrmSession() {
+        if (m_Listener) {
+            std::lock_guard lock(g_KeyListenersMutex);
+            g_KeyListeners.erase(m_Listener);
+        }
         if (m_Crypto) AMediaCrypto_delete(m_Crypto);
         if (m_Peer) try {
             auto* env = jvm::Env();

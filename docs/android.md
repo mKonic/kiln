@@ -1224,7 +1224,10 @@ void Live(kiln::media::Player& player) {
   scheme. Set `MediaItem::drmConfiguration` to the scheme UUID and the app's license URL
   and headers. Android passes its stock MediaCrypto binding and the extractor's encrypted
   subsample metadata to the decoder. If a protected period or piece changes keys, the player
-  requests the new license before submitting its samples. A change between clear and protected
+  requests the new license before submitting its samples. An Android key-required event for the
+  active streaming session renews its license without blocking playback that still has usable
+  keys. Replacing the item or rotating to new protection cancels obsolete renewal requests.
+  A change between clear and protected
   decoder configurations, missing licenses or crypto metadata, and a required secure output
   path stop playback. Encrypted samples are never sent to a clear decoder. In C and kiln++,
   use a `kiln_media_item_with_drm` playlist; the older `kiln_media_item` layout is unchanged.
