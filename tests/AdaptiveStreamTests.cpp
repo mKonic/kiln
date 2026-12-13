@@ -397,6 +397,69 @@ TEST(AdaptiveStream_hls_aes128) {
     CHECK(piece->TimeOffsetUs() == std::optional<std::int64_t>(0));
 }
 
+TEST(AdaptiveStream_hls_drmKeyChangesSplitPiecesWithoutChangingInit) {
+    HlsFixture f;
+    f.http->Set("https://x/protected.m3u8", R"(#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-TARGETDURATION:2
+#EXT-X-MAP:URI="init.mp4"
+#EXT-X-KEY:METHOD=SAMPLE-AES,KEYFORMAT="com.microsoft.playready",URI="data:text/plain;base64,Zmlyc3Q="
+#EXTINF:2,
+a0.m4s
+#EXTINF:2,
+a1.m4s
+#EXT-X-KEY:METHOD=SAMPLE-AES,KEYFORMAT="com.microsoft.playready",URI="data:text/plain;base64,c2Vjb25k"
+#EXTINF:2,
+b.m4s
+#EXT-X-KEY:METHOD=NONE
+#EXTINF:2,
+clear.m4s
+#EXT-X-ENDLIST
+)");
+    for (auto* file : { "init.mp4", "a0.m4s", "a1.m4s", "b.m4s", "clear.m4s" })
+        f.http->Set(std::string("https://x/") + file, std::string(file));
+    auto source = f.Open("https://x/protected.m3u8");
+    const auto timeline = source->Segments(0, 0);
+    CHECK(timeline.segments.size() == 4);
+    if (timeline.segments.size() != 4) return;
+    const auto& a = timeline.segments[0];
+    const auto& b = timeline.segments[2];
+    CHECK(a.drmInitData && b.drmInitData && *a.drmInitData != *b.drmInitData);
+    CHECK(a.drmInitData && a.drmInitData->schemeType == "cbcs" && a.drmInitData->schemeDatas.front().uuid == kPlayreadyUuid);
+    CHECK(a.drmInitData == timeline.segments[1].drmInitData && !timeline.segments[3].drmInitData);
+    CHECK(a.init == b.init && a.discontinuity == b.discontinuity && a.keyUrl.empty() && b.keyUrl.empty());
+    SegmentStream stream(source, {});
+    stream.Start(0);
+    CHECK(WaitFor([&] { return stream.IsEnded(); }));
+    const auto first = stream.FirstPiece();
+    const auto second = first ? first->Next() : nullptr;
+    const auto clear = second ? second->Next() : nullptr;
+    CHECK(first && first->Protection() && a.drmInitData && *first->Protection() == *a.drmInitData && first->StartUs() == 0);
+    CHECK(second && second->Protection() && b.drmInitData && *second->Protection() == *b.drmInitData && second->StartUs() == 4'000'000);
+    CHECK(clear && !clear->Protection() && clear->StartUs() == 6'000'000 && !clear->Next());
+}
+
+TEST(AdaptiveStream_dash_drmFollowsTheSelectedPeriod) {
+    HlsFixture f;
+    const auto period = [](const char* t, const char* kid) {
+        return std::string("<Period start=\"") + t + "\"><AdaptationSet id=\"1\" contentType=\"audio\" mimeType=\"audio/mp4\" codecs=\"mp4a.40.2\">"
+            "<ContentProtection schemeIdUri=\"urn:mpeg:dash:mp4protection:2011\" value=\"cenc\" cenc:default_KID=\"" + kid + "\"/>"
+            "<Representation id=\"r\" bandwidth=\"64000\"><SegmentTemplate timescale=\"1\" duration=\"2\" "
+            "initialization=\"init.mp4\" media=\"audio.m4s\"/></Representation></AdaptationSet></Period>";
+    };
+    f.http->Set("https://d/protected.mpd", "<MPD xmlns:cenc=\"urn:mpeg:cenc:2013\" type=\"static\" mediaPresentationDuration=\"PT4S\">" +
+        period("PT0S", "11223344-5566-7788-9900-aabbccddeeff") + period("PT2S", "22223344-5566-7788-9900-aabbccddeeff") + "</MPD>");
+    auto source = f.Open("https://d/protected.mpd");
+    const auto timeline = source->Segments(0, 0);
+    CHECK(timeline.segments.size() == 2);
+    if (timeline.segments.size() != 2) return;
+    const auto& first = timeline.segments[0];
+    const auto& second = timeline.segments[1];
+    CHECK(first.drmInitData && second.drmInitData && *first.drmInitData != *second.drmInitData);
+    CHECK(first.drmInitData && first.drmInitData->schemeDatas.front().uuid == kCommonPsshUuid);
+    CHECK(second.drmInitData && second.drmInitData->schemeType == "cenc" && second.discontinuity == 1 && second.startUs == 2'000'000);
+}
+
 TEST(AdaptiveStream_hls_live_refreshesAndWaitsForSegments) {
     HlsFixture f;
     f.http->Set("https://x/live.m3u8", MediaPlaylist(10, 4, false));

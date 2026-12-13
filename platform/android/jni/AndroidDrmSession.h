@@ -14,7 +14,8 @@ namespace kiln::android {
     class AndroidDrmSession {
     public:
         static std::unique_ptr<AndroidDrmSession> Open(const media::MediaItem::DrmConfiguration&,
-            std::span<const std::uint8_t> initData, const char* containerMime, net::HttpCall& call);
+            std::span<const std::uint8_t> initData, const char* containerMime, net::HttpCall& call,
+            std::string_view manifestLicense = {});
         ~AndroidDrmSession();
         AndroidDrmSession(const AndroidDrmSession&) = delete;
         AndroidDrmSession& operator=(const AndroidDrmSession&) = delete;

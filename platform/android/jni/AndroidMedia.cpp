@@ -240,14 +240,25 @@ namespace kiln::android {
         }
         void PieceClose(void*) {}
 
+        const media::stream::SchemeData* FindDrmScheme(const media::stream::DrmInitData& init, const media::stream::Uuid& uuid) {
+            using namespace media::stream;
+            const SchemeData* fallback = nullptr;
+            for (const auto& scheme : init.schemeDatas) {
+                if (scheme.uuid != uuid && scheme.uuid != kUuidNil && !(uuid == kClearkeyUuid && scheme.uuid == kCommonPsshUuid)) continue;
+                if (scheme.HasData()) return &scheme;
+                if (!fallback) fallback = &scheme;
+            }
+            return fallback;
+        }
+
         // RendererCapabilities' format support from the platform's decoders
         // (KilnMedia.decoderSupport): 2 handled (with media::kDecoderHardwareAccelerated when the
         // decoder is), 1 the type but not these properties, 0 no decoder. Unknown types count as
         // handled (the decoder decides). Level(): the support without the flag. Protected content
         // has no DRM session to decrypt it (DrmSessionManager.DRM_UNSUPPORTED:
         // FORMAT_UNSUPPORTED_DRM).
-        int DecoderSupport(const media::Format& f) {
-            if (f.drmInitData) return 0;
+        int DecoderSupport(const media::Format& f, const media::MediaItem::DrmConfiguration* drm) {
+            if (f.drmInitData && (!drm || !FindDrmScheme(*f.drmInitData, drm->scheme))) return 0;
             if (f.sampleMimeType.empty()) return 2;
             const std::string key = f.sampleMimeType + "|" + f.codecs + "|" + std::to_string(f.width) + "x" + std::to_string(f.height) + "@" +
                                     std::to_string(f.frameRate) + "|" + std::to_string(f.channelCount) + "|" + std::to_string(f.sampleRate);
@@ -317,6 +328,11 @@ namespace kiln::android {
             void operator()(AMediaCodecCryptoInfo* info) const { AMediaCodecCryptoInfo_delete(info); }
         };
         using CryptoInfo = std::unique_ptr<AMediaCodecCryptoInfo, CryptoInfoDeleter>;
+        std::optional<media::stream::Uuid> SampleKeyId(AMediaCodecCryptoInfo* info) {
+            media::stream::Uuid id{};
+            return info && AMediaCodecCryptoInfo_getKey(info, id.data()) == AMEDIA_OK ? std::optional(id) : std::nullopt;
+        }
+
 
         bool ProtectedFormat(AMediaFormat* format) {
             std::int32_t mode = 0;
@@ -340,6 +356,10 @@ namespace kiln::android {
             struct Item {
                 enum class Kind { Format, Sample, End, NoTrack } kind = Kind::Sample;
                 FormatPtr format;   // Format: the piece's track format
+                std::shared_ptr<const media::stream::DrmInitData> protection;
+                std::optional<media::stream::Uuid> firstKey;
+                CryptoInfo crypto;
+                bool protectedFormat = false;
                 std::int64_t minPresentationUs = media::stream::kTimeUnset;
                 std::optional<std::pair<int, std::int64_t>> pieceBoundary;   // discontinuity number and piece start
                 std::vector<std::uint8_t> data;   // Sample
@@ -514,7 +534,12 @@ namespace kiln::android {
                         continue;
                     }
                     first = false;
-                    Push({ .kind = Item::Kind::Format, .format = std::move(format), .minPresentationUs = piece->MinPresentationUs(),
+                    const bool protectedPiece = piece->Protection() || ProtectedFormat(format.get());
+                    const bool firstEncrypted = EncryptedSample(e.extractor);
+                    CryptoInfo firstCrypto(firstEncrypted ? AMediaExtractor_getSampleCryptoInfo(e.extractor) : nullptr);
+                    Push({ .kind = Item::Kind::Format, .format = std::move(format), .protection = piece->Protection(),
+                           .firstKey = SampleKeyId(firstCrypto.get()), .protectedFormat = protectedPiece || firstEncrypted,
+                           .minPresentationUs = piece->MinPresentationUs(),
                            .pieceBoundary = std::pair(piece->Discontinuity(), piece->StartUs()) });
                     // Known once the piece can open (CanOpen waits for TS and packed audio's).
                     const std::int64_t offsetUs = piece->TimeOffsetUs().value_or(piece->StartUs());
@@ -535,7 +560,9 @@ namespace kiln::android {
                         sample.data.resize(std::size_t(n));
                         sample.timeUs = sampleUs + offsetUs;
                         sample.minPresentationUs = piece->MinPresentationUs();
-                        sample.encrypted = EncryptedSample(e.extractor);
+                        const bool encrypted = EncryptedSample(e.extractor);
+                        sample.encrypted = protectedPiece || encrypted;
+                        if (encrypted) sample.crypto.reset(AMediaExtractor_getSampleCryptoInfo(e.extractor));
                         Push(std::move(sample));
                         AMediaExtractor_advance(e.extractor);
                     }
@@ -662,6 +689,9 @@ namespace kiln::android {
             bool streamed = false;
             std::function<std::unique_ptr<SampleSource>()> makeReader;
             bool drmProtected = false;
+            std::shared_ptr<const media::stream::DrmInitData> streamProtection;
+            std::optional<media::stream::Uuid> firstStreamKey;
+            bool protectedStreamFormat = false;
             std::vector<std::size_t> clearSizes, encryptedSizes; // reused for validated subsamples
             std::optional<TrackReader::Item> pending;   // taken from the reader, waiting for an input buffer
             bool fed = false;                            // samples went to a decoder since the start or a seek
@@ -1056,29 +1086,46 @@ namespace kiln::android {
             // Select only init data belonging to this authenticated DRM scheme. The native
             // extractor retains PSSH payloads but omits the v1 KID list. The protected track's
             // per-sample CryptoInfo supplies those KIDs for the standard common ClearKey atom.
-            std::vector<std::uint8_t> DrmInitData() const {
+            struct DrmRequestInfo { std::vector<std::uint8_t> init; std::string manifestLicense, containerMime; };
+
+            DrmRequestInfo DrmInitData() const {
                 using namespace media::stream;
                 const auto& scheme = m_DrmOptions->scheme;
+                DrmRequestInfo request;
+                request.containerMime = m_Video && m_Video->drmProtected ? "video/mp4" : "audio/mp4";
+                for (const auto* track : { m_Video.get(), m_Audio.get() }) {
+                    if (!track || !track->drmProtected || !track->streamProtection) continue;
+                    const auto* data = FindDrmScheme(*track->streamProtection, scheme);
+                    if (!data) return {};
+                    if (request.manifestLicense.empty()) request.manifestLicense = data->licenseServerUrl;
+                    if (request.init.empty() && data->data && !data->data->empty()) {
+                        request.init = *data->data;
+                        if (!data->mimeType.empty()) request.containerMime = data->mimeType;
+                    }
+                }
+                if (!request.init.empty()) return request;
                 if (scheme == kClearkeyUuid) {
                     std::vector<Uuid> keys;
                     for (const auto* track : { m_Video.get(), m_Audio.get() }) {
                         if (!track || !track->drmProtected) continue;
-                        CryptoInfo info(AMediaExtractor_getSampleCryptoInfo(track->extractor));
-                        Uuid kid{};
-                        if (!info || AMediaCodecCryptoInfo_getKey(info.get(), kid.data()) != AMEDIA_OK) return {};
-                        if (std::ranges::find(keys, kid) == keys.end()) keys.push_back(kid);
+                        const CryptoInfo info(track->extractor ? AMediaExtractor_getSampleCryptoInfo(track->extractor) : nullptr);
+                        const auto kid = track->streamed ? track->firstStreamKey : SampleKeyId(info.get());
+                        if (!kid) return {};
+                        if (std::ranges::find(keys, *kid) == keys.end()) keys.push_back(*kid);
                     }
                     if (keys.empty()) return {};
-                    return BuildPsshAtom(kCommonPsshUuid, &keys, nullptr);
+                    request.init = BuildPsshAtom(kCommonPsshUuid, &keys, nullptr);
+                    return request;
                 }
                 for (const auto* track : { m_Video.get(), m_Audio.get() }) {
-                    if (!track || !track->drmProtected) continue;
+                    if (!track || !track->drmProtected || !track->extractor) continue;
                     if (auto* info = AMediaExtractor_getPsshInfo(track->extractor)) {
                         for (std::size_t i = 0; i < info->numentries; ++i) {
                             const auto& entry = info->entries[i];
                             if (!std::equal(scheme.begin(), scheme.end(), entry.uuid) || !entry.data || !entry.datalen) continue;
                             const auto* begin = static_cast<const std::uint8_t*>(entry.data);
-                            return BuildPsshAtom(scheme, { begin, begin + entry.datalen });
+                            request.init = BuildPsshAtom(scheme, { begin, begin + entry.datalen });
+                            return request;
                         }
                     }
                 }
@@ -1089,13 +1136,13 @@ namespace kiln::android {
                 bool protectedContent = false;
                 for (auto* track : { m_Video.get(), m_Audio.get() }) {
                     if (!track) continue;
-                    track->drmProtected = ProtectedFormat(track->format) || (track->extractor && EncryptedSample(track->extractor));
+                    track->drmProtected = track->protectedStreamFormat || ProtectedFormat(track->format) || (track->extractor && EncryptedSample(track->extractor));
                     protectedContent |= track->drmProtected;
                 }
                 if (!protectedContent) return true;
-                if (!m_DrmOptions || m_Adaptive || m_Rtsp) { ProtectionError(); return false; }
+                if (!m_DrmOptions || m_Rtsp) { ProtectionError(); return false; }
                 auto init = DrmInitData();
-                if (init.empty()) {
+                if (init.init.empty()) {
                     Fail("The protected track has no usable DRM initialization data.", media::PlaybackException::DrmContentError);
                     return false;
                 }
@@ -1106,8 +1153,7 @@ namespace kiln::android {
                     m_DrmHttp = call;
                 }
                 try {
-                    const char* mime = m_Video && m_Video->drmProtected ? "video/mp4" : "audio/mp4";
-                    m_DrmSession = AndroidDrmSession::Open(*m_DrmOptions, init, mime, *call);
+                    m_DrmSession = AndroidDrmSession::Open(*m_DrmOptions, init.init, init.containerMime.c_str(), *call, init.manifestLicense);
                     for (const auto* track : { m_Video.get(), m_Audio.get() }) {
                         if (track && track->drmProtected && m_DrmSession->RequiresSecureDecoder(track->mime))
                             throw DrmPlaybackError(media::PlaybackException::DrmDisallowedOperation,
@@ -1320,6 +1366,9 @@ namespace kiln::android {
                     std::optional<TrackReader::Item> first = t->sampleReader->PopFirst(30'000'000);
                     if (!first || first->kind != TrackReader::Item::Kind::Format) return nullptr;
                     t->format = first->format.release();
+                    t->streamProtection = std::move(first->protection);
+                    t->firstStreamKey = first->firstKey;
+                    t->protectedStreamFormat = first->protectedFormat;
                     t->mime = m_Formats[std::size_t(index)].sampleMimeType;
                     return t;
                 };
@@ -1364,7 +1413,13 @@ namespace kiln::android {
                 m_StreamSelection = SelectStreamGroups();
                 const StreamSelection& sel = m_StreamSelection;
                 if (sel.videoGroup >= 0) m_InbandFormats = m_Adaptive->Groups()[sel.videoGroup].embeddedCaptions;
-                if (sel.videoGroup < 0 && sel.audioGroup < 0) return Fail("no audio or video in " + uri, media::PlaybackException::ParsingContainerUnsupported);
+                if (sel.videoGroup < 0 && sel.audioGroup < 0) {
+                    for (const auto& group : m_Adaptive->Groups()) {
+                        if (group.type != media::TrackType::Audio && group.type != media::TrackType::Video) continue;
+                        if (std::ranges::any_of(group.formats, [](const auto& f) { return f.drmInitData.has_value(); })) return ProtectionError();
+                    }
+                    return Fail("no audio or video in " + uri, media::PlaybackException::ParsingContainerUnsupported);
+                }
                 const bool muxed = sel.audioGroup >= 0 && sel.audioGroup == sel.videoGroup;
                 auto makeStream = [&](int group, const std::vector<int>& tracks, int readers) {
                     SegmentStream::Config config;
@@ -1409,6 +1464,9 @@ namespace kiln::android {
                     std::optional<TrackReader::Item> first = t->sampleReader->PopFirst(30'000'000);
                     if (!first || first->kind != TrackReader::Item::Kind::Format) return nullptr;
                     t->format = first->format.release();
+                    t->streamProtection = std::move(first->protection);
+                    t->firstStreamKey = first->firstKey;
+                    t->protectedStreamFormat = first->protectedFormat;
                     const char* mime = nullptr;
                     AMediaFormat_getString(t->format, AMEDIAFORMAT_KEY_MIME, &mime);
                     t->mime = mime ? mime : "";
@@ -1445,6 +1503,10 @@ namespace kiln::android {
             // DefaultTrackSelector over the stream's groups: the first video group (adaptive over
             // its tracks), and the audio AudioTrackInfo ranks first among the audio groups and the
             // variants' muxed audio; an override picks a group and its tracks.
+            int DecoderSupportForLoad(const media::Format& format) const {
+                return DecoderSupport(format, m_DrmOptions ? &*m_DrmOptions : nullptr);
+            }
+
             StreamSelection SelectStreamGroups() const {
                 StreamSelection out;
                 const auto& groups = m_Adaptive->Groups();
@@ -1474,7 +1536,7 @@ namespace kiln::android {
                     for (int i = 0; i < int(formats.size()); ++i) {
                         if (formats[std::size_t(i)].roleFlags & media::kRoleFlagTrickPlay) continue;
                         any.push_back(i);
-                        const int support = SupportLevel(DecoderSupport(formats[std::size_t(i)]));
+                        const int support = SupportLevel(DecoderSupportForLoad(formats[std::size_t(i)]));
                         if (support == 2) handled.push_back(i);
                         else if (support == 1) exceeding.push_back(i);
                     }
@@ -1505,7 +1567,7 @@ namespace kiln::android {
                             if (groups[i].type != media::TrackType::Video) continue;
                             videoGroups.push_back(groups[i].formats);
                             support.emplace_back();
-                            for (const auto& f : groups[i].formats) support.back().push_back(DecoderSupport(f));
+                            for (const auto& f : groups[i].formats) support.back().push_back(DecoderSupportForLoad(f));
                             indices.push_back(int(i));
                         }
                         const media::VideoSelection v = media::SelectVideoTracks(videoGroups, support, m_TrackSelection, std::nullopt, DisplayModeSize());
@@ -1542,7 +1604,7 @@ namespace kiln::android {
                         std::vector<int> support(formats.size());
                         bool anyHandled = false;
                         for (std::size_t i = 0; i < formats.size(); ++i) {
-                            support[i] = SupportLevel(DecoderSupport(formats[i]));
+                            support[i] = SupportLevel(DecoderSupportForLoad(formats[i]));
                             anyHandled = anyHandled || support[i] == 2;
                         }
                         std::vector<bool> playable(formats.size());
@@ -1607,7 +1669,7 @@ namespace kiln::android {
                     out.type = g.type;
                     out.formats = g.formats;
                     for (const auto& f : g.formats)
-                        out.trackSupported.push_back(g.type == media::TrackType::Text ? TextSupported(f) : SupportLevel(DecoderSupport(f)) == 2);
+                        out.trackSupported.push_back(g.type == media::TrackType::Text ? TextSupported(f) : SupportLevel(DecoderSupportForLoad(f)) == 2);
                     out.trackSelected.assign(g.formats.size(), false);
                     const bool videoHere = int(i) == sel.videoGroup && g.type == media::TrackType::Video;
                     const bool audioHere = int(i) == sel.audioGroup && g.type == media::TrackType::Audio;
@@ -1619,7 +1681,7 @@ namespace kiln::android {
                         audio.id = g.id + ":audio";
                         audio.type = media::TrackType::Audio;
                         audio.formats = { *g.embeddedAudio };
-                        audio.trackSupported = { SupportLevel(DecoderSupport(*g.embeddedAudio)) == 2 };
+                        audio.trackSupported = { SupportLevel(DecoderSupportForLoad(*g.embeddedAudio)) == 2 };
                         audio.trackSelected = { int(i) == sel.audioGroup };
                         m_State.tracks.groups.push_back(std::move(audio));
                     }
@@ -1832,7 +1894,10 @@ namespace kiln::android {
                     }
                     TrackReader::Item& item = *t.pending;
                     if (item.kind == TrackReader::Item::Kind::Format) {
-                        if (ProtectedFormat(item.format.get())) return ProtectionError();
+                        const bool sameProtection = item.protection == t.streamProtection ||
+                            (item.protection && t.streamProtection && *item.protection == *t.streamProtection);
+                        if (item.protectedFormat != t.drmProtected || (t.drmProtected && (!m_DrmSession || !sameProtection)))
+                            return Fail("Adaptive playback encountered a different DRM configuration.", media::PlaybackException::DrmContentError);
                         CaptionPiece(t, item);
                         if (item.minPresentationUs != media::stream::kTimeUnset) t.seekTargetUs = std::max(t.seekTargetUs, item.minPresentationUs);
                         const char* mime = nullptr;
@@ -1846,7 +1911,7 @@ namespace kiln::android {
                         t.pending.reset();
                         continue;
                     }
-                    if (item.encrypted) return ProtectionError();
+                    if (item.encrypted && (!m_DrmSession || !t.drmProtected)) return ProtectionError();
                     const ssize_t idx = AMediaCodec_dequeueInputBuffer(t.codec, 0);
                     if (idx < 0) return;
                     size_t capacity = 0;
@@ -1868,7 +1933,11 @@ namespace kiln::android {
                     CaptionSample(t, item);
                     const size_t n = buffer ? std::min(capacity, item.data.size()) : 0;
                     if (n) std::memcpy(buffer, item.data.data(), n);
-                    AMediaCodec_queueInputBuffer(t.codec, size_t(idx), 0, n, std::uint64_t(std::max<std::int64_t>(item.timeUs, 0)), 0);
+                    const auto pts = std::uint64_t(std::max<std::int64_t>(item.timeUs, 0));
+                    if (t.drmProtected) {
+                        if (n != item.data.size()) return Fail("The protected sample exceeds its decoder buffer.", media::PlaybackException::DrmContentError);
+                        if (!FeedProtected(t, size_t(idx), n, item.crypto.get(), pts)) return;
+                    } else AMediaCodec_queueInputBuffer(t.codec, size_t(idx), 0, n, pts, 0);
                     t.fed = true;
                     t.pending.reset();
                 }
@@ -2422,7 +2491,7 @@ namespace kiln::android {
                     for (std::size_t i = 0; i < m_Formats.size(); ++i)
                         if (m_Types[i] == media::TrackType::Video) {
                             groups.push_back({ m_Formats[i] });
-                            support.push_back({ DecoderSupport(m_Formats[i]) });
+                            support.push_back({ DecoderSupportForLoad(m_Formats[i]) });
                             indices.push_back(int(i));
                         }
                     const media::VideoSelection v = media::SelectVideoTracks(groups, support, m_TrackSelection, std::nullopt, DisplayModeSize());
@@ -2685,6 +2754,33 @@ namespace kiln::android {
             }
 
             // --- decoding ------------------------------------------------------------------------
+            bool FeedProtected(Track& t, std::size_t slot, std::size_t payload, AMediaCodecCryptoInfo* info, std::uint64_t pts) {
+                if (!m_DrmSession || !t.drmProtected || !info) {
+                    Fail("The protected sample has no authenticated crypto metadata.", media::PlaybackException::DrmContentError);
+                    return false;
+                }
+                const auto subsamples = AMediaCodecCryptoInfo_getNumSubSamples(info);
+                t.clearSizes.resize(subsamples);
+                t.encryptedSizes.resize(subsamples);
+                bool valid = subsamples && AMediaCodecCryptoInfo_getClearBytes(info, t.clearSizes.data()) == AMEDIA_OK &&
+                    AMediaCodecCryptoInfo_getEncryptedBytes(info, t.encryptedSizes.data()) == AMEDIA_OK;
+                for (std::size_t i = 0; i < subsamples && valid; ++i) {
+                    if (t.clearSizes[i] > payload) { valid = false; break; }
+                    payload -= t.clearSizes[i];
+                    if (t.encryptedSizes[i] > payload) { valid = false; break; }
+                    payload -= t.encryptedSizes[i];
+                }
+                if (!valid || payload) {
+                    Fail("The protected sample's crypto sizes do not match the payload.", media::PlaybackException::DrmContentError);
+                    return false;
+                }
+                const auto result = AMediaCodec_queueSecureInputBuffer(t.codec, slot, 0, info, pts, 0);
+                if (result == AMEDIA_OK) return true;
+                const auto code = result == AMEDIA_DRM_LICENSE_EXPIRED ? media::PlaybackException::DrmLicenseExpired : media::PlaybackException::DrmSystemError;
+                Fail("Android could not queue the protected sample.", code);
+                return false;
+            }
+
             void FeedInput(Track& t) {
                 if (!t.codec) return FeedCaptionVideoWithoutSurface(t);
                 if (t.streamed) return FeedStreamInput(t);
@@ -2707,26 +2803,10 @@ namespace kiln::android {
                     media_status_t queued;
                     if (t.drmProtected) {
                         CryptoInfo info(encrypted ? AMediaExtractor_getSampleCryptoInfo(t.extractor) : nullptr);
-                        if (!info) return Fail("The protected sample has no Android crypto metadata.", media::PlaybackException::DrmContentError);
-                        const auto subsamples = AMediaCodecCryptoInfo_getNumSubSamples(info.get());
-                        t.clearSizes.resize(subsamples);
-                        t.encryptedSizes.resize(subsamples);
-                        std::size_t remaining = std::size_t(size);
-                        bool valid = subsamples && remaining <= capacity &&
-                            AMediaCodecCryptoInfo_getClearBytes(info.get(), t.clearSizes.data()) == AMEDIA_OK &&
-                            AMediaCodecCryptoInfo_getEncryptedBytes(info.get(), t.encryptedSizes.data()) == AMEDIA_OK;
-                        for (std::size_t i = 0; i < subsamples && valid; ++i) {
-                            if (t.clearSizes[i] > remaining) { valid = false; break; }
-                            remaining -= t.clearSizes[i];
-                            if (t.encryptedSizes[i] > remaining) { valid = false; break; }
-                            remaining -= t.encryptedSizes[i];
-                        }
-                        if (!valid || remaining) return Fail("The protected sample's crypto sizes do not match the payload.", media::PlaybackException::DrmContentError);
-                        queued = AMediaCodec_queueSecureInputBuffer(t.codec, size_t(idx), 0, info.get(), pts, 0);
-                        if (queued != AMEDIA_OK) {
-                            const auto code = queued == AMEDIA_DRM_LICENSE_EXPIRED ? media::PlaybackException::DrmLicenseExpired : media::PlaybackException::DrmSystemError;
-                            return Fail("Android could not queue the protected sample.", code);
-                        }
+                        if (std::size_t(size) > capacity)
+                            return Fail("The protected sample exceeds its decoder buffer.", media::PlaybackException::DrmContentError);
+                        if (!FeedProtected(t, size_t(idx), std::size_t(size), info.get(), pts)) return;
+                        queued = AMEDIA_OK;
                     } else queued = AMediaCodec_queueInputBuffer(t.codec, size_t(idx), 0, size_t(size), pts, 0);
                     if (queued == AMEDIA_OK) t.fed = true;
                     AMediaExtractor_advance(t.extractor);

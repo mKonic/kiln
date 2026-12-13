@@ -80,7 +80,7 @@ namespace kiln::android {
     }
 
     std::unique_ptr<AndroidDrmSession> AndroidDrmSession::Open(const media::MediaItem::DrmConfiguration& config,
-        std::span<const std::uint8_t> initData, const char* containerMime, net::HttpCall& call) {
+        std::span<const std::uint8_t> initData, const char* containerMime, net::HttpCall& call, std::string_view manifestLicense) {
         auto session = std::unique_ptr<AndroidDrmSession>(new AndroidDrmSession());
         auto* env = jvm::Env();
         try {
@@ -111,7 +111,9 @@ namespace kiln::android {
                     auto request = ReadRequest(env, value);
                     if (request.data.empty()) throw DrmPlaybackError(Error::DrmContentError, "Android did not produce a DRM license request.");
                     net::HttpRequest http;
-                    http.url = config.forceDefaultLicenseUri || request.url.empty() ? config.licenseUri : request.url;
+                    if (config.forceDefaultLicenseUri) http.url = config.licenseUri;
+                    else if (!request.url.empty()) http.url = std::move(request.url);
+                    else http.url = manifestLicense.empty() ? std::string_view(config.licenseUri) : manifestLicense;
                     http.headers.Set("Content-Type", config.scheme == media::stream::kClearkeyUuid ? "application/json" : "application/octet-stream");
                     if (config.scheme == media::stream::kPlayreadyUuid) {
                         http.headers.Set("Content-Type", "text/xml");

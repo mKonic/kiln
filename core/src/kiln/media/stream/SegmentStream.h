@@ -74,6 +74,7 @@ namespace kiln::media::stream {
         // Every byte is in (reads past the end return 0).
         bool IsComplete() const;
         const Format& GetFormat() const { return m_Format; }
+        const std::shared_ptr<const DrmInitData>& Protection() const { return m_Protection; }
         // Discovered in the first TS segment (or its EXT-X-MAP) before publishing the piece.
         const std::vector<Format>& TsCaptionFormats() const { return m_TsCaptionFormats; }
         const std::vector<Format>& Mp4CaptionFormats() const { return m_Mp4CaptionFormats; }
@@ -113,6 +114,7 @@ namespace kiln::media::stream {
         const std::int64_t m_StartUs, m_MediaSourceOffset;
         const int m_Discontinuity;
         const std::shared_ptr<const MediaSegment> m_Init;
+        const std::shared_ptr<const DrmInitData> m_Protection;
         const std::int64_t m_DashTimeOffsetUs;
         const std::shared_ptr<TimestampAdjuster> m_Adjuster;
         const std::int64_t m_MinPresentationUs;

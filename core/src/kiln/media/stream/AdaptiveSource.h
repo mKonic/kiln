@@ -44,6 +44,8 @@ namespace kiln::media::stream {
         // track id the fragments' tfhd boxes are given to match it (0: left alone).
         std::shared_ptr<const std::vector<std::uint8_t>> data;
         std::uint32_t fragmentTrackId = 0;
+        // Sample protection in effect for this segment, separate from whole-segment AES-128.
+        std::shared_ptr<const DrmInitData> drmInitData;
         std::int64_t EndUs() const { return startUs + durationUs; }
     };
 

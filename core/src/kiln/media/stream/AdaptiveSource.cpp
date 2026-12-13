@@ -207,6 +207,7 @@ namespace kiln::media::stream {
                 SegmentTimeline timeline;
                 timeline.ended = playlist->hasEndTag;
                 const std::int64_t playlistStartUs = playlist->startTimeUs - m_InitialStartTimeUs;
+                std::shared_ptr<const DrmInitData> currentProtection;
                 auto make = [&](const HlsMediaPlaylist::SegmentBase& s, std::int64_t sequence) {
                     MediaSegment out;
                     out.url = ResolveUri(playlist->baseUri, s.url);
@@ -221,6 +222,11 @@ namespace kiln::media::stream {
                         out.iv = s.encryptionIV;
                     }
                     out.gap = s.hasGapTag;
+                    if (s.drmInitData) {
+                        if (!currentProtection || *currentProtection != *s.drmInitData)
+                            currentProtection = std::make_shared<const DrmInitData>(*s.drmInitData);
+                        out.drmInitData = currentProtection;
+                    }
                     return out;
                 };
                 std::map<const HlsMediaPlaylist::Segment*, std::shared_ptr<const MediaSegment>> inits;
@@ -673,10 +679,13 @@ namespace kiln::media::stream {
                         chunks = LoadChunkIndex(*rep, baseUrl);
                         lock.lock();
                     }
+                    const auto protection = rep->format.drmInitData
+                        ? std::shared_ptr<const DrmInitData>(rep, &*rep->format.drmInitData) : nullptr;
                     auto add = [&](MediaSegment s) {
                         s.discontinuity = p;
                         s.timeOffsetUs = periodStartUs - rep->presentationTimeOffsetUs;
                         s.init = init;
+                        s.drmInitData = protection;
                         timeline.segments.push_back(std::move(s));
                     };
                     if (chunks) {
@@ -1084,6 +1093,9 @@ namespace kiln::media::stream {
                 SegmentTimeline timeline;
                 timeline.ended = !m_Manifest->isLive;
                 timeline.container = SegmentContainer::Mp4;
+                const auto& format = e.formats.at(std::size_t(track));
+                const auto protection = format.drmInitData
+                    ? std::shared_ptr<const DrmInitData>(m_Manifest, &*format.drmInitData) : nullptr;
                 const std::shared_ptr<const MediaSegment>& init = m_Inits.at(std::size_t(group)).at(std::size_t(track));
                 for (int i = 0; i < e.chunkCount; ++i) {
                     MediaSegment s;
@@ -1093,6 +1105,7 @@ namespace kiln::media::stream {
                     s.sequence = std::int64_t(i) + m_ChunkOffsets.at(std::size_t(elementIndex));
                     s.init = init;
                     s.fragmentTrackId = init ? kTrackId : 0;
+                    s.drmInitData = protection;
                     timeline.segments.push_back(std::move(s));
                 }
                 return timeline;

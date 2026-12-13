@@ -16,6 +16,9 @@ namespace kiln::media::stream {
             if (!a || !b) return false;
             return a->url == b->url && a->offset == b->offset && a->length == b->length && a->keyUrl == b->keyUrl && a->data == b->data;
         }
+        bool SameProtection(const std::shared_ptr<const DrmInitData>& a, const std::shared_ptr<const DrmInitData>& b) {
+            return a == b || (a && b && *a == *b);
+        }
         // DefaultLoadErrorHandlingPolicy.getExclusionInfo: statuses that exclude a track for a minute.
         bool ExcludesTrack(int status) { return status == 403 || status == 404 || status == 410 || status == 416 || status == 500 || status == 503; }
         // The platform's MP4 extractor refuses a segment index whose references do not start with
@@ -44,7 +47,7 @@ namespace kiln::media::stream {
     StreamPiece::StreamPiece(int track, Format format, SegmentContainer container, int readers, const MediaSegment& first,
                              std::shared_ptr<TimestampAdjuster> adjuster, std::int64_t minPresentationUs)
         : m_Track(track), m_Format(std::move(format)), m_Container(container), m_StartUs(first.startUs), m_MediaSourceOffset(first.offset), m_Discontinuity(first.discontinuity),
-          m_Init(first.init), m_DashTimeOffsetUs(first.timeOffsetUs), m_Adjuster(std::move(adjuster)),
+          m_Init(first.init), m_Protection(first.drmInitData), m_DashTimeOffsetUs(first.timeOffsetUs), m_Adjuster(std::move(adjuster)),
           m_MinPresentationUs(minPresentationUs), m_LoadedEndUs(first.startUs), m_ReaderPositions(std::size_t(std::max(readers, 1)), 0),
           m_ReaderLast(std::size_t(std::max(readers, 1)), 0), m_NonBlocking(std::size_t(std::max(readers, 1)), false),
           m_Opening(std::size_t(std::max(readers, 1)), false), m_Waiting(std::size_t(std::max(readers, 1)), false) {
@@ -500,6 +503,7 @@ namespace kiln::media::stream {
                                 timeline.container == SegmentContainer::Ttml ||
                                 (m_Group.type == TrackType::Text && timeline.container == SegmentContainer::Mp4);
         const bool newPiece = !piece || track != piece->Track() || segment.discontinuity != piece->m_Discontinuity || !SameInit(segment.init, piece->m_Init)
+                           || !SameProtection(segment.drmInitData, piece->m_Protection)
                            || segment.timeOffsetUs != piece->m_DashTimeOffsetUs || oneSegment || segment.gap || minPresentationUs != kTimeUnset;
         std::shared_ptr<StreamPiece> target = piece;
         if (newPiece) {
