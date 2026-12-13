@@ -12,6 +12,7 @@
 #include "kiln/jvm/Jvm.h"
 #include "kiln/media/Camera.h"
 #include "kiln/media/internal/RecordingLimits.h"
+#include "kiln/media/internal/RecordingPresentationTime.h"
 #include "kiln/runtime/Task.h"
 
 #include <aaudio/AAudio.h>
@@ -620,8 +621,8 @@ namespace kiln::android {
             // Pause: samples between pausing and resuming are dropped and the time skipped.
             std::mutex timeMutex;
             bool paused = false;
-            std::int64_t pauseStartUs = 0, pausedTotalUs = 0;
-            std::vector<std::pair<std::int64_t, std::int64_t>> pauses;   // [start, end) in source time
+            std::int64_t pauseStartUs = 0;
+            std::vector<std::pair<std::int64_t, std::int64_t>> pauses;   // [start, end) in presentation time
             // Start on a video keyframe, with the first audio format and packet if enabled.
             std::mutex muxMutex;
             using CodecFormat = std::unique_ptr<AMediaFormat, decltype(&AMediaFormat_delete)>;
@@ -645,6 +646,9 @@ namespace kiln::android {
             std::string errorMessage;
 
             std::int64_t NowUs() const { return ClockUs(clock); }
+            std::int64_t PresentationTime(std::int64_t clockUs) const {
+                return media::detail::RecordingPresentationTime(clockUs, config.captureFrameRate, config.frameRate);
+            }
             void SetVideoSource(bool attached, std::shared_ptr<RecordingSourceStamp> stamp = {}) {
                 std::lock_guard lock(muxMutex);
                 videoAttached = attached;
@@ -897,10 +901,10 @@ namespace kiln::android {
                         for (aaudio_result_t i = 0; i < n * config.channels; ++i) peak = std::max(peak, std::abs(int(buffer[std::size_t(i)])));
                         amplitude = std::min(peak, 32767);
                         if (muted.load()) std::fill(buffer.begin(), buffer.begin() + n * config.channels, 0);
-                        Feed(reinterpret_cast<const std::uint8_t*>(buffer.data()), std::size_t(n) * config.channels * 2, us, false);
+                        Feed(reinterpret_cast<const std::uint8_t*>(buffer.data()), std::size_t(n) * config.channels * 2, PresentationTime(us), false);
                     }
                     if (last) {
-                        Feed(nullptr, 0, NowUs(), true);
+                        Feed(nullptr, 0, PresentationTime(NowUs()), true);
                         while (!Drain(audio, false, 10'000)) {}
                         ended = true;
                     } else {
@@ -1016,6 +1020,12 @@ namespace kiln::android {
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_HEIGHT, config.size.height);
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_BIT_RATE, config.videoBitrate);
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_FRAME_RATE, config.frameRate);
+            if (config.captureFrameRate > config.frameRate) {
+                // GraphicBufferSource scales video timestamps for the mismatched rates.
+                AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_CAPTURE_RATE, config.captureFrameRate);
+                AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_OPERATING_RATE, config.captureFrameRate);
+                AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_PRIORITY, 0);
+            }
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_I_FRAME_INTERVAL, 1);
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_FORMAT, 0x7F000789);   // COLOR_FormatSurface
             r->video = MakeEncoder("video/avc", vf, &r->input);
@@ -1119,8 +1129,9 @@ namespace kiln::android {
                 std::lock_guard lock(r.timeMutex);
                 if (paused == r.paused) return;
                 r.paused = paused;
-                if (paused) r.pauseStartUs = r.NowUs();
-                else r.pauses.push_back({ r.pauseStartUs, r.NowUs() });
+                const auto now = r.PresentationTime(r.NowUs());
+                if (paused) r.pauseStartUs = now;
+                else r.pauses.push_back({ r.pauseStartUs, now });
             }
             if (!paused) r.RequestKeyFrame();   // resume on a keyframe
         }

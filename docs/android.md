@@ -1436,8 +1436,10 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     `CameraOptions::highSpeed` alongside `videoCapture` to open a constrained Camera2 session.
     An explicit frame-rate range must be declared for the chosen size; with preview it must
     be fixed. Preview and recording use that same size. Set `withPreview = false` for a
-    recorder-only session. High-speed capture does not fall back to an ordinary session and
-    cannot be combined with stills, analysis, vendor effects or physical-camera routing.
+    recorder-only session. Set `slowMotion = true` to play the captured frames on a 30 fps
+    timeline: 120 fps capture plays at one-quarter speed, and the duration limit uses the
+    playback time. High-speed capture does not fall back to an ordinary session and cannot be
+    combined with stills, analysis, vendor effects or physical-camera routing.
   - `StartRecording` records H.264 video into an MP4 file, upright for the display rotation.
     With audio, it also records AAC from the microphone, which needs
     `android.permission.RECORD_AUDIO`.

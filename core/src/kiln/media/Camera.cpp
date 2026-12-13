@@ -1740,6 +1740,10 @@ namespace kiln::media {
         config.size = m.videoSize;
         config.persistent = options.persistent;
         config.frameRate = m.highSpeedProfile ? m.highSpeedProfile->framesPerSecond.maximum : 30;
+        if (m.highSpeedProfile && m.options.highSpeed->slowMotion) {
+            config.captureFrameRate = config.frameRate;
+            config.frameRate = 30;
+        }
         const int requestedBitrate = m.options.videoCapture->targetVideoEncodingBitRate;
         if (requestedBitrate > 0) config.videoBitrate = requestedBitrate;
         else if (const auto& profile = m.highSpeedProfile) {

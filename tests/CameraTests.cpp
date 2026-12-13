@@ -9,6 +9,7 @@
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/RecordingLimits.h"
+#include "kiln/media/internal/RecordingPresentationTime.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/Sensors.h"
@@ -134,6 +135,22 @@ TEST(CameraHighSpeedProfilesUseDeclaredSizesRatesAndQuality) {
     CHECK(SelectHighSpeedVideoProfile(just240, {}, {}, true) == fhd); // do not request an undeclared default
 }
 
+TEST(CameraHighSpeedSlowMotionScalesSourceClockOnlyOnce) {
+    using media::detail::RecordingPresentationTime;
+    CHECK(RecordingPresentationTime(600'000, 120, 30) == 2'400'000);
+    CHECK(RecordingPresentationTime(600'000, 240, 30) == 4'800'000);
+    CHECK(RecordingPresentationTime(600'000, 240, 240) == 600'000);
+    CHECK(RecordingPresentationTime(600'000, 0, 30) == 600'000);
+    CHECK(RecordingPresentationTime(10, 200, 30) == 67);
+    CHECK(RecordingPresentationTime(-1, 120, 30) == -1);
+    CHECK(RecordingPresentationTime(std::numeric_limits<std::int64_t>::max(), 240, 30) == std::numeric_limits<std::int64_t>::max());
+    const auto first = RecordingPresentationTime(1'000'000, 120, 30);
+    const auto pausedFrom = RecordingPresentationTime(1'300'000, 120, 30);
+    const auto resumedAt = RecordingPresentationTime(1'800'000, 120, 30);
+    const auto end = RecordingPresentationTime(2'000'000, 120, 30);
+    CHECK(end - first - (resumedAt - pausedFrom) == 2'000'000);
+}
+
 TEST(CameraHighSpeedSessionUsesOnlyConstrainedTargetsAndRecordingRate) {
     struct Reset { ~Reset() { SetCameraHost({}); SetCameraHighSpeedQuery({}); } } reset;
     const HighSpeedVideoProfile profile{ Quality::Hd, { 1280, 720 }, { 120, 120 }, 240, 32'000'000 };
@@ -190,6 +207,18 @@ TEST(CameraHighSpeedSessionUsesOnlyConstrainedTargetsAndRecordingRate) {
         if (videoEvents.onFinished) videoEvents.onFinished(VideoRecordEvent::Error::SourceInactive, "closed", {});
     }
     CHECK(closed == 1);
+    options.highSpeed->slowMotion = true;
+    {
+        int window = 0;
+        Camera camera("0", options);
+        camera.SetPreviewSurface({ &window }, profile.size);
+        cameraEvents.onOpened();
+        auto recording = camera.StartRecording({ .file = "slow.mp4" }, false, {});
+        CHECK(recording.Active() && config && config->captureFrameRate == 120 && config->frameRate == 30 && config->videoBitrate == 4'000'000);
+        recording.Stop();
+        if (videoEvents.onFinished) videoEvents.onFinished(VideoRecordEvent::Error::None, {}, "slow.mp4");
+    }
+    CHECK(closed == 2 && stopped == 2 && configured == 2);
 }
 
 TEST(CameraPreviewBindingsIgnoreReplacedWindowsAndCameraInstances) {

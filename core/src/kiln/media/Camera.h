@@ -289,6 +289,7 @@ namespace kiln::media {
     struct HighSpeedVideoOptions {
         std::optional<HighSpeedFrameRate> frameRate;
         bool withPreview = true;
+        bool slowMotion = false; // encode the high-rate capture on a 30 fps playback timeline
     };
     struct HighSpeedVideoProfile;
 
@@ -432,6 +433,8 @@ namespace kiln::media {
         bool persistent = false;
         std::shared_ptr<detail::CameraCompositor> compositor;
         detail::CameraLayerTransforms encoderTransforms;
+        // Nonzero only when the codec needs to retime the capture to frameRate.
+        int captureFrameRate = 0;
         bool operator==(const RecordingConfig&) const = default;
     };
     struct RecordingCallbacks {
