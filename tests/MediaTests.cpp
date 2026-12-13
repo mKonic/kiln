@@ -5,6 +5,7 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/MediaSession.h"
 #include "kiln/media/Player.h"
+#include "kiln/media/stream/DrmInitData.h"
 #include "kiln/runtime/Task.h"
 
 #include <chrono>
@@ -122,6 +123,35 @@ TEST(MediaPlayerReachesItsEngineAndReportsOnTheMainThread) {
     }
     rt::Dispatcher::Main().RunPending();
     SetPlayerEngineFactory({});
+}
+
+TEST(MediaPlayerDrmConfigurationBelongsOnlyToTheSelectedLoad) {
+    FakeEngine* engine = nullptr;
+    struct Reset { ~Reset() { SetPlayerEngineFactory({}); } } reset;
+    SetPlayerEngineFactory([&] {
+        auto e = std::make_unique<FakeEngine>();
+        engine = e.get();
+        return std::unique_ptr<PlayerEngine>(std::move(e));
+    });
+    Player p;
+    auto item = MediaItem::FromUri("asset:///encrypted.mp4");
+    item.drmConfiguration = MediaItem::DrmConfiguration{
+        .scheme = stream::kClearkeyUuid,
+        .licenseUri = "https://licenses.example.test/first",
+        .licenseRequestHeaders = { { "X-Test-License", "fixture" } },
+        .forceDefaultLicenseUri = true,
+    };
+    p.SetMediaItem(item);
+    p.Prepare();
+    CHECK(engine && engine->load.drmConfiguration == item.drmConfiguration);
+    if (!engine) return;
+    const auto old = engine->load.loadId;
+    auto changed = item;
+    changed.drmConfiguration->licenseUri = "https://licenses.example.test/other";
+    p.SetMediaItem(changed);
+    CHECK(changed != item && engine->load.loadId != old && engine->load.drmConfiguration == changed.drmConfiguration);
+    p.SetMediaUri("asset:///clear.mp4");
+    CHECK(!engine->load.drmConfiguration);
 }
 
 // A live stream: the item's live configuration goes to the engine, the default position is

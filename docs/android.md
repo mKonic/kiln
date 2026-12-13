@@ -1220,7 +1220,12 @@ void Live(kiln::media::Player& player) {
   both Basic and Digest authentication work. Supported codecs: H.263, H.264, H.265, MPEG-4
   video, VP8, VP9, AAC, AC-3, AMR, Opus, PCM, A-law and µ-law. Seeking works when the server
   supports it.
-* Protected (DRM) streams are not played. Their tracks are listed but marked as unsupported.
+* Protected adaptive streams are marked unsupported. For protected progressive MP4, set
+  `MediaItem::drmConfiguration` to the scheme UUID and the app's license URL and headers.
+  Android opens a stock DRM session and passes its MediaCrypto binding and the extractor's
+  subsample metadata to the decoder. A missing license, missing crypto metadata, or a
+  session requiring a secure output path stops playback; encrypted samples are never
+  sent to a clear decoder.
 
 ### Audio focus and media controls
 

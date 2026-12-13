@@ -3,11 +3,13 @@
 // What a player plays and describes: media3's MediaItem, MediaMetadata, PlaybackParameters,
 // PlaybackException and VideoSize, and ExoPlayer's DefaultShuffleOrder.
 
+#include <array>
 #include <cstdint>
 #include <limits>
 #include <optional>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace kiln::media {
@@ -102,6 +104,14 @@ namespace kiln::media {
             float minPlaybackSpeed = kRateUnset, maxPlaybackSpeed = kRateUnset;
             bool operator==(const LiveConfiguration&) const = default;
         } liveConfiguration;
+        struct DrmConfiguration {
+            std::array<std::uint8_t, 16> scheme{}; // UUID, most significant byte first
+            std::string licenseUri;
+            std::vector<std::pair<std::string, std::string>> licenseRequestHeaders;
+            bool forceDefaultLicenseUri = false;
+            bool operator==(const DrmConfiguration&) const = default;
+        };
+        std::optional<DrmConfiguration> drmConfiguration;
         bool operator==(const MediaItem&) const = default;
 
         static MediaItem FromUri(std::string uri) {

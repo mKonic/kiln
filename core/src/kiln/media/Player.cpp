@@ -208,7 +208,8 @@ namespace kiln::media {
                            .startPositionMs = MediaStartMs(m, windowPositionMs),
                            .clipStartMs = m.clippingConfiguration.startPositionMs,
                            .endPositionMs = m.clippingConfiguration.endPositionMs, .loadId = loadId,
-                           .trackSelection = trackSelection, .liveConfiguration = m.liveConfiguration });
+                           .trackSelection = trackSelection, .liveConfiguration = m.liveConfiguration,
+                           .drmConfiguration = m.drmConfiguration });
             LoadText();
         }
         void Unload() {

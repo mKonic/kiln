@@ -167,6 +167,7 @@ namespace kiln::media {
         std::uint64_t loadId = 0;                         // reported back with its states
         TrackSelectionParameters trackSelection;          // which of its tracks to play
         MediaItem::LiveConfiguration liveConfiguration;   // the item's, for a live stream
+        std::optional<MediaItem::DrmConfiguration> drmConfiguration;
     };
 
     // What decodes: the platform's engine. Its methods are called on the main thread; it reports

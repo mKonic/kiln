@@ -5,6 +5,7 @@
 // media::stream's loaders: each track reads their pieces (runs of one rendition's segments)
 // through an extractor per piece, switching renditions at segment boundaries.
 #include "AndroidMedia.h"
+#include "AndroidDrmSession.h"
 #include "AndroidTsCaptions.h"
 
 #include "kiln/jvm/Jvm.h"
@@ -312,6 +313,10 @@ namespace kiln::android {
             void operator()(AMediaFormat* f) const { AMediaFormat_delete(f); }
         };
         using FormatPtr = std::unique_ptr<AMediaFormat, FormatDeleter>;
+        struct CryptoInfoDeleter {
+            void operator()(AMediaCodecCryptoInfo* info) const { AMediaCodecCryptoInfo_delete(info); }
+        };
+        using CryptoInfo = std::unique_ptr<AMediaCodecCryptoInfo, CryptoInfoDeleter>;
 
         bool ProtectedFormat(AMediaFormat* format) {
             std::int32_t mode = 0;
@@ -656,6 +661,8 @@ namespace kiln::android {
             // to make a new one after a seek.
             bool streamed = false;
             std::function<std::unique_ptr<SampleSource>()> makeReader;
+            bool drmProtected = false;
+            std::vector<std::size_t> clearSizes, encryptedSizes; // reused for validated subsamples
             std::optional<TrackReader::Item> pending;   // taken from the reader, waiting for an input buffer
             bool fed = false;                            // samples went to a decoder since the start or a seek
             // A new rendition: its codec-specific data goes in before its samples, or the decoder
@@ -714,16 +721,23 @@ namespace kiln::android {
         public:
             Engine() : m_Thread([this] { Run(); }) {}
             ~Engine() override {
+                std::shared_ptr<net::HttpCall> drm;
                 {
                     std::lock_guard lock(m_Mutex);
                     m_Quit = true;
+                    drm = m_DrmHttp;
                 }
+                if (drm) drm->Cancel();
                 m_Cv.notify_all();
                 m_Thread.join();
                 if (m_Window) ANativeWindow_release(m_Window);
             }
 
-            void Load(media::EngineLoad load) override { Command([&] { m_Load = std::move(load); m_UriChanged = true; }); }
+            void Load(media::EngineLoad load) override {
+                std::shared_ptr<net::HttpCall> drm;
+                Command([&] { drm = m_DrmHttp; m_Load = std::move(load); m_UriChanged = true; });
+                if (drm) drm->Cancel();
+            }
             void SetPlayWhenReady(bool play) override { Command([&] { m_PlayWhenReady = play; }); }
             void SeekTo(std::int64_t ms) override { Command([&] { m_SeekUs = ms == media::kTimeUnset ? kDefaultPositionUs : ms * 1000; }); }
             void SetRepeat(bool repeat) override { Command([&] { m_RepeatWanted = repeat; }); }
@@ -822,6 +836,7 @@ namespace kiln::android {
                         // From the item's start (a clipped start, or where playback resumes).
                         m_Uri = load->uri;
                         m_MimeType = load->mimeType;
+                        m_DrmOptions = std::move(load->drmConfiguration);
                         m_TextGroup.clear();   // the player chooses the new item's text track
                         m_TextTrack = -1;
                         m_TrackSelection = load->trackSelection;
@@ -865,6 +880,8 @@ namespace kiln::android {
                 __android_log_print(ANDROID_LOG_ERROR, "kiln", "media: %s", message.c_str());
                 Close();
                 m_State = {};
+                m_ReportedVideoSize = {};
+                m_RenderedFirstFrame = false;
                 m_State.error = message;
                 m_State.playerError = media::PlaybackException{ .errorCode = code, .message = message,
                                                                 .timestampMs = NowUs() / 1000 };
@@ -879,6 +896,7 @@ namespace kiln::android {
                 CloseAudio();
                 m_Video.reset();
                 m_Audio.reset();
+                m_DrmSession.reset();  // release the crypto binding after both decoders
                 m_EmbeddedText.reset();
                 m_EmbeddedTextParser.reset();
                 m_InbandCaptions.reset();
@@ -1007,7 +1025,6 @@ namespace kiln::android {
                         SeekProgressiveTrack(*t, startUs);
                         t->seekTargetUs = startUs;
                     }
-                    if (EncryptedSample(t->extractor)) return ProtectionError();
                 }
                 m_State.durationMs = m_DurationUs >= 0 ? m_DurationUs / 1000 : -1;
                 m_Network = uri.starts_with("http://") || uri.starts_with("https://");
@@ -1036,9 +1053,83 @@ namespace kiln::android {
             }
 
             // Both kinds of source: the decoders and the start (startUs on the clock's timeline).
+            // Select only init data belonging to this authenticated DRM scheme. The native
+            // extractor retains PSSH payloads but omits the v1 KID list. The protected track's
+            // per-sample CryptoInfo supplies those KIDs for the standard common ClearKey atom.
+            std::vector<std::uint8_t> DrmInitData() const {
+                using namespace media::stream;
+                const auto& scheme = m_DrmOptions->scheme;
+                if (scheme == kClearkeyUuid) {
+                    std::vector<Uuid> keys;
+                    for (const auto* track : { m_Video.get(), m_Audio.get() }) {
+                        if (!track || !track->drmProtected) continue;
+                        CryptoInfo info(AMediaExtractor_getSampleCryptoInfo(track->extractor));
+                        Uuid kid{};
+                        if (!info || AMediaCodecCryptoInfo_getKey(info.get(), kid.data()) != AMEDIA_OK) return {};
+                        if (std::ranges::find(keys, kid) == keys.end()) keys.push_back(kid);
+                    }
+                    if (keys.empty()) return {};
+                    return BuildPsshAtom(kCommonPsshUuid, &keys, nullptr);
+                }
+                for (const auto* track : { m_Video.get(), m_Audio.get() }) {
+                    if (!track || !track->drmProtected) continue;
+                    if (auto* info = AMediaExtractor_getPsshInfo(track->extractor)) {
+                        for (std::size_t i = 0; i < info->numentries; ++i) {
+                            const auto& entry = info->entries[i];
+                            if (!std::equal(scheme.begin(), scheme.end(), entry.uuid) || !entry.data || !entry.datalen) continue;
+                            const auto* begin = static_cast<const std::uint8_t*>(entry.data);
+                            return BuildPsshAtom(scheme, { begin, begin + entry.datalen });
+                        }
+                    }
+                }
+                return {};
+            }
+
+            bool PrepareDrm() {
+                bool protectedContent = false;
+                for (auto* track : { m_Video.get(), m_Audio.get() }) {
+                    if (!track) continue;
+                    track->drmProtected = ProtectedFormat(track->format) || (track->extractor && EncryptedSample(track->extractor));
+                    protectedContent |= track->drmProtected;
+                }
+                if (!protectedContent) return true;
+                if (!m_DrmOptions || m_Adaptive || m_Rtsp) { ProtectionError(); return false; }
+                auto init = DrmInitData();
+                if (init.empty()) {
+                    Fail("The protected track has no usable DRM initialization data.", media::PlaybackException::DrmContentError);
+                    return false;
+                }
+                const auto call = std::make_shared<net::HttpCall>();
+                {
+                    std::lock_guard lock(m_Mutex);
+                    if (m_Quit || m_UriChanged) return false;
+                    m_DrmHttp = call;
+                }
+                try {
+                    const char* mime = m_Video && m_Video->drmProtected ? "video/mp4" : "audio/mp4";
+                    m_DrmSession = AndroidDrmSession::Open(*m_DrmOptions, init, mime, *call);
+                    for (const auto* track : { m_Video.get(), m_Audio.get() }) {
+                        if (track && track->drmProtected && m_DrmSession->RequiresSecureDecoder(track->mime))
+                            throw DrmPlaybackError(media::PlaybackException::DrmDisallowedOperation,
+                                "This DRM session requires a secure decoder and output path.");
+                    }
+                } catch (const DrmPlaybackError& error) {
+                    if (!call->Cancelled()) Fail(error.what(), error.code);
+                } catch (const std::exception&) {
+                    if (!call->Cancelled()) Fail("Could not prepare the Android DRM session.", media::PlaybackException::DrmSystemError);
+                }
+                bool obsolete;
+                {
+                    std::lock_guard lock(m_Mutex);
+                    obsolete = m_Quit || m_UriChanged;
+                    m_DrmHttp.reset();
+                }
+                if (obsolete || call->Cancelled()) { Close(); return false; }
+                return bool(m_DrmSession);
+            }
+
             void FinishOpen(std::int64_t startUs) {
-                if ((m_Video && ProtectedFormat(m_Video->format)) || (m_Audio && ProtectedFormat(m_Audio->format)))
-                    return ProtectionError();
+                if (!PrepareDrm()) return;
                 m_DecodedVideoSize = {};
                 const bool renderVideo = m_Video && (!m_Adaptive || m_StreamSelection.renderVideo);
                 if (renderVideo) {
@@ -1059,7 +1150,7 @@ namespace kiln::android {
                 m_Prepared = true;
                 m_State.hasVideo = renderVideo;
                 m_State.hasAudio = bool(m_Audio);
-                if (renderVideo && m_LastWindow) CreateVideoCodec(m_LastWindow);
+                if (renderVideo && m_LastWindow && !CreateVideoCodec(m_LastWindow)) return;
                 StartFrom(startUs);
                 if (!m_Adaptive && !m_TextGroup.empty()) ApplyTextTrack(m_TextGroup, m_TextTrack, m_TextGeneration);
             }
@@ -1101,7 +1192,7 @@ namespace kiln::android {
             bool CreateAudioCodec() {
                 Track& t = *m_Audio;
                 t.codec = AMediaCodec_createDecoderByType(t.mime.c_str());
-                if (!t.codec || AMediaCodec_configure(t.codec, t.format, nullptr, nullptr, 0) != AMEDIA_OK || AMediaCodec_start(t.codec) != AMEDIA_OK) {
+                if (!t.codec || AMediaCodec_configure(t.codec, t.format, nullptr, t.drmProtected ? m_DrmSession->Crypto() : nullptr, 0) != AMEDIA_OK || AMediaCodec_start(t.codec) != AMEDIA_OK) {
                     Fail("no decoder for " + t.mime, media::PlaybackException::DecoderInitFailed);
                     return false;
                 }
@@ -1130,7 +1221,7 @@ namespace kiln::android {
                     }
                 }
                 m_Video->codec = AMediaCodec_createDecoderByType(m_Video->mime.c_str());
-                if (!m_Video->codec || AMediaCodec_configure(m_Video->codec, m_Video->format, window, nullptr, 0) != AMEDIA_OK
+                if (!m_Video->codec || AMediaCodec_configure(m_Video->codec, m_Video->format, window, m_Video->drmProtected ? m_DrmSession->Crypto() : nullptr, 0) != AMEDIA_OK
                     || AMediaCodec_start(m_Video->codec) != AMEDIA_OK) {
                     m_Video->ReleaseCodec();
                     Fail("no decoder for " + m_Video->mime, media::PlaybackException::DecoderInitFailed);
@@ -2598,7 +2689,8 @@ namespace kiln::android {
                 if (!t.codec) return FeedCaptionVideoWithoutSurface(t);
                 if (t.streamed) return FeedStreamInput(t);
                 for (int i = 0; i < 4 && !t.inputDone; ++i) {
-                    if (EncryptedSample(t.extractor)) return ProtectionError();
+                    const bool encrypted = EncryptedSample(t.extractor);
+                    if (encrypted && (!m_DrmSession || !t.drmProtected)) return ProtectionError();
                     ssize_t idx = AMediaCodec_dequeueInputBuffer(t.codec, 0);
                     if (idx < 0) return;
                     size_t capacity = 0;
@@ -2611,9 +2703,32 @@ namespace kiln::android {
                     }
                     // A negative time (gapless priming before the edit list's start) cannot be a
                     // buffer's time: it decodes at 0.
-                    if (AMediaCodec_queueInputBuffer(t.codec, size_t(idx), 0, size_t(size),
-                                                     std::uint64_t(std::max<std::int64_t>(AMediaExtractor_getSampleTime(t.extractor), 0)), 0) == AMEDIA_OK)
-                        t.fed = true;
+                    const auto pts = std::uint64_t(std::max<std::int64_t>(AMediaExtractor_getSampleTime(t.extractor), 0));
+                    media_status_t queued;
+                    if (t.drmProtected) {
+                        CryptoInfo info(encrypted ? AMediaExtractor_getSampleCryptoInfo(t.extractor) : nullptr);
+                        if (!info) return Fail("The protected sample has no Android crypto metadata.", media::PlaybackException::DrmContentError);
+                        const auto subsamples = AMediaCodecCryptoInfo_getNumSubSamples(info.get());
+                        t.clearSizes.resize(subsamples);
+                        t.encryptedSizes.resize(subsamples);
+                        std::size_t remaining = std::size_t(size);
+                        bool valid = subsamples && remaining <= capacity &&
+                            AMediaCodecCryptoInfo_getClearBytes(info.get(), t.clearSizes.data()) == AMEDIA_OK &&
+                            AMediaCodecCryptoInfo_getEncryptedBytes(info.get(), t.encryptedSizes.data()) == AMEDIA_OK;
+                        for (std::size_t i = 0; i < subsamples && valid; ++i) {
+                            if (t.clearSizes[i] > remaining) { valid = false; break; }
+                            remaining -= t.clearSizes[i];
+                            if (t.encryptedSizes[i] > remaining) { valid = false; break; }
+                            remaining -= t.encryptedSizes[i];
+                        }
+                        if (!valid || remaining) return Fail("The protected sample's crypto sizes do not match the payload.", media::PlaybackException::DrmContentError);
+                        queued = AMediaCodec_queueSecureInputBuffer(t.codec, size_t(idx), 0, info.get(), pts, 0);
+                        if (queued != AMEDIA_OK) {
+                            const auto code = queued == AMEDIA_DRM_LICENSE_EXPIRED ? media::PlaybackException::DrmLicenseExpired : media::PlaybackException::DrmSystemError;
+                            return Fail("Android could not queue the protected sample.", code);
+                        }
+                    } else queued = AMediaCodec_queueInputBuffer(t.codec, size_t(idx), 0, size_t(size), pts, 0);
+                    if (queued == AMEDIA_OK) t.fed = true;
                     AMediaExtractor_advance(t.extractor);
                 }
             }
@@ -2993,6 +3108,7 @@ namespace kiln::android {
             std::condition_variable m_Cv;
             bool m_Quit = false;
             media::EngineLoad m_Load;
+            std::shared_ptr<net::HttpCall> m_DrmHttp; // m_Mutex protects cancellation on a replacement load
             bool m_UriChanged = false;
             bool m_PlayWhenReady = false;
             std::optional<std::int64_t> m_SeekUs;
@@ -3024,6 +3140,8 @@ namespace kiln::android {
             media::PlayerState m_State, m_Reported;
             std::int64_t m_ReportedUs = 0;
             std::uint64_t m_LoadId = 0, m_ReportedLoad = 0;
+            std::optional<media::MediaItem::DrmConfiguration> m_DrmOptions;
+            std::unique_ptr<AndroidDrmSession> m_DrmSession;
             std::int64_t m_StartUs = 0, m_EndUs = -1;   // this load's start and clipped end (-1: none)
             std::int64_t m_StartClipUs = 0;              // where a repeat starts again
             bool m_Network = false;

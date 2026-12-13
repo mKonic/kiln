@@ -1,0 +1,71 @@
+package dev.kiln;
+
+import android.media.MediaCrypto;
+import android.media.MediaCryptoException;
+import android.media.MediaDrm;
+import android.os.Build;
+import android.media.NotProvisionedException;
+import android.media.ResourceBusyException;
+import android.media.UnsupportedSchemeException;
+
+import java.nio.ByteBuffer;
+import java.util.UUID;
+
+/** One application-owned stock DRM session. The native playback thread owns all calls. */
+final class KilnMediaDrmSession {
+    private static final UUID CLEARKEY = UUID.fromString("e2719d58-a985-b3c9-781a-b030af78d30e");
+    private static final UUID WIDEVINE = UUID.fromString("edef8ba9-79d6-4ace-a3c8-27dcd51d21ed");
+    private final MediaDrm drm;
+    private final UUID scheme;
+    private byte[] session;
+
+    private KilnMediaDrmSession(MediaDrm drm, UUID scheme) { this.drm = drm; this.scheme = scheme; }
+
+    static KilnMediaDrmSession create(byte[] scheme) throws UnsupportedSchemeException {
+        if (scheme.length != 16) throw new IllegalArgumentException("Invalid DRM scheme UUID");
+        final var bytes = ByteBuffer.wrap(scheme);
+        final var uuid = new UUID(bytes.getLong(), bytes.getLong());
+        return new KilnMediaDrmSession(new MediaDrm(uuid), uuid);
+    }
+
+    byte[] open() throws NotProvisionedException, ResourceBusyException {
+        session = drm.openSession();
+        return session;
+    }
+
+    Object[] keyRequest(byte[] initData, String mime) throws NotProvisionedException {
+        final var request = drm.getKeyRequest(session, initData, mime, MediaDrm.KEY_TYPE_STREAMING, null);
+        return new Object[]{ request.getDefaultUrl(), request.getData() };
+    }
+
+    Object[] provisionRequest() {
+        final var request = drm.getProvisionRequest();
+        return new Object[]{ request.getDefaultUrl(), request.getData() };
+    }
+
+    void provideKeys(byte[] response) throws Exception { drm.provideKeyResponse(session, response); }
+    void provideProvisioning(byte[] response) throws Exception { drm.provideProvisionResponse(response); }
+
+    boolean requiresSecureDecoder(String mime) throws MediaCryptoException {
+        if (CLEARKEY.equals(scheme) || hasWidevineSecureQuery())
+            return drm.requiresSecureDecoder(mime, drm.getSecurityLevel(session));
+        // Not all vendor plugins implement MediaDrm's query. Ask MediaCrypto about
+        // the same session instead; if it fails, native playback remains closed.
+        final var crypto = new MediaCrypto(scheme, session);
+        try { return crypto.requiresSecureDecoderComponent(mime); }
+        finally { crypto.release(); }
+    }
+
+    private boolean hasWidevineSecureQuery() {
+        if (!WIDEVINE.equals(scheme)) return false;
+        if (Build.VERSION.SDK_INT >= 37) return true;
+        final String version = drm.getPropertyString(MediaDrm.PROPERTY_VERSION);
+        return version != null && !version.isEmpty() && !version.startsWith("v5.") && !version.startsWith("14.") &&
+            !version.startsWith("15.") && !version.startsWith("16.0");
+    }
+
+    void close() {
+        try { if (session != null) drm.closeSession(session); }
+        finally { session = null; drm.close(); }
+    }
+}
