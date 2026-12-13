@@ -35,6 +35,7 @@
 #include <cmath>
 #include <ctime>
 #include <fcntl.h>
+#include <strings.h>
 #include <sys/statvfs.h>
 #include <sys/system_properties.h>
 #include <thread>
@@ -324,6 +325,18 @@ namespace kiln::android {
             return out;
         }
 
+        bool TorchForScreenFlash3a() {
+            static const bool affected = [] {
+                char model[PROP_VALUE_MAX]{};
+                __system_property_get("ro.product.model", model);
+                // CameraX TorchFlashRequiredFor3aUpdateQuirk. Core excludes external AE support.
+                for (const char* name : { "Pixel 6a", "Pixel 6 Pro", "Pixel 7", "Pixel 7a", "Pixel 7 Pro", "Pixel 8", "Pixel 8 Pro" })
+                    if (::strcasecmp(model, name) == 0) return true;
+                return false;
+            }();
+            return affected;
+        }
+
         std::vector<media::CameraInfo> ListCameras() {
             std::vector<media::CameraInfo> out;
             ACameraIdList* ids = nullptr;
@@ -368,6 +381,7 @@ namespace kiln::android {
                 ACameraMetadata_free(meta);
                 info.jpegRSizes = JpegRSizes(info.id);
                 ReadAndroidRawFormats(info);
+                info.torchForScreenFlash3a = info.facing == media::LensFacing::Front && TorchForScreenFlash3a();
                 out.push_back(std::move(info));
             }
             ACameraManager_deleteCameraIdList(ids);
@@ -424,7 +438,7 @@ namespace kiln::android {
         }
 
         // Each completed repeating/trigger frame's 3A states and recording clock sample.
-        void OnCompleted(void* context, ACameraCaptureSession* session, ACaptureRequest*, const ACameraMetadata* result) {
+        void OnCompleted(void* context, ACameraCaptureSession* session, ACaptureRequest* request, const ACameraMetadata* result) {
             auto d = Find(context);
             if (!d || !d->main) return;
             ACameraMetadata_const_entry e{};
@@ -441,7 +455,11 @@ namespace kiln::android {
                 }
             }
             if (!d->callbacks.onResult) return;
-            d->main->PostFromAnyThread([f = d->callbacks.onResult, r = FrameResult(result)]() mutable { f(r); });
+            auto frame = FrameResult(result);
+            void* revision = nullptr;
+            if (request && ACaptureRequest_getUserContext(request, &revision) == ACAMERA_OK)
+                frame.requestRevision = reinterpret_cast<std::uintptr_t>(revision);
+            d->main->PostFromAnyThread([f = d->callbacks.onResult, frame]() mutable { f(frame); });
         }
 
         void FinishStill(Device& d, std::vector<std::uint8_t> jpeg, std::string error = {}) {
@@ -735,6 +753,7 @@ namespace kiln::android {
                 if (d->analysisTarget) ACaptureRequest_addTarget(d->repeating, d->analysisTarget);
                 if (d->recordTarget) ACaptureRequest_addTarget(d->repeating, d->recordTarget);
                 Apply(d->repeating, request);
+                ACaptureRequest_setUserContext(d->repeating, reinterpret_cast<void*>(std::uintptr_t(request.revision)));
                 s = ACameraCaptureSession_setRepeatingRequest(d->session, &d->resultCallbacks, 1, &d->repeating, nullptr);
                 if (s != ACAMERA_OK) {
                     if (reportFailure) ReportError(d, media::CameraState::Error::OtherRecoverable, StatusText(s));
@@ -750,6 +769,7 @@ namespace kiln::android {
             d->settings = request;
             if (!d->session || !d->repeating) return;
             Apply(d->repeating, request);
+            ACaptureRequest_setUserContext(d->repeating, reinterpret_cast<void*>(std::uintptr_t(request.revision)));
             ACameraCaptureSession_setRepeatingRequest(d->session, &d->resultCallbacks, 1, &d->repeating, nullptr);
         }
 
@@ -763,6 +783,7 @@ namespace kiln::android {
             if (ACameraDevice_createCaptureRequest(d->device, TEMPLATE_PREVIEW, &r) != ACAMERA_OK) return;
             ACaptureRequest_addTarget(r, target);
             Apply(r, request, trigger);
+            ACaptureRequest_setUserContext(r, reinterpret_cast<void*>(std::uintptr_t(request.revision)));
             ACameraCaptureSession_capture(d->session, &d->resultCallbacks, 1, &r, nullptr);
             ACaptureRequest_free(r);
         }

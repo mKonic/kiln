@@ -61,6 +61,7 @@ namespace kiln::media {
         std::vector<ui::IntSize> jpegRSizes;        // Ultra HDR JPEG/R, not ordinary SDR JPEG.
         std::vector<ui::IntSize> rawSizes;
         bool rawJpegAvailable = false;           // Device permits selecting both; not every session combination is guaranteed.
+        bool torchForScreenFlash3a = false;      // CameraX front-camera 3A workaround, not a reported torch state.
         bool operator==(const CameraInfo&) const = default;
     };
 
@@ -192,7 +193,14 @@ namespace kiln::media {
 
     // ImageCapture.CAPTURE_MODE_* and FLASH_MODE_*.
     enum class CaptureMode { MaximizeQuality = 0, MinimizeLatency = 1 };
-    enum class FlashMode { Auto = 0, On = 1, Off = 2 };
+    enum class FlashMode { Auto = 0, On = 1, Off = 2, Screen = 3 };
+    struct ScreenFlash {
+        // Main thread. Apply an app-owned UI light and signal after it is ready, from any
+        // thread. The deadline is Unix epoch milliseconds. Capture continues after timeout.
+        kiln::Function<void(std::int64_t expirationTimeMs, kiln::Function<void()> ready)> apply;
+        kiln::Function<void()> clear;
+        explicit operator bool() const { return bool(apply) && bool(clear); }
+    };
     // CameraX ImageCapture output formats; extensions use the two JPEG formats.
     enum class ImageCaptureFormat { Jpeg = 0, JpegUltraHdr = 1, Raw = 2, RawJpeg = 3 };
     struct ImageCaptureLatencyEstimate {
@@ -207,6 +215,7 @@ namespace kiln::media {
         float targetAspectRatio = 0;          // width / height in the sensor's orientation; 0: the largest size
         bool postviewEnabled = false;        // vendor provisional bitmap, if the mode supports it
         ImageCaptureFormat outputFormat = ImageCaptureFormat::Jpeg;
+        ScreenFlash screenFlash;
     };
     // Where each picture goes. Empty paths return bytes in the callback. For Raw, file is
     // the DNG target; in RawJpeg, file is the JPEG target and rawFile is the DNG target.
@@ -613,6 +622,7 @@ namespace kiln::media {
 
         // ImageCapture.
         void SetFlashMode(FlashMode mode);
+        void SetScreenFlash(ScreenFlash flash);
         FlashMode GetFlashMode() const;
         // Per-session estimate for the current scene/settings. Each component can be
         // unavailable independently. Call on the camera's dispatcher, like its controls.

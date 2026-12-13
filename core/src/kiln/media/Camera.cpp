@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <deque>
@@ -320,7 +321,9 @@ namespace kiln::media {
         CameraError Argument(std::string m) { return { CameraError::Kind::IllegalArgument, std::move(m) }; }
         bool Has(const std::vector<int>& v, int x) { return std::find(v.begin(), v.end(), x) != v.end(); }
         constexpr int kAfModeOff = 0, kAfModeAuto = 1, kAfModeContinuousPicture = 4;
-        constexpr int kAeModeOff = 0, kAeModeOn = 1, kAeModeOnAutoFlash = 2, kAeModeOnAlwaysFlash = 3;
+        constexpr int kAeModeOff = 0, kAeModeOn = 1, kAeModeOnAutoFlash = 2, kAeModeOnAlwaysFlash = 3, kAeModeOnExternalFlash = 5;
+        constexpr std::int64_t kScreenFlashApplyMs = 3000, kScreenFlash3aMs = 2000;
+        void RunNextPicture(const std::shared_ptr<Camera::Impl>& m);
         // CapturePipeline's 3A time limits.
         constexpr std::int64_t kCheck3aTimeoutMs = 1000, kCheck3aWithFlashTimeoutMs = 5000, kAutoFocusTimeoutMs = 5000;
 
@@ -464,6 +467,14 @@ namespace kiln::media {
             ImageCaptureCallbacks callbacks;
             bool started = false, postviewDelivered = false;
             int progress = -1;
+            bool screenLighting = false, capture3aStarted = false;
+            kiln::Function<void()> clearScreenFlash;
+            rt::Job screenApplyDeadline;
+            void ClearScreenFlash() {
+                screenApplyDeadline.Cancel();
+                if (auto clear = std::exchange(clearScreenFlash, {})) try { clear(); }
+                catch (const std::exception&) { log::Warn("kiln", "camera: screen flash clear callback failed"); }
+            }
         };
         std::deque<Picture> pictures;
         bool capturing = false;
@@ -556,6 +567,9 @@ namespace kiln::media {
             return Has(info.afModes, kAfModeAuto) ? kAfModeAuto : kAfModeOff;
         }
         bool Extended() const { return options.extensionMode != ExtensionMode::None; }
+        bool SupportsScreenFlash() const {
+            return info.facing == LensFacing::Front && !Extended() && outputs.physicalCameras.Empty() && !group;
+        }
         bool HasPreview() const { return outputs.preview.nativeWindow || outputs.secondaryPreview.nativeWindow; }
         bool HasSessionPreview() const { return HasPreview() || outputs.extensionPreviewFallbackSize.width > 0; }
         bool HasExtensionRequestOutput() const { return HasSessionPreview() || outputs.jpegSize.width > 0; }
@@ -566,11 +580,14 @@ namespace kiln::media {
             CameraRequest r;
             if (info.zoomRatioControl) r.zoomRatio = zoomRatio;
             else if (zoomRatio != 1) r.cropRegion = CropRegion();
-            r.torch = torch;
+            const bool lit = inflight && inflight->screenLighting;
+            const bool external = lit && Has(info.aeModes, kAeModeOnExternalFlash);
+            r.torch = torch || (lit && !external && info.torchForScreenFlash3a);
             r.aeCompensation = evIndex;
             r.afMode = SupportedAfMode(preferredAfMode.value_or(kAfModeContinuousPicture));
-            // State3AControl: the torch keeps AE on; otherwise the flash mode chooses it.
-            const int ae = torch ? kAeModeOn
+            // The external-light override lasts for this exposure only.
+            const int ae = external ? kAeModeOnExternalFlash
+                         : lit || torch ? kAeModeOn
                          : flashMode == FlashMode::On ? kAeModeOnAlwaysFlash
                          : flashMode == FlashMode::Auto ? kAeModeOnAutoFlash : kAeModeOn;
             r.aeMode = SupportedAeMode(ae);
@@ -610,15 +627,22 @@ namespace kiln::media {
         }
 
         void Configure() {
-            if (ConfigureOutputs() || !open) return;
-            if (group || RequiresExplicitOutputs()) {
-                OnError(CameraState::Error::StreamConfig, "The camera could not configure the requested outputs.");
-                return;
+            auto screenShot = inflight && inflight->screenLighting ? std::exchange(inflight, {}) : nullptr;
+            if (!ConfigureOutputs() && open) {
+                if (group || RequiresExplicitOutputs())
+                    OnError(CameraState::Error::StreamConfig, "The camera could not configure the requested outputs.");
+                else SetState([](CameraState& s) {
+                    s.error = CameraState::Error::StreamConfig;
+                    s.errorMessage = "the camera cannot stream to these outputs";
+                });
             }
-            SetState([](CameraState& s) {
-                s.error = CameraState::Error::StreamConfig;
-                s.errorMessage = "the camera cannot stream to these outputs";
-            });
+            if (!screenShot) return;
+            screenShot->ClearScreenFlash();
+            if (auto done = std::exchange(screenShot->callbacks.onFinished, {}))
+                done({ .error = open ? ImageCaptureResult::Error::CaptureFailed : ImageCaptureResult::Error::CameraClosed,
+                       .message = "The screen flash capture session was replaced." });
+            capturing = false;
+            if (open) RunNextPicture(shared_from_this());
         }
 
         bool PrepareExtensionVideo() {
@@ -702,8 +726,11 @@ namespace kiln::media {
             auto pending = std::move(pictures);
             pictures.clear();
             capturing = false;
-            if (auto shot = std::exchange(inflight, {}); shot && shot->callbacks.onFinished)
-                std::exchange(shot->callbacks.onFinished, {})({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
+            if (auto shot = std::exchange(inflight, {})) {
+                shot->ClearScreenFlash();
+                if (auto done = std::exchange(shot->callbacks.onFinished, {}))
+                    done({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
+            }
             // Finalize only after the host closes the muxer and publishes the output.
             if (auto r = recording.lock(); r && !r->finished) {
                 r->source.reset();
@@ -930,6 +957,11 @@ namespace kiln::media {
             if (c.id == cameraId) m.info = c;
         if (m.info.id.empty()) m.info.id = cameraId;
         const bool extended = options.extensionMode != ExtensionMode::None;
+        if (options.imageCapture && options.imageCapture->flashMode == FlashMode::Screen &&
+            (!m.SupportsScreenFlash() || !options.physicalCameras.Empty() || !options.imageCapture->screenFlash)) {
+            m.OnError(CameraState::Error::StreamConfig, "Screen flash needs an ordinary front camera and a UI light callback.");
+            return;
+        }
         if (options.highSpeed) {
             if (!Host().openHighSpeed || !Host().configure || !Host().close || !options.videoCapture || options.imageCapture || options.imageAnalysis ||
                 extended || options.hdrVideo || m.group || !options.physicalCameras.Empty()) {
@@ -1545,14 +1577,20 @@ namespace kiln::media {
     // --- ImageCapture -----------------------------------------------------------------------------
 
     void Camera::SetFlashMode(FlashMode mode) {
-        if (m_Impl->Extended() && !m_Impl->info.hasFlashUnit) return;
-        m_Impl->flashMode = mode;
-        m_Impl->Apply();
+        auto& m = *m_Impl;
+        if (mode == FlashMode::Screen && (!m.options.imageCapture || !m.options.imageCapture->screenFlash || !m.SupportsScreenFlash()))
+            throw std::invalid_argument("Screen flash needs an ordinary front camera and a UI light callback.");
+        if (mode < FlashMode::Auto || mode > FlashMode::Screen) throw std::invalid_argument("Invalid flash mode.");
+        if (m.Extended() && !m.info.hasFlashUnit) return;
+        m.flashMode = mode;
+        m.Apply();
+    }
+    void Camera::SetScreenFlash(ScreenFlash flash) {
+        if (m_Impl->options.imageCapture) m_Impl->options.imageCapture->screenFlash = std::move(flash);
     }
     FlashMode Camera::GetFlashMode() const { return m_Impl->flashMode; }
 
     namespace {
-        void RunNextPicture(const std::shared_ptr<Camera::Impl>& m);
 
         void SaveStill(const std::string& file, const std::vector<std::uint8_t>& bytes, std::string& uri, ImageCaptureResult& result) {
             // Reserve an exclusive path in the same directory. A JPEG and DNG may be
@@ -1580,6 +1618,14 @@ namespace kiln::media {
         void Capture(const std::shared_ptr<Camera::Impl>& self, Camera::Impl::Picture picture) {
             Camera::Impl& m = *self;
             const ImageCaptureOptions ic = *m.options.imageCapture;
+            const bool screen = m.flashMode == FlashMode::Screen;
+            if (screen && !ic.screenFlash) {
+                m.capturing = false;
+                if (picture.callbacks.onFinished) picture.callbacks.onFinished({ .error = ImageCaptureResult::Error::CaptureFailed,
+                    .message = "Screen flash has no UI light callback." });
+                if (m.open) RunNextPicture(self);
+                return;
+            }
             const bool maxQuality = ic.captureMode == CaptureMode::MaximizeQuality;
             // isPhysicalFlashRequired: on, or auto with AE asking for it.
             const bool flash = m.info.hasFlashUnit && !m.torch
@@ -1587,9 +1633,9 @@ namespace kiln::media {
                                 || (m.flashMode == FlashMode::Auto && m.lastResult && m.lastResult->aeState == kAeStateFlashRequired));
             // Extension capture owns its vendor 3A sequence inside CameraExtensionSession.
             const bool usesRegularPipeline = m.options.extensionMode == ExtensionMode::None;
-            const bool precapture = usesRegularPipeline && m.info.hasFlashUnit && (flash || maxQuality);
+            const bool precapture = usesRegularPipeline && (screen || (m.info.hasFlashUnit && (flash || maxQuality)));
             const bool afTrigger = usesRegularPipeline && maxQuality && m.SupportsAfTrigger();
-            const std::int64_t limit = flash ? kCheck3aWithFlashTimeoutMs : kCheck3aTimeoutMs;
+            const std::int64_t limit = screen ? kScreenFlash3aMs : flash ? kCheck3aWithFlashTimeoutMs : kCheck3aTimeoutMs;
             const int jpegQuality = ic.jpegQuality > 0 ? ic.jpegQuality : maxQuality ? 100 : 95;
             const int orientation = m.Rotation(m.outputs.physicalCameras.imageCapture, picture.displayRotation);
             std::weak_ptr<Camera::Impl> weak = self;
@@ -1615,6 +1661,12 @@ namespace kiln::media {
                     // CameraX emits the final progress before the image if processing was seen.
                     if (!jpeg.empty() && shot->progress >= 0) progress(100);
                     if (i->inflight != shot) return; // A progress listener can close the camera.
+                    if (shot->screenLighting) {
+                        shot->screenLighting = false;
+                        i->Apply();
+                        shot->ClearScreenFlash();
+                        if (i->inflight != shot) return;
+                    }
                     // unlock3APostCapture.
                     if (i->open && Host().trigger) {
                         if (precapture) Host().trigger(i->handle, i->Request(), CameraTrigger::AePrecaptureCancel);
@@ -1680,29 +1732,52 @@ namespace kiln::media {
                 (*shoot)();
                 return;
             }
-            // lock3AForCapture: triggers, then wait for AE (and AF, AWB for maximum quality) to settle.
-            if (Host().trigger) {
-                if (precapture) Host().trigger(m.handle, m.Request(), CameraTrigger::AePrecaptureStart);
-                if (afTrigger) Host().trigger(m.handle, m.Request(), CameraTrigger::AfStart);
-            }
-            auto fired = std::make_shared<bool>(false);
-            auto go = [shoot, fired] {
-                if (*fired) return;
-                *fired = true;
-                (*shoot)();
-            };
-            auto timeout = std::make_shared<rt::Job>(After(limit + (afTrigger && !precapture ? kCheck3aTimeoutMs : 0), go));
-            const bool waitAwb = maxQuality;
-            m.waiters.push_back([go, fired, timeout, precapture, afTrigger, waitAwb](const CameraFrameResult& r) {
-                if (*fired) return true;
-                const bool aeOk = !precapture || r.aeState == kAeStateConverged || r.aeState == kAeStateFlashRequired || r.aeState == kAeStateLocked;
-                const bool afOk = !afTrigger || r.afState == kAfStateFocusedLocked || r.afState == kAfStateNotFocusedLocked;
-                const bool awbOk = !waitAwb || !precapture || r.awbState == kAwbStateConverged || r.awbState == kAwbStateLocked;
-                if (!aeOk || !afOk || !awbOk) return false;
-                timeout->Cancel();
-                go();
-                return true;
+            auto begin3a = std::make_shared<kiln::Function<void()>>([weak, shot, shoot, precapture, afTrigger, screen, maxQuality, limit] {
+                auto owner = weak.lock();
+                if (!owner || owner->inflight != shot || !owner->open || std::exchange(shot->capture3aStarted, true)) return;
+                shot->screenApplyDeadline.Cancel();
+                const auto revision = screen ? ++owner->requestRevision : 0;
+                if (screen) owner->Apply();
+                // lock3AForCapture: trigger, then wait for AE, optional AF, and screen-flash AWB.
+                if (Host().trigger) {
+                    if (precapture) Host().trigger(owner->handle, owner->Request(), CameraTrigger::AePrecaptureStart);
+                    if (afTrigger) Host().trigger(owner->handle, owner->Request(), CameraTrigger::AfStart);
+                }
+                if (!owner->open || owner->inflight != shot) return;
+                auto fired = std::make_shared<bool>(false);
+                auto go = [shoot, fired] {
+                    if (!std::exchange(*fired, true)) (*shoot)();
+                };
+                auto timeout = std::make_shared<rt::Job>(After(limit + (afTrigger && !precapture ? kCheck3aTimeoutMs : 0), go));
+                owner->waiters.push_back([go, fired, timeout, weak, identity = std::weak_ptr(shot), precapture, afTrigger, revision,
+                                          waitAwb = screen || maxQuality](const CameraFrameResult& r) {
+                    auto camera = weak.lock();
+                    if (*fired || !camera || camera->inflight != identity.lock()) return true;
+                    if (revision && r.requestRevision != revision) return false;
+                    const bool aeOk = !precapture || r.aeState == kAeStateConverged || r.aeState == kAeStateFlashRequired || r.aeState == kAeStateLocked;
+                    const bool afOk = !afTrigger || r.afState == kAfStateFocusedLocked || r.afState == kAfStateNotFocusedLocked;
+                    const bool awbOk = !waitAwb || !precapture || r.awbState == kAwbStateConverged || r.awbState == kAwbStateLocked;
+                    if (!aeOk || !afOk || !awbOk) return false;
+                    timeout->Cancel();
+                    go();
+                    return true;
+                });
             });
+            if (!screen) { (*begin3a)(); return; }
+            shot->screenLighting = true;
+            shot->clearScreenFlash = ic.screenFlash.clear;
+            shot->screenApplyDeadline = After(kScreenFlashApplyMs, [begin3a] { (*begin3a)(); });
+            auto* main = &rt::Dispatcher::Main();
+            const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+            // Never keep a shot alive through a completion retained by app UI code.
+            try {
+                ic.screenFlash.apply(now + kScreenFlashApplyMs, [main, ready = std::weak_ptr(begin3a)] {
+                    if (auto work = ready.lock()) main->PostFromAnyThread([ready] {
+                        if (auto work = ready.lock()) (*work)();
+                    });
+                });
+            } catch (const std::exception&) { log::Warn("kiln", "camera: screen flash apply callback failed"); }
+            if (m.open && m.inflight == shot) m.Apply();
         }
 
         void RunNextPicture(const std::shared_ptr<Camera::Impl>& m) {

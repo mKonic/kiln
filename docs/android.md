@@ -1366,6 +1366,14 @@ still target is not available to `TakePicture` unless still capture is enabled. 
 confirmed by actual capture results, and metering ignores unsupported planes when the action
 contains supported ones.
 
+For front-camera screen flash in the C++ media API, select `FlashMode::Screen` and provide
+`ImageCaptureOptions::screenFlash` (or set it with `Camera::SetScreenFlash` before selecting that
+mode). `ScreenFlash::apply` shows app-owned lighting and signals when it is ready. Its deadline
+is Unix epoch milliseconds. Kiln waits up to three seconds for the signal, then runs camera
+metering before capture. `clear` restores the app's UI once after completion or cancellation;
+Kiln does not change the device's brightness setting. Screen flash does not require an LED and
+is not a vendor-extension or physical-sensor-routing mode.
+
 Set `ImageCaptureOptions::outputFormat` to `ImageCaptureFormat::JpegUltraHdr` to capture Ultra HDR
 with its gain map intact. For an ordinary camera on Android 14 or later, `CameraInfo::jpegRSizes`
 reports available JPEG/R sizes separately from SDR JPEG sizes, honoring CameraX's Pixel color-fix

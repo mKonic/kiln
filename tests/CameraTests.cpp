@@ -1408,6 +1408,91 @@ TEST(CameraOrdinaryUltraHdrUsesOnlyTheSelectedCameraJpegRStream) {
     CHECK(opens == 3);
 }
 
+TEST(CameraScreenFlashWaitsForUiAndAwbAndRestoresAfterEveryShot) {
+    FakeCamera fake;
+    fake.info.facing = LensFacing::Front;
+    fake.info.hasFlashUnit = false;
+    fake.info.aeModes.push_back(5); // ON_EXTERNAL_FLASH
+    fake.info.torchForScreenFlash3a = true; // External AE takes precedence over the workaround.
+    fake.Install();
+    auto& dispatcher = rt::Dispatcher::Main();
+    std::vector<kiln::Function<void()>> ready;
+    int cleared = 0, finished = 0;
+    auto light = ScreenFlash{
+        .apply = [&](std::int64_t deadline, kiln::Function<void()> done) {
+            CHECK(deadline > 0);
+            ready.push_back(std::move(done));
+        },
+        .clear = [&] { ++cleared; },
+    };
+    Camera camera("0", { .imageCapture = ImageCaptureOptions{ .flashMode = FlashMode::Screen, .screenFlash = light } });
+    fake.callbacks.onOpened();
+    const auto done = [&](ImageCaptureResult r) {
+        CHECK(r.error == ImageCaptureResult::Error::None && cleared == finished + 1);
+        ++finished;
+    };
+    camera.TakePicture({}, done);
+    camera.TakePicture({}, done);
+    CHECK(ready.size() == 1 && fake.triggers.empty() && fake.captures.empty());
+    CHECK(fake.request.aeMode == 5 && !fake.request.torch && camera.State().torch == TorchState::Off);
+    if (ready.empty()) return;
+    ready[0](); ready[0]();
+    dispatcher.RunPending();
+    CHECK((fake.triggers == std::vector{ CameraTrigger::AePrecaptureStart }));
+    fake.callbacks.onResult({ .aeState = kAeStateConverged, .awbState = kAwbStateConverged, .requestRevision = 0 });
+    fake.callbacks.onResult({ .aeState = kAeStateConverged, .awbState = kAwbStateSearching, .requestRevision = fake.request.revision });
+    CHECK(fake.captures.empty());
+    fake.callbacks.onResult({ .aeState = kAeStateConverged, .awbState = kAwbStateConverged, .requestRevision = fake.request.revision });
+    CHECK(fake.captures.size() == 1 && fake.captures.front().request.aeMode == 5);
+    if (fake.captures.empty()) return;
+    auto first = std::move(fake.captures.front()); fake.captures.pop_front();
+    first.done({ 0xff }, {});
+    CHECK(finished == 1 && cleared == 1 && ready.size() == 2);
+    ready[0]();
+    dispatcher.RunPending();
+    CHECK(fake.triggers.size() == 2);
+    dispatcher.AdvanceTimeBy(std::chrono::milliseconds(3000));
+    dispatcher.RunPending();
+    CHECK(fake.triggers.size() == 3);
+    dispatcher.AdvanceTimeBy(std::chrono::milliseconds(2000));
+    dispatcher.RunPending();
+    CHECK(fake.captures.size() == 1);
+    if (!fake.captures.empty()) fake.captures.front().done({ 0xff }, {});
+    CHECK(finished == 2 && cleared == 2 && fake.request.aeMode == 1 && !fake.request.torch);
+}
+
+TEST(CameraScreenFlashValidatesFrontAndClearsOnPreviewRebindAndClose) {
+    FakeCamera fake;
+    fake.Install();
+    kiln::Function<void()> late;
+    int applies = 0, clears = 0, failed = 0;
+    const ScreenFlash flash{ .apply = [&](std::int64_t, kiln::Function<void()> ready) { ++applies; late = std::move(ready); },
+        .clear = [&] { ++clears; } };
+    Camera back("0", { .imageCapture = ImageCaptureOptions{ .flashMode = FlashMode::Screen, .screenFlash = flash } });
+    CHECK(back.State().error == CameraState::Error::StreamConfig && fake.opens == 0);
+    fake.info.facing = LensFacing::Front;
+    fake.info.hasFlashUnit = false;
+    fake.info.torchForScreenFlash3a = true;
+    auto front = std::make_unique<Camera>("0", CameraOptions{ .imageCapture = ImageCaptureOptions{} });
+    fake.callbacks.onOpened();
+    CHECK_THROWS(front->SetFlashMode(FlashMode::Screen));
+    front->SetScreenFlash(flash);
+    front->SetFlashMode(FlashMode::Screen);
+    front->SetPreviewSurface({ reinterpret_cast<void*>(1) }, { 640, 480 });
+    front->TakePicture({}, [&](auto r) { CHECK(r.error == ImageCaptureResult::Error::CaptureFailed); ++failed; });
+    CHECK(applies == 1 && fake.request.torch && front->State().torch == TorchState::Off);
+    front->SetPreviewSurface({}, {});
+    CHECK(clears == 1 && failed == 1 && !fake.request.torch);
+    if (late) late();
+    rt::Dispatcher::Main().RunPending();
+    CHECK(fake.triggers.empty() && fake.captures.empty());
+    front->TakePicture({}, [&](auto r) { CHECK(r.error == ImageCaptureResult::Error::CameraClosed); ++failed; });
+    front.reset();
+    if (late) late();
+    rt::Dispatcher::Main().RunPending();
+    CHECK(applies == 2 && clears == 2 && failed == 2 && fake.triggers.empty());
+}
+
 TEST(CameraRawSelectsDeclaredOutputsAndReturnsBothFormatsFromOneShot) {
     struct Reset { ~Reset() { SetCameraHost({}); } } reset;
     CameraHost::Callbacks session;
