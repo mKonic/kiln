@@ -6,6 +6,7 @@
 #include "AndroidMedia.h"
 #include "AndroidCameraCompositor.h"
 #include "AndroidCameraExtensionSession.h"
+#include "AndroidCameraHighSpeedSession.h"
 #include "AndroidRecordingOutput.h"
 
 #include "kiln/jvm/Jvm.h"
@@ -983,7 +984,8 @@ namespace kiln::android {
         std::uint64_t StartRecording(std::uint64_t camera, const media::RecordingConfig& config, media::RecordingCallbacks callbacks) {
             const auto d = Find(camera);
             const auto extClock = IsExtensionCamera(camera) ? ExtensionRecordingRealtime(camera, config.compositor.get()) : std::nullopt;
-            if ((!d || !d->device) && !extClock) return 0;
+            const bool highSpeed = IsHighSpeedCamera(camera);
+            if ((!d || !d->device) && !extClock && !(highSpeed && IsHighSpeedCameraOpen(camera))) return 0;
             auto r = std::make_shared<Recorder>();
             r->id = g_NextRecorder++;
             r->camera = camera;
@@ -991,7 +993,8 @@ namespace kiln::android {
             r->limits = { config.fileSizeLimitBytes, config.durationLimitMs };
             r->callbacks = std::move(callbacks);
             r->main = d ? d->main : &rt::Dispatcher::Main();
-            const bool realtime = d ? d->realtimeTimestamps : *extClock;
+            // The direct MediaCodec target in a Java Camera2 session uses monotonic time.
+            const bool realtime = d ? d->realtimeTimestamps : extClock.value_or(false);
             r->clock = realtime ? CLOCK_BOOTTIME : CLOCK_MONOTONIC;
             r->muted = config.muted;
             const auto reject = [&](media::VideoRecordEvent::Error error, const char* message) {
@@ -1051,6 +1054,8 @@ namespace kiln::android {
                 // Both Camera2 sessions keep their existing processor inputs. The encoder
                 // receives the composited output instead of a third camera target.
                 if (!config.compositor->SetEncoder({ .nativeWindow = r->input }, config.encoderTransforms)) return 0;
+            } else if (highSpeed) {
+                if (!SetHighSpeedEncoder(camera, { .nativeWindow = r->input })) return 0;
             } else {
                 d->recordWindow = r->input;
                 if (!Configure(camera, d->lastOutputs, d->settings)) {
@@ -1138,6 +1143,8 @@ namespace kiln::android {
             if (r->config.compositor) {
                 // Finish the last GL draw before ending or releasing the input surface.
                 r->config.compositor->SetEncoder({}, {});
+            } else if (IsHighSpeedCamera(r->camera)) {
+                SetHighSpeedEncoder(r->camera, {});
             } else if (auto d = Find(r->camera); d && d->recordWindow == r->input) {
                 d->recordWindow = nullptr;
                 SetRecordingStamp(*d, {});
@@ -1234,18 +1241,29 @@ namespace kiln::android {
         h.physicalCameras = PhysicalCameraInfos;
         h.open = Open;
         h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) {
-            return IsExtensionCamera(handle) ? ConfigureExtensionCamera(handle, o, r) : Configure(handle, o, r);
+            if (IsExtensionCamera(handle)) return ConfigureExtensionCamera(handle, o, r);
+            if (IsHighSpeedCamera(handle)) return ConfigureHighSpeedCamera(handle, o, r);
+            return Configure(handle, o, r);
         };
         h.setRequest = [](std::uint64_t handle, const media::CameraRequest& r) {
-            if (IsExtensionCamera(handle)) UpdateExtensionRequest(handle, r); else SetRequest(handle, r);
+            if (IsExtensionCamera(handle)) UpdateExtensionRequest(handle, r);
+            else if (IsHighSpeedCamera(handle)) UpdateHighSpeedRequest(handle, r);
+            else SetRequest(handle, r);
         };
         h.trigger = [](std::uint64_t handle, const media::CameraRequest& r, media::CameraTrigger trigger) {
-            if (IsExtensionCamera(handle)) TriggerExtensionRequest(handle, r, trigger); else Trigger(handle, r, trigger);
+            if (IsExtensionCamera(handle)) TriggerExtensionRequest(handle, r, trigger);
+            else if (IsHighSpeedCamera(handle)) UpdateHighSpeedRequest(handle, r, trigger);
+            else Trigger(handle, r, trigger);
         };
         h.capture = Capture;
         h.captureExtension = CaptureExtensionCamera;
-        h.close = [](std::uint64_t handle) { if (IsExtensionCamera(handle)) CloseExtensionCamera(handle); else Close(handle); };
+        h.close = [](std::uint64_t handle) {
+            if (IsExtensionCamera(handle)) CloseExtensionCamera(handle);
+            else if (IsHighSpeedCamera(handle)) CloseHighSpeedCamera(handle);
+            else Close(handle);
+        };
         h.openExtension = OpenExtensionCamera;
+        h.openHighSpeed = OpenHighSpeedCamera;
         h.setExtensionStrength = SetExtensionStrength;
         h.realtimeCaptureLatency = RealtimeExtensionCaptureLatency;
         h.startRecording = StartRecording;

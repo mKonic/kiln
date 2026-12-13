@@ -5,11 +5,6 @@
 #include <string_view>
 
 namespace kiln::media {
-    struct HighSpeedFrameRate {
-        int minimum = 0, maximum = 0;
-        bool operator==(const HighSpeedFrameRate&) const = default;
-    };
-
     struct HighSpeedVideoProfile {
         Quality quality = Quality::Sd;
         ui::IntSize size;

@@ -1,4 +1,5 @@
 #include "AndroidCameraExtensionSession.h"
+#include "AndroidCameraRequest.h"
 
 #include "kiln/graphics/Exif.h"
 #include "kiln/graphics/Image.h"
@@ -187,24 +188,6 @@ namespace kiln::android {
                 PostRequestError(std::move(d), std::bit_cast<std::uint64_t>(revision), jvm::ToString(env, message));
         }
 
-        jvm::Local<jintArray> PackRequest(JNIEnv* env, const media::CameraRequest& request) {
-            const int flags = (request.torch ? 1 : 0) | (request.aeLock ? 2 : 0) | (request.awbLock ? 4 : 0) | (request.cropRegion ? 8 : 0);
-            const auto crop = request.cropRegion.value_or(ui::IntRect{});
-            std::vector<jint> values{ flags, request.afMode, request.aeMode, request.aeCompensation,
-                crop.left, crop.top, crop.right, crop.bottom };
-            for (const auto* regions : { &request.afRegions, &request.aeRegions, &request.awbRegions }) {
-                values.push_back(*regions ? jint((*regions)->size()) : -1);
-                if (*regions) for (const auto& region : **regions)
-                    values.insert(values.end(), { region.rect.left, region.rect.top, region.rect.right, region.rect.bottom, region.weight });
-            }
-            const auto count = jsize(values.size());
-            jvm::Local<jintArray> data(env->NewIntArray(count), env);
-            jvm::Check(env);
-            if (data) env->SetIntArrayRegion(data.get(), 0, count, values.data());
-            jvm::Check(env);
-            return data;
-        }
-
         jclass Bridge(JNIEnv* env) {
             static const auto type = [env] {
                 auto cls = jvm::FindClass("dev/kiln/KilnCameraExtensionSession");
@@ -266,7 +249,7 @@ namespace kiln::android {
         try {
             auto* env = jvm::Env();
             const auto configure = jvm::detail::Method(env, Bridge(env), "configure", "(Landroid/view/Surface;IIIIIZJF[I)Z");
-            auto data = PackRequest(env, request);
+            auto data = PackAndroidCameraRequest(env, request);
             if (!data) return false;
             auto* window = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
             jvm::Local<jobject> preview(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
@@ -288,7 +271,7 @@ namespace kiln::android {
             try {
                 auto* env = jvm::Env();
                 auto* cls = Bridge(env);
-                auto data = PackRequest(env, request);
+                auto data = PackAndroidCameraRequest(env, request);
                 if (data) {
                     const auto revision = std::bit_cast<jlong>(request.revision);
                     const auto zoom = jfloat(request.zoomRatio);
@@ -317,7 +300,7 @@ namespace kiln::android {
         try {
             auto* env = jvm::Env();
             const auto capture = jvm::detail::Method(env, Bridge(env), "capture", "(JIIIJF[I)Z");
-            auto data = PackRequest(env, request);
+            auto data = PackAndroidCameraRequest(env, request);
             if (data) {
                 const bool result = env->CallBooleanMethod(d->java.get(), capture, std::bit_cast<jlong>(++d->token), quality, orientation,
                     flags, std::bit_cast<jlong>(request.revision), jfloat(request.zoomRatio), data.get());

@@ -282,6 +282,16 @@ namespace kiln::media {
     // AudioEncoderConfigDefaultResolver: 156 kbps for stereo 48 kHz AAC, scaled.
     int DefaultAudioBitrate(int channels, int sampleRate);
 
+    struct HighSpeedFrameRate {
+        int minimum = 0, maximum = 0;
+        bool operator==(const HighSpeedFrameRate&) const = default;
+    };
+    struct HighSpeedVideoOptions {
+        std::optional<HighSpeedFrameRate> frameRate;
+        bool withPreview = true;
+    };
+    struct HighSpeedVideoProfile;
+
     struct VideoCaptureOptions {
         QualitySelector qualitySelector;
         int targetVideoEncodingBitRate = 0;   // 0: the default for the size
@@ -503,6 +513,7 @@ namespace kiln::media {
         kiln::Function<ImageCaptureLatencyEstimate(std::uint64_t camera)> realtimeCaptureLatency;
         kiln::Function<std::vector<PhysicalCameraInfo>(const std::string& logicalCameraId)> physicalCameras;
         kiln::Function<std::shared_ptr<detail::CameraCompositor>(std::span<const ui::IntSize>, kiln::Function<void()>)> createCompositor;
+        kiln::Function<std::uint64_t(const std::string&, const HighSpeedVideoProfile&, bool withPreview, Callbacks)> openHighSpeed;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
@@ -524,6 +535,8 @@ namespace kiln::media {
         // Follow device orientation for stills, analysis and new recordings, not preview.
         // Until an orientation is available, use the caller's rotation as usual.
         bool autoRotationEnabled = false;
+        // Constrained high-speed recording: requires VideoCapture, optionally with Preview.
+        std::optional<HighSpeedVideoOptions> highSpeed;
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when

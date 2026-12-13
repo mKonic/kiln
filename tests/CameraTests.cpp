@@ -134,6 +134,64 @@ TEST(CameraHighSpeedProfilesUseDeclaredSizesRatesAndQuality) {
     CHECK(SelectHighSpeedVideoProfile(just240, {}, {}, true) == fhd); // do not request an undeclared default
 }
 
+TEST(CameraHighSpeedSessionUsesOnlyConstrainedTargetsAndRecordingRate) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetCameraHighSpeedQuery({}); } } reset;
+    const HighSpeedVideoProfile profile{ Quality::Hd, { 1280, 720 }, { 120, 120 }, 240, 32'000'000 };
+    SetCameraHighSpeedQuery([&](std::string_view id) {
+        return id == "0" ? std::vector{ profile } : std::vector<HighSpeedVideoProfile>{};
+    });
+    CameraHost::Callbacks cameraEvents;
+    RecordingCallbacks videoEvents;
+    std::optional<RecordingConfig> config;
+    int opens = 0, normal = 0, closed = 0, stopped = 0, configured = 0;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{ .id = "0", .sensorOrientation = 90 }}; },
+        .open = [&](const std::string&, CameraHost::Callbacks) { ++normal; return std::uint64_t(1); },
+        .configure = [&](std::uint64_t handle, const CameraOutputs& outputs, const CameraRequest&) {
+            CHECK((handle == 2 && outputs.preview.nativeWindow && outputs.previewSize == profile.size));
+            ++configured;
+            return true;
+        },
+        .close = [&](std::uint64_t handle) { CHECK(handle == 2); ++closed; },
+        .startRecording = [&](std::uint64_t handle, const RecordingConfig& record, RecordingCallbacks events) {
+            CHECK(handle == 2);
+            config = record;
+            videoEvents = std::move(events);
+            return std::uint64_t(3);
+        },
+        .stopRecording = [&](std::uint64_t handle) { CHECK(handle == 3); ++stopped; },
+        .openHighSpeed = [&](const std::string& id, const HighSpeedVideoProfile& chosen, bool withPreview, CameraHost::Callbacks events) {
+            CHECK(id == "0" && chosen == profile && withPreview);
+            ++opens;
+            cameraEvents = std::move(events);
+            return std::uint64_t(2);
+        },
+    });
+    CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .highSpeed = HighSpeedVideoOptions{ .withPreview = true } };
+    Camera unsupported("absent", options);
+    CHECK(unsupported.State().error == CameraState::Error::StreamConfig && opens == 0 && normal == 0);
+    auto incompatible = options;
+    incompatible.imageCapture = ImageCaptureOptions{};
+    Camera still("0", incompatible);
+    CHECK(still.State().error == CameraState::Error::StreamConfig && opens == 0 && normal == 0);
+    {
+        int window = 0;
+        Camera camera("0", options);
+        CHECK(opens == 1 && normal == 0 && configured == 0);
+        CHECK(camera.VideoSize() == profile.size && camera.PreviewSize() == profile.size);
+        if (!cameraEvents.onOpened) return;
+        camera.SetPreviewSurface({ &window }, profile.size);
+        cameraEvents.onOpened();
+        CHECK(configured == 1 && camera.State().type == CameraState::Type::Open);
+        auto recording = camera.StartRecording({ .file = "high.mp4" }, false, {});
+        CHECK(recording.Active() && config && config->frameRate == 120 && config->videoBitrate == 16'000'000);
+        camera.SetPreviewSurface({ &window }, { 640, 480 });
+        CHECK(camera.State().type == CameraState::Type::Closed && camera.State().error == CameraState::Error::StreamConfig && closed == 1 && stopped == 1);
+        if (videoEvents.onFinished) videoEvents.onFinished(VideoRecordEvent::Error::SourceInactive, "closed", {});
+    }
+    CHECK(closed == 1);
+}
+
 TEST(CameraPreviewBindingsIgnoreReplacedWindowsAndCameraInstances) {
     FakeCamera host;
     host.Install();

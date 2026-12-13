@@ -1,0 +1,21 @@
+#include "AndroidCameraRequest.h"
+
+namespace kiln::android {
+    jvm::Local<jintArray> PackAndroidCameraRequest(JNIEnv* env, const media::CameraRequest& request) {
+        const int flags = (request.torch ? 1 : 0) | (request.aeLock ? 2 : 0) | (request.awbLock ? 4 : 0) | (request.cropRegion ? 8 : 0);
+        const auto crop = request.cropRegion.value_or(ui::IntRect{});
+        std::vector<jint> values{ flags, request.afMode, request.aeMode, request.aeCompensation,
+            crop.left, crop.top, crop.right, crop.bottom };
+        for (const auto* regions : { &request.afRegions, &request.aeRegions, &request.awbRegions }) {
+            values.push_back(*regions ? jint((*regions)->size()) : -1);
+            if (*regions) for (const auto& region : **regions)
+                values.insert(values.end(), { region.rect.left, region.rect.top, region.rect.right, region.rect.bottom, region.weight });
+        }
+        const auto count = jsize(values.size());
+        jvm::Local<jintArray> data(env->NewIntArray(count), env);
+        jvm::Check(env);
+        if (data) env->SetIntArrayRegion(data.get(), 0, count, values.data());
+        jvm::Check(env);
+        return data;
+    }
+}

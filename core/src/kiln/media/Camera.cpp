@@ -1,4 +1,5 @@
 #include "kiln/media/Camera.h"
+#include "kiln/media/CameraHighSpeed.h"
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
 
@@ -513,6 +514,7 @@ namespace kiln::media {
 
         // VideoCapture: the recorder's size, and the recording in progress.
         ui::IntSize videoSize, extensionVideoInputSize;
+        std::optional<HighSpeedVideoProfile> highSpeedProfile;
         ui::PlatformSurface extensionPreview;
         std::weak_ptr<Recording::State> recording;
         // Only the secondary camera's recorder drives a composed pair. The other device stays
@@ -602,7 +604,7 @@ namespace kiln::media {
 
         void Configure() {
             if (ConfigureOutputs() || !open) return;
-            if (group || Extended() || !outputs.physicalCameras.Empty()) {
+            if (group || Extended() || highSpeedProfile || !outputs.physicalCameras.Empty()) {
                 OnError(CameraState::Error::StreamConfig, "The camera could not configure the requested outputs.");
                 return;
             }
@@ -629,7 +631,7 @@ namespace kiln::media {
 
         void OnOpened() {
             if (group) { group->Opened(groupSlot); return; }
-            if ((!outputs.physicalCameras.Empty() || Extended()) && !handle) return;
+            if ((!outputs.physicalCameras.Empty() || Extended() || highSpeedProfile) && !handle) return;
             open = true;
             if (!PrepareExtensionVideo()) {
                 OnError(CameraState::Error::StreamConfig, "The extension video processor could not be configured.");
@@ -637,9 +639,10 @@ namespace kiln::media {
             }
             // StateFlow collectors resume synchronously and may immediately queue a still.
             const bool configured = ConfigureOutputs();
-            if (!configured && (!outputs.physicalCameras.Empty() || Extended())) {
+            if (!configured && (!outputs.physicalCameras.Empty() || Extended() || highSpeedProfile)) {
                 OnError(CameraState::Error::StreamConfig, Extended() ? "The camera could not configure its extension outputs."
-                                                                    : "The camera could not configure the requested physical outputs.");
+                    : highSpeedProfile ? "The camera could not configure its constrained high-speed outputs."
+                                       : "The camera could not configure the requested physical outputs.");
                 return;
             }
             if (open) PublishOpen(configured);
@@ -657,7 +660,7 @@ namespace kiln::media {
             const bool fatal = e != CameraState::Error::OtherRecoverable;
             if (group && fatal) { group->Stop(e, message); return; }
             if (group && group->stopped) return;
-            if (fatal && (!outputs.physicalCameras.Empty() || Extended()) && handle) {
+            if (fatal && (!outputs.physicalCameras.Empty() || Extended() || highSpeedProfile) && handle) {
                 open = false;
                 const auto closedHandle = std::exchange(handle, 0);
                 if (Host().close) Host().close(closedHandle);
@@ -917,6 +920,20 @@ namespace kiln::media {
             if (c.id == cameraId) m.info = c;
         if (m.info.id.empty()) m.info.id = cameraId;
         const bool extended = options.extensionMode != ExtensionMode::None;
+        if (options.highSpeed) {
+            if (!Host().openHighSpeed || !Host().configure || !Host().close || !options.videoCapture || options.imageCapture || options.imageAnalysis ||
+                extended || m.group || !options.physicalCameras.Empty()) {
+                m.OnError(CameraState::Error::StreamConfig, "High-speed video requires a constrained camera with only video and optional preview.");
+                return;
+            }
+            m.highSpeedProfile = SelectHighSpeedVideoProfile(AvailableHighSpeedVideoProfiles(cameraId), options.videoCapture->qualitySelector,
+                                                              options.highSpeed->frameRate, options.highSpeed->withPreview);
+            if (!m.highSpeedProfile) {
+                m.OnError(CameraState::Error::StreamConfig, "The requested constrained high-speed profile is not supported.");
+                return;
+            }
+            m.videoSize = m.highSpeedProfile->size;
+        }
         const auto regularPreviewSizes = extended && options.videoCapture ? m.info.previewSizes : std::vector<ui::IntSize>{};
         const auto& routes = options.physicalCameras;
         if (!routes.Empty()) {
@@ -1012,7 +1029,7 @@ namespace kiln::media {
                            m.info.exposureCompensationStepDenominator,
                            m.info.exposureCompensationMin != 0 || m.info.exposureCompensationMax != 0 };
         });
-        if (!extended && !Host().open) {
+        if (!extended && !m.highSpeedProfile && !Host().open) {
             m.SetState([](CameraState& s) {
                 s.type = CameraState::Type::Closed;
                 s.error = CameraState::Error::CameraFatal;
@@ -1037,7 +1054,7 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, "The extension does not expose the required still output.");
             return;
         }
-        if (options.videoCapture) {
+        if (options.videoCapture && !m.highSpeedProfile) {
             CameraInfo videoInfo;
             const auto* sensor = m.Physical(routes.videoCapture);
             videoInfo.previewSizes = extended ? regularPreviewSizes : sensor ? sensor->previewSizes : m.info.previewSizes;
@@ -1081,8 +1098,9 @@ namespace kiln::media {
                 if (auto i = weak.lock()) i->OnExtensionRequestError(revision, message);
             },
         };
-        m.handle = extended ? Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks))
-                            : Host().open(m.info.id, std::move(callbacks));
+        if (m.highSpeedProfile) m.handle = Host().openHighSpeed(m.info.id, *m.highSpeedProfile, options.highSpeed->withPreview, std::move(callbacks));
+        else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
+        else m.handle = Host().open(m.info.id, std::move(callbacks));
         if (!m.handle) m.OnError(CameraState::Error::CameraFatal, "the camera cannot be opened");
         else if (!m.group) {
             std::erase_if(g_SingleCameras, [](const auto& camera) { return camera.expired(); });
@@ -1123,7 +1141,7 @@ namespace kiln::media {
         for (const auto& config : configs) {
             const auto& info = (*pair)[(*pair)[0].id == config.cameraId ? 0 : 1];
             const auto& opts = config.options;
-            if (opts.extensionMode != ExtensionMode::None ||
+            if (opts.highSpeed || opts.extensionMode != ExtensionMode::None ||
                 (opts.imageCapture && (opts.imageCapture->outputFormat != ImageCaptureFormat::Jpeg || info.jpegSizes.empty())) ||
                 (opts.imageAnalysis && info.yuvSizes.empty()) || (opts.videoCapture && SupportedQualities(info).empty()))
                 return fail(CameraError::Kind::IllegalArgument, "A concurrent camera cannot supply the requested use cases.");
@@ -1714,16 +1732,20 @@ namespace kiln::media {
             return fail(VideoRecordEvent::Error::SourceInactive, "The camera is not active.");
         if (auto active = m.recording.lock(); active && !active->finished)
             return fail(VideoRecordEvent::Error::RecorderError, "A recording is already in progress.");
-        if (options.persistent && (m.outputs.streamSharing || (m.group && m.group->compositor)))
-            return fail(VideoRecordEvent::Error::InvalidOutputOptions, "A recording with a shared camera stream cannot detach its source.");
+        if (options.persistent && (m.highSpeedProfile || m.outputs.streamSharing || (m.group && m.group->compositor)))
+            return fail(VideoRecordEvent::Error::InvalidOutputOptions, "This recording cannot detach its source.");
         if (options.persistent && !Host().bindRecordingSource)
             return fail(VideoRecordEvent::Error::RecorderError, "The host cannot retain a detached recording.");
 
         config.size = m.videoSize;
         config.persistent = options.persistent;
-        config.frameRate = 30;
-        config.videoBitrate = m.options.videoCapture->targetVideoEncodingBitRate > 0 ? m.options.videoCapture->targetVideoEncodingBitRate
-                                                                                    : DefaultVideoBitrate(m.videoSize, config.frameRate);
+        config.frameRate = m.highSpeedProfile ? m.highSpeedProfile->framesPerSecond.maximum : 30;
+        const int requestedBitrate = m.options.videoCapture->targetVideoEncodingBitRate;
+        if (requestedBitrate > 0) config.videoBitrate = requestedBitrate;
+        else if (const auto& profile = m.highSpeedProfile) {
+            const auto bitrate = std::int64_t(profile->profileBitRate) * config.frameRate / profile->profileFps;
+            config.videoBitrate = int(std::clamp<std::int64_t>(bitrate, 1, std::numeric_limits<int>::max()));
+        } else config.videoBitrate = DefaultVideoBitrate(m.videoSize, config.frameRate);
         config.audio = options.withAudio;
         config.muted = state->muted;
         config.sampleRate = 44100;   // AudioConfigUtil.AUDIO_SAMPLE_RATE_DEFAULT, mono
@@ -1785,6 +1807,10 @@ namespace kiln::media {
         auto& m = *this;
         const bool secondary = stream == CameraPreviewStream::Secondary;
         if (secondary && m.outputs.physicalCameras.secondaryPreview.empty()) return;
+        if (surface.nativeWindow && m.highSpeedProfile && (!m.options.highSpeed->withPreview || size != m.highSpeedProfile->size)) {
+            m.OnError(CameraState::Error::StreamConfig, "High-speed preview must be enabled and match the recording size.");
+            return;
+        }
         if (m.extensionVideoInputSize.width > 0) {
             if (m.extensionPreview == surface) return;
             if (m.outputs.streamSharing && !m.outputs.streamSharing->SetPreview(surface, {})) {
@@ -1822,6 +1848,7 @@ namespace kiln::media {
         // Preview's default: 4:3 within 1080p. Don't replace a physical stream with a logical one.
         const auto& m = *m_Impl;
         if (stream == CameraPreviewStream::Primary) {
+            if (m.highSpeedProfile) return m.options.highSpeed->withPreview ? m.highSpeedProfile->size : ui::IntSize{};
             if (m.extensionVideoInputSize.width > 0) return m.extensionVideoInputSize;
             if (m.outputs.extensionPreviewFallbackSize.width > 0) return m.outputs.extensionPreviewFallbackSize;
         }

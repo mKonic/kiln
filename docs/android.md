@@ -1432,8 +1432,12 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   - The quality selector picks FHD, then HD, then SD, falling back as CameraX does, and the
     bitrates follow CameraX's defaults.
   - `AvailableHighSpeedVideoProfiles` in `<kiln/media/CameraHighSpeed.h>` lists constrained
-    camera sizes and frame-rate ranges with matching AVC recording profiles. This capability
-    query does not put a regular camera session into high-speed mode.
+    camera sizes and frame-rate ranges with matching AVC recording profiles. Set
+    `CameraOptions::highSpeed` alongside `videoCapture` to open a constrained Camera2 session.
+    An explicit frame-rate range must be declared for the chosen size; with preview it must
+    be fixed. Preview and recording use that same size. Set `withPreview = false` for a
+    recorder-only session. High-speed capture does not fall back to an ordinary session and
+    cannot be combined with stills, analysis, vendor effects or physical-camera routing.
   - `StartRecording` records H.264 video into an MP4 file, upright for the display rotation.
     With audio, it also records AAC from the microphone, which needs
     `android.permission.RECORD_AUDIO`.

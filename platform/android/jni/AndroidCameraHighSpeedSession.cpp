@@ -1,0 +1,163 @@
+#include "AndroidCameraHighSpeedSession.h"
+
+#include "AndroidCameraRequest.h"
+#include "kiln/jvm/Jvm.h"
+
+#include <android/native_window_jni.h>
+#include <bit>
+#include <map>
+#include <mutex>
+
+namespace kiln::android {
+    namespace {
+        constexpr std::uint64_t kHighSpeed = std::uint64_t{1} << 62;
+        constexpr std::uint64_t kHandleMask = std::uint64_t{3} << 62;
+        struct Device {
+            jvm::Global<jobject> java;
+            media::CameraHost::Callbacks callbacks;
+            rt::Dispatcher* main = nullptr;
+            bool open = false, closed = false;
+        };
+        std::map<std::uint64_t, std::shared_ptr<Device>> g_Devices;
+        std::mutex g_Mutex;
+        std::uint64_t g_Next = 1;
+
+        std::shared_ptr<Device> Find(std::uint64_t handle) {
+            std::lock_guard lock(g_Mutex);
+            const auto i = g_Devices.find(handle);
+            return i == g_Devices.end() ? nullptr : i->second;
+        }
+        void JNICALL Opened(JNIEnv*, jclass, jlong handle) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d] {
+                if (d->closed || d->open) return;
+                d->open = true;
+                if (d->callbacks.onOpened) d->callbacks.onOpened();
+            });
+        }
+        void JNICALL Error(JNIEnv* env, jclass, jlong handle, jint reason, jstring why) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) {
+                try {
+                    d->main->PostFromAnyThread([d, reason, message = jvm::ToString(env, why)]() mutable {
+                        if (d->closed) return;
+                        d->open = false;
+                        if (d->callbacks.onError) d->callbacks.onError(media::CameraState::Error(reason), std::move(message));
+                    });
+                } catch (const std::exception&) {}
+            }
+        }
+        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jint af, jint ae, jint awb) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, af, ae, awb] {
+                if (d->open && !d->closed && d->callbacks.onResult) d->callbacks.onResult({ af, ae, awb });
+            });
+        }
+        jclass Bridge(JNIEnv* env) {
+            static const auto type = [env] {
+                auto cls = jvm::FindClass("dev/kiln/KilnCameraHighSpeedSession");
+                const JNINativeMethod methods[] = {
+                    { "nativeOpened", "(J)V", reinterpret_cast<void*>(&Opened) },
+                    { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
+                    { "nativeFrame", "(JIII)V", reinterpret_cast<void*>(&Frame) },
+                };
+                const auto result = env->RegisterNatives(cls.get(), methods, std::size(methods));
+                jvm::Check(env);
+                if (result != JNI_OK) throw std::runtime_error("Cannot register high-speed camera callbacks");
+                return cls;
+            }();
+            return type.get();
+        }
+    }
+
+    bool IsHighSpeedCamera(std::uint64_t handle) { return (handle & kHandleMask) == kHighSpeed; }
+    bool IsHighSpeedCameraOpen(std::uint64_t handle) {
+        const auto d = Find(handle);
+        return d && d->open && !d->closed;
+    }
+    std::uint64_t OpenHighSpeedCamera(const std::string& id, const media::HighSpeedVideoProfile& profile, bool withPreview,
+                                      media::CameraHost::Callbacks callbacks) {
+        auto d = std::make_shared<Device>();
+        d->main = &rt::Dispatcher::Main();
+        d->callbacks = std::move(callbacks);
+        const auto handle = kHighSpeed | g_Next++;
+        try {
+            auto* env = jvm::Env();
+            auto cls = Bridge(env);
+            auto name = jvm::ToJava(env, id);
+            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZ)Ldev/kiln/KilnCameraHighSpeedSession;");
+            {
+                std::lock_guard lock(g_Mutex);
+                g_Devices.emplace(handle, d);
+            }
+            const jvm::Local<jobject> peer(env->CallStaticObjectMethod(cls, method, std::bit_cast<jlong>(handle), name.get(),
+                profile.size.width, profile.size.height, profile.framesPerSecond.minimum, profile.framesPerSecond.maximum, jboolean(withPreview)), env);
+            jvm::Check(env);
+            if (peer) {
+                d->java = jvm::Global(peer.get(), env);
+                jvm::Check(env);
+                return handle;
+            }
+        } catch (const std::exception&) {}
+        std::lock_guard lock(g_Mutex);
+        g_Devices.erase(handle);
+        return 0;
+    }
+    bool ConfigureHighSpeedCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request) {
+        auto d = Find(handle);
+        if (!d || !d->java || d->closed || !d->open) return false;
+        try {
+            auto* env = jvm::Env();
+            const auto method = jvm::detail::Method(env, Bridge(env), "setPreview", "(Landroid/view/Surface;F[I)Z");
+            auto packed = PackAndroidCameraRequest(env, request);
+            auto* window = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
+            const jvm::Local<jobject> surface(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
+            jvm::Check(env);
+            if (window && !surface) return false;
+            const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(), jfloat(request.zoomRatio), packed.get());
+            jvm::Check(env);
+            return success;
+        } catch (const std::exception&) { return false; }
+    }
+    bool SetHighSpeedEncoder(std::uint64_t handle, ui::PlatformSurface output) {
+        auto d = Find(handle);
+        if (!d || !d->java || d->closed || !d->open) return !output.nativeWindow;
+        try {
+            auto* env = jvm::Env();
+            auto* window = static_cast<ANativeWindow*>(output.nativeWindow);
+            auto method = jvm::detail::Method(env, Bridge(env), "setEncoder", "(Landroid/view/Surface;)Z");
+            const jvm::Local<jobject> surface(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
+            jvm::Check(env);
+            if (window && !surface) return false;
+            const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get());
+            jvm::Check(env);
+            return success;
+        } catch (const std::exception&) { return false; }
+    }
+    void UpdateHighSpeedRequest(std::uint64_t handle, const media::CameraRequest& request, std::optional<media::CameraTrigger> trigger) {
+        auto d = Find(handle);
+        if (!d || !d->java || d->closed || !d->open) return;
+        try {
+            auto* env = jvm::Env();
+            auto packed = PackAndroidCameraRequest(env, request);
+            const auto method = jvm::detail::Method(env, Bridge(env), "update", "(F[II)V");
+            env->CallVoidMethod(d->java.get(), method, jfloat(request.zoomRatio), packed.get(), trigger ? jint(*trigger) : -1);
+            jvm::Check(env);
+        } catch (const std::exception&) {}
+    }
+    void CloseHighSpeedCamera(std::uint64_t handle) {
+        std::shared_ptr<Device> d;
+        {
+            std::lock_guard lock(g_Mutex);
+            auto i = g_Devices.find(handle);
+            if (i == g_Devices.end()) return;
+            d = std::move(i->second);
+            g_Devices.erase(i);
+        }
+        d->closed = true;
+        if (!d->java) return;
+        try {
+            auto* env = jvm::Env();
+            const auto method = jvm::detail::Method(env, Bridge(env), "close", "()V");
+            env->CallVoidMethod(d->java.get(), method);
+            jvm::Check(env);
+        } catch (const std::exception&) {}
+    }
+}
