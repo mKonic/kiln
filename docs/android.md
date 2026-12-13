@@ -1374,6 +1374,14 @@ Ultra HDR request fails if that stream or output combination is unavailable; it 
 SDR JPEG instead. The default JPEG output uses the mode's JPEG buffer when available, or encodes
 an extension's YUV still buffer as JPEG.
 
+In the C++ media API, `CameraInfo::rawSizes` and `rawJpegAvailable` report ordinary sensor RAW
+support. Select `ImageCaptureFormat::Raw` or `RawJpeg` for an ordinary still session with optional
+preview. Android's `DngCreator` writes the RAW sensor image with its matched exposure metadata and
+orientation. `RawJpeg` submits both outputs in one request. With no output paths, `ImageCaptureResult`
+returns `dng` and, for `RawJpeg`, `jpeg`. For RAW-only saves, use `OutputFileOptions::file`; for
+`RawJpeg`, use `file` for the JPEG and `rawFile` for the DNG. The files finalize separately as
+`savedUri` and `savedRawUri`. Unavailable combinations fail instead of substituting JPEG.
+
 For multi-camera use, `AvailableConcurrentCameraInfos()` in `<kiln/media/ConcurrentCamera.h>`
 lists the pairs Android declares it can configure together. Two cameras listed by `Cameras()`
 aren't necessarily a concurrent pair, and a declared pair does not guarantee that every

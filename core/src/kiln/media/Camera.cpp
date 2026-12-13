@@ -9,6 +9,7 @@
 #include "kiln/ui/Sensors.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <deque>
@@ -604,9 +605,13 @@ namespace kiln::media {
             return Host().configure(handle, outputs, applied);
         }
 
+        bool RequiresExplicitOutputs() const {
+            return Extended() || highSpeedProfile || hdrVideo || outputs.rawSize.width > 0 || !outputs.physicalCameras.Empty();
+        }
+
         void Configure() {
             if (ConfigureOutputs() || !open) return;
-            if (group || Extended() || highSpeedProfile || hdrVideo || !outputs.physicalCameras.Empty()) {
+            if (group || RequiresExplicitOutputs()) {
                 OnError(CameraState::Error::StreamConfig, "The camera could not configure the requested outputs.");
                 return;
             }
@@ -633,7 +638,8 @@ namespace kiln::media {
 
         void OnOpened() {
             if (group) { group->Opened(groupSlot); return; }
-            if ((!outputs.physicalCameras.Empty() || Extended() || highSpeedProfile || hdrVideo) && !handle) return;
+            const bool explicitOutputs = RequiresExplicitOutputs();
+            if (explicitOutputs && !handle) return;
             open = true;
             if (!PrepareExtensionVideo()) {
                 OnError(CameraState::Error::StreamConfig, "The extension video processor could not be configured.");
@@ -641,11 +647,12 @@ namespace kiln::media {
             }
             // StateFlow collectors resume synchronously and may immediately queue a still.
             const bool configured = ConfigureOutputs();
-            if (!configured && (!outputs.physicalCameras.Empty() || Extended() || highSpeedProfile || hdrVideo)) {
+            if (!configured && explicitOutputs) {
                 OnError(CameraState::Error::StreamConfig, Extended() ? "The camera could not configure its extension outputs."
                     : highSpeedProfile ? "The camera could not configure its constrained high-speed outputs."
                     : hdrVideo ? "The camera could not configure its HDR outputs."
-                                       : "The camera could not configure the requested physical outputs.");
+                    : outputs.rawSize.width > 0 ? "The camera could not configure its RAW outputs."
+                                                : "The camera could not configure the requested physical outputs.");
                 return;
             }
             if (open) PublishOpen(configured);
@@ -663,7 +670,7 @@ namespace kiln::media {
             const bool fatal = e != CameraState::Error::OtherRecoverable;
             if (group && fatal) { group->Stop(e, message); return; }
             if (group && group->stopped) return;
-            if (fatal && (!outputs.physicalCameras.Empty() || Extended() || highSpeedProfile || hdrVideo) && handle) {
+            if (fatal && RequiresExplicitOutputs() && handle) {
                 open = false;
                 const auto closedHandle = std::exchange(handle, 0);
                 if (Host().close) Host().close(closedHandle);
@@ -957,6 +964,13 @@ namespace kiln::media {
         const auto& routes = options.physicalCameras;
         const auto* ic = options.imageCapture ? &*options.imageCapture : nullptr;
         const bool ultraHdr = ic && ic->outputFormat == ImageCaptureFormat::JpegUltraHdr;
+        const bool rawJpeg = ic && ic->outputFormat == ImageCaptureFormat::RawJpeg;
+        const bool raw = rawJpeg || (ic && ic->outputFormat == ImageCaptureFormat::Raw);
+        if (raw && (extended || m.group || options.imageAnalysis || options.videoCapture || !routes.Empty() ||
+                    !Host().openRaw || !Host().captureRaw || !Host().configure || !Host().close)) {
+            m.OnError(CameraState::Error::StreamConfig, "RAW still capture requires an ordinary camera with optional preview.");
+            return;
+        }
         if (!routes.Empty()) {
             if (extended) {
                 m.OnError(CameraState::Error::StreamConfig, "Vendor extensions cannot select individual physical outputs.");
@@ -1041,7 +1055,7 @@ namespace kiln::media {
                 if (caps->currentModeAvailable) s.currentExtensionMode = options.extensionMode;
             });
         } else if (ic) {
-            if (!ultraHdr && ic->outputFormat != ImageCaptureFormat::Jpeg) {
+            if (!raw && !ultraHdr && ic->outputFormat != ImageCaptureFormat::Jpeg) {
                 m.OnError(CameraState::Error::StreamConfig, "Invalid still capture format.");
                 return;
             }
@@ -1053,7 +1067,7 @@ namespace kiln::media {
                            m.info.exposureCompensationStepDenominator,
                            m.info.exposureCompensationMin != 0 || m.info.exposureCompensationMax != 0 };
         });
-        if (!extended && !m.highSpeedProfile && !m.hdrVideo && !Host().open) {
+        if (!extended && !m.highSpeedProfile && !m.hdrVideo && !raw && !Host().open) {
             m.SetState([](CameraState& s) {
                 s.type = CameraState::Type::Closed;
                 s.error = CameraState::Error::CameraFatal;
@@ -1061,7 +1075,15 @@ namespace kiln::media {
             });
             return;
         }
-        if (ic) {
+        if (raw) {
+            const auto aspect = ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f;
+            m.outputs.rawSize = ChooseCaptureSize(m.info.rawSizes, aspect);
+            if (rawJpeg && m.info.rawJpegAvailable) m.outputs.jpegSize = ChooseCaptureSize(m.info.jpegSizes, aspect);
+            if (m.outputs.rawSize.width <= 0 || (rawJpeg && m.outputs.jpegSize.width <= 0)) {
+                m.OnError(CameraState::Error::StreamConfig, "The camera does not report the requested RAW still outputs.");
+                return;
+            }
+        } else if (ic) {
             const auto* sensor = m.Physical(routes.imageCapture);
             const auto& sizes = extended ? m.info.jpegSizes
                 : sensor ? (ultraHdr ? sensor->jpegRSizes : sensor->jpegSizes)
@@ -1131,6 +1153,7 @@ namespace kiln::media {
         if (m.highSpeedProfile) m.handle = Host().openHighSpeed(m.info.id, *m.highSpeedProfile, options.highSpeed->withPreview, std::move(callbacks));
         else if (m.hdrVideo) m.handle = Host().openHdrVideo(m.info.id, *m.hdrVideo, options.hdrVideo->withSdrPreview, std::move(callbacks));
         else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
+        else if (raw) m.handle = Host().openRaw(m.info.id, std::move(callbacks));
         else m.handle = Host().open(m.info.id, std::move(callbacks));
         if (!m.handle) m.OnError(CameraState::Error::CameraFatal, "the camera cannot be opened");
         else if (!m.group) {
@@ -1531,6 +1554,27 @@ namespace kiln::media {
     namespace {
         void RunNextPicture(const std::shared_ptr<Camera::Impl>& m);
 
+        void SaveStill(const std::string& file, const std::vector<std::uint8_t>& bytes, std::string& uri, ImageCaptureResult& result) {
+            // Reserve an exclusive path in the same directory. A JPEG and DNG may be
+            // saved side by side, including to a name that looks like a temporary file.
+            static std::atomic<std::uint64_t> next{ 0 };
+            std::string temp;
+            std::FILE* stream;
+            do {
+                temp = file + ".kiln-tmp-" + std::to_string(next.fetch_add(1, std::memory_order_relaxed));
+                stream = std::fopen(temp.c_str(), "wbx");
+            } while (!stream && errno == EEXIST);
+            const bool staged = stream != nullptr;
+            const bool wrote = staged && std::fwrite(bytes.data(), 1, bytes.size(), stream) == bytes.size();
+            const bool closed = staged && std::fclose(stream) == 0;
+            if (wrote && closed && std::rename(temp.c_str(), file.c_str()) == 0) uri = file;
+            else {
+                if (staged) std::remove(temp.c_str());
+                result.error = ImageCaptureResult::Error::FileIo;
+                result.message = "Failed to write to the file: " + file;
+            }
+        }
+
         // CapturePipeline: 3A for the capture (AE precapture, AF for maximum quality) within its
         // time limit, the capture, then 3A unlocked.
         void Capture(const std::shared_ptr<Camera::Impl>& self, Camera::Impl::Picture picture) {
@@ -1561,10 +1605,11 @@ namespace kiln::media {
                 if (shot->callbacks.onCaptureProcessProgressed) shot->callbacks.onCaptureProcessProgressed(value);
             };
             auto shoot = std::make_shared<kiln::Function<void()>>();
-            *shoot = [weak, file = std::move(picture.output.file), shot, progress, precapture, afTrigger, jpegQuality, orientation]() mutable {
+            *shoot = [weak, output = std::move(picture.output), shot, progress, precapture, afTrigger, jpegQuality, orientation]() mutable {
                 auto i = weak.lock();
                 if (!i || !i->open || i->inflight != shot) return;
-                auto onJpeg = [weak, file = std::move(file), shot, progress, precapture, afTrigger, orientation](std::vector<std::uint8_t> jpeg, std::string error) mutable {
+                auto finish = [weak, output = std::move(output), shot, progress, precapture, afTrigger, orientation]
+                    (std::vector<std::uint8_t> dng, std::vector<std::uint8_t> jpeg, std::string error) mutable {
                     auto i = weak.lock();
                     if (!i || i->inflight != shot) return;
                     // CameraX emits the final progress before the image if processing was seen.
@@ -1578,39 +1623,45 @@ namespace kiln::media {
                     ImageCaptureResult r;
                     r.rotationDegrees = orientation;
                     r.format = i->options.imageCapture->outputFormat;
-                    if (jpeg.empty()) {
+                    const bool rawOnly = r.format == ImageCaptureFormat::Raw;
+                    const bool rawJpeg = r.format == ImageCaptureFormat::RawJpeg;
+                    if ((!rawOnly && jpeg.empty()) || ((rawOnly || rawJpeg) && dng.empty())) {
                         r.error = ImageCaptureResult::Error::CaptureFailed;
                         r.message = error.empty() ? "Capture failed." : error;
-                    } else if (!file.empty()) {
-                        // ImageSaver: written whole, or not at all.
-                        const std::string temp = file + ".tmp";
-                        std::FILE* f = std::fopen(temp.c_str(), "wb");
-                        const bool ok = f && std::fwrite(jpeg.data(), 1, jpeg.size(), f) == jpeg.size();
-                        if (f) std::fclose(f);
-                        if (ok && std::rename(temp.c_str(), file.c_str()) == 0) {
-                            r.savedUri = file;
-                        } else {
-                            std::remove(temp.c_str());
-                            r.error = ImageCaptureResult::Error::FileIo;
-                            r.message = "Failed to write to the file: " + file;
-                        }
                     } else {
-                        r.jpeg = std::move(jpeg);
+                        if (!rawOnly) {
+                            if (output.file.empty()) r.jpeg = std::move(jpeg);
+                            else SaveStill(output.file, jpeg, r.savedUri, r);
+                        }
+                        if (rawOnly || rawJpeg) {
+                            const auto& file = rawOnly ? output.file : output.rawFile;
+                            if (file.empty()) r.dng = std::move(dng);
+                            else SaveStill(file, dng, rawOnly ? r.savedUri : r.savedRawUri, r);
+                        }
                     }
                     i->capturing = false;
                     i->inflight.reset();
                     if (shot->callbacks.onFinished) std::exchange(shot->callbacks.onFinished, {})(std::move(r));
                     RunNextPicture(i);
                 };
+                kiln::Function<void()> start;
+                if (shot->callbacks.onCaptureStarted) start = [weak, shot] {
+                    auto active = weak.lock();
+                    if (!active || active->inflight != shot || std::exchange(shot->started, true)) return;
+                    shot->callbacks.onCaptureStarted();
+                };
+                if (i->outputs.rawSize.width > 0) {
+                    Host().captureRaw(i->handle, i->Request(), jpegQuality, orientation, { std::move(start), std::move(finish) });
+                    return;
+                }
+                auto onJpeg = [finish = std::move(finish)](std::vector<std::uint8_t> jpeg, std::string error) mutable {
+                    finish({}, std::move(jpeg), std::move(error));
+                };
                 const bool extension = i->options.extensionMode != ExtensionMode::None;
                 const auto& captureWithEvents = extension ? Host().captureExtension : Host().captureWithEvents;
                 if (captureWithEvents) {
                     CameraHost::StillCallbacks callbacks;
-                    if (shot->callbacks.onCaptureStarted) callbacks.onStarted = [weak, shot] {
-                        auto i = weak.lock();
-                        if (!i || i->inflight != shot || std::exchange(shot->started, true)) return;
-                        shot->callbacks.onCaptureStarted();
-                    };
+                    callbacks.onStarted = std::move(start);
                     if (i->captureProgressAvailable && shot->callbacks.onCaptureProcessProgressed) callbacks.onProgress = progress;
                     if (i->outputs.postviewEnabled && shot->callbacks.onPostviewBitmapAvailable)
                         callbacks.onPostview = [weak, shot](const gfx::ImageBitmap& bitmap) {
@@ -1686,8 +1737,12 @@ namespace kiln::media {
     void Camera::TakePictureWithCallbacks(OutputFileOptions output, ImageCaptureCallbacks callbacks, int displayRotation) {
         auto owner = m_Impl; // A synchronous capture callback can destroy the Camera.
         Impl& m = *owner;
-        if (!m.options.imageCapture || !m.open || m.outputs.jpegSize.width <= 0) {
+        if (!m.options.imageCapture || !m.open || (m.outputs.jpegSize.width <= 0 && m.outputs.rawSize.width <= 0)) {
             if (callbacks.onFinished) callbacks.onFinished({ .error = ImageCaptureResult::Error::InvalidCamera, .message = "Not bound to a valid Camera" });
+            return;
+        }
+        if (m.options.imageCapture->outputFormat == ImageCaptureFormat::RawJpeg && !output.file.empty() && output.file == output.rawFile) {
+            if (callbacks.onFinished) callbacks.onFinished({ .error = ImageCaptureResult::Error::FileIo, .message = "JPEG and DNG need separate output files." });
             return;
         }
         // The still queue must not inherit subsequent sensor updates while another shot is active.

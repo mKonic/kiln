@@ -1408,6 +1408,87 @@ TEST(CameraOrdinaryUltraHdrUsesOnlyTheSelectedCameraJpegRStream) {
     CHECK(opens == 3);
 }
 
+TEST(CameraRawSelectsDeclaredOutputsAndReturnsBothFormatsFromOneShot) {
+    struct Reset { ~Reset() { SetCameraHost({}); } } reset;
+    CameraHost::Callbacks session;
+    CameraHost::RawCallbacks shot;
+    CameraOutputs outputs;
+    int opens = 0, ordinary = 0, captures = 0, closes = 0;
+    bool accepts = true;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{
+            { .id = "dual", .jpegSizes = { { 1600, 1200 } }, .rawSizes = { { 2048, 1536 } }, .rawJpegAvailable = true },
+            { .id = "raw-only", .jpegSizes = { { 1600, 1200 } }, .rawSizes = { { 2048, 1536 } } },
+            { .id = "jpeg-only", .jpegSizes = { { 1600, 1200 } } },
+        }; },
+        .open = [&](const std::string&, CameraHost::Callbacks) { return std::uint64_t(++ordinary); },
+        .configure = [&](std::uint64_t, const CameraOutputs& o, const CameraRequest&) { outputs = o; return accepts; },
+        .close = [&](std::uint64_t) { ++closes; },
+        .openRaw = [&](const std::string&, CameraHost::Callbacks c) { session = std::move(c); return std::uint64_t(++opens); },
+        .captureRaw = [&](std::uint64_t, const CameraRequest&, int, int, CameraHost::RawCallbacks callbacks) {
+            shot = std::move(callbacks);
+            ++captures;
+        },
+    });
+    const auto raw = ImageCaptureOptions{ .outputFormat = ImageCaptureFormat::Raw };
+    const auto both = ImageCaptureOptions{ .outputFormat = ImageCaptureFormat::RawJpeg };
+    const std::vector<std::uint8_t> dng{ 'I', 'I', 42, 0 }, jpeg{ 255, 216, 255, 217 };
+    {
+        Camera camera("raw-only", { .imageCapture = raw });
+        session.onOpened();
+        CHECK((outputs.rawSize == ui::IntSize{ 2048, 1536 } && outputs.jpegSize.width == 0));
+        int done = 0;
+        camera.TakePicture({}, [&](auto r) {
+            CHECK(r.error == ImageCaptureResult::Error::None && r.format == ImageCaptureFormat::Raw && r.jpeg.empty() && r.dng == dng);
+            ++done;
+        });
+        CHECK(bool(shot.onFinished));
+        if (shot.onFinished) shot.onFinished(dng, {}, {});
+        CHECK(done == 1);
+    }
+    {
+        Camera camera("dual", { .imageCapture = both });
+        session.onOpened();
+        CHECK((outputs.rawSize == ui::IntSize{ 2048, 1536 } && outputs.jpegSize == ui::IntSize{ 1600, 1200 }));
+        int started = 0, done = 0;
+        camera.TakePictureWithCallbacks({}, { .onCaptureStarted = [&] { ++started; }, .onFinished = [&](auto r) {
+            CHECK(started == 1 && r.error == ImageCaptureResult::Error::None && r.format == ImageCaptureFormat::RawJpeg);
+            CHECK(r.dng == dng && r.jpeg == jpeg);
+            ++done;
+        } });
+        CHECK(bool(shot.onStarted) && bool(shot.onFinished));
+        if (shot.onStarted && shot.onFinished) {
+            shot.onStarted(); shot.onStarted();
+            shot.onFinished(dng, jpeg, {}); shot.onFinished(dng, jpeg, {});
+        }
+        CHECK(done == 1);
+        camera.TakePicture({ .file = "same", .rawFile = "same" }, [&](auto r) { CHECK(r.error == ImageCaptureResult::Error::FileIo); });
+        const auto dir = kiln::test::MakeTempDir("kiln-raw");
+        CHECK(!dir.empty());
+        if (!dir.empty()) {
+            const auto rawPath = dir + "/capture.dng";
+            const auto jpegPath = rawPath + ".tmp"; // Would collide with the second output's old staging name.
+            camera.TakePicture({ .file = jpegPath, .rawFile = rawPath }, [&](auto r) {
+                CHECK(r.error == ImageCaptureResult::Error::None && r.savedUri == jpegPath && r.savedRawUri == rawPath);
+            });
+            if (shot.onFinished) shot.onFinished(dng, jpeg, {});
+            const auto read = [](const auto& path) {
+                std::ifstream in(path, std::ios::binary);
+                return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(in), {});
+            };
+            CHECK(captures == 3 && read(rawPath) == dng && read(jpegPath) == jpeg);
+        }
+    }
+    Camera absent("jpeg-only", { .imageCapture = raw });
+    Camera disallowed("raw-only", { .imageCapture = both });
+    CHECK(absent.State().error == CameraState::Error::StreamConfig && disallowed.State().error == CameraState::Error::StreamConfig);
+    CHECK(opens == 2 && ordinary == 0 && closes == 2);
+    accepts = false;
+    Camera failed("dual", { .imageCapture = both });
+    session.onOpened();
+    CHECK(failed.State().type == CameraState::Type::Closed && failed.State().error == CameraState::Error::StreamConfig && closes == 3);
+}
+
 TEST(CameraExtensionStillFormatUsesDeclaredBuffersWithoutDowngradingHdr) {
     struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
     SetCameraExtensionQuery([](std::string_view, ExtensionMode mode) {

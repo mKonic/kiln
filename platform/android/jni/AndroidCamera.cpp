@@ -6,6 +6,7 @@
 #include "AndroidMedia.h"
 #include "AndroidCameraCompositor.h"
 #include "AndroidCameraExtensionSession.h"
+#include "AndroidCameraRawSession.h"
 #include "AndroidCameraVideoSession.h"
 #include "AndroidRecordingOutput.h"
 
@@ -366,6 +367,7 @@ namespace kiln::android {
                 if (get(ACAMERA_CONTROL_AWB_LOCK_AVAILABLE)) info.awbLockAvailable = e.data.u8[0] == ACAMERA_CONTROL_AWB_LOCK_AVAILABLE_TRUE;
                 ACameraMetadata_free(meta);
                 info.jpegRSizes = JpegRSizes(info.id);
+                ReadAndroidRawFormats(info);
                 out.push_back(std::move(info));
             }
             ACameraManager_deleteCameraIdList(ids);
@@ -1493,16 +1495,19 @@ namespace kiln::android {
         h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) {
             if (IsExtensionCamera(handle)) return ConfigureExtensionCamera(handle, o, r);
             if (IsDirectVideoCamera(handle)) return ConfigureDirectVideoCamera(handle, o, r);
+            if (IsRawCamera(handle)) return ConfigureRawCamera(handle, o, r);
             return Configure(handle, o, r);
         };
         h.setRequest = [](std::uint64_t handle, const media::CameraRequest& r) {
             if (IsExtensionCamera(handle)) UpdateExtensionRequest(handle, r);
             else if (IsDirectVideoCamera(handle)) UpdateDirectVideoRequest(handle, r);
+            else if (IsRawCamera(handle)) UpdateRawCamera(handle, r);
             else SetRequest(handle, r);
         };
         h.trigger = [](std::uint64_t handle, const media::CameraRequest& r, media::CameraTrigger trigger) {
             if (IsExtensionCamera(handle)) TriggerExtensionRequest(handle, r, trigger);
             else if (IsDirectVideoCamera(handle)) UpdateDirectVideoRequest(handle, r, trigger);
+            else if (IsRawCamera(handle)) UpdateRawCamera(handle, r, trigger);
             else Trigger(handle, r, trigger);
         };
         h.capture = [](std::uint64_t handle, const media::CameraRequest& r, int quality, int orientation, Done done) {
@@ -1513,11 +1518,14 @@ namespace kiln::android {
         h.close = [](std::uint64_t handle) {
             if (IsExtensionCamera(handle)) CloseExtensionCamera(handle);
             else if (IsDirectVideoCamera(handle)) CloseDirectVideoCamera(handle);
+            else if (IsRawCamera(handle)) CloseRawCamera(handle);
             else Close(handle);
         };
         h.openExtension = OpenExtensionCamera;
         h.openHighSpeed = OpenHighSpeedCamera;
         h.openHdrVideo = OpenHdrVideoCamera;
+        h.openRaw = OpenRawCamera;
+        h.captureRaw = CaptureRawCamera;
         h.setExtensionStrength = SetExtensionStrength;
         h.realtimeCaptureLatency = RealtimeExtensionCaptureLatency;
         h.startRecording = StartRecording;

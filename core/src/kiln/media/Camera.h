@@ -59,6 +59,8 @@ namespace kiln::media {
         std::vector<int> afModes, aeModes;          // CONTROL_AF / AE_AVAILABLE_MODES
         bool aeLockAvailable = false, awbLockAvailable = false;
         std::vector<ui::IntSize> jpegRSizes;        // Ultra HDR JPEG/R, not ordinary SDR JPEG.
+        std::vector<ui::IntSize> rawSizes;
+        bool rawJpegAvailable = false;           // Device permits selecting both; not every session combination is guaranteed.
         bool operator==(const CameraInfo&) const = default;
     };
 
@@ -191,8 +193,8 @@ namespace kiln::media {
     // ImageCapture.CAPTURE_MODE_* and FLASH_MODE_*.
     enum class CaptureMode { MaximizeQuality = 0, MinimizeLatency = 1 };
     enum class FlashMode { Auto = 0, On = 1, Off = 2 };
-    // CameraX ImageCapture output formats supported in an extension session.
-    enum class ImageCaptureFormat { Jpeg = 0, JpegUltraHdr = 1 };
+    // CameraX ImageCapture output formats; extensions use the two JPEG formats.
+    enum class ImageCaptureFormat { Jpeg = 0, JpegUltraHdr = 1, Raw = 2, RawJpeg = 3 };
     struct ImageCaptureLatencyEstimate {
         std::optional<std::int64_t> captureMs, processingMs;
         std::optional<std::int64_t> TotalMs() const;
@@ -206,10 +208,11 @@ namespace kiln::media {
         bool postviewEnabled = false;        // vendor provisional bitmap, if the mode supports it
         ImageCaptureFormat outputFormat = ImageCaptureFormat::Jpeg;
     };
-    // Where a picture goes (OutputFileOptions): a file, or, with `file` empty, the JPEG bytes
-    // to the callback (OnImageCapturedCallback).
+    // Where each picture goes. Empty paths return bytes in the callback. For Raw, file is
+    // the DNG target; in RawJpeg, file is the JPEG target and rawFile is the DNG target.
     struct OutputFileOptions {
         std::string file;
+        std::string rawFile;
     };
     struct ImageCaptureResult {
         // ImageCaptureException's codes.
@@ -220,6 +223,8 @@ namespace kiln::media {
         std::vector<std::uint8_t> jpeg;        // without a file: the picture
         int rotationDegrees = 0;              // its EXIF orientation (ImageInfo.getRotationDegrees)
         ImageCaptureFormat format = ImageCaptureFormat::Jpeg;
+        std::vector<std::uint8_t> dng;
+        std::string savedRawUri;              // DNG target when both formats were selected
     };
     struct ImageCaptureCallbacks {
         // Extension shots can report capture start, then vendor processing progress (0–100)
@@ -479,6 +484,7 @@ namespace kiln::media {
         // In an extension video session, preview is the processor input, not a UI window.
         // The host keeps the processor alive until the asynchronous camera producer closes.
         std::shared_ptr<detail::CameraCompositor> streamSharing;
+        ui::IntSize rawSize;
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {
@@ -536,6 +542,12 @@ namespace kiln::media {
         // remain extension-only. Legacy hosts can provide capture instead.
         kiln::Function<void(std::uint64_t, const CameraRequest&, int quality, int rotation, StillCallbacks)> captureWithEvents;
         kiln::Function<std::uint64_t(const std::string&, const HdrVideoSelection&, bool withSdrPreview, Callbacks)> openHdrVideo;
+        struct RawCallbacks {
+            kiln::Function<void()> onStarted;
+            kiln::Function<void(std::vector<std::uint8_t> dng, std::vector<std::uint8_t> jpeg, std::string error)> onFinished;
+        };
+        kiln::Function<std::uint64_t(const std::string&, Callbacks)> openRaw;
+        kiln::Function<void(std::uint64_t, const CameraRequest&, int quality, int rotation, RawCallbacks)> captureRaw;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
