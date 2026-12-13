@@ -1571,7 +1571,9 @@ namespace kiln::media {
                     if (shot->callbacks.onFinished) std::exchange(shot->callbacks.onFinished, {})(std::move(r));
                     RunNextPicture(i);
                 };
-                if (i->options.extensionMode != ExtensionMode::None && Host().captureExtension) {
+                const bool extension = i->options.extensionMode != ExtensionMode::None;
+                const auto& captureWithEvents = extension ? Host().captureExtension : Host().captureWithEvents;
+                if (captureWithEvents) {
                     CameraHost::StillCallbacks callbacks;
                     if (shot->callbacks.onCaptureStarted) callbacks.onStarted = [weak, shot] {
                         auto i = weak.lock();
@@ -1586,7 +1588,7 @@ namespace kiln::media {
                             shot->callbacks.onPostviewBitmapAvailable(bitmap);
                         };
                     callbacks.onJpeg = std::move(onJpeg);
-                    Host().captureExtension(i->handle, i->Request(), jpegQuality, orientation, std::move(callbacks));
+                    captureWithEvents(i->handle, i->Request(), jpegQuality, orientation, std::move(callbacks));
                 } else if (Host().capture) {
                     Host().capture(i->handle, i->Request(), jpegQuality, orientation, std::move(onJpeg));
                 } else onJpeg({}, "The camera has no capture stream.");

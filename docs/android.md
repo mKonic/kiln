@@ -1339,8 +1339,8 @@ separately from zero. `kiln_camera_query_extension_capabilities` returns the sel
 sizes, controls and optional features. `kiln_camera_take_picture_with_events` can deliver an
 in-memory JPEG instead of saving a file, plus any start, progress or provisional bitmap events.
 To request the provisional bitmap in C, set `KILN_CAMERA_STILL_POSTVIEW` in `still_options`.
-`TakePictureWithCallbacks` can report when an extension shot begins and, when the vendor
-supports it, processing progress before the final JPEG or save result. Set
+`TakePictureWithCallbacks` reports when an ordinary Camera2 or extension shot begins. Only
+extensions with vendor support report processing progress before the final JPEG or save result. Set
 `ImageCaptureOptions::postviewEnabled` to request an early bitmap from a supported extension;
 `onPostviewBitmapAvailable` receives it when available, before the final result. A missing
 postview does not prevent JPEG capture. Extension zoom, torch, exposure compensation and

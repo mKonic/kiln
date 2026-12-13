@@ -517,6 +517,9 @@ namespace kiln::media {
         kiln::Function<std::vector<PhysicalCameraInfo>(const std::string& logicalCameraId)> physicalCameras;
         kiln::Function<std::shared_ptr<detail::CameraCompositor>(std::span<const ui::IntSize>, kiln::Function<void()>)> createCompositor;
         kiln::Function<std::uint64_t(const std::string&, const HighSpeedVideoProfile&, bool withPreview, Callbacks)> openHighSpeed;
+        // Ordinary Camera2 stills. onStarted is the sensor capture event; progress and postview
+        // remain extension-only. Legacy hosts can provide capture instead.
+        kiln::Function<void(std::uint64_t, const CameraRequest&, int quality, int rotation, StillCallbacks)> captureWithEvents;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();

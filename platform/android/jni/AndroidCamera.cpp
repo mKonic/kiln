@@ -13,6 +13,7 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
+#include "kiln/media/internal/StillImageMatch.h"
 #include "kiln/runtime/Task.h"
 
 #include <aaudio/AAudio.h>
@@ -100,7 +101,17 @@ namespace kiln::android {
             std::atomic<bool> lost{ false };          // disconnected or failed: no more sessions
             media::CameraRequest settings;
             media::CameraHost::Callbacks callbacks;
-            std::deque<Done> captures;               // waiting for their JPEG, in order
+            struct Still {
+                media::CameraHost::StillCallbacks callbacks;
+                media::detail::StillImageMatch match;
+                int sequence = -1;
+                std::int64_t startTimestamp = 0;
+            };
+            // One in-flight request per core Camera. State is main-thread confined;
+            // the reader snapshots the token before acquiring an image across a rebind.
+            std::optional<Still> still;
+            std::atomic<std::uintptr_t> stillToken{ 0 };
+            std::uintptr_t nextStillToken = 1;
             rt::Dispatcher* main = nullptr;
             ACameraDevice_StateCallbacks deviceCallbacks{};
             ACameraCaptureSession_stateCallbacks sessionCallbacks{};
@@ -111,7 +122,18 @@ namespace kiln::android {
             std::mutex readerMutex;
             bool closed = false;
 
+            Done RetireStill() {
+                if (!still) return {};
+                stillToken = 0;
+                auto done = std::move(still->callbacks.onJpeg);
+                still.reset();
+                return done;
+            }
+
             void CloseSession() {
+                if (auto done = RetireStill()) main->Post([done = std::move(done)]() mutable {
+                    done({}, "the capture session was replaced");
+                });
                 if (session) {
                     ACameraCaptureSession_stopRepeating(session);
                     ACameraCaptureSession_close(session);
@@ -326,11 +348,19 @@ namespace kiln::android {
             ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_AE_PRECAPTURE_TRIGGER, 1, &ae);
         }
 
-        // Each completed frame's 3A states, for the controls and the capture pipeline.
+        media::CameraFrameResult FrameResult(const ACameraMetadata* result) {
+            media::CameraFrameResult r;
+            ACameraMetadata_const_entry e{};
+            if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AF_STATE, &e) == ACAMERA_OK && e.count) r.afState = e.data.u8[0];
+            if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AE_STATE, &e) == ACAMERA_OK && e.count) r.aeState = e.data.u8[0];
+            if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AWB_STATE, &e) == ACAMERA_OK && e.count) r.awbState = e.data.u8[0];
+            return r;
+        }
+
+        // Each completed repeating/trigger frame's 3A states and recording clock sample.
         void OnCompleted(void* context, ACameraCaptureSession* session, ACaptureRequest*, const ACameraMetadata* result) {
             auto d = Find(context);
             if (!d || !d->main) return;
-            media::CameraFrameResult r;
             ACameraMetadata_const_entry e{};
             {
                 std::lock_guard lock(g_Mutex);
@@ -345,46 +375,95 @@ namespace kiln::android {
                 }
             }
             if (!d->callbacks.onResult) return;
-            if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AF_STATE, &e) == ACAMERA_OK && e.count) r.afState = e.data.u8[0];
-            if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AE_STATE, &e) == ACAMERA_OK && e.count) r.aeState = e.data.u8[0];
-            if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AWB_STATE, &e) == ACAMERA_OK && e.count) r.awbState = e.data.u8[0];
-            d->main->PostFromAnyThread([f = d->callbacks.onResult, r]() mutable { f(r); });
+            d->main->PostFromAnyThread([f = d->callbacks.onResult, r = FrameResult(result)]() mutable { f(r); });
         }
-        void OnStillFailed(void* context, ACameraCaptureSession*, ACaptureRequest*, ACameraCaptureFailure* failure) {
+
+        void FinishStill(Device& d, std::vector<std::uint8_t> jpeg, std::string error = {}) {
+            if (auto done = d.RetireStill()) done(std::move(jpeg), std::move(error));
+        }
+
+        void TryFinishStill(Device& d) {
+            if (auto jpeg = d.still->match.Take()) FinishStill(d, std::move(*jpeg));
+        }
+
+        void PostStill(void* context, ACameraCaptureSession* session, const ACaptureRequest* request, auto event) {
+            void* tag = nullptr;
+            if (ACaptureRequest_getUserContext(request, &tag) != ACAMERA_OK || !tag) return;
+            if (auto d = Find(context)) {
+                const auto token = reinterpret_cast<std::uintptr_t>(tag);
+                d->main->PostFromAnyThread([d, session, token, event = std::move(event)]() mutable {
+                    if (d->stillToken == token && d->session == session) event(*d, token);
+                });
+            }
+        }
+
+        void OnStillStarted(void* context, ACameraCaptureSession* session, const ACaptureRequest* request, std::int64_t timestamp) {
+            PostStill(context, session, request, [timestamp](Device& d, std::uintptr_t) {
+                d.still->startTimestamp = timestamp;
+                if (auto start = std::exchange(d.still->callbacks.onStarted, {})) start();
+            });
+        }
+
+        void OnStillCompleted(void* context, ACameraCaptureSession* session, ACaptureRequest* request,
+                             const ACameraMetadata* result) {
+            ACameraMetadata_const_entry entry{};
+            const auto timestamp = ACameraMetadata_getConstEntry(result, ACAMERA_SENSOR_TIMESTAMP, &entry) == ACAMERA_OK && entry.count
+                ? entry.data.i64[0] : 0;
+            PostStill(context, session, request, [timestamp, frame = FrameResult(result)](Device& d, std::uintptr_t token) {
+                const auto exposure = timestamp > 0 ? timestamp : d.still->startTimestamp;
+                if (exposure <= 0) {
+                    FinishStill(d, {}, "the capture result has no exposure timestamp");
+                    return;
+                }
+                d.still->match.SetResult(exposure);
+                if (d.callbacks.onResult) d.callbacks.onResult(frame);
+                if (d.stillToken == token) TryFinishStill(d);
+            });
+        }
+
+        void OnStillFailed(void* context, ACameraCaptureSession* session, ACaptureRequest* request, ACameraCaptureFailure* failure) {
+            PostStill(context, session, request, [reason = failure ? failure->reason : -1](Device& d, std::uintptr_t) {
+                FinishStill(d, {}, "the capture failed (" + std::to_string(reason) + ")");
+            });
+        }
+
+        void OnStillAborted(void* context, ACameraCaptureSession* session, int sequence) {
+            if (auto d = Find(context)) d->main->PostFromAnyThread([d, session, sequence] {
+                if (d->still && d->session == session && d->still->sequence == sequence)
+                    FinishStill(*d, {}, "the capture was aborted");
+            });
+        }
+
+        void OnStillBufferLost(void* context, ACameraCaptureSession* session, ACaptureRequest* request, ANativeWindow* window,
+                               std::int64_t) {
+            PostStill(context, session, request, [window](Device& d, std::uintptr_t) {
+                if (window == d.readerWindow) FinishStill(d, {}, "the camera lost the JPEG buffer");
+            });
+        }
+
+        void OnJpeg(void* context, AImageReader* reader) {
             auto d = Find(context);
             if (!d) return;
-            Done done;
-            {
-                std::lock_guard lock(g_Mutex);
-                if (d->captures.empty()) return;
-                done = std::move(d->captures.front());
-                d->captures.pop_front();
-            }
-            const std::string why = "the capture failed (" + std::to_string(failure ? failure->reason : -1) + ")";
-            d->main->PostFromAnyThread([done = std::move(done), why]() mutable { done({}, why); });
-        }
-        void OnJpeg(void* context, AImageReader* reader) {
-            auto owner = Find(context);
-            if (!owner) return;
-            std::unique_lock guard(owner->readerMutex);
-            if (owner->closed) return;
+            std::unique_lock guard(d->readerMutex);
+            if (d->closed) return;
+            const auto token = d->stillToken.load();
             AImage* image = nullptr;
             if (AImageReader_acquireNextImage(reader, &image) != AMEDIA_OK || !image) return;
-            std::uint8_t* data = nullptr;
-            int length = 0;
+            std::int64_t timestamp = 0;
             std::vector<std::uint8_t> jpeg;
-            if (AImage_getPlaneData(image, 0, &data, &length) == AMEDIA_OK && data && length > 0) jpeg.assign(data, data + length);
+            if (token && AImage_getTimestamp(image, &timestamp) == AMEDIA_OK && timestamp > 0) {
+                std::uint8_t* data = nullptr;
+                int length = 0;
+                if (AImage_getPlaneData(image, 0, &data, &length) == AMEDIA_OK && data && length > 0) jpeg.assign(data, data + length);
+            }
             AImage_delete(image);
             guard.unlock();
-            auto& d = owner;
-            Done done;
-            {
-                std::lock_guard lock(g_Mutex);
-                if (d->captures.empty()) return;
-                done = std::move(d->captures.front());
-                d->captures.pop_front();
-            }
-            d->main->PostFromAnyThread([done = std::move(done), jpeg = std::move(jpeg)]() mutable { done(std::move(jpeg), {}); });
+            if (!token || timestamp <= 0) return;
+            d->main->PostFromAnyThread([d, token, timestamp, jpeg = std::move(jpeg)]() mutable {
+                if (d->stillToken != token) return;
+                d->still->match.AddImage(timestamp, std::move(jpeg));
+                TryFinishStill(*d);
+            });
         }
 
         // The latest YUV frame to the analyzer, on the reader's thread (older ones are dropped).
@@ -518,8 +597,13 @@ namespace kiln::android {
             d->resultCallbacks = {};
             d->resultCallbacks.context = ctx;
             d->resultCallbacks.onCaptureCompleted = &OnCompleted;
-            d->stillCallbacks = d->resultCallbacks;
+            d->stillCallbacks = {};
+            d->stillCallbacks.context = ctx;
+            d->stillCallbacks.onCaptureStarted = &OnStillStarted;
+            d->stillCallbacks.onCaptureCompleted = &OnStillCompleted;
             d->stillCallbacks.onCaptureFailed = &OnStillFailed;
+            d->stillCallbacks.onCaptureSequenceAborted = &OnStillAborted;
+            d->stillCallbacks.onCaptureBufferLost = &OnStillBufferLost;
             if (d->previews[0].target || d->previews[1].target || d->analysisTarget || d->recordTarget) {
                 if (ACameraDevice_createCaptureRequest(d->device, TEMPLATE_PREVIEW, &d->repeating) != ACAMERA_OK) return false;
                 for (const auto& preview : d->previews) if (preview.target) ACaptureRequest_addTarget(d->repeating, preview.target);
@@ -558,18 +642,30 @@ namespace kiln::android {
             ACaptureRequest_free(r);
         }
 
-        void Capture(std::uint64_t handle, const media::CameraRequest& request, int quality, int orientation, Done done) {
+        void Capture(std::uint64_t handle, const media::CameraRequest& request, int quality, int orientation,
+                     media::CameraHost::StillCallbacks callbacks) {
+            const auto fail = [&](std::string why) { if (callbacks.onJpeg) callbacks.onJpeg({}, std::move(why)); };
             auto d = Find(handle);
             if (!d || !d->session || !d->jpegTarget) {
-                if (done) done({}, "the camera has no capture stream");
+                fail("the camera has no capture stream");
+                return;
+            }
+            if (d->still) {
+                fail("the camera already has an in-flight capture");
                 return;
             }
             ACaptureRequest* r = nullptr;
             if (ACameraDevice_createCaptureRequest(d->device, TEMPLATE_STILL_CAPTURE, &r) != ACAMERA_OK) {
-                done({}, "cannot make a capture request");
+                fail("cannot make a capture request");
                 return;
             }
-            ACaptureRequest_addTarget(r, d->jpegTarget);
+            const auto token = d->nextStillToken++;
+            if (ACaptureRequest_setUserContext(r, reinterpret_cast<void*>(token)) != ACAMERA_OK ||
+                ACaptureRequest_addTarget(r, d->jpegTarget) != ACAMERA_OK) {
+                ACaptureRequest_free(r);
+                fail("cannot prepare a capture request");
+                return;
+            }
             // The still does not need to target both preview sensors. Keep the primary
             // preview if present, as on an ordinary Camera2 session.
             if (d->previews[0].target) ACaptureRequest_addTarget(r, d->previews[0].target);
@@ -578,23 +674,11 @@ namespace kiln::android {
             ACaptureRequest_setEntry_u8(r, ACAMERA_JPEG_QUALITY, 1, &q);
             const std::int32_t o = orientation;
             ACaptureRequest_setEntry_i32(r, ACAMERA_JPEG_ORIENTATION, 1, &o);
-            {
-                std::lock_guard lock(g_Mutex);
-                d->captures.push_back(std::move(done));
-            }
-            const camera_status_t s = ACameraCaptureSession_capture(d->session, &d->stillCallbacks, 1, &r, nullptr);
+            d->still.emplace(Device::Still{ .callbacks = std::move(callbacks) });
+            d->stillToken = token;
+            const camera_status_t s = ACameraCaptureSession_capture(d->session, &d->stillCallbacks, 1, &r, &d->still->sequence);
             ACaptureRequest_free(r);
-            if (s != ACAMERA_OK) {
-                Done failed;
-                {
-                    std::lock_guard lock(g_Mutex);
-                    if (!d->captures.empty()) {
-                        failed = std::move(d->captures.back());
-                        d->captures.pop_back();
-                    }
-                }
-                if (failed) failed({}, StatusText(s));
-            }
+            if (s != ACAMERA_OK) FinishStill(*d, {}, StatusText(s));
         }
 
         // --- recording (Recorder: an H.264 encoder fed by the camera, AAC from the microphone,
@@ -1266,7 +1350,10 @@ namespace kiln::android {
             else if (IsHighSpeedCamera(handle)) UpdateHighSpeedRequest(handle, r, trigger);
             else Trigger(handle, r, trigger);
         };
-        h.capture = Capture;
+        h.capture = [](std::uint64_t handle, const media::CameraRequest& r, int quality, int orientation, Done done) {
+            Capture(handle, r, quality, orientation, { .onJpeg = std::move(done) });
+        };
+        h.captureWithEvents = Capture;
         h.captureExtension = CaptureExtensionCamera;
         h.close = [](std::uint64_t handle) {
             if (IsExtensionCamera(handle)) CloseExtensionCamera(handle);

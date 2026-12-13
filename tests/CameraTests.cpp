@@ -10,6 +10,7 @@
 #include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
+#include "kiln/media/internal/StillImageMatch.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/Sensors.h"
@@ -658,6 +659,71 @@ TEST(CameraTakesPicturesAsCameraX) {
     }
     d.RunPending();
     d.SetVirtualTime(wasVirtual);
+}
+
+TEST(CameraOrdinaryStillEventsAreScopedToTheActiveShot) {
+    FakeCamera fake;
+    fake.Install();
+    std::deque<CameraHost::StillCallbacks> pending;
+    auto host = GetCameraHost();
+    host.captureWithEvents = [&](std::uint64_t, const CameraRequest&, int, int, CameraHost::StillCallbacks shot) {
+        pending.push_back(std::move(shot));
+    };
+    SetCameraHost(std::move(host));
+    Camera camera("0", { .imageCapture = ImageCaptureOptions{} });
+    fake.callbacks.onOpened();
+    std::vector<int> events;
+    auto take = [&](int id) {
+        camera.TakePictureWithCallbacks({}, {
+            .onCaptureStarted = [&, id] { events.push_back(id); },
+            .onCaptureProcessProgressed = [&](int) { events.push_back(99); },
+            .onFinished = [&, id](ImageCaptureResult result) {
+                if (result.error == ImageCaptureResult::Error::CameraClosed) events.push_back(-id);
+                else if (result.error == ImageCaptureResult::Error::None) events.push_back(result.jpeg.at(0));
+            },
+        });
+    };
+    take(1);
+    take(2);
+    CHECK(events.empty() && pending.size() == 1 && fake.captures.empty());
+    auto first = std::move(pending.front());
+    pending.pop_front();
+    CHECK(!first.onProgress && !first.onPostview);
+    first.onStarted();
+    first.onStarted();
+    CHECK((events == std::vector<int>{ 1 }));
+    first.onJpeg({ 11 }, {});
+    CHECK(pending.size() == 1);
+    first.onStarted();
+    first.onJpeg({}, "obsolete failure");
+    CHECK((events == std::vector<int>{ 1, 11 }));
+    auto second = std::move(pending.front());
+    pending.pop_front();
+    second.onStarted();
+    CHECK((events == std::vector<int>{ 1, 11, 2 }));
+    fake.callbacks.onError(CameraState::Error::CameraFatal, "gone");
+    second.onStarted();
+    second.onJpeg({ 22 }, {});
+    CHECK((events == std::vector<int>{ 1, 11, 2, -2 }));
+}
+
+TEST(CameraOrdinaryStillMatchesImageToExposureTimestamp) {
+    media::detail::StillImageMatch match;
+    match.AddImage(200, { 2 });
+    match.AddImage(100, { 1 }); // late image from the previous request
+    CHECK(!match.Take());
+    match.SetResult(200);
+    CHECK(match.Take() == media::detail::StillImageMatch::Bytes{ 2 });
+    CHECK(!match.Take());
+
+    media::detail::StillImageMatch next;
+    next.AddImage(200, { 2 });
+    next.SetResult(300);
+    CHECK(!next.Take());
+    next.AddImage(200, { 2 });
+    CHECK(!next.Take());
+    next.AddImage(300, {}); // matching buffer, but no readable JPEG
+    CHECK(next.Take() == media::detail::StillImageMatch::Bytes{});
 }
 
 TEST(CameraImageAnalysisAsCameraX) {
