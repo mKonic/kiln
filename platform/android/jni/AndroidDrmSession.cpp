@@ -1,6 +1,8 @@
 #include "AndroidDrmSession.h"
 #include "kiln/media/stream/DrmInitData.h"
 
+#include <limits>
+
 namespace kiln::android {
     namespace {
         using Error = media::PlaybackException;
@@ -81,6 +83,9 @@ namespace kiln::android {
 
     std::unique_ptr<AndroidDrmSession> AndroidDrmSession::Open(const media::MediaItem::DrmConfiguration& config,
         std::span<const std::uint8_t> initData, const char* containerMime, net::HttpCall& call, std::string_view manifestLicense) {
+        const auto& offline = config.offlineLicenseKeySetId;
+        if (offline && (offline->empty() || offline->size() > std::size_t(std::numeric_limits<jsize>::max())))
+            throw DrmPlaybackError(Error::DrmContentError, "Invalid offline DRM key-set ID.");
         auto session = std::unique_ptr<AndroidDrmSession>(new AndroidDrmSession());
         auto* env = jvm::Env();
         try {
@@ -106,7 +111,17 @@ namespace kiln::android {
                     Provision(env, peer.get(), call);
                 }
             }
-            session->LoadKeys(config, initData, containerMime, call, manifestLicense);
+            if (offline) {
+                const auto restore = jvm::detail::Method(env, cls, "restoreOfflineKeys", "([B)I");
+                const auto keySet = jvm::ToJava(env, std::span(*offline));
+                jvm::Check(env);
+                if (!keySet) throw DrmPlaybackError(Error::DrmSystemError, "Could not load the offline DRM key-set ID.");
+                const auto result = env->CallIntMethod(peer.get(), restore, keySet.get());
+                jvm::Check(env);
+                if (result == 1) throw DrmPlaybackError(Error::DrmLicenseExpired, "The offline DRM license expired.");
+                if (result != 0) throw DrmPlaybackError(Error::DrmLicenseAcquisitionFailed, "Android could not restore the offline DRM license.");
+            } else session->LoadKeys(config, initData, containerMime, call, manifestLicense);
+            if (call.Cancelled()) throw DrmPlaybackError(Error::DrmLicenseAcquisitionFailed, "DRM license request cancelled.");
             session->m_Crypto = AMediaCrypto_new(config.scheme.data(), id.data(), id.size());
             if (!session->m_Crypto) throw DrmPlaybackError(Error::DrmSystemError, "Could not bind Android MediaCrypto to the DRM session.");
             return session;

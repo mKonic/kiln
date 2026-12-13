@@ -1141,8 +1141,14 @@ namespace kiln::android {
                 }
                 if (!protectedContent) return true;
                 if (!m_DrmOptions || m_Rtsp) { ProtectionError(); return false; }
-                auto init = DrmInitData();
-                if (init.init.empty()) {
+                for (const auto* track : { m_Video.get(), m_Audio.get() }) {
+                    if (track && track->streamProtection && !FindDrmScheme(*track->streamProtection, m_DrmOptions->scheme)) {
+                        Fail("The selected track does not declare the configured DRM scheme.", media::PlaybackException::DrmSchemeUnsupported);
+                        return false;
+                    }
+                }
+                const auto init = m_DrmOptions->offlineLicenseKeySetId ? DrmRequestInfo{} : DrmInitData();
+                if (init.init.empty() && !m_DrmOptions->offlineLicenseKeySetId) {
                     Fail("The protected track has no usable DRM initialization data.", media::PlaybackException::DrmContentError);
                     return false;
                 }
@@ -1188,6 +1194,13 @@ namespace kiln::android {
                 if (protection && !data) {
                     Fail("The new segment's protection does not match the configured DRM scheme.", media::PlaybackException::DrmSchemeUnsupported);
                     return false;
+                }
+                if (m_DrmOptions->offlineLicenseKeySetId) {
+                    // A restored license can contain several keys. Let the official secure
+                    // queue check the new key; never fall back to an online streaming request.
+                    track.streamProtection = protection;
+                    track.firstStreamKey = key;
+                    return true;
                 }
                 std::vector<std::uint8_t> common;
                 if (key && m_DrmOptions->scheme == kClearkeyUuid) {

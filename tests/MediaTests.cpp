@@ -148,6 +148,7 @@ TEST(MediaPlayerDrmConfigurationBelongsOnlyToTheSelectedLoad) {
     const auto old = engine->load.loadId;
     auto changed = item;
     changed.drmConfiguration->licenseUri = "https://licenses.example.test/other";
+    changed.drmConfiguration->offlineLicenseKeySetId = std::vector<std::uint8_t>{ 8, 6, 7, 5 };
     p.SetMediaItem(changed);
     CHECK(changed != item && engine->load.loadId != old && engine->load.drmConfiguration == changed.drmConfiguration);
     p.SetMediaUri("asset:///clear.mp4");

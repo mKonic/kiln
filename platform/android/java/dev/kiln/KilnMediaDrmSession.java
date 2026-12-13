@@ -46,6 +46,16 @@ final class KilnMediaDrmSession {
     void provideKeys(byte[] response) throws Exception { drm.provideKeyResponse(session, response); }
     void provideProvisioning(byte[] response) throws Exception { drm.provideProvisionResponse(response); }
 
+    // 0 restored, 1 expired, 2 rejected. No streaming request substitutes for a bad ID.
+    int restoreOfflineKeys(byte[] keySetId) {
+        try {
+            drm.restoreKeys(session, keySetId);
+            return 0;
+        } catch (MediaDrm.MediaDrmStateException failure) {
+            return failure.getErrorCode() == MediaDrm.ErrorCodes.ERROR_KEY_EXPIRED ? 1 : 2;
+        }
+    }
+
     boolean requiresSecureDecoder(String mime) throws MediaCryptoException {
         if (CLEARKEY.equals(scheme) || hasWidevineSecureQuery())
             return drm.requiresSecureDecoder(mime, drm.getSecurityLevel(session));

@@ -109,6 +109,9 @@ namespace kiln::media {
             std::string licenseUri;
             std::vector<std::pair<std::string, std::string>> licenseRequestHeaders;
             bool forceDefaultLicenseUri = false;
+            // Opaque ID returned by the platform for an app-owned offline license.
+            // If set, restore it instead of requesting a streaming license.
+            std::optional<std::vector<std::uint8_t>> offlineLicenseKeySetId;
             bool operator==(const DrmConfiguration&) const = default;
         };
         std::optional<DrmConfiguration> drmConfiguration;

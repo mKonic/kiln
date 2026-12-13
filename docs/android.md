@@ -1228,7 +1228,11 @@ void Live(kiln::media::Player& player) {
   decoder configurations, missing licenses or crypto metadata, and a required secure output
   path stop playback. Encrypted samples are never sent to a clear decoder. In C and kiln++,
   use a `kiln_media_item_with_drm` playlist; the older `kiln_media_item` layout is unchanged.
-  In Rust, set `MediaItem::drm` before adding the item to the playlist.
+  In Rust, set `MediaItem::drm` before adding the item to the playlist. The C++ media API
+  can also restore an app-owned Android offline license by supplying its opaque platform
+  ID in `DrmConfiguration::offlineLicenseKeySetId`. This requires a DRM plugin that retains
+  the license across `MediaDrm` instances. An invalid or expired offline license does not
+  fall back to a streaming request.
 
 ### Audio focus and media controls
 
