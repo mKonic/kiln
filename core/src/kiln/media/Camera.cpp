@@ -1769,10 +1769,10 @@ namespace kiln::media {
             shot->screenApplyDeadline = After(kScreenFlashApplyMs, [begin3a] { (*begin3a)(); });
             auto* main = &rt::Dispatcher::Main();
             const auto now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-            // Never keep a shot alive through a completion retained by app UI code.
+            // Only the UI thread may acquire ownership of the shot and its callbacks.
             try {
                 ic.screenFlash.apply(now + kScreenFlashApplyMs, [main, ready = std::weak_ptr(begin3a)] {
-                    if (auto work = ready.lock()) main->PostFromAnyThread([ready] {
+                    if (!ready.expired()) main->PostFromAnyThread([ready] {
                         if (auto work = ready.lock()) (*work)();
                     });
                 });

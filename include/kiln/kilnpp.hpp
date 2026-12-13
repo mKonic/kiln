@@ -694,6 +694,8 @@ namespace kpp {
         }
         void focusAndMeter(float x, float y, Callback<kiln_fn_bool> done = {}) { kiln_camera_focus_and_meter(m_C, x, y, done.release()); }
         void cancelFocusAndMetering() { kiln_camera_cancel_focus_and_metering(m_C); }
+        void setScreenFlash(Callback<kiln_fn_camera_screen_flash> light = {}) { kiln_camera_set_screen_flash(m_C, light.release()); }
+        static void screenFlashReady(std::uint64_t token) { kiln_camera_screen_flash_ready(token); }
         void setFlashMode(int32_t mode) { kiln_camera_set_flash_mode(m_C, mode); }
         // done(error: -1 none, uri or message).
         void takePicture(const std::string& file, Callback<kiln_fn_picture> done, int32_t displayRotation = 0) {

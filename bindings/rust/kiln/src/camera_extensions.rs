@@ -209,7 +209,38 @@ fn picture_event(e: &sys::kiln_camera_picture_event) -> Option<PictureEvent<'_>>
     })
 }
 
+/// A one-shot readiness signal that can be moved to another thread. Dropping it lets the
+/// camera's UI deadline expire normally.
+pub struct ScreenFlashReady(u64);
+impl ScreenFlashReady {
+    pub fn ready(self) { unsafe { sys::kiln_camera_screen_flash_ready(self.0) } }
+}
+
+pub enum ScreenFlashEvent {
+    Apply { expiration_ms: i64, ready: ScreenFlashReady },
+    Clear,
+}
+
 impl Camera {
+    /// Call on the UI thread before selecting SCREEN on an ordinary front camera.
+    pub fn set_screen_flash(&self, mut light: impl FnMut(ScreenFlashEvent) + 'static) {
+        use sys::kiln_camera_screen_flash_event::*;
+        let callback = move |event: i32, expiration_ms: i64, ready_token: u64| match event {
+            x if x == KILN_CAMERA_SCREEN_FLASH_APPLY as i32 =>
+                light(ScreenFlashEvent::Apply { expiration_ms, ready: ScreenFlashReady(ready_token) }),
+            x if x == KILN_CAMERA_SCREEN_FLASH_CLEAR as i32 => light(ScreenFlashEvent::Clear),
+            _ => {},
+        };
+        unsafe { sys::kiln_camera_set_screen_flash(self.0, callback.into_callback()) };
+    }
+
+    /// Unregister for later captures; an active capture still clears its own light.
+    pub fn clear_screen_flash(&self) {
+        unsafe { sys::kiln_camera_set_screen_flash(self.0, sys::kiln_fn_camera_screen_flash {
+            call: None, user: std::ptr::null_mut(), drop: None,
+        }) };
+    }
+
     /// `None` returns the encoded JPEG in `Finished` rather than writing a file. Requested
     /// extension events depend on the session and can precede an error instead of a success.
     pub fn take_picture_with_events(&self, file: Option<&str>, display_rotation: i32,

@@ -25,6 +25,7 @@
 #include "kiln/speech/TextToSpeech.h"
 
 #include <chrono>
+#include <thread>
 #include <map>
 #include <string>
 
@@ -1244,6 +1245,76 @@ TEST(CApiCameraControlsAndPictures) {
     }
     std::remove("/tmp/kiln-capi-camera.jpg");
     media::SetCameraHost({});
+}
+
+TEST(CApiScreenFlashReadinessIsOneShotAndDoesNotRetainReplacedUi) {
+    struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
+    media::CameraHost::Callbacks session;
+    media::CameraRequest request;
+    int triggers = 0, pictures = 0;
+    media::SetCameraHost({
+        .cameras = [] { return std::vector<media::CameraInfo>{ {
+            .id = "front", .facing = media::LensFacing::Front, .jpegSizes = { { 640, 480 } }, .aeModes = { 1, 5 },
+        } }; },
+        .open = [&](const std::string&, media::CameraHost::Callbacks c) {
+            session = std::move(c);
+            rt::Dispatcher::Main().Post([&] { session.onOpened(); });
+            return std::uint64_t(1);
+        },
+        .configure = [](std::uint64_t, const media::CameraOutputs&, const media::CameraRequest&) { return true; },
+        .setRequest = [&](std::uint64_t, const media::CameraRequest& r) { request = r; },
+        .trigger = [&](std::uint64_t, const media::CameraRequest&, media::CameraTrigger t) {
+            if (t == media::CameraTrigger::AePrecaptureStart) ++triggers;
+        },
+        .capture = [&](std::uint64_t, const media::CameraRequest&, int, int, auto done) { ++pictures; done({ 0xff, 0xd8 }, {}); },
+        .close = [](std::uint64_t) {},
+    });
+    struct Light { int applies = 0, clears = 0, drops = 0; std::uint64_t token = 0; } first, second;
+    const auto callback = [](Light& light) -> kiln_fn_camera_screen_flash {
+        return { [](void* user, int32_t event, int64_t deadline, uint64_t token) {
+            auto& light = *static_cast<Light*>(user);
+            if (event == KILN_CAMERA_SCREEN_FLASH_APPLY) {
+                CHECK(deadline > 0 && token != 0);
+                ++light.applies;
+                light.token = token;
+            } else {
+                CHECK(event == KILN_CAMERA_SCREEN_FLASH_CLEAR && !deadline && !token);
+                ++light.clears;
+            }
+        }, &light, [](void* user) { ++static_cast<Light*>(user)->drops; } };
+    };
+    Harness h;
+    kiln_camera* camera = nullptr;
+    h.composition.SetContent([&] { camera = kiln_remember_camera(KILN_HERE, "front", true, 1, KILN_CAMERA_FLASH_OFF); });
+    h.Pump();
+    kiln_camera_set_screen_flash(camera, callback(first));
+    kiln_camera_set_flash_mode(camera, KILN_CAMERA_FLASH_SCREEN);
+    kiln_camera_take_picture_with_events(camera, nullptr, 0, {});
+    kiln_camera_take_picture_with_events(camera, nullptr, 0, {});
+    CHECK(first.applies == 1 && !first.clears && !triggers);
+    kiln_camera_set_screen_flash(camera, callback(second));
+    CHECK(first.drops == 0 && second.applies == 0);
+    std::thread worker([token = first.token] {
+        kiln_camera_screen_flash_ready(token);
+        kiln_camera_screen_flash_ready(token);
+    });
+    worker.join();
+    h.Pump();
+    CHECK(triggers == 1 && pictures == 0);
+    session.onResult({ .aeState = media::kAeStateConverged, .awbState = media::kAwbStateConverged, .requestRevision = request.revision });
+    CHECK(pictures == 1 && first.clears == 1 && first.drops == 1 && second.applies == 1);
+    CHECK(second.token && second.token != first.token);
+    kiln_camera_screen_flash_ready(first.token);
+    h.Pump();
+    CHECK(triggers == 1);
+    kiln_camera_set_screen_flash(camera, {});
+    CHECK(second.drops == 0);
+    h.composition.SetContent([] {});
+    h.Pump();
+    CHECK(second.clears == 1 && second.drops == 1);
+    kiln_camera_screen_flash_ready(second.token);
+    h.Pump();
+    CHECK(triggers == 1 && pictures == 1);
 }
 
 TEST(CApiRawCameraReportsDngWithoutChangingLegacyPictureEvents) {

@@ -1372,7 +1372,12 @@ mode). `ScreenFlash::apply` shows app-owned lighting and signals when it is read
 is Unix epoch milliseconds. Kiln waits up to three seconds for the signal, then runs camera
 metering before capture. `clear` restores the app's UI once after completion or cancellation;
 Kiln does not change the device's brightness setting. Screen flash does not require an LED and
-is not a vendor-extension or physical-sensor-routing mode.
+is not a vendor-extension or physical-sensor-routing mode. In C, register the light with
+`kiln_camera_set_screen_flash`, then select `KILN_CAMERA_FLASH_SCREEN`. Respond to APPLY by
+showing the light and passing the token to `kiln_camera_screen_flash_ready` when it is visible.
+The token can be signaled from any thread; duplicate and late signals are ignored. Handle CLEAR
+by removing the light. kiln++ provides `setScreenFlash` and `screenFlashReady`; Rust provides
+`Camera::set_screen_flash` and a one-shot `ScreenFlashReady` value.
 
 Set `ImageCaptureOptions::outputFormat` to `ImageCaptureFormat::JpegUltraHdr` to capture Ultra HDR
 with its gain map intact. For an ordinary camera on Android 14 or later, `CameraInfo::jpegRSizes`

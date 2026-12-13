@@ -1524,6 +1524,24 @@ KILN_API void kiln_camera_set_exposure_compensation_index(kiln_camera* camera, i
  * whether it focused (kiln_fn_bool; false on failure too). */
 KILN_API void kiln_camera_focus_and_meter(kiln_camera* camera, float x, float y, kiln_fn_bool done);
 KILN_API void kiln_camera_cancel_focus_and_metering(kiln_camera* camera);
+typedef enum kiln_camera_flash_mode {
+    KILN_CAMERA_FLASH_AUTO, KILN_CAMERA_FLASH_ON, KILN_CAMERA_FLASH_OFF, KILN_CAMERA_FLASH_SCREEN
+} kiln_camera_flash_mode;
+typedef enum kiln_camera_screen_flash_event {
+    KILN_CAMERA_SCREEN_FLASH_APPLY, KILN_CAMERA_SCREEN_FLASH_CLEAR
+} kiln_camera_screen_flash_event;
+typedef struct kiln_fn_camera_screen_flash {
+    void (*call)(void* user, int32_t event, int64_t expiration_ms, uint64_t ready_token);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_screen_flash;
+/* Call on the UI thread before selecting SCREEN with kiln_camera_set_flash_mode on an ordinary
+ * front camera. APPLY supplies a Unix time deadline and one readiness token. CLEAR restores
+ * the app's light. An empty callback unregisters; an in-flight shot still clears its own light.
+ * The callback belongs to the camera until replaced or released. */
+KILN_API void kiln_camera_set_screen_flash(kiln_camera* camera, kiln_fn_camera_screen_flash callback);
+/* Thread-safe. Signal that the app light is ready. Late and repeated signals are harmless. */
+KILN_API void kiln_camera_screen_flash_ready(uint64_t ready_token);
 KILN_API void kiln_camera_set_flash_mode(kiln_camera* camera, int32_t flash_mode);
 /* Takes a picture into file, upright for the display rotation (degrees). */
 KILN_API void kiln_camera_take_picture(kiln_camera* camera, const char* file, int32_t display_rotation, kiln_fn_picture done);

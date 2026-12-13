@@ -21,6 +21,8 @@
 #include <deque>
 #include <fstream>
 #include <limits>
+#include <semaphore>
+#include <thread>
 
 using namespace kiln;
 using namespace kiln::media;
@@ -1491,6 +1493,43 @@ TEST(CameraScreenFlashValidatesFrontAndClearsOnPreviewRebindAndClose) {
     if (late) late();
     rt::Dispatcher::Main().RunPending();
     CHECK(applies == 2 && clears == 2 && failed == 2 && fake.triggers.empty());
+}
+
+TEST(CameraScreenFlashDisposesCaptureCallbacksOnUiThreadDuringReadinessRace) {
+    FakeCamera fake;
+    fake.info.facing = LensFacing::Front;
+    fake.Install();
+    auto& dispatcher = rt::Dispatcher::Main();
+    kiln::Function<void()> ready;
+    auto camera = std::make_unique<Camera>("0", CameraOptions{ .imageCapture = ImageCaptureOptions{
+        .flashMode = FlashMode::Screen, .screenFlash = {
+            .apply = [&](std::int64_t, kiln::Function<void()> signal) { ready = std::move(signal); },
+            .clear = [] {},
+        },
+    } });
+    fake.callbacks.onOpened();
+    std::thread::id released;
+    const auto main = std::this_thread::get_id();
+    auto recorded = std::shared_ptr<int>(new int, [&](int* p) {
+        delete p;
+        released = std::this_thread::get_id();
+    });
+    camera->TakePictureWithCallbacks({}, { .onCaptureStarted = [owner = std::move(recorded)] {} });
+    CHECK(bool(ready));
+    if (!ready) { camera.reset(); return; }
+    // Hold the worker inside PostFromAnyThread while the UI closes the camera. The ready
+    // signal must not own capture callbacks, which can hold UI-thread-only data.
+    std::binary_semaphore queued{ 0 }, proceed{ 0 };
+    dispatcher.SetRemoteWake([&] { queued.release(); proceed.acquire(); });
+    std::thread worker([&] { ready(); });
+    CHECK(queued.try_acquire_for(std::chrono::seconds(2)));
+    camera.reset();
+    proceed.release();
+    worker.join();
+    dispatcher.SetRemoteWake({});
+    dispatcher.RunPending();
+    CHECK(released == main);
+    CHECK(fake.captures.empty());
 }
 
 TEST(CameraRawSelectsDeclaredOutputsAndReturnsBothFormatsFromOneShot) {

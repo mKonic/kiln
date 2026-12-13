@@ -63,6 +63,8 @@
 #include <climits>
 #include <cstdio>
 #include <deque>
+#include <map>
+#include <mutex>
 
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -2555,8 +2557,63 @@ KILN_API void kiln_camera_focus_and_meter(kiln_camera* c, float x, float y, kiln
     } CATCH_VOID
 }
 KILN_API void kiln_camera_cancel_focus_and_metering(kiln_camera* c) { TRY { if (c && c->camera) c->camera->CancelFocusAndMetering(); } CATCH_VOID }
+namespace {
+    struct ScreenFlashReadiness {
+        std::mutex mutex;
+        std::uint64_t next = 1;
+        std::map<std::uint64_t, kiln::Function<void()>> pending;
+    };
+    ScreenFlashReadiness& FlashReadiness() {
+        static ScreenFlashReadiness readiness;
+        return readiness;
+    }
+}
+
+KILN_API void kiln_camera_set_screen_flash(kiln_camera* camera, kiln_fn_camera_screen_flash callback) {
+    TRY {
+        auto receive = Own(callback);
+        if (!camera || !camera->camera) return;
+        if (!receive) { camera->camera->SetScreenFlash({}); return; }
+        auto token = std::make_shared<std::uint64_t>(0); // UI thread only; the registry is shared.
+        camera->camera->SetScreenFlash({
+            .apply = [receive, token](std::int64_t expiration, kiln::Function<void()> ready) {
+                auto& state = FlashReadiness();
+                {
+                    std::lock_guard lock(state.mutex);
+                    *token = state.next++;
+                    state.pending.emplace(*token, std::move(ready));
+                }
+                CallbackScope scope;
+                receive->f.call(receive->f.user, KILN_CAMERA_SCREEN_FLASH_APPLY, expiration, *token);
+            },
+            .clear = [receive, token] {
+                auto& state = FlashReadiness();
+                {
+                    std::lock_guard lock(state.mutex);
+                    state.pending.erase(std::exchange(*token, 0));
+                }
+                CallbackScope scope;
+                receive->f.call(receive->f.user, KILN_CAMERA_SCREEN_FLASH_CLEAR, 0, 0);
+            },
+        });
+    } CATCH_VOID
+}
+KILN_API void kiln_camera_screen_flash_ready(uint64_t token) {
+    TRY {
+        if (!token) return;
+        auto& state = FlashReadiness();
+        kiln::Function<void()> ready;
+        {
+            std::lock_guard lock(state.mutex);
+            if (auto entry = state.pending.extract(token)) ready = std::move(entry.mapped());
+        }
+        if (ready) ready();
+    } CATCH_VOID
+}
 KILN_API void kiln_camera_set_flash_mode(kiln_camera* c, int32_t mode) {
-    TRY { if (c && c->camera) c->camera->SetFlashMode(kiln::media::FlashMode(std::clamp(mode, 0, 2))); } CATCH_VOID
+    TRY {
+        if (c && c->camera) c->camera->SetFlashMode(media::FlashMode(mode == KILN_CAMERA_FLASH_SCREEN ? mode : std::clamp(mode, 0, 2)));
+    } CATCH_VOID
 }
 KILN_API void kiln_camera_take_picture(kiln_camera* c, const char* file, int32_t rotation, kiln_fn_picture done) {
     TRY {
