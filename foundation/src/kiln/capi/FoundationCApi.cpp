@@ -2232,7 +2232,7 @@ KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char
         const auto cameraId = ToString(id);
         if (cameraId.empty() || o.extension_mode < 0 ||
             (o.image_capture && (o.image_capture_format < KILN_CAMERA_CAPTURE_JPEG ||
-                                 o.image_capture_format > KILN_CAMERA_CAPTURE_JPEG_ULTRA_HDR))) return nullptr;
+                                 o.image_capture_format > KILN_CAMERA_CAPTURE_RAW_JPEG))) return nullptr;
         kiln_camera* result = nullptr;
         InGroup(key, [&] {
             struct Bound {
@@ -2334,34 +2334,73 @@ KILN_API bool kiln_camera_query_extension_capabilities(const char* id, int32_t m
     } CATCH(false)
 }
 
-KILN_API void kiln_camera_take_picture_with_events(kiln_camera* camera, const char* file, int32_t rotation, kiln_fn_camera_picture_event callback) {
+KILN_API bool kiln_camera_query_raw_capabilities(const char* id, kiln_fn_camera_raw_capabilities callback) {
     TRY {
         auto receive = Own(callback);
-        const auto emit = [receive](const kiln_camera_picture_event& event) {
-            if (!receive) return;
-            CallbackScope scope;
-            receive->f.call(receive->f.user, &event);
-        };
+        if (!id) return false;
+        auto cameras = media::Cameras();
+        auto it = std::find_if(cameras.begin(), cameras.end(), [&](const auto& camera) { return camera.id == id; });
+        if (it == cameras.end() || it->rawSizes.empty()) return false;
+        if (!receive) return true;
+        std::vector<kiln_int_size> sizes;
+        sizes.reserve(it->rawSizes.size());
+        for (const auto& size : it->rawSizes) sizes.push_back({ size.width, size.height });
+        const kiln_camera_raw_capabilities result{ { sizes.data(), sizes.size() }, it->rawJpegAvailable };
+        CallbackScope scope;
+        receive->f.call(receive->f.user, &result);
+        return true;
+    } CATCH(false)
+}
+
+namespace {
+    void TakeCameraPicture(kiln_camera* camera, media::OutputFileOptions output, std::int32_t rotation,
+                           kiln::Function<void(const kiln_camera_picture_event_with_dng&)> emit) {
         if (!camera || !camera->camera) {
-            emit({ .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(media::ImageCaptureResult::Error::InvalidCamera),
-                   .message = "Not bound to a valid Camera" });
+            if (emit) emit({ .event = { .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(media::ImageCaptureResult::Error::InvalidCamera),
+                                        .message = "Not bound to a valid Camera" } });
             return;
         }
         media::ImageCaptureCallbacks events;
-        if (receive) {
-            events.onCaptureStarted = [emit] { emit({ .kind = KILN_CAMERA_PICTURE_STARTED }); };
-            events.onCaptureProcessProgressed = [emit](int progress) { emit({ .kind = KILN_CAMERA_PICTURE_PROGRESS, .progress = progress }); };
+        if (emit) {
+            events.onCaptureStarted = [emit] { emit({ .event = { .kind = KILN_CAMERA_PICTURE_STARTED } }); };
+            events.onCaptureProcessProgressed = [emit](int progress) {
+                emit({ .event = { .kind = KILN_CAMERA_PICTURE_PROGRESS, .progress = progress } });
+            };
             events.onPostviewBitmapAvailable = [emit](const gfx::ImageBitmap& bitmap) {
                 std::unique_ptr<kiln_image_bitmap, decltype(&kiln_image_bitmap_release)> handle(NewBitmap(bitmap), kiln_image_bitmap_release);
-                if (handle) emit({ .kind = KILN_CAMERA_PICTURE_POSTVIEW, .postview = handle.get() });
+                if (handle) emit({ .event = { .kind = KILN_CAMERA_PICTURE_POSTVIEW, .postview = handle.get() } });
             };
             events.onFinished = [emit](media::ImageCaptureResult result) {
-                emit({ .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(result.error), .rotation = result.rotationDegrees,
-                       .format = int32_t(result.format), .message = result.message.c_str(), .saved_uri = result.savedUri.c_str(),
-                       .jpeg = result.jpeg.data(), .jpeg_size = result.jpeg.size() });
+                emit({ .event = { .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(result.error), .rotation = result.rotationDegrees,
+                                  .format = int32_t(result.format), .message = result.message.c_str(), .saved_uri = result.savedUri.c_str(),
+                                  .jpeg = result.jpeg.data(), .jpeg_size = result.jpeg.size() },
+                       .saved_raw_uri = result.savedRawUri.c_str(), .dng = result.dng.data(), .dng_size = result.dng.size() });
             };
         }
-        camera->camera->TakePictureWithCallbacks({ .file = ToString(file) }, std::move(events), rotation);
+        camera->camera->TakePictureWithCallbacks(std::move(output), std::move(events), rotation);
+    }
+}
+
+KILN_API void kiln_camera_take_picture_with_events(kiln_camera* camera, const char* file, int32_t rotation, kiln_fn_camera_picture_event callback) {
+    TRY {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event) {
+            CallbackScope scope;
+            receive->f.call(receive->f.user, &event.event);
+        };
+        TakeCameraPicture(camera, { .file = ToString(file) }, rotation, std::move(emit));
+    } CATCH_VOID
+}
+
+KILN_API void kiln_camera_take_picture_with_dng(kiln_camera* camera, const char* file, const char* rawFile, int32_t rotation,
+                                               kiln_fn_camera_picture_event_with_dng callback) {
+    TRY {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event) {
+            CallbackScope scope;
+            receive->f.call(receive->f.user, &event);
+        };
+        TakeCameraPicture(camera, { .file = ToString(file), .rawFile = ToString(rawFile) }, rotation, std::move(emit));
     } CATCH_VOID
 }
 

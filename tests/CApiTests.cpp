@@ -1246,6 +1246,64 @@ TEST(CApiCameraControlsAndPictures) {
     media::SetCameraHost({});
 }
 
+TEST(CApiRawCameraReportsDngWithoutChangingLegacyPictureEvents) {
+    struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
+    media::SetCameraHost({
+        .cameras = [] { return std::vector<media::CameraInfo>{ {
+            .id = "raw", .jpegSizes = { { 640, 480 } }, .rawSizes = { { 1800, 1350 } }, .rawJpegAvailable = true,
+        } }; },
+        .configure = [](std::uint64_t, const media::CameraOutputs& outputs, const media::CameraRequest&) {
+            CHECK((outputs.rawSize == ui::IntSize{ 1800, 1350 } && outputs.jpegSize == ui::IntSize{ 640, 480 }));
+            return true;
+        },
+        .close = [](std::uint64_t) {},
+        .openRaw = [](const std::string&, media::CameraHost::Callbacks callbacks) {
+            rt::Dispatcher::Main().Post(std::move(callbacks.onOpened));
+            return std::uint64_t(1);
+        },
+        .captureRaw = [](std::uint64_t, const media::CameraRequest&, int, int, media::CameraHost::RawCallbacks callbacks) {
+            if (callbacks.onStarted) callbacks.onStarted();
+            callbacks.onFinished({ 'I', 'I', 42, 0 }, { 0xFF, 0xD8 }, {});
+        },
+    });
+    int discovered = 0;
+    CHECK(kiln_camera_query_raw_capabilities("raw", { [](void* user, const kiln_camera_raw_capabilities* c) {
+        ++*static_cast<int*>(user);
+        CHECK(c->simultaneous_jpeg && c->raw.count == 1 && c->raw.items && c->raw.items[0].width == 1800);
+    }, &discovered, nullptr }));
+    CHECK(discovered == 1 && !kiln_camera_query_raw_capabilities("missing", {}));
+    Harness h;
+    kiln_camera* camera = nullptr;
+    h.composition.SetContent([&] {
+        kiln_camera_options options;
+        kiln_camera_options_init(&options);
+        options.image_capture = true;
+        options.image_capture_format = KILN_CAMERA_CAPTURE_RAW_JPEG;
+        camera = kiln_remember_camera_with_options(KILN_HERE, "raw", &options);
+    });
+    h.Pump();
+    CHECK(camera != nullptr);
+    struct Events { int starts = 0, finishes = 0, drops = 0; } modern, legacy;
+    kiln_camera_take_picture_with_dng(camera, nullptr, nullptr, 0, { [](void* user, const kiln_camera_picture_event_with_dng* e) {
+        auto& state = *static_cast<Events*>(user);
+        if (e->event.kind == KILN_CAMERA_PICTURE_STARTED) ++state.starts;
+        if (e->event.kind != KILN_CAMERA_PICTURE_FINISHED) return;
+        ++state.finishes;
+        CHECK(e->event.error == -1 && e->event.format == KILN_CAMERA_CAPTURE_RAW_JPEG && state.starts == 1);
+        CHECK(e->event.jpeg_size == 2 && e->event.jpeg && e->event.jpeg[1] == 0xD8);
+        CHECK(e->dng_size == 4 && e->dng && e->dng[2] == 42);
+    }, &modern, [](void* user) { ++static_cast<Events*>(user)->drops; } });
+    kiln_camera_take_picture_with_events(camera, nullptr, 0, { [](void* user, const kiln_camera_picture_event* e) {
+        auto& state = *static_cast<Events*>(user);
+        if (e->kind == KILN_CAMERA_PICTURE_STARTED) ++state.starts;
+        if (e->kind != KILN_CAMERA_PICTURE_FINISHED) return;
+        ++state.finishes;
+        CHECK(e->error == -1 && e->jpeg_size == 2 && e->jpeg && e->jpeg[0] == 0xFF);
+    }, &legacy, [](void* user) { ++static_cast<Events*>(user)->drops; } });
+    CHECK(modern.starts == 1 && modern.finishes == 1 && modern.drops == 1);
+    CHECK(legacy.starts == 1 && legacy.finishes == 1 && legacy.drops == 1);
+}
+
 TEST(CApiCameraRecordingDestinations) {
     media::CameraHost::Callbacks cameraCallbacks;
     media::RecordingCallbacks callbacks;

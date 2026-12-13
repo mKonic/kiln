@@ -1381,6 +1381,11 @@ orientation. `RawJpeg` submits both outputs in one request. With no output paths
 returns `dng` and, for `RawJpeg`, `jpeg`. For RAW-only saves, use `OutputFileOptions::file`; for
 `RawJpeg`, use `file` for the JPEG and `rawFile` for the DNG. The files finalize separately as
 `savedUri` and `savedRawUri`. Unavailable combinations fail instead of substituting JPEG.
+C apps can use `kiln_camera_query_raw_capabilities`, select `KILN_CAMERA_CAPTURE_RAW` or
+`KILN_CAMERA_CAPTURE_RAW_JPEG`, and receive both images with `kiln_camera_take_picture_with_dng`.
+The older JPEG event layout is unchanged. The same APIs are exposed as kiln++
+`Camera::queryRawCapabilities` and `takePictureWithDng` and as Rust
+`raw_capture_capabilities` and `Camera::take_picture_with_dng`.
 
 For multi-camera use, `AvailableConcurrentCameraInfos()` in `<kiln/media/ConcurrentCamera.h>`
 lists the pairs Android declares it can configure together. Two cameras listed by `Cameras()`

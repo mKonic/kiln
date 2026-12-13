@@ -1353,7 +1353,8 @@ typedef enum kiln_camera_extension_mode {
     KILN_CAMERA_EXTENSION_NIGHT, KILN_CAMERA_EXTENSION_FACE_RETOUCH, KILN_CAMERA_EXTENSION_AUTO
 } kiln_camera_extension_mode;
 typedef enum kiln_camera_capture_format {
-    KILN_CAMERA_CAPTURE_JPEG, KILN_CAMERA_CAPTURE_JPEG_ULTRA_HDR
+    KILN_CAMERA_CAPTURE_JPEG, KILN_CAMERA_CAPTURE_JPEG_ULTRA_HDR,
+    KILN_CAMERA_CAPTURE_RAW, KILN_CAMERA_CAPTURE_RAW_JPEG
 } kiln_camera_capture_format;
 typedef enum kiln_camera_still_option {
     KILN_CAMERA_STILL_POSTVIEW = 1
@@ -1403,6 +1404,17 @@ typedef struct kiln_fn_camera_capabilities {
     void (*drop)(void* user);
 } kiln_fn_camera_capabilities;
 KILN_API bool kiln_camera_query_extension_capabilities(const char* camera_id, int32_t mode, kiln_fn_camera_capabilities callback);
+/* Ordinary RAW formats. Arrays are borrowed only during the synchronous callback. */
+typedef struct kiln_camera_raw_capabilities {
+    kiln_camera_sizes raw;
+    bool simultaneous_jpeg;
+} kiln_camera_raw_capabilities;
+typedef struct kiln_fn_camera_raw_capabilities {
+    void (*call)(void* user, const kiln_camera_raw_capabilities* capabilities);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_raw_capabilities;
+KILN_API bool kiln_camera_query_raw_capabilities(const char* camera_id, kiln_fn_camera_raw_capabilities callback);
 
 /* A shot reports supported events first, then its result. Borrowed strings, JPEG bytes and
  * bitmap last through the callback. Retain the bitmap explicitly to draw it later. */
@@ -1425,6 +1437,22 @@ typedef struct kiln_fn_camera_picture_event {
     void (*drop)(void* user);
 } kiln_fn_camera_picture_event;
 KILN_API void kiln_camera_take_picture_with_events(kiln_camera* camera, const char* file, int32_t display_rotation, kiln_fn_camera_picture_event callback);
+/* Picture events with an additional DNG payload. Legacy event layout is unchanged. All pointers
+ * are borrowed for the callback. RAW-only uses file for its DNG; RAW+JPEG uses raw_file for DNG
+ * and file for JPEG. A null/empty path delivers that image in memory. */
+typedef struct kiln_camera_picture_event_with_dng {
+    kiln_camera_picture_event event;
+    const char* saved_raw_uri;
+    const uint8_t* dng;
+    size_t dng_size;
+} kiln_camera_picture_event_with_dng;
+typedef struct kiln_fn_camera_picture_event_with_dng {
+    void (*call)(void* user, const kiln_camera_picture_event_with_dng* event);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_picture_event_with_dng;
+KILN_API void kiln_camera_take_picture_with_dng(kiln_camera* camera, const char* file, const char* raw_file,
+                                               int32_t display_rotation, kiln_fn_camera_picture_event_with_dng callback);
 /* A recording (Recorder): events as VideoRecordEvent (type 0 start, 1 status, 2 pause, 3 resume,
  * 4 finalize, with its error code; uri: the file on finalize). */
 typedef struct kiln_recording kiln_recording;

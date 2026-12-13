@@ -111,6 +111,32 @@ pub struct ExtensionCapabilities {
     pub controls: ExtensionControls,
 }
 
+fn copy_sizes(s: sys::kiln_camera_sizes) -> Vec<(i32, i32)> {
+    if s.count == 0 || s.items.is_null() { return Vec::new(); }
+    unsafe { std::slice::from_raw_parts(s.items, s.count) }.iter().map(|s| (s.width, s.height)).collect()
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct RawCaptureCapabilities {
+    pub raw: Vec<(i32, i32)>,
+    pub simultaneous_jpeg: bool,
+}
+
+/// Declared ordinary RAW_SENSOR sizes usable for DNG capture, if available.
+pub fn raw_capture_capabilities(camera_id: &str) -> Option<RawCaptureCapabilities> {
+    let id = CStrBuf::new(camera_id);
+    let output = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let target = output.clone();
+    let callback = move |p: *const sys::kiln_camera_raw_capabilities| {
+        if let Some(c) = unsafe { p.as_ref() } {
+            *target.borrow_mut() = Some(RawCaptureCapabilities { raw: copy_sizes(c.raw), simultaneous_jpeg: c.simultaneous_jpeg });
+        }
+    };
+    unsafe { sys::kiln_camera_query_raw_capabilities(id.ptr(), callback.into_callback()) };
+    let result = output.borrow_mut().take();
+    result
+}
+
 /// Copies declared output sizes and controls. A supported mode does not guarantee every
 /// combination can configure. YUV still sizes do not imply ImageAnalysis support.
 pub fn extension_capabilities(camera_id: &str, mode: i32) -> Option<ExtensionCapabilities> {
@@ -121,12 +147,8 @@ pub fn extension_capabilities(camera_id: &str, mode: i32) -> Option<ExtensionCap
     let target = output.clone();
     let callback = move |p: *const sys::kiln_camera_extension_capabilities| {
         let Some(c) = (unsafe { p.as_ref() }) else { return; };
-        let sizes = |s: sys::kiln_camera_sizes| {
-            if s.count == 0 || s.items.is_null() { return Vec::new(); }
-            unsafe { std::slice::from_raw_parts(s.items, s.count) }.iter().map(|s| (s.width, s.height)).collect()
-        };
         *target.borrow_mut() = Some(ExtensionCapabilities {
-            preview: sizes(c.preview), jpeg: sizes(c.jpeg), yuv_still: sizes(c.yuv_still), jpeg_ultra_hdr: sizes(c.jpeg_ultra_hdr),
+            preview: copy_sizes(c.preview), jpeg: copy_sizes(c.jpeg), yuv_still: copy_sizes(c.yuv_still), jpeg_ultra_hdr: copy_sizes(c.jpeg_ultra_hdr),
             strength: c.strength, current_mode: c.current_mode, postview: c.postview, capture_progress: c.capture_progress,
             controls: ExtensionControls { zoom_ratio: c.zoom_ratio, crop_region: c.crop_region, autofocus: c.autofocus,
                 af_regions: c.af_regions, ae_regions: c.ae_regions, awb_regions: c.awb_regions, flash: c.flash, torch: c.torch,
@@ -159,34 +181,62 @@ pub enum PictureEvent<'a> {
     Finished { error: i32, message: String, saved_uri: String, jpeg: &'a [u8], rotation: i32, format: i32 },
 }
 
+/// A picture event with the optional in-memory DNG or its saved path. The JPEG event shape
+/// remains available through `event`, including STARTED, progress and postview when supported.
+pub struct PictureEventWithDng<'a> {
+    pub event: PictureEvent<'a>,
+    pub dng: &'a [u8],
+    pub saved_raw_uri: String,
+}
+
+fn picture_event(e: &sys::kiln_camera_picture_event) -> Option<PictureEvent<'_>> {
+    use crate::from_c;
+    use sys::kiln_camera_picture_event_kind::*;
+    Some(match e.kind {
+        x if x == KILN_CAMERA_PICTURE_STARTED as i32 => PictureEvent::Started,
+        x if x == KILN_CAMERA_PICTURE_PROGRESS as i32 => PictureEvent::Progress(e.progress),
+        x if x == KILN_CAMERA_PICTURE_POSTVIEW as i32 && !e.postview.is_null() => {
+            PictureEvent::Postview(PostviewBitmap(unsafe { sys::kiln_image_bitmap_retain(e.postview) }))
+        }
+        x if x == KILN_CAMERA_PICTURE_FINISHED as i32 => {
+            let jpeg = if e.jpeg.is_null() || e.jpeg_size == 0 { &[] } else {
+                unsafe { std::slice::from_raw_parts(e.jpeg, e.jpeg_size) }
+            };
+            PictureEvent::Finished { error: e.error, message: from_c(e.message), saved_uri: from_c(e.saved_uri),
+                                     jpeg, rotation: e.rotation, format: e.format }
+        }
+        _ => return None,
+    })
+}
+
 impl Camera {
     /// `None` returns the encoded JPEG in `Finished` rather than writing a file. Requested
     /// extension events depend on the session and can precede an error instead of a success.
     pub fn take_picture_with_events(&self, file: Option<&str>, display_rotation: i32,
                                     mut listener: impl for<'a> FnMut(PictureEvent<'a>) + 'static) {
-        use crate::from_c;
-        use sys::kiln_camera_picture_event_kind::*;
         let file = file.map(CStrBuf::new);
         let callback = move |p: *const sys::kiln_camera_picture_event| {
-            let Some(e) = (unsafe { p.as_ref() }) else { return; };
-            match e.kind {
-                x if x == KILN_CAMERA_PICTURE_STARTED as i32 => listener(PictureEvent::Started),
-                x if x == KILN_CAMERA_PICTURE_PROGRESS as i32 => listener(PictureEvent::Progress(e.progress)),
-                x if x == KILN_CAMERA_PICTURE_POSTVIEW as i32 && !e.postview.is_null() => {
-                    let raw = unsafe { sys::kiln_image_bitmap_retain(e.postview) };
-                    listener(PictureEvent::Postview(PostviewBitmap(raw)));
-                }
-                x if x == KILN_CAMERA_PICTURE_FINISHED as i32 => {
-                    let jpeg = if e.jpeg.is_null() || e.jpeg_size == 0 { &[] } else {
-                        unsafe { std::slice::from_raw_parts(e.jpeg, e.jpeg_size) }
-                    };
-                    listener(PictureEvent::Finished { error: e.error, message: from_c(e.message), saved_uri: from_c(e.saved_uri),
-                                                      jpeg, rotation: e.rotation, format: e.format });
-                }
-                _ => {}
-            }
+            if let Some(event) = unsafe { p.as_ref() }.and_then(picture_event) { listener(event); }
         };
         unsafe { sys::kiln_camera_take_picture_with_events(self.0, file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr),
                                                             display_rotation, callback.into_callback()) };
+    }
+
+    /// For RAW, `file` is its DNG path. For RAW+JPEG, `file` is the JPEG path and `raw_file`
+    /// is the DNG path. `None` returns that format's bytes borrowed for the callback.
+    pub fn take_picture_with_dng(&self, file: Option<&str>, raw_file: Option<&str>, display_rotation: i32,
+                                 mut listener: impl for<'a> FnMut(PictureEventWithDng<'a>) + 'static) {
+        let file = file.map(CStrBuf::new);
+        let raw_file = raw_file.map(CStrBuf::new);
+        let callback = move |p: *const sys::kiln_camera_picture_event_with_dng| {
+            let Some(e) = (unsafe { p.as_ref() }) else { return; };
+            let Some(event) = picture_event(&e.event) else { return; };
+            let dng = if e.dng.is_null() || e.dng_size == 0 { &[] } else {
+                unsafe { std::slice::from_raw_parts(e.dng, e.dng_size) }
+            };
+            listener(PictureEventWithDng { event, dng, saved_raw_uri: crate::from_c(e.saved_raw_uri) });
+        };
+        unsafe { sys::kiln_camera_take_picture_with_dng(self.0, file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr),
+            raw_file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr), display_rotation, callback.into_callback()) };
     }
 }
