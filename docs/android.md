@@ -1363,10 +1363,13 @@ still target is not available to `TakePicture` unless still capture is enabled. 
 confirmed by actual capture results, and metering ignores unsupported planes when the action
 contains supported ones.
 
-For a mode that declares JPEG/R on Android 15 or later, set
-`ImageCaptureOptions::outputFormat` to `ImageCaptureFormat::JpegUltraHdr` to capture Ultra HDR
-with its gain map intact. This request fails if JPEG/R is unavailable. The default JPEG output
-uses the mode's JPEG buffer when available, or encodes its YUV still buffer as JPEG.
+Set `ImageCaptureOptions::outputFormat` to `ImageCaptureFormat::JpegUltraHdr` to capture Ultra HDR
+with its gain map intact. For an ordinary camera on Android 14 or later, `CameraInfo::jpegRSizes`
+reports available JPEG/R sizes separately from SDR JPEG sizes, honoring CameraX's Pixel color-fix
+check. A vendor extension can declare its own JPEG/R output on Android 15 or later. An explicit
+Ultra HDR request fails if that stream or output combination is unavailable; it never returns an
+SDR JPEG instead. The default JPEG output uses the mode's JPEG buffer when available, or encodes
+an extension's YUV still buffer as JPEG.
 
 For multi-camera use, `AvailableConcurrentCameraInfos()` in `<kiln/media/ConcurrentCamera.h>`
 lists the pairs Android declares it can configure together. Two cameras listed by `Cameras()`

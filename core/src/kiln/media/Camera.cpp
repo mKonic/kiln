@@ -955,6 +955,8 @@ namespace kiln::media {
         }
         const auto regularPreviewSizes = extended && options.videoCapture ? m.info.previewSizes : std::vector<ui::IntSize>{};
         const auto& routes = options.physicalCameras;
+        const auto* ic = options.imageCapture ? &*options.imageCapture : nullptr;
+        const bool ultraHdr = ic && ic->outputFormat == ImageCaptureFormat::JpegUltraHdr;
         if (!routes.Empty()) {
             if (extended) {
                 m.OnError(CameraState::Error::StreamConfig, "Vendor extensions cannot select individual physical outputs.");
@@ -972,7 +974,7 @@ namespace kiln::media {
             }
             if (!canRoute(routes.preview, true, &PhysicalCameraInfo::previewSizes) ||
                 !canRoute(routes.secondaryPreview, true, &PhysicalCameraInfo::previewSizes) ||
-                !canRoute(routes.imageCapture, options.imageCapture.has_value(), &PhysicalCameraInfo::jpegSizes) ||
+                !canRoute(routes.imageCapture, ic != nullptr, ultraHdr ? &PhysicalCameraInfo::jpegRSizes : &PhysicalCameraInfo::jpegSizes) ||
                 !canRoute(routes.imageAnalysis, options.imageAnalysis.has_value(), &PhysicalCameraInfo::yuvSizes) ||
                 !canRoute(routes.videoCapture, options.videoCapture.has_value(), &PhysicalCameraInfo::previewSizes)) {
                 m.OnError(CameraState::Error::StreamConfig, "The logical camera does not expose the requested physical outputs.");
@@ -1038,9 +1040,12 @@ namespace kiln::media {
                 if (caps->strengthAvailable) s.extensionStrength = 100;
                 if (caps->currentModeAvailable) s.currentExtensionMode = options.extensionMode;
             });
-        } else if (options.imageCapture && options.imageCapture->outputFormat != ImageCaptureFormat::Jpeg) {
-            m.OnError(CameraState::Error::StreamConfig, "This still format requires a supported extension session.");
-            return;
+        } else if (ic) {
+            if (!ultraHdr && ic->outputFormat != ImageCaptureFormat::Jpeg) {
+                m.OnError(CameraState::Error::StreamConfig, "Invalid still capture format.");
+                return;
+            }
+            if (ultraHdr) m.outputs.stillBufferFormat = StillBufferFormat::JpegR;
         }
         m.SetState([&](CameraState& s) {
             s.zoom = m.Zoom(1);
@@ -1056,10 +1061,16 @@ namespace kiln::media {
             });
             return;
         }
-        const ImageCaptureOptions* ic = options.imageCapture ? &*options.imageCapture : nullptr;
         if (ic) {
             const auto* sensor = m.Physical(routes.imageCapture);
-            m.outputs.jpegSize = ChooseCaptureSize(sensor ? sensor->jpegSizes : m.info.jpegSizes, ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f);
+            const auto& sizes = extended ? m.info.jpegSizes
+                : sensor ? (ultraHdr ? sensor->jpegRSizes : sensor->jpegSizes)
+                         : (ultraHdr ? m.info.jpegRSizes : m.info.jpegSizes);
+            m.outputs.jpegSize = ChooseCaptureSize(sizes, ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f);
+            if (ultraHdr && m.outputs.jpegSize.width <= 0) {
+                m.OnError(CameraState::Error::StreamConfig, "The camera does not report an Ultra HDR still output.");
+                return;
+            }
         } else if (extended) {
             // CameraX pairs Preview (including StreamSharing) with an internal still use case.
             // This reader is not accessible to the app without imageCapture in CameraOptions.

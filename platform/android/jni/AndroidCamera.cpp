@@ -20,6 +20,7 @@
 #include <aaudio/AAudio.h>
 #include <android/log.h>
 #include <android/native_window.h>
+#include <android/native_window_jni.h>
 #include <camera/NdkCameraDevice.h>
 #include <camera/NdkCameraManager.h>
 #include <camera/NdkCameraMetadata.h>
@@ -34,10 +35,12 @@
 #include <ctime>
 #include <fcntl.h>
 #include <sys/statvfs.h>
+#include <sys/system_properties.h>
 #include <thread>
 #include <unistd.h>
 
 #include <algorithm>
+#include <charconv>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -72,6 +75,61 @@ namespace kiln::android {
             std::atomic<std::int64_t> sensorUs{ -1 };
         };
 
+        const jvm::Global<jclass>& JpegRClass() {
+            static const auto cls = jvm::FindClass("dev/kiln/KilnCameraJpegR");
+            return cls;
+        }
+
+        std::vector<ui::IntSize> JpegRSizes(const std::string& id) {
+            // CameraX's pinned BackportedFixManager uses this AOSP bit set; alias 5 is KI_398591036.
+            static const bool backportedFix = [] {
+                bool fixed = false;
+                if (const auto* property = __system_property_find("ro.build.backported_fixes.alias_bitset.long_list")) {
+                    __system_property_read_callback(property, [](void* cookie, const char*, const char* value, std::uint32_t) {
+                        const auto word = std::string_view(value).substr(0, std::string_view(value).find(','));
+                        std::int64_t bits = 0;
+                        const auto end = word.data() + word.size();
+                        const auto result = std::from_chars(word.data(), end, bits);
+                        *static_cast<bool*>(cookie) = result.ec == std::errc{} && result.ptr == end && (bits & (1 << 5));
+                    }, &fixed);
+                }
+                return fixed;
+            }();
+            try {
+                auto* env = jvm::Env();
+                const auto cls = JpegRClass().get();
+                static const auto query = jvm::detail::StaticMethod(env, cls, "sizes", "(Ljava/lang/String;Z)[I");
+                const auto camera = jvm::ToJava(env, id);
+                jvm::Local<jintArray> result(static_cast<jintArray>(env->CallStaticObjectMethod(cls, query, camera.get(), jboolean(backportedFix))), env);
+                jvm::Check(env);
+                if (!result) return {};
+                const auto length = env->GetArrayLength(result.get());
+                std::vector<jint> sizes(static_cast<std::size_t>(length));
+                if (length > 0) env->GetIntArrayRegion(result.get(), 0, length, sizes.data());
+                jvm::Check(env);
+                std::vector<ui::IntSize> out;
+                for (std::size_t i = 0; i + 1 < sizes.size(); i += 2)
+                    if (sizes[i] > 0 && sizes[i + 1] > 0) out.push_back({ sizes[i], sizes[i + 1] });
+                return out;
+            } catch (const std::exception&) { return {}; }
+        }
+
+        struct JpegRReader {
+            jvm::Global<jobject> peer;
+            ANativeWindow* window = nullptr;
+
+            ~JpegRReader() {
+                if (window) ANativeWindow_release(window);
+                if (!peer) return;
+                try {
+                    auto* env = jvm::Env();
+                    static const auto close = jvm::detail::Method(env, JpegRClass().get(), "close", "()V");
+                    env->CallVoidMethod(peer.get(), close);
+                    jvm::Check(env);
+                } catch (const std::exception&) {}
+            }
+        };
+
         struct Device {
             std::uint64_t handle = 0;
             ACameraDevice* device = nullptr;
@@ -87,7 +145,8 @@ namespace kiln::android {
             ACameraOutputTarget* jpegTarget = nullptr;
             ACaptureRequest* repeating = nullptr;
             AImageReader* reader = nullptr;
-            ANativeWindow* readerWindow = nullptr;   // owned by the reader
+            std::unique_ptr<JpegRReader> jpegRReader;
+            ANativeWindow* readerWindow = nullptr;   // owned by reader or jpegRReader
             AImageReader* analysis = nullptr;        // YUV_420_888 frames for ImageAnalysis
             ANativeWindow* analysisWindow = nullptr;
             ACaptureSessionOutput* analysisOutput = nullptr;
@@ -170,6 +229,8 @@ namespace kiln::android {
                 CloseSession();
                 if (device) ACameraDevice_close(std::exchange(device, nullptr));
                 if (reader) AImageReader_delete(std::exchange(reader, nullptr));
+                jpegRReader.reset();
+                readerWindow = nullptr;
                 if (analysis) AImageReader_delete(std::exchange(analysis, nullptr));
             }
         };
@@ -255,6 +316,7 @@ namespace kiln::android {
                     if (!meta) continue;
                     media::PhysicalCameraInfo sensor{ .id = jvm::ToString(env, physicalId.get()) };
                     ReadStreamInfo(meta.get(), sensor);
+                    sensor.jpegRSizes = JpegRSizes(sensor.id);
                     out.push_back(std::move(sensor));
                 }
             } catch (const std::exception&) { return {}; }
@@ -303,6 +365,7 @@ namespace kiln::android {
                 if (get(ACAMERA_CONTROL_AE_LOCK_AVAILABLE)) info.aeLockAvailable = e.data.u8[0] == ACAMERA_CONTROL_AE_LOCK_AVAILABLE_TRUE;
                 if (get(ACAMERA_CONTROL_AWB_LOCK_AVAILABLE)) info.awbLockAvailable = e.data.u8[0] == ACAMERA_CONTROL_AWB_LOCK_AVAILABLE_TRUE;
                 ACameraMetadata_free(meta);
+                info.jpegRSizes = JpegRSizes(info.id);
                 out.push_back(std::move(info));
             }
             ACameraManager_deleteCameraIdList(ids);
@@ -442,6 +505,62 @@ namespace kiln::android {
             });
         }
 
+        void PostStillImage(const std::shared_ptr<Device>& d, std::uintptr_t token, std::int64_t timestamp,
+                            std::vector<std::uint8_t> jpeg) {
+            if (!token || timestamp <= 0) return;
+            d->main->PostFromAnyThread([d, token, timestamp, jpeg = std::move(jpeg)]() mutable {
+                if (d->stillToken != token) return;
+                d->still->match.AddImage(timestamp, std::move(jpeg));
+                TryFinishStill(*d);
+            });
+        }
+
+        jlong JNICALL JpegRStillToken(JNIEnv*, jclass, jlong handle) {
+            auto d = Find(std::uint64_t(handle));
+            return d ? jlong(d->stillToken.load()) : 0;
+        }
+
+        void JNICALL OnJpegR(JNIEnv* env, jclass, jlong handle, jlong token, jlong timestamp,
+                            jobject data, jint offset, jint length) {
+            auto d = Find(std::uint64_t(handle));
+            if (!d || token <= 0 || timestamp <= 0 || d->stillToken != std::uintptr_t(token)) return;
+            std::vector<std::uint8_t> jpeg;
+            if (data && offset >= 0 && length > 0 && jlong(offset) + length <= env->GetDirectBufferCapacity(data)) {
+                if (auto* begin = static_cast<const std::uint8_t*>(env->GetDirectBufferAddress(data)))
+                    jpeg.assign(begin + offset, begin + offset + length);
+            }
+            PostStillImage(d, std::uintptr_t(token), timestamp, std::move(jpeg));
+        }
+
+        std::unique_ptr<JpegRReader> OpenJpegR(std::uint64_t handle, ui::IntSize size) {
+            try {
+                auto* env = jvm::Env();
+                const auto cls = JpegRClass().get();
+                static const bool registered = [&] {
+                    const JNINativeMethod callbacks[]{
+                        { "nativeStillToken", "(J)J", reinterpret_cast<void*>(&JpegRStillToken) },
+                        { "nativeImage", "(JJJLjava/nio/ByteBuffer;II)V", reinterpret_cast<void*>(&OnJpegR) },
+                    };
+                    const auto status = env->RegisterNatives(cls, callbacks, std::size(callbacks));
+                    jvm::Check(env);
+                    return status == JNI_OK;
+                }();
+                if (!registered) return {};
+                static const auto open = jvm::detail::StaticMethod(env, cls, "open", "(JII)Ldev/kiln/KilnCameraJpegR;");
+                static const auto surface = jvm::detail::Method(env, cls, "surface", "()Landroid/view/Surface;");
+                auto reader = std::make_unique<JpegRReader>();
+                jvm::Local<jobject> peer(env->CallStaticObjectMethod(cls, open, jlong(handle), jint(size.width), jint(size.height)), env);
+                jvm::Check(env);
+                if (!peer) return {};
+                reader->peer = jvm::Global(peer.get(), env);
+                jvm::Local<jobject> window(env->CallObjectMethod(peer.get(), surface), env);
+                jvm::Check(env);
+                if (!window) return {};
+                reader->window = ANativeWindow_fromSurface(env, window.get());
+                return reader->window ? std::move(reader) : nullptr;
+            } catch (const std::exception&) { return {}; }
+        }
+
         void OnJpeg(void* context, AImageReader* reader) {
             auto d = Find(context);
             if (!d) return;
@@ -459,12 +578,7 @@ namespace kiln::android {
             }
             AImage_delete(image);
             guard.unlock();
-            if (!token || timestamp <= 0) return;
-            d->main->PostFromAnyThread([d, token, timestamp, jpeg = std::move(jpeg)]() mutable {
-                if (d->stillToken != token) return;
-                d->still->match.AddImage(timestamp, std::move(jpeg));
-                TryFinishStill(*d);
-            });
+            PostStillImage(d, token, timestamp, std::move(jpeg));
         }
 
         // The latest YUV frame to the analyzer, on the reader's thread (older ones are dropped).
@@ -548,11 +662,19 @@ namespace kiln::android {
             d->settings = request;
             d->lastOutputs = outputs;
             void* ctx = Context(handle);
-            if (outputs.jpegSize.width > 0 && !d->reader) {
-                if (AImageReader_new(outputs.jpegSize.width, outputs.jpegSize.height, AIMAGE_FORMAT_JPEG, 2, &d->reader) != AMEDIA_OK) return false;
-                AImageReader_ImageListener listener{ ctx, &OnJpeg };
-                AImageReader_setImageListener(d->reader, &listener);
-                AImageReader_getWindow(d->reader, &d->readerWindow);
+            if (outputs.jpegSize.width > 0 && !d->readerWindow) {
+                if (outputs.stillBufferFormat == media::StillBufferFormat::JpegR) {
+                    d->jpegRReader = OpenJpegR(handle, outputs.jpegSize);
+                    if (!d->jpegRReader) return false;
+                    d->readerWindow = d->jpegRReader->window;
+                } else {
+                    if (outputs.stillBufferFormat != media::StillBufferFormat::Jpeg ||
+                        AImageReader_new(outputs.jpegSize.width, outputs.jpegSize.height, AIMAGE_FORMAT_JPEG, 2, &d->reader) != AMEDIA_OK)
+                        return false;
+                    AImageReader_ImageListener listener{ ctx, &OnJpeg };
+                    AImageReader_setImageListener(d->reader, &listener);
+                    AImageReader_getWindow(d->reader, &d->readerWindow);
+                }
             }
             if (outputs.analysisSize.width > 0 && !d->analysis) {
                 if (AImageReader_new(outputs.analysisSize.width, outputs.analysisSize.height, AIMAGE_FORMAT_YUV_420_888, 2, &d->analysis) != AMEDIA_OK)

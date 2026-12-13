@@ -1359,6 +1359,55 @@ TEST(CameraExtensionControlsUseDeclaredKeysAndCurrentRequestResults) {
     CHECK(torchDone == 2);
 }
 
+TEST(CameraOrdinaryUltraHdrUsesOnlyTheSelectedCameraJpegRStream) {
+    struct Reset { ~Reset() { SetCameraHost({}); } } reset;
+    CameraHost::Callbacks session;
+    CameraOutputs configured;
+    int opens = 0;
+    const std::vector<std::uint8_t> bytes{ 0xFF, 0xD8, 7, 8, 0xFF, 0xD9 };
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{
+            { .id = "back", .jpegSizes = { { 4000, 3000 } }, .jpegRSizes = { { 1280, 720 }, { 1600, 1200 } } },
+            { .id = "sdr", .jpegSizes = { { 4000, 3000 } } },
+        }; },
+        .open = [&](const std::string&, CameraHost::Callbacks callbacks) { session = std::move(callbacks); return std::uint64_t(++opens); },
+        .configure = [&](std::uint64_t, const CameraOutputs& outputs, const CameraRequest&) { configured = outputs; return true; },
+        .physicalCameras = [](const std::string&) { return std::vector<PhysicalCameraInfo>{
+            { .id = "hdr-sensor", .jpegRSizes = { { 1024, 768 } } },
+            { .id = "sdr-sensor", .jpegSizes = { { 1920, 1440 } } },
+        }; },
+        .captureWithEvents = [&](std::uint64_t, const CameraRequest&, int, int, auto callbacks) { callbacks.onJpeg(bytes, {}); },
+    });
+    const auto hdr = ImageCaptureOptions{ .outputFormat = ImageCaptureFormat::JpegUltraHdr };
+    {
+        Camera camera("back", { .imageCapture = hdr });
+        session.onOpened();
+        CHECK((configured.jpegSize == ui::IntSize{ 1600, 1200 } && configured.stillBufferFormat == StillBufferFormat::JpegR));
+        int completed = 0;
+        camera.TakePicture({}, [&](auto result) {
+            CHECK(result.error == ImageCaptureResult::Error::None && result.format == hdr.outputFormat && result.jpeg == bytes);
+            ++completed;
+        });
+        CHECK(completed == 1);
+    }
+    {
+        Camera camera("back", { .imageCapture = hdr, .physicalCameras = { .imageCapture = "hdr-sensor" } });
+        session.onOpened();
+        CHECK((configured.jpegSize == ui::IntSize{ 1024, 768 } && configured.stillBufferFormat == StillBufferFormat::JpegR));
+        CHECK(configured.physicalCameras.imageCapture == "hdr-sensor");
+    }
+    {
+        Camera camera("back", { .imageCapture = ImageCaptureOptions{} });
+        session.onOpened();
+        CHECK((configured.jpegSize == ui::IntSize{ 4000, 3000 } && configured.stillBufferFormat == StillBufferFormat::Jpeg));
+    }
+    Camera unsupported("sdr", { .imageCapture = hdr });
+    Camera unsupportedRoute("back", { .imageCapture = hdr, .physicalCameras = { .imageCapture = "sdr-sensor" } });
+    CHECK(unsupported.State().type == CameraState::Type::Closed && unsupported.State().error == CameraState::Error::StreamConfig);
+    CHECK(unsupportedRoute.State().type == CameraState::Type::Closed && unsupportedRoute.State().error == CameraState::Error::StreamConfig);
+    CHECK(opens == 3);
+}
+
 TEST(CameraExtensionStillFormatUsesDeclaredBuffersWithoutDowngradingHdr) {
     struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
     SetCameraExtensionQuery([](std::string_view, ExtensionMode mode) {

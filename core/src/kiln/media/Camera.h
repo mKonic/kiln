@@ -58,6 +58,7 @@ namespace kiln::media {
         int maxAfRegions = 0, maxAeRegions = 0, maxAwbRegions = 0;   // CONTROL_MAX_REGIONS
         std::vector<int> afModes, aeModes;          // CONTROL_AF / AE_AVAILABLE_MODES
         bool aeLockAvailable = false, awbLockAvailable = false;
+        std::vector<ui::IntSize> jpegRSizes;        // Ultra HDR JPEG/R, not ordinary SDR JPEG.
         bool operator==(const CameraInfo&) const = default;
     };
 
@@ -69,7 +70,7 @@ namespace kiln::media {
         std::string id;
         LensFacing facing = LensFacing::Back;
         int sensorOrientation = 0;
-        std::vector<ui::IntSize> previewSizes, jpegSizes, yuvSizes;
+        std::vector<ui::IntSize> previewSizes, jpegSizes, yuvSizes, jpegRSizes;
         bool operator==(const PhysicalCameraInfo&) const = default;
     };
     std::vector<PhysicalCameraInfo> PhysicalCameraInfos(const std::string& logicalCameraId);
