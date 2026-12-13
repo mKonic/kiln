@@ -708,6 +708,13 @@ namespace kiln::android {
             // drains and starts again with its format.
             std::vector<std::vector<std::uint8_t>> pendingConfig;
             AMediaFormat* reinitFormat = nullptr;
+            struct ProtectionChange {
+                bool protectedFormat = false;
+                std::shared_ptr<const media::stream::DrmInitData> init;
+                std::optional<media::stream::Uuid> firstKey;
+                std::int64_t firstPresentationUs = media::stream::kTimeUnset;
+            };
+            std::optional<ProtectionChange> reinitProtection;
 
             void ReleaseCodec() {
                 codecHasOutputFormat = false;
@@ -1173,10 +1180,13 @@ namespace kiln::android {
                     track->drmProtected = track->protectedStreamFormat || ProtectedFormat(track->format) || (track->extractor && EncryptedSample(track->extractor));
                     protectedContent |= track->drmProtected;
                 }
-                if (!protectedContent) return true;
+                return !protectedContent || OpenSelectedDrm();
+            }
+
+            bool OpenSelectedDrm() {
                 if (!m_DrmOptions || m_Rtsp) { ProtectionError(); return false; }
                 for (const auto* track : { m_Video.get(), m_Audio.get() }) {
-                    if (track && track->streamProtection && !FindDrmScheme(*track->streamProtection, m_DrmOptions->scheme)) {
+                    if (track && track->drmProtected && track->streamProtection && !FindDrmScheme(*track->streamProtection, m_DrmOptions->scheme)) {
                         Fail("The selected track does not declare the configured DRM scheme.", media::PlaybackException::DrmSchemeUnsupported);
                         return false;
                     }
@@ -1423,17 +1433,20 @@ namespace kiln::android {
                 }
             }
 
-            bool CreateAudioCodec() {
+            bool CreateAudioCodec(bool keepOutput = false) {
                 Track& t = *m_Audio;
                 t.codec = AMediaCodec_createDecoderByType(t.mime.c_str());
                 if (!t.codec || AMediaCodec_configure(t.codec, t.format, nullptr, t.drmProtected ? m_DrmSession->Crypto() : nullptr, 0) != AMEDIA_OK || AMediaCodec_start(t.codec) != AMEDIA_OK) {
                     Fail("no decoder for " + t.mime, media::PlaybackException::DecoderInitFailed);
                     return false;
                 }
+                const int oldRate = m_SampleRate, oldChannels = m_Channels;
                 AMediaFormat_getInt32(t.format, AMEDIAFORMAT_KEY_SAMPLE_RATE, &m_SampleRate);
                 AMediaFormat_getInt32(t.format, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &m_Channels);
-                m_AudioOpened = false;
-                ConfigureSonic();
+                if (!keepOutput || oldRate != m_SampleRate || oldChannels != m_Channels) {
+                    m_AudioOpened = false;
+                    ConfigureSonic();
+                }
                 return true;
             }
 
@@ -1920,22 +1933,53 @@ namespace kiln::android {
                 t.reinitFormat = format;
             }
 
+            bool ChangeDecoderProtection(Track& t, Track::ProtectionChange next) {
+                t.protectedStreamFormat = t.drmProtected = next.protectedFormat;
+                t.streamProtection = std::move(next.init);
+                t.firstStreamKey = next.firstKey;
+                t.rotatedKeyRequest.reset();
+                if (t.drmProtected) {
+                    if (!m_DrmSession) return OpenSelectedDrm();
+                    return LoadRotatedKeys(t, t.streamProtection, t.firstStreamKey);
+                }
+                // The old codec has released MediaCrypto. A different selected track can still
+                // be bound to this session, and must keep its keys while this track goes clear.
+                const bool stillProtected = (m_Video && m_Video->drmProtected) || (m_Audio && m_Audio->drmProtected);
+                CancelRenewal(!stillProtected);
+                if (!stillProtected) {
+                    m_DrmSession.reset();
+                    m_InitialDrmRequest = {};
+                }
+                return true;
+            }
+
             // The drained decoder gives way to one for the new format.
             void Reinitialize(Track& t) {
+                const auto oldMime = t.mime;
+                auto protection = std::exchange(t.reinitProtection, {});
                 AMediaFormat_delete(t.format);
                 t.format = std::exchange(t.reinitFormat, nullptr);
                 const char* mime = nullptr;
                 AMediaFormat_getString(t.format, AMEDIAFORMAT_KEY_MIME, &mime);
                 t.mime = mime ? mime : "";
                 t.ReleaseCodec();
-                t.inputDone = t.outputDone = false;
+                t.inputDone = t.outputDone = t.fed = false;
                 t.pendingConfig.clear();
+                if (protection && protection->firstPresentationUs != media::stream::kTimeUnset)
+                    t.seekTargetUs = std::max(t.seekTargetUs, protection->firstPresentationUs);
+                if (protection && !ChangeDecoderProtection(t, std::move(*protection))) return;
+                if (t.drmProtected && (protection || oldMime != t.mime)) {
+                    try {
+                        if (m_DrmSession->RequiresSecureDecoder(t.mime))
+                            return Fail("This DRM session requires a secure decoder and output path.", media::PlaybackException::DrmDisallowedOperation);
+                    } catch (const DrmPlaybackError& e) { return Fail(e.what(), e.code); }
+                }
                 if (&t == m_Video.get()) {
                     m_PendingVideo = -1;
                     if (m_LastWindow) CreateVideoCodec(m_LastWindow);
                     return;
                 }
-                CreateAudioCodec();
+                CreateAudioCodec(protection.has_value());
             }
 
             // The reader's items into the decoder: formats (codec-specific data, or a drain for a
@@ -2084,16 +2128,24 @@ namespace kiln::android {
                     if (item.kind == TrackReader::Item::Kind::Format) {
                         const bool sameProtection = item.protection == t.streamProtection ||
                             (item.protection && t.streamProtection && *item.protection == *t.streamProtection);
-                        if (item.protectedFormat != t.drmProtected)
-                            return Fail("Adaptive playback changed between clear and DRM decoder configurations.", media::PlaybackException::DrmContentError);
+                        const bool changesDecoderProtection = item.protectedFormat != t.drmProtected;
                         const bool changedKey = item.firstKey && item.firstKey != t.firstStreamKey;
-                        if (t.drmProtected && (!sameProtection || changedKey) && !LoadRotatedKeys(t, item.protection, item.firstKey)) return;
+                        if (!changesDecoderProtection && t.drmProtected && (!sameProtection || changedKey) &&
+                            !LoadRotatedKeys(t, item.protection, item.firstKey)) return;
                         CaptionPiece(t, item);
-                        if (item.minPresentationUs != media::stream::kTimeUnset) t.seekTargetUs = std::max(t.seekTargetUs, item.minPresentationUs);
-                        const char* mime = nullptr;
-                        AMediaFormat_getString(item.format.get(), AMEDIAFORMAT_KEY_MIME, &mime);
-                        const std::string m = mime ? mime : "";
-                        ApplyNewFormat(t, item.format.release(), m);
+                        if (changesDecoderProtection) {
+                            // Like a nonreusable format, this needs a fresh codec. Do not
+                            // change the old codec's DRM state while it is still draining.
+                            t.reinitProtection = Track::ProtectionChange{ item.protectedFormat, std::move(item.protection), item.firstKey,
+                                                                          item.minPresentationUs };
+                            t.reinitFormat = item.format.release();
+                        } else {
+                            if (item.minPresentationUs != media::stream::kTimeUnset)
+                                t.seekTargetUs = std::max(t.seekTargetUs, item.minPresentationUs);
+                            const char* mime = nullptr;
+                            AMediaFormat_getString(item.format.get(), AMEDIAFORMAT_KEY_MIME, &mime);
+                            ApplyNewFormat(t, item.format.release(), mime ? mime : "");
+                        }
                         t.pending.reset();
                         continue;
                     }
@@ -2855,6 +2907,7 @@ namespace kiln::android {
                         t->pendingConfig.clear();
                         if (t->reinitFormat) AMediaFormat_delete(t->reinitFormat);
                         t->reinitFormat = nullptr;
+                        t->reinitProtection.reset();
                     } else {
                         SeekProgressiveTrack(*t, us);
                     }
@@ -3058,11 +3111,14 @@ namespace kiln::android {
                     if (idx == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {
                         t.codecHasOutputFormat = true;
                         AMediaFormat* f = AMediaCodec_getOutputFormat(t.codec);
+                        const int oldRate = m_SampleRate, oldChannels = m_Channels;
                         AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_SAMPLE_RATE, &m_SampleRate);
                         AMediaFormat_getInt32(f, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &m_Channels);
                         AMediaFormat_delete(f);
-                        m_AudioOpened = false;
-                        ConfigureSonic();
+                        if (!m_AudioOpened || oldRate != m_SampleRate || oldChannels != m_Channels) {
+                            m_AudioOpened = false;
+                            ConfigureSonic();
+                        }
                         continue;
                     }
                     if (idx < 0) return;

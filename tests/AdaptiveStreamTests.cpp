@@ -441,23 +441,25 @@ clear.m4s
 
 TEST(AdaptiveStream_dash_drmFollowsTheSelectedPeriod) {
     HlsFixture f;
-    const auto period = [](const char* t, const char* kid) {
-        return std::string("<Period start=\"") + t + "\"><AdaptationSet id=\"1\" contentType=\"audio\" mimeType=\"audio/mp4\" codecs=\"mp4a.40.2\">"
-            "<ContentProtection schemeIdUri=\"urn:mpeg:dash:mp4protection:2011\" value=\"cenc\" cenc:default_KID=\"" + kid + "\"/>"
+    const auto period = [](const char* t, std::string_view kid = {}) {
+        const auto protection = kid.empty() ? std::string{} :
+            "<ContentProtection schemeIdUri=\"urn:mpeg:dash:mp4protection:2011\" value=\"cenc\" cenc:default_KID=\"" + std::string(kid) + "\"/>";
+        return std::string("<Period start=\"") + t + "\"><AdaptationSet id=\"1\" contentType=\"audio\" mimeType=\"audio/mp4\" codecs=\"mp4a.40.2\">" + protection +
             "<Representation id=\"r\" bandwidth=\"64000\"><SegmentTemplate timescale=\"1\" duration=\"2\" "
             "initialization=\"init.mp4\" media=\"audio.m4s\"/></Representation></AdaptationSet></Period>";
     };
-    f.http->Set("https://d/protected.mpd", "<MPD xmlns:cenc=\"urn:mpeg:cenc:2013\" type=\"static\" mediaPresentationDuration=\"PT4S\">" +
-        period("PT0S", "11223344-5566-7788-9900-aabbccddeeff") + period("PT2S", "22223344-5566-7788-9900-aabbccddeeff") + "</MPD>");
+    f.http->Set("https://d/protected.mpd", "<MPD xmlns:cenc=\"urn:mpeg:cenc:2013\" type=\"static\" mediaPresentationDuration=\"PT8S\">" + period("PT0S") +
+        period("PT2S", "11223344-5566-7788-9900-aabbccddeeff") + period("PT4S", "22223344-5566-7788-9900-aabbccddeeff") + period("PT6S") + "</MPD>");
     auto source = f.Open("https://d/protected.mpd");
     const auto timeline = source->Segments(0, 0);
-    CHECK(timeline.segments.size() == 2);
-    if (timeline.segments.size() != 2) return;
-    const auto& first = timeline.segments[0];
-    const auto& second = timeline.segments[1];
+    CHECK(timeline.segments.size() == 4);
+    if (timeline.segments.size() != 4) return;
+    const auto& first = timeline.segments[1];
+    const auto& second = timeline.segments[2];
+    CHECK(!timeline.segments.front().drmInitData && !timeline.segments.back().drmInitData);
     CHECK(first.drmInitData && second.drmInitData && *first.drmInitData != *second.drmInitData);
     CHECK(first.drmInitData && first.drmInitData->schemeDatas.front().uuid == kCommonPsshUuid);
-    CHECK(second.drmInitData && second.drmInitData->schemeType == "cenc" && second.discontinuity == 1 && second.startUs == 2'000'000);
+    CHECK(second.drmInitData && second.drmInitData->schemeType == "cenc" && second.discontinuity == 2 && second.startUs == 4'000'000);
 }
 
 TEST(AdaptiveStream_hls_live_refreshesAndWaitsForSegments) {

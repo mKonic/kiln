@@ -1227,8 +1227,8 @@ void Live(kiln::media::Player& player) {
   requests the new license before submitting its samples. An Android key-required event for the
   active streaming session renews its license without blocking playback that still has usable
   keys. Replacing the item or rotating to new protection cancels obsolete renewal requests.
-  A change between clear and protected
-  decoder configurations, missing licenses or crypto metadata, and a required secure output
+  A change between clear and protected adaptive formats drains the old decoder and configures
+  a new one for the next format. Missing licenses or crypto metadata and a required secure output
   path stop playback. Encrypted samples are never sent to a clear decoder. In C and kiln++,
   use a `kiln_media_item_with_drm` playlist; the older `kiln_media_item` layout is unchanged.
   In Rust, set `MediaItem::drm` before adding the item to the playlist. The C++ media API
