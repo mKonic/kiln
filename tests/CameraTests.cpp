@@ -5,6 +5,7 @@
 #include "kiln/graphics/Image.h"
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraExtensions.h"
+#include "kiln/media/CameraHighSpeed.h"
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/RecordingLimits.h"
@@ -102,6 +103,35 @@ namespace {
         bool Ok() const { return called && !error; }
         bool Failed(CameraError::Kind k) const { return called && error && error->kind == k; }
     };
+}
+
+TEST(CameraHighSpeedProfilesUseDeclaredSizesRatesAndQuality) {
+    struct Reset { ~Reset() { SetCameraHighSpeedQuery({}); } } reset;
+    CHECK(AvailableHighSpeedVideoProfiles("0").empty());
+    const HighSpeedVideoProfile fhd{ Quality::Fhd, { 1920, 1080 }, { 240, 240 }, 240, 56'000'000 };
+    const HighSpeedVideoProfile hd{ Quality::Hd, { 1280, 720 }, { 120, 120 }, 120, 16'000'000 };
+    const HighSpeedVideoProfile idle{ Quality::Hd, { 1280, 720 }, { 30, 120 }, 120, 16'000'000 };
+    int queries = 0;
+    SetCameraHighSpeedQuery([&](std::string_view id) {
+        ++queries;
+        if (id != "0") return std::vector<HighSpeedVideoProfile>{};
+        return std::vector{ fhd, hd, idle, hd,
+                            HighSpeedVideoProfile{ Quality::Fhd, { 1920, 1080 }, { 60, 60 }, 60, 10'000'000 },
+                            HighSpeedVideoProfile{ Quality::Qhd, { 2560, 1440 }, { 120, 120 }, 120, 24'000'000 },
+                            HighSpeedVideoProfile{ Quality::Hd, { 1280, 720 }, { 240, 120 }, 120, 16'000'000 } };
+    });
+    CHECK(AvailableHighSpeedVideoProfiles("").empty() && queries == 0);
+    CHECK(AvailableHighSpeedVideoProfiles("absent").empty() && queries == 1);
+    const auto modes = AvailableHighSpeedVideoProfiles("0");
+    CHECK((modes == std::vector{ fhd, hd, idle }));
+    CHECK(SelectHighSpeedVideoProfile(modes, {}, {}, true) == fhd); // preferred quality wins without explicit FPS
+    CHECK(SelectHighSpeedVideoProfile(modes, {}, HighSpeedFrameRate{ 120, 120 }, true) == hd);
+    CHECK(!SelectHighSpeedVideoProfile(modes, {}, HighSpeedFrameRate{ 30, 120 }, true));
+    CHECK(SelectHighSpeedVideoProfile(modes, {}, HighSpeedFrameRate{ 30, 120 }, false) == idle);
+    CHECK(!SelectHighSpeedVideoProfile(modes, {}, HighSpeedFrameRate{ 180, 180 }, false));
+    CHECK(SelectHighSpeedVideoProfile(modes, { .qualities = { Quality::Hd } }, {}, false) == hd);
+    const std::array just240{ fhd };
+    CHECK(SelectHighSpeedVideoProfile(just240, {}, {}, true) == fhd); // do not request an undeclared default
 }
 
 TEST(CameraPreviewBindingsIgnoreReplacedWindowsAndCameraInstances) {
