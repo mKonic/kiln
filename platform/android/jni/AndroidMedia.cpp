@@ -313,6 +313,16 @@ namespace kiln::android {
         };
         using FormatPtr = std::unique_ptr<AMediaFormat, FormatDeleter>;
 
+        bool ProtectedFormat(AMediaFormat* format) {
+            std::int32_t mode = 0;
+            return format && AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_CRYPTO_MODE, &mode) && mode != 0;
+        }
+
+        bool EncryptedSample(AMediaExtractor* extractor) {
+            const auto flags = AMediaExtractor_getSampleFlags(extractor);
+            return flags != UINT32_MAX && (flags & AMEDIAEXTRACTOR_SAMPLE_FLAG_ENCRYPTED); // all bits set at EOF
+        }
+
         // An adaptive stream track's extraction, on a thread of its own (ExoPlayer extracts on its
         // loading thread into sample queues): it reads the stream's pieces in turn, an extractor
         // each, into a short queue the playback thread takes from without waiting. The platform's
@@ -520,7 +530,7 @@ namespace kiln::android {
                         sample.data.resize(std::size_t(n));
                         sample.timeUs = sampleUs + offsetUs;
                         sample.minPresentationUs = piece->MinPresentationUs();
-                        sample.encrypted = m_Video && (AMediaExtractor_getSampleFlags(e.extractor) & AMEDIAEXTRACTOR_SAMPLE_FLAG_ENCRYPTED);
+                        sample.encrypted = EncryptedSample(e.extractor);
                         Push(std::move(sample));
                         AMediaExtractor_advance(e.extractor);
                     }
@@ -861,6 +871,10 @@ namespace kiln::android {
                 m_State.playWhenReady = m_PlayingWanted;
             }
 
+            void ProtectionError() {
+                Fail("The media contains encrypted samples and no DRM session is available.", media::PlaybackException::DrmSchemeUnsupported);
+            }
+
             void Close() {
                 CloseAudio();
                 m_Video.reset();
@@ -988,9 +1002,12 @@ namespace kiln::android {
                 if (audioIndex >= 0 && !(m_Audio = OpenTrack(audioIndex)))
                     return Fail("cannot read the audio of " + uri, media::PlaybackException::ParsingContainerMalformed);
                 for (Track* t : { m_Video.get(), m_Audio.get() }) {
-                    if (!t || startUs <= 0) continue;
-                    SeekProgressiveTrack(*t, startUs);
-                    t->seekTargetUs = startUs;
+                    if (!t) continue;
+                    if (startUs > 0) {
+                        SeekProgressiveTrack(*t, startUs);
+                        t->seekTargetUs = startUs;
+                    }
+                    if (EncryptedSample(t->extractor)) return ProtectionError();
                 }
                 m_State.durationMs = m_DurationUs >= 0 ? m_DurationUs / 1000 : -1;
                 m_Network = uri.starts_with("http://") || uri.starts_with("https://");
@@ -1020,6 +1037,8 @@ namespace kiln::android {
 
             // Both kinds of source: the decoders and the start (startUs on the clock's timeline).
             void FinishOpen(std::int64_t startUs) {
+                if ((m_Video && ProtectedFormat(m_Video->format)) || (m_Audio && ProtectedFormat(m_Audio->format)))
+                    return ProtectionError();
                 m_DecodedVideoSize = {};
                 const bool renderVideo = m_Video && (!m_Adaptive || m_StreamSelection.renderVideo);
                 if (renderVideo) {
@@ -1722,6 +1741,7 @@ namespace kiln::android {
                     }
                     TrackReader::Item& item = *t.pending;
                     if (item.kind == TrackReader::Item::Kind::Format) {
+                        if (ProtectedFormat(item.format.get())) return ProtectionError();
                         CaptionPiece(t, item);
                         if (item.minPresentationUs != media::stream::kTimeUnset) t.seekTargetUs = std::max(t.seekTargetUs, item.minPresentationUs);
                         const char* mime = nullptr;
@@ -1735,6 +1755,7 @@ namespace kiln::android {
                         t.pending.reset();
                         continue;
                     }
+                    if (item.encrypted) return ProtectionError();
                     const ssize_t idx = AMediaCodec_dequeueInputBuffer(t.codec, 0);
                     if (idx < 0) return;
                     size_t capacity = 0;
@@ -2577,6 +2598,7 @@ namespace kiln::android {
                 if (!t.codec) return FeedCaptionVideoWithoutSurface(t);
                 if (t.streamed) return FeedStreamInput(t);
                 for (int i = 0; i < 4 && !t.inputDone; ++i) {
+                    if (EncryptedSample(t.extractor)) return ProtectionError();
                     ssize_t idx = AMediaCodec_dequeueInputBuffer(t.codec, 0);
                     if (idx < 0) return;
                     size_t capacity = 0;
@@ -2861,8 +2883,10 @@ namespace kiln::android {
                     ProcessMatroskaText();
                 }
                 if (m_Video) FeedInput(*m_Video);
+                if (!m_Prepared) return; // Feeding a protected sample without DRM closes the item.
                 ProcessInbandCaptions();
                 if (m_Audio) FeedInput(*m_Audio);
+                if (!m_Prepared) return;
                 if (m_Audio) DrainAudio();
                 if (m_Video) DrainVideo();
                 bool videoReady = !m_Video || !m_Video->codec || m_FirstFrameRendered || m_Video->outputDone;
