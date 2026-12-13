@@ -1331,6 +1331,7 @@ namespace kiln::android {
         InstallCameraExtensionQuery();
         InstallCameraHighSpeedQuery();
         InstallCameraDynamicRangeQuery();
+        InstallHdrVideoQuery();
         InstallConcurrentCameraQuery();
         media::CameraHost h;
         h.cameras = ListCameras;

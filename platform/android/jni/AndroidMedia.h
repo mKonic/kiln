@@ -14,6 +14,7 @@ namespace kiln::android {
     void InstallCameraExtensionQuery();
     void InstallCameraHighSpeedQuery();
     void InstallCameraDynamicRangeQuery();
+    void InstallHdrVideoQuery();
     void InstallConcurrentCameraQuery();
     // Audio focus, becoming noisy and media sessions (dev.kiln.KilnMedia, KilnMediaService).
     void InstallMediaSession(JNIEnv* env);

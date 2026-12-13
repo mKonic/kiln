@@ -69,7 +69,7 @@ namespace kiln::media {
 
     std::optional<std::vector<CameraDynamicRangeProfile>> ResolveCameraDynamicRanges(
         const CameraDynamicRangeCapabilities& caps, std::span<const DynamicRange> requested,
-        std::span<const std::uint64_t> attached) {
+        std::span<const std::uint64_t> attached, std::uint64_t allowedNewProfiles) {
         std::vector<const CameraDynamicRangeProfile*> bound;
         const auto compatible = [&](const CameraDynamicRangeProfile& candidate) {
             return std::ranges::all_of(bound, [&](const auto* other) {
@@ -88,7 +88,8 @@ namespace kiln::media {
                 if (Specificity(request) != specificity) continue;
                 const CameraDynamicRangeProfile* selected = nullptr;
                 const auto tryProfile = [&](const CameraDynamicRangeProfile* candidate) {
-                    if (!selected && candidate && Matches(request, candidate->range) && compatible(*candidate))
+                    if (!selected && candidate && (candidate->id & allowedNewProfiles) &&
+                        Matches(request, candidate->range) && compatible(*candidate))
                         selected = candidate;
                 };
                 if (specificity != 0) {

@@ -1,6 +1,7 @@
 // CameraX DynamicRangeResolver and the Camera2 dynamic-range profile map.
 #include "Check.h"
 #include "kiln/media/CameraDynamicRange.h"
+#include "kiln/media/CameraHdrVideo.h"
 
 #include <array>
 
@@ -67,4 +68,34 @@ TEST(CameraDynamicRangeHonorsBidirectionalCompanionConstraints) {
     // Unknown bits in a nonempty companion mask are not permission to mix known profiles.
     const CameraDynamicRangeCapabilities unknown{{ { sdr, kSdr }, { hlg, kHlg, 0x1000 } }};
     CHECK(!Resolve(unknown, { sdr, hlg }));
+}
+
+TEST(CameraHdrVideoRequiresAnEncoderForTheSameDeclaredCameraRange) {
+    const CameraDynamicRangeCapabilities camera{
+        { { sdr, kSdr, kSdr | kHlg }, { hlg, kHlg }, { hdr10, kHdr10, kHdr10 } }, kHdr10 };
+    const HdrVideoProfile hd{ Quality::Hd, { 1280, 720 }, hlg, "codec", "video/hevc", 2, 30, 5'000'000, 1, 30'000'000 };
+    auto fhd = hd;
+    fhd.quality = Quality::Fhd;
+    fhd.size = { 1920, 1080 };
+    auto hdr10Encoder = fhd;
+    hdr10Encoder.range = hdr10;
+    hdr10Encoder.codecProfile = 4096;
+    const std::array profiles{ hd, fhd, hdr10Encoder };
+    auto selected = SelectHdrVideoProfile(camera, profiles, {}, {});
+    CHECK(selected && selected->camera.id == kHdr10 && selected->encoder == hdr10Encoder);
+    const std::array preview{ kSdr };
+    selected = SelectHdrVideoProfile(camera, profiles, {}, {}, preview);
+    CHECK(selected && selected->camera.id == kHlg && selected->encoder == fhd);
+    CHECK(!SelectHdrVideoProfile(camera, profiles, {}, hdr10, preview));
+    CHECK(!SelectHdrVideoProfile(camera, profiles, {}, sdr));
+    CHECK(!SelectHdrVideoProfile(camera, {}, {}, hlg));
+    CHECK(!SelectHdrVideoProfile(camera, std::span(&hd, 1), {}, hdr10));
+    selected = SelectHdrVideoProfile(camera, profiles, { .qualities = { Quality::Hd } }, hlg);
+    CHECK(selected && selected->encoder == hd);
+    // An attached HDR profile can constrain negotiation even if there is no encoder for it.
+    auto mix = camera;
+    mix.profiles[2].companionMask = kHdr10 | kHlg;
+    const std::array existing{ kHdr10 };
+    selected = SelectHdrVideoProfile(mix, std::span(&hd, 1), {}, {}, existing);
+    CHECK(selected && selected->camera.id == kHlg);
 }

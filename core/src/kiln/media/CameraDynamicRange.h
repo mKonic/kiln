@@ -34,9 +34,10 @@ namespace kiln::media {
 
     // The result follows the input order. Within each specificity class, requests
     // are considered in input order (highest priority first). Attached IDs stay fixed.
+    // A codec or display may restrict the profiles available to newly requested outputs.
     std::optional<std::vector<CameraDynamicRangeProfile>> ResolveCameraDynamicRanges(
         const CameraDynamicRangeCapabilities&, std::span<const DynamicRange> requested,
-        std::span<const std::uint64_t> attached = {});
+        std::span<const std::uint64_t> attached = {}, std::uint64_t allowedNewProfiles = UINT64_MAX);
 
     namespace detail {
         using CameraDynamicRangeQuery = kiln::Function<CameraDynamicRangeCapabilities(std::string_view)>;
