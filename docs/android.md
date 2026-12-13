@@ -1431,6 +1431,10 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   CameraX's `Recorder`:
   - The quality selector picks FHD, then HD, then SD, falling back as CameraX does, and the
     bitrates follow CameraX's defaults.
+  - `AvailableCameraDynamicRanges` in `<kiln/media/CameraDynamicRange.h>` lists Camera2 output
+    profiles, their compatible companions, and any recommended ten-bit profile. The list
+    describes the camera, not the encoder or display. Existing preview and recording APIs
+    do not select an HDR profile yet.
   - `AvailableHighSpeedVideoProfiles` in `<kiln/media/CameraHighSpeed.h>` lists constrained
     camera sizes and frame-rate ranges with matching AVC recording profiles. Set
     `CameraOptions::highSpeed` alongside `videoCapture` to open a constrained Camera2 session.
