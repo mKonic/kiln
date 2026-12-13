@@ -1,0 +1,17 @@
+#pragma once
+
+#include "kiln/media/CameraHdrVideo.h"
+#include "kiln/media/CameraHighSpeed.h"
+
+namespace kiln::android {
+    bool IsDirectVideoCamera(std::uint64_t handle);
+    bool IsDirectVideoCameraOpen(std::uint64_t handle);
+    std::uint64_t OpenHighSpeedCamera(const std::string& id, const media::HighSpeedVideoProfile& profile, bool withPreview,
+                                      media::CameraHost::Callbacks callbacks);
+    std::uint64_t OpenHdrVideoCamera(const std::string& id, const media::HdrVideoSelection& profile, bool withSdrPreview,
+                                     media::CameraHost::Callbacks callbacks);
+    bool ConfigureDirectVideoCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request);
+    bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output);
+    void UpdateDirectVideoRequest(std::uint64_t handle, const media::CameraRequest& request, std::optional<media::CameraTrigger> trigger = {});
+    void CloseDirectVideoCamera(std::uint64_t handle);
+}

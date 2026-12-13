@@ -13,6 +13,7 @@
 //   camera.TakePicture({ .file = dir + "/photo.jpg" }, [](media::ImageCaptureResult r) { ... });
 
 #include "kiln/media/CameraComposition.h"
+#include "kiln/media/CameraDynamicRange.h"
 #include "kiln/media/CameraExtensions.h"
 #include "kiln/runtime/Flow.h"
 #include "kiln/ui/ExternalSurface.h"
@@ -292,6 +293,12 @@ namespace kiln::media {
         bool slowMotion = false; // encode the high-rate capture on a 30 fps playback timeline
     };
     struct HighSpeedVideoProfile;
+    struct HdrVideoSelection;
+
+    struct HdrVideoOptions {
+        DynamicRange range{ DynamicRangeEncoding::HdrUnspecified, 10 };
+        bool withSdrPreview = false; // requires a declared SDR + HDR companion combination
+    };
 
     struct VideoCaptureOptions {
         QualitySelector qualitySelector;
@@ -435,6 +442,13 @@ namespace kiln::media {
         detail::CameraLayerTransforms encoderTransforms;
         // Nonzero only when the codec needs to retime the capture to frameRate.
         int captureFrameRate = 0;
+        struct HdrEncoder {
+            std::string name, mime;
+            DynamicRange range;
+            int codecProfile = 0;
+            bool operator==(const HdrEncoder&) const = default;
+        };
+        std::optional<HdrEncoder> hdrEncoder;
         bool operator==(const RecordingConfig&) const = default;
     };
     struct RecordingCallbacks {
@@ -520,6 +534,7 @@ namespace kiln::media {
         // Ordinary Camera2 stills. onStarted is the sensor capture event; progress and postview
         // remain extension-only. Legacy hosts can provide capture instead.
         kiln::Function<void(std::uint64_t, const CameraRequest&, int quality, int rotation, StillCallbacks)> captureWithEvents;
+        kiln::Function<std::uint64_t(const std::string&, const HdrVideoSelection&, bool withSdrPreview, Callbacks)> openHdrVideo;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
@@ -543,6 +558,8 @@ namespace kiln::media {
         bool autoRotationEnabled = false;
         // Constrained high-speed recording: requires VideoCapture, optionally with Preview.
         std::optional<HighSpeedVideoOptions> highSpeed;
+        // HDR video uses a distinct Camera2 output profile and a matching surface encoder.
+        std::optional<HdrVideoOptions> hdrVideo;
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when

@@ -99,3 +99,55 @@ TEST(CameraHdrVideoRequiresAnEncoderForTheSameDeclaredCameraRange) {
     selected = SelectHdrVideoProfile(mix, std::span(&hd, 1), {}, {}, existing);
     CHECK(selected && selected->camera.id == kHlg);
 }
+
+TEST(CameraHdrVideoOpensOnlyTheSelectedProfileAndConfiguresItsEncoder) {
+    struct Reset { ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); } } reset;
+    const HdrVideoProfile encoder{ Quality::Hd, { 1280, 720 }, hlg, "chosen.hevc", "video/hevc", 2, 24, 6'000'000, 1'000'000, 30'000'000 };
+    detail::SetCameraDynamicRangeQuery([](std::string_view) {
+        return CameraDynamicRangeCapabilities{ { { sdr, kSdr, kSdr }, { hlg, kHlg, kHlg } }, kHlg };
+    });
+    detail::SetHdrVideoQuery([&](std::string_view id) { return id == "0" ? std::vector{ encoder } : std::vector<HdrVideoProfile>{}; });
+    CameraHost::Callbacks cameraEvents;
+    RecordingCallbacks recordingEvents;
+    std::optional<RecordingConfig> config;
+    int legacy = 0, opened = 0, closed = 0, stopped = 0;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{ { .id = "0" } }; },
+        .open = [&](const auto&, auto) { ++legacy; return std::uint64_t(1); },
+        .configure = [](std::uint64_t id, const auto& outputs, const auto&) { return id == 2 && !outputs.preview.nativeWindow; },
+        .close = [&](std::uint64_t id) { CHECK(id == 2); ++closed; },
+        .startRecording = [&](std::uint64_t id, const RecordingConfig& selected, RecordingCallbacks callbacks) {
+            CHECK(id == 2);
+            config = selected;
+            recordingEvents = std::move(callbacks);
+            return std::uint64_t(3);
+        },
+        .stopRecording = [&](std::uint64_t id) { CHECK(id == 3); ++stopped; },
+        .openHdrVideo = [&](const std::string& id, const HdrVideoSelection& selection, bool preview, CameraHost::Callbacks callbacks) {
+            CHECK(id == "0" && selection.camera.id == kHlg && selection.encoder == encoder && !preview);
+            ++opened;
+            cameraEvents = std::move(callbacks);
+            return std::uint64_t(2);
+        },
+    });
+    CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .hdrVideo = HdrVideoOptions{} };
+    Camera unsupported("1", options);
+    CHECK(unsupported.State().error == CameraState::Error::StreamConfig && opened == 0 && legacy == 0);
+    options.hdrVideo->withSdrPreview = true;
+    Camera incompatible("0", options);
+    CHECK(incompatible.State().error == CameraState::Error::StreamConfig && opened == 0 && legacy == 0);
+    options.hdrVideo->withSdrPreview = false;
+    {
+        Camera camera("0", options);
+        CHECK(opened == 1 && legacy == 0 && camera.VideoSize() == encoder.size && camera.PreviewSize().width == 0);
+        if (!cameraEvents.onOpened) return;
+        cameraEvents.onOpened();
+        auto take = camera.StartRecording({ .file = "hdr.mp4" }, false, {});
+        CHECK(take.Active() && config && config->hdrEncoder && config->hdrEncoder->range == hlg);
+        CHECK(config && config->frameRate == 24 && config->videoBitrate == 6'000'000);
+        CHECK(config && config->hdrEncoder && config->hdrEncoder->name == "chosen.hevc" && config->hdrEncoder->codecProfile == 2);
+        take.Stop();
+        if (recordingEvents.onFinished) recordingEvents.onFinished(VideoRecordEvent::Error::None, {}, "hdr.mp4");
+    }
+    CHECK(opened == 1 && closed == 1 && stopped == 1);
+}

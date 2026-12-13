@@ -1,4 +1,4 @@
-#include "AndroidCameraHighSpeedSession.h"
+#include "AndroidCameraVideoSession.h"
 
 #include "AndroidCameraRequest.h"
 #include "kiln/jvm/Jvm.h"
@@ -10,7 +10,7 @@
 
 namespace kiln::android {
     namespace {
-        constexpr std::uint64_t kHighSpeed = std::uint64_t{1} << 62;
+        constexpr std::uint64_t kDirectVideo = std::uint64_t{1} << 62;
         constexpr std::uint64_t kHandleMask = std::uint64_t{3} << 62;
         struct Device {
             jvm::Global<jobject> java;
@@ -52,7 +52,7 @@ namespace kiln::android {
         }
         jclass Bridge(JNIEnv* env) {
             static const auto type = [env] {
-                auto cls = jvm::FindClass("dev/kiln/KilnCameraHighSpeedSession");
+                auto cls = jvm::FindClass("dev/kiln/KilnCameraVideoSession");
                 const JNINativeMethod methods[] = {
                     { "nativeOpened", "(J)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
@@ -60,35 +60,35 @@ namespace kiln::android {
                 };
                 const auto result = env->RegisterNatives(cls.get(), methods, std::size(methods));
                 jvm::Check(env);
-                if (result != JNI_OK) throw std::runtime_error("Cannot register high-speed camera callbacks");
+                if (result != JNI_OK) throw std::runtime_error("Cannot register direct video camera callbacks");
                 return cls;
             }();
             return type.get();
         }
     }
 
-    bool IsHighSpeedCamera(std::uint64_t handle) { return (handle & kHandleMask) == kHighSpeed; }
-    bool IsHighSpeedCameraOpen(std::uint64_t handle) {
+    bool IsDirectVideoCamera(std::uint64_t handle) { return (handle & kHandleMask) == kDirectVideo; }
+    bool IsDirectVideoCameraOpen(std::uint64_t handle) {
         const auto d = Find(handle);
         return d && d->open && !d->closed;
     }
-    std::uint64_t OpenHighSpeedCamera(const std::string& id, const media::HighSpeedVideoProfile& profile, bool withPreview,
-                                      media::CameraHost::Callbacks callbacks) {
+    static std::uint64_t Open(const std::string& id, ui::IntSize size, media::HighSpeedFrameRate fps, bool withPreview,
+                              std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks) {
         auto d = std::make_shared<Device>();
         d->main = &rt::Dispatcher::Main();
         d->callbacks = std::move(callbacks);
-        const auto handle = kHighSpeed | g_Next++;
+        const auto handle = kDirectVideo | g_Next++;
         try {
             auto* env = jvm::Env();
             auto cls = Bridge(env);
             auto name = jvm::ToJava(env, id);
-            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZ)Ldev/kiln/KilnCameraHighSpeedSession;");
+            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZJ)Ldev/kiln/KilnCameraVideoSession;");
             {
                 std::lock_guard lock(g_Mutex);
                 g_Devices.emplace(handle, d);
             }
             const jvm::Local<jobject> peer(env->CallStaticObjectMethod(cls, method, std::bit_cast<jlong>(handle), name.get(),
-                profile.size.width, profile.size.height, profile.framesPerSecond.minimum, profile.framesPerSecond.maximum, jboolean(withPreview)), env);
+                size.width, size.height, fps.minimum, fps.maximum, jboolean(withPreview), std::bit_cast<jlong>(hdrProfile)), env);
             jvm::Check(env);
             if (peer) {
                 d->java = jvm::Global(peer.get(), env);
@@ -100,7 +100,17 @@ namespace kiln::android {
         g_Devices.erase(handle);
         return 0;
     }
-    bool ConfigureHighSpeedCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request) {
+    std::uint64_t OpenHighSpeedCamera(const std::string& id, const media::HighSpeedVideoProfile& profile, bool withPreview,
+                                      media::CameraHost::Callbacks callbacks) {
+        return Open(id, profile.size, profile.framesPerSecond, withPreview, 0, std::move(callbacks));
+    }
+    std::uint64_t OpenHdrVideoCamera(const std::string& id, const media::HdrVideoSelection& selection, bool withSdrPreview,
+                                     media::CameraHost::Callbacks callbacks) {
+        if (selection.camera.id <= 1) return 0;
+        const auto& video = selection.encoder;
+        return Open(id, video.size, { video.frameRate, video.frameRate }, withSdrPreview, selection.camera.id, std::move(callbacks));
+    }
+    bool ConfigureDirectVideoCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request) {
         auto d = Find(handle);
         if (!d || !d->java || d->closed || !d->open) return false;
         try {
@@ -116,7 +126,7 @@ namespace kiln::android {
             return success;
         } catch (const std::exception&) { return false; }
     }
-    bool SetHighSpeedEncoder(std::uint64_t handle, ui::PlatformSurface output) {
+    bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output) {
         auto d = Find(handle);
         if (!d || !d->java || d->closed || !d->open) return !output.nativeWindow;
         try {
@@ -131,7 +141,7 @@ namespace kiln::android {
             return success;
         } catch (const std::exception&) { return false; }
     }
-    void UpdateHighSpeedRequest(std::uint64_t handle, const media::CameraRequest& request, std::optional<media::CameraTrigger> trigger) {
+    void UpdateDirectVideoRequest(std::uint64_t handle, const media::CameraRequest& request, std::optional<media::CameraTrigger> trigger) {
         auto d = Find(handle);
         if (!d || !d->java || d->closed || !d->open) return;
         try {
@@ -142,7 +152,7 @@ namespace kiln::android {
             jvm::Check(env);
         } catch (const std::exception&) {}
     }
-    void CloseHighSpeedCamera(std::uint64_t handle) {
+    void CloseDirectVideoCamera(std::uint64_t handle) {
         std::shared_ptr<Device> d;
         {
             std::lock_guard lock(g_Mutex);

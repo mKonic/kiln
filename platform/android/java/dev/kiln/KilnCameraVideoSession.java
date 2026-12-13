@@ -1,6 +1,7 @@
 package dev.kiln;
 
 import android.annotation.SuppressLint;
+import android.annotation.TargetApi;
 import android.content.Context;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCaptureSession;
@@ -11,8 +12,10 @@ import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.TotalCaptureResult;
+import android.hardware.camera2.params.DynamicRangeProfiles;
 import android.hardware.camera2.params.OutputConfiguration;
 import android.hardware.camera2.params.SessionConfiguration;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Range;
@@ -26,8 +29,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executor;
 
-/** Owns one Camera2 device and only constrained high-speed capture sessions. */
-final class KilnCameraHighSpeedSession {
+/** Owns stock Camera2 sessions with either a constrained burst or a negotiated HDR output. */
+final class KilnCameraVideoSession {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Executor executor = main::post;
     private final long handle;
@@ -35,6 +38,8 @@ final class KilnCameraHighSpeedSession {
     private final Size size;
     private final Range<Integer> rate;
     private final boolean withPreview;
+    private final long hdrProfile; // zero means constrained high speed
+    private Range<Integer> hdrRate;
     private Range<Integer> previewRate;
     private Set<CaptureRequest.Key<?>> keys = Set.of();
     private CameraDevice camera;
@@ -50,21 +55,22 @@ final class KilnCameraHighSpeedSession {
 
     private static final class Outputs {
         final Surface preview, encoder;
-        CameraConstrainedHighSpeedCaptureSession session;
+        CameraCaptureSession session;
         long repeatingId;
         Outputs(Surface preview, Surface encoder) { this.preview = preview; this.encoder = encoder; }
     }
 
-    private KilnCameraHighSpeedSession(long handle, String id, int width, int height, int min, int max, boolean withPreview) {
+    private KilnCameraVideoSession(long handle, String id, int width, int height, int min, int max, boolean withPreview, long hdrProfile) {
         this.handle = handle;
         this.id = id;
         size = new Size(width, height);
         rate = new Range<>(min, max);
         this.withPreview = withPreview;
+        this.hdrProfile = hdrProfile;
     }
 
-    static KilnCameraHighSpeedSession open(long handle, String id, int width, int height, int min, int max, boolean withPreview) {
-        KilnCameraHighSpeedSession owner = new KilnCameraHighSpeedSession(handle, id, width, height, min, max, withPreview);
+    static KilnCameraVideoSession open(long handle, String id, int width, int height, int min, int max, boolean withPreview, long hdrProfile) {
+        KilnCameraVideoSession owner = new KilnCameraVideoSession(handle, id, width, height, min, max, withPreview, hdrProfile);
         return owner.main.post(owner::openNow) ? owner : null;
     }
 
@@ -76,21 +82,37 @@ final class KilnCameraHighSpeedSession {
         if (manager == null) { fail(6, "Camera service is unavailable."); return; }
         try {
             CameraCharacteristics info = manager.getCameraCharacteristics(id);
-            int[] capabilities = info.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
             var map = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            if (capabilities == null || Arrays.stream(capabilities).noneMatch(c ->
-                    c == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_CONSTRAINED_HIGH_SPEED_VIDEO) || map == null) {
-                fail(4, "The camera does not declare constrained high-speed capture.");
-                return;
+            if (hdrProfile == 0) {
+                int[] capabilities = info.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+                if (capabilities == null || Arrays.stream(capabilities).noneMatch(c ->
+                        c == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_CONSTRAINED_HIGH_SPEED_VIDEO) || map == null) {
+                    fail(4, "The camera does not declare constrained high-speed capture.");
+                    return;
+                }
+                var ranges = Arrays.asList(map.getHighSpeedVideoFpsRangesFor(size));
+                if (!ranges.contains(rate) || (withPreview && !rate.getLower().equals(rate.getUpper()))) {
+                    fail(4, "The constrained camera does not declare the requested size and rate.");
+                    return;
+                }
+                var idle = new Range<>(30, rate.getUpper());
+                previewRate = ranges.contains(idle) ? idle : rate;
+            } else {
+                if (Build.VERSION.SDK_INT < 33 || !Api33.supports(info, hdrProfile, withPreview) || map == null) {
+                    fail(4, "The camera does not declare the requested HDR output combination.");
+                    return;
+                }
+                final var sizes = map.getOutputSizes(android.graphics.ImageFormat.PRIVATE);
+                if (sizes == null || !Arrays.asList(sizes).contains(size)) {
+                    fail(4, "The camera does not declare the requested HDR recording size.");
+                    return;
+                }
+                final var ranges = info.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+                if (ranges != null) for (var candidate : ranges) {
+                    if (candidate.contains(rate.getUpper()) && (hdrRate == null ||
+                            candidate.getUpper() - candidate.getLower() < hdrRate.getUpper() - hdrRate.getLower())) hdrRate = candidate;
+                }
             }
-            var ranges = Arrays.asList(map.getHighSpeedVideoFpsRangesFor(size));
-            if (!ranges.contains(rate) || (withPreview && !rate.getLower().equals(rate.getUpper()))) {
-                fail(4, "The constrained camera does not declare the requested size and rate.");
-                return;
-            }
-            // With an encoder absent, the preview may use the declared variable range.
-            var idle = new Range<>(30, rate.getUpper());
-            previewRate = ranges.contains(idle) ? idle : rate;
             keys = new HashSet<>(info.getAvailableCaptureRequestKeys());
             manager.openCamera(id, executor, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice value) {
@@ -100,19 +122,19 @@ final class KilnCameraHighSpeedSession {
                 }
                 @Override public void onDisconnected(CameraDevice value) {
                     value.close();
-                    fail(2, "The high-speed camera disconnected.");
+                    fail(2, "The video camera disconnected.");
                 }
                 @Override public void onError(CameraDevice value, int reason) {
                     value.close();
                     fail(reason == ERROR_CAMERA_IN_USE ? 2 : reason == ERROR_MAX_CAMERAS_IN_USE ? 1
-                         : reason == ERROR_CAMERA_DISABLED ? 5 : 6, "The high-speed camera failed (" + reason + ").");
+                         : reason == ERROR_CAMERA_DISABLED ? 5 : 6, "The video camera failed (" + reason + ").");
                 }
                 @Override public void onClosed(CameraDevice value) {
-                    if (!closed) fail(6, "The high-speed camera closed.");
+                    if (!closed) fail(6, "The video camera closed.");
                     for (Outputs out : new ArrayList<>(allocated)) release(out);
                 }
             });
-        } catch (CameraAccessException | RuntimeException e) { fail(4, "Cannot open the high-speed camera: " + e.getMessage()); }
+        } catch (CameraAccessException | RuntimeException e) { fail(4, "Cannot open the video camera: " + e.getMessage()); }
     }
 
     /** All JNI control calls run on the camera's dispatcher, Android's main looper. */
@@ -145,36 +167,44 @@ final class KilnCameraHighSpeedSession {
         try {
             List<OutputConfiguration> surfaces = new ArrayList<>(2);
             if (out.preview != null) surfaces.add(new OutputConfiguration(out.preview));
-            if (out.encoder != null) surfaces.add(new OutputConfiguration(out.encoder));
+            if (out.encoder != null) {
+                var target = new OutputConfiguration(out.encoder);
+                if (hdrProfile != 0) {
+                    if (Build.VERSION.SDK_INT < 33) throw new IllegalStateException("HDR requires API 33");
+                    Api33.setProfile(target, hdrProfile);
+                }
+                surfaces.add(target);
+            }
             current = out;
             allocated.add(out);
-            camera.createCaptureSession(new SessionConfiguration(SessionConfiguration.SESSION_HIGH_SPEED, surfaces, executor,
+            camera.createCaptureSession(new SessionConfiguration(hdrProfile == 0 ? SessionConfiguration.SESSION_HIGH_SPEED
+                    : SessionConfiguration.SESSION_REGULAR, surfaces, executor,
                 new CameraCaptureSession.StateCallback() {
                     @Override public void onConfigured(CameraCaptureSession session) {
-                        if (!(session instanceof CameraConstrainedHighSpeedCaptureSession)) {
+                        if ((session instanceof CameraConstrainedHighSpeedCaptureSession) != (hdrProfile == 0)) {
                             session.close();
-                            if (current == out) fail(4, "The camera did not create a constrained session.");
+                            if (current == out) fail(4, "The camera did not create the requested session type.");
                             return;
                         }
-                        out.session = (CameraConstrainedHighSpeedCaptureSession) session;
+                        out.session = session;
                         if (closed || current != out) { session.close(); return; }
                         try { submit(out, -1); }
-                        catch (CameraAccessException | RuntimeException e) { fail(4, "Cannot submit a high-speed request burst: " + e.getMessage()); }
+                        catch (CameraAccessException | RuntimeException e) { fail(4, "Cannot submit the video capture request: " + e.getMessage()); }
                     }
                     @Override public void onConfigureFailed(CameraCaptureSession session) {
                         session.close();
-                        if (current == out) fail(4, "The camera rejected the constrained high-speed surfaces.");
+                        if (current == out) fail(4, "The camera rejected the requested video surfaces.");
                     }
                     @Override public void onClosed(CameraCaptureSession session) {
                         release(out);
-                        if (current == out && !closed) fail(4, "The constrained session closed.");
+                        if (current == out && !closed) fail(4, "The video capture session closed.");
                     }
                 }));
             return true;
         } catch (CameraAccessException | RuntimeException e) {
             release(out);
             current = null;
-            fail(4, "Cannot configure the constrained session: " + e.getMessage());
+            fail(4, "Cannot configure the video session: " + e.getMessage());
             return false;
         }
     }
@@ -184,8 +214,8 @@ final class KilnCameraHighSpeedSession {
         if (out.preview != null) request.addTarget(out.preview);
         if (out.encoder != null) request.addTarget(out.encoder);
         if (controls != null) controls.apply(request, keys, trigger);
-        request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, out.encoder == null ? previewRate : rate);
-        var burst = out.session.createHighSpeedRequestList(request.build());
+        final var requestRate = hdrProfile == 0 ? (out.encoder == null ? previewRate : rate) : out.encoder == null ? null : hdrRate;
+        if (requestRate != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, requestRate);
         long revision = trigger < 0 ? ++out.repeatingId : out.repeatingId;
         var listener = new CameraCaptureSession.CaptureCallback() {
             @Override public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest r, TotalCaptureResult result) {
@@ -195,8 +225,13 @@ final class KilnCameraHighSpeedSession {
                 nativeFrame(handle, af == null ? -1 : af, ae == null ? -1 : ae, awb == null ? -1 : awb);
             }
         };
-        if (trigger < 0) out.session.setRepeatingBurst(burst, listener, main);
-        else out.session.captureBurst(burst, listener, main);
+        final var capture = request.build();
+        if (hdrProfile == 0) {
+            final var burst = ((CameraConstrainedHighSpeedCaptureSession) out.session).createHighSpeedRequestList(capture);
+            if (trigger < 0) out.session.setRepeatingBurst(burst, listener, main);
+            else out.session.captureBurst(burst, listener, main);
+        } else if (trigger < 0) out.session.setRepeatingRequest(capture, listener, main);
+        else out.session.capture(capture, listener, main);
     }
 
     void update(float zoom, int[] values, int trigger) {
@@ -204,7 +239,7 @@ final class KilnCameraHighSpeedSession {
         controls = new KilnCameraExtensionRequest(0, zoom, values);
         if (current == null || current.session == null) return;
         try { submit(current, trigger); }
-        catch (CameraAccessException | RuntimeException e) { fail(4, "The high-speed camera rejected the request: " + e.getMessage()); }
+        catch (CameraAccessException | RuntimeException e) { fail(4, "The video camera rejected the request: " + e.getMessage()); }
     }
 
     private void retire() {
@@ -243,6 +278,25 @@ final class KilnCameraHighSpeedSession {
         releaseIfUnused(e);
         if (camera != null) camera.close();
         camera = null;
+    }
+
+    @TargetApi(33)
+    private static final class Api33 {
+        static boolean supports(CameraCharacteristics info, long hdr, boolean withPreview) {
+            final var profiles = info.get(CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES);
+            if (profiles == null || !profiles.getSupportedProfiles().contains(hdr)) return false;
+            if (!withPreview) return true;
+            final var standard = profiles.getProfileCaptureRequestConstraints(DynamicRangeProfiles.STANDARD);
+            final var companions = profiles.getProfileCaptureRequestConstraints(hdr);
+            return (standard.isEmpty() || standard.contains(hdr)) &&
+                   (companions.isEmpty() || companions.contains(DynamicRangeProfiles.STANDARD));
+        }
+
+        static void setProfile(OutputConfiguration target, long profile) {
+            target.setDynamicRangeProfile(profile);
+            // Match the default Camera2 MediaCodec target clock, not the sensor clock.
+            target.setTimestampBase(OutputConfiguration.TIMESTAMP_BASE_MONOTONIC);
+        }
     }
 
     private void fail(int reason, String message) {

@@ -1,5 +1,6 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraHighSpeed.h"
+#include "kiln/media/CameraHdrVideo.h"
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
 
@@ -515,6 +516,7 @@ namespace kiln::media {
         // VideoCapture: the recorder's size, and the recording in progress.
         ui::IntSize videoSize, extensionVideoInputSize;
         std::optional<HighSpeedVideoProfile> highSpeedProfile;
+        std::optional<HdrVideoSelection> hdrVideo;
         ui::PlatformSurface extensionPreview;
         std::weak_ptr<Recording::State> recording;
         // Only the secondary camera's recorder drives a composed pair. The other device stays
@@ -604,7 +606,7 @@ namespace kiln::media {
 
         void Configure() {
             if (ConfigureOutputs() || !open) return;
-            if (group || Extended() || highSpeedProfile || !outputs.physicalCameras.Empty()) {
+            if (group || Extended() || highSpeedProfile || hdrVideo || !outputs.physicalCameras.Empty()) {
                 OnError(CameraState::Error::StreamConfig, "The camera could not configure the requested outputs.");
                 return;
             }
@@ -631,7 +633,7 @@ namespace kiln::media {
 
         void OnOpened() {
             if (group) { group->Opened(groupSlot); return; }
-            if ((!outputs.physicalCameras.Empty() || Extended() || highSpeedProfile) && !handle) return;
+            if ((!outputs.physicalCameras.Empty() || Extended() || highSpeedProfile || hdrVideo) && !handle) return;
             open = true;
             if (!PrepareExtensionVideo()) {
                 OnError(CameraState::Error::StreamConfig, "The extension video processor could not be configured.");
@@ -639,9 +641,10 @@ namespace kiln::media {
             }
             // StateFlow collectors resume synchronously and may immediately queue a still.
             const bool configured = ConfigureOutputs();
-            if (!configured && (!outputs.physicalCameras.Empty() || Extended() || highSpeedProfile)) {
+            if (!configured && (!outputs.physicalCameras.Empty() || Extended() || highSpeedProfile || hdrVideo)) {
                 OnError(CameraState::Error::StreamConfig, Extended() ? "The camera could not configure its extension outputs."
                     : highSpeedProfile ? "The camera could not configure its constrained high-speed outputs."
+                    : hdrVideo ? "The camera could not configure its HDR outputs."
                                        : "The camera could not configure the requested physical outputs.");
                 return;
             }
@@ -660,7 +663,7 @@ namespace kiln::media {
             const bool fatal = e != CameraState::Error::OtherRecoverable;
             if (group && fatal) { group->Stop(e, message); return; }
             if (group && group->stopped) return;
-            if (fatal && (!outputs.physicalCameras.Empty() || Extended() || highSpeedProfile) && handle) {
+            if (fatal && (!outputs.physicalCameras.Empty() || Extended() || highSpeedProfile || hdrVideo) && handle) {
                 open = false;
                 const auto closedHandle = std::exchange(handle, 0);
                 if (Host().close) Host().close(closedHandle);
@@ -922,7 +925,7 @@ namespace kiln::media {
         const bool extended = options.extensionMode != ExtensionMode::None;
         if (options.highSpeed) {
             if (!Host().openHighSpeed || !Host().configure || !Host().close || !options.videoCapture || options.imageCapture || options.imageAnalysis ||
-                extended || m.group || !options.physicalCameras.Empty()) {
+                extended || options.hdrVideo || m.group || !options.physicalCameras.Empty()) {
                 m.OnError(CameraState::Error::StreamConfig, "High-speed video requires a constrained camera with only video and optional preview.");
                 return;
             }
@@ -933,6 +936,22 @@ namespace kiln::media {
                 return;
             }
             m.videoSize = m.highSpeedProfile->size;
+        }
+        if (options.hdrVideo) {
+            if (!Host().openHdrVideo || !Host().configure || !Host().close || !options.videoCapture || options.imageCapture ||
+                options.imageAnalysis || extended || m.group || !options.physicalCameras.Empty()) {
+                m.OnError(CameraState::Error::StreamConfig, "HDR video requires a camera with only video and optional SDR preview.");
+                return;
+            }
+            constexpr std::array<std::uint64_t, 1> standard{ 1 }; // camera2 DynamicRangeProfiles.STANDARD
+            const auto companions = options.hdrVideo->withSdrPreview ? std::span<const std::uint64_t>(standard) : std::span<const std::uint64_t>{};
+            m.hdrVideo = SelectHdrVideoProfile(AvailableCameraDynamicRanges(cameraId), AvailableHdrVideoProfiles(cameraId),
+                                               options.videoCapture->qualitySelector, options.hdrVideo->range, companions);
+            if (!m.hdrVideo) {
+                m.OnError(CameraState::Error::StreamConfig, "The requested HDR camera and encoder combination is not supported.");
+                return;
+            }
+            m.videoSize = m.hdrVideo->encoder.size;
         }
         const auto regularPreviewSizes = extended && options.videoCapture ? m.info.previewSizes : std::vector<ui::IntSize>{};
         const auto& routes = options.physicalCameras;
@@ -1029,7 +1048,7 @@ namespace kiln::media {
                            m.info.exposureCompensationStepDenominator,
                            m.info.exposureCompensationMin != 0 || m.info.exposureCompensationMax != 0 };
         });
-        if (!extended && !m.highSpeedProfile && !Host().open) {
+        if (!extended && !m.highSpeedProfile && !m.hdrVideo && !Host().open) {
             m.SetState([](CameraState& s) {
                 s.type = CameraState::Type::Closed;
                 s.error = CameraState::Error::CameraFatal;
@@ -1054,7 +1073,7 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, "The extension does not expose the required still output.");
             return;
         }
-        if (options.videoCapture && !m.highSpeedProfile) {
+        if (options.videoCapture && !m.highSpeedProfile && !m.hdrVideo) {
             CameraInfo videoInfo;
             const auto* sensor = m.Physical(routes.videoCapture);
             videoInfo.previewSizes = extended ? regularPreviewSizes : sensor ? sensor->previewSizes : m.info.previewSizes;
@@ -1099,6 +1118,7 @@ namespace kiln::media {
             },
         };
         if (m.highSpeedProfile) m.handle = Host().openHighSpeed(m.info.id, *m.highSpeedProfile, options.highSpeed->withPreview, std::move(callbacks));
+        else if (m.hdrVideo) m.handle = Host().openHdrVideo(m.info.id, *m.hdrVideo, options.hdrVideo->withSdrPreview, std::move(callbacks));
         else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
         else m.handle = Host().open(m.info.id, std::move(callbacks));
         if (!m.handle) m.OnError(CameraState::Error::CameraFatal, "the camera cannot be opened");
@@ -1734,7 +1754,7 @@ namespace kiln::media {
             return fail(VideoRecordEvent::Error::SourceInactive, "The camera is not active.");
         if (auto active = m.recording.lock(); active && !active->finished)
             return fail(VideoRecordEvent::Error::RecorderError, "A recording is already in progress.");
-        if (options.persistent && (m.highSpeedProfile || m.outputs.streamSharing || (m.group && m.group->compositor)))
+        if (options.persistent && (m.highSpeedProfile || m.hdrVideo || m.outputs.streamSharing || (m.group && m.group->compositor)))
             return fail(VideoRecordEvent::Error::InvalidOutputOptions, "This recording cannot detach its source.");
         if (options.persistent && !Host().bindRecordingSource)
             return fail(VideoRecordEvent::Error::RecorderError, "The host cannot retain a detached recording.");
@@ -1752,6 +1772,14 @@ namespace kiln::media {
             const auto bitrate = std::int64_t(profile->profileBitRate) * config.frameRate / profile->profileFps;
             config.videoBitrate = int(std::clamp<std::int64_t>(bitrate, 1, std::numeric_limits<int>::max()));
         } else config.videoBitrate = DefaultVideoBitrate(m.videoSize, config.frameRate);
+        if (m.hdrVideo) {
+            const auto& profile = m.hdrVideo->encoder;
+            if (requestedBitrate > 0 && (requestedBitrate < profile.minimumBitRate || requestedBitrate > profile.maximumBitRate))
+                return fail(VideoRecordEvent::Error::InvalidOutputOptions, "Bitrate is outside the selected HDR encoder's range.");
+            config.frameRate = profile.frameRate;
+            config.videoBitrate = requestedBitrate > 0 ? requestedBitrate : profile.bitRate;
+            config.hdrEncoder = RecordingConfig::HdrEncoder{ profile.codecName, profile.mimeType, profile.range, profile.codecProfile };
+        }
         config.audio = options.withAudio;
         config.muted = state->muted;
         config.sampleRate = 44100;   // AudioConfigUtil.AUDIO_SAMPLE_RATE_DEFAULT, mono
@@ -1817,6 +1845,10 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, "High-speed preview must be enabled and match the recording size.");
             return;
         }
+        if (surface.nativeWindow && m.hdrVideo && !m.options.hdrVideo->withSdrPreview) {
+            m.OnError(CameraState::Error::StreamConfig, "An SDR companion was not enabled for this HDR recording.");
+            return;
+        }
         if (m.extensionVideoInputSize.width > 0) {
             if (m.extensionPreview == surface) return;
             if (m.outputs.streamSharing && !m.outputs.streamSharing->SetPreview(surface, {})) {
@@ -1855,6 +1887,7 @@ namespace kiln::media {
         const auto& m = *m_Impl;
         if (stream == CameraPreviewStream::Primary) {
             if (m.highSpeedProfile) return m.options.highSpeed->withPreview ? m.highSpeedProfile->size : ui::IntSize{};
+            if (m.hdrVideo && !m.options.hdrVideo->withSdrPreview) return {};
             if (m.extensionVideoInputSize.width > 0) return m.extensionVideoInputSize;
             if (m.outputs.extensionPreviewFallbackSize.width > 0) return m.outputs.extensionPreviewFallbackSize;
         }

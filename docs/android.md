@@ -1435,8 +1435,11 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     profiles, their compatible companions, and any recommended ten-bit profile. The list
     describes the camera, not the encoder or display. `AvailableHdrVideoProfiles` in
     `<kiln/media/CameraHdrVideo.h>` further checks the camera's recording sizes and compatible
-    MP4 encoders. A ten-bit profile requires a hardware-accelerated encoder. Existing preview
-    and recording APIs do not select an HDR profile yet.
+    MP4 encoders. Set `CameraOptions::hdrVideo` with `videoCapture` to request that path on
+    Android 13 or later. The default request is any supported ten-bit HDR range. It never
+    substitutes SDR if no camera and encoder match. `withSdrPreview = true` enables a separate
+    SDR preview when the camera declares that combination. This mode does not enable HDR
+    display, still capture, analysis, high speed, or persistent recording.
   - `AvailableHighSpeedVideoProfiles` in `<kiln/media/CameraHighSpeed.h>` lists constrained
     camera sizes and frame-rate ranges with matching AVC recording profiles. Set
     `CameraOptions::highSpeed` alongside `videoCapture` to open a constrained Camera2 session.

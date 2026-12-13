@@ -6,7 +6,7 @@
 #include "AndroidMedia.h"
 #include "AndroidCameraCompositor.h"
 #include "AndroidCameraExtensionSession.h"
-#include "AndroidCameraHighSpeedSession.h"
+#include "AndroidCameraVideoSession.h"
 #include "AndroidRecordingOutput.h"
 
 #include "kiln/jvm/Jvm.h"
@@ -14,6 +14,7 @@
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
 #include "kiln/media/internal/StillImageMatch.h"
+#include "kiln/media/stream/StreamUtil.h"
 #include "kiln/runtime/Task.h"
 
 #include <aaudio/AAudio.h>
@@ -686,6 +687,16 @@ namespace kiln::android {
 
         void StopRecording(std::uint64_t id, media::VideoRecordEvent::Error reason = media::VideoRecordEvent::Error::None);
 
+        int HdrColorStandard(media::DynamicRange range) {
+            return range.bitDepth == 8 ? 1 : media::stream::kColorSpaceBt2020; // BT.709 for Dolby Vision 9.2's base layer
+        }
+        int HdrColorTransfer(media::DynamicRange range) {
+            using E = media::DynamicRangeEncoding;
+            if (range.bitDepth == 8) return 3; // COLOR_TRANSFER_SDR_VIDEO for the Dolby Vision base layer
+            return range.encoding == E::Hdr10 || range.encoding == E::Hdr10Plus
+                ? media::stream::kColorTransferSt2084 : media::stream::kColorTransferHlg;
+        }
+
         struct Recorder {
             std::uint64_t id = 0, camera = 0;
             media::RecordingConfig config;
@@ -937,6 +948,17 @@ namespace kiln::android {
                     StopWriting(Error::RecorderError, "The encoder has no output format.");
                     return;
                 }
+                if (isVideo && config.hdrEncoder) {
+                    const auto& hdr = *config.hdrEncoder;
+                    const char* mime = nullptr;
+                    std::int32_t color = 0, transfer = 0;
+                    if (!AMediaFormat_getString(format.get(), AMEDIAFORMAT_KEY_MIME, &mime) || !mime || hdr.mime != mime ||
+                        !AMediaFormat_getInt32(format.get(), AMEDIAFORMAT_KEY_COLOR_STANDARD, &color) || color != HdrColorStandard(hdr.range) ||
+                        !AMediaFormat_getInt32(format.get(), AMEDIAFORMAT_KEY_COLOR_TRANSFER, &transfer) || transfer != HdrColorTransfer(hdr.range)) {
+                        StopWriting(Error::RecorderError, "The encoder did not produce the negotiated HDR output format.");
+                        return;
+                    }
+                }
                 StartMuxerIfReady();
             }
             // Drains an encoder's output into the muxer; true at the end of the stream.
@@ -1046,8 +1068,8 @@ namespace kiln::android {
         std::map<std::uint64_t, std::shared_ptr<Recorder>> g_Recorders;   // main thread
         std::uint64_t g_NextRecorder = 1;
 
-        AMediaCodec* MakeEncoder(const char* mime, AMediaFormat* format, ANativeWindow** surface) {
-            AMediaCodec* c = AMediaCodec_createEncoderByType(mime);
+        AMediaCodec* MakeEncoder(const char* mime, AMediaFormat* format, ANativeWindow** surface, const char* codecName = nullptr) {
+            AMediaCodec* c = codecName ? AMediaCodec_createCodecByName(codecName) : AMediaCodec_createEncoderByType(mime);
             if (!c) return nullptr;
             if (AMediaCodec_configure(c, format, nullptr, nullptr, AMEDIACODEC_CONFIGURE_FLAG_ENCODE) != AMEDIA_OK
                 || (surface && AMediaCodec_createInputSurface(c, surface) != AMEDIA_OK) || AMediaCodec_start(c) != AMEDIA_OK) {
@@ -1072,8 +1094,9 @@ namespace kiln::android {
         std::uint64_t StartRecording(std::uint64_t camera, const media::RecordingConfig& config, media::RecordingCallbacks callbacks) {
             const auto d = Find(camera);
             const auto extClock = IsExtensionCamera(camera) ? ExtensionRecordingRealtime(camera, config.compositor.get()) : std::nullopt;
-            const bool highSpeed = IsHighSpeedCamera(camera);
-            if ((!d || !d->device) && !extClock && !(highSpeed && IsHighSpeedCameraOpen(camera))) return 0;
+            const bool direct = IsDirectVideoCamera(camera);
+            if ((!d || !d->device) && !extClock && !(direct && IsDirectVideoCameraOpen(camera))) return 0;
+            if (config.hdrEncoder && !direct) return 0;
             auto r = std::make_shared<Recorder>();
             r->id = g_NextRecorder++;
             r->camera = camera;
@@ -1099,7 +1122,15 @@ namespace kiln::android {
                 return reject(media::VideoRecordEvent::Error::InsufficientStorage, "Not enough storage to record.");
             // The video encoder (VideoEncoderConfig): a surface input, a key frame a second.
             AMediaFormat* vf = AMediaFormat_new();
-            AMediaFormat_setString(vf, AMEDIAFORMAT_KEY_MIME, "video/avc");
+            const auto* hdr = config.hdrEncoder ? &*config.hdrEncoder : nullptr;
+            const char* mime = hdr ? hdr->mime.c_str() : "video/avc";
+            AMediaFormat_setString(vf, AMEDIAFORMAT_KEY_MIME, mime);
+            if (hdr) {
+                AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_PROFILE, hdr->codecProfile);
+                AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_STANDARD, HdrColorStandard(hdr->range));
+                AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_TRANSFER, HdrColorTransfer(hdr->range));
+                AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_RANGE, media::stream::kColorRangeLimited);
+            }
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_WIDTH, config.size.width);
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_HEIGHT, config.size.height);
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_BIT_RATE, config.videoBitrate);
@@ -1112,10 +1143,10 @@ namespace kiln::android {
             }
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_I_FRAME_INTERVAL, 1);
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_FORMAT, 0x7F000789);   // COLOR_FormatSurface
-            r->video = MakeEncoder("video/avc", vf, &r->input);
+            r->video = MakeEncoder(mime, vf, &r->input, hdr ? hdr->name.c_str() : nullptr);
             AMediaFormat_delete(vf);
             if (!r->video) {
-                __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: no H.264 encoder for %dx%d", config.size.width, config.size.height);
+                __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: no %s encoder for %dx%d", mime, config.size.width, config.size.height);
                 return 0;
             }
             if (config.audio) {
@@ -1148,8 +1179,8 @@ namespace kiln::android {
                 // Both Camera2 sessions keep their existing processor inputs. The encoder
                 // receives the composited output instead of a third camera target.
                 if (!config.compositor->SetEncoder({ .nativeWindow = r->input }, config.encoderTransforms)) return 0;
-            } else if (highSpeed) {
-                if (!SetHighSpeedEncoder(camera, { .nativeWindow = r->input })) return 0;
+            } else if (direct) {
+                if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->input })) return 0;
             } else {
                 d->recordWindow = r->input;
                 if (!Configure(camera, d->lastOutputs, d->settings)) {
@@ -1238,8 +1269,8 @@ namespace kiln::android {
             if (r->config.compositor) {
                 // Finish the last GL draw before ending or releasing the input surface.
                 r->config.compositor->SetEncoder({}, {});
-            } else if (IsHighSpeedCamera(r->camera)) {
-                SetHighSpeedEncoder(r->camera, {});
+            } else if (IsDirectVideoCamera(r->camera)) {
+                SetDirectVideoEncoder(r->camera, {});
             } else if (auto d = Find(r->camera); d && d->recordWindow == r->input) {
                 d->recordWindow = nullptr;
                 SetRecordingStamp(*d, {});
@@ -1339,17 +1370,17 @@ namespace kiln::android {
         h.open = Open;
         h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) {
             if (IsExtensionCamera(handle)) return ConfigureExtensionCamera(handle, o, r);
-            if (IsHighSpeedCamera(handle)) return ConfigureHighSpeedCamera(handle, o, r);
+            if (IsDirectVideoCamera(handle)) return ConfigureDirectVideoCamera(handle, o, r);
             return Configure(handle, o, r);
         };
         h.setRequest = [](std::uint64_t handle, const media::CameraRequest& r) {
             if (IsExtensionCamera(handle)) UpdateExtensionRequest(handle, r);
-            else if (IsHighSpeedCamera(handle)) UpdateHighSpeedRequest(handle, r);
+            else if (IsDirectVideoCamera(handle)) UpdateDirectVideoRequest(handle, r);
             else SetRequest(handle, r);
         };
         h.trigger = [](std::uint64_t handle, const media::CameraRequest& r, media::CameraTrigger trigger) {
             if (IsExtensionCamera(handle)) TriggerExtensionRequest(handle, r, trigger);
-            else if (IsHighSpeedCamera(handle)) UpdateHighSpeedRequest(handle, r, trigger);
+            else if (IsDirectVideoCamera(handle)) UpdateDirectVideoRequest(handle, r, trigger);
             else Trigger(handle, r, trigger);
         };
         h.capture = [](std::uint64_t handle, const media::CameraRequest& r, int quality, int orientation, Done done) {
@@ -1359,11 +1390,12 @@ namespace kiln::android {
         h.captureExtension = CaptureExtensionCamera;
         h.close = [](std::uint64_t handle) {
             if (IsExtensionCamera(handle)) CloseExtensionCamera(handle);
-            else if (IsHighSpeedCamera(handle)) CloseHighSpeedCamera(handle);
+            else if (IsDirectVideoCamera(handle)) CloseDirectVideoCamera(handle);
             else Close(handle);
         };
         h.openExtension = OpenExtensionCamera;
         h.openHighSpeed = OpenHighSpeedCamera;
+        h.openHdrVideo = OpenHdrVideoCamera;
         h.setExtensionStrength = SetExtensionStrength;
         h.realtimeCaptureLatency = RealtimeExtensionCaptureLatency;
         h.startRecording = StartRecording;
