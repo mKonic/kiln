@@ -3,6 +3,7 @@ package dev.kiln;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.ImageFormat;
+import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
@@ -58,7 +59,6 @@ final class KilnCameraExtensionSession {
     private static native void nativeExtensionResult(long handle, int strength, int mode);
     private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int ev);
     private static native void nativeRequestError(long handle, long revision, String message);
-    private static native void nativeRequestAccepted(long handle, long revision);
 
     private static final int REPORT_START = 1, REPORT_PROGRESS = 2, REPORT_POSTVIEW = 4;
     private static final int BUFFER_JPEG = 0, BUFFER_JPEG_R = 1, BUFFER_YUV420 = 2;
@@ -83,6 +83,7 @@ final class KilnCameraExtensionSession {
 
     private static final class Outputs {
         final Surface preview;
+        final SurfaceTexture fallbackTexture;
         final ImageReader pictures, postviews;
         CameraExtensionSession session;
         KilnCameraExtensionRequest controls;
@@ -90,8 +91,9 @@ final class KilnCameraExtensionSession {
         long repeatingId;
         Picture picture;
         boolean released;
-        Outputs(Surface preview, ImageReader pictures, ImageReader postviews, KilnCameraExtensionRequest controls) {
+        Outputs(Surface preview, SurfaceTexture fallbackTexture, ImageReader pictures, ImageReader postviews, KilnCameraExtensionRequest controls) {
             this.preview = preview;
+            this.fallbackTexture = fallbackTexture;
             this.pictures = pictures;
             this.postviews = postviews;
             this.controls = controls;
@@ -102,6 +104,7 @@ final class KilnCameraExtensionSession {
             if (pictures != null) pictures.close();
             if (postviews != null) postviews.close();
             if (preview != null) preview.release();
+            if (fallbackTexture != null) fallbackTexture.release();
         }
     }
 
@@ -174,9 +177,10 @@ final class KilnCameraExtensionSession {
         nativeError(handle, error, message);
     }
 
-    boolean configure(Surface preview, int width, int height, int bufferFormat, boolean postviewEnabled, long revision, float zoom, int[] values) {
+    boolean configure(Surface preview, int fallbackWidth, int fallbackHeight, int width, int height, int bufferFormat,
+                      boolean postviewEnabled, long revision, float zoom, int[] values) {
         var controls = new KilnCameraExtensionRequest(revision, zoom, values);
-        boolean queued = main.post(() -> configureNow(preview, width, height, bufferFormat, postviewEnabled, controls));
+        boolean queued = main.post(() -> configureNow(preview, fallbackWidth, fallbackHeight, width, height, bufferFormat, postviewEnabled, controls));
         if (!queued && preview != null) preview.release();
         return queued;
     }
@@ -204,12 +208,22 @@ final class KilnCameraExtensionSession {
         return null;
     }
 
-    private void configureNow(Surface preview, int width, int height, int bufferFormat, boolean postviewEnabled, KilnCameraExtensionRequest controls) {
+    private void configureNow(Surface preview, int fallbackWidth, int fallbackHeight, int width, int height,
+                              int bufferFormat, boolean postviewEnabled, KilnCameraExtensionRequest controls) {
         if (closed || camera == null) { if (preview != null) preview.release(); return; }
         retire();
-        if (preview == null && width <= 0) return;
         Outputs next = null;
+        SurfaceTexture fallback = null;
+        ImageReader reader = null, postviews = null;
         try {
+            if (width <= 0 || height <= 0) throw new IllegalArgumentException("The extension needs a still output.");
+            if (preview == null) {
+                if (fallbackWidth <= 0 || fallbackHeight <= 0)
+                    throw new IllegalArgumentException("The extension needs a preview output.");
+                fallback = new SurfaceTexture(false); // detached, like CameraX's extra Preview
+                fallback.setDefaultBufferSize(fallbackWidth, fallbackHeight);
+                preview = new Surface(fallback);
+            }
             final int stillFormat;
             switch (bufferFormat) {
                 case BUFFER_JPEG: stillFormat = ImageFormat.JPEG; break;
@@ -220,37 +234,33 @@ final class KilnCameraExtensionSession {
                 case BUFFER_YUV420: stillFormat = ImageFormat.YUV_420_888; break;
                 default: throw new IllegalArgumentException("Unknown extension still format.");
             }
-            ImageReader reader = width > 0 && height > 0 ? ImageReader.newInstance(width, height, stillFormat, 2) : null;
-            ImageReader postviews = reader != null && postviewEnabled ? createPostview(new Size(width, height), stillFormat) : null;
-            final Outputs out = new Outputs(preview, reader, postviews, controls);
+            reader = ImageReader.newInstance(width, height, stillFormat, 2);
+            postviews = postviewEnabled ? createPostview(new Size(width, height), stillFormat) : null;
+            final Outputs out = new Outputs(preview, fallback, reader, postviews, controls);
             next = out;
             allocated.add(out);
             current = out;
             ArrayList<OutputConfiguration> configs = new ArrayList<>(2);
-            if (preview != null) configs.add(new OutputConfiguration(preview));
-            if (reader != null) {
-                configs.add(new OutputConfiguration(reader.getSurface()));
-                reader.setOnImageAvailableListener(images -> receive(out, images), main);
-            }
+            configs.add(new OutputConfiguration(preview));
+            configs.add(new OutputConfiguration(reader.getSurface()));
+            reader.setOnImageAvailableListener(images -> receive(out, images), main);
             if (postviews != null) postviews.setOnImageAvailableListener(images -> receivePostview(out, images), main);
             var config = new ExtensionSessionConfiguration(mode, configs, executor,
                 new CameraExtensionSession.StateCallback() {
                     @Override public void onConfigured(CameraExtensionSession session) {
                         out.session = session;
                         if (current != out || closed) { closeSession(out); return; }
-                        if (out.preview != null) {
-                            try {
-                                startPreview(out);
-                                if (out.pendingTrigger >= 0) {
-                                    int trigger = out.pendingTrigger;
-                                    out.pendingTrigger = -1;
-                                    triggerNow(out, out.controls, trigger);
-                                }
-                            } catch (CameraAccessException | RuntimeException e) {
-                                fail(4, "Cannot start the extension preview: " + e.getMessage());
-                                return;
+                        try {
+                            startPreview(out);
+                            if (out.pendingTrigger >= 0) {
+                                int trigger = out.pendingTrigger;
+                                out.pendingTrigger = -1;
+                                triggerNow(out, out.controls, trigger);
                             }
-                        } else if (out.pictures != null && reportsControlFrames) nativeRequestAccepted(handle, out.controls.revision);
+                        } catch (CameraAccessException | RuntimeException e) {
+                            fail(4, "Cannot start the extension preview: " + e.getMessage());
+                            return;
+                        }
                         if (out.picture != null) submit(out, out.picture);
                     }
                     @Override public void onConfigureFailed(CameraExtensionSession session) {
@@ -268,7 +278,12 @@ final class KilnCameraExtensionSession {
             camera.createExtensionSession(config);
         } catch (CameraAccessException | RuntimeException e) {
             if (next != null) release(next);
-            else if (preview != null) preview.release();
+            else {
+                if (postviews != null) postviews.close();
+                if (reader != null) reader.close();
+                if (preview != null) preview.release();
+                if (fallback != null) fallback.release();
+            }
             fail(4, "Cannot configure the extension: " + e.getMessage());
         }
     }
@@ -353,10 +368,6 @@ final class KilnCameraExtensionSession {
             }
             out.controls = new KilnCameraExtensionRequest(revision, zoom, values);
             if (out.session == null) return; // onConfigured uses the most recent settings.
-            if (out.preview == null) {
-                if (out.pictures != null) nativeRequestAccepted(handle, revision);
-                return;
-            }
             try { startPreview(out); }
             catch (CameraAccessException | RuntimeException e) {
                 nativeRequestError(handle, revision, "The extension rejected the control request: " + e.getMessage());
@@ -367,7 +378,7 @@ final class KilnCameraExtensionSession {
     boolean trigger(long revision, float zoom, int[] values, int trigger) {
         return main.post(() -> {
             final Outputs out = current;
-            if (closed || out == null || out.preview == null) {
+            if (closed || out == null) {
                 nativeRequestError(handle, revision, "The extension has no preview trigger surface.");
                 return;
             }
@@ -533,7 +544,7 @@ final class KilnCameraExtensionSession {
                 }
                 @Override public void onCaptureResultAvailable(CameraExtensionSession s, CaptureRequest r, TotalCaptureResult result) {
                     if (current == out && out.controls.revision == picture.controls.revision) {
-                        if (out.preview == null) observeFrame(out, picture.controls, result);
+                        if (out.fallbackTexture != null) observeFrame(out, picture.controls, result);
                         else observeResult(out, result);
                     }
                     if (current == out && out.picture == picture) {

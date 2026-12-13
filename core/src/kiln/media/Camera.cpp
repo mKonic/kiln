@@ -552,7 +552,8 @@ namespace kiln::media {
         }
         bool Extended() const { return options.extensionMode != ExtensionMode::None; }
         bool HasPreview() const { return outputs.preview.nativeWindow || outputs.secondaryPreview.nativeWindow; }
-        bool HasExtensionRequestOutput() const { return HasPreview() || outputs.jpegSize.width > 0; }
+        bool HasSessionPreview() const { return HasPreview() || outputs.extensionPreviewFallbackSize.width > 0; }
+        bool HasExtensionRequestOutput() const { return HasSessionPreview() || outputs.jpegSize.width > 0; }
         bool HasExtensionZoom() const { return info.zoomRatioControl || extensionControls.cropRegion; }
         bool HasExtensionMetering() const { return info.maxAfRegions > 0 || info.maxAeRegions > 0 || info.maxAwbRegions > 0; }
 
@@ -601,16 +602,14 @@ namespace kiln::media {
 
         void Configure() {
             if (ConfigureOutputs() || !open) return;
-            if (group || !outputs.physicalCameras.Empty()) {
+            if (group || Extended() || !outputs.physicalCameras.Empty()) {
                 OnError(CameraState::Error::StreamConfig, "The camera could not configure the requested outputs.");
                 return;
             }
-            const auto revision = requestRevision;
             SetState([](CameraState& s) {
                 s.error = CameraState::Error::StreamConfig;
                 s.errorMessage = "the camera cannot stream to these outputs";
             });
-            if (Extended()) OnExtensionRequestError(revision, "The extension preview could not be configured.");
         }
 
         bool PrepareExtensionVideo() {
@@ -638,8 +637,8 @@ namespace kiln::media {
             }
             // StateFlow collectors resume synchronously and may immediately queue a still.
             const bool configured = ConfigureOutputs();
-            if (!configured && (!outputs.physicalCameras.Empty() || outputs.streamSharing)) {
-                OnError(CameraState::Error::StreamConfig, Extended() ? "The camera could not configure its extension video outputs."
+            if (!configured && (!outputs.physicalCameras.Empty() || Extended())) {
+                OnError(CameraState::Error::StreamConfig, Extended() ? "The camera could not configure its extension outputs."
                                                                     : "The camera could not configure the requested physical outputs.");
                 return;
             }
@@ -658,7 +657,7 @@ namespace kiln::media {
             const bool fatal = e != CameraState::Error::OtherRecoverable;
             if (group && fatal) { group->Stop(e, message); return; }
             if (group && group->stopped) return;
-            if (fatal && (!outputs.physicalCameras.Empty() || extensionVideoInputSize.width > 0) && handle) {
+            if (fatal && (!outputs.physicalCameras.Empty() || Extended()) && handle) {
                 open = false;
                 const auto closedHandle = std::exchange(handle, 0);
                 if (Host().close) Host().close(closedHandle);
@@ -711,13 +710,6 @@ namespace kiln::media {
             for (auto& p : pending)
                 if (p.callbacks.onFinished) p.callbacks.onFinished({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
         }
-        void OnExtensionRequestAccepted(std::uint64_t revision) {
-            if (!open || !Extended() || HasPreview() || revision != requestRevision) return;
-            auto zoom = std::exchange(zoomDone, {}), torchOp = std::exchange(torchDone, {});
-            if (zoom) zoom(std::nullopt);
-            if (torchOp) torchOp(std::nullopt);
-            // Exposure needs a matching result. Acceptance does not synthesize one.
-        }
 
         void OnExtensionRequestError(std::uint64_t revision, const std::string& message) {
             if (!open || !Extended() || revision != requestRevision) return;
@@ -763,7 +755,8 @@ namespace kiln::media {
         // --- focus and metering (FocusMeteringControl) -------------------------------------------
 
         float DefaultAspectRatio() const {
-            const auto size = outputs.preview.nativeWindow ? outputs.previewSize : outputs.secondaryPreviewSize;
+            auto size = outputs.preview.nativeWindow ? outputs.previewSize : outputs.secondaryPreviewSize;
+            if (size.width <= 0 || size.height <= 0) size = outputs.extensionPreviewFallbackSize;
             if (size.width > 0 && size.height > 0) return float(size.width) / float(size.height);
             const ui::IntRect c = CropRegion();
             return c.Height() > 0 ? float(c.Width()) / float(c.Height()) : 1.0f;
@@ -785,7 +778,7 @@ namespace kiln::media {
                 awbRegions = info.maxAwbRegions > 0 ? std::optional(DefaultRegions()) : std::nullopt;
             }
             aeLock = awbLock = false;
-            if (open && Host().trigger && (!Extended() || (HasPreview() && extensionControls.autofocus)))
+            if (open && Host().trigger && (!Extended() || (HasSessionPreview() && extensionControls.autofocus)))
                 Host().trigger(handle, Request(), CameraTrigger::AfCancel);
             Apply();
         }
@@ -955,13 +948,23 @@ namespace kiln::media {
         if (extended) {
             caps = ExtensionCapabilities(cameraId, options.extensionMode);
             if (!caps || !Host().openExtension || options.imageAnalysis ||
-                ((options.videoCapture || !options.imageCapture) && caps->previewSizes.empty()) ||
                 (options.videoCapture && !Host().createCompositor)) {
                 m.OnError(CameraState::Error::StreamConfig, "The camera extension does not support these outputs.");
                 return;
             }
             m.info.previewSizes = caps->previewSizes;
             m.info.jpegSizes = caps->jpegSizes;
+            if (!options.videoCapture) {
+                // As in CameraX's extra Preview, a detached target holds the paired stream
+                // when the app binds only ImageCapture or its visible surface is not mounted.
+                auto& fallback = m.outputs.extensionPreviewFallbackSize;
+                fallback = ChoosePreviewSize(m.info.previewSizes, 4.0f / 3);
+                if (fallback.width <= 0) fallback = ChooseCaptureSize(m.info.previewSizes, 4.0f / 3);
+                if (fallback.width <= 0) {
+                    m.OnError(CameraState::Error::StreamConfig, "The extension does not expose the required preview output.");
+                    return;
+                }
+            }
             if (options.imageCapture) {
                 const auto format = options.imageCapture->outputFormat;
                 if (format == ImageCaptureFormat::JpegUltraHdr) {
@@ -1021,6 +1024,18 @@ namespace kiln::media {
         if (ic) {
             const auto* sensor = m.Physical(routes.imageCapture);
             m.outputs.jpegSize = ChooseCaptureSize(sensor ? sensor->jpegSizes : m.info.jpegSizes, ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f);
+        } else if (extended) {
+            // CameraX pairs Preview (including StreamSharing) with an internal still use case.
+            // This reader is not accessible to the app without imageCapture in CameraOptions.
+            if (caps->jpegSizes.empty()) {
+                m.outputs.stillBufferFormat = StillBufferFormat::Yuv420;
+                m.info.jpegSizes = caps->yuvSizes;
+            }
+            m.outputs.jpegSize = ChooseCaptureSize(m.info.jpegSizes, 4.0f / 3);
+        }
+        if (extended && m.outputs.jpegSize.width <= 0) {
+            m.OnError(CameraState::Error::StreamConfig, "The extension does not expose the required still output.");
+            return;
         }
         if (options.videoCapture) {
             CameraInfo videoInfo;
@@ -1040,19 +1055,6 @@ namespace kiln::media {
                 if (m.extensionVideoInputSize.width <= 0) {
                     m.OnError(CameraState::Error::StreamConfig, "The extension does not expose a usable processed preview.");
                     return;
-                }
-                if (!ic) {
-                    // CameraX binds an internal still use case alongside the extension preview.
-                    // This surface is not an app-accessible still output.
-                    if (caps->jpegSizes.empty()) {
-                        m.outputs.stillBufferFormat = StillBufferFormat::Yuv420;
-                        m.info.jpegSizes = caps->yuvSizes;
-                    }
-                    m.outputs.jpegSize = ChooseCaptureSize(m.info.jpegSizes, 4.0f / 3);
-                    if (m.outputs.jpegSize.width <= 0) {
-                        m.OnError(CameraState::Error::StreamConfig, "The extension does not expose the required still output.");
-                        return;
-                    }
                 }
             }
         }
@@ -1077,9 +1079,6 @@ namespace kiln::media {
             },
             .onExtensionRequestError = [weak](std::uint64_t revision, std::string message) {
                 if (auto i = weak.lock()) i->OnExtensionRequestError(revision, message);
-            },
-            .onExtensionRequestAccepted = [weak](std::uint64_t revision) {
-                if (auto i = weak.lock()) i->OnExtensionRequestAccepted(revision);
             },
         };
         m.handle = extended ? Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks))
@@ -1344,7 +1343,7 @@ namespace kiln::media {
     void Camera::StartFocusAndMetering(FocusMeteringAction action,
                                        kiln::Function<void(std::optional<FocusMeteringResult>, std::optional<CameraError>)> done) {
         Impl& m = *m_Impl;
-        if (!m.open || (m.Extended() && (!m.HasPreview() || !Host().setRequest))) {
+        if (!m.open || (m.Extended() && (!m.HasSessionPreview() || !Host().setRequest))) {
             if (done) done(std::nullopt, Canceled("Camera is not active."));
             return;
         }
@@ -1453,7 +1452,7 @@ namespace kiln::media {
             if (done) done(CameraError{ CameraError::Kind::IllegalState, "Metering is not exposed by the extension session." });
             return;
         }
-        if (!m.open || (m.Extended() && (!m.HasPreview() || !Host().setRequest))) {
+        if (!m.open || (m.Extended() && (!m.HasSessionPreview() || !Host().setRequest))) {
             if (done) done(Canceled("Camera is not active."));
             return;
         }
@@ -1822,7 +1821,10 @@ namespace kiln::media {
     ui::IntSize Camera::PreviewSize(CameraPreviewStream stream) const {
         // Preview's default: 4:3 within 1080p. Don't replace a physical stream with a logical one.
         const auto& m = *m_Impl;
-        if (m.extensionVideoInputSize.width > 0 && stream == CameraPreviewStream::Primary) return m.extensionVideoInputSize;
+        if (stream == CameraPreviewStream::Primary) {
+            if (m.extensionVideoInputSize.width > 0) return m.extensionVideoInputSize;
+            if (m.outputs.extensionPreviewFallbackSize.width > 0) return m.outputs.extensionPreviewFallbackSize;
+        }
         const auto* sensor = m.Physical(m.PreviewPhysicalId(stream));
         if (!sensor && stream == CameraPreviewStream::Secondary) return {};
         const auto size = ChoosePreviewSize(sensor ? sensor->previewSizes : m.info.previewSizes, 4.0f / 3.0f);

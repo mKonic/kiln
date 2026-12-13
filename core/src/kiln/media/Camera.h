@@ -443,6 +443,7 @@ namespace kiln::media {
         ui::PlatformSurface preview;
         ui::IntSize previewSize, jpegSize, analysisSize;
         bool postviewEnabled = false;
+        ui::IntSize extensionPreviewFallbackSize; // detached Preview target when no window is mounted
         StillBufferFormat stillBufferFormat = StillBufferFormat::Jpeg;
         PhysicalCameraOutputs physicalCameras;
         ui::PlatformSurface secondaryPreview;
@@ -466,8 +467,6 @@ namespace kiln::media {
             // Actual extension request/result state. An absent value does not clear state.
             kiln::Function<void(std::optional<int> strength, std::optional<ExtensionMode> mode)> onExtensionResult;
             kiln::Function<void(std::uint64_t revision, std::string message)> onExtensionRequestError;
-            // Still-only settings can be accepted with no repeating frame yet.
-            kiln::Function<void(std::uint64_t revision)> onExtensionRequestAccepted;
         };
         kiln::Function<std::uint64_t(const std::string& cameraId, Callbacks callbacks)> open;
         // (Re)configures the capture session with these outputs and starts the repeating request.

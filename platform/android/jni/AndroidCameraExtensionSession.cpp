@@ -187,14 +187,6 @@ namespace kiln::android {
                 PostRequestError(std::move(d), std::bit_cast<std::uint64_t>(revision), jvm::ToString(env, message));
         }
 
-        void JNICALL RequestAccepted(JNIEnv*, jclass, jlong handle, jlong revision) {
-            if (auto d = Find(std::bit_cast<std::uint64_t>(handle)))
-                d->main->PostFromAnyThread([d, revision] {
-                    if (!d->closed && d->callbacks.onExtensionRequestAccepted)
-                        d->callbacks.onExtensionRequestAccepted(std::bit_cast<std::uint64_t>(revision));
-                });
-        }
-
         jvm::Local<jintArray> PackRequest(JNIEnv* env, const media::CameraRequest& request) {
             const int flags = (request.torch ? 1 : 0) | (request.aeLock ? 2 : 0) | (request.awbLock ? 4 : 0) | (request.cropRegion ? 8 : 0);
             const auto crop = request.cropRegion.value_or(ui::IntRect{});
@@ -226,7 +218,6 @@ namespace kiln::android {
                     { "nativeExtensionResult", "(JII)V", reinterpret_cast<void*>(&ExtensionResult) },
                     { "nativeFrame", "(JJIIII)V", reinterpret_cast<void*>(&Frame) },
                     { "nativeRequestError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&RequestError) },
-                    { "nativeRequestAccepted", "(JJ)V", reinterpret_cast<void*>(&RequestAccepted) },
                 };
                 const auto result = env->RegisterNatives(cls.get(), callbacks, std::size(callbacks));
                 jvm::Check(env);
@@ -274,14 +265,15 @@ namespace kiln::android {
         if (outputs.streamSharing) d->compositor = outputs.streamSharing;
         try {
             auto* env = jvm::Env();
-            const auto configure = jvm::detail::Method(env, Bridge(env), "configure", "(Landroid/view/Surface;IIIZJF[I)Z");
+            const auto configure = jvm::detail::Method(env, Bridge(env), "configure", "(Landroid/view/Surface;IIIIIZJF[I)Z");
             auto data = PackRequest(env, request);
             if (!data) return false;
             auto* window = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
             jvm::Local<jobject> preview(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             jvm::Check(env);
             if (window && !preview) return false;
-            const bool result = env->CallBooleanMethod(d->java.get(), configure, preview.get(), outputs.jpegSize.width,
+            const bool result = env->CallBooleanMethod(d->java.get(), configure, preview.get(),
+                outputs.extensionPreviewFallbackSize.width, outputs.extensionPreviewFallbackSize.height, outputs.jpegSize.width,
                 outputs.jpegSize.height, jint(outputs.stillBufferFormat), jboolean(outputs.postviewEnabled),
                 std::bit_cast<jlong>(request.revision), jfloat(request.zoomRatio), data.get());
             jvm::Check(env);
