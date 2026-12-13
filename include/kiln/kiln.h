@@ -1155,6 +1155,27 @@ typedef struct kiln_media_item {
     float live_min_playback_speed, live_max_playback_speed;
 } kiln_media_item;
 KILN_API void kiln_media_item_init(kiln_media_item* item);
+/* UUID bytes use standard most-significant-byte-first order. A forced license URL
+ * overrides a URL supplied by the DRM plugin or manifest. Headers are copied. */
+typedef struct kiln_drm_header {
+    const char* name;
+    const char* value;
+} kiln_drm_header;
+typedef struct kiln_media_drm_configuration {
+    size_t size;
+    uint8_t scheme_uuid[16];
+    const char* license_uri;
+    const kiln_drm_header* headers;
+    size_t header_count;
+    bool force_default_license_uri;
+} kiln_media_drm_configuration;
+KILN_API void kiln_media_drm_configuration_init(kiln_media_drm_configuration* options);
+/* A separate item wrapper keeps the old kiln_media_item array layout unchanged. Initialize
+ * item with kiln_media_item_init. NULL drm means there is no DRM session for this item. */
+typedef struct kiln_media_item_with_drm {
+    kiln_media_item item;
+    const kiln_media_drm_configuration* drm;
+} kiln_media_item_with_drm;
 KILN_API kiln_player* kiln_remember_player(kiln_key key);
 KILN_API void kiln_player_set_media_uri(kiln_player* player, const char* uri);
 KILN_API void kiln_player_play(kiln_player* player);
@@ -1170,6 +1191,8 @@ KILN_API void kiln_player_get_state(kiln_player* player, kiln_player_state* out)
  * moved or removed by [from, to). Prepare loads it; stop goes back to idle. */
 KILN_API void kiln_player_set_media_items(kiln_player* player, const kiln_media_item* items, size_t count, bool reset_position);
 KILN_API void kiln_player_add_media_items(kiln_player* player, int32_t index, const kiln_media_item* items, size_t count);
+KILN_API void kiln_player_set_media_items_with_drm(kiln_player* player, const kiln_media_item_with_drm* items, size_t count, bool reset_position);
+KILN_API void kiln_player_add_media_items_with_drm(kiln_player* player, int32_t index, const kiln_media_item_with_drm* items, size_t count);
 KILN_API void kiln_player_move_media_items(kiln_player* player, int32_t from, int32_t to, int32_t new_index);
 KILN_API void kiln_player_remove_media_items(kiln_player* player, int32_t from, int32_t to);
 KILN_API void kiln_player_prepare(kiln_player* player);

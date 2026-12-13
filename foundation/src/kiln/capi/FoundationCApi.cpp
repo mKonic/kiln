@@ -1755,32 +1755,50 @@ KILN_API void kiln_player_get_state(kiln_player* p, kiln_player_state* out) {
 }
 
 namespace {
-    std::vector<kiln::media::MediaItem> ToMediaItems(const kiln_media_item* items, size_t count) {
+    kiln::media::MediaItem ToMediaItem(const kiln_media_item& c) {
+        kiln::media::MediaItem m = kiln::media::MediaItem::FromUri(ToString(c.uri));
+        m.mediaId = ToString(c.media_id);
+        m.mimeType = ToString(c.mime_type);
+        m.mediaMetadata.title = ToString(c.title);
+        m.mediaMetadata.artist = ToString(c.artist);
+        m.mediaMetadata.artworkUri = ToString(c.artwork_uri);
+        m.clippingConfiguration.startPositionMs = std::max<int64_t>(c.clip_start_ms, 0);
+        m.clippingConfiguration.endPositionMs = c.clip_end_ms < 0 ? kiln::media::kTimeEndOfSource : c.clip_end_ms;
+        if (c.size >= offsetof(kiln_media_item, live_max_playback_speed) + sizeof c.live_max_playback_speed) {
+            auto& live = m.liveConfiguration;
+            live.targetOffsetMs = c.live_target_offset_ms < 0 ? kiln::media::kTimeUnset : c.live_target_offset_ms;
+            live.minOffsetMs = c.live_min_offset_ms < 0 ? kiln::media::kTimeUnset : c.live_min_offset_ms;
+            live.maxOffsetMs = c.live_max_offset_ms < 0 ? kiln::media::kTimeUnset : c.live_max_offset_ms;
+            live.minPlaybackSpeed = c.live_min_playback_speed > 0 ? c.live_min_playback_speed : kiln::media::kRateUnset;
+            live.maxPlaybackSpeed = c.live_max_playback_speed > 0 ? c.live_max_playback_speed : kiln::media::kRateUnset;
+        }
+        for (size_t k = 0; c.subtitles && k < c.subtitle_count; ++k) {
+            const kiln_subtitle& t = c.subtitles[k];
+            m.subtitleConfigurations.push_back({ .uri = ToString(t.uri), .mimeType = ToString(t.mime_type), .language = ToString(t.language),
+                                                 .label = ToString(t.label), .selectionFlags = t.selection_flags, .roleFlags = t.role_flags });
+        }
+        return m;
+    }
+    kiln::media::MediaItem ToMediaItem(const kiln_media_item_with_drm& c) {
+        auto item = ToMediaItem(c.item);
+        const auto* drm = c.drm;
+        if (!drm || drm->size < sizeof(kiln_media_drm_configuration)) return item;
+        auto& config = item.drmConfiguration.emplace();
+        std::copy_n(drm->scheme_uuid, config.scheme.size(), config.scheme.begin());
+        config.licenseUri = ToString(drm->license_uri);
+        config.forceDefaultLicenseUri = drm->force_default_license_uri;
+        for (std::size_t i = 0; drm->headers && i < drm->header_count; ++i) {
+            const auto& h = drm->headers[i];
+            if (h.name && h.name[0] && h.value) config.licenseRequestHeaders.emplace_back(h.name, h.value);
+        }
+        return item;
+    }
+    template<class Item>
+    std::vector<kiln::media::MediaItem> ToMediaItems(const Item* items, size_t count) {
         std::vector<kiln::media::MediaItem> out;
-        for (size_t i = 0; items && i < count; ++i) {
-            const kiln_media_item& c = items[i];
-            kiln::media::MediaItem m = kiln::media::MediaItem::FromUri(ToString(c.uri));
-            m.mediaId = ToString(c.media_id);
-            m.mimeType = ToString(c.mime_type);
-            m.mediaMetadata.title = ToString(c.title);
-            m.mediaMetadata.artist = ToString(c.artist);
-            m.mediaMetadata.artworkUri = ToString(c.artwork_uri);
-            m.clippingConfiguration.startPositionMs = std::max<int64_t>(c.clip_start_ms, 0);
-            m.clippingConfiguration.endPositionMs = c.clip_end_ms < 0 ? kiln::media::kTimeEndOfSource : c.clip_end_ms;
-            if (c.size >= offsetof(kiln_media_item, live_max_playback_speed) + sizeof c.live_max_playback_speed) {
-                auto& live = m.liveConfiguration;
-                live.targetOffsetMs = c.live_target_offset_ms < 0 ? kiln::media::kTimeUnset : c.live_target_offset_ms;
-                live.minOffsetMs = c.live_min_offset_ms < 0 ? kiln::media::kTimeUnset : c.live_min_offset_ms;
-                live.maxOffsetMs = c.live_max_offset_ms < 0 ? kiln::media::kTimeUnset : c.live_max_offset_ms;
-                live.minPlaybackSpeed = c.live_min_playback_speed > 0 ? c.live_min_playback_speed : kiln::media::kRateUnset;
-                live.maxPlaybackSpeed = c.live_max_playback_speed > 0 ? c.live_max_playback_speed : kiln::media::kRateUnset;
-            }
-            for (size_t k = 0; c.subtitles && k < c.subtitle_count; ++k) {
-                const kiln_subtitle& t = c.subtitles[k];
-                m.subtitleConfigurations.push_back({ .uri = ToString(t.uri), .mimeType = ToString(t.mime_type), .language = ToString(t.language),
-                                                     .label = ToString(t.label), .selectionFlags = t.selection_flags, .roleFlags = t.role_flags });
-            }
-            out.push_back(std::move(m));
+        if (items) {
+            out.reserve(count);
+            for (std::size_t i = 0; i < count; ++i) out.push_back(ToMediaItem(items[i]));
         }
         return out;
     }
@@ -1802,10 +1820,25 @@ KILN_API void kiln_media_item_init(kiln_media_item* item) {
     item->clip_end_ms = -1;
     item->live_target_offset_ms = item->live_min_offset_ms = item->live_max_offset_ms = -1;
 }
+KILN_API void kiln_media_drm_configuration_init(kiln_media_drm_configuration* options) {
+    if (!options) return;
+    *options = {};
+    options->size = sizeof *options;
+}
 KILN_API void kiln_player_set_media_items(kiln_player* p, const kiln_media_item* items, size_t count, bool reset) {
     TRY { if (p) p->player->SetMediaItems(ToMediaItems(items, count), reset); } CATCH_VOID
 }
 KILN_API void kiln_player_add_media_items(kiln_player* p, int32_t index, const kiln_media_item* items, size_t count) {
+    TRY {
+        if (!p) return;
+        if (index < 0) p->player->AddMediaItems(ToMediaItems(items, count));
+        else p->player->AddMediaItems(index, ToMediaItems(items, count));
+    } CATCH_VOID
+}
+KILN_API void kiln_player_set_media_items_with_drm(kiln_player* p, const kiln_media_item_with_drm* items, size_t count, bool reset) {
+    TRY { if (p) p->player->SetMediaItems(ToMediaItems(items, count), reset); } CATCH_VOID
+}
+KILN_API void kiln_player_add_media_items_with_drm(kiln_player* p, int32_t index, const kiln_media_item_with_drm* items, size_t count) {
     TRY {
         if (!p) return;
         if (index < 0) p->player->AddMediaItems(ToMediaItems(items, count));

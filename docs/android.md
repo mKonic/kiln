@@ -1226,7 +1226,9 @@ void Live(kiln::media::Player& player) {
   subsample metadata to the decoder. If a protected period or piece changes keys, the player
   requests the new license before submitting its samples. A change between clear and protected
   decoder configurations, missing licenses or crypto metadata, and a required secure output
-  path stop playback. Encrypted samples are never sent to a clear decoder.
+  path stop playback. Encrypted samples are never sent to a clear decoder. In C and kiln++,
+  use a `kiln_media_item_with_drm` playlist; the older `kiln_media_item` layout is unchanged.
+  In Rust, set `MediaItem::drm` before adding the item to the playlist.
 
 ### Audio focus and media controls
 

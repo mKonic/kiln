@@ -18,6 +18,8 @@
 #include "kiln/ui/Volition.h"
 #include "kiln/media/Camera.h"
 #include "kiln/media/MediaSession.h"
+#include "kiln/media/Player.h"
+#include "kiln/media/stream/DrmInitData.h"
 #include "kiln/ui/FileProvider.h"
 #include "kiln/speech/SpeechRecognizer.h"
 #include "kiln/speech/TextToSpeech.h"
@@ -1407,6 +1409,66 @@ TEST(KppPlayerTracks) {
     h.Run(KppPlaylist);
     h.Pump();
     CHECK(kppTracks.size() == 1 && kppTracks[0].label == "Français" && kppTracks[0].supported && !kppTracks[0].selected);
+}
+
+TEST(CApiDrmPlaylistCopiesOptionsWithoutChangingLegacyItems) {
+    struct Engine final : media::PlayerEngine {
+        std::vector<media::EngineLoad>& loads;
+        explicit Engine(std::vector<media::EngineLoad>& out) : loads(out) {}
+        void Load(media::EngineLoad load) override { loads.push_back(std::move(load)); }
+        void SetPlayWhenReady(bool) override {}
+        void SeekTo(std::int64_t) override {}
+        void SetRepeat(bool) override {}
+        void SetVolume(float) override {}
+        void SetSurface(ui::PlatformSurface) override {}
+    };
+    std::vector<media::EngineLoad> loads;
+    struct Reset { ~Reset() { media::SetPlayerEngineFactory({}); } } reset;
+    media::SetPlayerEngineFactory([&] { return std::make_unique<Engine>(loads); });
+    Harness h;
+    h.Run(+[](void*) {
+        kpp::Player player;
+        static bool set = false;
+        if (std::exchange(set, true)) return;
+        kiln_media_item old[2];
+        for (auto& item : old) kiln_media_item_init(&item);
+        old[0].uri = "asset:///legacy-one.mp4";
+        old[1].uri = "asset:///legacy-two.mp4";
+        kiln_player_set_media_items(player.get(), old, 2, true);
+        player.prepare();
+        player.seekTo(1, 0);
+        char uri[] = "https://licenses.example.test/play";
+        char value[] = "fixture";
+        const kiln_drm_header header{ "X-Test", value };
+        kiln_media_drm_configuration drm;
+        kiln_media_drm_configuration_init(&drm);
+        std::ranges::copy(media::stream::kClearkeyUuid, drm.scheme_uuid);
+        drm.license_uri = uri;
+        drm.headers = &header;
+        drm.header_count = 1;
+        drm.force_default_license_uri = true;
+        kiln_media_item_with_drm items[2]{};
+        for (auto& item : items) kiln_media_item_init(&item.item);
+        items[0].item.uri = "asset:///encrypted.mp4";
+        items[0].drm = &drm;
+        items[1].item.uri = "asset:///clear.mp4";
+        player.addMediaItemsWithDrm({ items[0], items[1] });
+        uri[0] = value[0] = '?';
+        player.seekTo(2, 0);
+        player.seekTo(3, 0);
+        player.setMediaItemsWithDrm({ items[1] });
+    });
+    h.Pump();
+    std::erase_if(loads, [](const auto& load) { return load.uri.empty(); });
+    CHECK(loads.size() == 5);
+    if (loads.size() != 5) return;
+    CHECK(loads[0].uri == "asset:///legacy-one.mp4" && loads[1].uri == "asset:///legacy-two.mp4");
+    CHECK(!loads[0].drmConfiguration && !loads[1].drmConfiguration && !loads[3].drmConfiguration && !loads[4].drmConfiguration);
+    CHECK(loads[2].uri == "asset:///encrypted.mp4" && loads[2].drmConfiguration);
+    if (const auto& config = loads[2].drmConfiguration) {
+        CHECK(config->scheme == media::stream::kClearkeyUuid && config->licenseUri == "https://licenses.example.test/play" && config->forceDefaultLicenseUri);
+        CHECK((config->licenseRequestHeaders == std::vector<std::pair<std::string, std::string>>{ { "X-Test", "fixture" } }));
+    }
 }
 
 namespace {

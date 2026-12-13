@@ -695,15 +695,15 @@ impl Player {
         unsafe { sys::kiln_player_get_state(self.0, &mut s) };
         s
     }
-    /// Replaces the playlist (see `kiln_player_set_media_items`).
+    /// Replaces the playlist, including each item's optional DRM configuration.
     pub fn set_media_items(&self, items: &[MediaItem], reset_position: bool) {
         let c = CMediaItems::new(items);
-        unsafe { sys::kiln_player_set_media_items(self.0, c.items.as_ptr(), c.items.len(), reset_position) }
+        unsafe { sys::kiln_player_set_media_items_with_drm(self.0, c.items.as_ptr(), c.items.len(), reset_position) }
     }
     /// Adds items at `index` (`None`: the end).
     pub fn add_media_items(&self, index: Option<i32>, items: &[MediaItem]) {
         let c = CMediaItems::new(items);
-        unsafe { sys::kiln_player_add_media_items(self.0, index.unwrap_or(-1), c.items.as_ptr(), c.items.len()) }
+        unsafe { sys::kiln_player_add_media_items_with_drm(self.0, index.unwrap_or(-1), c.items.as_ptr(), c.items.len()) }
     }
     pub fn move_media_items(&self, from: i32, to: i32, new_index: i32) { unsafe { sys::kiln_player_move_media_items(self.0, from, to, new_index) } }
     pub fn remove_media_items(&self, from: i32, to: i32) { unsafe { sys::kiln_player_remove_media_items(self.0, from, to) } }
@@ -764,29 +764,46 @@ impl Default for LiveConfiguration {
 /// A side-loaded subtitle of a `MediaItem` (WebVTT, SubRip).
 #[derive(Clone, Default)]
 pub struct Subtitle { pub uri: String, pub mime_type: Option<String>, pub language: String, pub label: String, pub selection_flags: i32, pub role_flags: i32 }
+/// Stock Android DRM settings, copied with the item. The UUID is in big-endian byte order.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct DrmConfiguration {
+    pub scheme_uuid: [u8; 16],
+    pub license_uri: String,
+    pub license_request_headers: Vec<(String, String)>,
+    pub force_default_license_uri: bool,
+}
 /// A playlist item; `clip_end_ms` -1 plays to the end.
 #[derive(Clone)]
 pub struct MediaItem {
     pub uri: String, pub media_id: String, pub mime_type: String, pub title: String, pub artist: String, pub artwork_uri: String,
     pub clip_start_ms: i64, pub clip_end_ms: i64, pub subtitles: Vec<Subtitle>, pub live: LiveConfiguration,
+    pub drm: Option<DrmConfiguration>,
 }
 impl MediaItem {
     pub fn from_uri(uri: &str) -> Self {
         MediaItem { uri: uri.into(), media_id: String::new(), mime_type: String::new(), title: String::new(), artist: String::new(),
-                    artwork_uri: String::new(), clip_start_ms: 0, clip_end_ms: -1, subtitles: Vec::new(), live: LiveConfiguration::default() }
+                    artwork_uri: String::new(), clip_start_ms: 0, clip_end_ms: -1, subtitles: Vec::new(), live: LiveConfiguration::default(), drm: None }
     }
 }
 /// A track of the current item (see `kiln_track`).
 #[derive(Clone, Debug)]
 pub struct Track { pub group_id: String, pub track_type: i32, pub index: i32, pub language: String, pub label: String, pub mime_type: String, pub supported: bool, pub selected: bool }
 // The C structs for a call, with the strings they point at kept alive.
-struct CMediaItems { _strings: Vec<CStrBuf>, _subs: Vec<Vec<sys::kiln_subtitle>>, items: Vec<sys::kiln_media_item> }
+struct CMediaItems {
+    _strings: Vec<CStrBuf>,
+    _subs: Vec<Vec<sys::kiln_subtitle>>,
+    _headers: Vec<Vec<sys::kiln_drm_header>>,
+    _configs: Vec<Box<sys::kiln_media_drm_configuration>>,
+    items: Vec<sys::kiln_media_item_with_drm>,
+}
 impl CMediaItems {
     fn new(items: &[MediaItem]) -> Self {
         let mut strings = Vec::new();
         let mut keep = |s: &str| -> *const std::ffi::c_char { let b = CStrBuf::new(s); let p = b.ptr(); strings.push(b); p };
         let mut subs = Vec::new();
-        let mut out = Vec::new();
+        let mut headers = Vec::new();
+        let mut configs = Vec::new();
+        let mut out = Vec::with_capacity(items.len());
         for it in items {
             let list: Vec<sys::kiln_subtitle> = it.subtitles.iter().map(|s| sys::kiln_subtitle {
                 uri: keep(&s.uri), mime_type: s.mime_type.as_deref().map_or(std::ptr::null(), |m| keep(m)), language: keep(&s.language),
@@ -809,10 +826,25 @@ impl CMediaItems {
             c.live_max_offset_ms = it.live.max_offset_ms;
             c.live_min_playback_speed = it.live.min_playback_speed;
             c.live_max_playback_speed = it.live.max_playback_speed;
+            let drm = it.drm.as_ref().map_or(std::ptr::null(), |drm| {
+                let fields: Vec<_> = drm.license_request_headers.iter().map(|(name, value)|
+                    sys::kiln_drm_header { name: keep(name), value: keep(value) }).collect();
+                let mut config: Box<sys::kiln_media_drm_configuration> = Box::new(unsafe { std::mem::zeroed() });
+                unsafe { sys::kiln_media_drm_configuration_init(config.as_mut()) };
+                config.scheme_uuid = drm.scheme_uuid;
+                config.license_uri = keep(&drm.license_uri);
+                config.headers = fields.as_ptr();
+                config.header_count = fields.len();
+                config.force_default_license_uri = drm.force_default_license_uri;
+                let ptr = std::ptr::from_ref(config.as_ref());
+                headers.push(fields);
+                configs.push(config);
+                ptr
+            });
             subs.push(list);
-            out.push(c);
+            out.push(sys::kiln_media_item_with_drm { item: c, drm });
         }
-        CMediaItems { _strings: strings, _subs: subs, items: out }
+        CMediaItems { _strings: strings, _subs: subs, _headers: headers, _configs: configs, items: out }
     }
 }
 #[track_caller]
