@@ -1439,9 +1439,12 @@ Kiln retries the same surface with the default role. When an embedded PRIVATE pr
 analysis are both within the preview-size bound, Kiln assigns `PREVIEW` to both if advertised.
 A rejection retries the same outputs with default roles; detaching preview keeps analysis running.
 An ordinary JPEG session without analysis or video can assign `STILL_CAPTURE` to the JPEG
-reader and `PREVIEW` to its embedded preview if the roles are advertised. JPEG-only capture
-keeps `STILL_CAPTURE` with preview detached. The JPEG still completes only after matching
-its exposure timestamp to the capture result. JPEG/R, screen flash, other combinations, and
+reader and `PREVIEW` to its embedded preview if the roles are advertised. YUV analysis
+within the preview-size bound can join this combination with `PREVIEW` on the YUV reader.
+Without the embedded preview, JPEG alone keeps `STILL_CAPTURE`, YUV alone can use
+`PREVIEW_VIDEO_STILL` within the 1440p bound, and JPEG plus YUV keeps both outputs with
+`DEFAULT`. The JPEG still completes only after matching its exposure timestamp to the
+capture result. JPEG/R, screen flash, other combinations, and
 caller-supplied preview surfaces do not receive roles from this path. A resolved ordinary
 nonpersistent feature group with embedded Preview and VideoCapture (no analysis or stills)
 can assign `PREVIEW` and `VIDEO_RECORD` to the real surfaces. The encoder is checked before

@@ -215,9 +215,13 @@ final class KilnCameraSurfaceSession {
         preview = next;
         analysis = nextAnalysis;
         recordRole = regularRecording ? KilnCameraPreviewRole.record(streamUseCases, previewAreaLimit, next != null, embedded, width, height) : 0;
-        if (jpeg != null) previewRole = KilnCameraPreviewRole.still(streamUseCases, previewAreaLimit, next != null, embedded, width, height);
-        else previewRole = kind == Kind.REGULAR_PREVIEW && next != null && embedded
-            ? KilnCameraPreviewRole.select(streamUseCases, preferPreview, previewAreaLimit, width, height, analysisWidth, analysisHeight) : 0;
+        if (jpeg != null) previewRole = KilnCameraPreviewRole.still(streamUseCases, previewAreaLimit, next != null, embedded,
+            width, height, analysisWidth, analysisHeight);
+        else if (kind == Kind.REGULAR_PREVIEW && next != null && embedded)
+            previewRole = KilnCameraPreviewRole.select(streamUseCases, preferPreview, previewAreaLimit, width, height, analysisWidth, analysisHeight);
+        else if (kind == Kind.REGULAR_PREVIEW && next == null && analysis != null)
+            previewRole = KilnCameraPreviewRole.analysisOnly(streamUseCases, analysisWidth, analysisHeight);
+        else previewRole = 0;
         controls = snapshot;
         boolean accepted = configure();
         releaseIfUnused(old);
@@ -537,8 +541,13 @@ final class KilnCameraSurfaceSession {
                     return (long) encoderWidth * encoderHeight <= recordArea(id, info) &&
                         KilnCameraPreviewRole.record(roles(info), previewAreaLimit(context), true, true, width, height) != 0;
                 }
-                if (still) return KilnCameraPreviewRole.still(roles(info), previewAreaLimit(context), false, false, width, height) != 0;
-                return KilnCameraPreviewRole.select(roles(info), samsungWithLowLightBoost(info), previewAreaLimit(context), width, height, analysisWidth, analysisHeight) != 0;
+                final var advertised = roles(info);
+                final long limit = previewAreaLimit(context);
+                final boolean withAnalysis = analysisWidth > 0;
+                if (still) return KilnCameraPreviewRole.still(advertised, limit, withAnalysis, withAnalysis,
+                    width, height, analysisWidth, analysisHeight) != 0;
+                return KilnCameraPreviewRole.select(advertised, samsungWithLowLightBoost(info), limit, width, height, analysisWidth, analysisHeight) != 0 ||
+                    (withAnalysis && KilnCameraPreviewRole.analysisOnly(advertised, analysisWidth, analysisHeight) != 0);
             } catch (CameraAccessException | RuntimeException e) { return false; }
         }
 

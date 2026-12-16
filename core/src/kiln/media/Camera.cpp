@@ -1561,7 +1561,7 @@ namespace kiln::media {
         else {
             const bool resolvedVideo = options.featureGroup && options.videoCapture && !options.imageCapture && !options.imageAnalysis;
             if (Host().openRegularPreview && !m.group && !m.outputs.privateAnalysis && (!options.videoCapture || resolvedVideo) && routes.Empty() &&
-                (!options.imageCapture || (!options.imageAnalysis && m.outputs.stillBufferFormat == StillBufferFormat::Jpeg &&
+                (!options.imageCapture || (m.outputs.stillBufferFormat == StillBufferFormat::Jpeg &&
                     options.imageCapture->flashMode != FlashMode::Screen)))
                 m.handle = Host().openRegularPreview(m.info.id, PreviewSize(), m.outputs, resolvedVideo ? m.videoSize : ui::IntSize{}, callbacks);
             if (!m.handle) m.handle = Host().open(m.info.id, std::move(callbacks));

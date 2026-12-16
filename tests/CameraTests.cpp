@@ -707,14 +707,19 @@ TEST(CameraRegularPreviewOwnerOnlyTakesSupportedPreviewAndAnalysis) {
         fake.callbacks.onOpened();
         CHECK((fake.outputs.jpegSize == ui::IntSize{4000,3000}));
     }
-    for (const auto& options : { CameraOptions{ .imageCapture = ImageCaptureOptions{}, .imageAnalysis = ImageAnalysisOptions{} },
-             CameraOptions{ .imageAnalysis = ImageAnalysisOptions{ .format = AnalysisFormat::Private } },
+    {
+        Camera triple("0", { .imageCapture = ImageCaptureOptions{}, .imageAnalysis = ImageAnalysisOptions{} });
+        CHECK(previewOpens == 5 && fake.opens == 1);
+        fake.callbacks.onOpened();
+        CHECK((fake.outputs.jpegSize == ui::IntSize{4000,3000} && fake.outputs.analysisSize == ui::IntSize{640,480}));
+    }
+    for (const auto& options : { CameraOptions{ .imageCapture = ImageCaptureOptions{}, .imageAnalysis = ImageAnalysisOptions{ .format = AnalysisFormat::Private } },
              CameraOptions{ .videoCapture = VideoCaptureOptions{} } }) {
         Camera camera("0", options);
         fake.callbacks.onOpened();
         CHECK(camera.State().type == CameraState::Type::Open);
     }
-    CHECK(previewOpens == 4 && fake.opens == 4);
+    CHECK(previewOpens == 5 && fake.opens == 3);
 }
 
 TEST(CameraRecordingQueriesOrderedEncoderSizesWithoutChangingExistingOutputs) {

@@ -2,7 +2,7 @@ package dev.kiln;
 
 import android.hardware.camera2.CameraMetadata;
 
-/** CameraX's ordered PRIVATE Preview and YUV analysis combinations (normal 8-bit capture). */
+/** CameraX's ordered stream-role combinations for ordinary 8-bit capture. */
 final class KilnCameraPreviewRole {
     private KilnCameraPreviewRole() {}
 
@@ -22,10 +22,21 @@ final class KilnCameraPreviewRole {
         return 0; // DEFAULT
     }
 
-    static long still(long[] advertised, long previewAreaLimit, boolean hasPreview, boolean embedded, int width, int height) {
+    static long analysisOnly(long[] advertised, int width, int height) {
+        final long mixed = CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_PREVIEW_VIDEO_STILL;
+        return width > 0 && height > 0 && (long) width * height <= 1920L * 1440L && contains(advertised, mixed) ? mixed : 0;
+    }
+
+    static long still(long[] advertised, long previewAreaLimit, boolean hasPreview, boolean embedded,
+                      int width, int height, int analysisWidth, int analysisHeight) {
         final long capture = CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_STILL_CAPTURE;
         final long preview = CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_PREVIEW;
         if (advertised == null || !contains(advertised, capture)) return 0;
+        if (analysisWidth != 0 || analysisHeight != 0) {
+            // YUV is eligible only as PREVIEW alongside PRIVATE Preview and JPEG MAXIMUM.
+            if (!hasPreview || analysisWidth <= 0 || analysisHeight <= 0 || (long) analysisWidth * analysisHeight > previewAreaLimit)
+                return 0;
+        }
         if (!hasPreview) return capture;
         return embedded && width > 0 && height > 0 && (long) width * height <= previewAreaLimit &&
             contains(advertised, preview) ? preview : 0;
@@ -41,6 +52,7 @@ final class KilnCameraPreviewRole {
     }
 
     private static boolean contains(long[] advertised, long role) {
+        if (advertised == null) return false;
         for (long value : advertised) if (value == role) return true;
         return false;
     }
