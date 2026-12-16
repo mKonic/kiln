@@ -59,7 +59,7 @@ final class KilnCameraSurfaceSession {
     private final Size jpegSize;
     private final boolean regularRecording;
     private KilnCameraSessionJpeg jpeg;
-    private boolean legacyStills, snapshotIntentWorkaround;
+    private boolean legacyStills, snapshotIntentWorkaround, recordingIntentWorkaround;
     private Outputs current;
     private final Set<Outputs> allocated = new HashSet<>();
     private KilnCameraExtensionRequest controls;
@@ -130,6 +130,11 @@ final class KilnCameraSurfaceSession {
         try {
             CameraCharacteristics info = manager.getCameraCharacteristics(id);
             var map = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            if (kind != Kind.HIGH_SPEED) {
+                final var facing = info.get(CameraCharacteristics.LENS_FACING);
+                recordingIntentWorkaround = KilnCameraRecordingIntentQuirk.matches(Build.MODEL, Build.DEVICE, Build.BRAND,
+                    Build.MANUFACTURER, facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT);
+            }
             if (kind == Kind.HIGH_SPEED) {
                 int[] capabilities = info.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
                 if (capabilities == null || Arrays.stream(capabilities).noneMatch(c ->
@@ -319,9 +324,16 @@ final class KilnCameraSurfaceSession {
         return surfaces;
     }
 
+    private CaptureRequest.Builder repeatingRequest(boolean recording) throws CameraAccessException {
+        final var request = camera.createCaptureRequest(recording ? CameraDevice.TEMPLATE_RECORD : CameraDevice.TEMPLATE_PREVIEW);
+        if (recording && recordingIntentWorkaround)
+            request.set(CaptureRequest.CONTROL_CAPTURE_INTENT, CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW);
+        return request;
+    }
+
     private void setParameters(SessionConfiguration configuration, boolean recording) throws CameraAccessException {
         if (kind == Kind.HIGH_SPEED || controls == null || (controls.stabilization() < 0 && controls.targetFrameRate() == null)) return;
-        var parameters = camera.createCaptureRequest(recording ? CameraDevice.TEMPLATE_RECORD : CameraDevice.TEMPLATE_PREVIEW);
+        var parameters = repeatingRequest(recording);
         controls.setStabilization(parameters);
         var requestedRate = controls.targetFrameRate();
         if (kind == Kind.REGULAR_PREVIEW && requestedRate != null)
@@ -402,7 +414,7 @@ final class KilnCameraSurfaceSession {
         final int requestAe = trackedRepeat ? snapshot.aeMode() : -1;
         final long sequence = trigger < 0 ? ++out.repeatingId : out.repeatingId;
         try {
-            var request = camera.createCaptureRequest(out.encoder == null ? CameraDevice.TEMPLATE_PREVIEW : CameraDevice.TEMPLATE_RECORD);
+            var request = repeatingRequest(out.encoder != null);
             if (out.preview != null) request.addTarget(out.preview);
             if (out.analysis != null) request.addTarget(out.analysis.surface);
             if (out.encoder != null) request.addTarget(out.encoder);

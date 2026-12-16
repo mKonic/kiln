@@ -1451,7 +1451,9 @@ can assign `PREVIEW` and `VIDEO_RECORD` to the real surfaces. With ordinary JPEG
 of analysis, an eligible JPEG and encoder within the recording-size bound can also use
 `STILL_CAPTURE` on the JPEG output. Without preview, the encoder and JPEG stay bound with
 `DEFAULT`. A still during recording uses Camera2's video snapshot template on non-legacy
-devices, with the pinned capture-intent override on affected devices. The encoder is
+devices, with the pinned still-capture intent override on affected devices. Ordinary and
+HDR recording requests use preview intent instead of video-record intent on the affected
+devices; the encoder and repeating targets do not change. The encoder is
 checked before replacement; a rejected recording preserves or restores the prior outputs.
 
 For ordinary Camera2 sessions, `CameraOptions::targetFrameRate` selects an exact
