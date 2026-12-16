@@ -275,9 +275,12 @@ final class KilnCameraSurfaceSession {
                         if (current == out && !closed) fail(4, "The video capture session closed.");
                     }
                 });
-            if (kind != Kind.HIGH_SPEED && controls != null && controls.stabilization() >= 0) {
+            if (kind != Kind.HIGH_SPEED && controls != null && (controls.stabilization() >= 0 || controls.targetFrameRate() != null)) {
                 var parameters = camera.createCaptureRequest(out.encoder == null ? CameraDevice.TEMPLATE_PREVIEW : CameraDevice.TEMPLATE_RECORD);
                 controls.setStabilization(parameters);
+                var requestedRate = controls.targetFrameRate();
+                if (kind == Kind.REGULAR_PREVIEW && requestedRate != null)
+                    parameters.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, requestedRate);
                 config.setSessionParameters(parameters.build());
             }
             camera.createCaptureSession(config);
@@ -306,8 +309,10 @@ final class KilnCameraSurfaceSession {
                 if (kind != Kind.HIGH_SPEED) snapshot.applyOrdinary(request, keys, trigger);
                 else snapshot.apply(request, keys, trigger);
             }
+            final var requestedRate = snapshot == null ? null : snapshot.targetFrameRate();
             final var requestRate = kind == Kind.HIGH_SPEED ? (out.encoder == null ? previewRate : rate)
-                : kind == Kind.REGULAR_PREVIEW ? (requestAe == 6 ? boostRate : null) : out.encoder == null ? null : hdrRate;
+                : kind == Kind.REGULAR_PREVIEW ? (requestedRate != null ? requestedRate : requestAe == 6 ? boostRate : null)
+                : out.encoder == null ? null : hdrRate;
             if (kind == Kind.REGULAR_PREVIEW && requestAe == 6 && requestRate == null)
                 throw new IllegalArgumentException("The camera has no supported low-light boost frame-rate range.");
             if (requestRate != null) {

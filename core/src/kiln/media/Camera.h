@@ -70,6 +70,7 @@ namespace kiln::media {
         bool previewStabilizationAvailable = false, videoStabilizationAvailable = false;
         bool analysisNeedsPixelShift = false; // Device YUV pipeline quirk.
         bool privateAnalysisAvailable = false; // GPU PRIVATE stream available on the platform.
+        std::vector<std::pair<int, int>> targetFrameRateRanges; // ordinary Camera2 AE ranges (min, max)
         bool operator==(const CameraInfo&) const = default;
     };
 
@@ -456,6 +457,7 @@ namespace kiln::media {
         std::uint64_t revision = 0; // Request/frame correlation for asynchronous controls.
         int torchStrengthLevel = 0; // Optional FLASH_STRENGTH_LEVEL, used only for AE ON + TORCH.
         std::optional<StabilizationMode> stabilization;
+        std::optional<std::pair<int, int>> targetFrameRate;
         bool operator==(const CameraRequest&) const = default;
     };
     // CONTROL_AF_TRIGGER / CONTROL_AE_PRECAPTURE_TRIGGER for one request.
@@ -629,6 +631,8 @@ namespace kiln::media {
         std::optional<HdrVideoOptions> hdrVideo;
         // Preview ON requests matched preview/video stabilization unless either use case requests OFF.
         std::optional<bool> previewStabilizationEnabled;
+        // An exact declared AE range for ordinary Camera2; none leaves the template unchanged.
+        std::optional<std::pair<int, int>> targetFrameRate;
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when

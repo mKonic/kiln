@@ -488,6 +488,42 @@ TEST(CameraMeteringRegionsAsCameraX) {
     CHECK(std::abs(c.x - 0.5f) < 1e-4f && std::abs(c.y - 0.5f) < 1e-4f);
 }
 
+TEST(CameraRegularTargetFrameRateIsValidatedAndForwardedToQueriesRequestsAndEncoder) {
+    struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
+    FakeCamera fake;
+    fake.info.previewSizes = { { 1920, 1080 }, { 1280, 720 } };
+    fake.info.yuvSizes = { {640, 480} };
+    fake.info.targetFrameRateRanges = { {15, 30}, {60, 60} };
+    fake.info.lowLightBoostAvailable = true;
+    fake.Install();
+    auto host = GetCameraHost();
+    RecordingCallbacks recorder;
+    RecordingConfig config;
+    host.startRecording = [&](std::uint64_t, const RecordingConfig& c, RecordingCallbacks cb) {
+        config = c;
+        recorder = std::move(cb);
+        return std::uint64_t(2);
+    };
+    SetCameraHost(std::move(host));
+    {
+        Camera unsupported("0", { .targetFrameRate = std::pair{7, 9} });
+        CHECK(unsupported.State().error == CameraState::Error::StreamConfig);
+        CHECK(fake.opens == 0);
+    }
+    kiln::media::detail::SetCameraSessionQuery([](std::string_view, std::span<const CameraSessionStream> streams, const CameraSessionParameters& p) {
+        CHECK((p.targetFps == std::pair{60, 60}));
+        CHECK(streams.back().kind == CameraSessionStreamKind::Encoder);
+        return CameraSessionSupport::Supported;
+    });
+    Camera camera("0", { .imageAnalysis = ImageAnalysisOptions{}, .videoCapture = VideoCaptureOptions{}, .targetFrameRate = std::pair{60, 60} });
+    fake.callbacks.onOpened();
+    CHECK((fake.request.targetFrameRate == std::pair{60, 60}));
+    CHECK(!camera.Info().lowLightBoostAvailable);
+    auto recording = camera.StartRecording({ .file = "/tmp/frame-rate-target.mp4" }, false, {});
+    CHECK(recording.Active() && config.frameRate == 60 && config.videoBitrate == DefaultVideoBitrate(config.size, 60));
+    recorder.onFinished(VideoRecordEvent::Error::None, {}, {});
+}
+
 TEST(CameraRegularPreviewOwnerOnlyTakesSupportedPreviewAndAnalysis) {
     FakeCamera fake;
     fake.info.yuvSizes = { {640, 480} };

@@ -402,6 +402,12 @@ namespace kiln::android {
                     for (std::uint32_t k = 0; k < e.count; ++k) info.afModes.push_back(e.data.u8[k]);
                 if (get(ACAMERA_CONTROL_AE_AVAILABLE_MODES))
                     for (std::uint32_t k = 0; k < e.count; ++k) info.aeModes.push_back(e.data.u8[k]);
+                if (get(ACAMERA_CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)) {
+                    for (std::uint32_t k = 0; k + 1 < e.count; k += 2) {
+                        const auto minimum = e.data.i32[k], maximum = e.data.i32[k + 1];
+                        if (minimum > 0 && maximum >= minimum) info.targetFrameRateRanges.emplace_back(minimum, maximum);
+                    }
+                }
                 if (get(ACAMERA_CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)) {
                     const std::span modes(e.data.u8, e.count);
                     info.videoStabilizationAvailable = std::ranges::find(modes, ACAMERA_CONTROL_VIDEO_STABILIZATION_MODE_ON) != modes.end();
@@ -432,6 +438,11 @@ namespace kiln::android {
             if (!s.stabilization) return ACAMERA_OK;
             const auto mode = std::uint8_t(*s.stabilization);
             return ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_VIDEO_STABILIZATION_MODE, 1, &mode);
+        }
+        camera_status_t SetTargetFrameRate(ACaptureRequest* r, const media::CameraRequest& s) {
+            if (!s.targetFrameRate) return ACAMERA_OK;
+            const std::int32_t fps[]{s.targetFrameRate->first, s.targetFrameRate->second};
+            return ACaptureRequest_setEntry_i32(r, ACAMERA_CONTROL_AE_TARGET_FPS_RANGE, 2, fps);
         }
         // The request's settings (CameraRequest), with the triggers idle unless given.
         bool Apply(ACaptureRequest* r, const media::CameraRequest& s, std::optional<media::CameraTrigger> trigger = std::nullopt) {
@@ -473,7 +484,8 @@ namespace kiln::android {
             ACameraMetadata_const_entry strength{};
             if (ACaptureRequest_getConstEntry(r, ACAMERA_FLASH_STRENGTH_LEVEL, &strength) == ACAMERA_OK && strength.count)
                 ACaptureRequest_setEntry_i32(r, ACAMERA_FLASH_STRENGTH_LEVEL, 0, nullptr);
-            return s.aeMode != ACAMERA_CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY || aeModeStatus == ACAMERA_OK;
+            return SetTargetFrameRate(r, s) == ACAMERA_OK &&
+                (s.aeMode != ACAMERA_CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY || aeModeStatus == ACAMERA_OK);
         }
 
         media::CameraFrameResult FrameResult(const ACameraMetadata* result) {
@@ -809,12 +821,12 @@ namespace kiln::android {
             d->sessionCallbacks.onReady = [](void*, ACameraCaptureSession*) {};
             d->sessionCallbacks.onActive = [](void*, ACameraCaptureSession*) {};
             std::unique_ptr<ACaptureRequest, decltype(&ACaptureRequest_free)> parameters(nullptr, ACaptureRequest_free);
-            if (request.stabilization) {
+            if (request.stabilization || request.targetFrameRate) {
                 ACaptureRequest* r = nullptr;
                 if (ACameraDevice_createCaptureRequest(d->device, d->recordWindow ? TEMPLATE_RECORD : TEMPLATE_PREVIEW, &r) != ACAMERA_OK)
                     return false;
                 parameters.reset(r);
-                if (SetStabilization(r, request) != ACAMERA_OK) return false;
+                if (SetStabilization(r, request) != ACAMERA_OK || SetTargetFrameRate(r, request) != ACAMERA_OK) return false;
             }
             const auto s = parameters ? ACameraDevice_createCaptureSessionWithSessionParameters(
                 d->device, d->outputs, parameters.get(), &d->sessionCallbacks, &d->session) :

@@ -11,6 +11,8 @@ namespace kiln::android {
             if (*regions) for (const auto& region : **regions)
                 values.insert(values.end(), { region.rect.left, region.rect.top, region.rect.right, region.rect.bottom, region.weight });
         }
+        values.push_back(request.targetFrameRate ? request.targetFrameRate->first : 0);
+        values.push_back(request.targetFrameRate ? request.targetFrameRate->second : 0);
         values.push_back(request.torchStrengthLevel);
         values.push_back(request.stabilization ? jint(*request.stabilization) : -1);
         const auto count = jsize(values.size());

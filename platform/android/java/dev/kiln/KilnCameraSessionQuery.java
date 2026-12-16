@@ -47,6 +47,11 @@ final class KilnCameraSessionQuery {
             // Some HALs report the geometry as supported even if they cannot apply this mode.
             if (stabilization > 0 && !contains(camera.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES), stabilization))
                 return 0;
+            if (maxFps > 0 && !highSpeed) {
+                var ranges = camera.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+                final var wanted = new Range<>(minFps, maxFps);
+                if (ranges == null || !java.util.Arrays.asList(ranges).contains(wanted)) return 0;
+            }
             final var profiles = camera.get(CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES);
             final var roles = camera.get(CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES);
             final var routes = camera.getPhysicalCameraIds();

@@ -666,6 +666,7 @@ namespace kiln::media {
             r.awbLock = awbLock;
             r.revision = requestRevision;
             r.stabilization = stabilization;
+            r.targetFrameRate = options.targetFrameRate;
             return r;
         }
         void Apply() {
@@ -699,7 +700,7 @@ namespace kiln::media {
             if (outputs.jpegSize.width > 0)
                 streams.push_back({ outputs.stillBufferFormat == StillBufferFormat::JpegR ? Kind::JpegUltraHdr : Kind::Jpeg, outputs.jpegSize });
             streams.push_back({ outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, outputs.analysisSize });
-            const CameraSessionParameters parameters{ .stabilization = stabilization };
+            const CameraSessionParameters parameters{ .stabilization = stabilization, .targetFps = options.targetFrameRate };
             if (QueryCameraSessionSupport(info.id, streams, parameters) != Support::Unsupported) return std::nullopt;
 
             auto sizes = outputs.privateAnalysis ? info.previewSizes : info.yuvSizes;
@@ -733,7 +734,7 @@ namespace kiln::media {
             if (outputs.analysisSize.width > 0)
                 streams.push_back({ outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, outputs.analysisSize });
             streams.push_back({ Kind::Encoder, videoSize });
-            const CameraSessionParameters parameters{ .stabilization = stabilization };
+            const CameraSessionParameters parameters{ .stabilization = stabilization, .targetFps = options.targetFrameRate };
             if (QueryCameraSessionSupport(info.id, streams, parameters) != Support::Unsupported) return videoSize;
             for (std::size_t i = 1; i < recordingSizes.size(); ++i) {
                 streams.back().size = recordingSizes[i];
@@ -1312,8 +1313,17 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, "The camera session does not support the requested stabilization mode.");
             return;
         }
+        if (options.targetFrameRate) {
+            const auto [minimum, maximum] = *options.targetFrameRate;
+            if (extended || m.highSpeedProfile || m.hdrVideo || raw || m.group || minimum <= 0 || maximum < minimum ||
+                std::ranges::find(m.info.targetFrameRateRanges, *options.targetFrameRate) == m.info.targetFrameRateRanges.end()) {
+                m.OnError(CameraState::Error::StreamConfig, "The camera does not support this ordinary target frame-rate range.");
+                return;
+            }
+        }
         // Boost is a regular Camera2 AE mode with a maximum frame rate of 30 fps.
-        if (extended || m.highSpeedProfile || (m.hdrVideo && m.hdrVideo->encoder.frameRate > 30)) m.info.lowLightBoostAvailable = false;
+        if (extended || m.highSpeedProfile || (m.hdrVideo && m.hdrVideo->encoder.frameRate > 30) ||
+            (options.targetFrameRate && options.targetFrameRate->second > 30)) m.info.lowLightBoostAvailable = false;
         // Vendor extension keys and constrained bursts do not promise this ordinary Camera2 control.
         if (extended || m.highSpeedProfile || !m.info.SupportsTorchStrength())
             m.info.defaultTorchStrengthLevel = m.info.maxTorchStrengthLevel = 1;
@@ -2243,7 +2253,8 @@ namespace kiln::media {
 
         config.size = m.ChooseRecordingSize(options.persistent);
         config.persistent = options.persistent;
-        config.frameRate = m.highSpeedProfile ? m.highSpeedProfile->framesPerSecond.maximum : 30;
+        config.frameRate = m.highSpeedProfile ? m.highSpeedProfile->framesPerSecond.maximum
+                         : m.options.targetFrameRate ? m.options.targetFrameRate->second : 30;
         if (m.highSpeedProfile && m.options.highSpeed->slowMotion) {
             config.captureFrameRate = config.frameRate;
             config.frameRate = 30;

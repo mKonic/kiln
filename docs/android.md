@@ -1440,6 +1440,12 @@ analysis are both within the preview-size bound, Kiln assigns `PREVIEW` to both 
 A rejection retries the same outputs with default roles; detaching preview keeps analysis running.
 Other combinations and caller-supplied surfaces do not receive roles from this path.
 
+For ordinary Camera2 sessions, `CameraOptions::targetFrameRate` selects an exact
+`(minimum, maximum)` pair from `CameraInfo::targetFrameRateRanges`. The range is submitted in
+session parameters and capture requests, and is included when querying resolution alternatives.
+An explicit upper bound above 30 disables low-light boost. The range is an AE request, not a
+measured frame rate or an alternative to constrained high-speed recording.
+
 For front-camera screen flash in the C++ media API, select `FlashMode::Screen` and provide
 `ImageCaptureOptions::screenFlash` (or set it with `Camera::SetScreenFlash` before selecting that
 mode). `ScreenFlash::apply` shows app-owned lighting and signals when it is ready. Its deadline

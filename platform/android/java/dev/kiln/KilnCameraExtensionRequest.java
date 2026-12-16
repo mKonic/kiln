@@ -7,6 +7,7 @@ import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.params.MeteringRectangle;
 import android.os.Build;
+import android.util.Range;
 
 import java.util.Set;
 
@@ -58,6 +59,10 @@ final class KilnCameraExtensionRequest {
         if (stabilization() >= 0) request.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, stabilization());
     }
     int aeMode() { return values[2]; }
+    Range<Integer> targetFrameRate() {
+        final int minimum = values[values.length - 4], maximum = values[values.length - 3];
+        return minimum > 0 ? new Range<>(minimum, maximum) : null;
+    }
 
     static int boostState(CaptureResult result) {
         return Build.VERSION.SDK_INT >= 35 ? Api35.boostState(result) : -1;
@@ -84,7 +89,7 @@ final class KilnCameraExtensionRequest {
     }
 
     void apply(CaptureRequest.Builder request, Set<?> keys, int trigger) {
-        // Packet: flags, AF mode, AE mode, EV, crop LTRB, regions, torch strength, stabilization.
+        // Packet: flags, AF mode, AE mode, EV, crop LTRB, regions, FPS min/max, torch strength, stabilization.
         final int flags = values[0];
         if ((flags & 8) != 0)
             set(request, keys, CaptureRequest.SCALER_CROP_REGION, new Rect(values[4], values[5], values[6], values[7]));
