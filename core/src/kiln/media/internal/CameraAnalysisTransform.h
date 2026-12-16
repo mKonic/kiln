@@ -33,6 +33,23 @@ namespace kiln::media::detail {
         }
     }
 
+    // CameraUseCaseAdapter uses the inverse of a centered fit of the buffer into the active array.
+    // With rotated output, ImageAnalysisAbstractAnalyzer uses setConcat(original, processor).
+    inline std::optional<std::array<float, 9>> AnalysisSensorToBuffer(ui::IntRect sensor, ui::IntSize size, int angle) {
+        if (sensor.Empty() || size.width <= 0 || size.height <= 0) return std::nullopt;
+        const float w = float(size.width), h = float(size.height);
+        const float sw = float(sensor.Width()), sh = float(sensor.Height());
+        const float s = std::max(w / sw, h / sh);
+        const float x = (w - s * sw) / 2 - s * float(sensor.left);
+        const float y = (h - s * sh) / 2 - s * float(sensor.top);
+        switch (angle) {
+            case 90: return std::array<float, 9>{ 0, -s, s * h + x, s, 0, y, 0, 0, 1 };
+            case 180: return std::array<float, 9>{ -s, 0, s * w + x, 0, -s, s * h + y, 0, 0, 1 };
+            case 270: return std::array<float, 9>{ 0, s, x, -s, 0, s * w + y, 0, 0, 1 };
+            default: return std::array<float, 9>{ s, 0, x, 0, s, y, 0, 0, 1 };
+        }
+    }
+
     inline bool CoversAnalysisPlane(const ImagePlane& plane, int w, int h, int bytes) {
         if (!plane.data || w <= 0 || h <= 0 || plane.rowStride <= 0 || plane.pixelStride < bytes) return false;
         const auto endOfRow = std::uint64_t(w - 1) * plane.pixelStride + bytes;

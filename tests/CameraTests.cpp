@@ -501,6 +501,50 @@ TEST(CameraAnalysisNv21PacksRotatedPlanesInVuOrderAndBorrowsNativeNv21) {
     CHECK(frames == 2); // A truncated frame must not be delivered as valid NV21.
 }
 
+TEST(CameraAnalysisSensorMatrixUsesCenteredAspectCropAndPinnedRotationOrder) {
+    FakeCamera fake;
+    fake.info.yuvSizes = { { 640, 480 } };
+    fake.info.activeArray = { 20, 40, 1620, 1040 }; // wider than the negotiated output, and offset
+    fake.Install();
+    auto options = CameraOptions{ .imageAnalysis = ImageAnalysisOptions{ .outputImageRotationEnabled = true } };
+    Camera camera("0", options);
+    fake.callbacks.onOpened();
+    constexpr int width = 8, height = 6;
+    const std::uint8_t y[width * height]{}, u[width * height / 4]{}, v[width * height / 4]{};
+    ImageFrame buffer{ .width = width, .height = height,
+        .planes = {{{ y, sizeof(y), width, 1 }, { u, sizeof(u), width / 2, 1 }, { v, sizeof(v), width / 2, 1 }}}, .planeCount = 3 };
+    std::optional<std::array<float, 9>> transform;
+    camera.SetAnalyzer([&](const ImageFrame& frame) { transform = frame.sensorToBufferTransform; });
+    const auto check = [&](std::array<float, 9> expected) {
+        CHECK(transform.has_value());
+        if (transform) for (std::size_t i = 0; i < expected.size(); ++i) CHECK_NEAR((*transform)[i], expected[i], 1e-5f);
+    };
+    // Uniform scale 0.006, rendered region centered horizontally: offset -0.92,-0.24.
+    fake.callbacks.onAnalysisFrame(buffer);
+    check({ 0, -0.006f, -0.884f, 0.006f, 0, -0.24f, 0, 0, 1 });
+    camera.SetTargetRotation(90); // Return to the original buffer; no stale rotation or crop.
+    fake.callbacks.onAnalysisFrame(buffer);
+    check({ 0.006f, 0, -0.92f, 0, 0.006f, -0.24f, 0, 0, 1 });
+    fake.info.activeArray = {};
+    Camera unknown("0", options);
+    fake.callbacks.onOpened();
+    unknown.SetAnalyzer([&](const ImageFrame& frame) { transform = frame.sensorToBufferTransform; });
+    fake.callbacks.onAnalysisFrame(buffer);
+    CHECK(!transform);
+
+    auto host = GetCameraHost();
+    host.physicalCameras = [](const std::string&) {
+        return std::vector<PhysicalCameraInfo>{ { .id = "wide", .yuvSizes = { { 640, 480 } }, .activeArray = { 10, 12, 810, 612 } } };
+    };
+    SetCameraHost(std::move(host));
+    options.physicalCameras.imageAnalysis = "wide";
+    Camera routed("0", options);
+    fake.callbacks.onOpened();
+    routed.SetAnalyzer([&](const ImageFrame& frame) { transform = frame.sensorToBufferTransform; });
+    fake.callbacks.onAnalysisFrame(buffer);
+    check({ .01f, 0, -.1f, 0, .01f, -.12f, 0, 0, 1 });
+}
+
 TEST(CameraAnalysisPrivateRequiresDeclaredHardwareOutputAndKeepsRotationMetadata) {
     FakeCamera fake;
     fake.Install();

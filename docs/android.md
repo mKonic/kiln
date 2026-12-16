@@ -1487,6 +1487,8 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   `AnalysisFormat::Private` (when `CameraInfo::privateAnalysisAvailable` is true) supplies a
   borrowed Android `AHardwareBuffer` with no CPU planes. Use it for GPU analysis and finish reads
   before returning from the callback. PRIVATE accepts rotation metadata only, not buffer rotation.
+  `ImageFrame::sensorToBufferTransform` carries CameraX's row-major analysis transform metadata
+  when the camera declares an active array. Explicitly routed analysis uses its physical sensor.
   To post results back without blocking the analyzer, capture the main `rt::Dispatcher::Main()` on the UI thread
   and call its `PostFromAnyThread`.
 * **Auto-rotation.** Set `CameraOptions::autoRotationEnabled` to follow the device's physical

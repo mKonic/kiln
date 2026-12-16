@@ -282,6 +282,12 @@ namespace kiln::android {
                 info.facing = e.data.u8[0] == ACAMERA_LENS_FACING_FRONT ? media::LensFacing::Front
                             : e.data.u8[0] == ACAMERA_LENS_FACING_BACK ? media::LensFacing::Back : media::LensFacing::External;
             if (get(ACAMERA_SENSOR_ORIENTATION)) info.sensorOrientation = e.data.i32[0];
+            if (get(ACAMERA_SENSOR_INFO_ACTIVE_ARRAY_SIZE) && e.count >= 4 && e.data.i32[2] > 0 && e.data.i32[3] > 0) {
+                const auto right = std::int64_t(e.data.i32[0]) + e.data.i32[2];
+                const auto bottom = std::int64_t(e.data.i32[1]) + e.data.i32[3];
+                if (right <= std::numeric_limits<int>::max() && bottom <= std::numeric_limits<int>::max())
+                    info.activeArray = { e.data.i32[0], e.data.i32[1], int(right), int(bottom) };
+            }
             if (get(ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS)) {
                 // (format, width, height, input), with the dimensions of the target sensor.
                 for (std::uint32_t k = 0; k + 3 < e.count; k += 4) {
@@ -357,8 +363,6 @@ namespace kiln::android {
                     if (info.maxTorchStrengthLevel > 1 && get(ACAMERA_FLASH_TORCH_STRENGTH_DEFAULT_LEVEL))
                         info.defaultTorchStrengthLevel = std::clamp(e.data.i32[0], 1, info.maxTorchStrengthLevel);
                 }
-                if (get(ACAMERA_SENSOR_INFO_ACTIVE_ARRAY_SIZE) && e.count >= 4)
-                    info.activeArray = { e.data.i32[0], e.data.i32[1], e.data.i32[0] + e.data.i32[2], e.data.i32[1] + e.data.i32[3] };
                 if (get(ACAMERA_CONTROL_ZOOM_RATIO_RANGE) && e.count >= 2) {
                     info.minZoomRatio = e.data.f[0];
                     info.maxZoomRatio = e.data.f[1];

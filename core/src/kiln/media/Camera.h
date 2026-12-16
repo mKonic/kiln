@@ -79,6 +79,7 @@ namespace kiln::media {
         LensFacing facing = LensFacing::Back;
         int sensorOrientation = 0;
         std::vector<ui::IntSize> previewSizes, jpegSizes, yuvSizes, jpegRSizes;
+        ui::IntRect activeArray; // This sensor, not the logical camera's default active array.
         bool operator==(const PhysicalCameraInfo&) const = default;
     };
     std::vector<PhysicalCameraInfo> PhysicalCameraInfos(const std::string& logicalCameraId);
@@ -281,6 +282,8 @@ namespace kiln::media {
         // PRIVATE only. Borrowed until the analyzer returns; finish GPU reads before returning.
         // Keeping a reference to the allocation does not keep the camera from reusing it.
         AHardwareBuffer* hardwareBuffer = nullptr;
+        // CameraX ImageInfo transform metadata, row-major and absent if no active array is known.
+        std::optional<std::array<float, 9>> sensorToBufferTransform;
     };
     // ImageProcessingUtil.convertYUVToRGB: libyuv's Android420ToABGR with full-swing BT.601
     // (kYvuJPEGConstants), RGBA bytes, width * 4 a row.

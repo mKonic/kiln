@@ -491,6 +491,7 @@ namespace kiln::media {
             kiln::Function<void(const ImageFrame&)> analyzer;
             AnalysisFormat format = AnalysisFormat::Yuv420;
             bool rotateOutput = false;
+            ui::IntRect sensorActiveArray;
             std::atomic<int> rotation{ 0 };
             std::vector<std::uint8_t> rgba, rotated, nv21;
             void Deliver(ImageFrame f) {
@@ -508,14 +509,17 @@ namespace kiln::media {
                 }
                 // CameraX converts to RGBA before rotating it. Rotating subsampled chroma first
                 // changes which pixels share a chroma sample for odd source dimensions.
+                int bufferRotation = 0;
                 if (rotateOutput) {
                     const int angle = detail::AnalysisQuarterTurn(f.rotationDegrees);
                     if (angle >= 0 && detail::RotateAnalysisPlanes(f, angle, rotated)) {
                         f.cropRect = detail::RotateAnalysisCrop(f.cropRect, sourceSize, angle);
+                        bufferRotation = angle;
                         f.rotationDegrees = 0;
                     }
                 }
                 if (format == AnalysisFormat::Nv21 && !detail::ConvertAnalysisToNv21(f, nv21)) return;
+                f.sensorToBufferTransform = detail::AnalysisSensorToBuffer(sensorActiveArray, sourceSize, bufferRotation);
                 analyzer(f);
             }
         };
@@ -1243,6 +1247,7 @@ namespace kiln::media {
             }
             m.analysis->format = analysis.format;
             m.analysis->rotateOutput = analysis.outputImageRotationEnabled;
+            m.analysis->sensorActiveArray = sensor ? sensor->activeArray : m.info.activeArray;
             m.analysis->rotation = m.Rotation(routes.imageAnalysis, 0);
         }
         m.SetState([](CameraState& s) { s.type = CameraState::Type::Opening; });
