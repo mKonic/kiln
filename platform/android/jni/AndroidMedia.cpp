@@ -3561,6 +3561,7 @@ namespace kiln::android {
     }
 
     void InstallMedia() {
+        InstallOfflineDrmLicenses();
         media::SetPlayerEngineFactory([] { return std::unique_ptr<media::PlayerEngine>(std::make_unique<Engine>()); });
     }
 

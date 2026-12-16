@@ -41,6 +41,29 @@ final class KilnMediaDrmSession {
         return new Object[]{ request.getDefaultUrl(), request.getData() };
     }
 
+    // Download and renew use the open session; release uses the opaque key-set as scope.
+    Object[] offlineRequest(byte[] initData, String mime, byte[] releaseScope) throws NotProvisionedException {
+        final var request = drm.getKeyRequest(releaseScope == null ? session : releaseScope,
+            initData, mime, releaseScope == null ? MediaDrm.KEY_TYPE_OFFLINE : MediaDrm.KEY_TYPE_RELEASE, null);
+        return new Object[]{ request.getDefaultUrl(), request.getData() };
+    }
+
+    byte[] provideOfflineResponse(byte[] response, byte[] releaseScope) throws Exception {
+        return drm.provideKeyResponse(releaseScope == null ? session : releaseScope, response);
+    }
+
+    long[] offlineDurations() {
+        if (!WIDEVINE.equals(scheme)) return null;
+        final var status = drm.queryKeyStatus(session);
+        return new long[]{ seconds(status.get("LicenseDurationRemaining")), seconds(status.get("PlaybackDurationRemaining")) };
+    }
+
+    private static long seconds(String value) {
+        if (value == null) return -1;
+        try { return Math.max(0, Long.parseLong(value)); }
+        catch (NumberFormatException invalid) { return -1; }
+    }
+
     Object[] provisionRequest() {
         final var request = drm.getProvisionRequest();
         return new Object[]{ request.getDefaultUrl(), request.getData() };
@@ -87,8 +110,14 @@ final class KilnMediaDrmSession {
 
     private static native void nativeKeyRequired(long token);
 
+    void closeOpenSession() {
+        final var id = session;
+        session = null;
+        if (id != null) drm.closeSession(id);
+    }
+
     void close() {
-        try { if (session != null) drm.closeSession(session); }
-        finally { session = null; drm.close(); }
+        try { closeOpenSession(); }
+        finally { drm.close(); }
     }
 }

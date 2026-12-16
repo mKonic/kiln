@@ -1236,6 +1236,13 @@ void Live(kiln::media::Player& player) {
   ID in `DrmConfiguration::offlineLicenseKeySetId`. This requires a DRM plugin that retains
   the license across `MediaDrm` instances. An invalid or expired offline license does not
   fall back to a streaming request.
+  To manage licenses separately from playback, use `OfflineDrmLicenses` in
+  `<kiln/media/OfflineDrmLicenses.h>`. On a worker, acquire a key-set ID from licensed
+  initialization data, then pass that ID to `Query`, `Renew`, or `Release`. The app owns
+  the ID and should save a replacement only after renewal succeeds. Query returns
+  Widevine durations only if the plugin reports them; non-Widevine durations are absent.
+  These operations are serialized per license manager and accept a cancellable `net::HttpCall`.
+  Support for renewal, release and persistence depends on the stock DRM plugin and server.
 
 ### Audio focus and media controls
 

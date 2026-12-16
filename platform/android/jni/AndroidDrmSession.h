@@ -40,7 +40,12 @@ namespace kiln::android {
         void ListenForKeys(kiln::Function<void()> callback);
 
     private:
+        friend class AndroidOfflineDrmLicenses;
         AndroidDrmSession() = default;
+        static std::unique_ptr<AndroidDrmSession> CreatePeer(std::span<const std::uint8_t> scheme);
+        std::vector<std::uint8_t> OpenSession(net::HttpCall&);
+        void CloseOpenSession() noexcept;
+        void RestoreOfflineKeys(std::span<const std::uint8_t>);
         void Provision(net::HttpCall&);
         jvm::Global<jobject> m_Peer;
         AMediaCrypto* m_Crypto = nullptr;
