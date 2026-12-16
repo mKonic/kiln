@@ -2287,10 +2287,69 @@ KILN_API void kiln_camera_session_features_init(kiln_camera_session_features* ou
 KILN_API kiln_camera* kiln_remember_configured_camera(kiln_key key, const char* id, const kiln_camera_options* in,
                                                      const kiln_camera_analysis_options* inputAnalysis,
                                                      const kiln_camera_session_features* inputFeatures) {
+    return kiln_remember_camera_with_constraints(key, id, in, inputAnalysis, inputFeatures, nullptr);
+}
+KILN_API void kiln_camera_session_constraints_init(kiln_camera_session_constraints* out) {
+    if (out) *out = { .size = sizeof(*out) };
+}
+KILN_API size_t kiln_camera_frame_rate_ranges(const char* id, kiln_camera_frame_rate_range* ranges, size_t capacity) {
+    TRY {
+        const auto cameraId = ToString(id);
+        for (const auto& info : media::Cameras()) if (info.id == cameraId) {
+            if (ranges) for (std::size_t i = 0; i < std::min(capacity, info.targetFrameRateRanges.size()); ++i)
+                ranges[i] = { info.targetFrameRateRanges[i].first, info.targetFrameRateRanges[i].second };
+            return info.targetFrameRateRanges.size();
+        }
+        return 0;
+    } CATCH(0)
+}
+KILN_API kiln_camera* kiln_remember_camera_with_constraints(kiln_key key, const char* id, const kiln_camera_options* in,
+    const kiln_camera_analysis_options* inputAnalysis, const kiln_camera_session_features* inputFeatures,
+    const kiln_camera_session_constraints* inputConstraints) {
     TRY {
         const auto o = ReadOptions(in, kiln_camera_options_init);
         const auto a = ReadOptions(inputAnalysis, kiln_camera_analysis_options_init);
         const auto f = ReadOptions(inputFeatures, kiln_camera_session_features_init);
+        const auto constraints = ReadOptions(inputConstraints, kiln_camera_session_constraints_init);
+        const auto rate = constraints.frame_rate;
+        const bool exactRate = rate.minimum || rate.maximum;
+        if (exactRate && (rate.minimum <= 0 || rate.maximum < rate.minimum)) return nullptr;
+        const bool grouped = constraints.required_count || constraints.preferred_count;
+        if (grouped && (exactRate || f.preview_stabilization != KILN_CAMERA_FEATURE_DEFAULT ||
+            f.video_stabilization != KILN_CAMERA_FEATURE_DEFAULT)) return nullptr;
+        std::optional<media::OrdinaryCameraFeatureGroup> group;
+        auto convert = [](const auto* items, std::size_t count, std::vector<media::OrdinaryCameraFeature>& to) {
+            if (!items && count) return false;
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto& feature = items[i];
+                if (feature.maximum_fps && feature.kind != KILN_CAMERA_GROUP_FRAME_RATE) return false;
+                switch (feature.kind) {
+                    case KILN_CAMERA_GROUP_STABILIZATION:
+                        if (feature.value < KILN_CAMERA_STABILIZATION_OFF || feature.value > KILN_CAMERA_STABILIZATION_PREVIEW) return false;
+                        to.emplace_back(media::StabilizationMode(feature.value));
+                        break;
+                    case KILN_CAMERA_GROUP_FRAME_RATE:
+                        if (feature.value <= 0 || feature.maximum_fps < feature.value) return false;
+                        to.emplace_back(std::pair{int(feature.value), int(feature.maximum_fps)});
+                        break;
+                    case KILN_CAMERA_GROUP_QUALITY:
+                        if (feature.value < KILN_CAMERA_GROUP_QUALITY_SD || feature.value > KILN_CAMERA_GROUP_QUALITY_UHD) return false;
+                        to.emplace_back(media::Quality(int(media::Quality::Sd) + feature.value));
+                        break;
+                    case KILN_CAMERA_GROUP_STILL_FORMAT:
+                        if (feature.value != KILN_CAMERA_CAPTURE_JPEG && feature.value != KILN_CAMERA_CAPTURE_JPEG_ULTRA_HDR) return false;
+                        to.emplace_back(media::ImageCaptureFormat(feature.value));
+                        break;
+                    default: return false;
+                }
+            }
+            return true;
+        };
+        if (grouped) {
+            group.emplace();
+            if (!convert(constraints.required, constraints.required_count, group->required) ||
+                !convert(constraints.preferred, constraints.preferred_count, group->preferred)) return nullptr;
+        }
         const auto validSetting = [](int32_t v) { return v >= KILN_CAMERA_FEATURE_DEFAULT && v <= KILN_CAMERA_FEATURE_ENABLED; };
         if (!validSetting(f.preview_stabilization) || !validSetting(f.video_stabilization) || !validSetting(f.analysis_pixel_shift) ||
             (!o.video_capture && f.video_stabilization != KILN_CAMERA_FEATURE_DEFAULT) ||
@@ -2317,7 +2376,15 @@ KILN_API kiln_camera* kiln_remember_configured_camera(kiln_key key, const char* 
             auto& bound = c.Remember<Bound>([] { return Bound{}; });
             rt::Keys config{ cameraId, o.image_capture, o.video_capture, o.auto_rotation_enabled, o.capture_mode, o.flash_mode,
                              o.extension_mode, o.image_capture_format, o.still_options,
-                             f.preview_stabilization, f.video_stabilization, f.analysis_pixel_shift };
+                             f.preview_stabilization, f.video_stabilization, f.analysis_pixel_shift,
+                             rate.minimum, rate.maximum, constraints.required_count, constraints.preferred_count, bool(inputAnalysis) };
+            for (const auto [items, count] : { std::pair{constraints.required, constraints.required_count},
+                     std::pair{constraints.preferred, constraints.preferred_count} })
+                for (std::size_t i = 0; i < count; ++i) {
+                    const auto& feature = items[i];
+                    const rt::Keys featureKey{feature.kind, feature.value, feature.maximum_fps};
+                    config.hashes.insert(config.hashes.end(), featureKey.hashes.begin(), featureKey.hashes.end());
+                }
             if (inputAnalysis) {
                 const rt::Keys analysisKey{ a.format, a.target_width, a.target_height, a.backpressure,
                     a.queue_depth, a.coordinates, a.rotate_output };
@@ -2337,6 +2404,8 @@ KILN_API kiln_camera* kiln_remember_configured_camera(kiln_key key, const char* 
                 options.extensionMode = media::ExtensionMode(o.extension_mode);
                 options.autoRotationEnabled = o.auto_rotation_enabled;
                 options.previewStabilizationEnabled = setting(f.preview_stabilization);
+                if (exactRate) options.targetFrameRate = std::pair{int(rate.minimum), int(rate.maximum)};
+                options.featureGroup = std::move(group);
                 if (inputAnalysis) options.imageAnalysis = media::ImageAnalysisOptions{
                     .format = media::AnalysisFormat(a.format), .targetResolution = { a.target_width, a.target_height },
                     .backpressure = media::AnalysisBackpressure(a.backpressure), .queueDepth = a.queue_depth,

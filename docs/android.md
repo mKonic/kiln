@@ -1454,6 +1454,9 @@ path accepts ordinary AE ranges, stabilization modes, explicit recording qualiti
 or JPEG/R. It requires a query-capable logical camera, the embedded preview, and nonpersistent
 recording. Do not combine it with separately configured AE range or stabilization options.
 It does not negotiate extensions, RAW, physical routing, constrained high speed, or HDR video.
+C and kiln++ can supply the same constraints with `kiln_camera_session_constraints` (initialized
+with `kiln_camera_session_constraints_init`); existing option structures keep their layouts.
+Rust provides `remember_camera_with_constraints` and `camera_frame_rate_ranges`.
 
 For front-camera screen flash in the C++ media API, select `FlashMode::Screen` and provide
 `ImageCaptureOptions::screenFlash` (or set it with `Camera::SetScreenFlash` before selecting that

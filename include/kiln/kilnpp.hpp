@@ -674,6 +674,11 @@ namespace kpp {
                                  const kiln_camera_analysis_options* analysis = nullptr, Key key = {}) {
             return Camera(kiln_remember_configured_camera(key, id, &options, analysis, &features));
         }
+        static Camera configured(const char* id, const kiln_camera_options& options, const kiln_camera_session_features& features,
+                                 const kiln_camera_session_constraints& constraints, const kiln_camera_analysis_options* analysis = nullptr,
+                                 Key key = {}) {
+            return Camera(kiln_remember_camera_with_constraints(key, id, &options, analysis, &features, &constraints));
+        }
         static bool supportsStabilization(const char* id, kiln_camera_stabilization_mode mode) {
             return kiln_camera_supports_stabilization(id, mode);
         }

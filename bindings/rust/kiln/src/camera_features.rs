@@ -12,6 +12,41 @@ pub struct CameraSessionFeatures {
 #[track_caller]
 pub fn remember_configured_camera(id: &str, camera: CameraOptions, analysis: Option<AnalysisOptions>,
                                   features: CameraSessionFeatures) -> Option<Camera> {
+    remember_camera_with_constraints(id, camera, analysis, features, CameraSessionConstraints::default())
+}
+
+/// Declared ordinary AE target range (not constrained high speed).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CameraFrameRateRange { pub minimum: i32, pub maximum: i32 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(i32)]
+pub enum CameraRecordingQuality { Sd=0, Hd=1, Fhd=2, Qhd=3, Uhd=4 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CameraGroupFeature {
+    Stabilization(StabilizationMode), FrameRate(CameraFrameRateRange), Quality(CameraRecordingQuality), Jpeg, UltraHdrJpeg,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CameraSessionConstraints<'a> {
+    pub frame_rate: Option<CameraFrameRateRange>,
+    pub required: &'a [CameraGroupFeature],
+    pub preferred: &'a [CameraGroupFeature],
+}
+
+pub fn camera_frame_rate_ranges(id: &str) -> Vec<CameraFrameRateRange> {
+    let id = CStrBuf::new(id);
+    let count = unsafe { sys::kiln_camera_frame_rate_ranges(id.ptr(), std::ptr::null_mut(), 0) };
+    let mut ranges: Vec<_> = (0..count).map(|_| sys::kiln_camera_frame_rate_range { minimum: 0, maximum: 0 }).collect();
+    if count == 0 { return Vec::new(); }
+    let actual = unsafe { sys::kiln_camera_frame_rate_ranges(id.ptr(), ranges.as_mut_ptr(), count) };
+    ranges.into_iter().take(actual).map(|r| CameraFrameRateRange { minimum: r.minimum, maximum: r.maximum }).collect()
+}
+
+#[track_caller]
+pub fn remember_camera_with_constraints(id: &str, camera: CameraOptions, analysis: Option<AnalysisOptions>,
+    features: CameraSessionFeatures, constraints: CameraSessionConstraints<'_>) -> Option<Camera> {
     use sys::kiln_camera_feature_setting::*;
     let setting = |value| match value {
         None => KILN_CAMERA_FEATURE_DEFAULT as i32,
@@ -26,8 +61,28 @@ pub fn remember_configured_camera(id: &str, camera: CameraOptions, analysis: Opt
     };
     let a = analysis.map(AnalysisOptions::to_ffi);
     let id = CStrBuf::new(id);
-    let p = unsafe { sys::kiln_remember_configured_camera(here(), id.ptr(), &camera.to_ffi(),
-                                                         a.as_ref().map_or(std::ptr::null(), |a| a), &f) };
+    let convert = |feature| {
+        use sys::kiln_camera_group_feature_kind::*;
+        let (kind, value, maximum_fps) = match feature {
+            CameraGroupFeature::Stabilization(mode) => (KILN_CAMERA_GROUP_STABILIZATION, mode as i32, 0),
+            CameraGroupFeature::FrameRate(rate) => (KILN_CAMERA_GROUP_FRAME_RATE, rate.minimum, rate.maximum),
+            CameraGroupFeature::Quality(quality) => (KILN_CAMERA_GROUP_QUALITY, quality as i32, 0),
+            CameraGroupFeature::Jpeg => (KILN_CAMERA_GROUP_STILL_FORMAT, 0, 0),
+            CameraGroupFeature::UltraHdrJpeg => (KILN_CAMERA_GROUP_STILL_FORMAT, 1, 0),
+        };
+        sys::kiln_camera_group_feature { kind: kind as i32, value, maximum_fps }
+    };
+    let required: Vec<_> = constraints.required.iter().copied().map(convert).collect();
+    let preferred: Vec<_> = constraints.preferred.iter().copied().map(convert).collect();
+    let rate = constraints.frame_rate.unwrap_or(CameraFrameRateRange { minimum: 0, maximum: 0 });
+    let config = sys::kiln_camera_session_constraints {
+        size: std::mem::size_of::<sys::kiln_camera_session_constraints>(),
+        frame_rate: sys::kiln_camera_frame_rate_range { minimum: rate.minimum, maximum: rate.maximum },
+        required: required.as_ptr(), required_count: required.len(),
+        preferred: preferred.as_ptr(), preferred_count: preferred.len(),
+    };
+    let p = unsafe { sys::kiln_remember_camera_with_constraints(here(), id.ptr(), &camera.to_ffi(),
+        a.as_ref().map_or(std::ptr::null(), |a| a), &f, &config) };
     (!p.is_null()).then_some(Camera(p))
 }
 

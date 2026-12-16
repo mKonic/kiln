@@ -17,6 +17,7 @@
 #include "kiln/ui/Semantics.h"
 #include "kiln/ui/Volition.h"
 #include "kiln/media/Camera.h"
+#include "kiln/media/CameraSessionQuery.h"
 #include "kiln/media/MediaSession.h"
 #include "kiln/media/Player.h"
 #include "kiln/media/stream/DrmInitData.h"
@@ -1300,6 +1301,65 @@ TEST(CApiAnalysisOptionsExposeBorrowedPlanesAndDropCallbacksOnce) {
     h.Pump();
     session.onAnalysisFrame(native);
     CHECK(second.frames == 1 && second.drops == 1);
+}
+
+TEST(CApiCameraConstraintsCopyChoicesAndKeepTheLegacyCameraLayout) {
+    struct Reset { ~Reset() { media::detail::SetCameraSessionQuery({}); media::SetCameraHost({}); } } reset;
+    media::CameraHost::Callbacks callbacks;
+    media::CameraRequest request;
+    int opens = 0, closes = 0;
+    media::SetCameraHost({
+        .cameras = [] { return std::vector<media::CameraInfo>{ {.id="0", .previewSizes={{640,480}}, .previewStabilizationAvailable=true,
+            .targetFrameRateRanges={{15,15},{30,30}}} }; },
+        .open = [&](const std::string&, media::CameraHost::Callbacks value) {
+            callbacks = std::move(value);
+            rt::Dispatcher::Main().Post([&] { callbacks.onOpened(); });
+            return std::uint64_t(++opens);
+        },
+        .configure = [&](std::uint64_t, const media::CameraOutputs&, const media::CameraRequest& value) { request = value; return true; },
+        .close = [&](std::uint64_t) { ++closes; },
+    });
+    media::detail::SetCameraSessionQuery([](std::string_view, std::span<const media::CameraSessionStream> streams,
+        const media::CameraSessionParameters& parameters) {
+        CHECK(streams.size() == 1 && streams[0].kind == media::CameraSessionStreamKind::EmbeddedPreview);
+        CHECK(parameters.stabilization == media::StabilizationMode::Preview);
+        return media::CameraSessionSupport::Supported;
+    });
+    kiln_camera_frame_rate_range ranges[]{{},{99,99}};
+    CHECK(kiln_camera_frame_rate_ranges("0", nullptr, 0) == 2);
+    CHECK(kiln_camera_frame_rate_ranges("0", ranges, 1) == 2);
+    CHECK(ranges[0].minimum == 15 && ranges[0].maximum == 15 && ranges[1].minimum == 99);
+    CHECK(kiln_camera_frame_rate_ranges("missing", ranges, 2) == 0);
+    kiln_camera_session_constraints constraints;
+    kiln_camera_session_constraints_init(&constraints);
+    CHECK(constraints.size == sizeof(constraints) && !constraints.required && !constraints.preferred_count);
+    kiln_camera_group_feature required{KILN_CAMERA_GROUP_FRAME_RATE, 15, 15};
+    kiln_camera_group_feature preferred{KILN_CAMERA_GROUP_STABILIZATION, KILN_CAMERA_STABILIZATION_PREVIEW, 0};
+    constraints.required = &required;
+    constraints.required_count = 1;
+    constraints.preferred = &preferred;
+    constraints.preferred_count = 1;
+    kiln_camera* camera = nullptr;
+    Harness h;
+    const auto content = [&] { camera = kiln_remember_camera_with_constraints(KILN_HERE, "0", nullptr, nullptr, nullptr, &constraints); };
+    h.composition.SetContent(content);
+    h.Pump();
+    CHECK((camera && opens == 1 && request.targetFrameRate == std::pair{15,15}));
+    h.composition.SetContent(content);
+    h.Pump();
+    CHECK(opens == 1);
+    required.value = required.maximum_fps = 30;
+    h.composition.SetContent(content);
+    h.Pump();
+    CHECK((camera && opens == 2 && closes == 1 && request.targetFrameRate == std::pair{30,30}));
+    constraints.required = nullptr;
+    h.composition.SetContent(content);
+    h.Pump();
+    CHECK(!camera && opens == 2);
+    constraints.size = sizeof(size_t);
+    h.composition.SetContent(content);
+    h.Pump();
+    CHECK(camera && opens == 3 && !request.targetFrameRate && !request.stabilization);
 }
 
 TEST(CApiConfiguredCameraKeepsAnalysisAndReportsActualStabilization) {

@@ -1493,6 +1493,32 @@ KILN_API bool kiln_camera_supports_stabilization(const char* camera_id, int32_t 
 /* Returns false until an explicitly configured session reports a result; it may report OFF
  * even if stabilization was requested. Observes state in composition. The mode pointer may be NULL. */
 KILN_API bool kiln_camera_get_stabilization(kiln_camera* camera, int32_t* mode);
+/* Exact ordinary Camera2 AE range; a zeroed value keeps the template. */
+typedef struct kiln_camera_frame_rate_range { int32_t minimum, maximum; } kiln_camera_frame_rate_range;
+/* Returns the total count and copies at most capacity entries when ranges is non-NULL. */
+KILN_API size_t kiln_camera_frame_rate_ranges(const char* camera_id, kiln_camera_frame_rate_range* ranges, size_t capacity);
+typedef enum kiln_camera_group_feature_kind {
+    KILN_CAMERA_GROUP_STABILIZATION, KILN_CAMERA_GROUP_FRAME_RATE, KILN_CAMERA_GROUP_QUALITY, KILN_CAMERA_GROUP_STILL_FORMAT
+} kiln_camera_group_feature_kind;
+typedef enum kiln_camera_group_quality {
+    KILN_CAMERA_GROUP_QUALITY_SD, KILN_CAMERA_GROUP_QUALITY_HD, KILN_CAMERA_GROUP_QUALITY_FHD,
+    KILN_CAMERA_GROUP_QUALITY_QHD, KILN_CAMERA_GROUP_QUALITY_UHD
+} kiln_camera_group_quality;
+/* value is stabilization, quality, still format, or minimum FPS. maximum_fps is for FPS only. */
+typedef struct kiln_camera_group_feature { int32_t kind, value, maximum_fps; } kiln_camera_group_feature;
+typedef struct kiln_camera_session_constraints {
+    size_t size;
+    kiln_camera_frame_rate_range frame_rate;
+    const kiln_camera_group_feature* required;
+    size_t required_count;
+    const kiln_camera_group_feature* preferred;
+    size_t preferred_count;
+} kiln_camera_session_constraints;
+KILN_API void kiln_camera_session_constraints_init(kiln_camera_session_constraints* constraints);
+/* Group entries are copied during this call. Group lists and explicit FPS/stabilization are exclusive. */
+KILN_API kiln_camera* kiln_remember_camera_with_constraints(kiln_key key, const char* camera_id,
+    const kiln_camera_options* options, const kiln_camera_analysis_options* analysis,
+    const kiln_camera_session_features* features, const kiln_camera_session_constraints* constraints);
 /* Called from UI. The callback runs on an analysis worker; never wait on or call UI here.
  * A null callback clears it. Replacing/clearing waits for any active callback to return. */
 KILN_API void kiln_camera_set_analyzer(kiln_camera* camera, kiln_fn_camera_analyzer analyzer);
