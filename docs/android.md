@@ -1246,6 +1246,10 @@ void Live(kiln::media::Player& player) {
   Widevine durations only if the plugin reports them; non-Widevine durations are absent.
   These operations are serialized per license manager and accept a cancellable `net::HttpCall`.
   Support for renewal, release and persistence depends on the stock DRM plugin and server.
+  In C, create the manager with `kiln_offline_drm_create` and execute a request with
+  `kiln_offline_drm_execute` on a worker. The synchronous callback borrows its result until
+  it returns. Use a separate `kiln_offline_drm_call` for each cancellable operation. Rust
+  exposes `OfflineDrmLicenses` and `OfflineDrmCall`; errors, status and IDs are owned values.
 
 ### Audio focus and media controls
 

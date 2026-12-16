@@ -34,6 +34,8 @@ pub use camera_extensions::{camera_extension_available, estimated_capture_latenc
                             ScreenFlashEvent, ScreenFlashReady};
 mod camera_features;
 pub use camera_features::{camera_supports_stabilization, remember_configured_camera, CameraSessionFeatures, StabilizationMode};
+mod offline_drm;
+pub use offline_drm::{OfflineDrmCall, OfflineDrmError, OfflineDrmLicenses, OfflineDrmStatus};
 mod recording;
 pub use recording::{MediaStoreValue, RecordingDestination, RecordingOptions};
 

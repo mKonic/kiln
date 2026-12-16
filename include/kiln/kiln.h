@@ -1179,6 +1179,48 @@ typedef struct kiln_media_offline_drm_configuration {
     size_t key_set_id_size;
 } kiln_media_offline_drm_configuration;
 KILN_API void kiln_media_offline_drm_configuration_init(kiln_media_offline_drm_configuration* options);
+/* Blocking operations on app-owned offline licenses. Use a worker and serialize calls and
+ * disposal on each manager. A call may be cancelled from another thread; free it only after
+ * the worker returns. Existing media DRM configuration layout remains unchanged. */
+typedef struct kiln_offline_drm kiln_offline_drm;
+typedef struct kiln_offline_drm_call kiln_offline_drm_call;
+typedef enum kiln_offline_drm_operation {
+    KILN_OFFLINE_DRM_ACQUIRE, KILN_OFFLINE_DRM_RENEW, KILN_OFFLINE_DRM_RELEASE, KILN_OFFLINE_DRM_QUERY
+} kiln_offline_drm_operation;
+typedef struct kiln_offline_drm_request {
+    size_t size;
+    int32_t operation;
+    /* Init data for ACQUIRE; an opaque key-set ID for every other operation. */
+    const uint8_t* data;
+    size_t data_size;
+    const char* mime_type;           /* ACQUIRE only */
+    const char* manifest_license_uri;/* ACQUIRE only; used when the plugin has no URL */
+} kiln_offline_drm_request;
+typedef struct kiln_offline_drm_result {
+    int32_t error;                  /* 0 on success; otherwise playback error code */
+    const char* error_message;
+    const uint8_t* key_set_id;       /* ACQUIRE or RENEW result; copy before returning */
+    size_t key_set_id_size;
+    bool expired;                  /* QUERY result */
+    int64_t license_seconds, playback_seconds; /* -1 when not reported by the plugin */
+} kiln_offline_drm_result;
+typedef struct kiln_fn_offline_drm_result {
+    void (*call)(void* user, const kiln_offline_drm_result* result);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_offline_drm_result;
+/* Configuration must be the streaming-shaped base; pass offline IDs to execute instead. */
+KILN_API kiln_offline_drm* kiln_offline_drm_create(const kiln_media_drm_configuration* config, int32_t* error);
+KILN_API void kiln_offline_drm_free(kiln_offline_drm* licenses);
+KILN_API kiln_offline_drm_call* kiln_offline_drm_call_new(void);
+KILN_API void kiln_offline_drm_call_cancel(kiln_offline_drm_call* call);
+KILN_API void kiln_offline_drm_call_free(kiln_offline_drm_call* call);
+KILN_API void kiln_offline_drm_request_init(kiln_offline_drm_request* request);
+/* NULL call makes the operation uncancellable. Result and callback drop run before returning
+ * on the calling worker. A call handle belongs to one operation only. */
+KILN_API void kiln_offline_drm_execute(kiln_offline_drm* licenses, const kiln_offline_drm_request* request,
+    kiln_offline_drm_call* call, kiln_fn_offline_drm_result result);
+
 /* A separate item wrapper keeps the old kiln_media_item array layout unchanged. Initialize
  * item with kiln_media_item_init. NULL drm means there is no DRM session for this item. */
 typedef struct kiln_media_item_with_drm {
