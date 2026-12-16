@@ -52,7 +52,11 @@ final class KilnCameraExtensionRequest {
         if (keys.contains(key)) request.set(key, value);
     }
 
-    int torchStrength() { return values[values.length - 1]; }
+    int torchStrength() { return values[values.length - 2]; }
+    int stabilization() { return values[values.length - 1]; }
+    void setStabilization(CaptureRequest.Builder request) {
+        if (stabilization() >= 0) request.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, stabilization());
+    }
     int aeMode() { return values[2]; }
 
     static int boostState(CaptureResult result) {
@@ -62,6 +66,7 @@ final class KilnCameraExtensionRequest {
     void applyOrdinary(CaptureRequest.Builder request, Set<?> keys, int trigger) {
         apply(request, keys, trigger);
         if (Build.VERSION.SDK_INT >= 35) Api35.setTorchStrength(request, torchStrength());
+        setStabilization(request);
     }
 
     @TargetApi(35)
@@ -79,7 +84,7 @@ final class KilnCameraExtensionRequest {
     }
 
     void apply(CaptureRequest.Builder request, Set<?> keys, int trigger) {
-        // Packet: flags, AF mode, AE mode, EV, crop LTRB, three region arrays, torch strength.
+        // Packet: flags, AF mode, AE mode, EV, crop LTRB, regions, torch strength, stabilization.
         final int flags = values[0];
         if ((flags & 8) != 0)
             set(request, keys, CaptureRequest.SCALER_CROP_REGION, new Rect(values[4], values[5], values[6], values[7]));

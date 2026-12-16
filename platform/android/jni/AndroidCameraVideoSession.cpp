@@ -45,10 +45,11 @@ namespace kiln::android {
                 } catch (const std::exception&) {}
             }
         }
-        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jlong revision, jint af, jint ae, jint awb, jint strength, jint requestAe, jint resultAe, jint boost) {
-            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, revision, af, ae, awb, strength, requestAe, resultAe, boost] {
+        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jlong revision, jint af, jint ae, jint awb, jint strength, jint requestAe, jint resultAe, jint boost, jint stabilization) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, revision, af, ae, awb, strength, requestAe, resultAe, boost, stabilization] {
                 if (d->open && !d->closed && d->callbacks.onResult)
-                    d->callbacks.onResult({ af, ae, awb, std::uint64_t(revision), {}, strength, requestAe, resultAe, boost });
+                    d->callbacks.onResult({ af, ae, awb, std::uint64_t(revision), {}, strength, requestAe, resultAe, boost,
+                        stabilization >= 0 && stabilization <= 2 ? std::optional(media::StabilizationMode(stabilization)) : std::nullopt });
             });
         }
         void ReportRequestError(const std::shared_ptr<Device>& d, std::uint64_t revision, std::string message) {
@@ -67,7 +68,7 @@ namespace kiln::android {
                 const JNINativeMethod methods[] = {
                     { "nativeOpened", "(J)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
-                    { "nativeFrame", "(JJIIIIIII)V", reinterpret_cast<void*>(&Frame) },
+                    { "nativeFrame", "(JJIIIIIIII)V", reinterpret_cast<void*>(&Frame) },
                     { "nativeRequestError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&RequestError) },
                 };
                 const auto result = env->RegisterNatives(cls.get(), methods, std::size(methods));

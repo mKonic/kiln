@@ -67,6 +67,7 @@ namespace kiln::media {
         int defaultTorchStrengthLevel = 1, maxTorchStrengthLevel = 1;
         bool SupportsTorchStrength() const { return hasFlashUnit && maxTorchStrengthLevel > 1; }
         bool lowLightBoostAvailable = false; // AE mode 6 from API 35 Camera2 characteristics.
+        bool previewStabilizationAvailable = false, videoStabilizationAvailable = false;
         bool privateAnalysisAvailable = false; // GPU PRIVATE stream available on the platform.
         bool operator==(const CameraInfo&) const = default;
     };
@@ -168,6 +169,7 @@ namespace kiln::media {
         bool isExposureCompensationSupported = false;
         bool operator==(const ExposureState&) const = default;
     };
+    enum class StabilizationMode { Off = 0, Video = 1, Preview = 2 };
     enum class TorchState { Off = 0, On = 1 };
     enum class LowLightBoostState { Off = -1, Inactive = 0, Active = 1 };
     // CameraState: the camera's lifecycle (opening as soon as it is made) and why it failed.
@@ -187,6 +189,8 @@ namespace kiln::media {
         std::optional<ExtensionMode> currentExtensionMode;
         int torchStrengthLevel = 1;  // The user's selection, retained while the torch is off.
         LowLightBoostState lowLightBoost = LowLightBoostState::Off;
+        // Reported by the HAL for explicit stabilization requests, not inferred from support.
+        std::optional<StabilizationMode> stabilization;
         bool operator==(const CameraState&) const = default;
     };
 
@@ -346,6 +350,7 @@ namespace kiln::media {
     struct VideoCaptureOptions {
         QualitySelector qualitySelector;
         int targetVideoEncodingBitRate = 0;   // 0: the default for the size
+        std::optional<bool> stabilizationEnabled;
     };
     // Optional coordinates supplied by the app; written as ISO-6709 metadata in the MP4.
     struct RecordingLocation {
@@ -448,6 +453,7 @@ namespace kiln::media {
         bool aeLock = false, awbLock = false;
         std::uint64_t revision = 0; // Request/frame correlation for asynchronous controls.
         int torchStrengthLevel = 0; // Optional FLASH_STRENGTH_LEVEL, used only for AE ON + TORCH.
+        std::optional<StabilizationMode> stabilization;
         bool operator==(const CameraRequest&) const = default;
     };
     // CONTROL_AF_TRIGGER / CONTROL_AE_PRECAPTURE_TRIGGER for one request.
@@ -459,6 +465,7 @@ namespace kiln::media {
         std::optional<int> exposureCompensation;
         int requestTorchStrength = 0; // Strength on the submitted repeating request, not actual flash power.
         int requestAeMode = -1, resultAeMode = -1, lowLightBoost = -1; // Absent until the host reads Camera2 metadata.
+        std::optional<StabilizationMode> stabilization;
     };
     // camera2's states kiln reads.
     inline constexpr int kAfStateInactive = 0, kAfStatePassiveScan = 1, kAfStatePassiveFocused = 2, kAfStateActiveScan = 3,
@@ -615,6 +622,8 @@ namespace kiln::media {
         std::optional<HighSpeedVideoOptions> highSpeed;
         // HDR video uses a distinct Camera2 output profile and a matching surface encoder.
         std::optional<HdrVideoOptions> hdrVideo;
+        // Preview ON requests matched preview/video stabilization unless either use case requests OFF.
+        std::optional<bool> previewStabilizationEnabled;
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when

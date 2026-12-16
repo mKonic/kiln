@@ -444,6 +444,7 @@ namespace kiln::media {
         CameraRequest applied;
         CameraExtensionControls extensionControls;
         bool physicalFlash = false;
+        std::optional<StabilizationMode> stabilization;
         std::uint64_t requestRevision = 0;
 
         // Operations completing with the next frame that carries their request.
@@ -661,6 +662,7 @@ namespace kiln::media {
             r.aeLock = aeLock;
             r.awbLock = awbLock;
             r.revision = requestRevision;
+            r.stabilization = stabilization;
             return r;
         }
         void Apply() {
@@ -704,6 +706,8 @@ namespace kiln::media {
             auto boostOp = missing ? std::exchange(lowLightBoostDone, {}) : CameraDone{};
             if (missing && lowLightBoost)
                 SetState([](CameraState& s) { s.lowLightBoost = LowLightBoostState::Inactive; });
+            if (stabilization && state.Value().stabilization)
+                SetState([](CameraState& s) { s.stabilization.reset(); });
             if (!configured && open) {
                 if (group || RequiresExplicitOutputs())
                     OnError(CameraState::Error::StreamConfig, "The camera could not configure the requested outputs.");
@@ -786,6 +790,7 @@ namespace kiln::media {
                 if (fatal) {
                     s.type = CameraState::Type::Closed;
                     s.lowLightBoost = LowLightBoostState::Off;
+                    s.stabilization.reset();
                 }
             });
         }
@@ -884,6 +889,8 @@ namespace kiln::media {
                 if (cancel) cancel(std::nullopt);
                 if (!open || r.requestRevision != requestRevision) return;
             }
+            if (stabilization && r.stabilization && state.Value().stabilization != r.stabilization)
+                SetState([&](CameraState& s) { s.stabilization = r.stabilization; });
             CameraDone boost;
             bool boostRefused = false;
             if (r.requestRevision == requestRevision && applied.revision == requestRevision && r.requestAeMode == applied.aeMode) {
@@ -990,6 +997,7 @@ namespace kiln::media {
             camera->SetState([&](CameraState& state) {
                 state.type = CameraState::Type::Closed;
                 state.lowLightBoost = LowLightBoostState::Off;
+                state.stabilization.reset();
                 state.error = error;
                 state.errorMessage = message;
             });
@@ -1220,6 +1228,20 @@ namespace kiln::media {
                 return;
             }
             if (ultraHdr) m.outputs.stillBufferFormat = StillBufferFormat::JpegR;
+        }
+        // CameraGraphConfigProvider: explicit OFF wins; then Preview ON; then VideoCapture ON.
+        const auto previewStabilization = options.previewStabilizationEnabled;
+        const auto videoStabilization = options.videoCapture ? options.videoCapture->stabilizationEnabled : std::nullopt;
+        if (previewStabilization == false || videoStabilization == false) m.stabilization = StabilizationMode::Off;
+        else if (previewStabilization == true) m.stabilization = StabilizationMode::Preview;
+        else if (videoStabilization == true) m.stabilization = StabilizationMode::Video;
+        if (extended || m.highSpeedProfile)
+            m.info.previewStabilizationAvailable = m.info.videoStabilizationAvailable = false;
+        if ((m.stabilization == StabilizationMode::Preview && !m.info.previewStabilizationAvailable) ||
+            (m.stabilization == StabilizationMode::Video && !m.info.videoStabilizationAvailable) ||
+            (m.stabilization && (extended || m.highSpeedProfile))) {
+            m.OnError(CameraState::Error::StreamConfig, "The camera session does not support the requested stabilization mode.");
+            return;
         }
         // Boost is a regular Camera2 AE mode with a maximum frame rate of 30 fps.
         if (extended || m.highSpeedProfile || (m.hdrVideo && m.hdrVideo->encoder.frameRate > 30)) m.info.lowLightBoostAvailable = false;

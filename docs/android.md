@@ -1366,6 +1366,13 @@ still target is not available to `TakePicture` unless still capture is enabled. 
 confirmed by actual capture results, and metering ignores unsupported planes when the action
 contains supported ones.
 
+`CameraOptions::previewStabilizationEnabled` requests matched preview and recording
+stabilization on a supporting Camera2 device. `VideoCaptureOptions::stabilizationEnabled`
+requests video stabilization without requiring the preview to match. Either explicit `false`
+wins; otherwise preview wins when both are enabled. Check `CameraInfo` for the separate
+capabilities. `CameraState::stabilization` reports the mode received from the camera;
+a supported camera can still report off for a particular output combination.
+
 On Android 15+, `CameraInfo::lowLightBoostAvailable` reports whether the selected Camera2
 session can request brightness-priority AE. `Camera::EnableLowLightBoost` requests this mode;
 `CameraState::lowLightBoost` distinguishes off, enabled but inactive, and active from capture

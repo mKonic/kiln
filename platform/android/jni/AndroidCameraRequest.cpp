@@ -12,6 +12,7 @@ namespace kiln::android {
                 values.insert(values.end(), { region.rect.left, region.rect.top, region.rect.right, region.rect.bottom, region.weight });
         }
         values.push_back(request.torchStrengthLevel);
+        values.push_back(request.stabilization ? jint(*request.stabilization) : -1);
         const auto count = jsize(values.size());
         jvm::Local<jintArray> data(env->NewIntArray(count), env);
         jvm::Check(env);

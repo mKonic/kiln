@@ -52,7 +52,7 @@ final class KilnCameraVideoSession {
 
     private static native void nativeOpened(long handle);
     private static native void nativeError(long handle, int error, String message);
-    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength, int requestAe, int resultAe, int boost);
+    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength, int requestAe, int resultAe, int boost, int stabilization);
     private static native void nativeRequestError(long handle, long revision, String message);
 
     private static final class Outputs {
@@ -183,7 +183,7 @@ final class KilnCameraVideoSession {
             }
             current = out;
             allocated.add(out);
-            camera.createCaptureSession(new SessionConfiguration(hdrProfile == 0 ? SessionConfiguration.SESSION_HIGH_SPEED
+            var config = new SessionConfiguration(hdrProfile == 0 ? SessionConfiguration.SESSION_HIGH_SPEED
                     : SessionConfiguration.SESSION_REGULAR, surfaces, executor,
                 new CameraCaptureSession.StateCallback() {
                     @Override public void onConfigured(CameraCaptureSession session) {
@@ -204,7 +204,13 @@ final class KilnCameraVideoSession {
                         release(out);
                         if (current == out && !closed) fail(4, "The video capture session closed.");
                     }
-                }));
+                });
+            if (hdrProfile != 0 && controls != null && controls.stabilization() >= 0) {
+                var parameters = camera.createCaptureRequest(out.encoder == null ? CameraDevice.TEMPLATE_PREVIEW : CameraDevice.TEMPLATE_RECORD);
+                controls.setStabilization(parameters);
+                config.setSessionParameters(parameters.build());
+            }
+            camera.createCaptureSession(config);
             return true;
         } catch (CameraAccessException | RuntimeException e) {
             release(out);
@@ -240,8 +246,10 @@ final class KilnCameraVideoSession {
                     final Integer af = result.get(CaptureResult.CONTROL_AF_STATE), ae = result.get(CaptureResult.CONTROL_AE_STATE);
                     final Integer awb = result.get(CaptureResult.CONTROL_AWB_STATE);
                     final Integer resultAe = result.get(CaptureResult.CONTROL_AE_MODE);
+                    final Integer stabilization = result.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE);
                     nativeFrame(handle, revision, af == null ? -1 : af, ae == null ? -1 : ae, awb == null ? -1 : awb, strength,
-                        requestAe, resultAe == null ? -1 : resultAe, requestAe == 6 ? KilnCameraExtensionRequest.boostState(result) : -1);
+                        requestAe, resultAe == null ? -1 : resultAe, requestAe == 6 ? KilnCameraExtensionRequest.boostState(result) : -1,
+                        stabilization == null ? -1 : stabilization);
                 }
                 @Override public void onCaptureFailed(CameraCaptureSession session, CaptureRequest r, CaptureFailure failure) {
                     if (trackedRepeat && !closed && current == out && out.repeatingId == sequence)

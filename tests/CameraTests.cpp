@@ -1692,6 +1692,40 @@ TEST(CameraOrdinaryUltraHdrUsesOnlyTheSelectedCameraJpegRStream) {
     CHECK(opens == 3);
 }
 
+TEST(CameraStabilizationMergesPreviewAndVideoAndReportsActualMode) {
+    FakeCamera fake;
+    fake.info.previewStabilizationAvailable = true;
+    fake.info.videoStabilizationAvailable = true;
+    fake.Install();
+    using Mode = StabilizationMode;
+    const std::optional<bool> values[]{ std::nullopt, false, true };
+    for (const auto preview : values) for (const auto video : values) {
+        Camera camera("0", { .videoCapture = VideoCaptureOptions{ .stabilizationEnabled = video },
+                              .previewStabilizationEnabled = preview });
+        fake.callbacks.onOpened();
+        std::optional<Mode> expected;
+        if (preview == false || video == false) expected = Mode::Off;
+        else if (preview == true) expected = Mode::Preview;
+        else if (video == true) expected = Mode::Video;
+        CHECK(fake.request.stabilization == expected && !camera.State().stabilization);
+        fake.callbacks.onResult({ .stabilization = Mode::Off });
+        CHECK(camera.State().stabilization == (expected ? std::optional(Mode::Off) : std::nullopt));
+        if (expected) {
+            fake.callbacks.onResult({ .stabilization = expected });
+            CHECK(camera.State().stabilization == expected);
+            camera.SetPreviewSurface({ reinterpret_cast<void*>(1) }, { 640, 480 });
+            CHECK(!camera.State().stabilization && fake.request.stabilization == expected);
+        }
+    }
+    fake.info.previewStabilizationAvailable = false;
+    const auto opens = fake.opens;
+    Camera unsupported("0", { .previewStabilizationEnabled = true });
+    CHECK(fake.opens == opens && unsupported.State().error == CameraState::Error::StreamConfig);
+    Camera videoOnly("0", { .videoCapture = VideoCaptureOptions{ .stabilizationEnabled = true } });
+    fake.callbacks.onOpened();
+    CHECK(fake.request.stabilization == Mode::Video);
+}
+
 TEST(CameraLowLightBoostMatchesActualAeResultsAndYieldsToTorch) {
     FakeCamera fake;
     fake.info.lowLightBoostAvailable = true;

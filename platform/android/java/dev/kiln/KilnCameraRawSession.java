@@ -168,7 +168,7 @@ final class KilnCameraRawSession {
                 targets.add(new OutputConfiguration(out.jpeg.getSurface()));
             }
             outputs = out;
-            camera.createCaptureSession(new SessionConfiguration(SessionConfiguration.SESSION_REGULAR, targets, executor,
+            var config = new SessionConfiguration(SessionConfiguration.SESSION_REGULAR, targets, executor,
                 new CameraCaptureSession.StateCallback() {
                     @Override public void onConfigured(CameraCaptureSession session) {
                         if (!active(out)) { session.close(); return; }
@@ -180,7 +180,13 @@ final class KilnCameraRawSession {
                         session.close();
                         if (active(out)) fail(4, "The RAW camera rejected the stream combination.");
                     }
-                }));
+                });
+            if (request.stabilization() >= 0) {
+                var parameters = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+                request.setStabilization(parameters);
+                config.setSessionParameters(parameters.build());
+            }
+            camera.createCaptureSession(config);
         } catch (CameraAccessException | RuntimeException e) {
             if (outputs != out) out.close();
             fail(4, "Cannot configure RAW streams: " + e.getMessage());
@@ -235,7 +241,8 @@ final class KilnCameraRawSession {
         nativeFrame(handle, revision, valueOf(result.get(CaptureResult.CONTROL_AF_STATE), -1),
             valueOf(result.get(CaptureResult.CONTROL_AE_STATE), -1), valueOf(result.get(CaptureResult.CONTROL_AWB_STATE), -1),
             valueOf(result.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION), Integer.MIN_VALUE), strength, requestAe,
-            valueOf(result.get(CaptureResult.CONTROL_AE_MODE), -1), requestAe == 6 ? KilnCameraExtensionRequest.boostState(result) : -1);
+            valueOf(result.get(CaptureResult.CONTROL_AE_MODE), -1), requestAe == 6 ? KilnCameraExtensionRequest.boostState(result) : -1,
+            valueOf(result.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE), -1));
     }
 
     boolean capture(long token, int quality, int orientation, long revision, float zoom, int[] values) {
@@ -381,7 +388,7 @@ final class KilnCameraRawSession {
 
     private static native void nativeOpened(long handle);
     private static native void nativeError(long handle, int code, String why);
-    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int exposure, int strength, int requestAe, int resultAe, int boost);
+    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int exposure, int strength, int requestAe, int resultAe, int boost, int stabilization);
     private static native void nativeRequestError(long handle, long revision, String message);
     private static native void nativeStarted(long handle, long token);
     private static native void nativeDone(long handle, long token, byte[] dng, byte[] jpeg, String error);

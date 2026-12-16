@@ -387,6 +387,12 @@ namespace kiln::android {
                     for (std::uint32_t k = 0; k < e.count; ++k) info.afModes.push_back(e.data.u8[k]);
                 if (get(ACAMERA_CONTROL_AE_AVAILABLE_MODES))
                     for (std::uint32_t k = 0; k < e.count; ++k) info.aeModes.push_back(e.data.u8[k]);
+                if (get(ACAMERA_CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)) {
+                    const std::span modes(e.data.u8, e.count);
+                    info.videoStabilizationAvailable = std::ranges::find(modes, ACAMERA_CONTROL_VIDEO_STABILIZATION_MODE_ON) != modes.end();
+                    info.previewStabilizationAvailable = android_get_device_api_level() >= 33 &&
+                        std::ranges::find(modes, ACAMERA_CONTROL_VIDEO_STABILIZATION_MODE_PREVIEW_STABILIZATION) != modes.end();
+                }
                 info.lowLightBoostAvailable = android_get_device_api_level() >= 35 &&
                     std::ranges::find(info.aeModes, ACAMERA_CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY) != info.aeModes.end();
                 if (get(ACAMERA_CONTROL_AE_LOCK_AVAILABLE)) info.aeLockAvailable = e.data.u8[0] == ACAMERA_CONTROL_AE_LOCK_AVAILABLE_TRUE;
@@ -406,6 +412,11 @@ namespace kiln::android {
             std::vector<std::int32_t> v;
             for (const auto& m : *regions) v.insert(v.end(), { m.rect.left, m.rect.top, m.rect.right, m.rect.bottom, m.weight });
             ACaptureRequest_setEntry_i32(r, tag, std::uint32_t(v.size()), v.data());
+        }
+        camera_status_t SetStabilization(ACaptureRequest* r, const media::CameraRequest& s) {
+            if (!s.stabilization) return ACAMERA_OK;
+            const auto mode = std::uint8_t(*s.stabilization);
+            return ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_VIDEO_STABILIZATION_MODE, 1, &mode);
         }
         // The request's settings (CameraRequest), with the triggers idle unless given.
         bool Apply(ACaptureRequest* r, const media::CameraRequest& s, std::optional<media::CameraTrigger> trigger = std::nullopt) {
@@ -439,6 +450,7 @@ namespace kiln::android {
             if (trigger == media::CameraTrigger::AePrecaptureCancel) ae = ACAMERA_CONTROL_AE_PRECAPTURE_TRIGGER_CANCEL;
             ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_AF_TRIGGER, 1, &af);
             ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_AE_PRECAPTURE_TRIGGER, 1, &ae);
+            if (SetStabilization(r, s) != ACAMERA_OK) return false;
             if (s.torchStrengthLevel > 0) {
                 return aeModeStatus == ACAMERA_OK && flashModeStatus == ACAMERA_OK &&
                     ACaptureRequest_setEntry_i32(r, ACAMERA_FLASH_STRENGTH_LEVEL, 1, &s.torchStrengthLevel) == ACAMERA_OK;
@@ -489,6 +501,8 @@ namespace kiln::android {
             }
             if (!d->callbacks.onResult) return;
             auto frame = FrameResult(result);
+            if (Repeating && ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_VIDEO_STABILIZATION_MODE, &e) == ACAMERA_OK &&
+                e.count && e.data.u8[0] <= 2) frame.stabilization = media::StabilizationMode(e.data.u8[0]);
             frame.requestRevision = RequestRevision(request);
             if (Repeating && frame.requestRevision) {
                 if (ACaptureRequest_getConstEntry(request, ACAMERA_FLASH_STRENGTH_LEVEL, &e) == ACAMERA_OK && e.count)
@@ -765,7 +779,17 @@ namespace kiln::android {
             d->sessionCallbacks.onClosed = [](void*, ACameraCaptureSession*) {};
             d->sessionCallbacks.onReady = [](void*, ACameraCaptureSession*) {};
             d->sessionCallbacks.onActive = [](void*, ACameraCaptureSession*) {};
-            camera_status_t s = ACameraDevice_createCaptureSession(d->device, d->outputs, &d->sessionCallbacks, &d->session);
+            std::unique_ptr<ACaptureRequest, decltype(&ACaptureRequest_free)> parameters(nullptr, ACaptureRequest_free);
+            if (request.stabilization) {
+                ACaptureRequest* r = nullptr;
+                if (ACameraDevice_createCaptureRequest(d->device, d->recordWindow ? TEMPLATE_RECORD : TEMPLATE_PREVIEW, &r) != ACAMERA_OK)
+                    return false;
+                parameters.reset(r);
+                if (SetStabilization(r, request) != ACAMERA_OK) return false;
+            }
+            const auto s = parameters ? ACameraDevice_createCaptureSessionWithSessionParameters(
+                d->device, d->outputs, parameters.get(), &d->sessionCallbacks, &d->session) :
+                ACameraDevice_createCaptureSession(d->device, d->outputs, &d->sessionCallbacks, &d->session);
             if (s != ACAMERA_OK) {
                 if (reportFailure) ReportError(d, media::CameraState::Error::StreamConfig, StatusText(s));
                 return false;
@@ -856,7 +880,7 @@ namespace kiln::android {
             if (d->previews[0].target) ACaptureRequest_addTarget(r, d->previews[0].target);
             if (!Apply(r, request)) {
                 ACaptureRequest_free(r);
-                fail("The camera rejected the still's torch strength.");
+                fail("The camera rejected the still capture controls.");
                 return;
             }
             const std::uint8_t q = std::uint8_t(std::clamp(quality, 1, 100));

@@ -48,11 +48,12 @@ namespace kiln::android {
                 });
             } catch (const std::exception&) {}
         }
-        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jlong revision, jint af, jint ae, jint awb, jint ev, jint strength, jint requestAe, jint resultAe, jint boost) {
-            if (auto d = Find(handle)) d->main->PostFromAnyThread([d, revision, af, ae, awb, ev, strength, requestAe, resultAe, boost] {
+        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jlong revision, jint af, jint ae, jint awb, jint ev, jint strength, jint requestAe, jint resultAe, jint boost, jint stabilization) {
+            if (auto d = Find(handle)) d->main->PostFromAnyThread([d, revision, af, ae, awb, ev, strength, requestAe, resultAe, boost, stabilization] {
                 if (d->open && !d->closed && d->callbacks.onResult)
                     d->callbacks.onResult({ af, ae, awb, std::uint64_t(revision),
-                        ev == std::numeric_limits<jint>::min() ? std::nullopt : std::optional<int>(ev), strength, requestAe, resultAe, boost });
+                        ev == std::numeric_limits<jint>::min() ? std::nullopt : std::optional<int>(ev), strength, requestAe, resultAe, boost,
+                        stabilization >= 0 && stabilization <= 2 ? std::optional(media::StabilizationMode(stabilization)) : std::nullopt });
             });
         }
         void ReportRequestError(const std::shared_ptr<Device>& d, std::uint64_t revision, std::string message) {
@@ -92,7 +93,7 @@ namespace kiln::android {
                 const JNINativeMethod callbacks[]{
                     { "nativeOpened", "(J)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
-                    { "nativeFrame", "(JJIIIIIIII)V", reinterpret_cast<void*>(&Frame) },
+                    { "nativeFrame", "(JJIIIIIIIII)V", reinterpret_cast<void*>(&Frame) },
                     { "nativeRequestError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&RequestError) },
                     { "nativeStarted", "(JJ)V", reinterpret_cast<void*>(&Started) },
                     { "nativeDone", "(JJ[B[BLjava/lang/String;)V", reinterpret_cast<void*>(&Done) },
