@@ -857,6 +857,7 @@ namespace kiln::android {
             struct DrmRenewal {
                 std::uint64_t epoch = 0;
                 std::deque<DrmRequestInfo> requests;
+                bool offline = false;
                 bool provisioning = false;
                 bool triedProvisioning = false;
             };
@@ -1343,17 +1344,15 @@ namespace kiln::android {
                             throw DrmPlaybackError(media::PlaybackException::DrmDisallowedOperation,
                                 "This DRM session requires a secure decoder and output path.");
                     }
-                    if (!m_DrmOptions->offlineLicenseKeySetId) {
-                        m_InitialDrmRequest = std::move(init);
-                        std::uint64_t epoch;
-                        {
-                            std::lock_guard lock(m_Mutex);
-                            epoch = m_DrmWake->ArmLocked();
-                        }
-                        m_DrmSession->ListenForKeys([weak = std::weak_ptr(m_DrmWake), epoch] {
-                            if (auto wake = weak.lock()) wake->KeyRequired(epoch);
-                        });
+                    m_InitialDrmRequest = std::move(init);
+                    std::uint64_t epoch;
+                    {
+                        std::lock_guard lock(m_Mutex);
+                        epoch = m_DrmWake->ArmLocked();
                     }
+                    m_DrmSession->ListenForKeys([weak = std::weak_ptr(m_DrmWake), epoch] {
+                        if (auto wake = weak.lock()) wake->KeyRequired(epoch);
+                    });
                 });
             }
 
@@ -1422,7 +1421,15 @@ namespace kiln::android {
                     SendRenewalRequest(false);
                     return;
                 }
-                if (!m_DrmSession || m_IdleDrm || !m_DrmOptions || m_DrmOptions->offlineLicenseKeySetId) { FinishRenewal(epoch); return; }
+                if (!m_DrmSession || m_IdleDrm || !m_DrmOptions) { FinishRenewal(epoch); return; }
+                if (m_DrmOptions->offlineLicenseKeySetId) {
+                    try {
+                        if (!m_DrmSession->OfflineRenewalDue(*m_DrmOptions)) { FinishRenewal(epoch); return; }
+                    } catch (const std::exception&) { RenewalFailed(); return; }
+                    m_DrmRenewal.offline = true;
+                    SendRenewalRequest(false);
+                    return;
+                }
                 bool hasRotated = false, needsInitial = false;
                 for (auto* track : { m_Video.get(), m_Audio.get() }) {
                     if (!track || !track->drmProtected) continue;
@@ -1448,11 +1455,14 @@ namespace kiln::android {
 
             void SendRenewalRequest(bool provision) {
                 try {
-                    const auto& data = m_DrmRenewal.requests.front();
                     auto* session = RenewalSession();
                     if (!session) { FinishRenewal(m_DrmRenewal.epoch); return; }
-                    auto request = provision ? session->MakeProvisionRequest()
-                        : session->MakeKeyRequest(*m_DrmOptions, data.init, data.containerMime.c_str(), data.manifestLicense);
+                    auto request = [&] {
+                        if (provision) return session->MakeProvisionRequest();
+                        if (m_DrmRenewal.offline) return session->MakeOfflineKeyRequest(*m_DrmOptions);
+                        const auto& data = m_DrmRenewal.requests.front();
+                        return session->MakeKeyRequest(*m_DrmOptions, data.init, data.containerMime.c_str(), data.manifestLicense);
+                    }();
                     auto call = std::make_shared<net::HttpCall>();
                     {
                         std::lock_guard lock(m_Mutex);
@@ -1483,8 +1493,15 @@ namespace kiln::android {
                 try {
                     auto* session = RenewalSession();
                     if (!session) { FinishRenewal(m_DrmRenewal.epoch); return; }
-                    if (m_DrmRenewal.provisioning) session->AcceptProvisionResponse(*reply.body);
-                    else {
+                    if (m_DrmRenewal.provisioning) {
+                        session->AcceptProvisionResponse(*reply.body);
+                        SendRenewalRequest(false);
+                        return;
+                    }
+                    if (m_DrmRenewal.offline) {
+                        auto renewed = session->AcceptOfflineKeyResponse(*reply.body);
+                        if (!renewed.empty()) m_DrmOptions->offlineLicenseKeySetId = std::move(renewed);
+                    } else {
                         session->AcceptKeyResponse(*reply.body);
                         m_DrmRenewal.requests.pop_front();
                     }

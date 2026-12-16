@@ -1248,7 +1248,9 @@ void Live(kiln::media::Player& player) {
   the license across `MediaDrm` instances. An invalid or expired offline license does not
   fall back to a streaming request. When a restored Widevine license is at or below 60 seconds
   remaining (or its duration cannot be determined), playback requests an offline renewal using
-  that open session. The app can separately renew and save an updated ID for future loads.
+  that open session. A key-required event rechecks that threshold and renews on the same session
+  without blocking playback while the installed keys are still usable. The app can separately
+  renew and save an updated ID for future loads.
   In C or kiln++, initialize
   `kiln_media_offline_drm_configuration` and point the playlist item's `drm` at its `base`;
   the playlist copies the supplied key-set bytes. In Rust, use `set_media_items_with_offline_keys`

@@ -41,6 +41,12 @@ namespace kiln::android {
         // request without retaining or accessing this session.
         net::HttpRequest MakeKeyRequest(const media::MediaItem::DrmConfiguration&, std::span<const std::uint8_t> initData,
                                         const char* containerMime, std::string_view manifestLicense);
+        bool OfflineRenewalDue(const media::MediaItem::DrmConfiguration&);
+        // With no initialization data or release scope this renews the restored offline license.
+        net::HttpRequest MakeOfflineKeyRequest(const media::MediaItem::DrmConfiguration&,
+            std::span<const std::uint8_t> initData = {}, std::string_view mime = {},
+            std::span<const std::uint8_t> releaseId = {}, std::string_view manifestLicense = {});
+        std::vector<std::uint8_t> AcceptOfflineKeyResponse(std::string_view, std::span<const std::uint8_t> releaseId = {});
         net::HttpRequest MakeProvisionRequest();
         void AcceptKeyResponse(std::string_view);
         void AcceptProvisionResponse(std::string_view);
