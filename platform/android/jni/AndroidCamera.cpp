@@ -387,6 +387,8 @@ namespace kiln::android {
                     for (std::uint32_t k = 0; k < e.count; ++k) info.afModes.push_back(e.data.u8[k]);
                 if (get(ACAMERA_CONTROL_AE_AVAILABLE_MODES))
                     for (std::uint32_t k = 0; k < e.count; ++k) info.aeModes.push_back(e.data.u8[k]);
+                info.lowLightBoostAvailable = android_get_device_api_level() >= 35 &&
+                    std::ranges::find(info.aeModes, ACAMERA_CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY) != info.aeModes.end();
                 if (get(ACAMERA_CONTROL_AE_LOCK_AVAILABLE)) info.aeLockAvailable = e.data.u8[0] == ACAMERA_CONTROL_AE_LOCK_AVAILABLE_TRUE;
                 if (get(ACAMERA_CONTROL_AWB_LOCK_AVAILABLE)) info.awbLockAvailable = e.data.u8[0] == ACAMERA_CONTROL_AWB_LOCK_AVAILABLE_TRUE;
                 ACameraMetadata_free(meta);
@@ -444,7 +446,7 @@ namespace kiln::android {
             ACameraMetadata_const_entry strength{};
             if (ACaptureRequest_getConstEntry(r, ACAMERA_FLASH_STRENGTH_LEVEL, &strength) == ACAMERA_OK && strength.count)
                 ACaptureRequest_setEntry_i32(r, ACAMERA_FLASH_STRENGTH_LEVEL, 0, nullptr);
-            return true;
+            return s.aeMode != ACAMERA_CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY || aeModeStatus == ACAMERA_OK;
         }
 
         media::CameraFrameResult FrameResult(const ACameraMetadata* result) {
@@ -453,12 +455,13 @@ namespace kiln::android {
             if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AF_STATE, &e) == ACAMERA_OK && e.count) r.afState = e.data.u8[0];
             if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AE_STATE, &e) == ACAMERA_OK && e.count) r.aeState = e.data.u8[0];
             if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AWB_STATE, &e) == ACAMERA_OK && e.count) r.awbState = e.data.u8[0];
+            if (ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_AE_MODE, &e) == ACAMERA_OK && e.count) r.resultAeMode = e.data.u8[0];
             return r;
         }
 
-        void ReportTorchRequestError(const std::shared_ptr<Device>& d, std::uint64_t revision, const char* message) {
-            if (revision && d->callbacks.onTorchStrengthRequestError)
-                d->main->PostFromAnyThread([f = d->callbacks.onTorchStrengthRequestError, revision, message] { f(revision, message); });
+        void ReportRepeatingRequestError(const std::shared_ptr<Device>& d, std::uint64_t revision, const char* message) {
+            if (revision && d->callbacks.onRepeatingRequestError)
+                d->main->PostFromAnyThread([f = d->callbacks.onRepeatingRequestError, revision, message] { f(revision, message); });
         }
 
         std::uintptr_t RequestRevision(const ACaptureRequest* request) {
@@ -487,9 +490,15 @@ namespace kiln::android {
             if (!d->callbacks.onResult) return;
             auto frame = FrameResult(result);
             frame.requestRevision = RequestRevision(request);
-            if (Repeating && frame.requestRevision &&
-                ACaptureRequest_getConstEntry(request, ACAMERA_FLASH_STRENGTH_LEVEL, &e) == ACAMERA_OK && e.count)
-                frame.requestTorchStrength = e.data.i32[0];
+            if (Repeating && frame.requestRevision) {
+                if (ACaptureRequest_getConstEntry(request, ACAMERA_FLASH_STRENGTH_LEVEL, &e) == ACAMERA_OK && e.count)
+                    frame.requestTorchStrength = e.data.i32[0];
+                if (ACaptureRequest_getConstEntry(request, ACAMERA_CONTROL_AE_MODE, &e) == ACAMERA_OK && e.count)
+                    frame.requestAeMode = e.data.u8[0];
+                if (frame.requestAeMode == ACAMERA_CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY &&
+                    ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_LOW_LIGHT_BOOST_STATE, &e) == ACAMERA_OK && e.count)
+                    frame.lowLightBoost = e.data.u8[0];
+            }
             d->main->PostFromAnyThread([d, session, frame] {
                 if (d->session == session) d->callbacks.onResult(frame);
             });
@@ -498,11 +507,9 @@ namespace kiln::android {
         void OnRepeatFailed(void* context, ACameraCaptureSession* session, ACaptureRequest* request, ACameraCaptureFailure*) {
             const auto revision = RequestRevision(request);
             if (!revision) return;
-            ACameraMetadata_const_entry strength{};
-            if (ACaptureRequest_getConstEntry(request, ACAMERA_FLASH_STRENGTH_LEVEL, &strength) != ACAMERA_OK || !strength.count) return;
-            if (auto d = Find(context); d && d->callbacks.onTorchStrengthRequestError)
+            if (auto d = Find(context); d && d->callbacks.onRepeatingRequestError)
                 d->main->PostFromAnyThread([d, session, revision] {
-                    if (d->session == session) d->callbacks.onTorchStrengthRequestError(revision, "The torch request failed.");
+                    if (d->session == session) d->callbacks.onRepeatingRequestError(revision, "The camera repeating request failed.");
                 });
         }
 
@@ -696,7 +703,7 @@ namespace kiln::android {
             const auto tag = reinterpret_cast<void*>(std::uintptr_t(request.revision));
             if (applied && ACaptureRequest_setUserContext(d->repeating, tag) == ACAMERA_OK &&
                 ACameraCaptureSession_setRepeatingRequest(d->session, &d->resultCallbacks, 1, &d->repeating, nullptr) == ACAMERA_OK) return true;
-            if (request.torchStrengthLevel) ReportTorchRequestError(d, request.revision, "The camera rejected the torch request.");
+            ReportRepeatingRequestError(d, request.revision, "The camera rejected the repeating request.");
             return false;
         }
 
@@ -732,7 +739,7 @@ namespace kiln::android {
             auto* analysisWindow = d->analysis ? d->analysis->Window() : nullptr;
             if (!outputs.preview.nativeWindow && !outputs.secondaryPreview.nativeWindow && !d->readerWindow && !analysisWindow && !d->recordWindow) {
                 // Recording can remove the last repeating target within the host, without Camera::Configure.
-                if (request.torchStrengthLevel) ReportTorchRequestError(d, request.revision, "The camera has no repeating output.");
+                ReportRepeatingRequestError(d, request.revision, "The camera has no repeating output.");
                 return true;
             }
             if (ACaptureSessionOutputContainer_create(&d->outputs) != ACAMERA_OK) return false;
@@ -787,7 +794,7 @@ namespace kiln::android {
                     if (reportFailure) ReportError(d, media::CameraState::Error::OtherRecoverable, "The camera rejected its repeating request.");
                     return false;
                 }
-            } else if (request.torchStrengthLevel) ReportTorchRequestError(d, request.revision, "The camera has no repeating output.");
+            } else ReportRepeatingRequestError(d, request.revision, "The camera has no repeating output.");
             return true;
         }
 
@@ -796,7 +803,7 @@ namespace kiln::android {
             if (!d) return;
             d->settings = request;
             if (!d->session || !d->repeating) {
-                if (request.torchStrengthLevel) ReportTorchRequestError(d, request.revision, "The camera has no repeating output.");
+                ReportRepeatingRequestError(d, request.revision, "The camera has no repeating output.");
                 return;
             }
             SubmitRepeating(d, request);

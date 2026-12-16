@@ -1057,6 +1057,14 @@ impl Camera {
     pub fn set_torch_strength_level(&self, level: i32, done: Option<impl FnMut(Option<String>) + 'static>) {
         unsafe { sys::kiln_camera_set_torch_strength_level(self.0, level, camera_done(done)) }
     }
+    pub fn low_light_boost(&self) -> sys::kiln_camera_low_light_boost {
+        let mut state = sys::kiln_camera_low_light_boost { supported: false, state: -1 };
+        unsafe { sys::kiln_camera_get_low_light_boost(self.0, &mut state) };
+        state
+    }
+    pub fn enable_low_light_boost(&self, on: bool, done: Option<impl FnMut(Option<String>) + 'static>) {
+        unsafe { sys::kiln_camera_enable_low_light_boost(self.0, on, camera_done(done)) }
+    }
     pub fn set_exposure_compensation_index(&self, index: i32, done: Option<impl FnMut(Option<String>) + 'static>) {
         unsafe { sys::kiln_camera_set_exposure_compensation_index(self.0, index, camera_done(done)) }
     }

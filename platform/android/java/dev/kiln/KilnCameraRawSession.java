@@ -193,8 +193,8 @@ final class KilnCameraRawSession {
         return !stopping && work.post(() -> {
             var snapshot = new KilnCameraExtensionRequest(revision, zoom, values);
             if (stopping || outputs == null || outputs.preview == null) {
-                if (trigger < 0 && snapshot.torchStrength() > 0)
-                    nativeTorchError(handle, revision, "The RAW camera has no repeating output.");
+                if (trigger < 0 && snapshot.revision != 0)
+                    nativeRequestError(handle, revision, "The RAW camera has no repeating output.");
                 // Still capture has its own request; a detached preview does not need controls.
                 return;
             }
@@ -205,34 +205,37 @@ final class KilnCameraRawSession {
 
     private void repeat(Outputs out, KilnCameraExtensionRequest snapshot, int trigger) {
         if (!active(out) || out.session == null || out.preview == null) return;
-        final boolean adjustableRepeat = trigger < 0 && snapshot.torchStrength() > 0;
+        final boolean trackedRepeat = trigger < 0 && snapshot.revision != 0;
         try {
             var request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             request.addTarget(out.preview);
             snapshot.applyOrdinary(request, keys, trigger);
             var callback = new CameraCaptureSession.CaptureCallback() {
                 @Override public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest request, TotalCaptureResult result) {
-                    if (active(out)) reportFrame(snapshot.revision, result, adjustableRepeat ? snapshot.torchStrength() : 0);
+                    if (active(out)) reportFrame(snapshot.revision, result, trackedRepeat ? snapshot.torchStrength() : 0,
+                        trackedRepeat ? snapshot.aeMode() : -1);
                 }
                 @Override public void onCaptureFailed(CameraCaptureSession session, CaptureRequest request, CaptureFailure failure) {
-                    if (active(out) && adjustableRepeat && controls == snapshot)
-                        nativeTorchError(handle, snapshot.revision, "The RAW repeating torch request failed.");
+                    if (active(out) && trackedRepeat && controls == snapshot)
+                        nativeRequestError(handle, snapshot.revision, "The RAW repeating request failed.");
                 }
             };
             if (trigger < 0) out.session.setSingleRepeatingRequest(request.build(), executor, callback);
             else out.session.captureSingleRequest(request.build(), executor, callback);
         } catch (CameraAccessException | RuntimeException e) {
-            if (adjustableRepeat) nativeTorchError(handle, snapshot.revision, "Cannot update the RAW torch: " + e.getMessage());
+            if (trackedRepeat && (snapshot.torchStrength() > 0 || snapshot.aeMode() == 6))
+                nativeRequestError(handle, snapshot.revision, "Cannot update the RAW repeating request: " + e.getMessage());
             else fail(4, "Cannot update the RAW preview: " + e.getMessage());
         }
     }
 
     private static <T> int valueOf(T result, int fallback) { return result instanceof Integer ? (Integer) result : fallback; }
 
-    private void reportFrame(long revision, TotalCaptureResult result, int strength) {
+    private void reportFrame(long revision, TotalCaptureResult result, int strength, int requestAe) {
         nativeFrame(handle, revision, valueOf(result.get(CaptureResult.CONTROL_AF_STATE), -1),
             valueOf(result.get(CaptureResult.CONTROL_AE_STATE), -1), valueOf(result.get(CaptureResult.CONTROL_AWB_STATE), -1),
-            valueOf(result.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION), Integer.MIN_VALUE), strength);
+            valueOf(result.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION), Integer.MIN_VALUE), strength, requestAe,
+            valueOf(result.get(CaptureResult.CONTROL_AE_MODE), -1), requestAe == 6 ? KilnCameraExtensionRequest.boostState(result) : -1);
     }
 
     boolean capture(long token, int quality, int orientation, long revision, float zoom, int[] values) {
@@ -273,7 +276,7 @@ final class KilnCameraRawSession {
                 @Override public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest request, TotalCaptureResult result) {
                     if (!current()) return;
                     shot.result = result;
-                    reportFrame(shot.request.revision, result, 0);
+                    reportFrame(shot.request.revision, result, 0, -1);
                     maybeFinish(out);
                 }
                 @Override public void onCaptureFailed(CameraCaptureSession session, CaptureRequest request, CaptureFailure failure) {
@@ -378,8 +381,8 @@ final class KilnCameraRawSession {
 
     private static native void nativeOpened(long handle);
     private static native void nativeError(long handle, int code, String why);
-    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int exposure, int strength);
-    private static native void nativeTorchError(long handle, long revision, String message);
+    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int exposure, int strength, int requestAe, int resultAe, int boost);
+    private static native void nativeRequestError(long handle, long revision, String message);
     private static native void nativeStarted(long handle, long token);
     private static native void nativeDone(long handle, long token, byte[] dng, byte[] jpeg, String error);
 }

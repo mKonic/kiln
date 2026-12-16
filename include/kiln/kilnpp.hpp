@@ -702,6 +702,14 @@ namespace kpp {
         void setTorchStrengthLevel(int32_t level, Callback<kiln_fn_camera_done> done = {}) {
             kiln_camera_set_torch_strength_level(m_C, level, done.release());
         }
+        kiln_camera_low_light_boost lowLightBoost() const {
+            kiln_camera_low_light_boost state;
+            kiln_camera_get_low_light_boost(m_C, &state);
+            return state;
+        }
+        void enableLowLightBoost(bool on, Callback<kiln_fn_camera_done> done = {}) {
+            kiln_camera_enable_low_light_boost(m_C, on, done.release());
+        }
         void setExposureCompensationIndex(int32_t i, Callback<kiln_fn_camera_done> done = {}) {
             kiln_camera_set_exposure_compensation_index(m_C, i, done.release());
         }

@@ -52,8 +52,8 @@ final class KilnCameraVideoSession {
 
     private static native void nativeOpened(long handle);
     private static native void nativeError(long handle, int error, String message);
-    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength);
-    private static native void nativeTorchError(long handle, long revision, String message);
+    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength, int requestAe, int resultAe, int boost);
+    private static native void nativeRequestError(long handle, long revision, String message);
 
     private static final class Outputs {
         final Surface preview, encoder;
@@ -165,8 +165,8 @@ final class KilnCameraVideoSession {
     private boolean configure() {
         retire();
         if (preview == null && encoder == null) {
-            if (controls != null && controls.torchStrength() > 0)
-                nativeTorchError(handle, controls.revision, "The video camera has no repeating output.");
+            if (controls != null && controls.revision != 0)
+                nativeRequestError(handle, controls.revision, "The video camera has no repeating output.");
             return true;
         }
         final Outputs out = new Outputs(preview, encoder);
@@ -216,7 +216,9 @@ final class KilnCameraVideoSession {
 
     private void submit(Outputs out, KilnCameraExtensionRequest snapshot, int trigger) {
         final long revision = snapshot == null ? 0 : snapshot.revision;
-        final int strength = trigger < 0 && snapshot != null ? snapshot.torchStrength() : 0;
+        final boolean trackedRepeat = trigger < 0 && revision != 0;
+        final int strength = trackedRepeat ? snapshot.torchStrength() : 0;
+        final int requestAe = trackedRepeat ? snapshot.aeMode() : -1;
         final long sequence = trigger < 0 ? ++out.repeatingId : out.repeatingId;
         try {
             var request = camera.createCaptureRequest(out.encoder == null ? CameraDevice.TEMPLATE_PREVIEW : CameraDevice.TEMPLATE_RECORD);
@@ -227,17 +229,23 @@ final class KilnCameraVideoSession {
                 else snapshot.apply(request, keys, trigger);
             }
             final var requestRate = hdrProfile == 0 ? (out.encoder == null ? previewRate : rate) : out.encoder == null ? null : hdrRate;
-            if (requestRate != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, requestRate);
+            if (requestRate != null) {
+                if (requestAe == 6 && requestRate.getUpper() > 30)
+                    throw new IllegalArgumentException("Low-light boost requires a frame-rate range at or below 30 fps.");
+                request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, requestRate);
+            }
             var listener = new CameraCaptureSession.CaptureCallback() {
                 @Override public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest r, TotalCaptureResult result) {
                     if (closed || current != out || out.repeatingId != sequence) return;
                     final Integer af = result.get(CaptureResult.CONTROL_AF_STATE), ae = result.get(CaptureResult.CONTROL_AE_STATE);
                     final Integer awb = result.get(CaptureResult.CONTROL_AWB_STATE);
-                    nativeFrame(handle, revision, af == null ? -1 : af, ae == null ? -1 : ae, awb == null ? -1 : awb, strength);
+                    final Integer resultAe = result.get(CaptureResult.CONTROL_AE_MODE);
+                    nativeFrame(handle, revision, af == null ? -1 : af, ae == null ? -1 : ae, awb == null ? -1 : awb, strength,
+                        requestAe, resultAe == null ? -1 : resultAe, requestAe == 6 ? KilnCameraExtensionRequest.boostState(result) : -1);
                 }
                 @Override public void onCaptureFailed(CameraCaptureSession session, CaptureRequest r, CaptureFailure failure) {
-                    if (strength > 0 && !closed && current == out && out.repeatingId == sequence)
-                        nativeTorchError(handle, revision, "The video repeating torch request failed.");
+                    if (trackedRepeat && !closed && current == out && out.repeatingId == sequence)
+                        nativeRequestError(handle, revision, "The video repeating request failed.");
                 }
             };
             final var capture = request.build();
@@ -248,7 +256,8 @@ final class KilnCameraVideoSession {
             } else if (trigger < 0) out.session.setRepeatingRequest(capture, listener, main);
             else out.session.capture(capture, listener, main);
         } catch (CameraAccessException | RuntimeException e) {
-            if (strength > 0) nativeTorchError(handle, revision, "The video camera rejected the torch request: " + e.getMessage());
+            if (trackedRepeat && (strength > 0 || requestAe == 6))
+                nativeRequestError(handle, revision, "The video camera rejected the repeating request: " + e.getMessage());
             else fail(4, "The video camera rejected the request: " + e.getMessage());
         }
     }
@@ -258,8 +267,8 @@ final class KilnCameraVideoSession {
         var snapshot = new KilnCameraExtensionRequest(revision, zoom, values);
         if (trigger < 0) controls = snapshot;
         if (current == null) {
-            if (trigger < 0 && snapshot.torchStrength() > 0)
-                nativeTorchError(handle, revision, "The video camera has no repeating output.");
+            if (trigger < 0 && snapshot.revision != 0)
+                nativeRequestError(handle, revision, "The video camera has no repeating output.");
             return;
         }
         if (current.session != null) submit(current, snapshot, trigger);

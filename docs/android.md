@@ -1366,6 +1366,17 @@ still target is not available to `TakePicture` unless still capture is enabled. 
 confirmed by actual capture results, and metering ignores unsupported planes when the action
 contains supported ones.
 
+On Android 15+, `CameraInfo::lowLightBoostAvailable` reports whether the selected Camera2
+session can request brightness-priority AE. `Camera::EnableLowLightBoost` requests this mode;
+`CameraState::lowLightBoost` distinguishes off, enabled but inactive, and active from capture
+results. Torch and low-light boost are mutually exclusive; the last enabled setting wins.
+A flash capture can temporarily suspend boost and then restore it without changing the selection.
+A camera or stream combination that refuses the request is not treated as active. Constrained
+high-speed and vendor extension sessions do not expose this control. In C, use
+`kiln_camera_get_low_light_boost` and `kiln_camera_enable_low_light_boost`; kiln++ uses
+`lowLightBoost`/`enableLowLightBoost`, and Rust uses `low_light_boost`/`enable_low_light_boost`.
+The bindings leave `kiln_camera_state` unchanged.
+
 For front-camera screen flash in the C++ media API, select `FlashMode::Screen` and provide
 `ImageCaptureOptions::screenFlash` (or set it with `Camera::SetScreenFlash` before selecting that
 mode). `ScreenFlash::apply` shows app-owned lighting and signals when it is ready. Its deadline

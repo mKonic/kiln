@@ -1692,6 +1692,82 @@ TEST(CameraOrdinaryUltraHdrUsesOnlyTheSelectedCameraJpegRStream) {
     CHECK(opens == 3);
 }
 
+TEST(CameraLowLightBoostMatchesActualAeResultsAndYieldsToTorch) {
+    FakeCamera fake;
+    fake.info.lowLightBoostAvailable = true;
+    fake.info.aeModes.push_back(6);
+    fake.info.defaultTorchStrengthLevel = 5;
+    fake.info.maxTorchStrengthLevel = 15;
+    fake.Install();
+    Outcome pendingStrength, boost, superseded;
+    auto camera = std::make_unique<Camera>("0");
+    int preview = 0, replacement = 0;
+    camera->SetPreviewSurface({ &preview }, { 640, 480 });
+    fake.callbacks.onOpened();
+    camera->EnableTorch(true);
+    camera->SetTorchStrengthLevel(12, pendingStrength.Done());
+    camera->EnableLowLightBoost(true, boost.Done());
+    CHECK(pendingStrength.Failed(CameraError::Kind::OperationCanceled));
+    CHECK(!boost.called && fake.request.aeMode == 6 && !fake.request.torch && camera->State().torchStrengthLevel == 12);
+    CHECK(camera->State().torch == TorchState::Off && camera->State().lowLightBoost == LowLightBoostState::Inactive);
+    fake.callbacks.onResult({ .requestRevision = fake.request.revision - 1, .requestAeMode = 6, .resultAeMode = 6, .lowLightBoost = 1 });
+    CHECK(!boost.called && camera->State().lowLightBoost == LowLightBoostState::Inactive);
+    fake.callbacks.onResult({ .requestRevision = fake.request.revision, .requestAeMode = 6, .resultAeMode = 6, .lowLightBoost = 1 });
+    CHECK(boost.Ok() && camera->State().lowLightBoost == LowLightBoostState::Active);
+    fake.callbacks.onResult({ .requestRevision = fake.request.revision, .requestAeMode = 6, .resultAeMode = 6 });
+    CHECK(camera->State().lowLightBoost == LowLightBoostState::Active); // Absent boost result is not off.
+    fake.callbacks.onResult({ .requestRevision = fake.request.revision, .requestAeMode = 6, .lowLightBoost = 0 });
+    CHECK(camera->State().lowLightBoost == LowLightBoostState::Inactive);
+    camera->EnableLowLightBoost(true, boost.Done());
+    fake.callbacks.onResult({ .requestRevision = fake.request.revision, .requestAeMode = 6, .resultAeMode = 1 });
+    CHECK(boost.Failed(CameraError::Kind::IllegalState) && camera->State().lowLightBoost == LowLightBoostState::Off);
+    camera->EnableLowLightBoost(true, superseded.Done());
+    camera->EnableTorch(true);
+    CHECK(superseded.Failed(CameraError::Kind::OperationCanceled) && fake.request.aeMode == 1 && fake.request.torch);
+    camera->EnableTorch(false);
+    CHECK(fake.request.aeMode == 1 && !fake.request.torch); // No revival of boost.
+    camera->EnableLowLightBoost(true, boost.Done());
+    const auto stale = fake.request.revision;
+    camera->SetPreviewSurface({ &replacement }, { 640, 480 });
+    fake.callbacks.onResult({ .requestRevision = stale, .requestAeMode = 6, .resultAeMode = 6, .lowLightBoost = 1 });
+    CHECK(!boost.called && stale < fake.request.revision);
+    fake.callbacks.onRepeatingRequestError(fake.request.revision, "The camera rejected it.");
+    CHECK(boost.Failed(CameraError::Kind::OperationCanceled));
+    camera->EnableLowLightBoost(true, boost.Done());
+    camera.reset();
+    CHECK(boost.Failed(CameraError::Kind::OperationCanceled));
+}
+
+TEST(CameraLowLightBoostPausesForFlashWithoutFlickeringOrRevivingThePreference) {
+    FakeCamera fake;
+    fake.info.lowLightBoostAvailable = true;
+    fake.info.aeModes.push_back(6);
+    fake.Install();
+    Camera camera("0", { .imageCapture = ImageCaptureOptions{ .flashMode = FlashMode::On } });
+    camera.SetPreviewSurface({ reinterpret_cast<void*>(1) }, { 640, 480 });
+    fake.callbacks.onOpened();
+    camera.EnableLowLightBoost(true);
+    fake.callbacks.onResult({ .requestRevision = fake.request.revision, .requestAeMode = 6, .resultAeMode = 6, .lowLightBoost = 1 });
+    CHECK(camera.State().lowLightBoost == LowLightBoostState::Active);
+    camera.TakePicture({}, {});
+    CHECK(fake.request.aeMode == 3 && camera.State().lowLightBoost == LowLightBoostState::Active);
+    fake.Frame();
+    CHECK(fake.captures.size() == 1);
+    if (fake.captures.empty()) return;
+    CHECK(fake.captures.front().request.aeMode == 3);
+    auto done = std::move(fake.captures.front().done);
+    fake.captures.pop_front();
+    done({ 0xff }, {});
+    CHECK(fake.request.aeMode == 6 && camera.State().lowLightBoost == LowLightBoostState::Active);
+    camera.TakePicture({}, {});
+    camera.EnableLowLightBoost(false);
+    fake.Frame();
+    CHECK(fake.captures.size() == 1);
+    if (fake.captures.empty()) return;
+    fake.captures.front().done({ 0xff }, {});
+    CHECK(fake.request.aeMode == 3 && camera.State().lowLightBoost == LowLightBoostState::Off);
+}
+
 TEST(CameraTorchStrengthRetainsOffSelectionAndWaitsForMatchedRepeatingFrame) {
     FakeCamera fake;
     fake.info.defaultTorchStrengthLevel = 5;
@@ -1716,7 +1792,7 @@ TEST(CameraTorchStrengthRetainsOffSelectionAndWaitsForMatchedRepeatingFrame) {
     camera->SetTorchStrengthLevel(12, current.Done());
     CHECK(first.Failed(CameraError::Kind::OperationCanceled) && !current.called);
     CHECK(fake.request.torchStrengthLevel == 12 && camera->State().torchStrengthLevel == 12);
-    fake.callbacks.onTorchStrengthRequestError(old, "stale error");
+    fake.callbacks.onRepeatingRequestError(old, "stale error");
     fake.callbacks.onResult({ .requestRevision = old, .requestTorchStrength = 3 });
     fake.callbacks.onResult({ .requestRevision = fake.request.revision }); // e.g. a trigger frame
     CHECK(!current.called);
@@ -1729,7 +1805,7 @@ TEST(CameraTorchStrengthRetainsOffSelectionAndWaitsForMatchedRepeatingFrame) {
     CHECK(current.Ok());
 
     camera->SetTorchStrengthLevel(8, current.Done());
-    fake.callbacks.onTorchStrengthRequestError(fake.request.revision, "rejected");
+    fake.callbacks.onRepeatingRequestError(fake.request.revision, "rejected");
     CHECK(current.Failed(CameraError::Kind::OperationCanceled) && camera->State().torchStrengthLevel == 8);
     camera->SetTorchStrengthLevel(8, current.Done());
     camera->EnableTorch(false);

@@ -48,21 +48,21 @@ namespace kiln::android {
                 });
             } catch (const std::exception&) {}
         }
-        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jlong revision, jint af, jint ae, jint awb, jint ev, jint strength) {
-            if (auto d = Find(handle)) d->main->PostFromAnyThread([d, revision, af, ae, awb, ev, strength] {
+        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jlong revision, jint af, jint ae, jint awb, jint ev, jint strength, jint requestAe, jint resultAe, jint boost) {
+            if (auto d = Find(handle)) d->main->PostFromAnyThread([d, revision, af, ae, awb, ev, strength, requestAe, resultAe, boost] {
                 if (d->open && !d->closed && d->callbacks.onResult)
                     d->callbacks.onResult({ af, ae, awb, std::uint64_t(revision),
-                        ev == std::numeric_limits<jint>::min() ? std::nullopt : std::optional<int>(ev), strength });
+                        ev == std::numeric_limits<jint>::min() ? std::nullopt : std::optional<int>(ev), strength, requestAe, resultAe, boost });
             });
         }
-        void ReportTorchError(const std::shared_ptr<Device>& d, std::uint64_t revision, std::string message) {
+        void ReportRequestError(const std::shared_ptr<Device>& d, std::uint64_t revision, std::string message) {
             d->main->PostFromAnyThread([d, revision, message = std::move(message)] {
-                if (d->open && !d->closed && d->callbacks.onTorchStrengthRequestError)
-                    d->callbacks.onTorchStrengthRequestError(revision, message);
+                if (d->open && !d->closed && d->callbacks.onRepeatingRequestError)
+                    d->callbacks.onRepeatingRequestError(revision, message);
             });
         }
-        void JNICALL TorchError(JNIEnv* env, jclass, jlong handle, jlong revision, jstring message) {
-            if (auto d = Find(handle)) try { ReportTorchError(d, revision, jvm::ToString(env, message)); }
+        void JNICALL RequestError(JNIEnv* env, jclass, jlong handle, jlong revision, jstring message) {
+            if (auto d = Find(handle)) try { ReportRequestError(d, revision, jvm::ToString(env, message)); }
             catch (const std::exception&) {}
         }
         void JNICALL Started(JNIEnv*, jclass, jlong handle, jlong token) {
@@ -92,8 +92,8 @@ namespace kiln::android {
                 const JNINativeMethod callbacks[]{
                     { "nativeOpened", "(J)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
-                    { "nativeFrame", "(JJIIIII)V", reinterpret_cast<void*>(&Frame) },
-                    { "nativeTorchError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&TorchError) },
+                    { "nativeFrame", "(JJIIIIIIII)V", reinterpret_cast<void*>(&Frame) },
+                    { "nativeRequestError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&RequestError) },
                     { "nativeStarted", "(JJ)V", reinterpret_cast<void*>(&Started) },
                     { "nativeDone", "(JJ[B[BLjava/lang/String;)V", reinterpret_cast<void*>(&Done) },
                 };
@@ -181,7 +181,7 @@ namespace kiln::android {
             jvm::Check(env);
             if (accepted) return;
         } catch (const std::exception&) {}
-        if (!trigger && request.torchStrengthLevel) ReportTorchError(d, request.revision, "Cannot queue the RAW torch request.");
+        if (!trigger && request.revision) ReportRequestError(d, request.revision, "Cannot queue the RAW repeating request.");
     }
 
     void CaptureRawCamera(std::uint64_t handle, const media::CameraRequest& request, int quality, int orientation,

@@ -2619,6 +2619,19 @@ KILN_API void kiln_camera_get_torch_strength(kiln_camera* c, kiln_camera_torch_s
 KILN_API void kiln_camera_set_torch_strength_level(kiln_camera* c, int32_t level, kiln_fn_camera_done d) {
     TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->SetTorchStrengthLevel(level, std::move(done)); } CATCH_VOID
 }
+KILN_API void kiln_camera_get_low_light_boost(kiln_camera* c, kiln_camera_low_light_boost* out) {
+    TRY {
+        if (!out) return;
+        *out = { false, KILN_CAMERA_LOW_LIGHT_OFF };
+        if (!c || !c->camera) return;
+        auto& camera = *c->camera;
+        const auto& state = rt::Composition::Current() ? rt::CollectAsState(camera.StateFlow()).Get() : camera.State();
+        *out = { camera.Info().lowLightBoostAvailable, int32_t(state.lowLightBoost) };
+    } CATCH_VOID
+}
+KILN_API void kiln_camera_enable_low_light_boost(kiln_camera* c, bool on, kiln_fn_camera_done d) {
+    TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->EnableLowLightBoost(on, std::move(done)); } CATCH_VOID
+}
 KILN_API void kiln_camera_set_exposure_compensation_index(kiln_camera* c, int32_t i, kiln_fn_camera_done d) {
     TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->SetExposureCompensationIndex(i, std::move(done)); } CATCH_VOID
 }

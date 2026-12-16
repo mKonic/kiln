@@ -4,6 +4,7 @@ import android.annotation.TargetApi;
 import android.graphics.Rect;
 import android.hardware.camera2.CameraExtensionCharacteristics;
 import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.params.MeteringRectangle;
 import android.os.Build;
 
@@ -52,6 +53,11 @@ final class KilnCameraExtensionRequest {
     }
 
     int torchStrength() { return values[values.length - 1]; }
+    int aeMode() { return values[2]; }
+
+    static int boostState(CaptureResult result) {
+        return Build.VERSION.SDK_INT >= 35 ? Api35.boostState(result) : -1;
+    }
 
     void applyOrdinary(CaptureRequest.Builder request, Set<?> keys, int trigger) {
         apply(request, keys, trigger);
@@ -60,6 +66,10 @@ final class KilnCameraExtensionRequest {
 
     @TargetApi(35)
     private static final class Api35 {
+        static int boostState(CaptureResult result) {
+            var state = result.get(CaptureResult.CONTROL_LOW_LIGHT_BOOST_STATE);
+            return state == null ? -1 : state;
+        }
         static void setTorchStrength(CaptureRequest.Builder request, int level) {
             // CameraX uses the declared maximum. Some HALs publish the levels and accept this
             // public key but omit it from availableCaptureRequestKeys (including the stock AVD).

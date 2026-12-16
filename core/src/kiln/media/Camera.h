@@ -66,6 +66,7 @@ namespace kiln::media {
         bool torchForScreenFlash3a = false;      // CameraX front-camera 3A workaround, not a reported torch state.
         int defaultTorchStrengthLevel = 1, maxTorchStrengthLevel = 1;
         bool SupportsTorchStrength() const { return hasFlashUnit && maxTorchStrengthLevel > 1; }
+        bool lowLightBoostAvailable = false; // AE mode 6 from API 35 Camera2 characteristics.
         bool privateAnalysisAvailable = false; // GPU PRIVATE stream available on the platform.
         bool operator==(const CameraInfo&) const = default;
     };
@@ -168,6 +169,7 @@ namespace kiln::media {
         bool operator==(const ExposureState&) const = default;
     };
     enum class TorchState { Off = 0, On = 1 };
+    enum class LowLightBoostState { Off = -1, Inactive = 0, Active = 1 };
     // CameraState: the camera's lifecycle (opening as soon as it is made) and why it failed.
     struct CameraState {
         enum class Type { PendingOpen, Opening, Open, Closing, Closed };
@@ -184,6 +186,7 @@ namespace kiln::media {
         std::optional<int> extensionStrength;
         std::optional<ExtensionMode> currentExtensionMode;
         int torchStrengthLevel = 1;  // The user's selection, retained while the torch is off.
+        LowLightBoostState lowLightBoost = LowLightBoostState::Off;
         bool operator==(const CameraState&) const = default;
     };
 
@@ -455,6 +458,7 @@ namespace kiln::media {
         std::uint64_t requestRevision = 0;
         std::optional<int> exposureCompensation;
         int requestTorchStrength = 0; // Strength on the submitted repeating request, not actual flash power.
+        int requestAeMode = -1, resultAeMode = -1, lowLightBoost = -1; // Absent until the host reads Camera2 metadata.
     };
     // camera2's states kiln reads.
     inline constexpr int kAfStateInactive = 0, kAfStatePassiveScan = 1, kAfStatePassiveFocused = 2, kAfStateActiveScan = 3,
@@ -538,7 +542,7 @@ namespace kiln::media {
             // Actual extension request/result state. An absent value does not clear state.
             kiln::Function<void(std::optional<int> strength, std::optional<ExtensionMode> mode)> onExtensionResult;
             kiln::Function<void(std::uint64_t revision, std::string message)> onExtensionRequestError;
-            kiln::Function<void(std::uint64_t revision, std::string message)> onTorchStrengthRequestError;
+            kiln::Function<void(std::uint64_t revision, std::string message)> onRepeatingRequestError;
         };
         kiln::Function<std::uint64_t(const std::string& cameraId, Callbacks callbacks)> open;
         // (Re)configures the capture session with these outputs and starts the repeating request.
@@ -645,6 +649,8 @@ namespace kiln::media {
         void SetZoomRatio(float ratio, CameraDone done = {});
         void SetLinearZoom(float linearZoom, CameraDone done = {});
         void EnableTorch(bool on, CameraDone done = {});
+        // Camera2 low-light preview/recording exposure; independent of night-mode stills.
+        void EnableLowLightBoost(bool on, CameraDone done = {});
         // Store 1..Info().maxTorchStrengthLevel without lighting a torch that is off.
         // For a lit torch, completion follows a frame from the updated request.
         void SetTorchStrengthLevel(int level, CameraDone done = {});

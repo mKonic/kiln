@@ -1570,6 +1570,15 @@ KILN_API void kiln_camera_enable_torch(kiln_camera* camera, bool on, kiln_fn_cam
 KILN_API void kiln_camera_get_torch_strength(kiln_camera* camera, kiln_camera_torch_strength* out);
 /* While off, stores the selection without lighting the torch; while on, waits for the updated request. */
 KILN_API void kiln_camera_set_torch_strength_level(kiln_camera* camera, int32_t level, kiln_fn_camera_done done);
+typedef enum kiln_camera_low_light_state {
+    KILN_CAMERA_LOW_LIGHT_OFF = -1, KILN_CAMERA_LOW_LIGHT_INACTIVE = 0, KILN_CAMERA_LOW_LIGHT_ACTIVE = 1
+} kiln_camera_low_light_state;
+typedef struct kiln_camera_low_light_boost {
+    bool supported;
+    int32_t state; /* kiln_camera_low_light_state */
+} kiln_camera_low_light_boost;
+KILN_API void kiln_camera_get_low_light_boost(kiln_camera* camera, kiln_camera_low_light_boost* out);
+KILN_API void kiln_camera_enable_low_light_boost(kiln_camera* camera, bool on, kiln_fn_camera_done done);
 KILN_API void kiln_camera_set_exposure_compensation_index(kiln_camera* camera, int32_t index, kiln_fn_camera_done done);
 /* Focuses (AF) and meters (AE, AWB) on a point normalized in the camera's frame; done gets
  * whether it focused (kiln_fn_bool; false on failure too). */
