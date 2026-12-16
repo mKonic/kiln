@@ -658,6 +658,11 @@ namespace kpp {
             : m_C(kiln_remember_camera(key, cameraId, imageCapture, captureMode, flashMode)) {}
         Camera(const char* cameraId, const kiln_camera_options& options, Key key = {})
             : m_C(kiln_remember_camera_with_options(key, cameraId, &options)) {}
+        Camera(const char* cameraId, const kiln_camera_options& options, const kiln_camera_analysis_options& analysis, Key key = {})
+            : m_C(kiln_remember_camera_with_analysis(key, cameraId, &options, &analysis)) {}
+        static bool supportsPrivateAnalysis(const char* cameraId) { return kiln_camera_supports_private_analysis(cameraId); }
+        void setAnalyzer(Callback<kiln_fn_camera_analyzer> callback = {}) { kiln_camera_set_analyzer(m_C, callback.release()); }
+        void setAnalysisTargetRotation(int32_t degrees) { kiln_camera_set_analysis_target_rotation(m_C, degrees); }
         static bool isExtensionAvailable(const char* cameraId, int32_t mode) { return kiln_camera_is_extension_available(cameraId, mode); }
         static bool queryExtensionCapabilities(const char* cameraId, int32_t mode, Callback<kiln_fn_camera_capabilities> callback = {}) {
             return kiln_camera_query_extension_capabilities(cameraId, mode, callback.release());

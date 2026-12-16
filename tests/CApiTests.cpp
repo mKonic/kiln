@@ -1247,6 +1247,61 @@ TEST(CApiCameraControlsAndPictures) {
     media::SetCameraHost({});
 }
 
+TEST(CApiAnalysisOptionsExposeBorrowedPlanesAndDropCallbacksOnce) {
+    struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
+    media::CameraHost::Callbacks session;
+    media::CameraOutputs outputs;
+    media::SetCameraHost({
+        .cameras = [] { return std::vector<media::CameraInfo>{ { .id = "camera", .yuvSizes = { { 640, 480 } },
+            .activeArray = { 0, 0, 800, 600 }, .privateAnalysisAvailable = true } }; },
+        .open = [&](const std::string&, media::CameraHost::Callbacks c) {
+            session = std::move(c);
+            rt::Dispatcher::Main().Post([&] { session.onOpened(); });
+            return std::uint64_t(1);
+        },
+        .configure = [&](std::uint64_t, const media::CameraOutputs& o, const media::CameraRequest&) { outputs = o; return true; },
+        .close = [](std::uint64_t) {},
+    });
+    CHECK(kiln_camera_supports_private_analysis("camera") && !kiln_camera_supports_private_analysis("missing"));
+    kiln_camera_analysis_options analysis;
+    kiln_camera_analysis_options_init(&analysis);
+    CHECK(analysis.size == sizeof(analysis) && analysis.format == KILN_CAMERA_ANALYSIS_YUV420 && analysis.queue_depth == 6);
+    analysis.format = KILN_CAMERA_ANALYSIS_NV21;
+    analysis.coordinates = KILN_CAMERA_ANALYSIS_SENSOR;
+    analysis.backpressure = KILN_CAMERA_ANALYSIS_BLOCK_PRODUCER;
+    analysis.queue_depth = 2;
+    struct Counts { int frames = 0, drops = 0; } first, second;
+    const auto callback = [](Counts& counts) -> kiln_fn_camera_analyzer {
+        return { [](void* u, const kiln_camera_analysis_frame* f) {
+            ++static_cast<Counts*>(u)->frames;
+            CHECK(f->format == KILN_CAMERA_ANALYSIS_NV21 && f->timestamp_ns == 123 && f->width == 4 && f->height == 2);
+            CHECK(f->plane_count == 3 && f->planes[1].data == f->planes[2].data + 1 && f->planes[2].pixel_stride == 2);
+            CHECK(f->planes[2].size == 4 && f->planes[2].data[0] == 44 && f->planes[2].data[1] == 11);
+            CHECK(f->rotation_degrees == 90 && f->crop_right == 4 && f->has_sensor_to_buffer && f->has_coordinate_transform);
+        }, &counts, [](void* u) { ++static_cast<Counts*>(u)->drops; } };
+    };
+    Harness h;
+    kiln_camera* camera = nullptr;
+    h.composition.SetContent([&] { camera = kiln_remember_camera_with_analysis(KILN_HERE, "camera", nullptr, &analysis); });
+    h.Pump();
+    CHECK(camera && outputs.analysisFifoDepth == 2 && outputs.analysisSize.width == 640 && !outputs.privateAnalysis);
+    kiln_camera_set_analysis_target_rotation(camera, 270);
+    kiln_camera_set_analyzer(camera, callback(first));
+    const std::uint8_t y[]{ 1, 2, 3, 4, 5, 6, 7, 8 }, u[]{ 11, 22 }, v[]{ 44, 55 };
+    const media::ImageFrame native{ .width = 4, .height = 2,
+        .planes = {{{ y, sizeof(y), 4, 1 }, { u, sizeof(u), 2, 1 }, { v, sizeof(v), 2, 1 }}}, .planeCount = 3, .timestampNs = 123 };
+    session.onAnalysisFrame(native);
+    CHECK(first.frames == 1 && first.drops == 0);
+    kiln_camera_set_analyzer(camera, callback(second));
+    CHECK(first.drops == 1 && second.drops == 0);
+    session.onAnalysisFrame(native);
+    CHECK(second.frames == 1);
+    h.composition.SetContent([] {});
+    h.Pump();
+    session.onAnalysisFrame(native);
+    CHECK(second.frames == 1 && second.drops == 1);
+}
+
 TEST(CApiScreenFlashReadinessIsOneShotAndDoesNotRetainReplacedUi) {
     struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
     media::CameraHost::Callbacks session;

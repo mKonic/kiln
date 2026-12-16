@@ -1497,6 +1497,11 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   the last valid matrix across a resize, hide, or rebind.
   To post results back without blocking the analyzer, capture the main `rt::Dispatcher::Main()` on the UI thread
   and call its `PostFromAnyThread`.
+  C apps bind analysis with `kiln_remember_camera_with_analysis` and register a worker callback
+  with `kiln_camera_set_analyzer`; `kiln_camera_options` remains unchanged. kiln++ provides the
+  analysis-options `Camera` constructor and `setAnalyzer`. In Rust, use `remember_camera_with_analysis`
+  and `Camera::set_analyzer`; the `Send` closure borrows each frame and its planes only for the call.
+  Register or clear on UI, and don't wait for UI from inside the analyzer.
 * **Auto-rotation.** Set `CameraOptions::autoRotationEnabled` to follow the device's physical
   orientation, even when the display stays put. It is off by default. Stills use the orientation
   when requested, analysis frames report the latest valid orientation, and a recording keeps

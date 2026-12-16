@@ -23,21 +23,26 @@ impl Default for CameraOptions {
 
 /// A camera remembered at the call. Invalid options return `None`; async camera errors appear
 /// in `Camera::state()`. Changing options replaces the previous session.
+impl CameraOptions {
+    pub(crate) fn to_ffi(&self) -> sys::kiln_camera_options {
+        sys::kiln_camera_options {
+            size: std::mem::size_of::<sys::kiln_camera_options>(),
+            image_capture: self.image_capture,
+            video_capture: self.video_capture,
+            auto_rotation_enabled: self.auto_rotation,
+            capture_mode: self.capture_mode,
+            flash_mode: self.flash_mode,
+            extension_mode: self.extension_mode,
+            image_capture_format: self.image_capture_format,
+            still_options: if self.postview_enabled { sys::kiln_camera_still_option::KILN_CAMERA_STILL_POSTVIEW as u64 } else { 0 },
+        }
+    }
+}
+
 #[track_caller]
 pub fn remember_camera_with_options(camera_id: &str, options: CameraOptions) -> Option<Camera> {
     let id = CStrBuf::new(camera_id);
-    let options = sys::kiln_camera_options {
-        size: std::mem::size_of::<sys::kiln_camera_options>(),
-        image_capture: options.image_capture,
-        video_capture: options.video_capture,
-        auto_rotation_enabled: options.auto_rotation,
-        capture_mode: options.capture_mode,
-        flash_mode: options.flash_mode,
-        extension_mode: options.extension_mode,
-        image_capture_format: options.image_capture_format,
-        still_options: if options.postview_enabled { sys::kiln_camera_still_option::KILN_CAMERA_STILL_POSTVIEW as u64 } else { 0 },
-    };
-    let ptr = unsafe { sys::kiln_remember_camera_with_options(here(), id.ptr(), &options) };
+    let ptr = unsafe { sys::kiln_remember_camera_with_options(here(), id.ptr(), &options.to_ffi()) };
     (!ptr.is_null()).then_some(Camera(ptr))
 }
 

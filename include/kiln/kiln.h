@@ -1373,6 +1373,50 @@ typedef struct kiln_camera_options {
 } kiln_camera_options;
 KILN_API void kiln_camera_options_init(kiln_camera_options* options);
 KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char* camera_id, const kiln_camera_options* options);
+typedef enum kiln_camera_analysis_format {
+    KILN_CAMERA_ANALYSIS_YUV420 = 1, KILN_CAMERA_ANALYSIS_RGBA8888 = 2,
+    KILN_CAMERA_ANALYSIS_NV21 = 3, KILN_CAMERA_ANALYSIS_PRIVATE = 4
+} kiln_camera_analysis_format;
+typedef enum kiln_camera_analysis_backpressure {
+    KILN_CAMERA_ANALYSIS_KEEP_LATEST = 0, KILN_CAMERA_ANALYSIS_BLOCK_PRODUCER = 1
+} kiln_camera_analysis_backpressure;
+typedef enum kiln_camera_analysis_coordinates {
+    KILN_CAMERA_ANALYSIS_ORIGINAL = 0, KILN_CAMERA_ANALYSIS_VIEW = 1, KILN_CAMERA_ANALYSIS_SENSOR = 2
+} kiln_camera_analysis_coordinates;
+/* Separate options retain the layout and behavior of kiln_camera_options. */
+typedef struct kiln_camera_analysis_options {
+    size_t size;
+    int32_t format, target_width, target_height, backpressure, queue_depth, coordinates;
+    bool rotate_output;
+} kiln_camera_analysis_options;
+typedef struct kiln_camera_analysis_plane {
+    const uint8_t* data;
+    size_t size;
+    int32_t row_stride, pixel_stride;
+} kiln_camera_analysis_plane;
+/* Borrowed only during the analyzer callback. PRIVATE has no planes. Finish GPU reads before returning. */
+typedef struct kiln_camera_analysis_frame {
+    int32_t width, height, format, rotation_degrees, plane_count;
+    int64_t timestamp_ns;
+    kiln_camera_analysis_plane planes[3];
+    int32_t crop_left, crop_top, crop_right, crop_bottom;
+    bool has_sensor_to_buffer, has_coordinate_transform;
+    float sensor_to_buffer[9], coordinate_transform[9]; /* row-major */
+    void* hardware_buffer; /* Android AHardwareBuffer*, PRIVATE only */
+} kiln_camera_analysis_frame;
+typedef struct kiln_fn_camera_analyzer {
+    void (*call)(void* user, const kiln_camera_analysis_frame* frame);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_analyzer;
+KILN_API void kiln_camera_analysis_options_init(kiln_camera_analysis_options* options);
+KILN_API bool kiln_camera_supports_private_analysis(const char* camera_id);
+KILN_API kiln_camera* kiln_remember_camera_with_analysis(kiln_key key, const char* camera_id,
+    const kiln_camera_options* options, const kiln_camera_analysis_options* analysis);
+/* Called from UI. The callback runs on an analysis worker; never wait on or call UI here.
+ * A null callback clears it. Replacing/clearing waits for any active callback to return. */
+KILN_API void kiln_camera_set_analyzer(kiln_camera* camera, kiln_fn_camera_analyzer analyzer);
+KILN_API void kiln_camera_set_analysis_target_rotation(kiln_camera* camera, int32_t degrees);
 KILN_API bool kiln_camera_is_extension_available(const char* camera_id, int32_t mode);
 typedef struct kiln_camera_extension_state {
     bool has_strength, has_mode;

@@ -2228,7 +2228,8 @@ KILN_API void kiln_camera_options_init(kiln_camera_options* o) {
     *o = { .size = sizeof(*o), .capture_mode = int32_t(media::CaptureMode::MinimizeLatency),
            .flash_mode = int32_t(media::FlashMode::Off) };
 }
-KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char* id, const kiln_camera_options* in) {
+static kiln_camera* RememberConfiguredCamera(kiln_key key, const char* id, const kiln_camera_options* in,
+                                             const kiln_camera_analysis_options* analysis) {
     TRY {
         const auto o = ReadOptions(in, kiln_camera_options_init);
         const auto cameraId = ToString(id);
@@ -2246,6 +2247,11 @@ KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char
             auto& bound = c.Remember<Bound>([] { return Bound{}; });
             rt::Keys config{ cameraId, o.image_capture, o.video_capture, o.auto_rotation_enabled, o.capture_mode, o.flash_mode,
                              o.extension_mode, o.image_capture_format, o.still_options };
+            if (analysis) {
+                const rt::Keys analysisKey{ analysis->format, analysis->target_width, analysis->target_height,
+                    analysis->backpressure, analysis->queue_depth, analysis->coordinates, analysis->rotate_output };
+                config.hashes.insert(config.hashes.end(), analysisKey.hashes.begin(), analysisKey.hashes.end());
+            }
             if (!bound.camera || bound.config != config) {
                 media::CameraOptions options;
                 if (o.image_capture) options.imageCapture = media::ImageCaptureOptions{
@@ -2257,6 +2263,11 @@ KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char
                 if (o.video_capture) options.videoCapture = media::VideoCaptureOptions{};
                 options.extensionMode = media::ExtensionMode(o.extension_mode);
                 options.autoRotationEnabled = o.auto_rotation_enabled;
+                if (analysis) options.imageAnalysis = media::ImageAnalysisOptions{
+                    .format = media::AnalysisFormat(analysis->format), .targetResolution = { analysis->target_width, analysis->target_height },
+                    .backpressure = media::AnalysisBackpressure(analysis->backpressure), .queueDepth = analysis->queue_depth,
+                    .outputImageRotationEnabled = analysis->rotate_output, .coordinates = media::AnalysisCoordinates(analysis->coordinates),
+                };
                 // Close before reopening the same ID. Surface teardown ignores expired bindings.
                 bound.handle.camera = nullptr;
                 bound.camera.reset();
@@ -2268,6 +2279,60 @@ KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char
         });
         return result;
     } CATCH(nullptr)
+}
+KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char* id, const kiln_camera_options* in) {
+    return RememberConfiguredCamera(key, id, in, nullptr);
+}
+KILN_API void kiln_camera_analysis_options_init(kiln_camera_analysis_options* o) {
+    if (o) *o = { .size = sizeof(*o), .format = KILN_CAMERA_ANALYSIS_YUV420, .target_width = 640, .target_height = 480,
+        .backpressure = KILN_CAMERA_ANALYSIS_KEEP_LATEST, .queue_depth = 6, .coordinates = KILN_CAMERA_ANALYSIS_ORIGINAL };
+}
+KILN_API bool kiln_camera_supports_private_analysis(const char* id) {
+    TRY {
+        const auto cameraId = ToString(id);
+        return std::ranges::any_of(media::Cameras(), [&](const auto& info) { return info.id == cameraId && info.privateAnalysisAvailable; });
+    } CATCH(false)
+}
+KILN_API kiln_camera* kiln_remember_camera_with_analysis(kiln_key key, const char* id, const kiln_camera_options* in,
+                                                       const kiln_camera_analysis_options* analysis) {
+    TRY {
+        const auto a = ReadOptions(analysis, kiln_camera_analysis_options_init);
+        if (a.format < KILN_CAMERA_ANALYSIS_YUV420 || a.format > KILN_CAMERA_ANALYSIS_PRIVATE ||
+            a.backpressure < KILN_CAMERA_ANALYSIS_KEEP_LATEST || a.backpressure > KILN_CAMERA_ANALYSIS_BLOCK_PRODUCER ||
+            a.coordinates < KILN_CAMERA_ANALYSIS_ORIGINAL || a.coordinates > KILN_CAMERA_ANALYSIS_SENSOR) return nullptr;
+        return RememberConfiguredCamera(key, id, in, &a);
+    } CATCH(nullptr)
+}
+KILN_API void kiln_camera_set_analyzer(kiln_camera* camera, kiln_fn_camera_analyzer analyzer) {
+    TRY {
+        auto fn = Own(analyzer);
+        if (!camera || !camera->camera) return;
+        if (!fn) { camera->camera->SetAnalyzer({}); return; }
+        camera->camera->SetAnalyzer([fn = std::move(fn)](const media::ImageFrame& f) {
+            kiln_camera_analysis_frame frame{ .width = f.width, .height = f.height, .format = int32_t(f.format),
+                .rotation_degrees = f.rotationDegrees, .plane_count = std::clamp(f.planeCount, 0, 3), .timestamp_ns = f.timestampNs };
+            for (int i = 0; i < frame.plane_count; ++i) {
+                const auto& p = f.planes[i];
+                frame.planes[i] = { p.data, p.size, p.rowStride, p.pixelStride };
+            }
+            const auto& r = f.cropRect;
+            frame.crop_left = r.left; frame.crop_top = r.top; frame.crop_right = r.right; frame.crop_bottom = r.bottom;
+            if (f.sensorToBufferTransform) {
+                frame.has_sensor_to_buffer = true;
+                std::ranges::copy(*f.sensorToBufferTransform, frame.sensor_to_buffer);
+            }
+            if (f.coordinateTransform) {
+                frame.has_coordinate_transform = true;
+                std::ranges::copy(*f.coordinateTransform, frame.coordinate_transform);
+            }
+            frame.hardware_buffer = f.hardwareBuffer;
+            CallbackScope scope;
+            fn->f.call(fn->f.user, &frame);
+        });
+    } CATCH_VOID
+}
+KILN_API void kiln_camera_set_analysis_target_rotation(kiln_camera* camera, int32_t degrees) {
+    TRY { if (camera && camera->camera && degrees % 90 == 0) camera->camera->SetTargetRotation((degrees % 360 + 360) % 360); } CATCH_VOID
 }
 KILN_API bool kiln_camera_is_extension_available(const char* id, int32_t mode) {
     TRY { return mode >= 0 && media::IsExtensionAvailable(ToString(id), media::ExtensionMode(mode)); } CATCH(false)

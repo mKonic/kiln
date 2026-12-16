@@ -24,6 +24,9 @@ pub use kiln_sys as sys;
 
 pub mod m3;
 pub mod material3;
+mod camera_analysis;
+pub use camera_analysis::{camera_supports_private_analysis, remember_camera_with_analysis, AnalysisBackpressure,
+                         AnalysisCoordinates, AnalysisFormat, AnalysisFrame, AnalysisOptions, AnalysisPlane};
 mod camera_extensions;
 pub use camera_extensions::{camera_extension_available, estimated_capture_latency, extension_capabilities, raw_capture_capabilities,
                             remember_camera_with_options, CameraOptions, CaptureLatency, ExtensionCapabilities, ExtensionControls,
@@ -91,6 +94,7 @@ __kiln_callback!(sys::kiln_fn_worker, (name: *const std::ffi::c_char, input: *co
 __kiln_callback!(sys::kiln_fn_biometric, (ok: bool, code: i32, msg: *const std::ffi::c_char) -> ());
 __kiln_callback!(sys::kiln_fn_int, (v: i32) -> ());
 __kiln_callback!(sys::kiln_fn_str, (s: *const ::std::ffi::c_char) -> ());
+__kiln_callback!(sys::kiln_fn_camera_analyzer, (frame: *const sys::kiln_camera_analysis_frame) -> ());
 __kiln_callback!(sys::kiln_fn_camera_done, (error: *const ::std::ffi::c_char) -> ());
 __kiln_callback!(sys::kiln_fn_picture, (error: i32, text: *const ::std::ffi::c_char) -> ());
 __kiln_callback!(sys::kiln_fn_camera_capabilities, (caps: *const sys::kiln_camera_extension_capabilities) -> ());
