@@ -1684,9 +1684,14 @@ namespace kiln::android {
             else Trigger(handle, r, trigger);
         };
         h.capture = [](std::uint64_t handle, const media::CameraRequest& r, int quality, int orientation, Done done) {
-            Capture(handle, r, quality, orientation, { .onJpeg = std::move(done) });
+            if (IsDirectVideoCamera(handle)) CaptureRegularCameraJpeg(handle, r, quality, orientation, { .onJpeg = std::move(done) });
+            else Capture(handle, r, quality, orientation, { .onJpeg = std::move(done) });
         };
-        h.captureWithEvents = Capture;
+        h.captureWithEvents = [](std::uint64_t handle, const media::CameraRequest& r, int quality, int orientation,
+                                 media::CameraHost::StillCallbacks callbacks) {
+            if (IsDirectVideoCamera(handle)) CaptureRegularCameraJpeg(handle, r, quality, orientation, std::move(callbacks));
+            else Capture(handle, r, quality, orientation, std::move(callbacks));
+        };
         h.captureExtension = CaptureExtensionCamera;
         h.close = [](std::uint64_t handle) {
             if (IsExtensionCamera(handle)) CloseExtensionCamera(handle);

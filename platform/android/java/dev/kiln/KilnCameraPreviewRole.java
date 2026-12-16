@@ -22,6 +22,15 @@ final class KilnCameraPreviewRole {
         return 0; // DEFAULT
     }
 
+    static long still(long[] advertised, long previewAreaLimit, boolean hasPreview, boolean embedded, int width, int height) {
+        final long capture = CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_STILL_CAPTURE;
+        final long preview = CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_PREVIEW;
+        if (advertised == null || !contains(advertised, capture)) return 0;
+        if (!hasPreview) return capture;
+        return embedded && width > 0 && height > 0 && (long) width * height <= previewAreaLimit &&
+            contains(advertised, preview) ? preview : 0;
+    }
+
     private static boolean contains(long[] advertised, long role) {
         for (long value : advertised) if (value == role) return true;
         return false;

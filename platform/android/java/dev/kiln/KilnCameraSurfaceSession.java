@@ -54,6 +54,8 @@ final class KilnCameraSurfaceSession {
     private CameraDevice camera;
     private Surface preview, encoder;
     private AnalysisTarget analysis;
+    private final Size jpegSize;
+    private KilnCameraSessionJpeg jpeg;
     private Outputs current;
     private final Set<Outputs> allocated = new HashSet<>();
     private KilnCameraExtensionRequest controls;
@@ -61,6 +63,8 @@ final class KilnCameraSurfaceSession {
 
     private static native void nativeOpened(long handle);
     private static native void nativeReleaseAnalysis(long lease);
+    private static native void nativeJpegStarted(long handle, long token);
+    private static native void nativeJpegFinished(long handle, long token, byte[] data, String error);
     private static native void nativeError(long handle, int error, String message);
     private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength, int requestAe, int resultAe, int boost, int stabilization, int exposure);
     private static native void nativeRequestError(long handle, long revision, String message);
@@ -88,7 +92,8 @@ final class KilnCameraSurfaceSession {
     }
 
     private KilnCameraSurfaceSession(long handle, String id, int width, int height, int min, int max, boolean withPreview,
-                                     long hdrProfile, boolean regularPreview) {
+                                     long hdrProfile, boolean regularPreview, int jpegWidth, int jpegHeight) {
+        jpegSize = jpegWidth > 0 ? new Size(jpegWidth, jpegHeight) : null;
         this.handle = handle;
         this.id = id;
         size = new Size(width, height);
@@ -99,9 +104,10 @@ final class KilnCameraSurfaceSession {
     }
 
     static KilnCameraSurfaceSession open(long handle, String id, int width, int height, int min, int max, boolean withPreview,
-                                         long hdrProfile, boolean regularPreview, int analysisWidth, int analysisHeight) {
-        if (regularPreview && (Build.VERSION.SDK_INT < 33 || !Api33.canAssignPreviewRole(id, width, height, analysisWidth, analysisHeight))) return null;
-        KilnCameraSurfaceSession owner = new KilnCameraSurfaceSession(handle, id, width, height, min, max, withPreview, hdrProfile, regularPreview);
+                                         long hdrProfile, boolean regularPreview, int analysisWidth, int analysisHeight, int jpegWidth, int jpegHeight) {
+        if (regularPreview && (Build.VERSION.SDK_INT < 33 || !Api33.canAssignPreviewRole(id, width, height, analysisWidth, analysisHeight, jpegWidth > 0))) return null;
+        KilnCameraSurfaceSession owner = new KilnCameraSurfaceSession(handle, id, width, height, min, max, withPreview, hdrProfile, regularPreview,
+            jpegWidth, jpegHeight);
         return owner.main.post(owner::openNow) ? owner : null;
     }
 
@@ -132,6 +138,11 @@ final class KilnCameraSurfaceSession {
                 if (Build.VERSION.SDK_INT >= 33) streamUseCases = Api33.roles(info);
                 preferPreview = samsungWithLowLightBoost(info);
                 previewAreaLimit = previewAreaLimit(context);
+                if (jpegSize != null) jpeg = new KilnCameraSessionJpeg(jpegSize.getWidth(), jpegSize.getHeight(), main,
+                    new KilnCameraSessionJpeg.Callbacks() {
+                        @Override public void started(long token) { nativeJpegStarted(handle, token); }
+                        @Override public void finished(long token, byte[] data, String error) { nativeJpegFinished(handle, token, data, error); }
+                    });
                 final var ranges = info.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
                 if (ranges != null) for (var candidate : ranges) {
                     if (candidate.getUpper() <= 30 && (boostRate == null || candidate.getUpper() > boostRate.getUpper() ||
@@ -173,6 +184,7 @@ final class KilnCameraSurfaceSession {
                 @Override public void onClosed(CameraDevice value) {
                     if (!closed) fail(6, "The video camera closed.");
                     for (Outputs out : new ArrayList<>(allocated)) release(out);
+                    if (jpeg != null) jpeg.close();
                 }
             });
         } catch (CameraAccessException | RuntimeException e) { fail(4, "Cannot open the video camera: " + e.getMessage()); }
@@ -193,13 +205,21 @@ final class KilnCameraSurfaceSession {
         AnalysisTarget oldAnalysis = analysis;
         preview = next;
         analysis = nextAnalysis;
-        previewRole = kind == Kind.REGULAR_PREVIEW && next != null && embedded
+        if (jpeg != null) previewRole = KilnCameraPreviewRole.still(streamUseCases, previewAreaLimit, next != null, embedded, width, height);
+        else previewRole = kind == Kind.REGULAR_PREVIEW && next != null && embedded
             ? KilnCameraPreviewRole.select(streamUseCases, preferPreview, previewAreaLimit, width, height, analysisWidth, analysisHeight) : 0;
         controls = snapshot;
         boolean accepted = configure();
         releaseIfUnused(old);
         releaseAnalysisIfUnused(oldAnalysis);
         return accepted;
+    }
+
+    boolean captureJpeg(long token, int quality, int orientation, long revision, float zoom, int[] values) {
+        if (!active() || jpeg == null || current == null ||
+            !jpeg.prepare(token, quality, orientation, new KilnCameraExtensionRequest(revision, zoom, values))) return false;
+        if (current.session != null) jpeg.submit(camera, current.session, current.preview, keys);
+        return true;
     }
 
     boolean setEncoder(Surface next) {
@@ -223,7 +243,7 @@ final class KilnCameraSurfaceSession {
 
     private boolean configure(long role) {
         retire();
-        if (preview == null && encoder == null && analysis == null) {
+        if (preview == null && encoder == null && analysis == null && jpeg == null) {
             if (controls != null && controls.revision != 0)
                 nativeRequestError(handle, controls.revision, "The video camera has no repeating output.");
             return true;
@@ -240,6 +260,11 @@ final class KilnCameraSurfaceSession {
                 var analysisConfig = new OutputConfiguration(out.analysis.surface);
                 if (role != 0 && Build.VERSION.SDK_INT >= 33) Api33.setRole(analysisConfig, role);
                 surfaces.add(analysisConfig);
+            }
+            if (jpeg != null) {
+                var stillConfig = new OutputConfiguration(jpeg.surface());
+                if (role != 0 && Build.VERSION.SDK_INT >= 33) Api33.setJpegRole(stillConfig);
+                surfaces.add(stillConfig);
             }
             if (out.encoder != null) {
                 var target = new OutputConfiguration(out.encoder);
@@ -262,7 +287,8 @@ final class KilnCameraSurfaceSession {
                         }
                         out.session = session;
                         if (closed || current != out) { session.close(); return; }
-                        submit(out, controls, -1);
+                        if (out.preview != null || out.encoder != null || out.analysis != null) submit(out, controls, -1);
+                        if (jpeg != null && current == out) jpeg.submit(camera, out.session, out.preview, keys);
                     }
                     @Override public void onConfigureFailed(CameraCaptureSession session) {
                         session.close();
@@ -365,10 +391,12 @@ final class KilnCameraSurfaceSession {
                 nativeRequestError(handle, revision, "The video camera has no repeating output.");
             return;
         }
-        if (current.session != null) submit(current, snapshot, trigger);
+        if (current.session != null && (current.preview != null || current.encoder != null || current.analysis != null))
+            submit(current, snapshot, trigger);
     }
 
     private void retire() {
+        if (jpeg != null) jpeg.cancel();
         Outputs old = current;
         current = null;
         if (old == null || old.session == null) return; // onConfigured closes a retired session without starting its burst.
@@ -413,6 +441,7 @@ final class KilnCameraSurfaceSession {
         releaseIfUnused(e);
         releaseAnalysisIfUnused(a);
         if (camera != null) camera.close();
+        else if (jpeg != null) jpeg.close();
         camera = null;
     }
 
@@ -438,17 +467,21 @@ final class KilnCameraSurfaceSession {
     private static final class Api33 {
         static long[] roles(CameraCharacteristics info) { return info.get(CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES); }
 
-        static boolean canAssignPreviewRole(String id, int width, int height, int analysisWidth, int analysisHeight) {
+        static boolean canAssignPreviewRole(String id, int width, int height, int analysisWidth, int analysisHeight, boolean still) {
             var context = KilnContent.context();
             var manager = context == null ? null : context.getSystemService(CameraManager.class);
             if (manager == null) return false;
             try {
                 var info = manager.getCameraCharacteristics(id);
+                if (still) return KilnCameraPreviewRole.still(roles(info), previewAreaLimit(context), false, false, width, height) != 0;
                 return KilnCameraPreviewRole.select(roles(info), samsungWithLowLightBoost(info), previewAreaLimit(context), width, height, analysisWidth, analysisHeight) != 0;
             } catch (CameraAccessException | RuntimeException e) { return false; }
         }
 
         static void setRole(OutputConfiguration output, long role) { output.setStreamUseCase(role); }
+        static void setJpegRole(OutputConfiguration output) {
+            output.setStreamUseCase(CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES_STILL_CAPTURE);
+        }
 
         static boolean supports(CameraCharacteristics info, long hdr, boolean withPreview) {
             final var profiles = info.get(CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES);

@@ -621,9 +621,9 @@ TEST(CameraRegularPreviewOwnerOnlyTakesSupportedPreviewAndAnalysis) {
     auto host = GetCameraHost();
     int previewOpens = 0;
     bool supported = true;
-    host.openRegularPreview = [&](const std::string& id, ui::IntSize size, ui::IntSize analysis, CameraHost::Callbacks callbacks) {
+    host.openRegularPreview = [&](const std::string& id, ui::IntSize size, const CameraOutputs& candidate, CameraHost::Callbacks callbacks) {
         CHECK((id == "0" && size == ui::IntSize{1440, 1080}));
-        CHECK((analysis == ui::IntSize{} || analysis == ui::IntSize{640, 480}));
+        CHECK((candidate.analysisSize == ui::IntSize{} || candidate.analysisSize == ui::IntSize{640, 480}));
         ++previewOpens;
         if (!supported) return std::uint64_t(0);
         fake.callbacks = std::move(callbacks);
@@ -654,14 +654,20 @@ TEST(CameraRegularPreviewOwnerOnlyTakesSupportedPreviewAndAnalysis) {
         fake.callbacks.onOpened();
         CHECK((fake.outputs.analysisSize == ui::IntSize{640, 480}));
     }
-    for (const auto& options : { CameraOptions{ .imageCapture = ImageCaptureOptions{} },
+    {
+        Camera still("0", { .imageCapture = ImageCaptureOptions{} });
+        CHECK(previewOpens == 4 && fake.opens == 1);
+        fake.callbacks.onOpened();
+        CHECK((fake.outputs.jpegSize == ui::IntSize{4000,3000}));
+    }
+    for (const auto& options : { CameraOptions{ .imageCapture = ImageCaptureOptions{}, .imageAnalysis = ImageAnalysisOptions{} },
              CameraOptions{ .imageAnalysis = ImageAnalysisOptions{ .format = AnalysisFormat::Private } },
              CameraOptions{ .videoCapture = VideoCaptureOptions{} } }) {
         Camera camera("0", options);
         fake.callbacks.onOpened();
         CHECK(camera.State().type == CameraState::Type::Open);
     }
-    CHECK(previewOpens == 3 && fake.opens == 4);
+    CHECK(previewOpens == 4 && fake.opens == 4);
 }
 
 TEST(CameraRecordingQueriesOrderedEncoderSizesWithoutChangingExistingOutputs) {

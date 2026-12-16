@@ -1438,7 +1438,11 @@ declares low-light boost, it prefers the advertised `PREVIEW` role. If Android r
 Kiln retries the same surface with the default role. When an embedded PRIVATE preview and YUV
 analysis are both within the preview-size bound, Kiln assigns `PREVIEW` to both if advertised.
 A rejection retries the same outputs with default roles; detaching preview keeps analysis running.
-Other combinations and caller-supplied surfaces do not receive roles from this path.
+An ordinary JPEG session without analysis or video can assign `STILL_CAPTURE` to the JPEG
+reader and `PREVIEW` to its embedded preview if the roles are advertised. JPEG-only capture
+keeps `STILL_CAPTURE` with preview detached. The JPEG still completes only after matching
+its exposure timestamp to the capture result. JPEG/R, screen flash, other combinations, and
+caller-supplied preview surfaces do not receive roles from this path.
 
 For ordinary Camera2 sessions, `CameraOptions::targetFrameRate` selects an exact
 `(minimum, maximum)` pair from `CameraInfo::targetFrameRateRanges`. The range is submitted in
