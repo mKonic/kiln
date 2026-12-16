@@ -1227,6 +1227,10 @@ void Live(kiln::media::Player& player) {
   requests the new license before submitting its samples. An Android key-required event for the
   active streaming session renews its license without blocking playback that still has usable
   keys. Replacing the item or rotating to new protection cancels obsolete renewal requests.
+  Set C++ `DrmConfiguration::multiSession` for streaming tracks that need simultaneous sessions.
+  Kiln matches stock license initialization data and uses separate sessions for distinct protection;
+  a changed session drains the prior decoder before binding a new one. Offline playback keeps
+  using only its configured key set.
   A change between clear and protected adaptive formats drains the old decoder and configures
   a new one for the next format. The last DRM session can stay open across a clear section for
   up to five minutes and be reused if the licensed format and protection match. Missing licenses

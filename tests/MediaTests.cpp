@@ -240,6 +240,30 @@ TEST(MediaDrmRenewalWakesTheIdleWorkerAndDropsSupersededReplies) {
     }
 }
 
+TEST(MediaDrmRenewalRetiresOneSessionWithoutDroppingAnothersEvent) {
+    media::detail::DrmRenewalInbox inbox;
+    auto a = inbox.ArmLocked(), b = inbox.ArmLocked();
+    inbox.KeyRequired(a);
+    inbox.KeyRequired(b);
+    inbox.KeyRequired(b);
+    CHECK(inbox.TakeRequestLocked() == a && !inbox.PendingLocked());
+    auto stale = std::make_shared<net::HttpCall>();
+    inbox.SetCallLocked(stale);
+    CHECK(inbox.ResetSessionLocked(a, true) == stale && inbox.PendingLocked());
+    inbox.KeyRequired(a);
+    inbox.PostReply({ stale, "stale" });
+    CHECK(!inbox.TakeReplyLocked() && inbox.TakeRequestLocked() == b);
+    auto fresh = std::make_shared<net::HttpCall>();
+    inbox.SetCallLocked(fresh);
+    inbox.PostReply({ stale, "stale" });
+    inbox.PostReply({ fresh, "current" });
+    auto reply = inbox.TakeReplyLocked();
+    CHECK(reply && reply->body == "current");
+    CHECK(inbox.ResetSessionLocked(b, false) == fresh && !inbox.PendingLocked());
+    inbox.KeyRequired(b);
+    CHECK(inbox.TakeRequestLocked() == b);
+}
+
 // A live stream: the item's live configuration goes to the engine, the default position is
 // asked for as such (kTimeUnset), and the live state and offset come from the engine's window.
 TEST(MediaPlayerLiveStateAndDefaultPosition) {

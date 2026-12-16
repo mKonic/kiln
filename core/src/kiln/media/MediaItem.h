@@ -112,6 +112,7 @@ namespace kiln::media {
             // Opaque ID returned by the platform for an app-owned offline license.
             // If set, restore it instead of requesting a streaming license.
             std::optional<std::vector<std::uint8_t>> offlineLicenseKeySetId;
+            bool multiSession = false; // Distinct streaming protection records use distinct native sessions.
             bool operator==(const DrmConfiguration&) const = default;
         };
         std::optional<DrmConfiguration> drmConfiguration;
