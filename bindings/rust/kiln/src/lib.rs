@@ -1043,6 +1043,16 @@ impl Camera {
     pub fn enable_torch(&self, on: bool, done: Option<impl FnMut(Option<String>) + 'static>) {
         unsafe { sys::kiln_camera_enable_torch(self.0, on, camera_done(done)) }
     }
+    /// The default, maximum and selected torch levels; `max_level > 1` means adjustable.
+    pub fn torch_strength(&self) -> sys::kiln_camera_torch_strength {
+        let mut strength = sys::kiln_camera_torch_strength { default_level: 1, max_level: 1, level: 1 };
+        unsafe { sys::kiln_camera_get_torch_strength(self.0, &mut strength) };
+        strength
+    }
+    /// Stores the level without lighting the torch if it is off.
+    pub fn set_torch_strength_level(&self, level: i32, done: Option<impl FnMut(Option<String>) + 'static>) {
+        unsafe { sys::kiln_camera_set_torch_strength_level(self.0, level, camera_done(done)) }
+    }
     pub fn set_exposure_compensation_index(&self, index: i32, done: Option<impl FnMut(Option<String>) + 'static>) {
         unsafe { sys::kiln_camera_set_exposure_compensation_index(self.0, index, camera_done(done)) }
     }

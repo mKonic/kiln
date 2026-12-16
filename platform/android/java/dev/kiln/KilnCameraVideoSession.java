@@ -9,6 +9,7 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraConstrainedHighSpeedCaptureSession;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CaptureFailure;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.TotalCaptureResult;
@@ -51,7 +52,8 @@ final class KilnCameraVideoSession {
 
     private static native void nativeOpened(long handle);
     private static native void nativeError(long handle, int error, String message);
-    private static native void nativeFrame(long handle, int af, int ae, int awb);
+    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength);
+    private static native void nativeTorchError(long handle, long revision, String message);
 
     private static final class Outputs {
         final Surface preview, encoder;
@@ -138,11 +140,11 @@ final class KilnCameraVideoSession {
     }
 
     /** All JNI control calls run on the camera's dispatcher, Android's main looper. */
-    boolean setPreview(Surface next, float zoom, int[] values) {
+    boolean setPreview(Surface next, long revision, float zoom, int[] values) {
         if (!active() || (!withPreview && next != null)) { if (next != null) next.release(); return false; }
         Surface old = preview;
         preview = next;
-        controls = new KilnCameraExtensionRequest(0, zoom, values);
+        controls = new KilnCameraExtensionRequest(revision, zoom, values);
         boolean accepted = configure();
         releaseIfUnused(old);
         return accepted;
@@ -162,7 +164,11 @@ final class KilnCameraVideoSession {
 
     private boolean configure() {
         retire();
-        if (preview == null && encoder == null) return true;
+        if (preview == null && encoder == null) {
+            if (controls != null && controls.torchStrength() > 0)
+                nativeTorchError(handle, controls.revision, "The video camera has no repeating output.");
+            return true;
+        }
         final Outputs out = new Outputs(preview, encoder);
         try {
             List<OutputConfiguration> surfaces = new ArrayList<>(2);
@@ -188,8 +194,7 @@ final class KilnCameraVideoSession {
                         }
                         out.session = session;
                         if (closed || current != out) { session.close(); return; }
-                        try { submit(out, -1); }
-                        catch (CameraAccessException | RuntimeException e) { fail(4, "Cannot submit the video capture request: " + e.getMessage()); }
+                        submit(out, controls, -1);
                     }
                     @Override public void onConfigureFailed(CameraCaptureSession session) {
                         session.close();
@@ -209,37 +214,55 @@ final class KilnCameraVideoSession {
         }
     }
 
-    private void submit(Outputs out, int trigger) throws CameraAccessException {
-        CaptureRequest.Builder request = camera.createCaptureRequest(out.encoder == null ? CameraDevice.TEMPLATE_PREVIEW : CameraDevice.TEMPLATE_RECORD);
-        if (out.preview != null) request.addTarget(out.preview);
-        if (out.encoder != null) request.addTarget(out.encoder);
-        if (controls != null) controls.apply(request, keys, trigger);
-        final var requestRate = hdrProfile == 0 ? (out.encoder == null ? previewRate : rate) : out.encoder == null ? null : hdrRate;
-        if (requestRate != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, requestRate);
-        long revision = trigger < 0 ? ++out.repeatingId : out.repeatingId;
-        var listener = new CameraCaptureSession.CaptureCallback() {
-            @Override public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest r, TotalCaptureResult result) {
-                if (closed || current != out || out.repeatingId != revision) return;
-                final Integer af = result.get(CaptureResult.CONTROL_AF_STATE), ae = result.get(CaptureResult.CONTROL_AE_STATE);
-                final Integer awb = result.get(CaptureResult.CONTROL_AWB_STATE);
-                nativeFrame(handle, af == null ? -1 : af, ae == null ? -1 : ae, awb == null ? -1 : awb);
+    private void submit(Outputs out, KilnCameraExtensionRequest snapshot, int trigger) {
+        final long revision = snapshot == null ? 0 : snapshot.revision;
+        final int strength = trigger < 0 && snapshot != null ? snapshot.torchStrength() : 0;
+        final long sequence = trigger < 0 ? ++out.repeatingId : out.repeatingId;
+        try {
+            var request = camera.createCaptureRequest(out.encoder == null ? CameraDevice.TEMPLATE_PREVIEW : CameraDevice.TEMPLATE_RECORD);
+            if (out.preview != null) request.addTarget(out.preview);
+            if (out.encoder != null) request.addTarget(out.encoder);
+            if (snapshot != null) {
+                if (hdrProfile != 0) snapshot.applyOrdinary(request, keys, trigger);
+                else snapshot.apply(request, keys, trigger);
             }
-        };
-        final var capture = request.build();
-        if (hdrProfile == 0) {
-            final var burst = ((CameraConstrainedHighSpeedCaptureSession) out.session).createHighSpeedRequestList(capture);
-            if (trigger < 0) out.session.setRepeatingBurst(burst, listener, main);
-            else out.session.captureBurst(burst, listener, main);
-        } else if (trigger < 0) out.session.setRepeatingRequest(capture, listener, main);
-        else out.session.capture(capture, listener, main);
+            final var requestRate = hdrProfile == 0 ? (out.encoder == null ? previewRate : rate) : out.encoder == null ? null : hdrRate;
+            if (requestRate != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, requestRate);
+            var listener = new CameraCaptureSession.CaptureCallback() {
+                @Override public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest r, TotalCaptureResult result) {
+                    if (closed || current != out || out.repeatingId != sequence) return;
+                    final Integer af = result.get(CaptureResult.CONTROL_AF_STATE), ae = result.get(CaptureResult.CONTROL_AE_STATE);
+                    final Integer awb = result.get(CaptureResult.CONTROL_AWB_STATE);
+                    nativeFrame(handle, revision, af == null ? -1 : af, ae == null ? -1 : ae, awb == null ? -1 : awb, strength);
+                }
+                @Override public void onCaptureFailed(CameraCaptureSession session, CaptureRequest r, CaptureFailure failure) {
+                    if (strength > 0 && !closed && current == out && out.repeatingId == sequence)
+                        nativeTorchError(handle, revision, "The video repeating torch request failed.");
+                }
+            };
+            final var capture = request.build();
+            if (hdrProfile == 0) {
+                final var burst = ((CameraConstrainedHighSpeedCaptureSession) out.session).createHighSpeedRequestList(capture);
+                if (trigger < 0) out.session.setRepeatingBurst(burst, listener, main);
+                else out.session.captureBurst(burst, listener, main);
+            } else if (trigger < 0) out.session.setRepeatingRequest(capture, listener, main);
+            else out.session.capture(capture, listener, main);
+        } catch (CameraAccessException | RuntimeException e) {
+            if (strength > 0) nativeTorchError(handle, revision, "The video camera rejected the torch request: " + e.getMessage());
+            else fail(4, "The video camera rejected the request: " + e.getMessage());
+        }
     }
 
-    void update(float zoom, int[] values, int trigger) {
+    void update(long revision, float zoom, int[] values, int trigger) {
         if (!active()) return;
-        controls = new KilnCameraExtensionRequest(0, zoom, values);
-        if (current == null || current.session == null) return;
-        try { submit(current, trigger); }
-        catch (CameraAccessException | RuntimeException e) { fail(4, "The video camera rejected the request: " + e.getMessage()); }
+        var snapshot = new KilnCameraExtensionRequest(revision, zoom, values);
+        if (trigger < 0) controls = snapshot;
+        if (current == null) {
+            if (trigger < 0 && snapshot.torchStrength() > 0)
+                nativeTorchError(handle, revision, "The video camera has no repeating output.");
+            return;
+        }
+        if (current.session != null) submit(current, snapshot, trigger);
     }
 
     private void retire() {

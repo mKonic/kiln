@@ -62,6 +62,8 @@ namespace kiln::media {
         std::vector<ui::IntSize> rawSizes;
         bool rawJpegAvailable = false;           // Device permits selecting both; not every session combination is guaranteed.
         bool torchForScreenFlash3a = false;      // CameraX front-camera 3A workaround, not a reported torch state.
+        int defaultTorchStrengthLevel = 1, maxTorchStrengthLevel = 1;
+        bool SupportsTorchStrength() const { return hasFlashUnit && maxTorchStrengthLevel > 1; }
         bool operator==(const CameraInfo&) const = default;
     };
 
@@ -177,6 +179,7 @@ namespace kiln::media {
         // Empty when the device does not expose the extension result control.
         std::optional<int> extensionStrength;
         std::optional<ExtensionMode> currentExtensionMode;
+        int torchStrengthLevel = 1;  // The user's selection, retained while the torch is off.
         bool operator==(const CameraState&) const = default;
     };
 
@@ -418,7 +421,8 @@ namespace kiln::media {
         // Regions to set (an empty rectangle with weight 0 resets them); none: not set.
         std::optional<std::vector<MeteringRectangle>> afRegions, aeRegions, awbRegions;
         bool aeLock = false, awbLock = false;
-        std::uint64_t revision = 0; // Extension request/frame correlation; ignored by regular cameras.
+        std::uint64_t revision = 0; // Request/frame correlation for asynchronous controls.
+        int torchStrengthLevel = 0; // Optional FLASH_STRENGTH_LEVEL, used only for AE ON + TORCH.
         bool operator==(const CameraRequest&) const = default;
     };
     // CONTROL_AF_TRIGGER / CONTROL_AE_PRECAPTURE_TRIGGER for one request.
@@ -428,6 +432,7 @@ namespace kiln::media {
         int afState = 0, aeState = 0, awbState = 0;
         std::uint64_t requestRevision = 0;
         std::optional<int> exposureCompensation;
+        int requestTorchStrength = 0; // Strength on the submitted repeating request, not actual flash power.
     };
     // camera2's states kiln reads.
     inline constexpr int kAfStateInactive = 0, kAfStatePassiveScan = 1, kAfStatePassiveFocused = 2, kAfStateActiveScan = 3,
@@ -510,6 +515,7 @@ namespace kiln::media {
             // Actual extension request/result state. An absent value does not clear state.
             kiln::Function<void(std::optional<int> strength, std::optional<ExtensionMode> mode)> onExtensionResult;
             kiln::Function<void(std::uint64_t revision, std::string message)> onExtensionRequestError;
+            kiln::Function<void(std::uint64_t revision, std::string message)> onTorchStrengthRequestError;
         };
         kiln::Function<std::uint64_t(const std::string& cameraId, Callbacks callbacks)> open;
         // (Re)configures the capture session with these outputs and starts the repeating request.
@@ -614,6 +620,9 @@ namespace kiln::media {
         void SetZoomRatio(float ratio, CameraDone done = {});
         void SetLinearZoom(float linearZoom, CameraDone done = {});
         void EnableTorch(bool on, CameraDone done = {});
+        // Store 1..Info().maxTorchStrengthLevel without lighting a torch that is off.
+        // For a lit torch, completion follows a frame from the updated request.
+        void SetTorchStrengthLevel(int level, CameraDone done = {});
         void SetExposureCompensationIndex(int index, CameraDone done = {});
         void StartFocusAndMetering(FocusMeteringAction action,
                                    kiln::Function<void(std::optional<FocusMeteringResult>, std::optional<CameraError>)> done = {});

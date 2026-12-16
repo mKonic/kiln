@@ -11,6 +11,7 @@ namespace kiln::android {
             if (*regions) for (const auto& region : **regions)
                 values.insert(values.end(), { region.rect.left, region.rect.top, region.rect.right, region.rect.bottom, region.weight });
         }
+        values.push_back(request.torchStrengthLevel);
         const auto count = jsize(values.size());
         jvm::Local<jintArray> data(env->NewIntArray(count), env);
         jvm::Check(env);

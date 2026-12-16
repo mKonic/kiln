@@ -19,6 +19,7 @@
 #include "kiln/runtime/Task.h"
 
 #include <aaudio/AAudio.h>
+#include <android/api-level.h>
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
@@ -350,6 +351,11 @@ namespace kiln::android {
                 ACameraMetadata_const_entry e{};
                 auto get = [&](std::uint32_t tag) { return ACameraMetadata_getConstEntry(meta, tag, &e) == ACAMERA_OK && e.count > 0; };
                 if (get(ACAMERA_FLASH_INFO_AVAILABLE)) info.hasFlashUnit = e.data.u8[0] == ACAMERA_FLASH_INFO_AVAILABLE_TRUE;
+                if (info.hasFlashUnit && android_get_device_api_level() >= 35 && get(ACAMERA_FLASH_TORCH_STRENGTH_MAX_LEVEL)) {
+                    info.maxTorchStrengthLevel = std::max(1, e.data.i32[0]);
+                    if (info.maxTorchStrengthLevel > 1 && get(ACAMERA_FLASH_TORCH_STRENGTH_DEFAULT_LEVEL))
+                        info.defaultTorchStrengthLevel = std::clamp(e.data.i32[0], 1, info.maxTorchStrengthLevel);
+                }
                 if (get(ACAMERA_SENSOR_INFO_ACTIVE_ARRAY_SIZE) && e.count >= 4)
                     info.activeArray = { e.data.i32[0], e.data.i32[1], e.data.i32[0] + e.data.i32[2], e.data.i32[1] + e.data.i32[3] };
                 if (get(ACAMERA_CONTROL_ZOOM_RATIO_RANGE) && e.count >= 2) {
@@ -395,7 +401,7 @@ namespace kiln::android {
             ACaptureRequest_setEntry_i32(r, tag, std::uint32_t(v.size()), v.data());
         }
         // The request's settings (CameraRequest), with the triggers idle unless given.
-        void Apply(ACaptureRequest* r, const media::CameraRequest& s, std::optional<media::CameraTrigger> trigger = std::nullopt) {
+        bool Apply(ACaptureRequest* r, const media::CameraRequest& s, std::optional<media::CameraTrigger> trigger = std::nullopt) {
             std::uint8_t u = ACAMERA_CONTROL_MODE_AUTO;
             ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_MODE, 1, &u);
             if (s.cropRegion) {
@@ -408,14 +414,14 @@ namespace kiln::android {
             u = std::uint8_t(s.afMode);
             ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_AF_MODE, 1, &u);
             u = std::uint8_t(s.aeMode);
-            ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_AE_MODE, 1, &u);
+            const auto aeModeStatus = ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_AE_MODE, 1, &u);
             ACaptureRequest_setEntry_i32(r, ACAMERA_CONTROL_AE_EXPOSURE_COMPENSATION, 1, &s.aeCompensation);
             u = s.aeLock ? ACAMERA_CONTROL_AE_LOCK_ON : ACAMERA_CONTROL_AE_LOCK_OFF;
             ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_AE_LOCK, 1, &u);
             u = s.awbLock ? ACAMERA_CONTROL_AWB_LOCK_ON : ACAMERA_CONTROL_AWB_LOCK_OFF;
             ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_AWB_LOCK, 1, &u);
             u = s.torch ? ACAMERA_FLASH_MODE_TORCH : ACAMERA_FLASH_MODE_OFF;
-            ACaptureRequest_setEntry_u8(r, ACAMERA_FLASH_MODE, 1, &u);
+            const auto flashModeStatus = ACaptureRequest_setEntry_u8(r, ACAMERA_FLASH_MODE, 1, &u);
             SetRegions(r, ACAMERA_CONTROL_AF_REGIONS, s.afRegions);
             SetRegions(r, ACAMERA_CONTROL_AE_REGIONS, s.aeRegions);
             SetRegions(r, ACAMERA_CONTROL_AWB_REGIONS, s.awbRegions);
@@ -426,6 +432,14 @@ namespace kiln::android {
             if (trigger == media::CameraTrigger::AePrecaptureCancel) ae = ACAMERA_CONTROL_AE_PRECAPTURE_TRIGGER_CANCEL;
             ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_AF_TRIGGER, 1, &af);
             ACaptureRequest_setEntry_u8(r, ACAMERA_CONTROL_AE_PRECAPTURE_TRIGGER, 1, &ae);
+            if (s.torchStrengthLevel > 0) {
+                return aeModeStatus == ACAMERA_OK && flashModeStatus == ACAMERA_OK &&
+                    ACaptureRequest_setEntry_i32(r, ACAMERA_FLASH_STRENGTH_LEVEL, 1, &s.torchStrengthLevel) == ACAMERA_OK;
+            }
+            ACameraMetadata_const_entry strength{};
+            if (ACaptureRequest_getConstEntry(r, ACAMERA_FLASH_STRENGTH_LEVEL, &strength) == ACAMERA_OK && strength.count)
+                ACaptureRequest_setEntry_i32(r, ACAMERA_FLASH_STRENGTH_LEVEL, 0, nullptr);
+            return true;
         }
 
         media::CameraFrameResult FrameResult(const ACameraMetadata* result) {
@@ -437,7 +451,18 @@ namespace kiln::android {
             return r;
         }
 
-        // Each completed repeating/trigger frame's 3A states and recording clock sample.
+        void ReportTorchRequestError(const std::shared_ptr<Device>& d, std::uint64_t revision, const char* message) {
+            if (revision && d->callbacks.onTorchStrengthRequestError)
+                d->main->PostFromAnyThread([f = d->callbacks.onTorchStrengthRequestError, revision, message] { f(revision, message); });
+        }
+
+        std::uintptr_t RequestRevision(const ACaptureRequest* request) {
+            void* tag = nullptr;
+            return request && ACaptureRequest_getUserContext(request, &tag) == ACAMERA_OK ? reinterpret_cast<std::uintptr_t>(tag) : 0;
+        }
+
+        // Completed repeating/trigger frames supply 3A; only a repeating frame confirms torch strength.
+        template<bool Repeating>
         void OnCompleted(void* context, ACameraCaptureSession* session, ACaptureRequest* request, const ACameraMetadata* result) {
             auto d = Find(context);
             if (!d || !d->main) return;
@@ -456,10 +481,24 @@ namespace kiln::android {
             }
             if (!d->callbacks.onResult) return;
             auto frame = FrameResult(result);
-            void* revision = nullptr;
-            if (request && ACaptureRequest_getUserContext(request, &revision) == ACAMERA_OK)
-                frame.requestRevision = reinterpret_cast<std::uintptr_t>(revision);
-            d->main->PostFromAnyThread([f = d->callbacks.onResult, frame]() mutable { f(frame); });
+            frame.requestRevision = RequestRevision(request);
+            if (Repeating && frame.requestRevision &&
+                ACaptureRequest_getConstEntry(request, ACAMERA_FLASH_STRENGTH_LEVEL, &e) == ACAMERA_OK && e.count)
+                frame.requestTorchStrength = e.data.i32[0];
+            d->main->PostFromAnyThread([d, session, frame] {
+                if (d->session == session) d->callbacks.onResult(frame);
+            });
+        }
+
+        void OnRepeatFailed(void* context, ACameraCaptureSession* session, ACaptureRequest* request, ACameraCaptureFailure*) {
+            const auto revision = RequestRevision(request);
+            if (!revision) return;
+            ACameraMetadata_const_entry strength{};
+            if (ACaptureRequest_getConstEntry(request, ACAMERA_FLASH_STRENGTH_LEVEL, &strength) != ACAMERA_OK || !strength.count) return;
+            if (auto d = Find(context); d && d->callbacks.onTorchStrengthRequestError)
+                d->main->PostFromAnyThread([d, session, revision] {
+                    if (d->session == session) d->callbacks.onTorchStrengthRequestError(revision, "The torch request failed.");
+                });
         }
 
         void FinishStill(Device& d, std::vector<std::uint8_t> jpeg, std::string error = {}) {
@@ -674,6 +713,15 @@ namespace kiln::android {
             return d->handle;
         }
 
+        bool SubmitRepeating(const std::shared_ptr<Device>& d, const media::CameraRequest& request) {
+            const bool applied = Apply(d->repeating, request);
+            const auto tag = reinterpret_cast<void*>(std::uintptr_t(request.revision));
+            if (applied && ACaptureRequest_setUserContext(d->repeating, tag) == ACAMERA_OK &&
+                ACameraCaptureSession_setRepeatingRequest(d->session, &d->resultCallbacks, 1, &d->repeating, nullptr) == ACAMERA_OK) return true;
+            if (request.torchStrengthLevel) ReportTorchRequestError(d, request.revision, "The camera rejected the torch request.");
+            return false;
+        }
+
         bool Configure(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request,
                        bool reportFailure = true) {
             auto d = Find(handle);
@@ -703,8 +751,11 @@ namespace kiln::android {
                 AImageReader_setImageListener(d->analysis, &listener);
                 AImageReader_getWindow(d->analysis, &d->analysisWindow);
             }
-            if (!outputs.preview.nativeWindow && !outputs.secondaryPreview.nativeWindow && !d->readerWindow && !d->analysisWindow && !d->recordWindow)
-                return true;   // nothing to stream to yet
+            if (!outputs.preview.nativeWindow && !outputs.secondaryPreview.nativeWindow && !d->readerWindow && !d->analysisWindow && !d->recordWindow) {
+                // Recording can remove the last repeating target within the host, without Camera::Configure.
+                if (request.torchStrengthLevel) ReportTorchRequestError(d, request.revision, "The camera has no repeating output.");
+                return true;
+            }
             if (ACaptureSessionOutputContainer_create(&d->outputs) != ACAMERA_OK) return false;
             auto add = [&](ANativeWindow* window, const std::string& physicalId, ACaptureSessionOutput*& output, ACameraOutputTarget*& target) {
                 const auto created = physicalId.empty() ? ACaptureSessionOutput_create(window, &output)
@@ -739,7 +790,8 @@ namespace kiln::android {
             }
             d->resultCallbacks = {};
             d->resultCallbacks.context = ctx;
-            d->resultCallbacks.onCaptureCompleted = &OnCompleted;
+            d->resultCallbacks.onCaptureCompleted = &OnCompleted<true>;
+            d->resultCallbacks.onCaptureFailed = &OnRepeatFailed;
             d->stillCallbacks = {};
             d->stillCallbacks.context = ctx;
             d->stillCallbacks.onCaptureStarted = &OnStillStarted;
@@ -752,14 +804,11 @@ namespace kiln::android {
                 for (const auto& preview : d->previews) if (preview.target) ACaptureRequest_addTarget(d->repeating, preview.target);
                 if (d->analysisTarget) ACaptureRequest_addTarget(d->repeating, d->analysisTarget);
                 if (d->recordTarget) ACaptureRequest_addTarget(d->repeating, d->recordTarget);
-                Apply(d->repeating, request);
-                ACaptureRequest_setUserContext(d->repeating, reinterpret_cast<void*>(std::uintptr_t(request.revision)));
-                s = ACameraCaptureSession_setRepeatingRequest(d->session, &d->resultCallbacks, 1, &d->repeating, nullptr);
-                if (s != ACAMERA_OK) {
-                    if (reportFailure) ReportError(d, media::CameraState::Error::OtherRecoverable, StatusText(s));
+                if (!SubmitRepeating(d, request)) {
+                    if (reportFailure) ReportError(d, media::CameraState::Error::OtherRecoverable, "The camera rejected its repeating request.");
                     return false;
                 }
-            }
+            } else if (request.torchStrengthLevel) ReportTorchRequestError(d, request.revision, "The camera has no repeating output.");
             return true;
         }
 
@@ -767,10 +816,11 @@ namespace kiln::android {
             auto d = Find(handle);
             if (!d) return;
             d->settings = request;
-            if (!d->session || !d->repeating) return;
-            Apply(d->repeating, request);
-            ACaptureRequest_setUserContext(d->repeating, reinterpret_cast<void*>(std::uintptr_t(request.revision)));
-            ACameraCaptureSession_setRepeatingRequest(d->session, &d->resultCallbacks, 1, &d->repeating, nullptr);
+            if (!d->session || !d->repeating) {
+                if (request.torchStrengthLevel) ReportTorchRequestError(d, request.revision, "The camera has no repeating output.");
+                return;
+            }
+            SubmitRepeating(d, request);
         }
 
         void Trigger(std::uint64_t handle, const media::CameraRequest& request, media::CameraTrigger trigger) {
@@ -782,9 +832,12 @@ namespace kiln::android {
             ACaptureRequest* r = nullptr;
             if (ACameraDevice_createCaptureRequest(d->device, TEMPLATE_PREVIEW, &r) != ACAMERA_OK) return;
             ACaptureRequest_addTarget(r, target);
-            Apply(r, request, trigger);
+            const bool applied = Apply(r, request, trigger);
             ACaptureRequest_setUserContext(r, reinterpret_cast<void*>(std::uintptr_t(request.revision)));
-            ACameraCaptureSession_capture(d->session, &d->resultCallbacks, 1, &r, nullptr);
+            auto callbacks = d->resultCallbacks;
+            callbacks.onCaptureCompleted = &OnCompleted<false>;
+            callbacks.onCaptureFailed = nullptr;
+            if (applied) ACameraCaptureSession_capture(d->session, &callbacks, 1, &r, nullptr);
             ACaptureRequest_free(r);
         }
 
@@ -815,7 +868,11 @@ namespace kiln::android {
             // The still does not need to target both preview sensors. Keep the primary
             // preview if present, as on an ordinary Camera2 session.
             if (d->previews[0].target) ACaptureRequest_addTarget(r, d->previews[0].target);
-            Apply(r, request);
+            if (!Apply(r, request)) {
+                ACaptureRequest_free(r);
+                fail("The camera rejected the still's torch strength.");
+                return;
+            }
             const std::uint8_t q = std::uint8_t(std::clamp(quality, 1, 100));
             ACaptureRequest_setEntry_u8(r, ACAMERA_JPEG_QUALITY, 1, &q);
             const std::int32_t o = orientation;

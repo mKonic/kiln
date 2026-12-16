@@ -1337,6 +1337,10 @@ typedef struct kiln_camera_state {
     int32_t exposure_index, exposure_min, exposure_max;
     bool torch, has_flash_unit;
 } kiln_camera_state;
+/* Adjustable on supported sessions when max_level > 1. level is the user's selection, not measured power. */
+typedef struct kiln_camera_torch_strength {
+    int32_t default_level, max_level, level;
+} kiln_camera_torch_strength;
 /* A control's outcome: NULL on success, else why it failed. */
 typedef struct kiln_fn_camera_done { void (*call)(void* user, const char* error); void* user; void (*drop)(void* user); } kiln_fn_camera_done;
 /* A picture: error (ImageCaptureException's code, -1 none), and the file saved or the message. */
@@ -1519,6 +1523,9 @@ KILN_API void kiln_camera_get_state(kiln_camera* camera, kiln_camera_state* out)
 KILN_API void kiln_camera_set_zoom_ratio(kiln_camera* camera, float ratio, kiln_fn_camera_done done);
 KILN_API void kiln_camera_set_linear_zoom(kiln_camera* camera, float linear_zoom, kiln_fn_camera_done done);
 KILN_API void kiln_camera_enable_torch(kiln_camera* camera, bool on, kiln_fn_camera_done done);
+KILN_API void kiln_camera_get_torch_strength(kiln_camera* camera, kiln_camera_torch_strength* out);
+/* While off, stores the selection without lighting the torch; while on, waits for the updated request. */
+KILN_API void kiln_camera_set_torch_strength_level(kiln_camera* camera, int32_t level, kiln_fn_camera_done done);
 KILN_API void kiln_camera_set_exposure_compensation_index(kiln_camera* camera, int32_t index, kiln_fn_camera_done done);
 /* Focuses (AF) and meters (AE, AWB) on a point normalized in the camera's frame; done gets
  * whether it focused (kiln_fn_bool; false on failure too). */

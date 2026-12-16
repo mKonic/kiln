@@ -446,6 +446,7 @@ namespace kiln::media {
 
         // Operations completing with the next frame that carries their request.
         CameraDone zoomDone, torchDone, evDone, focusCancelDone;
+        CameraDone torchStrengthDone;
         // The focus and metering in progress.
         struct Focus {
             kiln::Function<void(std::optional<FocusMeteringResult>, std::optional<CameraError>)> done;
@@ -573,8 +574,16 @@ namespace kiln::media {
         bool HasPreview() const { return outputs.preview.nativeWindow || outputs.secondaryPreview.nativeWindow; }
         bool HasSessionPreview() const { return HasPreview() || outputs.extensionPreviewFallbackSize.width > 0; }
         bool HasExtensionRequestOutput() const { return HasSessionPreview() || outputs.jpegSize.width > 0; }
+        bool HasTorchRequestOutput() const {
+            const auto activeRecording = recording.lock();
+            return HasPreview() || outputs.analysisSize.width > 0 || (activeRecording && !activeRecording->finished);
+        }
         bool HasExtensionZoom() const { return info.zoomRatioControl || extensionControls.cropRegion; }
         bool HasExtensionMetering() const { return info.maxAfRegions > 0 || info.maxAeRegions > 0 || info.maxAwbRegions > 0; }
+
+        bool UsesTorchForScreenFlash() const {
+            return inflight && inflight->screenLighting && info.torchForScreenFlash3a && !Has(info.aeModes, kAeModeOnExternalFlash);
+        }
 
         CameraRequest Request() const {
             CameraRequest r;
@@ -582,7 +591,8 @@ namespace kiln::media {
             else if (zoomRatio != 1) r.cropRegion = CropRegion();
             const bool lit = inflight && inflight->screenLighting;
             const bool external = lit && Has(info.aeModes, kAeModeOnExternalFlash);
-            r.torch = torch || (lit && !external && info.torchForScreenFlash3a);
+            const bool flashTorch = UsesTorchForScreenFlash();
+            r.torch = torch || flashTorch;
             r.aeCompensation = evIndex;
             r.afMode = SupportedAfMode(preferredAfMode.value_or(kAfModeContinuousPicture));
             // The external-light override lasts for this exposure only.
@@ -591,6 +601,8 @@ namespace kiln::media {
                          : flashMode == FlashMode::On ? kAeModeOnAlwaysFlash
                          : flashMode == FlashMode::Auto ? kAeModeOnAutoFlash : kAeModeOn;
             r.aeMode = SupportedAeMode(ae);
+            if (r.torch && r.aeMode == kAeModeOn && info.SupportsTorchStrength())
+                r.torchStrengthLevel = torch && !flashTorch ? state.Value().torchStrengthLevel : info.defaultTorchStrengthLevel;
             r.afRegions = afRegions;
             r.aeRegions = aeRegions;
             r.awbRegions = awbRegions;
@@ -603,7 +615,7 @@ namespace kiln::media {
             if (!open) return;
             CameraRequest r = Request();
             if (r == applied) return;
-            if (Extended()) r.revision = ++requestRevision;
+            if (Extended() || torchStrengthDone) r.revision = ++requestRevision;
             applied = r;
             if (Host().setRequest) Host().setRequest(handle, r);
         }
@@ -617,7 +629,7 @@ namespace kiln::media {
 
         bool ConfigureOutputs() {
             if (!open || !Host().configure) return true;
-            if (Extended()) ++requestRevision;
+            if (Extended() || torchStrengthDone) ++requestRevision;
             applied = Request();
             return Host().configure(handle, outputs, applied);
         }
@@ -628,7 +640,10 @@ namespace kiln::media {
 
         void Configure() {
             auto screenShot = inflight && inflight->screenLighting ? std::exchange(inflight, {}) : nullptr;
-            if (!ConfigureOutputs() && open) {
+            const bool configured = ConfigureOutputs();
+            auto strengthOp = torchStrengthDone && (!configured || !HasTorchRequestOutput())
+                ? std::exchange(torchStrengthDone, {}) : CameraDone{};
+            if (!configured && open) {
                 if (group || RequiresExplicitOutputs())
                     OnError(CameraState::Error::StreamConfig, "The camera could not configure the requested outputs.");
                 else SetState([](CameraState& s) {
@@ -636,13 +651,15 @@ namespace kiln::media {
                     s.errorMessage = "the camera cannot stream to these outputs";
                 });
             }
-            if (!screenShot) return;
-            screenShot->ClearScreenFlash();
-            if (auto done = std::exchange(screenShot->callbacks.onFinished, {}))
-                done({ .error = open ? ImageCaptureResult::Error::CaptureFailed : ImageCaptureResult::Error::CameraClosed,
-                       .message = "The screen flash capture session was replaced." });
-            capturing = false;
-            if (open) RunNextPicture(shared_from_this());
+            if (screenShot) {
+                screenShot->ClearScreenFlash();
+                if (auto done = std::exchange(screenShot->callbacks.onFinished, {}))
+                    done({ .error = open ? ImageCaptureResult::Error::CaptureFailed : ImageCaptureResult::Error::CameraClosed,
+                           .message = "The screen flash capture session was replaced." });
+                capturing = false;
+                if (open) RunNextPicture(shared_from_this());
+            }
+            if (strengthOp) strengthOp(Canceled("The camera has no active torch request."));
         }
 
         bool PrepareExtensionVideo() {
@@ -715,6 +732,7 @@ namespace kiln::media {
             waiters.clear();
             if (zoomDone) std::exchange(zoomDone, {})(Canceled("Camera is not active."));
             if (torchDone) std::exchange(torchDone, {})(Canceled("Camera is not active."));
+            if (torchStrengthDone) std::exchange(torchStrengthDone, {})(Canceled("Camera is not active."));
             if (evDone) std::exchange(evDone, {})(Canceled("Camera is not active."));
             if (focusCancelDone) std::exchange(focusCancelDone, {})(Canceled("Camera is not active."));
             if (focus) {
@@ -767,8 +785,20 @@ namespace kiln::media {
             if (f && f->done) f->done(std::nullopt, error);
         }
 
+        bool IsPendingTorchStrengthFrame(std::uint64_t revision) const {
+            return open && torch && torchStrengthDone && !UsesTorchForScreenFlash() && revision == requestRevision &&
+                applied.revision == revision && applied.torchStrengthLevel > 0 && applied.torchStrengthLevel == state.Value().torchStrengthLevel;
+        }
+        void OnTorchStrengthRequestError(std::uint64_t revision, const std::string& message) {
+            if (!IsPendingTorchStrengthFrame(revision)) return;
+            applied.revision = 0; // Don't deduplicate a rejected request.
+            std::exchange(torchStrengthDone, {})(Canceled(message));
+        }
+
         void OnResult(const CameraFrameResult& r) {
-            if (group && (!open || group->stopped)) return;
+            if (!open || (group && group->stopped)) return;
+            auto strength = IsPendingTorchStrengthFrame(r.requestRevision) && r.requestTorchStrength == applied.torchStrengthLevel
+                ? std::exchange(torchStrengthDone, {}) : CameraDone{};
             if (Extended()) {
                 if (!open || r.requestRevision != requestRevision) return;
                 const bool aeReady = r.aeState < 0 || r.aeState == kAeStateConverged || r.aeState == kAeStateFlashRequired || r.aeState == kAeStateLocked;
@@ -790,6 +820,7 @@ namespace kiln::media {
                 if (!w(r)) keep.push_back(std::move(w));
             for (auto& w : waiters) keep.push_back(std::move(w));
             waiters = std::move(keep);
+            if (strength) strength(std::nullopt);
         }
 
         // --- focus and metering (FocusMeteringControl) -------------------------------------------
@@ -1093,7 +1124,12 @@ namespace kiln::media {
             }
             if (ultraHdr) m.outputs.stillBufferFormat = StillBufferFormat::JpegR;
         }
+        // Vendor extension keys and constrained bursts do not promise this ordinary Camera2 control.
+        if (extended || m.highSpeedProfile || !m.info.SupportsTorchStrength())
+            m.info.defaultTorchStrengthLevel = m.info.maxTorchStrengthLevel = 1;
+        else m.info.defaultTorchStrengthLevel = std::clamp(m.info.defaultTorchStrengthLevel, 1, m.info.maxTorchStrengthLevel);
         m.SetState([&](CameraState& s) {
+            s.torchStrengthLevel = m.info.defaultTorchStrengthLevel;
             s.zoom = m.Zoom(1);
             s.exposure = { 0, m.info.exposureCompensationMin, m.info.exposureCompensationMax, m.info.exposureCompensationStepNumerator,
                            m.info.exposureCompensationStepDenominator,
@@ -1180,6 +1216,9 @@ namespace kiln::media {
             },
             .onExtensionRequestError = [weak](std::uint64_t revision, std::string message) {
                 if (auto i = weak.lock()) i->OnExtensionRequestError(revision, message);
+            },
+            .onTorchStrengthRequestError = [weak](std::uint64_t revision, std::string message) {
+                if (auto i = weak.lock()) i->OnTorchStrengthRequestError(revision, message);
             },
         };
         if (m.highSpeedProfile) m.handle = Host().openHighSpeed(m.info.id, *m.highSpeedProfile, options.highSpeed->withPreview, std::move(callbacks));
@@ -1389,17 +1428,42 @@ namespace kiln::media {
             if (done) done(Canceled("Camera is not active."));
             return;
         }
-        if (m.torchDone) std::exchange(m.torchDone, {})(Canceled("There is a new enableTorch being set"));
+        auto oldTorch = std::exchange(m.torchDone, std::move(done));
+        auto oldStrength = on ? CameraDone{} : std::exchange(m.torchStrengthDone, {});
         m.torch = on;
-        m.torchDone = std::move(done);
         m.SetState([&](CameraState& s) { s.torch = on ? TorchState::On : TorchState::Off; });
-        if (!m.open) return;
-        m.Apply();
-        if (m.Extended()) return;
+        if (m.open) m.Apply();
+        if (oldTorch) oldTorch(Canceled("There is a new enableTorch being set"));
+        if (oldStrength) oldStrength(Canceled("The torch was turned off."));
+        if (!m.open || m.Extended()) return;
         std::weak_ptr<Impl> weak = owner;
         m.OnNextFrame([weak] {
             if (auto i = weak.lock(); i && i->torchDone) std::exchange(i->torchDone, {})(std::nullopt);
         });
+    }
+
+    void Camera::SetTorchStrengthLevel(int level, CameraDone done) {
+        auto owner = m_Impl;
+        Impl& m = *owner;
+        if (!m.info.SupportsTorchStrength()) {
+            if (done) done(CameraError{ CameraError::Kind::IllegalState, "Adjustable torch strength is not supported." });
+            return;
+        }
+        if (level < 1 || level > m.info.maxTorchStrengthLevel) {
+            if (done) done(Argument("Torch strength must be between 1 and " + std::to_string(m.info.maxTorchStrengthLevel) + "."));
+            return;
+        }
+        const bool lit = m.torch;
+        auto old = std::exchange(m.torchStrengthDone, {});
+        const bool canApply = lit && m.open && Host().setRequest && m.HasTorchRequestOutput() && m.SupportedAeMode(kAeModeOn) == kAeModeOn;
+        if (canApply) {
+            m.torchStrengthDone = std::move(done);
+            ++m.requestRevision; // Invalidate old frames before notifying synchronous state collectors.
+        }
+        m.SetState([&](CameraState& s) { s.torchStrengthLevel = level; });
+        if (canApply && m.torch) m.Apply();
+        if (old) old(Canceled("There is a new torch strength being set."));
+        if (done) done(lit ? std::optional(Canceled("The camera has no active torch request.")) : std::nullopt);
     }
 
     // EvCompControl.updateAsync.
@@ -1663,6 +1727,7 @@ namespace kiln::media {
                     if (i->inflight != shot) return; // A progress listener can close the camera.
                     if (shot->screenLighting) {
                         shot->screenLighting = false;
+                        if (i->torchStrengthDone) ++i->requestRevision;
                         i->Apply();
                         shot->ClearScreenFlash();
                         if (i->inflight != shot) return;
@@ -1753,7 +1818,8 @@ namespace kiln::media {
                                           waitAwb = screen || maxQuality](const CameraFrameResult& r) {
                     auto camera = weak.lock();
                     if (*fired || !camera || camera->inflight != identity.lock()) return true;
-                    if (revision && r.requestRevision != revision) return false;
+                    // Newer controls may be submitted during this shot; its identity excludes rebinds.
+                    if (revision && r.requestRevision < revision) return false;
                     const bool aeOk = !precapture || r.aeState == kAeStateConverged || r.aeState == kAeStateFlashRequired || r.aeState == kAeStateLocked;
                     const bool afOk = !afTrigger || r.afState == kAfStateFocusedLocked || r.afState == kAfStateNotFocusedLocked;
                     const bool awbOk = !waitAwb || !precapture || r.awbState == kAwbStateConverged || r.awbState == kAwbStateLocked;

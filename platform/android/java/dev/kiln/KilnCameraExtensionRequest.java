@@ -1,5 +1,6 @@
 package dev.kiln;
 
+import android.annotation.TargetApi;
 import android.graphics.Rect;
 import android.hardware.camera2.CameraExtensionCharacteristics;
 import android.hardware.camera2.CaptureRequest;
@@ -50,8 +51,25 @@ final class KilnCameraExtensionRequest {
         if (keys.contains(key)) request.set(key, value);
     }
 
+    int torchStrength() { return values[values.length - 1]; }
+
+    void applyOrdinary(CaptureRequest.Builder request, Set<?> keys, int trigger) {
+        apply(request, keys, trigger);
+        if (Build.VERSION.SDK_INT >= 35) Api35.setTorchStrength(request, torchStrength());
+    }
+
+    @TargetApi(35)
+    private static final class Api35 {
+        static void setTorchStrength(CaptureRequest.Builder request, int level) {
+            // CameraX uses the declared maximum. Some HALs publish the levels and accept this
+            // public key but omit it from availableCaptureRequestKeys (including the stock AVD).
+            if (level > 0 || request.get(CaptureRequest.FLASH_STRENGTH_LEVEL) != null)
+                request.set(CaptureRequest.FLASH_STRENGTH_LEVEL, level > 0 ? level : null);
+        }
+    }
+
     void apply(CaptureRequest.Builder request, Set<?> keys, int trigger) {
-        // Packet: flags, AF mode, AE mode, EV, crop LTRB, then AF/AE/AWB counts and LTRB/weight.
+        // Packet: flags, AF mode, AE mode, EV, crop LTRB, three region arrays, torch strength.
         final int flags = values[0];
         if ((flags & 8) != 0)
             set(request, keys, CaptureRequest.SCALER_CROP_REGION, new Rect(values[4], values[5], values[6], values[7]));

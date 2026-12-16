@@ -2541,6 +2541,19 @@ KILN_API void kiln_camera_set_linear_zoom(kiln_camera* c, float z, kiln_fn_camer
 KILN_API void kiln_camera_enable_torch(kiln_camera* c, bool on, kiln_fn_camera_done d) {
     TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->EnableTorch(on, std::move(done)); } CATCH_VOID
 }
+KILN_API void kiln_camera_get_torch_strength(kiln_camera* c, kiln_camera_torch_strength* out) {
+    TRY {
+        if (!out) return;
+        *out = { 1, 1, 1 };
+        if (c && c->camera) {
+            const auto& info = c->camera->Info();
+            *out = { info.defaultTorchStrengthLevel, info.maxTorchStrengthLevel, c->camera->State().torchStrengthLevel };
+        }
+    } CATCH_VOID
+}
+KILN_API void kiln_camera_set_torch_strength_level(kiln_camera* c, int32_t level, kiln_fn_camera_done d) {
+    TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->SetTorchStrengthLevel(level, std::move(done)); } CATCH_VOID
+}
 KILN_API void kiln_camera_set_exposure_compensation_index(kiln_camera* c, int32_t i, kiln_fn_camera_done d) {
     TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->SetExposureCompensationIndex(i, std::move(done)); } CATCH_VOID
 }

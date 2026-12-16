@@ -32,7 +32,8 @@ namespace {
     struct FakeCamera {
         CameraInfo info;
         CameraHost::Callbacks callbacks;
-        int opens = 0, configures = 0, closes = 0;
+        int opens = 0, configures = 0, closes = 0, updates = 0;
+        bool acceptsOutputs = true;
         CameraOutputs outputs;
         CameraRequest request;
         std::vector<CameraTrigger> triggers;
@@ -77,9 +78,9 @@ namespace {
                     ++configures;
                     outputs = o;
                     request = r;
-                    return true;
+                    return acceptsOutputs;
                 },
-                .setRequest = [this](std::uint64_t, const CameraRequest& r) { request = r; },
+                .setRequest = [this](std::uint64_t, const CameraRequest& r) { ++updates; request = r; },
                 .trigger = [this](std::uint64_t, const CameraRequest&, CameraTrigger t) { triggers.push_back(t); },
                 .capture = [this](std::uint64_t, const CameraRequest& r, int q, int o, auto done) {
                     captures.push_back({ r, q, o, std::move(done) });
@@ -471,6 +472,8 @@ TEST(CameraControlsAsCameraX) {
         Outcome o;
         camera.EnableTorch(true, o.Done());
         CHECK(o.Failed(CameraError::Kind::IllegalState) && o.error->message == "No flash unit");
+        camera.SetTorchStrengthLevel(1, o.Done());
+        CHECK(o.Failed(CameraError::Kind::IllegalState) && !camera.Info().SupportsTorchStrength() && camera.State().torchStrengthLevel == 1);
         fake.info.hasFlashUnit = true;
     }
     d.RunPending();
@@ -1408,6 +1411,109 @@ TEST(CameraOrdinaryUltraHdrUsesOnlyTheSelectedCameraJpegRStream) {
     CHECK(unsupported.State().type == CameraState::Type::Closed && unsupported.State().error == CameraState::Error::StreamConfig);
     CHECK(unsupportedRoute.State().type == CameraState::Type::Closed && unsupportedRoute.State().error == CameraState::Error::StreamConfig);
     CHECK(opens == 3);
+}
+
+TEST(CameraTorchStrengthRetainsOffSelectionAndWaitsForMatchedRepeatingFrame) {
+    FakeCamera fake;
+    fake.info.defaultTorchStrengthLevel = 5;
+    fake.info.maxTorchStrengthLevel = 15;
+    fake.Install();
+    Outcome first, current;
+    auto camera = std::make_unique<Camera>("0");
+    const ui::PlatformSurface preview{ reinterpret_cast<void*>(1) };
+    camera->SetPreviewSurface(preview, { 640, 480 });
+    fake.callbacks.onOpened();
+    CHECK(camera->Info().SupportsTorchStrength() && camera->State().torchStrengthLevel == 5);
+    camera->SetTorchStrengthLevel(0, first.Done());
+    CHECK(first.Failed(CameraError::Kind::IllegalArgument) && camera->State().torchStrengthLevel == 5);
+    camera->SetTorchStrengthLevel(16, first.Done());
+    CHECK(first.Failed(CameraError::Kind::IllegalArgument));
+    camera->SetTorchStrengthLevel(9, first.Done());
+    CHECK(first.Ok() && !fake.updates && !fake.request.torch && fake.request.torchStrengthLevel == 0);
+    camera->EnableTorch(true);
+    CHECK(fake.request.torch && fake.request.aeMode == 1 && fake.request.torchStrengthLevel == 9);
+    camera->SetTorchStrengthLevel(3, first.Done());
+    const auto old = fake.request.revision;
+    camera->SetTorchStrengthLevel(12, current.Done());
+    CHECK(first.Failed(CameraError::Kind::OperationCanceled) && !current.called);
+    CHECK(fake.request.torchStrengthLevel == 12 && camera->State().torchStrengthLevel == 12);
+    fake.callbacks.onTorchStrengthRequestError(old, "stale error");
+    fake.callbacks.onResult({ .requestRevision = old, .requestTorchStrength = 3 });
+    fake.callbacks.onResult({ .requestRevision = fake.request.revision }); // e.g. a trigger frame
+    CHECK(!current.called);
+    const auto beforeRebind = fake.request.revision;
+    camera->SetPreviewSurface({ reinterpret_cast<void*>(2) }, { 640, 480 });
+    CHECK(fake.request.revision > beforeRebind && fake.request.torchStrengthLevel == 12);
+    fake.callbacks.onResult({ .requestRevision = beforeRebind, .requestTorchStrength = 12 });
+    CHECK(!current.called);
+    fake.callbacks.onResult({ .requestRevision = fake.request.revision, .requestTorchStrength = 12 });
+    CHECK(current.Ok());
+
+    camera->SetTorchStrengthLevel(8, current.Done());
+    fake.callbacks.onTorchStrengthRequestError(fake.request.revision, "rejected");
+    CHECK(current.Failed(CameraError::Kind::OperationCanceled) && camera->State().torchStrengthLevel == 8);
+    camera->SetTorchStrengthLevel(8, current.Done());
+    camera->EnableTorch(false);
+    CHECK(current.Failed(CameraError::Kind::OperationCanceled) && !fake.request.torch && fake.request.torchStrengthLevel == 0);
+    camera->EnableTorch(true);
+    CHECK(fake.request.torchStrengthLevel == 8);
+    camera->SetTorchStrengthLevel(10, current.Done());
+    camera->SetPreviewSurface({}, {});
+    CHECK(current.Failed(CameraError::Kind::OperationCanceled));
+    camera->SetTorchStrengthLevel(4, current.Done());
+    CHECK(current.Failed(CameraError::Kind::OperationCanceled));
+    camera->SetPreviewSurface(preview, { 640, 480 });
+    CHECK(fake.request.torchStrengthLevel == 4);
+    camera->SetTorchStrengthLevel(11, current.Done());
+    fake.acceptsOutputs = false;
+    camera->SetPreviewSurface({ reinterpret_cast<void*>(3) }, { 640, 480 });
+    CHECK(current.Failed(CameraError::Kind::OperationCanceled));
+    fake.acceptsOutputs = true;
+    camera->SetPreviewSurface(preview, { 640, 480 });
+    camera->SetTorchStrengthLevel(15, current.Done());
+    CHECK(!current.called);
+    camera.reset();
+    CHECK(current.Failed(CameraError::Kind::OperationCanceled));
+    fake.callbacks.onResult({ .requestRevision = fake.request.revision, .requestTorchStrength = 15 });
+    CHECK(current.Failed(CameraError::Kind::OperationCanceled));
+}
+
+TEST(CameraTorchStrengthUsesDefaultForScreenFlashAndAcceptsNewer3aRevision) {
+    FakeCamera fake;
+    fake.info.facing = LensFacing::Front;
+    fake.info.defaultTorchStrengthLevel = 5;
+    fake.info.maxTorchStrengthLevel = 15;
+    fake.info.torchForScreenFlash3a = true;
+    fake.Install();
+    kiln::Function<void()> ready;
+    Outcome strength;
+    Camera camera("0", { .imageCapture = ImageCaptureOptions{ .flashMode = FlashMode::Screen, .screenFlash = {
+        .apply = [&](std::int64_t, kiln::Function<void()> signal) { ready = std::move(signal); },
+        .clear = [] {},
+    } } });
+    fake.callbacks.onOpened();
+    camera.SetPreviewSurface({ reinterpret_cast<void*>(1) }, { 640, 480 });
+    camera.SetTorchStrengthLevel(12);
+    camera.EnableTorch(true);
+    camera.TakePicture({}, {});
+    CHECK(fake.request.torch && fake.request.torchStrengthLevel == 5 && camera.State().torchStrengthLevel == 12);
+    if (!ready) return;
+    ready();
+    rt::Dispatcher::Main().RunPending();
+    const auto screenRevision = fake.request.revision;
+    camera.SetTorchStrengthLevel(14, strength.Done());
+    CHECK(fake.request.revision > screenRevision && fake.request.torchStrengthLevel == 5);
+    fake.callbacks.onResult({ .aeState = kAeStateConverged, .awbState = kAwbStateConverged, .requestRevision = screenRevision - 1 });
+    CHECK(fake.captures.empty());
+    fake.callbacks.onResult({ .aeState = kAeStateConverged, .awbState = kAwbStateConverged,
+                              .requestRevision = fake.request.revision, .requestTorchStrength = 5 });
+    CHECK(fake.captures.size() == 1 && !strength.called);
+    if (fake.captures.empty()) return;
+    CHECK(fake.captures.front().request.torchStrengthLevel == 5);
+    fake.captures.front().done({ 0xff }, {});
+    CHECK(fake.request.torchStrengthLevel == 14);
+    fake.callbacks.onResult({ .requestRevision = fake.request.revision, .requestTorchStrength = 14 });
+    CHECK(strength.Ok());
 }
 
 TEST(CameraScreenFlashWaitsForUiAndAwbAndRestoresAfterEveryShot) {

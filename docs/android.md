@@ -1379,6 +1379,20 @@ The token can be signaled from any thread; duplicate and late signals are ignore
 by removing the light. kiln++ provides `setScreenFlash` and `screenFlashReady`; Rust provides
 `Camera::set_screen_flash` and a one-shot `ScreenFlashReady` value.
 
+Android 15 and later can expose adjustable torch strength. Check `CameraInfo::SupportsTorchStrength()`
+and use `Camera::SetTorchStrengthLevel` with a value from 1 through `maxTorchStrengthLevel`.
+`CameraState::torchStrengthLevel` starts at the device's default and tracks the selected level,
+not measured light output. Selecting a level while off does not light the torch; `EnableTorch(true)`
+uses that selection. While on, the callback waits for a matching repeating request and reports
+cancellation if the request is rejected or the torch or its stream goes away. The screen-flash
+3A workaround uses the device default, not the app's selection. Vendor extensions and constrained
+high-speed video do not expose adjustable strength.
+
+In C, `kiln_camera_get_torch_strength` returns the default, maximum and selected levels without
+changing `kiln_camera_state`. A maximum greater than 1 indicates support. Set the level with
+`kiln_camera_set_torch_strength_level`, `Camera::setTorchStrengthLevel` in kiln++, or
+`Camera::set_torch_strength_level` in Rust.
+
 Set `ImageCaptureOptions::outputFormat` to `ImageCaptureFormat::JpegUltraHdr` to capture Ultra HDR
 with its gain map intact. For an ordinary camera on Android 14 or later, `CameraInfo::jpegRSizes`
 reports available JPEG/R sizes separately from SDR JPEG sizes, honoring CameraX's Pixel color-fix

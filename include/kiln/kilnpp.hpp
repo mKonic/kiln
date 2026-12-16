@@ -689,6 +689,14 @@ namespace kpp {
         void setZoomRatio(float ratio, Callback<kiln_fn_camera_done> done = {}) { kiln_camera_set_zoom_ratio(m_C, ratio, done.release()); }
         void setLinearZoom(float z, Callback<kiln_fn_camera_done> done = {}) { kiln_camera_set_linear_zoom(m_C, z, done.release()); }
         void enableTorch(bool on, Callback<kiln_fn_camera_done> done = {}) { kiln_camera_enable_torch(m_C, on, done.release()); }
+        kiln_camera_torch_strength torchStrength() const {
+            kiln_camera_torch_strength strength;
+            kiln_camera_get_torch_strength(m_C, &strength);
+            return strength;
+        }
+        void setTorchStrengthLevel(int32_t level, Callback<kiln_fn_camera_done> done = {}) {
+            kiln_camera_set_torch_strength_level(m_C, level, done.release());
+        }
         void setExposureCompensationIndex(int32_t i, Callback<kiln_fn_camera_done> done = {}) {
             kiln_camera_set_exposure_compensation_index(m_C, i, done.release());
         }

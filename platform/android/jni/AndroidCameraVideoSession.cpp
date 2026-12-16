@@ -45,10 +45,21 @@ namespace kiln::android {
                 } catch (const std::exception&) {}
             }
         }
-        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jint af, jint ae, jint awb) {
-            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, af, ae, awb] {
-                if (d->open && !d->closed && d->callbacks.onResult) d->callbacks.onResult({ af, ae, awb });
+        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jlong revision, jint af, jint ae, jint awb, jint strength) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, revision, af, ae, awb, strength] {
+                if (d->open && !d->closed && d->callbacks.onResult)
+                    d->callbacks.onResult({ af, ae, awb, std::uint64_t(revision), {}, strength });
             });
+        }
+        void ReportTorchError(const std::shared_ptr<Device>& d, std::uint64_t revision, std::string message) {
+            d->main->PostFromAnyThread([d, revision, message = std::move(message)] {
+                if (d->open && !d->closed && d->callbacks.onTorchStrengthRequestError)
+                    d->callbacks.onTorchStrengthRequestError(revision, message);
+            });
+        }
+        void JNICALL TorchError(JNIEnv* env, jclass, jlong handle, jlong revision, jstring message) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) try { ReportTorchError(d, revision, jvm::ToString(env, message)); }
+            catch (const std::exception&) {}
         }
         jclass Bridge(JNIEnv* env) {
             static const auto type = [env] {
@@ -56,7 +67,8 @@ namespace kiln::android {
                 const JNINativeMethod methods[] = {
                     { "nativeOpened", "(J)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
-                    { "nativeFrame", "(JIII)V", reinterpret_cast<void*>(&Frame) },
+                    { "nativeFrame", "(JJIIII)V", reinterpret_cast<void*>(&Frame) },
+                    { "nativeTorchError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&TorchError) },
                 };
                 const auto result = env->RegisterNatives(cls.get(), methods, std::size(methods));
                 jvm::Check(env);
@@ -115,13 +127,13 @@ namespace kiln::android {
         if (!d || !d->java || d->closed || !d->open) return false;
         try {
             auto* env = jvm::Env();
-            const auto method = jvm::detail::Method(env, Bridge(env), "setPreview", "(Landroid/view/Surface;F[I)Z");
+            const auto method = jvm::detail::Method(env, Bridge(env), "setPreview", "(Landroid/view/Surface;JF[I)Z");
             auto packed = PackAndroidCameraRequest(env, request);
             auto* window = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
             const jvm::Local<jobject> surface(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             jvm::Check(env);
             if (window && !surface) return false;
-            const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(), jfloat(request.zoomRatio), packed.get());
+            const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(), jlong(request.revision), jfloat(request.zoomRatio), packed.get());
             jvm::Check(env);
             return success;
         } catch (const std::exception&) { return false; }
@@ -147,10 +159,12 @@ namespace kiln::android {
         try {
             auto* env = jvm::Env();
             auto packed = PackAndroidCameraRequest(env, request);
-            const auto method = jvm::detail::Method(env, Bridge(env), "update", "(F[II)V");
-            env->CallVoidMethod(d->java.get(), method, jfloat(request.zoomRatio), packed.get(), trigger ? jint(*trigger) : -1);
+            const auto method = jvm::detail::Method(env, Bridge(env), "update", "(JF[II)V");
+            env->CallVoidMethod(d->java.get(), method, jlong(request.revision), jfloat(request.zoomRatio), packed.get(), trigger ? jint(*trigger) : -1);
             jvm::Check(env);
-        } catch (const std::exception&) {}
+        } catch (const std::exception&) {
+            if (!trigger && request.torchStrengthLevel) ReportTorchError(d, request.revision, "Cannot submit the video torch request.");
+        }
     }
     void CloseDirectVideoCamera(std::uint64_t handle) {
         std::shared_ptr<Device> d;
