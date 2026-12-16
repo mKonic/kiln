@@ -716,6 +716,19 @@ impl Player {
         let c = CMediaItems::new(items);
         unsafe { sys::kiln_player_add_media_items_with_drm(self.0, index.unwrap_or(-1), c.items.as_ptr(), c.items.len()) }
     }
+    /// Loads a playlist with optional app-owned offline key-set IDs. Each `Some` must be
+    /// nonempty and correspond to an item with DRM configured. Invalid input leaves the playlist alone.
+    pub fn set_media_items_with_offline_keys(&self, items: &[MediaItem], key_sets: &[Option<&[u8]>], reset_position: bool) -> bool {
+        let Some(c) = CMediaItems::with_offline_keys(items, key_sets) else { return false; };
+        unsafe { sys::kiln_player_set_media_items_with_drm(self.0, c.base.items.as_ptr(), c.base.items.len(), reset_position) }
+        true
+    }
+    /// Inserts items with optional app-owned offline key sets; `None` index appends.
+    pub fn add_media_items_with_offline_keys(&self, index: Option<i32>, items: &[MediaItem], key_sets: &[Option<&[u8]>]) -> bool {
+        let Some(c) = CMediaItems::with_offline_keys(items, key_sets) else { return false; };
+        unsafe { sys::kiln_player_add_media_items_with_drm(self.0, index.unwrap_or(-1), c.base.items.as_ptr(), c.base.items.len()) }
+        true
+    }
     pub fn move_media_items(&self, from: i32, to: i32, new_index: i32) { unsafe { sys::kiln_player_move_media_items(self.0, from, to, new_index) } }
     pub fn remove_media_items(&self, from: i32, to: i32) { unsafe { sys::kiln_player_remove_media_items(self.0, from, to) } }
     pub fn prepare(&self) { unsafe { sys::kiln_player_prepare(self.0) } }
@@ -807,7 +820,35 @@ struct CMediaItems {
     _configs: Vec<Box<sys::kiln_media_drm_configuration>>,
     items: Vec<sys::kiln_media_item_with_drm>,
 }
+struct CMediaItemsWithKeys<'a> {
+    base: CMediaItems,
+    _configs: Vec<Box<sys::kiln_media_offline_drm_configuration>>,
+    _keys: &'a [Option<&'a [u8]>],
+}
 impl CMediaItems {
+    fn with_offline_keys<'a>(items: &[MediaItem], keys: &'a [Option<&'a [u8]>]) -> Option<CMediaItemsWithKeys<'a>> {
+        if items.len() != keys.len() || items.iter().zip(keys).any(|(item, key)| {
+            key.is_some_and(|id| item.drm.is_none() || id.is_empty() || id.len() > i32::MAX as usize)
+        }) { return None; }
+        let mut base = Self::new(items);
+        let mut configs = Vec::new();
+        for (item, key) in base.items.iter_mut().zip(keys) {
+            if let Some(id) = key {
+                let mut extended: Box<sys::kiln_media_offline_drm_configuration> = Box::new(unsafe { std::mem::zeroed() });
+                unsafe {
+                    sys::kiln_media_offline_drm_configuration_init(extended.as_mut());
+                    let size = extended.base.size;
+                    extended.base = *item.drm;
+                    extended.base.size = size;
+                }
+                extended.key_set_id = id.as_ptr();
+                extended.key_set_id_size = id.len();
+                item.drm = std::ptr::from_ref(&extended.base);
+                configs.push(extended);
+            }
+        }
+        Some(CMediaItemsWithKeys { base, _configs: configs, _keys: keys })
+    }
     fn new(items: &[MediaItem]) -> Self {
         let mut strings = Vec::new();
         let mut keep = |s: &str| -> *const std::ffi::c_char { let b = CStrBuf::new(s); let p = b.ptr(); strings.push(b); p };

@@ -1170,6 +1170,15 @@ typedef struct kiln_media_drm_configuration {
     bool force_default_license_uri;
 } kiln_media_drm_configuration;
 KILN_API void kiln_media_drm_configuration_init(kiln_media_drm_configuration* options);
+/* Initialize this extended configuration, supply the app-owned ID, then assign &base to
+ * kiln_media_item_with_drm.drm. The playlist copies the ID before returning. Empty IDs are
+ * invalid and never turn an offline item into a streaming-license request. */
+typedef struct kiln_media_offline_drm_configuration {
+    kiln_media_drm_configuration base;
+    const uint8_t* key_set_id;
+    size_t key_set_id_size;
+} kiln_media_offline_drm_configuration;
+KILN_API void kiln_media_offline_drm_configuration_init(kiln_media_offline_drm_configuration* options);
 /* A separate item wrapper keeps the old kiln_media_item array layout unchanged. Initialize
  * item with kiln_media_item_init. NULL drm means there is no DRM session for this item. */
 typedef struct kiln_media_item_with_drm {

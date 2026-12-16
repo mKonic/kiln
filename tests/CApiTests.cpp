@@ -1723,11 +1723,32 @@ TEST(CApiDrmPlaylistCopiesOptionsWithoutChangingLegacyItems) {
         player.seekTo(2, 0);
         player.seekTo(3, 0);
         player.setMediaItemsWithDrm({ items[1] });
+        kiln_media_offline_drm_configuration offline;
+        kiln_media_offline_drm_configuration_init(&offline);
+        std::ranges::copy(media::stream::kClearkeyUuid, offline.base.scheme_uuid);
+        std::uint8_t keyId[]{ 9, 8, 7 };
+        offline.key_set_id = keyId;
+        offline.key_set_id_size = sizeof(keyId);
+        items[0].item.uri = "asset:///offline.mp4";
+        items[0].drm = &offline.base;
+        player.addMediaItemsWithDrm({ items[0] });
+        keyId[0] = 0;
+        player.seekTo(1, 0);
+        offline.key_set_id = nullptr;
+        items[0].item.uri = "asset:///bad-offline.mp4";
+        player.addMediaItemsWithDrm({ items[0] });
+        player.seekTo(2, 0);
     });
     h.Pump();
     std::erase_if(loads, [](const auto& load) { return load.uri.empty(); });
-    CHECK(loads.size() == 5);
-    if (loads.size() != 5) return;
+    CHECK(loads.size() == 7);
+    if (loads.size() != 7) return;
+    CHECK(loads[5].uri == "asset:///offline.mp4" && loads[5].drmConfiguration);
+    if (auto& drm = loads[5].drmConfiguration)
+        CHECK((drm->offlineLicenseKeySetId == std::vector<std::uint8_t>{ 9, 8, 7 }));
+    CHECK(loads[6].uri == "asset:///bad-offline.mp4" && loads[6].drmConfiguration);
+    if (auto& drm = loads[6].drmConfiguration)
+        CHECK(drm->offlineLicenseKeySetId && drm->offlineLicenseKeySetId->empty());
     CHECK(loads[0].uri == "asset:///legacy-one.mp4" && loads[1].uri == "asset:///legacy-two.mp4");
     CHECK(!loads[0].drmConfiguration && !loads[1].drmConfiguration && !loads[3].drmConfiguration && !loads[4].drmConfiguration);
     CHECK(loads[2].uri == "asset:///encrypted.mp4" && loads[2].drmConfiguration);

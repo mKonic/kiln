@@ -1789,6 +1789,12 @@ namespace {
         std::copy_n(drm->scheme_uuid, config.scheme.size(), config.scheme.begin());
         config.licenseUri = ToString(drm->license_uri);
         config.forceDefaultLicenseUri = drm->force_default_license_uri;
+        if (drm->size >= sizeof(kiln_media_offline_drm_configuration)) {
+            const auto& offline = *reinterpret_cast<const kiln_media_offline_drm_configuration*>(drm);
+            auto& id = config.offlineLicenseKeySetId.emplace();
+            if (offline.key_set_id && offline.key_set_id_size > 0 && offline.key_set_id_size <= std::size_t(INT32_MAX))
+                id.assign(offline.key_set_id, offline.key_set_id + offline.key_set_id_size);
+        }
         for (std::size_t i = 0; drm->headers && i < drm->header_count; ++i) {
             const auto& h = drm->headers[i];
             if (h.name && h.name[0] && h.value) config.licenseRequestHeaders.emplace_back(h.name, h.value);
@@ -1826,6 +1832,11 @@ KILN_API void kiln_media_drm_configuration_init(kiln_media_drm_configuration* op
     if (!options) return;
     *options = {};
     options->size = sizeof *options;
+}
+KILN_API void kiln_media_offline_drm_configuration_init(kiln_media_offline_drm_configuration* options) {
+    if (!options) return;
+    *options = {};
+    options->base.size = sizeof *options;
 }
 KILN_API void kiln_player_set_media_items(kiln_player* p, const kiln_media_item* items, size_t count, bool reset) {
     TRY { if (p) p->player->SetMediaItems(ToMediaItems(items, count), reset); } CATCH_VOID
