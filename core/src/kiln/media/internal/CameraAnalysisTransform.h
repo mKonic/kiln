@@ -50,6 +50,24 @@ namespace kiln::media::detail {
         }
     }
 
+    inline std::array<float, 9> InvertAnalysisTransform(const std::array<float, 9>& a) {
+        const float det = a[0] * a[4] - a[1] * a[3]; // Nonzero for the validated active array and buffer.
+        return { a[4] / det, -a[1] / det, (a[1] * a[5] - a[4] * a[2]) / det,
+            -a[3] / det, a[0] / det, (a[3] * a[2] - a[0] * a[5]) / det, 0, 0, 1 };
+    }
+
+    inline std::optional<std::array<float, 9>> AnalysisSensorToView(ui::IntRect sensor, ui::IntSize buffer,
+                                                                     ui::IntSize element, int rotation, bool mirror) {
+        auto a = AnalysisSensorToBuffer(sensor, buffer, 0);
+        if (!a || element.width <= 0 || element.height <= 0 || AnalysisQuarterTurn(rotation) < 0) return {};
+        auto b = PreviewTransform(rotation, mirror, float(element.width), float(element.height));
+        const float sx = float(element.width) / float(buffer.width), sy = float(element.height) / float(buffer.height);
+        // CameraPreview draws the full buffer stretched into the element, then transforms it.
+        const float bx = b[0] * sx, by = b[1] * sy, dx = b[3] * sx, dy = b[4] * sy;
+        return std::array<float, 9>{ bx * (*a)[0], by * (*a)[4], bx * (*a)[2] + by * (*a)[5] + b[2],
+            dx * (*a)[0], dy * (*a)[4], dx * (*a)[2] + dy * (*a)[5] + b[5], 0, 0, 1 };
+    }
+
     inline bool CoversAnalysisPlane(const ImagePlane& plane, int w, int h, int bytes) {
         if (!plane.data || w <= 0 || h <= 0 || plane.rowStride <= 0 || plane.pixelStride < bytes) return false;
         const auto endOfRow = std::uint64_t(w - 1) * plane.pixelStride + bytes;

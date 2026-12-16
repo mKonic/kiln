@@ -1489,6 +1489,12 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   before returning from the callback. PRIVATE accepts rotation metadata only, not buffer rotation.
   `ImageFrame::sensorToBufferTransform` carries CameraX's row-major analysis transform metadata
   when the camera declares an active array. Explicitly routed analysis uses its physical sensor.
+  For `ImageAnalysisOptions::coordinates`, `AnalysisCoordinates::Original` leaves coordinates alone,
+  `Sensor` supplies the inverse of the image's sensor-to-buffer matrix, and `ViewReferenced`
+  supplies the sensor-to-view matrix of the selected `CameraPreview` in element-local pixels.
+  The latter is absent until that preview is visible and configured, and when the analysis and
+  preview do not use the same sensor. Read the per-frame `coordinateTransform` instead of retaining
+  the last valid matrix across a resize, hide, or rebind.
   To post results back without blocking the analyzer, capture the main `rt::Dispatcher::Main()` on the UI thread
   and call its `PostFromAnyThread`.
 * **Auto-rotation.** Set `CameraOptions::autoRotationEnabled` to follow the device's physical

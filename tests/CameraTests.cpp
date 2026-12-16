@@ -253,6 +253,90 @@ TEST(CameraPreviewBindingsIgnoreReplacedWindowsAndCameraInstances) {
     CHECK(host.configures == reattached + 1 && !host.outputs.preview.nativeWindow);
 }
 
+TEST(CameraAnalysisCoordinatesFollowVisibleMatchingPreviewAndIgnoreOldWindows) {
+    FakeCamera fake;
+    fake.info.facing = LensFacing::Front;
+    fake.info.yuvSizes = { { 640, 480 } };
+    fake.Install();
+    const auto options = CameraOptions{ .imageAnalysis = ImageAnalysisOptions{ .coordinates = AnalysisCoordinates::ViewReferenced } };
+    std::optional<std::array<float, 9>> transform;
+    ImageFrame frame{ .width = 640, .height = 480 };
+    const auto read = [&](const ImageFrame& f) { transform = f.coordinateTransform; };
+    Camera camera("0", options);
+    camera.SetAnalyzer(read);
+    auto binding = camera.PreviewBinding(CameraPreviewStream::Primary);
+    CHECK(bool(binding.geometry) && !camera.PreviewBinding(CameraPreviewStream::Secondary).geometry);
+    if (!binding.geometry) return;
+    int original = 0, replacement = 0;
+    binding.update({ &original }, { 640, 480 }, true);
+    binding.geometry({ &original }, { 240, 320 }, 90);
+    fake.callbacks.onAnalysisFrame(frame);
+    CHECK(!transform); // The camera isn't open yet.
+    fake.callbacks.onOpened();
+    fake.callbacks.onAnalysisFrame(frame);
+    CHECK(transform.has_value());
+    if (transform) {
+        CHECK_NEAR((*transform)[0], 0, 0.001f);
+        CHECK_NEAR((*transform)[1] * 600 + (*transform)[2], 240, 0.001f);
+        CHECK_NEAR((*transform)[3] * 800 + (*transform)[5], 320, 0.001f);
+        CHECK_NEAR((*transform)[4], 0, 0.001f);
+    }
+    binding.geometry({ &original }, {}, 90); // Unplaced but retains its camera surface.
+    fake.callbacks.onAnalysisFrame(frame);
+    CHECK(!transform && fake.outputs.preview.nativeWindow == &original);
+    binding.geometry({ &original }, { 300, 400 }, 90);
+    fake.callbacks.onAnalysisFrame(frame);
+    CHECK(transform && std::abs((*transform)[1] * 600 - 300) < 0.001f);
+    binding.update({ &replacement }, { 640, 480 }, true);
+    binding.geometry({ &original }, { 240, 320 }, 90);
+    fake.callbacks.onAnalysisFrame(frame);
+    CHECK(!transform); // A replaced node cannot restore stale geometry.
+    binding.geometry({ &replacement }, { 320, 240 }, 0);
+    binding.update({ &original }, {}, false);
+    fake.callbacks.onAnalysisFrame(frame);
+    CHECK(transform && std::abs((*transform)[0] * 800 + 320) < 0.001f && fake.outputs.preview.nativeWindow == &replacement);
+    binding.update({ &replacement }, {}, false);
+    fake.callbacks.onAnalysisFrame(frame);
+    CHECK(!transform);
+
+    auto host = GetCameraHost();
+    host.physicalCameras = [](const std::string&) {
+        return std::vector<PhysicalCameraInfo>{ { .id = "preview", .previewSizes = { { 640, 480 } }, .activeArray = { 0, 0, 800, 600 } } };
+    };
+    SetCameraHost(std::move(host));
+    auto mismatched = options;
+    mismatched.physicalCameras.preview = "preview";
+    Camera routed("0", mismatched);
+    routed.SetAnalyzer(read);
+    fake.callbacks.onOpened();
+    const auto physical = routed.PreviewBinding(CameraPreviewStream::Primary);
+    physical.update({ &original }, { 640, 480 }, true);
+    physical.geometry({ &original }, { 320, 240 }, 0);
+    fake.callbacks.onAnalysisFrame(frame);
+    CHECK(!transform); // No calibration from analysis's logical sensor to the physical preview.
+}
+
+TEST(CameraAnalysisCoordinatesInvertSensorMetadataAndLeaveOriginalUntouched) {
+    FakeCamera fake;
+    fake.info.activeArray = { 10, 20, 810, 620 };
+    fake.info.yuvSizes = { { 640, 480 } };
+    fake.Install();
+    for (const auto system : { AnalysisCoordinates::Original, AnalysisCoordinates::Sensor }) {
+        Camera camera("0", { .imageAnalysis = ImageAnalysisOptions{ .coordinates = system } });
+        fake.callbacks.onOpened();
+        camera.SetAnalyzer([&](const ImageFrame& f) {
+            CHECK(f.sensorToBufferTransform.has_value());
+            CHECK(f.coordinateTransform.has_value() == (system == AnalysisCoordinates::Sensor));
+            if (const auto& m = f.coordinateTransform) {
+                CHECK_NEAR((*m)[0], 1.25f, 0.001f);
+                CHECK_NEAR((*m)[2], 10, 0.001f);
+                CHECK_NEAR((*m)[5], 20, 0.001f);
+            }
+        });
+        fake.callbacks.onAnalysisFrame({ .width = 640, .height = 480 });
+    }
+}
+
 TEST(CameraAutoRotationUsesHysteresisAndSnapshotsQueuedShots) {
     struct Reset { ~Reset() { ui::SetSensorHost({}); } } reset;
     auto reading = [](int degrees, float z = 0.0f) {

@@ -492,6 +492,9 @@ namespace kiln::media {
             AnalysisFormat format = AnalysisFormat::Yuv420;
             bool rotateOutput = false;
             ui::IntRect sensorActiveArray;
+            AnalysisCoordinates coordinates = AnalysisCoordinates::Original;
+            std::mutex viewMutex; // Never held across app analysis or conversion.
+            std::optional<std::array<float, 9>> sensorToView;
             std::atomic<int> rotation{ 0 };
             std::vector<std::uint8_t> rgba, rotated, nv21;
             void Deliver(ImageFrame f) {
@@ -520,10 +523,38 @@ namespace kiln::media {
                 }
                 if (format == AnalysisFormat::Nv21 && !detail::ConvertAnalysisToNv21(f, nv21)) return;
                 f.sensorToBufferTransform = detail::AnalysisSensorToBuffer(sensorActiveArray, sourceSize, bufferRotation);
+                f.coordinateTransform.reset();
+                if (coordinates == AnalysisCoordinates::Sensor && f.sensorToBufferTransform)
+                    f.coordinateTransform = detail::InvertAnalysisTransform(*f.sensorToBufferTransform);
+                else if (coordinates == AnalysisCoordinates::ViewReferenced) {
+                    std::lock_guard viewLock(viewMutex);
+                    f.coordinateTransform = sensorToView;
+                }
                 analyzer(f);
             }
         };
         std::shared_ptr<Analysis> analysis = std::make_shared<Analysis>();
+        ui::IntSize viewfinderSize;
+        int viewfinderRotation = 0;
+        bool configuredPreview = false;
+
+        bool IsAnalysisViewfinder(CameraPreviewStream stream) const {
+            return analysis->coordinates == AnalysisCoordinates::ViewReferenced && options.imageAnalysis->viewfinder == stream;
+        }
+        void UpdateAnalysisView() {
+            if (analysis->coordinates != AnalysisCoordinates::ViewReferenced) return;
+            const auto stream = options.imageAnalysis->viewfinder;
+            std::optional<std::array<float, 9>> transform;
+            const auto& sensorId = PreviewPhysicalId(stream);
+            if (open && configuredPreview && PreviewWindow(stream).nativeWindow && sensorId == outputs.physicalCameras.imageAnalysis) {
+                const auto* sensor = Physical(sensorId);
+                const auto previewSize = stream == CameraPreviewStream::Primary ? outputs.previewSize : outputs.secondaryPreviewSize;
+                transform = detail::AnalysisSensorToView(sensor ? sensor->activeArray : info.activeArray, previewSize,
+                    viewfinderSize, viewfinderRotation, (sensor ? sensor->facing : info.facing) == LensFacing::Front);
+            }
+            std::lock_guard lock(analysis->viewMutex);
+            analysis->sensorToView = transform;
+        }
         int targetRotation = 0;
         std::optional<int> sensorRotation;
         ui::SensorSubscription rotationSensor;
@@ -650,7 +681,12 @@ namespace kiln::media {
             if (!open || !Host().configure) return true;
             if (Extended() || torchStrengthDone) ++requestRevision;
             applied = Request();
-            return Host().configure(handle, outputs, applied);
+            configuredPreview = false;
+            UpdateAnalysisView();
+            const bool configured = Host().configure(handle, outputs, applied);
+            configuredPreview = configured;
+            UpdateAnalysisView();
+            return configured;
         }
 
         bool RequiresExplicitOutputs() const {
@@ -747,6 +783,7 @@ namespace kiln::media {
         // The camera is gone: pending operations fail as CameraX's do when it closes.
         void Lost() {
             open = false;
+            UpdateAnalysisView();
             rotationSensor.Reset();
             sensorRotation.reset();
             UpdateAnalysisRotation();
@@ -1247,6 +1284,7 @@ namespace kiln::media {
             }
             m.analysis->format = analysis.format;
             m.analysis->rotateOutput = analysis.outputImageRotationEnabled;
+            m.analysis->coordinates = analysis.coordinates;
             m.analysis->sensorActiveArray = sensor ? sensor->activeArray : m.info.activeArray;
             m.analysis->rotation = m.Rotation(routes.imageAnalysis, 0);
         }
@@ -2092,12 +2130,21 @@ namespace kiln::media {
         // The weak reference keeps the make_shared allocation (the key) from being reused
         // while a forgotten composition still holds a callback for this camera.
         const auto key = reinterpret_cast<std::uintptr_t>(m_Impl.get()) | std::uintptr_t(stream == CameraPreviewStream::Secondary);
-        return { key, [weak = std::weak_ptr(m_Impl), stream](ui::PlatformSurface window, ui::IntSize size, bool attach) {
+        detail::CameraPreviewBinding binding{ key, [weak = std::weak_ptr(m_Impl), stream](ui::PlatformSurface window, ui::IntSize size, bool attach) {
             if (auto camera = weak.lock()) {
                 if (attach) camera->SetPreviewSurface(window, size, stream);
                 else if (camera->PreviewWindow(stream) == window) camera->SetPreviewSurface({}, {}, stream);
             }
         } };
+        if (m_Impl->IsAnalysisViewfinder(stream))
+            binding.geometry = [weak = std::weak_ptr(m_Impl), stream](ui::PlatformSurface window, ui::IntSize size, int rotation) {
+                if (auto camera = weak.lock(); camera && window.nativeWindow && camera->PreviewWindow(stream) == window) {
+                    camera->viewfinderSize = size;
+                    camera->viewfinderRotation = rotation;
+                    camera->UpdateAnalysisView();
+                }
+            };
+        return binding;
     }
     void Camera::Impl::SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream) {
         auto& m = *this;
@@ -2135,6 +2182,10 @@ namespace kiln::media {
             return;
         }
         const bool detach = m.Extended() && m.HasPreview() && !surface.nativeWindow;
+        if (m.IsAnalysisViewfinder(stream)) {
+            m.viewfinderSize = {};
+            m.UpdateAnalysisView();
+        }
         window = surface;
         dimensions = size;
         m.Configure();

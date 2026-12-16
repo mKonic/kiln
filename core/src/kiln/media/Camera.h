@@ -256,12 +256,16 @@ namespace kiln::media {
     // ImageAnalysis.OUTPUT_IMAGE_FORMAT_*.
     enum class AnalysisFormat { Yuv420 = 1, Rgba8888 = 2, Nv21 = 3, Private = 4 };
     enum class AnalysisBackpressure { KeepOnlyLatest, BlockProducer };
+    enum class CameraPreviewStream { Primary, Secondary };
+    enum class AnalysisCoordinates { Original = 0, ViewReferenced = 1, Sensor = 2 };
     struct ImageAnalysisOptions {
         AnalysisFormat format = AnalysisFormat::Yuv420;
         ui::IntSize targetResolution{ 640, 480 };   // DEFAULT_TARGET_RESOLUTION, sensor-oriented
         AnalysisBackpressure backpressure = AnalysisBackpressure::KeepOnlyLatest;
         int queueDepth = 6; // BlockProducer only; includes the frame being analyzed.
         bool outputImageRotationEnabled = false; // Rotate the actual planes, not just metadata.
+        AnalysisCoordinates coordinates = AnalysisCoordinates::Original;
+        CameraPreviewStream viewfinder = CameraPreviewStream::Primary; // ViewReferenced only.
     };
     // An analysis frame (ImageProxy), valid only during the analyzer's call: YUV_420_888's three
     // planes, one RGBA_8888 plane, or a PRIVATE hardware buffer with no CPU planes. Nv21 has
@@ -284,6 +288,9 @@ namespace kiln::media {
         AHardwareBuffer* hardwareBuffer = nullptr;
         // CameraX ImageInfo transform metadata, row-major and absent if no active array is known.
         std::optional<std::array<float, 9>> sensorToBufferTransform;
+        // Row-major: Sensor is buffer -> sensor; ViewReferenced is sensor -> preview element pixels.
+        // Original, missing calibration, and an unavailable viewfinder have no transform.
+        std::optional<std::array<float, 9>> coordinateTransform;
     };
     // ImageProcessingUtil.convertYUVToRGB: libyuv's Android420ToABGR with full-swing BT.601
     // (kYvuJPEGConstants), RGBA bytes, width * 4 a row.
@@ -499,7 +506,6 @@ namespace kiln::media {
 
     // The session's outputs: the preview surface (none: no preview yet), a JPEG stream for still
     // capture and a YUV_420_888 stream for analysis (an empty size: none).
-    enum class CameraPreviewStream { Primary, Secondary };
     enum class StillBufferFormat { Jpeg = 0, JpegR = 1, Yuv420 = 2 };
     struct CameraOutputs {
         ui::PlatformSurface preview;
@@ -616,6 +622,8 @@ namespace kiln::media {
         struct CameraPreviewBinding {
             std::uintptr_t key = 0;
             kiln::Function<void(ui::PlatformSurface, ui::IntSize, bool attach)> update;
+            // Only present for the selected analysis viewfinder. Empty size means not visible.
+            kiln::Function<void(ui::PlatformSurface, ui::IntSize, int rotation)> geometry;
         };
     }
 

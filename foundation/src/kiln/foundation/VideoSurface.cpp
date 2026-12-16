@@ -94,6 +94,25 @@ namespace kiln::foundation {
         m = OnSizeChanged(m, [&elementSize](ui::IntSize s) { elementSize.Set(s); });
         media::Camera* cam = &camera;
         auto binding = camera.PreviewBinding(stream);
+        struct PreviewGeometry {
+            decltype(binding.geometry) publish;
+            Surface window;
+            ui::IntSize element;
+            int rotation = 0;
+            bool visible = false;
+            void Update() const { if (window.nativeWindow) publish(window, visible ? element : ui::IntSize{}, rotation); }
+        };
+        const auto key = rt::Key(std::int64_t(binding.key));
+        std::shared_ptr<PreviewGeometry> geometry;
+        if (binding.geometry) {
+            geometry = c.Remember<std::shared_ptr<PreviewGeometry>>([&] {
+                return std::make_shared<PreviewGeometry>(PreviewGeometry{ std::move(binding.geometry) });
+            }, {}, key);
+            m = OnVisibilityChanged(m, [geometry](bool visible) {
+                geometry->visible = visible;
+                geometry->Update();
+            }, 0, 0.0f);
+        }
         // CameraController's gestures: a tap focuses and meters there, a pinch zooms (twice as fast).
         if (options.tapToFocus) {
             auto onFocus = std::make_shared<kiln::Function<void(bool)>>(std::move(options.onTapToFocus));
@@ -124,11 +143,22 @@ namespace kiln::foundation {
         std::optional<std::array<float, 9>> transform;
         const ui::IntSize e = elementSize.Get();
         if (e.width > 0 && e.height > 0) transform = media::PreviewTransform(rotation, mirror, float(e.width), float(e.height));
-        const auto key = rt::Key(std::int64_t(binding.key));
-        AndroidEmbeddedExternalSurface(m, true, size, transform, [update = std::move(binding.update), size](AndroidExternalSurfaceScope& scope) {
-            scope.OnSurface([update, size](SurfaceCoroutineScope& surface, Surface window, int, int) -> rt::Task<> {
+        if (geometry) c.SideEffect([geometry, e, rotation] {
+            geometry->element = e;
+            geometry->rotation = rotation;
+            geometry->Update();
+        });
+        AndroidEmbeddedExternalSurface(m, true, size, transform, [update = std::move(binding.update), size, geometry](AndroidExternalSurfaceScope& scope) {
+            scope.OnSurface([update, size, geometry](SurfaceCoroutineScope& surface, Surface window, int, int) -> rt::Task<> {
                 update(window, size, true);
-                surface.OnDestroyed([update](Surface destroyed) { update(destroyed, {}, false); });
+                if (geometry) {
+                    geometry->window = window;
+                    geometry->Update();
+                }
+                surface.OnDestroyed([update, geometry](Surface destroyed) {
+                    if (geometry && geometry->window == destroyed) geometry->window = {};
+                    update(destroyed, {}, false);
+                });
                 co_return;
             });
         }, key);
