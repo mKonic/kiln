@@ -535,6 +535,7 @@ namespace kiln::media {
         ui::IntSize rawSize;
         int analysisFifoDepth = 0; // Zero: keep only latest. Positive: block the producer at this depth.
         bool privateAnalysis = false;
+        bool embeddedPreview = false; // The primary output is our GPU-sampled PRIVATE reader.
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {
@@ -599,6 +600,8 @@ namespace kiln::media {
         };
         kiln::Function<std::uint64_t(const std::string&, Callbacks)> openRaw;
         kiln::Function<void(std::uint64_t, const CameraRequest&, int quality, int rotation, RawCallbacks)> captureRaw;
+        // Optional ordinary single-preview owner. Zero leaves the existing host in charge.
+        kiln::Function<std::uint64_t(const std::string&, ui::IntSize, Callbacks)> openRegularPreview;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();

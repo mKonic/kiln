@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.hardware.camera2.CameraAccessException;
+import android.hardware.display.DisplayManager;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraConstrainedHighSpeedCaptureSession;
@@ -30,8 +31,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executor;
 
-/** Owns stock Camera2 sessions with either a constrained burst or a negotiated HDR output. */
-final class KilnCameraVideoSession {
+/** Owns Camera2 surface sessions: regular Preview, constrained capture, or HDR recording. */
+final class KilnCameraSurfaceSession {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Executor executor = main::post;
     private final long handle;
@@ -39,7 +40,14 @@ final class KilnCameraVideoSession {
     private final Size size;
     private final Range<Integer> rate;
     private final boolean withPreview;
-    private final long hdrProfile; // zero means constrained high speed
+    private enum Kind { REGULAR_PREVIEW, HIGH_SPEED, HDR }
+    private final Kind kind;
+    private final long hdrProfile;
+    private long[] streamUseCases;
+    private boolean preferPreview;
+    private long previewAreaLimit;
+    private long previewRole;
+    private Range<Integer> boostRate;
     private Range<Integer> hdrRate;
     private Range<Integer> previewRate;
     private Set<CaptureRequest.Key<?>> keys = Set.of();
@@ -52,7 +60,7 @@ final class KilnCameraVideoSession {
 
     private static native void nativeOpened(long handle);
     private static native void nativeError(long handle, int error, String message);
-    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength, int requestAe, int resultAe, int boost, int stabilization);
+    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength, int requestAe, int resultAe, int boost, int stabilization, int exposure);
     private static native void nativeRequestError(long handle, long revision, String message);
 
     private static final class Outputs {
@@ -62,17 +70,21 @@ final class KilnCameraVideoSession {
         Outputs(Surface preview, Surface encoder) { this.preview = preview; this.encoder = encoder; }
     }
 
-    private KilnCameraVideoSession(long handle, String id, int width, int height, int min, int max, boolean withPreview, long hdrProfile) {
+    private KilnCameraSurfaceSession(long handle, String id, int width, int height, int min, int max, boolean withPreview,
+                                     long hdrProfile, boolean regularPreview) {
         this.handle = handle;
         this.id = id;
         size = new Size(width, height);
         rate = new Range<>(min, max);
         this.withPreview = withPreview;
         this.hdrProfile = hdrProfile;
+        kind = regularPreview ? Kind.REGULAR_PREVIEW : hdrProfile == 0 ? Kind.HIGH_SPEED : Kind.HDR;
     }
 
-    static KilnCameraVideoSession open(long handle, String id, int width, int height, int min, int max, boolean withPreview, long hdrProfile) {
-        KilnCameraVideoSession owner = new KilnCameraVideoSession(handle, id, width, height, min, max, withPreview, hdrProfile);
+    static KilnCameraSurfaceSession open(long handle, String id, int width, int height, int min, int max, boolean withPreview,
+                                         long hdrProfile, boolean regularPreview) {
+        if (regularPreview && (Build.VERSION.SDK_INT < 33 || !Api33.canAssignPreviewRole(id, width, height))) return null;
+        KilnCameraSurfaceSession owner = new KilnCameraSurfaceSession(handle, id, width, height, min, max, withPreview, hdrProfile, regularPreview);
         return owner.main.post(owner::openNow) ? owner : null;
     }
 
@@ -85,7 +97,7 @@ final class KilnCameraVideoSession {
         try {
             CameraCharacteristics info = manager.getCameraCharacteristics(id);
             var map = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            if (hdrProfile == 0) {
+            if (kind == Kind.HIGH_SPEED) {
                 int[] capabilities = info.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
                 if (capabilities == null || Arrays.stream(capabilities).noneMatch(c ->
                         c == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_CONSTRAINED_HIGH_SPEED_VIDEO) || map == null) {
@@ -99,6 +111,16 @@ final class KilnCameraVideoSession {
                 }
                 var idle = new Range<>(30, rate.getUpper());
                 previewRate = ranges.contains(idle) ? idle : rate;
+            } else if (kind == Kind.REGULAR_PREVIEW) {
+                if (Build.VERSION.SDK_INT >= 33) streamUseCases = Api33.roles(info);
+                preferPreview = samsungWithLowLightBoost(info);
+                previewAreaLimit = previewAreaLimit(context);
+                final var ranges = info.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+                if (ranges != null) for (var candidate : ranges) {
+                    if (candidate.getUpper() <= 30 && (boostRate == null || candidate.getUpper() > boostRate.getUpper() ||
+                            (candidate.getUpper().equals(boostRate.getUpper()) && candidate.getLower() < boostRate.getLower())))
+                        boostRate = candidate;
+                }
             } else {
                 if (Build.VERSION.SDK_INT < 33 || !Api33.supports(info, hdrProfile, withPreview) || map == null) {
                     fail(4, "The camera does not declare the requested HDR output combination.");
@@ -140,7 +162,7 @@ final class KilnCameraVideoSession {
     }
 
     /** All JNI control calls run on the camera's dispatcher, Android's main looper. */
-    boolean setPreview(Surface next, long revision, float zoom, int[] values) {
+    boolean setPreview(Surface next, int width, int height, boolean embedded, long revision, float zoom, int[] values) {
         if (!active() || (!withPreview && next != null)) { if (next != null) next.release(); return false; }
         var snapshot = new KilnCameraExtensionRequest(revision, zoom, values);
         if (encoder != null && rejectsStabilizedHdr(snapshot)) {
@@ -149,6 +171,8 @@ final class KilnCameraVideoSession {
         }
         Surface old = preview;
         preview = next;
+        previewRole = kind == Kind.REGULAR_PREVIEW && next != null && embedded
+            ? KilnCameraPreviewRole.select(streamUseCases, preferPreview, previewAreaLimit, width, height) : 0;
         controls = snapshot;
         boolean accepted = configure();
         releaseIfUnused(old);
@@ -157,7 +181,7 @@ final class KilnCameraVideoSession {
 
     boolean setEncoder(Surface next) {
         if (!active()) { if (next != null) next.release(); return next == null; }
-        if (next != null && (encoder != null || rejectsStabilizedHdr(controls))) { next.release(); return false; }
+        if (next != null && (kind == Kind.REGULAR_PREVIEW || encoder != null || rejectsStabilizedHdr(controls))) { next.release(); return false; }
         Surface old = encoder;
         encoder = next;
         boolean accepted = configure();
@@ -172,7 +196,9 @@ final class KilnCameraVideoSession {
                 size.getWidth(), size.getHeight());
     }
 
-    private boolean configure() {
+    private boolean configure() { return configure(previewRole); }
+
+    private boolean configure(long role) {
         retire();
         if (preview == null && encoder == null) {
             if (controls != null && controls.revision != 0)
@@ -182,10 +208,14 @@ final class KilnCameraVideoSession {
         final Outputs out = new Outputs(preview, encoder);
         try {
             List<OutputConfiguration> surfaces = new ArrayList<>(2);
-            if (out.preview != null) surfaces.add(new OutputConfiguration(out.preview));
+            if (out.preview != null) {
+                var previewConfig = new OutputConfiguration(out.preview);
+                if (role != 0 && Build.VERSION.SDK_INT >= 33) Api33.setRole(previewConfig, role);
+                surfaces.add(previewConfig);
+            }
             if (out.encoder != null) {
                 var target = new OutputConfiguration(out.encoder);
-                if (hdrProfile != 0) {
+                if (kind == Kind.HDR) {
                     if (Build.VERSION.SDK_INT < 33) throw new IllegalStateException("HDR requires API 33");
                     Api33.setProfile(target, hdrProfile);
                 }
@@ -193,11 +223,11 @@ final class KilnCameraVideoSession {
             }
             current = out;
             allocated.add(out);
-            var config = new SessionConfiguration(hdrProfile == 0 ? SessionConfiguration.SESSION_HIGH_SPEED
+            var config = new SessionConfiguration(kind == Kind.HIGH_SPEED ? SessionConfiguration.SESSION_HIGH_SPEED
                     : SessionConfiguration.SESSION_REGULAR, surfaces, executor,
                 new CameraCaptureSession.StateCallback() {
                     @Override public void onConfigured(CameraCaptureSession session) {
-                        if ((session instanceof CameraConstrainedHighSpeedCaptureSession) != (hdrProfile == 0)) {
+                        if ((session instanceof CameraConstrainedHighSpeedCaptureSession) != (kind == Kind.HIGH_SPEED)) {
                             session.close();
                             if (current == out) fail(4, "The camera did not create the requested session type.");
                             return;
@@ -208,14 +238,16 @@ final class KilnCameraVideoSession {
                     }
                     @Override public void onConfigureFailed(CameraCaptureSession session) {
                         session.close();
-                        if (current == out) fail(4, "The camera rejected the requested video surfaces.");
+                        if (current != out || closed) return;
+                        if (role != 0) configure(0);
+                        else fail(4, "The camera rejected the requested surfaces.");
                     }
                     @Override public void onClosed(CameraCaptureSession session) {
                         release(out);
                         if (current == out && !closed) fail(4, "The video capture session closed.");
                     }
                 });
-            if (hdrProfile != 0 && controls != null && controls.stabilization() >= 0) {
+            if (kind != Kind.HIGH_SPEED && controls != null && controls.stabilization() >= 0) {
                 var parameters = camera.createCaptureRequest(out.encoder == null ? CameraDevice.TEMPLATE_PREVIEW : CameraDevice.TEMPLATE_RECORD);
                 controls.setStabilization(parameters);
                 config.setSessionParameters(parameters.build());
@@ -225,7 +257,8 @@ final class KilnCameraVideoSession {
         } catch (CameraAccessException | RuntimeException e) {
             release(out);
             current = null;
-            fail(4, "Cannot configure the video session: " + e.getMessage());
+            if (role != 0) return configure(0);
+            fail(4, "Cannot configure the camera session: " + e.getMessage());
             return false;
         }
     }
@@ -241,10 +274,13 @@ final class KilnCameraVideoSession {
             if (out.preview != null) request.addTarget(out.preview);
             if (out.encoder != null) request.addTarget(out.encoder);
             if (snapshot != null) {
-                if (hdrProfile != 0) snapshot.applyOrdinary(request, keys, trigger);
+                if (kind != Kind.HIGH_SPEED) snapshot.applyOrdinary(request, keys, trigger);
                 else snapshot.apply(request, keys, trigger);
             }
-            final var requestRate = hdrProfile == 0 ? (out.encoder == null ? previewRate : rate) : out.encoder == null ? null : hdrRate;
+            final var requestRate = kind == Kind.HIGH_SPEED ? (out.encoder == null ? previewRate : rate)
+                : kind == Kind.REGULAR_PREVIEW ? (requestAe == 6 ? boostRate : null) : out.encoder == null ? null : hdrRate;
+            if (kind == Kind.REGULAR_PREVIEW && requestAe == 6 && requestRate == null)
+                throw new IllegalArgumentException("The camera has no supported low-light boost frame-rate range.");
             if (requestRate != null) {
                 if (requestAe == 6 && requestRate.getUpper() > 30)
                     throw new IllegalArgumentException("Low-light boost requires a frame-rate range at or below 30 fps.");
@@ -257,9 +293,10 @@ final class KilnCameraVideoSession {
                     final Integer awb = result.get(CaptureResult.CONTROL_AWB_STATE);
                     final Integer resultAe = result.get(CaptureResult.CONTROL_AE_MODE);
                     final Integer stabilization = result.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE);
+                    final Integer exposure = result.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION);
                     nativeFrame(handle, revision, af == null ? -1 : af, ae == null ? -1 : ae, awb == null ? -1 : awb, strength,
                         requestAe, resultAe == null ? -1 : resultAe, requestAe == 6 ? KilnCameraExtensionRequest.boostState(result) : -1,
-                        stabilization == null ? -1 : stabilization);
+                        stabilization == null ? -1 : stabilization, exposure == null ? Integer.MIN_VALUE : exposure);
                 }
                 @Override public void onCaptureFailed(CameraCaptureSession session, CaptureRequest r, CaptureFailure failure) {
                     if (trackedRepeat && !closed && current == out && out.repeatingId == sequence)
@@ -267,7 +304,7 @@ final class KilnCameraVideoSession {
                 }
             };
             final var capture = request.build();
-            if (hdrProfile == 0) {
+            if (kind == Kind.HIGH_SPEED) {
                 final var burst = ((CameraConstrainedHighSpeedCaptureSession) out.session).createHighSpeedRequestList(capture);
                 if (trigger < 0) out.session.setRepeatingBurst(burst, listener, main);
                 else out.session.captureBurst(burst, listener, main);
@@ -335,8 +372,40 @@ final class KilnCameraVideoSession {
         camera = null;
     }
 
+    private static boolean samsungWithLowLightBoost(CameraCharacteristics info) {
+        if (!"Samsung".equalsIgnoreCase(Build.BRAND) && !"Samsung".equalsIgnoreCase(Build.MANUFACTURER)) return false;
+        var modes = info.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES);
+        if (modes != null) for (var mode : modes) if (mode == 6) return true; // brightness-priority AE
+        return false;
+    }
+
+    private static long previewAreaLimit(Context context) {
+        var manager = context.getSystemService(DisplayManager.class);
+        long maximum = 0;
+        if (manager != null) for (var display : manager.getDisplays()) {
+            var mode = display.getMode();
+            maximum = Math.max(maximum, (long) mode.getPhysicalWidth() * mode.getPhysicalHeight());
+        }
+        // Use the display's area (capped at 1080p) to classify a PREVIEW size.
+        return Math.min(maximum > 0 ? maximum : 640L * 480L, 1920L * 1080L);
+    }
+
     @TargetApi(33)
     private static final class Api33 {
+        static long[] roles(CameraCharacteristics info) { return info.get(CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES); }
+
+        static boolean canAssignPreviewRole(String id, int width, int height) {
+            var context = KilnContent.context();
+            var manager = context == null ? null : context.getSystemService(CameraManager.class);
+            if (manager == null) return false;
+            try {
+                var info = manager.getCameraCharacteristics(id);
+                return KilnCameraPreviewRole.select(roles(info), samsungWithLowLightBoost(info), previewAreaLimit(context), width, height) != 0;
+            } catch (CameraAccessException | RuntimeException e) { return false; }
+        }
+
+        static void setRole(OutputConfiguration output, long role) { output.setStreamUseCase(role); }
+
         static boolean supports(CameraCharacteristics info, long hdr, boolean withPreview) {
             final var profiles = info.get(CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES);
             if (profiles == null || !profiles.getSupportedProfiles().contains(hdr)) return false;

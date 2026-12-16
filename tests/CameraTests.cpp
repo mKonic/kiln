@@ -488,6 +488,47 @@ TEST(CameraMeteringRegionsAsCameraX) {
     CHECK(std::abs(c.x - 0.5f) < 1e-4f && std::abs(c.y - 0.5f) < 1e-4f);
 }
 
+TEST(CameraRegularPreviewOwnerDoesNotTakeOverOtherUseCases) {
+    FakeCamera fake;
+    fake.info.yuvSizes = { {640, 480} };
+    fake.Install();
+    auto host = GetCameraHost();
+    int previewOpens = 0;
+    bool supported = true;
+    host.openRegularPreview = [&](const std::string& id, ui::IntSize size, CameraHost::Callbacks callbacks) {
+        CHECK((id == "0" && size == ui::IntSize{1440, 1080}));
+        ++previewOpens;
+        if (!supported) return std::uint64_t(0);
+        fake.callbacks = std::move(callbacks);
+        return std::uint64_t(8);
+    };
+    SetCameraHost(std::move(host));
+    {
+        Camera camera("0", {});
+        CHECK(previewOpens == 1 && fake.opens == 0);
+        fake.callbacks.onOpened();
+        int surface = 0;
+        camera.PreviewBinding(CameraPreviewStream::Primary).update({ &surface }, camera.PreviewSize(), true);
+        CHECK(fake.outputs.embeddedPreview && fake.outputs.preview.nativeWindow == &surface);
+        camera.SetPreviewSurface({ &surface }, camera.PreviewSize());
+        CHECK(!fake.outputs.embeddedPreview && fake.outputs.preview.nativeWindow == &surface);
+    }
+    supported = false;
+    {
+        Camera camera("0", {});
+        CHECK(previewOpens == 2 && fake.opens == 1);
+        fake.callbacks.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open);
+    }
+    for (const auto& options : { CameraOptions{ .imageCapture = ImageCaptureOptions{} },
+             CameraOptions{ .imageAnalysis = ImageAnalysisOptions{} }, CameraOptions{ .videoCapture = VideoCaptureOptions{} } }) {
+        Camera camera("0", options);
+        fake.callbacks.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open);
+    }
+    CHECK(previewOpens == 2 && fake.opens == 4);
+}
+
 TEST(CameraRecordingQueriesOrderedEncoderSizesWithoutChangingExistingOutputs) {
     struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
     using Support = CameraSessionSupport;

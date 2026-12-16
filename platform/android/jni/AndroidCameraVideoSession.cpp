@@ -5,6 +5,7 @@
 
 #include <android/native_window_jni.h>
 #include <bit>
+#include <limits>
 #include <map>
 #include <mutex>
 
@@ -16,7 +17,7 @@ namespace kiln::android {
             jvm::Global<jobject> java;
             media::CameraHost::Callbacks callbacks;
             rt::Dispatcher* main = nullptr;
-            bool open = false, closed = false;
+            bool open = false, closed = false, regularPreview = false;
         };
         std::map<std::uint64_t, std::shared_ptr<Device>> g_Devices;
         std::mutex g_Mutex;
@@ -45,10 +46,12 @@ namespace kiln::android {
                 } catch (const std::exception&) {}
             }
         }
-        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jlong revision, jint af, jint ae, jint awb, jint strength, jint requestAe, jint resultAe, jint boost, jint stabilization) {
-            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, revision, af, ae, awb, strength, requestAe, resultAe, boost, stabilization] {
+        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jlong revision, jint af, jint ae, jint awb, jint strength, jint requestAe, jint resultAe, jint boost, jint stabilization, jint exposure) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, revision, af, ae, awb, strength, requestAe, resultAe, boost, stabilization, exposure] {
                 if (d->open && !d->closed && d->callbacks.onResult)
-                    d->callbacks.onResult({ af, ae, awb, std::uint64_t(revision), {}, strength, requestAe, resultAe, boost,
+                    d->callbacks.onResult({ af, ae, awb, std::uint64_t(revision),
+                        exposure == std::numeric_limits<jint>::min() ? std::nullopt : std::optional<int>(exposure),
+                        strength, requestAe, resultAe, boost,
                         stabilization >= 0 && stabilization <= 2 ? std::optional(media::StabilizationMode(stabilization)) : std::nullopt });
             });
         }
@@ -64,11 +67,11 @@ namespace kiln::android {
         }
         jclass Bridge(JNIEnv* env) {
             static const auto type = [env] {
-                auto cls = jvm::FindClass("dev/kiln/KilnCameraVideoSession");
+                auto cls = jvm::FindClass("dev/kiln/KilnCameraSurfaceSession");
                 const JNINativeMethod methods[] = {
                     { "nativeOpened", "(J)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
-                    { "nativeFrame", "(JJIIIIIIII)V", reinterpret_cast<void*>(&Frame) },
+                    { "nativeFrame", "(JJIIIIIIIII)V", reinterpret_cast<void*>(&Frame) },
                     { "nativeRequestError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&RequestError) },
                 };
                 const auto result = env->RegisterNatives(cls.get(), methods, std::size(methods));
@@ -86,22 +89,23 @@ namespace kiln::android {
         return d && d->open && !d->closed;
     }
     static std::uint64_t Open(const std::string& id, ui::IntSize size, media::HighSpeedFrameRate fps, bool withPreview,
-                              std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks) {
+                              std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks, bool regularPreview = false) {
         auto d = std::make_shared<Device>();
         d->main = &rt::Dispatcher::Main();
         d->callbacks = std::move(callbacks);
+        d->regularPreview = regularPreview;
         const auto handle = kDirectVideo | g_Next++;
         try {
             auto* env = jvm::Env();
             auto cls = Bridge(env);
             auto name = jvm::ToJava(env, id);
-            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZJ)Ldev/kiln/KilnCameraVideoSession;");
+            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZJZ)Ldev/kiln/KilnCameraSurfaceSession;");
             {
                 std::lock_guard lock(g_Mutex);
                 g_Devices.emplace(handle, d);
             }
             const jvm::Local<jobject> peer(env->CallStaticObjectMethod(cls, method, std::bit_cast<jlong>(handle), name.get(),
-                size.width, size.height, fps.minimum, fps.maximum, jboolean(withPreview), std::bit_cast<jlong>(hdrProfile)), env);
+                size.width, size.height, fps.minimum, fps.maximum, jboolean(withPreview), std::bit_cast<jlong>(hdrProfile), jboolean(regularPreview)), env);
             jvm::Check(env);
             if (peer) {
                 d->java = jvm::Global(peer.get(), env);
@@ -123,25 +127,32 @@ namespace kiln::android {
         const auto& video = selection.encoder;
         return Open(id, video.size, { video.frameRate, video.frameRate }, withSdrPreview, selection.camera.id, std::move(callbacks));
     }
+    std::uint64_t OpenRegularPreviewCamera(const std::string& id, ui::IntSize size, media::CameraHost::Callbacks callbacks) {
+        return Open(id, size, {30, 30}, true, 0, std::move(callbacks), true);
+    }
     bool ConfigureDirectVideoCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request) {
         auto d = Find(handle);
         if (!d || !d->java || d->closed || !d->open) return false;
+        if (d->regularPreview && (outputs.secondaryPreview.nativeWindow || outputs.jpegSize.width > 0 ||
+            outputs.analysisSize.width > 0 || outputs.rawSize.width > 0 || !outputs.physicalCameras.Empty())) return false;
         try {
             auto* env = jvm::Env();
-            const auto method = jvm::detail::Method(env, Bridge(env), "setPreview", "(Landroid/view/Surface;JF[I)Z");
+            const auto method = jvm::detail::Method(env, Bridge(env), "setPreview", "(Landroid/view/Surface;IIZJF[I)Z");
             auto packed = PackAndroidCameraRequest(env, request);
             auto* window = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
             const jvm::Local<jobject> surface(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             jvm::Check(env);
             if (window && !surface) return false;
-            const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(), jlong(request.revision), jfloat(request.zoomRatio), packed.get());
+            const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(),
+                jint(outputs.previewSize.width), jint(outputs.previewSize.height), jboolean(outputs.embeddedPreview),
+                jlong(request.revision), jfloat(request.zoomRatio), packed.get());
             jvm::Check(env);
             return success;
         } catch (const std::exception&) { return false; }
     }
     bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output) {
         auto d = Find(handle);
-        if (!d || !d->java || d->closed || !d->open) return !output.nativeWindow;
+        if (!d || !d->java || d->closed || !d->open || d->regularPreview) return !output.nativeWindow;
         try {
             auto* env = jvm::Env();
             auto* window = static_cast<ANativeWindow*>(output.nativeWindow);

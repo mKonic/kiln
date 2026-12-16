@@ -1432,6 +1432,12 @@ high-speed and vendor extension sessions do not expose this control. In C, use
 `lowLightBoost`/`enableLowLightBoost`, and Rust uses `low_light_boost`/`enable_low_light_boost`.
 The bindings leave `kiln_camera_state` unchanged.
 
+On supported devices, a regular session with only the embedded PRIVATE preview can assign the
+Camera2 `PREVIEW_VIDEO_STILL` stream role. For a preview-sized stream on a Samsung camera that
+declares low-light boost, it prefers the advertised `PREVIEW` role. If Android rejects a role,
+Kiln retries the same surface with the default role. This does not assign roles to caller-supplied
+surfaces or multi-output sessions.
+
 For front-camera screen flash in the C++ media API, select `FlashMode::Screen` and provide
 `ImageCaptureOptions::screenFlash` (or set it with `Camera::SetScreenFlash` before selecting that
 mode). `ScreenFlash::apply` shows app-owned lighting and signals when it is ready. Its deadline

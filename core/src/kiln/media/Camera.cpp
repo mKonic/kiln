@@ -429,7 +429,6 @@ namespace kiln::media {
             if (stream == CameraPreviewStream::Secondary) return outputs.secondaryPreview;
             return extensionVideoInputSize.width > 0 ? extensionPreview : outputs.preview;
         }
-        bool embeddedPreview = false;
         void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream, bool embedded = false);
         int Rotation(const std::string& physicalId, int displayRotation) const {
             if (const auto* sensor = Physical(physicalId)) return RotateFromSensor(sensor->facing, sensor->sensorOrientation, displayRotation);
@@ -692,7 +691,7 @@ namespace kiln::media {
             if (!options.imageAnalysis || outputs.analysisSize.width <= 0 || options.videoCapture ||
                 group || Extended() || outputs.rawSize.width > 0 || !outputs.physicalCameras.Empty() ||
                 (!HasPreview() && outputs.jpegSize.width <= 0) ||
-                (outputs.preview.nativeWindow && !embeddedPreview)) return std::nullopt;
+                (outputs.preview.nativeWindow && !outputs.embeddedPreview)) return std::nullopt;
             using Kind = CameraSessionStreamKind;
             using Support = CameraSessionSupport;
             std::vector<CameraSessionStream> streams;
@@ -724,7 +723,7 @@ namespace kiln::media {
             // their own profiles. Only describe the ordinary graph when its inputs are known.
             if (persistent || recordingSizes.size() < 2 || group || Extended() || highSpeedProfile || hdrVideo ||
                 outputs.rawSize.width > 0 || !outputs.physicalCameras.Empty() || outputs.secondaryPreview.nativeWindow ||
-                (outputs.preview.nativeWindow && !embeddedPreview)) return videoSize;
+                (outputs.preview.nativeWindow && !outputs.embeddedPreview)) return videoSize;
             using Kind = CameraSessionStreamKind;
             using Support = CameraSessionSupport;
             std::vector<CameraSessionStream> streams;
@@ -1445,7 +1444,12 @@ namespace kiln::media {
         else if (m.hdrVideo) m.handle = Host().openHdrVideo(m.info.id, *m.hdrVideo, options.hdrVideo->withSdrPreview, std::move(callbacks));
         else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
         else if (raw) m.handle = Host().openRaw(m.info.id, std::move(callbacks));
-        else m.handle = Host().open(m.info.id, std::move(callbacks));
+        else {
+            if (Host().openRegularPreview && !m.group && !options.imageCapture && !options.imageAnalysis &&
+                !options.videoCapture && routes.Empty())
+                m.handle = Host().openRegularPreview(m.info.id, PreviewSize(), callbacks);
+            if (!m.handle) m.handle = Host().open(m.info.id, std::move(callbacks));
+        }
         if (!m.handle) m.OnError(CameraState::Error::CameraFatal, "the camera cannot be opened");
         else if (!m.group) {
             std::erase_if(g_SingleCameras, [](const auto& camera) { return camera.expired(); });
@@ -2350,7 +2354,7 @@ namespace kiln::media {
         const auto other = secondary ? m.outputs.preview : m.outputs.secondaryPreview;
         if (!surface.nativeWindow) size = {};
         embedded = embedded && surface.nativeWindow;
-        if (window == surface && dimensions == size && (secondary || m.embeddedPreview == embedded)) return;
+        if (window == surface && dimensions == size && (secondary || m.outputs.embeddedPreview == embedded)) return;
         if (surface.nativeWindow && surface == other) {
             m.OnError(CameraState::Error::StreamConfig, "Two camera previews cannot share the same surface.");
             return;
@@ -2367,7 +2371,7 @@ namespace kiln::media {
         }
         window = surface;
         dimensions = size;
-        if (!secondary) m.embeddedPreview = embedded;
+        if (!secondary) m.outputs.embeddedPreview = embedded;
         m.Configure();
         if (detach && !m.HasPreview()) {
             m.OnExtensionRequestError(m.requestRevision, "The extension preview was detached.");
