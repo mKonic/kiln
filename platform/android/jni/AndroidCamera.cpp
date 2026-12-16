@@ -13,6 +13,7 @@
 
 #include "kiln/jvm/Jvm.h"
 #include "kiln/media/Camera.h"
+#include "kiln/media/CameraSessionQuery.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
@@ -45,6 +46,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstring>
 #include <deque>
@@ -725,13 +727,18 @@ namespace kiln::android {
             return d->handle;
         }
 
-        bool SubmitRepeating(const std::shared_ptr<Device>& d, const media::CameraRequest& request) {
+        bool SubmitRepeating(const std::shared_ptr<Device>& d, const media::CameraRequest& request, bool reportFailure = true) {
             const bool applied = Apply(d->repeating, request);
             const auto tag = reinterpret_cast<void*>(std::uintptr_t(request.revision));
             if (applied && ACaptureRequest_setUserContext(d->repeating, tag) == ACAMERA_OK &&
                 ACameraCaptureSession_setRepeatingRequest(d->session, &d->resultCallbacks, 1, &d->repeating, nullptr) == ACAMERA_OK) return true;
-            ReportRepeatingRequestError(d, request.revision, "The camera rejected the repeating request.");
+            if (reportFailure) ReportRepeatingRequestError(d, request.revision, "The camera rejected the repeating request.");
             return false;
+        }
+
+        camera_status_t CreateSessionOutput(ANativeWindow* window, const std::string& physicalId, ACaptureSessionOutput** output) {
+            return physicalId.empty() ? ACaptureSessionOutput_create(window, output)
+                : ACaptureSessionPhysicalOutput_create(window, physicalId.c_str(), output);
         }
 
         bool Configure(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request,
@@ -781,9 +788,8 @@ namespace kiln::android {
             }
             if (ACaptureSessionOutputContainer_create(&d->outputs) != ACAMERA_OK) return false;
             auto add = [&](ANativeWindow* window, const std::string& physicalId, ACaptureSessionOutput*& output, ACameraOutputTarget*& target) {
-                const auto created = physicalId.empty() ? ACaptureSessionOutput_create(window, &output)
-                    : ACaptureSessionPhysicalOutput_create(window, physicalId.c_str(), &output);
-                return created == ACAMERA_OK && ACaptureSessionOutputContainer_add(d->outputs, output) == ACAMERA_OK &&
+                return CreateSessionOutput(window, physicalId, &output) == ACAMERA_OK &&
+                       ACaptureSessionOutputContainer_add(d->outputs, output) == ACAMERA_OK &&
                        ACameraOutputTarget_create(window, &target) == ACAMERA_OK;
             };
             const auto& routes = outputs.physicalCameras;
@@ -837,7 +843,7 @@ namespace kiln::android {
                 for (const auto& preview : d->previews) if (preview.target) ACaptureRequest_addTarget(d->repeating, preview.target);
                 if (d->analysisTarget) ACaptureRequest_addTarget(d->repeating, d->analysisTarget);
                 if (d->recordTarget) ACaptureRequest_addTarget(d->repeating, d->recordTarget);
-                if (!SubmitRepeating(d, request)) {
+                if (!SubmitRepeating(d, request, reportFailure)) {
                     if (reportFailure) ReportError(d, media::CameraState::Error::OtherRecoverable, "The camera rejected its repeating request.");
                     return false;
                 }
@@ -1326,6 +1332,46 @@ namespace kiln::android {
             return -1;
         }
 
+        // Query the encoder together with the exact existing targets, not a Cartesian product of
+        // declared sizes. This NDK query is for stream feasibility; it cannot test stabilization
+        // or other request parameters. Keep the live session untouched when no query is possible.
+        media::CameraSessionSupport PreflightRecording(const Device& device, ANativeWindow* encoder) {
+            using Support = media::CameraSessionSupport;
+            const auto& output = device.lastOutputs;
+            auto* analysis = device.analysis ? device.analysis->Window() : nullptr;
+            if (!encoder || (output.jpegSize.width > 0 && !device.readerWindow) ||
+                (output.analysisSize.width > 0 && !analysis)) return Support::Unknown;
+            const auto& physical = output.physicalCameras;
+            const auto streams = std::array{
+                std::pair{ static_cast<ANativeWindow*>(output.preview.nativeWindow), &physical.preview },
+                std::pair{ static_cast<ANativeWindow*>(output.secondaryPreview.nativeWindow), &physical.secondaryPreview },
+                std::pair{ device.readerWindow, &physical.imageCapture },
+                std::pair{ analysis, &physical.imageAnalysis },
+                std::pair{ encoder, &physical.videoCapture },
+            };
+            struct QueryOutputs {
+                std::array<ACaptureSessionOutput*, std::tuple_size_v<decltype(streams)>> surfaces{};
+                ACaptureSessionOutputContainer* container = nullptr;
+                ~QueryOutputs() {
+                    if (container) ACaptureSessionOutputContainer_free(container);
+                    for (auto* surface : surfaces) if (surface) ACaptureSessionOutput_free(surface);
+                }
+            } query;
+            if (ACaptureSessionOutputContainer_create(&query.container) != ACAMERA_OK) return Support::Unknown;
+            for (std::size_t i = 0; i < streams.size(); ++i) {
+                const auto [window, route] = streams[i];
+                if (!window) continue;
+                auto*& surface = query.surfaces[i];
+                if (CreateSessionOutput(window, *route, &surface) != ACAMERA_OK ||
+                    ACaptureSessionOutputContainer_add(query.container, surface) != ACAMERA_OK)
+                    return Support::Unknown;
+            }
+            const auto result = ACameraDevice_isSessionConfigurationSupported(device.device, query.container);
+            if (result == ACAMERA_OK) return Support::Supported;
+            if (result == ACAMERA_ERROR_STREAM_CONFIGURE_FAIL) return Support::Unsupported;
+            return Support::Unknown;
+        }
+
         std::uint64_t StartRecording(std::uint64_t camera, const media::RecordingConfig& config, media::RecordingCallbacks callbacks) {
             const auto d = Find(camera);
             const auto extClock = IsExtensionCamera(camera) ? ExtensionRecordingRealtime(camera, config.compositor.get()) : std::nullopt;
@@ -1384,6 +1430,8 @@ namespace kiln::android {
                 __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: no %s encoder for %dx%d", mime, config.size.width, config.size.height);
                 return 0;
             }
+            if (d && !direct && !config.compositor && PreflightRecording(*d, r->input) == media::CameraSessionSupport::Unsupported)
+                return reject(media::VideoRecordEvent::Error::RecorderError, "The camera does not support this encoder with its current outputs.");
             if (config.audio) {
                 // The microphone (AudioSource: MIC, 16-bit PCM) and AAC-LC.
                 AAudioStreamBuilder* b = nullptr;
@@ -1418,10 +1466,10 @@ namespace kiln::android {
                 if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->input })) return 0;
             } else {
                 d->recordWindow = r->input;
-                if (!Configure(camera, d->lastOutputs, d->settings)) {
+                if (!Configure(camera, d->lastOutputs, d->settings, false)) {
                     d->recordWindow = nullptr;
                     Configure(camera, d->lastOutputs, d->settings);
-                    return 0;
+                    return reject(media::VideoRecordEvent::Error::RecorderError, "The camera rejected the recording session.");
                 }
             }
             r->videoThread = std::thread([r] { r->VideoLoop(); });
@@ -1454,6 +1502,7 @@ namespace kiln::android {
             if (r.camera) return false;
             auto d = Find(camera);
             if (!d || !d->device || d->lost || d->recordWindow) return false;
+            if (PreflightRecording(*d, r.input) == media::CameraSessionSupport::Unsupported) return false;
             auto stamp = std::make_shared<RecordingSourceStamp>();
             stamp->recordingClock = r.clock;
             stamp->realtime = d->realtimeTimestamps;

@@ -1572,6 +1572,10 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   CameraX's `Recorder`:
   - The quality selector picks FHD, then HD, then SD, falling back as CameraX does, and the
     bitrates follow CameraX's defaults.
+    For ordinary Camera2 recording, Kiln checks the actual encoder surface with the existing
+    output surfaces. An unsupported combination is refused without tearing down preview or
+    dropping a still or analysis stream. An unavailable query leaves the decision to Camera2
+    capture session creation. The query does not test request controls such as stabilization.
   - `AvailableCameraDynamicRanges` in `<kiln/media/CameraDynamicRange.h>` lists Camera2 output
     profiles, their compatible companions, and any recommended ten-bit profile. The list
     describes the camera, not the encoder or display. `AvailableHdrVideoProfiles` in
