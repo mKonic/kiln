@@ -1372,6 +1372,12 @@ requests video stabilization without requiring the preview to match. Either expl
 wins; otherwise preview wins when both are enabled. Check `CameraInfo` for the separate
 capabilities. `CameraState::stabilization` reports the mode received from the camera;
 a supported camera can still report off for a particular output combination.
+`QueryCameraSessionSupport` in `<kiln/media/CameraSessionQuery.h>` asks Android 15+ Camera2
+about the exact proposed set of output descriptors (consumer, size, physical route, profile
+and stream use case) plus optional stabilization and FPS. It does not open a camera or allocate
+surfaces. `Unknown` means the answer is unavailable, not that the combination was rejected.
+A positive result says nothing about encoder availability, motion compensation, HDR display,
+or vendor extension support.
 In C, query preview and video capabilities with `kiln_camera_supports_stabilization`, set
 `kiln_camera_session_features` with `kiln_remember_configured_camera`, and observe the result
 with `kiln_camera_get_stabilization`. Use `KILN_CAMERA_FEATURE_DISABLED` for explicit OFF,
