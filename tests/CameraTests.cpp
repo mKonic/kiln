@@ -488,6 +488,95 @@ TEST(CameraMeteringRegionsAsCameraX) {
     CHECK(std::abs(c.x - 0.5f) < 1e-4f && std::abs(c.y - 0.5f) < 1e-4f);
 }
 
+TEST(CameraOrdinaryFeatureGroupBacktracksWithoutDroppingRequiredFeatures) {
+    struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
+    using Support = CameraSessionSupport;
+    using Kind = CameraSessionStreamKind;
+    FakeCamera fake;
+    fake.info.previewStabilizationAvailable = true;
+    fake.info.targetFrameRateRanges = { {15, 15}, {30, 30} };
+    fake.info.yuvSizes = { {640, 480} };
+    fake.Install();
+    int calls = 0;
+    auto result = Support::Supported;
+    kiln::media::detail::SetCameraSessionQuery([&](std::string_view id, std::span<const CameraSessionStream> streams, const CameraSessionParameters& p) {
+        ++calls;
+        CHECK((id == "0" && streams.size() == 2 && streams[0].kind == Kind::EmbeddedPreview && streams[0].size == ui::IntSize{1440, 1080}));
+        CHECK((streams[1].kind == Kind::Yuv && streams[1].size == ui::IntSize{640, 480}));
+        if (p.targetFps == std::pair{30, 30} && p.stabilization == StabilizationMode::Preview) return Support::Unsupported;
+        return result;
+    });
+    CameraOptions options{ .imageAnalysis = ImageAnalysisOptions{} };
+    options.featureGroup = OrdinaryCameraFeatureGroup{ {}, {StabilizationMode::Preview, std::pair{30, 30}, std::pair{15, 15}, Quality::Hd} };
+    {
+        Camera resolved("0", options);
+        CHECK(fake.opens == 1 && calls == 2);
+        fake.callbacks.onOpened();
+        CHECK((fake.request.stabilization == StabilizationMode::Preview && fake.request.targetFrameRate == std::pair{15, 15}));
+    }
+    options.featureGroup->required = {std::pair{30, 30}};
+    options.featureGroup->preferred = {StabilizationMode::Preview, std::pair{15, 15}};
+    {
+        Camera required("0", options);
+        CHECK(fake.opens == 2 && calls == 4);
+        fake.callbacks.onOpened();
+        CHECK((!fake.request.stabilization && fake.request.targetFrameRate == std::pair{30, 30}));
+    }
+    options.featureGroup->required.push_back(std::pair{15, 15});
+    {
+        Camera conflict("0", options);
+        CHECK(fake.opens == 2 && calls == 4 && conflict.State().error == CameraState::Error::StreamConfig);
+    }
+    options.featureGroup->required = {Quality::Hd};
+    {
+        Camera missingUseCase("0", options);
+        CHECK(fake.opens == 2 && calls == 4 && missingUseCase.State().error == CameraState::Error::StreamConfig);
+    }
+    options.featureGroup->required = {std::pair{15, 15}};
+    result = Support::Unknown;
+    {
+        Camera unconfirmed("0", options);
+        CHECK(fake.opens == 2 && calls == 6 && unconfirmed.State().error == CameraState::Error::StreamConfig);
+    }
+}
+
+TEST(CameraOrdinaryFeatureGroupCommitsStillAndEncoderGeometryTogether) {
+    struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
+    using Support = CameraSessionSupport;
+    using Kind = CameraSessionStreamKind;
+    FakeCamera fake;
+    fake.info.previewSizes.push_back({1280, 720});
+    fake.info.jpegRSizes = {{2560, 1920}};
+    fake.Install();
+    auto host = GetCameraHost();
+    RecordingConfig config;
+    RecordingCallbacks callback;
+    host.startRecording = [&](std::uint64_t, const RecordingConfig& selected, RecordingCallbacks cb) {
+        config = selected;
+        callback = std::move(cb);
+        return std::uint64_t(5);
+    };
+    SetCameraHost(std::move(host));
+    int queries = 0;
+    kiln::media::detail::SetCameraSessionQuery([&](std::string_view, std::span<const CameraSessionStream> streams, const CameraSessionParameters&) {
+        ++queries;
+        CHECK(streams.size() == 3 && streams[0].kind == Kind::EmbeddedPreview);
+        CHECK((streams[1].kind == Kind::JpegUltraHdr && streams[1].size == ui::IntSize{2560, 1920}));
+        CHECK(streams[2].kind == Kind::Encoder);
+        return streams[2].size.width == 1280 ? Support::Supported : Support::Unsupported;
+    });
+    Camera camera("0", { .imageCapture = ImageCaptureOptions{}, .videoCapture = VideoCaptureOptions{},
+        .featureGroup = OrdinaryCameraFeatureGroup{{ImageCaptureFormat::JpegUltraHdr}, {Quality::Fhd, Quality::Hd}} });
+    CHECK(fake.opens == 1 && queries == 2);
+    fake.callbacks.onOpened();
+    int surface = 0;
+    camera.PreviewBinding(CameraPreviewStream::Primary).update({ &surface }, camera.PreviewSize(), true);
+    CHECK((fake.outputs.jpegSize == ui::IntSize{2560, 1920} && fake.outputs.stillBufferFormat == StillBufferFormat::JpegR));
+    auto recording = camera.StartRecording({ .file = "/tmp/feature-group.mp4" }, false, {});
+    CHECK((recording.Active() && queries == 2 && config.size == ui::IntSize{1280, 720}));
+    callback.onFinished(VideoRecordEvent::Error::None, {}, {});
+}
+
 TEST(CameraRegularTargetFrameRateIsValidatedAndForwardedToQueriesRequestsAndEncoder) {
     struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
     FakeCamera fake;

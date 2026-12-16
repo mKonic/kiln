@@ -610,6 +610,13 @@ namespace kiln::media {
 
     // --- Camera ---------------------------------------------------------------------------------
 
+    // Ordinary Camera2 feature preferences for the embedded preview and its bound outputs.
+    // Required features are never dropped; preferred features are ordered most important first.
+    using OrdinaryCameraFeature = std::variant<StabilizationMode, std::pair<int, int>, Quality, ImageCaptureFormat>;
+    struct OrdinaryCameraFeatureGroup {
+        std::vector<OrdinaryCameraFeature> required, preferred;
+    };
+
     struct CameraOptions {
         // ImageCapture bound with the preview; none: preview only.
         std::optional<ImageCaptureOptions> imageCapture;
@@ -633,6 +640,8 @@ namespace kiln::media {
         std::optional<bool> previewStabilizationEnabled;
         // An exact declared AE range for ordinary Camera2; none leaves the template unchanged.
         std::optional<std::pair<int, int>> targetFrameRate;
+        // Requires a positive Camera2 combination query. The embedded preview uses PreviewSize().
+        std::optional<OrdinaryCameraFeatureGroup> featureGroup;
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when

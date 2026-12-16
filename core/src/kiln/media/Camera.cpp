@@ -689,7 +689,7 @@ namespace kiln::media {
             // Keep mounted previews and higher-priority stills as they were requested. Analysis
             // has a target size, not a fixed allocation. Don't alter an explicit route or a
             // recorder-owned session whose actual encoder surface is outside this graph.
-            if (!options.imageAnalysis || outputs.analysisSize.width <= 0 || options.videoCapture ||
+            if (options.featureGroup || !options.imageAnalysis || outputs.analysisSize.width <= 0 || options.videoCapture ||
                 group || Extended() || outputs.rawSize.width > 0 || !outputs.physicalCameras.Empty() ||
                 (!HasPreview() && outputs.jpegSize.width <= 0) ||
                 (outputs.preview.nativeWindow && !outputs.embeddedPreview)) return std::nullopt;
@@ -722,7 +722,7 @@ namespace kiln::media {
             // Binding another camera to a persistent encoder requires its preferred size. A
             // custom preview window has an unknown consumer, and dedicated sessions negotiate
             // their own profiles. Only describe the ordinary graph when its inputs are known.
-            if (persistent || recordingSizes.size() < 2 || group || Extended() || highSpeedProfile || hdrVideo ||
+            if (options.featureGroup || persistent || recordingSizes.size() < 2 || group || Extended() || highSpeedProfile || hdrVideo ||
                 outputs.rawSize.width > 0 || !outputs.physicalCameras.Empty() || outputs.secondaryPreview.nativeWindow ||
                 (outputs.preview.nativeWindow && !outputs.embeddedPreview)) return videoSize;
             using Kind = CameraSessionStreamKind;
@@ -743,6 +743,102 @@ namespace kiln::media {
             // Keep the requested size if no alternative is positively supported. The Android
             // host still checks the exact encoder surface before replacing the live session.
             return videoSize;
+        }
+
+        bool ResolveOrdinaryFeatureGroup(ui::IntSize preview) {
+            const auto& features = *options.featureGroup;
+            struct Choice {
+                std::optional<StabilizationMode> stab;
+                std::optional<std::pair<int, int>> fps;
+                std::optional<Quality> quality;
+                std::optional<ImageCaptureFormat> still;
+            };
+            struct Resolved {
+                Choice features;
+                ui::IntSize stillSize, encoderSize;
+                StillBufferFormat stillFormat;
+            };
+            if (preview.width <= 0 || preview.height <= 0 || (features.required.empty() && features.preferred.empty())) return false;
+
+            auto add = [&](Choice& choice, const OrdinaryCameraFeature& feature) {
+                auto set = [](auto& slot, auto value) {
+                    if (slot && *slot != value) return false;
+                    slot = value;
+                    return true;
+                };
+                return std::visit([&](auto value) {
+                    using T = decltype(value);
+                    if constexpr (std::is_same_v<T, StabilizationMode>) {
+                        const bool allowed = value == StabilizationMode::Off ||
+                            (value == StabilizationMode::Preview && info.previewStabilizationAvailable) ||
+                            (value == StabilizationMode::Video && info.videoStabilizationAvailable && options.videoCapture);
+                        return allowed && set(choice.stab, value);
+                    } else if constexpr (std::is_same_v<T, std::pair<int, int>>) {
+                        return std::ranges::find(info.targetFrameRateRanges, value) != info.targetFrameRateRanges.end() && set(choice.fps, value);
+                    } else if constexpr (std::is_same_v<T, Quality>) {
+                        return options.videoCapture && QualitySize(info, value).width > 0 && set(choice.quality, value);
+                    } else {
+                        return options.imageCapture && (value == ImageCaptureFormat::Jpeg || value == ImageCaptureFormat::JpegUltraHdr) &&
+                            set(choice.still, value);
+                    }
+                }, feature);
+            };
+            auto query = [&](const Choice& choice) -> std::optional<Resolved> {
+                using Kind = CameraSessionStreamKind;
+                using Support = CameraSessionSupport;
+                Resolved resolved{ choice, outputs.jpegSize, {}, outputs.stillBufferFormat };
+                std::vector<CameraSessionStream> streams{ {Kind::EmbeddedPreview, preview} };
+                if (options.imageCapture) {
+                    if (choice.still) {
+                        const bool ultraHdr = *choice.still == ImageCaptureFormat::JpegUltraHdr;
+                        resolved.stillFormat = ultraHdr ? StillBufferFormat::JpegR : StillBufferFormat::Jpeg;
+                        const auto& sizes = ultraHdr ? info.jpegRSizes : info.jpegSizes;
+                        resolved.stillSize = ChooseCaptureSize(sizes, 4.0f / 3.0f);
+                    }
+                    if (resolved.stillSize.width <= 0) return {};
+                    streams.push_back({resolved.stillFormat == StillBufferFormat::JpegR ? Kind::JpegUltraHdr : Kind::Jpeg, resolved.stillSize});
+                }
+                if (outputs.analysisSize.width > 0)
+                    streams.push_back({outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, outputs.analysisSize});
+                const CameraSessionParameters parameters{ .stabilization = choice.stab, .targetFps = choice.fps };
+                if (!options.videoCapture)
+                    return QueryCameraSessionSupport(info.id, streams, parameters) == Support::Supported ? std::optional(resolved) : std::nullopt;
+                streams.push_back({Kind::Encoder});
+                auto accepts = [&](ui::IntSize size) {
+                    if (size.width <= 0) return false;
+                    streams.back().size = size;
+                    if (QueryCameraSessionSupport(info.id, streams, parameters) != Support::Supported) return false;
+                    resolved.encoderSize = size;
+                    return true;
+                };
+                if (choice.quality) {
+                    if (accepts(QualitySize(info, *choice.quality))) return resolved;
+                } else for (const auto size : recordingSizes) if (accepts(size)) return resolved;
+                return {};
+            };
+            Choice required;
+            for (const auto& feature : features.required) if (!add(required, feature)) return false;
+            // Include first, then skip. Prune conflicting keys early. A duplicate or a feature
+            // already fixed by the required set does not introduce another branch.
+            auto resolve = [&](auto&& self, std::size_t start, const Choice& choice) -> std::optional<Resolved> {
+                for (; start < features.preferred.size(); ++start) {
+                    auto next = choice;
+                    if (!add(next, features.preferred[start])) continue;
+                    if (next.stab == choice.stab && next.fps == choice.fps && next.quality == choice.quality && next.still == choice.still) continue;
+                    if (auto result = self(self, start + 1, next)) return result;
+                }
+                return query(choice);
+            };
+            auto resolved = resolve(resolve, 0, required);
+            if (!resolved) return false;
+            stabilization = resolved->features.stab;
+            options.targetFrameRate = resolved->features.fps;
+            if (options.targetFrameRate && options.targetFrameRate->second > 30) info.lowLightBoostAvailable = false;
+            outputs.jpegSize = resolved->stillSize;
+            outputs.stillBufferFormat = resolved->stillFormat;
+            if (options.imageCapture && resolved->features.still) options.imageCapture->outputFormat = *resolved->features.still;
+            if (options.videoCapture) videoSize = resolved->encoderSize;
+            return true;
         }
 
         bool ConfigureOutputs() {
@@ -1429,6 +1525,12 @@ namespace kiln::media {
             m.analysis->coordinates = analysis.coordinates;
             m.analysis->sensorActiveArray = sensor ? sensor->activeArray : m.info.activeArray;
             m.analysis->rotation = m.Rotation(routes.imageAnalysis, 0);
+        }
+        if (options.featureGroup && (extended || m.highSpeedProfile || m.hdrVideo || raw || m.group || !routes.Empty() ||
+                options.previewStabilizationEnabled || (options.videoCapture && options.videoCapture->stabilizationEnabled) ||
+                options.targetFrameRate || !m.ResolveOrdinaryFeatureGroup(PreviewSize()))) {
+            m.OnError(CameraState::Error::StreamConfig, "No supported ordinary Camera2 feature group for these outputs.");
+            return;
         }
         m.SetState([](CameraState& s) { s.type = CameraState::Type::Opening; });
         std::weak_ptr<Impl> weak = m_Impl;
@@ -2246,7 +2348,7 @@ namespace kiln::media {
             return fail(VideoRecordEvent::Error::SourceInactive, "The camera is not active.");
         if (auto active = m.recording.lock(); active && !active->finished)
             return fail(VideoRecordEvent::Error::RecorderError, "A recording is already in progress.");
-        if (options.persistent && (m.highSpeedProfile || m.hdrVideo || m.outputs.streamSharing || (m.group && m.group->compositor)))
+        if (options.persistent && (m.options.featureGroup || m.highSpeedProfile || m.hdrVideo || m.outputs.streamSharing || (m.group && m.group->compositor)))
             return fail(VideoRecordEvent::Error::InvalidOutputOptions, "This recording cannot detach its source.");
         if (options.persistent && !Host().bindRecordingSource)
             return fail(VideoRecordEvent::Error::RecorderError, "The host cannot retain a detached recording.");
@@ -2343,6 +2445,10 @@ namespace kiln::media {
         auto& m = *this;
         const bool secondary = stream == CameraPreviewStream::Secondary;
         if (secondary && m.outputs.physicalCameras.secondaryPreview.empty()) return;
+        if (surface.nativeWindow && m.options.featureGroup && (!embedded || size != ChoosePreviewSize(m.info.previewSizes, 4.0f / 3.0f))) {
+            m.OnError(CameraState::Error::StreamConfig, "The resolved Camera2 feature group needs its embedded preview size.");
+            return;
+        }
         if (surface.nativeWindow && m.highSpeedProfile && (!m.options.highSpeed->withPreview || size != m.highSpeedProfile->size)) {
             m.OnError(CameraState::Error::StreamConfig, "High-speed preview must be enabled and match the recording size.");
             return;

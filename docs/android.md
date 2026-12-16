@@ -1446,6 +1446,15 @@ session parameters and capture requests, and is included when querying resolutio
 An explicit upper bound above 30 disables low-light boost. The range is an AE request, not a
 measured frame rate or an alternative to constrained high-speed recording.
 
+C++ `CameraOptions::featureGroup` resolves required and ordered preferred ordinary features
+before opening the camera. It uses an exact Camera2 query for the embedded viewfinder and
+bound outputs; contradictory required features or missing support refuse the group. Preferred
+features are tried in order, including combinations with lower-priority alternatives. This
+path accepts ordinary AE ranges, stabilization modes, explicit recording qualities, and JPEG
+or JPEG/R. It requires a query-capable logical camera, the embedded preview, and nonpersistent
+recording. Do not combine it with separately configured AE range or stabilization options.
+It does not negotiate extensions, RAW, physical routing, constrained high speed, or HDR video.
+
 For front-camera screen flash in the C++ media API, select `FlashMode::Screen` and provide
 `ImageCaptureOptions::screenFlash` (or set it with `Camera::SetScreenFlash` before selecting that
 mode). `ScreenFlash::apply` shows app-owned lighting and signals when it is ready. Its deadline
