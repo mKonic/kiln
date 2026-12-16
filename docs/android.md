@@ -1502,6 +1502,8 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   `AnalysisFormat::Nv21` for Y/U/V plane views with interleaved VU bytes starting at `planes[2]`.
   By default the pixels stay in sensor orientation; enable `outputImageRotationEnabled` to rotate the planes and
   report zero remaining rotation. `ImageFrame::cropRect` uses the delivered buffer coordinates.
+  CPU formats automatically correct the one-sample YUV shift on affected camera models.
+  `onePixelShiftEnabled` overrides that device quirk; it does not apply to PRIVATE buffers.
   `AnalysisFormat::Private` (when `CameraInfo::privateAnalysisAvailable` is true) supplies a
   borrowed Android `AHardwareBuffer` with no CPU planes. Use it for GPU analysis and finish reads
   before returning from the callback. PRIVATE accepts rotation metadata only, not buffer rotation.

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <string_view>
 
 namespace kiln::media::detail {
     inline int AnalysisQuarterTurn(int degrees) {
@@ -72,6 +73,48 @@ namespace kiln::media::detail {
         if (!plane.data || w <= 0 || h <= 0 || plane.rowStride <= 0 || plane.pixelStride < bytes) return false;
         const auto endOfRow = std::uint64_t(w - 1) * plane.pixelStride + bytes;
         return endOfRow <= std::uint64_t(plane.rowStride) && std::uint64_t(h - 1) * plane.rowStride + endOfRow <= plane.size;
+    }
+
+    inline bool NeedsAnalysisPixelShift(std::string_view manufacturer, std::string_view brand, std::string_view model) {
+        auto equal = [](std::string_view a, std::string_view b) {
+            const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? char(c + 'a' - 'A') : c; };
+            return std::ranges::equal(a, b, [&](char x, char y) { return lower(x) == lower(y); });
+        };
+        auto vendor = [&](std::string_view candidate) { return equal(manufacturer, candidate) || equal(brand, candidate); };
+        return (vendor("Motorola") && equal(model, "MotoG3")) ||
+            (vendor("Samsung") && (equal(model, "SM-G532F") || equal(model, "SM-J700F") ||
+                                   equal(model, "SM-A920F") || equal(model, "SM-J415F"))) ||
+            (vendor("Xiaomi") && equal(model, "Mi A1"));
+    }
+
+    inline bool ShiftAnalysisPlanes(ImageFrame& frame, std::vector<std::uint8_t>& storage) {
+        if (frame.format != AnalysisFormat::Yuv420 || frame.planeCount != 3 || frame.width <= 0 || frame.height <= 0) return false;
+        const int w = frame.width, h = frame.height, cw = w / 2 + w % 2, ch = h / 2 + h % 2;
+        const auto capacity = std::uint64_t(w) * h + 2 * std::uint64_t(cw) * ch;
+        if (capacity > storage.max_size()) return false;
+        for (int p = 0; p < 3; ++p)
+            if (!CoversAnalysisPlane(frame.planes[p], p ? cw : w, p ? ch : h, 1)) return false;
+        storage.resize(std::size_t(capacity));
+        std::size_t offset = 0;
+        for (int p = 0; p < 3; ++p) {
+            const auto input = frame.planes[p];
+            const int pw = p ? cw : w, ph = p ? ch : h;
+            auto* output = storage.data() + offset;
+            for (int row = 0; row < ph; ++row) {
+                auto* dest = output + std::size_t(row) * pw;
+                const auto start = std::size_t(row) * input.rowStride;
+                for (int col = 0; col + 1 < pw; ++col)
+                    dest[col] = input.data[start + std::size_t(col + 1) * input.pixelStride];
+                // CameraX repairs the right edge from the end of the stride. A truncated final
+                // row need not expose padding. In that case keep the last available sample.
+                const auto last = start + std::max((pw - 1) * input.pixelStride, input.rowStride - input.pixelStride);
+                dest[pw - 1] = input.data[last < input.size ? last : start + std::size_t(pw - 1) * input.pixelStride];
+            }
+            const auto bytes = std::size_t(pw) * ph;
+            frame.planes[p] = { output, bytes, pw, 1 };
+            offset += bytes;
+        }
+        return true;
     }
 
     // A different buffer owns the rotated planes. An invalid source leaves the original frame intact.

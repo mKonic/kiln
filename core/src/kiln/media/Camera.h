@@ -68,6 +68,7 @@ namespace kiln::media {
         bool SupportsTorchStrength() const { return hasFlashUnit && maxTorchStrengthLevel > 1; }
         bool lowLightBoostAvailable = false; // AE mode 6 from API 35 Camera2 characteristics.
         bool previewStabilizationAvailable = false, videoStabilizationAvailable = false;
+        bool analysisNeedsPixelShift = false; // Device YUV pipeline quirk.
         bool privateAnalysisAvailable = false; // GPU PRIVATE stream available on the platform.
         bool operator==(const CameraInfo&) const = default;
     };
@@ -273,6 +274,7 @@ namespace kiln::media {
         bool outputImageRotationEnabled = false; // Rotate the actual planes, not just metadata.
         AnalysisCoordinates coordinates = AnalysisCoordinates::Original;
         CameraPreviewStream viewfinder = CameraPreviewStream::Primary; // ViewReferenced only.
+        std::optional<bool> onePixelShiftEnabled; // Defaults to the camera's quirk; CPU formats only.
     };
     // An analysis frame (ImageProxy), valid only during the analyzer's call: YUV_420_888's three
     // planes, one RGBA_8888 plane, or a PRIVATE hardware buffer with no CPU planes. Nv21 has

@@ -492,19 +492,20 @@ namespace kiln::media {
             std::atomic<bool> replacing{ false };
             kiln::Function<void(const ImageFrame&)> analyzer;
             AnalysisFormat format = AnalysisFormat::Yuv420;
-            bool rotateOutput = false;
+            bool rotateOutput = false, shiftPixels = false;
             ui::IntRect sensorActiveArray;
             AnalysisCoordinates coordinates = AnalysisCoordinates::Original;
             std::mutex viewMutex; // Never held across app analysis or conversion.
             std::optional<std::array<float, 9>> sensorToView;
             std::atomic<int> rotation{ 0 };
-            std::vector<std::uint8_t> rgba, rotated, nv21;
+            std::vector<std::uint8_t> rgba, rotated, nv21, shifted;
             void Deliver(ImageFrame f) {
                 std::lock_guard lock(mutex);
                 if (replacing || !analyzer) return;
                 f.rotationDegrees = rotation.load();
                 const ui::IntSize sourceSize{ f.width, f.height };
                 f.cropRect = detail::AnalysisBufferCrop(f.cropRect, sourceSize);
+                if (shiftPixels && !detail::ShiftAnalysisPlanes(f, shifted)) return;
                 if (format == AnalysisFormat::Rgba8888) {
                     rgba = YuvToRgba(f);
                     f.format = AnalysisFormat::Rgba8888;
@@ -1345,6 +1346,7 @@ namespace kiln::media {
             }
             m.analysis->format = analysis.format;
             m.analysis->rotateOutput = analysis.outputImageRotationEnabled;
+            m.analysis->shiftPixels = !privateAnalysis && analysis.onePixelShiftEnabled.value_or(m.info.analysisNeedsPixelShift);
             m.analysis->coordinates = analysis.coordinates;
             m.analysis->sensorActiveArray = sensor ? sensor->activeArray : m.info.activeArray;
             m.analysis->rotation = m.Rotation(routes.imageAnalysis, 0);

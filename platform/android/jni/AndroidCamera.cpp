@@ -14,6 +14,7 @@
 #include "kiln/jvm/Jvm.h"
 #include "kiln/media/Camera.h"
 #include "kiln/media/internal/RecordingLimits.h"
+#include "kiln/media/internal/CameraAnalysisTransform.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
 #include "kiln/media/internal/StillImageMatch.h"
 #include "kiln/media/stream/StreamUtil.h"
@@ -344,6 +345,17 @@ namespace kiln::android {
             return affected;
         }
 
+        bool NeedsAnalysisPixelShift() {
+            static const bool affected = [] {
+                char manufacturer[PROP_VALUE_MAX]{}, brand[PROP_VALUE_MAX]{}, model[PROP_VALUE_MAX]{};
+                __system_property_get("ro.product.manufacturer", manufacturer);
+                __system_property_get("ro.product.brand", brand);
+                __system_property_get("ro.product.model", model);
+                return media::detail::NeedsAnalysisPixelShift(manufacturer, brand, model);
+            }();
+            return affected;
+        }
+
         std::vector<media::CameraInfo> ListCameras() {
             std::vector<media::CameraInfo> out;
             ACameraIdList* ids = nullptr;
@@ -355,6 +367,7 @@ namespace kiln::android {
                 info.id = ids->cameraIds[i];
                 ReadStreamInfo(meta, info);
                 info.privateAnalysisAvailable = android_get_device_api_level() >= 29 && !info.previewSizes.empty();
+                info.analysisNeedsPixelShift = NeedsAnalysisPixelShift();
                 ACameraMetadata_const_entry e{};
                 auto get = [&](std::uint32_t tag) { return ACameraMetadata_getConstEntry(meta, tag, &e) == ACAMERA_OK && e.count > 0; };
                 if (get(ACAMERA_FLASH_INFO_AVAILABLE)) info.hasFlashUnit = e.data.u8[0] == ACAMERA_FLASH_INFO_AVAILABLE_TRUE;

@@ -8,6 +8,7 @@
 #include "kiln/media/CameraHighSpeed.h"
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
+#include "kiln/media/internal/CameraAnalysisTransform.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
 #include "kiln/media/internal/StillImageMatch.h"
@@ -484,6 +485,40 @@ TEST(CameraMeteringRegionsAsCameraX) {
     CHECK(std::abs(p.x - 0) < 1e-4f && std::abs(p.y - 1) < 1e-4f && p.surfaceAspectRatio && std::abs(*p.surfaceAspectRatio - 4.0f / 3) < 1e-5f);
     const MeteringPoint c = PreviewMeteringPoint({ 150, 200 }, { 300, 400 }, 90, false, { 1440, 1080 });
     CHECK(std::abs(c.x - 0.5f) < 1e-4f && std::abs(c.y - 0.5f) < 1e-4f);
+}
+
+TEST(CameraAnalysisPixelShiftMatchesOemAndDoesNotMutateBorrowedPlanes) {
+    using kiln::media::detail::NeedsAnalysisPixelShift;
+    CHECK(NeedsAnalysisPixelShift("MOTOROLA", "other", "motog3"));
+    CHECK(NeedsAnalysisPixelShift("other", "samsung", "SM-A920F"));
+    CHECK(NeedsAnalysisPixelShift("Xiaomi", "other", "Mi A1"));
+    CHECK(!NeedsAnalysisPixelShift("other", "other", "MotoG3"));
+    CHECK(!NeedsAnalysisPixelShift("samsung", "samsung", "SM-A920G"));
+    FakeCamera fake;
+    fake.info.yuvSizes = { { 640, 480 } };
+    fake.info.analysisNeedsPixelShift = true;
+    fake.Install();
+    const std::uint8_t y[]{ 1, 2, 3, 4, 99, 5, 6, 7, 8 };
+    const std::uint8_t chroma[]{ 10, 20, 11, 21 };
+    const ImageFrame frame{ .width = 4, .height = 2,
+        .planes = {{{ y, sizeof(y), 5, 1 }, { chroma + 1, sizeof(chroma) - 1, 4, 2 }, { chroma, sizeof(chroma), 4, 2 }}}, .planeCount = 3 };
+    Camera corrected("0", { .imageAnalysis = ImageAnalysisOptions{ .format = AnalysisFormat::Nv21 } });
+    fake.callbacks.onOpened();
+    int calls = 0;
+    corrected.SetAnalyzer([&](const ImageFrame& f) {
+        ++calls;
+        CHECK(f.planes[0].data != y && f.planes[0].size == 8 && f.planes[2].size == 4);
+        CHECK((std::vector<std::uint8_t>(f.planes[0].data, f.planes[0].data + f.planes[0].size) ==
+               std::vector<std::uint8_t>{ 2, 3, 4, 99, 6, 7, 8, 8 }));
+        CHECK((std::vector<std::uint8_t>(f.planes[2].data, f.planes[2].data + f.planes[2].size) ==
+               std::vector<std::uint8_t>{ 11, 21, 11, 21 }));
+    });
+    fake.callbacks.onAnalysisFrame(frame);
+    CHECK(calls == 1 && y[0] == 1 && chroma[0] == 10);
+    Camera unshifted("0", { .imageAnalysis = ImageAnalysisOptions{ .onePixelShiftEnabled = false } });
+    fake.callbacks.onOpened();
+    unshifted.SetAnalyzer([&](const ImageFrame& f) { CHECK(f.planes[0].data == y && f.planes[2].data == chroma); });
+    fake.callbacks.onAnalysisFrame(frame);
 }
 
 TEST(CameraAnalysisRotatesStridedPlanesAndCrop) {
