@@ -577,6 +577,53 @@ TEST(CameraOrdinaryFeatureGroupCommitsStillAndEncoderGeometryTogether) {
     callback.onFinished(VideoRecordEvent::Error::None, {}, {});
 }
 
+TEST(CameraRegularPreviewOwnerReceivesOnlyResolvedOrdinaryEncoder) {
+    struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
+    FakeCamera fake;
+    fake.info.previewSizes.push_back({1280, 720});
+    fake.Install();
+    auto host = GetCameraHost();
+    bool accept = true;
+    int roleOpens = 0;
+    host.openRegularPreview = [&](const std::string&, ui::IntSize, const CameraOutputs& outputs, ui::IntSize encoder, CameraHost::Callbacks callbacks) {
+        CHECK((encoder == ui::IntSize{1280, 720} && outputs.jpegSize.width == 0 && outputs.analysisSize.width == 0));
+        ++roleOpens;
+        if (!accept) return std::uint64_t(0);
+        fake.callbacks = std::move(callbacks);
+        return std::uint64_t(8);
+    };
+    RecordingCallbacks events;
+    host.startRecording = [&](std::uint64_t device, const RecordingConfig& config, RecordingCallbacks callbacks) {
+        CHECK((device == 8 && config.size == ui::IntSize{1280, 720} && !config.persistent));
+        events = std::move(callbacks);
+        return std::uint64_t(9);
+    };
+    SetCameraHost(std::move(host));
+    kiln::media::detail::SetCameraSessionQuery([](std::string_view, std::span<const CameraSessionStream> streams, const CameraSessionParameters&) {
+        CHECK((streams.size() == 2 && streams.back().kind == CameraSessionStreamKind::Encoder && streams.back().size == ui::IntSize{1280, 720}));
+        return CameraSessionSupport::Supported;
+    });
+    CameraOptions options{ .videoCapture = VideoCaptureOptions{} };
+    {
+        Camera camera("0", options);
+        CHECK(fake.opens == 1 && roleOpens == 0);
+    }
+    options.featureGroup = OrdinaryCameraFeatureGroup{{Quality::Hd}, {}};
+    {
+        Camera camera("0", options);
+        CHECK(fake.opens == 1 && roleOpens == 1);
+        fake.callbacks.onOpened();
+        auto recording = camera.StartRecording({ .file = "/tmp/encoder-role.mp4" }, false, {});
+        CHECK(recording.Active() && bool(events.onFinished));
+        if (events.onFinished) events.onFinished(VideoRecordEvent::Error::None, {}, {});
+    }
+    accept = false;
+    {
+        Camera camera("0", options);
+        CHECK(fake.opens == 2 && roleOpens == 2);
+    }
+}
+
 TEST(CameraRegularTargetFrameRateIsValidatedAndForwardedToQueriesRequestsAndEncoder) {
     struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
     FakeCamera fake;
@@ -621,8 +668,8 @@ TEST(CameraRegularPreviewOwnerOnlyTakesSupportedPreviewAndAnalysis) {
     auto host = GetCameraHost();
     int previewOpens = 0;
     bool supported = true;
-    host.openRegularPreview = [&](const std::string& id, ui::IntSize size, const CameraOutputs& candidate, CameraHost::Callbacks callbacks) {
-        CHECK((id == "0" && size == ui::IntSize{1440, 1080}));
+    host.openRegularPreview = [&](const std::string& id, ui::IntSize size, const CameraOutputs& candidate, ui::IntSize video, CameraHost::Callbacks callbacks) {
+        CHECK((id == "0" && size == ui::IntSize{1440, 1080} && video == ui::IntSize{}));
         CHECK((candidate.analysisSize == ui::IntSize{} || candidate.analysisSize == ui::IntSize{640, 480}));
         ++previewOpens;
         if (!supported) return std::uint64_t(0);

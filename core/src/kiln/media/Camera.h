@@ -602,8 +602,9 @@ namespace kiln::media {
         };
         kiln::Function<std::uint64_t(const std::string&, Callbacks)> openRaw;
         kiln::Function<void(std::uint64_t, const CameraRequest&, int quality, int rotation, RawCallbacks)> captureRaw;
-        // Optional regular Preview/YUV or Preview/JPEG owner; zero selects the legacy host.
-        kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const CameraOutputs&, Callbacks)> openRegularPreview;
+        // Optional regular output-role owner. A nonempty video size is a resolved nonpersistent
+        // encoder; zero returned leaves the legacy host in charge.
+        kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const CameraOutputs&, ui::IntSize video, Callbacks)> openRegularPreview;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();

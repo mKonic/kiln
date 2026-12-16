@@ -1444,6 +1444,9 @@ namespace kiln::android {
             }
             if (d && !direct && !config.compositor && PreflightRecording(*d, r->input) == media::CameraSessionSupport::Unsupported)
                 return reject(media::VideoRecordEvent::Error::RecorderError, "The camera does not support this encoder with its current outputs.");
+            if (direct && !config.compositor && !SetDirectVideoEncoder(camera, { .nativeWindow = r->input }, config.size, [id = r->id] {
+                StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
+            })) return reject(media::VideoRecordEvent::Error::RecorderError, "The camera rejected the recording surfaces.");
             if (config.audio) {
                 // The microphone (AudioSource: MIC, 16-bit PCM) and AAC-LC.
                 AAudioStreamBuilder* b = nullptr;
@@ -1474,9 +1477,7 @@ namespace kiln::android {
                 // Both Camera2 sessions keep their existing processor inputs. The encoder
                 // receives the composited output instead of a third camera target.
                 if (!config.compositor->SetEncoder({ .nativeWindow = r->input }, config.encoderTransforms)) return 0;
-            } else if (direct) {
-                if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->input })) return 0;
-            } else {
+            } else if (!direct) {
                 d->recordWindow = r->input;
                 if (!Configure(camera, d->lastOutputs, d->settings, false)) {
                     d->recordWindow = nullptr;
@@ -1579,7 +1580,7 @@ namespace kiln::android {
                 if (r->mic) AAudioStream_requestStop(r->mic);
                 if (reason != media::VideoRecordEvent::Error::None && r->error == media::VideoRecordEvent::Error::None) {
                     r->error = reason;
-                    r->errorMessage = "The camera closed.";
+                    r->errorMessage = reason == Recorder::Error::RecorderError ? "The camera rejected the recording session." : "The camera closed.";
                 }
                 bool kept = r->started && r->videoWritten && (!r->audioEnabled || r->previousAudioUs.has_value());
                 if (r->started && AMediaMuxer_stop(r->muxer) != AMEDIA_OK) {

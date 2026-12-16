@@ -1190,6 +1190,8 @@ namespace kiln::media {
         }
         if (!target.open || !target.options.videoCapture || target.videoSize.width <= 0)
             return CameraError{ CameraError::Kind::IllegalState, "The camera has no active video source." };
+        if (target.options.featureGroup)
+            return CameraError{ CameraError::Kind::IllegalState, "Feature groups do not support persistent recording." };
         if (auto existing = target.recording.lock(); existing && !existing->finished)
             return CameraError{ CameraError::Kind::IllegalState, "The camera already has a recording." };
         if (m_State->size != target.videoSize) {
@@ -1557,10 +1559,11 @@ namespace kiln::media {
         else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
         else if (raw) m.handle = Host().openRaw(m.info.id, std::move(callbacks));
         else {
-            if (Host().openRegularPreview && !m.group && !m.outputs.privateAnalysis && !options.videoCapture && routes.Empty() &&
+            const bool resolvedVideo = options.featureGroup && options.videoCapture && !options.imageCapture && !options.imageAnalysis;
+            if (Host().openRegularPreview && !m.group && !m.outputs.privateAnalysis && (!options.videoCapture || resolvedVideo) && routes.Empty() &&
                 (!options.imageCapture || (!options.imageAnalysis && m.outputs.stillBufferFormat == StillBufferFormat::Jpeg &&
                     options.imageCapture->flashMode != FlashMode::Screen)))
-                m.handle = Host().openRegularPreview(m.info.id, PreviewSize(), m.outputs, callbacks);
+                m.handle = Host().openRegularPreview(m.info.id, PreviewSize(), m.outputs, resolvedVideo ? m.videoSize : ui::IntSize{}, callbacks);
             if (!m.handle) m.handle = Host().open(m.info.id, std::move(callbacks));
         }
         if (!m.handle) m.OnError(CameraState::Error::CameraFatal, "the camera cannot be opened");

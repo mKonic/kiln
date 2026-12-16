@@ -1442,7 +1442,10 @@ An ordinary JPEG session without analysis or video can assign `STILL_CAPTURE` to
 reader and `PREVIEW` to its embedded preview if the roles are advertised. JPEG-only capture
 keeps `STILL_CAPTURE` with preview detached. The JPEG still completes only after matching
 its exposure timestamp to the capture result. JPEG/R, screen flash, other combinations, and
-caller-supplied preview surfaces do not receive roles from this path.
+caller-supplied preview surfaces do not receive roles from this path. A resolved ordinary
+nonpersistent feature group with embedded Preview and VideoCapture (no analysis or stills)
+can assign `PREVIEW` and `VIDEO_RECORD` to the real surfaces. The encoder is checked before
+replacement; a rejected recording preserves or restores the preview rather than dropping it.
 
 For ordinary Camera2 sessions, `CameraOptions::targetFrameRate` selects an exact
 `(minimum, maximum)` pair from `CameraInfo::targetFrameRateRanges`. The range is submitted in
