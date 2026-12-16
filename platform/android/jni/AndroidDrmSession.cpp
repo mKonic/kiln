@@ -1,9 +1,11 @@
 #include "AndroidDrmSession.h"
 #include "AndroidMedia.h"
 #include "kiln/media/OfflineDrmLicenses.h"
+#include "kiln/media/internal/DrmExceptionWorkaround.h"
 #include "kiln/media/internal/OfflineDrmRenewal.h"
 #include "kiln/media/stream/DrmInitData.h"
 
+#include <android/api-level.h>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -100,8 +102,19 @@ namespace kiln::android {
                 throw DrmPlaybackError(Error::DrmContentError, "Invalid offline DRM key-set ID.");
         }
 
+        using ConstructorFailure = media::detail::DrmConstructorFailure;
+
+        ConstructorFailure FailedConstructor(const jvm::JavaException& error) {
+            return media::detail::DetectDrmConstructorFailure(android_get_device_api_level(), error.className, error.what());
+        }
+
+        bool NeedsProvisioning(JNIEnv* env, const jvm::JavaException& error) {
+            return IsException(env, error, "android/media/NotProvisionedException") ||
+                FailedConstructor(error) == ConstructorFailure::NotProvisioned;
+        }
+
         [[noreturn]] void KeyError(JNIEnv* env, const jvm::JavaException& error) {
-            if (IsException(env, error, "android/media/NotProvisionedException")) throw DrmNotProvisioned();
+            if (NeedsProvisioning(env, error)) throw DrmNotProvisioned();
             if (IsException(env, error, "android/media/DeniedByServerException"))
                 throw DrmPlaybackError(Error::DrmLicenseAcquisitionFailed, "The Android DRM plugin rejected the license.");
             throw DrmPlaybackError(Error::DrmSystemError, "The Android DRM plugin failed.");
@@ -180,8 +193,9 @@ namespace kiln::android {
                 if (id.empty()) throw DrmPlaybackError(Error::DrmSystemError, "Android did not open a DRM session.");
                 return id;
             } catch (const jvm::JavaException& error) {
-                if (IsException(env, error, "android/media/ResourceBusyException")) throw DrmResourceBusy();
-                if (!IsException(env, error, "android/media/NotProvisionedException")) KeyError(env, error);
+                if (IsException(env, error, "android/media/ResourceBusyException") ||
+                    FailedConstructor(error) == ConstructorFailure::ResourceBusy) throw DrmResourceBusy();
+                if (!NeedsProvisioning(env, error)) KeyError(env, error);
                 if (provisioned) throw DrmNotProvisioned();
                 Provision(call);
             }

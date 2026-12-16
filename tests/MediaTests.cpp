@@ -5,6 +5,7 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/MediaSession.h"
 #include "kiln/media/Player.h"
+#include "kiln/media/internal/DrmExceptionWorkaround.h"
 #include "kiln/media/internal/DrmKeepalive.h"
 #include "kiln/media/internal/OfflineDrmRenewal.h"
 #include "kiln/media/internal/DrmRenewalInbox.h"
@@ -157,6 +158,21 @@ TEST(MediaPlayerDrmConfigurationBelongsOnlyToTheSelectedLoad) {
     CHECK(changed != item && engine->load.loadId != old && engine->load.drmConfiguration == changed.drmConfiguration);
     p.SetMediaUri("asset:///clear.mp4");
     CHECK(!engine->load.drmConfiguration);
+}
+
+TEST(MediaDrmOnlyClassifiesAndroid14ConstructorErrorsForThePinnedExceptions) {
+    using media::detail::DetectDrmConstructorFailure;
+    using Failure = media::detail::DrmConstructorFailure;
+    constexpr auto absent = "java.lang.NoSuchMethodError";
+    constexpr auto busy = "No direct method Landroid/media/ResourceBusyException;.<init>(Ljava/lang/String;)V";
+    constexpr auto provisioning = "No direct method Landroid/media/NotProvisionedException;.<init>(Ljava/lang/String;)V";
+    CHECK(DetectDrmConstructorFailure(34, absent, busy) == Failure::ResourceBusy);
+    CHECK(DetectDrmConstructorFailure(34, absent, provisioning) == Failure::NotProvisioned);
+    CHECK(DetectDrmConstructorFailure(33, absent, busy) == Failure::None);
+    CHECK(DetectDrmConstructorFailure(35, absent, provisioning) == Failure::None);
+    CHECK(DetectDrmConstructorFailure(34, "java.lang.RuntimeException", busy) == Failure::None);
+    CHECK(DetectDrmConstructorFailure(34, absent, "Landroid/media/ResourceBusyException;.getMessage()") == Failure::None);
+    CHECK(DetectDrmConstructorFailure(34, absent, "") == Failure::None);
 }
 
 TEST(MediaDrmOfflinePlaybackRenewalUsesThePinnedWidevineThreshold) {
