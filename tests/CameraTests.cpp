@@ -402,6 +402,74 @@ TEST(CameraMeteringRegionsAsCameraX) {
     CHECK(std::abs(c.x - 0.5f) < 1e-4f && std::abs(c.y - 0.5f) < 1e-4f);
 }
 
+TEST(CameraAnalysisRotatesStridedPlanesAndCrop) {
+    FakeCamera fake;
+    fake.info.yuvSizes = { { 640, 480 } };
+    fake.Install();
+    Camera camera("0", { .imageAnalysis = ImageAnalysisOptions{ .outputImageRotationEnabled = true } });
+    fake.callbacks.onOpened();
+    const std::uint8_t luma[]{ 1, 0, 2, 0, 3, 0, 4, 0, 5, 0, 6 };
+    const std::uint8_t u[]{ 7, 0, 8 }, v[]{ 9, 0, 10 };
+    const ImageFrame source{ .width = 3, .height = 2,
+        .planes = {{{ luma, sizeof(luma), 6, 2 }, { u, sizeof(u), 4, 2 }, { v, sizeof(v), 4, 2 }}},
+        .planeCount = 3, .timestampNs = 42, .cropRect = { 1, 0, 3, 1 } };
+    int width = 0, height = 0, rotation = -1;
+    ui::IntRect crop;
+    std::array<std::vector<std::uint8_t>, 3> bytes;
+    bool borrowed = false;
+    camera.SetAnalyzer([&](const ImageFrame& f) {
+        width = f.width; height = f.height; rotation = f.rotationDegrees; crop = f.cropRect;
+        borrowed = f.planes[0].data == luma;
+        CHECK(f.timestampNs == 42 && f.planeCount == 3);
+        for (int i = 0; i < f.planeCount; ++i) bytes[i].assign(f.planes[i].data, f.planes[i].data + f.planes[i].size);
+    });
+    fake.callbacks.onAnalysisFrame(source); // Back camera, 90 degrees relative to the default target.
+    CHECK(width == 2 && height == 3 && rotation == 0 && !borrowed);
+    CHECK((crop == ui::IntRect{ 1, 1, 2, 3 }));
+    CHECK((bytes[0] == std::vector<std::uint8_t>{ 4, 1, 5, 2, 6, 3 }));
+    CHECK((bytes[1] == std::vector<std::uint8_t>{ 7, 8 } && bytes[2] == std::vector<std::uint8_t>{ 9, 10 }));
+    camera.SetTargetRotation(270);
+    fake.callbacks.onAnalysisFrame(source);
+    CHECK(width == 3 && height == 2 && rotation == 0);
+    CHECK((bytes[0] == std::vector<std::uint8_t>{ 6, 5, 4, 3, 2, 1 }));
+    CHECK((crop == ui::IntRect{ 0, 1, 2, 2 }));
+    camera.SetTargetRotation(180);
+    fake.callbacks.onAnalysisFrame(source);
+    CHECK((bytes[0] == std::vector<std::uint8_t>{ 3, 6, 2, 5, 1, 4 }));
+    CHECK((crop == ui::IntRect{ 0, 0, 1, 2 }));
+    camera.SetTargetRotation(90);
+    fake.callbacks.onAnalysisFrame(source);
+    CHECK(width == 3 && height == 2 && rotation == 0 && borrowed && crop == source.cropRect);
+}
+
+TEST(CameraAnalysisRgbaRotatesAfterColorConversion) {
+    FakeCamera fake;
+    fake.info.yuvSizes = { { 640, 480 } };
+    fake.Install();
+    Camera camera("0", { .imageAnalysis = ImageAnalysisOptions{ .format = AnalysisFormat::Rgba8888, .outputImageRotationEnabled = true } });
+    fake.callbacks.onOpened();
+    const std::uint8_t y[]{ 64, 96, 128, 160, 192, 224 }, u[]{ 128, 220 }, v[]{ 128, 32 };
+    const ImageFrame source{ .width = 3, .height = 2,
+        .planes = {{{ y, sizeof(y), 3, 1 }, { u, sizeof(u), 2, 1 }, { v, sizeof(v), 2, 1 }}}, .planeCount = 3 };
+    const auto rgba = YuvToRgba(source);
+    int frames = 0;
+    camera.SetAnalyzer([&](const ImageFrame& f) {
+        ++frames;
+        CHECK(f.format == AnalysisFormat::Rgba8888 && f.planeCount == 1 && f.width == 2 && f.height == 3);
+        CHECK(f.rotationDegrees == 0 && (f.cropRect == ui::IntRect{ 0, 0, 2, 3 }));
+        const auto& plane = f.planes[0];
+        CHECK(plane.pixelStride == 4 && plane.rowStride == 8 && plane.size == 24);
+        if (!plane.data || plane.size != 24) return;
+        int dst = 0;
+        for (int index : { 3, 0, 4, 1, 5, 2 }) {
+            CHECK(std::equal(rgba.data() + index * 4, rgba.data() + index * 4 + 4, plane.data + dst));
+            dst += 4;
+        }
+    });
+    fake.callbacks.onAnalysisFrame(source);
+    CHECK(frames == 1);
+}
+
 TEST(CameraAnalysisNegotiatesBackpressureAndDepth) {
     FakeCamera fake;
     fake.info.yuvSizes = { { 640, 480 } };

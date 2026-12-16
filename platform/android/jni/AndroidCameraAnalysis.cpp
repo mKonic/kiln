@@ -96,6 +96,8 @@ namespace kiln::android {
         if (AImage_getWidth(image, &frame.width) != AMEDIA_OK || AImage_getHeight(image, &frame.height) != AMEDIA_OK ||
             AImage_getTimestamp(image, &frame.timestampNs) != AMEDIA_OK ||
             AImage_getNumberOfPlanes(image, &frame.planeCount) != AMEDIA_OK || frame.planeCount != 3) return;
+        AImageCropRect rect{};
+        if (AImage_getCropRect(image, &rect) == AMEDIA_OK) frame.cropRect = { rect.left, rect.top, rect.right, rect.bottom };
         for (int i = 0; i < frame.planeCount; ++i) {
             std::uint8_t* data = nullptr;
             int length = 0;

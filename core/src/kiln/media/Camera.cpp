@@ -3,6 +3,7 @@
 #include "kiln/media/CameraHdrVideo.h"
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
+#include "kiln/media/internal/CameraAnalysisTransform.h"
 
 #include "kiln/Log.h"
 #include "kiln/graphics/Image.h"
@@ -489,18 +490,30 @@ namespace kiln::media {
             std::atomic<bool> replacing{ false };
             kiln::Function<void(const ImageFrame&)> analyzer;
             AnalysisFormat format = AnalysisFormat::Yuv420;
+            bool rotateOutput = false;
             std::atomic<int> rotation{ 0 };
-            std::vector<std::uint8_t> rgba;
+            std::vector<std::uint8_t> rgba, rotated;
             void Deliver(ImageFrame f) {
                 std::lock_guard lock(mutex);
                 if (replacing || !analyzer) return;
                 f.rotationDegrees = rotation.load();
+                const ui::IntSize sourceSize{ f.width, f.height };
+                f.cropRect = detail::AnalysisBufferCrop(f.cropRect, sourceSize);
                 if (format == AnalysisFormat::Rgba8888) {
                     rgba = YuvToRgba(f);
                     f.format = AnalysisFormat::Rgba8888;
                     f.planes = {};
                     f.planes[0] = { rgba.data(), rgba.size(), f.width * 4, 4 };
                     f.planeCount = 1;
+                }
+                // CameraX converts to RGBA before rotating it. Rotating subsampled chroma first
+                // changes which pixels share a chroma sample for odd source dimensions.
+                if (rotateOutput) {
+                    const int angle = detail::AnalysisQuarterTurn(f.rotationDegrees);
+                    if (angle >= 0 && detail::RotateAnalysisPlanes(f, angle, rotated)) {
+                        f.cropRect = detail::RotateAnalysisCrop(f.cropRect, sourceSize, angle);
+                        f.rotationDegrees = 0;
+                    }
                 }
                 analyzer(f);
             }
@@ -1217,6 +1230,7 @@ namespace kiln::media {
                 return;
             }
             m.analysis->format = analysis.format;
+            m.analysis->rotateOutput = analysis.outputImageRotationEnabled;
             m.analysis->rotation = m.Rotation(routes.imageAnalysis, 0);
         }
         m.SetState([](CameraState& s) { s.type = CameraState::Type::Opening; });

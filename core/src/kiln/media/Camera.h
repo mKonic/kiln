@@ -257,6 +257,7 @@ namespace kiln::media {
         ui::IntSize targetResolution{ 640, 480 };   // DEFAULT_TARGET_RESOLUTION, sensor-oriented
         AnalysisBackpressure backpressure = AnalysisBackpressure::KeepOnlyLatest;
         int queueDepth = 6; // BlockProducer only; includes the frame being analyzed.
+        bool outputImageRotationEnabled = false; // Rotate the actual planes, not just metadata.
     };
     // An analysis frame (ImageProxy), valid only during the analyzer's call: YUV_420_888's three
     // planes, or one RGBA_8888 plane.
@@ -272,6 +273,7 @@ namespace kiln::media {
         int planeCount = 0;
         std::int64_t timestampNs = 0;
         int rotationDegrees = 0;              // to turn it upright (ImageInfo.getRotationDegrees)
+        ui::IntRect cropRect;                 // valid crop in the delivered buffer's coordinates
     };
     // ImageProcessingUtil.convertYUVToRGB: libyuv's Android420ToABGR with full-swing BT.601
     // (kYvuJPEGConstants), RGBA bytes, width * 4 a row.

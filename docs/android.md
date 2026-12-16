@@ -1480,7 +1480,10 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   `AnalysisBackpressure::KeepOnlyLatest` is the default: only the newest waiting frame is kept,
   so slow analysis does not hold up preview. `BlockProducer` processes frames in order and can
   stall all camera outputs while its queue is full. Its `queueDepth` defaults to six, including
-  the frame being analyzed. Use `AnalysisFormat::Rgba8888` for converted frames. To post results
+  the frame being analyzed. Use `AnalysisFormat::Rgba8888` for converted frames. By default the
+  pixels stay in sensor orientation; enable `outputImageRotationEnabled` to rotate the planes and
+  report zero remaining rotation. `ImageFrame::cropRect` uses the delivered buffer coordinates.
+  To post results
   back without blocking the analyzer, capture the main `rt::Dispatcher::Main()` on the UI thread
   and call its `PostFromAnyThread`.
 * **Auto-rotation.** Set `CameraOptions::autoRotationEnabled` to follow the device's physical
