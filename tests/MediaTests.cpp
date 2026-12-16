@@ -5,6 +5,7 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/MediaSession.h"
 #include "kiln/media/Player.h"
+#include "kiln/media/internal/DrmKeepalive.h"
 #include "kiln/media/internal/DrmRenewalInbox.h"
 #include "kiln/media/stream/DrmInitData.h"
 #include "kiln/runtime/Task.h"
@@ -155,6 +156,27 @@ TEST(MediaPlayerDrmConfigurationBelongsOnlyToTheSelectedLoad) {
     CHECK(changed != item && engine->load.loadId != old && engine->load.drmConfiguration == changed.drmConfiguration);
     p.SetMediaUri("asset:///clear.mp4");
     CHECK(!engine->load.drmConfiguration);
+}
+
+TEST(MediaDrmKeepaliveRequiresMatchingProtectionIdentity) {
+    using namespace media::stream;
+    const auto protection = std::make_shared<DrmInitData>();
+    protection->schemeDatas.push_back({ .uuid = kClearkeyUuid, .licenseServerUrl = "https://example.test/license",
+        .data = std::vector<std::uint8_t>{ 1, 2, 3 } });
+    media::detail::DrmKeepaliveIdentity first{ "audio/mp4a-latm", protection };
+    auto second = first;
+    second.protection = std::make_shared<DrmInitData>(*protection);
+    using media::detail::CanReuseDrmSession;
+    CHECK(CanReuseDrmSession(first, second, kClearkeyUuid, false));
+    second.key = Uuid{ 3 };
+    CHECK(!CanReuseDrmSession(first, second, kClearkeyUuid, false));
+    first.key = second.key;
+    CHECK(CanReuseDrmSession(first, second, kClearkeyUuid, false));
+    second.mime = "video/avc";
+    CHECK(!CanReuseDrmSession(first, second, kClearkeyUuid, false));
+    first = second = { "audio/mp4a-latm" };
+    CHECK(!CanReuseDrmSession(first, second, kClearkeyUuid, false));
+    CHECK(CanReuseDrmSession(first, second, kClearkeyUuid, true));
 }
 
 TEST(MediaDrmRenewalWakesTheIdleWorkerAndDropsSupersededReplies) {

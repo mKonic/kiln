@@ -13,6 +13,7 @@
 #include "kiln/media/Player.h"
 #include "kiln/media/Ttml.h"
 #include "kiln/media/Tx3g.h"
+#include "kiln/media/internal/DrmKeepalive.h"
 #include "kiln/media/internal/DrmRenewalInbox.h"
 #include "kiln/media/rtsp/RtspSession.h"
 #include "kiln/media/Webvtt.h"
@@ -828,6 +829,11 @@ namespace kiln::android {
 
         private:
             using DrmWake = media::detail::DrmRenewalInbox;
+            struct IdleDrmSession {
+                media::detail::DrmKeepaliveIdentity identity;
+                std::optional<DrmRequestInfo> rotated;
+                media::detail::DrmKeepaliveClock::time_point until;
+            };
             struct DrmRenewal {
                 std::uint64_t epoch = 0;
                 std::deque<DrmRequestInfo> requests;
@@ -863,13 +869,15 @@ namespace kiln::android {
                     // A stream that buffers or loads keeps working too (its buffer decides when to play,
                     // and its buffered position moves while paused).
                     bool busy = m_Prepared && (m_Playing || !m_FirstFrameRendered || NeedsDecoding() || StreamsBusy());
-                    if (busy) {
-                        if (!m_DrmWake->PendingLocked()) m_Cv.wait_for(lock, std::chrono::milliseconds(10));
-                    } else m_Cv.wait(lock, [this] {
+                    const auto commandPending = [this] {
                         return m_Quit || m_UriChanged || m_SeekUs || m_PlayWhenReady != m_PlayingWanted || m_AppliedSurface != m_SurfaceGeneration ||
                                m_RepeatWanted != m_Repeat || m_VolumeWanted != m_Volume || m_ParamsWanted != m_Params || m_TrackSelectionChanged ||
                                m_TextWanted.has_value() || m_DrmWake->PendingLocked();
-                    });
+                    };
+                    if (busy) {
+                        if (!m_DrmWake->PendingLocked()) m_Cv.wait_for(lock, std::chrono::milliseconds(10));
+                    } else if (m_IdleDrm) m_Cv.wait_until(lock, m_IdleDrm->until, commandPending);
+                    else m_Cv.wait(lock, commandPending);
                     if (m_Quit) break;
                     auto renewalReply = m_DrmWake->TakeReplyLocked();
                     const auto keyRequired = m_DrmWake->TakeRequestLocked();
@@ -895,6 +903,7 @@ namespace kiln::android {
                     }
                     lock.unlock();
 
+                    if (m_IdleDrm && media::detail::DrmKeepaliveClock::now() >= m_IdleDrm->until) ReleaseIdleDrm();
                     if (load) {
                         m_LoadId = load->loadId;
                         // -1: the default position.
@@ -965,6 +974,7 @@ namespace kiln::android {
 
             void Close() {
                 CancelRenewal(true);
+                m_IdleDrm.reset();
                 m_InitialDrmRequest = {};
                 CloseAudio();
                 m_Video.reset();
@@ -1263,7 +1273,7 @@ namespace kiln::android {
                     std::lock_guard lock(m_Mutex);
                     if (m_Quit || m_UriChanged || !m_DrmWake->RequestActiveLocked(epoch)) return;
                 }
-                if (!m_DrmSession || !m_DrmOptions || m_DrmOptions->offlineLicenseKeySetId) { CancelRenewal(); return; }
+                if (!m_DrmSession || m_IdleDrm || !m_DrmOptions || m_DrmOptions->offlineLicenseKeySetId) { CancelRenewal(); return; }
                 m_DrmRenewal.epoch = epoch;
                 bool hasRotated = false, needsInitial = false;
                 for (auto* track : { m_Video.get(), m_Audio.get() }) {
@@ -1933,22 +1943,43 @@ namespace kiln::android {
                 t.reinitFormat = format;
             }
 
-            bool ChangeDecoderProtection(Track& t, Track::ProtectionChange next) {
+            void ReleaseIdleDrm() {
+                if (!m_IdleDrm) return;
+                CancelRenewal(true);
+                m_IdleDrm.reset();
+                m_DrmSession.reset();
+                m_InitialDrmRequest = {};
+            }
+
+            bool ChangeDecoderProtection(Track& t, Track::ProtectionChange next, std::string oldMime) {
+                auto prior = media::detail::DrmKeepaliveIdentity{ std::move(oldMime), std::move(t.streamProtection), t.firstStreamKey };
+                auto rotated = std::exchange(t.rotatedKeyRequest, {});
+                const bool wasProtected = t.drmProtected;
                 t.protectedStreamFormat = t.drmProtected = next.protectedFormat;
                 t.streamProtection = std::move(next.init);
                 t.firstStreamKey = next.firstKey;
-                t.rotatedKeyRequest.reset();
                 if (t.drmProtected) {
+                    if (m_IdleDrm) {
+                        const auto same = m_DrmOptions && media::detail::CanReuseDrmSession(m_IdleDrm->identity,
+                            { t.mime, t.streamProtection, t.firstStreamKey }, m_DrmOptions->scheme,
+                            m_DrmOptions->offlineLicenseKeySetId.has_value());
+                        if (same && media::detail::DrmKeepaliveClock::now() < m_IdleDrm->until) {
+                            t.rotatedKeyRequest = std::move(m_IdleDrm->rotated);
+                            m_IdleDrm.reset();
+                            return true;
+                        }
+                        ReleaseIdleDrm();
+                    }
                     if (!m_DrmSession) return OpenSelectedDrm();
                     return LoadRotatedKeys(t, t.streamProtection, t.firstStreamKey);
                 }
                 // The old codec has released MediaCrypto. A different selected track can still
                 // be bound to this session, and must keep its keys while this track goes clear.
                 const bool stillProtected = (m_Video && m_Video->drmProtected) || (m_Audio && m_Audio->drmProtected);
-                CancelRenewal(!stillProtected);
-                if (!stillProtected) {
-                    m_DrmSession.reset();
-                    m_InitialDrmRequest = {};
+                if (wasProtected && !stillProtected && m_DrmSession) {
+                    CancelRenewal();
+                    m_IdleDrm = IdleDrmSession{ std::move(prior), std::move(rotated),
+                        media::detail::DrmKeepaliveClock::now() + media::detail::kDrmKeepalive };
                 }
                 return true;
             }
@@ -1967,7 +1998,7 @@ namespace kiln::android {
                 t.pendingConfig.clear();
                 if (protection && protection->firstPresentationUs != media::stream::kTimeUnset)
                     t.seekTargetUs = std::max(t.seekTargetUs, protection->firstPresentationUs);
-                if (protection && !ChangeDecoderProtection(t, std::move(*protection))) return;
+                if (protection && !ChangeDecoderProtection(t, std::move(*protection), oldMime)) return;
                 if (t.drmProtected && (protection || oldMime != t.mime)) {
                     try {
                         if (m_DrmSession->RequiresSecureDecoder(t.mime))
@@ -3473,6 +3504,7 @@ namespace kiln::android {
             std::uint64_t m_LoadId = 0, m_ReportedLoad = 0;
             std::optional<media::MediaItem::DrmConfiguration> m_DrmOptions;
             std::unique_ptr<AndroidDrmSession> m_DrmSession;
+            std::optional<IdleDrmSession> m_IdleDrm;
             DrmRequestInfo m_InitialDrmRequest;
             DrmRenewal m_DrmRenewal;
             std::int64_t m_StartUs = 0, m_EndUs = -1;   // this load's start and clipped end (-1: none)
