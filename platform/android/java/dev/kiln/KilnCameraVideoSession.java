@@ -142,9 +142,14 @@ final class KilnCameraVideoSession {
     /** All JNI control calls run on the camera's dispatcher, Android's main looper. */
     boolean setPreview(Surface next, long revision, float zoom, int[] values) {
         if (!active() || (!withPreview && next != null)) { if (next != null) next.release(); return false; }
+        var snapshot = new KilnCameraExtensionRequest(revision, zoom, values);
+        if (encoder != null && rejectsStabilizedHdr(snapshot)) {
+            if (next != null) next.release();
+            return false;
+        }
         Surface old = preview;
         preview = next;
-        controls = new KilnCameraExtensionRequest(revision, zoom, values);
+        controls = snapshot;
         boolean accepted = configure();
         releaseIfUnused(old);
         return accepted;
@@ -152,7 +157,7 @@ final class KilnCameraVideoSession {
 
     boolean setEncoder(Surface next) {
         if (!active()) { if (next != null) next.release(); return next == null; }
-        if (next != null && encoder != null) { next.release(); return false; }
+        if (next != null && (encoder != null || rejectsStabilizedHdr(controls))) { next.release(); return false; }
         Surface old = encoder;
         encoder = next;
         boolean accepted = configure();
@@ -161,6 +166,11 @@ final class KilnCameraVideoSession {
     }
 
     private boolean active() { return !closed && camera != null && Looper.myLooper() == main.getLooper(); }
+
+    private boolean rejectsStabilizedHdr(KilnCameraExtensionRequest snapshot) {
+        return snapshot != null && KilnCameraHlgStabilizationQuirk.rejects(snapshot.stabilization(), hdrProfile,
+                size.getWidth(), size.getHeight());
+    }
 
     private boolean configure() {
         retire();
@@ -273,6 +283,11 @@ final class KilnCameraVideoSession {
     void update(long revision, float zoom, int[] values, int trigger) {
         if (!active()) return;
         var snapshot = new KilnCameraExtensionRequest(revision, zoom, values);
+        if (encoder != null && rejectsStabilizedHdr(snapshot)) {
+            if (trigger < 0 && snapshot.revision != 0)
+                nativeRequestError(handle, snapshot.revision, "The requested HLG recording and stabilization combination is unsupported.");
+            return;
+        }
         if (trigger < 0) controls = snapshot;
         if (current == null) {
             if (trigger < 0 && snapshot.revision != 0)

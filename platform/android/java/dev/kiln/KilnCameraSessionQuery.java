@@ -59,6 +59,7 @@ final class KilnCameraSessionQuery {
                 final String sensor = physical[i];
                 if (profile != DynamicRangeProfiles.STANDARD && (profiles == null || !profiles.getSupportedProfiles().contains(profile))) return 0;
                 if (role != 0 && !contains(roles, role)) return 0;
+                if (KilnCameraHlgStabilizationQuirk.rejects(stabilization, profile, size.getWidth(), size.getHeight())) return 0;
                 if (sensor != null && !routes.contains(sensor)) return 0;
                 final OutputConfiguration output = output(kind, size);
                 if (output == null) return -1;
