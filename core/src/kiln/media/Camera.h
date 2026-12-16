@@ -250,7 +250,7 @@ namespace kiln::media {
     // --- ImageAnalysis --------------------------------------------------------------------------
 
     // ImageAnalysis.OUTPUT_IMAGE_FORMAT_*.
-    enum class AnalysisFormat { Yuv420 = 1, Rgba8888 = 2 };
+    enum class AnalysisFormat { Yuv420 = 1, Rgba8888 = 2, Nv21 = 3 };
     enum class AnalysisBackpressure { KeepOnlyLatest, BlockProducer };
     struct ImageAnalysisOptions {
         AnalysisFormat format = AnalysisFormat::Yuv420;
@@ -260,7 +260,7 @@ namespace kiln::media {
         bool outputImageRotationEnabled = false; // Rotate the actual planes, not just metadata.
     };
     // An analysis frame (ImageProxy), valid only during the analyzer's call: YUV_420_888's three
-    // planes, or one RGBA_8888 plane.
+    // planes, or one RGBA_8888 plane. Nv21 has Y/U/V plane views; V starts the interleaved VU bytes.
     struct ImagePlane {
         const std::uint8_t* data = nullptr;
         std::size_t size = 0;

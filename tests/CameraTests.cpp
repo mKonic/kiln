@@ -470,6 +470,37 @@ TEST(CameraAnalysisRgbaRotatesAfterColorConversion) {
     CHECK(frames == 1);
 }
 
+TEST(CameraAnalysisNv21PacksRotatedPlanesInVuOrderAndBorrowsNativeNv21) {
+    FakeCamera fake;
+    fake.info.yuvSizes = { { 640, 480 } };
+    fake.Install();
+    Camera camera("0", { .imageAnalysis = ImageAnalysisOptions{ .format = AnalysisFormat::Nv21, .outputImageRotationEnabled = true } });
+    fake.callbacks.onOpened();
+    const std::uint8_t y[]{ 1, 2, 3, 0, 4, 5, 6 }, u[]{ 10, 0, 20 }, v[]{ 30, 0, 40 }, vu[]{ 33, 11, 44, 22 };
+    ImageFrame source{ .width = 3, .height = 2,
+        .planes = {{{ y, sizeof(y), 4, 1 }, { u, sizeof(u), 4, 2 }, { v, sizeof(v), 4, 2 }}}, .planeCount = 3 };
+    int frames = 0;
+    camera.SetAnalyzer([&](const ImageFrame& f) {
+        ++frames;
+        CHECK(f.format == AnalysisFormat::Nv21 && f.rotationDegrees == 0 && f.planeCount == 3);
+        CHECK(f.planes[1].pixelStride == 2 && f.planes[2].pixelStride == 2 && f.planes[1].data == f.planes[2].data + 1);
+        if (frames == 1) {
+            CHECK(f.width == 2 && f.height == 3 && f.planes[2].rowStride == 2);
+            const std::vector<std::uint8_t> actualVu(f.planes[2].data, f.planes[2].data + f.planes[2].size);
+            CHECK((actualVu == std::vector<std::uint8_t>{ 30, 10, 40, 20 }));
+        } else CHECK(f.width == 3 && f.height == 2 && f.planes[2].rowStride == 4 && f.planes[2].data == vu && f.planes[0].data == y);
+    });
+    fake.callbacks.onAnalysisFrame(source);
+    camera.SetTargetRotation(90);
+    source.planes[1] = { vu + 1, sizeof(vu) - 1, 4, 2 };
+    source.planes[2] = { vu, sizeof(vu), 4, 2 };
+    fake.callbacks.onAnalysisFrame(source);
+    CHECK(frames == 2);
+    source.planes[2].size = 2;
+    fake.callbacks.onAnalysisFrame(source);
+    CHECK(frames == 2); // A truncated frame must not be delivered as valid NV21.
+}
+
 TEST(CameraAnalysisNegotiatesBackpressureAndDepth) {
     FakeCamera fake;
     fake.info.yuvSizes = { { 640, 480 } };

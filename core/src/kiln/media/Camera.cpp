@@ -106,7 +106,7 @@ namespace kiln::media {
 
     std::vector<std::uint8_t> YuvToRgba(const ImageFrame& f) {
         std::vector<std::uint8_t> out(std::size_t(std::max(f.width, 0)) * std::max(f.height, 0) * 4);
-        if (f.format != AnalysisFormat::Yuv420 || f.planeCount < 3) return out;
+        if ((f.format != AnalysisFormat::Yuv420 && f.format != AnalysisFormat::Nv21) || f.planeCount < 3) return out;
         const ImagePlane &y = f.planes[0], &u = f.planes[1], &v = f.planes[2];
         auto at = [](const ImagePlane& p, int x, int row) -> int {
             const std::size_t i = std::size_t(row) * p.rowStride + std::size_t(x) * std::max(p.pixelStride, 1);
@@ -492,7 +492,7 @@ namespace kiln::media {
             AnalysisFormat format = AnalysisFormat::Yuv420;
             bool rotateOutput = false;
             std::atomic<int> rotation{ 0 };
-            std::vector<std::uint8_t> rgba, rotated;
+            std::vector<std::uint8_t> rgba, rotated, nv21;
             void Deliver(ImageFrame f) {
                 std::lock_guard lock(mutex);
                 if (replacing || !analyzer) return;
@@ -515,6 +515,7 @@ namespace kiln::media {
                         f.rotationDegrees = 0;
                     }
                 }
+                if (format == AnalysisFormat::Nv21 && !detail::ConvertAnalysisToNv21(f, nv21)) return;
                 analyzer(f);
             }
         };

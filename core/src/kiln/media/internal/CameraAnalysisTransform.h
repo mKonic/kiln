@@ -33,6 +33,12 @@ namespace kiln::media::detail {
         }
     }
 
+    inline bool CoversAnalysisPlane(const ImagePlane& plane, int w, int h, int bytes) {
+        if (!plane.data || w <= 0 || h <= 0 || plane.rowStride <= 0 || plane.pixelStride < bytes) return false;
+        const auto endOfRow = std::uint64_t(w - 1) * plane.pixelStride + bytes;
+        return endOfRow <= std::uint64_t(plane.rowStride) && std::uint64_t(h - 1) * plane.rowStride + endOfRow <= plane.size;
+    }
+
     // A different buffer owns the rotated planes. An invalid source leaves the original frame intact.
     inline bool RotateAnalysisPlanes(ImageFrame& frame, int angle, std::vector<std::uint8_t>& storage) {
         if (angle == 0) return true;
@@ -47,10 +53,7 @@ namespace kiln::media::detail {
         for (int p = 0; p < frame.planeCount; ++p) {
             const auto& plane = frame.planes[p];
             const int pw = p == 0 ? w : cw, ph = p == 0 ? h : ch;
-            if (!plane.data || plane.rowStride <= 0 || plane.pixelStride < bytes ||
-                (transpose ? ph : pw) > std::numeric_limits<int>::max() / bytes) return false;
-            const auto endOfRow = std::uint64_t(pw - 1) * plane.pixelStride + bytes;
-            if (endOfRow > std::uint64_t(plane.rowStride) || std::uint64_t(ph - 1) * plane.rowStride + endOfRow > plane.size)
+            if (!CoversAnalysisPlane(plane, pw, ph, bytes) || (transpose ? ph : pw) > std::numeric_limits<int>::max() / bytes)
                 return false;
             size += std::uint64_t(pw) * ph * bytes;
         }
@@ -77,6 +80,51 @@ namespace kiln::media::detail {
             offset += planeSize;
         }
         if (transpose) std::swap(frame.width, frame.height);
+        return true;
+    }
+
+    inline bool ConvertAnalysisToNv21(ImageFrame& frame, std::vector<std::uint8_t>& storage) {
+        if (frame.format != AnalysisFormat::Yuv420 || frame.planeCount != 3 || frame.width <= 0 || frame.height <= 0) return false;
+        const int w = frame.width, h = frame.height;
+        const int cw = w / 2 + w % 2, ch = h / 2 + h % 2;
+        if (cw > std::numeric_limits<int>::max() / 2) return false;
+        const int uvStride = cw * 2;
+        const auto& y = frame.planes[0];
+        const auto& u = frame.planes[1];
+        const auto& v = frame.planes[2];
+        if (!CoversAnalysisPlane(y, w, h, 1) || !CoversAnalysisPlane(u, cw, ch, 1) ||
+            !CoversAnalysisPlane(v, cw, ch, 1)) return false;
+        // Existing NV21 may use padded rows. Borrow it only if V exposes the entire VU row.
+        if (y.pixelStride == 1 && u.pixelStride == 2 && v.pixelStride == 2 && v.rowStride == u.rowStride &&
+            v.rowStride >= uvStride && std::uintptr_t(u.data) - std::uintptr_t(v.data) == 1 &&
+            std::uint64_t(ch - 1) * v.rowStride + uvStride <= v.size) {
+            frame.format = AnalysisFormat::Nv21;
+            return true;
+        }
+        const auto ySize = std::uint64_t(w) * h, uvSize = std::uint64_t(uvStride) * ch;
+        if (ySize + uvSize > storage.max_size()) return false;
+        storage.resize(std::size_t(ySize + uvSize));
+        auto* luma = storage.data();
+        auto* chroma = luma + ySize;
+        for (int row = 0; row < h; ++row) {
+            const auto* input = y.data + std::size_t(row) * y.rowStride;
+            auto* output = luma + std::size_t(row) * w;
+            if (y.pixelStride == 1) std::memcpy(output, input, std::size_t(w));
+            else for (int col = 0; col < w; ++col) output[col] = input[std::size_t(col) * y.pixelStride];
+        }
+        for (int row = 0; row < ch; ++row) {
+            const auto* uRow = u.data + std::size_t(row) * u.rowStride;
+            const auto* vRow = v.data + std::size_t(row) * v.rowStride;
+            auto* output = chroma + std::size_t(row) * uvStride;
+            for (int col = 0; col < cw; ++col) {
+                output[2 * col] = vRow[std::size_t(col) * v.pixelStride];
+                output[2 * col + 1] = uRow[std::size_t(col) * u.pixelStride];
+            }
+        }
+        frame.planes[0] = { luma, std::size_t(ySize), w, 1 };
+        frame.planes[1] = { chroma + 1, std::size_t(uvSize - 1), uvStride, 2 };
+        frame.planes[2] = { chroma, std::size_t(uvSize), uvStride, 2 };
+        frame.format = AnalysisFormat::Nv21;
         return true;
     }
 }
