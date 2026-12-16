@@ -650,7 +650,8 @@ namespace kiln::media {
         }
 
         bool RequiresExplicitOutputs() const {
-            return Extended() || highSpeedProfile || hdrVideo || outputs.rawSize.width > 0 || !outputs.physicalCameras.Empty();
+            return Extended() || highSpeedProfile || hdrVideo || outputs.rawSize.width > 0 ||
+                outputs.privateAnalysis || !outputs.physicalCameras.Empty();
         }
 
         void Configure() {
@@ -708,6 +709,7 @@ namespace kiln::media {
                     : highSpeedProfile ? "The camera could not configure its constrained high-speed outputs."
                     : hdrVideo ? "The camera could not configure its HDR outputs."
                     : outputs.rawSize.width > 0 ? "The camera could not configure its RAW outputs."
+                    : outputs.privateAnalysis ? "The camera could not configure its PRIVATE analysis output."
                                                 : "The camera could not configure the requested physical outputs.");
                 return;
             }
@@ -1044,6 +1046,7 @@ namespace kiln::media {
         const bool ultraHdr = ic && ic->outputFormat == ImageCaptureFormat::JpegUltraHdr;
         const bool rawJpeg = ic && ic->outputFormat == ImageCaptureFormat::RawJpeg;
         const bool raw = rawJpeg || (ic && ic->outputFormat == ImageCaptureFormat::Raw);
+        const bool privateAnalysis = options.imageAnalysis && options.imageAnalysis->format == AnalysisFormat::Private;
         if (raw && (extended || m.group || options.imageAnalysis || options.videoCapture || !routes.Empty() ||
                     !Host().openRaw || !Host().captureRaw || !Host().configure || !Host().close)) {
             m.OnError(CameraState::Error::StreamConfig, "RAW still capture requires an ordinary camera with optional preview.");
@@ -1067,7 +1070,8 @@ namespace kiln::media {
             if (!canRoute(routes.preview, true, &PhysicalCameraInfo::previewSizes) ||
                 !canRoute(routes.secondaryPreview, true, &PhysicalCameraInfo::previewSizes) ||
                 !canRoute(routes.imageCapture, ic != nullptr, ultraHdr ? &PhysicalCameraInfo::jpegRSizes : &PhysicalCameraInfo::jpegSizes) ||
-                !canRoute(routes.imageAnalysis, options.imageAnalysis.has_value(), &PhysicalCameraInfo::yuvSizes) ||
+                !canRoute(routes.imageAnalysis, options.imageAnalysis.has_value(),
+                          privateAnalysis ? &PhysicalCameraInfo::previewSizes : &PhysicalCameraInfo::yuvSizes) ||
                 !canRoute(routes.videoCapture, options.videoCapture.has_value(), &PhysicalCameraInfo::previewSizes)) {
                 m.OnError(CameraState::Error::StreamConfig, "The logical camera does not expose the requested physical outputs.");
                 return;
@@ -1212,6 +1216,11 @@ namespace kiln::media {
         }
         if (options.imageAnalysis) {
             const auto& analysis = *options.imageAnalysis;
+            if (privateAnalysis && (!m.info.privateAnalysisAvailable || analysis.outputImageRotationEnabled)) {
+                m.OnError(CameraState::Error::StreamConfig, "PRIVATE analysis needs a supported camera and does not rotate buffers.");
+                return;
+            }
+            m.outputs.privateAnalysis = privateAnalysis;
             switch (analysis.backpressure) {
                 case AnalysisBackpressure::KeepOnlyLatest: break;
                 case AnalysisBackpressure::BlockProducer:
@@ -1225,9 +1234,11 @@ namespace kiln::media {
                     return;
             }
             const auto* sensor = m.Physical(routes.imageAnalysis);
-            m.outputs.analysisSize = ChooseAnalysisSize(sensor ? sensor->yuvSizes : m.info.yuvSizes, analysis.targetResolution);
+            const auto& sizes = privateAnalysis ? (sensor ? sensor->previewSizes : m.info.previewSizes)
+                                                : (sensor ? sensor->yuvSizes : m.info.yuvSizes);
+            m.outputs.analysisSize = ChooseAnalysisSize(sizes, analysis.targetResolution);
             if (m.outputs.analysisSize.width <= 0) {
-                m.OnError(CameraState::Error::StreamConfig, "The camera has no YUV image analysis output.");
+                m.OnError(CameraState::Error::StreamConfig, "The camera does not declare the requested analysis output.");
                 return;
             }
             m.analysis->format = analysis.format;
@@ -1301,7 +1312,9 @@ namespace kiln::media {
             const auto& opts = config.options;
             if (opts.highSpeed || opts.extensionMode != ExtensionMode::None ||
                 (opts.imageCapture && (opts.imageCapture->outputFormat != ImageCaptureFormat::Jpeg || info.jpegSizes.empty())) ||
-                (opts.imageAnalysis && info.yuvSizes.empty()) || (opts.videoCapture && SupportedQualities(info).empty()))
+                (opts.imageAnalysis && (opts.imageAnalysis->format == AnalysisFormat::Private
+                    ? !info.privateAnalysisAvailable : info.yuvSizes.empty())) ||
+                (opts.videoCapture && SupportedQualities(info).empty()))
                 return fail(CameraError::Kind::IllegalArgument, "A concurrent camera cannot supply the requested use cases.");
         }
         auto owner = std::unique_ptr<ConcurrentCamera>(new ConcurrentCamera);

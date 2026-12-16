@@ -1484,8 +1484,10 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   `AnalysisFormat::Nv21` for Y/U/V plane views with interleaved VU bytes starting at `planes[2]`.
   By default the pixels stay in sensor orientation; enable `outputImageRotationEnabled` to rotate the planes and
   report zero remaining rotation. `ImageFrame::cropRect` uses the delivered buffer coordinates.
-  To post results
-  back without blocking the analyzer, capture the main `rt::Dispatcher::Main()` on the UI thread
+  `AnalysisFormat::Private` (when `CameraInfo::privateAnalysisAvailable` is true) supplies a
+  borrowed Android `AHardwareBuffer` with no CPU planes. Use it for GPU analysis and finish reads
+  before returning from the callback. PRIVATE accepts rotation metadata only, not buffer rotation.
+  To post results back without blocking the analyzer, capture the main `rt::Dispatcher::Main()` on the UI thread
   and call its `PostFromAnyThread`.
 * **Auto-rotation.** Set `CameraOptions::autoRotationEnabled` to follow the device's physical
   orientation, even when the display stays put. It is off by default. Stills use the orientation

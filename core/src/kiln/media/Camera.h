@@ -29,6 +29,8 @@
 #include <variant>
 #include <vector>
 
+struct AHardwareBuffer;
+
 namespace kiln::gfx { class ImageBitmap; }
 
 namespace kiln::media {
@@ -64,6 +66,7 @@ namespace kiln::media {
         bool torchForScreenFlash3a = false;      // CameraX front-camera 3A workaround, not a reported torch state.
         int defaultTorchStrengthLevel = 1, maxTorchStrengthLevel = 1;
         bool SupportsTorchStrength() const { return hasFlashUnit && maxTorchStrengthLevel > 1; }
+        bool privateAnalysisAvailable = false; // GPU PRIVATE stream available on the platform.
         bool operator==(const CameraInfo&) const = default;
     };
 
@@ -250,7 +253,7 @@ namespace kiln::media {
     // --- ImageAnalysis --------------------------------------------------------------------------
 
     // ImageAnalysis.OUTPUT_IMAGE_FORMAT_*.
-    enum class AnalysisFormat { Yuv420 = 1, Rgba8888 = 2, Nv21 = 3 };
+    enum class AnalysisFormat { Yuv420 = 1, Rgba8888 = 2, Nv21 = 3, Private = 4 };
     enum class AnalysisBackpressure { KeepOnlyLatest, BlockProducer };
     struct ImageAnalysisOptions {
         AnalysisFormat format = AnalysisFormat::Yuv420;
@@ -260,7 +263,8 @@ namespace kiln::media {
         bool outputImageRotationEnabled = false; // Rotate the actual planes, not just metadata.
     };
     // An analysis frame (ImageProxy), valid only during the analyzer's call: YUV_420_888's three
-    // planes, or one RGBA_8888 plane. Nv21 has Y/U/V plane views; V starts the interleaved VU bytes.
+    // planes, one RGBA_8888 plane, or a PRIVATE hardware buffer with no CPU planes. Nv21 has
+    // Y/U/V plane views; V starts the interleaved VU bytes.
     struct ImagePlane {
         const std::uint8_t* data = nullptr;
         std::size_t size = 0;
@@ -274,6 +278,9 @@ namespace kiln::media {
         std::int64_t timestampNs = 0;
         int rotationDegrees = 0;              // to turn it upright (ImageInfo.getRotationDegrees)
         ui::IntRect cropRect;                 // valid crop in the delivered buffer's coordinates
+        // PRIVATE only. Borrowed until the analyzer returns; finish GPU reads before returning.
+        // Keeping a reference to the allocation does not keep the camera from reusing it.
+        AHardwareBuffer* hardwareBuffer = nullptr;
     };
     // ImageProcessingUtil.convertYUVToRGB: libyuv's Android420ToABGR with full-swing BT.601
     // (kYvuJPEGConstants), RGBA bytes, width * 4 a row.
@@ -505,6 +512,7 @@ namespace kiln::media {
         std::shared_ptr<detail::CameraCompositor> streamSharing;
         ui::IntSize rawSize;
         int analysisFifoDepth = 0; // Zero: keep only latest. Positive: block the producer at this depth.
+        bool privateAnalysis = false;
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {

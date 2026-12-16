@@ -348,6 +348,7 @@ namespace kiln::android {
                 media::CameraInfo info;
                 info.id = ids->cameraIds[i];
                 ReadStreamInfo(meta, info);
+                info.privateAnalysisAvailable = android_get_device_api_level() >= 29 && !info.previewSizes.empty();
                 ACameraMetadata_const_entry e{};
                 auto get = [&](std::uint32_t tag) { return ACameraMetadata_getConstEntry(meta, tag, &e) == ACAMERA_OK && e.count > 0; };
                 if (get(ACAMERA_FLASH_INFO_AVAILABLE)) info.hasFlashUnit = e.data.u8[0] == ACAMERA_FLASH_INFO_AVAILABLE_TRUE;
@@ -718,8 +719,8 @@ namespace kiln::android {
                 }
             }
             if (outputs.analysisSize.width > 0 && !d->analysis) {
-                auto analysis = AndroidCameraAnalysis::Open(outputs.analysisSize, outputs.analysisFifoDepth == 0,
-                    outputs.analysisFifoDepth, d->callbacks.onAnalysisFrame, { ctx, &OnAnalysis });
+                auto analysis = AndroidCameraAnalysis::Open(outputs.analysisSize, outputs.analysisFifoDepth,
+                    outputs.privateAnalysis, d->callbacks.onAnalysisFrame, { ctx, &OnAnalysis });
                 if (!analysis) return false;
                 std::lock_guard lock(d->readerMutex);
                 d->analysis = std::move(analysis);

@@ -1,21 +1,32 @@
 #include "AndroidCameraAnalysis.h"
 
+#include <android/hardware_buffer.h>
 #include <android/log.h>
 
 namespace kiln::android {
-    AndroidCameraAnalysis::AndroidCameraAnalysis(bool keepLatest,
+    AndroidCameraAnalysis::AndroidCameraAnalysis(bool keepLatest, bool gpuPrivate,
         kiln::Function<void(const media::ImageFrame&)> analyzer)
-        : m_KeepLatest(keepLatest), m_Analyzer(std::move(analyzer)) {}
+        : m_KeepLatest(keepLatest), m_Private(gpuPrivate), m_Analyzer(std::move(analyzer)) {}
 
-    std::unique_ptr<AndroidCameraAnalysis> AndroidCameraAnalysis::Open(ui::IntSize size, bool keepLatest, int depth,
+    std::unique_ptr<AndroidCameraAnalysis> AndroidCameraAnalysis::Open(ui::IntSize size, int fifoDepth, bool gpuPrivate,
         kiln::Function<void(const media::ImageFrame&)> analyzer, AImageReader_ImageListener listener) {
-        if (!keepLatest && depth <= 0) return {};
+        if (fifoDepth < 0) return {};
+        const bool keepLatest = fifoDepth == 0;
+        const int depth = keepLatest ? 4 : fifoDepth;
         try {
             // Latest holds at most one cached and one borrowed frame, with two spare slots
             // for acquireLatestImage() to discard all but the freshest available image.
-            std::unique_ptr<AndroidCameraAnalysis> pipe(new AndroidCameraAnalysis(keepLatest, std::move(analyzer)));
-            if (AImageReader_new(size.width, size.height, AIMAGE_FORMAT_YUV_420_888, keepLatest ? 4 : depth, &pipe->m_Reader) != AMEDIA_OK ||
-                AImageReader_getWindow(pipe->m_Reader, &pipe->m_Window) != AMEDIA_OK || !pipe->m_Window) return {};
+            std::unique_ptr<AndroidCameraAnalysis> pipe(new AndroidCameraAnalysis(keepLatest, gpuPrivate, std::move(analyzer)));
+            media_status_t status;
+            if (gpuPrivate) {
+                auto open = [&](std::uint64_t usage) {
+                    return AImageReader_newWithUsage(size.width, size.height, AIMAGE_FORMAT_PRIVATE, usage, depth, &pipe->m_Reader);
+                };
+                status = open(AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE);
+                if (status == AMEDIA_ERROR_INVALID_PARAMETER) status = open(0); // Same PRIVATE format, CameraX usage fallback.
+            } else status = AImageReader_new(size.width, size.height, AIMAGE_FORMAT_YUV_420_888, depth, &pipe->m_Reader);
+            if (status != AMEDIA_OK || AImageReader_getWindow(pipe->m_Reader, &pipe->m_Window) != AMEDIA_OK || !pipe->m_Window)
+                return {};
             pipe->m_Slots.resize(keepLatest ? 1 : std::size_t(depth));
             if (AImageReader_setImageListener(pipe->m_Reader, &listener) != AMEDIA_OK) return {};
             pipe->m_Worker = std::thread([reader = pipe.get()] { reader->Run(); });
@@ -94,10 +105,15 @@ namespace kiln::android {
     void AndroidCameraAnalysis::Deliver(AImage* image) {
         media::ImageFrame frame;
         if (AImage_getWidth(image, &frame.width) != AMEDIA_OK || AImage_getHeight(image, &frame.height) != AMEDIA_OK ||
-            AImage_getTimestamp(image, &frame.timestampNs) != AMEDIA_OK ||
-            AImage_getNumberOfPlanes(image, &frame.planeCount) != AMEDIA_OK || frame.planeCount != 3) return;
+            AImage_getTimestamp(image, &frame.timestampNs) != AMEDIA_OK) return;
         AImageCropRect rect{};
         if (AImage_getCropRect(image, &rect) == AMEDIA_OK) frame.cropRect = { rect.left, rect.top, rect.right, rect.bottom };
+        if (m_Private) {
+            frame.format = media::AnalysisFormat::Private;
+            if (AImage_getHardwareBuffer(image, &frame.hardwareBuffer) == AMEDIA_OK && frame.hardwareBuffer) m_Analyzer(frame);
+            return;
+        }
+        if (AImage_getNumberOfPlanes(image, &frame.planeCount) != AMEDIA_OK || frame.planeCount != 3) return;
         for (int i = 0; i < frame.planeCount; ++i) {
             std::uint8_t* data = nullptr;
             int length = 0;

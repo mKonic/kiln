@@ -12,7 +12,7 @@ namespace kiln::android {
     // A reader thread acquires camera buffers; the analyzer borrows each one on a separate worker.
     class AndroidCameraAnalysis {
     public:
-        static std::unique_ptr<AndroidCameraAnalysis> Open(ui::IntSize size, bool keepLatest, int depth,
+        static std::unique_ptr<AndroidCameraAnalysis> Open(ui::IntSize size, int fifoDepth, bool gpuPrivate,
             kiln::Function<void(const media::ImageFrame&)> analyzer, AImageReader_ImageListener listener);
         ~AndroidCameraAnalysis();
         ANativeWindow* Window() const { return m_Window; }
@@ -21,12 +21,12 @@ namespace kiln::android {
     private:
         struct ImageDeleter { void operator()(AImage* image) const { AImage_delete(image); } };
         using Image = std::unique_ptr<AImage, ImageDeleter>;
-        AndroidCameraAnalysis(bool keepLatest, kiln::Function<void(const media::ImageFrame&)> analyzer);
+        AndroidCameraAnalysis(bool keepLatest, bool gpuPrivate, kiln::Function<void(const media::ImageFrame&)> analyzer);
         void FillLocked();
         void Run();
         void Deliver(AImage* image);
 
-        const bool m_KeepLatest;
+        const bool m_KeepLatest, m_Private;
         kiln::Function<void(const media::ImageFrame&)> m_Analyzer;
         AImageReader* m_Reader = nullptr;
         ANativeWindow* m_Window = nullptr; // reader-owned

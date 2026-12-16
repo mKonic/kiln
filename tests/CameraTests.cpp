@@ -501,6 +501,30 @@ TEST(CameraAnalysisNv21PacksRotatedPlanesInVuOrderAndBorrowsNativeNv21) {
     CHECK(frames == 2); // A truncated frame must not be delivered as valid NV21.
 }
 
+TEST(CameraAnalysisPrivateRequiresDeclaredHardwareOutputAndKeepsRotationMetadata) {
+    FakeCamera fake;
+    fake.Install();
+    const auto options = CameraOptions{ .imageAnalysis = ImageAnalysisOptions{ .format = AnalysisFormat::Private } };
+    Camera unsupported("0", options);
+    CHECK(fake.opens == 0 && unsupported.State().error == CameraState::Error::StreamConfig);
+    fake.info.privateAnalysisAvailable = true;
+    auto rotated = options;
+    rotated.imageAnalysis->outputImageRotationEnabled = true;
+    Camera invalid("0", rotated);
+    CHECK(fake.opens == 0 && invalid.State().error == CameraState::Error::StreamConfig);
+    Camera camera("0", options);
+    fake.callbacks.onOpened();
+    CHECK(fake.opens == 1 && fake.outputs.privateAnalysis && (fake.outputs.analysisSize == ui::IntSize{ 640, 480 }));
+    auto* buffer = reinterpret_cast<AHardwareBuffer*>(1);
+    int frames = 0;
+    camera.SetAnalyzer([&](const ImageFrame& f) {
+        ++frames;
+        CHECK(f.hardwareBuffer == buffer && f.format == AnalysisFormat::Private && f.planeCount == 0 && f.rotationDegrees == 90);
+    });
+    fake.callbacks.onAnalysisFrame({ .width = 640, .height = 480, .format = AnalysisFormat::Private, .hardwareBuffer = buffer });
+    CHECK(frames == 1);
+}
+
 TEST(CameraAnalysisNegotiatesBackpressureAndDepth) {
     FakeCamera fake;
     fake.info.yuvSizes = { { 640, 480 } };
