@@ -18,7 +18,7 @@ namespace kiln::media {
         if (parameters.stabilization && (*parameters.stabilization < StabilizationMode::Off || *parameters.stabilization > StabilizationMode::Preview))
             return CameraSessionSupport::Unknown;
         if (!std::ranges::all_of(streams, [](const auto& stream) {
-            return stream.kind >= CameraSessionStreamKind::Preview && stream.kind <= CameraSessionStreamKind::P010 &&
+            return stream.kind >= CameraSessionStreamKind::Preview && stream.kind <= CameraSessionStreamKind::EmbeddedPreview &&
                 stream.size.width > 0 && stream.size.height > 0 && stream.dynamicRangeProfile > 0 && stream.streamUseCase >= 0;
         })) return CameraSessionSupport::Unknown;
         return Query()(cameraId, streams, parameters);

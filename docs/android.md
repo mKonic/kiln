@@ -1378,6 +1378,10 @@ and stream use case) plus optional stabilization and FPS. It does not open a cam
 surfaces. `Unknown` means the answer is unavailable, not that the combination was rejected.
 A positive result says nothing about encoder availability, motion compensation, HDR display,
 or vendor extension support.
+When ordinary analysis shares a non-recording session with Kiln’s embedded preview or still capture, a rejected target size
+can fall back to a different Camera2-reported supported size without dropping any use case.
+Kiln leaves the fixed preview and still sizes alone. If the query is unavailable or finds no
+supported alternative, normal session configuration decides whether the original set can run.
 In C, query preview and video capabilities with `kiln_camera_supports_stabilization`, set
 `kiln_camera_session_features` with `kiln_remember_configured_camera`, and observe the result
 with `kiln_camera_get_stabilization`. Use `KILN_CAMERA_FEATURE_DISABLED` for explicit OFF,

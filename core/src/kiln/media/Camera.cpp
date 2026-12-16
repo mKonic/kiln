@@ -1,6 +1,7 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraHighSpeed.h"
 #include "kiln/media/CameraHdrVideo.h"
+#include "kiln/media/CameraSessionQuery.h"
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
@@ -428,7 +429,8 @@ namespace kiln::media {
             if (stream == CameraPreviewStream::Secondary) return outputs.secondaryPreview;
             return extensionVideoInputSize.width > 0 ? extensionPreview : outputs.preview;
         }
-        void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream);
+        bool embeddedPreview = false;
+        void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream, bool embedded = false);
         int Rotation(const std::string& physicalId, int displayRotation) const {
             if (const auto* sensor = Physical(physicalId)) return RotateFromSensor(sensor->facing, sensor->sensorOrientation, displayRotation);
             return PreviewRotation(info, displayRotation);
@@ -682,13 +684,52 @@ namespace kiln::media {
             });
         }
 
+        std::optional<ui::IntSize> NegotiateAnalysisSize() const {
+            // Keep mounted previews and higher-priority stills as they were requested. Analysis
+            // has a target size, not a fixed allocation. Don't alter an explicit route or a
+            // recorder-owned session whose actual encoder surface is outside this graph.
+            if (!options.imageAnalysis || outputs.analysisSize.width <= 0 || options.videoCapture ||
+                group || Extended() || outputs.rawSize.width > 0 || !outputs.physicalCameras.Empty() ||
+                (!HasPreview() && outputs.jpegSize.width <= 0) ||
+                (outputs.preview.nativeWindow && !embeddedPreview)) return std::nullopt;
+            using Kind = CameraSessionStreamKind;
+            using Support = CameraSessionSupport;
+            std::vector<CameraSessionStream> streams;
+            if (outputs.preview.nativeWindow) streams.push_back({ Kind::EmbeddedPreview, outputs.previewSize });
+            if (outputs.jpegSize.width > 0)
+                streams.push_back({ outputs.stillBufferFormat == StillBufferFormat::JpegR ? Kind::JpegUltraHdr : Kind::Jpeg, outputs.jpegSize });
+            streams.push_back({ outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, outputs.analysisSize });
+            const CameraSessionParameters parameters{ .stabilization = stabilization };
+            if (QueryCameraSessionSupport(info.id, streams, parameters) != Support::Unsupported) return std::nullopt;
+
+            auto sizes = outputs.privateAnalysis ? info.previewSizes : info.yuvSizes;
+            std::erase(sizes, outputs.analysisSize);
+            const auto target = options.imageAnalysis->targetResolution;
+            while (!sizes.empty()) {
+                const auto next = ChooseAnalysisSize(sizes, target);
+                if (next.width <= 0 || next.height <= 0) break;
+                streams.back().size = next;
+                if (QueryCameraSessionSupport(info.id, streams, parameters) == Support::Supported) return next;
+                std::erase(sizes, next);
+            }
+            // An unavailable or inconclusive query never silently drops a use case. Let the
+            // normal platform configure path validate the requested set and publish its error.
+            return std::nullopt;
+        }
+
         bool ConfigureOutputs() {
             if (!open || !Host().configure) return true;
             if (Extended() || torchStrengthDone || lowLightBoost || lowLightBoostDone) ++requestRevision;
             applied = Request();
             configuredPreview = false;
             UpdateAnalysisView();
-            const bool configured = Host().configure(handle, outputs, applied);
+            const auto analysisSize = NegotiateAnalysisSize();
+            const bool configured = [&] {
+                if (!analysisSize) return Host().configure(handle, outputs, applied);
+                auto negotiated = outputs;
+                negotiated.analysisSize = *analysisSize;
+                return Host().configure(handle, negotiated, applied);
+            }();
             configuredPreview = configured;
             UpdateAnalysisView();
             return configured;
@@ -2235,7 +2276,7 @@ namespace kiln::media {
         const auto key = reinterpret_cast<std::uintptr_t>(m_Impl.get()) | std::uintptr_t(stream == CameraPreviewStream::Secondary);
         detail::CameraPreviewBinding binding{ key, [weak = std::weak_ptr(m_Impl), stream](ui::PlatformSurface window, ui::IntSize size, bool attach) {
             if (auto camera = weak.lock()) {
-                if (attach) camera->SetPreviewSurface(window, size, stream);
+                if (attach) camera->SetPreviewSurface(window, size, stream, true);
                 else if (camera->PreviewWindow(stream) == window) camera->SetPreviewSurface({}, {}, stream);
             }
         } };
@@ -2249,7 +2290,7 @@ namespace kiln::media {
             };
         return binding;
     }
-    void Camera::Impl::SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream) {
+    void Camera::Impl::SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream, bool embedded) {
         auto& m = *this;
         const bool secondary = stream == CameraPreviewStream::Secondary;
         if (secondary && m.outputs.physicalCameras.secondaryPreview.empty()) return;
@@ -2274,7 +2315,8 @@ namespace kiln::media {
         auto& dimensions = secondary ? m.outputs.secondaryPreviewSize : m.outputs.previewSize;
         const auto other = secondary ? m.outputs.preview : m.outputs.secondaryPreview;
         if (!surface.nativeWindow) size = {};
-        if (window == surface && dimensions == size) return;
+        embedded = embedded && surface.nativeWindow;
+        if (window == surface && dimensions == size && (secondary || m.embeddedPreview == embedded)) return;
         if (surface.nativeWindow && surface == other) {
             m.OnError(CameraState::Error::StreamConfig, "Two camera previews cannot share the same surface.");
             return;
@@ -2291,6 +2333,7 @@ namespace kiln::media {
         }
         window = surface;
         dimensions = size;
+        if (!secondary) m.embeddedPreview = embedded;
         m.Configure();
         if (detach && !m.HasPreview()) {
             m.OnExtensionRequestError(m.requestRevision, "The extension preview was detached.");

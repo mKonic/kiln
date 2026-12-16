@@ -85,6 +85,7 @@ final class KilnCameraSessionQuery {
                 case 0: return new OutputConfiguration(size, SurfaceHolder.class);
                 case 1: return new OutputConfiguration(size, MediaCodec.class);
                 case 2: return new OutputConfiguration(ImageFormat.YUV_420_888, size);
+                case 8: // Embedded preview is backed by a GPU-sampled PRIVATE ImageReader.
                 case 3: return new OutputConfiguration(ImageFormat.PRIVATE, size, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE);
                 case 4: return new OutputConfiguration(ImageFormat.JPEG, size);
                 case 5: return new OutputConfiguration(ImageFormat.JPEG_R, size);

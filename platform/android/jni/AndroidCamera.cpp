@@ -739,6 +739,16 @@ namespace kiln::android {
             auto d = Find(handle);
             if (!d || !d->device || d->lost) return false;
             d->CloseSession();
+            if (outputs.analysisSize != d->lastOutputs.analysisSize || outputs.privateAnalysis != d->lastOutputs.privateAnalysis ||
+                outputs.analysisFifoDepth != d->lastOutputs.analysisFifoDepth) {
+                std::unique_ptr<AndroidCameraAnalysis> retired;
+                {
+                    std::lock_guard lock(d->readerMutex);
+                    retired = std::move(d->analysis);
+                }
+                // Retire borrowed images before deleting their reader. The worker can finish
+                // without holding the camera's reader mutex, even across a late notification.
+            }
             d->settings = request;
             d->lastOutputs = outputs;
             void* ctx = Context(handle);

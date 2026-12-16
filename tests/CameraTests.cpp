@@ -6,6 +6,7 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraExtensions.h"
 #include "kiln/media/CameraHighSpeed.h"
+#include "kiln/media/CameraSessionQuery.h"
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
@@ -485,6 +486,49 @@ TEST(CameraMeteringRegionsAsCameraX) {
     CHECK(std::abs(p.x - 0) < 1e-4f && std::abs(p.y - 1) < 1e-4f && p.surfaceAspectRatio && std::abs(*p.surfaceAspectRatio - 4.0f / 3) < 1e-5f);
     const MeteringPoint c = PreviewMeteringPoint({ 150, 200 }, { 300, 400 }, 90, false, { 1440, 1080 });
     CHECK(std::abs(c.x - 0.5f) < 1e-4f && std::abs(c.y - 0.5f) < 1e-4f);
+}
+
+TEST(CameraAnalysisFallbackPreservesPreviewAndStills) {
+    struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
+    using Support = CameraSessionSupport;
+    using Kind = CameraSessionStreamKind;
+    FakeCamera fake;
+    fake.info.yuvSizes = { { 1920, 1080 }, { 1280, 720 }, { 640, 360 } };
+    fake.info.previewStabilizationAvailable = true;
+    fake.Install();
+    int queries = 0;
+    bool mayResize = true, unknown = false;
+    kiln::media::detail::SetCameraSessionQuery([&](std::string_view id, std::span<const CameraSessionStream> streams, const CameraSessionParameters& p) {
+        ++queries;
+        CHECK(id == "0" && p.stabilization == StabilizationMode::Preview);
+        CHECK(streams.back().kind == Kind::Yuv && streams[streams.size() - 2].kind == Kind::Jpeg);
+        CHECK((streams[streams.size() - 2].size == kiln::ui::IntSize{ 4000, 3000 }));
+        if (streams.size() == 2) return Support::Supported;
+        CHECK((streams[0].kind == Kind::EmbeddedPreview && streams[0].size == kiln::ui::IntSize{ 1440, 1080 }));
+        if (unknown) return Support::Unknown;
+        return mayResize && streams.back().size.width == 1280 ? Support::Supported : Support::Unsupported;
+    });
+    Camera camera("0", { .imageCapture = ImageCaptureOptions{}, .imageAnalysis = ImageAnalysisOptions{ .targetResolution = { 1920, 1080 } },
+        .previewStabilizationEnabled = true });
+    fake.callbacks.onOpened();
+    CHECK(queries == 1 && fake.outputs.analysisSize.width == 1920 && fake.outputs.jpegSize.width == 4000);
+    int surface = 0, replacement = 0;
+    auto preview = camera.PreviewBinding(CameraPreviewStream::Primary);
+    preview.update({ &surface }, { 1440, 1080 }, true);
+    CHECK(queries == 3 && fake.outputs.preview.nativeWindow == &surface && fake.outputs.jpegSize.width == 4000);
+    CHECK((fake.outputs.analysisSize == kiln::ui::IntSize{ 1280, 720 } && fake.request.stabilization == StabilizationMode::Preview));
+    preview.update({ &surface }, {}, false);
+    CHECK(queries == 4 && fake.outputs.analysisSize.width == 1920);
+    // A caller-supplied window has no known consumer; don't guess its descriptor.
+    camera.SetPreviewSurface({ &surface }, { 1440, 1080 });
+    CHECK(queries == 4 && fake.outputs.analysisSize.width == 1920);
+    unknown = true;
+    preview.update({ &surface }, { 1440, 1080 }, true);
+    CHECK(queries == 5 && fake.outputs.analysisSize.width == 1920);
+    unknown = mayResize = fake.acceptsOutputs = false;
+    preview.update({ &replacement }, { 1440, 1080 }, true);
+    CHECK(queries == 8 && fake.outputs.preview.nativeWindow == &replacement && fake.outputs.analysisSize.width == 1920);
+    CHECK(camera.State().error == CameraState::Error::StreamConfig);
 }
 
 TEST(CameraAnalysisPixelShiftMatchesOemAndDoesNotMutateBorrowedPlanes) {
