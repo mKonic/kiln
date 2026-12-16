@@ -704,7 +704,7 @@ namespace kiln::media {
                                                 int displayRotation = 0, bool initialMuted = false);
         Recording StartRecordingWithOptions(RecordingDestination output, RecordingStartOptions options,
                                             kiln::Function<void(const VideoRecordEvent&)> listener);
-        // The quality the recorder chose (its size), or an empty size without VideoCapture.
+        // Active recording size, otherwise the preferred size (empty without VideoCapture).
         ui::IntSize VideoSize() const;
 
         // The preview's surface (CameraPreview sets it); an empty surface stops the preview.

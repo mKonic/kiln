@@ -1582,7 +1582,12 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     For ordinary Camera2 recording, Kiln checks the actual encoder surface with the existing
     output surfaces. An unsupported combination is refused without tearing down preview or
     dropping a still or analysis stream. An unavailable query leaves the decision to Camera2
-    capture session creation. The query does not test request controls such as stabilization.
+    capture session creation. That NDK query does not test request controls such as stabilization.
+    On cameras that support the Camera2 feature query, a definitively rejected ordinary encoder
+    size can fall back to another quality allowed by the selector if the query confirms it with
+    the existing preview, still and analysis streams and stabilization request. Unknown results
+    keep the preferred quality unless an alternative is positively supported after its rejection.
+    Persistent recording and preview surfaces with an unknown consumer keep the preferred size.
     The Camera2 feature query and HDR session owner both enforce the pinned CameraX restriction
     on UHD-or-larger HLG with video stabilization on affected Samsung Galaxy S26 devices.
   - `AvailableCameraDynamicRanges` in `<kiln/media/CameraDynamicRange.h>` lists Camera2 output

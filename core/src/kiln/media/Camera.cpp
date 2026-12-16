@@ -583,6 +583,7 @@ namespace kiln::media {
 
         // VideoCapture: the recorder's size, and the recording in progress.
         ui::IntSize videoSize, extensionVideoInputSize;
+        std::vector<ui::IntSize> recordingSizes; // QualitySelector order for ordinary recording.
         std::optional<HighSpeedVideoProfile> highSpeedProfile;
         std::optional<HdrVideoSelection> hdrVideo;
         ui::PlatformSurface extensionPreview;
@@ -715,6 +716,33 @@ namespace kiln::media {
             // An unavailable or inconclusive query never silently drops a use case. Let the
             // normal platform configure path validate the requested set and publish its error.
             return std::nullopt;
+        }
+
+        ui::IntSize ChooseRecordingSize(bool persistent) const {
+            // Binding another camera to a persistent encoder requires its preferred size. A
+            // custom preview window has an unknown consumer, and dedicated sessions negotiate
+            // their own profiles. Only describe the ordinary graph when its inputs are known.
+            if (persistent || recordingSizes.size() < 2 || group || Extended() || highSpeedProfile || hdrVideo ||
+                outputs.rawSize.width > 0 || !outputs.physicalCameras.Empty() || outputs.secondaryPreview.nativeWindow ||
+                (outputs.preview.nativeWindow && !embeddedPreview)) return videoSize;
+            using Kind = CameraSessionStreamKind;
+            using Support = CameraSessionSupport;
+            std::vector<CameraSessionStream> streams;
+            if (outputs.preview.nativeWindow) streams.push_back({ Kind::EmbeddedPreview, outputs.previewSize });
+            if (outputs.jpegSize.width > 0)
+                streams.push_back({ outputs.stillBufferFormat == StillBufferFormat::JpegR ? Kind::JpegUltraHdr : Kind::Jpeg, outputs.jpegSize });
+            if (outputs.analysisSize.width > 0)
+                streams.push_back({ outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, outputs.analysisSize });
+            streams.push_back({ Kind::Encoder, videoSize });
+            const CameraSessionParameters parameters{ .stabilization = stabilization };
+            if (QueryCameraSessionSupport(info.id, streams, parameters) != Support::Unsupported) return videoSize;
+            for (std::size_t i = 1; i < recordingSizes.size(); ++i) {
+                streams.back().size = recordingSizes[i];
+                if (QueryCameraSessionSupport(info.id, streams, parameters) == Support::Supported) return recordingSizes[i];
+            }
+            // Keep the requested size if no alternative is positively supported. The Android
+            // host still checks the exact encoder surface before replacing the live session.
+            return videoSize;
         }
 
         bool ConfigureOutputs() {
@@ -1342,7 +1370,8 @@ namespace kiln::media {
             const auto* sensor = m.Physical(routes.videoCapture);
             videoInfo.previewSizes = extended ? regularPreviewSizes : sensor ? sensor->previewSizes : m.info.previewSizes;
             const auto prioritized = options.videoCapture->qualitySelector.PrioritizedQualities(SupportedQualities(videoInfo));
-            if (!prioritized.empty()) m.videoSize = QualitySize(videoInfo, prioritized.front());
+            for (const auto quality : prioritized) m.recordingSizes.push_back(QualitySize(videoInfo, quality));
+            if (!m.recordingSizes.empty()) m.videoSize = m.recordingSizes.front();
             else if (sensor || extended) {
                 m.OnError(CameraState::Error::StreamConfig, sensor ? "The physical camera does not expose a matching recording size."
                                                                   : "The camera does not expose a matching recording size.");
@@ -2137,7 +2166,12 @@ namespace kiln::media {
         m_Impl->UpdateAnalysisRotation();
     }
 
-    ui::IntSize Camera::VideoSize() const { return m_Impl->videoSize; }
+    ui::IntSize Camera::VideoSize() const {
+        if (!m_Impl->group) {
+            if (const auto recording = m_Impl->recording.lock(); recording && !recording->finished) return recording->size;
+        }
+        return m_Impl->videoSize;
+    }
 
     Recording Camera::StartRecording(FileOutputOptions output, bool withAudio, kiln::Function<void(const VideoRecordEvent&)> listener,
                                      int displayRotation, bool initialMuted) {
@@ -2203,7 +2237,7 @@ namespace kiln::media {
         if (options.persistent && !Host().bindRecordingSource)
             return fail(VideoRecordEvent::Error::RecorderError, "The host cannot retain a detached recording.");
 
-        config.size = m.videoSize;
+        config.size = m.ChooseRecordingSize(options.persistent);
         config.persistent = options.persistent;
         config.frameRate = m.highSpeedProfile ? m.highSpeedProfile->framesPerSecond.maximum : 30;
         if (m.highSpeedProfile && m.options.highSpeed->slowMotion) {
@@ -2215,7 +2249,7 @@ namespace kiln::media {
         else if (const auto& profile = m.highSpeedProfile) {
             const auto bitrate = std::int64_t(profile->profileBitRate) * config.frameRate / profile->profileFps;
             config.videoBitrate = int(std::clamp<std::int64_t>(bitrate, 1, std::numeric_limits<int>::max()));
-        } else config.videoBitrate = DefaultVideoBitrate(m.videoSize, config.frameRate);
+        } else config.videoBitrate = DefaultVideoBitrate(config.size, config.frameRate);
         if (m.hdrVideo) {
             const auto& profile = m.hdrVideo->encoder;
             if (requestedBitrate > 0 && (requestedBitrate < profile.minimumBitRate || requestedBitrate > profile.maximumBitRate))

@@ -488,6 +488,66 @@ TEST(CameraMeteringRegionsAsCameraX) {
     CHECK(std::abs(c.x - 0.5f) < 1e-4f && std::abs(c.y - 0.5f) < 1e-4f);
 }
 
+TEST(CameraRecordingQueriesOrderedEncoderSizesWithoutChangingExistingOutputs) {
+    struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
+    using Support = CameraSessionSupport;
+    using Kind = CameraSessionStreamKind;
+    FakeCamera fake;
+    fake.info.previewSizes = { {1920, 1080}, {1440, 1080}, {1280, 720}, {640, 480} };
+    fake.info.yuvSizes = { {640, 480} };
+    fake.info.videoStabilizationAvailable = true;
+    fake.Install();
+    auto host = GetCameraHost();
+    RecordingConfig received;
+    RecordingCallbacks callbacks;
+    host.startRecording = [&](std::uint64_t, const RecordingConfig& config, RecordingCallbacks cb) {
+        received = config;
+        callbacks = std::move(cb);
+        return std::uint64_t(3);
+    };
+    host.bindRecordingSource = [](std::uint64_t, std::uint64_t) { return true; };
+    SetCameraHost(std::move(host));
+    std::vector<ui::IntSize> attempts;
+    auto initial = Support::Unsupported, hd = Support::Unknown, sd = Support::Supported;
+    kiln::media::detail::SetCameraSessionQuery([&](std::string_view id, std::span<const CameraSessionStream> streams, const CameraSessionParameters& parameters) {
+        CHECK(id == "0" && parameters.stabilization == StabilizationMode::Video && !parameters.targetFps);
+        CHECK(streams.size() == 4);
+        if (streams.size() != 4) return Support::Unknown;
+        CHECK((streams[0].kind == Kind::EmbeddedPreview && streams[0].size == ui::IntSize{1440, 1080}));
+        CHECK((streams[1].kind == Kind::Jpeg && streams[1].size == ui::IntSize{4000, 3000}));
+        CHECK((streams[2].kind == Kind::Yuv && streams[2].size == ui::IntSize{640, 480}));
+        CHECK(streams[3].kind == Kind::Encoder);
+        attempts.push_back(streams[3].size);
+        if (streams[3].size.width == 1920) return initial;
+        return streams[3].size.width == 1280 ? hd : sd;
+    });
+    Camera camera("0", { .imageCapture = ImageCaptureOptions{}, .imageAnalysis = ImageAnalysisOptions{ .targetResolution = {640, 480} },
+        .videoCapture = VideoCaptureOptions{ .stabilizationEnabled = true } });
+    fake.callbacks.onOpened();
+    int surface = 0;
+    camera.PreviewBinding(CameraPreviewStream::Primary).update({ &surface }, {1440, 1080}, true);
+    const auto fixed = fake.outputs;
+    const auto test = [&](bool persistent, ui::IntSize size, const std::vector<ui::IntSize>& expected) {
+        attempts.clear();
+        auto recording = camera.StartRecordingWithOptions(FileOutputOptions{ .file = "/tmp/encoder-selection.mp4" }, { .persistent = persistent }, {});
+        CHECK(recording.Active() && received.size == size && camera.VideoSize() == size);
+        CHECK(received.videoBitrate == DefaultVideoBitrate(size));
+        CHECK(attempts == expected && fake.outputs == fixed);
+        callbacks.onFinished(VideoRecordEvent::Error::None, {}, {});
+        CHECK((camera.VideoSize() == ui::IntSize{1920, 1080}));
+    };
+    const ui::IntSize fhd{1920, 1080}, hdSize{1280, 720}, sdSize{640, 480};
+    test(false, sdSize, {fhd, hdSize, sdSize});
+    hd = Support::Supported;
+    test(false, hdSize, {fhd, hdSize});
+    test(true, fhd, {});
+    initial = Support::Unknown;
+    test(false, fhd, {fhd});
+    initial = hd = Support::Unsupported;
+    sd = Support::Unknown;
+    test(false, fhd, {fhd, hdSize, sdSize});
+}
+
 TEST(CameraAnalysisFallbackPreservesPreviewAndStills) {
     struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
     using Support = CameraSessionSupport;
