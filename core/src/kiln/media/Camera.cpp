@@ -793,7 +793,8 @@ namespace kiln::media {
                         const bool ultraHdr = *choice.still == ImageCaptureFormat::JpegUltraHdr;
                         resolved.stillFormat = ultraHdr ? StillBufferFormat::JpegR : StillBufferFormat::Jpeg;
                         const auto& sizes = ultraHdr ? info.jpegRSizes : info.jpegSizes;
-                        resolved.stillSize = ChooseCaptureSize(sizes, 4.0f / 3.0f);
+                        const auto aspect = options.imageCapture->targetAspectRatio;
+                        resolved.stillSize = ChooseCaptureSize(sizes, aspect > 0 ? aspect : 4.0f / 3.0f);
                     }
                     if (resolved.stillSize.width <= 0) return {};
                     streams.push_back({resolved.stillFormat == StillBufferFormat::JpegR ? Kind::JpegUltraHdr : Kind::Jpeg, resolved.stillSize});
@@ -1559,7 +1560,7 @@ namespace kiln::media {
         else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
         else if (raw) m.handle = Host().openRaw(m.info.id, std::move(callbacks));
         else {
-            const bool resolvedVideo = options.featureGroup && options.videoCapture && !options.imageCapture && !options.imageAnalysis;
+            const bool resolvedVideo = options.featureGroup && options.videoCapture && !options.imageAnalysis;
             if (Host().openRegularPreview && !m.group && !m.outputs.privateAnalysis && (!options.videoCapture || resolvedVideo) && routes.Empty() &&
                 (!options.imageCapture || (m.outputs.stillBufferFormat == StillBufferFormat::Jpeg &&
                     options.imageCapture->flashMode != FlashMode::Screen)))

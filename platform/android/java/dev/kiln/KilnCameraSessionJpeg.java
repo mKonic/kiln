@@ -58,11 +58,14 @@ final class KilnCameraSessionJpeg {
         return true;
     }
 
-    void submit(CameraDevice camera, CameraCaptureSession session, Surface preview, Set<CaptureRequest.Key<?>> keys) {
+    void submit(CameraDevice camera, CameraCaptureSession session, Surface preview, Set<CaptureRequest.Key<?>> keys,
+                int template, boolean snapshotIntentWorkaround) {
         final Shot pending = shot;
         if (pending == null || pending.sequence >= 0) return;
         try {
-            var builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
+            var builder = camera.createCaptureRequest(template);
+            if (template == CameraDevice.TEMPLATE_VIDEO_SNAPSHOT && snapshotIntentWorkaround)
+                builder.set(CaptureRequest.CONTROL_CAPTURE_INTENT, CaptureRequest.CONTROL_CAPTURE_INTENT_STILL_CAPTURE);
             builder.addTarget(surface());
             if (preview != null) builder.addTarget(preview);
             pending.controls.applyOrdinary(builder, keys, -1);

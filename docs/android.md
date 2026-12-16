@@ -1446,9 +1446,13 @@ Without the embedded preview, JPEG alone keeps `STILL_CAPTURE`, YUV alone can us
 `DEFAULT`. The JPEG still completes only after matching its exposure timestamp to the
 capture result. JPEG/R, screen flash, other combinations, and
 caller-supplied preview surfaces do not receive roles from this path. A resolved ordinary
-nonpersistent feature group with embedded Preview and VideoCapture (no analysis or stills)
-can assign `PREVIEW` and `VIDEO_RECORD` to the real surfaces. The encoder is checked before
-replacement; a rejected recording preserves or restores the preview rather than dropping it.
+nonpersistent feature group with embedded Preview and VideoCapture (no analysis)
+can assign `PREVIEW` and `VIDEO_RECORD` to the real surfaces. With ordinary JPEG instead
+of analysis, an eligible JPEG and encoder within the recording-size bound can also use
+`STILL_CAPTURE` on the JPEG output. Without preview, the encoder and JPEG stay bound with
+`DEFAULT`. A still during recording uses Camera2's video snapshot template on non-legacy
+devices, with the pinned capture-intent override on affected devices. The encoder is
+checked before replacement; a rejected recording preserves or restores the prior outputs.
 
 For ordinary Camera2 sessions, `CameraOptions::targetFrameRate` selects an exact
 `(minimum, maximum)` pair from `CameraInfo::targetFrameRateRanges`. The range is submitted in

@@ -546,7 +546,7 @@ TEST(CameraOrdinaryFeatureGroupCommitsStillAndEncoderGeometryTogether) {
     using Kind = CameraSessionStreamKind;
     FakeCamera fake;
     fake.info.previewSizes.push_back({1280, 720});
-    fake.info.jpegRSizes = {{2560, 1920}};
+    fake.info.jpegRSizes = {{2560, 1920}, {1920, 1080}};
     fake.Install();
     auto host = GetCameraHost();
     RecordingConfig config;
@@ -561,17 +561,17 @@ TEST(CameraOrdinaryFeatureGroupCommitsStillAndEncoderGeometryTogether) {
     kiln::media::detail::SetCameraSessionQuery([&](std::string_view, std::span<const CameraSessionStream> streams, const CameraSessionParameters&) {
         ++queries;
         CHECK(streams.size() == 3 && streams[0].kind == Kind::EmbeddedPreview);
-        CHECK((streams[1].kind == Kind::JpegUltraHdr && streams[1].size == ui::IntSize{2560, 1920}));
+        CHECK((streams[1].kind == Kind::JpegUltraHdr && streams[1].size == ui::IntSize{1920, 1080}));
         CHECK(streams[2].kind == Kind::Encoder);
         return streams[2].size.width == 1280 ? Support::Supported : Support::Unsupported;
     });
-    Camera camera("0", { .imageCapture = ImageCaptureOptions{}, .videoCapture = VideoCaptureOptions{},
+    Camera camera("0", { .imageCapture = ImageCaptureOptions{ .targetAspectRatio = 16.0f / 9.0f }, .videoCapture = VideoCaptureOptions{},
         .featureGroup = OrdinaryCameraFeatureGroup{{ImageCaptureFormat::JpegUltraHdr}, {Quality::Fhd, Quality::Hd}} });
     CHECK(fake.opens == 1 && queries == 2);
     fake.callbacks.onOpened();
     int surface = 0;
     camera.PreviewBinding(CameraPreviewStream::Primary).update({ &surface }, camera.PreviewSize(), true);
-    CHECK((fake.outputs.jpegSize == ui::IntSize{2560, 1920} && fake.outputs.stillBufferFormat == StillBufferFormat::JpegR));
+    CHECK((fake.outputs.jpegSize == ui::IntSize{1920, 1080} && fake.outputs.stillBufferFormat == StillBufferFormat::JpegR));
     auto recording = camera.StartRecording({ .file = "/tmp/feature-group.mp4" }, false, {});
     CHECK((recording.Active() && queries == 2 && config.size == ui::IntSize{1280, 720}));
     callback.onFinished(VideoRecordEvent::Error::None, {}, {});
