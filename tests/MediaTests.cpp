@@ -6,6 +6,7 @@
 #include "kiln/media/MediaSession.h"
 #include "kiln/media/Player.h"
 #include "kiln/media/internal/DrmKeepalive.h"
+#include "kiln/media/internal/OfflineDrmRenewal.h"
 #include "kiln/media/internal/DrmRenewalInbox.h"
 #include "kiln/media/stream/DrmInitData.h"
 #include "kiln/runtime/Task.h"
@@ -156,6 +157,16 @@ TEST(MediaPlayerDrmConfigurationBelongsOnlyToTheSelectedLoad) {
     CHECK(changed != item && engine->load.loadId != old && engine->load.drmConfiguration == changed.drmConfiguration);
     p.SetMediaUri("asset:///clear.mp4");
     CHECK(!engine->load.drmConfiguration);
+}
+
+TEST(MediaDrmOfflinePlaybackRenewalUsesThePinnedWidevineThreshold) {
+    using media::detail::WidevineOfflineRenewalDue;
+    CHECK(!WidevineOfflineRenewalDue({ .licenseSeconds = 61, .playbackSeconds = 61 }));
+    CHECK(WidevineOfflineRenewalDue({ .licenseSeconds = 60, .playbackSeconds = 300 }));
+    CHECK(WidevineOfflineRenewalDue({ .licenseSeconds = 300, .playbackSeconds = 60 }));
+    CHECK(WidevineOfflineRenewalDue({ .expired = true, .licenseSeconds = 300, .playbackSeconds = 0 }));
+    CHECK(WidevineOfflineRenewalDue({ .licenseSeconds = 300 }));
+    CHECK(WidevineOfflineRenewalDue({ .playbackSeconds = 300 }));
 }
 
 TEST(MediaDrmKeepaliveRequiresMatchingProtectionIdentity) {

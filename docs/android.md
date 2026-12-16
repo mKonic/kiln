@@ -1246,7 +1246,10 @@ void Live(kiln::media::Player& player) {
   can also restore an app-owned Android offline license by supplying its opaque platform
   ID in `DrmConfiguration::offlineLicenseKeySetId`. This requires a DRM plugin that retains
   the license across `MediaDrm` instances. An invalid or expired offline license does not
-  fall back to a streaming request. In C or kiln++, initialize
+  fall back to a streaming request. When a restored Widevine license is at or below 60 seconds
+  remaining (or its duration cannot be determined), playback requests an offline renewal using
+  that open session. The app can separately renew and save an updated ID for future loads.
+  In C or kiln++, initialize
   `kiln_media_offline_drm_configuration` and point the playlist item's `drm` at its `base`;
   the playlist copies the supplied key-set bytes. In Rust, use `set_media_items_with_offline_keys`
   or `add_media_items_with_offline_keys` with one optional key-set ID per item.

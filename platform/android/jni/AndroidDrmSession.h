@@ -5,6 +5,8 @@
 #include "kiln/net/Http.h"
 #include <media/NdkMediaCrypto.h>
 
+namespace kiln::media { struct OfflineDrmStatus; }
+
 namespace kiln::android {
     struct DrmPlaybackError : std::runtime_error {
         DrmPlaybackError(media::PlaybackException::Code code, const char* message) : std::runtime_error(message), code(code) {}
@@ -27,6 +29,8 @@ namespace kiln::android {
         ~AndroidDrmSession();
         AndroidDrmSession(const AndroidDrmSession&) = delete;
         AndroidDrmSession& operator=(const AndroidDrmSession&) = delete;
+        // A successful offline response can replace the opaque ID for this load.
+        std::vector<std::uint8_t> TakeRenewedOfflineKeySetId() { return std::exchange(m_RenewedOfflineKeySetId, {}); }
         AMediaCrypto* Crypto() const { return m_Crypto; }
         bool RequiresSecureDecoder(std::string_view mime) const;
         // A new protection record can require new keys without rebinding the codec.
@@ -50,8 +54,13 @@ namespace kiln::android {
         std::vector<std::uint8_t> OpenSession(net::HttpCall&);
         void CloseOpenSession() noexcept;
         void RestoreOfflineKeys(std::span<const std::uint8_t>);
+        media::OfflineDrmStatus ReadOfflineStatus();
+        std::vector<std::uint8_t> ExchangeOffline(const media::MediaItem::DrmConfiguration&,
+            std::span<const std::uint8_t> initData, std::string_view mime, std::span<const std::uint8_t> releaseId,
+            net::HttpCall&, std::string_view manifestLicense);
         void Provision(net::HttpCall&);
         jvm::Global<jobject> m_Peer;
+        std::vector<std::uint8_t> m_RenewedOfflineKeySetId;
         AMediaCrypto* m_Crypto = nullptr;
         std::uint64_t m_Listener = 0;
     };

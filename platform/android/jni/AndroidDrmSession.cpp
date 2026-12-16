@@ -1,6 +1,7 @@
 #include "AndroidDrmSession.h"
 #include "AndroidMedia.h"
 #include "kiln/media/OfflineDrmLicenses.h"
+#include "kiln/media/internal/OfflineDrmRenewal.h"
 #include "kiln/media/stream/DrmInitData.h"
 
 #include <limits>
@@ -216,8 +217,12 @@ namespace kiln::android {
         if (config.offlineLicenseKeySetId) CheckKeySetId(*config.offlineLicenseKeySetId);
         auto session = CreatePeer(config.scheme);
         const auto id = session->OpenSession(call);
-        if (config.offlineLicenseKeySetId) session->RestoreOfflineKeys(*config.offlineLicenseKeySetId);
-        else session->LoadKeys(config, initData, containerMime, call, manifestLicense);
+        if (config.offlineLicenseKeySetId) {
+            session->RestoreOfflineKeys(*config.offlineLicenseKeySetId);
+            CheckCancelled(call);
+            if (config.scheme == media::stream::kWidevineUuid && media::detail::WidevineOfflineRenewalDue(session->ReadOfflineStatus()))
+                session->m_RenewedOfflineKeySetId = session->ExchangeOffline(config, {}, {}, {}, call, {});
+        } else session->LoadKeys(config, initData, containerMime, call, manifestLicense);
         CheckCancelled(call);
         session->m_Crypto = AMediaCrypto_new(config.scheme.data(), id.data(), id.size());
         if (!session->m_Crypto) throw DrmPlaybackError(Error::DrmSystemError, "Could not bind Android MediaCrypto to the DRM session.");
@@ -297,6 +302,59 @@ namespace kiln::android {
         } catch (const std::exception&) {}
     }
 
+    media::OfflineDrmStatus AndroidDrmSession::ReadOfflineStatus() {
+        auto* env = jvm::Env();
+        const auto query = jvm::detail::Method(env, Bridge(), "offlineDurations", "()[J");
+        const jvm::Local<jlongArray> output(static_cast<jlongArray>(env->CallObjectMethod(m_Peer.get(), query)), env);
+        jvm::Check(env);
+        media::OfflineDrmStatus status;
+        if (output && env->GetArrayLength(output.get()) == 2) {
+            jlong seconds[2];
+            env->GetLongArrayRegion(output.get(), 0, 2, seconds);
+            jvm::Check(env);
+            if (seconds[0] >= 0) status.licenseSeconds = seconds[0];
+            if (seconds[1] >= 0) status.playbackSeconds = seconds[1];
+            status.expired = status.licenseSeconds == 0 || status.playbackSeconds == 0;
+        }
+        return status;
+    }
+
+    std::vector<std::uint8_t> AndroidDrmSession::ExchangeOffline(const media::MediaItem::DrmConfiguration& config,
+        std::span<const std::uint8_t> initData, std::string_view mime, std::span<const std::uint8_t> releaseId,
+        net::HttpCall& call, std::string_view manifestLicense) {
+        auto* env = jvm::Env();
+        const auto peer = m_Peer.get();
+        const auto request = jvm::detail::Method(env, Bridge(), "offlineRequest", "([BLjava/lang/String;[B)[Ljava/lang/Object;");
+        const auto provide = jvm::detail::Method(env, Bridge(), "provideOfflineResponse", "([B[B)[B");
+        const auto data = initData.empty() ? jvm::Local<jbyteArray>{} : jvm::ToJava(env, initData);
+        const auto type = mime.empty() ? jvm::Local<jstring>{} : jvm::ToJava(env, mime);
+        const auto scope = releaseId.empty() ? jvm::Local<jbyteArray>{} : jvm::ToJava(env, releaseId);
+        jvm::Check(env);
+        if ((!initData.empty() && !data) || (!mime.empty() && !type) || (!releaseId.empty() && !scope))
+            throw DrmPlaybackError(Error::DrmSystemError, "Could not prepare the offline DRM request.");
+        for (bool provisioned = false;; provisioned = true) {
+            try {
+                CheckCancelled(call);
+                const auto reply = [&] {
+                    const auto value = env->CallObjectMethod(peer, request, data.get(), type.get(), scope.get());
+                    jvm::Check(env);
+                    auto http = LicenseRequest(config, ReadRequest(env, value), manifestLicense);
+                    return AndroidDrmSession::FetchResponse(std::move(http), call, false);
+                }();
+                CheckCancelled(call);
+                const auto response = ToJavaBytes(env, reply);
+                jvm::Check(env);
+                if (!response) throw DrmPlaybackError(Error::DrmSystemError, "Could not prepare the offline DRM response.");
+                const jvm::Local<jbyteArray> result(static_cast<jbyteArray>(env->CallObjectMethod(peer, provide, response.get(), scope.get())), env);
+                jvm::Check(env);
+                return releaseId.empty() ? jvm::ToBytes(env, result.get()) : std::vector<std::uint8_t>{};
+            } catch (const jvm::JavaException& error) {
+                if (provisioned || !IsException(env, error, "android/media/NotProvisionedException")) KeyError(env, error);
+                Provision(call);
+            }
+        }
+    }
+
     class AndroidOfflineDrmLicenses final : public media::OfflineDrmLicenses {
     public:
         static Result<std::unique_ptr<OfflineDrmLicenses>> Create(media::MediaItem::DrmConfiguration config) {
@@ -312,7 +370,7 @@ namespace kiln::android {
             if (initData.empty() || initData.size() > std::size_t(std::numeric_limits<jsize>::max()) || mime.empty())
                 return std::unexpected(Error{ Error::DrmContentError, "Offline acquisition requires DRM initialization data and MIME type." });
             return Run<KeySetId>(call, [&] {
-                auto result = Exchange(initData, mime, {}, call, manifestLicense);
+                auto result = m_Session->ExchangeOffline(m_Config, initData, mime, {}, call, manifestLicense);
                 if (result.empty()) throw DrmPlaybackError(Error::DrmLicenseAcquisitionFailed, "Android did not return an offline key-set ID.");
                 return result;
             });
@@ -322,7 +380,7 @@ namespace kiln::android {
             if (auto invalid = ValidateId(id)) return std::unexpected(std::move(*invalid));
             return Run<KeySetId>(call, [&] {
                 m_Session->RestoreOfflineKeys(id);
-                auto result = Exchange({}, {}, {}, call, {});
+                auto result = m_Session->ExchangeOffline(m_Config, {}, {}, {}, call, {});
                 if (result.empty()) result.assign(id.begin(), id.end());
                 return result;
             });
@@ -330,7 +388,7 @@ namespace kiln::android {
 
         Result<void> Release(std::span<const std::uint8_t> id, net::HttpCall& call) override {
             if (auto invalid = ValidateId(id)) return std::unexpected(std::move(*invalid));
-            return Run<void>(call, [&] { Exchange({}, {}, id, call, {}); });
+            return Run<void>(call, [&] { m_Session->ExchangeOffline(m_Config, {}, {}, id, call, {}); });
         }
 
         Result<media::OfflineDrmStatus> Query(std::span<const std::uint8_t> id, net::HttpCall& call) override {
@@ -341,19 +399,7 @@ namespace kiln::android {
                     if (error.code != Error::DrmLicenseExpired) throw;
                     return media::OfflineDrmStatus{ .expired = true };
                 }
-                auto* env = jvm::Env();
-                const auto query = jvm::detail::Method(env, Bridge(), "offlineDurations", "()[J");
-                const jvm::Local<jlongArray> output(static_cast<jlongArray>(env->CallObjectMethod(m_Session->m_Peer.get(), query)), env);
-                jvm::Check(env);
-                media::OfflineDrmStatus status;
-                if (output && env->GetArrayLength(output.get()) == 2) {
-                    jlong seconds[2];
-                    env->GetLongArrayRegion(output.get(), 0, 2, seconds);
-                    jvm::Check(env);
-                    if (seconds[0] >= 0) status.licenseSeconds = seconds[0];
-                    if (seconds[1] >= 0) status.playbackSeconds = seconds[1];
-                    status.expired = status.licenseSeconds == 0 || status.playbackSeconds == 0;
-                }
+                auto status = m_Session->ReadOfflineStatus();
                 CheckCancelled(call);
                 return status;
             });
@@ -377,41 +423,6 @@ namespace kiln::android {
                 else return work();
             } catch (const DrmPlaybackError& error) { return std::unexpected(Error{ error.code, error.what() }); }
             catch (const std::exception&) { return std::unexpected(Error{ Error::DrmSystemError, "The Android offline DRM operation failed." }); }
-        }
-
-        KeySetId Exchange(std::span<const std::uint8_t> initData, std::string_view mime, std::span<const std::uint8_t> releaseId,
-                          net::HttpCall& call, std::string_view manifestLicense) {
-            auto* env = jvm::Env();
-            const auto peer = m_Session->m_Peer.get();
-            const auto request = jvm::detail::Method(env, Bridge(), "offlineRequest", "([BLjava/lang/String;[B)[Ljava/lang/Object;");
-            const auto provide = jvm::detail::Method(env, Bridge(), "provideOfflineResponse", "([B[B)[B");
-            const auto data = initData.empty() ? jvm::Local<jbyteArray>{} : jvm::ToJava(env, initData);
-            const auto type = mime.empty() ? jvm::Local<jstring>{} : jvm::ToJava(env, mime);
-            const auto scope = releaseId.empty() ? jvm::Local<jbyteArray>{} : jvm::ToJava(env, releaseId);
-            jvm::Check(env);
-            if ((!initData.empty() && !data) || (!mime.empty() && !type) || (!releaseId.empty() && !scope))
-                throw DrmPlaybackError(Error::DrmSystemError, "Could not prepare the offline DRM request.");
-            for (bool provisioned = false;; provisioned = true) {
-                try {
-                    CheckCancelled(call);
-                    const auto reply = [&] {
-                        const auto value = env->CallObjectMethod(peer, request, data.get(), type.get(), scope.get());
-                        jvm::Check(env);
-                        auto http = LicenseRequest(m_Config, ReadRequest(env, value), manifestLicense);
-                        return AndroidDrmSession::FetchResponse(std::move(http), call, false);
-                    }();
-                    CheckCancelled(call);
-                    const auto response = ToJavaBytes(env, reply);
-                    jvm::Check(env);
-                    if (!response) throw DrmPlaybackError(Error::DrmSystemError, "Could not prepare the offline DRM response.");
-                    const jvm::Local<jbyteArray> result(static_cast<jbyteArray>(env->CallObjectMethod(peer, provide, response.get(), scope.get())), env);
-                    jvm::Check(env);
-                    return releaseId.empty() ? jvm::ToBytes(env, result.get()) : KeySetId{};
-                } catch (const jvm::JavaException& error) {
-                    if (provisioned || !IsException(env, error, "android/media/NotProvisionedException")) KeyError(env, error);
-                    m_Session->Provision(call);
-                }
-            }
         }
 
         media::MediaItem::DrmConfiguration m_Config;

@@ -1336,6 +1336,8 @@ namespace kiln::android {
                 }
                 return WithDrmLicense([&](net::HttpCall& call) {
                     m_DrmSession = AndroidDrmSession::Open(*m_DrmOptions, init.init, init.containerMime.c_str(), call, init.manifestLicense);
+                    if (auto renewed = m_DrmSession->TakeRenewedOfflineKeySetId(); !renewed.empty())
+                        m_DrmOptions->offlineLicenseKeySetId = std::move(renewed);
                     for (const auto* track : { m_Video.get(), m_Audio.get() }) {
                         if (track && track->drmProtected && m_DrmSession->RequiresSecureDecoder(track->mime))
                             throw DrmPlaybackError(media::PlaybackException::DrmDisallowedOperation,
