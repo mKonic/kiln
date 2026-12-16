@@ -2,15 +2,21 @@ package dev.kiln;
 
 import android.hardware.camera2.CameraMetadata;
 
-/** CameraX's ordered single PRIVATE preview combinations (normal, 8-bit capture). */
+/** CameraX's ordered PRIVATE Preview and YUV analysis combinations (normal 8-bit capture). */
 final class KilnCameraPreviewRole {
     private KilnCameraPreviewRole() {}
 
-    static long select(long[] advertised, boolean preferPreview, long previewAreaLimit, int width, int height) {
+    static long select(long[] advertised, boolean preferPreview, long previewAreaLimit,
+                       int width, int height, int analysisWidth, int analysisHeight) {
         if (advertised == null || width <= 0 || height <= 0) return 0;
         final long area = (long) width * height;
         final long preview = CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_PREVIEW;
         final long mixed = CameraMetadata.SCALER_AVAILABLE_STREAM_USE_CASES_PREVIEW_VIDEO_STILL;
+        if (analysisWidth != 0 || analysisHeight != 0) {
+            // GuaranteedConfigurationsUtil: PRIVATE PREVIEW + YUV PREVIEW has PREVIEW on both.
+            return analysisWidth > 0 && analysisHeight > 0 && area <= previewAreaLimit &&
+                (long) analysisWidth * analysisHeight <= previewAreaLimit && contains(advertised, preview) ? preview : 0;
+        }
         if (preferPreview && area <= previewAreaLimit && contains(advertised, preview)) return preview;
         if (area <= 1920L * 1440L && contains(advertised, mixed)) return mixed;
         return 0; // DEFAULT

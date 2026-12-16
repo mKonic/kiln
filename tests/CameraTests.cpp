@@ -488,15 +488,17 @@ TEST(CameraMeteringRegionsAsCameraX) {
     CHECK(std::abs(c.x - 0.5f) < 1e-4f && std::abs(c.y - 0.5f) < 1e-4f);
 }
 
-TEST(CameraRegularPreviewOwnerDoesNotTakeOverOtherUseCases) {
+TEST(CameraRegularPreviewOwnerOnlyTakesSupportedPreviewAndAnalysis) {
     FakeCamera fake;
     fake.info.yuvSizes = { {640, 480} };
+    fake.info.privateAnalysisAvailable = true;
     fake.Install();
     auto host = GetCameraHost();
     int previewOpens = 0;
     bool supported = true;
-    host.openRegularPreview = [&](const std::string& id, ui::IntSize size, CameraHost::Callbacks callbacks) {
+    host.openRegularPreview = [&](const std::string& id, ui::IntSize size, ui::IntSize analysis, CameraHost::Callbacks callbacks) {
         CHECK((id == "0" && size == ui::IntSize{1440, 1080}));
+        CHECK((analysis == ui::IntSize{} || analysis == ui::IntSize{640, 480}));
         ++previewOpens;
         if (!supported) return std::uint64_t(0);
         fake.callbacks = std::move(callbacks);
@@ -520,13 +522,21 @@ TEST(CameraRegularPreviewOwnerDoesNotTakeOverOtherUseCases) {
         fake.callbacks.onOpened();
         CHECK(camera.State().type == CameraState::Type::Open);
     }
+    supported = true;
+    {
+        Camera camera("0", { .imageAnalysis = ImageAnalysisOptions{} });
+        CHECK(previewOpens == 3 && fake.opens == 1);
+        fake.callbacks.onOpened();
+        CHECK((fake.outputs.analysisSize == ui::IntSize{640, 480}));
+    }
     for (const auto& options : { CameraOptions{ .imageCapture = ImageCaptureOptions{} },
-             CameraOptions{ .imageAnalysis = ImageAnalysisOptions{} }, CameraOptions{ .videoCapture = VideoCaptureOptions{} } }) {
+             CameraOptions{ .imageAnalysis = ImageAnalysisOptions{ .format = AnalysisFormat::Private } },
+             CameraOptions{ .videoCapture = VideoCaptureOptions{} } }) {
         Camera camera("0", options);
         fake.callbacks.onOpened();
         CHECK(camera.State().type == CameraState::Type::Open);
     }
-    CHECK(previewOpens == 2 && fake.opens == 4);
+    CHECK(previewOpens == 3 && fake.opens == 4);
 }
 
 TEST(CameraRecordingQueriesOrderedEncoderSizesWithoutChangingExistingOutputs) {

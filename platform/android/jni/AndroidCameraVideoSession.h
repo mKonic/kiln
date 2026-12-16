@@ -10,7 +10,7 @@ namespace kiln::android {
                                       media::CameraHost::Callbacks callbacks);
     std::uint64_t OpenHdrVideoCamera(const std::string& id, const media::HdrVideoSelection& profile, bool withSdrPreview,
                                      media::CameraHost::Callbacks callbacks);
-    std::uint64_t OpenRegularPreviewCamera(const std::string& id, ui::IntSize size, media::CameraHost::Callbacks callbacks);
+    std::uint64_t OpenRegularPreviewCamera(const std::string& id, ui::IntSize size, ui::IntSize analysis, media::CameraHost::Callbacks callbacks);
     bool ConfigureDirectVideoCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request);
     bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output);
     void UpdateDirectVideoRequest(std::uint64_t handle, const media::CameraRequest& request, std::optional<media::CameraTrigger> trigger = {});

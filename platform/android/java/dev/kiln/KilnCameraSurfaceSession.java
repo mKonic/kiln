@@ -53,21 +53,38 @@ final class KilnCameraSurfaceSession {
     private Set<CaptureRequest.Key<?>> keys = Set.of();
     private CameraDevice camera;
     private Surface preview, encoder;
+    private AnalysisTarget analysis;
     private Outputs current;
     private final Set<Outputs> allocated = new HashSet<>();
     private KilnCameraExtensionRequest controls;
     private boolean closed;
 
     private static native void nativeOpened(long handle);
+    private static native void nativeReleaseAnalysis(long lease);
     private static native void nativeError(long handle, int error, String message);
     private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength, int requestAe, int resultAe, int boost, int stabilization, int exposure);
     private static native void nativeRequestError(long handle, long revision, String message);
 
+    private static final class AnalysisTarget {
+        final Surface surface;
+        final long lease;
+        AnalysisTarget(Surface surface, long lease) { this.surface = surface; this.lease = lease; }
+        void release() {
+            surface.release();
+            nativeReleaseAnalysis(lease);
+        }
+    }
+
     private static final class Outputs {
         final Surface preview, encoder;
+        final AnalysisTarget analysis;
         CameraCaptureSession session;
         long repeatingId;
-        Outputs(Surface preview, Surface encoder) { this.preview = preview; this.encoder = encoder; }
+        Outputs(Surface preview, Surface encoder, AnalysisTarget analysis) {
+            this.preview = preview;
+            this.encoder = encoder;
+            this.analysis = analysis;
+        }
     }
 
     private KilnCameraSurfaceSession(long handle, String id, int width, int height, int min, int max, boolean withPreview,
@@ -82,8 +99,8 @@ final class KilnCameraSurfaceSession {
     }
 
     static KilnCameraSurfaceSession open(long handle, String id, int width, int height, int min, int max, boolean withPreview,
-                                         long hdrProfile, boolean regularPreview) {
-        if (regularPreview && (Build.VERSION.SDK_INT < 33 || !Api33.canAssignPreviewRole(id, width, height))) return null;
+                                         long hdrProfile, boolean regularPreview, int analysisWidth, int analysisHeight) {
+        if (regularPreview && (Build.VERSION.SDK_INT < 33 || !Api33.canAssignPreviewRole(id, width, height, analysisWidth, analysisHeight))) return null;
         KilnCameraSurfaceSession owner = new KilnCameraSurfaceSession(handle, id, width, height, min, max, withPreview, hdrProfile, regularPreview);
         return owner.main.post(owner::openNow) ? owner : null;
     }
@@ -162,20 +179,26 @@ final class KilnCameraSurfaceSession {
     }
 
     /** All JNI control calls run on the camera's dispatcher, Android's main looper. */
-    boolean setPreview(Surface next, int width, int height, boolean embedded, long revision, float zoom, int[] values) {
-        if (!active() || (!withPreview && next != null)) { if (next != null) next.release(); return false; }
+    boolean setOutputs(Surface next, int width, int height, boolean embedded, Surface analysisSurface, long lease,
+                       int analysisWidth, int analysisHeight, long revision, float zoom, int[] values) {
+        var nextAnalysis = analysisSurface == null ? null : new AnalysisTarget(analysisSurface, lease);
         var snapshot = new KilnCameraExtensionRequest(revision, zoom, values);
-        if (encoder != null && rejectsStabilizedHdr(snapshot)) {
+        if (!active() || (!withPreview && next != null) || (encoder != null && rejectsStabilizedHdr(snapshot)) ||
+            (nextAnalysis != null && kind != Kind.REGULAR_PREVIEW)) {
             if (next != null) next.release();
+            if (nextAnalysis != null) nextAnalysis.release();
             return false;
         }
         Surface old = preview;
+        AnalysisTarget oldAnalysis = analysis;
         preview = next;
+        analysis = nextAnalysis;
         previewRole = kind == Kind.REGULAR_PREVIEW && next != null && embedded
-            ? KilnCameraPreviewRole.select(streamUseCases, preferPreview, previewAreaLimit, width, height) : 0;
+            ? KilnCameraPreviewRole.select(streamUseCases, preferPreview, previewAreaLimit, width, height, analysisWidth, analysisHeight) : 0;
         controls = snapshot;
         boolean accepted = configure();
         releaseIfUnused(old);
+        releaseAnalysisIfUnused(oldAnalysis);
         return accepted;
     }
 
@@ -200,18 +223,23 @@ final class KilnCameraSurfaceSession {
 
     private boolean configure(long role) {
         retire();
-        if (preview == null && encoder == null) {
+        if (preview == null && encoder == null && analysis == null) {
             if (controls != null && controls.revision != 0)
                 nativeRequestError(handle, controls.revision, "The video camera has no repeating output.");
             return true;
         }
-        final Outputs out = new Outputs(preview, encoder);
+        final Outputs out = new Outputs(preview, encoder, analysis);
         try {
             List<OutputConfiguration> surfaces = new ArrayList<>(2);
             if (out.preview != null) {
                 var previewConfig = new OutputConfiguration(out.preview);
                 if (role != 0 && Build.VERSION.SDK_INT >= 33) Api33.setRole(previewConfig, role);
                 surfaces.add(previewConfig);
+            }
+            if (out.analysis != null) {
+                var analysisConfig = new OutputConfiguration(out.analysis.surface);
+                if (role != 0 && Build.VERSION.SDK_INT >= 33) Api33.setRole(analysisConfig, role);
+                surfaces.add(analysisConfig);
             }
             if (out.encoder != null) {
                 var target = new OutputConfiguration(out.encoder);
@@ -272,6 +300,7 @@ final class KilnCameraSurfaceSession {
         try {
             var request = camera.createCaptureRequest(out.encoder == null ? CameraDevice.TEMPLATE_PREVIEW : CameraDevice.TEMPLATE_RECORD);
             if (out.preview != null) request.addTarget(out.preview);
+            if (out.analysis != null) request.addTarget(out.analysis.surface);
             if (out.encoder != null) request.addTarget(out.encoder);
             if (snapshot != null) {
                 if (kind != Kind.HIGH_SPEED) snapshot.applyOrdinary(request, keys, trigger);
@@ -346,6 +375,13 @@ final class KilnCameraSurfaceSession {
         if (!allocated.remove(out)) return;
         releaseIfUnused(out.preview);
         releaseIfUnused(out.encoder);
+        releaseAnalysisIfUnused(out.analysis);
+    }
+
+    private void releaseAnalysisIfUnused(AnalysisTarget target) {
+        if (target == null || target == analysis) return;
+        for (Outputs out : allocated) if (target == out.analysis) return;
+        target.release();
     }
 
     private void releaseIfUnused(Surface surface) {
@@ -364,10 +400,13 @@ final class KilnCameraSurfaceSession {
         closed = true;
         retire();
         Surface p = preview, e = encoder;
+        AnalysisTarget a = analysis;
         preview = null;
         encoder = null;
+        analysis = null;
         releaseIfUnused(p);
         releaseIfUnused(e);
+        releaseAnalysisIfUnused(a);
         if (camera != null) camera.close();
         camera = null;
     }
@@ -394,13 +433,13 @@ final class KilnCameraSurfaceSession {
     private static final class Api33 {
         static long[] roles(CameraCharacteristics info) { return info.get(CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES); }
 
-        static boolean canAssignPreviewRole(String id, int width, int height) {
+        static boolean canAssignPreviewRole(String id, int width, int height, int analysisWidth, int analysisHeight) {
             var context = KilnContent.context();
             var manager = context == null ? null : context.getSystemService(CameraManager.class);
             if (manager == null) return false;
             try {
                 var info = manager.getCameraCharacteristics(id);
-                return KilnCameraPreviewRole.select(roles(info), samsungWithLowLightBoost(info), previewAreaLimit(context), width, height) != 0;
+                return KilnCameraPreviewRole.select(roles(info), samsungWithLowLightBoost(info), previewAreaLimit(context), width, height, analysisWidth, analysisHeight) != 0;
             } catch (CameraAccessException | RuntimeException e) { return false; }
         }
 

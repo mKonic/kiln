@@ -1445,9 +1445,9 @@ namespace kiln::media {
         else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
         else if (raw) m.handle = Host().openRaw(m.info.id, std::move(callbacks));
         else {
-            if (Host().openRegularPreview && !m.group && !options.imageCapture && !options.imageAnalysis &&
+            if (Host().openRegularPreview && !m.group && !options.imageCapture && !m.outputs.privateAnalysis &&
                 !options.videoCapture && routes.Empty())
-                m.handle = Host().openRegularPreview(m.info.id, PreviewSize(), callbacks);
+                m.handle = Host().openRegularPreview(m.info.id, PreviewSize(), m.outputs.analysisSize, callbacks);
             if (!m.handle) m.handle = Host().open(m.info.id, std::move(callbacks));
         }
         if (!m.handle) m.OnError(CameraState::Error::CameraFatal, "the camera cannot be opened");

@@ -1,6 +1,7 @@
 #include "AndroidCameraVideoSession.h"
 
 #include "AndroidCameraRequest.h"
+#include "AndroidCameraAnalysis.h"
 #include "kiln/jvm/Jvm.h"
 
 #include <android/native_window_jni.h>
@@ -18,15 +19,41 @@ namespace kiln::android {
             media::CameraHost::Callbacks callbacks;
             rt::Dispatcher* main = nullptr;
             bool open = false, closed = false, regularPreview = false;
+            std::mutex analysisMutex;
+            std::shared_ptr<AndroidCameraAnalysis> analysis;
+            ui::IntSize analysisSize;
+            int analysisDepth = 0;
         };
         std::map<std::uint64_t, std::shared_ptr<Device>> g_Devices;
         std::mutex g_Mutex;
         std::uint64_t g_Next = 1;
+        // Each Java Surface wrapping an analysis reader keeps that reader alive until all
+        // Camera2 sessions using the surface have closed. Its image callback only sees the
+        // current reader on the live Device.
+        std::map<std::uint64_t, std::shared_ptr<AndroidCameraAnalysis>> g_AnalysisLeases;
+        std::uint64_t g_NextAnalysisLease = 1;
 
         std::shared_ptr<Device> Find(std::uint64_t handle) {
             std::lock_guard lock(g_Mutex);
             const auto i = g_Devices.find(handle);
             return i == g_Devices.end() ? nullptr : i->second;
+        }
+        void AnalysisAvailable(void* context, AImageReader* reader) {
+            if (auto d = Find(std::uint64_t(reinterpret_cast<std::uintptr_t>(context)))) {
+                std::lock_guard lock(d->analysisMutex);
+                if (d->analysis) d->analysis->OnAvailable(reader);
+            }
+        }
+        void JNICALL ReleaseAnalysis(JNIEnv*, jclass, jlong token) {
+            std::shared_ptr<AndroidCameraAnalysis> retired;
+            {
+                std::lock_guard lock(g_Mutex);
+                if (auto it = g_AnalysisLeases.find(std::uint64_t(token)); it != g_AnalysisLeases.end()) {
+                    retired = std::move(it->second);
+                    g_AnalysisLeases.erase(it);
+                }
+            }
+            // The analyzer worker can finish outside both camera locks.
         }
         void JNICALL Opened(JNIEnv*, jclass, jlong handle) {
             if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d] {
@@ -70,6 +97,7 @@ namespace kiln::android {
                 auto cls = jvm::FindClass("dev/kiln/KilnCameraSurfaceSession");
                 const JNINativeMethod methods[] = {
                     { "nativeOpened", "(J)V", reinterpret_cast<void*>(&Opened) },
+                    { "nativeReleaseAnalysis", "(J)V", reinterpret_cast<void*>(&ReleaseAnalysis) },
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
                     { "nativeFrame", "(JJIIIIIIIII)V", reinterpret_cast<void*>(&Frame) },
                     { "nativeRequestError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&RequestError) },
@@ -89,7 +117,7 @@ namespace kiln::android {
         return d && d->open && !d->closed;
     }
     static std::uint64_t Open(const std::string& id, ui::IntSize size, media::HighSpeedFrameRate fps, bool withPreview,
-                              std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks, bool regularPreview = false) {
+                              std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks, bool regularPreview = false, ui::IntSize analysis = {}) {
         auto d = std::make_shared<Device>();
         d->main = &rt::Dispatcher::Main();
         d->callbacks = std::move(callbacks);
@@ -99,13 +127,13 @@ namespace kiln::android {
             auto* env = jvm::Env();
             auto cls = Bridge(env);
             auto name = jvm::ToJava(env, id);
-            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZJZ)Ldev/kiln/KilnCameraSurfaceSession;");
+            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZJZII)Ldev/kiln/KilnCameraSurfaceSession;");
             {
                 std::lock_guard lock(g_Mutex);
                 g_Devices.emplace(handle, d);
             }
             const jvm::Local<jobject> peer(env->CallStaticObjectMethod(cls, method, std::bit_cast<jlong>(handle), name.get(),
-                size.width, size.height, fps.minimum, fps.maximum, jboolean(withPreview), std::bit_cast<jlong>(hdrProfile), jboolean(regularPreview)), env);
+                size.width, size.height, fps.minimum, fps.maximum, jboolean(withPreview), std::bit_cast<jlong>(hdrProfile), jboolean(regularPreview), jint(analysis.width), jint(analysis.height)), env);
             jvm::Check(env);
             if (peer) {
                 d->java = jvm::Global(peer.get(), env);
@@ -127,24 +155,49 @@ namespace kiln::android {
         const auto& video = selection.encoder;
         return Open(id, video.size, { video.frameRate, video.frameRate }, withSdrPreview, selection.camera.id, std::move(callbacks));
     }
-    std::uint64_t OpenRegularPreviewCamera(const std::string& id, ui::IntSize size, media::CameraHost::Callbacks callbacks) {
-        return Open(id, size, {30, 30}, true, 0, std::move(callbacks), true);
+    std::uint64_t OpenRegularPreviewCamera(const std::string& id, ui::IntSize size, ui::IntSize analysis, media::CameraHost::Callbacks callbacks) {
+        return Open(id, size, {30, 30}, true, 0, std::move(callbacks), true, analysis);
     }
     bool ConfigureDirectVideoCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request) {
         auto d = Find(handle);
         if (!d || !d->java || d->closed || !d->open) return false;
         if (d->regularPreview && (outputs.secondaryPreview.nativeWindow || outputs.jpegSize.width > 0 ||
-            outputs.analysisSize.width > 0 || outputs.rawSize.width > 0 || !outputs.physicalCameras.Empty())) return false;
+            outputs.privateAnalysis || outputs.rawSize.width > 0 || !outputs.physicalCameras.Empty())) return false;
         try {
+            if (d->regularPreview && (d->analysisSize != outputs.analysisSize || d->analysisDepth != outputs.analysisFifoDepth)) {
+                std::shared_ptr<AndroidCameraAnalysis> next;
+                if (outputs.analysisSize.width > 0) {
+                    next = AndroidCameraAnalysis::Open(outputs.analysisSize, outputs.analysisFifoDepth, false, d->callbacks.onAnalysisFrame,
+                        { reinterpret_cast<void*>(std::uintptr_t(handle)), &AnalysisAvailable });
+                    if (!next) return false;
+                }
+                {
+                    std::lock_guard lock(d->analysisMutex);
+                    d->analysis.swap(next);
+                }
+                d->analysisSize = outputs.analysisSize;
+                d->analysisDepth = outputs.analysisFifoDepth;
+            }
             auto* env = jvm::Env();
-            const auto method = jvm::detail::Method(env, Bridge(env), "setPreview", "(Landroid/view/Surface;IIZJF[I)Z");
+            const auto method = jvm::detail::Method(env, Bridge(env), "setOutputs", "(Landroid/view/Surface;IIZLandroid/view/Surface;JIIJF[I)Z");
             auto packed = PackAndroidCameraRequest(env, request);
             auto* window = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
             const jvm::Local<jobject> surface(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             jvm::Check(env);
             if (window && !surface) return false;
+            const jvm::Local<jobject> analysis(d->analysis ? ANativeWindow_toSurface(env, d->analysis->Window()) : nullptr, env);
+            jvm::Check(env);
+            if (d->analysis && !analysis) return false;
+            std::uint64_t lease = 0;
+            if (analysis) {
+                std::lock_guard lock(g_Mutex);
+                lease = g_NextAnalysisLease++;
+                g_AnalysisLeases.emplace(lease, d->analysis);
+            }
+            // setOutputs consumes both Surface wrappers and the reader lease on every path.
             const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(),
                 jint(outputs.previewSize.width), jint(outputs.previewSize.height), jboolean(outputs.embeddedPreview),
+                analysis.get(), jlong(lease), jint(outputs.analysisSize.width), jint(outputs.analysisSize.height),
                 jlong(request.revision), jfloat(request.zoomRatio), packed.get());
             jvm::Check(env);
             return success;
@@ -188,6 +241,11 @@ namespace kiln::android {
             g_Devices.erase(i);
         }
         d->closed = true;
+        std::shared_ptr<AndroidCameraAnalysis> retired;
+        {
+            std::lock_guard lock(d->analysisMutex);
+            retired = std::move(d->analysis);
+        }
         if (!d->java) return;
         try {
             auto* env = jvm::Env();
