@@ -15,6 +15,10 @@ namespace kiln::android {
         DrmNotProvisioned() : DrmPlaybackError(media::PlaybackException::DrmProvisioningFailed, "Android DRM requires provisioning.") {}
     };
 
+    struct DrmResourceBusy : DrmPlaybackError {
+        DrmResourceBusy() : DrmPlaybackError(media::PlaybackException::DrmSystemError, "Android has no free DRM sessions.") {}
+    };
+
     class AndroidDrmSession {
     public:
         static std::unique_ptr<AndroidDrmSession> Open(const media::MediaItem::DrmConfiguration&,

@@ -179,6 +179,7 @@ namespace kiln::android {
                 if (id.empty()) throw DrmPlaybackError(Error::DrmSystemError, "Android did not open a DRM session.");
                 return id;
             } catch (const jvm::JavaException& error) {
+                if (IsException(env, error, "android/media/ResourceBusyException")) throw DrmResourceBusy();
                 if (!IsException(env, error, "android/media/NotProvisionedException")) KeyError(env, error);
                 if (provisioned) throw DrmNotProvisioned();
                 Provision(call);

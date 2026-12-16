@@ -1229,7 +1229,9 @@ void Live(kiln::media::Player& player) {
   keys. Replacing the item or rotating to new protection cancels obsolete renewal requests.
   Set C++ `DrmConfiguration::multiSession` for streaming tracks that need simultaneous sessions.
   Kiln matches stock license initialization data and uses separate sessions for distinct protection;
-  a changed session drains the prior decoder before binding a new one. Offline playback keeps
+  a changed session drains the prior decoder before binding a new one. An unused streaming
+  session can be reused for matching protection for five minutes without keeping a decoder.
+  If Android runs out of sessions, Kiln releases inactive peers and retries once. Offline playback keeps
   using only its configured key set. C exposes per-item `KILN_DRM_MULTI_SESSION` flags through
   the `*_media_items_with_drm_flags` functions; kiln++ uses `setMediaItemsWithDrmFlags` and
   `addMediaItemsWithDrmFlags`. Rust uses the `*_media_items_with_drm_sessions` methods with a

@@ -179,6 +179,39 @@ TEST(MediaDrmKeepaliveRequiresMatchingProtectionIdentity) {
     CHECK(CanReuseDrmSession(first, second, kClearkeyUuid, true));
 }
 
+TEST(MediaDrmKeepsIndependentIdleDeadlinesAndOnlyEvictsIdlePeers) {
+    using Clock = media::detail::DrmKeepaliveClock;
+    using media::detail::kDrmKeepalive;
+    media::detail::IdleDrmSessions<int> idle;
+    const auto start = Clock::time_point{};
+    const auto later = start + std::chrono::seconds(1);
+    auto first = std::make_shared<int>(1);
+    auto second = std::make_shared<int>(2);
+    const std::weak_ptr<int> firstLifetime = first, secondLifetime = second;
+    idle.Retain(std::move(first), start);
+    idle.Retain(std::move(second), later);
+    const auto key1 = [](int key) { return key == 1; };
+    const auto key2 = [](int key) { return key == 2; };
+    CHECK(idle.NextExpiry() == start + kDrmKeepalive);
+    CHECK(!idle.Take([](int key) { return key == 3; }));
+    idle.Expire(start + kDrmKeepalive - Clock::duration(1));
+    CHECK(idle.Find(key1) && idle.Find(key2));
+    idle.Expire(start + kDrmKeepalive);
+    CHECK(firstLifetime.expired() && !secondLifetime.expired());
+    CHECK(idle.NextExpiry() == later + kDrmKeepalive);
+    auto active = idle.Take(key2);
+    CHECK(active && *active == 2 && !idle.NextExpiry());
+    const auto rebound = later + kDrmKeepalive;
+    idle.Retain(std::make_shared<int>(3), rebound);
+    CHECK(idle.Clear());
+    CHECK(!idle.Clear() && !secondLifetime.expired());
+    idle.Retain(std::move(active), rebound);
+    idle.Expire(rebound);
+    CHECK(idle.NextExpiry() == rebound + kDrmKeepalive);
+    idle.Expire(rebound + kDrmKeepalive);
+    CHECK(secondLifetime.expired() && !idle.NextExpiry());
+}
+
 TEST(MediaDrmRenewalWakesTheIdleWorkerAndDropsSupersededReplies) {
     media::detail::DrmRenewalInbox inbox;
     const auto previous = [&] {
