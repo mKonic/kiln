@@ -1302,6 +1302,88 @@ TEST(CApiAnalysisOptionsExposeBorrowedPlanesAndDropCallbacksOnce) {
     CHECK(second.frames == 1 && second.drops == 1);
 }
 
+TEST(CApiConfiguredCameraKeepsAnalysisAndReportsActualStabilization) {
+    struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
+    media::CameraHost::Callbacks session;
+    media::CameraRequest request;
+    media::CameraOutputs outputs;
+    int opens = 0, closes = 0;
+    media::SetCameraHost({
+        .cameras = [] { return std::vector<media::CameraInfo>{ { .id = "camera", .yuvSizes = { { 640, 480 } },
+            .previewStabilizationAvailable = true, .videoStabilizationAvailable = true } }; },
+        .open = [&](const std::string&, media::CameraHost::Callbacks c) {
+            session = std::move(c);
+            rt::Dispatcher::Main().Post([&] { session.onOpened(); });
+            return std::uint64_t(++opens);
+        },
+        .configure = [&](std::uint64_t, const media::CameraOutputs& o, const media::CameraRequest& r) {
+            outputs = o; request = r; return true;
+        },
+        .close = [&](std::uint64_t) { ++closes; },
+    });
+    CHECK(kiln_camera_supports_stabilization("camera", KILN_CAMERA_STABILIZATION_PREVIEW));
+    CHECK(!kiln_camera_supports_stabilization("missing", KILN_CAMERA_STABILIZATION_VIDEO));
+    CHECK(!kiln_camera_supports_stabilization("camera", 123));
+    kiln_camera_options options;
+    kiln_camera_options_init(&options);
+    options.video_capture = true;
+    kiln_camera_analysis_options analysis;
+    kiln_camera_analysis_options_init(&analysis);
+    kiln_camera_session_features features;
+    kiln_camera_session_features_init(&features);
+    CHECK(features.size == sizeof(features) && features.analysis_pixel_shift == KILN_CAMERA_FEATURE_DEFAULT);
+    features.preview_stabilization = KILN_CAMERA_FEATURE_ENABLED;
+    features.video_stabilization = KILN_CAMERA_FEATURE_ENABLED;
+    features.analysis_pixel_shift = KILN_CAMERA_FEATURE_ENABLED;
+    Harness h;
+    kiln_camera* camera = nullptr;
+    std::vector<int32_t> observed;
+    auto content = [&] {
+        camera = kiln_remember_configured_camera(KILN_HERE, "camera", &options, &analysis, &features);
+        int32_t mode = -1;
+        kiln_camera_get_stabilization(camera, &mode);
+        observed.push_back(mode);
+    };
+    h.composition.SetContent(content);
+    h.Pump();
+    CHECK(camera && opens == 1 && outputs.analysisSize.width == 640 && request.stabilization == media::StabilizationMode::Preview);
+    int32_t actual = -1;
+    CHECK(!kiln_camera_get_stabilization(camera, &actual) && actual == -1);
+    session.onResult({ .stabilization = media::StabilizationMode::Off });
+    CHECK(kiln_camera_get_stabilization(camera, &actual) && actual == KILN_CAMERA_STABILIZATION_OFF);
+    h.Pump();
+    CHECK(observed.back() == KILN_CAMERA_STABILIZATION_OFF);
+    std::uint8_t sample = 0;
+    kiln_camera_set_analyzer(camera, { [](void* out, const kiln_camera_analysis_frame* frame) {
+        *static_cast<std::uint8_t*>(out) = frame->planes[0].data[0];
+    }, &sample, nullptr });
+    const std::uint8_t y[]{ 1, 7 }, u[]{ 2 }, v[]{ 3 };
+    session.onAnalysisFrame({ .width = 2, .height = 1,
+        .planes = {{{ y, sizeof(y), 2, 1 }, { u, sizeof(u), 1, 1 }, { v, sizeof(v), 1, 1 }}}, .planeCount = 3 });
+    CHECK(sample == 7);
+    h.composition.SetContent(content);
+    h.Pump();
+    CHECK(opens == 1 && closes == 0);
+    const auto old = session;
+    features.video_stabilization = KILN_CAMERA_FEATURE_DISABLED;
+    observed.clear();
+    h.composition.SetContent(content);
+    h.Pump();
+    CHECK(opens == 2 && closes == 1 && request.stabilization == media::StabilizationMode::Off);
+    CHECK(!observed.empty() && std::ranges::all_of(observed, [](int32_t mode) { return mode == -1; }));
+    old.onResult({ .stabilization = media::StabilizationMode::Preview });
+    CHECK(!kiln_camera_get_stabilization(camera, nullptr));
+    features.size = sizeof(size_t); // An older options prefix keeps all feature defaults.
+    h.composition.SetContent(content);
+    h.Pump();
+    CHECK(opens == 3 && closes == 2 && !request.stabilization && outputs.analysisSize.width == 640);
+    features.size = sizeof(features);
+    features.preview_stabilization = 99;
+    h.composition.SetContent(content);
+    h.Pump();
+    CHECK(!camera && opens == 3);
+}
+
 TEST(CApiScreenFlashReadinessIsOneShotAndDoesNotRetainReplacedUi) {
     struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
     media::CameraHost::Callbacks session;

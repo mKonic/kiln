@@ -2179,6 +2179,15 @@ struct kiln_camera {
     kiln::media::Camera* camera;
 };
 namespace {
+    const media::CameraState& ObservedCameraState(media::Camera& camera, rt::Key site = {}) {
+        if (!rt::Composition::Current()) return camera.State();
+        auto& flow = camera.StateFlow();
+        // A remembered handle can point to a replacement camera. Seed a fresh state at that
+        // call site immediately rather than showing the retired session until collection starts.
+        const rt::Key session(std::int64_t(site.value ^ reinterpret_cast<std::uintptr_t>(flow.Identity())));
+        return rt::CollectAsState(flow, session).Get();
+    }
+
     kiln::media::CameraDone CameraDone(kiln_fn_camera_done f) {
         auto o = Own(f);
         if (!o) return {};
@@ -2228,10 +2237,27 @@ KILN_API void kiln_camera_options_init(kiln_camera_options* o) {
     *o = { .size = sizeof(*o), .capture_mode = int32_t(media::CaptureMode::MinimizeLatency),
            .flash_mode = int32_t(media::FlashMode::Off) };
 }
-static kiln_camera* RememberConfiguredCamera(kiln_key key, const char* id, const kiln_camera_options* in,
-                                             const kiln_camera_analysis_options* analysis) {
+KILN_API void kiln_camera_session_features_init(kiln_camera_session_features* out) {
+    if (out) *out = { .size = sizeof(*out) };
+}
+KILN_API kiln_camera* kiln_remember_configured_camera(kiln_key key, const char* id, const kiln_camera_options* in,
+                                                     const kiln_camera_analysis_options* inputAnalysis,
+                                                     const kiln_camera_session_features* inputFeatures) {
     TRY {
         const auto o = ReadOptions(in, kiln_camera_options_init);
+        const auto a = ReadOptions(inputAnalysis, kiln_camera_analysis_options_init);
+        const auto f = ReadOptions(inputFeatures, kiln_camera_session_features_init);
+        const auto validSetting = [](int32_t v) { return v >= KILN_CAMERA_FEATURE_DEFAULT && v <= KILN_CAMERA_FEATURE_ENABLED; };
+        if (!validSetting(f.preview_stabilization) || !validSetting(f.video_stabilization) || !validSetting(f.analysis_pixel_shift) ||
+            (!o.video_capture && f.video_stabilization != KILN_CAMERA_FEATURE_DEFAULT) ||
+            (!inputAnalysis && f.analysis_pixel_shift != KILN_CAMERA_FEATURE_DEFAULT)) return nullptr;
+        if (inputAnalysis && (a.format < KILN_CAMERA_ANALYSIS_YUV420 || a.format > KILN_CAMERA_ANALYSIS_PRIVATE ||
+            a.backpressure < KILN_CAMERA_ANALYSIS_KEEP_LATEST || a.backpressure > KILN_CAMERA_ANALYSIS_BLOCK_PRODUCER ||
+            a.coordinates < KILN_CAMERA_ANALYSIS_ORIGINAL || a.coordinates > KILN_CAMERA_ANALYSIS_SENSOR)) return nullptr;
+        const auto setting = [](int32_t v) -> std::optional<bool> {
+            if (v == KILN_CAMERA_FEATURE_DEFAULT) return std::nullopt;
+            return v == KILN_CAMERA_FEATURE_ENABLED;
+        };
         const auto cameraId = ToString(id);
         if (cameraId.empty() || o.extension_mode < 0 ||
             (o.image_capture && (o.image_capture_format < KILN_CAMERA_CAPTURE_JPEG ||
@@ -2246,10 +2272,11 @@ static kiln_camera* RememberConfiguredCamera(kiln_key key, const char* id, const
             auto& c = *rt::Composition::Current();
             auto& bound = c.Remember<Bound>([] { return Bound{}; });
             rt::Keys config{ cameraId, o.image_capture, o.video_capture, o.auto_rotation_enabled, o.capture_mode, o.flash_mode,
-                             o.extension_mode, o.image_capture_format, o.still_options };
-            if (analysis) {
-                const rt::Keys analysisKey{ analysis->format, analysis->target_width, analysis->target_height,
-                    analysis->backpressure, analysis->queue_depth, analysis->coordinates, analysis->rotate_output };
+                             o.extension_mode, o.image_capture_format, o.still_options,
+                             f.preview_stabilization, f.video_stabilization, f.analysis_pixel_shift };
+            if (inputAnalysis) {
+                const rt::Keys analysisKey{ a.format, a.target_width, a.target_height, a.backpressure,
+                    a.queue_depth, a.coordinates, a.rotate_output };
                 config.hashes.insert(config.hashes.end(), analysisKey.hashes.begin(), analysisKey.hashes.end());
             }
             if (!bound.camera || bound.config != config) {
@@ -2260,13 +2287,17 @@ static kiln_camera* RememberConfiguredCamera(kiln_key key, const char* id, const
                     .postviewEnabled = (o.still_options & KILN_CAMERA_STILL_POSTVIEW) != 0,
                     .outputFormat = media::ImageCaptureFormat(o.image_capture_format),
                 };
-                if (o.video_capture) options.videoCapture = media::VideoCaptureOptions{};
+                if (o.video_capture) options.videoCapture = media::VideoCaptureOptions{
+                    .stabilizationEnabled = setting(f.video_stabilization),
+                };
                 options.extensionMode = media::ExtensionMode(o.extension_mode);
                 options.autoRotationEnabled = o.auto_rotation_enabled;
-                if (analysis) options.imageAnalysis = media::ImageAnalysisOptions{
-                    .format = media::AnalysisFormat(analysis->format), .targetResolution = { analysis->target_width, analysis->target_height },
-                    .backpressure = media::AnalysisBackpressure(analysis->backpressure), .queueDepth = analysis->queue_depth,
-                    .outputImageRotationEnabled = analysis->rotate_output, .coordinates = media::AnalysisCoordinates(analysis->coordinates),
+                options.previewStabilizationEnabled = setting(f.preview_stabilization);
+                if (inputAnalysis) options.imageAnalysis = media::ImageAnalysisOptions{
+                    .format = media::AnalysisFormat(a.format), .targetResolution = { a.target_width, a.target_height },
+                    .backpressure = media::AnalysisBackpressure(a.backpressure), .queueDepth = a.queue_depth,
+                    .outputImageRotationEnabled = a.rotate_output, .coordinates = media::AnalysisCoordinates(a.coordinates),
+                    .onePixelShiftEnabled = setting(f.analysis_pixel_shift),
                 };
                 // Close before reopening the same ID. Surface teardown ignores expired bindings.
                 bound.handle.camera = nullptr;
@@ -2281,7 +2312,7 @@ static kiln_camera* RememberConfiguredCamera(kiln_key key, const char* id, const
     } CATCH(nullptr)
 }
 KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char* id, const kiln_camera_options* in) {
-    return RememberConfiguredCamera(key, id, in, nullptr);
+    return kiln_remember_configured_camera(key, id, in, nullptr, nullptr);
 }
 KILN_API void kiln_camera_analysis_options_init(kiln_camera_analysis_options* o) {
     if (o) *o = { .size = sizeof(*o), .format = KILN_CAMERA_ANALYSIS_YUV420, .target_width = 640, .target_height = 480,
@@ -2295,13 +2326,30 @@ KILN_API bool kiln_camera_supports_private_analysis(const char* id) {
 }
 KILN_API kiln_camera* kiln_remember_camera_with_analysis(kiln_key key, const char* id, const kiln_camera_options* in,
                                                        const kiln_camera_analysis_options* analysis) {
+    if (analysis) return kiln_remember_configured_camera(key, id, in, analysis, nullptr);
+    kiln_camera_analysis_options defaults;
+    kiln_camera_analysis_options_init(&defaults);
+    return kiln_remember_configured_camera(key, id, in, &defaults, nullptr);
+}
+KILN_API bool kiln_camera_supports_stabilization(const char* id, int32_t mode) {
     TRY {
-        const auto a = ReadOptions(analysis, kiln_camera_analysis_options_init);
-        if (a.format < KILN_CAMERA_ANALYSIS_YUV420 || a.format > KILN_CAMERA_ANALYSIS_PRIVATE ||
-            a.backpressure < KILN_CAMERA_ANALYSIS_KEEP_LATEST || a.backpressure > KILN_CAMERA_ANALYSIS_BLOCK_PRODUCER ||
-            a.coordinates < KILN_CAMERA_ANALYSIS_ORIGINAL || a.coordinates > KILN_CAMERA_ANALYSIS_SENSOR) return nullptr;
-        return RememberConfiguredCamera(key, id, in, &a);
-    } CATCH(nullptr)
+        if (mode != KILN_CAMERA_STABILIZATION_PREVIEW && mode != KILN_CAMERA_STABILIZATION_VIDEO) return false;
+        const auto cameraId = ToString(id);
+        return std::ranges::any_of(media::Cameras(), [&](const auto& info) {
+            return info.id == cameraId && (mode == KILN_CAMERA_STABILIZATION_PREVIEW ?
+                info.previewStabilizationAvailable : info.videoStabilizationAvailable);
+        });
+    } CATCH(false)
+}
+KILN_API bool kiln_camera_get_stabilization(kiln_camera* camera, int32_t* mode) {
+    TRY {
+        if (!camera || !camera->camera) return false;
+        auto& c = *camera->camera;
+        const auto& state = ObservedCameraState(c);
+        if (!state.stabilization) return false;
+        if (mode) *mode = int32_t(*state.stabilization);
+        return true;
+    } CATCH(false)
 }
 KILN_API void kiln_camera_set_analyzer(kiln_camera* camera, kiln_fn_camera_analyzer analyzer) {
     TRY {
@@ -2343,7 +2391,7 @@ KILN_API void kiln_camera_get_extension_state(kiln_camera* camera, kiln_camera_e
         *out = {};
         if (!camera || !camera->camera) return;
         auto& cam = *camera->camera;
-        const auto& state = rt::Composition::Current() ? rt::CollectAsState(cam.StateFlow()).Get() : cam.State();
+        const auto& state = ObservedCameraState(cam);
         out->has_strength = state.extensionStrength.has_value();
         out->has_mode = state.currentExtensionMode.has_value();
         out->strength = state.extensionStrength.value_or(0);
@@ -2580,7 +2628,7 @@ KILN_API void kiln_camera_get_state(kiln_camera* cam, kiln_camera_state* out) {
         if (!out) return;
         *out = {};
         if (!cam || !cam->camera) { out->type = int32_t(media::CameraState::Type::Closed); return; }
-        const kiln::media::CameraState& s = rt::Composition::Current() ? rt::CollectAsState(cam->camera->StateFlow()).Get() : cam->camera->State();
+        const kiln::media::CameraState& s = ObservedCameraState(*cam->camera);
         static thread_local std::string message;
         message = s.errorMessage;
         out->type = int32_t(s.type);
@@ -2625,7 +2673,7 @@ KILN_API void kiln_camera_get_low_light_boost(kiln_camera* c, kiln_camera_low_li
         *out = { false, KILN_CAMERA_LOW_LIGHT_OFF };
         if (!c || !c->camera) return;
         auto& camera = *c->camera;
-        const auto& state = rt::Composition::Current() ? rt::CollectAsState(camera.StateFlow()).Get() : camera.State();
+        const auto& state = ObservedCameraState(camera);
         *out = { camera.Info().lowLightBoostAvailable, int32_t(state.lowLightBoost) };
     } CATCH_VOID
 }

@@ -1413,6 +1413,28 @@ KILN_API void kiln_camera_analysis_options_init(kiln_camera_analysis_options* op
 KILN_API bool kiln_camera_supports_private_analysis(const char* camera_id);
 KILN_API kiln_camera* kiln_remember_camera_with_analysis(kiln_key key, const char* camera_id,
     const kiln_camera_options* options, const kiln_camera_analysis_options* analysis);
+/* DEFAULT leaves stabilization at the camera template and uses the device's YUV quirk. */
+typedef enum kiln_camera_feature_setting {
+    KILN_CAMERA_FEATURE_DEFAULT, KILN_CAMERA_FEATURE_DISABLED, KILN_CAMERA_FEATURE_ENABLED
+} kiln_camera_feature_setting;
+typedef struct kiln_camera_session_features {
+    size_t size;
+    int32_t preview_stabilization, video_stabilization, analysis_pixel_shift; /* kiln_camera_feature_setting */
+} kiln_camera_session_features;
+KILN_API void kiln_camera_session_features_init(kiln_camera_session_features* features);
+/* NULL analysis leaves analysis unbound. Nondefault video and analysis settings require the
+ * corresponding use case. Changing a feature replaces the remembered session. */
+KILN_API kiln_camera* kiln_remember_configured_camera(kiln_key key, const char* camera_id,
+    const kiln_camera_options* options, const kiln_camera_analysis_options* analysis,
+    const kiln_camera_session_features* features);
+typedef enum kiln_camera_stabilization_mode {
+    KILN_CAMERA_STABILIZATION_OFF, KILN_CAMERA_STABILIZATION_VIDEO, KILN_CAMERA_STABILIZATION_PREVIEW
+} kiln_camera_stabilization_mode;
+/* Capabilities of ordinary Camera2 sessions, not a promise for any particular stream combination. */
+KILN_API bool kiln_camera_supports_stabilization(const char* camera_id, int32_t mode);
+/* Returns false until an explicitly configured session reports a result; it may report OFF
+ * even if stabilization was requested. Observes state in composition. The mode pointer may be NULL. */
+KILN_API bool kiln_camera_get_stabilization(kiln_camera* camera, int32_t* mode);
 /* Called from UI. The callback runs on an analysis worker; never wait on or call UI here.
  * A null callback clears it. Replacing/clearing waits for any active callback to return. */
 KILN_API void kiln_camera_set_analyzer(kiln_camera* camera, kiln_fn_camera_analyzer analyzer);

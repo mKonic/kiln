@@ -29,16 +29,21 @@ impl Default for AnalysisOptions {
     }
 }
 
+impl AnalysisOptions {
+    pub(crate) fn to_ffi(self) -> sys::kiln_camera_analysis_options {
+        sys::kiln_camera_analysis_options {
+            size: std::mem::size_of::<sys::kiln_camera_analysis_options>(), format: self.format as i32,
+            target_width: self.target_size.0, target_height: self.target_size.1,
+            backpressure: self.backpressure as i32, queue_depth: self.queue_depth,
+            coordinates: self.coordinates as i32, rotate_output: self.rotate_output,
+        }
+    }
+}
+
 #[track_caller]
 pub fn remember_camera_with_analysis(id: &str, camera: CameraOptions, analysis: AnalysisOptions) -> Option<Camera> {
     let id = CStrBuf::new(id);
-    let a = sys::kiln_camera_analysis_options {
-        size: std::mem::size_of::<sys::kiln_camera_analysis_options>(), format: analysis.format as i32,
-        target_width: analysis.target_size.0, target_height: analysis.target_size.1,
-        backpressure: analysis.backpressure as i32, queue_depth: analysis.queue_depth,
-        coordinates: analysis.coordinates as i32, rotate_output: analysis.rotate_output,
-    };
-    let p = unsafe { sys::kiln_remember_camera_with_analysis(here(), id.ptr(), &camera.to_ffi(), &a) };
+    let p = unsafe { sys::kiln_remember_camera_with_analysis(here(), id.ptr(), &camera.to_ffi(), &analysis.to_ffi()) };
     (!p.is_null()).then_some(Camera(p))
 }
 

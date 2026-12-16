@@ -1372,6 +1372,14 @@ requests video stabilization without requiring the preview to match. Either expl
 wins; otherwise preview wins when both are enabled. Check `CameraInfo` for the separate
 capabilities. `CameraState::stabilization` reports the mode received from the camera;
 a supported camera can still report off for a particular output combination.
+In C, query preview and video capabilities with `kiln_camera_supports_stabilization`, set
+`kiln_camera_session_features` with `kiln_remember_configured_camera`, and observe the result
+with `kiln_camera_get_stabilization`. Use `KILN_CAMERA_FEATURE_DISABLED` for explicit OFF,
+not `KILN_CAMERA_FEATURE_DEFAULT`. The same features can override analysis pixel correction
+when analysis is bound. kiln++ provides `Camera::configured`, `supportsStabilization` and
+`stabilization`; Rust provides `remember_configured_camera`, `CameraSessionFeatures`,
+`camera_supports_stabilization` and `Camera::stabilization`. Existing option and state layouts
+are unchanged.
 
 On Android 15+, `CameraInfo::lowLightBoostAvailable` reports whether the selected Camera2
 session can request brightness-priority AE. `Camera::EnableLowLightBoost` requests this mode;

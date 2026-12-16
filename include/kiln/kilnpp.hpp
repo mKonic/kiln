@@ -660,6 +660,18 @@ namespace kpp {
             : m_C(kiln_remember_camera_with_options(key, cameraId, &options)) {}
         Camera(const char* cameraId, const kiln_camera_options& options, const kiln_camera_analysis_options& analysis, Key key = {})
             : m_C(kiln_remember_camera_with_analysis(key, cameraId, &options, &analysis)) {}
+        static Camera configured(const char* id, const kiln_camera_options& options, const kiln_camera_session_features& features,
+                                 const kiln_camera_analysis_options* analysis = nullptr, Key key = {}) {
+            return Camera(kiln_remember_configured_camera(key, id, &options, analysis, &features));
+        }
+        static bool supportsStabilization(const char* id, kiln_camera_stabilization_mode mode) {
+            return kiln_camera_supports_stabilization(id, mode);
+        }
+        std::optional<kiln_camera_stabilization_mode> stabilization() const {
+            int32_t mode;
+            if (!kiln_camera_get_stabilization(m_C, &mode)) return std::nullopt;
+            return kiln_camera_stabilization_mode(mode);
+        }
         static bool supportsPrivateAnalysis(const char* cameraId) { return kiln_camera_supports_private_analysis(cameraId); }
         void setAnalyzer(Callback<kiln_fn_camera_analyzer> callback = {}) { kiln_camera_set_analyzer(m_C, callback.release()); }
         void setAnalysisTargetRotation(int32_t degrees) { kiln_camera_set_analysis_target_rotation(m_C, degrees); }

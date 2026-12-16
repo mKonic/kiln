@@ -32,6 +32,8 @@ pub use camera_extensions::{camera_extension_available, estimated_capture_latenc
                             remember_camera_with_options, CameraOptions, CaptureLatency, ExtensionCapabilities, ExtensionControls,
                             ExtensionState, PictureEvent, PictureEventWithDng, PostviewBitmap, RawCaptureCapabilities,
                             ScreenFlashEvent, ScreenFlashReady};
+mod camera_features;
+pub use camera_features::{camera_supports_stabilization, remember_configured_camera, CameraSessionFeatures, StabilizationMode};
 mod recording;
 pub use recording::{MediaStoreValue, RecordingDestination, RecordingOptions};
 
