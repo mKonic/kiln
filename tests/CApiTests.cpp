@@ -1738,11 +1738,20 @@ TEST(CApiDrmPlaylistCopiesOptionsWithoutChangingLegacyItems) {
         items[0].item.uri = "asset:///bad-offline.mp4";
         player.addMediaItemsWithDrm({ items[0] });
         player.seekTo(2, 0);
+        CHECK(!player.setMediaItemsWithDrmFlags({ items[0] }, { KILN_DRM_MULTI_SESSION }));
+        CHECK(!player.setMediaItemsWithDrmFlags({ items[1] }, { KILN_DRM_MULTI_SESSION }));
+        CHECK(!player.setMediaItemsWithDrmFlags({ items[1] }, { 256 }));
+        items[0].item.uri = "asset:///multi-session.mp4";
+        items[0].drm = &drm;
+        CHECK(player.addMediaItemsWithDrmFlags({ items[0] }, { KILN_DRM_MULTI_SESSION }));
+        player.seekTo(3, 0);
     });
     h.Pump();
     std::erase_if(loads, [](const auto& load) { return load.uri.empty(); });
-    CHECK(loads.size() == 7);
-    if (loads.size() != 7) return;
+    CHECK(loads.size() == 8);
+    if (loads.size() != 8) return;
+    CHECK(loads[7].uri == "asset:///multi-session.mp4" && loads[7].drmConfiguration &&
+        loads[7].drmConfiguration->multiSession && !loads[7].drmConfiguration->offlineLicenseKeySetId);
     CHECK(loads[5].uri == "asset:///offline.mp4" && loads[5].drmConfiguration);
     if (auto& drm = loads[5].drmConfiguration)
         CHECK((drm->offlineLicenseKeySetId == std::vector<std::uint8_t>{ 9, 8, 7 }));
@@ -1754,6 +1763,7 @@ TEST(CApiDrmPlaylistCopiesOptionsWithoutChangingLegacyItems) {
     CHECK(loads[2].uri == "asset:///encrypted.mp4" && loads[2].drmConfiguration);
     if (const auto& config = loads[2].drmConfiguration) {
         CHECK(config->scheme == media::stream::kClearkeyUuid && config->licenseUri == "https://licenses.example.test/play" && config->forceDefaultLicenseUri);
+        CHECK(!config->multiSession);
         CHECK((config->licenseRequestHeaders == std::vector<std::pair<std::string, std::string>>{ { "X-Test", "fixture" } }));
     }
 }

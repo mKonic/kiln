@@ -1230,7 +1230,10 @@ void Live(kiln::media::Player& player) {
   Set C++ `DrmConfiguration::multiSession` for streaming tracks that need simultaneous sessions.
   Kiln matches stock license initialization data and uses separate sessions for distinct protection;
   a changed session drains the prior decoder before binding a new one. Offline playback keeps
-  using only its configured key set.
+  using only its configured key set. C exposes per-item `KILN_DRM_MULTI_SESSION` flags through
+  the `*_media_items_with_drm_flags` functions; kiln++ uses `setMediaItemsWithDrmFlags` and
+  `addMediaItemsWithDrmFlags`. Rust uses the `*_media_items_with_drm_sessions` methods with a
+  Boolean choice per item. Existing playlists still use the default shared session.
   A change between clear and protected adaptive formats drains the old decoder and configures
   a new one for the next format. The last DRM session can stay open across a clear section for
   up to five minutes and be reused if the licensed format and protection match. Missing licenses

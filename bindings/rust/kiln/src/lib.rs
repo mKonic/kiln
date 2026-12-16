@@ -731,6 +731,20 @@ impl Player {
         unsafe { sys::kiln_player_add_media_items_with_drm(self.0, index.unwrap_or(-1), c.base.items.as_ptr(), c.base.items.len()) }
         true
     }
+    /// One multi-session choice per item. Items opting in must have streaming DRM configured.
+    pub fn set_media_items_with_drm_sessions(&self, items: &[MediaItem], multi_session: &[bool], reset_position: bool) -> bool {
+        if items.len() != multi_session.len() { return false; }
+        let c = CMediaItems::new(items);
+        let flags = drm_session_flags(multi_session);
+        unsafe { sys::kiln_player_set_media_items_with_drm_flags(self.0, c.items.as_ptr(), c.items.len(), flags.as_ptr(), reset_position) }
+    }
+    /// Inserts items with per-item multi-session choices. `None` appends to the playlist.
+    pub fn add_media_items_with_drm_sessions(&self, index: Option<i32>, items: &[MediaItem], multi_session: &[bool]) -> bool {
+        if items.len() != multi_session.len() { return false; }
+        let c = CMediaItems::new(items);
+        let flags = drm_session_flags(multi_session);
+        unsafe { sys::kiln_player_add_media_items_with_drm_flags(self.0, index.unwrap_or(-1), c.items.as_ptr(), c.items.len(), flags.as_ptr()) }
+    }
     pub fn move_media_items(&self, from: i32, to: i32, new_index: i32) { unsafe { sys::kiln_player_move_media_items(self.0, from, to, new_index) } }
     pub fn remove_media_items(&self, from: i32, to: i32) { unsafe { sys::kiln_player_remove_media_items(self.0, from, to) } }
     pub fn prepare(&self) { unsafe { sys::kiln_player_prepare(self.0) } }
@@ -821,6 +835,9 @@ struct CMediaItems {
     _headers: Vec<Vec<sys::kiln_drm_header>>,
     _configs: Vec<Box<sys::kiln_media_drm_configuration>>,
     items: Vec<sys::kiln_media_item_with_drm>,
+}
+fn drm_session_flags(multi_session: &[bool]) -> Vec<u32> {
+    multi_session.iter().map(|&enabled| if enabled { sys::kiln_drm_playback_flag::KILN_DRM_MULTI_SESSION as u32 } else { 0 }).collect()
 }
 struct CMediaItemsWithKeys<'a> {
     base: CMediaItems,

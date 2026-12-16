@@ -1244,6 +1244,13 @@ KILN_API void kiln_player_set_media_items(kiln_player* player, const kiln_media_
 KILN_API void kiln_player_add_media_items(kiln_player* player, int32_t index, const kiln_media_item* items, size_t count);
 KILN_API void kiln_player_set_media_items_with_drm(kiln_player* player, const kiln_media_item_with_drm* items, size_t count, bool reset_position);
 KILN_API void kiln_player_add_media_items_with_drm(kiln_player* player, int32_t index, const kiln_media_item_with_drm* items, size_t count);
+typedef enum kiln_drm_playback_flag { KILN_DRM_MULTI_SESSION = 1 } kiln_drm_playback_flag;
+/* One flags value per item, or NULL for all defaults. Multi-session requires streaming DRM;
+ * unknown flags or conflicting offline/multi-session settings leave the playlist unchanged. */
+KILN_API bool kiln_player_set_media_items_with_drm_flags(kiln_player* player, const kiln_media_item_with_drm* items,
+    size_t count, const uint32_t* flags, bool reset_position);
+KILN_API bool kiln_player_add_media_items_with_drm_flags(kiln_player* player, int32_t index,
+    const kiln_media_item_with_drm* items, size_t count, const uint32_t* flags);
 KILN_API void kiln_player_move_media_items(kiln_player* player, int32_t from, int32_t to, int32_t new_index);
 KILN_API void kiln_player_remove_media_items(kiln_player* player, int32_t from, int32_t to);
 KILN_API void kiln_player_prepare(kiln_player* player);

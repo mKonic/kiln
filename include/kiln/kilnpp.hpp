@@ -495,6 +495,16 @@ namespace kpp {
             kiln_player_set_media_items(m_P, items.data(), items.size(), resetPosition);
         }
         void addMediaItems(const std::vector<kiln_media_item>& items, int32_t index = -1) { kiln_player_add_media_items(m_P, index, items.data(), items.size()); }
+        bool setMediaItemsWithDrmFlags(const std::vector<kiln_media_item_with_drm>& items,
+                                      const std::vector<std::uint32_t>& flags, bool resetPosition = true) {
+            return items.size() == flags.size() &&
+                kiln_player_set_media_items_with_drm_flags(m_P, items.data(), items.size(), flags.data(), resetPosition);
+        }
+        bool addMediaItemsWithDrmFlags(const std::vector<kiln_media_item_with_drm>& items,
+                                      const std::vector<std::uint32_t>& flags, int32_t index = -1) {
+            return items.size() == flags.size() &&
+                kiln_player_add_media_items_with_drm_flags(m_P, index, items.data(), items.size(), flags.data());
+        }
         void setMediaItemsWithDrm(const std::vector<kiln_media_item_with_drm>& items, bool resetPosition = true) {
             kiln_player_set_media_items_with_drm(m_P, items.data(), items.size(), resetPosition);
         }

@@ -1810,6 +1810,18 @@ namespace {
         }
         return out;
     }
+    std::optional<std::vector<media::MediaItem>> ToDrmPlaybackItems(const kiln_media_item_with_drm* items, size_t count,
+                                                                  const uint32_t* flags) {
+        if (!items && count) return std::nullopt;
+        auto result = ToMediaItems(items, count);
+        for (std::size_t i = 0; flags && i < count; ++i) {
+            if (!flags[i]) continue;
+            auto& drm = result[i].drmConfiguration;
+            if (flags[i] != KILN_DRM_MULTI_SESSION || !drm || drm->offlineLicenseKeySetId) return std::nullopt;
+            drm->multiSession = true;
+        }
+        return result;
+    }
     std::vector<std::string> ToStrings(const char* const* v, size_t n) {
         std::vector<std::string> out;
         for (size_t i = 0; v && i < n; ++i) out.push_back(ToString(v[i]));
@@ -1857,6 +1869,27 @@ KILN_API void kiln_player_add_media_items_with_drm(kiln_player* p, int32_t index
         if (index < 0) p->player->AddMediaItems(ToMediaItems(items, count));
         else p->player->AddMediaItems(index, ToMediaItems(items, count));
     } CATCH_VOID
+}
+KILN_API bool kiln_player_set_media_items_with_drm_flags(kiln_player* p, const kiln_media_item_with_drm* items,
+                                                        size_t count, const uint32_t* flags, bool reset) {
+    TRY {
+        if (!p) return false;
+        auto converted = ToDrmPlaybackItems(items, count, flags);
+        if (!converted) return false;
+        p->player->SetMediaItems(std::move(*converted), reset);
+        return true;
+    } CATCH(false)
+}
+KILN_API bool kiln_player_add_media_items_with_drm_flags(kiln_player* p, int32_t index, const kiln_media_item_with_drm* items,
+                                                        size_t count, const uint32_t* flags) {
+    TRY {
+        if (!p) return false;
+        auto converted = ToDrmPlaybackItems(items, count, flags);
+        if (!converted) return false;
+        if (index < 0) p->player->AddMediaItems(std::move(*converted));
+        else p->player->AddMediaItems(index, std::move(*converted));
+        return true;
+    } CATCH(false)
 }
 KILN_API void kiln_player_move_media_items(kiln_player* p, int32_t from, int32_t to, int32_t newIndex) {
     TRY { if (p) p->player->MoveMediaItems(from, to, newIndex); } CATCH_VOID
