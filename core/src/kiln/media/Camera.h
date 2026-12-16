@@ -251,9 +251,12 @@ namespace kiln::media {
 
     // ImageAnalysis.OUTPUT_IMAGE_FORMAT_*.
     enum class AnalysisFormat { Yuv420 = 1, Rgba8888 = 2 };
+    enum class AnalysisBackpressure { KeepOnlyLatest, BlockProducer };
     struct ImageAnalysisOptions {
         AnalysisFormat format = AnalysisFormat::Yuv420;
         ui::IntSize targetResolution{ 640, 480 };   // DEFAULT_TARGET_RESOLUTION, sensor-oriented
+        AnalysisBackpressure backpressure = AnalysisBackpressure::KeepOnlyLatest;
+        int queueDepth = 6; // BlockProducer only; includes the frame being analyzed.
     };
     // An analysis frame (ImageProxy), valid only during the analyzer's call: YUV_420_888's three
     // planes, or one RGBA_8888 plane.
@@ -499,6 +502,7 @@ namespace kiln::media {
         // The host keeps the processor alive until the asynchronous camera producer closes.
         std::shared_ptr<detail::CameraCompositor> streamSharing;
         ui::IntSize rawSize;
+        int analysisFifoDepth = 0; // Zero: keep only latest. Positive: block the producer at this depth.
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {
@@ -641,10 +645,9 @@ namespace kiln::media {
         void TakePicture(OutputFileOptions output, kiln::Function<void(ImageCaptureResult)> done, int displayRotation = 0);
         void TakePictureWithCallbacks(OutputFileOptions output, ImageCaptureCallbacks callbacks, int displayRotation = 0);
 
-        // ImageAnalysis.setAnalyzer: called on the camera's image thread with each frame, upright
-        // for the target rotation; frames that come while it runs are dropped. Empty: none. Hand
-        // results to the UI with a dispatcher taken on the main thread (rt::Dispatcher::Main()
-        // is the calling thread's) and PostFromAnyThread.
+        // ImageAnalysis.setAnalyzer: receives borrowed frames and their rotation on an analysis worker.
+        // Replacing or clearing the analyzer is a UI-thread operation and waits for a running call.
+        // Post results to the UI with a dispatcher taken on the main thread; don't wait on it.
         void SetAnalyzer(kiln::Function<void(const ImageFrame&)> analyzer);
         // Analysis target rotation in degrees (CameraPreview sets it). With auto-rotation it is
         // the fallback until the first valid sensor orientation.

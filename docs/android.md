@@ -1475,11 +1475,14 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   - The JPEG is turned upright for the display rotation you pass.
   - Pictures are taken one at a time and saved whole, or handed to you as bytes.
 * **Analysis.** Add `.imageAnalysis = kiln::media::ImageAnalysisOptions{}` to the options and
-  call `SetAnalyzer`. The analyzer gets each frame (YUV_420_888 by default, 640x480 or the size
-  you ask for) on the camera's thread, along with the rotation that turns it upright. Frames
-  that arrive while it runs are dropped, as CameraX's keep-only-latest strategy does.
-  `AnalysisFormat::Rgba8888` converts frames the way CameraX does. To hand results to the UI,
-  take `rt::Dispatcher::Main()` on the main thread, then call its `PostFromAnyThread`.
+  call `SetAnalyzer`. The analyzer borrows frames on an analysis worker (YUV_420_888 by default,
+  640x480 or the closest supported size) along with the rotation that turns them upright.
+  `AnalysisBackpressure::KeepOnlyLatest` is the default: only the newest waiting frame is kept,
+  so slow analysis does not hold up preview. `BlockProducer` processes frames in order and can
+  stall all camera outputs while its queue is full. Its `queueDepth` defaults to six, including
+  the frame being analyzed. Use `AnalysisFormat::Rgba8888` for converted frames. To post results
+  back without blocking the analyzer, capture the main `rt::Dispatcher::Main()` on the UI thread
+  and call its `PostFromAnyThread`.
 * **Auto-rotation.** Set `CameraOptions::autoRotationEnabled` to follow the device's physical
   orientation, even when the display stays put. It is off by default. Stills use the orientation
   when requested, analysis frames report the latest valid orientation, and a recording keeps

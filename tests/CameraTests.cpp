@@ -402,6 +402,34 @@ TEST(CameraMeteringRegionsAsCameraX) {
     CHECK(std::abs(c.x - 0.5f) < 1e-4f && std::abs(c.y - 0.5f) < 1e-4f);
 }
 
+TEST(CameraAnalysisNegotiatesBackpressureAndDepth) {
+    FakeCamera fake;
+    fake.info.yuvSizes = { { 640, 480 } };
+    fake.Install();
+    {
+        Camera latest("0", { .imageAnalysis = ImageAnalysisOptions{ .queueDepth = 0 } });
+        fake.callbacks.onOpened();
+        CHECK(fake.outputs.analysisFifoDepth == 0 && fake.outputs.analysisSize.width == 640);
+    }
+    {
+        Camera fifo("0", { .imageAnalysis = ImageAnalysisOptions{ .backpressure = AnalysisBackpressure::BlockProducer } });
+        fake.callbacks.onOpened();
+        CHECK(fake.outputs.analysisFifoDepth == 6);
+    }
+    {
+        Camera fifo("0", { .imageAnalysis = ImageAnalysisOptions{ .backpressure = AnalysisBackpressure::BlockProducer, .queueDepth = 2 } });
+        fake.callbacks.onOpened();
+        fifo.SetPreviewSurface({ reinterpret_cast<void*>(1) }, { 640, 480 });
+        CHECK(fake.outputs.analysisFifoDepth == 2);
+    }
+    const int opened = fake.opens;
+    Camera invalid("0", { .imageAnalysis = ImageAnalysisOptions{ .backpressure = AnalysisBackpressure::BlockProducer, .queueDepth = 0 } });
+    CHECK(invalid.State().error == CameraState::Error::StreamConfig && fake.opens == opened);
+    fake.info.yuvSizes.clear();
+    Camera noYuv("0", { .imageAnalysis = ImageAnalysisOptions{} });
+    CHECK(noYuv.State().error == CameraState::Error::StreamConfig && fake.opens == opened);
+}
+
 TEST(CameraControlsAsCameraX) {
     auto& d = rt::Dispatcher::Main();
     const bool wasVirtual = d.VirtualTime();

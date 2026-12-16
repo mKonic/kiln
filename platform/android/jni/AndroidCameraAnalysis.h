@@ -1,0 +1,41 @@
+#pragma once
+
+#include "kiln/media/Camera.h"
+
+#include <media/NdkImageReader.h>
+#include <condition_variable>
+#include <limits>
+#include <mutex>
+#include <thread>
+
+namespace kiln::android {
+    // A reader thread acquires camera buffers; the analyzer borrows each one on a separate worker.
+    class AndroidCameraAnalysis {
+    public:
+        static std::unique_ptr<AndroidCameraAnalysis> Open(ui::IntSize size, bool keepLatest, int depth,
+            kiln::Function<void(const media::ImageFrame&)> analyzer, AImageReader_ImageListener listener);
+        ~AndroidCameraAnalysis();
+        ANativeWindow* Window() const { return m_Window; }
+        void OnAvailable(AImageReader* reader);
+
+    private:
+        struct ImageDeleter { void operator()(AImage* image) const { AImage_delete(image); } };
+        using Image = std::unique_ptr<AImage, ImageDeleter>;
+        AndroidCameraAnalysis(bool keepLatest, kiln::Function<void(const media::ImageFrame&)> analyzer);
+        void FillLocked();
+        void Run();
+        void Deliver(AImage* image);
+
+        const bool m_KeepLatest;
+        kiln::Function<void(const media::ImageFrame&)> m_Analyzer;
+        AImageReader* m_Reader = nullptr;
+        ANativeWindow* m_Window = nullptr; // reader-owned
+        std::mutex m_Mutex;
+        std::condition_variable m_Ready;
+        std::vector<Image> m_Slots;
+        std::size_t m_Head = 0, m_Count = 0;
+        std::int64_t m_LastAccepted = std::numeric_limits<std::int64_t>::min();
+        bool m_InFlight = false, m_Stopping = false;
+        std::thread m_Worker;
+    };
+}

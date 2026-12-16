@@ -483,16 +483,17 @@ namespace kiln::media {
         // Active request identity, even for callers that don't ask for a final callback.
         std::shared_ptr<InFlightPicture> inflight;
 
-        // The analyzer, read on the camera's image thread.
+        // The analyzer, read on the analysis worker.
         struct Analysis {
             std::mutex mutex;
+            std::atomic<bool> replacing{ false };
             kiln::Function<void(const ImageFrame&)> analyzer;
             AnalysisFormat format = AnalysisFormat::Yuv420;
             std::atomic<int> rotation{ 0 };
             std::vector<std::uint8_t> rgba;
             void Deliver(ImageFrame f) {
                 std::lock_guard lock(mutex);
-                if (!analyzer) return;
+                if (replacing || !analyzer) return;
                 f.rotationDegrees = rotation.load();
                 if (format == AnalysisFormat::Rgba8888) {
                     rgba = YuvToRgba(f);
@@ -1196,9 +1197,26 @@ namespace kiln::media {
             }
         }
         if (options.imageAnalysis) {
+            const auto& analysis = *options.imageAnalysis;
+            switch (analysis.backpressure) {
+                case AnalysisBackpressure::KeepOnlyLatest: break;
+                case AnalysisBackpressure::BlockProducer:
+                    if (analysis.queueDepth > 0) {
+                        m.outputs.analysisFifoDepth = analysis.queueDepth;
+                        break;
+                    }
+                    [[fallthrough]];
+                default:
+                    m.OnError(CameraState::Error::StreamConfig, "Invalid image analysis backpressure or queue depth.");
+                    return;
+            }
             const auto* sensor = m.Physical(routes.imageAnalysis);
-            m.outputs.analysisSize = ChooseAnalysisSize(sensor ? sensor->yuvSizes : m.info.yuvSizes, options.imageAnalysis->targetResolution);
-            m.analysis->format = options.imageAnalysis->format;
+            m.outputs.analysisSize = ChooseAnalysisSize(sensor ? sensor->yuvSizes : m.info.yuvSizes, analysis.targetResolution);
+            if (m.outputs.analysisSize.width <= 0) {
+                m.OnError(CameraState::Error::StreamConfig, "The camera has no YUV image analysis output.");
+                return;
+            }
+            m.analysis->format = analysis.format;
             m.analysis->rotation = m.Rotation(routes.imageAnalysis, 0);
         }
         m.SetState([](CameraState& s) { s.type = CameraState::Type::Opening; });
@@ -1892,8 +1910,12 @@ namespace kiln::media {
     }
 
     void Camera::SetAnalyzer(kiln::Function<void(const ImageFrame&)> analyzer) {
-        std::lock_guard lock(m_Impl->analysis->mutex);
-        m_Impl->analysis->analyzer = std::move(analyzer);
+        auto& analysis = *m_Impl->analysis;
+        // Let the active frame return, but do not start another expensive callback ahead of the UI.
+        analysis.replacing = true;
+        std::lock_guard lock(analysis.mutex);
+        analysis.analyzer = std::move(analyzer);
+        analysis.replacing = false;
     }
     void Camera::SetTargetRotation(int displayRotation) {
         m_Impl->targetRotation = displayRotation;

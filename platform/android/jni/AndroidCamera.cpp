@@ -4,6 +4,7 @@
 // settings. Callbacks come on camera2's threads and find their camera by handle, so a closed
 // camera's late callbacks find nothing.
 #include "AndroidMedia.h"
+#include "AndroidCameraAnalysis.h"
 #include "AndroidCameraCompositor.h"
 #include "AndroidCameraExtensionSession.h"
 #include "AndroidCameraRawSession.h"
@@ -150,8 +151,7 @@ namespace kiln::android {
             AImageReader* reader = nullptr;
             std::unique_ptr<JpegRReader> jpegRReader;
             ANativeWindow* readerWindow = nullptr;   // owned by reader or jpegRReader
-            AImageReader* analysis = nullptr;        // YUV_420_888 frames for ImageAnalysis
-            ANativeWindow* analysisWindow = nullptr;
+            std::unique_ptr<AndroidCameraAnalysis> analysis;
             ACaptureSessionOutput* analysisOutput = nullptr;
             ACameraOutputTarget* analysisTarget = nullptr;
             // A recording's encoder surface, while it records.
@@ -234,7 +234,7 @@ namespace kiln::android {
                 if (reader) AImageReader_delete(std::exchange(reader, nullptr));
                 jpegRReader.reset();
                 readerWindow = nullptr;
-                if (analysis) AImageReader_delete(std::exchange(analysis, nullptr));
+                analysis.reset();
             }
         };
 
@@ -640,38 +640,11 @@ namespace kiln::android {
             PostStillImage(d, token, timestamp, std::move(jpeg));
         }
 
-        // The latest YUV frame to the analyzer, on the reader's thread (older ones are dropped).
         void OnAnalysis(void* context, AImageReader* reader) {
             auto d = Find(context);
             if (!d) return;
             std::lock_guard guard(d->readerMutex);
-            if (d->closed) return;
-            AImage* image = nullptr;
-            if (AImageReader_acquireLatestImage(reader, &image) != AMEDIA_OK || !image) return;
-            if (d && d->callbacks.onAnalysisFrame) {
-                media::ImageFrame f;
-                std::int32_t w = 0, h = 0, planes = 0;
-                std::int64_t ts = 0;
-                AImage_getWidth(image, &w);
-                AImage_getHeight(image, &h);
-                AImage_getNumberOfPlanes(image, &planes);
-                AImage_getTimestamp(image, &ts);
-                f.width = w;
-                f.height = h;
-                f.timestampNs = ts;
-                f.planeCount = std::min(planes, 3);
-                for (int i = 0; i < f.planeCount; ++i) {
-                    std::uint8_t* data = nullptr;
-                    int length = 0;
-                    std::int32_t row = 0, pixel = 0;
-                    AImage_getPlaneData(image, i, &data, &length);
-                    AImage_getPlaneRowStride(image, i, &row);
-                    AImage_getPlanePixelStride(image, i, &pixel);
-                    f.planes[std::size_t(i)] = { data, std::size_t(length), row, pixel };
-                }
-                d->callbacks.onAnalysisFrame(f);
-            }
-            AImage_delete(image);
+            if (!d->closed && d->analysis) d->analysis->OnAvailable(reader);
         }
 
         std::uint64_t Open(const std::string& id, media::CameraHost::Callbacks callbacks) {
@@ -745,13 +718,14 @@ namespace kiln::android {
                 }
             }
             if (outputs.analysisSize.width > 0 && !d->analysis) {
-                if (AImageReader_new(outputs.analysisSize.width, outputs.analysisSize.height, AIMAGE_FORMAT_YUV_420_888, 2, &d->analysis) != AMEDIA_OK)
-                    return false;
-                AImageReader_ImageListener listener{ ctx, &OnAnalysis };
-                AImageReader_setImageListener(d->analysis, &listener);
-                AImageReader_getWindow(d->analysis, &d->analysisWindow);
+                auto analysis = AndroidCameraAnalysis::Open(outputs.analysisSize, outputs.analysisFifoDepth == 0,
+                    outputs.analysisFifoDepth, d->callbacks.onAnalysisFrame, { ctx, &OnAnalysis });
+                if (!analysis) return false;
+                std::lock_guard lock(d->readerMutex);
+                d->analysis = std::move(analysis);
             }
-            if (!outputs.preview.nativeWindow && !outputs.secondaryPreview.nativeWindow && !d->readerWindow && !d->analysisWindow && !d->recordWindow) {
+            auto* analysisWindow = d->analysis ? d->analysis->Window() : nullptr;
+            if (!outputs.preview.nativeWindow && !outputs.secondaryPreview.nativeWindow && !d->readerWindow && !analysisWindow && !d->recordWindow) {
                 // Recording can remove the last repeating target within the host, without Camera::Configure.
                 if (request.torchStrengthLevel) ReportTorchRequestError(d, request.revision, "The camera has no repeating output.");
                 return true;
@@ -773,7 +747,7 @@ namespace kiln::android {
             };
             if (!addPreview(0, outputs.preview, routes.preview) || !addPreview(1, outputs.secondaryPreview, routes.secondaryPreview)) return false;
             if (d->readerWindow && !add(d->readerWindow, routes.imageCapture, d->jpegOutput, d->jpegTarget)) return false;
-            if (d->analysisWindow && !add(d->analysisWindow, routes.imageAnalysis, d->analysisOutput, d->analysisTarget)) return false;
+            if (analysisWindow && !add(analysisWindow, routes.imageAnalysis, d->analysisOutput, d->analysisTarget)) return false;
             if (d->recordWindow && !add(d->recordWindow, routes.videoCapture, d->recordOutput, d->recordTarget)) return false;
             d->sessionCallbacks.context = ctx;
             d->sessionCallbacks.onClosed = [](void*, ACameraCaptureSession*) {};
