@@ -76,6 +76,7 @@ modules = [
     "core/src/kiln/ui/Clip.h", "foundation/src/kiln/foundation/Draw*.h",
     "foundation/src/kiln/foundation/GraphicsLayer.h", "foundation/src/kiln/foundation/VectorPainter.h",
     "foundation/src/kiln/foundation/Image.h", "foundation/src/kiln/foundation/Lighting.h",
+    "foundation/src/kiln/foundation/TextureAtlas.h",
     "foundation/src/kiln/foundation/Shapes.h", "foundation/src/kiln/foundation/Shadow.h",
     "foundation/src/kiln/foundation/Border.h", "foundation/src/kiln/foundation/MeshGradient.h",
     "foundation/src/kiln/foundation/Layouts.h", "core/src/kiln/text/TextStyle.h"]

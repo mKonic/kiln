@@ -446,6 +446,8 @@ namespace kiln {
         surface.FramebufferSize(w, h);
         m_Width = w;
         m_Height = h;
+        m_Owner.OnRendererReady();
+        for (auto& window : m_Windows) window->owner->OnRendererReady();
         RequestFrame();
     }
 
@@ -553,6 +555,7 @@ namespace kiln {
         owner.SetHighContrastText(m_HighContrastText, m_HighContrastTextBackground);
         owner.SetText(m_Services.text);
         owner.SetRequestFrame([this] { RequestFrame(); });
+        owner.SetOffscreenRenderer([this](int w, int h, const kiln::Function<void(ui::DrawScope&)>& draw) { return RenderToPixels(w, h, draw); });
         m_Windows.push_back(std::move(w));
         return m_Windows.back().get();
     }

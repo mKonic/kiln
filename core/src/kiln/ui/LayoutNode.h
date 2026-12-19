@@ -715,6 +715,10 @@ namespace kiln::ui {
         std::vector<std::uint8_t> RenderToPixels(int width, int height, const kiln::Function<void(DrawScope&)>& draw) const {
             return m_Offscreen && width > 0 && height > 0 ? m_Offscreen(width, height, draw) : std::vector<std::uint8_t>{};
         }
+        // How many times the window's renderer became able to draw (an observed read): what
+        // RenderToPixels could not draw before, it can after the next one.
+        int RendererGeneration() const { return m_RendererGeneration.Get(); }
+        void OnRendererReady() { m_RendererGeneration.Set(m_RendererGeneration.Peek() + 1); }
         // A scope over `target` with this owner's density and direction (for an offscreen draw).
         void DrawWith(const DrawTarget& target, const kiln::Function<void(DrawScope&)>& draw);
         ActivityResultRegistry& ActivityResults() { return m_ActivityResults; }
@@ -991,6 +995,7 @@ namespace kiln::ui {
         rt::State<int> m_PasswordVisibility{ 3 };
         kiln::Function<void(bool)> m_KeepScreenOnHost, m_ContentSensitiveHost;
         OffscreenRenderer m_Offscreen;
+        rt::State<int> m_RendererGeneration{ 0 };
         rt::State<bool> m_ScrollCaptureInProgress{ false };
         std::unique_ptr<ui::ScrollCapture> m_ScrollCapture;
         ActivityResultRegistry m_ActivityResults;
