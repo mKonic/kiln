@@ -11,6 +11,7 @@
 #include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
 #include "kiln/media/internal/RecordingAudioClock.h"
+#include "kiln/media/internal/RecordingAudioQueue.h"
 #include "kiln/media/internal/RecordingFrameMatch.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
@@ -2970,6 +2971,31 @@ TEST(CameraDualPhysicalPreviewUsesOneDeviceAndIndependentSurfaces) {
         CHECK(configures == 4 && closes == 1 && camera.State().error == CameraState::Error::StreamConfig);
     }
     CHECK(closes == 1);
+}
+
+TEST(RecordingAudioQueuePreservesPacketTimingAndDropsTheOldestOnOverflow) {
+    kiln::media::detail::RecordingAudioQueue queue;
+    for (int i = 0; i <= 500; ++i) {
+        auto packet = queue.Acquire(1);
+        packet.pcm[0] = std::int16_t(i);
+        packet.timeUs = i * 20'000;
+        queue.Push(std::move(packet));
+    }
+    auto first = queue.Take();
+    CHECK(first && first->pcm[0] == 1 && first->timeUs == 20'000);
+    if (!first) return;
+    queue.Recycle(std::move(*first));
+    auto changed = queue.Acquire(3);
+    CHECK(changed.pcm.size() == 3);
+    queue.Close();
+    queue.Push(std::move(changed));
+    int next = 2;
+    while (auto packet = queue.Take()) {
+        if (packet->pcm.size() != 1 || packet->pcm[0] != next || packet->timeUs != next * 20'000) break;
+        ++next;
+    }
+    CHECK(next == 501);
+    CHECK(!queue.Take());
 }
 
 TEST(RecordingAudioClockFallsBackOnlyForUnavailableOrDriftingInput) {

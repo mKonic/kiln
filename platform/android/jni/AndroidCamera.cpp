@@ -15,6 +15,7 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraSessionQuery.h"
 #include "kiln/media/internal/RecordingAudioClock.h"
+#include "kiln/media/internal/RecordingAudioQueue.h"
 #include "kiln/media/internal/RecordingFrameMatch.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
@@ -50,6 +51,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <chrono>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -967,7 +969,8 @@ namespace kiln::android {
             int fd = -1;
             bool openedFile = false;
             std::string pendingVideoUri;
-            std::thread videoThread, audioThread;
+            std::thread videoThread, audioThread, microphoneThread;
+            media::detail::RecordingAudioQueue audioQueue;
             std::atomic<bool> stopping{ false }, muted{ false };
             // Pause: samples between pausing and resuming are dropped and the time skipped.
             std::mutex timeMutex;
@@ -1245,18 +1248,18 @@ namespace kiln::android {
             void VideoLoop() {
                 while (!Drain(video, true, 10'000)) {}
             }
-            void AudioLoop() {
+            void CaptureAudio() {
                 const int frames = config.sampleRate / 50;   // 20 ms
-                std::vector<std::int16_t> buffer(std::size_t(frames * config.channels));
                 media::detail::RecordingAudioClock captureClock;
                 std::int64_t framesRead = 0;
-                bool ended = false;
-                while (!ended) {
-                    const bool last = stopping.load();
-                    aaudio_result_t n = mic ? AAudioStream_read(mic, buffer.data(), frames, 100'000'000) : 0;
+                while (!stopping) {
+                    auto packet = audioQueue.Acquire(std::size_t(frames * config.channels));
+                    auto& buffer = packet.pcm;
+                    const auto n = AAudioStream_read(mic, buffer.data(), frames, 100'000'000);
                     if (n < 0) {
                         audioState = media::RecordingStats::AudioState::SourceError;
-                        n = 0;
+                        // Retry a transient error without spinning if the stream disconnected.
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
                     }
                     if (n > 0) {
                         // The time of the first frame read: the stream's timestamp mapped to it.
@@ -1270,16 +1273,22 @@ namespace kiln::android {
                         for (aaudio_result_t i = 0; i < n * config.channels; ++i) peak = std::max(peak, std::abs(int(buffer[std::size_t(i)])));
                         amplitude = std::min(peak, 32767);
                         if (muted.load()) std::fill(buffer.begin(), buffer.begin() + n * config.channels, 0);
-                        Feed(reinterpret_cast<const std::uint8_t*>(buffer.data()), std::size_t(n) * config.channels * 2, PresentationTime(us), false);
-                    }
-                    if (last) {
-                        Feed(nullptr, 0, PresentationTime(NowUs()), true);
-                        while (!Drain(audio, false, 10'000)) {}
-                        ended = true;
-                    } else {
-                        while (DrainOnce()) {}
-                    }
+                        buffer.resize(std::size_t(n) * config.channels);
+                        packet.timeUs = PresentationTime(us);
+                        audioQueue.Push(std::move(packet));
+                    } else audioQueue.Recycle(std::move(packet));
                 }
+                audioQueue.Close();
+            }
+            void AudioLoop() {
+                while (auto packet = audioQueue.Take()) {
+                    const auto& pcm = packet->pcm;
+                    Feed(reinterpret_cast<const std::uint8_t*>(pcm.data()), pcm.size() * sizeof(std::int16_t), packet->timeUs, false);
+                    audioQueue.Recycle(std::move(*packet));
+                    while (DrainOnce()) {}
+                }
+                Feed(nullptr, 0, PresentationTime(NowUs()), true);
+                while (!Drain(audio, false, 10'000)) {}
             }
             bool DrainOnce() {
                 AMediaCodecBufferInfo info{};
@@ -1528,7 +1537,10 @@ namespace kiln::android {
                 }
             }
             r->videoThread = std::thread([r] { r->VideoLoop(); });
-            if (r->audioEnabled) r->audioThread = std::thread([r] { r->AudioLoop(); });
+            if (r->audioEnabled) {
+                r->microphoneThread = std::thread([r] { r->CaptureAudio(); });
+                r->audioThread = std::thread([r] { r->AudioLoop(); });
+            }
             g_Recorders[r->id] = r;
             return r->id;
         }
@@ -1626,6 +1638,7 @@ namespace kiln::android {
             AMediaCodec_signalEndOfInputStream(r->video);
             std::thread([r, reason] {
                 if (r->videoThread.joinable()) r->videoThread.join();
+                if (r->microphoneThread.joinable()) r->microphoneThread.join();
                 if (r->audioThread.joinable()) r->audioThread.join();
                 if (r->mic) AAudioStream_requestStop(r->mic);
                 if (reason != media::VideoRecordEvent::Error::None && r->error == media::VideoRecordEvent::Error::None) {

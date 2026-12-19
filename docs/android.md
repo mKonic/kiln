@@ -1676,7 +1676,9 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     combined with stills, analysis, vendor effects or physical-camera routing.
   - `StartRecording` records H.264 video into an MP4 file, upright for the display rotation.
     With audio, it also records AAC from the microphone, which needs
-    `android.permission.RECORD_AUDIO`. A missing microphone timestamp uses the recorder clock
+    `android.permission.RECORD_AUDIO`. Microphone reads run independently of the encoder and
+    muxer. The recorder queues up to 500 audio packets, dropping the oldest on overflow.
+    A missing microphone timestamp uses the recorder clock
     for that buffer. If the interpolated timestamp drifts by more than 500 ms, Kiln uses the
     recorder clock for the rest of that recording, including across video source changes.
   - It returns a `Recording` you can pause, resume, mute or stop. Destroying it stops it.
