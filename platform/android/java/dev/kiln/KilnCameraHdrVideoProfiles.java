@@ -23,12 +23,12 @@ import java.util.Arrays;
 final class KilnCameraHdrVideoProfiles {
     private KilnCameraHdrVideoProfiles() {}
 
-    static Object[][] query(String id) {
+    static Object[][] query(String id, int requestedFps) {
         if (Build.VERSION.SDK_INT < 33) return new Object[0][];
         final Context context = KilnContent.context();
         final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return new Object[0][];
-        try { return Api33.query(manager.getCameraCharacteristics(id), id); }
+        try { return Api33.query(manager.getCameraCharacteristics(id), id, requestedFps); }
         catch (CameraAccessException | RuntimeException unavailable) { return new Object[0][]; }
     }
 
@@ -37,7 +37,7 @@ final class KilnCameraHdrVideoProfiles {
         private static final int[] QUALITIES = { CamcorderProfile.QUALITY_480P, CamcorderProfile.QUALITY_720P,
             CamcorderProfile.QUALITY_1080P, CamcorderProfile.QUALITY_QHD, CamcorderProfile.QUALITY_2160P };
 
-        static Object[][] query(CameraCharacteristics camera, String id) {
+        static Object[][] query(CameraCharacteristics camera, String id, int requestedFps) {
             final var profiles = camera.get(CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES);
             final var streamMap = camera.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             if (profiles == null || streamMap == null) return new Object[0][];
@@ -66,7 +66,7 @@ final class KilnCameraHdrVideoProfiles {
                     final int codecProfile = codecProfile(mime, hdr, depth);
                     if (codecProfile == 0 || (video.getProfile() > 0 && video.getProfile() != codecProfile)) continue;
                     append(out, codecs, quality, cameraProfile, mime, codecProfile, depth, hdr,
-                        video.getWidth(), video.getHeight(), video.getFrameRate(), video.getBitrate());
+                        video.getWidth(), video.getHeight(), video.getFrameRate(), video.getBitrate(), requestedFps);
                 }
                 // Pinned CameraX derives this fallback from a same-quality SDR profile,
                 // but only when the camera supplies genuine HLG and the codec can encode it.
@@ -74,7 +74,7 @@ final class KilnCameraHdrVideoProfiles {
                     final int rate = (int)Math.min(Integer.MAX_VALUE, base.getBitrate() * 10L / 8L);
                     append(out, codecs, quality, DynamicRangeProfiles.HLG10, MediaFormat.MIMETYPE_VIDEO_HEVC,
                         CodecProfileLevel.HEVCProfileMain10, 10, EncoderProfiles.VideoProfile.HDR_HLG,
-                        base.getWidth(), base.getHeight(), base.getFrameRate(), rate);
+                        base.getWidth(), base.getHeight(), base.getFrameRate(), rate, requestedFps);
                 }
             }
             return out.toArray(new Object[0][]);
@@ -125,8 +125,12 @@ final class KilnCameraHdrVideoProfiles {
         }
 
         private static void append(ArrayList<Object[]> out, MediaCodecInfo[] encoders, int quality,
-                long cameraProfile, String mime, int profile, int depth, int hdr, int width, int height, int fps, int bitrate) {
-            if (fps <= 0 || bitrate <= 0) return;
+                long cameraProfile, String mime, int profile, int depth, int hdr, int width, int height, int profileFps, int bitrate, int requestedFps) {
+            if (profileFps <= 0 || bitrate <= 0 || requestedFps < 0) return;
+            // CameraX VideoConfigUtil: capture and encode at the expected upper rate.
+            // Size and bit depth already match this profile, so only the FPS ratio remains.
+            final int fps = requestedFps == 0 ? profileFps : requestedFps;
+            final int scaled = (int) Math.min(Integer.MAX_VALUE, (long) bitrate * fps / profileFps);
             for (var codec : encoders) {
                 if (!codec.isEncoder() || (depth == 10 && !codec.isHardwareAccelerated())) continue;
                 try {
@@ -137,7 +141,7 @@ final class KilnCameraHdrVideoProfiles {
                         Arrays.stream(caps.profileLevels).noneMatch(p -> p.profile == profile)) continue;
                     final var format = MediaFormat.createVideoFormat(mime, width, height);
                     final var bitrates = video.getBitrateRange();
-                    final int rate = bitrates.clamp(bitrate);
+                    final int rate = bitrates.clamp(scaled);
                     format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
                     format.setInteger(MediaFormat.KEY_PROFILE, profile);
                     format.setInteger(MediaFormat.KEY_FRAME_RATE, fps);

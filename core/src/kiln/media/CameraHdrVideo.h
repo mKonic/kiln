@@ -32,7 +32,10 @@ namespace kiln::media {
         std::span<const std::uint64_t> attached = {});
 
     namespace detail {
-        using HdrVideoQuery = kiln::Function<std::vector<HdrVideoProfile>(std::string_view)>;
+        // A zero rate keeps the declared profile rate. A requested rate requires a fresh
+        // codec size/rate and format check, not a rewrite of an existing selection.
+        std::vector<HdrVideoProfile> HdrVideoProfilesAtRate(std::string_view cameraId, int frameRate);
+        using HdrVideoQuery = kiln::Function<std::vector<HdrVideoProfile>(std::string_view, int)>;
         void SetHdrVideoQuery(HdrVideoQuery query);
     }
 }

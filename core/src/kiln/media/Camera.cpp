@@ -1299,7 +1299,8 @@ namespace kiln::media {
             }
             constexpr std::array<std::uint64_t, 1> standard{ 1 }; // camera2 DynamicRangeProfiles.STANDARD
             const auto companions = options.hdrVideo->withSdrPreview ? std::span<const std::uint64_t>(standard) : std::span<const std::uint64_t>{};
-            m.hdrVideo = SelectHdrVideoProfile(AvailableCameraDynamicRanges(cameraId), AvailableHdrVideoProfiles(cameraId),
+            const int fps = options.targetFrameRate ? options.targetFrameRate->second : 0;
+            m.hdrVideo = SelectHdrVideoProfile(AvailableCameraDynamicRanges(cameraId), detail::HdrVideoProfilesAtRate(cameraId, fps),
                                                options.videoCapture->qualitySelector, options.hdrVideo->range, companions);
             if (!m.hdrVideo) {
                 m.OnError(CameraState::Error::StreamConfig, "The requested HDR camera and encoder combination is not supported.");
@@ -1426,9 +1427,9 @@ namespace kiln::media {
         }
         if (options.targetFrameRate) {
             const auto [minimum, maximum] = *options.targetFrameRate;
-            if (extended || m.highSpeedProfile || m.hdrVideo || raw || m.group || minimum <= 0 || maximum < minimum ||
+            if (extended || m.highSpeedProfile || raw || m.group || minimum <= 0 || maximum < minimum ||
                 std::ranges::find(m.info.targetFrameRateRanges, *options.targetFrameRate) == m.info.targetFrameRateRanges.end()) {
-                m.OnError(CameraState::Error::StreamConfig, "The camera does not support this ordinary target frame-rate range.");
+                m.OnError(CameraState::Error::StreamConfig, "The camera does not support this target frame-rate range.");
                 return;
             }
         }

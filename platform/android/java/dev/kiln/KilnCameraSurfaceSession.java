@@ -362,7 +362,7 @@ final class KilnCameraSurfaceSession {
         var parameters = repeatingRequest(recording);
         controls.setStabilization(parameters);
         var requestedRate = controls.targetFrameRate();
-        if (kind == Kind.REGULAR_PREVIEW && requestedRate != null)
+        if (requestedRate != null)
             parameters.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, requestedRate);
         configuration.setSessionParameters(parameters.build());
     }
@@ -451,7 +451,8 @@ final class KilnCameraSurfaceSession {
             }
             final var requestedRate = snapshot == null ? null : snapshot.targetFrameRate();
             final var requestRate = kind == Kind.HIGH_SPEED ? (out.encoder == null ? previewRate : rate)
-                : kind == Kind.REGULAR_PREVIEW ? (requestedRate != null ? requestedRate : requestAe == 6 ? boostRate : null)
+                : requestedRate != null ? requestedRate
+                : kind == Kind.REGULAR_PREVIEW ? (requestAe == 6 ? boostRate : null)
                 : out.encoder == null ? null : hdrRate;
             if (kind == Kind.REGULAR_PREVIEW && requestAe == 6 && requestRate == null)
                 throw new IllegalArgumentException("The camera has no supported low-light boost frame-rate range.");

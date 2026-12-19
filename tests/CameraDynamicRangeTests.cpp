@@ -100,13 +100,69 @@ TEST(CameraHdrVideoRequiresAnEncoderForTheSameDeclaredCameraRange) {
     CHECK(selected && selected->camera.id == kHlg);
 }
 
+TEST(CameraHdrVideoValidatesExactAeRangeAndEncoderRateTogether) {
+    struct Reset { ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); } } reset;
+    detail::SetCameraDynamicRangeQuery([](std::string_view) {
+        return CameraDynamicRangeCapabilities{ { { sdr, kSdr }, { hlg, kHlg } }, kHlg };
+    });
+    const HdrVideoProfile profile{ Quality::Hd, {1280, 720}, hlg, "hevc", "video/hevc", 2, 60, 12'000'000, 1, 30'000'000 };
+    int queried = 0, opens = 0;
+    bool stale = true;
+    detail::SetHdrVideoQuery([&](std::string_view, int fps) {
+        queried = fps;
+        auto candidate = profile;
+        if (stale) candidate.frameRate = 30;
+        return std::vector{candidate};
+    });
+    CameraHost::Callbacks events;
+    RecordingCallbacks recorder;
+    std::optional<RecordingConfig> config;
+    const auto target = std::pair{30, 60};
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{ { .id = "0", .lowLightBoostAvailable = true,
+            .previewStabilizationAvailable = true, .targetFrameRateRanges = {{30, 60}} } }; },
+        .configure = [&](std::uint64_t, const auto&, const CameraRequest& request) {
+            CHECK(request.targetFrameRate == target && request.stabilization == StabilizationMode::Preview);
+            return true;
+        },
+        .close = [](std::uint64_t) {},
+        .startRecording = [&](std::uint64_t, const RecordingConfig& chosen, RecordingCallbacks callbacks) {
+            config = chosen;
+            recorder = std::move(callbacks);
+            return std::uint64_t(2);
+        },
+        .openHdrVideo = [&](const std::string&, const HdrVideoSelection& selection, bool preview, CameraHost::Callbacks callbacks) {
+            CHECK(selection.camera.id == kHlg && selection.encoder == profile && !preview);
+            ++opens;
+            events = std::move(callbacks);
+            return std::uint64_t(1);
+        },
+    });
+    CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .hdrVideo = HdrVideoOptions{ .range = hlg },
+        .previewStabilizationEnabled = true, .targetFrameRate = target };
+    Camera wrongCodec("0", options);
+    CHECK(!opens && queried == 60 && wrongCodec.State().error == CameraState::Error::StreamConfig);
+    stale = false;
+    options.targetFrameRate = std::pair{60, 60};
+    Camera wrongCamera("0", options);
+    CHECK(!opens && wrongCamera.State().error == CameraState::Error::StreamConfig);
+    options.targetFrameRate = target;
+    Camera camera("0", options);
+    CHECK(opens == 1 && !camera.Info().lowLightBoostAvailable);
+    if (!events.onOpened) return;
+    events.onOpened();
+    auto take = camera.StartRecording({ .file = "hdr-rate.mp4" }, false, {});
+    CHECK(config && config->frameRate == 60 && config->videoBitrate == profile.bitRate && config->hdrEncoder && config->hdrEncoder->range == hlg);
+    if (recorder.onFinished) recorder.onFinished(VideoRecordEvent::Error::None, {}, {});
+}
+
 TEST(CameraHdrVideoOpensOnlyTheSelectedProfileAndConfiguresItsEncoder) {
     struct Reset { ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); } } reset;
     const HdrVideoProfile encoder{ Quality::Hd, { 1280, 720 }, hlg, "chosen.hevc", "video/hevc", 2, 24, 6'000'000, 1'000'000, 30'000'000 };
     detail::SetCameraDynamicRangeQuery([](std::string_view) {
         return CameraDynamicRangeCapabilities{ { { sdr, kSdr, kSdr }, { hlg, kHlg, kHlg } }, kHlg };
     });
-    detail::SetHdrVideoQuery([&](std::string_view id) { return id == "0" ? std::vector{ encoder } : std::vector<HdrVideoProfile>{}; });
+    detail::SetHdrVideoQuery([&](std::string_view id, int fps) { CHECK(fps == 0); return id == "0" ? std::vector{ encoder } : std::vector<HdrVideoProfile>{}; });
     CameraHost::Callbacks cameraEvents;
     RecordingCallbacks recordingEvents;
     std::optional<RecordingConfig> config;

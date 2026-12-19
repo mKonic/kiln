@@ -1641,7 +1641,10 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     `<kiln/media/CameraHdrVideo.h>` further checks the camera's recording sizes and compatible
     MP4 encoders. Set `CameraOptions::hdrVideo` with `videoCapture` to request that path on
     Android 13 or later. The default request is any supported ten-bit HDR range. It never
-    substitutes SDR if no camera and encoder match. `withSdrPreview = true` enables a separate
+    substitutes SDR if no camera and encoder match. An explicit `targetFrameRate` must match
+    a declared AE range. The recorder checks the HDR encoder at the upper frame rate and
+    scales the default bitrate; Camera2 receives the full range, not just its upper bound.
+    `withSdrPreview = true` enables a separate
     SDR preview when the camera declares that combination. This mode does not enable HDR
     display, still capture, analysis, high speed, or persistent recording.
   - `AvailableHighSpeedVideoProfiles` in `<kiln/media/CameraHighSpeed.h>` lists constrained

@@ -25,11 +25,16 @@ namespace kiln::media {
     }
 
     std::vector<HdrVideoProfile> AvailableHdrVideoProfiles(std::string_view cameraId) {
+        return detail::HdrVideoProfilesAtRate(cameraId, 0);
+    }
+
+    std::vector<HdrVideoProfile> detail::HdrVideoProfilesAtRate(std::string_view cameraId, int frameRate) {
         std::vector<HdrVideoProfile> result;
         if (!Query() || cameraId.empty()) return result;
         const auto camera = AvailableCameraDynamicRanges(cameraId);
         if (std::ranges::none_of(camera.profiles, [](const auto& p) { return p.range.encoding != E::Sdr; })) return result;
-        for (auto& candidate : Query()(cameraId)) {
+        for (auto& candidate : Query()(cameraId, frameRate)) {
+            if (frameRate && candidate.frameRate != frameRate) continue;
             if (Valid(candidate) && std::ranges::find(camera.profiles, candidate.range, &CameraDynamicRangeProfile::range) != camera.profiles.end() &&
                 std::ranges::find(result, candidate) == result.end()) result.push_back(std::move(candidate));
         }
