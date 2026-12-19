@@ -16,6 +16,7 @@
 #include "kiln/media/internal/RecordingFrameMatch.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
+#include "kiln/media/internal/RecordingTimebase.h"
 #include "kiln/media/internal/StillImageMatch.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/runtime/Task.h"
@@ -3403,4 +3404,31 @@ TEST(CameraFindsAnyCamera) {
     SetCameraHost({ .cameras = [=] { return std::vector<CameraInfo>{ external }; } });
     CHECK(!FindCamera(LensFacing::Back));
     CHECK(FindCamera() && FindCamera()->id == "4");
+}
+
+TEST(RecordingFramesAreTimedByUptimeAsCameraX) {
+    using media::detail::RecordingTimebase;
+    constexpr std::int64_t kSecond = 1'000'000, kAsleep = 3600 * kSecond;
+    const RecordingTimebase::Clock awake{ 100 * kSecond, 101 * kSecond }, slept{ 100 * kSecond, 100 * kSecond + kAsleep };
+
+    // While the clocks are close, the camera is believed.
+    CHECK(RecordingTimebase(false).ToUptime(101 * kSecond, awake) == 101 * kSecond);
+    CHECK(RecordingTimebase(true).ToUptime(101 * kSecond, awake) == 100 * kSecond);
+    // A device with a known inconsistent camera is checked anyway.
+    CHECK(RecordingTimebase(false, true).ToUptime(101 * kSecond, awake) == 100 * kSecond);
+    CHECK(RecordingTimebase(true, true).ToUptime(100 * kSecond, awake) == 100 * kSecond);
+    // After sleeping, the first frame tells, whatever the camera says.
+    for (const bool realtime : { false, true }) {
+        CHECK(RecordingTimebase(realtime).ToUptime(99 * kSecond, slept) == 99 * kSecond);
+        CHECK(RecordingTimebase(realtime).ToUptime(99 * kSecond + kAsleep, slept) == 99 * kSecond);
+    }
+    // Later frames keep the first one's answer and offset, also when the device sleeps meanwhile.
+    RecordingTimebase base(true);
+    CHECK(base.ToUptime(99 * kSecond + kAsleep, slept) == 99 * kSecond);
+    CHECK(base.ToUptime(100 * kSecond + kAsleep, { 101 * kSecond, 200 * kSecond + kAsleep }) == 100 * kSecond);
+    // A realtime sensor's capture time next to frames the encoder got on uptime.
+    RecordingTimebase direct(false);
+    CHECK(direct.ToUptime(99 * kSecond, slept) == 99 * kSecond);
+    CHECK(direct.SensorToUptime(99 * kSecond + kAsleep, true) == 99 * kSecond);
+    CHECK(direct.SensorToUptime(99 * kSecond, false) == 99 * kSecond);
 }

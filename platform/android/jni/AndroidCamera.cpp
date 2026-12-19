@@ -21,6 +21,7 @@
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
+#include "kiln/media/internal/RecordingTimebase.h"
 #include "kiln/media/internal/StillImageMatch.h"
 #include "kiln/media/stream/StreamUtil.h"
 #include "kiln/runtime/Task.h"
@@ -77,12 +78,41 @@ namespace kiln::android {
             return std::int64_t(t.tv_sec) * 1'000'000'000 + t.tv_nsec;
         }
         std::int64_t ClockUs(clockid_t clock) { return ClockNs(clock) / 1000; }
+        // Uptime and elapsed realtime together: the closest of three tries.
+        media::detail::RecordingTimebase::Clock SystemClocks() {
+            media::detail::RecordingTimebase::Clock best;
+            std::int64_t bestGap = std::numeric_limits<std::int64_t>::max();
+            for (int i = 0; i < 3; ++i) {
+                const auto before = ClockUs(CLOCK_MONOTONIC), realtime = ClockUs(CLOCK_BOOTTIME), after = ClockUs(CLOCK_MONOTONIC);
+                if (after - before < bestGap) {
+                    bestGap = after - before;
+                    best = { before + (after - before) / 2, realtime };
+                }
+            }
+            return best;
+        }
+        // CameraUseInconsistentTimebaseQuirk: cameras whose frames use another clock than they say.
+        bool InconsistentCameraTimebase() {
+            static const bool inconsistent = [] {
+                char brand[PROP_VALUE_MAX]{}, model[PROP_VALUE_MAX]{}, hardware[PROP_VALUE_MAX]{}, soc[PROP_VALUE_MAX]{};
+                __system_property_get("ro.product.brand", brand);
+                __system_property_get("ro.product.model", model);
+                __system_property_get("ro.hardware", hardware);
+                __system_property_get("ro.soc.model", soc);
+                const auto any = [](const char* value, std::initializer_list<const char*> names) {
+                    return std::ranges::any_of(names, [&](const char* name) { return !strcasecmp(value, name); });
+                };
+                return (android_get_device_api_level() >= 31 && any(soc, { "sm4350", "sm6375", "sm7325" })) ||
+                       (!strcasecmp(brand, "samsung") && any(hardware, { "samsungexynos7570", "samsungexynos7870", "qcom" })) ||
+                       any(model, { "m2007j20cg", "m2007j20ct" });
+            }();
+            return inconsistent;
+        }
 
         struct RecordingSourceStamp {
             // The first capture result from the new session identifies its timestamp domain.
             // Session identity is guarded by g_Mutex, and sensorUs publishes the other values.
             ACameraCaptureSession* session = nullptr;
-            clockid_t recordingClock = CLOCK_MONOTONIC;
             bool realtime = false;
             std::int64_t recordingUs = 0;
             std::atomic<std::int64_t> sensorUs{ -1 };
@@ -542,10 +572,8 @@ namespace kiln::android {
                 if (const auto& stamp = d->recordingStamp; stamp && stamp->session == session && stamp->sensorUs < 0 &&
                     ACameraMetadata_getConstEntry(result, ACAMERA_SENSOR_TIMESTAMP, &e) == ACAMERA_OK && e.count) {
                     const auto sensorUs = e.data.i64[0] / 1000;
-                    const auto now = ClockUs(stamp->recordingClock);
-                    stamp->recordingUs = stamp->realtime && stamp->recordingClock != CLOCK_BOOTTIME
-                        ? sensorUs + now - ClockUs(CLOCK_BOOTTIME)
-                        : stamp->realtime ? sensorUs : now;
+                    const auto now = SystemClocks();
+                    stamp->recordingUs = stamp->realtime ? sensorUs - (now.realtimeUs - now.uptimeUs) : now.uptimeUs;
                     stamp->sensorUs = sensorUs;
                 }
             }
@@ -986,7 +1014,8 @@ namespace kiln::android {
             media::RecordingConfig config;
             media::RecordingCallbacks callbacks;
             rt::Dispatcher* main = nullptr;
-            clockid_t clock = CLOCK_MONOTONIC;       // the camera's timestamps' clock
+            static constexpr clockid_t clock = CLOCK_MONOTONIC;   // sound and picture are timed by uptime
+            std::optional<media::detail::RecordingTimebase> timebase;   // unless the camera session gives frames their times
             AMediaCodec* video = nullptr;
             AMediaCodec* audio = nullptr;
             ANativeWindow* input = nullptr;
@@ -1036,6 +1065,7 @@ namespace kiln::android {
                 std::lock_guard lock(muxMutex);
                 videoAttached = attached;
                 if (!attached) pendingVideo.reset();
+                if (stamp) timebase.emplace(false, InconsistentCameraTimebase());
                 videoStamp = std::move(stamp);
                 directStarts.reset();
             }
@@ -1090,13 +1120,16 @@ namespace kiln::android {
                 if (outputStopped) return;
                 if (isVideo) {
                     if (!videoAttached) return;
+                    if (timebase) info.presentationTimeUs = timebase->ToUptime(info.presentationTimeUs, SystemClocks());
                     if (directStarts) {
                         const auto offset = directStarts->OffsetFor(info.presentationTimeUs);
                         if (!offset || !(info.flags & 1 /* KEY_FRAME */)) { RequestKeyFrame(); return; }
                         videoOffsetUs = *offset;
                     } else if (videoStamp) {
-                        const auto firstSensorUs = videoStamp->sensorUs.load();
-                        if (firstSensorUs < 0 || info.presentationTimeUs < firstSensorUs) return;
+                        auto firstSensorUs = videoStamp->sensorUs.load();
+                        if (firstSensorUs < 0) return;
+                        if (timebase) firstSensorUs = timebase->SensorToUptime(firstSensorUs, videoStamp->realtime);
+                        if (info.presentationTimeUs < firstSensorUs - 1'000) return;   // the clocks are read apart
                         if (!(info.flags & 1 /* KEY_FRAME */)) { RequestKeyFrame(); return; }
                         videoOffsetUs = videoStamp->recordingUs - firstSensorUs;
                     }
@@ -1476,11 +1509,10 @@ namespace kiln::android {
                 source.started = [weak = std::weak_ptr(r)](std::int64_t sensorNs, bool realtime) {
                     const auto recorder = weak.lock();
                     if (!recorder) return false;
-                    const auto now = recorder->NowUs();
+                    const auto now = SystemClocks();
                     // REALTIME is elapsedRealtimeNanos. UNKNOWN has no specified relation
                     // to any system clock: anchor it to this attachment's first capture.
-                    const auto mapped = !realtime ? now : recorder->clock == CLOCK_BOOTTIME ? sensorNs / 1000
-                        : sensorNs / 1000 + now - ClockUs(CLOCK_BOOTTIME);
+                    const auto mapped = realtime ? sensorNs / 1000 - (now.realtimeUs - now.uptimeUs) : now.uptimeUs;
                     std::lock_guard lock(recorder->muxMutex);
                     if (!recorder->directStarts) return false;
                     recorder->directStarts->Started(sensorNs, mapped);
@@ -1494,6 +1526,7 @@ namespace kiln::android {
                 r->sourceReleased = std::move(source.released);
                 std::lock_guard lock(r->muxMutex);
                 r->videoAttached = true;
+                r->timebase.reset();
                 r->directStarts.emplace();
             }
             return true;
@@ -1530,10 +1563,10 @@ namespace kiln::android {
             r->limits = { config.fileSizeLimitBytes, config.durationLimitMs };
             r->callbacks = std::move(callbacks);
             r->main = d ? d->main : &rt::Dispatcher::Main();
-            // Direct recording uses monotonic time; persistent sensor frames are mapped
-            // into the original recorder clock independently for each attachment.
-            const bool realtime = d ? d->realtimeTimestamps : extClock.value_or(false);
-            r->clock = realtime ? CLOCK_BOOTTIME : CLOCK_MONOTONIC;
+            // VideoCapture.resolveTimebase: composed frames keep the camera's clock, and those sent
+            // straight to the encoder are on uptime. A direct session times its own frames.
+            if (!direct || config.compositor) r->timebase.emplace(config.compositor && (d ? d->realtimeTimestamps : extClock.value_or(false)),
+                                                                  InconsistentCameraTimebase());
             r->muted = config.muted;
             const auto reject = [&](media::VideoRecordEvent::Error error, const char* message) {
                 r->main->Post([failed = r->callbacks.onFinished, error, message] { if (failed) failed(error, message, {}); });
@@ -1710,7 +1743,6 @@ namespace kiln::android {
             if (!d || !d->device || d->lost || d->recordWindow) return false;
             if (PreflightRecording(*d, r.input) == media::CameraSessionSupport::Unsupported) return false;
             auto stamp = std::make_shared<RecordingSourceStamp>();
-            stamp->recordingClock = r.clock;
             stamp->realtime = d->realtimeTimestamps;
             SetRecordingStamp(*d, stamp);
             d->recordWindow = r.input;
