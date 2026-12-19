@@ -21,7 +21,7 @@ typedef struct kiln_m3_button_group_menu_state kiln_m3_button_group_menu_state;
 typedef struct kiln_m3_button_group_scope kiln_m3_button_group_scope;
 typedef struct kiln_m3_carousel_item_draw_info kiln_m3_carousel_item_draw_info;
 typedef struct kiln_m3_carousel_item_scope kiln_m3_carousel_item_scope;
-typedef struct kiln_m3_carousel_parallax_scroll_effect_state kiln_m3_carousel_parallax_scroll_effect_state;
+typedef struct kiln_m3_carousel_parallax_scroll_effect_layout_info_provider kiln_m3_carousel_parallax_scroll_effect_layout_info_provider;
 typedef struct kiln_m3_carousel_state kiln_m3_carousel_state;
 typedef struct kiln_m3_date_picker_formatter kiln_m3_date_picker_formatter;
 typedef struct kiln_m3_date_picker_state kiln_m3_date_picker_state;
@@ -257,7 +257,6 @@ typedef struct kiln_m3_material_theme_values kiln_m3_material_theme_values;
 typedef struct kiln_m3_ripple_configuration_inset_ring_colors kiln_m3_ripple_configuration_inset_ring_colors;
 typedef struct kiln_m3_ripple_configuration kiln_m3_ripple_configuration;
 typedef struct kiln_m3_snackbar_visuals kiln_m3_snackbar_visuals;
-typedef struct kiln_m3_carousel_parallax_scroll_effect_item_info kiln_m3_carousel_parallax_scroll_effect_item_info;
 typedef struct kiln_m3_tab_position kiln_m3_tab_position;
 
 /* Enums */
@@ -2650,14 +2649,6 @@ struct kiln_m3_snackbar_visuals {
     kiln_m3_snackbar_duration duration;
 };
 KILN_API void kiln_m3_snackbar_visuals_init(kiln_m3_snackbar_visuals* s);
-struct kiln_m3_carousel_parallax_scroll_effect_item_info {
-    size_t size;
-    float mask_start;
-    float mask_end;
-    float parallax;
-    float mask_progress;
-};
-KILN_API void kiln_m3_carousel_parallax_scroll_effect_item_info_init(kiln_m3_carousel_parallax_scroll_effect_item_info* s);
 struct kiln_m3_tab_position {
     size_t size;
     float left;
@@ -2937,9 +2928,9 @@ KILN_API const kiln_fling_behavior* kiln_m3_carousel_defaults_targeted_no_snap_f
 KILN_API void kiln_m3_horizontal_multi_browse_carousel(kiln_key key, kiln_m3_carousel_state* state, float preferred_item_width, const kiln_modifier* modifier, kiln_m3_fn_carousel_item_scope_int content, const kiln_m3_carousel_options* options, float min_small_item_width, float max_small_item_width);
 KILN_API void kiln_m3_horizontal_uncontained_carousel(kiln_key key, kiln_m3_carousel_state* state, float item_width, const kiln_modifier* modifier, kiln_m3_fn_carousel_item_scope_int content, const kiln_m3_carousel_options* options);
 KILN_API void kiln_m3_horizontal_centered_hero_carousel(kiln_key key, kiln_m3_carousel_state* state, const kiln_modifier* modifier, kiln_m3_fn_carousel_item_scope_int content, const kiln_m3_carousel_options* options, kiln_opt_float preferred_item_width, float min_small_item_width, float max_small_item_width);
-KILN_API kiln_m3_carousel_parallax_scroll_effect_state* kiln_m3_make_carousel_parallax_scroll_effect_state(kiln_key key, kiln_lazy_list_state* state);
-KILN_API kiln_m3_carousel_parallax_scroll_effect_state* kiln_m3_make_carousel_parallax_scroll_effect_state_lazy_grid_state(kiln_key key, kiln_lazy_grid_state* state);
-KILN_API const kiln_modifier* kiln_m3_carousel_parallax_scroll_effect(kiln_key key, const kiln_modifier* m, int32_t index, kiln_m3_carousel_parallax_scroll_effect_state* state, const kiln_shape* shape, const kiln_border_stroke* border);
+KILN_API kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* kiln_m3_make_carousel_parallax_scroll_effect_layout_info_provider(kiln_key key, kiln_lazy_list_state* state);
+KILN_API kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* kiln_m3_make_carousel_parallax_scroll_effect_layout_info_provider_lazy_grid_state(kiln_key key, kiln_lazy_grid_state* state);
+KILN_API const kiln_modifier* kiln_m3_carousel_parallax_scroll_effect(kiln_key key, const kiln_modifier* m, int32_t index, kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* layout_info_provider, const kiln_shape* shape, const kiln_border_stroke* border);
 /* Checkbox.h */
 KILN_API void kiln_m3_checkbox(kiln_key key, bool checked, kiln_fn_bool on_checked_change, const kiln_modifier* modifier, const kiln_m3_checkbox_options* options);
 KILN_API void kiln_m3_tri_state_checkbox(kiln_key key, kiln_toggleable_state state, kiln_fn on_click, const kiln_modifier* modifier, const kiln_m3_checkbox_options* options);
@@ -3984,9 +3975,9 @@ KILN_API kiln_m3_carousel_item_draw_info* kiln_m3_carousel_item_scope_draw_info(
 KILN_API const kiln_modifier* kiln_m3_carousel_item_scope_mask_clip(const kiln_m3_carousel_item_scope* self, const kiln_modifier* m, const kiln_shape* shape);
 KILN_API const kiln_modifier* kiln_m3_carousel_item_scope_mask_border(const kiln_m3_carousel_item_scope* self, const kiln_modifier* m, kiln_border_stroke border, const kiln_shape* shape);
 KILN_API const kiln_shape* kiln_m3_carousel_item_scope_mask_shape(const kiln_m3_carousel_item_scope* self, const kiln_shape* shape);
-/* kiln_m3_carousel_parallax_scroll_effect_state */
-KILN_API void kiln_m3_carousel_parallax_scroll_effect_state_calculate_item_info(const kiln_m3_carousel_parallax_scroll_effect_state* self, int32_t index, kiln_m3_carousel_parallax_scroll_effect_item_info* out);
-KILN_API kiln_orientation kiln_m3_carousel_parallax_scroll_effect_state_orientation(const kiln_m3_carousel_parallax_scroll_effect_state* self);
+/* kiln_m3_carousel_parallax_scroll_effect_layout_info_provider */
+KILN_API kiln_size kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_viewport_size(const kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* self);
+KILN_API const kiln_offset* kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_get_item_offset(const kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* self, int32_t index);
 /* kiln_m3_selectable_dates */
 KILN_API bool kiln_m3_selectable_dates_is_selectable_date(const kiln_m3_selectable_dates* self, int64_t utc_time_millis);
 KILN_API bool kiln_m3_selectable_dates_is_selectable_year(const kiln_m3_selectable_dates* self, int32_t year);

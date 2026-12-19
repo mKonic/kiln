@@ -138,33 +138,31 @@ namespace kiln::material3 {
 
     // --- carouselParallaxScrollEffect ------------------------------------------------------------
 
-    struct CarouselParallaxScrollEffectItemInfo {
-        float maskStart = 0, maskEnd = 0;   // from the start of the item's bounds (px)
-        float parallax = 0;                 // how far the content moves along the scroll axis
-        float maskProgress = 0;             // 0 unmasked .. 1 masked the most
-        float Size() const { return std::max(0.0f, maskEnd - maskStart); }
-        bool operator==(const CarouselParallaxScrollEffectItemInfo&) const = default;
-    };
-
-    class CarouselParallaxScrollEffectState {
+    // Where a scrolling container's items are, for carouselParallaxScrollEffect: lazy lists and
+    // grids have one below; another layout can give its own.
+    class CarouselParallaxScrollEffectLayoutInfoProvider {
     public:
-        virtual ~CarouselParallaxScrollEffectState() = default;
-        // Read in a layer, layout or draw, not in composition.
-        virtual CarouselParallaxScrollEffectItemInfo CalculateItemInfo(int index) const = 0;
-        virtual foundation::Orientation Orientation() const = 0;
+        virtual ~CarouselParallaxScrollEffectLayoutInfoProvider() = default;
+        // Both are read while drawing, and observed there.
+        virtual ui::Size ViewportSize() const = 0;
+        // The item's start and top from the viewport's start (the right in RTL) and top, px;
+        // nothing when it isn't laid out. An axis that doesn't scroll is 0.
+        virtual std::optional<ui::Offset> GetItemOffset(int index) const = 0;
     };
-    std::shared_ptr<CarouselParallaxScrollEffectState> MakeCarouselParallaxScrollEffectState(foundation::LazyListState& state);
-    std::shared_ptr<CarouselParallaxScrollEffectState> MakeCarouselParallaxScrollEffectState(foundation::LazyGridState& state);
+    std::shared_ptr<CarouselParallaxScrollEffectLayoutInfoProvider> MakeCarouselParallaxScrollEffectLayoutInfoProvider(foundation::LazyListState& state);
+    std::shared_ptr<CarouselParallaxScrollEffectLayoutInfoProvider> MakeCarouselParallaxScrollEffectLayoutInfoProvider(foundation::LazyGridState& state);
 
-    // The item at `index` is clipped to `shape` over its unmasked part and its content shifted
-    // as it enters and leaves the viewport.
-    ui::Modifier CarouselParallaxScrollEffect(ui::Modifier m, int index, std::shared_ptr<CarouselParallaxScrollEffectState> state,
+    // The item at `index` is clipped to `shape` over a part that shrinks as it enters or leaves the
+    // viewport, along either axis, and its content moves against the scroll. One larger than the
+    // viewport stays whole while it covers it.
+    ui::Modifier CarouselParallaxScrollEffect(ui::Modifier m, int index, std::shared_ptr<CarouselParallaxScrollEffectLayoutInfoProvider> layoutInfoProvider,
                                               foundation::ShapePtr shape, std::optional<foundation::BorderStroke> border = std::nullopt);
 
     namespace internal {
-        // The pure item info (calculateItemInfo), for tests.
-        CarouselParallaxScrollEffectItemInfo CalculateParallaxItemInfo(bool isItemVisible, float itemMainAxisSize, float itemCrossAxisSize,
-                                                                       float itemOffset, float viewportStartOffset, float viewportEndOffset);
+        // calculateMaskRect, calculateTranslation and calculateMainAxisOffset.
+        ui::Rect CalculateMaskRect(std::optional<ui::Offset> itemOffset, ui::Size itemSize, ui::Size viewportSize, ui::LayoutDirection layoutDirection);
+        ui::Offset CalculateMaskTranslation(std::optional<ui::Offset> itemOffset, ui::Size itemSize, ui::Size viewportSize, ui::LayoutDirection layoutDirection);
+        float CalculateMainAxisOffset(int itemOffset, int itemSize, int viewportSize, int beforeContentPadding, bool reverseLayout);
     }
 
 }

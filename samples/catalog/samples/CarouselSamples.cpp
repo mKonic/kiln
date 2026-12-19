@@ -107,14 +107,14 @@ namespace catalog::samples {
     void MultiAspectCarouselRowSample() {
         static constexpr Dp mainAxisSizes[5] = { Dp(305), Dp(205), Dp(275), Dp(350), Dp(100) };
         LazyListState& state = RememberLazyListState();
-        const auto effectState = Here().Remember<std::shared_ptr<m3::CarouselParallaxScrollEffectState>>(
-            [&state] { return m3::MakeCarouselParallaxScrollEffectState(state); }, kiln::rt::Keys(&state));
+        const auto layoutInfo = Here().Remember<std::shared_ptr<m3::CarouselParallaxScrollEffectLayoutInfoProvider>>(
+            [&state] { return m3::MakeCarouselParallaxScrollEffectLayoutInfoProvider(state); }, kiln::rt::Keys(&state));
         LazyListOptions o;
         o.contentPadding = PaddingValues{ 16_dp, 16_dp, 16_dp, 16_dp };
         o.arrangement = Arrangement::SpacedBy(8_dp);
-        LazyRow(Height(FillMax({}, Axis::Horizontal), 221_dp), state, [effectState](LazyListScope& scope) {
-            scope.Items(ItemCount(), [effectState](int i) {
-                CropImage(Items()[i], m3::CarouselParallaxScrollEffect(Height(Width({}, mainAxisSizes[i]), 205_dp), i, effectState,
+        LazyRow(Height(FillMax({}, Axis::Horizontal), 221_dp), state, [layoutInfo](LazyListScope& scope) {
+            scope.Items(ItemCount(), [layoutInfo](int i) {
+                CropImage(Items()[i], m3::CarouselParallaxScrollEffect(Height(Width({}, mainAxisSizes[i]), 205_dp), i, layoutInfo,
                                                                        m3::MaterialTheme::shapes().extraLarge));
             });
         }, o);

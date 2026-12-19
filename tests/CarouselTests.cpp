@@ -4,6 +4,10 @@
 
 #include "kiln/material3/Carousel.h"
 #include "kiln/material3/internal/CarouselKeylines.h"
+#include "kiln/foundation/Draw.h"
+#include "kiln/foundation/Layouts.h"
+#include "kiln/foundation/Shapes.h"
+#include "kiln/ui/DrawInspection.h"
 
 #include <cmath>
 
@@ -419,23 +423,85 @@ TEST(CarouselSnapPositions) {
     }
 }
 
-// --- CarouselParallaxScrollEffectItemInfoTest ------------------------------------------------------
+// --- CarouselParallaxScrollEffectTest, ...LayoutInfoProviderTest -------------------------------------
 
-TEST(CarouselParallaxItemInfo) {
-    const CarouselParallaxScrollEffectItemInfo info{ 20, 80, 0, 0 };
-    CHECK(info.Size() == 60);
-    CHECK((CarouselParallaxScrollEffectItemInfo{ 80, 20, 0, 0 }).Size() == 0);   // negative sizes clamp
-    CHECK((CarouselParallaxScrollEffectItemInfo{ 10, 80, 15, 0.4f }) == (CarouselParallaxScrollEffectItemInfo{ 10, 80, 15, 0.4f }));
-    CHECK(!((CarouselParallaxScrollEffectItemInfo{ 10, 80, 15, 0.4f }) == (CarouselParallaxScrollEffectItemInfo{ 10, 80, 15, 0.8f })));
+TEST(CarouselParallaxMasksAndMovesItemsAtTheEdges) {
+    using material3::internal::CalculateMainAxisOffset;
+    using material3::internal::CalculateMaskRect;
+    using material3::internal::CalculateMaskTranslation;
+    const auto ltr = ui::LayoutDirection::Ltr, rtl = ui::LayoutDirection::Rtl;
+    const ui::Size item{ 200, 200 }, wide{ 400, 200 }, tall{ 200, 400 };
+    const ui::Rect whole{ 0, 0, 200, 200 };
+    const auto same = [](ui::Rect a, ui::Rect b) { return Feq(a.left, b.left) && Feq(a.top, b.top) && Feq(a.right, b.right) && Feq(a.bottom, b.bottom); };
+    // Not laid out, no viewport, or fully inside: whole and still.
+    CHECK(CalculateMaskRect(std::nullopt, item, wide, ltr) == whole && CalculateMaskTranslation(std::nullopt, item, wide, ltr) == ui::Offset{});
+    CHECK(CalculateMaskRect(ui::Offset{ -50, 0 }, item, {}, ltr) == whole && CalculateMaskTranslation(ui::Offset{ -50, 0 }, item, {}, ltr) == ui::Offset{});
+    CHECK(CalculateMaskRect(ui::Offset{ 10, 10 }, {}, wide, ltr) == ui::Rect{});
+    CHECK(CalculateMaskRect(ui::Offset{ 50, 0 }, item, wide, ltr) == whole && CalculateMaskTranslation(ui::Offset{ 50, 0 }, item, wide, ltr) == ui::Offset{});
+    // A square item's intensity is a third: a quarter past the start masks 200 * 2/3 / 4.
+    const float inset = 200 * (2.0f / 3) / 4, move = 200 * (1.0f / 3) / 4;
+    CHECK(same(CalculateMaskRect(ui::Offset{ -50, 0 }, item, wide, ltr), { inset, 0, 200, 200 }));
+    CHECK(Feq(CalculateMaskTranslation(ui::Offset{ -50, 0 }, item, wide, ltr).x, move));
+    CHECK(same(CalculateMaskRect(ui::Offset{ 250, 0 }, item, wide, ltr), { 0, 0, 200 - inset, 200 }));
+    CHECK(Feq(CalculateMaskTranslation(ui::Offset{ 250, 0 }, item, wide, ltr).x, -move));
+    // Offsets are from the start: right to left mirrors.
+    CHECK(same(CalculateMaskRect(ui::Offset{ -50, 0 }, item, wide, rtl), { 0, 0, 200 - inset, 200 }));
+    CHECK(Feq(CalculateMaskTranslation(ui::Offset{ -50, 0 }, item, wide, rtl).x, -move));
+    CHECK(same(CalculateMaskRect(ui::Offset{ 250, 0 }, item, wide, rtl), { inset, 0, 200, 200 }));
+    CHECK(same(CalculateMaskRect(ui::Offset{ 0, -50 }, item, tall, ltr), { 0, inset, 200, 200 }));
+    CHECK(same(CalculateMaskRect(ui::Offset{ 0, 250 }, item, tall, ltr), { 0, 0, 200, 200 - inset }));
+    CHECK(Feq(CalculateMaskTranslation(ui::Offset{ 0, 250 }, item, tall, rtl).y, -move));
+    // Larger than the viewport: whole while it covers it, the same past either end.
+    const ui::Size large{ 600, 200 };
+    for (float x : { 0.f, -100.f, -200.f }) CHECK(CalculateMaskRect(ui::Offset{ x, 0 }, large, wide, ltr) == (ui::Rect{ 0, 0, 600, 200 }));
+    const ui::Rect entering = CalculateMaskRect(ui::Offset{ 100, 0 }, large, wide, ltr), leaving = CalculateMaskRect(ui::Offset{ -300, 0 }, large, wide, ltr);
+    CHECK(entering.left == 0 && leaving.right == 600 && leaving.left > 0 && Feq(leaving.left, 600 - entering.right));
 
-    // A square item (intensity 1/4): half past the viewport start is masked and moved half way.
-    using material3::internal::CalculateParallaxItemInfo;
-    const auto start = CalculateParallaxItemInfo(true, 100, 100, -50, 0, 400);
-    CHECK(Feq(start.maskProgress, 0.5f) && Feq(start.maskStart, 37.5f) && start.maskEnd == 100 && Feq(start.parallax, 12.5f));
-    const auto end = CalculateParallaxItemInfo(true, 100, 100, 350, 0, 400);
-    CHECK(Feq(end.maskProgress, 0.5f) && end.maskStart == 0 && Feq(end.maskEnd, 62.5f) && Feq(end.parallax, -12.5f));
-    CHECK((CalculateParallaxItemInfo(true, 100, 100, 100, 0, 400) == CarouselParallaxScrollEffectItemInfo{ 0, 100, 0, 0 }));
-    CHECK((CalculateParallaxItemInfo(false, 100, 100, 100, 0, 400) == CarouselParallaxScrollEffectItemInfo{}));
-    // A wide item (16:9 and wider) masks by half.
-    CHECK(Feq(CalculateParallaxItemInfo(true, 200, 100, -200, 0, 400).maskStart, 100));
+    CHECK(CalculateMainAxisOffset(0, 200, 300, 16, false) == 16 && CalculateMainAxisOffset(0, 200, 300, 24, true) == 76);
+    CHECK(CalculateMainAxisOffset(108, 100, 248, 24, true) == 16);
+}
+
+TEST(CarouselParallaxFollowsAList) {
+    using namespace kiln::foundation;
+    using namespace kiln::ui;
+    // 100 px items in a 250 px row, then scrolled 40: the first is 40 past the start.
+    for (bool rtl : { false, true }) {
+        Owner owner;
+        owner.SetDensity({ 1, 1 });
+        rt::Composition comp(owner.Root(), rt::Dispatcher::Main());
+        foundation::LazyListState state;
+        const auto provider = MakeCarouselParallaxScrollEffectLayoutInfoProvider(state);
+        struct Probe : ui::detail::DrawInspection {
+            std::vector<float> x;
+            void Rectangle(const gfx::Matrix& m, ui::Rect, Color) override { x.push_back(m.e); }
+        } probe;
+        comp.SetContent([&] {
+            comp.Provide(ui::LocalLayoutDirection, rtl ? ui::LayoutDirection::Rtl : ui::LayoutDirection::Ltr, [&] {
+                LazyRow(SizeMod({}, Dp(250), Dp(100)), state, [&](LazyListScope& s) {
+                    s.Items(10, [&](int i) {
+                        Box(DrawBehind(CarouselParallaxScrollEffect(SizeMod({}, Dp(100), Dp(100)), i, provider, RectangleShape()),
+                                       [](DrawScope& d) { d.DrawRect(Color::Red(), {}, d.GetSize()); }));
+                    });
+                });
+            });
+        });
+        const auto frame = [&] {
+            rt::Dispatcher::Main().RunPending();
+            rt::Composition::RecomposeAll();
+            owner.MeasureAndLayout({ 250, 100 });
+            probe.x.clear();
+            auto* previous = std::exchange(ui::detail::DrawInspection::current, &probe);
+            owner.Draw({});
+            ui::detail::DrawInspection::current = previous;
+        };
+        frame();
+        state.ConsumeScrollDelta(40);
+        frame();
+        CHECK(provider->GetItemOffset(0) == (ui::Offset{ -40, 0 }) && provider->GetItemOffset(2) == (ui::Offset{ 160, 0 }) && !provider->GetItemOffset(9));
+        CHECK(provider->ViewportSize() == (ui::Size{ 250, 100 }));
+        // Drawn moved a third of what is out of view, towards the middle.
+        const float sign = rtl ? -1 : 1, first = rtl ? 150 + 40 : -40;
+        CHECK(probe.x.size() >= 3 && Feq(probe.x[0], first + sign * 40 / 3) && Feq(probe.x[1], rtl ? 90 : 60));
+        CHECK(Feq(probe.x[2], (rtl ? -10 : 160) - sign * 10 / 3));
+    }
 }

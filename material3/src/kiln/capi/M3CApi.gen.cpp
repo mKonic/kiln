@@ -85,7 +85,7 @@ struct kiln_m3_button_group_menu_state : kiln::capi::Handle<kiln::material3::But
 struct kiln_m3_button_group_scope : kiln::capi::Handle<kiln::material3::ButtonGroupScope> {};
 struct kiln_m3_carousel_item_draw_info : kiln::capi::Handle<kiln::material3::CarouselItemDrawInfo> {};
 struct kiln_m3_carousel_item_scope : kiln::capi::Handle<kiln::material3::CarouselItemScope> {};
-struct kiln_m3_carousel_parallax_scroll_effect_state : kiln::capi::Handle<kiln::material3::CarouselParallaxScrollEffectState> {};
+struct kiln_m3_carousel_parallax_scroll_effect_layout_info_provider : kiln::capi::Handle<kiln::material3::CarouselParallaxScrollEffectLayoutInfoProvider> {};
 struct kiln_m3_carousel_state : kiln::capi::Handle<kiln::material3::CarouselState> {};
 struct kiln_m3_date_picker_formatter : kiln::capi::Handle<kiln::material3::DatePickerFormatter> {};
 struct kiln_m3_date_picker_state : kiln::capi::Handle<kiln::material3::DatePickerState> {};
@@ -709,9 +709,6 @@ namespace {
 [[maybe_unused]] kiln::material3::SnackbarVisuals ToCpp(const kiln_m3_snackbar_visuals* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::SnackbarVisuals& v, kiln_m3_snackbar_visuals* out);
 [[maybe_unused]] const kiln_m3_snackbar_visuals* FromCppTransient(const kiln::material3::SnackbarVisuals& v);
-[[maybe_unused]] kiln::material3::CarouselParallaxScrollEffectItemInfo ToCpp(const kiln_m3_carousel_parallax_scroll_effect_item_info* c);
-[[maybe_unused]] void FromCpp(const kiln::material3::CarouselParallaxScrollEffectItemInfo& v, kiln_m3_carousel_parallax_scroll_effect_item_info* out);
-[[maybe_unused]] const kiln_m3_carousel_parallax_scroll_effect_item_info* FromCppTransient(const kiln::material3::CarouselParallaxScrollEffectItemInfo& v);
 [[maybe_unused]] kiln::material3::TabPosition ToCpp(const kiln_m3_tab_position* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::TabPosition& v, kiln_m3_tab_position* out);
 [[maybe_unused]] const kiln_m3_tab_position* FromCppTransient(const kiln::material3::TabPosition& v);
@@ -8397,37 +8394,6 @@ const kiln_m3_snackbar_visuals* FromCppTransient(const kiln::material3::Snackbar
     FromCpp(v, c);
     return c;
 }
-kiln::material3::CarouselParallaxScrollEffectItemInfo ToCpp(const kiln_m3_carousel_parallax_scroll_effect_item_info* in) {
-    kiln::material3::CarouselParallaxScrollEffectItemInfo v{};
-    if (!in) return v;
-    kiln_m3_carousel_parallax_scroll_effect_item_info c;
-    kiln_m3_carousel_parallax_scroll_effect_item_info_init(&c);
-    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
-    v.maskStart = c.mask_start;
-    v.maskEnd = c.mask_end;
-    v.parallax = c.parallax;
-    v.maskProgress = c.mask_progress;
-    return v;
-}
-void FromCpp(const kiln::material3::CarouselParallaxScrollEffectItemInfo& v, kiln_m3_carousel_parallax_scroll_effect_item_info* out) {
-    (void)v;
-    if (!out) return;
-    kiln_m3_carousel_parallax_scroll_effect_item_info c{};
-    c.size = sizeof(c);
-    c.mask_start = float(v.maskStart);
-    c.mask_end = float(v.maskEnd);
-    c.parallax = float(v.parallax);
-    c.mask_progress = float(v.maskProgress);
-    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
-    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
-    out->size = n;
-}
-const kiln_m3_carousel_parallax_scroll_effect_item_info* FromCppTransient(const kiln::material3::CarouselParallaxScrollEffectItemInfo& v) {
-    auto* c = kiln::capi::NewTransient<kiln_m3_carousel_parallax_scroll_effect_item_info>();
-    c->size = sizeof(*c);
-    FromCpp(v, c);
-    return c;
-}
 kiln::material3::TabPosition ToCpp(const kiln_m3_tab_position* in) {
     kiln::material3::TabPosition v{};
     if (!in) return v;
@@ -9235,10 +9201,6 @@ KILN_API void kiln_m3_ripple_configuration_init(kiln_m3_ripple_configuration* s)
 KILN_API void kiln_m3_snackbar_visuals_init(kiln_m3_snackbar_visuals* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::SnackbarVisuals{}, s); } KILN_CAPI_CATCH()
-}
-KILN_API void kiln_m3_carousel_parallax_scroll_effect_item_info_init(kiln_m3_carousel_parallax_scroll_effect_item_info* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::CarouselParallaxScrollEffectItemInfo{}, s); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_m3_tab_position_init(kiln_m3_tab_position* s) {
     if (!s) return;
@@ -11493,31 +11455,31 @@ KILN_API void kiln_m3_horizontal_centered_hero_carousel(kiln_key key, kiln_m3_ca
         kiln::capi::InGroup(key, [&] { kiln::material3::HorizontalCenteredHeroCarousel(a0, a1, a2, a3, a4, a5, a6); });
     } KILN_CAPI_CATCH()
 }
-KILN_API kiln_m3_carousel_parallax_scroll_effect_state* kiln_m3_make_carousel_parallax_scroll_effect_state(kiln_key key, kiln_lazy_list_state* state) {
+KILN_API kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* kiln_m3_make_carousel_parallax_scroll_effect_layout_info_provider(kiln_key key, kiln_lazy_list_state* state) {
     KILN_CAPI_TRY {
         auto&& a0 = *state->state;
-        std::optional<std::remove_cvref_t<decltype(kiln::material3::MakeCarouselParallaxScrollEffectState(a0))>> r;
-        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::MakeCarouselParallaxScrollEffectState(a0)); });
-        auto* h6 = kiln::capi::NewTransient<kiln_m3_carousel_parallax_scroll_effect_state>();
-        h6->owner = std::const_pointer_cast<kiln::material3::CarouselParallaxScrollEffectState>((*r)); h6->ptr = h6->owner.get();
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::MakeCarouselParallaxScrollEffectLayoutInfoProvider(a0))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::MakeCarouselParallaxScrollEffectLayoutInfoProvider(a0)); });
+        auto* h6 = kiln::capi::NewTransient<kiln_m3_carousel_parallax_scroll_effect_layout_info_provider>();
+        h6->owner = std::const_pointer_cast<kiln::material3::CarouselParallaxScrollEffectLayoutInfoProvider>((*r)); h6->ptr = h6->owner.get();
         return h6;
     } KILN_CAPI_CATCH({})
 }
-KILN_API kiln_m3_carousel_parallax_scroll_effect_state* kiln_m3_make_carousel_parallax_scroll_effect_state_lazy_grid_state(kiln_key key, kiln_lazy_grid_state* state) {
+KILN_API kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* kiln_m3_make_carousel_parallax_scroll_effect_layout_info_provider_lazy_grid_state(kiln_key key, kiln_lazy_grid_state* state) {
     KILN_CAPI_TRY {
         auto&& a0 = *state->state;
-        std::optional<std::remove_cvref_t<decltype(kiln::material3::MakeCarouselParallaxScrollEffectState(a0))>> r;
-        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::MakeCarouselParallaxScrollEffectState(a0)); });
-        auto* h7 = kiln::capi::NewTransient<kiln_m3_carousel_parallax_scroll_effect_state>();
-        h7->owner = std::const_pointer_cast<kiln::material3::CarouselParallaxScrollEffectState>((*r)); h7->ptr = h7->owner.get();
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::MakeCarouselParallaxScrollEffectLayoutInfoProvider(a0))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::MakeCarouselParallaxScrollEffectLayoutInfoProvider(a0)); });
+        auto* h7 = kiln::capi::NewTransient<kiln_m3_carousel_parallax_scroll_effect_layout_info_provider>();
+        h7->owner = std::const_pointer_cast<kiln::material3::CarouselParallaxScrollEffectLayoutInfoProvider>((*r)); h7->ptr = h7->owner.get();
         return h7;
     } KILN_CAPI_CATCH({})
 }
-KILN_API const kiln_modifier* kiln_m3_carousel_parallax_scroll_effect(kiln_key key, const kiln_modifier* m, int32_t index, kiln_m3_carousel_parallax_scroll_effect_state* state, const kiln_shape* shape, const kiln_border_stroke* border) {
+KILN_API const kiln_modifier* kiln_m3_carousel_parallax_scroll_effect(kiln_key key, const kiln_modifier* m, int32_t index, kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* layout_info_provider, const kiln_shape* shape, const kiln_border_stroke* border) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToModifier(m);
         auto&& a1 = index;
-        auto&& a2 = (state ? state->Shared() : nullptr);
+        auto&& a2 = (layout_info_provider ? layout_info_provider->Shared() : nullptr);
         auto&& a3 = kiln::capi::ToShape(shape);
         auto&& a4 = (border ? std::optional<kiln::foundation::BorderStroke>(kiln::foundation::BorderStroke(kiln::ui::Dp((*border).width), kiln::capi::ToColor((*border).color))) : std::nullopt);
         std::optional<std::remove_cvref_t<decltype(kiln::material3::CarouselParallaxScrollEffect(a0, a1, a2, a3, a4))>> r;
@@ -18736,21 +18698,21 @@ KILN_API const kiln_shape* kiln_m3_carousel_item_scope_mask_shape(const kiln_m3_
         return kiln::capi::TransientShape((*r));
     } KILN_CAPI_CATCH({})
 }
-KILN_API void kiln_m3_carousel_parallax_scroll_effect_state_calculate_item_info(const kiln_m3_carousel_parallax_scroll_effect_state* self, int32_t index, kiln_m3_carousel_parallax_scroll_effect_item_info* out) {
-    KILN_CAPI_TRY {
-        if (!self) return;
-        auto&& a0 = index;
-        std::optional<std::remove_cvref_t<decltype(self->ptr->CalculateItemInfo(a0))>> r;
-        r.emplace(self->ptr->CalculateItemInfo(a0));
-        FromCpp((*r), out);
-    } KILN_CAPI_CATCH()
-}
-KILN_API kiln_orientation kiln_m3_carousel_parallax_scroll_effect_state_orientation(const kiln_m3_carousel_parallax_scroll_effect_state* self) {
+KILN_API kiln_size kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_viewport_size(const kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* self) {
     KILN_CAPI_TRY {
         if (!self) return {};
-        std::optional<std::remove_cvref_t<decltype(self->ptr->Orientation())>> r;
-        r.emplace(self->ptr->Orientation());
-        return kiln_orientation((*r));
+        std::optional<std::remove_cvref_t<decltype(self->ptr->ViewportSize())>> r;
+        r.emplace(self->ptr->ViewportSize());
+        return kiln_size{ ((*r)).width, ((*r)).height };
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_offset* kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_get_item_offset(const kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->GetItemOffset(a0))>> r;
+        r.emplace(self->ptr->GetItemOffset(a0));
+        return ([&]() -> const kiln_offset* { if (!((*r))) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_offset>(); *p = kiln_offset{ ((*((*r)))).x, ((*((*r)))).y }; return p; }());
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_m3_selectable_dates_is_selectable_date(const kiln_m3_selectable_dates* self, int64_t utc_time_millis) {

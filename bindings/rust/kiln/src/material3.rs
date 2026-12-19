@@ -1228,16 +1228,16 @@ pub fn horizontal_centered_hero_carousel(state: *mut sys::kiln_m3_carousel_state
     unsafe { sys::kiln_m3_horizontal_centered_hero_carousel(here(), state, modifier.raw(), content.into_callback(), options, preferred_item_width, min_small_item_width, max_small_item_width) }
 }
 #[track_caller]
-pub fn make_carousel_parallax_scroll_effect_state(state: *mut sys::kiln_lazy_list_state) -> *mut sys::kiln_m3_carousel_parallax_scroll_effect_state {
-    unsafe { sys::kiln_m3_make_carousel_parallax_scroll_effect_state(here(), state) }
+pub fn make_carousel_parallax_scroll_effect_layout_info_provider(state: *mut sys::kiln_lazy_list_state) -> *mut sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider {
+    unsafe { sys::kiln_m3_make_carousel_parallax_scroll_effect_layout_info_provider(here(), state) }
 }
 #[track_caller]
-pub fn make_carousel_parallax_scroll_effect_state_lazy_grid_state(state: *mut sys::kiln_lazy_grid_state) -> *mut sys::kiln_m3_carousel_parallax_scroll_effect_state {
-    unsafe { sys::kiln_m3_make_carousel_parallax_scroll_effect_state_lazy_grid_state(here(), state) }
+pub fn make_carousel_parallax_scroll_effect_layout_info_provider_lazy_grid_state(state: *mut sys::kiln_lazy_grid_state) -> *mut sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider {
+    unsafe { sys::kiln_m3_make_carousel_parallax_scroll_effect_layout_info_provider_lazy_grid_state(here(), state) }
 }
 #[track_caller]
-pub fn carousel_parallax_scroll_effect(m: Modifier, index: i32, state: *mut sys::kiln_m3_carousel_parallax_scroll_effect_state, shape: *const sys::kiln_shape, border: *const sys::kiln_border_stroke) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_carousel_parallax_scroll_effect(here(), m.raw(), index, state, shape, border) }
+pub fn carousel_parallax_scroll_effect(m: Modifier, index: i32, layout_info_provider: *mut sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider, shape: *const sys::kiln_shape, border: *const sys::kiln_border_stroke) -> *const sys::kiln_modifier {
+    unsafe { sys::kiln_m3_carousel_parallax_scroll_effect(here(), m.raw(), index, layout_info_provider, shape, border) }
 }
 #[track_caller]
 pub fn checkbox(checked: bool, on_checked_change: impl IntoCallback<sys::kiln_fn_bool>, modifier: Modifier, options: *const sys::kiln_m3_checkbox_options) {
@@ -5000,13 +5000,11 @@ pub fn carousel_item_scope_mask_border(this: *const sys::kiln_m3_carousel_item_s
 pub fn carousel_item_scope_mask_shape(this: *const sys::kiln_m3_carousel_item_scope, shape: *const sys::kiln_shape) -> *const sys::kiln_shape {
     unsafe { sys::kiln_m3_carousel_item_scope_mask_shape(this, shape) }
 }
-pub fn carousel_parallax_scroll_effect_state_calculate_item_info(this: *const sys::kiln_m3_carousel_parallax_scroll_effect_state, index: i32) -> sys::kiln_m3_carousel_parallax_scroll_effect_item_info {
-    let mut out: sys::kiln_m3_carousel_parallax_scroll_effect_item_info = Default::default();
-    unsafe { sys::kiln_m3_carousel_parallax_scroll_effect_item_info_init(&mut out); sys::kiln_m3_carousel_parallax_scroll_effect_state_calculate_item_info(this, index, &mut out); }
-    out
+pub fn carousel_parallax_scroll_effect_layout_info_provider_viewport_size(this: *const sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider) -> sys::kiln_size {
+    unsafe { sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_viewport_size(this) }
 }
-pub fn carousel_parallax_scroll_effect_state_orientation(this: *const sys::kiln_m3_carousel_parallax_scroll_effect_state) -> sys::kiln_orientation {
-    unsafe { sys::kiln_m3_carousel_parallax_scroll_effect_state_orientation(this) }
+pub fn carousel_parallax_scroll_effect_layout_info_provider_get_item_offset(this: *const sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider, index: i32) -> *const sys::kiln_offset {
+    unsafe { sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_get_item_offset(this, index) }
 }
 pub fn selectable_dates_is_selectable_date(this: *const sys::kiln_m3_selectable_dates, utc_time_millis: i64) -> bool {
     unsafe { sys::kiln_m3_selectable_dates_is_selectable_date(this, utc_time_millis) }

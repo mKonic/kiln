@@ -16,7 +16,7 @@ namespace kpp::m3 {
     class ButtonGroupScope;
     class CarouselItemDrawInfo;
     class CarouselItemScope;
-    class CarouselParallaxScrollEffectState;
+    class CarouselParallaxScrollEffectLayoutInfoProvider;
     class CarouselState;
     class DatePickerFormatter;
     class DatePickerState;
@@ -154,16 +154,16 @@ namespace kpp::m3 {
     private:
         kiln_m3_carousel_item_scope* m_H;
     };
-    class CarouselParallaxScrollEffectState {
+    class CarouselParallaxScrollEffectLayoutInfoProvider {
     public:
-        CarouselParallaxScrollEffectState(kiln_m3_carousel_parallax_scroll_effect_state* h = nullptr) : m_H(h) {}
-        operator kiln_m3_carousel_parallax_scroll_effect_state*() const { return m_H; }
-        kiln_m3_carousel_parallax_scroll_effect_state* get() const { return m_H; }
+        CarouselParallaxScrollEffectLayoutInfoProvider(kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* h = nullptr) : m_H(h) {}
+        operator kiln_m3_carousel_parallax_scroll_effect_layout_info_provider*() const { return m_H; }
+        kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
-        kiln_m3_carousel_parallax_scroll_effect_item_info calculate_item_info(int32_t index) const;
-        kiln_orientation orientation() const;
+        kiln_size viewport_size() const;
+        const kiln_offset* get_item_offset(int32_t index) const;
     private:
-        kiln_m3_carousel_parallax_scroll_effect_state* m_H;
+        kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* m_H;
     };
     class CarouselState {
     public:
@@ -682,8 +682,8 @@ namespace kpp::m3 {
     inline kpp::Modifier CarouselItemScope::mask_clip(kpp::Modifier m, const kiln_shape* shape) const { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_carousel_item_scope_mask_clip(m_H, m, shape))); }
     inline kpp::Modifier CarouselItemScope::mask_border(kpp::Modifier m, kiln_border_stroke border, const kiln_shape* shape) const { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_carousel_item_scope_mask_border(m_H, m, border, shape))); }
     inline const kiln_shape* CarouselItemScope::mask_shape(const kiln_shape* shape) const { return kiln_m3_carousel_item_scope_mask_shape(m_H, shape); }
-    inline kiln_m3_carousel_parallax_scroll_effect_item_info CarouselParallaxScrollEffectState::calculate_item_info(int32_t index) const { kiln_m3_carousel_parallax_scroll_effect_item_info o; kiln_m3_carousel_parallax_scroll_effect_item_info_init(&o); kiln_m3_carousel_parallax_scroll_effect_state_calculate_item_info(m_H, index, &o); return o; }
-    inline kiln_orientation CarouselParallaxScrollEffectState::orientation() const { return kiln_m3_carousel_parallax_scroll_effect_state_orientation(m_H); }
+    inline kiln_size CarouselParallaxScrollEffectLayoutInfoProvider::viewport_size() const { return kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_viewport_size(m_H); }
+    inline const kiln_offset* CarouselParallaxScrollEffectLayoutInfoProvider::get_item_offset(int32_t index) const { return kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_get_item_offset(m_H, index); }
     inline int32_t CarouselState::current_item() const { return kiln_m3_carousel_state_current_item(m_H); }
     inline bool CarouselState::is_scroll_in_progress() const { return kiln_m3_carousel_state_is_scroll_in_progress(m_H); }
     inline void CarouselState::scroll_to_item(int32_t item) const { kiln_m3_carousel_state_scroll_to_item(m_H, item); }
@@ -1169,9 +1169,9 @@ namespace kpp::m3 {
     inline void horizontal_multi_browse_carousel(CarouselState state, float preferred_item_width, kpp::Modifier modifier, kpp::Callback<kiln_m3_fn_carousel_item_scope_int> content, const kiln_m3_carousel_options* options, float min_small_item_width, float max_small_item_width, kpp::Key key = {}) { kiln_m3_horizontal_multi_browse_carousel(key, state, preferred_item_width, modifier, content.release(), options, min_small_item_width, max_small_item_width); }
     inline void horizontal_uncontained_carousel(CarouselState state, float item_width, kpp::Modifier modifier = {}, kpp::Callback<kiln_m3_fn_carousel_item_scope_int> content = {}, const kiln_m3_carousel_options* options = {}, kpp::Key key = {}) { kiln_m3_horizontal_uncontained_carousel(key, state, item_width, modifier, content.release(), options); }
     inline void horizontal_centered_hero_carousel(CarouselState state, kpp::Modifier modifier, kpp::Callback<kiln_m3_fn_carousel_item_scope_int> content, const kiln_m3_carousel_options* options, kiln_opt_float preferred_item_width, float min_small_item_width, float max_small_item_width, kpp::Key key = {}) { kiln_m3_horizontal_centered_hero_carousel(key, state, modifier, content.release(), options, preferred_item_width, min_small_item_width, max_small_item_width); }
-    inline CarouselParallaxScrollEffectState make_carousel_parallax_scroll_effect_state(kiln_lazy_list_state* state = {}, kpp::Key key = {}) { return CarouselParallaxScrollEffectState(kiln_m3_make_carousel_parallax_scroll_effect_state(key, state)); }
-    inline CarouselParallaxScrollEffectState make_carousel_parallax_scroll_effect_state_lazy_grid_state(kiln_lazy_grid_state* state = {}, kpp::Key key = {}) { return CarouselParallaxScrollEffectState(kiln_m3_make_carousel_parallax_scroll_effect_state_lazy_grid_state(key, state)); }
-    inline kpp::Modifier carousel_parallax_scroll_effect(kpp::Modifier m, int32_t index, CarouselParallaxScrollEffectState state, const kiln_shape* shape = {}, const kiln_border_stroke* border = {}, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_carousel_parallax_scroll_effect(key, m, index, state, shape, border))); }
+    inline CarouselParallaxScrollEffectLayoutInfoProvider make_carousel_parallax_scroll_effect_layout_info_provider(kiln_lazy_list_state* state = {}, kpp::Key key = {}) { return CarouselParallaxScrollEffectLayoutInfoProvider(kiln_m3_make_carousel_parallax_scroll_effect_layout_info_provider(key, state)); }
+    inline CarouselParallaxScrollEffectLayoutInfoProvider make_carousel_parallax_scroll_effect_layout_info_provider_lazy_grid_state(kiln_lazy_grid_state* state = {}, kpp::Key key = {}) { return CarouselParallaxScrollEffectLayoutInfoProvider(kiln_m3_make_carousel_parallax_scroll_effect_layout_info_provider_lazy_grid_state(key, state)); }
+    inline kpp::Modifier carousel_parallax_scroll_effect(kpp::Modifier m, int32_t index, CarouselParallaxScrollEffectLayoutInfoProvider layout_info_provider, const kiln_shape* shape = {}, const kiln_border_stroke* border = {}, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_carousel_parallax_scroll_effect(key, m, index, layout_info_provider, shape, border))); }
     inline void checkbox(bool checked, kpp::Callback<kiln_fn_bool> on_checked_change = {}, kpp::Modifier modifier = {}, const kiln_m3_checkbox_options* options = {}, kpp::Key key = {}) { kiln_m3_checkbox(key, checked, on_checked_change.release(), modifier, options); }
     inline void tri_state_checkbox(kiln_toggleable_state state, kpp::Callback<kiln_fn> on_click = {}, kpp::Modifier modifier = {}, const kiln_m3_checkbox_options* options = {}, kpp::Key key = {}) { kiln_m3_tri_state_checkbox(key, state, on_click.release(), modifier, options); }
     inline kiln_m3_checkbox_colors checkbox_defaults_colors(kpp::Key key = {}) { kiln_m3_checkbox_colors o; kiln_m3_checkbox_colors_init(&o); kiln_m3_checkbox_defaults_colors(key, &o); return o; }

@@ -307,118 +307,138 @@ namespace kiln::material3 {
     // --- carouselParallaxScrollEffect ------------------------------------------------------------
 
     namespace {
-        float MaskIntensity(float main, float cross) {
-            // From the item's aspect ratio.
+        // getEffectIntensity: from the item's aspect ratio along the axis.
+        float EffectIntensity(float main, float cross) {
             const float ar = main / cross;
-            if (ar > 16.0f / 9) return 0.5f;
-            if (ar < 16.0f / 9 && ar > 1) return kc::Lerp(1.0f / 3, 0.5f, 1.0f, 16.0f / 9, ar);
-            if (ar < 1 && ar > 9.0f / 16) return kc::Lerp(0.25f, 1.0f / 3, 9.0f / 16, 1.0f, ar);
+            if (ar >= 16.0f / 9) return 0.5f;
+            if (ar >= 1) return kc::Lerp(1.0f / 3, 0.5f, 1.0f, 16.0f / 9, ar);
+            if (ar >= 9.0f / 16) return kc::Lerp(0.25f, 1.0f / 3, 9.0f / 16, 1.0f, ar);
             return 0.25f;
         }
-        float LerpF(float a, float b, float t) { return a + (b - a) * t; }
+        // calculateSignedMaskProgress: how far it is past the viewport's start (above 0) or end
+        // (below), of its size or the viewport's.
+        float MaskProgress(float offset, float size, float viewport) {
+            const float start = std::min(0.0f, viewport - size), end = std::max(0.0f, viewport - size), extent = std::min(size, viewport);
+            if (offset < start) return std::clamp((start - offset) / extent, 0.0f, 1.0f);
+            if (offset > end) return -std::clamp((offset - end) / extent, 0.0f, 1.0f);
+            return 0;
+        }
+        bool Empty(ui::Size s) { return !(s.width > 0) || !(s.height > 0); }
     }
 
     namespace internal {
-        CarouselParallaxScrollEffectItemInfo CalculateParallaxItemInfo(bool visible, float main, float cross, float offset, float viewportStart,
-                                                                       float viewportEnd) {
-            if (!visible || main == 0) return {};
-            const float intensity = MaskIntensity(main, cross);
-            const float distance = main * intensity;
-            if (offset < viewportStart) {   // entering or leaving at the start
-                const float progress = std::clamp((viewportStart - offset) / main, 0.0f, 1.0f);
-                return { LerpF(0, main * (1 - intensity), progress), main, LerpF(0, distance, progress), progress };
-            }
-            if (offset > viewportEnd - main) {   // at the end
-                const float progress = std::clamp(-(viewportEnd - offset - main) / main, 0.0f, 1.0f);
-                return { 0, LerpF(main, main * intensity, progress), -LerpF(0, distance, progress), progress };
-            }
-            return { 0, main, 0, 0 };
+        float CalculateMainAxisOffset(int itemOffset, int itemSize, int viewportSize, int beforeContentPadding, bool reverseLayout) {
+            return float(reverseLayout ? viewportSize - beforeContentPadding - itemOffset - itemSize : itemOffset + beforeContentPadding);
+        }
+
+        ui::Rect CalculateMaskRect(std::optional<ui::Offset> offset, ui::Size item, ui::Size viewport, ui::LayoutDirection direction) {
+            if (!offset || Empty(item) || Empty(viewport)) return { 0, 0, item.width, item.height };
+            const float x = MaskProgress(offset->x, item.width, viewport.width), y = MaskProgress(offset->y, item.height, viewport.height);
+            const float insetX = std::min(item.width, viewport.width) * (1 - EffectIntensity(item.width, item.height)) * std::abs(x);
+            const float insetY = std::min(item.height, viewport.height) * (1 - EffectIntensity(item.height, item.width)) * std::abs(y);
+            const bool atLeft = (x > 0) == (direction == ui::LayoutDirection::Ltr);
+            const float left = atLeft ? insetX : 0, top = y > 0 ? insetY : 0;
+            return { left, top, std::max(left, item.width - (atLeft ? 0 : insetX)), std::max(top, item.height - (y > 0 ? 0 : insetY)) };
+        }
+
+        ui::Offset CalculateMaskTranslation(std::optional<ui::Offset> offset, ui::Size item, ui::Size viewport, ui::LayoutDirection direction) {
+            if (!offset || Empty(item) || Empty(viewport)) return {};
+            const float x = std::min(item.width, viewport.width) * EffectIntensity(item.width, item.height) * MaskProgress(offset->x, item.width, viewport.width);
+            const float y = std::min(item.height, viewport.height) * EffectIntensity(item.height, item.width) * MaskProgress(offset->y, item.height, viewport.height);
+            return { direction == ui::LayoutDirection::Ltr ? x : -x, y };
         }
     }
 
     namespace {
-        class ListParallaxState final : public CarouselParallaxScrollEffectState {
+        template<typename Info>
+        const auto* VisibleItem(const Info& info, int index) {
+            const auto it = std::ranges::find(info.visibleItemsInfo, index, [](const auto& i) { return i.index; });
+            return it == info.visibleItemsInfo.end() ? nullptr : &*it;
+        }
+        // Only the scroll axis: a grid doesn't say where its cross axis starts.
+        template<typename Info>
+        ui::Offset AlongScroll(const Info& info, int offset, int size) {
+            const bool horizontal = info.orientation == foundation::Orientation::Horizontal;
+            const float at = internal::CalculateMainAxisOffset(offset, size, horizontal ? info.viewportSize.width : info.viewportSize.height,
+                                                               info.beforeContentPadding, info.reverseLayout);
+            return horizontal ? ui::Offset{ at, 0 } : ui::Offset{ 0, at };
+        }
+        ui::Size Float(ui::IntSize s) { return { float(s.width), float(s.height) }; }
+
+        class ListParallaxProvider final : public CarouselParallaxScrollEffectLayoutInfoProvider {
         public:
-            explicit ListParallaxState(LazyListState& s) : m_State(&s) {}
-            CarouselParallaxScrollEffectItemInfo CalculateItemInfo(int index) const override {
+            explicit ListParallaxProvider(LazyListState& s) : m_State(&s) {}
+            ui::Size ViewportSize() const override { return Float(m_State->LayoutInfo().viewportSize); }
+            std::optional<ui::Offset> GetItemOffset(int index) const override {
                 const auto& info = m_State->LayoutInfo();
-                const LazyListItemInfo* item = nullptr;
-                for (const auto& i : info.visibleItemsInfo) if (i.index == index) { item = &i; break; }
-                const bool horizontal = info.orientation == foundation::Orientation::Horizontal;
-                const float cross = float(horizontal ? info.viewportSize.height : info.viewportSize.width);
-                return internal::CalculateParallaxItemInfo(item != nullptr, item ? float(item->size) : 0, cross, item ? float(item->offset) : 0,
-                                                           float(info.viewportStartOffset), float(info.viewportEndOffset));
+                const auto* item = VisibleItem(info, index);
+                return item ? std::optional(AlongScroll(info, item->offset, item->size)) : std::nullopt;
             }
-            foundation::Orientation Orientation() const override { return m_State->LayoutInfo().orientation; }
         private:
             LazyListState* m_State;
         };
 
-        class GridParallaxState final : public CarouselParallaxScrollEffectState {
+        class GridParallaxProvider final : public CarouselParallaxScrollEffectLayoutInfoProvider {
         public:
-            explicit GridParallaxState(LazyGridState& s) : m_State(&s) {}
-            CarouselParallaxScrollEffectItemInfo CalculateItemInfo(int index) const override {
+            explicit GridParallaxProvider(LazyGridState& s) : m_State(&s) {}
+            ui::Size ViewportSize() const override { return Float(m_State->LayoutInfo().viewportSize); }
+            std::optional<ui::Offset> GetItemOffset(int index) const override {
                 const auto& info = m_State->LayoutInfo();
-                const LazyGridItemInfo* item = nullptr;
-                for (const auto& i : info.visibleItemsInfo) if (i.index == index) { item = &i; break; }
+                const auto* item = VisibleItem(info, index);
+                if (!item) return std::nullopt;
                 const bool horizontal = info.orientation == foundation::Orientation::Horizontal;
-                if (!item) return internal::CalculateParallaxItemInfo(false, 0, 0, 0, float(info.viewportStartOffset), float(info.viewportEndOffset));
-                const float main = float(horizontal ? item->size.width : item->size.height);
-                const float cross = float(horizontal ? item->size.height : item->size.width);
-                const float offset = float(horizontal ? item->offset.x : item->offset.y);
-                return internal::CalculateParallaxItemInfo(true, main, cross, offset, float(info.viewportStartOffset), float(info.viewportEndOffset));
+                return AlongScroll(info, horizontal ? item->offset.x : item->offset.y, horizontal ? item->size.width : item->size.height);
             }
-            foundation::Orientation Orientation() const override { return m_State->LayoutInfo().orientation; }
         private:
             LazyGridState* m_State;
         };
 
-        // MaskShape: `shape` over the unmasked part along the scroll axis.
-        class ParallaxMaskShape final : public gfx::Shape {
-        public:
-            ParallaxMaskShape(int index, std::shared_ptr<CarouselParallaxScrollEffectState> state, ShapePtr shape)
-                : m_Index(index), m_State(std::move(state)), m_Shape(std::move(shape)) {}
-            gfx::Outline CreateOutline(ui::Size size, ui::LayoutDirection dir, const ui::Density& d) const override {
-                const auto info = m_State->CalculateItemInfo(m_Index);
-                ui::Rect rect{ 0, 0, size.width, size.height };
-                if (info.Size() != 0) {
-                    if (m_State->Orientation() == foundation::Orientation::Horizontal) rect = { info.maskStart, 0, info.maskEnd, size.height };
-                    else rect = { 0, info.maskStart, size.width, info.maskEnd };
-                }
-                return Translated(m_Shape->CreateOutline({ rect.Width(), rect.Height() }, dir, d), { rect.left, rect.top });
+        struct MaskParallaxParams {
+            int index;
+            std::shared_ptr<CarouselParallaxScrollEffectLayoutInfoProvider> provider;
+            ShapePtr shape;
+            std::optional<BorderStroke> border;
+            bool operator==(const MaskParallaxParams&) const = default;
+        };
+        struct MaskParallaxNode final : ui::ModifierNode, ui::DrawModifier {
+            MaskParallaxParams params;
+            foundation::BorderRenderer borderRenderer;
+            explicit MaskParallaxNode(MaskParallaxParams p) : params(std::move(p)) {}
+            ui::DrawModifier* AsDraw() override { return this; }
+            void OnParamsChanged() { InvalidateDraw(); }
+            // Hit testing stays where the item is.
+            void Draw(ui::ContentDrawScope& s) override {
+                const ui::Size size = s.GetSize();
+                if (Empty(size)) { s.DrawContent(); return; }
+                const auto offset = params.provider->GetItemOffset(params.index);
+                const ui::Size viewport = params.provider->ViewportSize();
+                const ui::Rect rect = internal::CalculateMaskRect(offset, size, viewport, s.Direction());
+                const ui::Offset shift = internal::CalculateMaskTranslation(offset, size, viewport, s.Direction());
+                gfx::Outline outline{ ui::Rect{ 0, 0, size.width, size.height } };
+                if (rect.Width() > 0 && rect.Height() > 0)
+                    outline = Translated(params.shape->CreateOutline({ rect.Width(), rect.Height() }, s.Direction(), s), { rect.left, rect.top });
+                s.Save();
+                if (const auto* r = std::get_if<ui::Rect>(&outline.value)) s.ClipRect(*r);
+                else if (const auto* rr = std::get_if<gfx::RoundRect>(&outline.value)) s.ClipRoundRect(*rr);
+                else s.ClipPath(std::get<gfx::Path>(outline.value));
+                s.Translate(shift);
+                s.DrawContent();
+                s.Restore();
+                if (params.border) borderRenderer.DrawBorder(s, params.border->width, params.border->brush, outline);
             }
-        private:
-            int m_Index;
-            std::shared_ptr<CarouselParallaxScrollEffectState> m_State;
-            ShapePtr m_Shape;
         };
     }
 
-    std::shared_ptr<CarouselParallaxScrollEffectState> MakeCarouselParallaxScrollEffectState(LazyListState& state) {
-        return std::make_shared<ListParallaxState>(state);
+    std::shared_ptr<CarouselParallaxScrollEffectLayoutInfoProvider> MakeCarouselParallaxScrollEffectLayoutInfoProvider(LazyListState& state) {
+        return std::make_shared<ListParallaxProvider>(state);
     }
-    std::shared_ptr<CarouselParallaxScrollEffectState> MakeCarouselParallaxScrollEffectState(LazyGridState& state) {
-        return std::make_shared<GridParallaxState>(state);
+    std::shared_ptr<CarouselParallaxScrollEffectLayoutInfoProvider> MakeCarouselParallaxScrollEffectLayoutInfoProvider(LazyGridState& state) {
+        return std::make_shared<GridParallaxProvider>(state);
     }
 
-    ui::Modifier CarouselParallaxScrollEffect(ui::Modifier m, int index, std::shared_ptr<CarouselParallaxScrollEffectState> state, ShapePtr shape,
+    ui::Modifier CarouselParallaxScrollEffect(ui::Modifier m, int index, std::shared_ptr<CarouselParallaxScrollEffectLayoutInfoProvider> provider, ShapePtr shape,
                                               std::optional<BorderStroke> border) {
-        auto mask = std::make_shared<ParallaxMaskShape>(index, state, std::move(shape));
-        if (border) m = Border(std::move(m), *border, mask);
-        m = GraphicsLayer(std::move(m), [index, state, mask](GraphicsLayerParams& p) {
-            (void)state->CalculateItemInfo(index);   // follow the scroll
-            p.clip = true;
-            p.clipShape = mask;
-        });
-        // The content shifts inside the mask (a draw translation: hit testing stays put).
-        return DrawWithContent(std::move(m), [index, state](ui::ContentDrawScope& s) {
-            const auto info = state->CalculateItemInfo(index);
-            s.Save();
-            if (state->Orientation() == foundation::Orientation::Horizontal) s.Translate({ info.parallax, 0 });
-            else s.Translate({ 0, info.parallax });
-            s.DrawContent();
-            s.Restore();
-        });
+        return m.With<MaskParallaxNode>(MaskParallaxParams{ index, std::move(provider), std::move(shape), std::move(border) });
     }
 
 }
