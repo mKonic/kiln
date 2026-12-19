@@ -14,7 +14,7 @@ namespace kiln::android {
 
     namespace {
         jvm::Global<jclass> g_Work;
-        jmethodID g_Schedule = nullptr, g_Cancel = nullptr, g_Finished = nullptr;
+        jmethodID g_Schedule = nullptr, g_Cancel = nullptr, g_Finished = nullptr, g_StorageLocked = nullptr;
 
         std::vector<std::string> Strings(JNIEnv* env, jobjectArray a) {
             std::vector<std::string> out;
@@ -78,6 +78,7 @@ namespace kiln::android {
             g_Schedule = jvm::detail::StaticMethod(env, c, "schedule", "(I[BJ)Z");
             g_Cancel = jvm::detail::StaticMethod(env, c, "cancel", "(I)V");
             g_Finished = jvm::detail::StaticMethod(env, c, "finished", "(IZ)V");
+            g_StorageLocked = jvm::detail::StaticMethod(env, c, "storageLocked", "()Z");
             static const JNINativeMethod natives[] = {
                 { "startJob", "(ILjava/lang/String;[Ljava/lang/String;[Ljava/lang/String;)V", reinterpret_cast<void*>(&StartJobJni) },
                 { "stopJob", "(II)Z", reinterpret_cast<void*>(&StopJobJni) },
@@ -108,6 +109,12 @@ namespace kiln::android {
         };
         // Read when first used: after the process has its directories.
         h.databasePath = [] { return ui::DatabasePath("kiln_work"); };
+        h.storageLocked = [] {
+            JNIEnv* env = jvm::Env();
+            const jboolean locked = env->CallStaticBooleanMethod(g_Work.get(), g_StorageLocked);
+            Clear(env);
+            return bool(locked);
+        };
         work::SetWorkHost(std::move(h));
     }
 

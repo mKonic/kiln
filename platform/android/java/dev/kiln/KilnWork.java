@@ -3,6 +3,10 @@ package dev.kiln;
 import android.Manifest;
 import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.UserManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -39,7 +43,26 @@ final class KilnWork {
     static void attach(Context c) {
         if (context != null) return;
         context = c.getApplicationContext();
-        restoreLost();
+        if (!storageLocked()) { restoreLost(); return; }
+        // Direct Boot (a directBootAware component started this process): the jobs are kept where
+        // only the user's unlock lets them be read.
+        BroadcastReceiver unlocked = new BroadcastReceiver() {
+            private boolean done;
+            @Override public void onReceive(Context app, Intent intent) {
+                if (done) return;
+                done = true;
+                context.unregisterReceiver(this);
+                restoreLost();
+            }
+        };
+        context.registerReceiver(unlocked, new IntentFilter(Intent.ACTION_USER_UNLOCKED));
+        if (!storageLocked()) unlocked.onReceive(context, null);   // unlocked in between
+    }
+
+    /** Before the first unlock since the phone started. */
+    static boolean storageLocked() {
+        UserManager users = context == null ? null : context.getSystemService(UserManager.class);
+        return users != null && !users.isUserUnlocked();
     }
 
     private static SharedPreferences prefs() { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }

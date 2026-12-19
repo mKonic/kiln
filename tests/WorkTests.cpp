@@ -546,6 +546,33 @@ TEST(WorkIsKeptInADatabase) {
     std::filesystem::remove(path);
 }
 
+TEST(WorkKeepsItsDatabaseThroughDirectBoot) {
+    // WorkManager in Direct Boot: nothing is read, or lost, before the first unlock.
+    const std::string path = (std::filesystem::temp_directory_path() / ("kiln_work_locked_" + std::to_string(getpid()))).string();
+    std::filesystem::remove(path);
+    RegisterWorker("done", [](WorkContext) -> rt::Task<Result> { co_return Result::Success(); });
+    {
+        FakeScheduler sched(path);
+        const std::string kept = Enqueue({ .worker = "done" });
+        bool locked = true;
+        WorkHost h;
+        h.schedule = [](const WorkSpec&, std::int64_t) {};
+        h.cancel = [](int) {};
+        h.finished = [](int, bool) {};
+        h.databasePath = [path] { return path; };
+        h.storageLocked = [&locked] { return locked; };
+        SetWorkHost(std::move(h));
+        CHECK(Throws<std::logic_error>([] { Enqueue({ .worker = "done" }); }));
+        CHECK(Throws<std::logic_error>([&] { GetWorkInfoById(kept); }));
+        locked = false;
+        const std::string added = Enqueue({ .worker = "done" });
+        CHECK(GetWorkInfoById(kept) && GetWorkInfoById(added));
+        FakeScheduler again(path);
+        CHECK(GetWorkInfoById(kept) && GetWorkInfoById(added));
+    }
+    std::filesystem::remove(path);
+}
+
 TEST(WorkWaitsForASchedulerSlot) {
     FakeScheduler sched;
     RegisterWorker("slot", [](WorkContext) -> rt::Task<Result> {

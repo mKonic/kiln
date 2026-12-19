@@ -501,6 +501,8 @@ void ScheduleSync() {
 * A work's input and output are `Data`: a small map of typed values (at most 10 KB), with
   WorkManager's byte format. `Result::Success(data)` hands output on; `WorkContext::SetProgress`
   publishes progress while the work runs.
+* Works are kept in storage that opens when the user first unlocks the phone. In a component
+  that runs before that (`directBootAware`), these functions throw `std::logic_error`.
 * `Enqueue` returns a work's id. `EnqueueUniqueWork` names it, and its `ExistingWorkPolicy`
   says what happens when work by that name is unfinished: `Replace` cancels it, `Keep` keeps
   it, `Append` and `AppendOrReplace` run the new work after it, and `Update` changes it in

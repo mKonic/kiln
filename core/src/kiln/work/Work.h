@@ -366,6 +366,8 @@ namespace kiln::work {
         kiln::Function<std::int64_t()> now;
         // The file the works are kept in (read on first use); empty or unset: in memory.
         kiln::Function<std::string()> databasePath;
+        // Direct Boot: the file can't be read before the user first unlocks the phone.
+        kiln::Function<bool()> storageLocked;
     };
     // The platform's scheduler (Android: JobScheduler). The default runs work in this process on
     // the main dispatcher, ignoring constraints, and keeps it in memory (the desktop, tests); an

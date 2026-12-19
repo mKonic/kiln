@@ -139,6 +139,9 @@ namespace kiln::work {
         Database& Db() {
             Database& db = RawDb();
             if (db.loaded) return db;
+            // Read now, the file would look missing, and the next save would replace it.
+            if (Host().storageLocked && Host().storageLocked())
+                throw std::logic_error("work: the kept works can't be read before the user first unlocks the phone (Direct Boot)");
             db.loaded = true;
             db.path = Host().databasePath ? Host().databasePath() : std::string();
             if (db.path.empty()) return db;
