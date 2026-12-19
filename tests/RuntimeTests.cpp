@@ -105,6 +105,47 @@ TEST(KeyedChildrenMoveWithTheirState) {
     CHECK_EQ(*slots[2], 200);
 }
 
+TEST(TrailingRememberedValuesAreForgottenWithAKeyedChange) {
+    // androidx 18b3b3fa5d0: values remembered after a keyed child, dropped in the recomposition
+    // that also changes, adds, moves or removes that child.
+    struct Value final : RememberObserver {
+        std::vector<std::string>& log;
+        std::string name;
+        Value(std::vector<std::string>& l, std::string n) : log(l), name(std::move(n)) {}
+        void OnRemembered() override { log.push_back("+" + name); }
+        void OnForgotten() override { log.push_back("-" + name); }
+        void OnAbandoned() override { log.push_back("x" + name); }
+    };
+    for (const auto& [before, after] : std::vector<std::pair<std::vector<int>, std::vector<int>>>{
+             { { 1 }, { 2 } }, { { 1, 2 }, { 2, 1 } }, { { 1 }, { 1, 2 } }, { { 1, 2 }, { 2 } }, { { 1 }, {} } }) {
+        Dispatcher dispatcher;
+        Node root("root");
+        std::vector<std::string> log;
+        State<bool> changed{ false };
+        {
+            Composition comp(root, dispatcher);
+            comp.SetContent([&] {
+                Composition& c = *Composition::Current();
+                for (int id : changed.Get() ? after : before)
+                    c.Child([&, id] { Composition::Current()->Remember<Value>([&] { return Value(log, "child" + std::to_string(id)); }); }, Key(id));
+                if (changed.Get()) return;
+                c.Remember<Value>([&] { return Value(log, "tail1"); }, {}, Key(101));
+                c.Remember<Value>([&] { return Value(log, "tail2"); }, {}, Key(102));
+            });
+            comp.Recompose();
+            log.clear();
+            changed.Set(true);
+            Observation::ApplyChanges();
+            dispatcher.RunPending();
+            comp.Recompose();
+            CHECK(std::ranges::count(log, "-tail1") == 1 && std::ranges::count(log, "-tail2") == 1);
+            for (int id : before)
+                CHECK(std::ranges::count(log, "-child" + std::to_string(id)) == (std::ranges::find(after, id) == after.end() ? 1 : 0));
+        }
+        CHECK(std::ranges::count(log, "-tail1") == 1);   // and once only
+    }
+}
+
 TEST(NodesAreReusedAndRemoved) {
     Node root("root");
     Composition c(root);
