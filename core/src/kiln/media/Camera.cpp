@@ -719,6 +719,12 @@ namespace kiln::media {
             return std::nullopt;
         }
 
+        bool CanUseRegularOwner(StillBufferFormat format) const {
+            return Host().openRegularPreview && !group && !outputs.privateAnalysis && options.physicalCameras.Empty() &&
+                (!options.videoCapture || !options.imageAnalysis) &&
+                (!options.imageCapture || (format == StillBufferFormat::Jpeg && options.imageCapture->flashMode != FlashMode::Screen));
+        }
+
         ui::IntSize ChooseRecordingSize(bool persistent) const {
             // Binding another camera to a persistent encoder requires its preferred size. A
             // custom preview window has an unknown consumer, and dedicated sessions negotiate
@@ -734,7 +740,7 @@ namespace kiln::media {
                 streams.push_back({ outputs.stillBufferFormat == StillBufferFormat::JpegR ? Kind::JpegUltraHdr : Kind::Jpeg, outputs.jpegSize });
             if (outputs.analysisSize.width > 0)
                 streams.push_back({ outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, outputs.analysisSize });
-            streams.push_back({ Kind::Encoder, videoSize });
+            streams.push_back({ CanUseRegularOwner(outputs.stillBufferFormat) ? Kind::Recorder : Kind::Encoder, videoSize });
             const CameraSessionParameters parameters{ .stabilization = stabilization, .targetFps = options.targetFrameRate };
             if (QueryCameraSessionSupport(info.id, streams, parameters) != Support::Unsupported) return videoSize;
             for (std::size_t i = 1; i < recordingSizes.size(); ++i) {
@@ -817,7 +823,7 @@ namespace kiln::media {
                 const CameraSessionParameters parameters{ .stabilization = choice.stab, .targetFps = choice.fps };
                 if (!options.videoCapture)
                     return QueryCameraSessionSupport(info.id, streams, parameters) == Support::Supported ? std::optional(resolved) : std::nullopt;
-                streams.push_back({Kind::Encoder});
+                streams.push_back({CanUseRegularOwner(resolved.stillFormat) ? Kind::Recorder : Kind::Encoder});
                 auto accepts = [&](ui::IntSize size) {
                     if (size.width <= 0) return false;
                     streams.back().size = size;
@@ -1573,11 +1579,8 @@ namespace kiln::media {
         else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
         else if (raw) m.handle = Host().openRaw(m.info.id, std::move(callbacks));
         else {
-            const bool regularVideo = options.videoCapture && m.videoSize.width > 0 && !options.imageAnalysis;
-            if (Host().openRegularPreview && !m.group && !m.outputs.privateAnalysis && (!options.videoCapture || regularVideo) && routes.Empty() &&
-                (!options.imageCapture || (m.outputs.stillBufferFormat == StillBufferFormat::Jpeg &&
-                    options.imageCapture->flashMode != FlashMode::Screen)))
-                m.handle = Host().openRegularPreview(m.info.id, PreviewSize(), m.outputs, regularVideo ? m.videoSize : ui::IntSize{}, callbacks);
+            if (m.CanUseRegularOwner(m.outputs.stillBufferFormat) && (!options.videoCapture || m.videoSize.width > 0))
+                m.handle = Host().openRegularPreview(m.info.id, PreviewSize(), m.outputs, m.videoSize, callbacks);
             if (!m.handle) m.handle = Host().open(m.info.id, std::move(callbacks));
         }
         if (!m.handle) m.OnError(CameraState::Error::CameraFatal, "the camera cannot be opened");

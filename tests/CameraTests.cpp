@@ -642,7 +642,7 @@ TEST(CameraRegularPreviewOwnerReceivesOrdinaryAndResolvedEncoder) {
     };
     SetCameraHost(std::move(host));
     kiln::media::detail::SetCameraSessionQuery([](std::string_view, std::span<const CameraSessionStream> streams, const CameraSessionParameters&) {
-        CHECK((streams.size() == 2 && streams.back().kind == CameraSessionStreamKind::Encoder && streams.back().size == ui::IntSize{1280, 720}));
+        CHECK((streams.size() == 2 && streams.back().kind == CameraSessionStreamKind::Recorder && streams.back().size == ui::IntSize{1280, 720}));
         return CameraSessionSupport::Supported;
     });
     CameraOptions options{ .videoCapture = VideoCaptureOptions{ .qualitySelector = { .qualities = {Quality::Hd} } } };

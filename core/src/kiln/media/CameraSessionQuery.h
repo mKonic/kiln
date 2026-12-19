@@ -10,7 +10,8 @@ namespace kiln::media {
     enum class CameraSessionSupport { Unknown = -1, Unsupported = 0, Supported = 1 };
     enum class CameraSessionStreamKind {
         Preview, // SurfaceHolder; use EmbeddedPreview for Kiln's GPU ImageReader viewfinder.
-        Encoder, Yuv, PrivateAnalysis, Jpeg, JpegUltraHdr, Raw, P010, EmbeddedPreview
+        Encoder, Yuv, PrivateAnalysis, Jpeg, JpegUltraHdr, Raw, P010, EmbeddedPreview,
+        Recorder, // Ordinary SDR VideoCapture: SurfaceTexture on affected cameras, MediaCodec otherwise.
     };
 
     struct CameraSessionStream {

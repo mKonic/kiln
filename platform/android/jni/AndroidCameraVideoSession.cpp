@@ -18,7 +18,7 @@ namespace kiln::android {
             jvm::Global<jobject> java;
             media::CameraHost::Callbacks callbacks;
             rt::Dispatcher* main = nullptr;
-            bool open = false, closed = false, regularPreview = false;
+            bool open = false, closed = false, regularPreview = false, processRecording = false;
             std::mutex analysisMutex;
             std::shared_ptr<AndroidCameraAnalysis> analysis;
             ui::IntSize analysisSize;
@@ -61,10 +61,11 @@ namespace kiln::android {
             }
             // The analyzer worker can finish outside both camera locks.
         }
-        void JNICALL Opened(JNIEnv*, jclass, jlong handle) {
-            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d] {
+        void JNICALL Opened(JNIEnv*, jclass, jlong handle, jboolean processRecording) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, processRecording] {
                 if (d->closed || d->open) return;
                 d->open = true;
+                d->processRecording = processRecording;
                 if (d->callbacks.onOpened) d->callbacks.onOpened();
             });
         }
@@ -136,7 +137,7 @@ namespace kiln::android {
             static const auto type = [env] {
                 auto cls = jvm::FindClass("dev/kiln/KilnCameraSurfaceSession");
                 const JNINativeMethod methods[] = {
-                    { "nativeOpened", "(J)V", reinterpret_cast<void*>(&Opened) },
+                    { "nativeOpened", "(JZ)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeReleaseAnalysis", "(J)V", reinterpret_cast<void*>(&ReleaseAnalysis) },
                     { "nativeJpegStarted", "(JJ)V", reinterpret_cast<void*>(&JpegStarted) },
                     { "nativeEncoderStarted", "(JJJZ)Z", reinterpret_cast<void*>(&EncoderStarted) },
@@ -159,6 +160,10 @@ namespace kiln::android {
     bool IsDirectVideoCameraOpen(std::uint64_t handle) {
         const auto d = Find(handle);
         return d && d->open && !d->closed;
+    }
+    bool UsesRecordingProcessor(std::uint64_t handle) {
+        const auto d = Find(handle);
+        return d && d->processRecording;
     }
     static std::uint64_t Open(const std::string& id, ui::IntSize size, media::HighSpeedFrameRate fps, bool withPreview,
                               std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks, bool regularPreview = false, ui::IntSize analysis = {}, ui::IntSize jpeg = {}, ui::IntSize encoder = {}) {
@@ -274,10 +279,10 @@ namespace kiln::android {
         if (done) done({}, "The regular camera could not queue a JPEG capture.");
     }
     bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output, ui::IntSize size,
-                               kiln::Function<void()> failed, PersistentVideoSource* source) {
+                               kiln::Function<void()> failed, SensorVideoSource* source) {
         auto d = Find(handle);
         if (!d || !d->java || d->closed || !d->open) return !output.nativeWindow;
-        if (source && (!d->regularPreview || size != d->encoderSize)) return false;
+        if (source && (!d->regularPreview || (source->persistent && size != d->encoderSize))) return false;
         if (output.nativeWindow && (d->encoderToken || (d->regularPreview && d->encoderSize.width <= 0))) return false;
         const auto token = output.nativeWindow ? d->nextEncoder++ : 0;
         d->encoderToken = token;
@@ -294,7 +299,7 @@ namespace kiln::android {
                 const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(), jlong(token),
                     jlong(source ? source->recording : 0), jint(size.width), jint(size.height));
                 jvm::Check(env);
-                if (success && source) {
+                if (success && source && source->persistent) {
                     source->released = [peer = d->java, handle, recording = source->recording](std::uint64_t next) {
                         // Camera2 can replace a session on the same device synchronously.
                         if (next == handle) return true;

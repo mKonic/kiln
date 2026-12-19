@@ -3,6 +3,7 @@ package dev.kiln;
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.graphics.ImageFormat;
+import android.graphics.SurfaceTexture;
 import android.hardware.HardwareBuffer;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
@@ -72,7 +73,7 @@ final class KilnCameraSessionQuery {
                 if (role != 0) output.setStreamUseCase(role);
                 if (sensor != null) output.setPhysicalCameraId(sensor);
                 outputs.add(output);
-                recording |= kind == 1;
+                recording |= kind == 1 || kind == 9;
             }
             final var setup = manager.getCameraDeviceSetup(id);
             final var configuration = new SessionConfiguration(highSpeed ? SessionConfiguration.SESSION_HIGH_SPEED
@@ -90,6 +91,8 @@ final class KilnCameraSessionQuery {
             switch (kind) {
                 case 0: return new OutputConfiguration(size, SurfaceHolder.class);
                 case 1: return new OutputConfiguration(size, MediaCodec.class);
+                case 9: return KilnCameraProcessingQuirk.enabled() ? new OutputConfiguration(size, SurfaceTexture.class)
+                        : new OutputConfiguration(size, MediaCodec.class);
                 case 2: return new OutputConfiguration(ImageFormat.YUV_420_888, size);
                 case 8: // Embedded preview is backed by a GPU-sampled PRIVATE ImageReader.
                 case 3: return new OutputConfiguration(ImageFormat.PRIVATE, size, HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE);

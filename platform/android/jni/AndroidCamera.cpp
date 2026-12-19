@@ -1393,8 +1393,11 @@ namespace kiln::android {
         }
 
         bool AttachDirectEncoder(const std::shared_ptr<Recorder>& r, std::uint64_t camera) {
-            PersistentVideoSource source{ .recording = r->id };
-            if (r->config.persistent) {
+            // The processor forwards the SurfaceTexture's sensor time even on API 31/32,
+            // which cannot request a monotonic output timestamp base.
+            const bool sensorClock = r->config.persistent || UsesRecordingProcessor(camera);
+            SensorVideoSource source{ .recording = r->id, .persistent = r->config.persistent };
+            if (sensorClock) {
                 source.started = [weak = std::weak_ptr(r)](std::int64_t sensorNs, bool realtime) {
                     const auto recorder = weak.lock();
                     if (!recorder) return false;
@@ -1411,8 +1414,8 @@ namespace kiln::android {
             }
             if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->input }, r->config.size, [id = r->id] {
                     StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
-                }, r->config.persistent ? &source : nullptr)) return false;
-            if (r->config.persistent) {
+                }, sensorClock ? &source : nullptr)) return false;
+            if (sensorClock) {
                 r->sourceReleased = std::move(source.released);
                 std::lock_guard lock(r->muxMutex);
                 r->videoAttached = true;

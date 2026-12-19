@@ -34,9 +34,13 @@ final class KilnCameraCompositor implements AutoCloseable {
     private static native void nativeError(long handle);
 
     KilnCameraCompositor(int[] sizes, long handle) {
+        this(sizes, () -> nativeError(handle));
+    }
+
+    KilnCameraCompositor(int[] sizes, Runnable onError) {
         if (sizes.length != 2 && sizes.length != 4) throw new IllegalArgumentException("One or two input sizes are required");
         for (int size : sizes) if (size <= 0) throw new IllegalArgumentException("Invalid camera input size");
-        onError = () -> nativeError(handle);
+        this.onError = onError;
         inputs = new KilnCameraCompositorGl.Input[sizes.length / 2];
         producerWindows = new Surface[inputs.length];
         thread.start();
