@@ -140,8 +140,11 @@ namespace kiln::foundation {
 
     struct TextContextMenuToolbarHandler::Session final : TextContextMenuSession {
         rt::Channel<int> closed{ 1 };
-        void Close() override { closed.TrySend(0); }
+        bool ended = false;
+        void Close() override { ended = true; closed.TrySend(0); }
     };
+
+    bool TextContextMenuToolbarHandler::IsActive() const { return m_Active && m_Session && !m_Session->ended; }
 
     TextContextMenuToolbarHandler::~TextContextMenuToolbarHandler() {
         m_Alive.reset();

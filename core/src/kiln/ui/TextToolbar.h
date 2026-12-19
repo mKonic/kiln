@@ -45,6 +45,8 @@ namespace kiln::ui {
         virtual std::vector<TextToolbarEntry> Entries() = 0;
         virtual void OnEntryClicked(std::size_t index) = 0;
         virtual void OnClosed() = 0;
+        // False once the session is ending: the toolbar keeps its items and place as it fades out.
+        virtual bool IsActive() const { return true; }
     };
 
     // TextClassification as the menu needs it: the handle the host keeps the object under, the

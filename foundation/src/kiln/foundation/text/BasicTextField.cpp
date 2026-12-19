@@ -241,7 +241,7 @@ namespace kiln::foundation {
                 selection->toolbarHandler = &toolbar;
                 toolbar.onShow = [this] { return OnToolbarShow(this, alive); };
                 toolbar.onHide = [this] { selection->SetTextToolbarShown(false); };
-                toolbar.computeContentBounds = [this]() -> std::optional<Rect> { return selection->DerivedVisibleContentBounds().value_or(Rect{}); };
+                toolbar.computeContentBounds = [this]() -> std::optional<Rect> { return selection->DerivedVisibleContentBounds(); };
                 ime = std::make_unique<ImeEditCommandScope>(*transformed);
                 stateAlive = s.AliveToken();
                 imeListener = s.AddNotifyImeListener([this](const TextFieldCharSequence&, const TextFieldCharSequence&, bool restartIme) {
@@ -709,11 +709,14 @@ namespace kiln::foundation {
                     else if (!readOnly && f->owner) f->owner->ShowSoftKeyboard();
                     return true;
                 };
-                c.onLongClick = [weak] {
+                c.onLongClick = [weak, enabled] {
                     auto f = weak.lock();
-                    if (!f) return true;
+                    if (!f || !enabled) return false;
                     if (!f->IsFocused()) f->RequestFocus();
-                    f->selection->UpdateTextToolbarState(TextToolbarState::Selection);
+                    // Focusing outside touch mode ends direct touch, which the toolbar needs.
+                    f->selection->SetDirectTouchInteraction(true);
+                    f->selection->UpdateTextToolbarState(f->transformed->VisualText().selection.Collapsed() ? TextToolbarState::Cursor
+                                                                                                            : TextToolbarState::Selection);
                     return true;
                 };
                 if (!text.selection.Collapsed() && !params.isPassword) {

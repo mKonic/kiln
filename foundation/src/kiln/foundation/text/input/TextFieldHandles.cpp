@@ -5,7 +5,9 @@
 #include "kiln/foundation/Draw.h"
 #include "kiln/foundation/Layouts.h"
 #include "kiln/foundation/text/Selection.h"
+#include "kiln/foundation/Semantics.h"
 #include "kiln/foundation/text/HandlePopup.h"
+#include "kiln/foundation/text/HandleShape.h"
 #include "kiln/ui/LayoutNode.h"
 
 #include <cmath>
@@ -51,15 +53,21 @@ namespace kiln::foundation {
             // cursor, towards the point for a selection handle).
             m = SizeIn(std::move(m), Dp(kMinTouchTargetDp), Dp(kMinTouchTargetDp), Dp::Unspecified(), Dp::Unspecified(), false);
             const float iconWidth = kind == Kind::Cursor ? kCursorHandleWidthDp : kHandleSizeDp;
-            m = DrawBehind(std::move(m), [sp, kind, isLeft, color, iconWidth](DrawScope& d) {
-                const float w = d.ToPx(Dp(iconWidth)), h = d.ToPx(Dp(kHandleSizeDp));
-                const ui::Size box = d.GetSize();
+            m = WrapContent(std::move(m), Axis::Both, kind == Kind::Cursor ? Alignment::TopCenter()
+                                                      : isLeft ? ui::AbsoluteAlignment::TopRight() : ui::AbsoluteAlignment::TopLeft());
+            m = SizeMod(std::move(m), Dp(iconWidth), Dp(kHandleSizeDp));
+            m = Semantics(std::move(m), [sp, kind, isLeft](SemanticsConfiguration& sc) {
+                sc.shape = HandleOutline(kind == Kind::Cursor ? HandleShape::Cursor : isLeft ? HandleShape::SelectionLeft : HandleShape::SelectionRight);
+                if (kind != Kind::Cursor && std::isnan(sp->GetSelectionHandleState(kind == Kind::Start, true).position.x)) sc.hideFromAccessibility = true;
+            });
+            m = DrawBehind(std::move(m), [sp, kind, isLeft, color](DrawScope& d) {
+                const float w = d.GetSize().width, h = d.GetSize().height;
                 if (kind == Kind::Cursor) {
                     // drawCursorHandle: the image turned 45 degrees around its top-left corner,
                     // moved right by the radius.
                     const float radius = w / 2;
                     d.Save();
-                    d.Translate({ (box.width - w) / 2 + radius, 0 });
+                    d.Translate({ radius, 0 });
                     d.Rotate(45, { 0, 0 });
                     d.DrawPath(HandlePath(radius), color);
                     d.Restore();
@@ -68,10 +76,8 @@ namespace kiln::foundation {
                 // iconVisible: the handle has a position.
                 const TextFieldHandleState st = sp->GetSelectionHandleState(kind == Kind::Start, true);
                 if (std::isnan(st.position.x)) return;
-                const float left = isLeft ? box.width - w : 0;   // Arrangement.Absolute.Right / Left
                 const float radius = w / 2;
                 d.Save();
-                d.Translate({ left, 0 });
                 if (isLeft) d.Scale(-1, 1, { w / 2, h / 2 });
                 d.DrawPath(HandlePath(radius), color);
                 d.Restore();

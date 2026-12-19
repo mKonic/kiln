@@ -131,6 +131,7 @@ namespace kiln::foundation {
         std::vector<ui::TextToolbarEntry> Entries() override;
         void OnEntryClicked(std::size_t index) override;
         void OnClosed() override;
+        bool IsActive() const override;
 
     private:
         struct Session;

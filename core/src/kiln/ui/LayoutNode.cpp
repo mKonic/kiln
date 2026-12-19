@@ -2560,9 +2560,22 @@ namespace kiln::ui {
 
     void Owner::ToolbarObserver::OnStateChanged() {
         // onDataChange invalidates the menu; onPositionChange invalidates the content rect.
-        if (!owner->m_ToolbarClient) return;
-        if (bounds) owner->ReadToolbarBounds();
-        else owner->ReadToolbarEntries();
+        if (owner->m_ToolbarClient) owner->InvalidateToolbar(bounds ? 2 : 1);
+    }
+    void Owner::InvalidateToolbar(int what) {
+        // Posted, so what ends the session (Copy, a cleared selection) does so before the menu
+        // would change under the fade.
+        if (!m_ToolbarClient->IsActive()) return;
+        const bool posted = m_ToolbarPending != 0;
+        m_ToolbarPending |= what;
+        if (posted) return;
+        rt::Dispatcher::Main().Post([this, alive = std::weak_ptr(m_ToolbarAlive)] {
+            if (alive.expired()) return;
+            const int pending = std::exchange(m_ToolbarPending, 0);
+            if (!m_ToolbarClient || !m_ToolbarClient->IsActive()) return;
+            if (pending & 1) ReadToolbarEntries();
+            if ((pending & 2) && m_ToolbarClient) ReadToolbarBounds();
+        });
     }
     void Owner::ReadToolbarEntries() {
         std::vector<TextToolbarEntry> entries;

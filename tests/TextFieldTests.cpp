@@ -747,6 +747,93 @@ TEST(LongPressSelectsAWordWithHandlesAndToolbar) {
     CHECK(!h.owner.TextToolbarShown());
 }
 
+TEST(ToolbarKeepsItsItemsAndPlaceWhileItIsDismissed) {
+    // isTextContextMenuToolbarDismissAnimationFixEnabled: neither Copy nor a cleared selection
+    // changes or moves the menu that is fading out.
+    for (const bool copy : { true, false }) {
+        FieldHarness h;
+        h.owner.Config().longPressTimeoutMillis = 40;
+        std::vector<std::string> log;
+        ui::Owner::TextToolbarHost host;
+        host.show = [&](ui::Rect, const std::vector<ui::TextToolbarEntry>&) { log.push_back("show"); return true; };
+        host.update = [&](const std::vector<ui::TextToolbarEntry>&) { log.push_back("update"); };
+        host.move = [&](ui::Rect) { log.push_back("move"); };
+        host.hide = [&] { log.push_back("hide"); };
+        h.owner.SetTextToolbarHost(host);
+        TextFieldState state("hello big world");
+        h.comp.SetContent([&] { Column(Modifier{}, [&] { BasicTextField(state, {}, Style20()); }); });
+        h.Pump({ 300, 300 });
+        SendPointer(h, ui::PointerType::Touch, ui::PointerEventType::Press, 75, 10, true);
+        WaitMs(h, 80);
+        SendPointer(h, ui::PointerType::Touch, ui::PointerEventType::Release, 75, 10, false);
+        h.Pump({ 300, 300 });
+        CHECK(h.owner.TextToolbarShown());
+        log.clear();
+        if (copy) CHECK(tests::ClickToolbar(h.owner, ui::TextToolbarItemId::Copy));
+        else state.Edit([](TextFieldBuffer& b) { b.PlaceCursorAtEnd(); });
+        h.Pump({ 300, 300 });
+        rt::Dispatcher::Main().RunPending();
+        CHECK(state.Selection().Collapsed());
+        CHECK(log == std::vector<std::string>{ "hide" });
+    }
+}
+
+TEST(FieldLongClickActionShowsTheToolbarOutsideTouchMode) {
+    for (const bool enabled : { true, false }) {
+        FieldHarness h;
+        h.owner.SetClipboardText("clip");
+        TextFieldState state("hello");
+        auto options = Style20();
+        options.enabled = enabled;
+        h.comp.SetContent([&] { Column(Modifier{}, [&] { BasicTextField(state, {}, options); }); });
+        h.Pump({ 300, 300 });
+        h.owner.SetInputMode(ui::InputMode::Keyboard);
+        h.owner.Accessibility().SetEnabled(true);
+        kiln::Function<bool()> longClick;
+        for (const auto& [id, n] : h.owner.Accessibility().Nodes())
+            if (n.config.editableText) longClick = n.config.onLongClick;
+        CHECK(bool(longClick));
+        if (!longClick) continue;
+        CHECK_EQ(longClick(), enabled);
+        h.Pump({ 300, 300 });
+        rt::Dispatcher::Main().RunPending();
+        CHECK_EQ(h.owner.TextToolbarShown(), enabled);   // a collapsed selection: the cursor's toolbar
+    }
+}
+
+TEST(SelectionHandlesReportTheirIconOutlines) {
+    FieldHarness h;
+    h.owner.Config().longPressTimeoutMillis = 40;
+    TextFieldState state("hello big world");
+    h.comp.SetContent([&] { Column(Modifier{}, [&] { BasicTextField(state, {}, Style20()); }); });
+    h.Pump({ 300, 300 });
+    SendPointer(h, ui::PointerType::Touch, ui::PointerEventType::Press, 75, 10, true);
+    WaitMs(h, 80);
+    SendPointer(h, ui::PointerType::Touch, ui::PointerEventType::Release, 75, 10, false);
+    h.Pump({ 300, 300 });
+    auto& a11y = h.owner.Accessibility();
+    a11y.SetEnabled(true);
+    std::vector<ui::Rect> boxes;
+    for (const auto& [id, n] : a11y.Nodes()) {
+        if (!n.config.shape || n.config.editableText) continue;
+        const auto x = a11y.ExtraData(id, ui::a11y::kExtraDataShapeRegionKey, {});
+        if (x.shapeOutline.empty()) continue;
+        ui::Rect b{ INFINITY, INFINITY, -INFINITY, -INFINITY };
+        for (const auto& p : x.shapeOutline[0].points)
+            b = { std::min(b.left, p.x), std::min(b.top, p.y), std::max(b.right, p.x), std::max(b.bottom, p.y) };
+        boxes.push_back(b);
+    }
+    std::ranges::sort(boxes, {}, &ui::Rect::left);
+    // "big" is 60..90: the 25 px icons left of its start and right of its end, below the line,
+    // not the 40 px touch targets.
+    CHECK_EQ(int(boxes.size()), 2);
+    if (boxes.size() == 2) {
+        CHECK(std::abs(boxes[0].left - 35) < 0.1f && std::abs(boxes[0].right - 60) < 0.1f);
+        CHECK(std::abs(boxes[1].left - 90) < 0.1f && std::abs(boxes[1].right - 115) < 0.1f);
+        CHECK(std::abs(boxes[0].Height() - 25) < 0.1f);
+    }
+}
+
 TEST(TextContextMenuBuilderTidiesAndFilters) {
     TextContextMenuBuilderScope b;
     auto noop = [](TextContextMenuSession&) {};

@@ -9,6 +9,7 @@
 #include "kiln/ui/Draw.h"
 #include "kiln/ui/Geometry.h"
 
+#include <algorithm>
 #include <memory>
 
 namespace kiln::foundation {
@@ -23,9 +24,11 @@ namespace kiln::foundation {
         static CornerSize Of(Dp d) { return { d.value, 0, 0 }; }
         static CornerSize Px(float p) { return { 0, p, 0 }; }
         static CornerSize Percent(float p) { return { 0, 0, p }; }
-        float ToPx(Size shape, const ui::Density& d) const { return d.ToPx(Dp(dp)) + px + shape.MinDimension() * percent / 100.0f; }
+        float ToPx(Size shape, const ui::Density& d) const { return std::max(d.ToPx(Dp(dp)) + px + shape.MinDimension() * percent / 100.0f, 0.0f); }
         static CornerSize Lerp(const CornerSize& a, const CornerSize& b, float t) {
-            return { a.dp + (b.dp - a.dp) * t, a.px + (b.px - a.px) * t, a.percent + (b.percent - a.percent) * t };
+            // Overshooting animations can extrapolate to a negative size, which is no corner.
+            const CornerSize r{ a.dp + (b.dp - a.dp) * t, a.px + (b.px - a.px) * t, a.percent + (b.percent - a.percent) * t };
+            return r.dp <= 0 && r.px <= 0 && r.percent <= 0 ? CornerSize{} : r;
         }
         bool operator==(const CornerSize&) const = default;
     };

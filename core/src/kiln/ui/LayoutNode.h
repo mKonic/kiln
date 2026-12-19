@@ -978,6 +978,9 @@ namespace kiln::ui {
         };
         ToolbarObserver m_ToolbarDataObserver, m_ToolbarBoundsObserver;
         void ReadToolbarEntries();
+        void InvalidateToolbar(int what);   // 1 entries, 2 bounds
+        int m_ToolbarPending = 0;
+        std::shared_ptr<char> m_ToolbarAlive = std::make_shared<char>();
         void ReadToolbarBounds();
         TextClassifierHost m_Classifier;
         rt::State<int> m_PasswordVisibility{ 3 };

@@ -3,7 +3,9 @@
 
 #include "kiln/foundation/text/Selection.h"
 #include <kiln/Function.h>
+#include "kiln/foundation/Semantics.h"
 #include "kiln/foundation/text/HandlePopup.h"
+#include "kiln/foundation/text/HandleShape.h"
 #include "kiln/foundation/Magnifier.h"
 
 #include "kiln/foundation/Compose.h"
@@ -1123,6 +1125,10 @@ namespace kiln::foundation {
                 SelectionManager* m = &manager;
                 Modifier mod = PointerInput(Modifier{}, rt::Keys(observer.get()), [observer](PointerInputScope& s) { return DetectDownAndDrag(s, observer); });
                 mod = SizeMod(std::move(mod), Dp{ kHandleWidthDp }, Dp{ kHandleHeightDp });
+                mod = Semantics(std::move(mod), [m, isStart, isLeft](SemanticsConfiguration& sc) {
+                    sc.shape = HandleOutline(isLeft ? HandleShape::SelectionLeft : HandleShape::SelectionRight);
+                    if (!(isStart ? m->startHandlePosition.Get() : m->endHandlePosition.Get())) sc.hideFromAccessibility = true;
+                });
                 mod = DrawBehind(std::move(mod), [m, isStart, isLeft, color](DrawScope& d) {
                     const auto p = isStart ? m->startHandlePosition.Get() : m->endHandlePosition.Get();
                     if (!p) return;   // iconVisible
@@ -1141,7 +1147,6 @@ namespace kiln::foundation {
                     }
                 });
                 Box(mod, Alignment::TopStart(), false, {}, rt::Key(isStart ? 1 : 2));
-                (void)isLeft;
             }
         }
 

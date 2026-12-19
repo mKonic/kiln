@@ -140,6 +140,10 @@ namespace kiln::foundation {
 
         float Axis(Offset o) const { return orientation == Orientation::Vertical ? o.y : o.x; }
         Offset Single(float v) const { return orientation == Orientation::Vertical ? Offset{ 0, v } : Offset{ v, 0 }; }
+        float PadSign() const {
+            const bool rtl = node && node->Owner() && node->Owner()->GetLayoutDirection() == LayoutDirection::Rtl;
+            return orientation == Orientation::Horizontal && rtl ? 1.0f : -1.0f;
+        }
         float Reverse(float v) const { return reverse ? -v : v; }
 
         // performScroll: pre -> self -> post, all in pixel (drag) direction. Returns consumed.
@@ -797,7 +801,8 @@ namespace kiln::foundation {
                 return true;
             };
         });
-        // Pad drags scroll the way the finger moves (Scrollable undoes its usual inversion).
+        // Pad drags scroll the way the finger moves: Scrollable's usual inversion, and the one
+        // reverseDirection adds for horizontal scrolling in RTL, are undone.
         if (!logic->indirect) {
             logic->indirect = std::make_shared<IndirectDragDetector>();
             std::weak_ptr<ScrollingLogic> w = logic;
@@ -807,10 +812,10 @@ namespace kiln::foundation {
             cb.startDragImmediately = [w] { auto l = w.lock(); return l && !l->stateAlive.expired() && l->state->IsScrollInProgress(); };
             cb.onStart = [w](Offset) { if (auto l = w.lock()) l->StartDrag(l->indirectDrag); };
             cb.onDelta = [w](Offset d) {
-                if (auto l = w.lock()) l->Dispatch(l->Single(-l->Axis(d)), NestedScrollSource::UserInput, l->indirectDrag);
+                if (auto l = w.lock()) l->Dispatch(l->Single(l->PadSign() * l->Axis(d)), NestedScrollSource::UserInput, l->indirectDrag);
             };
             cb.onStop = [w](Offset v) {
-                if (auto l = w.lock(); l && l->EndDrag(l->indirectDrag)) l->StartFling(l->Single(-l->Axis(v)));
+                if (auto l = w.lock(); l && l->EndDrag(l->indirectDrag)) l->StartFling(l->Single(l->PadSign() * l->Axis(v)));
             };
             cb.onCancel = [w] { if (auto l = w.lock()) l->EndDrag(l->indirectDrag); };
         }

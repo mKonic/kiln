@@ -592,6 +592,45 @@ TEST(IndirectPointerDragsScrollAndDraggable) {
     CHECK(dragged > 25 && dragged <= 40);
 }
 
+TEST(IndirectPointerScrollingIgnoresTheLayoutDirection) {
+    // isIndirectPointerRtlScrollDirectionFixEnabled: moving right on the pad scrolls a
+    // horizontal row forward, and left back, in either direction.
+    for (const LayoutDirection direction : { LayoutDirection::Ltr, LayoutDirection::Rtl }) {
+        ScrollState scroll;
+        Harness h;
+        FocusRequester focus;
+        h.Run([&] {
+            rt::Composition::Current()->Provide(LocalLayoutDirection, direction, [&] {
+                Row(HorizontalScroll(SizeMod(Modifier{}, Dp(100), Dp(50)), scroll), [&] {
+                    Box(Focusable(FocusRequesterModifier(SizeMod(Modifier{}, Dp(100), Dp(50)), focus)));
+                    for (int i = 0; i < 10; ++i) Box(SizeMod(Modifier{}, Dp(100), Dp(50)));
+                });
+            });
+        });
+        h.owner.SetInputMode(InputMode::Keyboard);
+        CHECK(focus.RequestFocus());
+        using A = RawIndirectPointerEvent::Action;
+        IndirectPointerAdapter adapter;
+        auto send = [&](A action, float x, int time) {
+            RawIndirectPointerEvent raw;
+            raw.action = action;
+            raw.uptimeMillis = time;
+            raw.axis = IndirectPointerEventPrimaryDirectionalMotionAxis::X;
+            raw.pointers.push_back({ 0, { x, 10 }, 1, {} });
+            IndirectPointerEvent event;
+            if (adapter.Convert(raw, event)) h.owner.DispatchIndirectPointerEvent(event);
+        };
+        send(A::Down, 10, 0);
+        send(A::Move, 60, 16);
+        send(A::Move, 110, 32);
+        const int forward = scroll.Value();
+        CHECK(forward > 60);
+        send(A::Move, 80, 48);
+        CHECK(scroll.Value() < forward);
+        send(A::Up, 80, 64);
+    }
+}
+
 TEST(IndirectDraggableStopsDeliveringEventsAfterCancellation) {
     float total = 0;
     std::vector<float> stopped;

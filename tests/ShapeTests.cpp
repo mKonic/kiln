@@ -20,6 +20,14 @@ TEST(CornerSizesConvert) {
     CHECK_EQ(mid.ToPx({ 100, 50 }, kD), (16.0f + 25.0f) / 2);
 }
 
+// ShapeInterpolationTests.testRoundedCornerToRoundedCorner_overshoot_isNotNegative
+TEST(CornerSizesStayPositiveWhenInterpolationOvershoots) {
+    CHECK(CornerSize::Lerp(CornerSize::Of(Dp(10)), CornerSize{}, 1.5f) == CornerSize{});
+    // 8 dp to 50%, past the end: the negative dp part still counts against the percent.
+    CHECK_EQ(CornerSize::Lerp(CornerSize::Of(Dp(8)), CornerSize::Percent(50), 1.5f).ToPx({ 100, 50 }, kD), 37.5f - 8.0f);
+    CHECK_EQ(CornerSize::Lerp(CornerSize::Of(Dp(50)), CornerSize::Percent(1), 1.5f).ToPx({ 100, 50 }, kD), 0.0f);
+}
+
 TEST(CornersScaleDownTogether) {
     // Start corners 40 + 40 exceed the min dimension 50: both scale by 50/80.
     auto s = RoundedCorner(CornerSize::Px(40), CornerSize::Px(10), CornerSize::Px(10), CornerSize::Px(40));
