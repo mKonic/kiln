@@ -995,7 +995,10 @@ namespace kiln::ui {
     void DrawScope::DrawVertices(const gfx::Vertices& v, const gfx::Brush& brush, float alpha, const gfx::ColorFilter* filter, gfx::BlendMode blendMode) {
         if (blendMode != gfx::BlendMode::SrcOver) { WithBlend(*this, blendMode, [&] { DrawVertices(v, brush, alpha, filter); }); return; }
         if (m_Recording) { m_Recording->push_back([v, brush, alpha, f = Opt(filter)](DrawScope& d) { d.DrawVertices(v, brush, alpha, f ? &*f : nullptr); }); return; }
-        if (!m_Target.quads) return;
+        if (!m_Target.quads) {
+            if (auto* probe = detail::DrawInspection::current) probe->Vertices(m_State.m, v, brush, m_State.blend);
+            return;
+        }
         const float a = alpha * m_State.alpha;
         if (a <= 0) return;
         gfx::Brush shader = brush;

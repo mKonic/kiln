@@ -8,9 +8,15 @@
 
 namespace kiln::anim {
 
-    namespace { float g_Scale = 1.0f; }
-    float DurationScale() { return g_Scale; }
-    void SetDurationScale(float s) { g_Scale = s < 0 ? 0 : s; }
+    namespace {
+        rt::State<float>& Scale() {
+            static rt::State<float> scale{ 1.0f };
+            return scale;
+        }
+    }
+    float DurationScale() { return Scale().Peek(); }
+    const rt::State<float>& DurationScaleState() { return Scale(); }
+    void SetDurationScale(float s) { Scale().Set(s < 0 ? 0 : s); }
 
     Animatable::Animatable(Vec initial, int dims) : m_Value(initial), m_Target(initial), m_Dims(dims) {}
 

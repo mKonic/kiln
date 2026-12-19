@@ -158,6 +158,47 @@ it into the animated bounds. Set `fadeOnScaleLayer` on that resize mode to fade 
 fixed-size layer instead of the changing bounds. A local `VeilOut` or `UnveilIn` keeps
 the fade on the outer layer so the veil and content fade together.
 
+## Particles
+
+`Particles` from `kiln/foundation/Particles.h` moves many small sprites every frame and
+draws them over the content. The sprites come from a `TextureAtlas`: drawings, images and
+text packed into one image, numbered in the order you add them. The second type is data of
+your own for each particle, here its speed.
+
+<!-- prelude: #include <kiln/foundation/Particles.h> -->
+```cpp
+struct Speed { float x = 0, y = 0; };
+auto& confetti = kiln::rt::Composition::Current()->RememberNew<ParticlesState<Speed>>({}, {}, 300);
+auto& measurer = RememberTextMeasurer();
+const TextureAtlas& atlas = RememberTextureAtlas([&measurer](TextureAtlasScope& sprites) {
+    sprites.AddSprite({ Dp(12), Dp(12) }, [](DrawScope& s) { s.DrawCircle(Color::White()); });
+    sprites.AddText(measurer, "🎉");
+});
+
+Box(Particles(FillMax(Modifier{}, Axis::Both), confetti, atlas, [](ParticleUpdateScope& s, Particle& p, Speed& speed) {
+    p.centerX += speed.x * s.DeltaTimeSeconds();
+    p.centerY += speed.y * s.DeltaTimeSeconds();
+    p.alpha -= s.DeltaTimeSeconds();
+    if (p.alpha <= 0) s.Deactivate();
+}), Alignment::Center(), false, [&confetti] {
+    Button([&confetti] {
+        confetti.Spawn(40, [](ParticleSpawnScope& s, Particle& p, Speed& speed) {
+            p.centerX = s.containerSize.width / 2;
+            p.centerY = s.containerSize.height / 2;
+            p.width = p.height = s.ToPx(Dp(16));
+            p.spriteIndex = s.spawnIndex % 2;
+            speed = { float(s.spawnIndex * 20 - 400), -500 };
+        });
+    }, {}, {}, [] { Text("Celebrate"); });
+});
+```
+
+Sizes and positions are in pixels. Particles reuse your data, so set every field when you
+spawn one. Pass a `ParticleEmitter<Speed>(20, spawn)` after the update block for a steady
+stream of 20 a second. Frames stop while there is nothing to move, and with the device's
+animations turned off the particles are removed. To draw them yourself, use
+`SimulateParticles` for the movement and `DrawParticles` inside a `DrawBehind` or `Canvas`.
+
 ## Inspect a transition
 
 Wrap a `SharedTransitionLayout` or `AnimateBounds` example in

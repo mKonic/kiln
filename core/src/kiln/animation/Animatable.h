@@ -21,6 +21,8 @@ namespace kiln::anim {
     // Set by the host from Settings.Global.ANIMATOR_DURATION_SCALE.
     float DurationScale();
     void SetDurationScale(float scale);
+    // The scale as state, for code that waits for it to change.
+    const rt::State<float>& DurationScaleState();
 
     enum class EndReason : std::uint8_t { Finished, Interrupted, BoundReached };
     struct AnimationResult { EndReason reason; Vec endValue; Vec endVelocity; };
