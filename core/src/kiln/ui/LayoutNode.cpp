@@ -2583,8 +2583,13 @@ namespace kiln::ui {
         std::vector<TextToolbarEntry> entries;
         TextToolbarClient* client = m_ToolbarClient;
         rt::Observation::Track(m_ToolbarDataObserver, [&] { entries = client->Entries(); });
-        if (entries == m_ToolbarEntries) return;   // updateMenuItems: the same data changes nothing
+        auto selection = m_ToolbarHost.selection ? client->Selection() : std::nullopt;
+        if (entries == m_ToolbarEntries && selection == m_ToolbarSelection) return;   // updateMenuItems: the same data changes nothing
         m_ToolbarEntries = std::move(entries);
+        if (selection != m_ToolbarSelection) {
+            m_ToolbarSelection = std::move(selection);
+            m_ToolbarHost.selection(m_ToolbarSelection);
+        }
         if (m_ToolbarHost.update) m_ToolbarHost.update(m_ToolbarEntries);
     }
     void Owner::ReadToolbarBounds() {
@@ -2608,6 +2613,7 @@ namespace kiln::ui {
         m_ToolbarBoundsObserver.bounds = true;
         rt::Observation::Track(m_ToolbarDataObserver, [&] { m_ToolbarEntries = client->Entries(); });
         rt::Observation::Track(m_ToolbarBoundsObserver, [&] { m_ToolbarRect = client->ContentBounds(); });
+        if (m_ToolbarHost.selection) m_ToolbarHost.selection(m_ToolbarSelection = client->Selection());
         // onCreateActionMode: no items, no mode; the session ends at once.
         const bool started = m_ToolbarHost.show ? m_ToolbarHost.show(m_ToolbarRect, m_ToolbarEntries) : !m_ToolbarEntries.empty();
         if (!started) {

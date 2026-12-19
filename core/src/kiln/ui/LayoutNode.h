@@ -693,7 +693,11 @@ namespace kiln::ui {
             kiln::Function<void(const std::vector<TextToolbarEntry>&)> update;
             kiln::Function<void(Rect)> move;
             kiln::Function<void()> hide;
+            // ActionMode.setTextSelection / clearTextSelection (API 37.2): what the next show or
+            // update tells the mode. Unset before that, when Kiln classifies the text itself.
+            kiln::Function<void(const std::optional<TextToolbarSelection>&)> selection;
         };
+        bool ForwardsTextToolbarSelection() const { return bool(m_ToolbarHost.selection); }
         void SetTextToolbarHost(TextToolbarHost host) { m_ToolbarHost = std::move(host); }
         void ShowTextToolbar(TextToolbarClient* client);
         // Finishes the mode if `client` has it (no OnClosed: the client ended it).
@@ -969,6 +973,7 @@ namespace kiln::ui {
         TextToolbarClient* m_ToolbarClient = nullptr;
         Rect m_ToolbarRect;
         std::vector<TextToolbarEntry> m_ToolbarEntries;
+        std::optional<TextToolbarSelection> m_ToolbarSelection;
         // The provider's snapshot observer: entries and bounds, each re-read when what it read
         // changed.
         struct ToolbarObserver final : rt::Subscriber {

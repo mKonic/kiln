@@ -35,6 +35,15 @@ namespace kiln::ui {
         bool operator==(const TextToolbarEntry&) const = default;
     };
 
+    // TextContextMenuSelectionData: the selected text with some context around it, for a platform
+    // that classifies it itself.
+    struct TextToolbarSelection {
+        std::u16string text;
+        int start = 0, end = 0;   // start < end, inside text
+        std::vector<std::string> locales;
+        bool operator==(const TextToolbarSelection&) const = default;
+    };
+
     // What the toolbar shows: its entries and the content bounds in root pixels, both read
     // observed (a change updates the menu or moves it). A click goes to the entry; the toolbar
     // closing on its own (dismissed, or nothing to show) ends the session with OnClosed.
@@ -43,6 +52,8 @@ namespace kiln::ui {
         virtual ~TextToolbarClient() = default;
         virtual Rect ContentBounds() = 0;
         virtual std::vector<TextToolbarEntry> Entries() = 0;
+        // The selection that goes with the last Entries().
+        virtual std::optional<TextToolbarSelection> Selection() { return std::nullopt; }
         virtual void OnEntryClicked(std::size_t index) = 0;
         virtual void OnClosed() = 0;
         // False once the session is ending: the toolbar keeps its items and place as it fades out.

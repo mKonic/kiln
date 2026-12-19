@@ -4617,6 +4617,19 @@ TEST(LazyListItemDisappearanceAnimation) {
             CHECK(!f.nodes.count(1));
         }
     }
+    for (const bool lookahead : { false, true }) for (const bool reverse : { false, true }) {
+        // disappearingItemFollowsScroll: it moves with the item that took its place.
+        Fixture f({ 0, 1, 2, 3, 4, 5, 6 }, 40, reverse, nullptr, {}, nullptr, lookahead);
+        f.Change({ 0, 2, 3, 4, 5, 6 });
+        CHECK_EQ(f.Y(1), reverse ? 20.0f : 10.0f);
+        for (const int scrolled : { 4, 8, 12 }) {
+            f.state.ConsumeScrollDelta(4);
+            f.h.Pump();
+            CHECK_EQ(f.Y(1), reverse ? 20.0f + scrolled : 10.0f - scrolled);
+            CHECK_EQ(f.Y(1), f.Y(2));
+            f.h.Frames(1);
+        }
+    }
     {
         // reAddItemBeingAnimated_withoutAppearanceAnimation: straight back to opaque.
         Fixture f({ 0 }, 10);

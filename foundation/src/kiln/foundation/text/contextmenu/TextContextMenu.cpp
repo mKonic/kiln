@@ -36,6 +36,7 @@ namespace kiln::foundation {
 
     TextContextMenuData TextContextMenuBuilderScope::Build() const {
         TextContextMenuData out;
+        out.textSelection = textSelection;
         bool headIsSeparator = true;
         const TextContextMenuComponent* previous = nullptr;
         for (const auto& current : m_Components) {

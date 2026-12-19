@@ -66,6 +66,8 @@ namespace kiln::foundation {
 
     struct TextContextMenuData {
         std::vector<TextContextMenuComponent> components;
+        // The selected text the menu is for (text components only, never a password).
+        std::optional<ui::TextToolbarSelection> textSelection;
     };
 
     class TextContextMenuBuilderScope {
@@ -81,6 +83,7 @@ namespace kiln::foundation {
         void AddFilter(kiln::Function<bool(const TextContextMenuComponent&)> filter) { m_Filters.push_back(std::move(filter)); }
         // No separators first, last or twice in a row; items every filter keeps.
         TextContextMenuData Build() const;
+        std::optional<ui::TextToolbarSelection> textSelection;
 
     private:
         std::vector<TextContextMenuComponent> m_Components;
@@ -129,6 +132,7 @@ namespace kiln::foundation {
         // TextToolbarClient
         Rect ContentBounds() override;
         std::vector<ui::TextToolbarEntry> Entries() override;
+        std::optional<ui::TextToolbarSelection> Selection() override { return m_Data.textSelection; }
         void OnEntryClicked(std::size_t index) override;
         void OnClosed() override;
         bool IsActive() const override;

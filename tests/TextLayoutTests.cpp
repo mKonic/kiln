@@ -5,6 +5,7 @@
 #include "kiln/foundation/text/TextMeasurer.h"
 
 #include "kiln/foundation/Compose.h"
+#include "kiln/foundation/Scroll.h"
 #include "kiln/foundation/Semantics.h"
 #include "kiln/text/Paragraph.h"
 #include "kiln/ui/Focus.h"
@@ -992,6 +993,53 @@ namespace {
         // In a Column: the root would otherwise centre what is smaller than the window.
         foundation::Column(ui::Modifier{}, [policy, content = std::move(content)] { foundation::Layout(ui::Modifier{}, policy, content); });
     }
+}
+
+TEST(SelectionFollowsAScrollWithOneToolbarUpdate) {
+    // isSelectionPositionChangeOptimizationEnabled: the handles move with the layout, the
+    // toolbar once for all the selected texts.
+    SelectionHarness h;
+    int moves = 0;
+    ui::Rect toolbar;
+    ui::Owner::TextToolbarHost host;
+    host.show = [&](ui::Rect r, const std::vector<ui::TextToolbarEntry>&) { toolbar = r; return true; };
+    host.move = [&](ui::Rect r) { ++moves; toolbar = r; };
+    h.owner.SetTextToolbarHost(host);
+    foundation::SelectionState* state = nullptr;
+    foundation::ScrollState scroll;
+    h.Run([&] {
+        auto& s = foundation::RememberSelectionState();
+        state = &s;
+        foundation::SelectionContainer(s, ui::Modifier{}, [&] {
+            foundation::Column(foundation::VerticalScroll(foundation::SizeMod(ui::Modifier{}, ui::Dp(200), ui::Dp(150)), scroll), [] {
+                foundation::Box(foundation::SizeMod(ui::Modifier{}, ui::Dp(10), ui::Dp(50)));
+                for (int i = 0; i < 4; ++i) foundation::BasicText("text", {}, TextStyle(Sp(20)), {}, rt::Key(i + 1));
+                foundation::Box(foundation::SizeMod(ui::Modifier{}, ui::Dp(10), ui::Dp(300)));
+            });
+        });
+    });
+    // From the first text to the last.
+    h.Send(ui::PointerType::Touch, ui::PointerEventType::Press, 15, 60, true);
+    h.Wait(80);
+    h.Send(ui::PointerType::Touch, ui::PointerEventType::Move, 25, 100, true);
+    h.Send(ui::PointerType::Touch, ui::PointerEventType::Move, 25, 135, true);
+    h.Send(ui::PointerType::Touch, ui::PointerEventType::Release, 25, 135, false);
+    h.Pump();
+    CHECK_EQ(int(state->SelectedTexts().size()), 4);
+    CHECK(h.owner.TextToolbarShown());
+    const ui::Rect before = toolbar;
+    const auto handles = h.Handles();
+    CHECK_EQ(int(handles.size()), 2);
+    moves = 0;
+    scroll.ScrollBy(20);
+    h.comp.Recompose();
+    h.owner.MeasureAndLayout({ 300, 200 });
+    const auto moved = h.Handles();
+    CHECK(moved.size() == 2 && handles.size() == 2 && moved[0].at.y == handles[0].at.y - 20 && moved[1].at.y == handles[1].at.y - 20);
+    h.Pump();
+    h.Pump();
+    CHECK_EQ(moves, 1);
+    CHECK_NEAR(toolbar.top, before.top - 20, 1e-3f);
 }
 
 TEST(ApproachingTextKeepsItsLookaheadLayoutAndMovesByItsAlignment) {

@@ -350,6 +350,7 @@ namespace kiln::foundation {
             std::optional<SelectionLayout> previousSelectionLayout;
             bool isLongPressOrClickSelection = false;
             bool showToolbar = false;
+            bool positionChangePending = false;   // selected texts moved; the toolbar update is posted
             std::optional<Offset> previousPositionInWindow;
             std::map<std::int64_t, std::shared_ptr<ui::PinnableContainer>> pinned;
             std::shared_ptr<DefaultMouseObserver> mouseObserver;
@@ -443,10 +444,17 @@ namespace kiln::foundation {
 
             void Install() {
                 registrar->onPositionChange = [this](std::int64_t id) {
-                    if (registrar->subselections.Peek().count(id)) {
-                        UpdateHandleOffsets();
-                        UpdateSelectionToolbar();
-                    }
+                    // isSelectionPositionChangeOptimizationEnabled: a scroll moves every selected
+                    // text. The handles only follow their own; the toolbar follows once for all.
+                    if (!registrar->subselections.Peek().count(id)) return;
+                    const auto sel = selection.Peek();
+                    if (!sel || id == sel->start.selectableId || id == sel->end.selectableId) UpdateHandleOffsets();
+                    if (!showToolbar || positionChangePending) return;
+                    positionChangePending = true;
+                    rt::Dispatcher::Main().Post([this, a = std::weak_ptr<char>(alive)] {
+                        if (a.expired() || !std::exchange(positionChangePending, false)) return;
+                        if (showToolbar) UpdateSelectionToolbar();
+                    });
                 };
                 registrar->onSelectionUpdateStart = [this](bool touch, const Coordinates& c, Offset raw, Adjustment a) {
                     const ui::Size size = c.GetSize();
@@ -538,7 +546,7 @@ namespace kiln::foundation {
             }
 
             bool IsEntireContainerSelected() {
-                const auto& sorted = Sorted();
+                const auto& sorted = registrar->Selectables();   // any order
                 if (sorted.empty()) return true;
                 const auto& subs = registrar->subselections.Peek();
                 for (const auto& s : sorted) {
@@ -786,11 +794,16 @@ namespace kiln::foundation {
             // handle heights.
             std::optional<Rect> ContentRect() {
                 if (!selection.Peek() || !ContainerAttached()) return std::nullopt;
+                positionChangePending = false;
                 const auto& subs = registrar->subselections.Peek();
-                std::vector<std::pair<Selectable*, Selection>> pairs;
-                for (const auto& s : Sorted())
-                    if (auto it = subs.find(s->selectableId); it != subs.end()) pairs.emplace_back(s.get(), it->second);
-                if (pairs.size() > 2) pairs = { pairs.front(), pairs.back() };
+                const auto& sorted = Sorted();
+                const auto selected = [&](const auto& s) { return subs.contains(s->selectableId); };
+                std::vector<std::pair<Selectable*, Selection>> pairs;   // the first and last selected
+                if (const auto first = std::ranges::find_if(sorted, selected); first != sorted.end()) {
+                    const auto last = std::find_if(sorted.rbegin(), sorted.rend(), selected);
+                    pairs.emplace_back(first->get(), subs.at((*first)->selectableId));
+                    if (last->get() != first->get()) pairs.emplace_back(last->get(), subs.at((*last)->selectableId));
+                }
                 if (pairs.empty()) return std::nullopt;
                 Rect region{ INFINITY, INFINITY, -INFINITY, -INFINITY };
                 for (const auto& [s, sub] : pairs) {

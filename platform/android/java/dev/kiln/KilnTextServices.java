@@ -236,16 +236,18 @@ final class KilnTextServices {
         Session s = sessions.get(sessionId);
         if (s == null) { KilnNative.classifierResult(request, false, 0, 0, 0, null, false); return; }
         LocaleList ll = localesOf(locales);
+        // A toolbar that takes the selection classifies it itself.
+        boolean classify = !KilnToolbarSelection.supported();
         io.execute(() -> {
             Suggestion r = withSession(s, tc -> {
                 TextSelection.Request req = new TextSelection.Request.Builder(text, start, end)
-                        .setDefaultLocales(ll).setIncludeTextClassification(true).build();
+                        .setDefaultLocales(ll).setIncludeTextClassification(classify).build();
                 TextSelection sel = tc.suggestSelection(req);
                 Suggestion out = new Suggestion();
                 out.start = sel.getSelectionStartIndex();
                 out.end = sel.getSelectionEndIndex();
-                TextClassification c = sel.getTextClassification();
-                if (c == null) {
+                TextClassification c = classify ? sel.getTextClassification() : null;
+                if (classify && c == null) {
                     c = tc.classifyText(new TextClassification.Request.Builder(text, out.start, out.end).setDefaultLocales(ll).build());
                 }
                 if (c != null) out.classification = keep(c);

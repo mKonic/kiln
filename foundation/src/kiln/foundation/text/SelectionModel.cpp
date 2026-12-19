@@ -598,6 +598,8 @@ namespace kiln::foundation::selection {
 
     const std::vector<std::shared_ptr<Selectable>>& SelectionRegistrar::Sort(const Coordinates& container) {
         if (!m_Sorted) {
+            m_Sorted = true;
+            if (m_Selectables.size() <= 1) return m_Selectables;
             auto box = [&](const Selectable& s) -> std::pair<Offset, Offset> {
                 const auto c = s.GetLayoutCoordinates();
                 if (!c) return { {}, {} };
@@ -605,12 +607,16 @@ namespace kiln::foundation::selection {
                 const ui::Size size = c->GetSize();
                 return { tl, { tl.x + size.width, tl.y + size.height } };
             };
-            std::stable_sort(m_Selectables.begin(), m_Selectables.end(), [&](const auto& a, const auto& b) {
-                const auto [aTL, aBR] = box(*a);
-                const auto [bTL, bBR] = box(*b);
+            // Each one's box once, not at every comparison.
+            std::vector<std::pair<std::pair<Offset, Offset>, std::shared_ptr<Selectable>>> boxes;
+            boxes.reserve(m_Selectables.size());
+            for (auto& s : m_Selectables) { const auto b = box(*s); boxes.emplace_back(b, std::move(s)); }
+            std::stable_sort(boxes.begin(), boxes.end(), [](const auto& a, const auto& b) {
+                const auto& [aTL, aBR] = a.first;
+                const auto& [bTL, bBR] = b.first;
                 return InARow(aTL, aBR, bTL, bBR) ? aTL.x < bTL.x : aTL.y < bTL.y;
             });
-            m_Sorted = true;
+            for (std::size_t i = 0; i < boxes.size(); ++i) m_Selectables[i] = std::move(boxes[i].second);
         }
         return m_Selectables;
     }

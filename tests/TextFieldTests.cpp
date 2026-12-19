@@ -1,5 +1,6 @@
 #include "Check.h"
 #include <kiln/Function.h>
+#include "kiln/foundation/text/PlatformSelectionBehaviors.h"
 #include "kiln/foundation/text/input/TextFieldValue.h"
 #include "kiln/ui/Back.h"
 #include "kiln/foundation/contextmenu/ContextMenuUi.h"
@@ -940,6 +941,64 @@ TEST(SmartSelectionGrowsTheWordAndLeadsTheToolbar) {
     CHECK_EQ(processed, 0);
     CHECK(processedText == U("hello big world"));
     CHECK(!h.owner.TextToolbarShown());
+}
+
+// 42c24322db2: a toolbar that takes the selection (ActionMode.setTextSelection, API 37.2) gets it
+// with the menu and classifies it itself.
+TEST(ToolbarTakesTheSelectionInsteadOfAClassification) {
+    for (const bool password : { false, true }) {
+        FieldHarness h;
+        h.owner.Config().longPressTimeoutMillis = 40;
+        int classified = 0;
+        ui::TextClassifierHost classifier;
+        classifier.createSession = [](ui::SelectedTextType) { return 1; };
+        classifier.classifyText = [&](int, const std::u16string&, int, int, const std::vector<std::string>&, auto done) {
+            ++classified;
+            done(ui::TextClassificationInfo{ 8, { "Other" }, false });
+        };
+        h.owner.SetTextClassifierHost(classifier);
+        std::vector<std::optional<ui::TextToolbarSelection>> sent;
+        std::vector<std::string> log;
+        ui::Owner::TextToolbarHost host;
+        host.selection = [&](const std::optional<ui::TextToolbarSelection>& s) { sent.push_back(s); log.push_back("selection"); };
+        host.show = [&](ui::Rect, const std::vector<ui::TextToolbarEntry>&) { log.push_back("show"); return true; };
+        host.update = [&](const std::vector<ui::TextToolbarEntry>&) { log.push_back("update"); };
+        h.owner.SetTextToolbarHost(host);
+        TextFieldState state("hello big world");
+        h.comp.SetContent([&] {
+            Column(Modifier{}, [&] {
+                BasicTextFieldOptions o = Style20();
+                o.textStyle.span.localeList = "de-DE,en-US";
+                if (password) o.keyboardOptions.keyboardType = ui::KeyboardType::Password;
+                BasicTextField(state, {}, o);
+            });
+        });
+        h.Pump({ 300, 300 });
+        SendPointer(h, ui::PointerType::Touch, ui::PointerEventType::Press, 75, 10, true);
+        WaitMs(h, 80);
+        SendPointer(h, ui::PointerType::Touch, ui::PointerEventType::Release, 75, 10, false);
+        h.Pump({ 300, 300 });
+        CHECK(h.owner.TextToolbarShown());
+        CHECK_EQ(classified, 0);
+        CHECK(log == std::vector<std::string>({ "selection", "show" }));
+        CHECK_EQ(int(sent.size()), 1);
+        if (sent.size() != 1) continue;
+        if (password) { CHECK(!sent[0]); continue; }
+        CHECK((sent[0] == ui::TextToolbarSelection{ U("hello big world"), 6, 9, { "de-DE", "en-US" } }));
+        // The same items for another selection: still an update.
+        log.clear();
+        state.Edit([](TextFieldBuffer& b) { b.SetSelection(TextRange(0, 5)); });
+        h.Pump({ 300, 300 });
+        h.Pump({ 300, 300 });
+        CHECK(log == std::vector<std::string>({ "selection", "update" }));
+        CHECK(sent.back() && sent.back()->start == 0 && sent.back()->end == 5);
+    }
+    // createBoundedTextSelectionData: 240 characters of context, never half a surrogate pair.
+    const std::u16string pair = u"\U0001F600";
+    const std::u16string text = std::u16string(9, u'a') + pair + std::u16string(239, u'b') + U("SEL") + std::u16string(239, u'c') + pair + U("zz");
+    const auto bounded = BoundedTextSelection(text, TextRange(253, 250), {});
+    CHECK(bounded.text == std::u16string(239, u'b') + U("SEL") + std::u16string(239, u'c'));
+    CHECK(bounded.start == 239 && bounded.end == 242);
 }
 
 // 573825f8145: password fields (a password keyboard type, or a secure text field) get no smart

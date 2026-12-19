@@ -78,7 +78,7 @@ namespace kiln::foundation {
     }
 
     rt::Task<> PlatformSelectionBehaviors::ClassifyText(std::u16string text, TextRange selection) {
-        if (CanReuse(text, selection)) co_return;
+        if (text.empty() || selection.Collapsed() || CanReuse(text, selection)) co_return;
         const auto& host = m_Owner->TextClassifier();
         auto reply = std::make_shared<rt::Channel<std::optional<ui::TextClassificationInfo>>>(1);
         host.classifyText(Session(), text, selection.Min(), selection.Max(), m_Locales,
@@ -94,7 +94,7 @@ namespace kiln::foundation {
     }
 
     rt::Task<> PlatformSelectionBehaviors::OnShowSelectionToolbar(std::u16string text, TextRange selection) {
-        if (text.empty() || selection.Collapsed()) co_return;
+        if (m_Owner->ForwardsTextToolbarSelection()) co_return;
         co_await ClassifyText(std::move(text), selection);
     }
 
@@ -116,6 +116,10 @@ namespace kiln::foundation {
     void AddPlatformTextContextMenuItems(TextContextMenuBuilderScope& scope, ui::Owner* owner, bool editable, const std::u16string* text,
                                          std::optional<TextRange> selection, PlatformSelectionBehaviors* behaviors,
                                          const kiln::Function<void(TextContextMenuBuilderScope&)>& child) {
+        // Longer selections stay out of the Binder call to the toolbar's service.
+        constexpr int kMaxSelectionText = 10'000;
+        if (text && selection && !selection->Collapsed() && selection->Min() >= 0 && selection->Max() <= int(text->size()) && selection->Length() <= kMaxSelectionText)
+            scope.textSelection = BoundedTextSelection(*text, *selection, behaviors ? behaviors->Locales() : std::vector<std::string>{});
         if (!text || !selection || !behaviors) {
             child(scope);
             if (text && selection) AddProcessedTextContextMenuItems(scope, owner, editable, *text, *selection);
@@ -123,6 +127,16 @@ namespace kiln::foundation {
         }
         behaviors->AddSmartSelectionTextContextMenuItems(scope, *text, *selection, child);
         AddProcessedTextContextMenuItems(scope, owner, editable, *text, *selection);
+    }
+
+    ui::TextToolbarSelection BoundedTextSelection(const std::u16string& text, TextRange selection, std::vector<std::string> locales) {
+        constexpr int kContext = 240;
+        const int from = selection.Min(), to = selection.Max(), length = int(text.size());
+        // A surrogate pair at either edge stays whole or out.
+        int start = std::max(from - kContext, 0), end = std::min(to + kContext, length);
+        if (start > 0 && start < from && (text[std::size_t(start)] & 0xFC00) == 0xDC00) ++start;
+        if (end < length && end > to && (text[std::size_t(end - 1)] & 0xFC00) == 0xD800) --end;
+        return { text.substr(std::size_t(start), std::size_t(end - start)), from - start, to - start, std::move(locales) };
     }
 
     void AddProcessedTextContextMenuItems(TextContextMenuBuilderScope& scope, ui::Owner* owner, bool editable, const std::u16string& text,

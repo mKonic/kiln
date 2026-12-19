@@ -1432,6 +1432,8 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
             toolbarIndexes = new int[0];
     private String[] toolbarLabels = new String[0];
     private boolean toolbarDataChanged;
+    // The selection the mode is for (null: none) and the one it was told.
+    private KilnToolbarSelection toolbarSelection, toolbarShownSelection;
     KilnTextServices textServices;
 
     private void setToolbarEntries(int[] kinds, int[] ids, String[] labels, int[] groups, int[] classifications, int[] indexes) {
@@ -1442,6 +1444,13 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
         toolbarClassifications = classifications;
         toolbarIndexes = indexes;
         toolbarDataChanged = true;
+    }
+
+    boolean forwardsToolbarSelection() { return KilnToolbarSelection.supported(); }
+
+    /** Applied with the menu by the showTextToolbar or updateTextToolbar that follows. */
+    void setToolbarSelection(String text, int start, int end, String[] locales) {
+        toolbarSelection = text == null ? null : new KilnToolbarSelection(text, start, end, locales);
     }
 
     boolean showTextToolbar(int left, int top, int right, int bottom, int[] kinds, int[] ids, String[] labels, int[] groups,
@@ -1528,16 +1537,22 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
     int[] menuColors() { return textServices.contextMenuColors(); }
 
     // updateMenuItems: false when the data did not change.
-    private boolean fillToolbar(android.view.Menu menu) {
+    private boolean fillToolbar(android.view.ActionMode mode, android.view.Menu menu) {
         if (!toolbarDataChanged) return false;
         toolbarDataChanged = false;
         menu.clear();
+        if (toolbarSelection != toolbarShownSelection) {
+            if (toolbarSelection != null) toolbarSelection.applyTo(mode);
+            else KilnToolbarSelection.clear(mode);
+            toolbarShownSelection = toolbarSelection;
+        }
         int order = 1;
         for (int i = 0; i < toolbarKinds.length; ++i) {
             final int position = i;
             final int orderId = order++;
             if (toolbarKinds[i] == 1) {
-                if (textServices != null) textServices.addClassificationItem(menu, orderId, toolbarClassifications[i], toolbarIndexes[i]);
+                // With the selection the platform adds its own.
+                if (textServices != null && toolbarSelection == null) textServices.addClassificationItem(menu, orderId, toolbarClassifications[i], toolbarIndexes[i]);
                 continue;
             }
             int itemId = KilnTextServices.standardItemId(toolbarIds[i]);
@@ -1554,16 +1569,20 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
     private final android.view.ActionMode.Callback2 toolbarCallback = new android.view.ActionMode.Callback2() {
         @Override public boolean onCreateActionMode(android.view.ActionMode mode, android.view.Menu menu) {
             toolbarDataChanged = true;
-            fillToolbar(menu);
+            fillToolbar(mode, menu);
             return menu.size() > 0;
         }
         @Override public boolean onPrepareActionMode(android.view.ActionMode mode, android.view.Menu menu) {
-            return fillToolbar(menu);
+            return fillToolbar(mode, menu);
         }
         @Override public boolean onActionItemClicked(android.view.ActionMode mode, android.view.MenuItem item) {
             return false;
         }
         @Override public void onDestroyActionMode(android.view.ActionMode mode) {
+            if (toolbarShownSelection != null) {
+                KilnToolbarSelection.clear(mode);
+                toolbarShownSelection = null;
+            }
             if (mode != toolbarMode) return;   // finished by native
             toolbarMode = null;
             KilnNative.textToolbarDestroyed(windowId);

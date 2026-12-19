@@ -40,10 +40,11 @@ namespace kiln::foundation {
         // null for none.
         rt::Task<std::optional<TextRange>> SuggestSelectionForLongPressOrDoubleClick(std::u16string text, TextRange selection);
         // Classifies the selection before the toolbar shows, unless the kept result is for it.
+        // A toolbar that takes the selection (API 37.2) classifies it itself.
         rt::Task<> OnShowSelectionToolbar(std::u16string text, TextRange selection);
         // onShowContextMenu: the same, before the dropdown menu shows (the click is not used).
         rt::Task<> OnShowContextMenu(std::u16string text, TextRange selection, std::optional<Offset> = std::nullopt) {
-            return OnShowSelectionToolbar(std::move(text), selection);
+            return ClassifyText(std::move(text), selection);
         }
 
         // addSmartSelectionTextContextMenuItems: the primary action (or the legacy assist item)
@@ -76,6 +77,8 @@ namespace kiln::foundation {
     void AddPlatformTextContextMenuItems(TextContextMenuBuilderScope& scope, ui::Owner* owner, bool editable, const std::u16string* text,
                                          std::optional<TextRange> selection, PlatformSelectionBehaviors* behaviors,
                                          const kiln::Function<void(TextContextMenuBuilderScope&)>& child);
+    // createBoundedTextSelectionData: the selection with up to 240 characters on either side.
+    ui::TextToolbarSelection BoundedTextSelection(const std::u16string& text, TextRange selection, std::vector<std::string> locales);
     // addProcessedTextContextMenuItems: one item per ACTION_PROCESS_TEXT activity, between
     // separators, for a non-empty selection.
     void AddProcessedTextContextMenuItems(TextContextMenuBuilderScope& scope, ui::Owner* owner, bool editable, const std::u16string& text,

@@ -990,6 +990,8 @@ namespace {
             static jmethodID haptic = env->GetMethodID(vc, "performHaptic", "(I)V");
             static jmethodID showBar = env->GetMethodID(vc, "showTextToolbar", "(IIII[I[I[Ljava/lang/String;[I[I[I)Z");
             static jmethodID updateBar = env->GetMethodID(vc, "updateTextToolbar", "([I[I[Ljava/lang/String;[I[I[I)V");
+            static jmethodID selectBar = env->GetMethodID(vc, "setToolbarSelection", "(Ljava/lang/String;II[Ljava/lang/String;)V");
+            static jmethodID canSelectBar = env->GetMethodID(vc, "forwardsToolbarSelection", "()Z");
             static jmethodID moveBar = env->GetMethodID(vc, "moveTextToolbar", "(IIII)V");
             static jmethodID hideBar = env->GetMethodID(vc, "hideTextToolbar", "()V");
             static jmethodID tcCreate = env->GetMethodID(vc, "createClassifierSession", "(I)I");
@@ -1154,6 +1156,16 @@ namespace {
                                           jint(std::ceil(r.bottom)));
             };
             bar.hide = [w] { MainEnv()->CallVoidMethod(w->view, hideBar); };
+            if (env->CallBooleanMethod(view, canSelectBar)) {
+                bar.selection = [w](const std::optional<kiln::ui::TextToolbarSelection>& s) {
+                    JNIEnv* e = MainEnv();
+                    jstring text = s ? JavaString(e, s->text) : nullptr;
+                    jobjectArray locales = s ? JavaStrings(e, s->locales) : nullptr;
+                    e->CallVoidMethod(w->view, selectBar, text, jint(s ? s->start : 0), jint(s ? s->end : 0), locales);
+                    if (text) e->DeleteLocalRef(text);
+                    if (locales) e->DeleteLocalRef(locales);
+                };
+            }
             owner.SetTextToolbarHost(std::move(bar));
             kiln::ui::TextClassifierHost tc;
             tc.createSession = [w](kiln::ui::SelectedTextType t) {
