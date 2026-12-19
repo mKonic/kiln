@@ -46,6 +46,7 @@ final class KilnCameraSurfaceSession {
     private enum Kind { REGULAR_PREVIEW, HIGH_SPEED, HDR }
     private final Kind kind;
     private final long hdrProfile;
+    private long streamProfile;   // hdrProfile, or what this device records it from
     private long[] streamUseCases;
     private boolean preferPreview;
     private long previewAreaLimit;
@@ -191,6 +192,7 @@ final class KilnCameraSurfaceSession {
                     fail(4, "The camera does not declare the requested HDR output combination.");
                     return;
                 }
+                streamProfile = Api33.streamProfile(info, hdrProfile);
                 final var sizes = map.getOutputSizes(android.graphics.ImageFormat.PRIVATE);
                 if (sizes == null || !Arrays.asList(sizes).contains(size)) {
                     fail(4, "The camera does not declare the requested HDR recording size.");
@@ -368,7 +370,7 @@ final class KilnCameraSurfaceSession {
         if (e != null) {
             var target = new OutputConfiguration(e);
             if (kind != Kind.HIGH_SPEED && Build.VERSION.SDK_INT >= 33) {
-                if (kind == Kind.HDR) Api33.setProfile(target, hdrProfile);
+                if (kind == Kind.HDR) Api33.setProfile(target, streamProfile);
                 else Api33.setRecordRole(target, role != 0, sensorRecording != 0);
             }
             surfaces.add(target);
@@ -690,6 +692,10 @@ final class KilnCameraSurfaceSession {
             final var companions = profiles.getProfileCaptureRequestConstraints(hdr);
             return (standard.isEmpty() || standard.contains(hdr)) &&
                    (companions.isEmpty() || companions.contains(DynamicRangeProfiles.STANDARD));
+        }
+
+        static long streamProfile(CameraCharacteristics info, long profile) {
+            return KilnCameraDolbyVisionQuirk.streamProfile(profile, info.get(CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES));
         }
 
         static void setProfile(OutputConfiguration target, long profile) {

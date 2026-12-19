@@ -310,6 +310,22 @@ namespace kiln::android {
             }
         }
 
+        // SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION of an ultra high resolution sensor.
+        void ReadMaximumResolution(media::CameraInfo& info, const ACameraMetadata* meta) {
+            ACameraMetadata_const_entry e{};
+            auto get = [&](std::uint32_t tag) { return ACameraMetadata_getConstEntry(meta, tag, &e) == ACAMERA_OK && e.count > 0; };
+            if (!get(ACAMERA_REQUEST_AVAILABLE_CAPABILITIES)) return;
+            const std::span capabilities(e.data.u8, e.count);
+            if (std::ranges::find(capabilities, ACAMERA_REQUEST_AVAILABLE_CAPABILITIES_ULTRA_HIGH_RESOLUTION_SENSOR) == capabilities.end()) return;
+            if (get(ACAMERA_SENSOR_INFO_ACTIVE_ARRAY_SIZE_MAXIMUM_RESOLUTION) && e.count >= 4 && e.data.i32[2] > 0 && e.data.i32[3] > 0)
+                info.maximumResolutionActiveArray = { e.data.i32[0], e.data.i32[1], e.data.i32[0] + e.data.i32[2], e.data.i32[1] + e.data.i32[3] };
+            if (get(ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS_MAXIMUM_RESOLUTION))
+                for (std::uint32_t k = 0; k + 3 < e.count; k += 4)
+                    if (e.data.i32[k] == AIMAGE_FORMAT_JPEG && e.data.i32[k + 3] == ACAMERA_SCALER_AVAILABLE_STREAM_CONFIGURATIONS_OUTPUT &&
+                        e.data.i32[k + 1] > 0 && e.data.i32[k + 2] > 0)
+                        info.maximumResolutionJpegSizes.push_back({ e.data.i32[k + 1], e.data.i32[k + 2] });
+        }
+
         std::vector<media::PhysicalCameraInfo> PhysicalCameraInfos(const std::string& logicalId) {
             std::vector<media::PhysicalCameraInfo> out;
             try {
@@ -424,6 +440,7 @@ namespace kiln::android {
                     std::ranges::find(info.aeModes, ACAMERA_CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY) != info.aeModes.end();
                 if (get(ACAMERA_CONTROL_AE_LOCK_AVAILABLE)) info.aeLockAvailable = e.data.u8[0] == ACAMERA_CONTROL_AE_LOCK_AVAILABLE_TRUE;
                 if (get(ACAMERA_CONTROL_AWB_LOCK_AVAILABLE)) info.awbLockAvailable = e.data.u8[0] == ACAMERA_CONTROL_AWB_LOCK_AVAILABLE_TRUE;
+                ReadMaximumResolution(info, meta);
                 ACameraMetadata_free(meta);
                 info.jpegRSizes = JpegRSizes(info.id);
                 ReadAndroidRawFormats(info);
@@ -924,7 +941,15 @@ namespace kiln::android {
             }
             // The still does not need to target both preview sensors. Keep the primary
             // preview if present, as on an ordinary Camera2 session.
-            if (d->previews[0].target) ACaptureRequest_addTarget(r, d->previews[0].target);
+            // One request can't mix the sensor's maximum resolution mode with ordinary outputs.
+            if (request.maximumResolution) {
+                const std::uint8_t mode = ACAMERA_SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION;
+                if (ACaptureRequest_setEntry_u8(r, ACAMERA_SENSOR_PIXEL_MODE, 1, &mode) != ACAMERA_OK) {
+                    ACaptureRequest_free(r);
+                    fail("The camera rejected the maximum resolution mode.");
+                    return;
+                }
+            } else if (d->previews[0].target) ACaptureRequest_addTarget(r, d->previews[0].target);
             if (!Apply(r, request)) {
                 ACaptureRequest_free(r);
                 fail("The camera rejected the still capture controls.");
@@ -1269,6 +1294,8 @@ namespace kiln::android {
                 AAudioStreamBuilder_setInputPreset(b, AAUDIO_INPUT_PRESET_CAMCORDER);
                 if (AAudioStreamBuilder_openStream(b, &mic) != AAUDIO_OK) mic = nullptr;
                 AAudioStreamBuilder_delete(b);
+                if (mic && (AAudioStream_getSampleRate(mic) != config.sampleRate || AAudioStream_getChannelCount(mic) != config.channels))
+                    AAudioStream_close(std::exchange(mic, nullptr));
                 if (mic && AAudioStream_requestStart(mic) != AAUDIO_OK) AAudioStream_close(std::exchange(mic, nullptr));
                 return mic != nullptr;
             }
@@ -1472,6 +1499,24 @@ namespace kiln::android {
             return true;
         }
 
+        std::optional<media::RecordingProfile> QueryRecordingProfile(const std::string& cameraId, ui::IntSize size) {
+            try {
+                auto* env = jvm::Env();
+                static const auto cls = jvm::FindClass("dev/kiln/KilnCameraRecordingProfile");
+                const auto query = jvm::detail::StaticMethod(env, cls.get(), "query", "(Ljava/lang/String;II)[I");
+                const auto id = jvm::ToJava(env, cameraId);
+                const jvm::Local<jintArray> data(static_cast<jintArray>(env->CallStaticObjectMethod(
+                    cls.get(), query, id.get(), jint(size.width), jint(size.height))), env);
+                jvm::Check(env);
+                std::array<jint, 6> v{};
+                if (!data || env->GetArrayLength(data.get()) != jsize(v.size())) return std::nullopt;
+                env->GetIntArrayRegion(data.get(), 0, jsize(v.size()), v.data());
+                jvm::Check(env);
+                return media::RecordingProfile{ .videoBitrate = v[2] > 0 ? v[0] : 0, .frameRate = v[1], .bitrateRelativeToAvc = float(v[2]) / 100,
+                                                .audioBitrate = v[3], .sampleRate = v[4], .channels = v[5] };
+            } catch (const std::exception&) { return std::nullopt; }
+        }
+
         std::uint64_t StartRecording(std::uint64_t camera, const media::RecordingConfig& config, media::RecordingCallbacks callbacks) {
             const auto d = Find(camera);
             const auto extClock = IsExtensionCamera(camera) ? ExtensionRecordingRealtime(camera, config.compositor.get()) : std::nullopt;
@@ -1512,6 +1557,12 @@ namespace kiln::android {
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_STANDARD, HdrColorStandard(hdr->range));
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_TRANSFER, HdrColorTransfer(hdr->range));
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_RANGE, media::stream::kColorRangeLimited);
+            } else if (config.compositor || UsesSensorRecordingClock(camera)) { // the latter: an SDR KilnCameraRecordingProcessor
+                // Frames drawn by OpenGL carry no data space, and an encoder would guess one
+                // (MediaCodecDefaultDataSpaceQuirk): BT.709, SDR video, limited range.
+                AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_STANDARD, 1);
+                AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_TRANSFER, 3);
+                AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_RANGE, media::stream::kColorRangeLimited);
             }
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_WIDTH, config.size.width);
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_HEIGHT, config.size.height);
@@ -1537,18 +1588,48 @@ namespace kiln::android {
                 return reject(media::VideoRecordEvent::Error::RecorderError, "The camera rejected the recording surfaces.");
             if (config.audio) {
                 // The microphone and AAC-LC.
-                AMediaFormat* af = AMediaFormat_new();
-                AMediaFormat_setString(af, AMEDIAFORMAT_KEY_MIME, "audio/mp4a-latm");
-                AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_SAMPLE_RATE, config.sampleRate);
-                AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_CHANNEL_COUNT, config.channels);
-                AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_BIT_RATE, config.audioBitrate);
-                AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_AAC_PROFILE, 2);   // AAC LC
-                if (r->OpenMicrophone()) r->audio = MakeEncoder("audio/mp4a-latm", af, nullptr);
+                for (const auto& [channels, rate] : media::RecordingAudioCandidates(config.channels, config.sampleRate, config.fallbackChannels)) {
+                    auto& chosen = r->config;
+                    chosen.channels = channels;
+                    chosen.sampleRate = rate;
+                    if (!r->OpenMicrophone()) {
+                        // 44.1 kHz mono is what every device records: without that there is no microphone.
+                        if (channels == 1 && rate == 44100) break;
+                        chosen.channels = 1;
+                        chosen.sampleRate = 44100;
+                        if (!r->OpenMicrophone()) break;
+                        AAudioStream_close(std::exchange(r->mic, nullptr));
+                        continue;
+                    }
+                    if (!chosen.audioBitrateChosen)
+                        chosen.audioBitrate = int(double(config.audioBitrate) * channels / config.channels * rate / config.sampleRate);
+                    AMediaFormat* af = AMediaFormat_new();
+                    AMediaFormat_setString(af, AMEDIAFORMAT_KEY_MIME, "audio/mp4a-latm");
+                    AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_SAMPLE_RATE, rate);
+                    AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_CHANNEL_COUNT, channels);
+                    AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_BIT_RATE, chosen.audioBitrate);
+                    AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_AAC_PROFILE, 2);   // AAC LC
+                    r->audio = MakeEncoder("audio/mp4a-latm", af, nullptr);
+                    AMediaFormat_delete(af);
+                    // An encoder can take an unsupported rate and quietly use another, which would
+                    // play the sound at the wrong speed.
+                    if (AMediaFormat* in = r->audio ? AMediaCodec_getInputFormat(r->audio) : nullptr) {
+                        std::int32_t actualRate = rate, actualChannels = channels;
+                        AMediaFormat_getInt32(in, AMEDIAFORMAT_KEY_SAMPLE_RATE, &actualRate);
+                        AMediaFormat_getInt32(in, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &actualChannels);
+                        AMediaFormat_delete(in);
+                        if (actualRate != rate || actualChannels != channels) {
+                            AMediaCodec_stop(r->audio);
+                            AMediaCodec_delete(std::exchange(r->audio, nullptr));
+                        }
+                    }
+                    if (r->audio) break;
+                    AAudioStream_close(std::exchange(r->mic, nullptr));
+                }
                 if (char* name = nullptr; r->audio && AMediaCodec_getName(r->audio, &name) == AMEDIA_OK && name) {
-                    r->audioDelay.emplace(name, config.sampleRate);
+                    r->audioDelay.emplace(name, r->config.sampleRate);
                     AMediaCodec_releaseName(r->audio, name);
                 }
-                AMediaFormat_delete(af);
                 r->audioEnabled = r->audio != nullptr;
                 // AudioStats: the source failed, the recording goes on without it.
                 r->audioState = r->audioEnabled ? (config.muted ? media::RecordingStats::AudioState::Muted : media::RecordingStats::AudioState::Active)
@@ -1581,6 +1662,26 @@ namespace kiln::android {
             device.recordingStamp = std::move(stamp);
         }
 
+        // CameraGraphConfigProvider.shouldAbortCapturesOnStop, with DisableAbortCapturesOnStopQuirk's
+        // devices: their camera crashes or stalls.
+        bool AbortCapturesIsSafe() {
+            static const bool safe = [] {
+                if (android_get_device_api_level() < 30) return false;
+                char manufacturer[PROP_VALUE_MAX]{}, brand[PROP_VALUE_MAX]{}, model[PROP_VALUE_MAX]{}, device[PROP_VALUE_MAX]{};
+                __system_property_get("ro.product.manufacturer", manufacturer);
+                __system_property_get("ro.product.brand", brand);
+                __system_property_get("ro.product.model", model);
+                __system_property_get("ro.product.device", device);
+                const auto vendor = [&](const char* name) { return !strcasecmp(manufacturer, name) || !strcasecmp(brand, name); };
+                return !(vendor("tecno") || vendor("tecno-mobile") ||
+                         (vendor("samsung") && (!strcasecmp(device, "d2q") || !strcasecmp(device, "a54x") || !strncasecmp(model, "SM-A546", 7))) ||
+                         (vendor("poco") && !strcasecmp(model, "M2102J20SG")) ||
+                         (vendor("xiaomi") && !strcasecmp(device, "rothko")) ||
+                         (vendor("realme") && !strcasecmp(model, "RMX3762")));
+            }();
+            return safe;
+        }
+
         bool BindRecordingSource(std::uint64_t id, std::uint64_t camera) {
             auto it = g_Recorders.find(id);
             if (it == g_Recorders.end() || !it->second->config.persistent || it->second->stopping) return false;
@@ -1592,7 +1693,7 @@ namespace kiln::android {
                 if (auto old = Find(r.camera); old && old->recordWindow == r.input) {
                     old->recordWindow = nullptr;
                     SetRecordingStamp(*old, {});
-                    if (old->session) ACameraCaptureSession_abortCaptures(old->session);
+                    if (old->session && AbortCapturesIsSafe()) ACameraCaptureSession_abortCaptures(old->session);
                     if (!Configure(r.camera, old->lastOutputs, old->settings, false)) old->CloseSession();
                 }
                 r.camera = 0;
@@ -1805,6 +1906,7 @@ namespace kiln::android {
         h.setExtensionStrength = SetExtensionStrength;
         h.realtimeCaptureLatency = RealtimeExtensionCaptureLatency;
         h.startRecording = StartRecording;
+        h.recordingProfile = QueryRecordingProfile;
         h.pauseRecording = PauseRecording;
         h.muteRecording = MuteRecording;
         h.stopRecording = [](std::uint64_t id) { StopRecording(id); };

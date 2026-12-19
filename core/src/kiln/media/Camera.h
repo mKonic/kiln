@@ -71,11 +71,18 @@ namespace kiln::media {
         bool analysisNeedsPixelShift = false; // Device YUV pipeline quirk.
         bool privateAnalysisAvailable = false; // GPU PRIVATE stream available on the platform.
         std::vector<std::pair<int, int>> targetFrameRateRanges; // ordinary Camera2 AE ranges (min, max)
+        // An ultra high resolution sensor (Android 12): the JPEG sizes of its maximum resolution
+        // mode, and that mode's active array. Empty without one.
+        std::vector<ui::IntSize> maximumResolutionJpegSizes;
+        ui::IntRect maximumResolutionActiveArray;
+        // ImageCaptureCapabilities.isUltraHighResolutionSensorSupported.
+        bool UltraHighResolutionSensorSupported() const { return !maximumResolutionJpegSizes.empty(); }
         bool operator==(const CameraInfo&) const = default;
     };
 
     std::vector<CameraInfo> Cameras();
     std::optional<CameraInfo> FindCamera(LensFacing facing);
+    std::optional<CameraInfo> FindCamera(); // Any camera, whichever way it faces (DEFAULT_ANY_CAMERA).
 
     // A sensor behind a logical camera. Open the logical ID; these IDs select output streams.
     struct PhysicalCameraInfo {
@@ -232,6 +239,11 @@ namespace kiln::media {
         bool postviewEnabled = false;        // vendor provisional bitmap, if the mode supports it
         ImageCaptureFormat outputFormat = ImageCaptureFormat::Jpeg;
         ScreenFlash screenFlash;
+        // setUltraHighResolutionSensorEnabled: pictures from every pixel of an ultra high resolution
+        // sensor (CameraInfo::UltraHighResolutionSensorSupported). They take longer, and the preview
+        // can stall for each. JPEG only, and not with video, extensions, concurrent cameras, physical
+        // outputs, feature groups or preview stabilization.
+        bool ultraHighResolutionSensorEnabled = false;
     };
     // Where each picture goes. Empty paths return bytes in the callback. For Raw, file is
     // the DNG target; in RawJpeg, file is the JPEG target and rawFile is the DNG target.
@@ -354,7 +366,20 @@ namespace kiln::media {
         QualitySelector qualitySelector;
         int targetVideoEncodingBitRate = 0;   // 0: the default for the size
         std::optional<bool> stabilizationEnabled;
+        // The sound's settings; 0: the device's own recording profile's, else mono at 44.1 kHz. The
+        // nearest the microphone and encoder support is used.
+        int targetAudioEncodingBitRate = 0, targetAudioChannelCount = 0, targetAudioSampleRate = 0;
     };
+    // The device's own recording settings for a camera and size (EncoderProfiles); 0: not declared.
+    struct RecordingProfile {
+        int videoBitrate = 0, frameRate = 0;
+        float bitrateRelativeToAvc = 1;       // of the profile's video codec, for the same quality
+        int audioBitrate = 0, sampleRate = 0, channels = 0;
+        bool operator==(const RecordingProfile&) const = default;
+    };
+    // The channel counts and sample rates to try, in order (AudioConfigUtil.resolveAudioSettings):
+    // each channel count at the target rate, then at the common rates nearest to it.
+    std::vector<std::pair<int, int>> RecordingAudioCandidates(int channels, int sampleRate, int fallbackChannels = 1);
     // Optional coordinates supplied by the app; written as ISO-6709 metadata in the MP4.
     struct RecordingLocation {
         double latitude = 0, longitude = 0;
@@ -458,6 +483,9 @@ namespace kiln::media {
         int torchStrengthLevel = 0; // Optional FLASH_STRENGTH_LEVEL, used only for AE ON + TORCH.
         std::optional<StabilizationMode> stabilization;
         std::optional<std::pair<int, int>> targetFrameRate;
+        // SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION, a still's: its regions are in
+        // maximumResolutionActiveArray, and it goes to the still output alone.
+        bool maximumResolution = false;
         bool operator==(const CameraRequest&) const = default;
     };
     // CONTROL_AF_TRIGGER / CONTROL_AE_PRECAPTURE_TRIGGER for one request.
@@ -485,7 +513,10 @@ namespace kiln::media {
         ui::IntSize size;
         int videoBitrate = 0, frameRate = 30;
         bool audio = false, muted = false;
-        int sampleRate = 44100, channels = 1, audioBitrate = 0;
+        // The target; the host takes the first of RecordingAudioCandidates that works, scaling the
+        // bitrate with it unless the app chose it.
+        int sampleRate = 44100, channels = 1, audioBitrate = 0, fallbackChannels = 1;
+        bool audioBitrateChosen = false;
         int orientationHint = 0;              // MediaMuxer.setOrientationHint
         std::optional<MediaStoreOutputOptions> mediaStore;
         // Borrowed only during startRecording; the host takes its own duplicate if needed.
@@ -606,6 +637,7 @@ namespace kiln::media {
         // Optional regular output-role owner. A nonempty video size is the preferred encoder
         // size. Nonpersistent recording can select a fallback at start. Zero declines ownership.
         kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const CameraOutputs&, ui::IntSize video, Callbacks)> openRegularPreview;
+        kiln::Function<std::optional<RecordingProfile>(const std::string& cameraId, ui::IntSize size)> recordingProfile;
         kiln::Function<bool()> supportsHlgDisplay;
         kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const HdrVideoSelection* video, Callbacks)> openHlgPreview;
     };

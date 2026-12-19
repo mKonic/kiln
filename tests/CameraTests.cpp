@@ -1301,6 +1301,88 @@ TEST(CameraFocusAndMeteringAsCameraX) {
     d.SetVirtualTime(wasVirtual);
 }
 
+TEST(CameraRecordingFollowsTheDeviceProfile) {
+    using Candidates = std::vector<std::pair<int, int>>;
+    const auto tried = RecordingAudioCandidates(2, 48000, 2);
+    CHECK(tried.size() == 20 && tried[0] == std::pair(2, 48000) && tried[1] == std::pair(2, 44100) && tried[10] == std::pair(1, 48000));
+    const auto unusual = RecordingAudioCandidates(1, 46050);   // halfway between two: the code's order, lowest first
+    CHECK(unusual.size() == 11 && (Candidates(unusual.begin(), unusual.begin() + 3) == Candidates{ { 1, 46050 }, { 1, 44100 }, { 1, 48000 } }));
+    FakeCamera fake;
+    fake.Install();
+    auto config = [&](const VideoCaptureOptions& video, std::optional<RecordingProfile> profile) {
+        RecordingConfig out;
+        SetCameraHost({
+            .cameras = [&] { return std::vector<CameraInfo>{ fake.info }; },
+            .open = [&](const std::string&, CameraHost::Callbacks c) { fake.callbacks = std::move(c); return std::uint64_t(7); },
+            .configure = [](auto...) { return true; },
+            .setRequest = [](auto...) {},
+            .close = [](auto) {},
+            .startRecording = [&](std::uint64_t, const RecordingConfig& c, RecordingCallbacks) { out = c; return std::uint64_t(1); },
+            .stopRecording = [](auto) {},
+            .recordingProfile = [&](const std::string& id, ui::IntSize size) {
+                CHECK(id == "0" && size == (ui::IntSize{ 1920, 1080 }));
+                return profile;
+            },
+        });
+        Camera camera("0", { .videoCapture = video });
+        fake.callbacks.onOpened();
+        camera.StartRecording({ .file = "/tmp/a.mp4" }, true, [](const VideoRecordEvent&) {}).Stop();
+        return out;
+    };
+    const RecordingProfile declared{ .videoBitrate = 17'000'000, .frameRate = 30, .audioBitrate = 192'000, .sampleRate = 48000, .channels = 2 };
+    auto c = config({}, declared);
+    CHECK(c.videoBitrate == 17'000'000 && c.sampleRate == 48000 && c.channels == 2 && c.fallbackChannels == 2 && c.audioBitrate == 192'000 && !c.audioBitrateChosen);
+    c = config({ .targetAudioChannelCount = 1, .targetAudioSampleRate = 24000 }, declared);
+    CHECK(c.sampleRate == 24000 && c.channels == 1 && c.fallbackChannels == 2 && c.audioBitrate == 48'000);   // scaled
+    c = config({ .targetVideoEncodingBitRate = 5'000'000, .targetAudioEncodingBitRate = 96'000 }, declared);
+    CHECK(c.videoBitrate == 5'000'000 && c.audioBitrate == 96'000 && c.audioBitrateChosen);
+    // Converted from an H.265 profile, never below the default; nothing declared: the defaults.
+    CHECK(config({}, RecordingProfile{ .videoBitrate = 14'000'000, .frameRate = 30, .bitrateRelativeToAvc = 0.5f }).videoBitrate == 28'000'000);
+    CHECK(config({}, RecordingProfile{ .videoBitrate = 1'000'000, .frameRate = 30, .bitrateRelativeToAvc = 0.7f }).videoBitrate == 9'000'000);
+    c = config({}, std::nullopt);
+    CHECK(c.videoBitrate == 9'000'000 && c.sampleRate == 44100 && c.channels == 1 && c.audioBitrate == 71'662);
+}
+
+TEST(CameraTakesUltraHighResolutionPictures) {
+    // ImageCapture.setUltraHighResolutionSensorEnabled; CaptureConfigAdapterTest's scaling.
+    FakeCamera fake;
+    const ImageCaptureOptions ultra{ .ultraHighResolutionSensorEnabled = true };
+    {
+        Camera unsupported("0", { .imageCapture = ultra });
+        CHECK(unsupported.State().error == CameraState::Error::StreamConfig && fake.opens == 0);
+    }
+    fake.info.activeArray = { 0, 0, 4000, 3000 };
+    fake.info.zoomRatioControl = false;
+    fake.info.maxZoomRatio = 4;
+    fake.info.maximumResolutionJpegSizes = { { 4000, 2250 }, { 16000, 12000 }, { 8000, 6000 } };
+    fake.info.maximumResolutionActiveArray = { 0, 0, 16000, 12000 };
+    fake.Install();
+    CHECK(fake.info.UltraHighResolutionSensorSupported());
+    for (const CameraOptions& refused : { CameraOptions{ .imageCapture = ultra, .videoCapture = VideoCaptureOptions{} },
+                                          CameraOptions{ .imageCapture = ultra, .previewStabilizationEnabled = true },
+                                          CameraOptions{ .imageCapture = ImageCaptureOptions{ .outputFormat = ImageCaptureFormat::Raw, .ultraHighResolutionSensorEnabled = true } } }) {
+        Camera camera("0", refused);
+        CHECK(camera.State().error == CameraState::Error::StreamConfig && fake.opens == 0);
+    }
+    {
+        Camera camera("0", { .imageCapture = ultra });
+        fake.callbacks.onOpened();
+        CHECK(fake.outputs.jpegSize == (ui::IntSize{ 16000, 12000 }));
+        camera.SetZoomRatio(2);
+        CHECK(!fake.request.maximumResolution && fake.request.cropRegion == (ui::IntRect{ 1000, 750, 3000, 2250 }));   // the preview's
+        camera.TakePicture({}, {});
+        CHECK(fake.captures.size() == 1);
+        if (fake.captures.size() != 1) return;
+        const CameraRequest& still = fake.captures[0].request;
+        CHECK(still.maximumResolution && still.cropRegion == (ui::IntRect{ 4000, 3000, 12000, 9000 }));
+        fake.captures.clear();
+    }
+    Camera ordinary("0", { .imageCapture = ImageCaptureOptions{} });
+    fake.callbacks.onOpened();
+    ordinary.TakePicture({}, {});
+    CHECK(fake.captures.size() == 1 && !fake.captures[0].request.maximumResolution && fake.outputs.jpegSize.width < 16000);
+}
+
 TEST(CameraTakesPicturesAsCameraX) {
     auto& d = rt::Dispatcher::Main();
     const bool wasVirtual = d.VirtualTime();
@@ -3309,4 +3391,16 @@ TEST(CameraVideoCaptureAsCameraX) {
         CHECK(!last.Active() && events.back().outputUri == "content://media/external/video/media/7");
     }
     d.RunPending();
+}
+
+TEST(CameraFindsAnyCamera) {
+    struct Reset { ~Reset() { SetCameraHost({}); } } reset;
+    SetCameraHost({});
+    CHECK(!FindCamera());
+    CameraInfo external;
+    external.id = "4";
+    external.facing = LensFacing::External;
+    SetCameraHost({ .cameras = [=] { return std::vector<CameraInfo>{ external }; } });
+    CHECK(!FindCamera(LensFacing::Back));
+    CHECK(FindCamera() && FindCamera()->id == "4");
 }

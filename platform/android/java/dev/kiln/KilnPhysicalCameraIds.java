@@ -22,7 +22,7 @@ final class KilnPhysicalCameraIds {
         Map.entry("SM-F946", IDS_256), Map.entry("SM-F766", IDS_25), Map.entry("SM-F741", IDS_25),
         Map.entry("SM-F731", IDS_25), Map.entry("SM-S928", IDS_2567), Map.entry("SM-S926", IDS_256),
         Map.entry("SM-S921", IDS_256));
-    private static final Map<String, Set<String>> OPPO = Map.of("CPH2437", Set.of("2"));
+    private static final Map<String, Set<String>> OPPO = Map.of("CPH2437", Set.of("2"), "PHT110", Set.of("2", "3"));
     private static final Map<String, Set<String>> XIAOMI = Map.of("24129PN74", Set.of("2", "3", "4"), "25010PN30", Set.of("2", "3", "4", "5"));
     private static final Map<String, Set<String>> SONY = Map.of("SO-41", Set.of("0", "2", "4"), "SO-52", Set.of("0", "2", "3"),
         "XQ-DQ72", Set.of("2", "3", "4"), "XQ-DC54", Set.of("2", "3", "4"));

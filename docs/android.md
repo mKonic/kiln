@@ -1361,7 +1361,7 @@ if (auto back = kiln::media::FindCamera(kiln::media::LensFacing::Back))
     CameraPreview(FillMax(Modifier{}, Axis::Horizontal), back->id, [&](std::string error) { showError(error); });
 ```
 
-`media::Cameras()` lists the cameras with their facing, sensor orientation, sizes, flash, zoom
+`FindCamera()` without a direction finds any camera. `media::Cameras()` lists the cameras with their facing, sensor orientation, sizes, flash, zoom
 range and exposure range. The preview is 4:3 within 1080p, as in CameraX, and a front camera's
 preview is mirrored. `kiln/media/CameraExtensions.h` queries vendor extension capabilities by
 camera ID, including declared output sizes and optional controls. The query reports no effects
@@ -1688,6 +1688,11 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     playback time. High-speed capture does not fall back to an ordinary session and cannot be
     combined with stills, analysis, vendor effects or physical-camera routing.
   - `StartRecording` records H.264 video into an MP4 file, upright for the display rotation.
+    Bit rates and sound follow the device's own recording profile;
+    `VideoCaptureOptions::targetAudioEncodingBitRate`, `targetAudioChannelCount` and
+    `targetAudioSampleRate` ask for others, and the nearest supported values are used.
+  - `ImageCaptureOptions::ultraHighResolutionSensorEnabled` takes pictures in the sensor's
+    maximum resolution mode, where `CameraInfo::UltraHighResolutionSensorSupported()` is true.
     With audio, it also records AAC from the microphone, which needs
     `android.permission.RECORD_AUDIO`. Microphone reads run independently of the encoder and
     muxer. The recorder queues up to 500 audio packets, dropping the oldest on overflow.

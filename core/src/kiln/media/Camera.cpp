@@ -42,6 +42,12 @@ namespace kiln::media {
         return std::nullopt;
     }
 
+    std::optional<CameraInfo> FindCamera() {
+        auto cameras = Cameras();
+        if (cameras.empty()) return std::nullopt;
+        return std::move(cameras.front());
+    }
+
     std::vector<PhysicalCameraInfo> PhysicalCameraInfos(const std::string& logicalCameraId) {
         if (logicalCameraId.empty() || !Host().physicalCameras) return {};
         auto cameras = Host().physicalCameras(logicalCameraId);
@@ -225,6 +231,22 @@ namespace kiln::media {
     }
     int DefaultAudioBitrate(int channels, int sampleRate) {
         return int(156'000.0 * (double(channels) / 2.0) * (double(sampleRate) / 48'000.0));
+    }
+
+    std::vector<std::pair<int, int>> RecordingAudioCandidates(int channels, int sampleRate, int fallbackChannels) {
+        std::vector<int> counts{ channels };
+        for (const int c : { fallbackChannels, 1 })
+            if (c > 0 && std::ranges::find(counts, c) == counts.end()) counts.push_back(c);
+        std::vector<int> rates{ 192000, 48000, 44100, 24000, 22050, 16000, 12000, 11025, 8000, 4800 };
+        std::ranges::stable_sort(rates, [&](int a, int b) {
+            const int x = std::abs(a - sampleRate), y = std::abs(b - sampleRate);
+            return x != y ? x < y : a < b;
+        });
+        std::erase(rates, sampleRate);
+        rates.insert(rates.begin(), sampleRate);
+        std::vector<std::pair<int, int>> out;
+        for (const int c : counts) for (const int r : rates) out.emplace_back(c, r);
+        return out;
     }
 
     // --- ZoomMath ---------------------------------------------------------------------------------
@@ -639,6 +661,31 @@ namespace kiln::media {
         bool Extended() const { return options.extensionMode != ExtensionMode::None; }
         bool SupportsScreenFlash() const {
             return info.facing == LensFacing::Front && !Extended() && outputs.physicalCameras.Empty() && !group;
+        }
+        // The still's request: in the maximum resolution mode, its areas are in that mode's pixels
+        // (rescaleRegionsForMaximumResolution).
+        CameraRequest StillRequest() {
+            CameraRequest r = Request();
+            if (!options.imageCapture || !options.imageCapture->ultraHighResolutionSensorEnabled) return r;
+            r.maximumResolution = true;
+            const ui::IntRect from = info.activeArray, to = info.maximumResolutionActiveArray;
+            if (from.Empty() || to.Empty() || from == to) return r;
+            const auto scaled = [&](ui::IntRect v) {
+                const double x = double(to.Width()) / from.Width(), y = double(to.Height()) / from.Height();
+                const auto at = [](int value, int origin, double scale, int out, int low, int high) {
+                    return std::clamp(out + int(std::lround((value - origin) * scale)), low, high);
+                };
+                ui::IntRect o;
+                o.left = at(v.left, from.left, x, to.left, to.left, to.right);
+                o.top = at(v.top, from.top, y, to.top, to.top, to.bottom);
+                o.right = at(v.right, from.left, x, to.left, o.left, to.right);
+                o.bottom = at(v.bottom, from.top, y, to.top, o.top, to.bottom);
+                return o;
+            };
+            if (r.cropRegion) r.cropRegion = scaled(*r.cropRegion);
+            for (auto* regions : { &r.afRegions, &r.aeRegions, &r.awbRegions })
+                if (*regions) for (MeteringRectangle& m : **regions) if (m.weight > 0) m.rect = scaled(m.rect);
+            return r;
         }
         bool HasPreview() const { return outputs.preview.nativeWindow || outputs.secondaryPreview.nativeWindow; }
         bool HasSessionPreview() const { return HasPreview() || outputs.extensionPreviewFallbackSize.width > 0; }
@@ -1399,6 +1446,22 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, "RAW still capture requires an ordinary camera with optional preview.");
             return;
         }
+        const bool maximumResolution = ic && ic->ultraHighResolutionSensorEnabled;
+        if (maximumResolution) {
+            // checkUltraHighResolutionConstraintsAndThrow.
+            const char* why = !m.info.UltraHighResolutionSensorSupported() ? "on this camera"
+                : extended ? "with camera extensions"
+                : !routes.Empty() ? "with physical camera outputs"
+                : m.group ? "with concurrent cameras"
+                : options.featureGroup ? "with feature groups"
+                : options.videoCapture ? "with video capture"
+                : ic->outputFormat != ImageCaptureFormat::Jpeg ? "with this still format"
+                : options.previewStabilizationEnabled == true ? "with preview stabilization" : nullptr;
+            if (why) {
+                m.OnError(CameraState::Error::StreamConfig, std::string("The ultra high resolution sensor mode is not supported ") + why + ".");
+                return;
+            }
+        }
         if (!routes.Empty()) {
             if (extended) {
                 m.OnError(CameraState::Error::StreamConfig, "Vendor extensions cannot select individual physical outputs.");
@@ -1544,7 +1607,7 @@ namespace kiln::media {
             }
         } else if (ic) {
             const auto* sensor = m.Physical(routes.imageCapture);
-            const auto& sizes = extended ? m.info.jpegSizes
+            const auto& sizes = maximumResolution ? m.info.maximumResolutionJpegSizes : extended ? m.info.jpegSizes
                 : sensor ? (ultraHdr ? sensor->jpegRSizes : sensor->jpegSizes)
                          : (ultraHdr ? m.info.jpegRSizes : m.info.jpegSizes);
             m.outputs.jpegSize = ChooseCaptureSize(sizes, ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f);
@@ -2262,7 +2325,7 @@ namespace kiln::media {
                     callbacks.onJpeg = std::move(onJpeg);
                     captureWithEvents(i->handle, i->Request(), jpegQuality, orientation, std::move(callbacks));
                 } else if (Host().capture) {
-                    Host().capture(i->handle, i->Request(), jpegQuality, orientation, std::move(onJpeg));
+                    Host().capture(i->handle, i->StillRequest(), jpegQuality, orientation, std::move(onJpeg));
                 } else onJpeg({}, "The camera has no capture stream.");
             };
 
@@ -2460,12 +2523,22 @@ namespace kiln::media {
             config.captureFrameRate = config.frameRate;
             config.frameRate = 30;
         }
+        const auto profile = Host().recordingProfile ? Host().recordingProfile(m.info.id, config.size) : std::nullopt;
         const int requestedBitrate = m.options.videoCapture->targetVideoEncodingBitRate;
         if (requestedBitrate > 0) config.videoBitrate = requestedBitrate;
-        else if (const auto& profile = m.highSpeedProfile) {
-            const auto bitrate = std::int64_t(profile->profileBitRate) * config.frameRate / profile->profileFps;
+        else if (const auto& highSpeed = m.highSpeedProfile) {
+            const auto bitrate = std::int64_t(highSpeed->profileBitRate) * config.frameRate / highSpeed->profileFps;
             config.videoBitrate = int(std::clamp<std::int64_t>(bitrate, 1, std::numeric_limits<int>::max()));
-        } else config.videoBitrate = DefaultVideoBitrate(config.size, config.frameRate);
+        } else {
+            config.videoBitrate = DefaultVideoBitrate(config.size, config.frameRate);
+            if (profile && profile->videoBitrate > 0 && profile->frameRate > 0 && profile->bitrateRelativeToAvc > 0) {
+                // The device's own, for this frame rate. One converted from another codec's is an
+                // estimate, and not used below the default.
+                const double scaled = double(profile->videoBitrate) / profile->bitrateRelativeToAvc * config.frameRate / profile->frameRate;
+                const int bitrate = int(std::clamp(scaled, 1.0, double(std::numeric_limits<int>::max())));
+                config.videoBitrate = profile->bitrateRelativeToAvc == 1 ? bitrate : std::max(config.videoBitrate, bitrate);
+            }
+        }
         if (m.hdrVideo) {
             const auto& profile = m.hdrVideo->encoder;
             if (requestedBitrate > 0 && (requestedBitrate < profile.minimumBitRate || requestedBitrate > profile.maximumBitRate))
@@ -2476,9 +2549,15 @@ namespace kiln::media {
         }
         config.audio = options.withAudio;
         config.muted = state->muted;
-        config.sampleRate = 44100;   // AudioConfigUtil.AUDIO_SAMPLE_RATE_DEFAULT, mono
-        config.channels = 1;
-        config.audioBitrate = DefaultAudioBitrate(config.channels, config.sampleRate);
+        const auto& sound = *m.options.videoCapture;
+        const bool declared = profile && profile->sampleRate > 0 && profile->channels > 0 && profile->audioBitrate > 0;
+        config.sampleRate = sound.targetAudioSampleRate > 0 ? sound.targetAudioSampleRate : declared ? profile->sampleRate : 44100;
+        config.channels = sound.targetAudioChannelCount > 0 ? sound.targetAudioChannelCount : declared ? profile->channels : 1;
+        config.fallbackChannels = declared ? profile->channels : 1;
+        config.audioBitrateChosen = sound.targetAudioEncodingBitRate > 0;
+        config.audioBitrate = config.audioBitrateChosen ? sound.targetAudioEncodingBitRate
+            : declared ? int(double(profile->audioBitrate) * config.channels / profile->channels * config.sampleRate / profile->sampleRate)
+                       : DefaultAudioBitrate(config.channels, config.sampleRate);
         const auto rotation = m.sensorRotation.value_or(options.displayRotation);
         config.orientationHint = m.Rotation(m.outputs.physicalCameras.videoCapture, rotation);
         config.compositor = m.outputs.streamSharing; // Single extension input stays in sensor coordinates.

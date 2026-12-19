@@ -69,7 +69,7 @@ final class KilnCameraSessionQuery {
                 if (sensor != null && !routes.contains(sensor)) return 0;
                 final OutputConfiguration output = output(kind, size, profile);
                 if (output == null) return -1;
-                if (profile != DynamicRangeProfiles.STANDARD) output.setDynamicRangeProfile(profile);
+                if (profile != DynamicRangeProfiles.STANDARD) output.setDynamicRangeProfile(KilnCameraDolbyVisionQuirk.streamProfile(profile, profiles));
                 if (role != 0) output.setStreamUseCase(role);
                 if (sensor != null) output.setPhysicalCameraId(sensor);
                 outputs.add(output);
