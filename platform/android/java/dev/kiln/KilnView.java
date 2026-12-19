@@ -713,7 +713,7 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
 
     // --- external surfaces (AndroidExternalSurface; called from native) -------------------------
     // Each is a child SurfaceControl of the SurfaceView kiln draws into, layered below its buffer
-    // (Behind -2, MediaOverlay -1: kiln clears its frame over them, so this view's surface is
+    // (Behind -4, MediaOverlay -2: kiln clears its frame over them, so this view's surface is
     // translucent while any exist) or above it (OnTop +1), and scaled into its element's bounds.
 
     private static final class ExternalSurface {
@@ -773,7 +773,8 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
         return c != null && c.isValid() ? c : null;
     }
 
-    private static int layerOf(int zOrder) { return zOrder == 2 ? 1 : zOrder == 1 ? -1 : -2; }
+    // Between them, -3 and -1, go the windows embedded over them (KilnChildSurface).
+    private static int layerOf(int zOrder) { return zOrder == 2 ? 1 : zOrder == 1 ? -2 : -4; }
 
     private void syncExternal(int id, ExternalSurface e) {
         if (!kilnSurfaceValid) return;

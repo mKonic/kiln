@@ -1747,6 +1747,30 @@ AndroidExternalSurface(FillMax(Modifier{}, Axis::Both), true, {}, AndroidExterna
 `AndroidEmbeddedExternalSurface` is drawn as part of the UI, so it can be clipped,
 transformed and covered by other content.
 
+### Another window's content
+
+An `AndroidExternalSurface` can also show a window made elsewhere, even in another process:
+the `SurfacePackage` of a `SurfaceControlViewHost`. `OnChildSurfaceHost` runs while the
+element is in a window, and goes on while the app is in the background:
+
+<!-- prelude: struct Ad { Ad(void* env, void* context, void* display, void* token, IntSize size); void* Package(); void Resize(IntSize); }; -->
+```cpp
+AndroidExternalSurface(Height(FillMax(Modifier{}, Axis::Horizontal), 200_dp), true, {}, AndroidExternalSurfaceZOrder::OnTop, false,
+    [](AndroidExternalSurfaceHostScope& s) {
+        s.OnChildSurfaceHost([](ChildSurfaceHostScope& host) -> kiln::rt::Task<> {
+            // Your JNI code: a SurfaceControlViewHost made with these, released by ~Ad.
+            Ad ad(host.Env(), host.Context(), host.Display(), host.InputTransferToken(), host.Size());
+            host.SetChildSurfacePackage(ad.Package());
+            host.OnSizeChanged([&ad](IntSize size) { ad.Resize(size); });
+            while (host.IsActive()) co_await kiln::rt::Delay(60'000);
+        });
+    });
+```
+
+kiln owns the package from then on and releases it. Below Android 15 there is no
+`InputTransferToken`: use `HostToken()`. Touches go straight to the window only with `OnTop`;
+under the content, pass them on with `WindowManager.transferTouchGesture` (Android 15).
+
 ## Android Views inside kiln
 
 `AndroidView` puts an Android View, such as a `WebView` or a map, in kiln content. The View

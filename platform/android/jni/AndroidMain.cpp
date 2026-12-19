@@ -3904,6 +3904,7 @@ namespace {
 
     struct InteropMethods {
         jmethodID interop, context, create, view, release, measure, intrinsic, place, target, touch, interaction;
+        jmethodID createChild, configureChild, childInfo, showChild;
     };
     InteropMethods g_Interop{};
 
@@ -3923,6 +3924,10 @@ namespace {
             g_Interop.target = env->GetMethodID(ic, "target", "(ILandroid/view/Surface;)V");
             g_Interop.touch = env->GetMethodID(ic, "touch", "(IFFZ)Z");
             g_Interop.interaction = env->GetMethodID(ic, "setInteractionEnabled", "(IZ)V");
+            g_Interop.createChild = env->GetMethodID(ic, "createChildSurface", "(IIII)V");
+            g_Interop.configureChild = env->GetMethodID(ic, "configureChildSurface", "(IIII)V");
+            g_Interop.childInfo = env->GetMethodID(ic, "childSurfaceInfo", "(I)[Ljava/lang/Object;");
+            g_Interop.showChild = env->GetMethodID(ic, "showChildSurface", "(ILandroid/view/SurfaceControlViewHost$SurfacePackage;)V");
             env->DeleteLocalRef(ic);
         }
         // The holder container is made on first use, so windows without Views have none.
@@ -3982,6 +3987,45 @@ namespace {
             Interop i(w);
             return bool(i.env->CallBooleanMethod(i.object, g_Interop.touch, jint(id), jfloat(origin.x), jfloat(origin.y), jboolean(cancel)));
         };
+        host.childSurface.create = [w](int id, int zOrder, kiln::ui::IntSize fixed) {
+            Interop i(w);
+            i.env->CallVoidMethod(i.object, g_Interop.createChild, jint(id), jint(zOrder), jint(fixed.width), jint(fixed.height));
+        };
+        host.childSurface.configure = [w](int id, int zOrder, kiln::ui::IntSize fixed) {
+            Interop i(w);
+            i.env->CallVoidMethod(i.object, g_Interop.configureChild, jint(id), jint(zOrder), jint(fixed.width), jint(fixed.height));
+        };
+        host.childSurface.info = [w](int id) -> std::optional<kiln::ui::ChildSurfaceInfo> {
+            Interop i(w);
+            auto parts = static_cast<jobjectArray>(i.env->CallObjectMethod(i.object, g_Interop.childInfo, jint(id)));
+            if (i.env->ExceptionCheck() || !parts) return std::nullopt;
+            const auto keep = [&](jobject local) {
+                std::shared_ptr<void> ref;
+                if (local) ref.reset(i.env->NewGlobalRef(local), [](void* r) { MainEnv()->DeleteGlobalRef(static_cast<jobject>(r)); });
+                if (local) i.env->DeleteLocalRef(local);
+                return ref;
+            };
+            kiln::ui::ChildSurfaceInfo out;
+            out.hostToken = keep(i.env->GetObjectArrayElement(parts, 0));
+            out.inputTransferToken = keep(i.env->GetObjectArrayElement(parts, 1));
+            out.display = keep(i.env->GetObjectArrayElement(parts, 2));
+            out.context = keep(i.env->CallObjectMethod(w->view, g_Interop.context));
+            out.env = i.env;
+            i.env->DeleteLocalRef(parts);
+            return out;
+        };
+        host.childSurface.show = [w](int id, void* package) {
+            Interop i(w);
+            i.env->CallVoidMethod(i.object, g_Interop.showChild, jint(id), static_cast<jobject>(package));
+        };
+        host.childSurface.releasePackage = [](void* package) {
+            JNIEnv* e = MainEnv();
+            auto p = static_cast<jobject>(package);
+            jclass c = e->GetObjectClass(p);
+            e->CallVoidMethod(p, e->GetMethodID(c, "release", "()V"));
+            if (e->ExceptionCheck()) { e->ExceptionDescribe(); e->ExceptionClear(); }
+            e->DeleteLocalRef(c);
+        };
         w->owner->SetInteropViewHost(std::move(host));
     }
 
@@ -4006,6 +4050,10 @@ namespace {
         }
         c->OnSurfaceHoles(std::move(holes));
         g_Host->app->RequestFrame();
+    }
+    void ChildSurfaceAttached(JNIEnv*, jclass, jint win, jint id, jboolean attached) {
+        WinScope ws(win);
+        if (auto* c = InteropClient(id, ws)) { c->OnWindowAttached(attached); g_Host->app->RequestFrame(); }
     }
     void InteropDisallowIntercept(JNIEnv*, jclass, jint win, jint id, jboolean disallow) {
         WinScope ws(win);
@@ -4225,6 +4273,7 @@ extern "C" JNIEXPORT jint kiln_jni_onload(JavaVM* vm) {
         { "externalSurfaceCreated", "(IILandroid/view/Surface;II)V", reinterpret_cast<void*>(&ExternalSurfaceCreated) },
         { "interopRequestLayout", "(II)V", reinterpret_cast<void*>(&InteropRequestLayout) },
         { "interopDisallowIntercept", "(IIZ)V", reinterpret_cast<void*>(&InteropDisallowIntercept) },
+        { "childSurfaceAttached", "(IIZ)V", reinterpret_cast<void*>(&ChildSurfaceAttached) },
         { "interopSurfaceHoles", "(II[I)V", reinterpret_cast<void*>(&InteropSurfaceHoles) },
         { "interopRequestRectangle", "(IIIIII)V", reinterpret_cast<void*>(&InteropRequestRectangle) },
         { "interopNestedPreScroll", "(IIIIZ)[I", reinterpret_cast<void*>(&InteropNestedPreScroll) },

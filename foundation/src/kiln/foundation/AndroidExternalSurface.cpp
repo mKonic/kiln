@@ -1,6 +1,7 @@
 #include "kiln/foundation/AndroidExternalSurface.h"
 #include <kiln/Function.h>
 
+#include "kiln/foundation/Semantics.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/ui/Draw.h"
 
@@ -12,13 +13,148 @@ namespace kiln::foundation {
     namespace {
 
         // BaseAndroidExternalSurfaceState: the callbacks onInit set, and the task onSurface runs.
-        class SurfaceState final : public AndroidExternalSurfaceScope, public ui::ExternalSurfaceClient,
+        // ChildSurfaceHostController: one session of onChildSurfaceHost at a time, from when the
+        // element is in a window with a size until it leaves.
+        class ChildSurfaceController final : public ui::InteropViewClient {
+        public:
+            explicit ChildSurfaceController(kiln::Function<rt::Task<>(ChildSurfaceHostScope&)> onHost) : m_OnHost(std::move(onHost)) {}
+            ~ChildSurfaceController() override { Unbind(); }
+
+            void Bind(ui::LayoutNode& node, int zOrder, ui::IntSize fixedSize) {
+                m_Node = &node;
+                m_Owner = node.GetOwner();
+                if (!m_Owner || !m_Owner->InteropViews().childSurface.create) { m_Owner = nullptr; return; }
+                m_Fixed = fixedSize;
+                m_ZOrder = zOrder;
+                m_Id = m_Owner->AddInteropView(this);
+                m_Owner->InteropViews().childSurface.create(m_Id, zOrder, fixedSize);
+            }
+            void Unbind() {
+                if (!m_Owner) return;
+                Stop();
+                m_Owner->RemoveInteropView(std::exchange(m_Id, 0));
+                m_Owner = nullptr;
+                m_InWindow = false;
+                m_Layout = {};
+            }
+            void Configure(int zOrder, ui::IntSize fixedSize) {
+                if (!m_Owner || (m_ZOrder == zOrder && m_Fixed == fixedSize)) return;
+                m_ZOrder = zOrder;
+                m_Fixed = fixedSize;
+                m_Owner->InteropViews().childSurface.configure(m_Id, zOrder, fixedSize);
+                Sync();
+            }
+            void Place(ui::IntRect bounds, bool visible) {
+                if (!m_Owner) return;
+                if (const auto& place = m_Owner->InteropViews().place) place(m_Id, bounds, visible);
+                if (!visible) return;
+                m_Layout = bounds.GetSize();
+                Sync();
+            }
+
+            void OnWindowAttached(bool attached) override {
+                m_InWindow = attached;
+                if (attached) Sync();
+                else Stop();
+            }
+            void OnRequestRemeasure() override {}
+            void OnRequestDisallowInterceptTouchEvent(bool) override {}
+            ui::IntOffset OnNestedPreScroll(int, int, bool) override { return {}; }
+            ui::IntOffset OnNestedScroll(int, int, int, int, bool) override { return {}; }
+            void OnNestedPreFling(float, float) override {}
+            void OnNestedFling(float, float, bool) override {}
+            void OnRequestRectangleOnScreen(ui::Rect) override {}
+            void OnSurfaceHoles(std::vector<ui::IntRect>) override {}   // the element clears itself
+            const ui::LayoutNode* Node() const override { return m_Node; }
+
+        private:
+            struct Session final : ChildSurfaceHostScope {
+                ChildSurfaceController* controller;   // null once it ended
+                ui::ChildSurfaceInfo info;
+                ui::IntSize size;
+                kiln::Function<void(ui::IntSize)> onSizeChanged;
+                kiln::Function<void(void*)> release;
+                void* Env() const override { return info.env; }
+                void* Context() const override { return info.context.get(); }
+                void* HostToken() const override { return info.hostToken.get(); }
+                void* InputTransferToken() const override { return info.inputTransferToken.get(); }
+                void* Display() const override { return info.display.get(); }
+                ui::IntSize Size() const override { return size; }
+                void OnSizeChanged(kiln::Function<void(ui::IntSize)> f) override { if (controller) onSizeChanged = std::move(f); }
+                bool IsActive() const override { return controller != nullptr; }
+                void SetChildSurfacePackage(void* package) override {
+                    if (controller) controller->Show(package);
+                    else if (package && release) release(package);
+                }
+            };
+            void Show(void* package) {
+                m_Showing = package != nullptr;
+                m_Owner->InteropViews().childSurface.show(m_Id, package);
+            }
+            void Sync() {
+                const ui::IntSize size = m_Fixed.width > 0 && m_Fixed.height > 0 ? m_Fixed : m_Layout;
+                if (!m_Owner || m_Layout.width <= 0 || m_Layout.height <= 0) return;
+                if (m_Session) {
+                    if (std::exchange(m_Session->size, size) != size && m_Session->onSizeChanged) {
+                        const auto keep = m_Session;
+                        const auto changed = keep->onSizeChanged;   // it may set another
+                        rt::Observation::Untracked([&] { changed(size); });
+                    }
+                    return;
+                }
+                if (!m_InWindow) return;
+                auto info = m_Owner->InteropViews().childSurface.info(m_Id);
+                if (!info) return;
+                m_Session = std::make_shared<Session>();
+                m_Session->controller = this;
+                m_Session->info = std::move(*info);
+                m_Session->size = size;
+                m_Session->release = m_Owner->InteropViews().childSurface.releasePackage;
+                m_Job = rt::Launch(rt::Dispatcher::Main(), Run(m_OnHost, m_Session));
+            }
+            static rt::Task<> Run(kiln::Function<rt::Task<>(ChildSurfaceHostScope&)> onHost, std::shared_ptr<Session> session) {
+                try {
+                    co_await onHost(*session);
+                } catch (...) {
+                    // It failed: what it showed goes, and it doesn't start again by itself.
+                    if (session->controller) session->controller->End(*session);
+                    throw;
+                }
+            }
+            void End(Session& session) {
+                session.controller = nullptr;
+                session.onSizeChanged = nullptr;
+                if (std::exchange(m_Showing, false)) m_Owner->InteropViews().childSurface.show(m_Id, nullptr);
+            }
+            void Stop() {
+                if (!m_Session) return;
+                const auto session = std::move(m_Session);
+                m_Session = nullptr;
+                if (session->controller) End(*session);
+                m_Job.Cancel();
+            }
+
+            kiln::Function<rt::Task<>(ChildSurfaceHostScope&)> m_OnHost;
+            ui::Owner* m_Owner = nullptr;
+            ui::LayoutNode* m_Node = nullptr;
+            int m_Id = 0, m_ZOrder = 0;
+            ui::IntSize m_Fixed, m_Layout;
+            bool m_InWindow = false, m_Showing = false;
+            std::shared_ptr<Session> m_Session;
+            rt::Job m_Job;
+        };
+
+        class SurfaceState final : public AndroidExternalSurfaceHostScope, public ui::ExternalSurfaceClient,
                                    public std::enable_shared_from_this<SurfaceState> {
         public:
             explicit SurfaceState(bool embedded) : m_Embedded(embedded) {}
             bool initialized = false;
 
             void OnSurface(kiln::Function<rt::Task<>(SurfaceCoroutineScope&, Surface, int, int)> onSurface) override { m_OnSurface = std::move(onSurface); }
+            void OnChildSurfaceHost(kiln::Function<rt::Task<>(ChildSurfaceHostScope&)> onHost) override {
+                child = onHost ? std::make_unique<ChildSurfaceController>(std::move(onHost)) : nullptr;
+            }
+            std::unique_ptr<ChildSurfaceController> child;
 
             void OnSurfaceCreated(Surface surface, int width, int height) override {
                 m_Current = surface;
@@ -98,9 +234,11 @@ namespace kiln::foundation {
                 m_Owner = Owner() ? Owner()->GetOwner() : nullptr;
                 params.state->onFrame = [this] { InvalidateDraw(); };
                 if (m_Owner) m_Id = m_Owner->AddExternalSurface(params.state.get(), Config());
+                if (auto& child = params.state->child) child->Bind(*Owner(), params.config.zOrder, params.config.fixedSize);
             }
             void OnDetach() override {
                 params.state->onFrame = nullptr;
+                if (auto& child = params.state->child) child->Unbind();
                 params.state->EndIfAlive();
                 if (m_Owner && m_Id) m_Owner->RemoveExternalSurface(m_Id);
                 m_Owner = nullptr;
@@ -108,16 +246,25 @@ namespace kiln::foundation {
             }
             void OnParamsChanged() {
                 Push();
+                if (auto& child = params.state->child) child->Configure(params.config.zOrder, params.config.fixedSize);
                 InvalidateDraw();
             }
             void OnGloballyPositioned() override {
-                const ui::Rect r = ui::RequireLayoutCoordinates(*this).BoundsInRoot();
+                const ui::LayoutCoordinates coordinates = ui::RequireLayoutCoordinates(*this);
+                if (auto& child = params.state->child) {
+                    const ui::Offset at = coordinates.PositionInRoot();
+                    const ui::IntSize size = coordinates.Size();
+                    const int x = int(std::lround(at.x)), y = int(std::lround(at.y));
+                    child->Place({ x, y, x + size.width, y + size.height }, true);
+                }
+                const ui::Rect r = coordinates.BoundsInRoot();
                 m_Bounds = { int(std::lround(r.left)), int(std::lround(r.top)), int(std::lround(r.right)), int(std::lround(r.bottom)) };
                 m_Visible = true;
                 Push();
             }
             void OnUnplaced() override {
                 m_Visible = false;
+                if (auto& child = params.state->child) child->Place({}, false);
                 Push();
             }
 
@@ -169,7 +316,7 @@ namespace kiln::foundation {
             }
         };
 
-        Modifier SurfaceModifier(const Modifier& modifier, ui::ExternalSurfaceConfig config, const kiln::Function<void(AndroidExternalSurfaceScope&)>& onInit,
+        Modifier SurfaceModifier(const Modifier& modifier, ui::ExternalSurfaceConfig config, const kiln::Function<void(AndroidExternalSurfaceHostScope&)>& onInit,
                                  rt::Key key) {
             rt::Composition* c = rt::Composition::Current();
             const bool embedded = config.embedded;
@@ -178,10 +325,12 @@ namespace kiln::foundation {
                 state->initialized = true;
                 if (onInit) onInit(*state);
             }
-            return modifier.With<SurfaceNode>(SurfaceParams{ state, config });
+            Modifier m = modifier.With<SurfaceNode>(SurfaceParams{ state, config });
+            // Where the embedded window's accessibility tree goes.
+            return state->child ? Semantics(std::move(m), [](ui::SemanticsConfiguration&) {}, true) : m;
         }
 
-        void ExternalSurface(const Modifier& modifier, ui::ExternalSurfaceConfig config, const kiln::Function<void(AndroidExternalSurfaceScope&)>& onInit,
+        void ExternalSurface(const Modifier& modifier, ui::ExternalSurfaceConfig config, const kiln::Function<void(AndroidExternalSurfaceHostScope&)>& onInit,
                              rt::Key key) {
             static const auto policy = std::make_shared<SurfaceMeasurePolicy>();
             Layout(SurfaceModifier(modifier, config, onInit, key), policy, {}, key);
@@ -197,7 +346,7 @@ namespace kiln::foundation {
     }
 
     void AndroidExternalSurface(const Modifier& modifier, bool isOpaque, ui::IntSize surfaceSize, AndroidExternalSurfaceZOrder zOrder, bool isSecure,
-                                kiln::Function<void(AndroidExternalSurfaceScope&)> onInit, rt::Key key) {
+                                kiln::Function<void(AndroidExternalSurfaceHostScope&)> onInit, rt::Key key) {
         ui::ExternalSurfaceConfig config;
         config.fixedSize = surfaceSize;
         config.opaque = isOpaque;

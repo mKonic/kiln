@@ -84,6 +84,7 @@ final class KilnInteropViews {
         private HardwareRenderer renderer;
         private RenderNode node;
         private boolean drawPosted;
+        private int settleFrames;   // a child surface's, still to place it in
         private final Runnable drawFrame = () -> { drawPosted = false; render(); };
 
         Holder(Context c, int id, View view) {
@@ -169,10 +170,15 @@ final class KilnInteropViews {
         private SurfaceControl surfaces;
         private final int[] here = new int[2], there = new int[2];
         private final SurfaceHolder.Callback surfaceCallback = new SurfaceHolder.Callback() {
-            @Override public void surfaceCreated(SurfaceHolder h) { placeSurfaces(); }
-            @Override public void surfaceChanged(SurfaceHolder h, int format, int width, int height) { placeSurfaces(); }
+            @Override public void surfaceCreated(SurfaceHolder h) { surfaceMoved(); }
+            @Override public void surfaceChanged(SurfaceHolder h, int format, int width, int height) { surfaceMoved(); }
             @Override public void surfaceDestroyed(SurfaceHolder h) {}
         };
+
+        private void surfaceMoved() {
+            placeSurfaces();
+            if (view instanceof KilnChildSurface) scheduleDraw();
+        }
 
         private void collect(View v) {
             if (v instanceof SurfaceView) { found.add((SurfaceView) v); return; }
@@ -204,6 +210,7 @@ final class KilnInteropViews {
          * none does), and tells kiln where to clear its frame.
          */
         void placeSurfaces() {
+            if (view instanceof KilnChildSurface) { placeChildSurface((KilnChildSurface) view); return; }
             if (surfaceViews.isEmpty()) {
                 if (holes.length != 0) { holes = new int[0]; KilnNative.interopSurfaceHoles(owner.windowId, id, holes); }
                 dropSurfaces();
@@ -217,7 +224,7 @@ final class KilnInteropViews {
             if (t != null) {
                 if (surfaces == null) {
                     surfaces = new SurfaceControl.Builder().setName("kiln-interop-" + id).setParent(parent).build();
-                    t.setLayer(surfaces, -2);
+                    t.setLayer(surfaces, -4);
                 }
                 if (Build.VERSION.SDK_INT >= 33) t.setPosition(surfaces, x, y);
                 else t.setGeometry(surfaces, null, new Rect(x, y, x + 1, y + 1), Surface.ROTATION_0);   // no source: placed at the origin, unscaled
@@ -273,6 +280,48 @@ final class KilnInteropViews {
             }
         }
 
+        /**
+         * An embedded window's surface: kiln clears the element itself. On top, it goes over the
+         * window rather than into kiln's surface under it, so its touches are its own.
+         */
+        private void placeChildSurface(KilnChildSurface v) {
+            final SurfaceControl c = v.getSurfaceControl();
+            if (c == null || !c.isValid()) return;
+            final SurfaceControl.Transaction t;
+            if (v.isOnTop()) {
+                final android.view.AttachedSurfaceControl root = v.getRootSurfaceControl();
+                t = root != null ? root.buildReparentTransaction(c) : null;
+                if (t == null) return;
+                t.setLayer(c, 1);
+            } else {
+                final SurfaceControl parent = owner.kilnSurfaceControl();
+                if (parent == null) return;
+                t = new SurfaceControl.Transaction().reparent(c, parent).setLayer(c, v.layer());
+            }
+            v.getLocationInWindow(there);
+            if (!v.isOnTop()) {   // in kiln's surface
+                owner.getLocationInWindow(here);
+                there[0] -= here[0];
+                there[1] -= here[1];
+            }
+            final int w = v.getWidth(), h = v.getHeight();
+            final Rect frame = v.getHolder().getSurfaceFrame();
+            final boolean scaled = frame.width() > 0 && frame.height() > 0;
+            if (Build.VERSION.SDK_INT >= 33) {
+                t.setPosition(c, there[0], there[1]);
+                if (scaled) t.setScale(c, w / (float) frame.width(), h / (float) frame.height());
+            } else {
+                t.setGeometry(c, scaled ? new Rect(0, 0, frame.width(), frame.height()) : null,
+                              new Rect(there[0], there[1], there[0] + w, there[1] + h), Surface.ROTATION_0);
+            }
+            t.setVisibility(c, v.isShown() && w > 0 && h > 0).apply();
+        }
+
+        /** Whether kiln's surface has to let surfaces below it show through for this View. */
+        boolean hasSurfacesBelow() {
+            return view instanceof KilnChildSurface ? !((KilnChildSurface) view).isOnTop() : hasSurfaceViews();
+        }
+
         /** kiln's surface went (its children with it) or the SurfaceViews did. */
         void dropSurfaces() {
             if (surfaces == null) return;
@@ -282,6 +331,7 @@ final class KilnInteropViews {
         }
 
         void scheduleDraw() {
+            if (view instanceof KilnChildSurface) settleFrames = 2;
             if (drawPosted) return;
             drawPosted = true;
             postOnAnimation(drawFrame);
@@ -296,6 +346,17 @@ final class KilnInteropViews {
 
         /** Records the View (as Compose's drawAndroidView does) and renders it into the surface. */
         void render() {
+            if (view instanceof KilnChildSurface) {
+                // Nothing to draw. The SurfaceView puts its surface where the window has it with the
+                // window's next drawing, after this frame's callbacks: place it again after that.
+                placeSurfaces();
+                if (settleFrames > 0) {
+                    settleFrames--;
+                    drawPosted = true;
+                    postOnAnimation(drawFrame);
+                }
+                return;
+            }
             final int w = getWidth(), h = getHeight();
             if (surface == null || !surface.isValid() || w <= 0 || h <= 0 || getVisibility() != VISIBLE) return;
             if (renderer == null) {
@@ -390,6 +451,38 @@ final class KilnInteropViews {
         return true;
     }
 
+    // An AndroidExternalSurface's child surface (onChildSurfaceHost).
+    void createChildSurface(int id, int zOrder, int fixedWidth, int fixedHeight) {
+        KilnChildSurface v = new KilnChildSurface(owner, id);
+        create(id, v);
+        v.configure(zOrder, fixedWidth, fixedHeight);
+    }
+
+    private KilnChildSurface childSurface(int id) {
+        View v = view(id);
+        return v instanceof KilnChildSurface ? (KilnChildSurface) v : null;
+    }
+
+    void configureChildSurface(int id, int zOrder, int fixedWidth, int fixedHeight) {
+        KilnChildSurface v = childSurface(id);
+        if (v == null) return;
+        v.configure(zOrder, fixedWidth, fixedHeight);
+        holders.get(id).surfaceMoved();
+    }
+
+    /** {host token, input transfer token, display}, or null when it is in no window. */
+    Object[] childSurfaceInfo(int id) {
+        KilnChildSurface v = childSurface(id);
+        android.view.Display display = v == null ? null : v.displayOrNull();
+        return display == null ? null : new Object[] { v.token(), v.transferToken(), display };
+    }
+
+    void showChildSurface(int id, android.view.SurfaceControlViewHost.SurfacePackage p) {
+        KilnChildSurface v = childSurface(id);
+        if (v != null) v.show(p);
+        else if (p != null) p.release();
+    }
+
     View view(int id) {
         Holder h = holders.get(id);
         return h == null ? null : h.view;
@@ -408,7 +501,7 @@ final class KilnInteropViews {
 
     /** kiln's surface is translucent while a View has a SurfaceView under it. */
     boolean hasSurfaceViews() {
-        for (int i = 0; i < holders.size(); i++) if (holders.valueAt(i).hasSurfaceViews()) return true;
+        for (int i = 0; i < holders.size(); i++) if (holders.valueAt(i).hasSurfacesBelow()) return true;
         return false;
     }
 
@@ -417,7 +510,7 @@ final class KilnInteropViews {
         for (int i = 0; i < holders.size(); i++) {
             Holder h = holders.valueAt(i);
             h.dropSurfaces();
-            if (valid) h.placeSurfaces();
+            if (valid) h.surfaceMoved();
         }
     }
 
