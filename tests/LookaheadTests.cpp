@@ -294,3 +294,30 @@ TEST(SubcomposeInLookaheadKeepsApproachOnlySlotsUntilUnused) {
     CHECK_EQ(disposedTwo, 1);
     CHECK_EQ(int(sub->Children().size()), 1);
 }
+
+TEST(AChildOutsideItsConstraintsIsCentredAgainWhenItResizes) {
+    // MeasurePassDelegate.remeasure's sizeChanged and apparentToRealOffset: its size as the
+    // parent sees it stays the same, but where it is centred moves.
+    for (const bool lookahead : { false, true }) {
+        Harness h;
+        rt::State<int> width{ 100 };
+        Offset at;
+        h.Run([&] {
+            const auto body = [&] {
+                Layout(OnGloballyPositioned(Modifier{}, [&](const LayoutCoordinates& c) { at = c.PositionInRoot(); }),
+                       std::make_shared<LambdaMeasurePolicy>([&width](MeasureScope& s, std::span<Measurable* const>, const Constraints&) {
+                           return s.Layout(s.IsLookingAhead() ? 100 : width.Get(), 50);
+                       }), {});
+            };
+            if (lookahead) foundation::LookaheadScope([&](ui::LookaheadScope&) { body(); });
+            else body();
+        });
+        CHECK((at == Offset{ 150, 175 }));   // the root asks for 400 x 400
+        width.Set(300);
+        h.Frame();
+        CHECK((at == Offset{ 50, 175 }));
+        width.Set(500);
+        h.Frame();
+        CHECK((at == Offset{ -50, 175 }));
+    }
+}

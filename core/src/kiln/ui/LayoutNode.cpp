@@ -303,7 +303,7 @@ namespace kiln::ui {
                 children = ChildMeasurables();
                 result = node.m_Policy ? node.m_Policy->Measure(scope, children, c) : MeasureResult{ c.minWidth, c.minHeight, {} };
             }
-            if (result.width != Width() || result.height != Height()) node.InvalidateDraw();   // draws read the size
+            if (MeasuredSize() != IntSize{ result.width, result.height }) node.InvalidateDraw();   // draws read the size
             SetMeasured({ result.width, result.height }, c);
             layoutPendingForAlignment = true;
             return *this;
@@ -1098,9 +1098,10 @@ namespace kiln::ui {
             if (!IsOutMostLookaheadRoot()) LookaheadMeasureNode(m_Lookahead->constraints);
         }
         m_MeasureDirty = true;
-        const IntSize before = Size();
+        // sizeChanged: also the real size, which a child outside its constraints is centred by.
+        const IntSize before = Size(), realBefore = m_Coordinators.front()->MeasuredSize();
         MeasureNode(m_LastConstraints);
-        if (before != Size() && m_Parent) m_Parent->RequestRemeasure();
+        if ((before != Size() || realBefore != m_Coordinators.front()->MeasuredSize()) && m_Parent) m_Parent->RequestRemeasure();
         LayoutChain();
     }
 
@@ -1266,7 +1267,7 @@ namespace kiln::ui {
         }
         Coordinator& outer = *m_Coordinators.front();
         if (m_Measured && !m_MeasureDirty && c == m_LastConstraints) return outer;
-        const IntSize before = Size();
+        const IntSize before = Size(), realBefore = outer.MeasuredSize();
         m_InMeasure = true;
         rt::Observation::Track(m_MeasureWatch, [&] { outer.MeasureHere(c); });
         m_InMeasure = false;
@@ -1278,7 +1279,7 @@ namespace kiln::ui {
             m_Owner->m_MeasureDirty.erase(this);
             m_Owner->m_LayoutDirty.insert(this);
         }
-        if (before != Size()) InvalidateDraw();
+        if (before != Size() || realBefore != outer.MeasuredSize()) InvalidateDraw();
         if (m_HasLayoutAware) DispatchRemeasured();
         return outer;
     }
@@ -2337,9 +2338,10 @@ namespace kiln::ui {
                 if (n->La(0).Size() != lookaheadBefore) { n->m_Parent->RequestLookaheadRemeasure(); continue; }
                 if (n->m_Lookahead->placed) n->LookaheadLayoutIfNeeded();   // lookaheadReplace, before the main measure
             }
-            const IntSize before = n->Size();
+            const Placeable& outer = *n->m_Coordinators.front();
+            const IntSize before = n->Size(), realBefore = outer.MeasuredSize();
             n->MeasureNode(n->m_LastConstraints);
-            if (n->Size() != before) n->m_Parent->RequestMainRemeasure();
+            if (n->Size() != before || outer.MeasuredSize() != realBefore) n->m_Parent->RequestMainRemeasure();
             else n->RequestMainRelayout();
         }
         const auto placePending = [&] {
