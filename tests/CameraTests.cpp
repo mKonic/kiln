@@ -534,11 +534,44 @@ TEST(CameraOrdinaryFeatureGroupBacktracksWithoutDroppingRequiredFeatures) {
         CHECK(fake.opens == 2 && calls == 4 && missingUseCase.State().error == CameraState::Error::StreamConfig);
     }
     options.featureGroup->required = {std::pair{15, 15}};
+    options.featureGroup->preferred = {StabilizationMode::Preview};
     result = Support::Unknown;
     {
         Camera unconfirmed("0", options);
         CHECK(fake.opens == 2 && calls == 6 && unconfirmed.State().error == CameraState::Error::StreamConfig);
     }
+}
+
+TEST(CameraOrdinaryFeatureGroupRejectsAmbiguousInputsBeforeQuery) {
+    struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
+    FakeCamera fake;
+    fake.info.targetFrameRateRanges = { {15, 15} };
+    fake.info.jpegRSizes = fake.info.jpegSizes;
+    fake.Install();
+    int queries = 0;
+    kiln::media::detail::SetCameraSessionQuery([&](std::string_view, std::span<const CameraSessionStream>, const CameraSessionParameters&) {
+        ++queries;
+        return CameraSessionSupport::Supported;
+    });
+    const auto rate = std::pair{15, 15};
+    CameraOptions options{ .featureGroup = OrdinaryCameraFeatureGroup{ {rate}, {rate} } };
+    auto rejected = [&] {
+        Camera camera("0", options);
+        CHECK(camera.State().error == CameraState::Error::StreamConfig && !queries && !fake.opens);
+    };
+    rejected();
+    options.featureGroup->preferred = {Quality::Hd, Quality::Hd}; // even though there is no VideoCapture
+    rejected();
+    options.featureGroup->preferred.clear();
+    options.imageCapture = ImageCaptureOptions{ .outputFormat = ImageCaptureFormat::JpegUltraHdr };
+    rejected();
+    options.imageCapture.reset();
+    options.videoCapture = VideoCaptureOptions{ .qualitySelector = { .fallbackRule = FallbackRule::None } };
+    rejected();
+    options.videoCapture = VideoCaptureOptions{};
+    options.featureGroup->required.push_back(rate); // required is a set
+    Camera camera("0", options);
+    CHECK(queries == 1 && fake.opens == 1);
 }
 
 TEST(CameraOrdinaryFeatureGroupCommitsStillAndEncoderGeometryTogether) {
@@ -623,6 +656,7 @@ TEST(CameraRegularPreviewOwnerReceivesOrdinaryAndResolvedEncoder) {
         if (events.onFinished) events.onFinished(VideoRecordEvent::Error::None, {}, {});
     }
     persistent = false;
+    options.videoCapture = VideoCaptureOptions{};
     options.featureGroup = OrdinaryCameraFeatureGroup{{Quality::Hd}, {}};
     {
         Camera camera("0", options);

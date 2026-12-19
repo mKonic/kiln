@@ -19,6 +19,7 @@
 #include <atomic>
 #include <functional>
 #include <mutex>
+#include <set>
 #include <limits>
 
 namespace kiln::media {
@@ -760,6 +761,18 @@ namespace kiln::media {
             };
             if (preview.width <= 0 || preview.height <= 0 || (features.required.empty() && features.preferred.empty())) return false;
 
+            // SessionConfig treats required features as a set and preferred features as a
+            // priority list. Validate before filtering choices with missing use cases.
+            std::set<OrdinaryCameraFeature> seen(features.required.begin(), features.required.end());
+            for (const auto& feature : features.preferred) if (!seen.insert(feature).second) return false;
+            if (options.imageCapture && options.imageCapture->outputFormat != ImageCaptureFormat::Jpeg) return false;
+            if (options.videoCapture) {
+                const auto& selector = options.videoCapture->qualitySelector;
+                const QualitySelector defaults;
+                if (selector.qualities != defaults.qualities || selector.fallbackRule != defaults.fallbackRule ||
+                    selector.fallbackQuality != defaults.fallbackQuality) return false;
+            }
+
             auto add = [&](Choice& choice, const OrdinaryCameraFeature& feature) {
                 auto set = [](auto& slot, auto value) {
                     if (slot && *slot != value) return false;
@@ -819,13 +832,11 @@ namespace kiln::media {
             };
             Choice required;
             for (const auto& feature : features.required) if (!add(required, feature)) return false;
-            // Include first, then skip. Prune conflicting keys early. A duplicate or a feature
-            // already fixed by the required set does not introduce another branch.
+            // Include first, then skip. A different value of an already fixed type conflicts.
             auto resolve = [&](auto&& self, std::size_t start, const Choice& choice) -> std::optional<Resolved> {
                 for (; start < features.preferred.size(); ++start) {
                     auto next = choice;
                     if (!add(next, features.preferred[start])) continue;
-                    if (next.stab == choice.stab && next.fps == choice.fps && next.quality == choice.quality && next.still == choice.still) continue;
                     if (auto result = self(self, start + 1, next)) return result;
                 }
                 return query(choice);

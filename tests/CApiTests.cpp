@@ -1352,6 +1352,13 @@ TEST(CApiCameraConstraintsCopyChoicesAndKeepTheLegacyCameraLayout) {
     h.composition.SetContent(content);
     h.Pump();
     CHECK((camera && opens == 2 && closes == 1 && request.targetFrameRate == std::pair{30,30}));
+    constraints.preferred = &required;
+    h.composition.SetContent(content);
+    h.Pump();
+    kiln_camera_state state{};
+    kiln_camera_get_state(camera, &state);
+    CHECK(camera && state.error == int(media::CameraState::Error::StreamConfig) && opens == 2 && closes == 2);
+    constraints.preferred = &preferred;
     constraints.required = nullptr;
     h.composition.SetContent(content);
     h.Pump();

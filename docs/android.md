@@ -1468,7 +1468,10 @@ bound outputs; contradictory required features or missing support refuse the gro
 features are tried in order, including combinations with lower-priority alternatives. This
 path accepts ordinary AE ranges, stabilization modes, explicit recording qualities, and JPEG
 or JPEG/R. It requires a query-capable logical camera, the embedded preview, and nonpersistent
-recording. Do not combine it with separately configured AE range or stabilization options.
+recording. Each preference must be unique and must not also be required. Distinct preferences
+of the same type are alternatives. Supply AE range, stabilization, recording quality and
+still format through the group; leave the corresponding camera and use-case options at their
+defaults.
 It does not negotiate extensions, RAW, physical routing, constrained high speed, or HDR video.
 C and kiln++ can supply the same constraints with `kiln_camera_session_constraints` (initialized
 with `kiln_camera_session_constraints_init`); existing option structures keep their layouts.
