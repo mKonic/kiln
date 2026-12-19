@@ -14,6 +14,7 @@
 #include "kiln/jvm/Jvm.h"
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraSessionQuery.h"
+#include "kiln/media/internal/AudioEncoderDelay.h"
 #include "kiln/media/internal/RecordingAudioClock.h"
 #include "kiln/media/internal/RecordingAudioQueue.h"
 #include "kiln/media/internal/RecordingFrameMatch.h"
@@ -965,6 +966,7 @@ namespace kiln::android {
             AMediaCodec* audio = nullptr;
             ANativeWindow* input = nullptr;
             AAudioStream* mic = nullptr;
+            std::optional<media::detail::AudioEncoderDelay> audioDelay;   // the audio thread's
             AMediaMuxer* muxer = nullptr;
             int fd = -1;
             bool openedFile = false;
@@ -1214,6 +1216,12 @@ namespace kiln::android {
                     StopWriting(Error::RecorderError, "The encoder has no output format.");
                     return;
                 }
+                if (std::int32_t delay = 0; !isVideo && audioDelay && AMediaFormat_getInt32(format.get(), AMEDIAFORMAT_KEY_ENCODER_DELAY, &delay)) {
+                    std::int32_t rate = 0;
+                    const bool hasRate = AMediaFormat_getInt32(format.get(), AMEDIAFORMAT_KEY_SAMPLE_RATE, &rate);
+                    if (audioDelay->Reported(delay, hasRate ? std::optional<int>(rate) : std::nullopt))
+                        AMediaFormat_setInt32(format.get(), AMEDIAFORMAT_KEY_ENCODER_DELAY, 0);
+                }
                 if (isVideo && config.hdrEncoder) {
                     const auto& hdr = *config.hdrEncoder;
                     const char* mime = nullptr;
@@ -1239,14 +1247,30 @@ namespace kiln::android {
                 std::size_t size = 0;
                 std::uint8_t* data = AMediaCodec_getOutputBuffer(codec, std::size_t(index), &size);
                 const bool end = info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM;
-                if (data && info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG))
+                if (data && info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG)) {
+                    if (!isVideo && audioDelay) info.presentationTimeUs = audioDelay->Output(info.presentationTimeUs);
                     Write(isVideo, data, info);
+                }
                 AMediaCodec_releaseOutputBuffer(codec, std::size_t(index), false);
                 return end;
             }
 
             void VideoLoop() {
                 while (!Drain(video, true, 10'000)) {}
+            }
+            // The microphone (AudioSource: CAMCORDER, 16-bit PCM), started.
+            bool OpenMicrophone() {
+                AAudioStreamBuilder* b = nullptr;
+                if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return false;
+                AAudioStreamBuilder_setDirection(b, AAUDIO_DIRECTION_INPUT);
+                AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);
+                AAudioStreamBuilder_setSampleRate(b, config.sampleRate);
+                AAudioStreamBuilder_setChannelCount(b, config.channels);
+                AAudioStreamBuilder_setInputPreset(b, AAUDIO_INPUT_PRESET_CAMCORDER);
+                if (AAudioStreamBuilder_openStream(b, &mic) != AAUDIO_OK) mic = nullptr;
+                AAudioStreamBuilder_delete(b);
+                if (mic && AAudioStream_requestStart(mic) != AAUDIO_OK) AAudioStream_close(std::exchange(mic, nullptr));
+                return mic != nullptr;
             }
             void CaptureAudio() {
                 const int frames = config.sampleRate / 50;   // 20 ms
@@ -1255,11 +1279,21 @@ namespace kiln::android {
                 while (!stopping) {
                     auto packet = audioQueue.Acquire(std::size_t(frames * config.channels));
                     auto& buffer = packet.pcm;
-                    const auto n = AAudioStream_read(mic, buffer.data(), frames, 100'000'000);
+                    const aaudio_result_t n = mic ? AAudioStream_read(mic, buffer.data(), frames, 100'000'000) : AAUDIO_ERROR_DISCONNECTED;
                     if (n < 0) {
                         audioState = media::RecordingStats::AudioState::SourceError;
-                        // Retry a transient error without spinning if the stream disconnected.
-                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                        // Not spinning while the error lasts.
+                        std::this_thread::sleep_for(std::chrono::milliseconds(mic ? 20 : 100));
+                        // A change of microphone (a headset plugged in) ends an AAudio stream, which
+                        // AudioRecord would move by itself: open one on the new device.
+                        if (n == AAUDIO_ERROR_DISCONNECTED || !mic) {
+                            if (mic) AAudioStream_close(std::exchange(mic, nullptr));
+                            if (OpenMicrophone()) {
+                                captureClock = {};
+                                framesRead = 0;
+                                audioState = muted.load() ? media::RecordingStats::AudioState::Muted : media::RecordingStats::AudioState::Active;
+                            }
+                        }
                     }
                     if (n > 0) {
                         // The time of the first frame read: the stream's timestamp mapped to it.
@@ -1300,8 +1334,10 @@ namespace kiln::android {
                 if (index < 0) return false;
                 std::size_t size = 0;
                 std::uint8_t* data = AMediaCodec_getOutputBuffer(audio, std::size_t(index), &size);
-                if (data && info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG))
+                if (data && info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG)) {
+                    if (audioDelay) info.presentationTimeUs = audioDelay->Output(info.presentationTimeUs);
                     Write(false, data, info);
+                }
                 AMediaCodec_releaseOutputBuffer(audio, std::size_t(index), false);
                 return true;
             }
@@ -1320,6 +1356,7 @@ namespace kiln::android {
                     if (n && in) std::memcpy(in, pcm + done, n);
                     const std::int64_t t = us + std::int64_t(done / (2 * config.channels)) * 1'000'000 / config.sampleRate;
                     done += n;
+                    if (n && audioDelay) audioDelay->Input(t);
                     AMediaCodec_queueInputBuffer(audio, std::size_t(index), 0, n, std::uint64_t(t),
                                                  end && done >= length ? AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM : 0);
                 } while (done < length);
@@ -1499,24 +1536,18 @@ namespace kiln::android {
             if (direct && !config.compositor && !AttachDirectEncoder(r, camera))
                 return reject(media::VideoRecordEvent::Error::RecorderError, "The camera rejected the recording surfaces.");
             if (config.audio) {
-                // The microphone (AudioSource: MIC, 16-bit PCM) and AAC-LC.
-                AAudioStreamBuilder* b = nullptr;
-                if (AAudio_createStreamBuilder(&b) == AAUDIO_OK) {
-                    AAudioStreamBuilder_setDirection(b, AAUDIO_DIRECTION_INPUT);
-                    AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_I16);
-                    AAudioStreamBuilder_setSampleRate(b, config.sampleRate);
-                    AAudioStreamBuilder_setChannelCount(b, config.channels);
-                    AAudioStreamBuilder_setInputPreset(b, AAUDIO_INPUT_PRESET_CAMCORDER);
-                    if (AAudioStreamBuilder_openStream(b, &r->mic) != AAUDIO_OK) r->mic = nullptr;
-                    AAudioStreamBuilder_delete(b);
-                }
+                // The microphone and AAC-LC.
                 AMediaFormat* af = AMediaFormat_new();
                 AMediaFormat_setString(af, AMEDIAFORMAT_KEY_MIME, "audio/mp4a-latm");
                 AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_SAMPLE_RATE, config.sampleRate);
                 AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_CHANNEL_COUNT, config.channels);
                 AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_BIT_RATE, config.audioBitrate);
                 AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_AAC_PROFILE, 2);   // AAC LC
-                if (r->mic && AAudioStream_requestStart(r->mic) == AAUDIO_OK) r->audio = MakeEncoder("audio/mp4a-latm", af, nullptr);
+                if (r->OpenMicrophone()) r->audio = MakeEncoder("audio/mp4a-latm", af, nullptr);
+                if (char* name = nullptr; r->audio && AMediaCodec_getName(r->audio, &name) == AMEDIA_OK && name) {
+                    r->audioDelay.emplace(name, config.sampleRate);
+                    AMediaCodec_releaseName(r->audio, name);
+                }
                 AMediaFormat_delete(af);
                 r->audioEnabled = r->audio != nullptr;
                 // AudioStats: the source failed, the recording goes on without it.

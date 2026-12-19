@@ -10,6 +10,7 @@
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
+#include "kiln/media/internal/AudioEncoderDelay.h"
 #include "kiln/media/internal/RecordingAudioClock.h"
 #include "kiln/media/internal/RecordingAudioQueue.h"
 #include "kiln/media/internal/RecordingFrameMatch.h"
@@ -3006,6 +3007,32 @@ TEST(RecordingAudioQueuePreservesPacketTimingAndDropsTheOldestOnOverflow) {
     }
     CHECK(next == 501);
     CHECK(!queue.Take());
+}
+
+TEST(RecordedAudioTimesLoseTheEncodersPrimingDelay) {
+    // AudioEncoderDelayCompensatorTest.
+    using kiln::media::detail::AudioEncoderDelay;
+    constexpr std::int64_t delay = 2048 * 1'000'000ll / 48'000;
+    AudioEncoderDelay plain("c2.android.aac.encoder", 48'000);
+    plain.Input(1'000'000);
+    plain.Input(1'020'000);   // only the first counts
+    CHECK(plain.Output(1'000'000) == 1'000'000 - delay && plain.Output(1'021'333) == 1'021'333 - delay);
+    // Another encoder, and one that already shifts its times: as they are.
+    AudioEncoderDelay other("c2.qti.aac.encoder", 48'000);
+    CHECK(!other.Reported(1024) && other.Output(500) == 500);
+    AudioEncoderDelay fixed("OMX.google.aac.encoder", 48'000);
+    fixed.Input(1'000'000);
+    CHECK(fixed.Output(1'000'000 - delay) == 1'000'000 - delay && fixed.Output(1'021'333 - delay) == 1'021'333 - delay);
+    // A delay the encoder reports is the one used, at the rate it reports.
+    AudioEncoderDelay reported("c2.android.aac.encoder", 48'000);
+    reported.Input(0);
+    CHECK(reported.Reported(1024, 24'000) && reported.Output(100'000) == 100'000 - 1024 * 1'000'000ll / 24'000);
+    AudioEncoderDelay none("c2.android.aac.encoder", 48'000);
+    CHECK(none.Reported(0) && none.Output(700) == 700);
+    // Times that don't follow the input are still corrected.
+    AudioEncoderDelay unrelated("c2.android.aac.encoder", 48'000);
+    unrelated.Input(10'000'000);
+    CHECK(unrelated.Output(5'000'000) == 5'000'000 - delay);
 }
 
 TEST(RecordingAudioClockFallsBackOnlyForUnavailableOrDriftingInput) {
