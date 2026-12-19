@@ -172,8 +172,9 @@ float rippleTurbulence(vec2 uv, vec4 t0, vec4 t1, vec4 t2) {
 // SurfaceGeometryShaders.android.kt's rounded-rect normals. Rows from vParams.x: 0 geometry
 // (left, right, top, bottom; radii tl, tr, br, bl; bevel, tilt -1/0/1, thickness, light count;
 // diffuse, specular, fresnel on, shininess; diffuse rgba; specular rgba), 1 (fresnel reflectance,
-// intensity, alpha), then a row per light (type, falloff radius, cutoff cosine, intensity;
-// linear rgba; position xyz; direction xyz). Positions in local px.
+// intensity, alpha), then a row per light (type, falloff radius, cosine of the cone's edge, intensity;
+// linear rgba; position xyz; direction xyz, spot: how fast the light grows with the cosine inside
+// the edge, 1 / (cosInner - cosOuter)). Positions in local px.
 vec3 lightSafeNormalize(vec3 v) {
     float l = dot(v, v);
     return l > 0.0 ? v * inversesqrt(l) : vec3(0.0);
@@ -200,7 +201,8 @@ vec4 lightColor(vec2 p) {
     float radius = local.y < 0.0 ? radiiY.x : radiiY.y;
     vec2 edge = abs(local) - halfSizes + vec2(radius);
     float sdf = min(max(edge.x, edge.y), 0.0) + length(max(edge, 0.0)) - radius;
-    if (sdf > 0.0) return vec4(0.0);
+    if (sdf >= 0.5) return vec4(0.0);
+    float coverage = clamp(0.5 - sdf, 0.0, 1.0);
     vec3 normal = vec3(0.0, 0.0, 1.0);
     float bevel = shape.x;
     if (shape.y != 0.0 && bevel > 0.0 && sdf > -bevel) {
@@ -221,7 +223,8 @@ vec4 lightColor(vec2 p) {
         vec4 head = texelFetch(uFilters, ivec2(0, row + 2 + i), 0);
         vec4 color = texelFetch(uFilters, ivec2(1, row + 2 + i), 0);
         vec3 position = texelFetch(uFilters, ivec2(2, row + 2 + i), 0).xyz;
-        vec3 direction = texelFetch(uFilters, ivec2(3, row + 2 + i), 0).xyz;
+        vec4 direction4 = texelFetch(uFilters, ivec2(3, row + 2 + i), 0);
+        vec3 direction = direction4.xyz;
         int type = int(head.x + 0.5);
         float attenuation = head.w;
         vec3 lightDir;
@@ -234,7 +237,8 @@ vec4 lightColor(vec2 p) {
             attenuation *= falloff * falloff;
             if (type == 2) {
                 vec3 spotAxis = vec3(direction.xy, direction.z + thickness);
-                attenuation *= step(head.z, dot(-lightDir, lightSafeNormalize(spotAxis)));
+                float spot = clamp((dot(-lightDir, lightSafeNormalize(spotAxis)) - head.z) * direction4.w, 0.0, 1.0);
+                attenuation *= spot * spot;
             }
         }
         float nDotL = dot(normal, lightDir);
@@ -260,10 +264,9 @@ vec4 lightColor(vec2 p) {
         }
     }
     float outA = clamp(a, 0.0, 1.0);
-    if (outA <= 0.0) return vec4(0.0);
-    vec3 c = rgb / outA;
+    vec3 c = rgb / (outA + 1e-4);
     vec3 encoded = clamp(vec3(lightToSrgb(c.r), lightToSrgb(c.g), lightToSrgb(c.b)), 0.0, 1.0);
-    return vec4(encoded * outA, outA) * fresnel.z;
+    return vec4(encoded * outA, outA) * (fresnel.z * coverage);
 }
 
 vec4 rippleColor(vec2 p) {

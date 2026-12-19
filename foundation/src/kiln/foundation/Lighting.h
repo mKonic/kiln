@@ -57,12 +57,12 @@ namespace kiln::foundation {
         float directionX = 0, directionY = 0, directionZ = 1;   // directional: towards the light
         Dp elevation{ 0 }, falloffRadius{ 0 };                  // point and spot
         ui::DpOffset targetOffset;                              // spot: where its axis points, from the light
-        float coneAngleDegrees = 0;                              // spot
+        float coneAngleDegrees = 0, penumbra = 0;                // spot
         bool operator==(const Light& o) const {
             return type == o.type && color == o.color && intensity == o.intensity && position == o.position && directionX == o.directionX &&
                    directionY == o.directionY && directionZ == o.directionZ && elevation.value == o.elevation.value &&
                    falloffRadius.value == o.falloffRadius.value && targetOffset.x.value == o.targetOffset.x.value &&
-                   targetOffset.y.value == o.targetOffset.y.value && coneAngleDegrees == o.coneAngleDegrees;
+                   targetOffset.y.value == o.targetOffset.y.value && coneAngleDegrees == o.coneAngleDegrees && penumbra == o.penumbra;
         }
     };
     // DirectionalLight: light from a direction (x, y in the surface's plane, z towards the viewer).
@@ -73,12 +73,14 @@ namespace kiln::foundation {
     // PointLight: light from a point `elevation` above `position`, fading to nothing at `falloffRadius`.
     Light PointLight(ui::Color color, LightPosition position, Dp elevation, Dp falloffRadius, float intensity);
     // SpotLight: a point light lighting only the cone of `coneAngleDegrees` around its axis to
-    // `targetOffset` (on the surface, from the light).
+    // `targetOffset` (on the surface, from the light), 0 to 90. `penumbra` (0 to 1) is the part of
+    // the cone, from its edge in, where the light fades out; 0 is a hard edge. Others throw
+    // std::invalid_argument.
     Light SpotLight(ui::Color color, LightPosition position, ui::DpOffset targetOffset, Dp elevation, Dp falloffRadius, float coneAngleDegrees,
-                    float intensity);
+                    float intensity, float penumbra = 0);
     // SpotLight.fromAngles: the axis from the plane angle and the elevation angle (0, 90].
     Light SpotLightFromAngles(ui::Color color, LightPosition position, float planeAngleDegrees, float elevationDegrees, Dp elevation, Dp falloffRadius,
-                              float coneAngleDegrees, float intensity);
+                              float coneAngleDegrees, float intensity, float penumbra = 0);
 
     // SurfaceMaterial: how the surface reflects light; None reflects nothing.
     class SurfaceMaterial {

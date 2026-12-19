@@ -477,4 +477,12 @@ TEST(LightAnchorsPublishWhereTheyAreAndLightsBuildFromAngles) {
     CHECK(std::abs(d.directionZ - 1) < 1e-6f && std::abs(d.directionX) < 1e-6f);
     const Light s = SpotLightFromAngles(Color(0xFFFFFFFFu), LightPosition::Local({ Dp(0), Dp(0) }), 0, 45, Dp(10), Dp(100), 30, 1);
     CHECK(std::abs(s.targetOffset.x.value + 10) < 1e-4f && std::abs(s.targetOffset.y.value) < 1e-4f);
+    // LightingParamsTest: the cone is 0 to 90 degrees, the penumbra a part of it.
+    const auto spot = [](float cone, float penumbra) { return SpotLight(Color(0xFFFFFFFFu), LightPosition::Local({}), {}, Dp(30), Dp(120), cone, 1, penumbra); };
+    CHECK(spot(90, 0.8f).penumbra == 0.8f && spot(0, 1) == spot(0, 1) && !(spot(30, 0) == spot(30, 1)));
+    for (const auto& [cone, penumbra] : { std::pair{ -1.0f, 0.0f }, { 120.0f, 0.0f }, { NAN, 0.0f }, { 30.0f, -0.1f }, { 30.0f, 1.5f }, { 30.0f, NAN } }) {
+        bool threw = false;
+        try { (void)spot(cone, penumbra); } catch (const std::invalid_argument&) { threw = true; }
+        CHECK(threw);
+    }
 }

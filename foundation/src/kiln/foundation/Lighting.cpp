@@ -1,4 +1,7 @@
 #include "kiln/foundation/Lighting.h"
+
+#include <format>
+#include <stdexcept>
 #include <kiln/Function.h>
 
 #include "kiln/graphics/ColorSpace.h"
@@ -39,20 +42,23 @@ namespace kiln::foundation {
     }
 
     Light SpotLight(ui::Color color, LightPosition position, ui::DpOffset targetOffset, Dp elevation, Dp falloffRadius, float coneAngleDegrees,
-                    float intensity) {
+                    float intensity, float penumbra) {
+        if (!(coneAngleDegrees >= 0 && coneAngleDegrees <= 90)) throw std::invalid_argument(std::format("coneAngleDegrees must be in [0, 90], but was {}", coneAngleDegrees));
+        if (!(penumbra >= 0 && penumbra <= 1)) throw std::invalid_argument(std::format("penumbra must be in [0, 1], but was {}", penumbra));
         Light l = PointLight(color, position, elevation, falloffRadius, intensity);
         l.type = Light::Type::Spot;
         l.targetOffset = targetOffset;
-        l.coneAngleDegrees = std::clamp(coneAngleDegrees, 0.0f, 180.0f);
+        l.coneAngleDegrees = coneAngleDegrees;
+        l.penumbra = penumbra;
         return l;
     }
 
     Light SpotLightFromAngles(ui::Color color, LightPosition position, float planeAngleDegrees, float elevationDegrees, Dp elevation, Dp falloffRadius,
-                              float coneAngleDegrees, float intensity) {
+                              float coneAngleDegrees, float intensity, float penumbra) {
         // calculateTargetOffsetFromAngles: the axis reaches the surface this far from the light.
         const float e = Radians(std::clamp(elevationDegrees, 1e-3f, 90.0f)), p = Radians(planeAngleDegrees);
         const float reach = elevation.value * (std::cos(e) / std::sin(e));
-        return SpotLight(color, position, { Dp(reach * -std::cos(p)), Dp(reach * -std::sin(p)) }, elevation, falloffRadius, coneAngleDegrees, intensity);
+        return SpotLight(color, position, { Dp(reach * -std::cos(p)), Dp(reach * -std::sin(p)) }, elevation, falloffRadius, coneAngleDegrees, intensity, penumbra);
     }
 
     namespace {
@@ -143,7 +149,9 @@ namespace kiln::foundation {
                 r[1] = d.ToPx(l.falloffRadius);
                 const float elevation = d.ToPx(l.elevation);
                 if (l.type == Light::Type::Spot) {
-                    r[2] = std::cos(Radians(l.coneAngleDegrees));
+                    const float outer = Radians(l.coneAngleDegrees);
+                    r[2] = std::cos(outer);
+                    r[15] = 1 / std::max(std::cos(outer * (1 - l.penumbra)) - r[2], 1e-4f);
                     r[12] = d.ToPx(l.targetOffset.x); r[13] = d.ToPx(l.targetOffset.y); r[14] = -elevation;
                 }
                 if (const auto p = ResolvePosition(l.position, here, d)) {
