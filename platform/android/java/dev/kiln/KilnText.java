@@ -10,6 +10,7 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.fonts.Font;
 import android.graphics.text.LineBreakConfig;
+import android.graphics.text.LineBreaker;
 import android.graphics.text.PositionedGlyphs;
 import android.graphics.text.TextRunShaper;
 import android.os.Build;
@@ -406,9 +407,9 @@ final class KilnText {
                 .setEllipsizedWidth(width)
                 .setIncludePad(ints[12] != 0)
                 .setUseLineSpacingFromFallbacks(true)
-                .setBreakStrategy(ints[8] == 2 ? Layout.BREAK_STRATEGY_HIGH_QUALITY : ints[8] == 3 ? Layout.BREAK_STRATEGY_BALANCED : Layout.BREAK_STRATEGY_SIMPLE)
+                .setBreakStrategy(ints[8] == 2 ? LineBreaker.BREAK_STRATEGY_HIGH_QUALITY : ints[8] == 3 ? LineBreaker.BREAK_STRATEGY_BALANCED : LineBreaker.BREAK_STRATEGY_SIMPLE)
                 .setHyphenationFrequency(ints[11] == 2 ? (Build.VERSION.SDK_INT >= 33 ? Layout.HYPHENATION_FREQUENCY_FULL_FAST : Layout.HYPHENATION_FREQUENCY_FULL) : Layout.HYPHENATION_FREQUENCY_NONE)
-                .setJustificationMode(ints[3] == 4 ? Layout.JUSTIFICATION_MODE_INTER_WORD : Layout.JUSTIFICATION_MODE_NONE);
+                .setJustificationMode(ints[3] == 4 ? LineBreaker.JUSTIFICATION_MODE_INTER_WORD : LineBreaker.JUSTIFICATION_MODE_NONE);
         if (Build.VERSION.SDK_INT >= 33) {
             final int strictness = ints[9], word = ints[10];
             LineBreakConfig.Builder lb = new LineBreakConfig.Builder();
@@ -502,7 +503,7 @@ final class KilnText {
             final int ellipsisStart = start + layout.getEllipsisStart(line);
             if (ellipsisCount > 0) {
                 for (int k = ellipsisStart; k < ellipsisStart + ellipsisCount && k < chars.length; k++)
-                    chars[k] = k == ellipsisStart ? '…' : '﻿';
+                    chars[k] = k == ellipsisStart ? '…' : '\uFEFF';
             }
             final int end = ellipsisCount > 0 ? Math.min(chars.length, ellipsisStart + 1) : layout.getLineVisibleEnd(line);
             final float baseline = topPadding + (line == lastLine && lastMetrics != null
@@ -577,7 +578,6 @@ final class KilnText {
     }
 
     // Paint.TEXT_RUN_FLAG_LEFT_EDGE / RIGHT_EDGE (API 36): no letter spacing at a line's edges.
-    private static final int TEXT_RUN_FLAG_LEFT_EDGE = 0x2000, TEXT_RUN_FLAG_RIGHT_EDGE = 0x4000;
     private static final boolean EDGE_FLAGS = android.os.Build.VERSION.SDK_INT >= 36;
 
     private static final class Piece { int run, start, end; boolean space, placeholder; PositionedGlyphs glyphs; float advance; }
@@ -664,11 +664,11 @@ final class KilnText {
                 int edges = 0;
                 if (EDGE_FLAGS) {
                     final boolean atRunStart = pos == rs, atRunEnd = next == re;
-                    if (v == 0 && (rtl ? atRunEnd : atRunStart)) edges |= TEXT_RUN_FLAG_LEFT_EDGE;
-                    if (v == nBidi - 1 && (rtl ? atRunStart : atRunEnd)) edges |= TEXT_RUN_FLAG_RIGHT_EDGE;
+                    if (v == 0 && (rtl ? atRunEnd : atRunStart)) edges |= Paint.TEXT_RUN_FLAG_LEFT_EDGE;
+                    if (v == nBidi - 1 && (rtl ? atRunStart : atRunEnd)) edges |= Paint.TEXT_RUN_FLAG_RIGHT_EDGE;
                 }
                 final int flags = paint.getFlags();
-                paint.setFlags((flags & ~(TEXT_RUN_FLAG_LEFT_EDGE | TEXT_RUN_FLAG_RIGHT_EDGE)) | edges);
+                paint.setFlags((flags & ~(Paint.TEXT_RUN_FLAG_LEFT_EDGE | Paint.TEXT_RUN_FLAG_RIGHT_EDGE)) | edges);
                 p.glyphs = TextRunShaper.shapeTextRun(chars, pos, next - pos, start, end - start, 0, 0, rtl, paint);
                 paint.setFlags(flags);
                 p.advance = p.glyphs.getAdvance();

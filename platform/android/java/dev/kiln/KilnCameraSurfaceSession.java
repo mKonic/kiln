@@ -225,6 +225,7 @@ final class KilnCameraSurfaceSession {
                     if (jpeg != null) jpeg.close();
                 }
             });
+        } catch (SecurityException e) { fail(5, "Camera permission is not granted.");
         } catch (CameraAccessException | RuntimeException e) { fail(4, "Cannot open the video camera: " + e.getMessage()); }
     }
 

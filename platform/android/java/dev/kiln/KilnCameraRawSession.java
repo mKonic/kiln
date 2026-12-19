@@ -129,6 +129,9 @@ final class KilnCameraRawSession {
                     if (stopping) thread.quitSafely();
                 }
             });
+        } catch (SecurityException e) {
+            opening = false;
+            fail(5, "Camera permission is not granted.");   // revoked since the check
         } catch (CameraAccessException | RuntimeException e) {
             opening = false;
             fail(6, "Cannot open the RAW camera: " + e.getMessage());

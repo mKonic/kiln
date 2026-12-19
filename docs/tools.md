@@ -44,7 +44,7 @@ bundletool, downloaded once to `~/.cache/kiln` and checked against its checksum,
 | `tools/build-aar` | Builds `build/kiln.aar` for [Gradle projects](android.md#build-with-gradle) |
 | `tools/kiln-pack` | Packs a native library into an APK without Gradle |
 | `tools/device-test [filter...]` | Runs the test suite on a device |
-| `tools/java-lint` | Checks that kiln's Java calls nothing newer than Android 12 (its minimum) without a guard |
+| `tools/java-lint` | Runs Android lint over kiln's Java and fails on any error, such as a call newer than Android 12 (its minimum) without a guard |
 | `tools/gen-jvm` | Writes the [JVM bridge](android.md#calling-kotlin-and-java)'s Kotlin and C++ from annotated Kotlin (Gradle and CMake run it) |
 | `tools/gen-capi --build build/host [--check]` | Regenerates Material 3's C, kiln++ and Rust bindings from the host compilation database. `--check` reports drift without writing files |
 | `tools/bridge-test` | Runs the JVM bridge's checks on a device: no activity, with one, and after it |

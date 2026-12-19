@@ -1,5 +1,6 @@
 package dev.kiln;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.PendingIntent;
 import android.app.PictureInPictureParams;
@@ -41,6 +42,7 @@ final class KilnPip {
     private static final String TOKEN = java.util.UUID.randomUUID().toString();
     private static BroadcastReceiver sReceiver;
 
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")   // before API 33 there is no flag: TOKEN guards the receiver
     private static void ensureReceiver(Context app) {
         if (sReceiver != null) return;
         sReceiver = new BroadcastReceiver() {

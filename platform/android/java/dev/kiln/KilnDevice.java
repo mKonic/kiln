@@ -40,9 +40,18 @@ final class KilnDevice {
     }
     static boolean hasVibrator() { Vibrator v = vibrator(); return v != null && v.hasVibrator(); }
     static boolean hasAmplitudeControl() { Vibrator v = vibrator(); return v != null && v.hasAmplitudeControl(); }
-    static void cancelVibration() { Vibrator v = vibrator(); if (v != null) v.cancel(); }
+    static void cancelVibration() {
+        Vibrator v = vibrator();
+        if (v == null) return;
+        try {
+            v.cancel();
+        } catch (SecurityException e) {
+            android.util.Log.w("kiln", "vibration: " + e.getMessage());   // no VIBRATE
+        }
+    }
 
     /** kind: 0 one shot, 1 waveform, 2 predefined, 3 composition. */
+    @android.annotation.SuppressLint("WrongConstant")   // the caller's primitives, checked against the vibrator
     static boolean vibrate(int kind, long[] timings, int[] amplitudes, int repeat, int effect, int[] primitives, float[] scales, int[] delays) {
         Vibrator v = vibrator();
         if (v == null || !v.hasVibrator()) return false;

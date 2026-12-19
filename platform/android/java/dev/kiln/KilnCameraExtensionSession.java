@@ -166,6 +166,8 @@ final class KilnCameraExtensionSession {
                     nativeReleased(handle);
                 }
             });
+        } catch (SecurityException e) {
+            fail(5, "Camera permission is not granted.");
         } catch (CameraAccessException | RuntimeException e) {
             fail(6, "Cannot open the extension camera: " + e.getMessage());
         }

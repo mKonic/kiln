@@ -789,7 +789,7 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
                     .setName("kiln-external-" + id)
                     .setParent(parent)
                     .setBufferSize(bw, bh)
-                    .setFormat(e.opaque ? android.graphics.PixelFormat.OPAQUE : android.graphics.PixelFormat.TRANSLUCENT)
+                    .setFormat(e.opaque ? android.graphics.PixelFormat.RGBX_8888 : android.graphics.PixelFormat.RGBA_8888)
                     .setOpaque(e.opaque)
                     .build();
             e.surface = new android.view.Surface(e.control);

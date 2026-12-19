@@ -1,5 +1,6 @@
 package dev.kiln;
 
+import android.annotation.SuppressLint;
 import android.annotation.TargetApi;
 import android.graphics.SurfaceTexture;
 import android.hardware.DataSpace;
@@ -32,6 +33,7 @@ final class KilnCameraHdrProcessor {
         return new int[]{0x309D, pq ? 0x3340 : 0x3540, EGL14.EGL_NONE};
     }
 
+    @SuppressLint("WrongConstant")   // a camera's dataspace need not be one of the named combinations
     static boolean fullRange(SurfaceTexture input) {
         return DataSpace.getRange(input.getDataSpace()) == DataSpace.RANGE_FULL;
     }

@@ -38,6 +38,9 @@ android {
             res.directories.add("res")
             assets.directories.add("assets")
         }
+        // tools/java-lint: every permission kiln's optional features use.
+        if (providers.gradleProperty("kilnLint").isPresent)
+            getByName("debug").manifest.srcFile(kilnRoot.resolve("platform/android/lint/AndroidManifest.xml"))
     }
     // Release builds are signed with KILN_KEYSTORE (KILN_KEY_ALIAS, KILN_KEYSTORE_PASSWORD,
     // KILN_KEY_PASSWORD), else with kiln's debug key.

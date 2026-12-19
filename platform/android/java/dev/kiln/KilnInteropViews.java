@@ -220,7 +220,7 @@ final class KilnInteropViews {
                     t.setLayer(surfaces, -2);
                 }
                 if (Build.VERSION.SDK_INT >= 33) t.setPosition(surfaces, x, y);
-                else t.setGeometry(surfaces, null, new Rect(x, y, x + 1, y + 1), 0);   // no source: placed at the origin, unscaled
+                else t.setGeometry(surfaces, null, new Rect(x, y, x + 1, y + 1), Surface.ROTATION_0);   // no source: placed at the origin, unscaled
                 t.setVisibility(surfaces, getVisibility() == VISIBLE);
             }
             for (SurfaceView v : surfaceViews) {
@@ -261,7 +261,7 @@ final class KilnInteropViews {
                     // (SurfaceComposerClient::setGeometry: scale = destination / source, an
                     // invalid source scaling by 1.)
                     t.setGeometry(c, frame.width() > 0 && frame.height() > 0 ? new Rect(0, 0, frame.width(), frame.height()) : null,
-                                  new Rect(l, top, l + v.getWidth(), top + v.getHeight()), 0);
+                                  new Rect(l, top, l + v.getWidth(), top + v.getHeight()), Surface.ROTATION_0);
                 }
                 t.setVisibility(c, shown);
             }

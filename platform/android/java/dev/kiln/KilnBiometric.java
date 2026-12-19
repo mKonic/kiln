@@ -52,7 +52,13 @@ final class KilnBiometric {
     static int canAuthenticate(int authenticators) {
         Context c = context();
         BiometricManager bm = c == null ? null : c.getSystemService(BiometricManager.class);
-        return bm == null ? 12 : bm.canAuthenticate(authenticators);
+        if (bm == null) return 12;
+        try {
+            return bm.canAuthenticate(authenticators);
+        } catch (SecurityException e) {
+            Log.w("kiln", "biometrics: " + e.getMessage());   // no USE_BIOMETRIC
+            return -1;   // BIOMETRIC_STATUS_UNKNOWN
+        }
     }
 
     /** BiometricManager.Strings: buttonLabel, promptMessage, settingName (null each when none); null without a manager. */

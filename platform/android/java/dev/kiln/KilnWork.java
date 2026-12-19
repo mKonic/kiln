@@ -108,7 +108,7 @@ final class KilnWork {
             case 1: j.setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY); break;
             case 2: j.setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED); break;
             case 3: j.setRequiredNetworkType(JobInfo.NETWORK_TYPE_NOT_ROAMING); break;
-            case 4: j.setRequiredNetworkType(JobInfo.NETWORK_TYPE_METERED); break;
+            case 4: j.setRequiredNetworkType(JobInfo.NETWORK_TYPE_CELLULAR); break;   // METERED, by its current name
             case 5:
                 j.setRequiredNetwork(new NetworkRequest.Builder()
                         .addCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED).build());

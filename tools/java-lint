@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# java-lint: Android lint's API-level checks (NewApi) over kiln's Java (platform/android/java),
-# through the bridge sample's Gradle build, which compiles it. Fails when a call needs a newer
-# Android than kiln's minSdk (31) without a guard. ANDROID_HOME defaults to ~/Android/Sdk.
+# java-lint: Android lint over kiln's Java (platform/android/java), through the bridge sample's
+# Gradle build, which compiles it. Fails on any lint error, such as a call that needs a newer
+# Android than kiln's minSdk (31) without a guard, or a permission kiln does not handle. ANDROID_HOME defaults to ~/Android/Sdk.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
@@ -12,17 +12,17 @@ trap 'rm -rf -- "$scratch"' EXIT
 # Lint can fail for unrelated checks after writing its report. A compiler or Gradle failure
 # before reporting must not be mistaken for a pass using the previous run's report.
 if [ -f "$report" ]; then mv -- "$report" "$scratch/previous.txt"; fi
-if ! ./gradlew -q lintDebug "$@" >"$scratch/gradle.log" 2>&1; then
+if ! ./gradlew -q lintDebug -PkilnLint "$@" >"$scratch/gradle.log" 2>&1; then
     if [ ! -s "$report" ] || ! grep -Fq "Execution failed for task ':lintDebug'" "$scratch/gradle.log"; then
         printf '%s\n' "$(<"$scratch/gradle.log")" >&2
         exit 2
     fi
 fi
 [ -s "$report" ] || { echo "java-lint: no fresh report (see ./gradlew lintDebug in samples/bridge)" >&2; exit 2; }
-errors=$(grep -E "Error: .*\[NewApi\]" "$report" | sed -E 's|^.*/platform/android/java/||' || true)
+errors=$(grep -E ": Error: .*\[[A-Za-z0-9]+\]$" "$report" | sed -E 's|^.*/platform/android/java/||' || true)
 if [ -n "$errors" ]; then
     echo "$errors"
-    echo "java-lint: $(echo "$errors" | wc -l) calls above minSdk without a guard"
+    echo "java-lint: $(echo "$errors" | wc -l) errors"
     exit 1
 fi
-echo "java-lint: no calls above minSdk without a guard"
+echo "java-lint: no errors"
