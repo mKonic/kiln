@@ -190,6 +190,8 @@ typedef struct kiln_m3_scrim_options kiln_m3_scrim_options;
 typedef struct kiln_m3_scroll_field_colors kiln_m3_scroll_field_colors;
 typedef struct kiln_m3_scroll_field_options kiln_m3_scroll_field_options;
 typedef struct kiln_m3_non_interactive_scrollbar_options kiln_m3_non_interactive_scrollbar_options;
+typedef struct kiln_m3_interactive_scrollbar_colors kiln_m3_interactive_scrollbar_colors;
+typedef struct kiln_m3_interactive_scrollbar_options kiln_m3_interactive_scrollbar_options;
 typedef struct kiln_m3_search_bar_colors kiln_m3_search_bar_colors;
 typedef struct kiln_m3_search_bar_input_field_options kiln_m3_search_bar_input_field_options;
 typedef struct kiln_m3_search_bar_options kiln_m3_search_bar_options;
@@ -2014,6 +2016,29 @@ struct kiln_m3_non_interactive_scrollbar_options {
     float cross_axis_track_inset;
 };
 KILN_API void kiln_m3_non_interactive_scrollbar_options_init(kiln_m3_non_interactive_scrollbar_options* s);
+struct kiln_m3_interactive_scrollbar_colors {
+    size_t size;
+    kiln_color thumb_color;
+    kiln_color hovered_thumb_color;
+    kiln_color pressed_thumb_color;
+    kiln_color dragged_thumb_color;
+    kiln_color track_color;
+};
+KILN_API void kiln_m3_interactive_scrollbar_colors_init(kiln_m3_interactive_scrollbar_colors* s);
+struct kiln_m3_interactive_scrollbar_options {
+    size_t size;
+    const kiln_m3_interactive_scrollbar_colors* colors;
+    float thickness;
+    float thumb_min_length;
+    float thumb_max_length_fraction;
+    bool is_fade_enabled;
+    int32_t fade_duration_millis;
+    int32_t fade_delay_millis;
+    float main_axis_track_inset;
+    float cross_axis_track_inset;
+    kiln_interaction_source* thumb_interaction_source;
+};
+KILN_API void kiln_m3_interactive_scrollbar_options_init(kiln_m3_interactive_scrollbar_options* s);
 struct kiln_m3_search_bar_colors {
     size_t size;
     kiln_color container_color;
@@ -3394,6 +3419,9 @@ KILN_API void kiln_m3_scroll_field(kiln_key key, kiln_m3_scroll_field_state* sta
 /* Scrollbar.h */
 KILN_API kiln_color kiln_m3_non_interactive_scrollbar_defaults_thumb_color(kiln_key key);
 KILN_API const kiln_modifier* kiln_m3_non_interactive_scrollbar(kiln_key key, const kiln_modifier* m, const kiln_scroll_indicator_state* state, kiln_orientation orientation, const kiln_m3_non_interactive_scrollbar_options* options);
+KILN_API void kiln_m3_interactive_scrollbar_defaults_colors(kiln_key key, kiln_m3_interactive_scrollbar_colors* out);
+KILN_API void kiln_m3_interactive_scrollbar_defaults_colors_thumb_color(kiln_key key, kiln_color thumb_color, kiln_color hovered_thumb_color, kiln_color pressed_thumb_color, kiln_color dragged_thumb_color, kiln_color track_color, kiln_m3_interactive_scrollbar_colors* out);
+KILN_API const kiln_modifier* kiln_m3_interactive_scrollbar(kiln_key key, const kiln_modifier* m, const kiln_scroll_indicator_state* state, kiln_orientation orientation, kiln_fn_float on_thumb_drag, kiln_fn_float on_track_press, const kiln_m3_interactive_scrollbar_options* options);
 /* SearchBar.h */
 KILN_API kiln_m3_search_bar_state* kiln_m3_remember_search_bar_state(kiln_key key, kiln_m3_search_bar_value initial_value, const kiln_anim_spec* animation_spec_for_expand, const kiln_anim_spec* animation_spec_for_collapse);
 KILN_API kiln_m3_search_bar_state* kiln_m3_remember_contained_search_bar_state(kiln_key key, kiln_m3_search_bar_value initial_value, const kiln_anim_spec* animation_spec_for_expand, const kiln_anim_spec* animation_spec_for_collapse, const kiln_anim_spec* animation_spec_for_content_fade_in, const kiln_anim_spec* animation_spec_for_content_fade_out);
@@ -3780,6 +3808,16 @@ KILN_API float kiln_m3_non_interactive_scrollbar_defaults_thumb_min_length(void)
 KILN_API float kiln_m3_non_interactive_scrollbar_defaults_thumb_max_length_fraction(void);
 KILN_API float kiln_m3_non_interactive_scrollbar_defaults_main_axis_track_inset(void);
 KILN_API float kiln_m3_non_interactive_scrollbar_defaults_cross_axis_track_inset(void);
+KILN_API float kiln_m3_interactive_scrollbar_defaults_thickness(void);
+KILN_API float kiln_m3_interactive_scrollbar_defaults_cross_axis_track_inset(void);
+KILN_API float kiln_m3_interactive_scrollbar_defaults_main_axis_track_inset(void);
+KILN_API float kiln_m3_interactive_scrollbar_defaults_thumb_min_length(void);
+KILN_API float kiln_m3_interactive_scrollbar_defaults_thumb_max_length_fraction(void);
+KILN_API int32_t kiln_m3_interactive_scrollbar_defaults_thumb_fade_duration_millis(void);
+KILN_API int32_t kiln_m3_interactive_scrollbar_defaults_thumb_fade_delay_millis(void);
+KILN_API float kiln_m3_interactive_scrollbar_defaults_thumb_opacity(void);
+KILN_API float kiln_m3_interactive_scrollbar_defaults_hovered_thumb_opacity(void);
+KILN_API float kiln_m3_interactive_scrollbar_defaults_pressed_thumb_opacity(void);
 /* SearchBar.h */
 KILN_API float kiln_m3_search_bar_defaults_tonal_elevation(void);
 KILN_API float kiln_m3_search_bar_defaults_shadow_elevation(void);
@@ -4064,6 +4102,8 @@ KILN_API kiln_opt_int kiln_m3_search_bar_state_collapsed_width(const kiln_m3_sea
 KILN_API kiln_m3_search_bar_scroll_state* kiln_m3_search_bar_scroll_behavior_scroll_state(const kiln_m3_search_bar_scroll_behavior* self);
 KILN_API kiln_nested_scroll_connection* kiln_m3_search_bar_scroll_behavior_nested_scroll_connection(const kiln_m3_search_bar_scroll_behavior* self);
 KILN_API const kiln_modifier* kiln_m3_search_bar_scroll_behavior_search_bar_scroll_behavior_modifier(const kiln_m3_search_bar_scroll_behavior* self);
+KILN_API const kiln_modifier* kiln_m3_search_bar_scroll_behavior_drag_modifier(const kiln_m3_search_bar_scroll_behavior* self);
+KILN_API const kiln_modifier* kiln_m3_search_bar_scroll_behavior_content_scroll_modifier(const kiln_m3_search_bar_scroll_behavior* self);
 KILN_API float kiln_m3_search_bar_scroll_behavior_overlapped_fraction(const kiln_m3_search_bar_scroll_behavior* self);
 /* kiln_m3_slider_state */
 KILN_API float kiln_m3_slider_state_value(const kiln_m3_slider_state* self);

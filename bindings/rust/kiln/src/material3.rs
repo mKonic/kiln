@@ -3241,6 +3241,22 @@ pub fn non_interactive_scrollbar(m: Modifier, state: *const sys::kiln_scroll_ind
     unsafe { sys::kiln_m3_non_interactive_scrollbar(here(), m.raw(), state, orientation, options) }
 }
 #[track_caller]
+pub fn interactive_scrollbar_defaults_colors() -> sys::kiln_m3_interactive_scrollbar_colors {
+    let mut out: sys::kiln_m3_interactive_scrollbar_colors = Default::default();
+    unsafe { sys::kiln_m3_interactive_scrollbar_colors_init(&mut out); sys::kiln_m3_interactive_scrollbar_defaults_colors(here(), &mut out); }
+    out
+}
+#[track_caller]
+pub fn interactive_scrollbar_defaults_colors_thumb_color(thumb_color: sys::kiln_color, hovered_thumb_color: sys::kiln_color, pressed_thumb_color: sys::kiln_color, dragged_thumb_color: sys::kiln_color, track_color: sys::kiln_color) -> sys::kiln_m3_interactive_scrollbar_colors {
+    let mut out: sys::kiln_m3_interactive_scrollbar_colors = Default::default();
+    unsafe { sys::kiln_m3_interactive_scrollbar_colors_init(&mut out); sys::kiln_m3_interactive_scrollbar_defaults_colors_thumb_color(here(), thumb_color, hovered_thumb_color, pressed_thumb_color, dragged_thumb_color, track_color, &mut out); }
+    out
+}
+#[track_caller]
+pub fn interactive_scrollbar(m: Modifier, state: *const sys::kiln_scroll_indicator_state, orientation: sys::kiln_orientation, on_thumb_drag: impl IntoCallback<sys::kiln_fn_float>, on_track_press: impl IntoCallback<sys::kiln_fn_float>, options: *const sys::kiln_m3_interactive_scrollbar_options) -> *const sys::kiln_modifier {
+    unsafe { sys::kiln_m3_interactive_scrollbar(here(), m.raw(), state, orientation, on_thumb_drag.into_callback(), on_track_press.into_callback(), options) }
+}
+#[track_caller]
 pub fn remember_search_bar_state(initial_value: sys::kiln_m3_search_bar_value, animation_spec_for_expand: *const sys::kiln_anim_spec, animation_spec_for_collapse: *const sys::kiln_anim_spec) -> *mut sys::kiln_m3_search_bar_state {
     unsafe { sys::kiln_m3_remember_search_bar_state(here(), initial_value, animation_spec_for_expand, animation_spec_for_collapse) }
 }
@@ -4515,6 +4531,36 @@ pub fn non_interactive_scrollbar_defaults_main_axis_track_inset() -> f32 {
 pub fn non_interactive_scrollbar_defaults_cross_axis_track_inset() -> f32 {
     unsafe { sys::kiln_m3_non_interactive_scrollbar_defaults_cross_axis_track_inset() }
 }
+pub fn interactive_scrollbar_defaults_thickness() -> f32 {
+    unsafe { sys::kiln_m3_interactive_scrollbar_defaults_thickness() }
+}
+pub fn interactive_scrollbar_defaults_cross_axis_track_inset() -> f32 {
+    unsafe { sys::kiln_m3_interactive_scrollbar_defaults_cross_axis_track_inset() }
+}
+pub fn interactive_scrollbar_defaults_main_axis_track_inset() -> f32 {
+    unsafe { sys::kiln_m3_interactive_scrollbar_defaults_main_axis_track_inset() }
+}
+pub fn interactive_scrollbar_defaults_thumb_min_length() -> f32 {
+    unsafe { sys::kiln_m3_interactive_scrollbar_defaults_thumb_min_length() }
+}
+pub fn interactive_scrollbar_defaults_thumb_max_length_fraction() -> f32 {
+    unsafe { sys::kiln_m3_interactive_scrollbar_defaults_thumb_max_length_fraction() }
+}
+pub fn interactive_scrollbar_defaults_thumb_fade_duration_millis() -> i32 {
+    unsafe { sys::kiln_m3_interactive_scrollbar_defaults_thumb_fade_duration_millis() }
+}
+pub fn interactive_scrollbar_defaults_thumb_fade_delay_millis() -> i32 {
+    unsafe { sys::kiln_m3_interactive_scrollbar_defaults_thumb_fade_delay_millis() }
+}
+pub fn interactive_scrollbar_defaults_thumb_opacity() -> f32 {
+    unsafe { sys::kiln_m3_interactive_scrollbar_defaults_thumb_opacity() }
+}
+pub fn interactive_scrollbar_defaults_hovered_thumb_opacity() -> f32 {
+    unsafe { sys::kiln_m3_interactive_scrollbar_defaults_hovered_thumb_opacity() }
+}
+pub fn interactive_scrollbar_defaults_pressed_thumb_opacity() -> f32 {
+    unsafe { sys::kiln_m3_interactive_scrollbar_defaults_pressed_thumb_opacity() }
+}
 pub fn search_bar_defaults_tonal_elevation() -> f32 {
     unsafe { sys::kiln_m3_search_bar_defaults_tonal_elevation() }
 }
@@ -5264,6 +5310,12 @@ pub fn search_bar_scroll_behavior_nested_scroll_connection(this: *const sys::kil
 }
 pub fn search_bar_scroll_behavior_search_bar_scroll_behavior_modifier(this: *const sys::kiln_m3_search_bar_scroll_behavior) -> *const sys::kiln_modifier {
     unsafe { sys::kiln_m3_search_bar_scroll_behavior_search_bar_scroll_behavior_modifier(this) }
+}
+pub fn search_bar_scroll_behavior_drag_modifier(this: *const sys::kiln_m3_search_bar_scroll_behavior) -> *const sys::kiln_modifier {
+    unsafe { sys::kiln_m3_search_bar_scroll_behavior_drag_modifier(this) }
+}
+pub fn search_bar_scroll_behavior_content_scroll_modifier(this: *const sys::kiln_m3_search_bar_scroll_behavior) -> *const sys::kiln_modifier {
+    unsafe { sys::kiln_m3_search_bar_scroll_behavior_content_scroll_modifier(this) }
 }
 pub fn search_bar_scroll_behavior_overlapped_fraction(this: *const sys::kiln_m3_search_bar_scroll_behavior) -> f32 {
     unsafe { sys::kiln_m3_search_bar_scroll_behavior_overlapped_fraction(this) }

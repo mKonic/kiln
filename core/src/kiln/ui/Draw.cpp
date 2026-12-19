@@ -314,7 +314,10 @@ namespace kiln::ui {
 
     void DrawScope::DrawRoundRect(Color color, Offset p, Size s, float r) {
         if (m_Recording) { m_Recording->push_back([=](DrawScope& d) { d.DrawRoundRect(color, p, s, r); }); return; }
-        if (!m_Target.quads) return;   // a headless draw (tests): nothing to record
+        if (!m_Target.quads) {
+            if (auto* probe = detail::DrawInspection::current) probe->RoundRectangle(m_State.m, { p.x, p.y, p.x + s.width, p.y + s.height }, color);
+            return;
+        }   // a headless draw (tests): nothing to record
         if (color.Alpha() * m_State.alpha <= 0) return;
         ApplyTransform();
         m_Target.quads->FillRect({ p.x, p.y, s.width, s.height }, Scaled(ToRgba(color), m_State.alpha), r);

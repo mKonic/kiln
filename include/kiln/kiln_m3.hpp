@@ -384,6 +384,8 @@ namespace kpp::m3 {
         SearchBarScrollState scroll_state() const;
         kiln_nested_scroll_connection* nested_scroll_connection() const;
         kpp::Modifier search_bar_scroll_behavior_modifier() const;
+        kpp::Modifier drag_modifier() const;
+        kpp::Modifier content_scroll_modifier() const;
         float overlapped_fraction() const;
     private:
         kiln_m3_search_bar_scroll_behavior* m_H;
@@ -787,6 +789,8 @@ namespace kpp::m3 {
     inline SearchBarScrollState SearchBarScrollBehavior::scroll_state() const { return SearchBarScrollState(kiln_m3_search_bar_scroll_behavior_scroll_state(m_H)); }
     inline kiln_nested_scroll_connection* SearchBarScrollBehavior::nested_scroll_connection() const { return kiln_m3_search_bar_scroll_behavior_nested_scroll_connection(m_H); }
     inline kpp::Modifier SearchBarScrollBehavior::search_bar_scroll_behavior_modifier() const { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_search_bar_scroll_behavior_search_bar_scroll_behavior_modifier(m_H))); }
+    inline kpp::Modifier SearchBarScrollBehavior::drag_modifier() const { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_search_bar_scroll_behavior_drag_modifier(m_H))); }
+    inline kpp::Modifier SearchBarScrollBehavior::content_scroll_modifier() const { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_search_bar_scroll_behavior_content_scroll_modifier(m_H))); }
     inline float SearchBarScrollBehavior::overlapped_fraction() const { return kiln_m3_search_bar_scroll_behavior_overlapped_fraction(m_H); }
     inline float SearchBarScrollState::scroll_offset() const { return kiln_m3_search_bar_scroll_state_scroll_offset(m_H); }
     inline void SearchBarScrollState::set_scroll_offset(float offset) const { kiln_m3_search_bar_scroll_state_set_scroll_offset(m_H, offset); }
@@ -1609,6 +1613,9 @@ namespace kpp::m3 {
     inline void scroll_field(ScrollFieldState state, kpp::Str content_description, kpp::Modifier modifier = {}, const kiln_m3_scroll_field_options* options = {}, kpp::Key key = {}) { kiln_m3_scroll_field(key, state, content_description.c_str(), modifier, options); }
     inline kiln_color non_interactive_scrollbar_defaults_thumb_color(kpp::Key key = {}) { return kiln_m3_non_interactive_scrollbar_defaults_thumb_color(key); }
     inline kpp::Modifier non_interactive_scrollbar(kpp::Modifier m, const kiln_scroll_indicator_state* state, kiln_orientation orientation, const kiln_m3_non_interactive_scrollbar_options* options = {}, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_non_interactive_scrollbar(key, m, state, orientation, options))); }
+    inline kiln_m3_interactive_scrollbar_colors interactive_scrollbar_defaults_colors(kpp::Key key = {}) { kiln_m3_interactive_scrollbar_colors o; kiln_m3_interactive_scrollbar_colors_init(&o); kiln_m3_interactive_scrollbar_defaults_colors(key, &o); return o; }
+    inline kiln_m3_interactive_scrollbar_colors interactive_scrollbar_defaults_colors_thumb_color(kiln_color thumb_color = {}, kiln_color hovered_thumb_color = {}, kiln_color pressed_thumb_color = {}, kiln_color dragged_thumb_color = {}, kiln_color track_color = {}, kpp::Key key = {}) { kiln_m3_interactive_scrollbar_colors o; kiln_m3_interactive_scrollbar_colors_init(&o); kiln_m3_interactive_scrollbar_defaults_colors_thumb_color(key, thumb_color, hovered_thumb_color, pressed_thumb_color, dragged_thumb_color, track_color, &o); return o; }
+    inline kpp::Modifier interactive_scrollbar(kpp::Modifier m, const kiln_scroll_indicator_state* state, kiln_orientation orientation, kpp::Callback<kiln_fn_float> on_thumb_drag = {}, kpp::Callback<kiln_fn_float> on_track_press = {}, const kiln_m3_interactive_scrollbar_options* options = {}, kpp::Key key = {}) { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_interactive_scrollbar(key, m, state, orientation, on_thumb_drag.release(), on_track_press.release(), options))); }
     inline SearchBarState remember_search_bar_state(kiln_m3_search_bar_value initial_value, const kiln_anim_spec* animation_spec_for_expand = {}, const kiln_anim_spec* animation_spec_for_collapse = {}, kpp::Key key = {}) { return SearchBarState(kiln_m3_remember_search_bar_state(key, initial_value, animation_spec_for_expand, animation_spec_for_collapse)); }
     inline SearchBarState remember_contained_search_bar_state(kiln_m3_search_bar_value initial_value, const kiln_anim_spec* animation_spec_for_expand = {}, const kiln_anim_spec* animation_spec_for_collapse = {}, const kiln_anim_spec* animation_spec_for_content_fade_in = {}, const kiln_anim_spec* animation_spec_for_content_fade_out = {}, kpp::Key key = {}) { return SearchBarState(kiln_m3_remember_contained_search_bar_state(key, initial_value, animation_spec_for_expand, animation_spec_for_collapse, animation_spec_for_content_fade_in, animation_spec_for_content_fade_out)); }
     inline SearchBarState remember_search_bar_with_gap_state(kiln_m3_search_bar_value initial_value, const kiln_anim_spec* animation_spec_for_expand = {}, const kiln_anim_spec* animation_spec_for_collapse = {}, const kiln_anim_spec* animation_spec_for_content_fade_in = {}, const kiln_anim_spec* animation_spec_for_content_fade_out = {}, kpp::Key key = {}) { return SearchBarState(kiln_m3_remember_search_bar_with_gap_state(key, initial_value, animation_spec_for_expand, animation_spec_for_collapse, animation_spec_for_content_fade_in, animation_spec_for_content_fade_out)); }
@@ -1949,6 +1956,16 @@ namespace kpp::m3 {
     inline float non_interactive_scrollbar_defaults_thumb_max_length_fraction() { return kiln_m3_non_interactive_scrollbar_defaults_thumb_max_length_fraction(); }
     inline float non_interactive_scrollbar_defaults_main_axis_track_inset() { return kiln_m3_non_interactive_scrollbar_defaults_main_axis_track_inset(); }
     inline float non_interactive_scrollbar_defaults_cross_axis_track_inset() { return kiln_m3_non_interactive_scrollbar_defaults_cross_axis_track_inset(); }
+    inline float interactive_scrollbar_defaults_thickness() { return kiln_m3_interactive_scrollbar_defaults_thickness(); }
+    inline float interactive_scrollbar_defaults_cross_axis_track_inset() { return kiln_m3_interactive_scrollbar_defaults_cross_axis_track_inset(); }
+    inline float interactive_scrollbar_defaults_main_axis_track_inset() { return kiln_m3_interactive_scrollbar_defaults_main_axis_track_inset(); }
+    inline float interactive_scrollbar_defaults_thumb_min_length() { return kiln_m3_interactive_scrollbar_defaults_thumb_min_length(); }
+    inline float interactive_scrollbar_defaults_thumb_max_length_fraction() { return kiln_m3_interactive_scrollbar_defaults_thumb_max_length_fraction(); }
+    inline int32_t interactive_scrollbar_defaults_thumb_fade_duration_millis() { return kiln_m3_interactive_scrollbar_defaults_thumb_fade_duration_millis(); }
+    inline int32_t interactive_scrollbar_defaults_thumb_fade_delay_millis() { return kiln_m3_interactive_scrollbar_defaults_thumb_fade_delay_millis(); }
+    inline float interactive_scrollbar_defaults_thumb_opacity() { return kiln_m3_interactive_scrollbar_defaults_thumb_opacity(); }
+    inline float interactive_scrollbar_defaults_hovered_thumb_opacity() { return kiln_m3_interactive_scrollbar_defaults_hovered_thumb_opacity(); }
+    inline float interactive_scrollbar_defaults_pressed_thumb_opacity() { return kiln_m3_interactive_scrollbar_defaults_pressed_thumb_opacity(); }
     inline float search_bar_defaults_tonal_elevation() { return kiln_m3_search_bar_defaults_tonal_elevation(); }
     inline float search_bar_defaults_shadow_elevation() { return kiln_m3_search_bar_defaults_shadow_elevation(); }
     inline float search_bar_defaults_input_field_height() { return kiln_m3_search_bar_defaults_input_field_height(); }

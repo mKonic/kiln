@@ -508,6 +508,12 @@ namespace {
 [[maybe_unused]] kiln::material3::NonInteractiveScrollbarOptions ToCpp(const kiln_m3_non_interactive_scrollbar_options* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::NonInteractiveScrollbarOptions& v, kiln_m3_non_interactive_scrollbar_options* out);
 [[maybe_unused]] const kiln_m3_non_interactive_scrollbar_options* FromCppTransient(const kiln::material3::NonInteractiveScrollbarOptions& v);
+[[maybe_unused]] kiln::material3::InteractiveScrollbarColors ToCpp(const kiln_m3_interactive_scrollbar_colors* c);
+[[maybe_unused]] void FromCpp(const kiln::material3::InteractiveScrollbarColors& v, kiln_m3_interactive_scrollbar_colors* out);
+[[maybe_unused]] const kiln_m3_interactive_scrollbar_colors* FromCppTransient(const kiln::material3::InteractiveScrollbarColors& v);
+[[maybe_unused]] kiln::material3::InteractiveScrollbarOptions ToCpp(const kiln_m3_interactive_scrollbar_options* c);
+[[maybe_unused]] void FromCpp(const kiln::material3::InteractiveScrollbarOptions& v, kiln_m3_interactive_scrollbar_options* out);
+[[maybe_unused]] const kiln_m3_interactive_scrollbar_options* FromCppTransient(const kiln::material3::InteractiveScrollbarOptions& v);
 [[maybe_unused]] kiln::material3::SearchBarColors ToCpp(const kiln_m3_search_bar_colors* c);
 [[maybe_unused]] void FromCpp(const kiln::material3::SearchBarColors& v, kiln_m3_search_bar_colors* out);
 [[maybe_unused]] const kiln_m3_search_bar_colors* FromCppTransient(const kiln::material3::SearchBarColors& v);
@@ -6158,6 +6164,82 @@ const kiln_m3_non_interactive_scrollbar_options* FromCppTransient(const kiln::ma
     FromCpp(v, c);
     return c;
 }
+kiln::material3::InteractiveScrollbarColors ToCpp(const kiln_m3_interactive_scrollbar_colors* in) {
+    kiln::material3::InteractiveScrollbarColors v{};
+    if (!in) return v;
+    kiln_m3_interactive_scrollbar_colors c;
+    kiln_m3_interactive_scrollbar_colors_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.thumbColor = kiln::capi::ToColor(c.thumb_color);
+    v.hoveredThumbColor = kiln::capi::ToColor(c.hovered_thumb_color);
+    v.pressedThumbColor = kiln::capi::ToColor(c.pressed_thumb_color);
+    v.draggedThumbColor = kiln::capi::ToColor(c.dragged_thumb_color);
+    v.trackColor = kiln::capi::ToColor(c.track_color);
+    return v;
+}
+void FromCpp(const kiln::material3::InteractiveScrollbarColors& v, kiln_m3_interactive_scrollbar_colors* out) {
+    (void)v;
+    if (!out) return;
+    kiln_m3_interactive_scrollbar_colors c{};
+    c.size = sizeof(c);
+    c.thumb_color = kiln::capi::FromColor(v.thumbColor);
+    c.hovered_thumb_color = kiln::capi::FromColor(v.hoveredThumbColor);
+    c.pressed_thumb_color = kiln::capi::FromColor(v.pressedThumbColor);
+    c.dragged_thumb_color = kiln::capi::FromColor(v.draggedThumbColor);
+    c.track_color = kiln::capi::FromColor(v.trackColor);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_m3_interactive_scrollbar_colors* FromCppTransient(const kiln::material3::InteractiveScrollbarColors& v) {
+    auto* c = kiln::capi::NewTransient<kiln_m3_interactive_scrollbar_colors>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::material3::InteractiveScrollbarOptions ToCpp(const kiln_m3_interactive_scrollbar_options* in) {
+    kiln::material3::InteractiveScrollbarOptions v{};
+    if (!in) return v;
+    kiln_m3_interactive_scrollbar_options c;
+    kiln_m3_interactive_scrollbar_options_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    if (c.colors) v.colors = (c.colors ? std::optional<kiln::material3::InteractiveScrollbarColors>(ToCpp(c.colors)) : std::nullopt);
+    v.thickness = kiln::capi::ToDp(c.thickness);
+    v.thumbMinLength = kiln::capi::ToDp(c.thumb_min_length);
+    v.thumbMaxLengthFraction = c.thumb_max_length_fraction;
+    v.isFadeEnabled = c.is_fade_enabled;
+    v.fadeDurationMillis = c.fade_duration_millis;
+    v.fadeDelayMillis = c.fade_delay_millis;
+    v.mainAxisTrackInset = kiln::capi::ToDp(c.main_axis_track_inset);
+    v.crossAxisTrackInset = kiln::capi::ToDp(c.cross_axis_track_inset);
+    if (c.thumb_interaction_source) v.thumbInteractionSource = (c.thumb_interaction_source ? c.thumb_interaction_source->source : nullptr);
+    return v;
+}
+void FromCpp(const kiln::material3::InteractiveScrollbarOptions& v, kiln_m3_interactive_scrollbar_options* out) {
+    (void)v;
+    if (!out) return;
+    kiln_m3_interactive_scrollbar_options c{};
+    c.size = sizeof(c);
+    c.colors = ([&]() -> const kiln_m3_interactive_scrollbar_colors* { if (!(v.colors)) return nullptr;  return FromCppTransient((*(v.colors))); }());
+    c.thickness = (v.thickness).value;
+    c.thumb_min_length = (v.thumbMinLength).value;
+    c.thumb_max_length_fraction = float(v.thumbMaxLengthFraction);
+    c.is_fade_enabled = bool(v.isFadeEnabled);
+    c.fade_duration_millis = int32_t(v.fadeDurationMillis);
+    c.fade_delay_millis = int32_t(v.fadeDelayMillis);
+    c.main_axis_track_inset = (v.mainAxisTrackInset).value;
+    c.cross_axis_track_inset = (v.crossAxisTrackInset).value;
+    c.thumb_interaction_source = kiln::capi::TransientSource(v.thumbInteractionSource);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_m3_interactive_scrollbar_options* FromCppTransient(const kiln::material3::InteractiveScrollbarOptions& v) {
+    auto* c = kiln::capi::NewTransient<kiln_m3_interactive_scrollbar_options>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
 kiln::material3::SearchBarColors ToCpp(const kiln_m3_search_bar_colors* in) {
     kiln::material3::SearchBarColors v{};
     if (!in) return v;
@@ -8885,6 +8967,14 @@ KILN_API void kiln_m3_scroll_field_options_init(kiln_m3_scroll_field_options* s)
 KILN_API void kiln_m3_non_interactive_scrollbar_options_init(kiln_m3_non_interactive_scrollbar_options* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::NonInteractiveScrollbarOptions{}, s); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_interactive_scrollbar_colors_init(kiln_m3_interactive_scrollbar_colors* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::InteractiveScrollbarColors{}, s); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_interactive_scrollbar_options_init(kiln_m3_interactive_scrollbar_options* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::material3::InteractiveScrollbarOptions{}, s); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_m3_search_bar_colors_init(kiln_m3_search_bar_colors* s) {
     if (!s) return;
@@ -15190,6 +15280,38 @@ KILN_API const kiln_modifier* kiln_m3_non_interactive_scrollbar(kiln_key key, co
         return kiln::capi::NewModifier((*r));
     } KILN_CAPI_CATCH({})
 }
+KILN_API void kiln_m3_interactive_scrollbar_defaults_colors(kiln_key key, kiln_m3_interactive_scrollbar_colors* out) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::InteractiveScrollbarDefaults::colors())>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::InteractiveScrollbarDefaults::colors()); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_m3_interactive_scrollbar_defaults_colors_thumb_color(kiln_key key, kiln_color thumb_color, kiln_color hovered_thumb_color, kiln_color pressed_thumb_color, kiln_color dragged_thumb_color, kiln_color track_color, kiln_m3_interactive_scrollbar_colors* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToColor(thumb_color);
+        auto&& a1 = kiln::capi::ToColor(hovered_thumb_color);
+        auto&& a2 = kiln::capi::ToColor(pressed_thumb_color);
+        auto&& a3 = kiln::capi::ToColor(dragged_thumb_color);
+        auto&& a4 = kiln::capi::ToColor(track_color);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::InteractiveScrollbarDefaults::colors(a0, a1, a2, a3, a4))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::InteractiveScrollbarDefaults::colors(a0, a1, a2, a3, a4)); });
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API const kiln_modifier* kiln_m3_interactive_scrollbar(kiln_key key, const kiln_modifier* m, const kiln_scroll_indicator_state* state, kiln_orientation orientation, kiln_fn_float on_thumb_drag, kiln_fn_float on_track_press, const kiln_m3_interactive_scrollbar_options* options) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToModifier(m);
+        auto&& a1 = kiln::capi::ToScrollIndicator(state);
+        auto&& a2 = kiln::foundation::Orientation(orientation);
+        auto&& a3 = kiln::capi::Fn(on_thumb_drag);
+        auto&& a4 = kiln::capi::Fn(on_track_press);
+        auto&& a5 = ToCpp(options);
+        std::optional<std::remove_cvref_t<decltype(kiln::material3::InteractiveScrollbar(a0, a1, a2, a3, a4, a5))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::InteractiveScrollbar(a0, a1, a2, a3, a4, a5)); });
+        return kiln::capi::NewModifier((*r));
+    } KILN_CAPI_CATCH({})
+}
 KILN_API kiln_m3_search_bar_state* kiln_m3_remember_search_bar_state(kiln_key key, kiln_m3_search_bar_value initial_value, const kiln_anim_spec* animation_spec_for_expand, const kiln_anim_spec* animation_spec_for_collapse) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::material3::SearchBarValue(initial_value);
@@ -17587,6 +17709,56 @@ KILN_API float kiln_m3_non_interactive_scrollbar_defaults_cross_axis_track_inset
         return (kiln::material3::NonInteractiveScrollbarDefaults::CrossAxisTrackInset).value;
     } KILN_CAPI_CATCH({})
 }
+KILN_API float kiln_m3_interactive_scrollbar_defaults_thickness() {
+    KILN_CAPI_TRY {
+        return (kiln::material3::InteractiveScrollbarDefaults::Thickness).value;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API float kiln_m3_interactive_scrollbar_defaults_cross_axis_track_inset() {
+    KILN_CAPI_TRY {
+        return (kiln::material3::InteractiveScrollbarDefaults::CrossAxisTrackInset).value;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API float kiln_m3_interactive_scrollbar_defaults_main_axis_track_inset() {
+    KILN_CAPI_TRY {
+        return (kiln::material3::InteractiveScrollbarDefaults::MainAxisTrackInset).value;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API float kiln_m3_interactive_scrollbar_defaults_thumb_min_length() {
+    KILN_CAPI_TRY {
+        return (kiln::material3::InteractiveScrollbarDefaults::ThumbMinLength).value;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API float kiln_m3_interactive_scrollbar_defaults_thumb_max_length_fraction() {
+    KILN_CAPI_TRY {
+        return float(kiln::material3::InteractiveScrollbarDefaults::ThumbMaxLengthFraction);
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_m3_interactive_scrollbar_defaults_thumb_fade_duration_millis() {
+    KILN_CAPI_TRY {
+        return int32_t(kiln::material3::InteractiveScrollbarDefaults::ThumbFadeDurationMillis);
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_m3_interactive_scrollbar_defaults_thumb_fade_delay_millis() {
+    KILN_CAPI_TRY {
+        return int32_t(kiln::material3::InteractiveScrollbarDefaults::ThumbFadeDelayMillis);
+    } KILN_CAPI_CATCH({})
+}
+KILN_API float kiln_m3_interactive_scrollbar_defaults_thumb_opacity() {
+    KILN_CAPI_TRY {
+        return float(kiln::material3::InteractiveScrollbarDefaults::ThumbOpacity);
+    } KILN_CAPI_CATCH({})
+}
+KILN_API float kiln_m3_interactive_scrollbar_defaults_hovered_thumb_opacity() {
+    KILN_CAPI_TRY {
+        return float(kiln::material3::InteractiveScrollbarDefaults::HoveredThumbOpacity);
+    } KILN_CAPI_CATCH({})
+}
+KILN_API float kiln_m3_interactive_scrollbar_defaults_pressed_thumb_opacity() {
+    KILN_CAPI_TRY {
+        return float(kiln::material3::InteractiveScrollbarDefaults::PressedThumbOpacity);
+    } KILN_CAPI_CATCH({})
+}
 KILN_API float kiln_m3_search_bar_defaults_tonal_elevation() {
     KILN_CAPI_TRY {
         return (kiln::material3::SearchBarDefaults::TonalElevation).value;
@@ -19368,6 +19540,22 @@ KILN_API const kiln_modifier* kiln_m3_search_bar_scroll_behavior_search_bar_scro
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->SearchBarScrollBehaviorModifier())>> r;
         r.emplace(self->ptr->SearchBarScrollBehaviorModifier());
+        return kiln::capi::NewModifier((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_modifier* kiln_m3_search_bar_scroll_behavior_drag_modifier(const kiln_m3_search_bar_scroll_behavior* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->DragModifier())>> r;
+        r.emplace(self->ptr->DragModifier());
+        return kiln::capi::NewModifier((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_modifier* kiln_m3_search_bar_scroll_behavior_content_scroll_modifier(const kiln_m3_search_bar_scroll_behavior* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->ContentScrollModifier())>> r;
+        r.emplace(self->ptr->ContentScrollModifier());
         return kiln::capi::NewModifier((*r));
     } KILN_CAPI_CATCH({})
 }

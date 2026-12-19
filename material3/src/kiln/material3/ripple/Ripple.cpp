@@ -1,4 +1,5 @@
 #include "kiln/material3/ripple/Ripple.h"
+#include "kiln/foundation/Border.h"
 
 #include "kiln/animation/Animatable.h"
 #include "kiln/graphics/Path.h"
@@ -26,96 +27,27 @@ namespace kiln::material3::ripple {
     }
 
     namespace {
-        // Border.kt's BorderLogic: an inside border (inset from the edge) for each outline kind.
-        // Widths and insets are read every draw, so the ring animates them.
-        void DrawBorder(ui::DrawScope& s, Dp width, Dp inset, Color color, const gfx::Outline& outline) {
+        // BorderRenderer.drawInsetBorder: a border moved in from the outline by `inset`, both whole
+        // pixels. Widths and insets are read every draw, so the ring animates them.
+        void DrawInsetBorder(foundation::BorderRenderer& border, ui::DrawScope& s, Dp width, Dp inset, Color color, const gfx::Outline& outline) {
+            const gfx::Brush brush = gfx::Brush::SolidColor(color);
+            const float insetPx = inset.Specified() ? std::ceil(s.ToPx(inset)) : 0.0f;
+            if (insetPx <= 0) {
+                border.DrawBorder(s, width, brush, outline);
+                return;
+            }
+            if (!width.Specified()) return;
+            const float widthPx = width.value == 0 ? 1.0f : std::ceil(s.ToPx(width));
+            if (widthPx <= 0) return;
+            // In a layer: one as wide as both, then its outer part cleared. DrawBorder rounds up to
+            // whole pixels, so half of one less is safe from what dp and back loses.
             const Size size = s.GetSize();
-            const float minDimension = std::min(size.width, size.height);
-            const float insetPx = std::ceil(s.ToPx(inset));
-            // Dp.Hairline (0 dp) is one pixel; at most half of what is left inside the inset.
-            const float strokeWidth = std::max(0.0f, std::min(width.value == 0 ? 1.0f : std::ceil(s.ToPx(width)),
-                                                              std::ceil((minDimension - insetPx * 2) / 2)));
-            const float halfStroke = strokeWidth / 2;
-            // A stroke larger than the area: a filled shape.
-            const bool fillArea = insetPx == 0 && strokeWidth * 2 > minDimension;
-            const Offset topLeft{ halfStroke + insetPx, halfStroke + insetPx };
-            const Size borderSize{ size.width - strokeWidth - insetPx * 2, size.height - strokeWidth - insetPx * 2 };
-            auto shrink = [](Offset r, float v) { return Offset{ std::max(0.0f, r.x - v), std::max(0.0f, r.y - v) }; };
-            const gfx::Stroke stroke{ strokeWidth };
-
-            if (std::holds_alternative<Rect>(outline.value)) {
-                if (fillArea) {
-                    s.DrawRect(color, {}, size);
-                } else {
-                    gfx::Path p;
-                    p.AddRect({ topLeft.x, topLeft.y, topLeft.x + borderSize.width, topLeft.y + borderSize.height });
-                    s.DrawPath(p, color, &stroke);
-                }
-                return;
-            }
-            if (const auto* rr = std::get_if<gfx::RoundRect>(&outline.value)) {
-                const bool simple = rr->topLeft.x == rr->topLeft.y && rr->topLeft == rr->topRight && rr->topLeft == rr->bottomRight &&
-                                    rr->topLeft == rr->bottomLeft;
-                if (simple) {
-                    const Offset corner = shrink(rr->topLeft, insetPx);
-                    gfx::Path p;
-                    if (fillArea) {
-                        p.AddRoundRect({ { 0, 0, size.width, size.height }, corner, corner, corner, corner });
-                        s.DrawPath(p, color);
-                    } else if (corner.x < halfStroke) {
-                        // The stroke's inside edge would be sharp: the filled shape with the inner
-                        // rect clipped out (ClipOp.Difference).
-                        gfx::Path outer, inner;
-                        outer.AddRoundRect({ { 0, 0, size.width, size.height }, corner, corner, corner, corner });
-                        inner.AddRect({ strokeWidth, strokeWidth, size.width - strokeWidth, size.height - strokeWidth });
-                        s.DrawPath(gfx::Path::Combine(gfx::PathOperation::Difference, outer, inner), color);
-                    } else {
-                        const Offset r = shrink(corner, halfStroke);
-                        p.AddRoundRect({ { topLeft.x, topLeft.y, topLeft.x + borderSize.width, topLeft.y + borderSize.height }, r, r, r, r });
-                        s.DrawPath(p, color, &stroke);
-                    }
-                } else {
-                    const float w = rr->rect.Width(), h = rr->rect.Height();
-                    auto insetRect = [&](float v) {
-                        return gfx::RoundRect{ { v, v, w - v, h - v }, shrink(rr->topLeft, v), shrink(rr->topRight, v),
-                                               shrink(rr->bottomRight, v), shrink(rr->bottomLeft, v) };
-                    };
-                    gfx::Path p;
-                    p.AddRoundRect(insetRect(insetPx));
-                    if (!fillArea) {
-                        gfx::Path inner;
-                        inner.AddRoundRect(insetRect(strokeWidth + insetPx));
-                        p = gfx::Path::Combine(gfx::PathOperation::Difference, p, inner);
-                    }
-                    s.DrawPath(p, color);
-                }
-                return;
-            }
-            const gfx::Path& path = std::get<gfx::Path>(outline.value);
-            if (fillArea) {
-                s.DrawPath(path, color);
-                return;
-            }
-            // Generic: in an offscreen layer over the path bounds, a stroke twice the width
-            // (inset included), the inset cleared, then everything outside the path cleared.
-            const Rect bounds = path.Bounds();
-            gfx::Path boundsPath;
-            boundsPath.AddRect(bounds);
-            const gfx::Path mask = gfx::Path::Combine(gfx::PathOperation::Difference, boundsPath, path);
-            const float layerWidth = std::ceil(bounds.Width()), layerHeight = std::ceil(bounds.Height());
-            s.Save();
-            s.BeginLayer({ bounds.left, bounds.top, bounds.left + layerWidth, bounds.top + layerHeight }, 1);
-            const gfx::Stroke outerStroke{ (strokeWidth + insetPx) * 2 };
-            s.DrawPath(path, color, &outerStroke);
+            const gfx::Stroke outer{ insetPx * 2 };
+            s.BeginLayer({ 0, 0, std::ceil(size.width), std::ceil(size.height) }, 1);
+            border.DrawBorder(s, s.ToDp(widthPx + insetPx - 0.5f), brush, outline);
             s.SetBlendMode(gfx::BlendMode::Clear);
-            const gfx::Stroke insetStroke{ insetPx * 2 };   // Stroke(0) is a hairline
-            s.DrawPath(path, color, &insetStroke);
-            // Scaled slightly to also clear what anti-aliasing leaves outside the path; the pivot
-            // is the centre of the layer's size in the path's own coordinates.
-            s.Scale((layerWidth + 1) / layerWidth, (layerHeight + 1) / layerHeight, { layerWidth / 2, layerHeight / 2 });
-            s.DrawPath(mask, color);
+            s.DrawPath(outline.ToPath(), color, &outer);
             s.EndLayer();
-            s.Restore();
         }
 
         anim::SpecPtr DefaultTweenSpec() { return anim::Tween(15, 0, anim::Linear()); }
@@ -153,6 +85,7 @@ namespace kiln::material3::ripple {
             std::vector<Entry> interactions;
             std::optional<Entry> currentInteraction;
             bool isFocused = false;
+            foundation::BorderRenderer border;
             std::shared_ptr<RippleContainer> rippleContainer;
             RippleHostView* rippleHostView = nullptr;
 
@@ -231,39 +164,45 @@ namespace kiln::material3::ripple {
                         break;
                     default: return;
                 }
-                // The most recent interaction is the one shown.
-                const std::optional<Entry> newInteraction = interactions.empty() ? std::nullopt : std::optional(interactions.back());
+                // The most recent interaction that has a state layer is the one shown: a focus ring,
+                // say, leaves the hover under it.
+                const auto& config = params.config;
+                std::optional<Entry> newInteraction;
+                float target = 0;
+                for (auto it = interactions.rbegin(); it != interactions.rend() && !newInteraction; ++it)
+                    if (const auto alpha = StateLayerAlpha(it->kind)) { newInteraction = *it; target = *alpha; }
                 const bool changed = newInteraction.has_value() != currentInteraction.has_value() ||
                                      (newInteraction && newInteraction->id != currentInteraction->id);
-                if (!changed) return;
-                const auto& config = params.config;
-                if (newInteraction) {
-                    float target = 0;
-                    switch (newInteraction->kind) {
-                        case Interaction::Kind::Hover: target = config.hover.enabled ? config.hover.alpha : 0; break;
-                        case Interaction::Kind::Focus: target = config.focus.kind == RippleNodeConfiguration::Focus::Kind::Opacity ? config.focus.alpha : 0; break;
-                        case Interaction::Kind::Drag: target = config.drag.enabled ? config.drag.alpha : 0; break;
-                        default: break;
+                if (changed) {
+                    if (newInteraction) AnimateAlpha(target, IncomingSpec(newInteraction->kind));
+                    else AnimateAlpha(0, OutgoingSpec(std::optional(currentInteraction->kind)));
+                    currentInteraction = newInteraction;
+                }
+                if (interaction.kind != Interaction::Kind::Focus) return;
+                if (config.focus.kind == RippleNodeConfiguration::Focus::Kind::InsetRing) {
+                    // Only when the focused state changed.
+                    if (wasFocused != isFocused) {
+                        anim::SpecPtr spec = isFocused ? config.focus.ring.focusingAnimationSpec : config.focus.ring.unfocusingAnimationSpec;
+                        ringJob = rt::Launch(rt::Dispatcher::Main(), [](anim::Animatable* a, float t, anim::SpecPtr spec) -> rt::Task<> {
+                            co_await a->AnimateTo(t, spec ? spec : anim::Spring());
+                        }(&animatedFocusRing, isFocused ? 1.0f : 0.0f, std::move(spec)));
                     }
-                    AnimateAlpha(target, IncomingSpec(newInteraction->kind));
                 } else {
-                    AnimateAlpha(0, OutgoingSpec(currentInteraction ? std::optional(currentInteraction->kind) : std::nullopt));
+                    ringJob.Cancel();
+                    animatedFocusRing.SnapTo(0.0f);
                 }
-                if (interaction.kind == Interaction::Kind::Focus) {
-                    if (config.focus.kind == RippleNodeConfiguration::Focus::Kind::InsetRing) {
-                        // Only when the focused state changed.
-                        if (wasFocused != isFocused) {
-                            anim::SpecPtr spec = isFocused ? config.focus.ring.focusingAnimationSpec : config.focus.ring.unfocusingAnimationSpec;
-                            ringJob = rt::Launch(rt::Dispatcher::Main(), [](anim::Animatable* a, float t, anim::SpecPtr spec) -> rt::Task<> {
-                                co_await a->AnimateTo(t, spec ? spec : anim::Spring());
-                            }(&animatedFocusRing, isFocused ? 1.0f : 0.0f, std::move(spec)));
-                        }
-                    } else {
-                        ringJob.Cancel();
-                        animatedFocusRing.SnapTo(0.0f);
-                    }
+            }
+
+            // Nothing for an interaction this configuration shows no state layer for.
+            std::optional<float> StateLayerAlpha(Interaction::Kind kind) const {
+                const auto& c = params.config;
+                switch (kind) {
+                    case Interaction::Kind::Hover: return c.hover.enabled ? std::optional(c.hover.alpha) : std::nullopt;
+                    case Interaction::Kind::Drag: return c.drag.enabled ? std::optional(c.drag.alpha) : std::nullopt;
+                    case Interaction::Kind::Focus:
+                        return c.focus.kind == RippleNodeConfiguration::Focus::Kind::Opacity ? std::optional(c.focus.alpha) : std::nullopt;
+                    default: return std::nullopt;
                 }
-                currentInteraction = newInteraction;
             }
 
             void AnimateAlpha(float target, anim::SpecPtr spec) {
@@ -326,9 +265,9 @@ namespace kiln::material3::ripple {
                 if (ring > 0 && config.focus.kind == RippleNodeConfiguration::Focus::Kind::InsetRing && config.focus.ring.shape) {
                     const auto& r = config.focus.ring;
                     const gfx::Outline outline = r.shape->CreateOutline(s.GetSize(), s.Direction(), s);
-                    DrawBorder(s, Dp(r.innerStrokeWidth.value * ring), Dp(r.innerStrokeInset.value * ring),
+                    DrawInsetBorder(border, s, Dp(r.innerStrokeWidth.value * ring), Dp(r.innerStrokeInset.value * ring),
                                r.innerStrokeColor ? r.innerStrokeColor() : Color(0xff000000), outline);
-                    DrawBorder(s, Dp(r.outerStrokeWidth.value * ring), Dp(r.outerStrokeInset.value * ring),
+                    DrawInsetBorder(border, s, Dp(r.outerStrokeWidth.value * ring), Dp(r.outerStrokeInset.value * ring),
                                r.outerStrokeColor ? r.outerStrokeColor() : Color(0xff000000), outline);
                 }
             }

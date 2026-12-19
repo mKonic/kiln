@@ -268,14 +268,20 @@ namespace kiln::material3 {
             std::shared_ptr<SearchBarScrollState> ScrollState() const override { return state; }
             std::shared_ptr<ui::NestedScrollConnection> NestedScrollConnection() const override { return self.lock(); }
 
-            ui::Modifier SearchBarScrollBehaviorModifier() const override {
+            ui::Modifier SearchBarScrollBehaviorModifier() const override { return DragModifier().Then(ContentScrollModifier()); }
+            ui::Modifier DragModifier() const override {
                 auto st = state;
-                auto& drag = RememberDraggableState([st](float delta) { st->SetScrollOffset(st->ScrollOffset() + delta); });
+                auto& drag = RememberDraggableState([st, can = canScroll](float delta) { if (!can || can()) st->SetScrollOffset(st->ScrollOffset() + delta); });
                 DraggableOptions o;
                 o.enabled = CanScroll();
-                o.onDragStopped = [st, f = fling, s = snap, sc = scope](float velocity) { sc->Launch(SettleAfterDrag(st, velocity, f, s)); };
-                ui::Modifier m = Draggable({}, drag, Orientation::Vertical, o);
-                m = ClipToBounds(std::move(m));
+                o.onDragStopped = [st, can = canScroll, f = fling, s = snap, sc = scope](float velocity) {
+                    if (!can || can()) sc->Launch(SettleAfterDrag(st, velocity, f, s));
+                };
+                return Draggable({}, drag, Orientation::Vertical, o);
+            }
+            ui::Modifier ContentScrollModifier() const override {
+                auto st = state;
+                ui::Modifier m = ClipToBounds({});
                 m = LayoutMod(std::move(m), [st](ui::MeasureScope& s, ui::Measurable& measurable, const ui::Constraints& c) {
                     ui::Placeable& p = measurable.Measure(c);
                     const int offset = int(std::lround(st->ScrollOffset()));

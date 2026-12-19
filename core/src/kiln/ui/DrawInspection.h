@@ -8,6 +8,7 @@ namespace kiln::ui::detail {
     struct DrawInspection {
         virtual ~DrawInspection() = default;
         virtual void Rectangle(const gfx::Matrix&, Rect, Color) {}
+        virtual void RoundRectangle(const gfx::Matrix&, Rect, Color) {}
         virtual void Path(const gfx::Matrix&, const gfx::Path&, const gfx::Brush&, const gfx::Stroke*) {}
         virtual void Paragraph(const gfx::Matrix&, Rect) {}
         virtual void Layer(const gfx::Matrix&, Rect, float) {}

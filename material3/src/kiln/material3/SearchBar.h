@@ -122,8 +122,13 @@ namespace kiln::material3 {
         virtual ~SearchBarScrollBehavior() = default;
         virtual std::shared_ptr<SearchBarScrollState> ScrollState() const = 0;
         virtual std::shared_ptr<ui::NestedScrollConnection> NestedScrollConnection() const = 0;
-        // On the bar: drags it, clips it and shrinks it by the scroll offset.
+        // On the bar's content, inside its window insets: drags it, clips it and shrinks it by the
+        // scroll offset.
         virtual ui::Modifier SearchBarScrollBehaviorModifier() const = 0;
+        // The same in two parts, for a bar with a painted background: the drag on all of it, the
+        // rest on the content.
+        virtual ui::Modifier DragModifier() const { return {}; }
+        virtual ui::Modifier ContentScrollModifier() const { return SearchBarScrollBehaviorModifier(); }
         // overlappedFraction: how far content has scrolled under the bar.
         float OverlappedFraction() const;
     };

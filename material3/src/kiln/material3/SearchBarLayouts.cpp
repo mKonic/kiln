@@ -117,37 +117,47 @@ namespace kiln::material3 {
         const Color searchBarContent = ContentColorFor(colors.searchBarColors.containerColor);
         const Dp tonal = o.tonalElevation.value_or(SearchBarDefaults::TonalElevation), shadow = o.shadowElevation.value_or(SearchBarDefaults::ShadowElevation);
 
-        ui::Modifier m = modifier;
-        if (behavior) m = m.Then(behavior->SearchBarScrollBehaviorModifier());
-        m = FillMax(std::move(m), Axis::Horizontal);
-        m = WindowInsetsPadding(std::move(m), o.windowInsets.value_or(SearchBarDefaults::windowInsets()));
+        // A painted bar fills its window insets and takes the touches there; only its content
+        // scrolls away.
+        const Color targetColor = colors.AppBarContainerColor(colorTransitionFraction);
+        const bool painted = targetColor.Specified() && targetColor.Alpha() > 0;
+        ui::Modifier m = FillMax(modifier, Axis::Horizontal);
+        if (behavior && painted) m = m.Then(behavior->DragModifier());
         m = Semantics(std::move(m), [](ui::SemanticsConfiguration& s) { s.isTraversalGroup = true; });
-        SurfaceOptions surface;
-        surface.color = appBarColor;
-        surface.tonalElevation = transparent ? Dp(0) : tonal;
-        surface.shadowElevation = transparent ? Dp(0) : shadow;
+        if (painted) m = PointerInput(std::move(m), rt::Keys(0), [](PointerInputScope&) -> rt::Task<> { co_return; });
+        ui::Modifier contentScroll;
+        if (behavior) contentScroll = painted ? behavior->ContentScrollModifier() : behavior->SearchBarScrollBehaviorModifier();
+        const ui::Modifier insets = WindowInsetsPadding({}, o.windowInsets.value_or(SearchBarDefaults::windowInsets()));
         const auto navigationIcon = o.navigationIcon, actions = o.actions;
         const ShapePtr shape = o.shape ? o.shape : SearchBarDefaults::inputFieldShape();
         const PaddingValues contentPadding = o.contentPadding;
-        Surface(m, surface, [=] {
-            Row(Padding({}, contentPadding), Arrangement::Start(), ui::AlignmentV::CenterVertically(), [=] {
-                auto& c = *rt::Composition::Current();
-                if (navigationIcon)
-                    Box(Padding({}, PaddingValues{ internal::AppBarWithSearchHorizontalPadding, Dp(0), Dp(0), Dp(0) }), Alignment::TopStart(), false,
-                        [&] { c.Provide(LocalContentColor, colors.appBarNavigationIconColor, navigationIcon); });
-                // Hidden while the full-screen bar shows (but not as it starts to expand: no flicker).
-                const bool visible = !state->expandsToFullScreen.Get() || !state->IsExpanded() || state->TargetValue() == SearchBarValue::Expanded;
-                Box(Alpha(Weight({}, 1), visible ? 1.0f : 0.0f), Alignment::TopStart(), false, [=] {
-                    ui::Modifier bar = Padding({}, internal::SearchBarAsTopBarPadding, internal::AppBarWithSearchVerticalPadding);
-                    bar = SizeIn(std::move(bar), internal::SearchBarMinWidth, Dp::Unspecified(), internal::SearchBarMaxWidth, Dp::Unspecified());
-                    bar = AlignInBox(std::move(bar), Alignment::Center());
-                    CollapsedSearchBar(state, inputField, bar, shape, searchBarColor, searchBarContent, transparent ? tonal : Dp(0), transparent ? shadow : Dp(0));
-                });
-                if (actions)
-                    Box(Padding({}, PaddingValues{ Dp(0), Dp(0), internal::AppBarWithSearchHorizontalPadding, Dp(0) }), Alignment::TopStart(), false, [&] {
-                        c.Provide(LocalContentColor, colors.appBarActionIconColor,
-                                  [&] { Row({}, Arrangement::End(), ui::AlignmentV::CenterVertically(), actions); });
+        // Nothing of it once it has scrolled away (it has no height, but would draw past it).
+        static const auto policy = std::make_shared<foundation::LambdaMeasurePolicy>(
+            [](ui::MeasureScope& s, std::span<ui::Measurable* const> children, const ui::Constraints& c) {
+                ui::Placeable& p = children[0]->Measure(c);
+                return s.Layout(p.Width(), p.Height(), [&p](ui::PlacementScope& place) { if (p.Height() > 0) place.Place(p, 0, 0); });
+            });
+        internal::Surface([appBarColor] { return appBarColor; }, m, transparent ? Dp(0) : tonal, transparent ? Dp(0) : shadow, [=] {
+            Layout(insets, policy, [=] {
+                Row(Padding(contentScroll, contentPadding), Arrangement::Start(), ui::AlignmentV::CenterVertically(), [=] {
+                    auto& c = *rt::Composition::Current();
+                    if (navigationIcon)
+                        Box(Padding({}, PaddingValues{ internal::AppBarWithSearchHorizontalPadding, Dp(0), Dp(0), Dp(0) }), Alignment::TopStart(), false,
+                            [&] { c.Provide(LocalContentColor, colors.appBarNavigationIconColor, navigationIcon); });
+                    // Hidden while the full-screen bar shows (but not as it starts to expand: no flicker).
+                    const bool visible = !state->expandsToFullScreen.Get() || !state->IsExpanded() || state->TargetValue() == SearchBarValue::Expanded;
+                    Box(Alpha(Weight({}, 1), visible ? 1.0f : 0.0f), Alignment::TopStart(), false, [=] {
+                        ui::Modifier bar = Padding({}, internal::SearchBarAsTopBarPadding, internal::AppBarWithSearchVerticalPadding);
+                        bar = SizeIn(std::move(bar), internal::SearchBarMinWidth, Dp::Unspecified(), internal::SearchBarMaxWidth, Dp::Unspecified());
+                        bar = AlignInBox(std::move(bar), Alignment::Center());
+                        CollapsedSearchBar(state, inputField, bar, shape, searchBarColor, searchBarContent, transparent ? tonal : Dp(0), transparent ? shadow : Dp(0));
                     });
+                    if (actions)
+                        Box(Padding({}, PaddingValues{ Dp(0), Dp(0), internal::AppBarWithSearchHorizontalPadding, Dp(0) }), Alignment::TopStart(), false, [&] {
+                            c.Provide(LocalContentColor, colors.appBarActionIconColor,
+                                      [&] { Row({}, Arrangement::End(), ui::AlignmentV::CenterVertically(), actions); });
+                        });
+                });
             });
         });
     }

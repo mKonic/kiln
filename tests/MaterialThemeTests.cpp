@@ -85,6 +85,7 @@
 #include "kiln/material3/FloatingActionButtonMenu.h"
 #include "kiln/material3/ToggleButton.h"
 #include "kiln/material3/Ripple.h"
+#include "kiln/ui/DrawInspection.h"
 #include "kiln/material3/MaterialShapes.h"
 #include "kiln/material3/Text.h"
 #include "kiln/material3/internal/Helpers.h"
@@ -7751,6 +7752,233 @@ TEST(ScrollbarFadesOutAfterScrolling) {
     }
 }
 
+namespace {
+    // InteractiveScrollbarParameterizedTest's container: a 100 px track, half of the content in view
+    // (a 50 px thumb over a 50 px range), over a box counting the touches that reach it.
+    struct InteractiveBar {
+        FakeIndicator state;
+        ScrollbarCase c;
+        std::int64_t t = 1000;
+        std::vector<float> drags, presses;
+        bool scrolls = true;   // the callbacks scroll the content
+        int under = 0;
+        rt::State<bool> shown{ true };
+        std::shared_ptr<MutableInteractionSource> source = std::make_shared<MutableInteractionSource>();
+        std::vector<std::string> events;
+        Harness h;   // last: what it drops still reports to the rest
+        InteractiveBar(ScrollbarCase c, InteractiveScrollbarOptions o, bool withSource = true) : c(c) {
+            if (withSource) {
+                o.thumbInteractionSource = source;
+                source->Subscribe([this](const foundation::Interaction& i) {
+                    static const char* kinds[] = { "press", "hover", "focus", "drag", "drop" };
+                    static const char* phases[] = { "+", "-", "x" };
+                    events.push_back(std::string(kinds[int(i.kind)]) + phases[int(i.phase)]);
+                });
+            }
+            h.Run([this, o] {
+                rt::Composition::Current()->Provide(ui::LocalLayoutDirection, this->c.rtl ? ui::LayoutDirection::Rtl : ui::LayoutDirection::Ltr, [&] {
+                    Box({}, Alignment::TopStart(), false, [&] {
+                        if (!shown.Get()) return;
+                        ui::Modifier m = InteractiveScrollbar(Tag(SizeMod({}, 100_dp, 100_dp), "container"), state, this->c.orientation,
+                                                              [this](float f) { drags.push_back(f); if (scrolls) state.offset.Set(int(std::lround(f * 100))); },
+                                                              [this](float f) { presses.push_back(f); if (scrolls) state.offset.Set(int(std::lround(f * 100))); }, o);
+                        Box(Clickable(m, [this] { ++under; }));
+                    });
+                });
+            });
+            DrawFor(h, 0);
+        }
+        // `along` the track from the content's start, in its middle (or `across` from there).
+        ui::Offset At(float along, float across = 0) const {
+            const float left = c.rtl ? 200 : 0;   // the container is at the 300 px window's start
+            if (c.orientation == foundation::Orientation::Vertical) return { left + (c.rtl ? 5 - across : 95 + across), along };
+            return { left + (c.rtl ? 100 - along : along), 95 + across };
+        }
+        void Send(ui::PointerEventType kind, ui::Offset p, bool down, ui::PointerType type = ui::PointerType::Touch, std::uint32_t buttons = ui::PointerButtons::Primary) {
+            ui::RawPointerEvent e;
+            e.type = kind;
+            e.uptimeMillis = t += 16;
+            e.buttons = type == ui::PointerType::Mouse && down ? buttons : 0;
+            e.pointers.push_back({ 1, p, down, type, {} });
+            h.owner.ProcessPointer(e);
+            DrawFor(h, 16);
+        }
+        void Press(float along, ui::PointerType type = ui::PointerType::Touch) { Send(ui::PointerEventType::Press, At(along), true, type); }
+        void MoveTo(float along, ui::PointerType type = ui::PointerType::Touch, float across = 0) { Send(ui::PointerEventType::Move, At(along, across), true, type); }
+        void Lift(float along, ui::PointerType type = ui::PointerType::Touch, float across = 0) { Send(ui::PointerEventType::Release, At(along, across), false, type); }
+        void MouseOver(float along, float across = 0) { Send(ui::PointerEventType::Move, At(along, across), false, ui::PointerType::Mouse); }
+        internal::ScrollbarFrame Last() { return Frame(h); }
+    };
+    InteractiveScrollbarOptions TestInteractive(bool fades = false) {
+        InteractiveScrollbarOptions o;
+        o.colors = InteractiveScrollbarColors{ ui::Color(0xFFFF0000u), ui::Color(0xFF00FF00u), ui::Color(0xFFFFFF00u), ui::Color(0xFF00FFFFu), kTrack };
+        o.thickness = 10_dp;
+        o.mainAxisTrackInset = o.crossAxisTrackInset = 0_dp;
+        o.isFadeEnabled = fades;
+        o.fadeDelayMillis = o.fadeDurationMillis = 100;
+        return o;
+    }
+    using Events = std::vector<std::string>;
+}
+
+TEST(InteractiveScrollbarDragsItsThumb) {
+    for (const auto c : kScrollbarCases) {
+        for (const auto type : { ui::PointerType::Touch, ui::PointerType::Mouse }) {
+            InteractiveBar b(c, TestInteractive());
+            b.Press(10, type);
+            CHECK(b.drags.empty() && b.presses.empty() && b.Last().thumbColor == (ui::Color(0xFFFFFF00u)));   // a press alone scrolls nothing
+            b.MoveTo(35, type);
+            b.MoveTo(60, type);
+            CHECK(b.drags.size() == 2 && Near(b.drags[0], 0.5f) && Near(b.drags[1], 1));
+            CHECK(b.Last().thumbColor == (ui::Color(0xFF00FFFFu)) && ThumbAtEnd(b.Last(), c));
+            b.MoveTo(500, type, 30);   // past the end, beside the track: still the thumb's
+            b.MoveTo(-500, type);
+            CHECK(b.drags.size() == 4 && b.drags[2] == 1 && b.drags[3] == 0);
+            b.Lift(10, type);
+            CHECK(b.events == (type == ui::PointerType::Touch ? Events{ "press+", "drag+", "drag-", "press-" } : b.events) && b.under == 0);
+            b.MoveTo(30, type);
+            CHECK(b.drags.size() == 4);
+        }
+        // Another button of a mouse is the content's.
+        InteractiveBar b(c, TestInteractive());
+        b.Send(ui::PointerEventType::Press, b.At(10), true, ui::PointerType::Mouse, ui::PointerButtons::Secondary);
+        b.Send(ui::PointerEventType::Move, b.At(60), true, ui::PointerType::Mouse, ui::PointerButtons::Secondary);
+        CHECK(b.drags.empty() && b.presses.empty());
+    }
+}
+
+TEST(InteractiveScrollbarTrackPressJumpsThenDrags) {
+    for (const auto c : kScrollbarCases) {
+        InteractiveBar b(c, TestInteractive());
+        b.Press(60);   // centres the thumb on 60: it starts at 35 of 50
+        CHECK(b.presses.size() == 1 && Near(b.presses[0], 0.7f) && b.events.empty());
+        b.MoveTo(50);
+        CHECK(b.drags.size() == 1 && std::abs(b.drags[0] - 0.5f) < 0.02f && b.events == (Events{ "drag+" }));
+        b.Lift(50);
+        CHECK(b.events == (Events{ "drag+", "drag-" }) && b.under == 0);
+        // At the end of the track the thumb can't centre: it is grabbed where it is.
+        b.state.offset.Set(0);
+        DrawFor(b.h, 16);
+        b.Press(95);
+        b.MoveTo(90);
+        CHECK(b.presses.back() == 1 && Near(b.drags.back(), 0.9f));
+        b.Lift(90);
+        // A press that moved no thumb under itself drags none.
+        b.state.offset.Set(0);
+        DrawFor(b.h, 16);
+        b.scrolls = false;
+        const auto before = b.drags.size();
+        b.Press(90);
+        b.MoveTo(70);
+        b.MoveTo(20);
+        b.Lift(20);
+        CHECK(b.drags.size() == before && b.presses.back() == 1);
+    }
+}
+
+TEST(InteractiveScrollbarLeavesOtherTouchesToTheContent) {
+    for (const auto c : kScrollbarCases) {
+        const auto tap = [](InteractiveBar& b, float along, float across = 0) {
+            b.Send(ui::PointerEventType::Press, b.At(along, across), true);
+            b.Lift(along, ui::PointerType::Touch, across);
+        };
+        InteractiveBar b(c, TestInteractive());
+        tap(b, 10, -10);   // beside the track
+        CHECK(b.under == 1 && b.presses.empty());
+        tap(b, 90);
+        CHECK(b.under == 1 && b.presses.size() == 1);
+        b.state.content.Set(100);   // now it all fits
+        DrawFor(b.h, 16);
+        tap(b, 90);
+        CHECK(b.under == 2 && b.presses.size() == 1);
+        // Faded out, a touch goes through; after a scroll it is the scrollbar's.
+        InteractiveBar hidden(c, TestInteractive(true));
+        tap(hidden, 90);
+        CHECK(hidden.under == 1 && hidden.presses.empty());
+        hidden.state.offset.Set(5);
+        DrawFor(hidden.h, 32);
+        tap(hidden, 95);
+        CHECK(hidden.under == 1 && hidden.presses.size() == 1);
+    }
+}
+
+TEST(InteractiveScrollbarFollowsTheMouse) {
+    for (const auto c : kScrollbarCases) {
+        InteractiveBar b(c, TestInteractive(true));
+        CHECK(!b.Last().drawn);
+        b.MouseOver(80);   // over the track: it comes back, the thumb is not hovered
+        CHECK(b.Last().drawn && b.Last().thumbColor == (ui::Color(0xFFFF0000u)) && b.events.empty());
+        DrawFor(b.h, 400);
+        CHECK(b.Last().drawn);   // and stays
+        b.MouseOver(20);
+        CHECK(b.events == (Events{ "hover+" }) && b.Last().thumbColor == (ui::Color(0xFF00FF00u)));
+        // Content scrolled by its wheel takes the thumb from under it, and back.
+        b.state.offset.Set(100);
+        DrawFor(b.h, 32);
+        CHECK(b.events == (Events{ "hover+", "hover-" }) && b.Last().thumbColor == (ui::Color(0xFFFF0000u)));
+        b.state.offset.Set(0);
+        DrawFor(b.h, 32);
+        CHECK(b.events.back() == "hover+");
+        b.MouseOver(20, -30);
+        CHECK(b.events.back() == "hover-");
+        DrawFor(b.h, 300);
+        CHECK(!b.Last().drawn);
+        // Gone with the node.
+        b.MouseOver(20);
+        b.shown.Set(false);
+        DrawFor(b.h, 16);
+        CHECK(b.events.back() == "hover-" && !b.source->IsHovered());
+    }
+}
+
+TEST(InteractiveScrollbarStaysWhileHeldAndEndsOnCancel) {
+    for (const auto c : kScrollbarCases) {
+        InteractiveBar b(c, TestInteractive(true));
+        b.state.offset.Set(1);
+        DrawFor(b.h, 16);
+        b.Press(10);
+        DrawFor(b.h, 500);
+        CHECK(b.Last().drawn && b.Last().thumbColor == (ui::Color(0xFFFFFF00u)));
+        b.MoveTo(20);
+        {
+            ui::RawPointerEvent e;
+            e.cancel = true;
+            b.h.owner.ProcessPointer(e);
+        }
+        DrawFor(b.h, 16);
+        CHECK(b.events == (Events{ "press+", "drag+", "dragx", "pressx" }));
+        DrawFor(b.h, 300);
+        CHECK(!b.Last().drawn);
+        // Its node going mid drag ends both too.
+        b.state.offset.Set(0);
+        DrawFor(b.h, 16);
+        b.Press(10);
+        b.MoveTo(20);
+        b.shown.Set(false);
+        DrawFor(b.h, 16);
+        CHECK(!b.source->IsPressed() && !b.source->IsDragged() && b.events.back() == "pressx");
+    }
+    // A shared source's state picks the colour but wakes nothing.
+    InteractiveBar b(kScrollbarCases[0], TestInteractive(true));
+    const auto id = b.source->Start(foundation::Interaction::Kind::Drag);
+    DrawFor(b.h, 50);
+    CHECK(!b.Last().drawn);
+    b.state.offset.Set(5);
+    DrawFor(b.h, 32);
+    CHECK(b.Last().drawn && b.Last().thumbColor == (ui::Color(0xFF00FFFFu)));
+    b.source->End(foundation::Interaction::Kind::Drag, id);
+    // Without one, its own.
+    InteractiveBar own(kScrollbarCases[0], TestInteractive(), false);
+    own.Press(10);
+    CHECK(own.Last().thumbColor == (ui::Color(0xFFFFFF00u)));
+    bool threw = false;
+    InteractiveScrollbarOptions bad;
+    bad.thumbMaxLengthFraction = 1.5f;
+    bad.colors = InteractiveScrollbarColors{};
+    try { InteractiveScrollbar({}, own.state, foundation::Orientation::Vertical, {}, {}, bad); } catch (const std::invalid_argument&) { threw = true; }
+    CHECK(threw);
+}
+
 TEST(ScrollbarFadesOutAfterItsNodeIsRecreated) {
     // ReusableContent re-attaches the same node; kiln has no reuse, so a key change recreates it.
     for (const auto c : kScrollbarCases) {
@@ -11903,6 +12131,98 @@ TEST(AppBarWithSearchScrollBehavior) {
         }
         swipe(false);
         CHECK(shown());
+    }
+}
+
+TEST(FocusRingLeavesTheStateLayerUnderIt) {
+    // RippleModifierNodeTest: focusedHoveredThenUnfocused / hoveredFocusedThenUnhovered, inset ring.
+    struct Probe : ui::detail::DrawInspection {
+        int layers = 0, rings = 0;
+        void RoundRectangle(const gfx::Matrix&, ui::Rect, Color) override { ++layers; }
+        void Path(const gfx::Matrix&, const gfx::Path&, const gfx::Brush&, const gfx::Stroke*) override { ++rings; }
+    };
+    using Interaction = foundation::Interaction;
+    Harness h;
+    auto source = std::make_shared<MutableInteractionSource>();
+    ripple::RippleNodeConfiguration config;
+    config.color = [] { return Color::Black(); };
+    config.hover = ripple::RippleNodeConfiguration::Opacity::Of(0.3f);
+    ripple::RippleNodeConfiguration::InsetRing ring;
+    ring.shape = RoundedCorner(Dp(10));
+    ring.outerStrokeWidth = ring.innerStrokeWidth = Dp(2);
+    ring.focusingAnimationSpec = ring.unfocusingAnimationSpec = anim::Snap();
+    config.focus = ripple::RippleNodeConfiguration::Focus::Ring(ring);
+    Themed(h, [&] { Box(ripple::RippleModifier(SizeMod({}, Dp(40), Dp(40)), source, config)); });
+    const auto shown = [&] {
+        h.AdvanceTimeBy(400);
+        Probe probe;
+        auto* previous = std::exchange(ui::detail::DrawInspection::current, &probe);
+        h.owner.Draw({});
+        ui::detail::DrawInspection::current = previous;
+        return std::pair{ probe.layers > 0, probe.rings > 0 };   // the hover's layer, the ring
+    };
+    const auto none = std::pair{ false, false }, hover = std::pair{ true, false }, focus = std::pair{ false, true }, both = std::pair{ true, true };
+    CHECK(shown() == none);
+    for (bool focusFirst : { true, false }) {
+        const std::uint64_t f = source->Start(Interaction::Kind::Focus);
+        std::uint64_t e = 0;
+        if (focusFirst) {
+            CHECK(shown() == focus);
+            e = source->Start(Interaction::Kind::Hover);
+            CHECK(shown() == both);
+            source->End(Interaction::Kind::Focus, f);
+            CHECK(shown() == hover);
+            source->End(Interaction::Kind::Hover, e);
+        } else {
+            source->End(Interaction::Kind::Focus, f);
+            e = source->Start(Interaction::Kind::Hover);
+            const std::uint64_t again = source->Start(Interaction::Kind::Focus);
+            CHECK(shown() == both);   // the newer focus does not hide the hover
+            source->End(Interaction::Kind::Hover, e);
+            CHECK(shown() == focus);
+            source->End(Interaction::Kind::Focus, again);
+        }
+        CHECK(shown() == none);
+    }
+}
+
+TEST(AppBarWithSearchPaintsAndHoldsItsWindowInsets) {
+    // A 40 dp status bar at 2 px a dp. Painted, the bar's background fills it, touches stop there
+    // and only the content scrolls away; a transparent bar leaves the space alone.
+    for (bool painted : { true, false }) {
+        PhoneHarness h;
+        std::int64_t t = 1000;
+        int behind = 0;
+        std::shared_ptr<SearchBarScrollBehavior> behavior;
+        Themed(h, [&] {
+            behavior = SearchBarDefaults::enterAlwaysSearchBarScrollBehavior();
+            auto bar = RememberSearchBarState();
+            auto& field = RememberTextFieldState();
+            Box(FillMax({}, Axis::Both), Alignment::TopStart(), false, [&, bar] {
+                Box(Clickable(FillMax({}, Axis::Both), [&] { ++behind; }));
+                AppBarWithSearchOptions o;
+                o.scrollBehavior = behavior;
+                o.windowInsets = WindowInsets::Fixed(0, 80, 0, 0);
+                o.colors = SearchBarDefaults::appBarWithSearchColors(std::nullopt, std::nullopt, painted ? Color::Green() : Color::Transparent(),
+                                                                     painted ? Color::Red() : Color::Transparent());
+                AppBarWithSearch(bar, [&, bar] { SearchField(field, bar, Tag({}, "input")); }, Tag({}, "bar"), o);
+            });
+        });
+        h.AdvanceTimeBy(300);
+        const auto height = [&] { const auto b = UnclippedBoundsDp(h, "bar"); return b ? b->Height() : -1; };
+        const float full = height();
+        CHECK(full > 40 + 56);
+        CHECK(Near(behavior->ScrollState()->ScrollOffsetLimit(), -(full - 40) * 2));   // the insets are not part of it
+        Swipe(h, t, 400, 40, 400, 40, 1);   // a tap in the status bar's space
+        h.AdvanceTimeBy(300);
+        CHECK(behind == (painted ? 0 : 1));
+        behavior->ScrollState()->SetScrollOffset(behavior->ScrollState()->ScrollOffsetLimit());
+        h.AdvanceTimeBy(1000);
+        CHECK(Near(height(), 40));
+        CHECK(!FindTagged(h, "input"));   // gone, not drawn past the bar's end
+        behavior->ScrollState()->SetScrollOffset(0);
+        h.AdvanceTimeBy(1000);
+        CHECK(Near(height(), full) && FindTagged(h, "input"));
     }
 }
 

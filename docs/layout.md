@@ -152,6 +152,26 @@ LazyVerticalGrid(Modifier{}, GridCells::Adaptive(120_dp), grid, [](LazyGridScope
 as are at least `min` wide. `LazyHorizontalGrid` and `LazyVerticalStaggeredGrid` work
 the same way.
 
+### Scrollbars
+
+`kiln/material3/Scrollbar.h` has two scrollbars, for any scrolling container. Put them on the
+container's own modifier, outside `VerticalScroll`. `NonInteractiveScrollbar` only shows where
+you are. `InteractiveScrollbar` has a thumb to drag and a track to press, and tells you where
+to scroll to, as a fraction of the scroll range:
+
+<!-- prelude: #include <kiln/material3/Scrollbar.h> -->
+```cpp
+auto& list = RememberLazyListState();
+const auto scrollTo = [&list](float fraction) {
+    const auto& bar = *list.ScrollIndicator();
+    list.ConsumeScrollDelta(fraction * float(bar.ContentSize() - bar.ViewportSize()) - float(bar.ScrollOffset()));
+};
+LazyColumn(InteractiveScrollbar(FillMax(Modifier{}, Axis::Both), *list.ScrollIndicator(), Orientation::Vertical, scrollTo, scrollTo), list,
+           [](LazyListScope& s) { s.Items(1000, [](int i) { Text("Row " + std::to_string(i)); }); });
+```
+
+Both show while the content scrolls and then fade; set `isFadeEnabled` to `false` to keep them.
+
 ## Pagers
 
 ```cpp
