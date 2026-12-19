@@ -10,6 +10,7 @@
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
+#include "kiln/media/internal/RecordingFrameMatch.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
 #include "kiln/media/internal/StillImageMatch.h"
@@ -577,7 +578,7 @@ TEST(CameraOrdinaryFeatureGroupCommitsStillAndEncoderGeometryTogether) {
     callback.onFinished(VideoRecordEvent::Error::None, {}, {});
 }
 
-TEST(CameraRegularPreviewOwnerReceivesOnlyResolvedOrdinaryEncoder) {
+TEST(CameraRegularPreviewOwnerReceivesOrdinaryAndResolvedEncoder) {
     struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
     FakeCamera fake;
     fake.info.previewSizes.push_back({1280, 720});
@@ -585,6 +586,7 @@ TEST(CameraRegularPreviewOwnerReceivesOnlyResolvedOrdinaryEncoder) {
     auto host = GetCameraHost();
     bool accept = true;
     int roleOpens = 0;
+    bool persistent = true;
     host.openRegularPreview = [&](const std::string&, ui::IntSize, const CameraOutputs& outputs, ui::IntSize encoder, CameraHost::Callbacks callbacks) {
         CHECK((encoder == ui::IntSize{1280, 720} && outputs.jpegSize.width == 0 && outputs.analysisSize.width == 0));
         ++roleOpens;
@@ -594,24 +596,37 @@ TEST(CameraRegularPreviewOwnerReceivesOnlyResolvedOrdinaryEncoder) {
     };
     RecordingCallbacks events;
     host.startRecording = [&](std::uint64_t device, const RecordingConfig& config, RecordingCallbacks callbacks) {
-        CHECK((device == 8 && config.size == ui::IntSize{1280, 720} && !config.persistent));
+        CHECK((device == 8 && config.size == ui::IntSize{1280, 720} && config.persistent == persistent));
         events = std::move(callbacks);
         return std::uint64_t(9);
+    };
+    std::vector<std::uint64_t> sources;
+    host.bindRecordingSource = [&](std::uint64_t recording, std::uint64_t camera) {
+        CHECK(recording == 9);
+        sources.push_back(camera);
+        return true;
     };
     SetCameraHost(std::move(host));
     kiln::media::detail::SetCameraSessionQuery([](std::string_view, std::span<const CameraSessionStream> streams, const CameraSessionParameters&) {
         CHECK((streams.size() == 2 && streams.back().kind == CameraSessionStreamKind::Encoder && streams.back().size == ui::IntSize{1280, 720}));
         return CameraSessionSupport::Supported;
     });
-    CameraOptions options{ .videoCapture = VideoCaptureOptions{} };
+    CameraOptions options{ .videoCapture = VideoCaptureOptions{ .qualitySelector = { .qualities = {Quality::Hd} } } };
     {
         Camera camera("0", options);
-        CHECK(fake.opens == 1 && roleOpens == 0);
+        CHECK(fake.opens == 0 && roleOpens == 1);
+        fake.callbacks.onOpened();
+        auto recording = camera.StartRecordingWithOptions(FileOutputOptions{ .file = "/tmp/persistent-role.mp4" }, { .persistent = true }, {});
+        CHECK(recording.Active() && recording.IsPersistent());
+        CHECK(!recording.DetachSource() && !recording.BindSource(camera));
+        CHECK((sources == std::vector<std::uint64_t>{0, 8}));
+        if (events.onFinished) events.onFinished(VideoRecordEvent::Error::None, {}, {});
     }
+    persistent = false;
     options.featureGroup = OrdinaryCameraFeatureGroup{{Quality::Hd}, {}};
     {
         Camera camera("0", options);
-        CHECK(fake.opens == 1 && roleOpens == 1);
+        CHECK(fake.opens == 0 && roleOpens == 2);
         fake.callbacks.onOpened();
         auto recording = camera.StartRecording({ .file = "/tmp/encoder-role.mp4" }, false, {});
         CHECK(recording.Active() && bool(events.onFinished));
@@ -620,7 +635,7 @@ TEST(CameraRegularPreviewOwnerReceivesOnlyResolvedOrdinaryEncoder) {
     accept = false;
     {
         Camera camera("0", options);
-        CHECK(fake.opens == 2 && roleOpens == 2);
+        CHECK(fake.opens == 1 && roleOpens == 3);
     }
 }
 
@@ -714,7 +729,7 @@ TEST(CameraRegularPreviewOwnerOnlyTakesSupportedPreviewAndAnalysis) {
         CHECK((fake.outputs.jpegSize == ui::IntSize{4000,3000} && fake.outputs.analysisSize == ui::IntSize{640,480}));
     }
     for (const auto& options : { CameraOptions{ .imageCapture = ImageCaptureOptions{}, .imageAnalysis = ImageAnalysisOptions{ .format = AnalysisFormat::Private } },
-             CameraOptions{ .videoCapture = VideoCaptureOptions{} } }) {
+             CameraOptions{ .imageAnalysis = ImageAnalysisOptions{}, .videoCapture = VideoCaptureOptions{} } }) {
         Camera camera("0", options);
         fake.callbacks.onOpened();
         CHECK(camera.State().type == CameraState::Type::Open);
@@ -2906,6 +2921,20 @@ TEST(CameraDualPhysicalPreviewUsesOneDeviceAndIndependentSurfaces) {
         CHECK(configures == 4 && closes == 1 && camera.State().error == CameraState::Error::StreamConfig);
     }
     CHECK(closes == 1);
+}
+
+TEST(RecordingFrameMatchRequiresCurrentSourceExposure) {
+    kiln::media::detail::RecordingFrameMatch frames;
+    CHECK(!frames.OffsetFor(0));
+    frames.Started(0, 5);
+    frames.Started(10'000'875, 30'000);
+    CHECK(frames.OffsetFor(10'000) == 20'000 && frames.OffsetFor(10'001) == 20'000);
+    frames.Started(20'000'000, 42'000);
+    CHECK(frames.OffsetFor(20'000) == 20'000);
+    CHECK(!frames.OffsetFor(19'999) && !frames.OffsetFor(60'000));
+    frames = {};
+    frames.Started(1'000'000, 50'000);
+    CHECK(!frames.OffsetFor(20'000) && frames.OffsetFor(1000) == 49'000);
 }
 
 TEST(RecordingLimitsMatchCameraX) {

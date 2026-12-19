@@ -15,7 +15,13 @@ namespace kiln::android {
     void CaptureRegularCameraJpeg(std::uint64_t handle, const media::CameraRequest& request, int quality, int orientation,
                                   media::CameraHost::StillCallbacks callbacks);
     bool ConfigureDirectVideoCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request);
-    bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output, ui::IntSize size = {}, kiln::Function<void()> failed = {});
+    struct PersistentVideoSource {
+        std::uint64_t recording;
+        kiln::Function<bool(std::int64_t, bool)> started;
+        kiln::Function<bool(std::uint64_t)> released;
+    };
+    bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output, ui::IntSize size = {},
+                               kiln::Function<void()> failed = {}, PersistentVideoSource* source = nullptr);
     void UpdateDirectVideoRequest(std::uint64_t handle, const media::CameraRequest& request, std::optional<media::CameraTrigger> trigger = {});
     void CloseDirectVideoCamera(std::uint64_t handle);
 }

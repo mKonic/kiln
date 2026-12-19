@@ -26,6 +26,7 @@ namespace kiln::android {
             ui::IntSize jpegSize, encoderSize;
             std::uint64_t nextEncoder = 1, encoderToken = 0;
             kiln::Function<void()> encoderFailed;
+            kiln::Function<bool(std::int64_t, bool)> encoderStarted;
             std::uint64_t nextJpeg = 1, jpegToken = 0;
             media::CameraHost::StillCallbacks still;
         };
@@ -116,10 +117,18 @@ namespace kiln::android {
                 } catch (const std::exception&) {}
             }
         }
+        jboolean JNICALL EncoderStarted(JNIEnv*, jclass, jlong handle, jlong token, jlong timestamp, jboolean realtime) {
+            // Capture callbacks and encoder changes share the Android main looper. Don't
+            // enqueue the stamp behind unrelated work while the codec drains on its thread.
+            auto d = Find(std::bit_cast<std::uint64_t>(handle));
+            return d && !d->closed && d->encoderToken == std::uint64_t(token) && d->encoderStarted &&
+                d->encoderStarted(timestamp, realtime);
+        }
         void JNICALL EncoderFailed(JNIEnv*, jclass, jlong handle, jlong token) {
             if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, token] {
                 if (d->closed || d->encoderToken != std::uint64_t(token)) return;
                 d->encoderToken = 0;
+                d->encoderStarted = {};
                 if (auto failed = std::exchange(d->encoderFailed, {})) failed();
             });
         }
@@ -130,6 +139,7 @@ namespace kiln::android {
                     { "nativeOpened", "(J)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeReleaseAnalysis", "(J)V", reinterpret_cast<void*>(&ReleaseAnalysis) },
                     { "nativeJpegStarted", "(JJ)V", reinterpret_cast<void*>(&JpegStarted) },
+                    { "nativeEncoderStarted", "(JJJZ)Z", reinterpret_cast<void*>(&EncoderStarted) },
                     { "nativeEncoderFailed", "(JJ)V", reinterpret_cast<void*>(&EncoderFailed) },
                     { "nativeJpegFinished", "(JJ[BLjava/lang/String;)V", reinterpret_cast<void*>(&JpegFinished) },
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
@@ -263,27 +273,46 @@ namespace kiln::android {
         auto done = std::exchange(d->still, {}).onJpeg;
         if (done) done({}, "The regular camera could not queue a JPEG capture.");
     }
-    bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output, ui::IntSize size, kiln::Function<void()> failed) {
+    bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output, ui::IntSize size,
+                               kiln::Function<void()> failed, PersistentVideoSource* source) {
         auto d = Find(handle);
         if (!d || !d->java || d->closed || !d->open) return !output.nativeWindow;
-        if (output.nativeWindow && (d->encoderToken || (d->regularPreview && (d->encoderSize.width <= 0 || size != d->encoderSize)))) return false;
+        if (source && (!d->regularPreview || size != d->encoderSize)) return false;
+        if (output.nativeWindow && (d->encoderToken || (d->regularPreview && d->encoderSize.width <= 0))) return false;
         const auto token = output.nativeWindow ? d->nextEncoder++ : 0;
         d->encoderToken = token;
         d->encoderFailed = std::move(failed);
+        d->encoderStarted = {};
+        if (source) d->encoderStarted = std::move(source->started);
         try {
             auto* env = jvm::Env();
             auto* window = static_cast<ANativeWindow*>(output.nativeWindow);
-            const auto method = jvm::detail::Method(env, Bridge(env), "setEncoder", "(Landroid/view/Surface;J)Z");
+            const auto method = jvm::detail::Method(env, Bridge(env), "setEncoder", "(Landroid/view/Surface;JJII)Z");
             const jvm::Local<jobject> surface(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             jvm::Check(env);
             if (!window || surface) {
-                const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(), jlong(token));
+                const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(), jlong(token),
+                    jlong(source ? source->recording : 0), jint(size.width), jint(size.height));
                 jvm::Check(env);
+                if (success && source) {
+                    source->released = [peer = d->java, handle, recording = source->recording](std::uint64_t next) {
+                        // Camera2 can replace a session on the same device synchronously.
+                        if (next == handle) return true;
+                        try {
+                            auto* e = jvm::Env();
+                            auto check = jvm::detail::Method(e, Bridge(e), "encoderReleased", "(J)Z");
+                            const bool done = e->CallBooleanMethod(peer.get(), check, jlong(recording));
+                            jvm::Check(e);
+                            return done;
+                        } catch (const std::exception&) { return false; }
+                    };
+                }
                 if (success) return true;
             }
         } catch (const std::exception&) {}
         d->encoderToken = 0;
         d->encoderFailed = {};
+        d->encoderStarted = {};
         return false;
     }
     void UpdateDirectVideoRequest(std::uint64_t handle, const media::CameraRequest& request, std::optional<media::CameraTrigger> trigger) {

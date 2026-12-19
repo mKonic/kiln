@@ -1445,12 +1445,12 @@ Without the embedded preview, JPEG alone keeps `STILL_CAPTURE`, YUV alone can us
 `PREVIEW_VIDEO_STILL` within the 1440p bound, and JPEG plus YUV keeps both outputs with
 `DEFAULT`. The JPEG still completes only after matching its exposure timestamp to the
 capture result. JPEG/R, screen flash, other combinations, and
-caller-supplied preview surfaces do not receive roles from this path. A resolved ordinary
-nonpersistent feature group with embedded Preview and VideoCapture (no analysis)
-can assign `PREVIEW` and `VIDEO_RECORD` to the real surfaces. With ordinary JPEG instead
-of analysis, an eligible JPEG and encoder within the recording-size bound can also use
-`STILL_CAPTURE` on the JPEG output. Without preview, the encoder and JPEG stay bound with
-`DEFAULT`. A still during recording uses Camera2's video snapshot template on non-legacy
+caller-supplied preview surfaces do not receive roles from this path. Ordinary embedded
+Preview with VideoCapture can assign `PREVIEW` and `VIDEO_RECORD` to the real surfaces,
+including for persistent recording. An eligible encoder alone can use `VIDEO_RECORD`.
+A resolved nonpersistent feature group without analysis can also add `STILL_CAPTURE`
+when both the JPEG and encoder fit the recording-size bound. Without preview, the encoder
+and JPEG stay bound with `DEFAULT`. A still during recording uses Camera2's video snapshot template on non-legacy
 devices, with the pinned still-capture intent override on affected devices. Ordinary and
 HDR recording requests use preview intent instead of video-record intent on the affected
 devices; the encoder and repeating targets do not change. The encoder is
@@ -1681,7 +1681,11 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     `Camera::StartRecordingWithOptions`. Closing the camera, or calling `DetachSource()`, removes
     the video source without finishing the output. Audio continues unless the recording is
     paused. Call `BindSource()` with an open camera of the same recording size, or `Stop()` even
-    while detached. A different recording size ends it with `SourceInactive`. In C, use
+    while detached. A different recording size ends it with `SourceInactive`.
+    On the Camera2 role path, a new camera cannot take the encoder while the previous
+    camera still holds its surface. If binding is refused, the recording stays detached
+    and you can retry. Video resumes with a keyframe matched to a capture start on the new
+    source, mapped onto the original recorder clock. In C, use
     `kiln_camera_start_persistent_recording`; kiln++ has `startPersistentRecording` and Rust has
     `RecordingOptions::persistent`.
 

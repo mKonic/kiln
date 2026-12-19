@@ -48,7 +48,8 @@ final class KilnCameraSurfaceSession {
     private long[] streamUseCases;
     private boolean preferPreview;
     private long previewAreaLimit;
-    private long previewRole, recordRole, encoderToken;
+    private long previewRole, recordRole, encoderToken, persistentId, recordAreaLimit;
+    private boolean realtimeSensor, awaitingFrame, withinRecordBound;
     private Range<Integer> boostRate;
     private Range<Integer> hdrRate;
     private Range<Integer> previewRate;
@@ -68,6 +69,7 @@ final class KilnCameraSurfaceSession {
     private static native void nativeOpened(long handle);
     private static native void nativeReleaseAnalysis(long lease);
     private static native void nativeJpegStarted(long handle, long token);
+    private static native boolean nativeEncoderStarted(long handle, long token, long timestamp, boolean realtime);
     private static native void nativeEncoderFailed(long handle, long token);
     private static native void nativeJpegFinished(long handle, long token, byte[] data, String error);
     private static native void nativeError(long handle, int error, String message);
@@ -87,14 +89,15 @@ final class KilnCameraSurfaceSession {
     private static final class Outputs {
         final Surface preview, encoder;
         final AnalysisTarget analysis;
-        final long role;
+        final long role, persistentId;
         CameraCaptureSession session;
         long repeatingId;
-        Outputs(Surface preview, Surface encoder, AnalysisTarget analysis, long role) {
+        Outputs(Surface preview, Surface encoder, AnalysisTarget analysis, long role, long persistentId) {
             this.preview = preview;
             this.encoder = encoder;
             this.analysis = analysis;
             this.role = role;
+            this.persistentId = persistentId;
         }
     }
 
@@ -150,7 +153,12 @@ final class KilnCameraSurfaceSession {
                 var idle = new Range<>(30, rate.getUpper());
                 previewRate = ranges.contains(idle) ? idle : rate;
             } else if (kind == Kind.REGULAR_PREVIEW) {
-                if (Build.VERSION.SDK_INT >= 33) streamUseCases = Api33.roles(info);
+                if (Build.VERSION.SDK_INT >= 33) {
+                    streamUseCases = Api33.roles(info);
+                    if (regularRecording) recordAreaLimit = Api33.recordArea(id, info);
+                }
+                var source = info.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE);
+                realtimeSensor = source != null && source == CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME;
                 preferPreview = samsungWithLowLightBoost(info);
                 previewAreaLimit = previewAreaLimit(context);
                 if (jpegSize != null) {
@@ -254,7 +262,15 @@ final class KilnCameraSurfaceSession {
         jpeg.submit(camera, out.session, out.preview, keys, template, snapshotIntentWorkaround);
     }
 
-    boolean setEncoder(Surface next, long token) {
+    // Called on the camera looper. A detached Surface may still be referenced by several
+    // retiring sessions (including a rejected role attempt). Never wait here for onClosed.
+    boolean encoderReleased(long recording) {
+        if (persistentId == recording) return false;
+        for (Outputs out : allocated) if (out.persistentId == recording) return false;
+        return true;
+    }
+
+    boolean setEncoder(Surface next, long token, long recording, int width, int height) {
         if (!active()) { if (next != null) next.release(); return next == null; }
         if (next != null && ((kind == Kind.REGULAR_PREVIEW && !regularRecording) || encoder != null || rejectsStabilizedHdr(controls))) {
             next.release();
@@ -262,9 +278,19 @@ final class KilnCameraSurfaceSession {
         }
         Surface old = encoder;
         if (next == null && old == null) return true;
-        long role = regularRecording && next != null ? recordRole : previewRole;
+        // A nonpersistent quality fallback can have different geometry from the preferred
+        // size checked at open. Keep the encoder but not its role above the RECORD bound.
+        withinRecordBound = (long) width * height <= recordAreaLimit;
+        long role = regularRecording && next != null ? (withinRecordBound ? recordRole : 0) : previewRole;
+        persistentId = recording;
+        awaitingFrame = recording != 0;
         if (regularRecording && next != null && !feasibleEncoder(next, role)) {
-            if (role == 0 || !feasibleEncoder(next, 0)) { next.release(); return false; }
+            if (role == 0 || !feasibleEncoder(next, 0)) {
+                persistentId = 0;
+                awaitingFrame = false;
+                next.release();
+                return false;
+            }
             role = 0;
         }
         encoder = next;
@@ -317,7 +343,7 @@ final class KilnCameraSurfaceSession {
             if (kind != Kind.HIGH_SPEED) {
                 if (Build.VERSION.SDK_INT < 33) throw new IllegalStateException("This output requires API 33");
                 if (kind == Kind.HDR) Api33.setProfile(target, hdrProfile);
-                else Api33.setRecordRole(target, role != 0);
+                else Api33.setRecordRole(target, role != 0, persistentId != 0);
             }
             surfaces.add(target);
         }
@@ -341,7 +367,7 @@ final class KilnCameraSurfaceSession {
         configuration.setSessionParameters(parameters.build());
     }
 
-    private boolean configure() { return configure(encoder != null && regularRecording ? recordRole : previewRole); }
+    private boolean configure() { return configure(encoder != null && regularRecording ? (withinRecordBound ? recordRole : 0) : previewRole); }
 
     private boolean configure(long role) {
         retire();
@@ -350,7 +376,7 @@ final class KilnCameraSurfaceSession {
                 nativeRequestError(handle, controls.revision, "The video camera has no repeating output.");
             return true;
         }
-        final Outputs out = new Outputs(preview, encoder, analysis, role);
+        final Outputs out = new Outputs(preview, encoder, analysis, role, persistentId);
         try {
             var surfaces = outputConfigurations(out.preview, out.encoder, out.analysis, role);
             current = out;
@@ -401,7 +427,8 @@ final class KilnCameraSurfaceSession {
         if (encoder != refused) return;
         final long token = encoderToken;
         encoder = null;
-        encoderToken = 0;
+        encoderToken = persistentId = 0;
+        awaitingFrame = false;
         configure();
         releaseIfUnused(refused);
         nativeEncoderFailed(handle, token);
@@ -434,6 +461,10 @@ final class KilnCameraSurfaceSession {
                 request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, requestRate);
             }
             var listener = new CameraCaptureSession.CaptureCallback() {
+                @Override public void onCaptureStarted(CameraCaptureSession session, CaptureRequest r, long timestamp, long frame) {
+                    if (awaitingFrame && !closed && current == out && out.session == session && out.encoder != null)
+                        awaitingFrame = nativeEncoderStarted(handle, encoderToken, timestamp, realtimeSensor);
+                }
                 @Override public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest r, TotalCaptureResult result) {
                     if (closed || current != out || out.repeatingId != sequence) return;
                     final Integer af = result.get(CaptureResult.CONTROL_AF_STATE), ae = result.get(CaptureResult.CONTROL_AE_STATE);
@@ -525,6 +556,7 @@ final class KilnCameraSurfaceSession {
         AnalysisTarget a = analysis;
         preview = null;
         encoder = null;
+        persistentId = 0;
         analysis = null;
         releaseIfUnused(p);
         releaseIfUnused(e);
@@ -605,9 +637,10 @@ final class KilnCameraSurfaceSession {
         }
 
         static void setRole(OutputConfiguration output, long role) { output.setStreamUseCase(role); }
-        static void setRecordRole(OutputConfiguration output, boolean withRole) {
+        static void setRecordRole(OutputConfiguration output, boolean withRole, boolean persistent) {
             if (withRole) output.setStreamUseCase(CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES_VIDEO_RECORD);
-            output.setTimestampBase(OutputConfiguration.TIMESTAMP_BASE_MONOTONIC);
+            // Only SENSOR lets us match MediaCodec PTS to the new producer's capture starts.
+            output.setTimestampBase(persistent ? OutputConfiguration.TIMESTAMP_BASE_SENSOR : OutputConfiguration.TIMESTAMP_BASE_MONOTONIC);
         }
         static void setJpegRole(OutputConfiguration output) {
             output.setStreamUseCase(CameraCharacteristics.SCALER_AVAILABLE_STREAM_USE_CASES_STILL_CAPTURE);

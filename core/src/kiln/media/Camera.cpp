@@ -1191,8 +1191,9 @@ namespace kiln::media {
         }
         if (!target.open || !target.options.videoCapture || target.videoSize.width <= 0)
             return CameraError{ CameraError::Kind::IllegalState, "The camera has no active video source." };
-        if (target.options.featureGroup)
-            return CameraError{ CameraError::Kind::IllegalState, "Feature groups do not support persistent recording." };
+        if (target.options.featureGroup || target.highSpeedProfile || target.hdrVideo || target.outputs.streamSharing ||
+            (target.group && target.group->compositor))
+            return CameraError{ CameraError::Kind::IllegalState, "This camera cannot accept a persistent recording." };
         if (auto existing = target.recording.lock(); existing && !existing->finished)
             return CameraError{ CameraError::Kind::IllegalState, "The camera already has a recording." };
         if (m_State->size != target.videoSize) {
@@ -1560,11 +1561,12 @@ namespace kiln::media {
         else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
         else if (raw) m.handle = Host().openRaw(m.info.id, std::move(callbacks));
         else {
-            const bool resolvedVideo = options.featureGroup && options.videoCapture && !options.imageAnalysis;
-            if (Host().openRegularPreview && !m.group && !m.outputs.privateAnalysis && (!options.videoCapture || resolvedVideo) && routes.Empty() &&
+            const bool regularVideo = options.videoCapture && m.videoSize.width > 0 && !options.imageAnalysis &&
+                (options.featureGroup || !options.imageCapture);
+            if (Host().openRegularPreview && !m.group && !m.outputs.privateAnalysis && (!options.videoCapture || regularVideo) && routes.Empty() &&
                 (!options.imageCapture || (m.outputs.stillBufferFormat == StillBufferFormat::Jpeg &&
                     options.imageCapture->flashMode != FlashMode::Screen)))
-                m.handle = Host().openRegularPreview(m.info.id, PreviewSize(), m.outputs, resolvedVideo ? m.videoSize : ui::IntSize{}, callbacks);
+                m.handle = Host().openRegularPreview(m.info.id, PreviewSize(), m.outputs, regularVideo ? m.videoSize : ui::IntSize{}, callbacks);
             if (!m.handle) m.handle = Host().open(m.info.id, std::move(callbacks));
         }
         if (!m.handle) m.OnError(CameraState::Error::CameraFatal, "the camera cannot be opened");

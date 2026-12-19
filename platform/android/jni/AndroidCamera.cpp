@@ -14,6 +14,7 @@
 #include "kiln/jvm/Jvm.h"
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraSessionQuery.h"
+#include "kiln/media/internal/RecordingFrameMatch.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
@@ -987,6 +988,8 @@ namespace kiln::android {
             std::optional<std::int64_t> previousVideoUs, previousAudioUs;
             bool videoAttached = true, videoWritten = false, reportedStart = false, outputStopped = false;
             std::shared_ptr<RecordingSourceStamp> videoStamp;
+            std::optional<media::detail::RecordingFrameMatch> directStarts;
+            kiln::Function<bool(std::uint64_t)> sourceReleased; // main looper, including after camera close
             std::int64_t videoOffsetUs = 0;
             std::atomic<int> amplitude{ 0 };          // 0..32767
             std::atomic<media::RecordingStats::AudioState> audioState{ media::RecordingStats::AudioState::Disabled };
@@ -1002,6 +1005,7 @@ namespace kiln::android {
                 videoAttached = attached;
                 if (!attached) pendingVideo.reset();
                 videoStamp = std::move(stamp);
+                directStarts.reset();
             }
             // A sample's time in the file: before any pause it ends at, less the paused time; in
             // a pause: dropped.
@@ -1054,7 +1058,11 @@ namespace kiln::android {
                 if (outputStopped) return;
                 if (isVideo) {
                     if (!videoAttached) return;
-                    if (videoStamp) {
+                    if (directStarts) {
+                        const auto offset = directStarts->OffsetFor(info.presentationTimeUs);
+                        if (!offset || !(info.flags & 1 /* KEY_FRAME */)) { RequestKeyFrame(); return; }
+                        videoOffsetUs = *offset;
+                    } else if (videoStamp) {
                         const auto firstSensorUs = videoStamp->sensorUs.load();
                         if (firstSensorUs < 0 || info.presentationTimeUs < firstSensorUs) return;
                         if (!(info.flags & 1 /* KEY_FRAME */)) { RequestKeyFrame(); return; }
@@ -1064,7 +1072,7 @@ namespace kiln::android {
                 }
                 auto time = MapTime(info.presentationTimeUs);
                 if (!time || (isVideo && previousVideoUs && *time - firstUs <= *previousVideoUs)) return;
-                if (isVideo) videoStamp.reset();
+                if (isVideo) { videoStamp.reset(); directStarts.reset(); }
                 info.presentationTimeUs = *time;
                 if (started) {
                     WriteLocked(isVideo, data, info);
@@ -1384,6 +1392,35 @@ namespace kiln::android {
             return Support::Unknown;
         }
 
+        bool AttachDirectEncoder(const std::shared_ptr<Recorder>& r, std::uint64_t camera) {
+            PersistentVideoSource source{ .recording = r->id };
+            if (r->config.persistent) {
+                source.started = [weak = std::weak_ptr(r)](std::int64_t sensorNs, bool realtime) {
+                    const auto recorder = weak.lock();
+                    if (!recorder) return false;
+                    const auto now = recorder->NowUs();
+                    // REALTIME is elapsedRealtimeNanos. UNKNOWN has no specified relation
+                    // to any system clock: anchor it to this attachment's first capture.
+                    const auto mapped = !realtime ? now : recorder->clock == CLOCK_BOOTTIME ? sensorNs / 1000
+                        : sensorNs / 1000 + now - ClockUs(CLOCK_BOOTTIME);
+                    std::lock_guard lock(recorder->muxMutex);
+                    if (!recorder->directStarts) return false;
+                    recorder->directStarts->Started(sensorNs, mapped);
+                    return true;
+                };
+            }
+            if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->input }, r->config.size, [id = r->id] {
+                    StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
+                }, r->config.persistent ? &source : nullptr)) return false;
+            if (r->config.persistent) {
+                r->sourceReleased = std::move(source.released);
+                std::lock_guard lock(r->muxMutex);
+                r->videoAttached = true;
+                r->directStarts.emplace();
+            }
+            return true;
+        }
+
         std::uint64_t StartRecording(std::uint64_t camera, const media::RecordingConfig& config, media::RecordingCallbacks callbacks) {
             const auto d = Find(camera);
             const auto extClock = IsExtensionCamera(camera) ? ExtensionRecordingRealtime(camera, config.compositor.get()) : std::nullopt;
@@ -1397,7 +1434,8 @@ namespace kiln::android {
             r->limits = { config.fileSizeLimitBytes, config.durationLimitMs };
             r->callbacks = std::move(callbacks);
             r->main = d ? d->main : &rt::Dispatcher::Main();
-            // The direct MediaCodec target in a Java Camera2 session uses monotonic time.
+            // Direct recording uses monotonic time; persistent sensor frames are mapped
+            // into the original recorder clock independently for each attachment.
             const bool realtime = d ? d->realtimeTimestamps : extClock.value_or(false);
             r->clock = realtime ? CLOCK_BOOTTIME : CLOCK_MONOTONIC;
             r->muted = config.muted;
@@ -1444,9 +1482,8 @@ namespace kiln::android {
             }
             if (d && !direct && !config.compositor && PreflightRecording(*d, r->input) == media::CameraSessionSupport::Unsupported)
                 return reject(media::VideoRecordEvent::Error::RecorderError, "The camera does not support this encoder with its current outputs.");
-            if (direct && !config.compositor && !SetDirectVideoEncoder(camera, { .nativeWindow = r->input }, config.size, [id = r->id] {
-                StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
-            })) return reject(media::VideoRecordEvent::Error::RecorderError, "The camera rejected the recording surfaces.");
+            if (direct && !config.compositor && !AttachDirectEncoder(r, camera))
+                return reject(media::VideoRecordEvent::Error::RecorderError, "The camera rejected the recording surfaces.");
             if (config.audio) {
                 // The microphone (AudioSource: MIC, 16-bit PCM) and AAC-LC.
                 AAudioStreamBuilder* b = nullptr;
@@ -1502,6 +1539,7 @@ namespace kiln::android {
             auto& r = *it->second;
             if (r.camera == camera) return true;
             if (!camera) {
+                if (IsDirectVideoCamera(r.camera) && !SetDirectVideoEncoder(r.camera, {})) return false;
                 r.SetVideoSource(false);
                 if (auto old = Find(r.camera); old && old->recordWindow == r.input) {
                     old->recordWindow = nullptr;
@@ -1512,7 +1550,13 @@ namespace kiln::android {
                 r.camera = 0;
                 return true;
             }
-            if (r.camera) return false;
+            if (r.camera || (r.sourceReleased && !r.sourceReleased(camera))) return false;
+            if (IsDirectVideoCamera(camera)) {
+                if (!AttachDirectEncoder(it->second, camera)) return false;
+                r.camera = camera;
+                r.RequestKeyFrame();
+                return true;
+            }
             auto d = Find(camera);
             if (!d || !d->device || d->lost || d->recordWindow) return false;
             if (PreflightRecording(*d, r.input) == media::CameraSessionSupport::Unsupported) return false;
@@ -1528,6 +1572,7 @@ namespace kiln::android {
                 return false;
             }
             r.camera = camera;
+            r.sourceReleased = {};
             r.SetVideoSource(true, std::move(stamp));
             r.RequestKeyFrame();
             return true;
