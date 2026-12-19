@@ -1763,6 +1763,7 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
     protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         super.onSizeChanged(w, h, oldw, oldh);
         KilnNative.viewSizeChanged(windowId, w, h);
+        updateRotation(true);
     }
 
     @Override
@@ -1820,6 +1821,11 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
         KilnNative.setInputMode(windowId, isInTouchMode());
         getViewTreeObserver().addOnTouchModeChangeListener(touchModeListener);
         inputDevices.onAttached();
+        if (windowId == 0) {
+            final android.hardware.display.DisplayManager displays = getContext().getSystemService(android.hardware.display.DisplayManager.class);
+            if (displays != null) displays.registerDisplayListener(rotationListener, new Handler(Looper.getMainLooper()));
+            updateRotation(true);
+        }
         if (windowId == 0) KilnNative.setLayoutDirection(getLayoutDirection() == LAYOUT_DIRECTION_RTL);
         AccessibilityManager am = getContext().getSystemService(AccessibilityManager.class);
         if (am != null) {
@@ -1847,6 +1853,10 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
         getViewTreeObserver().removeOnPreDrawListener(locationListener);
         back.onDetached();
         inputDevices.onDetached();
+        if (windowId == 0) {
+            final android.hardware.display.DisplayManager displays = getContext().getSystemService(android.hardware.display.DisplayManager.class);
+            if (displays != null) displays.unregisterDisplayListener(rotationListener);
+        }
         flushHoverExit(true);
         clearViewTranslationCallback();
         if (windowId == 0) {
@@ -2017,17 +2027,36 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
         return d == null ? 0 : d.getRotation() * 90;
     }
 
+    // CameraX's DisplayRotationState. A half turn changes neither the configuration nor the window's
+    // size, so the display tells of it. A quarter turn waits for the window to be laid out again.
+    private Configuration pushedConfiguration;
+    private int pushedRotation;
+    private final android.hardware.display.DisplayManager.DisplayListener rotationListener = new android.hardware.display.DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int id) { }
+        @Override public void onDisplayRemoved(int id) { }
+        @Override public void onDisplayChanged(int id) {
+            if (getDisplay() != null && getDisplay().getDisplayId() == id) updateRotation(false);
+        }
+    };
+    private void updateRotation(boolean anyTurn) {
+        if (windowId != 0 || pushedConfiguration == null) return;
+        final int turn = Math.floorMod(displayRotationDegrees() - pushedRotation, 360);
+        if (turn == 180 || anyTurn && turn != 0) pushConfiguration(pushedConfiguration);
+    }
+
     // LocalConfiguration (and Locale.current from its locales).
     private void pushConfiguration(Configuration c) {
         android.os.LocaleList list = c.getLocales();
         String[] locales = new String[list.size()];
         for (int i = 0; i < locales.length; i++) locales[i] = list.get(i).toLanguageTag();
+        pushedConfiguration = c;
+        pushedRotation = displayRotationDegrees();
         KilnNative.setConfiguration(new int[] {
                 c.densityDpi, fontWeightAdjustment(c), c.uiMode,
                 c.screenWidthDp, c.screenHeightDp, c.smallestScreenWidthDp,
                 c.orientation, c.screenLayout, c.touchscreen, c.keyboard,
                 c.keyboardHidden, c.hardKeyboardHidden, c.navigation, c.navigationHidden, c.colorMode,
-                displayRotationDegrees(),
+                pushedRotation,
         }, c.fontScale, locales, KilnSystemColors.palette(getContext()), KilnSystemColors.roles(getContext()));
     }
 
