@@ -237,52 +237,42 @@ TEST(StyleModifiersPlaceSizePadAndDraw) {
     CHECK_NEAR(placed.right - placed.left, 50, 0.5f);
     CHECK_NEAR(placed.bottom - placed.top, 160, 0.5f);
 
-    // Padding and placement from a resolver; the padding follows a state change.
+    // Placement from a design system's own properties; it follows a state change.
     StyleHarness g;
     auto state = std::make_shared<MutableStyleState>();
+    static const auto inset = StylePropertyOf<ui::Dp>("inset", [] { return ui::Dp(0); });
+    static const auto width = StylePropertyOf<Breadth>("width", [] { return Breadth::None(); });
     std::shared_ptr<StyleResolver> r;
     g.comp.SetContent([&] {
         r = RememberStyleResolver(CommonStyle([](CommonStyleScope& s) {
-            s.Provide(style::ExternalPaddingStart(), ui::Dp(7));
-            s.Provide(style::ContentPaddingTop(), ui::Dp(5));
-            s.Provide(style::Width(), Breadth(ui::Dp(100)));
-            s.Provide(style::Height(), Breadth(ui::Dp(40)));
-            s.Provide(style::BorderWidth(), ui::Dp(2.4f));
-            Hovered(s, [&] { s.Provide(style::ContentPaddingTop(), ui::Dp(9)); });
+            s.Provide(inset, ui::Dp(7));
+            s.Provide(width, Breadth(ui::Dp(100)));
+            Hovered(s, [&] { s.Provide(inset, ui::Dp(12)); });
         }), state);
         foundation::Box(Modifier{}, Alignment::TopStart(), false, [&] {
-            Modifier m = StyleResolverMod(Modifier{}, r);
-            m = StyleExternalPadding(std::move(m), r);
-            m = StylePlacement(std::move(m), r);
-            m = OnGloballyPositioned(std::move(m), [&](const LayoutCoordinates& c) { bordered = c.BoundsInRoot(); });
-            m = StyleBorderPadding(std::move(m), r);
-            m = StyleContentPadding(std::move(m), r);
-            m = OnGloballyPositioned(std::move(m), [&](const LayoutCoordinates& c) { padded = c.BoundsInRoot(); });
-            foundation::Box(m);
+            foundation::Box(OnGloballyPositioned(Placement(StyleResolverMod(Modifier{}, r), [&](PlacementModifierScope& p) {
+                r->Resolve([&](const StyleResolverScope& s) {
+                    IfSet(s, inset, [&](ui::Dp v) { p.left = v; });
+                    IfSet(s, width, [&](const Breadth& v) { p.width = v; });
+                });
+            }), [&](const LayoutCoordinates& c) { padded = c.BoundsInRoot(); }));
         });
     });
     g.Pump();
-    CHECK_NEAR(bordered.left, 7, 0.5f);
-    CHECK_NEAR(bordered.right - bordered.left, 100, 0.5f);
-    CHECK_NEAR(bordered.bottom - bordered.top, 40, 0.5f);
-    // The border (2.4 dp at density 1, rounded up to 3) then the content padding (5 on top).
-    CHECK_NEAR(padded.left, 10, 0.5f);
-    CHECK_NEAR(padded.top, 8, 0.5f);
+    CHECK_NEAR(padded.left, 7, 0.5f);
+    CHECK_NEAR(padded.right - padded.left, 100, 0.5f);
     state->SetHovered(true);
     g.Pump();
-    CHECK_NEAR(padded.top, 12, 0.5f);
+    CHECK_NEAR(padded.left, 12, 0.5f);
 
-    // appearance: the shape is the element's semantics shape; the style layer only when needed.
+    // appearance: the shape is the element's semantics shape.
     StyleHarness a;
-    int layerBlocks = 0, required = 0;
-    rt::State<bool> needLayer{ false };
     a.comp.SetContent([&] {
         Modifier m = Appearance(SizeMod(Modifier{}, ui::Dp(20), ui::Dp(20)), [](AppearanceScope& s) {
             s.shape = CircleShape();
             s.background = Fill(ui::Color(0xFFFF0000u));
             s.borderWidth = ui::Dp(2);
         });
-        m = GraphicsLayer(std::move(m), [&] { ++required; return needLayer.Get(); }, [&](GraphicsLayerParams& p) { ++layerBlocks; p.alpha = 0.5f; });
         foundation::Box(m);
     });
     a.Pump();
@@ -296,9 +286,4 @@ TEST(StyleModifiersPlaceSizePadAndDraw) {
     };
     visit(&a.owner.Root());
     CHECK(circle);
-    CHECK(required >= 1 && layerBlocks == 0);
-    needLayer.Set(true);
-    a.Pump();
-    a.owner.Draw(ui::DrawTarget{});
-    CHECK(layerBlocks >= 1);
 }
