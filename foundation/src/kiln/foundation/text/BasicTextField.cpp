@@ -1229,11 +1229,13 @@ namespace kiln::foundation {
         m = PointerInput(std::move(m), keys, [field](PointerInputScope& s) {
             return field->selection->TextFieldSelectionGestures(s, [field] { if (!field->selection->isWindowAndTextFieldFocused) field->RequestFocus(); });
         });
-        // ScrollableDefaults.reverseDirection: horizontal scrolling reverses in RTL.
+        // ScrollableDefaults.reverseDirection: the text moves with the finger, horizontally in
+        // RTL too.
         ScrollableOptions so;
         // Off while a touch drags the selection; a mouse drag still lets the wheel scroll.
         so.enabled = options.enabled && field->selection->DirectDragGestureInitiator() != TextFieldSelectionState::InputType::Touch;
-        so.reverseDirection = orientation == Orientation::Horizontal && layoutDirection == ui::LayoutDirection::Rtl;
+        so.reverseDirection = !(orientation == Orientation::Horizontal && layoutDirection == ui::LayoutDirection::Rtl);
+        so.interactionSource = interaction;
         m = Scrollable(std::move(m), scrollState, orientation, so);
         m = PointerHoverIcon(std::move(m), PointerIcon::Text);
         m = AppendTextContextMenuComponents(std::move(m), [field](TextContextMenuBuilderScope& scope) { field->selection->AddTextContextMenuComponents(scope); });

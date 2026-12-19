@@ -834,6 +834,41 @@ TEST(SelectionHandlesReportTheirIconOutlines) {
     }
 }
 
+TEST(TextFieldScrollsWithTheFingerAndReportsTheDrag) {
+    // Vertically, and horizontally in both directions.
+    for (const int mode : { 0, 1, 2 }) {
+        const bool vertical = mode == 0, rtl = mode == 2;
+        FieldHarness h;
+        TextFieldState state(vertical ? "1\n2\n3\n4\n5\n6" : "abcdefghijklmnopqrstabcdefghijklmnopqrst");
+        ScrollState scroll;
+        BasicTextFieldOptions o = Style20();
+        o.lineLimits = vertical ? TextFieldLineLimits::MultiLine(1, 3) : TextFieldLineLimits::SingleLine();
+        o.scrollState = &scroll;
+        o.interactionSource = std::make_shared<MutableInteractionSource>();
+        h.comp.SetContent([&] {
+            h.comp.Provide(ui::LocalLayoutDirection, rtl ? ui::LayoutDirection::Rtl : ui::LayoutDirection::Ltr, [&] { Column(Modifier{}, [&] { BasicTextField(state, {}, o); }); });
+        });
+        h.Pump({ 300, 300 });
+        CHECK(scroll.MaxValue() > 50);
+        using ui::PointerEventType;
+        auto send = [&](PointerEventType type, float along) {
+            SendPointer(h, ui::PointerType::Touch, type, vertical ? 20 : along, vertical ? along : 10, type != PointerEventType::Release);
+        };
+        const float from = rtl ? 10.0f : 65.0f, step = rtl ? 25.0f : -25.0f;   // towards the start
+        send(PointerEventType::Press, from);
+        CHECK(!o.interactionSource->IsDragged());
+        send(PointerEventType::Move, from + step);
+        send(PointerEventType::Move, from + step * 2);
+        CHECK(scroll.Value() > 0);
+        CHECK(o.interactionSource->IsDragged());
+        send(PointerEventType::Move, from - 60);   // and back
+        if (!rtl) send(PointerEventType::Move, from + 40);
+        CHECK_EQ(scroll.Value(), 0);
+        send(PointerEventType::Release, from);
+        CHECK(!o.interactionSource->IsDragged());
+    }
+}
+
 TEST(TextContextMenuBuilderTidiesAndFilters) {
     TextContextMenuBuilderScope b;
     auto noop = [](TextContextMenuSession&) {};
