@@ -1767,6 +1767,8 @@ namespace kiln::android {
         h.openHighSpeed = OpenHighSpeedCamera;
         h.openHdrVideo = OpenHdrVideoCamera;
         h.openRegularPreview = OpenRegularPreviewCamera;
+        h.supportsHlgDisplay = SupportsHlgDisplay;
+        h.openHlgPreview = OpenHlgPreview;
         h.openRaw = OpenRawCamera;
         h.captureRaw = CaptureRawCamera;
         h.setExtensionStrength = SetExtensionStrength;

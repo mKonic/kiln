@@ -42,7 +42,7 @@ final class KilnCameraSurfaceSession {
     private final String id;
     private final Size size;
     private final Range<Integer> rate;
-    private final boolean withPreview;
+    private final boolean withPreview, hlgPreview;
     private enum Kind { REGULAR_PREVIEW, HIGH_SPEED, HDR }
     private final Kind kind;
     private final long hdrProfile;
@@ -69,6 +69,7 @@ final class KilnCameraSurfaceSession {
     private KilnCameraExtensionRequest controls;
     private boolean closed;
 
+    static native long nativeHlgSurface(long handle, long generation, Surface surface, int width, int height);
     private static native void nativeOpened(long handle, boolean sensorClock);
     private static native void nativeReleaseAnalysis(long lease);
     private static native void nativeJpegStarted(long handle, long token);
@@ -105,7 +106,8 @@ final class KilnCameraSurfaceSession {
     }
 
     private KilnCameraSurfaceSession(long handle, String id, int width, int height, int min, int max, boolean withPreview,
-                                     long hdrProfile, boolean regularPreview, int jpegWidth, int jpegHeight, boolean regularRecording) {
+                                     long hdrProfile, boolean regularPreview, int jpegWidth, int jpegHeight, boolean regularRecording, boolean hlgPreview) {
+        this.hlgPreview = hlgPreview;
         this.regularRecording = regularRecording;
         processRecording = (regularRecording || hdrProfile > 1) && KilnCameraProcessingQuirk.enabledFor(hdrProfile);
         jpegSize = jpegWidth > 0 ? new Size(jpegWidth, jpegHeight) : null;
@@ -120,9 +122,9 @@ final class KilnCameraSurfaceSession {
 
     static KilnCameraSurfaceSession open(long handle, String id, int width, int height, int min, int max, boolean withPreview,
                                          long hdrProfile, boolean regularPreview, int analysisWidth, int analysisHeight, int jpegWidth, int jpegHeight,
-                                         int encoderWidth, int encoderHeight) {
+                                         int encoderWidth, int encoderHeight, boolean hlgPreview) {
         KilnCameraSurfaceSession owner = new KilnCameraSurfaceSession(handle, id, width, height, min, max, withPreview, hdrProfile, regularPreview,
-            jpegWidth, jpegHeight, regularPreview && encoderWidth > 0);
+            jpegWidth, jpegHeight, regularPreview && encoderWidth > 0, hlgPreview);
         // Surface processing is independent of the API 33 stream-use-case capability.
         if (regularPreview && !owner.processRecording && (Build.VERSION.SDK_INT < 33 ||
                 !Api33.canAssignPreviewRole(id, width, height, analysisWidth, analysisHeight,
@@ -185,7 +187,7 @@ final class KilnCameraSurfaceSession {
                         boostRate = candidate;
                 }
             } else {
-                if (Build.VERSION.SDK_INT < 33 || !Api33.supports(info, hdrProfile, withPreview) || map == null) {
+                if (Build.VERSION.SDK_INT < 33 || !Api33.supports(info, hdrProfile, withPreview && !hlgPreview) || map == null) {
                     fail(4, "The camera does not declare the requested HDR output combination.");
                     return;
                 }
@@ -347,6 +349,8 @@ final class KilnCameraSurfaceSession {
         List<OutputConfiguration> surfaces = new ArrayList<>(3);
         if (p != null) {
             var previewConfig = new OutputConfiguration(p);
+            if (hlgPreview && Build.VERSION.SDK_INT >= 33)
+                previewConfig.setDynamicRangeProfile(DynamicRangeProfiles.HLG10);
             if (role != 0 && Build.VERSION.SDK_INT >= 33) Api33.setRole(previewConfig, role);
             surfaces.add(previewConfig);
         }

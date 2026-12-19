@@ -7,6 +7,11 @@
 #include "kiln/runtime/Composition.h"
 #include "kiln/ui/Configuration.h"
 
+#if defined(__ANDROID__)
+#include "kiln/foundation/AndroidView.h"
+#include "kiln/jvm/Jvm.h"
+#endif
+
 #include <memory>
 
 namespace kiln::foundation {
@@ -116,10 +121,11 @@ namespace kiln::foundation {
         // CameraController's gestures: a tap focuses and meters there, a pinch zooms (twice as fast).
         if (options.tapToFocus) {
             auto onFocus = std::make_shared<kiln::Function<void(bool)>>(std::move(options.onTapToFocus));
-            m = PointerInput(m, rt::Keys{ binding.key, rotation, mirror, size.width, size.height }, [cam, rotation, mirror, size, onFocus, &elementSize](PointerInputScope& scope) -> rt::Task<> {
-                co_await DetectTapGestures(scope, { .onTap = [cam, rotation, mirror, size, onFocus, &elementSize](Offset tap) {
+            const auto mapTap = binding.hlgDisplayHandle ? media::detail::DisplayPreviewMeteringPoint : media::PreviewMeteringPoint;
+            m = PointerInput(m, rt::Keys{ binding.key, rotation, mirror, size.width, size.height }, [cam, rotation, mirror, size, onFocus, mapTap, &elementSize](PointerInputScope& scope) -> rt::Task<> {
+                co_await DetectTapGestures(scope, { .onTap = [cam, rotation, mirror, size, onFocus, mapTap, &elementSize](Offset tap) {
                     const ui::IntSize e = elementSize.Get();
-                    media::MeteringPoint af = media::PreviewMeteringPoint(tap, e, rotation, mirror, size);
+                    media::MeteringPoint af = mapTap(tap, e, rotation, mirror, size);
                     media::MeteringPoint ae = af;
                     af.size = 1.0f / 6.0f;
                     ae.size = af.size * 1.5f;
@@ -140,6 +146,28 @@ namespace kiln::foundation {
                 });
             });
         }
+#if defined(__ANDROID__)
+        if (binding.hlgDisplayHandle) {
+            AndroidView(AndroidViewClass("dev.kiln.KilnCameraHlgView"), m, {
+                .update = [handle = binding.hlgDisplayHandle, size, rotation](void* e, void* v) {
+                    auto* env = static_cast<JNIEnv*>(e);
+                    auto view = static_cast<jobject>(v);
+                    jvm::Local<jclass> cls(env->GetObjectClass(view), env);
+                    env->CallVoidMethod(view, env->GetMethodID(cls.get(), "bindCamera", "(JIII)V"),
+                                        jlong(handle), jint(size.width), jint(size.height), jint(rotation));
+                },
+                .onRelease = [](void* e, void* v) {
+                    auto* env = static_cast<JNIEnv*>(e);
+                    auto view = static_cast<jobject>(v);
+                    jvm::Local<jclass> cls(env->GetObjectClass(view), env);
+                    env->CallVoidMethod(view, env->GetMethodID(cls.get(), "releaseCamera", "()V"));
+                },
+                .acceptsPointerInput = false,
+            }, key);
+            return;
+        }
+#endif
+        if (!binding.update) return;
         std::optional<std::array<float, 9>> transform;
         const ui::IntSize e = elementSize.Get();
         if (e.width > 0 && e.height > 0) transform = media::PreviewTransform(rotation, mirror, float(e.width), float(e.height));

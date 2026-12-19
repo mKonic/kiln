@@ -1,4 +1,5 @@
 #include "AndroidCameraVideoSession.h"
+#include "AndroidMedia.h"
 
 #include "AndroidCameraRequest.h"
 #include "AndroidCameraAnalysis.h"
@@ -24,6 +25,8 @@ namespace kiln::android {
             ui::IntSize analysisSize;
             int analysisDepth = 0;
             ui::IntSize jpegSize, encoderSize;
+            std::shared_ptr<ANativeWindow> displayWindow;
+            std::uint64_t displayGeneration = 0;
             std::uint64_t nextEncoder = 1, encoderToken = 0;
             kiln::Function<void()> encoderFailed;
             kiln::Function<bool(std::int64_t, bool)> encoderStarted;
@@ -133,10 +136,35 @@ namespace kiln::android {
                 if (auto failed = std::exchange(d->encoderFailed, {})) failed();
             });
         }
+        // SurfaceHolder callbacks run on the UI looper. A retired view must not remove a
+        // replacement surface, even if both views were bound to the same camera handle.
+        jlong JNICALL HlgSurface(JNIEnv* env, jclass, jlong handle, jlong generation, jobject surface, jint width, jint height) {
+            auto d = Find(std::bit_cast<std::uint64_t>(handle));
+            if (!d || d->closed || !d->callbacks.onDisplayPreview) return 0;
+            if (!surface && width < 0) {
+                // Generation zero reports a view that never attached. It cannot fail a camera
+                // another view is presenting, and neither can a retired view's generation.
+                if (std::uint64_t(generation) != (d->displayWindow ? d->displayGeneration : 0)) return 0;
+                if (d->callbacks.onError) d->callbacks.onError(media::CameraState::Error::StreamConfig, "The display cannot present HLG10.");
+                return 0;
+            }
+            if (!surface && d->displayGeneration != std::uint64_t(generation)) return 0;
+            auto window = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+            if (surface && !window) {
+                if (d->callbacks.onError) d->callbacks.onError(media::CameraState::Error::StreamConfig, "The HLG10 preview surface is not usable.");
+                return 0;
+            }
+            const auto token = ++d->displayGeneration;
+            auto old = std::move(d->displayWindow);
+            if (window) d->displayWindow.reset(window, ANativeWindow_release);
+            d->callbacks.onDisplayPreview({ .nativeWindow = window }, {width, height});
+            return window ? jlong(token) : 0;
+        }
         jclass Bridge(JNIEnv* env) {
             static const auto type = [env] {
                 auto cls = jvm::FindClass("dev/kiln/KilnCameraSurfaceSession");
                 const JNINativeMethod methods[] = {
+                    { "nativeHlgSurface", "(JJLandroid/view/Surface;II)J", reinterpret_cast<void*>(&HlgSurface) },
                     { "nativeOpened", "(JZ)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeReleaseAnalysis", "(J)V", reinterpret_cast<void*>(&ReleaseAnalysis) },
                     { "nativeJpegStarted", "(JJ)V", reinterpret_cast<void*>(&JpegStarted) },
@@ -166,7 +194,7 @@ namespace kiln::android {
         return d && d->sensorClock;
     }
     static std::uint64_t Open(const std::string& id, ui::IntSize size, media::HighSpeedFrameRate fps, bool withPreview,
-                              std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks, bool regularPreview = false, ui::IntSize analysis = {}, ui::IntSize jpeg = {}, ui::IntSize encoder = {}) {
+                              std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks, bool regularPreview = false, ui::IntSize analysis = {}, ui::IntSize jpeg = {}, ui::IntSize encoder = {}, bool hlgPreview = false) {
         auto d = std::make_shared<Device>();
         d->main = &rt::Dispatcher::Main();
         d->callbacks = std::move(callbacks);
@@ -178,13 +206,13 @@ namespace kiln::android {
             auto* env = jvm::Env();
             auto cls = Bridge(env);
             auto name = jvm::ToJava(env, id);
-            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZJZIIIIII)Ldev/kiln/KilnCameraSurfaceSession;");
+            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZJZIIIIIIZ)Ldev/kiln/KilnCameraSurfaceSession;");
             {
                 std::lock_guard lock(g_Mutex);
                 g_Devices.emplace(handle, d);
             }
             const jvm::Local<jobject> peer(env->CallStaticObjectMethod(cls, method, std::bit_cast<jlong>(handle), name.get(),
-                size.width, size.height, fps.minimum, fps.maximum, jboolean(withPreview), std::bit_cast<jlong>(hdrProfile), jboolean(regularPreview), jint(analysis.width), jint(analysis.height), jint(jpeg.width), jint(jpeg.height), jint(encoder.width), jint(encoder.height)), env);
+                size.width, size.height, fps.minimum, fps.maximum, jboolean(withPreview), std::bit_cast<jlong>(hdrProfile), jboolean(regularPreview), jint(analysis.width), jint(analysis.height), jint(jpeg.width), jint(jpeg.height), jint(encoder.width), jint(encoder.height), jboolean(hlgPreview)), env);
             jvm::Check(env);
             if (peer) {
                 d->java = jvm::Global(peer.get(), env);
@@ -195,6 +223,24 @@ namespace kiln::android {
         std::lock_guard lock(g_Mutex);
         g_Devices.erase(handle);
         return 0;
+    }
+    bool SupportsHlgDisplay() {
+        try {
+            auto view = CurrentCameraView();
+            if (!view) return false;
+            auto* env = jvm::Env();
+            static const auto type = jvm::FindClass("dev/kiln/KilnCameraHlgView");
+            auto method = jvm::detail::StaticMethod(env, type.get(), "supported", "(Landroid/view/View;)Z");
+            const bool supported = env->CallStaticBooleanMethod(type.get(), method, view);
+            jvm::Check(env);
+            return supported;
+        } catch (const std::exception&) { return false; }
+    }
+    std::uint64_t OpenHlgPreview(const std::string& id, ui::IntSize size, const media::HdrVideoSelection* video,
+                                 media::CameraHost::Callbacks callbacks) {
+        if (!SupportsHlgDisplay() || (video && video->camera.id != 2)) return 0;
+        const int fps = video ? video->encoder.frameRate : 30;
+        return Open(id, video ? video->encoder.size : size, {fps, fps}, true, 2, std::move(callbacks), false, {}, {}, {}, true);
     }
     std::uint64_t OpenHighSpeedCamera(const std::string& id, const media::HighSpeedVideoProfile& profile, bool withPreview,
                                       media::CameraHost::Callbacks callbacks) {

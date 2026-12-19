@@ -1488,8 +1488,16 @@ and bind only `videoCapture`. Video-only groups use a fixed 30 fps when no rate 
 `CameraGroupDynamicRange::Hlg10` requires a compatible
 hardware encoder and a positive query for the exact HLG10 output, including the selected
 size, stabilization and frame-rate range. A preferred HLG10 feature can fall back to SDR;
-a required one cannot. Grouped HLG10 with a preview is not supported: a separate SDR
-viewfinder would not satisfy the request.
+a required one cannot.
+
+Grouped HLG10 also covers a preview, alone or with `videoCapture`. It applies to every bound
+stream, so an SDR viewfinder never stands in for it. The group needs API 33, a display that
+advertises HLG and a positive query for the exact outputs. Only a bound `videoCapture` needs
+a hardware HLG10 encoder. `CameraPreview` then mounts an Android `SurfaceView` that the
+camera writes to directly, because Kiln's sampled UI textures are eight-bit. The picture is
+center-cropped and tap-to-focus accounts for the crop. Your own preview surface, still
+capture and image analysis cannot join the group. If the display stops supporting HLG the
+camera closes with `StreamConfig`.
 
 C and kiln++ can supply the same constraints with `kiln_camera_session_constraints` (initialized
 with `kiln_camera_session_constraints_init`); existing option structures keep their layouts.

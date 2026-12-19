@@ -4077,6 +4077,7 @@ namespace {
 }
 
 namespace kiln::android {
+    jobject CurrentCameraView() { return g_Host ? CurView() : nullptr; }
     // KilnBundles' arrays for other JNI modules.
     jobjectArray BundleToJavaArrays(JNIEnv* env, const kiln::ui::Bundle& b) { return JavaBundle(env, b); }
     kiln::ui::Bundle BundleFromJavaArrays(JNIEnv* env, jobjectArray b) { return BundleFromJava(env, b); }

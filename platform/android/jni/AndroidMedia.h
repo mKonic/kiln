@@ -12,6 +12,7 @@ namespace kiln::android {
     void InstallOfflineDrmLicenses();
     // media::CameraHost (the NDK's camera2).
     void InstallCamera();
+    jobject CurrentCameraView(); // Borrowed on the main thread.
     void InstallCameraExtensionQuery();
     void InstallCameraHighSpeedQuery();
     void InstallCameraDynamicRangeQuery();

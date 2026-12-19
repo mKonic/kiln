@@ -301,3 +301,73 @@ TEST(CameraVideoOnlyGroupMatchesTheExactHlgEncoderAndBacktracks) {
     CHECK(config && !config->hdrEncoder && config->frameRate == 60 && config->size == fhd.size);
     if (recorder.onFinished) recorder.onFinished(VideoRecordEvent::Error::None, {}, {});
 }
+
+TEST(CameraHlgPreviewUsesTheDisplayAndNeverSubstitutesAnSdrCompanion) {
+    struct Reset {
+        ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); }
+    } reset;
+    using Kind = CameraSessionStreamKind;
+    detail::SetCameraDynamicRangeQuery([](std::string_view) {
+        return CameraDynamicRangeCapabilities{ { {sdr, kSdr, kSdr}, {hlg, kHlg, kHlg} }, kHlg };
+    });
+    const HdrVideoProfile hd{Quality::Hd, {1280, 720}, hlg, "codec.hevc", "video/hevc", 2, 30, 5'000'000, 1, 30'000'000};
+    int codecs = 0, opens = 0, closes = 0, queries = 0, regular = 0;
+    bool display = false, video = false;
+    detail::SetHdrVideoQuery([&](std::string_view, int fps) { ++codecs; CHECK(fps == 30); return std::vector{hd}; });
+    CameraHost::Callbacks events;
+    CameraOutputs outputs;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{ { .id = "0", .previewSizes = {{640,480},{1280,720}}, .targetFrameRateRanges = {{30,30}} } }; },
+        .open = [&](const std::string&, CameraHost::Callbacks) { ++regular; return std::uint64_t(1); },
+        .configure = [&](std::uint64_t, const CameraOutputs& next, const CameraRequest& request) {
+            outputs = next;
+            CHECK((!outputs.embeddedPreview && request.targetFrameRate == std::pair{30,30}));
+            return true;
+        },
+        .close = [&](std::uint64_t) { ++closes; },
+        .supportsHlgDisplay = [&] { return display; },
+        .openHlgPreview = [&](const std::string&, kiln::ui::IntSize size, const HdrVideoSelection* selected, CameraHost::Callbacks callbacks) {
+            CHECK((size == kiln::ui::IntSize{640,480} && bool(selected) == video));
+            if (selected) CHECK(selected->camera.id == kHlg && selected->encoder == hd);
+            events = std::move(callbacks);
+            ++opens;
+            return std::uint64_t(2);
+        },
+    });
+    detail::SetCameraSessionQuery([&](std::string_view, std::span<const CameraSessionStream> streams, const CameraSessionParameters&) {
+        ++queries;
+        CHECK(streams.size() == (video ? 2u : 1u));
+        CHECK(streams.front().kind == (display ? Kind::Preview : Kind::EmbeddedPreview));
+        CHECK(streams.front().dynamicRangeProfile == (display ? kHlg : kSdr));
+        if (video) CHECK(streams.back().kind == Kind::Recorder && streams.back().dynamicRangeProfile == kHlg);
+        return CameraSessionSupport::Supported;
+    });
+    constexpr auto feature = CameraGroupDynamicRange::Hlg10;
+    CameraOptions options{ .featureGroup = OrdinaryCameraFeatureGroup{ .required = {feature} } };
+    Camera denied("0", options);
+    CHECK(denied.State().error == CameraState::Error::StreamConfig && !queries && !opens && !regular && !codecs);
+    {
+        Camera fallback("0", { .featureGroup = OrdinaryCameraFeatureGroup{ .preferred = {feature} } });
+        CHECK(regular == 1 && queries == 1 && !fallback.PreviewBinding(CameraPreviewStream::Primary).hlgDisplayHandle);
+    }
+    display = true;
+    {
+        Camera preview("0", options);
+        auto binding = preview.PreviewBinding(CameraPreviewStream::Primary);
+        CHECK(binding.hlgDisplayHandle == 2 && !binding.update && !codecs && opens == 1);
+        if (!events.onOpened || !events.onDisplayPreview) return;
+        int window = 0;
+        events.onDisplayPreview({&window}, preview.PreviewSize());
+        events.onOpened();
+        CHECK(outputs.preview.nativeWindow == &window && preview.State().type == CameraState::Type::Open);
+        events.onDisplayPreview({}, {});
+        CHECK(!outputs.preview.nativeWindow && preview.State().type == CameraState::Type::Open);
+    }
+    video = true;
+    options.videoCapture = VideoCaptureOptions{};
+    Camera both("0", options);
+    CHECK(queries == 3 && opens == 2 && codecs == 1 && both.VideoSize() == hd.size && both.PreviewSize().width == 640);
+    events.onOpened();
+    events.onError(CameraState::Error::StreamConfig, "display lost HLG support");
+    CHECK(closes == 3 && both.State().type == CameraState::Type::Closed);
+}

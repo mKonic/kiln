@@ -555,6 +555,7 @@ namespace kiln::media {
             kiln::Function<void(std::optional<int> strength, std::optional<ExtensionMode> mode)> onExtensionResult;
             kiln::Function<void(std::uint64_t revision, std::string message)> onExtensionRequestError;
             kiln::Function<void(std::uint64_t revision, std::string message)> onRepeatingRequestError;
+            kiln::Function<void(ui::PlatformSurface, ui::IntSize)> onDisplayPreview;
         };
         kiln::Function<std::uint64_t(const std::string& cameraId, Callbacks callbacks)> open;
         // (Re)configures the capture session with these outputs and starts the repeating request.
@@ -605,6 +606,8 @@ namespace kiln::media {
         // Optional regular output-role owner. A nonempty video size is the preferred encoder
         // size. Nonpersistent recording can select a fallback at start. Zero declines ownership.
         kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const CameraOutputs&, ui::IntSize video, Callbacks)> openRegularPreview;
+        kiln::Function<bool()> supportsHlgDisplay;
+        kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const HdrVideoSelection* video, Callbacks)> openHlgPreview;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
@@ -617,7 +620,7 @@ namespace kiln::media {
     using OrdinaryCameraFeature = std::variant<StabilizationMode, std::pair<int, int>, Quality, ImageCaptureFormat, CameraGroupDynamicRange>;
     struct OrdinaryCameraFeatureGroup {
         std::vector<OrdinaryCameraFeature> required, preferred;
-        bool videoOnly = false; // No preview, analysis or still output. Required for grouped HLG10.
+        bool videoOnly = false; // No preview, analysis or still output.
     };
 
     struct CameraOptions {
@@ -653,9 +656,11 @@ namespace kiln::media {
     namespace detail {
         struct ConcurrentOpen;
         // Foundation can disconnect exactly the surface it mounted, even if a camera was replaced.
+        MeteringPoint DisplayPreviewMeteringPoint(ui::Offset tap, ui::IntSize element, int rotation, bool mirror, ui::IntSize preview);
         struct CameraPreviewBinding {
             std::uintptr_t key = 0;
             kiln::Function<void(ui::PlatformSurface, ui::IntSize, bool attach)> update;
+            std::uint64_t hlgDisplayHandle = 0; // Direct Android SurfaceView; never a sampled UI texture.
             // Only present for the selected analysis viewfinder. Empty size means not visible.
             kiln::Function<void(ui::PlatformSurface, ui::IntSize, int rotation)> geometry;
         };

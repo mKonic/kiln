@@ -318,6 +318,17 @@ namespace kiln::media {
         return p;
     }
 
+    MeteringPoint detail::DisplayPreviewMeteringPoint(ui::Offset tap, ui::IntSize element, int rotation, bool mirror, ui::IntSize preview) {
+        // Undo the SurfaceView's centered fill before undoing Camera2 orientation/mirroring.
+        if (element.width > 0 && element.height > 0 && preview.width > 0 && preview.height > 0) {
+            const auto upright = rotation % 180 != 0 ? ui::IntSize{ preview.height, preview.width } : preview;
+            const float scale = std::max(float(element.width) / upright.width, float(element.height) / upright.height);
+            tap.x = element.width * (0.5f + (tap.x - element.width * 0.5f) / (scale * upright.width));
+            tap.y = element.height * (0.5f + (tap.y - element.height * 0.5f) / (scale * upright.height));
+        }
+        return PreviewMeteringPoint(tap, element, rotation, mirror, preview);
+    }
+
     // --- Camera -----------------------------------------------------------------------------------
 
     namespace {
@@ -587,6 +598,7 @@ namespace kiln::media {
         std::vector<ui::IntSize> recordingSizes; // QualitySelector order for ordinary recording.
         std::optional<HighSpeedVideoProfile> highSpeedProfile;
         std::optional<HdrVideoSelection> hdrVideo;
+        bool hlgPreview = false;
         ui::PlatformSurface extensionPreview;
         std::weak_ptr<Recording::State> recording;
         // Only the secondary camera's recorder drives a composed pair. The other device stays
@@ -805,8 +817,10 @@ namespace kiln::media {
                     } else if constexpr (std::is_same_v<T, CameraGroupDynamicRange>) {
                         // GroupableFeature.HDR_HLG10 applies to *all* bound preview/video
                         // streams. An SDR companion cannot satisfy a grouped HDR preview.
-                        if (!features.videoOnly || value != CameraGroupDynamicRange::Hlg10 ||
-                            !Host().openHdrVideo || !Host().configure || !Host().close) return false;
+                        if (value != CameraGroupDynamicRange::Hlg10 || options.imageAnalysis || options.imageCapture ||
+                            !Host().configure || !Host().close) return false;
+                        if (features.videoOnly ? !Host().openHdrVideo :
+                            (!Host().openHlgPreview || !Host().supportsHlgDisplay || !Host().supportsHlgDisplay())) return false;
                         choice.hlg = true;
                         return true;
                     } else {
@@ -820,9 +834,9 @@ namespace kiln::media {
                 using Kind = CameraSessionStreamKind;
                 using Support = CameraSessionSupport;
                 Resolved resolved{ choice, outputs.jpegSize, {}, outputs.stillBufferFormat };
-                // Video-only groups always require Camera2 feature-combination queries.
+                // Standalone video and HLG groups require Camera2 feature-combination queries.
                 // Use the pin's fixed 30 fps default for the query and the actual encoder.
-                if (features.videoOnly && !choice.fps) {
+                if ((features.videoOnly || choice.hlg) && !choice.fps) {
                     constexpr auto defaultRate = std::pair{30, 30};
                     if (std::ranges::find(info.targetFrameRateRanges, defaultRate) == info.targetFrameRateRanges.end()) return {};
                     resolved.features.fps = defaultRate;
@@ -830,18 +844,26 @@ namespace kiln::media {
                 const CameraSessionParameters parameters{ .stabilization = choice.stab, .targetFps = resolved.features.fps };
                 if (choice.hlg) {
                     const int fps = resolved.features.fps->second;
-                    auto [profiles, inserted] = hdrProfiles.try_emplace(fps);
-                    if (inserted) profiles->second = detail::HdrVideoProfilesAtRate(info.id, fps);
                     const DynamicRange hlg{DynamicRangeEncoding::Hlg, 10};
                     const auto camera = AvailableCameraDynamicRanges(info.id);
+                    const auto ranges = ResolveCameraDynamicRanges(camera, std::span(&hlg, 1));
+                    if (!ranges) return {};
+                    std::vector<CameraSessionStream> targets;
+                    if (!features.videoOnly) targets.push_back({ .kind = Kind::Preview, .size = preview,
+                        .dynamicRangeProfile = std::int64_t(ranges->front().id) });
+                    if (!options.videoCapture)
+                        return QueryCameraSessionSupport(info.id, targets, parameters) == Support::Supported ? std::optional(resolved) : std::nullopt;
+                    auto [profiles, inserted] = hdrProfiles.try_emplace(fps);
+                    if (inserted) profiles->second = detail::HdrVideoProfilesAtRate(info.id, fps);
+                    targets.push_back({Kind::Recorder});
                     const QualitySelector selector = choice.quality ? QualitySelector{{*choice.quality}, FallbackRule::None}
                                                                    : options.videoCapture->qualitySelector;
                     auto remaining = profiles->second;
                     while (auto selection = SelectHdrVideoProfile(camera, remaining, selector, hlg)) {
                         const auto& encoder = selection->encoder;
-                        const CameraSessionStream stream{ .kind = Kind::Recorder, .size = encoder.size,
-                            .dynamicRangeProfile = std::int64_t(selection->camera.id) };
-                        if (QueryCameraSessionSupport(info.id, std::span(&stream, 1), parameters) == Support::Supported) {
+                        targets.back().size = encoder.size;
+                        targets.back().dynamicRangeProfile = std::int64_t(selection->camera.id);
+                        if (QueryCameraSessionSupport(info.id, targets, parameters) == Support::Supported) {
                             resolved.encoderSize = encoder.size;
                             resolved.hdr = std::move(selection);
                             return resolved;
@@ -901,6 +923,7 @@ namespace kiln::media {
             outputs.stillBufferFormat = resolved->stillFormat;
             if (options.imageCapture && resolved->features.still) options.imageCapture->outputFormat = *resolved->features.still;
             if (options.videoCapture) videoSize = resolved->encoderSize;
+            hlgPreview = resolved->features.hlg && !features.videoOnly;
             if (resolved->hdr) {
                 hdrVideo = std::move(resolved->hdr);
                 options.hdrVideo = HdrVideoOptions{ .range = hdrVideo->encoder.range };
@@ -928,7 +951,7 @@ namespace kiln::media {
         }
 
         bool RequiresExplicitOutputs() const {
-            return Extended() || highSpeedProfile || hdrVideo || outputs.rawSize.width > 0 ||
+            return Extended() || highSpeedProfile || hdrVideo || hlgPreview || outputs.rawSize.width > 0 ||
                 outputs.privateAnalysis || !outputs.physicalCameras.Empty();
         }
 
@@ -1623,8 +1646,13 @@ namespace kiln::media {
             .onRepeatingRequestError = [weak](std::uint64_t revision, std::string message) {
                 if (auto i = weak.lock()) i->OnRepeatingRequestError(revision, message);
             },
+            .onDisplayPreview = [weak](ui::PlatformSurface surface, ui::IntSize size) {
+                if (auto i = weak.lock(); i && i->hlgPreview && i->handle)
+                    i->SetPreviewSurface(surface, size, CameraPreviewStream::Primary, true);
+            },
         };
         if (m.highSpeedProfile) m.handle = Host().openHighSpeed(m.info.id, *m.highSpeedProfile, options.highSpeed->withPreview, std::move(callbacks));
+        else if (m.hlgPreview) m.handle = Host().openHlgPreview(m.info.id, PreviewSize(), m.hdrVideo ? &*m.hdrVideo : nullptr, std::move(callbacks));
         else if (m.hdrVideo) m.handle = Host().openHdrVideo(m.info.id, *m.hdrVideo, m.options.hdrVideo->withSdrPreview, std::move(callbacks));
         else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
         else if (raw) m.handle = Host().openRaw(m.info.id, std::move(callbacks));
@@ -2502,6 +2530,10 @@ namespace kiln::media {
                 else if (camera->PreviewWindow(stream) == window) camera->SetPreviewSurface({}, {}, stream);
             }
         } };
+        if (m_Impl->hlgPreview && stream == CameraPreviewStream::Primary) {
+            binding.hlgDisplayHandle = m_Impl->handle;
+            binding.update = {};
+        }
         if (m_Impl->IsAnalysisViewfinder(stream))
             binding.geometry = [weak = std::weak_ptr(m_Impl), stream](ui::PlatformSurface window, ui::IntSize size, int rotation) {
                 if (auto camera = weak.lock(); camera && window.nativeWindow && camera->PreviewWindow(stream) == window) {
@@ -2526,7 +2558,7 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, "High-speed preview must be enabled and match the recording size.");
             return;
         }
-        if (surface.nativeWindow && m.hdrVideo && !m.options.hdrVideo->withSdrPreview) {
+        if (surface.nativeWindow && m.hdrVideo && !m.hlgPreview && !m.options.hdrVideo->withSdrPreview) {
             m.OnError(CameraState::Error::StreamConfig, "An SDR companion was not enabled for this HDR recording.");
             return;
         }
@@ -2543,7 +2575,7 @@ namespace kiln::media {
         auto& dimensions = secondary ? m.outputs.secondaryPreviewSize : m.outputs.previewSize;
         const auto other = secondary ? m.outputs.preview : m.outputs.secondaryPreview;
         if (!surface.nativeWindow) size = {};
-        embedded = embedded && surface.nativeWindow;
+        embedded = embedded && surface.nativeWindow && !m.hlgPreview;
         if (window == surface && dimensions == size && (secondary || m.outputs.embeddedPreview == embedded)) return;
         if (surface.nativeWindow && surface == other) {
             m.OnError(CameraState::Error::StreamConfig, "Two camera previews cannot share the same surface.");
@@ -2575,7 +2607,7 @@ namespace kiln::media {
         if (stream == CameraPreviewStream::Primary) {
             if (m.highSpeedProfile) return m.options.highSpeed->withPreview ? m.highSpeedProfile->size : ui::IntSize{};
             if (m.options.featureGroup && m.options.featureGroup->videoOnly) return {};
-            if (m.hdrVideo && !m.options.hdrVideo->withSdrPreview) return {};
+            if (m.hdrVideo && !m.hlgPreview && !m.options.hdrVideo->withSdrPreview) return {};
             if (m.extensionVideoInputSize.width > 0) return m.extensionVideoInputSize;
             if (m.outputs.extensionPreviewFallbackSize.width > 0) return m.outputs.extensionPreviewFallbackSize;
         }

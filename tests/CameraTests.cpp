@@ -491,6 +491,16 @@ TEST(CameraMeteringRegionsAsCameraX) {
     CHECK(std::abs(c.x - 0.5f) < 1e-4f && std::abs(c.y - 0.5f) < 1e-4f);
 }
 
+TEST(CameraDisplayPreviewMeteringUndoesCenterFillAndFrontMirror) {
+    using kiln::media::detail::DisplayPreviewMeteringPoint;
+    const auto wide = DisplayPreviewMeteringPoint({0, 0}, {300, 300}, 0, false, {640, 480});
+    CHECK(std::abs(wide.x - 0.125f) < 1e-5f && std::abs(wide.y) < 1e-5f);
+    const auto back = DisplayPreviewMeteringPoint({0, 0}, {300, 300}, 90, false, {640, 480});
+    const auto front = DisplayPreviewMeteringPoint({0, 0}, {300, 300}, 90, true, {640, 480});
+    CHECK(std::abs(back.x - 0.125f) < 1e-5f && std::abs(back.y - 1) < 1e-5f);
+    CHECK(std::abs(front.x - 0.125f) < 1e-5f && std::abs(front.y) < 1e-5f);
+}
+
 TEST(CameraOrdinaryFeatureGroupBacktracksWithoutDroppingRequiredFeatures) {
     struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
     using Support = CameraSessionSupport;

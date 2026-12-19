@@ -4,6 +4,9 @@
 #include "kiln/media/CameraHighSpeed.h"
 
 namespace kiln::android {
+    bool SupportsHlgDisplay();
+    std::uint64_t OpenHlgPreview(const std::string& id, ui::IntSize size, const media::HdrVideoSelection* video,
+                                 media::CameraHost::Callbacks callbacks);
     bool IsDirectVideoCamera(std::uint64_t handle);
     bool IsDirectVideoCameraOpen(std::uint64_t handle);
     std::uint64_t OpenHighSpeedCamera(const std::string& id, const media::HighSpeedVideoProfile& profile, bool withPreview,

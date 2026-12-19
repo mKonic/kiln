@@ -237,9 +237,25 @@ final class KilnInteropViews {
                 // A surface of a fixed size is scaled to its view.
                 final Rect frame = v.getHolder().getSurfaceFrame();
                 if (Build.VERSION.SDK_INT >= 33) {
-                    t.setPosition(c, l, top);
-                    if (frame.width() > 0 && frame.height() > 0)
-                        t.setScale(c, v.getWidth() / (float) frame.width(), v.getHeight() / (float) frame.height());
+                    float aspect = v instanceof KilnCameraHlgView ? ((KilnCameraHlgView) v).uprightAspect() : 0;
+                    if (aspect > 0 && shown && frame.width() > 0 && frame.height() > 0) {
+                        // Center-fill in upright coordinates. Crop the child rather than
+                        // letting its overhang cover adjacent UI or another surface hole.
+                        float w = Math.max(v.getWidth(), v.getHeight() * aspect);
+                        float h = Math.max(v.getHeight(), v.getWidth() / aspect);
+                        float sx = w / frame.width(), sy = h / frame.height();
+                        float dx = (w - v.getWidth()) / 2, dy = (h - v.getHeight()) / 2;
+                        t.setPosition(c, l - dx, top - dy);
+                        t.setScale(c, sx, sy);
+                        // An extreme viewport still keeps at least one pixel.
+                        int x = Math.min(Math.round(dx / sx), (frame.width() - 1) / 2);
+                        int y = Math.min(Math.round(dy / sy), (frame.height() - 1) / 2);
+                        t.setCrop(c, new Rect(x, y, frame.width() - x, frame.height() - y));
+                    } else {
+                        t.setPosition(c, l, top);
+                        if (frame.width() > 0 && frame.height() > 0)
+                            t.setScale(c, v.getWidth() / (float) frame.width(), v.getHeight() / (float) frame.height());
+                    }
                 } else {
                     // Before setPosition / setScale: the destination frame places and scales the buffer.
                     // (SurfaceComposerClient::setGeometry: scale = destination / source, an
