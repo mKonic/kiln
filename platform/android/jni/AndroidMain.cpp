@@ -2891,14 +2891,18 @@ namespace {
             d = { 3, jint(x.rects.size()) };
             for (const auto& r : x.rects)
                 d.insert(d.end(), { r ? 1 : 0, FloatBits(r ? r->left : 0), FloatBits(r ? r->top : 0), FloatBits(r ? r->right : 0), FloatBits(r ? r->bottom : 0) });
-        } else if (x.shapeType || x.shapeRect || !x.shapeCorners.empty() || !x.shapeRegion.empty()) {
+        } else if (x.shapeType || x.shapeRect || !x.shapeCorners.empty() || !x.shapeOutline.empty()) {
             d = { 4, x.shapeType ? *x.shapeType : INT_MIN, x.shapeRect ? 1 : 0 };
             const auto r = x.shapeRect.value_or(kiln::ui::Rect{});
             d.insert(d.end(), { jint(std::floor(r.left)), jint(std::floor(r.top)), jint(std::ceil(r.right)), jint(std::ceil(r.bottom)) });
             d.push_back(int(x.shapeCorners.size()));
             for (float c : x.shapeCorners) d.push_back(FloatBits(c));
-            d.push_back(int(x.shapeRegion.size()));
-            for (const auto& q : x.shapeRegion) d.insert(d.end(), { jint(std::floor(q.left)), jint(std::floor(q.top)), jint(std::ceil(q.right)), jint(std::ceil(q.bottom)) });
+            d.push_back(int(x.shapeOutline.size()));
+            d.push_back(x.shapeEvenOdd ? 1 : 0);
+            for (const auto& line : x.shapeOutline) {
+                d.push_back(int(line.points.size()));
+                for (const auto& p : line.points) d.insert(d.end(), { FloatBits(p.x), FloatBits(p.y) });
+            }
         } else {
             d = { 0 };
         }

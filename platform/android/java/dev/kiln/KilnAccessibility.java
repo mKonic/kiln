@@ -409,11 +409,24 @@ final class KilnAccessibility extends AccessibilityNodeProvider {
                     extras.putFloatArray("androidx.compose.ui.semantics.shapeCorners", c);
                 }
                 at += corners;
-                int regions = d[at++];
-                if (regions > 0) {
+                int contours = d[at++];
+                if (contours > 0) {
+                    // Outline.toRegion: the path, clipped to its bounds.
+                    android.graphics.Path path = new android.graphics.Path();
+                    path.setFillType(d[at++] != 0 ? android.graphics.Path.FillType.EVEN_ODD : android.graphics.Path.FillType.WINDING);
+                    for (int i = 0; i < contours; i++) {
+                        int points = d[at++];
+                        for (int j = 0; j < points; j++, at += 2) {
+                            float x = loc[0] + Float.intBitsToFloat(d[at]) - bounds.left, y = loc[1] + Float.intBitsToFloat(d[at + 1]) - bounds.top;
+                            if (j == 0) path.moveTo(x, y);
+                            else path.lineTo(x, y);
+                        }
+                        path.close();
+                    }
+                    RectF box = new RectF();
+                    path.computeBounds(box, true);
                     android.graphics.Region region = new android.graphics.Region();
-                    for (int i = 0; i < regions; i++, at += 4)
-                        region.union(new Rect(loc[0] + d[at] - bounds.left, loc[1] + d[at + 1] - bounds.top, loc[0] + d[at + 2] - bounds.left, loc[1] + d[at + 3] - bounds.top));
+                    region.setPath(path, new android.graphics.Region((int) box.left, (int) box.top, (int) box.right, (int) box.bottom));
                     extras.putParcelable("androidx.compose.ui.semantics.shapeRegion", region);
                 }
                 break;

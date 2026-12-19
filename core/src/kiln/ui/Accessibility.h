@@ -143,11 +143,12 @@ namespace kiln::ui {
         std::optional<int> intValue;
         std::optional<std::string> stringValue;
         std::vector<std::optional<Rect>> rects;     // character locations, in root pixels
-        // Shape: 0 rectangle, 1 rounded (rect + 8 corner radii), 2 generic (region rects).
+        // Shape: 0 rectangle, 1 rounded (rect + 8 corner radii), 2 generic (its outline).
         std::optional<int> shapeType;
         std::optional<Rect> shapeRect;
         std::vector<float> shapeCorners;
-        std::vector<Rect> shapeRegion;
+        std::vector<gfx::Polyline> shapeOutline;   // flattened, in root pixels
+        bool shapeEvenOdd = false;
         // Rendering info (Api37Impl.setExtraRenderingInfo): the text style's colour, the first
         // link colour, and the background (the text style's, else the node's backgroundColor).
         struct RenderingInfo { std::optional<Color> textColor, linkTextColor, backgroundColor; };

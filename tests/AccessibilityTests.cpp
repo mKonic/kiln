@@ -5,6 +5,7 @@
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Scroll.h"
 #include "kiln/foundation/Semantics.h"
+#include "kiln/foundation/Shapes.h"
 #include "kiln/ui/Accessibility.h"
 
 #include <algorithm>
@@ -491,4 +492,37 @@ TEST(AccessibilityRenderingInfoReportsTheBackgroundColour) {
     CHECK(grad && !grad->backgroundColor);
     const AccessibilityNode* plain = h.ByText("plain");
     CHECK(plain && !plain->config.backgroundColor && !plain->config.shape);
+}
+
+TEST(AccessibilityShapeIsPlacedAtItsModifierWithTheRealOutline) {
+    // calculateShapeBoundsInRoot and Outline.toRegion: the shape modifier's unclipped bounds,
+    // not the node's, and the path itself rather than its bounding box.
+    Harness h;
+    const auto triangle = std::make_shared<gfx::GenericShape>([](gfx::Path& p, Size s, LayoutDirection) {
+        p.MoveTo(0, 0); p.LineTo(s.width, 0); p.LineTo(0, s.height); p.Close();
+    });
+    const auto shaped = [&](Modifier m, std::shared_ptr<const gfx::Shape> s) {
+        return Semantics(std::move(m), [s](SemanticsConfiguration& c) { c.shape = s; });
+    };
+    h.Run([&] {
+        Column(ClipToBounds(SizeMod({}, Dp(60), Dp(100))), [&] {
+            Box(shaped(Padding(Label({}, "triangle"), Dp(10)), triangle), Alignment::TopStart(), false, [] { Box(SizeMod({}, Dp(20), Dp(20))); });
+            Box(shaped(RequiredSize(Label({}, "clipped"), Dp(80), Dp(20)), RoundedCorner(Dp(4))));
+        });
+    });
+    const auto extra = [&](const char* text, const char* key) {
+        const AccessibilityNode* n = h.ByText(text);
+        CHECK(n != nullptr);
+        return n ? h.a11y.ExtraData(n->id, key, {}) : AccessibilityExtraData{};
+    };
+    const auto region = extra("triangle", a11y::kExtraDataShapeRegionKey);
+    CHECK_EQ(int(region.shapeOutline.size()), 1);
+    if (region.shapeOutline.size() == 1) {
+        const auto& pts = region.shapeOutline[0].points;
+        CHECK(std::ranges::find(pts, Offset{ 10, 10 }) != pts.end());
+        CHECK(std::ranges::find(pts, Offset{ 30, 10 }) != pts.end());
+        CHECK(std::ranges::find(pts, Offset{ 30, 30 }) == pts.end());
+    }
+    const auto rounded = extra("clipped", a11y::kExtraDataShapeTypeKey);
+    CHECK(rounded.shapeRect && rounded.shapeRect->Width() == 80 && rounded.shapeRect->Height() == 20);
 }

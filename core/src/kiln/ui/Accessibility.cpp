@@ -1305,8 +1305,20 @@ namespace kiln::ui {
             out.intValue = node.fake ? node.id : (node.layout ? node.layout->SemanticsId() : node.id);
         } else if ((key == kExtraDataShapeTypeKey || key == kExtraDataShapeRectKey || key == kExtraDataShapeRectCornersKey ||
                     key == kExtraDataShapeRegionKey) && c.shape) {
-            // getShapeBounds: the node's bounds; the outline in screen space relative to them.
-            const Rect b = node.boundsInRoot;
+            // calculateShapeBoundsInRoot: the unclipped bounds of the modifier that sets the
+            // shape (the outermost one wins), on whole pixels.
+            Rect b = node.unclippedBoundsInRoot;
+            if (node.layout) {
+                b = node.layout->BoundsInRoot();
+                for (const ModifierNode* m : node.layout->ModifierNodes()) {
+                    auto* s = const_cast<ModifierNode*>(m)->AsSemantics();
+                    if (!s || !node.layout->IsModifierPlaced(m)) continue;
+                    SemanticsConfiguration own;
+                    s->ApplySemantics(own);
+                    if (own.shape) { b = node.layout->RectInRoot(std::nullopt, m); break; }
+                }
+            }
+            b = { std::floor(b.left), std::floor(b.top), std::ceil(b.right), std::ceil(b.bottom) };
             const gfx::Outline o = c.shape->CreateOutline({ b.Width(), b.Height() }, m_Owner.Direction(), m_Owner.GetDensity());
             if (const auto* r = std::get_if<Rect>(&o.value)) {
                 out.shapeType = 0;
@@ -1318,13 +1330,14 @@ namespace kiln::ui {
                                      rr->bottomRight.x, rr->bottomRight.y, rr->bottomLeft.x, rr->bottomLeft.y };
             } else {
                 out.shapeType = 2;
-                const Rect pb = o.Bounds().Translate({ b.left, b.top });
-                out.shapeRegion.push_back(pb);
+                const auto& path = std::get<gfx::Path>(o.value);
+                out.shapeOutline = path.Flatten(gfx::Matrix::Translate(b.left, b.top));
+                out.shapeEvenOdd = path.fillType == gfx::FillType::EvenOdd;
             }
             if (key == kExtraDataShapeRectKey || key == kExtraDataShapeRectCornersKey || key == kExtraDataShapeRegionKey) out.shapeType.reset();
             if (key != kExtraDataShapeRectCornersKey) out.shapeCorners.clear();
             if (key == kExtraDataShapeRectCornersKey || key == kExtraDataShapeRegionKey) out.shapeRect.reset();
-            if (key != kExtraDataShapeRegionKey && key != kExtraDataShapeTypeKey) out.shapeRegion.clear();
+            if (key != kExtraDataShapeRegionKey && key != kExtraDataShapeTypeKey) out.shapeOutline.clear();
         }
         return out;
     }

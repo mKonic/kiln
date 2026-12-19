@@ -63,6 +63,36 @@ public final class Probe extends Instrumentation {
         finish(0, b);
     }
 
+    private void shapes(AccessibilityNodeInfo n) {
+        if (n == null) return;
+        final String p = "androidx.compose.ui.semantics.shape";
+        if (n.getAvailableExtraData().contains(p + "Type")) {
+            Rect b = new Rect();
+            n.getBoundsInScreen(b);
+            out.append("  shape bounds=").append(b.toShortString()).append(" text=").append(n.getText());
+            for (String key : new String[] { "Type", "Rect", "Corners", "Region" }) {
+                if (!n.refreshWithExtraData(p + key, new Bundle())) continue;
+                Bundle e = n.getExtras();
+                if (key.equals("Type")) out.append(" type=").append(e.getInt(p + key, -1));
+                else if (key.equals("Rect") && e.containsKey(p + key)) out.append(" rect=").append(String.valueOf((Object) e.getParcelable(p + key)));
+                else if (key.equals("Corners") && e.containsKey(p + key)) out.append(" corners=").append(java.util.Arrays.toString(e.getFloatArray(p + key)));
+                else if (key.equals("Region") && e.getParcelable(p + key) instanceof android.graphics.Region) {
+                    // One letter-sized map: which of 8 x 8 sample points the region holds.
+                    android.graphics.Region r = e.getParcelable(p + key);
+                    Rect q = r.getBounds();
+                    out.append(" region=").append(q.toShortString()).append(" complex=").append(r.isComplex());
+                    for (int y = 0; y < 8; y++) {
+                        out.append("\n    ");
+                        for (int x = 0; x < 8; x++)
+                            out.append(r.contains(q.left + (2 * x + 1) * q.width() / 16, q.top + (2 * y + 1) * q.height() / 16) ? '#' : '.');
+                    }
+                }
+            }
+            out.append('\n');
+        }
+        for (int i = 0; i < n.getChildCount(); i++) shapes(n.getChild(i));
+    }
+
     private void dumpTo(UiAutomation ua) {
         AccessibilityNodeInfo root = ua.getRootInActiveWindow();
         out.append("> dump (at failure)\n");
@@ -137,6 +167,12 @@ public final class Probe extends Instrumentation {
         }
         if (root == null) { out.append("no active window\n"); return; }
         if (verb.equals("dump") || verb.equals("vdump")) { verbose = verb.equals("vdump"); dump(root, 0); return; }
+        if (verb.equals("shapes")) {
+            // Every node (handles sit in popup windows) reporting a Compose outline.
+            for (android.view.accessibility.AccessibilityWindowInfo w : ua.getWindows())
+                if (w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) shapes(w.getRoot());
+            return;
+        }
         if (verb.equals("where")) {
             // The node holding accessibility focus (where TalkBack is), in any window.
             for (android.view.accessibility.AccessibilityWindowInfo w : ua.getWindows()) {
