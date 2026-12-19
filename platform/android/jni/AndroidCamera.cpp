@@ -14,6 +14,7 @@
 #include "kiln/jvm/Jvm.h"
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraSessionQuery.h"
+#include "kiln/media/internal/RecordingAudioClock.h"
 #include "kiln/media/internal/RecordingFrameMatch.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
@@ -67,11 +68,12 @@ namespace kiln::android {
 
         using Done = kiln::Function<void(std::vector<std::uint8_t>, std::string)>;
 
-        std::int64_t ClockUs(clockid_t clock) {
+        std::int64_t ClockNs(clockid_t clock) {
             timespec t{};
             clock_gettime(clock, &t);
-            return std::int64_t(t.tv_sec) * 1'000'000 + t.tv_nsec / 1000;
+            return std::int64_t(t.tv_sec) * 1'000'000'000 + t.tv_nsec;
         }
+        std::int64_t ClockUs(clockid_t clock) { return ClockNs(clock) / 1000; }
 
         struct RecordingSourceStamp {
             // The first capture result from the new session identifies its timestamp domain.
@@ -1246,6 +1248,7 @@ namespace kiln::android {
             void AudioLoop() {
                 const int frames = config.sampleRate / 50;   // 20 ms
                 std::vector<std::int16_t> buffer(std::size_t(frames * config.channels));
+                media::detail::RecordingAudioClock captureClock;
                 std::int64_t framesRead = 0;
                 bool ended = false;
                 while (!ended) {
@@ -1258,11 +1261,10 @@ namespace kiln::android {
                     if (n > 0) {
                         // The time of the first frame read: the stream's timestamp mapped to it.
                         std::int64_t position = 0, timeNs = 0;
-                        std::int64_t us;
-                        if (AAudioStream_getTimestamp(mic, clock, &position, &timeNs) == AAUDIO_OK)
-                            us = timeNs / 1000 + (framesRead - position) * 1'000'000 / config.sampleRate;
-                        else
-                            us = NowUs() - std::int64_t(n) * 1'000'000 / config.sampleRate;
+                        const bool available = captureClock.UseTimestamp() &&
+                            AAudioStream_getTimestamp(mic, clock, &position, &timeNs) == AAUDIO_OK;
+                        const auto us = captureClock.PresentationNs(ClockNs(clock), framesRead, config.sampleRate,
+                            available, position, timeNs) / 1000;
                         framesRead += n;
                         int peak = 0;
                         for (aaudio_result_t i = 0; i < n * config.channels; ++i) peak = std::max(peak, std::abs(int(buffer[std::size_t(i)])));

@@ -10,6 +10,7 @@
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
+#include "kiln/media/internal/RecordingAudioClock.h"
 #include "kiln/media/internal/RecordingFrameMatch.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
@@ -2969,6 +2970,28 @@ TEST(CameraDualPhysicalPreviewUsesOneDeviceAndIndependentSurfaces) {
         CHECK(configures == 4 && closes == 1 && camera.State().error == CameraState::Error::StreamConfig);
     }
     CHECK(closes == 1);
+}
+
+TEST(RecordingAudioClockFallsBackOnlyForUnavailableOrDriftingInput) {
+    using kiln::media::detail::RecordingAudioClock;
+    constexpr std::int64_t now = 10'000'000'000;
+    RecordingAudioClock clock;
+    CHECK(clock.PresentationNs(now, 0, 48'000, false, 0, 0) == now);
+    CHECK(clock.UseTimestamp());
+    CHECK(clock.PresentationNs(now, 960, 48'000, true, 1920, now) == now - 20'000'000);
+    CHECK(clock.PresentationNs(now, 960, 48'000, true, 0, now) == now + 20'000'000);
+    for (int sign : {-1, 1}) {
+        clock = {};
+        const auto limit = now + sign * 500'000'000;
+        CHECK(clock.PresentationNs(now, 900, 44'100, true, 900, limit) == limit);
+        CHECK(clock.UseTimestamp());
+        CHECK(clock.PresentationNs(now, 900, 44'100, true, 900, limit + sign) == now);
+        CHECK(!clock.UseTimestamp());
+        CHECK(clock.PresentationNs(now + 100, 900, 44'100, true, 900, now) == now + 100);
+    }
+    clock = {};
+    CHECK(clock.PresentationNs(now, 0, 44'100, true, std::numeric_limits<std::int64_t>::max(), now) == now);
+    CHECK(!clock.UseTimestamp());
 }
 
 TEST(RecordingFrameMatchRequiresCurrentSourceExposure) {
