@@ -34,7 +34,7 @@ pub use camera_extensions::{camera_extension_available, estimated_capture_latenc
                             ScreenFlashEvent, ScreenFlashReady};
 mod camera_features;
 pub use camera_features::{camera_frame_rate_ranges, camera_supports_stabilization, remember_camera_with_constraints,
-    remember_configured_camera, CameraFrameRateRange, CameraGroupFeature, CameraRecordingQuality, CameraSessionConstraints,
+    remember_configured_camera, remember_video_camera_with_constraints, CameraFrameRateRange, CameraGroupFeature, CameraRecordingQuality, CameraSessionConstraints,
     CameraSessionFeatures, StabilizationMode};
 mod offline_drm;
 pub use offline_drm::{OfflineDrmCall, OfflineDrmError, OfflineDrmLicenses, OfflineDrmStatus};

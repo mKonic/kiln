@@ -1498,7 +1498,8 @@ typedef struct kiln_camera_frame_rate_range { int32_t minimum, maximum; } kiln_c
 /* Returns the total count and copies at most capacity entries when ranges is non-NULL. */
 KILN_API size_t kiln_camera_frame_rate_ranges(const char* camera_id, kiln_camera_frame_rate_range* ranges, size_t capacity);
 typedef enum kiln_camera_group_feature_kind {
-    KILN_CAMERA_GROUP_STABILIZATION, KILN_CAMERA_GROUP_FRAME_RATE, KILN_CAMERA_GROUP_QUALITY, KILN_CAMERA_GROUP_STILL_FORMAT
+    KILN_CAMERA_GROUP_STABILIZATION, KILN_CAMERA_GROUP_FRAME_RATE, KILN_CAMERA_GROUP_QUALITY, KILN_CAMERA_GROUP_STILL_FORMAT,
+    KILN_CAMERA_GROUP_HLG10 /* value and maximum_fps must be zero */
 } kiln_camera_group_feature_kind;
 typedef enum kiln_camera_group_quality {
     KILN_CAMERA_GROUP_QUALITY_SD, KILN_CAMERA_GROUP_QUALITY_HD, KILN_CAMERA_GROUP_QUALITY_FHD,
@@ -1519,6 +1520,10 @@ KILN_API void kiln_camera_session_constraints_init(kiln_camera_session_constrain
 KILN_API kiln_camera* kiln_remember_camera_with_constraints(kiln_key key, const char* camera_id,
     const kiln_camera_options* options, const kiln_camera_analysis_options* analysis,
     const kiln_camera_session_features* features, const kiln_camera_session_constraints* constraints);
+/* Video-only feature group: video_capture must be enabled. No preview or still output.
+ * Required HLG10 never falls back to SDR. Layout of the constraints struct is unchanged. */
+KILN_API kiln_camera* kiln_remember_video_camera_with_constraints(kiln_key key, const char* camera_id,
+    const kiln_camera_options* options, const kiln_camera_session_constraints* constraints);
 /* Called from UI. The callback runs on an analysis worker; never wait on or call UI here.
  * A null callback clears it. Replacing/clearing waits for any active callback to return. */
 KILN_API void kiln_camera_set_analyzer(kiln_camera* camera, kiln_fn_camera_analyzer analyzer);

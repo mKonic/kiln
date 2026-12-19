@@ -1369,6 +1369,49 @@ TEST(CApiCameraConstraintsCopyChoicesAndKeepTheLegacyCameraLayout) {
     CHECK(camera && opens == 3 && !request.targetFrameRate && !request.stabilization);
 }
 
+TEST(CApiVideoOnlyGroupUsesTheStandaloneEncoderAndDefaultRate) {
+    struct Reset { ~Reset() { media::detail::SetCameraSessionQuery({}); media::SetCameraHost({}); } } reset;
+    int opens = 0, queries = 0;
+    media::SetCameraHost({
+        .cameras = [] { return std::vector<media::CameraInfo>{ {.id="0", .previewSizes={{640,480}}, .targetFrameRateRanges={{30,30}}} }; },
+        .open = [&](const std::string&, media::CameraHost::Callbacks) { return std::uint64_t(++opens); },
+        .close = [](std::uint64_t) {},
+    });
+    media::detail::SetCameraSessionQuery([&](std::string_view, std::span<const media::CameraSessionStream> streams,
+                                          const media::CameraSessionParameters& parameters) {
+        ++queries;
+        CHECK((streams.size() == 1 && streams[0].kind == media::CameraSessionStreamKind::Encoder &&
+            streams[0].dynamicRangeProfile == 1 && parameters.targetFps == std::pair{30,30}));
+        return media::CameraSessionSupport::Supported;
+    });
+    kiln_camera_options options;
+    kiln_camera_options_init(&options);
+    options.video_capture = true;
+    kiln_camera_session_constraints group;
+    kiln_camera_session_constraints_init(&group);
+    kiln_camera_group_feature feature{KILN_CAMERA_GROUP_HLG10, 0, 0};
+    group.required = &feature;
+    group.required_count = 1;
+    Harness h;
+    kiln_camera* camera = nullptr;
+    const auto content = [&] { camera = kiln_remember_video_camera_with_constraints(KILN_HERE, "0", &options, &group); };
+    h.composition.SetContent(content);
+    h.Pump();
+    kiln_camera_state state{};
+    kiln_camera_get_state(camera, &state);
+    CHECK(camera && !queries && !opens && state.error == int(media::CameraState::Error::StreamConfig));
+    group.required_count = 0;
+    group.preferred = &feature;
+    group.preferred_count = 1;
+    h.composition.SetContent(content);
+    h.Pump();
+    CHECK(camera && queries == 1 && opens == 1);
+    feature.value = 1;
+    h.composition.SetContent(content);
+    h.Pump();
+    CHECK(!camera && queries == 1 && opens == 1);
+}
+
 TEST(CApiConfiguredCameraKeepsAnalysisAndReportsActualStabilization) {
     struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
     media::CameraHost::Callbacks session;

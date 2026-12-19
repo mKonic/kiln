@@ -25,7 +25,7 @@ pub enum CameraRecordingQuality { Sd=0, Hd=1, Fhd=2, Qhd=3, Uhd=4 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum CameraGroupFeature {
-    Stabilization(StabilizationMode), FrameRate(CameraFrameRateRange), Quality(CameraRecordingQuality), Jpeg, UltraHdrJpeg,
+    Stabilization(StabilizationMode), FrameRate(CameraFrameRateRange), Quality(CameraRecordingQuality), Jpeg, UltraHdrJpeg, Hlg10,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -47,6 +47,19 @@ pub fn camera_frame_rate_ranges(id: &str) -> Vec<CameraFrameRateRange> {
 #[track_caller]
 pub fn remember_camera_with_constraints(id: &str, camera: CameraOptions, analysis: Option<AnalysisOptions>,
     features: CameraSessionFeatures, constraints: CameraSessionConstraints<'_>) -> Option<Camera> {
+    constrained_camera(id, camera, analysis, features, constraints, false)
+}
+
+/// VideoCapture without a preview or still stream. Required HLG10 never falls back to SDR.
+#[track_caller]
+pub fn remember_video_camera_with_constraints(id: &str, camera: CameraOptions,
+    constraints: CameraSessionConstraints<'_>) -> Option<Camera> {
+    constrained_camera(id, camera, None, CameraSessionFeatures::default(), constraints, true)
+}
+
+#[track_caller]
+fn constrained_camera(id: &str, camera: CameraOptions, analysis: Option<AnalysisOptions>,
+    features: CameraSessionFeatures, constraints: CameraSessionConstraints<'_>, video_only: bool) -> Option<Camera> {
     use sys::kiln_camera_feature_setting::*;
     let setting = |value| match value {
         None => KILN_CAMERA_FEATURE_DEFAULT as i32,
@@ -67,6 +80,7 @@ pub fn remember_camera_with_constraints(id: &str, camera: CameraOptions, analysi
             CameraGroupFeature::Stabilization(mode) => (KILN_CAMERA_GROUP_STABILIZATION, mode as i32, 0),
             CameraGroupFeature::FrameRate(rate) => (KILN_CAMERA_GROUP_FRAME_RATE, rate.minimum, rate.maximum),
             CameraGroupFeature::Quality(quality) => (KILN_CAMERA_GROUP_QUALITY, quality as i32, 0),
+            CameraGroupFeature::Hlg10 => (KILN_CAMERA_GROUP_HLG10, 0, 0),
             CameraGroupFeature::Jpeg => (KILN_CAMERA_GROUP_STILL_FORMAT, 0, 0),
             CameraGroupFeature::UltraHdrJpeg => (KILN_CAMERA_GROUP_STILL_FORMAT, 1, 0),
         };
@@ -81,8 +95,14 @@ pub fn remember_camera_with_constraints(id: &str, camera: CameraOptions, analysi
         required: required.as_ptr(), required_count: required.len(),
         preferred: preferred.as_ptr(), preferred_count: preferred.len(),
     };
-    let p = unsafe { sys::kiln_remember_camera_with_constraints(here(), id.ptr(), &camera.to_ffi(),
-        a.as_ref().map_or(std::ptr::null(), |a| a), &f, &config) };
+    let p = unsafe {
+        if video_only {
+            sys::kiln_remember_video_camera_with_constraints(here(), id.ptr(), &camera.to_ffi(), &config)
+        } else {
+            sys::kiln_remember_camera_with_constraints(here(), id.ptr(), &camera.to_ffi(),
+                a.as_ref().map_or(std::ptr::null(), |a| a), &f, &config)
+        }
+    };
     (!p.is_null()).then_some(Camera(p))
 }
 

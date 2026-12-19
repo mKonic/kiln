@@ -611,11 +611,13 @@ namespace kiln::media {
 
     // --- Camera ---------------------------------------------------------------------------------
 
-    // Ordinary Camera2 feature preferences for the embedded preview and its bound outputs.
+    // Camera2 feature preferences for embedded preview and its outputs, or just video.
     // Required features are never dropped; preferred features are ordered most important first.
-    using OrdinaryCameraFeature = std::variant<StabilizationMode, std::pair<int, int>, Quality, ImageCaptureFormat>;
+    enum class CameraGroupDynamicRange { Hlg10 };
+    using OrdinaryCameraFeature = std::variant<StabilizationMode, std::pair<int, int>, Quality, ImageCaptureFormat, CameraGroupDynamicRange>;
     struct OrdinaryCameraFeatureGroup {
         std::vector<OrdinaryCameraFeature> required, preferred;
+        bool videoOnly = false; // No preview, analysis or still output. Required for grouped HLG10.
     };
 
     struct CameraOptions {

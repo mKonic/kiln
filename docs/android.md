@@ -1473,15 +1473,27 @@ before opening the camera. It uses an exact Camera2 query for the embedded viewf
 bound outputs; contradictory required features or missing support refuse the group. Preferred
 features are tried in order, including combinations with lower-priority alternatives. This
 path accepts ordinary AE ranges, stabilization modes, explicit recording qualities, and JPEG
-or JPEG/R. It requires a query-capable logical camera, the embedded preview, and nonpersistent
-recording. Each preference must be unique and must not also be required. Distinct preferences
-of the same type are alternatives. Supply AE range, stabilization, recording quality and
+or JPEG/R. It requires a query-capable logical camera and nonpersistent recording. By default
+the group includes the embedded preview. Each preference must be unique and must not also
+be required. Distinct preferences of the same type are alternatives. Supply AE range, stabilization, recording quality and
 still format through the group; leave the corresponding camera and use-case options at their
 defaults.
-It does not negotiate extensions, RAW, physical routing, constrained high speed, or HDR video.
+It does not negotiate extensions, RAW, physical routing or constrained high speed.
+
+For VideoCapture without a viewfinder, set `OrdinaryCameraFeatureGroup::videoOnly = true`
+and bind only `videoCapture`. Video-only groups use a fixed 30 fps when no rate is selected.
+`CameraGroupDynamicRange::Hlg10` requires a compatible
+hardware encoder and a positive query for the exact HLG10 output, including the selected
+size, stabilization and frame-rate range. A preferred HLG10 feature can fall back to SDR;
+a required one cannot. Grouped HLG10 with a preview is not supported: a separate SDR
+viewfinder would not satisfy the request.
+
 C and kiln++ can supply the same constraints with `kiln_camera_session_constraints` (initialized
 with `kiln_camera_session_constraints_init`); existing option structures keep their layouts.
-Rust provides `remember_camera_with_constraints` and `camera_frame_rate_ranges`.
+Use `kiln_remember_video_camera_with_constraints` or kiln++ `Camera::videoOnly` for a
+video-only group. The `KILN_CAMERA_GROUP_HLG10` entry takes zero for both numeric fields.
+Rust provides `remember_camera_with_constraints`, `remember_video_camera_with_constraints`,
+`CameraGroupFeature::Hlg10` and `camera_frame_rate_ranges`.
 
 For front-camera screen flash in the C++ media API, select `FlashMode::Screen` and provide
 `ImageCaptureOptions::screenFlash` (or set it with `Camera::SetScreenFlash` before selecting that

@@ -632,7 +632,7 @@ final class KilnCameraSurfaceSession {
                     return (long) encoderWidth * encoderHeight <= bound &&
                         (jpegWidth == 0 || ((long) jpegWidth * jpegHeight <= bound &&
                             KilnCameraPreviewRole.still(advertised, limit, true, true, width, height, 0, 0) != 0)) &&
-                        KilnCameraPreviewRole.record(advertised, limit, true, true, width, height) != 0;
+                        KilnCameraPreviewRole.record(advertised, limit, width > 0, true, width, height) != 0;
                 }
                 final boolean withAnalysis = analysisWidth > 0;
                 if (jpegWidth > 0) return KilnCameraPreviewRole.still(advertised, limit, withAnalysis, withAnalysis,

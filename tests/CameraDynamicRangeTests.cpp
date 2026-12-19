@@ -2,6 +2,7 @@
 #include "Check.h"
 #include "kiln/media/CameraDynamicRange.h"
 #include "kiln/media/CameraHdrVideo.h"
+#include "kiln/media/CameraSessionQuery.h"
 
 #include <array>
 
@@ -206,4 +207,96 @@ TEST(CameraHdrVideoOpensOnlyTheSelectedProfileAndConfiguresItsEncoder) {
         if (recordingEvents.onFinished) recordingEvents.onFinished(VideoRecordEvent::Error::None, {}, "hdr.mp4");
     }
     CHECK(opened == 1 && closed == 1 && stopped == 1);
+}
+
+TEST(CameraVideoOnlyGroupMatchesTheExactHlgEncoderAndBacktracks) {
+    struct Reset {
+        ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); }
+    } reset;
+    using Kind = CameraSessionStreamKind;
+    const HdrVideoProfile hd{Quality::Hd, {1280, 720}, hlg, "codec.hevc", "video/hevc", 2, 60, 10'000'000, 1, 30'000'000};
+    auto fhd = hd;
+    fhd.quality = Quality::Fhd;
+    fhd.size = {1920, 1080};
+    detail::SetCameraDynamicRangeQuery([](std::string_view) {
+        return CameraDynamicRangeCapabilities{ { {sdr, kSdr}, {hlg, kHlg} }, kHlg };
+    });
+    detail::SetHdrVideoQuery([&](std::string_view, int fps) {
+        CHECK(fps == 60);
+        return std::vector{hd, fhd};
+    });
+    int hdr = 0, ordinary = 0, queries = 0;
+    CameraHost::Callbacks events;
+    RecordingCallbacks recorder;
+    std::optional<RecordingConfig> config;
+    const auto rate = std::pair{60, 60};
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{ { .id = "0", .previewSizes = {{1920,1080},{1280,720}},
+            .previewStabilizationAvailable = true, .targetFrameRateRanges = {{60,60}} } }; },
+        .open = [&](const std::string&, CameraHost::Callbacks callbacks) {
+            ++ordinary;
+            events = std::move(callbacks);
+            return std::uint64_t(1);
+        },
+        .configure = [&](std::uint64_t, const CameraOutputs& outputs, const CameraRequest& request) {
+            CHECK(!outputs.preview.nativeWindow && request.targetFrameRate == rate && request.stabilization == StabilizationMode::Preview);
+            return true;
+        },
+        .close = [](std::uint64_t) {},
+        .startRecording = [&](std::uint64_t, const RecordingConfig& chosen, RecordingCallbacks callbacks) {
+            config = chosen;
+            recorder = std::move(callbacks);
+            return std::uint64_t(3);
+        },
+        .openHdrVideo = [&](const std::string&, const HdrVideoSelection& selection, bool preview, CameraHost::Callbacks callbacks) {
+            CHECK(!preview && selection.camera.id == kHlg && selection.encoder == hd);
+            ++hdr;
+            events = std::move(callbacks);
+            return std::uint64_t(2);
+        },
+    });
+    bool supportHdr = true;
+    detail::SetCameraSessionQuery([&](std::string_view, std::span<const CameraSessionStream> streams, const CameraSessionParameters& params) {
+        ++queries;
+        CHECK(streams.size() == 1 && streams.front().kind == Kind::Encoder && params.targetFps == rate &&
+              params.stabilization == StabilizationMode::Preview && !params.highSpeed);
+        const auto& target = streams.front();
+        if (target.dynamicRangeProfile == kHlg) {
+            if (!supportHdr) return CameraSessionSupport::Unknown;
+            return target.size == hd.size ? CameraSessionSupport::Supported : CameraSessionSupport::Unsupported;
+        }
+        CHECK(target.dynamicRangeProfile == kSdr);
+        return CameraSessionSupport::Supported;
+    });
+    constexpr auto feature = CameraGroupDynamicRange::Hlg10;
+    CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .featureGroup = OrdinaryCameraFeatureGroup{
+        .required = {rate, StabilizationMode::Preview, feature}, .videoOnly = true } };
+    {
+        Camera camera("0", options);
+        CHECK(hdr == 1 && ordinary == 0 && queries == 2 && !camera.PreviewSize().width && camera.VideoSize() == hd.size);
+        if (!events.onOpened) return;
+        events.onOpened();
+        auto take = camera.StartRecording({ .file = "hlg-group.mp4" }, false, {});
+        CHECK(config && config->hdrEncoder && config->hdrEncoder->range == hlg && config->frameRate == 60 && config->size == hd.size);
+        if (recorder.onFinished) recorder.onFinished(VideoRecordEvent::Error::None, {}, {});
+    }
+    options.featureGroup->required.push_back(Quality::Fhd);
+    Camera fixed("0", options);
+    CHECK(fixed.State().error == CameraState::Error::StreamConfig && queries == 3 && hdr == 1 && !ordinary);
+    supportHdr = false;
+    options.featureGroup->required.pop_back();
+    Camera unknown("0", options);
+    CHECK(unknown.State().error == CameraState::Error::StreamConfig && queries == 5 && !ordinary);
+    options.featureGroup->videoOnly = false;
+    Camera noSdrPreview("0", options);
+    CHECK(noSdrPreview.State().error == CameraState::Error::StreamConfig && queries == 5 && !ordinary);
+    options.featureGroup->videoOnly = true;
+    options.featureGroup->required.pop_back();
+    options.featureGroup->preferred = {feature};
+    Camera fallback("0", options);
+    CHECK(hdr == 1 && ordinary == 1 && queries == 8 && !fallback.PreviewSize().width && fallback.VideoSize() == fhd.size);
+    events.onOpened();
+    auto take = fallback.StartRecording({ .file = "sdr-group.mp4" }, false, {});
+    CHECK(config && !config->hdrEncoder && config->frameRate == 60 && config->size == fhd.size);
+    if (recorder.onFinished) recorder.onFinished(VideoRecordEvent::Error::None, {}, {});
 }
