@@ -222,7 +222,7 @@ namespace kiln::ui {
                 a.rtl = owner.Direction() == LayoutDirection::Rtl;
                 a.hasMergingAncestor = HasMergingAncestor(n);
                 if (!n.Parent()) {
-                    a.boundsInRoot = a.touchBoundsInRoot = a.unclippedBoundsInRoot = { 0, 0, float(owner.WindowSize().width), float(owner.WindowSize().height) };
+                    a.boundsInRoot = a.touchBoundsInRoot = a.clippedTouchBoundsInRoot = a.unclippedBoundsInRoot = { 0, 0, float(owner.WindowSize().width), float(owner.WindowSize().height) };
                 } else {
                     const ModifierNode* pick = BoundsModifier(n, a.config);
                     const Rect space = Space(n, pick);
@@ -341,21 +341,21 @@ namespace kiln::ui {
         // Touch bounds (onClick nodes grow to the minimum touch target).
         for (auto& [id, a] : all) {
             if (a.fake || !a.layout || !a.layout->Parent()) continue;
-            if (!a.config.onClick) { a.touchBoundsInRoot = a.boundsInRoot; continue; }
+            if (!a.config.onClick) { a.touchBoundsInRoot = a.clippedTouchBoundsInRoot = a.boundsInRoot; continue; }
             const ModifierNode* pick = tree.BoundsModifier(*a.layout, a.config);
-            a.touchBoundsInRoot = tree.TouchBounds(tree.Space(*a.layout, pick), tree.Clips(*a.layout, pick), false);
+            const Rect space = tree.Space(*a.layout, pick);
+            const std::vector<Rect> clips = tree.Clips(*a.layout, pick);
+            a.touchBoundsInRoot = tree.TouchBounds(space, clips, false);
+            a.clippedTouchBoundsInRoot = tree.TouchBounds(space, clips, true);
         }
         for (auto& [id, a] : all)
-            if (a.fake) if (auto it = all.find(a.parent); it != all.end()) a.touchBoundsInRoot = it->second.touchBoundsInRoot;
+            if (a.fake) if (auto it = all.find(a.parent); it != all.end()) {
+                a.touchBoundsInRoot = it->second.touchBoundsInRoot;
+                a.clippedTouchBoundsInRoot = it->second.clippedTouchBoundsInRoot;
+            }
 
         // UncoveredSemanticsNodeTraversal: topmost children first; a node is kept while part of
         // its touch bounds is still unaccounted for, reporting the bounding box of that part.
-        auto clippedTouch = [&](const AccessibilityNode& a) {
-            if (!a.layout || !a.layout->Parent() || a.fake) return a.touchBoundsInRoot;
-            const ModifierNode* pick = tree.BoundsModifier(*a.layout, a.config);
-            if (!a.config.onClick) return a.boundsInRoot;
-            return tree.TouchBounds(tree.Space(*a.layout, pick), tree.Clips(*a.layout, pick), true);
-        };
         auto unclipped = [&](const AccessibilityNode& a) {
             if (!a.layout || !a.layout->Parent()) return a.boundsInRoot;
             const ModifierNode* pick = tree.BoundsModifier(*a.layout, a.config);
@@ -384,28 +384,56 @@ namespace kiln::ui {
                 if (it->second.config.verticalScrollAxisRange || it->second.config.horizontalScrollAxisRange) return &it->second;
             return nullptr;
         };
+        // isPartiallyOffscreenInScrollParent: past the edge of any scroller it is in.
         auto partiallyOffscreen = [&](const AccessibilityNode& a) {
-            const AccessibilityNode* sp = scrollParentOf(a);
-            if (!sp || !a.layout || !sp->layout) return false;
+            if (!a.layout) return false;
             const Rect mine = a.layout->RectInRoot(std::nullopt, tree.BoundsModifier(*a.layout, a.config));
-            const Rect parent = sp->layout->Parent() ? sp->layout->RectInRoot(std::nullopt, tree.BoundsModifier(*sp->layout, sp->config)) : sp->boundsInRoot;
-            const Rect visible = mine.Intersect(parent);
-            return !(visible.left == mine.left && visible.top == mine.top && visible.right == mine.right && visible.bottom == mine.bottom);
+            for (const AccessibilityNode* sp = scrollParentOf(a); sp; sp = scrollParentOf(*sp)) {
+                if (!sp->layout) return false;
+                const Rect parent = sp->layout->Parent() ? sp->layout->RectInRoot(std::nullopt, tree.BoundsModifier(*sp->layout, sp->config)) : sp->boundsInRoot;
+                if (!(mine.Intersect(parent) == mine)) return true;
+            }
+            return false;
         };
-        kiln::Function<void(const AccessibilityNode&, Region&, bool)> partial = [&](const AccessibilityNode& a, Region& unaccounted, bool hiddenIn) {
-            if ((!services && disabled(a)) || (!a.fake && (!a.layout || !IsPlacedNode(*a.layout)))) return;
-            if (unaccounted.Empty()) { if (a.fake) addFake(a, hiddenIn); return; }
+        // What is left of a node's bounds in the space not accounted for yet, into `region`.
+        const auto intersectUncovered = [](const AccessibilityNode& a, Region& region, const Region& unaccounted) {
+            const IntRect touch = RoundRect(a.touchBoundsInRoot), clipped = RoundRect(a.clippedTouchBoundsInRoot);
+            region.Set(clipped);
+            const bool uncovered = region.Intersect(unaccounted);
+            if (uncovered && !(clipped == touch)) {
+                region.Set(touch);
+                region.Intersect(unaccounted);
+            }
+            return uncovered;
+        };
+        // Below a merging node partly scrolled out: what is on screen goes as anywhere else, and a
+        // node fully off it by its unclipped bounds, within that node's (`offscreen`).
+        kiln::Function<void(const AccessibilityNode&, Region&, Region&, bool)> partial = [&](const AccessibilityNode& a, Region& unaccounted, Region& offscreen, bool hiddenIn) {
+            if (!services && disabled(a)) return;
             if (a.fake) { addFake(a, hiddenIn); return; }
-            const Rect cur = a.touchBoundsInRoot.Empty() ? unclipped(a) : a.touchBoundsInRoot;
-            const IntRect r = RoundRect(cur);
-            Region region;
-            region.Set(r);
+            if (!a.layout || !IsPlacedNode(*a.layout)) return;
             const bool hidden = hiddenIn || (a.config.mergeDescendants && a.config.hideFromAccessibility);
-            if (region.Intersect(unaccounted)) {
-                visit(a, region.Bounds(), hidden);
-                for (auto it = a.replacedChildren.rbegin(); it != a.replacedChildren.rend(); ++it)
-                    if (auto c = all.find(*it); c != all.end()) partial(c->second, unaccounted, hidden);
-                if (subtract(a)) unaccounted.Difference(r);
+            const bool off = a.clippedTouchBoundsInRoot.Empty();
+            const IntRect whole = RoundRect(unclipped(a));
+            Region region;
+            bool uncovered;
+            if (off) {
+                region.Set(whole);
+                uncovered = region.Intersect(offscreen);
+            } else {
+                uncovered = intersectUncovered(a, region, unaccounted);
+            }
+            if (!uncovered) return;
+            visit(a, region.Bounds(), hidden);
+            for (auto it = a.replacedChildren.rbegin(); it != a.replacedChildren.rend(); ++it)
+                if (auto c = all.find(*it); c != all.end()) partial(c->second, unaccounted, offscreen, hidden);
+            if (!subtract(a)) return;
+            if (off) {
+                offscreen.Difference(whole);
+            } else {
+                // Only what is on screen covers nodes outside the merging one.
+                unaccounted.Difference(RoundRect(a.clippedTouchBoundsInRoot));
+                offscreen.Difference(RoundRect(a.touchBoundsInRoot));
             }
         };
         kiln::Function<void(const AccessibilityNode&, Region&, bool)> rec = [&](const AccessibilityNode& a, Region& unaccounted, bool hiddenIn) {
@@ -413,28 +441,20 @@ namespace kiln::ui {
             if (!isRoot && !services && disabled(a)) return;
             if ((unaccounted.Empty() && !isRoot) || (!a.fake && (!a.layout || !IsPlacedNode(*a.layout)))) return;
             if (a.fake) { addFake(a, hiddenIn); return; }
-            const IntRect touch = RoundRect(a.touchBoundsInRoot);
-            const IntRect clipped = RoundRect(clippedTouch(a));
             const bool hidden = hiddenIn || (a.config.mergeDescendants && a.config.hideFromAccessibility);
             Region region;
-            region.Set(clipped);
-            const bool uncovered = region.Intersect(unaccounted);
-            if (uncovered && !(clipped == touch)) {
-                region.Set(touch);
-                region.Intersect(unaccounted);
-            }
-            if (uncovered) {
+            if (intersectUncovered(a, region, unaccounted)) {
                 visit(a, region.Bounds(), hidden);
                 if (a.config.mergeDescendants && partiallyOffscreen(a)) {
-                    Region childrenUnaccounted;
-                    childrenUnaccounted.Set(RoundRect(unclipped(a)));
+                    Region offscreen;
+                    offscreen.Set(RoundRect(unclipped(a)));
                     for (auto it = a.replacedChildren.rbegin(); it != a.replacedChildren.rend(); ++it)
-                        if (auto c = all.find(*it); c != all.end()) partial(c->second, childrenUnaccounted, hidden);
+                        if (auto c = all.find(*it); c != all.end()) partial(c->second, unaccounted, offscreen, hidden);
                 } else {
                     for (auto it = a.replacedChildren.rbegin(); it != a.replacedChildren.rend(); ++it)
                         if (auto c = all.find(*it); c != all.end()) rec(c->second, unaccounted, hidden);
                 }
-                if (subtract(a)) unaccounted.Difference(clipped);
+                if (subtract(a)) unaccounted.Difference(RoundRect(a.clippedTouchBoundsInRoot));
             } else if (isRoot) {
                 visit(a, region.Bounds(), hidden);
             }
@@ -469,30 +489,46 @@ namespace kiln::ui {
                 return a->config.traversalIndex.value_or(0) < b->config.traversalIndex.value_or(0);
             }
 
-            std::vector<const AccessibilityNode*> SubtreeSorted(const std::vector<const AccessibilityNode*>& listToSort) {
+            // sortingBoundsInWindow: clipped, or whole inside a clipped merging node (a row partly
+            // scrolled out keeps its own order) and where nothing is left of it.
+            static const Rect& SortingBounds(const AccessibilityNode& n, bool useUnclipped) {
+                return useUnclipped || n.boundsInRoot.Empty() ? n.unclippedBoundsInRoot : n.boundsInRoot;
+            }
+
+            std::vector<const AccessibilityNode*> SubtreeSorted(const std::vector<const AccessibilityNode*>& listToSort, bool inClippedMerging = false) {
                 std::unordered_map<int, std::vector<const AccessibilityNode*>> containers;
                 std::vector<const AccessibilityNode*> geometry;
-                for (const auto* n : listToSort) DepthFirst(*n, geometry, containers);
-                return SortByGeometryGroupings(geometry, containers);
+                for (const auto* n : listToSort) DepthFirst(*n, geometry, containers, inClippedMerging);
+                return SortByGeometryGroupings(geometry, containers, inClippedMerging);
             }
             void DepthFirst(const AccessibilityNode& n, std::vector<const AccessibilityNode*>& geometry,
-                            std::unordered_map<int, std::vector<const AccessibilityNode*>>& containers) {
-                const bool group = n.config.isTraversalGroup;
+                            std::unordered_map<int, std::vector<const AccessibilityNode*>>& containers, bool inClippedMerging) {
+                const std::optional<bool> given = n.config.isTraversalGroup;
+                // isClippedMergingContainer: a merging node cut off by a clip is a group by itself.
+                const bool clippedMerging = !(given && inClippedMerging) && n.config.mergeDescendants && given != false && !n.children.empty() &&
+                                            isVisible(n) && (given || isFocusableContainer(n)) && !(n.boundsInRoot == n.unclippedBoundsInRoot);
+                const bool group = given.value_or(clippedMerging);
                 if ((group || isFocusableContainer(n)) && isVisible(n)) geometry.push_back(&n);
                 std::vector<const AccessibilityNode*> kids;
                 for (int id : n.children) if (const auto* c = Get(id)) kids.push_back(c);
-                if (group) containers[n.id] = SubtreeSorted(kids);
-                else for (const auto* c : kids) DepthFirst(*c, geometry, containers);
+                if (group) {
+                    auto sorted = SubtreeSorted(kids, inClippedMerging || clippedMerging);
+                    if (!sorted.empty() || !isFocusableContainer(n)) containers[n.id] = std::move(sorted);
+                } else {
+                    for (const auto* c : kids) DepthFirst(*c, geometry, containers, inClippedMerging);
+                }
             }
             std::vector<const AccessibilityNode*> SortByGeometryGroupings(const std::vector<const AccessibilityNode*>& list,
-                                                                          std::unordered_map<int, std::vector<const AccessibilityNode*>>& containers) {
+                                                                          std::unordered_map<int, std::vector<const AccessibilityNode*>>& containers,
+                                                                          bool useUnclipped) {
                 std::vector<std::pair<Rect, std::vector<const AccessibilityNode*>>> rows;
                 for (std::size_t i = 0; i < list.size(); ++i) {
                     const auto* e = list[i];
+                    const Rect& bounds = SortingBounds(*e, useUnclipped);
                     bool placed = false;
                     if (i != 0) {
                         // placedEntryRowOverlaps
-                        const float t = e->boundsInRoot.top, b = e->boundsInRoot.bottom;
+                        const float t = bounds.top, b = bounds.bottom;
                         const bool entryEmpty = t >= b;
                         for (auto& row : rows) {
                             const Rect& r = row.first;
@@ -505,7 +541,7 @@ namespace kiln::ui {
                             }
                         }
                     }
-                    if (!placed) rows.push_back({ e->boundsInRoot, { e } });
+                    if (!placed) rows.push_back({ bounds, { e } });
                 }
                 std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) {
                     if (a.first.top != b.first.top) return a.first.top < b.first.top;
@@ -517,7 +553,7 @@ namespace kiln::ui {
                     return a->id < b->id ? -1 : a->id > b->id ? 1 : 0;
                 };
                 auto cmp = [&](const AccessibilityNode* a, const AccessibilityNode* b) {
-                    const Rect& x = a->boundsInRoot; const Rect& y = b->boundsInRoot;
+                    const Rect &x = SortingBounds(*a, useUnclipped), &y = SortingBounds(*b, useUnclipped);
                     auto c = [](float p, float q) { return p < q ? -1 : p > q ? 1 : 0; };
                     int r = rtl ? c(y.right, x.right) : c(x.left, y.left);
                     if (!r) r = c(x.top, y.top);
@@ -721,7 +757,7 @@ namespace kiln::ui {
         int drawingOrder = 0;
         std::vector<const AccessibilityNode*> kids;
         for (int k : node.replacedChildren) if (const auto* a = FindAny(k)) kids.push_back(a);
-        if (c.isTraversalGroup && c.mergeDescendants && kids.size() > 1)
+        if (c.isTraversalGroup.value_or(false) && c.mergeDescendants && kids.size() > 1)
             std::stable_sort(kids.begin(), kids.end(), [](const AccessibilityNode* a, const AccessibilityNode* b) {
                 return a->config.traversalIndex.value_or(0) < b->config.traversalIndex.value_or(0);
             });
@@ -792,7 +828,7 @@ namespace kiln::ui {
         {
             // setInvisibleIfEmptyBounds (a fake node's parent's bounds).
             const AccessibilityNode* b = node.fake ? FindAny(node.parent) : &node;
-            if (b && b->touchBoundsInRoot.Empty()) info.visibleToUser = false;
+            if (b && b->clippedTouchBoundsInRoot.Empty()) info.visibleToUser = false;
         }
         if (c.liveRegion) info.liveRegion = *c.liveRegion == LiveRegionMode::Assertive ? LiveRegionAssertive : LiveRegionPolite;
         info.clickable = false;
@@ -1572,6 +1608,11 @@ namespace kiln::ui {
         Nodes();
         if (m_Enabled) SendStructureChangeEvents(kHostViewId);
         SendSemanticsPropertyChangeEvents();
+        // A node that left, or is hidden now, can't keep the focus.
+        if (m_AccessibilityFocused != kInvalidId) {
+            const auto it = m_Nodes.find(m_AccessibilityFocused);
+            if (it == m_Nodes.end() || it->second.hidden || it->second.isInMergingHiddenSubtree) ClearA11yFocus(m_AccessibilityFocused);
+        }
         UpdateSemanticsNodesCopyAndPanes();
     }
 
@@ -1954,7 +1995,7 @@ namespace kiln::ui {
         e.index = index;
         e.timestamp = Now();
         if (c.testTag) e.testTag = c.testTag;
-        if (c.isTraversalGroup) e.className = "android.widget.ViewGroup";
+        if (c.isTraversalGroup.value_or(false)) e.className = "android.widget.ViewGroup";
         if (!c.text.empty()) { e.className = "android.widget.TextView"; e.text = Join(c.text, "\n"); }
         if (c.editableText) { e.className = "android.widget.EditText"; e.text = c.editableText; }
         if (!c.contentDescription.empty()) e.contentDescription = Join(c.contentDescription, "\n");

@@ -247,6 +247,142 @@ TEST(AccessibilityTraversalOrderFollowsRowsAndIndices) {
     CHECK(info && info->traversalBefore == b->id && info->traversalAfter == first->id);
 }
 
+namespace {
+    // AndroidComposeViewAccessibilityTraversalTest's layouts: boxes at given places, each a merging
+    // node with its text.
+    struct Placed { std::string text; float x, y, width, height; std::vector<Placed> children; bool clickable = false; };
+    void Place(const std::vector<Placed>& nodes) {
+        for (const Placed& n : nodes) {
+            Modifier m = Semantics(SizeMod(WrapContent(OffsetMod({}, Dp(n.x), Dp(n.y)), Axis::Both, Alignment::TopStart(), true), Dp(n.width), Dp(n.height)), [n](SemanticsConfiguration& c) {
+                c.text.push_back(n.text);
+                if (n.clickable) c.onClick = [] { return true; };
+            }, true);
+            Box(m, Alignment::TopStart(), false, [n] { Place(n.children); }, rt::Key(n.text));
+        }
+    }
+    // A clipped scroller of `height`, at `y`.
+    void Scroller(float y, float width, float height, bool group, std::vector<Placed> rows) {
+        Modifier m = ClipToBounds(SizeMod(OffsetMod({}, Dp(0), Dp(y)), Dp(width), Dp(height)));
+        m = Semantics(std::move(m), [group](SemanticsConfiguration& c) {
+            if (group) c.isTraversalGroup = true;
+            c.verticalScrollAxisRange = ScrollAxisRange{ [] { return 40.0f; }, [] { return 100.0f; } };
+        });
+        Box(m, Alignment::TopStart(), false, [rows] { Place(rows); });
+    }
+    std::vector<std::string> Order(Harness& h, const std::string& first) {
+        std::vector<std::string> out;
+        const auto* n = h.ByText(first);
+        const auto& before = h.a11y.TraversalBefore();
+        for (int id = n ? n->id : -1; id >= 0;) {
+            const auto it = h.a11y.Nodes().find(id);
+            if (it != h.a11y.Nodes().end() && !it->second.config.text.empty()) out.push_back(it->second.config.text.front());
+            const auto next = before.find(id);
+            id = next == before.end() ? -1 : next->second;
+        }
+        return out;
+    }
+    using Texts = std::vector<std::string>;
+}
+
+TEST(AccessibilityReadsRowsCutOffByAScrollerInTheirOwnOrder) {
+    {
+        // Rows past the top and bottom; a button of each entirely scrolled out.
+        Harness h;
+        h.Run([&] {
+            Box(Modifier{}, Alignment::TopStart(), false, [&] {
+                Scroller(0, 100, 100, true, { { "row1", 0, -40, 100, 60, { { "row1 button", 70, 10, 20, 20, {} } } },
+                                              { "row2", 0, 30, 100, 30, {} },
+                                              { "row3", 0, 80, 100, 60, { { "expand", 40, 30, 20, 20, {} }, { "checkbox", 70, 15, 20, 40, {} } } } });
+            });
+        });
+        CHECK(Order(h, "row1") == (Texts{ "row1", "row1 button", "row2", "row3", "expand", "checkbox" }));
+    }
+    {
+        // A row scrolled up under a header outside the scroller reads after it.
+        Harness h;
+        h.Run([&] {
+            Box(Semantics(SizeMod({}, Dp(100), Dp(140)), [](SemanticsConfiguration& c) { c.isTraversalGroup = true; }), Alignment::TopStart(), false, [&] {
+                Place({ { "header", 50, 0, 50, 40, {} } });
+                Scroller(40, 100, 100, false, { { "row1", 0, -30, 40, 60, { { "row1 button", 10, 5, 20, 20, {} } } }, { "row2", 0, 40, 40, 30, {} } });
+            });
+        });
+        CHECK(Order(h, "header") == (Texts{ "header", "row1", "row1 button", "row2" }));
+    }
+    {
+        // A tall card with two rows of buttons below the edge.
+        Harness h;
+        h.Run([&] {
+            Box(Modifier{}, Alignment::TopStart(), false, [&] {
+                Scroller(0, 100, 100, true, { { "card", 0, 40, 100, 150, { { "visible", 70, 10, 20, 20, {} }, { "upper", 70, 70, 20, 20, {} }, { "lower", 10, 120, 20, 20, {} } } } });
+            });
+        });
+        CHECK(Order(h, "card") == (Texts{ "card", "visible", "upper", "lower" }));
+    }
+}
+
+TEST(AccessibilityReportsScrolledOutChildrenOfAVisibleCard) {
+    const auto bounds = [](Harness& h, const std::string& text) {
+        const auto* n = h.ByText(text);
+        return n ? n->adjustedBounds : IntRect{ -1, -1, -1, -1 };
+    };
+    const auto visible = [](Harness& h, const std::string& text) {
+        const auto* n = h.ByText(text);
+        const auto info = n ? h.a11y.CreateNodeInfo(n->id) : std::nullopt;
+        return info && info->visibleToUser;
+    };
+    for (bool clickable : { false, true }) {
+        Harness h;
+        h.Run([&] {
+            Box(Modifier{}, Alignment::TopStart(), false, [&] {
+                // At 50 to 150 of a 100 high scroller.
+                Scroller(0, 100, 100, false, { { "card", 0, 50, 100, 100, { { "seen", 0, 0, 100, 20, {} }, { "cut", 0, 35, 100, 20, {} }, { "gone", 0, 60, 100, 20, {} } }, clickable },
+                                               { "outside", 0, 120, 100, 50, { { "its child", 0, 0, 20, 20, {} } } } });
+            });
+        });
+        CHECK(bounds(h, "card") == (IntRect{ 0, 50, 100, 100 }));
+        CHECK(bounds(h, "seen") == (IntRect{ 0, 50, 100, 70 }) && visible(h, "seen"));
+        CHECK(bounds(h, "cut") == (IntRect{ 0, 85, 100, 100 }) && visible(h, "cut"));   // what is on screen of it
+        CHECK(bounds(h, "gone") == (IntRect{ 0, 110, 100, 130 }) && !visible(h, "gone"));   // reported, whole
+        CHECK(!h.ByText("outside") && !h.ByText("its child"));
+    }
+    {
+        // A child scrolled out lies over a node above the scroller, but covers nothing there.
+        Harness h;
+        h.Run([&] {
+            Box(Modifier{}, Alignment::TopStart(), false, [&] {
+                Place({ { "above", 0, 0, 100, 100, {} } });
+                Scroller(100, 100, 100, false, { { "card", 0, -100, 100, 200, { { "hidden part", 0, 0, 100, 100, {} }, { "shown part", 0, 100, 100, 100, {} } } } });
+            });
+        });
+        CHECK(bounds(h, "above") == (IntRect{ 0, 0, 100, 100 }));
+        CHECK(bounds(h, "hidden part") == (IntRect{ 0, 0, 100, 100 }) && !visible(h, "hidden part"));
+        CHECK(bounds(h, "shown part") == (IntRect{ 0, 100, 100, 200 }) && visible(h, "shown part"));
+    }
+    {
+        // An overlay over the lower half of the screen covers a card's child as it would any node.
+        Harness h;
+        h.Run([&] {
+            Box(Modifier{}, Alignment::TopStart(), false, [&] {
+                Scroller(0, 100, 100, false, { { "card", 0, -50, 100, 100, { { "child", 0, 50, 100, 50, {} } } } });
+                Place({ { "overlay", 0, 25, 100, 25, {} } });
+            });
+        });
+        CHECK(bounds(h, "child") == (IntRect{ 0, 0, 100, 25 }));
+    }
+    {
+        // Nor does a visible child's touch target take from a node above the scroller.
+        Harness h;
+        h.owner.Config().minimumTouchTargetSize = Dp(40);
+        h.Run([&] {
+            Box(Modifier{}, Alignment::TopStart(), false, [&] {
+                Place({ { "above", 60, 0, 20, 100, {} } });
+                Scroller(100, 100, 100, false, { { "card", 0, -30, 100, 60, { { "button", 60, 30, 20, 20, {}, true } } } });
+            });
+        });
+        CHECK(bounds(h, "above") == (IntRect{ 60, 0, 80, 100 }));
+    }
+}
+
 TEST(AccessibilityTextTraversalMovesByWords) {
     Harness h;
     h.Run([&] { Box(Label(SizeMod({}, Dp(200), Dp(20)), "hello big world")); });
@@ -279,6 +415,44 @@ TEST(AccessibilityTextTraversalMovesByWords) {
     CHECK(std::any_of(events.begin(), events.end(), [](const AccessibilityEvent& e) {
         return e.type == a11y::ViewTextTraversedAtMovementGranularity && e.fromIndex == 8 && e.toIndex == 9;
     }));
+}
+
+TEST(AccessibilityFocusClearsWhenItsNodeGoes) {
+    // accessibilityFocus_clearedWhenFocusedNodeDetached / ...HiddenFromAccessibility / ...retained.
+    for (bool leaves : { true, false }) {
+        Harness h;
+        rt::State<bool> gone{ false };
+        rt::State<int> other{ 0 };
+        h.Run([&] {
+            Column(Modifier{}, [&] {
+                Box(Label(SizeMod({}, Dp(50), Dp(20)), "other " + std::to_string(other.Get())), Alignment::TopStart(), false, {}, rt::Key(1));
+                if (leaves && gone.Get()) return;
+                Box(Semantics(SizeMod({}, Dp(50), Dp(20)), [hide = gone.Get()](SemanticsConfiguration& c) {
+                    c.text.push_back("focused");
+                    if (hide) c.hideFromAccessibility = true;
+                }), Alignment::TopStart(), false, {}, rt::Key(2));
+            });
+        });
+        const auto update = [&] {
+            rt::Observation::ApplyChanges();
+            h.d.RunPending();
+            h.Pump();
+            h.a11y.CheckForSemanticsChanges();
+            return h.a11y.TakeEvents();
+        };
+        update();
+        const auto* n = h.ByText("focused");
+        CHECK(n);
+        if (!n) return;
+        const int id = n->id;
+        CHECK(h.a11y.PerformAction(id, a11y::AccessibilityFocus));
+        h.a11y.TakeEvents();
+        other.Set(1);
+        CHECK(!Has(update(), a11y::ViewAccessibilityFocusCleared));   // a change elsewhere keeps it
+        gone.Set(true);
+        CHECK(Has(update(), a11y::ViewAccessibilityFocusCleared));
+        CHECK(!h.a11y.PerformAction(id, a11y::ClearAccessibilityFocus));   // nothing left to clear
+    }
 }
 
 TEST(AccessibilityPropertyChangesSendEvents) {

@@ -100,6 +100,7 @@ namespace kiln::ui {
         Rect boundsInRoot;                // SemanticsNode.boundsInRoot (clipped)
         Rect unclippedBoundsInRoot;
         Rect touchBoundsInRoot;
+        Rect clippedTouchBoundsInRoot;    // and clipped to a clipping ancestor of at least the minimum target
         bool isInMergingHiddenSubtree = false;
         bool hidden = false;              // isHidden
         bool important = false;           // isImportantForAccessibility

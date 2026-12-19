@@ -73,7 +73,7 @@ namespace kiln::ui {
         password = password || c.password;
         textEntryKey = textEntryKey || c.textEntryKey;
         selectableGroup = selectableGroup || c.selectableGroup;
-        isTraversalGroup = isTraversalGroup || c.isTraversalGroup;
+        if (!isTraversalGroup) isTraversalGroup = c.isTraversalGroup;
         // Actions: the parent's label and action, else the child's.
         Fill(onClick, c.onClick); Fill(onClickLabel, c.onClickLabel);
         Fill(onLongClick, c.onLongClick); Fill(onLongClickLabel, c.onLongClickLabel);
@@ -105,7 +105,7 @@ namespace kiln::ui {
 
     void SemanticsConfiguration::Overlay(const SemanticsConfiguration& o) {
         mergeDescendants = mergeDescendants || o.mergeDescendants;
-        isTraversalGroup = isTraversalGroup || o.isTraversalGroup;
+        if (o.isTraversalGroup) isTraversalGroup = o.isTraversalGroup;
         if (!o.contentDescription.empty()) contentDescription = o.contentDescription;
         if (!o.text.empty()) { text = o.text; textSpans = o.textSpans; }
         else if (!o.textSpans.empty()) textSpans = o.textSpans;
@@ -265,7 +265,7 @@ namespace kiln::ui {
         // test tag alone making a node), else only those with content.
         thread_local bool t_AllNodes = false, t_Uncovered = false;
         bool OwnConfig(LayoutNode& n, SemanticsConfiguration& out) {
-            return CalculateSemanticsConfiguration(n, out) && (t_AllNodes || (t_Uncovered && n.GetOwner() && n.GetOwner()->IsInteractionBarrier(n)) || out.HasContent() || out.mergeDescendants || out.isTraversalGroup);
+            return CalculateSemanticsConfiguration(n, out) && (t_AllNodes || (t_Uncovered && n.GetOwner() && n.GetOwner()->IsInteractionBarrier(n)) || out.HasContent() || out.mergeDescendants || out.isTraversalGroup.value_or(false));
         }
         // findCoordinatorToGetBounds: the space of the outermost semantics modifier that is
         // important for bounds (a merging one first when the node merges), else the node's inner

@@ -137,7 +137,7 @@ namespace kiln::ui {
 
         bool mergeDescendants = false;   // isMergingSemanticsOfDescendants
         bool clearAndSet = false;        // isClearingSemantics
-        bool isTraversalGroup = false;
+        std::optional<bool> isTraversalGroup;   // false: not one, also where a node would become one by itself
         std::vector<std::string> contentDescription;   // merged by concatenation
         std::vector<std::string> text;
         std::vector<TextSpanSemantics> textSpans;
