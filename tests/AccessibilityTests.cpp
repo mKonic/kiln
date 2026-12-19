@@ -494,6 +494,36 @@ TEST(AccessibilityRenderingInfoReportsTheBackgroundColour) {
     CHECK(plain && !plain->config.backgroundColor && !plain->config.shape);
 }
 
+TEST(AccessibilityShapeComesFromLayersThatClip) {
+    // SimpleGraphicsLayerModifier / BlurNode applySemantics: the shape of a layer that clips to
+    // it; one that only has a shape (for its shadow, say) gives none.
+    Harness h;
+    const auto rounded = RoundedCorner(Dp(6));
+    rt::State<bool> clips{ true };
+    h.Run([&] {
+        Column(Modifier{}, [&] {
+            GraphicsLayerParams shapeOnly;
+            shapeOnly.clipShape = rounded;
+            Box(Label(Clip(SizeMod({}, Dp(40), Dp(20)), rounded), "clip"));
+            Box(Label(GraphicsLayer(SizeMod({}, Dp(40), Dp(20)), shapeOnly), "shape only"));
+            Box(Label(GraphicsLayer(SizeMod({}, Dp(40), Dp(20)), [&](GraphicsLayerParams& p) { p.clip = clips.Get(); p.clipShape = rounded; }), "block"));
+            Box(Label(Blur(SizeMod({}, Dp(40), Dp(20)), Dp(4), BlurredEdgeTreatment::Of(rounded)), "blur"));
+            Box(Label(BackdropBlur(SizeMod({}, Dp(40), Dp(20)), Dp(4), BlurredEdgeTreatment::Of(rounded)), "backdrop"));
+            Box(Label(BackdropBlur(SizeMod({}, Dp(40), Dp(20)), Dp(4), BlurredEdgeTreatment::Unbounded()), "unbounded"));
+        });
+    });
+    const auto shape = [&](const char* text) -> std::shared_ptr<const gfx::Shape> {
+        const AccessibilityNode* n = h.ByText(text);
+        CHECK(n);
+        return n ? n->config.shape : nullptr;
+    };
+    for (const char* text : { "clip", "block", "blur", "backdrop" }) CHECK(shape(text) == rounded);
+    CHECK(!shape("shape only") && !shape("unbounded"));
+    clips.Set(false);
+    h.Pump();
+    CHECK(!shape("block"));
+}
+
 TEST(AccessibilityShapeIsPlacedAtItsModifierWithTheRealOutline) {
     // calculateShapeBoundsInRoot and Outline.toRegion: the shape modifier's unclipped bounds,
     // not the node's, and the path itself rather than its bounding box.

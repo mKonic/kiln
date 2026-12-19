@@ -1372,16 +1372,7 @@ namespace kiln::ui {
         BeginLayerImpl(bounds, alpha, clipPath, false, blend, colorFilter);
     }
 
-    void DrawScope::BeginLayerImpl(Rect bounds, float alpha, const gfx::Path* clipPath, bool forClip, gfx::BlendMode blend,
-                                   const gfx::ColorFilter* colorFilter) {
-        // A clip's layer composites at full alpha; its content keeps drawing with the current one.
-        // It also carries the enclosing blend mode to its composite.
-        Layer l{ m_State, forClip ? 1.0f : alpha * m_State.alpha, {}, false, nullptr, m_State.m, forClip,
-                 forClip ? m_State.blend : blend, colorFilter ? std::make_shared<gfx::ColorFilter>(*colorFilter) : nullptr };
-        if (clipPath) {
-            l.clip = std::make_shared<gfx::Path>(*clipPath);
-            bounds = bounds.Intersect(clipPath->Bounds());
-        }
+    Rect DrawScope::LayerDeviceRect(Rect bounds) const {
         // Device bounding box of the local bounds, within the viewport and the device-space clip.
         Rect d{ 1e30f, 1e30f, -1e30f, -1e30f };
         for (const Offset q : { Offset{ bounds.left, bounds.top }, Offset{ bounds.right, bounds.top },
@@ -1397,6 +1388,20 @@ namespace kiln::ui {
         if (m_State.clip)
             d = d.Intersect({ std::floor(m_State.clipOuter.left), std::floor(m_State.clipOuter.top),
                               std::ceil(m_State.clipOuter.right), std::ceil(m_State.clipOuter.bottom) });
+        return d;
+    }
+
+    void DrawScope::BeginLayerImpl(Rect bounds, float alpha, const gfx::Path* clipPath, bool forClip, gfx::BlendMode blend,
+                                   const gfx::ColorFilter* colorFilter) {
+        // A clip's layer composites at full alpha; its content keeps drawing with the current one.
+        // It also carries the enclosing blend mode to its composite.
+        Layer l{ m_State, forClip ? 1.0f : alpha * m_State.alpha, {}, false, nullptr, m_State.m, forClip,
+                 forClip ? m_State.blend : blend, colorFilter ? std::make_shared<gfx::ColorFilter>(*colorFilter) : nullptr };
+        if (clipPath) {
+            l.clip = std::make_shared<gfx::Path>(*clipPath);
+            bounds = bounds.Intersect(clipPath->Bounds());
+        }
+        const Rect d = LayerDeviceRect(bounds);
         if (m_Target.quads && !d.Empty() && l.alpha > 0 && m_State.alpha > 0) {
             l.device = d;
             l.active = true;
@@ -1511,7 +1516,24 @@ namespace kiln::ui {
             }
             return true;
         };
+        // Back to the layer's own pixels, for what is measured in them.
+        auto fullSize = [&] {
+            if (cw == w && ch == h) return true;
+            q.BeginLayer(x, y, w, h);
+            q.DrawAtlas(rect, uvNow(r), *r.page, { 1, 1, 1, 1 }, QuadRenderer::Mode::Color);
+            r = q.EndLayer();
+            cw = w; ch = h;
+            return r.page != nullptr;
+        };
         for (const LayerBlur& b : blurs) {
+            // BlurShaders.MaxGrainAmplitude; the shader takes the cell's size and it as one number.
+            const float grain = b.grain > 0 ? float(std::max(b.grainCell, 1)) + std::min(b.grain, 1.0f) * 0.1767767f : 0.0f;
+            if (b.intensity) {
+                if (!fullSize()) { ApplyClip(); return; }
+                r = { ProgressiveBlur(r.page, l.device, b, grain), {} };
+                if (!r.page) { ApplyClip(); return; }
+                continue;
+            }
             // Sigmas in the image's current texels.
             float sx = b.sigmaX * std::hypot(m.a, m.b) * float(cw) / float(w), sy = b.sigmaY * std::hypot(m.c, m.d) * float(ch) / float(h);
             if (sx > kMaxSigma || sy > kMaxSigma) {
@@ -1531,6 +1553,14 @@ namespace kiln::ui {
                 r = q.EndLayer();
                 if (!r.page) { ApplyClip(); return; }
             }
+            if (grain > 0 && (sx > 0 || sy > 0)) {
+                const kiln::RectF uv = uvNow(r);
+                q.BeginLayer(x, y, w, h);
+                q.DrawGrain(rect, uv, *r.page, grain);
+                r = q.EndLayer();
+                cw = w; ch = h;
+                if (!r.page) { ApplyClip(); return; }
+            }
         }
         ApplyClip();
         // An offset commutes with the blurs (the image's edges move with it).
@@ -1540,51 +1570,43 @@ namespace kiln::ui {
         q.SetTransform({});
     }
 
-    void DrawScope::EndLayerProgressiveBlur(float maxRadius, const gfx::Brush& intensity, bool decal) {
-        if (m_Recording) { m_Recording->push_back([=](DrawScope& d) { d.EndLayerProgressiveBlur(maxRadius, intensity, decal); }); return; }
-        EndClipLayers();
-        if (m_Layers.empty()) return;
-        Layer l = m_Layers.back();
-        m_Layers.pop_back();
-        MaskLayer(l);
-        m_State = l.saved;
-        if (!l.active) { ApplyClip(); return; }
+    // A progressive blur of `image`, the layer over `device`, under the state the layer began in.
+    const AtlasPage* DrawScope::ProgressiveBlur(const AtlasPage* image, Rect device, const LayerBlur& b, float grain) {
+        QuadRenderer::LayerResult r{ image, {} };
         QuadRenderer& q = *m_Target.quads;
-        QuadRenderer::LayerResult r = q.EndLayer();
-        if (!r.page) { ApplyClip(); return; }
-        const kiln::RectF rect{ l.device.left, l.device.top, l.device.Width(), l.device.Height() };
-        const int x = int(l.device.left), y = int(l.device.top), w = int(l.device.Width()), h = int(l.device.Height());
+        const kiln::RectF rect{ device.left, device.top, device.Width(), device.Height() };
+        const int x = int(device.left), y = int(device.top), w = int(device.Width()), h = int(device.Height());
         // An image or composite intensity is painted into a layer over the same pixels, whose
         // alpha the passes read; a gradient is evaluated in the passes, in device space.
         const AtlasPage* mask = nullptr;
-        if (intensity.IsLayered()) {
+        if (b.intensity->IsLayered()) {
             Save();
             m_State.alpha = 1;
             m_State.blend = gfx::BlendMode::SrcOver;
             q.BeginLayer(x, y, w, h);
             Rect local{ 1e30f, 1e30f, -1e30f, -1e30f };
             const gfx::Matrix inv = Inverse(m_State.m);
-            for (const Offset c : { Offset{ l.device.left, l.device.top }, Offset{ l.device.right, l.device.top },
-                                    Offset{ l.device.left, l.device.bottom }, Offset{ l.device.right, l.device.bottom } }) {
+            for (const Offset c : { Offset{ device.left, device.top }, Offset{ device.right, device.top },
+                                    Offset{ device.left, device.bottom }, Offset{ device.right, device.bottom } }) {
                 const Offset p = inv.Map(c);
                 local = { std::min(local.left, p.x), std::min(local.top, p.y), std::max(local.right, p.x), std::max(local.bottom, p.y) };
             }
-            PaintBrush(local, intensity);
+            PaintBrush(local, *b.intensity);
             mask = q.EndLayer().page;
             Restore();
-            if (!mask) { ApplyClip(); return; }
+            if (!mask) return nullptr;
         }
         QuadRenderer::Paint paint;
         Color solid;
         float unused;
         if (mask) {
             paint.kind = QuadRenderer::Paint::Kind::Color;
-        } else if (!MakePaint(intensity, 1, &paint, solid, unused)) {
+        } else if (!MakePaint(*b.intensity, 1, &paint, solid, unused)) {
             paint.kind = QuadRenderer::Paint::Kind::Linear;   // constant intensity: a flat ramp
             const gfx::Brush flat = gfx::Brush::LinearGradient({ solid, solid }, { 0, 0 }, { 1, 0 });
             MakePaint(flat, 1, &paint, solid, unused);
         }
-        const gfx::Matrix& m = l.saved.m;
+        const gfx::Matrix& m = m_State.m;
         auto uvOf = [&](const QuadRenderer::LayerResult& lr) {
             return kiln::RectF{ 0, 0, rect.w / float(lr.page->Width()), rect.h / float(lr.page->Height()) };
         };
@@ -1595,12 +1617,56 @@ namespace kiln::ui {
             const float scale = pass == 0 ? std::hypot(m.a, m.b) : std::hypot(m.c, m.d);
             q.BeginLayer(x, y, w, h);
             const float su = pass == 0 ? 1.0f / float(r.page->Width()) : 0, sv = pass == 0 ? 0 : 1.0f / float(r.page->Height());
-            q.DrawProgressiveBlur(rect, uvOf(r), *r.page, su, sv, std::min(maxRadius * scale, 150.0f), decal, paint, mask);
+            q.DrawProgressiveBlur(rect, uvOf(r), *r.page, su, sv, std::min(b.maxRadius * scale, 150.0f), b.decal, paint, mask, pass == 1 ? grain : 0);
             r = q.EndLayer();
-            if (!r.page) { ApplyClip(); return; }
+            if (!r.page) return nullptr;
         }
-        ApplyClip();
-        CompositeLayer(l, rect, uvOf(r), *r.page);
+        return r.page;
+    }
+
+    void DrawScope::CaptureBackdrop(Rect bounds) {
+        if (m_Recording) { m_Recording->push_back([bounds](DrawScope& d) { d.CaptureBackdrop(bounds); }); return; }
+        Backdrop b{ bounds, LayerDeviceRect(bounds), {} };
+        if (m_Target.quads && !b.device.Empty() && m_State.alpha > 0) {
+            QuadRenderer& q = *m_Target.quads;
+            std::vector<float> alphas{ 1 };   // the window, then each open layer at what it will composite with
+            for (const Layer& l : m_Layers) if (l.active) alphas.push_back(l.alpha);
+            for (std::size_t i = 0; i < q.OpenTargets(); ++i)
+                if (const AtlasPage* page = q.CopyTarget(i, int(b.device.left), int(b.device.top), int(b.device.Width()), int(b.device.Height())))
+                    b.levels.push_back({ page, i < alphas.size() ? alphas[i] : 1.0f });
+        }
+        m_Backdrops.push_back(std::move(b));
+    }
+
+    void DrawScope::DrawBackdrop(const std::vector<LayerBlur>& blurs, Offset offset) {
+        if (m_Recording) { m_Recording->push_back([blurs, offset](DrawScope& d) { d.DrawBackdrop(blurs, offset); }); return; }
+        if (m_Backdrops.empty()) return;
+        const Backdrop b = std::move(m_Backdrops.back());
+        m_Backdrops.pop_back();
+        if (!m_Target.quads) {
+            if (auto* probe = detail::DrawInspection::current) probe->Backdrop(m_State.m, b.bounds, blurs, offset);
+            return;
+        }
+        if (b.levels.empty()) return;
+        // Decal blurs fade out past what was captured.
+        Rect around = b.bounds;
+        for (const LayerBlur& blur : blurs)
+            if (blur.decal && !blur.intensity)
+                around = { around.left - 3 * blur.sigmaX, around.top - 3 * blur.sigmaY, around.right + 3 * blur.sigmaX, around.bottom + 3 * blur.sigmaY };
+        BeginLayer(around, 1);
+        if (m_Layers.back().active) {
+            // Whole pixels, so the effect reads no half covered edge; a turned layer keeps its own.
+            m_State.clip = false;
+            if (!AxisAligned()) ClipRect(b.bounds);
+            ApplyClip();
+            ApplyBlend(gfx::BlendMode::SrcOver);
+            m_Target.quads->SetTransform({});
+            const kiln::RectF rect{ b.device.left, b.device.top, b.device.Width(), b.device.Height() };
+            for (const auto& [page, alpha] : b.levels)
+                m_Target.quads->DrawAtlas(rect, { 0, 0, rect.w / float(page->Width()), rect.h / float(page->Height()) }, *page, { alpha, alpha, alpha, alpha },
+                                          QuadRenderer::Mode::Color);
+        }
+        EndLayerEffects(blurs, offset);
     }
 
     void DrawScope::EndLayer(float stretchX, float stretchY) {

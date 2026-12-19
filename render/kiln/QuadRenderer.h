@@ -116,12 +116,15 @@ namespace kiln {
         // One Gaussian pass over a layer: `step` is one texel along the pass axis in uv, `sigma` in
         // texels; outside the layer the edge repeats, or with `decal` is transparent.
         void DrawBlur(const RectF& rect, const RectF& uv, const AtlasPage& page, float alpha, float stepU, float stepV, float sigma, bool decal);
+        // Film grain over a layer: `grain` is the noise cell's size in pixels plus its amplitude
+        // (below 1); 0 for none.
+        void DrawGrain(const RectF& rect, const RectF& uv, const AtlasPage& page, float grain);
         // A progressive blur pass: the radius at each pixel is maxRadius (texels) times the alpha
         // of `intensity` (a gradient paint) there; Compose's sigma = radius / 2.
         // With `intensityMask` (a layer over the same pixels as `page`), its alpha is the
         // intensity instead.
         void DrawProgressiveBlur(const RectF& rect, const RectF& uv, const AtlasPage& page, float stepU, float stepV, float maxRadius,
-                                 bool decal, const Paint& intensity, const AtlasPage* intensityMask = nullptr);
+                                 bool decal, const Paint& intensity, const AtlasPage* intensityMask = nullptr, float grain = 0);
         // RippleShader (frameworks/base RippleShader.java) filling the circle HWUI's drawRipple
         // draws (AnimatedDrawables.h): centre `origin`, radius `radius`, local space. maxRadius,
         // width and height are the shader's in_maxRadius and resolution; the colour is straight
@@ -170,6 +173,10 @@ namespace kiln {
         void BeginLayer(int x, int y, int width, int height);
         struct LayerResult { const AtlasPage* page = nullptr; RectF uv; };
         LayerResult EndLayer();
+        // What the target `level` (0: the window, then the open layers) holds so far, over the
+        // device rect. The page starts at that rect's left and top.
+        std::size_t OpenTargets() const { return m_Stack.size(); }
+        const AtlasPage* CopyTarget(std::size_t level, int x, int y, int width, int height);
 
         // Ink measurement: between BeginMeasure and EndMeasure nothing is drawn; each quad and
         // triangle adds its device bounds (after transform and clip), and a layer the bounds it
@@ -225,6 +232,7 @@ namespace kiln {
         const AtlasPage* DestinationCopy(const Instance& instance);
         // The same within target pixels [x0, x1) x [y0, y1).
         const AtlasPage* DestinationCopy(float x0, float y0, float x1, float y1);
+        const AtlasPage* DestinationCopy(float x0, float y0, float x1, float y1, std::size_t level);
         struct PooledLayer;
         PooledLayer& AcquireLayer(int width, int height);
         struct PooledLayer {

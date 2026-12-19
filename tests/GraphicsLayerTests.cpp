@@ -5,6 +5,8 @@
 
 #include "kiln/foundation/GraphicsLayer.h"
 #include "kiln/foundation/Layouts.h"
+#include "kiln/foundation/Shapes.h"
+#include "kiln/ui/DrawInspection.h"
 
 using namespace kiln;
 using namespace kiln::foundation;
@@ -94,4 +96,86 @@ TEST(BlurRadiusSpecShaderComparesByIdentity) {
     bool threw = false;
     try { (void)BlurRadiusSpec::Shader(ui::Dp(-1), block); } catch (const std::invalid_argument&) { threw = true; }
     CHECK(threw);
+}
+
+namespace {
+    struct BackdropProbe : ui::detail::DrawInspection {
+        struct Call { gfx::Matrix m; ui::Rect bounds; std::vector<ui::DrawScope::LayerBlur> blurs; ui::Offset offset; };
+        std::vector<Call> calls;
+        std::vector<std::string> order;
+        void Backdrop(const gfx::Matrix& m, ui::Rect r, const std::vector<ui::DrawScope::LayerBlur>& b, ui::Offset o) override {
+            calls.push_back({ m, r, b, o });
+            order.push_back("backdrop");
+        }
+        void Rectangle(const gfx::Matrix&, ui::Rect, ui::Color) override { order.push_back("content"); }
+        void Layer(const gfx::Matrix&, ui::Rect, float) override { order.push_back("layer"); }
+        // Draws a 100 x 40 layer holding one rectangle, at 2 px a dp.
+        void Run(const GraphicsLayerParams& p) {
+            calls.clear();
+            order.clear();
+            ui::ContentDrawScope scope(ui::Density{ 2, 1 }, ui::LayoutDirection::Ltr, ui::DrawTarget{});
+            scope.SetSize({ 100, 40 });
+            auto* previous = std::exchange(current, this);
+            foundation::detail::DrawWithLayerParams(scope, p, [&] { scope.DrawRect(ui::Color::Red(), {}, { 100, 40 }); });
+            current = previous;
+        }
+    };
+    float Sigma(float radius) { return 0.57735f * radius + 0.5f; }
+}
+
+TEST(BackdropEffectDrawsUnderTheContent) {
+    BackdropProbe probe;
+    GraphicsLayerParams p;
+    p.translationX = 7;
+    p.backdropRenderEffect = RenderEffect::Blur(10, 0);
+    probe.Run(p);
+    CHECK(probe.order == (std::vector<std::string>{ "backdrop", "content" }));
+    if (probe.calls.size() != 1) return;
+    const auto& c = probe.calls[0];
+    CHECK(c.m.e == 7 && c.bounds == (ui::Rect{ 0, 0, 100, 40 }) && c.blurs.size() == 1);
+    CHECK(c.blurs[0].sigmaX == Sigma(10) && c.blurs[0].sigmaY == 0 && !c.blurs[0].decal && !c.blurs[0].intensity);
+    // With the layer's own alpha and effect, it is part of the layer's image.
+    p.alpha = 0.5f;
+    probe.Run(p);
+    CHECK(probe.order == (std::vector<std::string>{ "layer", "backdrop", "content" }));
+    p.renderEffect = RenderEffect::Blur(4, 4);
+    probe.Run(p);
+    CHECK(probe.order == (std::vector<std::string>{ "layer", "backdrop", "content" }));
+    // A fading blur reads its reach past the bounds and outsets; a chain runs input first.
+    GraphicsLayerParams chain;
+    chain.outsets = LayerOutsets::Symmetric(ui::Dp(0), ui::Dp(5));
+    chain.backdropRenderEffect = RenderEffect::Offset(3, 4, std::make_shared<RenderEffect>(
+        RenderEffect::Blur(2, 2, gfx::TileMode::Decal, std::make_shared<RenderEffect>(RenderEffect::Blur(6, 6)))));
+    probe.Run(chain);
+    CHECK(probe.calls.size() == 1 && probe.calls[0].blurs.size() == 2 && probe.calls[0].offset == (ui::Offset{ 3, 4 }));
+    if (probe.calls.size() != 1 || probe.calls[0].blurs.size() != 2) return;
+    CHECK(probe.calls[0].blurs[0].sigmaX == Sigma(6) && probe.calls[0].blurs[1].decal);
+    CHECK_NEAR(probe.calls[0].bounds.left, -10 - 3 * Sigma(2), 1e-4);
+    CHECK_NEAR(probe.calls[0].bounds.bottom, 40 + 3 * Sigma(2), 1e-4);
+    // Nothing to do: nothing captured.
+    GraphicsLayerParams none;
+    none.backdropRenderEffect = RenderEffect::Blur(0, 0);
+    probe.Run(none);
+    CHECK(probe.calls.empty() && probe.order == (std::vector<std::string>{ "content" }));
+}
+
+TEST(BlurSpecsBecomeRenderEffectsWithGrain) {
+    BackdropProbe probe;
+    GraphicsLayerParams p;
+    p.backdropRenderEffect = BlurRadiusSpec::Uniform(ui::Dp(5)).CreateRenderEffect(gfx::TileMode::Clamp, 0.5f);
+    probe.Run(p);
+    CHECK(probe.calls.size() == 1 && probe.calls[0].blurs.size() == 1);
+    if (probe.calls.size() != 1 || probe.calls[0].blurs.size() != 1) return;
+    CHECK(probe.calls[0].blurs[0].sigmaX == Sigma(10) && probe.calls[0].blurs[0].grain == 0.5f && probe.calls[0].blurs[0].grainCell == 1);
+    const BlurRadiusSpec gradient = BlurRadiusSpec::VerticalGradient(ui::Dp(10), ui::Dp(40));
+    p.backdropRenderEffect = gradient.CreateRenderEffect(gfx::TileMode::Decal, 7);
+    probe.Run(p);
+    CHECK(probe.calls.size() == 1 && probe.calls[0].blurs.size() == 1);
+    if (probe.calls.size() != 1 || probe.calls[0].blurs.size() != 1) return;
+    const auto& b = probe.calls[0].blurs[0];
+    CHECK(b.intensity && b.maxRadius == 80 && b.decal && b.grain == 1);
+    CHECK(b.intensity->colors.size() == 2 && (b.intensity->colors[0].argb >> 24) == 64 && (b.intensity->colors[1].argb >> 24) == 255);
+    CHECK(probe.calls[0].bounds == (ui::Rect{ 0, 0, 100, 40 }));   // a varying blur stays in the bounds
+    CHECK(gradient.CreateRenderEffect(gfx::TileMode::Clamp, NAN).grainIntensity == 0);
+    CHECK(gradient.CreateRenderEffect() == gradient.CreateRenderEffect() && !(gradient.CreateRenderEffect() == gradient.CreateRenderEffect(gfx::TileMode::Decal)));
 }

@@ -386,12 +386,17 @@ namespace kiln {
         last.paint[0] = su; last.paint[1] = sv; last.paint[2] = sigma; last.paint[3] = decal ? 1.0f : 0.0f;
     }
 
+    void QuadRenderer::DrawGrain(const RectF& r, const RectF& uv, const AtlasPage& page, float grain) {
+        DrawBlur(r, uv, page, 1, 0, 0, 0, false);
+        if (!Measuring()) Current().instances.back().paint2[0] = grain;
+    }
+
     void QuadRenderer::DrawProgressiveBlur(const RectF& r, const RectF& uv, const AtlasPage& page, float su, float sv, float maxRadius,
-                                           bool decal, const Paint& intensity, const AtlasPage* intensityMask) {
+                                           bool decal, const Paint& intensity, const AtlasPage* intensityMask, float grain) {
         // Pass parameters ride in the colour; the intensity gradient in the paint slots (kind 4:
         // the mask's alpha, bound in the destination slot).
         m_PushAux = intensityMask;
-        Push({ { r.x, r.y, r.w, r.h }, { uv.x, uv.y, uv.x + uv.w, uv.y + uv.h }, { su, sv, maxRadius, 1 },
+        Push({ { r.x, r.y, r.w, r.h }, { uv.x, uv.y, uv.x + uv.w, uv.y + uv.h }, { su, sv, maxRadius, grain },
                { decal ? 1.0f : 0.0f, float(Mode::ProgressiveBlur), -1, 0 }, {}, {}, {}, {}, {}, {}, {}, {} }, &page, &intensity);
         m_PushAux = nullptr;
         if (intensityMask && !Measuring()) Current().instances.back().paint2[0] = 4;
@@ -515,8 +520,17 @@ namespace kiln {
         return DestinationCopy(x0, y0, x1, y1);
     }
 
-    const AtlasPage* QuadRenderer::DestinationCopy(float x0, float y0, float x1, float y1) {
-        const std::size_t index = m_Stack.back();
+    const AtlasPage* QuadRenderer::CopyTarget(std::size_t level, int x, int y, int w, int h) {
+        if (Measuring() || level >= m_Stack.size()) return nullptr;
+        const Target& t = m_Targets[m_Stack[level]];
+        const float x0 = float(x) - t.origin[0], y0 = float(y) - t.origin[1];
+        return DestinationCopy(x0, y0, x0 + float(w), y0 + float(h), level);
+    }
+
+    const AtlasPage* QuadRenderer::DestinationCopy(float x0, float y0, float x1, float y1) { return DestinationCopy(x0, y0, x1, y1, m_Stack.size() - 1); }
+
+    const AtlasPage* QuadRenderer::DestinationCopy(float x0, float y0, float x1, float y1, std::size_t level) {
+        const std::size_t index = m_Stack[level];
         const Target& cur = m_Targets[index];
         const float ox = cur.origin[0], oy = cur.origin[1], tw = cur.size[0], th = cur.size[1];
         // A copy of just the pixels the draw covers, at their device position: the blend reads

@@ -55,6 +55,26 @@ or `AlignInBox`.
 | `OffsetMod(m, x, y)` | Moves the content without changing its layout |
 | `Spacer(modifier)` | An empty composable that takes space |
 
+## Blur
+
+`Blur` blurs a composable's own content. `BackdropBlur` blurs what is drawn behind it and
+keeps its content sharp, like frosted glass. The edge treatment clips the blur to a shape;
+add a see-through background after it to tint the glass:
+
+```cpp
+const auto card = RoundedCorner(Dp(16));
+Box(Padding(Background(BackdropBlur(Modifier{}, BlurRadiusSpec::Uniform(Dp(20)), BlurredEdgeTreatment::Of(card), 0.3f),
+                       Color(0x66ffffffu), card), Dp(16)),
+    Alignment::Center(), false, [] { Text("Now playing"); });
+```
+
+The last argument adds film grain, from 0 to 1. Other `BlurRadiusSpec`s change the radius
+across the composable, such as `VerticalGradient(Dp(0), Dp(20))`. To animate a blur, pass a
+block that sets `blurRadiusSpec` from state: it redraws without composing again.
+
+`BackdropBlur` sees what was drawn earlier in the same window, not other windows or
+external surfaces. Layers rotated in 3D draw without it.
+
 ## Scrolling
 
 `VerticalScroll` and `HorizontalScroll` make content larger than the screen scroll:

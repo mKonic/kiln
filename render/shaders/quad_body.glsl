@@ -333,8 +333,28 @@ vec4 blurTap(vec2 uv, vec2 lo, vec2 hi, bool decal) {
     return texture(uAtlas, clamp(uv, lo, hi));
 }
 
+// Film grain on a blurred image (BlurShaders.kt grainCoreSkSl): triangular noise per cell of whole
+// pixels, fading out near black and white. `grain` is the cell size plus the amplitude (below 1).
+float triNoise(vec2 cell) {
+    cell += vec2(13.37, 29.71);
+    vec3 p3 = fract(cell.xyx * vec3(0.1031, 0.1030, 0.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    vec2 h = fract((p3.xx + p3.yz) * p3.zy);
+    return (h.x + h.y) - 1.0;
+}
+vec4 applyGrain(vec4 color, float grain, float localIntensity) {
+    if (grain < 1.0 || localIntensity <= 0.0 || color.a <= 0.0) return color;
+    float size = floor(grain), amplitude = grain - size;
+    vec3 straight = color.rgb / color.a;
+    float luma = clamp(dot(straight, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+    float weight = smoothstep(0.0, 0.12, luma) * (1.0 - smoothstep(0.88, 1.0, luma));
+    float delta = triNoise(floor((vLocal + vHalf) / size)) * (amplitude * localIntensity * weight);
+    return vec4(clamp(straight + delta, 0.0, 1.0) * color.a, color.a);
+}
+
 vec4 blurPass() {
     vec2 dir = vPaint.xy;   // one texel along the pass axis, in uv
+    if (vPaint.z <= 0.0) return applyGrain(texture(uAtlas, vUv), vPaint2.x, 1.0);   // the grain alone
     float sigma = vPaint.z;
     bool decal = vPaint.w > 0.5;
     vec2 lo = vUvMin + 0.5 * abs(dir), hi = vUvMax - 0.5 * abs(dir);
@@ -371,6 +391,7 @@ vec4 progressiveBlurPass() {
     vec4 result = texture(uAtlas, vUv);
     float r = floor(radius);
     if (r < 1.0) return result;
+    float grainHere = clamp(intensity, 0.0, 1.0) * smoothstep(1.0, 2.0, radius);
     float sigma = max(radius / 2.0, 1.0);
     float weightSum = 1.0;
     for (float i = 1.0; i < 150.0; i += 2.0) {
@@ -393,7 +414,7 @@ vec4 progressiveBlurPass() {
         weightSum += ow * max(m, unbounded);
         if (m > 0.0) result += ow * texture(uAtlas, uv);
     }
-    return result / weightSum;
+    return applyGrain(result / weightSum, vColor.w, grainHere);
 }
 
 vec4 stretchComposite() {

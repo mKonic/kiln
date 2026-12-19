@@ -685,7 +685,7 @@ namespace kiln::foundation {
                 return block == o.block && refreshHandle == o.refreshHandle && shadowElevationDp == o.shadowElevationDp && (block || static_cast<const GraphicsLayerParams&>(*this) == o);
             }
         };
-        struct LayerNode final : ModifierNode, DrawModifier {
+        struct LayerNode final : ModifierNode, DrawModifier, ui::SemanticsModifier {
             LayerSpec params;
             explicit LayerNode(LayerSpec p) : params(std::move(p)) { Resolve(); }
             void OnParamsChanged() { Resolve(); InvalidateDraw(); InvalidateSemantics(); Hook(); }
@@ -720,6 +720,17 @@ namespace kiln::foundation {
             }
             Size m_Size;
             bool ClipsChildren() const override { return params.clip; }
+            // A layer that clips tells accessibility its shape; without the clip it may only draw one.
+            ui::SemanticsModifier* AsSemantics() override { return params.clip ? this : nullptr; }
+            bool IsImportantForBounds() const override { return false; }
+            void ApplySemantics(ui::SemanticsConfiguration& c) override {
+                if (params.clipShape) { c.shape = params.clipShape; return; }
+                // One object per shape, so equal semantics compare equal.
+                if (!m_SemanticsShape || !(m_SemanticsCorners == params.shape)) m_SemanticsShape = CornerShapeAsShape(m_SemanticsCorners = params.shape);
+                c.shape = m_SemanticsShape;
+            }
+            ShapePtr m_SemanticsShape;
+            CornerShape m_SemanticsCorners;
             float LayerAlpha() const override { return params.alpha; }
             // translate(t) * translate(pivot) * rotate * scale * translate(-pivot).
             bool LayerTransform(Size size, gfx::Matrix& out) const override {
@@ -790,9 +801,20 @@ namespace kiln::foundation {
                                      rr->bottomLeft.x == rr->bottomLeft.y))
                         clipPath = outline->ToPath();   // elliptical corners: no analytic clip
                 }
+                // Seen without the layer's own shadow.
+                std::optional<Effects> backdrop;
+                if (params.backdropRenderEffect) {
+                    backdrop = ResolveEffects(s, size, *params.backdropRenderEffect);
+                    if (backdrop->blurs.empty() && backdrop->offset == Offset{}) backdrop.reset();
+                    else s.CaptureBackdrop(Grown(OutsetBounds(s, size), *backdrop));
+                }
+                const auto drawContent = [&] {
+                    if (backdrop) s.DrawBackdrop(backdrop->blurs, backdrop->offset);
+                    s.DrawContent();
+                };
                 if (ShadowElevationPx(s) > 0) DrawElevationShadow(s, size);
-                if (params.renderEffect || params.progressiveBlur) {
-                    DrawBlurred(s, size, clipPath ? &*clipPath : nullptr, outline ? &*outline : nullptr);
+                if (params.renderEffect) {
+                    DrawBlurred(s, size, clipPath ? &*clipPath : nullptr, outline ? &*outline : nullptr, drawContent);
                     s.Restore();
                     return;
                 }
@@ -803,7 +825,7 @@ namespace kiln::foundation {
                                             params.blendMode, Filter());
                 else if (params.alpha < 1) s.MultiplyAlpha(params.alpha);   // ModulateAlpha
                 if (params.clip && !clipPath) ClipToShape(s, size, outline ? &*outline : nullptr);
-                s.DrawContent();
+                drawContent();
                 if (offscreen) s.EndLayer();
                 s.Restore();
             }
@@ -848,86 +870,88 @@ namespace kiln::foundation {
                     s.ClipRect({ 0, 0, size.width, size.height }, CornerRadiusPx(params.shape, size, s));
                 }
             }
-            // A render effect works on the layer's image; the clip shape then clips the result
-            // (HWUI clips the layer draw to the outline), so it wraps the effect.
-            void DrawBlurred(ContentDrawScope& s, Size size, const gfx::Path* clipPath, const gfx::Outline* outline) {
-                if (params.progressiveBlur && params.progressiveBlur->kind != BlurRadiusSpec::Kind::Uniform) {
-                    DrawProgressive(s, size, clipPath, outline);
-                    return;
-                }
-                // The chain, input first: blurs in order and the summed offset.
+            // An effect chain, input first, in this draw's pixels: the blurs in order, the summed
+            // offset, and how far Decal blurs spread past the image.
+            struct Effects { std::vector<DrawScope::LayerBlur> blurs; Offset offset; float marginX = 0, marginY = 0; };
+            static Rect Grown(Rect r, const Effects& e) { return { r.left - e.marginX, r.top - e.marginY, r.right + e.marginX, r.bottom + e.marginY }; }
+            static Effects ResolveEffects(const ContentDrawScope& s, Size size, const RenderEffect& effect) {
                 std::vector<const RenderEffect*> chain;
-                for (const RenderEffect* e = &*params.renderEffect; e; e = e->input.get()) chain.push_back(e);
-                std::vector<DrawScope::LayerBlur> blurs;
-                Offset offset;
-                float marginX = 0, marginY = 0;
+                for (const RenderEffect* e = &effect; e; e = e->input.get()) chain.push_back(e);
+                Effects out;
                 for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
                     const RenderEffect& e = **it;
                     const float k = e.inDp ? s.ToPx(Dp(1)) : 1.0f;
-                    if (e.kind == RenderEffect::Kind::Offset) { offset = offset + Offset{ e.x * k, e.y * k }; continue; }
-                    // HWUI Blur::convertRadiusToSigma.
-                    auto sigma = [](float r) { return r > 0 ? 0.57735f * r + 0.5f : 0.0f; };
-                    const DrawScope::LayerBlur b{ sigma(e.x * k), sigma(e.y * k), e.edgeTreatment == gfx::TileMode::Decal };
-                    // Decal lets the blur spread 3 sigma past the image (SkBlurImageFilter bounds).
-                    if (b.decal) { marginX += 3 * b.sigmaX; marginY += 3 * b.sigmaY; }
-                    blurs.push_back(b);
+                    if (e.kind == RenderEffect::Kind::Offset) { out.offset = out.offset + Offset{ e.x * k, e.y * k }; continue; }
+                    DrawScope::LayerBlur b;
+                    b.decal = e.edgeTreatment == gfx::TileMode::Decal;
+                    b.grain = e.grainIntensity;
+                    b.grainCell = std::max(1, ui::RoundJava(0.5f * s.ToPx(Dp(1))));   // BlurShaders.GrainCellDp
+                    if (e.kind == RenderEffect::Kind::Progressive) {
+                        if (!e.spec || !ProgressiveIntensity(s, size, *e.spec, b)) continue;
+                    } else {
+                        // HWUI Blur::convertRadiusToSigma.
+                        auto sigma = [](float r) { return r > 0 ? 0.57735f * r + 0.5f : 0.0f; };
+                        b.sigmaX = sigma(e.x * k);
+                        b.sigmaY = sigma(e.y * k);
+                        if (b.sigmaX <= 0 && b.sigmaY <= 0) continue;
+                        // Decal lets the blur spread 3 sigma past the image (SkBlurImageFilter bounds).
+                        if (b.decal) { out.marginX += 3 * b.sigmaX; out.marginY += 3 * b.sigmaY; }
+                    }
+                    out.blurs.push_back(std::move(b));
                 }
+                return out;
+            }
+            // A render effect works on the layer's image; the clip shape then clips the result
+            // (HWUI clips the layer draw to the outline), so it wraps the effect.
+            template<typename Content>
+            void DrawBlurred(ContentDrawScope& s, Size size, const gfx::Path* clipPath, const gfx::Outline* outline, const Content& drawContent) {
+                const Effects e = ResolveEffects(s, size, *params.renderEffect);
                 const Rect bounds{ 0, 0, size.width, size.height };
                 float alpha = params.alpha;
                 if (clipPath) { s.BeginLayer(bounds, alpha, clipPath, params.blendMode, Filter()); alpha = 1; }
                 else if (params.clip) ClipToShape(s, size, outline);
-                const Rect out = OutsetBounds(s, size);
-                const Rect layer{ out.left - marginX, out.top - marginY, out.right + marginX, out.bottom + marginY };
+                const Rect layer = Grown(OutsetBounds(s, size), e);
                 if (clipPath) s.BeginLayer(layer, alpha);
                 else s.BeginLayer(layer, alpha, nullptr, params.blendMode, Filter());
-                s.DrawContent();
-                s.EndLayerEffects(blurs, offset);
+                drawContent();
+                s.EndLayerEffects(e.blurs, e.offset);
                 if (clipPath) s.EndLayer();
             }
             // The intensity of a progressive blur as a gradient whose alpha is the stop's radius over
-            // the largest one (ProgressiveBlurEffectV33 fill: normalised intensities).
-            void DrawProgressive(ContentDrawScope& s, Size size, const gfx::Path* clipPath, const gfx::Outline* outline) {
-                const BlurRadiusSpec& spec = *params.progressiveBlur;
+            // the largest one (ProgressiveBlurEffectV33 fill: normalised intensities). False when it
+            // blurs nothing.
+            static bool ProgressiveIntensity(const ContentDrawScope& s, Size size, const BlurRadiusSpec& spec, DrawScope::LayerBlur& out) {
                 float maxPx = 0;
                 for (const BlurStop& st : spec.stops) maxPx = std::max(maxPx, s.ToPx(st.radius));
-                const Rect bounds{ 0, 0, size.width, size.height };
-                float alpha = params.alpha;
-                if (clipPath) { s.BeginLayer(bounds, alpha, clipPath, params.blendMode, Filter()); alpha = 1; }
-                else if (params.clip) ClipToShape(s, size, outline);
-                if (clipPath) s.BeginLayer(bounds, alpha);
-                else s.BeginLayer(OutsetBounds(s, size), alpha, nullptr, params.blendMode, Filter());
-                s.DrawContent();
-                if (maxPx <= 0) {
-                    s.EndLayer();
-                } else {
-                    std::vector<Color> colors;
-                    std::vector<float> stops;
-                    for (const BlurStop& st : spec.stops) {
-                        const float k = std::clamp(s.ToPx(st.radius) / maxPx, 0.0f, 1.0f);
-                        colors.push_back(Color(std::uint32_t(std::lround(k * 255)) << 24));
-                        stops.push_back(st.fraction);
-                    }
-                    auto px = [&](Offset dp) { return Offset{ s.ToPx(Dp(dp.x)), s.ToPx(Dp(dp.y)) }; };
-                    gfx::Brush intensity;
-                    switch (spec.kind) {
-                        case BlurRadiusSpec::Kind::Shader:
-                            if (spec.shader && *spec.shader) intensity = (*spec.shader)(static_cast<const Density&>(s), size);
-                            break;
-                        case BlurRadiusSpec::Kind::Vertical: intensity = gfx::Brush::LinearGradient(colors, { 0, 0 }, { 0, size.height }, gfx::TileMode::Clamp, stops); break;
-                        case BlurRadiusSpec::Kind::Horizontal: intensity = gfx::Brush::LinearGradient(colors, { 0, 0 }, { size.width, 0 }, gfx::TileMode::Clamp, stops); break;
-                        case BlurRadiusSpec::Kind::Linear:
-                            intensity = gfx::Brush::LinearGradient(colors, px(spec.start.value_or(Offset{})), px(spec.end.value_or(Offset{})), gfx::TileMode::Clamp, stops);
-                            break;
-                        default: {
-                            const Offset c = spec.center ? px(*spec.center) : Offset{ size.width / 2, size.height / 2 };
-                            const float r = spec.fallOff && std::isfinite(spec.fallOff->value) ? s.ToPx(*spec.fallOff) : size.MinDimension() / 2;
-                            intensity = gfx::Brush::RadialGradient(colors, c, r, gfx::TileMode::Clamp, stops);
-                            break;
-                        }
-                    }
-                    s.EndLayerProgressiveBlur(std::min(maxPx, 150.0f), intensity, params.progressiveBlurDecal);
+                if (maxPx <= 0) return false;
+                std::vector<Color> colors;
+                std::vector<float> stops;
+                for (const BlurStop& st : spec.stops) {
+                    const float k = std::clamp(s.ToPx(st.radius) / maxPx, 0.0f, 1.0f);
+                    colors.push_back(Color(std::uint32_t(std::lround(k * 255)) << 24));
+                    stops.push_back(st.fraction);
                 }
-                if (clipPath) s.EndLayer();
+                auto px = [&](Offset dp) { return Offset{ s.ToPx(Dp(dp.x)), s.ToPx(Dp(dp.y)) }; };
+                gfx::Brush intensity;
+                switch (spec.kind) {
+                    case BlurRadiusSpec::Kind::Shader:
+                        if (spec.shader && *spec.shader) intensity = (*spec.shader)(static_cast<const Density&>(s), size);
+                        break;
+                    case BlurRadiusSpec::Kind::Vertical: intensity = gfx::Brush::LinearGradient(colors, { 0, 0 }, { 0, size.height }, gfx::TileMode::Clamp, stops); break;
+                    case BlurRadiusSpec::Kind::Horizontal: intensity = gfx::Brush::LinearGradient(colors, { 0, 0 }, { size.width, 0 }, gfx::TileMode::Clamp, stops); break;
+                    case BlurRadiusSpec::Kind::Linear:
+                        intensity = gfx::Brush::LinearGradient(colors, px(spec.start.value_or(Offset{})), px(spec.end.value_or(Offset{})), gfx::TileMode::Clamp, stops);
+                        break;
+                    default: {
+                        const Offset c = spec.center ? px(*spec.center) : Offset{ size.width / 2, size.height / 2 };
+                        const float r = spec.fallOff && std::isfinite(spec.fallOff->value) ? s.ToPx(*spec.fallOff) : size.MinDimension() / 2;
+                        intensity = gfx::Brush::RadialGradient(colors, c, r, gfx::TileMode::Clamp, stops);
+                        break;
+                    }
+                }
+                out.intensity = std::make_shared<const gfx::Brush>(std::move(intensity));
+                out.maxRadius = std::min(maxPx, 150.0f);
+                return true;
             }
             // rotationX / rotationY: the content renders flat (clipped as usual) into a layer that
             // is composited through the perspective matrix (it is planar, so this is the same image).
@@ -1343,42 +1367,90 @@ namespace kiln::foundation {
     }
 
     namespace {
-        // ProgressiveBlurElement's layer block: the scope's spec, edges and alpha onto the layer.
-        void ApplyBlur(GraphicsLayerParams& p, BlurRadiusSpec spec, BlurredEdgeTreatment e, float alpha) {
-            p.alpha = alpha;
+        float ClampGrain(float v) { return v > 0 ? std::min(v, 1.0f) : 0.0f; }
+        // A blur's spec as a layer effect, none when it blurs nothing.
+        std::optional<RenderEffect> BlurEffectOf(const BlurRadiusSpec& spec, const BlurredEdgeTreatment& e, float grain) {
+            if (spec.kind == BlurRadiusSpec::Kind::Uniform && (spec.stops.empty() || !(spec.stops[0].radius.value > 0))) return std::nullopt;
+            return spec.CreateRenderEffect(e.clip ? gfx::TileMode::Clamp : gfx::TileMode::Decal, ClampGrain(grain));
+        }
+        // The radii of blur(radiusX, radiusY) in dp, none when neither is positive.
+        std::optional<RenderEffect> BlurEffectOf(Dp radiusX, Dp radiusY, const BlurredEdgeTreatment& e) {
+            const auto positive = [](Dp r) { return std::isfinite(r.value) && r.value > 0 ? r.value : 0.0f; };
+            const float x = positive(radiusX), y = positive(radiusY);
+            if (x <= 0 && y <= 0) return std::nullopt;
+            return RenderEffect{ RenderEffect::Kind::Blur, x, y, e.clip ? gfx::TileMode::Clamp : gfx::TileMode::Decal, true, nullptr };
+        }
+        void ApplyEdges(GraphicsLayerParams& p, BlurredEdgeTreatment e) {
             p.clip = e.clip;
             p.clipShape = std::move(e.shape);
-            p.renderEffect.reset();
-            p.progressiveBlur.reset();
-            if (spec.kind == BlurRadiusSpec::Kind::Uniform) {
-                const Dp r = spec.stops.empty() ? Dp(0) : spec.stops[0].radius;
-                if (r.value > 0)
-                    p.renderEffect = RenderEffect{ RenderEffect::Kind::Blur, r.value, r.value, e.clip ? gfx::TileMode::Clamp : gfx::TileMode::Decal, true, nullptr };
-            } else {
-                p.progressiveBlur = std::move(spec);
-                p.progressiveBlurDecal = !e.clip;
-            }
+        }
+        template<typename Scope>
+        Scope BlurScopeFor(const GraphicsLayerParams& p, const ui::Density& density) {
+            Scope scope;
+            static_cast<ui::Density&>(scope) = density;
+            scope.size = { Dp(p.size.width / density.density), Dp(p.size.height / density.density) };
+            return scope;
+        }
+        ui::Density CompositionDensity() {
+            rt::Composition* c = rt::Composition::Current();
+            return c ? c->Read(ui::LocalDensity) : ui::Density{};
         }
     }
 
+    RenderEffect BlurRadiusSpec::CreateRenderEffect(gfx::TileMode edgeTreatment, float grainIntensity) const {
+        RenderEffect e;
+        e.edgeTreatment = edgeTreatment;
+        e.grainIntensity = ClampGrain(grainIntensity);
+        if (kind == Kind::Uniform) {
+            e.x = e.y = stops.empty() ? 0.0f : stops[0].radius.value;
+            e.inDp = true;
+        } else {
+            e.kind = RenderEffect::Kind::Progressive;
+            e.spec = std::make_shared<const BlurRadiusSpec>(*this);
+        }
+        return e;
+    }
+
     Modifier Blur(Modifier m, kiln::Function<void(BlurScope&)> block) {
-        rt::Composition* c = rt::Composition::Current();
-        const ui::Density density = c ? c->Read(ui::LocalDensity) : ui::Density{};
-        return GraphicsLayer(std::move(m), [block = std::move(block), density](GraphicsLayerParams& p) {
-            BlurScope scope;
-            static_cast<ui::Density&>(scope) = density;
-            scope.size = { Dp(p.size.width / density.density), Dp(p.size.height / density.density) };
+        return GraphicsLayer(std::move(m), [block = std::move(block), density = CompositionDensity()](GraphicsLayerParams& p) {
+            auto scope = BlurScopeFor<BlurScope>(p, density);
             if (block) block(scope);
-            ApplyBlur(p, std::move(scope.blurRadiusSpec), std::move(scope.edgeTreatment), scope.alpha);
+            p.alpha = scope.alpha;
+            p.renderEffect = BlurEffectOf(scope.blurRadiusSpec, scope.edgeTreatment, scope.grainIntensity);
+            ApplyEdges(p, std::move(scope.edgeTreatment));
         });
     }
 
-    Modifier Blur(Modifier m, BlurRadiusSpec spec, BlurredEdgeTreatment e, float alpha) {
+    Modifier Blur(Modifier m, BlurRadiusSpec spec, BlurredEdgeTreatment e, float alpha, float grainIntensity) {
         GraphicsLayerParams p;
-        ApplyBlur(p, std::move(spec), std::move(e), alpha);
+        p.alpha = alpha;
+        p.renderEffect = BlurEffectOf(spec, e, grainIntensity);
+        ApplyEdges(p, std::move(e));
         return GraphicsLayer(std::move(m), p);
     }
 
+    Modifier BackdropBlur(Modifier m, Dp radiusX, Dp radiusY, BlurredEdgeTreatment e) {
+        GraphicsLayerParams p;
+        p.backdropRenderEffect = BlurEffectOf(radiusX, radiusY, e);
+        ApplyEdges(p, std::move(e));
+        return GraphicsLayer(std::move(m), p);
+    }
+
+    Modifier BackdropBlur(Modifier m, BlurRadiusSpec spec, BlurredEdgeTreatment e, float grainIntensity) {
+        GraphicsLayerParams p;
+        p.backdropRenderEffect = BlurEffectOf(spec, e, grainIntensity);
+        ApplyEdges(p, std::move(e));
+        return GraphicsLayer(std::move(m), p);
+    }
+
+    Modifier BackdropBlur(Modifier m, kiln::Function<void(BackdropBlurScope&)> block) {
+        return GraphicsLayer(std::move(m), [block = std::move(block), density = CompositionDensity()](GraphicsLayerParams& p) {
+            auto scope = BlurScopeFor<BackdropBlurScope>(p, density);
+            if (block) block(scope);
+            p.backdropRenderEffect = BlurEffectOf(scope.blurRadiusSpec, scope.edgeTreatment, scope.grainIntensity);
+            ApplyEdges(p, std::move(scope.edgeTreatment));
+        });
+    }
 
     Modifier FillCrossAxisOfLine(Modifier m, float fraction) {
         return m.With<ParentDataNode>(ParentParams{ 6, std::clamp(fraction, 0.0f, 1.0f), true, 0, 0 });

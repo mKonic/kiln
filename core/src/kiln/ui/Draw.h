@@ -252,15 +252,27 @@ namespace kiln::ui {
         // Composites the layer through a projective transform `h` (row-major 3x3, local
         // coordinates of the BeginLayer call -> local), for 3D-rotated graphics layers.
         void EndLayerProjective(const float h[9]);
-        // Ends a layer through render effects: Gaussian blurs in order (RenderEffect.createBlurEffect,
-        // sigmas in local units; outside the image the edge repeats, or with `decal` is
-        // transparent), then composited moved by `offset` (createOffsetEffect, local units).
-        struct LayerBlur { float sigmaX = 0, sigmaY = 0; bool decal = false; };
+        // Ends a layer through render effects: blurs in order (RenderEffect.createBlurEffect:
+        // Gaussian, sigmas in local units; outside the image the edge repeats, or with `decal` is
+        // transparent), then composited moved by `offset` (createOffsetEffect, local units). With
+        // `intensity` a blur is progressive (BlurRadiusSpec): the radius at each point is maxRadius
+        // (local px) times the brush's alpha there. `grain` (0 to 1) adds film grain where it blurs,
+        // in cells of `grainCell` px.
+        struct LayerBlur {
+            float sigmaX = 0, sigmaY = 0;
+            bool decal = false;
+            std::shared_ptr<const gfx::Brush> intensity;
+            float maxRadius = 0;
+            float grain = 0;
+            int grainCell = 1;
+        };
         void EndLayerEffects(const std::vector<LayerBlur>& blurs, Offset offset = {});
-        // Ends a layer through a progressive blur (Modifier.blur(BlurRadiusSpec)): the radius at
-        // each point is maxRadius (local px) times the alpha of `intensity` there (a linear or
-        // radial gradient in local coordinates).
-        void EndLayerProgressiveBlur(float maxRadius, const gfx::Brush& intensity, bool decal);
+        // A layer's backdrop (backdropRenderEffect): CaptureBackdrop keeps what has been drawn so
+        // far over `bounds` (local), in the window and the layers open now; DrawBackdrop draws it
+        // through the effects, under the current transform, clip and alpha. Every capture is drawn
+        // once, the last one first.
+        void CaptureBackdrop(Rect bounds);
+        void DrawBackdrop(const std::vector<LayerBlur>& blurs, Offset offset = {});
         void Save() {
             if (m_Recording) m_Recording->push_back([](DrawScope& d) { d.Save(); });
             m_Stack.push_back(m_State);
@@ -345,8 +357,12 @@ namespace kiln::ui {
         struct Layer { State saved; float alpha; Rect device; bool active; std::shared_ptr<gfx::Path> clip; gfx::Matrix clipMatrix; bool forClip = false;
                        gfx::BlendMode blend = gfx::BlendMode::SrcOver; std::shared_ptr<gfx::ColorFilter> filter; };
         std::vector<Layer> m_Layers;
+        struct Backdrop { Rect bounds, device; std::vector<std::pair<const AtlasPage*, float>> levels; };   // with each level's alpha
+        std::vector<Backdrop> m_Backdrops;
+        Rect LayerDeviceRect(Rect bounds) const;
         void CompositeLayer(const Layer& l, const kiln::RectF& rect, const kiln::RectF& uv, const kiln::AtlasPage& page);
         void MaskLayer(const Layer& l);
+        const AtlasPage* ProgressiveBlur(const AtlasPage* image, Rect device, const LayerBlur& blur, float grain);
         Size m_Size;
         DisplayList* m_Recording = nullptr;
         DisplayList* m_Capture = nullptr;

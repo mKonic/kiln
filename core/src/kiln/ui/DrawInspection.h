@@ -13,6 +13,7 @@ namespace kiln::ui::detail {
         virtual void Layer(const gfx::Matrix&, Rect, float) {}
         virtual void Image(const gfx::Matrix&, Rect, const gfx::ImageBitmap&, gfx::FilterQuality) {}
         virtual void Vertices(const gfx::Matrix&, const gfx::Vertices&, const gfx::Brush&, gfx::BlendMode) {}
+        virtual void Backdrop(const gfx::Matrix&, Rect, const std::vector<DrawScope::LayerBlur>&, Offset) {}
         inline static thread_local DrawInspection* current = nullptr;
     };
 }

@@ -204,29 +204,6 @@ namespace kiln::foundation {
     // draw's alpha instead (cheaper, but overlaps show through).
     enum class CompositingStrategy : std::uint8_t { Auto, Offscreen, ModulateAlpha };
 
-    // A render effect on a graphics layer's image (RenderEffect): a Gaussian blur (radii in
-    // pixels, which HWUI turns into sigmas; `edgeTreatment` is how pixels outside the image read,
-    // Clamp or Decal) or an offset, applied after its `input` effect.
-    struct RenderEffect {
-        enum class Kind : std::uint8_t { Blur, Offset };
-        Kind kind = Kind::Blur;
-        float x = 0, y = 0;   // blur radii or offset
-        gfx::TileMode edgeTreatment = gfx::TileMode::Clamp;
-        bool inDp = false;    // Modifier.blur: radii in dp, converted with the draw's density
-        std::shared_ptr<const RenderEffect> input;
-        static RenderEffect Blur(float radiusX, float radiusY, gfx::TileMode edgeTreatment = gfx::TileMode::Clamp,
-                                 std::shared_ptr<const RenderEffect> input = {}) {
-            return { Kind::Blur, radiusX, radiusY, edgeTreatment, false, std::move(input) };
-        }
-        static RenderEffect Offset(float x, float y, std::shared_ptr<const RenderEffect> input = {}) {
-            return { Kind::Offset, x, y, gfx::TileMode::Clamp, false, std::move(input) };
-        }
-        bool operator==(const RenderEffect& o) const {
-            return kind == o.kind && x == o.x && y == o.y && edgeTreatment == o.edgeTreatment && inDp == o.inDp &&
-                   (input == o.input || (input && o.input && *input == *o.input));
-        }
-    };
-
     // BlurRadiusSpec (ui-graphics ProgressiveBlur.kt): a blur radius that varies across the layer.
     // Stops give the radius at fractions along a line (Linear: start to end, the whole height or
     // width by default) or out from a centre (Radial: to fallOff, half the smaller side by
@@ -274,11 +251,43 @@ namespace kiln::foundation {
             s.shader = std::make_shared<const kiln::Function<gfx::Brush(const Density&, Size)>>(std::move(block));
             return s;
         }
+        // createRenderEffect(size, density, edgeTreatment, grainIntensity): this blur as a layer's
+        // render effect, for the size and density it draws with. `grainIntensity` (0 to 1) adds film
+        // grain where it blurs.
+        struct RenderEffect CreateRenderEffect(gfx::TileMode edgeTreatment = gfx::TileMode::Clamp, float grainIntensity = 0) const;
+
     private:
         static std::vector<BlurStop> Sorted(std::vector<BlurStop> s) {
             std::stable_sort(s.begin(), s.end(), [](const BlurStop& a, const BlurStop& b) { return a.fraction < b.fraction; });
             if (s.size() > 16) s.resize(16);   // BlurStop.MaxStops
             return s;
+        }
+    };
+
+    // A render effect on a graphics layer's image (RenderEffect): a Gaussian blur (radii in
+    // pixels, which HWUI turns into sigmas; `edgeTreatment` is how pixels outside the image read,
+    // Clamp or Decal), a blur whose radius varies (BlurRadiusSpec::CreateRenderEffect) or an
+    // offset, applied after its `input` effect.
+    struct RenderEffect {
+        enum class Kind : std::uint8_t { Blur, Offset, Progressive };
+        Kind kind = Kind::Blur;
+        float x = 0, y = 0;   // blur radii or offset
+        gfx::TileMode edgeTreatment = gfx::TileMode::Clamp;
+        bool inDp = false;    // Modifier.blur: radii in dp, converted with the draw's density
+        std::shared_ptr<const RenderEffect> input;
+        std::shared_ptr<const BlurRadiusSpec> spec;   // Progressive
+        float grainIntensity = 0;                     // film grain over a blur, 0 to 1
+        static RenderEffect Blur(float radiusX, float radiusY, gfx::TileMode edgeTreatment = gfx::TileMode::Clamp,
+                                 std::shared_ptr<const RenderEffect> input = {}) {
+            return { Kind::Blur, radiusX, radiusY, edgeTreatment, false, std::move(input) };
+        }
+        static RenderEffect Offset(float x, float y, std::shared_ptr<const RenderEffect> input = {}) {
+            return { Kind::Offset, x, y, gfx::TileMode::Clamp, false, std::move(input) };
+        }
+        bool operator==(const RenderEffect& o) const {
+            return kind == o.kind && x == o.x && y == o.y && edgeTreatment == o.edgeTreatment && inDp == o.inDp &&
+                   (input == o.input || (input && o.input && *input == *o.input)) &&
+                   (spec == o.spec || (spec && o.spec && *spec == *o.spec)) && grainIntensity == o.grainIntensity;
         }
     };
 
@@ -310,10 +319,11 @@ namespace kiln::foundation {
         float rotationX = 0, rotationY = 0, cameraDistance = 8;
         CompositingStrategy compositingStrategy = CompositingStrategy::Auto;
         std::optional<RenderEffect> renderEffect;   // renders offscreen and composites through it
-        // A progressive blur (Modifier.blur(BlurRadiusSpec)); with `progressiveBlurDecal` the
-        // edges fade (Unbounded) instead of clamping.
-        std::optional<BlurRadiusSpec> progressiveBlur;
-        bool progressiveBlurDecal = false;
+        // A render effect on what is drawn behind the layer, under its content (the layer's clip,
+        // transform, alpha, filter and render effect apply to the result). It sees what was drawn
+        // before the layer in the same window, within the bounds and `outsets`; a Decal Gaussian
+        // blur also reads and fades out past them. Layers rotated in 3D draw without it.
+        std::optional<RenderEffect> backdropRenderEffect;
         // How the layer composites onto what is below, and a colour filter on its image; either
         // other than the default makes the layer offscreen (GraphicsLayer requiresCompositingLayer).
         gfx::BlendMode blendMode = gfx::BlendMode::SrcOver;
@@ -373,8 +383,10 @@ namespace kiln::foundation {
         static BlurredEdgeTreatment Of(std::shared_ptr<const gfx::Shape> shape) { return { true, std::move(shape) }; }
     };
     Modifier Blur(Modifier m, Dp radiusX, Dp radiusY, BlurredEdgeTreatment edgeTreatment = BlurredEdgeTreatment::Rectangle());
-    // Modifier.blur(blurRadiusSpec, edgeTreatment, alpha).
-    Modifier Blur(Modifier m, BlurRadiusSpec spec, BlurredEdgeTreatment edgeTreatment = BlurredEdgeTreatment::Rectangle(), float alpha = 1);
+    // Modifier.blur(blurRadiusSpec, edgeTreatment, alpha, grainIntensity). Grain is film grain over
+    // what is blurred, 0 to 1 (more or less is clamped, NaN is none).
+    Modifier Blur(Modifier m, BlurRadiusSpec spec, BlurredEdgeTreatment edgeTreatment = BlurredEdgeTreatment::Rectangle(), float alpha = 1,
+                  float grainIntensity = 0);
     // BlurScope: what a Modifier.blur { } block sets, run as a layer block (so animating the
     // radius re-applies the effect without recording the content again); `size` is the layer's.
     struct BlurScope : ui::Density {
@@ -382,12 +394,29 @@ namespace kiln::foundation {
         BlurRadiusSpec blurRadiusSpec = BlurRadiusSpec::Uniform(Dp(0));
         BlurredEdgeTreatment edgeTreatment = BlurredEdgeTreatment::Rectangle();
         float alpha = 1;
+        float grainIntensity = 0;
     };
     // Modifier.blur(block).
     Modifier Blur(Modifier m, kiln::Function<void(BlurScope&)> block);
     inline Modifier Blur(Modifier m, Dp radius, BlurredEdgeTreatment edgeTreatment = BlurredEdgeTreatment::Rectangle()) {
         return Blur(std::move(m), radius, radius, std::move(edgeTreatment));
     }
+    // Modifier.backdropBlur: blurs what is drawn behind, with the content sharp on top (frosted
+    // glass). Modifiers before it are part of what is blurred. The edge treatment clips the blur and
+    // the content to its shape; Unbounded clips neither and fades the blur out around the bounds.
+    Modifier BackdropBlur(Modifier m, Dp radiusX, Dp radiusY, BlurredEdgeTreatment edgeTreatment = BlurredEdgeTreatment::Rectangle());
+    inline Modifier BackdropBlur(Modifier m, Dp radius, BlurredEdgeTreatment edgeTreatment = BlurredEdgeTreatment::Rectangle()) {
+        return BackdropBlur(std::move(m), radius, radius, std::move(edgeTreatment));
+    }
+    Modifier BackdropBlur(Modifier m, BlurRadiusSpec spec, BlurredEdgeTreatment edgeTreatment = BlurredEdgeTreatment::Rectangle(), float grainIntensity = 0);
+    // BackdropBlurScope: what the block sets, run as a layer block.
+    struct BackdropBlurScope : ui::Density {
+        ui::DpSize size;
+        BlurRadiusSpec blurRadiusSpec = BlurRadiusSpec::Uniform(Dp(0));
+        BlurredEdgeTreatment edgeTreatment = BlurredEdgeTreatment::Rectangle();
+        float grainIntensity = 0;
+    };
+    Modifier BackdropBlur(Modifier m, kiln::Function<void(BackdropBlurScope&)> block);
     inline Modifier ClipToBounds(Modifier m) { GraphicsLayerParams p; p.clip = true; return GraphicsLayer(std::move(m), p); }
     inline Modifier Clip(Modifier m, std::shared_ptr<const gfx::Shape> shape) { GraphicsLayerParams p; p.clip = true; p.clipShape = std::move(shape); return GraphicsLayer(std::move(m), p); }
     inline Modifier Clip(Modifier m, CornerShape shape) { GraphicsLayerParams p; p.clip = true; p.shape = shape; return GraphicsLayer(std::move(m), p); }
