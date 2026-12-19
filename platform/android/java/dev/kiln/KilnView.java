@@ -695,10 +695,28 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
         return true;
     }
 
+    // InputDevice.ViewBehavior.getPrimaryDirectionalMotionAxis (API 37.2, newer than the SDK kiln
+    // builds with): the axis the device says it has, -1 when it doesn't say.
+    private int declaredAxis(int deviceId) {
+        if (android.os.Build.VERSION.SDK_INT < 37) return -1;
+        if (axisDevice == deviceId) return axisDeclared;
+        axisDevice = deviceId;
+        axisDeclared = -1;
+        try {
+            Object behavior = getContext().getSystemService(android.hardware.input.InputManager.class).getInputDeviceViewBehavior(deviceId);
+            if (behavior != null && (Boolean) behavior.getClass().getMethod("hasPrimaryDirectionalMotionAxis").invoke(behavior))
+                axisDeclared = (Integer) behavior.getClass().getMethod("getPrimaryDirectionalMotionAxis").invoke(behavior);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {}
+        return axisDeclared;
+    }
+    private int axisDevice = Integer.MIN_VALUE, axisDeclared = -1;
+
     // indirectPrimaryDirectionalScrollAxis: the axis with a motion range, or the much longer one.
-    private static int indirectAxis(MotionEvent e) {
+    private int indirectAxis(MotionEvent e) {
         InputDevice d = e.getDevice();
         if (d == null) return 0;
+        final int declared = declaredAxis(d.getId());
+        if (declared != -1) return declared == MotionEvent.AXIS_X ? 1 : declared == MotionEvent.AXIS_Y ? 2 : 0;
         InputDevice.MotionRange x = d.getMotionRange(MotionEvent.AXIS_X);
         InputDevice.MotionRange y = d.getMotionRange(MotionEvent.AXIS_Y);
         if (x != null && y == null) return 1;
@@ -1072,8 +1090,11 @@ public class KilnView extends FrameLayout implements SurfaceHolder.Callback2 {
 
     /** AndroidUriHandler.openUri: ACTION_VIEW; false when no activity handles it. */
     boolean openUri(String uri) {
+        final android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri));
+        // Outside an activity (a service's window) it needs a task of its own.
+        if (KilnPip.activityOf(this) == null) intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            getContext().startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(uri)));
+            getContext().startActivity(intent);
             return true;
         } catch (android.content.ActivityNotFoundException e) {
             return false;
