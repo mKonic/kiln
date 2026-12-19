@@ -18,6 +18,17 @@ namespace kiln::test {
                       MetaLeft = 117, MetaRight = 118, FunctionKey = 119, NumLock = 143;
         constexpr std::uint32_t CapsMask = 0x100000, NumMask = 0x200000, ScrollMask = 0x400000;
 
+        // canBeSentWithoutFocus: the keys that can move focus into the content, and modifiers.
+        bool SentWithoutFocus(int key) {
+            using namespace ui::keys;
+            switch (key) {
+                case Tab: case DpadUp: case DpadDown: case DpadLeft: case DpadRight: case PageUp: case PageDown:
+                case NavigateNext: case NavigatePrevious: case ShiftLeft: case ShiftRight: case CtrlLeft: case CtrlRight:
+                case AltLeft: case AltRight: case MetaLeft: case MetaRight: case FunctionKey: case CapsLock: case NumLock: case ScrollLock:
+                    return true;
+                default: return false;
+            }
+        }
         void RequireDuration(std::int64_t millis) {
             if (millis < 0) throw std::invalid_argument("Input delays must be non-negative");
         }
@@ -298,6 +309,10 @@ namespace kiln::test {
     // KeyInjectionScope.kt: changes to key state flush the queue so chords can mix with other inputs.
     void KeyInjectionScope::KeyDown(int key) {
         if (IsKeyDown(key)) throw std::invalid_argument("KeyDown: key is already down");
+        if (!SentWithoutFocus(key) && !m_Dispatcher.test.Owner().FocusedRect())
+            throw AssertionError("Cannot send key down event for " + std::to_string(key) +
+                                 ", because nothing is focused. Key events go to the focused node, not to the node that "
+                                 "PerformKeyInput is called on. Request focus first, for example with RequestFocus()");
         auto& state = m_Dispatcher.state;
         state.keysDown.push_back(key);
         state.repeatKey = key;

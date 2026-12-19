@@ -102,7 +102,8 @@ t.OnNodeWithText("Row 40").PerformScrollTo().AssertIsDisplayed();
   `PerformTextInput` and `PerformTextReplacement`, `PerformImeAction`, `PerformScrollTo` and
   `PerformScrollToIndex`.
 - **Input gestures.** `PerformKeyInput` sends Android key codes to the focused component and
-  supports chords and repeats. `PerformMouseInput` handles buttons, hover and wheel input;
+  supports chords and repeats; a key that nothing is focused to receive fails the test, unless it
+  moves focus or is a modifier. `PerformMouseInput` handles buttons, hover and wheel input;
   `PerformTrackpadInput` adds two-finger pans and pinches. `PerformRotaryScrollInput` sends
   scroll distances in pixels to the focused component. Use `PerformMultiModalInput` to mix
   input types on one event timeline, for example Shift-click. Pointer positions are in pixels

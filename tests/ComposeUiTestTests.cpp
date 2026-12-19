@@ -247,6 +247,22 @@ TEST(UiTestKeyInputKeepsChordsAndGeneratesRepeatsOnTheTestClock) {
     });
 }
 
+TEST(UiTestKeyInputFailsWhenNothingIsFocused) {
+    ComposeUiTest t;
+    t.SetContent([] { Box(TestTag(Focusable(SizeMod({}, 100_dp, 100_dp)), "target")); });
+    std::string message;
+    try { t.OnNodeWithTag("target").PerformKeyInput([](KeyInjectionScope& k) { k.KeyDown(29); }); }
+    catch (const AssertionError& e) { message = e.what(); }
+    CHECK(message.find("Cannot send key down event for 29, because nothing is focused") != std::string::npos);
+    // Modifiers and the keys that move focus into the content are sent.
+    t.OnNodeWithTag("target").PerformKeyInput([](KeyInjectionScope& k) {
+        k.PressKey(59);
+        k.PressKey(ui::keys::Tab);
+    });
+    t.OnNodeWithTag("target").AssertIsFocused();
+    t.OnNodeWithTag("target").PerformKeyInput([](KeyInjectionScope& k) { k.PressKey(29); });
+}
+
 TEST(UiTestMouseInputKeepsCursorAndButtonsAndCancelsTouch) {
     ComposeUiTest t({ .windowSize = { 300, 300 } });
     std::vector<ui::PointerEvent> events;
