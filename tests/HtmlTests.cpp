@@ -2,6 +2,8 @@
 
 #include "kiln/text/Html.h"
 
+#include <algorithm>
+
 using namespace kiln;
 using namespace kiln::text;
 
@@ -124,4 +126,26 @@ TEST(FromHtmlBlocksEntitiesAndLenientMarkup) {
     const auto bullets = s.Bullets();
     paragraphs = s.ParagraphStyles();
     CHECK(s.Text() == "ab" && bullets.size() == 2 && bullets[1].start == 1 && paragraphs.size() == 2 && paragraphs[0].item.textIndent->firstLine == Em(1));
+}
+
+TEST(FromHtmlCombinesOverlappingDecorations) {
+    const auto at = [](const AnnotatedString& s, int i) {   // the last span with a decoration wins
+        TextDecoration d = TextDecoration::None;
+        for (const auto& r : s.SpanStyles()) if (r.item.textDecoration && r.start <= i && i < r.end) d = *r.item.textDecoration;
+        return d;
+    };
+    for (const char* html : { "<u><s>text</s></u>", "<s><u>text</u></s>", "<u><s><u>text</u></s></u>", "<u><del>text</del></u>",
+                              "<u><span style=\"text-decoration:line-through\">text</span></u>" }) {
+        const AnnotatedString s = FromHtml(html);
+        CHECK(s.Text() == "text");
+        for (int i = 0; i < 4; ++i) CHECK(at(s, i) == TextDecoration::Both);
+    }
+    const AnnotatedString partly = FromHtml("<u>ab<s>cd</s></u><s>ef</s>");
+    CHECK(at(partly, 1) == TextDecoration::Underline && at(partly, 2) == TextDecoration::Both && at(partly, 3) == TextDecoration::Both &&
+          at(partly, 4) == TextDecoration::LineThrough);
+    CHECK_EQ(int(FromHtml("<u>a</u> <s>b</s>").SpanStyles().size()), 2);   // apart: nothing to combine
+    std::string many = "text";
+    for (int i = 0; i < 50; ++i) many = "<u><s>" + many + "</s></u>";
+    const AnnotatedString nested = FromHtml(many);
+    CHECK_EQ(int(std::ranges::count_if(nested.SpanStyles(), [](const auto& r) { return r.item.textDecoration == TextDecoration::Both; })), 1);
 }

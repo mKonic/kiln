@@ -15,12 +15,14 @@ TEST(FontVariationSettingsMergeAndScale) {
     const Settings s = MakeSettings(FontWeight::Bold(), FontStyle::Italic, { Width(90), OpticalSizing(Sp(18)) });
     CHECK(s.NeedsDensity());
     ui::Density d{ 2, 1.5f };
-    CHECK_EQ(s.ToString(&d), std::string("'wght' 700, 'ital' 1, 'wdth' 90, 'opsz' 27"));
+    CHECK_EQ(s.ToString(&d), std::string("'ital' 1, 'opsz' 27, 'wdth' 90, 'wght' 700"));
     CHECK_THROWS(s.ToString(nullptr));   // opsz needs the font scale
-    // merge: same axis replaced in place, new ones appended.
+    // Axes sort by name, so the order given makes no difference.
+    CHECK(Settings({ Weight(100), Grade(5) }) == Settings({ Grade(5), Weight(100) }));
+    // merge: the same axis replaced, new ones added.
     const Settings m = s.Merge(std::vector<Setting>{ Weight(300), Grade(-50) });
-    CHECK_EQ(m.settings[0], Weight(300));
-    CHECK_EQ(m.settings.back(), Grade(-50));
+    CHECK_EQ(m.settings.back(), Weight(300));
+    CHECK_EQ(m.settings.front(), Grade(-50));
     CHECK_EQ(m.settings.size(), std::size_t(5));
     CHECK_THROWS(Settings({ Weight(100), Weight(200) }));
     CHECK_THROWS(Weight(0));

@@ -821,6 +821,34 @@ namespace kiln::text {
 
     }
 
+    namespace {
+        // combineOverlappingTextDecorations: a later decoration replaces an earlier one, so where an
+        // underline and a strikethrough meet goes a span with both. Each kind's ranges are merged
+        // first, which keeps the spans few however many tags there are.
+        void CombineDecorations(const std::vector<Span>& spans, AnnotatedStringBuilder& b) {
+            const auto merged = [&](Span::Kind kind) {
+                std::vector<std::pair<int, int>> in, out;
+                for (const Span& s : spans)
+                    if (s.kind == kind && s.start >= 0 && s.start < s.end) in.push_back({ int(s.start), int(s.end) });
+                std::ranges::sort(in);
+                for (const auto& r : in) {
+                    if (!out.empty() && r.first <= out.back().second) out.back().second = std::max(out.back().second, r.second);
+                    else out.push_back(r);
+                }
+                return out;
+            };
+            const auto under = merged(Span::Kind::Underline), strike = merged(Span::Kind::Strikethrough);
+            SpanStyle both;
+            both.textDecoration = TextDecoration::Both;
+            for (std::size_t u = 0, s = 0; u < under.size() && s < strike.size();) {
+                const int start = std::max(under[u].first, strike[s].first), end = std::min(under[u].second, strike[s].second);
+                if (start < end) b.AddStyle(both, start, end);
+                if (under[u].second < strike[s].second) ++u;
+                else ++s;
+            }
+        }
+    }
+
     AnnotatedString FromHtml(std::string_view html, const TextLinkStyles& linkStyles, LinkInteractionListener listener) {
         Converter c;
         Parser(c).Parse(html);
@@ -863,6 +891,7 @@ namespace kiln::text {
             }
             b.AddStyle(style, s.start, s.end);
         }
+        CombineDecorations(c.spans, b);
         return b.ToAnnotatedString();
     }
 

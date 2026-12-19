@@ -62,7 +62,11 @@ namespace kiln::text::FontVariation {
         return { "opsz", textSize.value, true };
     }
 
-    Settings::Settings(std::vector<Setting> list) : settings(std::move(list)) { ValidateUniqueAxes(settings); }
+    Settings::Settings(std::vector<Setting> list) : settings(std::move(list)) {
+        ValidateUniqueAxes(settings);
+        // By name, so that the order they are given in makes no other font.
+        std::ranges::sort(settings, {}, &Setting::axisName);
+    }
 
     bool Settings::NeedsDensity() const {
         return std::any_of(settings.begin(), settings.end(), [](const Setting& s) { return s.needsDensity; });

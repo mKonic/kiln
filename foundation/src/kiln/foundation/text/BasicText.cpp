@@ -614,41 +614,61 @@ namespace kiln::foundation {
             // Glyphs in solid colours.
             s.DrawParagraph(d, origin, Color::Transparent(), colors);
 
-            // Gradient brushes: the runs' glyphs as a mask for the brush over the paragraph.
+            // Underlines and strikethroughs of the runs `color` gives one for.
+            const auto decorate = [&](const kiln::Function<std::optional<Color>(int run)>& color) {
+                for (const RunSegment& seg : d.segments) {
+                    const SpanStyle& run = runAt(seg.run);
+                    const auto deco = run.textDecoration ? run.textDecoration : base.textDecoration;
+                    if (!deco || *deco == text::TextDecoration::None || std::size_t(seg.line) >= d.lines.size()) continue;
+                    const std::optional<Color> c = color(seg.run);
+                    if (!c) continue;
+                    const RunMetrics m = std::size_t(seg.run) < d.runMetrics.size() ? d.runMetrics[std::size_t(seg.run)] : RunMetrics{};
+                    const float baseline = origin.y + d.lines[std::size_t(seg.line)].baseline + seg.baselineShift;
+                    if (text::Contains(*deco, text::TextDecoration::Underline))
+                        s.DrawRect(*c, { seg.left, baseline + m.underlinePosition }, { seg.right - seg.left, std::max(1.0f, m.underlineThickness) });
+                    if (text::Contains(*deco, text::TextDecoration::LineThrough))
+                        s.DrawRect(*c, { seg.left, baseline + m.strikePosition }, { seg.right - seg.left, std::max(1.0f, m.strikeThickness) });
+                }
+            };
+
+            // Gradient brushes: the runs' glyphs and decorations as a mask for the brush. The text's
+            // own runs over all its paragraphs (drawMultiParagraph), a span's over its paragraph.
+            const auto styledBySpan = [&](std::size_t k) { return runs[k].brush || runs[k].color.Specified(); };
             for (std::size_t i = 0; i < runs.size() && !contrast; ++i) {
-                const SpanStyle& src = runs[i].brush || runs[i].color.Specified() ? runs[i] : base;
+                const bool span = styledBySpan(i);
+                const SpanStyle& src = span ? runs[i] : base;
                 if (!src.brush || src.brush->kind == gfx::Brush::Kind::Solid) continue;
                 std::vector<Color> mask(runs.size(), Color::Transparent());
                 bool first = true;
                 for (std::size_t k = 0; k < runs.size(); ++k) {
-                    const SpanStyle& o = runs[k].brush || runs[k].color.Specified() ? runs[k] : base;
+                    if (styledBySpan(k) != span) continue;
+                    const SpanStyle& o = span ? runs[k] : base;
                     if (o.brush && *o.brush == *src.brush) { mask[k] = Color(0xFFFFFFFFu); if (k < i) first = false; }
                 }
                 if (!first) continue;
                 const ui::Rect bounds{ 0, origin.y, p.Width(), origin.y + d.height };
                 s.BeginLayer(bounds, 1);
                 s.DrawParagraph(d, origin, Color::Transparent(), mask);
+                decorate([&](int run) { return run >= 0 && std::size_t(run) < mask.size() && mask[std::size_t(run)].Alpha() > 0 ? std::optional(mask[std::size_t(run)]) : std::nullopt; });
                 s.Save();
                 s.SetBlendMode(gfx::BlendMode::SrcIn);
-                s.Translate(origin);
-                s.DrawRect(*src.brush, {}, { p.Width(), d.height }, std::isnan(src.alpha) ? 1.0f : src.alpha);
+                const float alpha = std::isnan(src.alpha) ? 1.0f : src.alpha;
+                if (span) {
+                    s.Translate(origin);
+                    s.DrawRect(*src.brush, {}, { p.Width(), d.height }, alpha);
+                } else {
+                    s.DrawRect(*src.brush, {}, { layout.Paragraphs().Width(), layout.Paragraphs().Height() }, alpha);
+                }
                 s.Restore();
                 s.EndLayer();
             }
 
-            // Decorations, in the run's colour.
-            for (const RunSegment& seg : d.segments) {
-                const SpanStyle& run = runAt(seg.run);
-                const auto deco = run.textDecoration ? run.textDecoration : base.textDecoration;
-                if (!deco || *deco == text::TextDecoration::None || std::size_t(seg.line) >= d.lines.size()) continue;
-                const RunMetrics m = std::size_t(seg.run) < d.runMetrics.size() ? d.runMetrics[std::size_t(seg.run)] : RunMetrics{};
-                const Color c = std::size_t(seg.run) < colors.size() && colors[std::size_t(seg.run)].Specified() ? colors[std::size_t(seg.run)] : Color(0xFF000000u);
-                const float baseline = origin.y + d.lines[std::size_t(seg.line)].baseline + seg.baselineShift;
-                if (text::Contains(*deco, text::TextDecoration::Underline))
-                    s.DrawRect(c, { seg.left, baseline + m.underlinePosition }, { seg.right - seg.left, std::max(1.0f, m.underlineThickness) });
-                if (text::Contains(*deco, text::TextDecoration::LineThrough))
-                    s.DrawRect(c, { seg.left, baseline + m.strikePosition }, { seg.right - seg.left, std::max(1.0f, m.strikeThickness) });
-            }
+            // The rest, in the run's colour.
+            decorate([&](int run) -> std::optional<Color> {
+                if (run < 0 || std::size_t(run) >= colors.size()) return Color(0xFF000000u);
+                if (!colors[std::size_t(run)].Specified()) return std::nullopt;   // a brush's, drawn above
+                return colors[std::size_t(run)];
+            });
         }
     }
 

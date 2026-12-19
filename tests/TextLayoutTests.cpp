@@ -14,6 +14,7 @@
 #include "kiln/ui/Semantics.h"
 #include "kiln/ui/Pointer.h"
 #include "kiln/ui/Accessibility.h"
+#include "kiln/ui/DrawInspection.h"
 
 #include <algorithm>
 #include <array>
@@ -857,6 +858,44 @@ TEST(BulletListsIndentAndDrawAnnotationsDraw) {
     ui::ContentDrawScope scope(d, ui::LayoutDirection::Ltr, ui::DrawTarget{});
     kiln::foundation::DrawText(scope, measurer, annotated);
     CHECK(order == (std::vector<std::string>{ "behind 2-4", "over 4" }));
+}
+
+TEST(TextBrushesCoverTheWholeText) {
+    // AndroidMultiParagraphDraw: a text's gradient runs on through its paragraphs; a span's own
+    // covers its paragraph.
+    struct Probe : ui::detail::DrawInspection {
+        std::vector<std::pair<ui::Rect, gfx::Brush>> brushes;   // in root pixels
+        void BrushRectangle(const gfx::Matrix& m, ui::Rect r, const gfx::Brush& b, float) override { brushes.push_back({ r.Translate({ m.e, m.f }), b }); }
+    };
+    const gfx::Brush text = gfx::Brush::VerticalGradient({ ui::Color::Red(), ui::Color::Blue() }, 0, 100);
+    const gfx::Brush span = gfx::Brush::VerticalGradient({ ui::Color::Green(), ui::Color::Black() }, 0, 10);
+    SpanStyle own, colored;
+    own.brush = span;
+    colored.color = ui::Color::Green();
+    AnnotatedStringBuilder b;
+    b.WithStyle(ParagraphStyle{}, [&] { b.Append("one"); });
+    b.WithStyle(ParagraphStyle{}, [&] { b.Append("two"); b.WithStyle(colored, [&] { b.Append("green"); }); });
+    b.WithStyle(ParagraphStyle{}, [&] { b.WithStyle(own, [&] { b.Append("own"); }); });
+    TextStyle style;
+    style.span.brush = text;
+    const ui::Density d{ 1, 1 };
+    FakeText backend;
+    kiln::foundation::TextMeasurer measurer(&backend, d, ui::LayoutDirection::Ltr);
+    const TextLayoutResult layout = measurer.Measure(b.ToAnnotatedString(), style);
+    const auto& paragraphs = layout.Paragraphs().Paragraphs();
+    CHECK_EQ(int(paragraphs.size()), 3);
+    if (paragraphs.size() != 3) return;
+    ui::ContentDrawScope scope(d, ui::LayoutDirection::Ltr, ui::DrawTarget{});
+    Probe probe;
+    auto* previous = std::exchange(ui::detail::DrawInspection::current, &probe);
+    kiln::foundation::DrawText(scope, layout);
+    ui::detail::DrawInspection::current = previous;
+    const ui::Rect whole{ 0, 0, layout.Paragraphs().Width(), layout.Paragraphs().Height() };
+    CHECK_EQ(int(probe.brushes.size()), 3);
+    if (probe.brushes.size() != 3) return;
+    CHECK(probe.brushes[0].second == text && probe.brushes[0].first == whole);
+    CHECK(probe.brushes[1].second == text && probe.brushes[1].first == whole);
+    CHECK(probe.brushes[2].second == span && probe.brushes[2].first.top == paragraphs[2].top);
 }
 
 TEST(BasicTextStyleProviderRelaysOutOnlyForLayoutAttributes) {

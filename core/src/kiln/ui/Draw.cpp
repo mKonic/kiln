@@ -580,7 +580,10 @@ namespace kiln::ui {
             FillLayered([&] { DrawRoundRect(Color(0xFFFFFFFFu), p, size, r); }, bounds, b, alpha, nullptr);
             return;
         }
-        if (!m_Target.quads) return;
+        if (!m_Target.quads) {
+            if (auto* probe = detail::DrawInspection::current) probe->BrushRectangle(m_State.m, { p.x, p.y, p.x + size.width, p.y + size.height }, b, alpha);
+            return;
+        }
         QuadRenderer::Paint paint;
         Color solid;
         float a;
