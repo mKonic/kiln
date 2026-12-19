@@ -224,6 +224,59 @@ final class KilnCameraCompositorGl implements AutoCloseable {
         check(EGL14.eglQuerySurface(display, target, EGL14.EGL_WIDTH, extent, 0)
                 && EGL14.eglQuerySurface(display, target, EGL14.EGL_HEIGHT, extent, 1), "query EGL output size");
         if (extent[0] <= 0 || extent[1] <= 0) return;
+        drawLayers(inputs, layers, transforms);
+        if (encoder) check(EGLExt.eglPresentationTimeANDROID(display, target, stamp), "set camera frame timestamp");
+        check(EGL14.eglSwapBuffers(display, target), "publish camera frame");
+    }
+
+    /** The current frame as RGBA rows from the bottom up. */
+    ByteBuffer read(Input[] inputs, Layer[] layers, int transform, int width, int height) {
+        Idle();
+        final int[] names = new int[2];
+        GLES20.glGenTextures(1, names, 0);
+        GLES20.glGenFramebuffers(1, names, 1);
+        try {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, names[0]);
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0);
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, names[1]);
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, names[0], 0);
+            if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE)
+                throw new IllegalStateException("Cannot draw a camera picture of " + width + "x" + height);
+            extent[0] = width;
+            extent[1] = height;
+            drawLayers(inputs, layers, new int[]{transform, transform});
+            final ByteBuffer pixels = ByteBuffer.allocateDirect(width * height * 4);
+            GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels);
+            final int error = GLES20.glGetError();
+            if (error != GLES20.GL_NO_ERROR) throw new IllegalStateException("Cannot read a camera picture: GL 0x" + Integer.toHexString(error));
+            return pixels;
+        } finally {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+            GLES20.glDeleteFramebuffers(1, names, 1);
+            GLES20.glDeleteTextures(1, names, 0);
+        }
+    }
+
+    /** One input filling a framebuffer, as the camera made it. */
+    void copy(Input input, int framebuffer, int width, int height) {
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, framebuffer);
+        extent[0] = width;
+        extent[1] = height;
+        drawLayers(new Input[]{input}, new Layer[]{new Layer()}, new int[]{0});
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+    }
+
+    void Begin(EGLSurface target) { makeCurrent(target); }
+
+    void Publish(EGLSurface target, long stamp) {
+        check(EGLExt.eglPresentationTimeANDROID(display, target, stamp), "set camera frame timestamp");
+        check(EGL14.eglSwapBuffers(display, target), "publish camera frame");
+    }
+
+    private void drawLayers(Input[] inputs, Layer[] layers, int[] transforms) {
         GLES20.glViewport(0, 0, extent[0], extent[1]);
         GLES20.glClearColor(0, 0, 0, 1);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
@@ -237,8 +290,6 @@ final class KilnCameraCompositorGl implements AutoCloseable {
         final int first = inputs.length == 2 && layers[1].z < layers[0].z ? 1 : 0;
         drawLayer(inputs[first], layers[first], transforms[first]);
         if (inputs.length == 2) drawLayer(inputs[1 - first], layers[1 - first], transforms[1 - first]);
-        if (encoder) check(EGLExt.eglPresentationTimeANDROID(display, target, stamp), "set camera frame timestamp");
-        check(EGL14.eglSwapBuffers(display, target), "publish camera frame");
     }
 
     private void drawLayer(Input input, Layer layer, int transform) {

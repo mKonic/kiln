@@ -5,7 +5,9 @@
 
 #include <android/native_window_jni.h>
 #include <algorithm>
+#include <array>
 #include <bit>
+#include <deque>
 #include <map>
 
 namespace kiln::android {
@@ -16,12 +18,14 @@ namespace kiln::android {
         jlong g_Next = 1;  // camera dispatcher
 
         void JNICALL Failed(JNIEnv*, jclass, jlong handle);
+        void JNICALL SnapshotTaken(JNIEnv* env, jclass, jlong handle, jobject pixels, jint width, jint height);
 
         jclass Bridge(JNIEnv* env) {
             static const auto bridge = [env] {
                 auto cls = jvm::FindClass("dev/kiln/KilnCameraCompositor");
-                const JNINativeMethod callback{ "nativeError", "(J)V", reinterpret_cast<void*>(&Failed) };
-                const auto result = env->RegisterNatives(cls.get(), &callback, 1);
+                const std::array callbacks{ JNINativeMethod{ "nativeError", "(J)V", reinterpret_cast<void*>(&Failed) },
+                                            JNINativeMethod{ "nativeSnapshot", "(JLjava/nio/ByteBuffer;II)V", reinterpret_cast<void*>(&SnapshotTaken) } };
+                const auto result = env->RegisterNatives(cls.get(), callbacks.data(), jint(callbacks.size()));
                 jvm::Check(env);
                 if (result != JNI_OK) throw std::runtime_error("Cannot register camera compositor callbacks");
                 return cls;
@@ -47,6 +51,7 @@ namespace kiln::android {
             std::array<ANativeWindow*, 2> inputs{};
             std::array<ANativeWindow*, 2> outputWindows{};
             std::array<jvm::Global<jobject>, 2> outputSurfaces;
+            std::deque<SnapshotCallback> snapshots;   // in the order they were asked for
             bool closed = false;
 
             ~Compositor() override { Close(); }
@@ -118,8 +123,25 @@ namespace kiln::android {
                 }
             }
 
+            bool Snapshot(const media::detail::CameraLayerTransforms& transforms, SnapshotCallback done) override {
+                if (closed) return false;
+                try {
+                    auto* env = jvm::Env();
+                    const auto take = jvm::detail::Method(env, Bridge(env), "snapshot", "(I)V");
+                    snapshots.push_back(std::move(done));
+                    env->CallVoidMethod(peer.get(), take, jint(((transforms[0].rotation % 360 + 360) % 360) + (transforms[0].mirror ? 360 : 0)));
+                    jvm::Check(env);
+                    return true;
+                } catch (const std::exception& e) {
+                    log::Error("kiln", "Camera compositor snapshot: {}", e.what());
+                    return false;
+                }
+            }
+
             void Close() override {
                 if (std::exchange(closed, true)) return;
+                for (auto& done : std::exchange(snapshots, {}))
+                    dispatcher->Post([done = std::move(done)] { done({}); });
                 {
                     std::lock_guard lock(g_Mutex);
                     g_Compositors.erase(handle);
@@ -137,6 +159,33 @@ namespace kiln::android {
                 outputWindows = {};
             }
         };
+
+        void JNICALL SnapshotTaken(JNIEnv* env, jclass, jlong handle, jobject pixels, jint width, jint height) {
+            try {
+                gfx::ImageBitmap picture;
+                const auto* rows = pixels ? static_cast<const std::uint8_t*>(env->GetDirectBufferAddress(pixels)) : nullptr;
+                if (rows && width > 0 && height > 0) {
+                    // OpenGL reads from the bottom row up.
+                    const std::size_t stride = std::size_t(width) * 4;
+                    std::vector<std::uint8_t> upright(stride * std::size_t(height));
+                    for (std::size_t y = 0; y < std::size_t(height); ++y)
+                        std::copy_n(rows + (std::size_t(height) - 1 - y) * stride, stride, upright.begin() + std::ptrdiff_t(y * stride));
+                    picture = gfx::ImageBitmap::FromPixels(width, height, upright, true);
+                }
+                std::shared_ptr<Compositor> processor;
+                {
+                    std::lock_guard lock(g_Mutex);
+                    if (const auto it = g_Compositors.find(handle); it != g_Compositors.end()) processor = it->second.lock();
+                }
+                if (processor) processor->dispatcher->PostFromAnyThread([weak = std::weak_ptr(processor), picture] {
+                    const auto owner = weak.lock();
+                    if (!owner || owner->snapshots.empty()) return;
+                    auto done = std::move(owner->snapshots.front());
+                    owner->snapshots.pop_front();
+                    done(picture);
+                });
+            } catch (const std::exception& e) { log::Error("kiln", "Camera compositor snapshot: {}", e.what()); }
+        }
 
         void JNICALL Failed(JNIEnv*, jclass, jlong handle) {
             try {

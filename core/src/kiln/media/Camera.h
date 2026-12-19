@@ -15,6 +15,7 @@
 #include "kiln/media/AudioProcessor.h"
 #include "kiln/media/CameraComposition.h"
 #include "kiln/media/CameraDynamicRange.h"
+#include "kiln/media/CameraEffect.h"
 #include "kiln/media/CameraExtensions.h"
 #include "kiln/media/RecordingFormat.h"
 #include "kiln/runtime/Flow.h"
@@ -521,7 +522,10 @@ namespace kiln::media {
         bool audioBitrateChosen = false;
         std::vector<std::shared_ptr<AudioProcessor>> audioProcessors;
         int orientationHint = 0;              // MediaMuxer.setOrientationHint
-        int pixelRotation = 0;                // turn the frames themselves: the container holds no orientation
+        // Between the camera (or `compositor`) and the encoder: draws the frames with an effect, or
+        // turned by pixelRotation because the container holds no orientation. Its input has `size`.
+        std::shared_ptr<detail::CameraCompositor> processor;
+        int pixelRotation = 0;
         std::optional<MediaStoreOutputOptions> mediaStore;
         // Borrowed only during startRecording; the host takes its own duplicate if needed.
         std::optional<int> fileDescriptor;
@@ -642,6 +646,7 @@ namespace kiln::media {
         // size. Nonpersistent recording can select a fallback at start. Zero declines ownership.
         kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const CameraOutputs&, ui::IntSize video, Callbacks)> openRegularPreview;
         kiln::Function<std::optional<RecordingProfile>(const std::string& cameraId, ui::IntSize size)> recordingProfile;
+        kiln::Function<std::vector<std::uint8_t>(const gfx::ImageBitmap& image, int quality)> encodeJpeg;   // any thread
         kiln::Function<detail::RecordingEncoders()> recordingEncoders;
         // Whether an encoder of this type takes the size, upright or on its side.
         kiln::Function<bool(const std::string& mimeType, ui::IntSize size)> encodesVideoSize;
@@ -669,6 +674,9 @@ namespace kiln::media {
         std::optional<ImageAnalysisOptions> imageAnalysis;
         // VideoCapture with a Recorder: StartRecording records.
         std::optional<VideoCaptureOptions> videoCapture;
+        // UseCaseGroup.addEffect: at most one for each output. Surface effects need an ordinary SDR
+        // camera or a vendor extension.
+        std::vector<std::shared_ptr<CameraEffect>> effects;
         // Optional vendor effect for preview and JPEG capture. Video uses the processed
         // preview as its source. Extensions do not support image analysis.
         ExtensionMode extensionMode = ExtensionMode::None;

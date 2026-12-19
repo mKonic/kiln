@@ -6,6 +6,8 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Log;
 import android.view.Surface;
+import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
@@ -24,6 +26,8 @@ final class KilnCameraCompositor implements AutoCloseable {
     private long lastInputTime;
     private boolean renderFailed;
     private boolean closed;
+    private long handle;
+    private final ArrayDeque<Integer> snapshots = new ArrayDeque<>();
 
     private static final class Output {
         EGLSurface target = EGL14.EGL_NO_SURFACE;
@@ -32,9 +36,11 @@ final class KilnCameraCompositor implements AutoCloseable {
     }
 
     private static native void nativeError(long handle);
+    private static native void nativeSnapshot(long handle, ByteBuffer pixels, int width, int height);
 
     KilnCameraCompositor(int[] sizes, long handle) {
         this(sizes, () -> nativeError(handle), 0);
+        this.handle = handle;
     }
 
     KilnCameraCompositor(int[] sizes, Runnable onError, long tenBitProfile) {
@@ -99,6 +105,25 @@ final class KilnCameraCompositor implements AutoCloseable {
         });
     }
 
+    /** The next frame, drawn upright into memory and given to nativeSnapshot. */
+    void snapshot(int transform) {
+        invoke(() -> {
+            if (renderFailed) nativeSnapshot(handle, null, 0, 0);
+            else snapshots.add(transform);
+            return null;
+        });
+    }
+
+    private void takeSnapshot(int transform) {
+        ByteBuffer pixels = null;
+        final boolean turned = transform % 180 != 0;
+        final KilnCameraCompositorGl.Input input = inputs[0];
+        final int width = turned ? input.height : input.width, height = turned ? input.width : input.height;
+        try { pixels = gl.read(inputs, layers, transform, width, height); }
+        catch (RuntimeException failure) { Log.e(TAG, "Unable to take a picture of the camera frame", failure); }
+        nativeSnapshot(handle, pixels, width, height);
+    }
+
     private void render() {
         if (renderFailed) return;
         try {
@@ -115,9 +140,11 @@ final class KilnCameraCompositor implements AutoCloseable {
                 Output out = outputs[i];
                 if (out.target != EGL14.EGL_NO_SURFACE) gl.draw(out.target, inputs, layers, out.transforms, stamp, i == 1);
             }
+            while (!snapshots.isEmpty()) takeSnapshot(snapshots.remove());
         } catch (RuntimeException failure) {
             renderFailed = true;
             Log.e(TAG, "Unable to render a camera frame", failure);
+            for (; !snapshots.isEmpty(); snapshots.remove()) nativeSnapshot(handle, null, 0, 0);
             onError.run();
         }
     }

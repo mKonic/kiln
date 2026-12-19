@@ -1434,6 +1434,35 @@ high-speed and vendor extension sessions do not expose this control. In C, use
 `lowLightBoost`/`enableLowLightBoost`, and Rust uses `low_light_boost`/`enable_low_light_boost`.
 The bindings leave `kiln_camera_state` unchanged.
 
+`CameraOptions::effects` change the camera's pictures before they are shown, recorded or saved.
+To draw over them, use `OverlayEffect` from `<kiln/media/OverlayEffect.h>`:
+
+```cpp
+using enum kiln::media::CameraEffectTargets;
+kiln::ui::Owner& owner = *kiln::rt::Composition::Current()->Read(kiln::ui::LocalOwner);   // the window
+kiln::media::CameraOptions options;
+kiln::media::OverlayEffect stamp(Preview | VideoCapture, 0, owner);
+stamp.SetOnDraw([](kiln::media::OverlayFrame& frame) {
+    frame.DrawOverlay([](kiln::ui::DrawScope& d) { d.DrawRect(kiln::ui::Color(0xFFFF0000u), { 20, 20 }, { 200, 60 }); });
+    return true;   // false drops the frame
+});
+options.effects = { stamp.Effect() };
+```
+
+The drawing is in the frame's own pixels, as the sensor sees it: `RotationDegrees` says how far it is turned
+for display, and `SensorToBufferTransform` maps positions found by an analysis. An overlay stays
+until the next one, so draw again only when it changes. With a queue depth above 0, frames wait for
+`DrawFrame(timestamp)`, which puts the overlay on the very frame that was analyzed. Close the
+camera before destroying the effect.
+
+For your own GPU processing, put a `SurfaceProcessor` in a `CameraEffect`: it gives the camera a
+surface and draws each frame into the one it receives. It can cover the preview, recordings, or
+both, and photos along with the preview; those are then taken from the preview's frames, at the
+preview's size. An `ImageProcessor` changes full-size JPEG photos in the background and keeps their
+EXIF data. Two effects can't cover the same output. Surface effects work with one SDR camera, not with high-speed
+or HDR video, a feature group or a concurrent pair, and an effect on photos needs ordinary JPEG capture;
+other combinations report `CameraState::Error::StreamConfig`.
+
 On supported devices, a regular session with only the embedded PRIVATE preview can assign the
 Camera2 `PREVIEW_VIDEO_STILL` stream role. For a preview-sized stream on a Samsung camera that
 declares low-light boost, it prefers the advertised `PREVIEW` role. If Android rejects a role,

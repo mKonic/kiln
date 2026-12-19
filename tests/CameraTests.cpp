@@ -4,6 +4,7 @@
 
 #include "kiln/graphics/Image.h"
 #include "kiln/media/Camera.h"
+#include "kiln/media/OverlayEffect.h"
 #include "kiln/media/CameraExtensions.h"
 #include "kiln/media/CameraHighSpeed.h"
 #include "kiln/media/CameraSessionQuery.h"
@@ -20,6 +21,7 @@
 #include "kiln/media/internal/RecordingTimebase.h"
 #include "kiln/media/internal/StillImageMatch.h"
 #include "kiln/runtime/Composition.h"
+#include "kiln/ui/LayoutNode.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/ui/Sensors.h"
 #include <kiln/kiln.h>
@@ -100,6 +102,30 @@ namespace {
             callbacks.onResult(CameraFrameResult{ af, ae, awb });
         }
         ~FakeCamera() { SetCameraHost({}); }
+    };
+
+    template<class Done>
+    void PumpUntil(Done done) {
+        for (int i = 0; i < 2000 && !done(); ++i) {
+            rt::Dispatcher::Main().RunPending();
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+    }
+
+    // A compositor that records what it is connected to.
+    struct FakeStage final : media::detail::CameraCompositor {
+        int window = 0, closes = 0;
+        ui::PlatformSurface preview, encoder;
+        std::vector<std::pair<int, SnapshotCallback>> snapshots;
+        ui::PlatformSurface Input(int) const override { return { const_cast<int*>(&window) }; }
+        bool SetPreview(ui::PlatformSurface s, const media::detail::CameraLayerTransforms&) override { preview = s; return true; }
+        bool SetEncoder(ui::PlatformSurface s, const media::detail::CameraLayerTransforms&) override { encoder = s; return true; }
+        bool SetComposition(std::span<const CameraCompositionSettings>) override { return true; }
+        bool Snapshot(const media::detail::CameraLayerTransforms& t, SnapshotCallback done) override {
+            snapshots.emplace_back(t[0].rotation, std::move(done));
+            return true;
+        }
+        void Close() override { ++closes; }
     };
 
     struct Outcome {
@@ -1321,6 +1347,7 @@ TEST(CameraRecordingFollowsTheDeviceProfile) {
             .close = [](auto) {},
             .startRecording = [&](std::uint64_t, const RecordingConfig& c, RecordingCallbacks) { out = c; return std::uint64_t(1); },
             .stopRecording = [](auto) {},
+            .createCompositor = [](std::span<const ui::IntSize>, kiln::Function<void()>) { return std::make_shared<FakeStage>(); },
             .recordingProfile = [&](const std::string& id, ui::IntSize size) {
                 CHECK(id == "0" && size == (ui::IntSize{ 1920, 1080 }));
                 return profile;
@@ -1348,7 +1375,7 @@ TEST(CameraRecordingFollowsTheDeviceProfile) {
     CHECK(config({ .videoMimeType = "video/hevc" }, RecordingProfile{ .video = { { "video/avc", 1'000'000, 30 } } }).videoBitrate == 9'000'000);
     // WebM has no orientation: the frames are turned instead of the file's hint.
     c = config({ .videoMimeType = "video/x-vnd.on2.vp8" }, declared);
-    CHECK(c.format.container == RecordingContainer::WebM && c.format.audioMimeType == "audio/opus" && c.sampleRate == 48000 && c.orientationHint == 0 && c.pixelRotation == 90);
+    CHECK(c.format.container == RecordingContainer::WebM && c.format.audioMimeType == "audio/opus" && c.sampleRate == 48000 && c.orientationHint == 0 && c.pixelRotation == 90 && c.processor);
     c = config({ .audioMimeType = "audio/3gpp" }, declared);
     CHECK(c.format.videoMimeType == "video/avc" && c.sampleRate == 8000 && c.channels == 1 && c.audioBitrate == 12'200 && c.audioBitrateChosen && c.orientationHint == 90);
     c = config({}, std::nullopt);
@@ -1449,6 +1476,231 @@ TEST(AudioProcessorsRunInOrderAndKeepTime) {
         std::span<const std::byte> GetOutput() override { return {}; }
     };
     CHECK(!media::detail::AudioProcessingPipeline({ std::make_shared<Wide>() }).Configure({ 48000, 1 }));
+}
+
+TEST(CameraEffectsChangePreviewsRecordingsAndPictures) {
+    using enum CameraEffectTargets;
+    struct Processor final : SurfaceProcessor {
+        int input = 0;
+        bool refuse = false;
+        std::vector<Stream> started, stopped;
+        ui::PlatformSurface Start(const Stream& s) override { started.push_back(s); return { refuse ? nullptr : &input }; }
+        void Stop(const Stream& s) override { stopped.push_back(s); }
+    };
+    auto effect = [](CameraEffectTargets t, std::shared_ptr<SurfaceProcessor> p) {
+        return std::make_shared<CameraEffect>(CameraEffect{ .targets = t, .surfaceProcessor = std::move(p) });
+    };
+    auto processor = std::make_shared<Processor>();
+    // CameraEffect and UseCaseGroup's checks.
+    CHECK(!media::detail::CameraEffectsProblem({ effect(Preview | ImageCapture, processor) }));
+    CHECK(!media::detail::CameraEffectsProblem({ effect(Preview, processor), effect(VideoCapture, processor) }));
+    CHECK(media::detail::CameraEffectsProblem({ effect(ImageCapture, processor) }) && media::detail::CameraEffectsProblem({ effect(VideoCapture | ImageCapture, processor) }));
+    CHECK(media::detail::CameraEffectsProblem({ effect(Preview, processor), effect(Preview | VideoCapture, processor) }));
+    CHECK(media::detail::CameraEffectsProblem({ nullptr }) && media::detail::CameraEffectsProblem({ effect(Preview, nullptr) }));
+
+    FakeCamera fake;
+    std::vector<std::shared_ptr<FakeStage>> stages;
+    std::vector<ui::IntSize> sizes;
+    RecordingConfig recorded;
+    auto install = [&] {
+        stages.clear();
+        sizes.clear();
+        processor->started.clear();
+        processor->stopped.clear();
+        fake.Install();
+        CameraHost host = GetCameraHost();
+        host.startRecording = [&](std::uint64_t, const RecordingConfig& c, RecordingCallbacks) { recorded = c; return std::uint64_t(1); };
+        host.stopRecording = [](auto) {};
+        host.createCompositor = [&](std::span<const ui::IntSize> s, kiln::Function<void()>) {
+            sizes.push_back(s[0]);
+            return stages.emplace_back(std::make_shared<FakeStage>());
+        };
+        host.encodeJpeg = [](const gfx::ImageBitmap& b, int quality) { return std::vector<std::uint8_t>{ 0xFF, 0xD8, std::uint8_t(b.Width()), std::uint8_t(quality) }; };
+        SetCameraHost(std::move(host));
+    };
+    int view = 0;
+    auto record = [&](Camera& camera) { camera.StartRecording({ .file = "/tmp/a.mp4" }, false, [](const VideoRecordEvent&) {}).Stop(); };
+
+    // Both: one stream, recorded as it is shown.
+    install();
+    {
+        Camera camera("0", { .videoCapture = VideoCaptureOptions{}, .effects = { effect(Preview | VideoCapture, processor) } });
+        CHECK(camera.PreviewSize() == (ui::IntSize{ 1920, 1080 }));
+        camera.SetPreviewSurface({ &view }, camera.PreviewSize());
+        fake.callbacks.onOpened();
+        CHECK(stages.size() == 1 && fake.outputs.preview.nativeWindow == &processor->input && stages[0]->preview.nativeWindow == &view);
+        CHECK(processor->started.size() == 1 && processor->started[0].output.nativeWindow == &stages[0]->window && processor->started[0].sensorOrientation == 90);
+        record(camera);
+        CHECK(recorded.compositor && recorded.compositor->Input(0).nativeWindow == &processor->input && !recorded.processor);
+        recorded = {};
+    }
+    CHECK(processor->stopped.size() == 1 && stages[0]->closes > 0);
+    // The preview only: recordings come from the camera. Recordings only: the other way round.
+    install();
+    {
+        Camera camera("0", { .videoCapture = VideoCaptureOptions{}, .effects = { effect(Preview, processor) } });
+        fake.callbacks.onOpened();
+        record(camera);
+        CHECK(sizes.size() == 1 && sizes[0] == (ui::IntSize{ 1440, 1080 }) && !recorded.compositor && !recorded.processor);
+    }
+    install();
+    {
+        Camera camera("0", { .videoCapture = VideoCaptureOptions{}, .effects = { effect(VideoCapture, processor) } });
+        camera.SetPreviewSurface({ &view }, camera.PreviewSize());
+        fake.callbacks.onOpened();
+        CHECK(stages.empty() && fake.outputs.preview.nativeWindow == &view);
+        record(camera);
+        CHECK(sizes.size() == 1 && sizes[0] == (ui::IntSize{ 1920, 1080 }) && recorded.processor && recorded.processor->Input(0).nativeWindow == &processor->input);
+        recorded = {};
+    }
+    // Pictures with the preview: its frames, upright, with no stream of their own.
+    install();
+    {
+        Camera camera("0", { .imageCapture = ImageCaptureOptions{ .jpegQuality = 80 }, .effects = { effect(Preview | ImageCapture, processor) } });
+        fake.callbacks.onOpened();
+        CHECK(fake.outputs.jpegSize.width == 0);
+        std::optional<ImageCaptureResult> result;
+        camera.TakePicture({}, [&](ImageCaptureResult r) { result = std::move(r); });
+        CHECK(stages.size() == 1 && stages[0]->snapshots.size() == 1 && stages[0]->snapshots[0].first == 90 && fake.captures.empty());
+        const std::vector<std::uint8_t> pixels(3 * 2 * 4, 255);
+        stages[0]->snapshots[0].second(gfx::ImageBitmap::FromPixels(3, 2, pixels));
+        PumpUntil([&] { return result.has_value(); });
+        CHECK(result && result->error == ImageCaptureResult::Error::None && result->rotationDegrees == 0);
+        CHECK((result->jpeg == std::vector<std::uint8_t>{ 0xFF, 0xD8, 3, 80 }));
+    }
+    // A processor that gives no surface is an error, told to the effect too.
+    install();
+    {
+        processor->refuse = true;
+        std::string told;
+        auto refusing = effect(Preview, processor);
+        refusing->onError = [&](const std::string& m) { told = m; };
+        Camera camera("0", { .effects = { refusing } });
+        fake.callbacks.onOpened();
+        CHECK(camera.State().error == CameraState::Error::StreamConfig && !told.empty() && processor->stopped.empty());
+        processor->refuse = false;
+    }
+    Camera ultraHdr("0", { .imageCapture = ImageCaptureOptions{ .outputFormat = ImageCaptureFormat::JpegUltraHdr }, .effects = { effect(Preview | ImageCapture, processor) } });
+    CHECK(ultraHdr.State().error == CameraState::Error::StreamConfig);
+}
+
+TEST(OverlayEffectDrawsOverFrames) {
+    struct Frames final : media::detail::OverlayStream {
+        int window = 0, closes = 0;
+        bool asks = false;
+        struct Answered { int ask; bool draw; std::optional<gfx::ImageBitmap> overlay; };
+        std::vector<Answered> answers;
+        std::vector<std::pair<std::int64_t, int>> draws;
+        media::detail::OverlayFrameCallback onFrame;
+        ui::PlatformSurface Input() const override { return { const_cast<int*>(&window) }; }
+        void SetAsks(bool a) override { asks = a; }
+        void Answer(int ask, bool draw, const std::optional<gfx::ImageBitmap>& overlay) override { answers.push_back({ ask, draw, overlay }); }
+        void DrawFrame(std::int64_t timestamp, int call) override { draws.emplace_back(timestamp, call); }
+        void Close() override { ++closes; }
+    };
+    using Result = OverlayEffect::DrawResult;
+    auto frames = std::make_shared<Frames>();
+    int depth = -1;
+    media::detail::SetOverlayStreamFactory([&](const SurfaceProcessor::Stream&, int queueDepth, media::detail::OverlayFrameCallback onFrame) {
+        depth = queueDepth;
+        frames->onFrame = std::move(onFrame);
+        return frames;
+    });
+    ui::Owner owner;
+    owner.SetOffscreenRenderer([](int w, int h, const auto&) { return std::vector<std::uint8_t>(std::size_t(w * h * 4), 9); });
+    int output = 0;
+    const SurfaceProcessor::Stream stream{ .size = { 4, 2 }, .output = { &output }, .sensorOrientation = 270, .frontFacing = true };
+    std::vector<Result> results;
+    const auto record = [&](Result r) { results.push_back(r); };
+    {
+        OverlayEffect effect(CameraEffectTargets::Preview, 3, owner);
+        CHECK(effect.QueueDepth() == 3 && effect.Effect()->Has(CameraEffectTargets::Preview));
+        effect.DrawFrame(1, record);
+        CHECK((results == std::vector{ Result::InvalidSurface }));
+        results.clear();
+        const auto processor = effect.Effect()->surfaceProcessor;
+        CHECK(processor->Start(stream).nativeWindow == &frames->window && depth == 3 && !frames->asks);
+
+        bool draw = true, overlay = true;
+        effect.SetOnDraw([&](OverlayFrame& f) {
+            CHECK(f.Size() == (ui::IntSize{ 4, 2 }) && f.TimestampNanos() == 50 && f.FrontFacing() && f.RotationDegrees() == 270);
+            if (overlay) f.DrawOverlay([](ui::DrawScope&) {});
+            return draw;
+        });
+        CHECK(frames->asks);
+        effect.DrawFrame(50, record);
+        CHECK(frames->draws.size() == 1 && frames->draws[0].first == 50 && results.empty());
+        frames->onFrame(50, 1, frames->draws[0].second);
+        CHECK(frames->answers.size() == 1 && frames->answers[0].draw && frames->answers[0].overlay && frames->answers[0].overlay->Width() == 4);
+        overlay = draw = false;
+        effect.DrawFrame(50, record);
+        frames->onFrame(50, 2, frames->draws[1].second);
+        CHECK(!frames->answers[1].draw && !frames->answers[1].overlay);
+        effect.DrawFrame(7, record);
+        frames->onFrame(7, 0, frames->draws[2].second);   // no such frame
+        CHECK(frames->answers.size() == 2);
+        CHECK((results == std::vector{ Result::Success, Result::CancelledByCaller, Result::FrameNotFound }));
+        frames->onFrame(50, 3, 0);   // pushed out of the queue, asked for by nobody
+        CHECK(frames->answers.size() == 3 && results.size() == 3);
+        effect.ClearOnDraw();
+        CHECK(!frames->asks);
+        results.clear();
+        effect.DrawFrame(60, record);   // unanswered when the stream ends
+    }
+    CHECK(frames->closes == 1 && (results == std::vector{ Result::InvalidSurface }));
+    media::detail::SetOverlayStreamFactory({});
+}
+
+TEST(CameraImageProcessorsKeepTheExifData) {
+    struct Processor final : ImageProcessor {
+        int rotation = -1;
+        bool fail = false;
+        gfx::ImageBitmap Process(const gfx::ImageBitmap& image, int degrees) override {
+            rotation = degrees;
+            if (fail) throw std::runtime_error("no");
+            return image;
+        }
+    };
+    auto processor = std::make_shared<Processor>();
+    std::vector<std::uint8_t> decoded;
+    gfx::SetImageDecoder([&](std::span<const std::uint8_t> b) -> std::optional<gfx::DecodedImage> {
+        decoded.assign(b.begin(), b.end());
+        return gfx::DecodedImage{ 1, 1, { 1, 2, 3, 255 }, true };
+    });
+    const std::vector<std::uint8_t> exif{ 0xFF, 0xE1, 0, 10, 'E', 'x', 'i', 'f', 0, 0, 7, 8 }, jfif{ 0xFF, 0xE0, 0, 4, 1, 2 };
+    std::vector<std::uint8_t> jpeg{ 0xFF, 0xD8 };
+    for (const auto* part : { &jfif, &exif }) jpeg.insert(jpeg.end(), part->begin(), part->end());
+    for (const std::uint8_t b : { 0xFF, 0xDB, 0, 2, 9 }) jpeg.push_back(b);
+    FakeCamera fake;
+    fake.Install();
+    CameraHost host = GetCameraHost();
+    host.encodeJpeg = [](const gfx::ImageBitmap&, int quality) { return std::vector<std::uint8_t>{ 0xFF, 0xD8, std::uint8_t(quality) }; };
+    SetCameraHost(std::move(host));
+    std::string told;
+    {
+        const auto effect = std::make_shared<CameraEffect>(CameraEffect{ .targets = CameraEffectTargets::ImageCapture, .imageProcessor = processor,
+                                                                       .onError = [&](const std::string& m) { told = m; } });
+        Camera camera("0", { .imageCapture = ImageCaptureOptions{}, .effects = { effect } });
+        fake.callbacks.onOpened();
+        auto shoot = [&] {
+            std::optional<ImageCaptureResult> result;
+            camera.TakePicture({}, [&](ImageCaptureResult r) { result = std::move(r); });
+            auto done = std::move(fake.captures.back().done);
+            fake.captures.clear();
+            done(jpeg, {});
+            PumpUntil([&] { return result.has_value(); });
+            return result.value_or(ImageCaptureResult{});
+        };
+        const auto r = shoot();
+        std::vector<std::uint8_t> expected{ 0xFF, 0xD8 };
+        expected.insert(expected.end(), exif.begin(), exif.end());
+        expected.push_back(95);
+        CHECK(r.jpeg == expected && r.rotationDegrees == 90 && processor->rotation == 90);
+        CHECK(std::ranges::search(decoded, exif).empty() && decoded.size() == jpeg.size() - exif.size());
+        processor->fail = true;
+        CHECK(shoot().error == ImageCaptureResult::Error::CaptureFailed && told == "no");
+    }
+    gfx::SetImageDecoder({});
 }
 
 TEST(CameraTakesUltraHighResolutionPictures) {

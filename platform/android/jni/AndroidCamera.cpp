@@ -29,6 +29,8 @@
 
 #include <aaudio/AAudio.h>
 #include <android/api-level.h>
+#include <android/bitmap.h>
+#include <android/data_space.h>
 #include <android/log.h>
 #include <android/native_window.h>
 #include <android/native_window_jni.h>
@@ -1021,8 +1023,8 @@ namespace kiln::android {
             AMediaCodec* video = nullptr;
             AMediaCodec* audio = nullptr;
             ANativeWindow* input = nullptr;
-            std::shared_ptr<media::detail::CameraCompositor> rotator;   // turns frames upright between the camera and the encoder
-            ANativeWindow* CameraTarget() const { return rotator ? static_cast<ANativeWindow*>(rotator->Input(0).nativeWindow) : input; }
+            std::shared_ptr<media::detail::CameraCompositor> processor;   // draws the frames between the camera and the encoder
+            ANativeWindow* CameraTarget() const { return processor ? static_cast<ANativeWindow*>(processor->Input(0).nativeWindow) : input; }
             media::detail::AudioProcessingPipeline processing{ {} };
             media::PcmFormat encoded;   // the sound the encoder takes
             AAudioStream* mic = nullptr;
@@ -1072,7 +1074,7 @@ namespace kiln::android {
                 std::lock_guard lock(muxMutex);
                 videoAttached = attached;
                 if (!attached) pendingVideo.reset();
-                if (stamp) timebase.emplace(rotator && stamp->realtime, InconsistentCameraTimebase());
+                if (stamp) timebase.emplace(processor && stamp->realtime, InconsistentCameraTimebase());
                 videoStamp = std::move(stamp);
                 directStarts.reset();
             }
@@ -1450,7 +1452,7 @@ namespace kiln::android {
             }
 
             ~Recorder() {
-                if (rotator) rotator->Close();
+                if (processor) processor->Close();
                 if (video) AMediaCodec_delete(video);
                 if (audio) AMediaCodec_delete(audio);
                 if (input) ANativeWindow_release(input);
@@ -1599,6 +1601,19 @@ namespace kiln::android {
             } catch (const std::exception&) { return std::nullopt; }
         }
 
+        std::vector<std::uint8_t> EncodeJpeg(const gfx::ImageBitmap& image, int quality) {
+            const AndroidBitmapInfo info{ .width = std::uint32_t(image.Width()), .height = std::uint32_t(image.Height()),
+                .stride = std::uint32_t(image.Width()) * 4, .format = ANDROID_BITMAP_FORMAT_RGBA_8888, .flags = ANDROID_BITMAP_FLAGS_ALPHA_OPAQUE };
+            std::vector<std::uint8_t> out;
+            const int result = AndroidBitmap_compress(&info, ADATASPACE_SRGB, image.Pixels(), ANDROID_BITMAP_COMPRESS_FORMAT_JPEG, quality, &out,
+                [](void* to, const void* data, std::size_t size) {
+                    const auto* bytes = static_cast<const std::uint8_t*>(data);
+                    static_cast<std::vector<std::uint8_t>*>(to)->insert(static_cast<std::vector<std::uint8_t>*>(to)->end(), bytes, bytes + size);
+                    return true;
+                });
+            return result == ANDROID_BITMAP_RESULT_SUCCESS ? out : std::vector<std::uint8_t>{};
+        }
+
         // The device's encoders don't change while the app runs.
         const media::detail::RecordingEncoders& Encoders() {
             static const auto found = [] {
@@ -1645,7 +1660,7 @@ namespace kiln::android {
             r->main = d ? d->main : &rt::Dispatcher::Main();
             // VideoCapture.resolveTimebase: composed frames keep the camera's clock, and those sent
             // straight to the encoder are on uptime. A direct session times its own frames.
-            if (!direct || config.compositor) r->timebase.emplace((config.compositor || config.pixelRotation) && (d ? d->realtimeTimestamps : extClock.value_or(false)),
+            if (!direct || config.compositor) r->timebase.emplace((config.compositor || config.processor) && (d ? d->realtimeTimestamps : extClock.value_or(false)),
                                                                   InconsistentCameraTimebase());
             r->muted = config.muted;
             const auto reject = [&](media::VideoRecordEvent::Error error, const char* message) {
@@ -1670,7 +1685,7 @@ namespace kiln::android {
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_STANDARD, HdrColorStandard(hdr->range));
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_TRANSFER, HdrColorTransfer(hdr->range));
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_RANGE, media::stream::kColorRangeLimited);
-            } else if (config.compositor || config.pixelRotation || UsesSensorRecordingClock(camera)) { // the latter: an SDR KilnCameraRecordingProcessor
+            } else if (config.compositor || config.processor || UsesSensorRecordingClock(camera)) { // the latter: an SDR KilnCameraRecordingProcessor
                 // Frames drawn by OpenGL carry no data space, and an encoder would guess one
                 // (MediaCodecDefaultDataSpaceQuirk): BT.709, SDR video, limited range.
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_STANDARD, 1);
@@ -1704,15 +1719,11 @@ namespace kiln::android {
                 __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: no %s encoder for %dx%d", mime, config.size.width, config.size.height);
                 return 0;
             }
-            if (config.pixelRotation) {
-                r->rotator = CreateCameraCompositor(std::span(&config.size, 1), [id = r->id] {
-                    StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
-                });
-                const std::array layers{ media::CameraCompositionSettings{} };
+            if ((r->processor = config.processor)) {
                 media::detail::CameraLayerTransforms transforms{};
                 transforms[0] = { config.pixelRotation, false };
-                if (!r->rotator || !r->rotator->SetComposition(layers) || !r->rotator->SetEncoder({ .nativeWindow = r->input }, transforms))
-                    return reject(media::VideoRecordEvent::Error::RecorderError, "The recording frames cannot be turned upright.");
+                if (!r->processor->SetEncoder({ .nativeWindow = r->input }, transforms))
+                    return reject(media::VideoRecordEvent::Error::RecorderError, "The recording's video processor cannot reach the encoder.");
             }
             if (d && !direct && !config.compositor && PreflightRecording(*d, r->CameraTarget()) == media::CameraSessionSupport::Unsupported)
                 return reject(media::VideoRecordEvent::Error::RecorderError, "The camera does not support this encoder with its current outputs.");
@@ -1784,7 +1795,7 @@ namespace kiln::android {
             if (config.compositor) {
                 // Both Camera2 sessions keep their existing processor inputs. The encoder
                 // receives the composited output instead of a third camera target.
-                if (!config.compositor->SetEncoder({ .nativeWindow = r->input }, config.encoderTransforms)) return 0;
+                if (!config.compositor->SetEncoder({ .nativeWindow = r->CameraTarget() }, config.encoderTransforms)) return 0;
             } else if (!direct) {
                 d->recordWindow = r->CameraTarget();
                 if (!Configure(camera, d->lastOutputs, d->settings, false)) {
@@ -1901,7 +1912,7 @@ namespace kiln::android {
             std::shared_ptr<Recorder> r = std::move(it->second);
             g_Recorders.erase(it);
             r->stopping = true;
-            if (r->rotator) r->rotator->SetEncoder({}, {});   // its last draw is over when this returns
+            if (r->processor) r->processor->SetEncoder({}, {});   // its last draw is over when this returns
             if (r->config.compositor) {
                 // Finish the last GL draw before ending or releasing the input surface.
                 r->config.compositor->SetEncoder({}, {});
@@ -2052,6 +2063,7 @@ namespace kiln::android {
         h.realtimeCaptureLatency = RealtimeExtensionCaptureLatency;
         h.startRecording = StartRecording;
         h.recordingProfile = QueryRecordingProfile;
+        h.encodeJpeg = EncodeJpeg;
         h.recordingEncoders = [] { return Encoders(); };
         h.encodesVideoSize = EncodesVideoSize;
         h.pauseRecording = PauseRecording;
@@ -2059,6 +2071,7 @@ namespace kiln::android {
         h.stopRecording = [](std::uint64_t id) { StopRecording(id); };
         h.bindRecordingSource = BindRecordingSource;
         h.createCompositor = CreateCameraCompositor;
+        InstallCameraOverlay();
         media::SetCameraHost(std::move(h));
     }
 

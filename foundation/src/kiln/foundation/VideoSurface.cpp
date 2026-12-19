@@ -93,7 +93,8 @@ namespace kiln::foundation {
         // The frames come in the sensor's orientation (an image reader takes no transform from
         // the camera) and are turned here, as CameraX turns a TextureView's.
         auto& elementSize = RememberState(ui::IntSize{});
-        Modifier m = modifier;
+        // Viewfinder clips to its bounds: a box of another shape crops the picture around its middle.
+        Modifier m = ClipToBounds(modifier);
         if (size.width > 0 && size.height > 0)
             m = AspectRatio(m, rotation % 180 != 0 ? float(size.height) / float(size.width) : float(size.width) / float(size.height));
         m = OnSizeChanged(m, [&elementSize](ui::IntSize s) { elementSize.Set(s); });
@@ -205,7 +206,7 @@ namespace kiln::foundation {
             if (std::exchange(binding->rotation, rotation) != rotation && binding->window.nativeWindow)
                 cam->SetPreviewSurface(binding->window, rotation);
         });
-        auto m = AspectRatio(modifier, float(size.width) / float(size.height));
+        auto m = AspectRatio(ClipToBounds(modifier), float(size.width) / float(size.height));
         AndroidEmbeddedExternalSurface(m, true, size, {}, [cam, binding](AndroidExternalSurfaceScope& scope) {
             scope.OnSurface([cam, binding](SurfaceCoroutineScope& lifetime, Surface window, int, int) -> rt::Task<> {
                 binding->window = window;

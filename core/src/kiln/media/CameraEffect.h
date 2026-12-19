@@ -1,0 +1,78 @@
+#pragma once
+
+#include "kiln/graphics/Image.h"
+#include "kiln/ui/ExternalSurface.h"
+#include "kiln/ui/Geometry.h"
+#include <kiln/Function.h>
+
+#include <array>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace kiln::media {
+    namespace detail { class CameraCompositor; }
+
+    // What an effect changes; combine with |.
+    enum class CameraEffectTargets : unsigned { None = 0, Preview = 1, VideoCapture = 2, ImageCapture = 4 };
+    constexpr CameraEffectTargets operator|(CameraEffectTargets a, CameraEffectTargets b) { return CameraEffectTargets(unsigned(a) | unsigned(b)); }
+    constexpr CameraEffectTargets operator&(CameraEffectTargets a, CameraEffectTargets b) { return CameraEffectTargets(unsigned(a) & unsigned(b)); }
+
+    // ImageProcessor: changes pictures.
+    class ImageProcessor {
+    public:
+        virtual ~ImageProcessor() = default;
+        // The picture to keep instead, called on a background thread. `image` stands as the sensor saw
+        // it: `rotationDegrees` clockwise makes it upright, and goes for the result too. Throwing, or
+        // returning no picture, fails the capture.
+        virtual gfx::ImageBitmap Process(const gfx::ImageBitmap& image, int rotationDegrees) = 0;
+    };
+
+    // SurfaceProcessor: draws the camera's frames changed, with OpenGL or Vulkan. Kiln calls it on
+    // the main thread.
+    class SurfaceProcessor {
+    public:
+        struct Stream {
+            ui::IntSize size;              // of the frames in and out
+            ui::PlatformSurface output;    // draw every frame here, with the time of the one it came from
+            CameraEffectTargets targets = CameraEffectTargets::None;
+            int sensorOrientation = 0;     // frames come and go as the sensor sees them; Kiln turns them upright
+            bool frontFacing = false;      // the preview is mirrored afterwards
+            // From the sensor's active array to a frame, row by row; none if the camera doesn't say.
+            std::optional<std::array<float, 9>> sensorToBuffer;
+        };
+        virtual ~SurfaceProcessor() = default;
+        // The surface the camera is to draw into, of the stream's size; none refuses it. One processor
+        // can have several streams at once, told apart by their output.
+        virtual ui::PlatformSurface Start(const Stream& stream) = 0;
+        // The camera is done with it: stop drawing to the output before returning.
+        virtual void Stop(const Stream& stream) = 0;
+    };
+
+    // CameraEffect: one of the processors, and what it applies to. An ImageProcessor takes pictures
+    // only. A SurfaceProcessor takes the preview, recordings or both, and pictures together with the
+    // preview: they are then taken from its stream, at that size.
+    struct CameraEffect {
+        CameraEffectTargets targets = CameraEffectTargets::None;
+        std::shared_ptr<SurfaceProcessor> surfaceProcessor;
+        std::shared_ptr<ImageProcessor> imageProcessor;
+        kiln::Function<void(const std::string& message)> onError;   // main thread
+        bool Has(CameraEffectTargets target) const { return (targets & target) != CameraEffectTargets::None; }
+    };
+
+    namespace detail {
+        // UseCaseGroup.Builder.checkEffectTargets and the CameraEffect constructors; null: fine.
+        const char* CameraEffectsProblem(const std::vector<std::shared_ptr<CameraEffect>>& effects);
+
+        // A compositor whose input is the effect's, drawing into `inner`'s. Null if the processor refuses.
+        std::shared_ptr<CameraCompositor> ApplySurfaceEffect(std::shared_ptr<CameraCompositor> inner, std::shared_ptr<CameraEffect> effect,
+                                                             SurfaceProcessor::Stream stream);
+
+        // BitmapEffect: the picture decoded, processed and encoded again with its EXIF data. Throws
+        // if any of it fails.
+        std::vector<std::uint8_t> ProcessJpeg(std::span<const std::uint8_t> jpeg, ImageProcessor& processor, int rotationDegrees,
+                                              const kiln::Function<std::vector<std::uint8_t>(const gfx::ImageBitmap&)>& encode);
+    }
+}

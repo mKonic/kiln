@@ -5,6 +5,7 @@
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
+#include "kiln/runtime/TaskDispatchers.h"
 
 #include "kiln/Log.h"
 #include "kiln/graphics/Image.h"
@@ -462,7 +463,7 @@ namespace kiln::media {
         }
         ui::PlatformSurface PreviewWindow(CameraPreviewStream stream) const {
             if (stream == CameraPreviewStream::Secondary) return outputs.secondaryPreview;
-            return extensionVideoInputSize.width > 0 ? extensionPreview : outputs.preview;
+            return sharedSize.width > 0 ? sharedPreview : outputs.preview;
         }
         void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream, bool embedded = false);
         int Rotation(const std::string& physicalId, int displayRotation) const {
@@ -616,12 +617,16 @@ namespace kiln::media {
         }
 
         // VideoCapture: the recorder's size, and the recording in progress.
-        ui::IntSize videoSize, extensionVideoInputSize;
+        ui::IntSize videoSize, sharedSize;
         std::vector<ui::IntSize> recordingSizes; // QualitySelector order for ordinary recording.
         std::optional<HighSpeedVideoProfile> highSpeedProfile;
         std::optional<HdrVideoSelection> hdrVideo;
         bool hlgPreview = false;
-        ui::PlatformSurface extensionPreview;
+        ui::PlatformSurface sharedPreview;
+        // The effect for each output, and the stage that applies the preview's when the shared stream
+        // also goes to recordings it isn't for.
+        std::shared_ptr<CameraEffect> previewEffect, videoEffect, stillEffect;
+        std::shared_ptr<detail::CameraCompositor> previewStage;
         std::weak_ptr<Recording::State> recording;
         // Only the secondary camera's recorder drives a composed pair. The other device stays
         // a producer and never acquires an encoder of its own.
@@ -780,7 +785,7 @@ namespace kiln::media {
         }
 
         bool CanUseRegularOwner(StillBufferFormat format) const {
-            return Host().openRegularPreview && !group && !outputs.privateAnalysis && options.physicalCameras.Empty() &&
+            return Host().openRegularPreview && !group && sharedSize.width <= 0 && !outputs.privateAnalysis && options.physicalCameras.Empty() &&
                 (!options.videoCapture || !options.imageAnalysis) &&
                 (!options.imageCapture || (format == StillBufferFormat::Jpeg && options.imageCapture->flashMode != FlashMode::Screen));
         }
@@ -1044,17 +1049,46 @@ namespace kiln::media {
             if (boostOp) boostOp(Canceled("The camera has no active low-light boost request."));
         }
 
-        bool PrepareExtensionVideo() {
-            if (extensionVideoInputSize.width <= 0 || outputs.streamSharing) return true;
-            auto compositor = Host().createCompositor(std::span(&extensionVideoInputSize, 1), [weak = weak_from_this()] {
-                if (auto camera = weak.lock(); camera && camera->open)
-                    camera->OnError(CameraState::Error::StreamConfig, "The extension video processor failed.");
-            });
-            if (!compositor || !compositor->Input(0).nativeWindow) return false;
+        // A vendor extension's only video is its preview, and an effect for both draws them once.
+        bool RecordsSharedStream() const {
+            return options.videoCapture && sharedSize.width > 0 && (Extended() || (previewEffect && previewEffect == videoEffect));
+        }
+        // Pictures come from the preview's effect too (CameraEffect: PREVIEW | IMAGE_CAPTURE).
+        bool TakesSnapshots() const { return options.imageCapture && stillEffect && stillEffect->surfaceProcessor; }
+
+        // Draws a stream of `size` into others: changed by the effect, if any.
+        std::shared_ptr<detail::CameraCompositor> CreateStage(ui::IntSize size, std::shared_ptr<CameraEffect> effect, const std::string& physicalId,
+                                                              kiln::Function<void()> failed) {
+            if (!Host().createCompositor) return {};
+            auto stage = Host().createCompositor(std::span(&size, 1), std::move(failed));
             const std::array layers{ CameraCompositionSettings{} };
-            if (!compositor->SetComposition(layers) || (extensionPreview.nativeWindow && !compositor->SetPreview(extensionPreview, {}))) return false;
+            if (!stage || !stage->Input(0).nativeWindow || !stage->SetComposition(layers)) return {};
+            if (!effect) return stage;
+            const auto* sensor = Physical(physicalId);
+            const auto targets = effect->targets;
+            return detail::ApplySurfaceEffect(std::move(stage), std::move(effect), {
+                .size = size, .targets = targets, .sensorOrientation = sensor ? sensor->sensorOrientation : info.sensorOrientation,
+                .frontFacing = (sensor ? sensor->facing : info.facing) == LensFacing::Front,
+                .sensorToBuffer = detail::AnalysisSensorToBuffer(sensor ? sensor->activeArray : info.activeArray, size, 0) });
+        }
+
+        bool PrepareSharedStream() {
+            if (sharedSize.width <= 0 || outputs.streamSharing) return true;
+            const auto failed = [weak = weak_from_this()] {
+                if (auto camera = weak.lock(); camera && camera->open)
+                    camera->OnError(CameraState::Error::StreamConfig, "The camera's video processor failed.");
+            };
+            const auto& route = outputs.physicalCameras.preview;
+            const bool apart = previewEffect && RecordsSharedStream() && previewEffect != videoEffect;
+            auto compositor = CreateStage(sharedSize, apart ? nullptr : previewEffect, route, failed);
+            if (!compositor) return false;
+            if (apart) {
+                previewStage = CreateStage(sharedSize, previewEffect, route, failed);
+                if (!previewStage || !compositor->SetPreview(previewStage->Input(0), {})) return false;
+            }
+            if (sharedPreview.nativeWindow && !(previewStage ? previewStage : compositor)->SetPreview(sharedPreview, {})) return false;
             outputs.preview = compositor->Input(0);
-            outputs.previewSize = extensionVideoInputSize;
+            outputs.previewSize = sharedSize;
             outputs.streamSharing = std::move(compositor);
             return true;
         }
@@ -1064,8 +1098,8 @@ namespace kiln::media {
             const bool explicitOutputs = RequiresExplicitOutputs();
             if (explicitOutputs && !handle) return;
             open = true;
-            if (!PrepareExtensionVideo()) {
-                OnError(CameraState::Error::StreamConfig, "The extension video processor could not be configured.");
+            if (!PrepareSharedStream()) {
+                OnError(CameraState::Error::StreamConfig, "The camera's video processor could not be configured.");
                 return;
             }
             // StateFlow collectors resume synchronously and may immediately queue a still.
@@ -1151,8 +1185,11 @@ namespace kiln::media {
             }
             if (outputs.streamSharing) {
                 outputs.preview = {};
+                // An extension's producer can outlive its camera: its host closes the stream then.
+                if (!Extended()) outputs.streamSharing->Close();
                 outputs.streamSharing.reset();
-                extensionPreview = {};
+                if (auto stage = std::exchange(previewStage, {})) stage->Close();
+                sharedPreview = {};
             }
             for (auto& p : pending)
                 if (p.callbacks.onFinished) p.callbacks.onFinished({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
@@ -1424,6 +1461,27 @@ namespace kiln::media {
                 return;
             }
         }
+        bool surfaceEffects = false;
+        if (const char* problem = detail::CameraEffectsProblem(options.effects)) {
+            m.OnError(CameraState::Error::StreamConfig, problem);
+            return;
+        }
+        for (const auto& effect : options.effects) {
+            using enum CameraEffectTargets;
+            surfaceEffects |= effect->surfaceProcessor != nullptr;
+            if (effect->Has(Preview)) m.previewEffect = effect;
+            if (effect->Has(VideoCapture)) m.videoEffect = effect;
+            if (effect->Has(ImageCapture)) m.stillEffect = effect;
+        }
+        if (surfaceEffects && (options.highSpeed || options.hdrVideo || options.featureGroup || m.group || !Host().createCompositor)) {
+            m.OnError(CameraState::Error::StreamConfig, "Surface effects need a single SDR camera without a feature group.");
+            return;
+        }
+        if (m.stillEffect && options.imageCapture && (options.imageCapture->outputFormat != ImageCaptureFormat::Jpeg ||
+                options.imageCapture->ultraHighResolutionSensorEnabled || !Host().encodeJpeg)) {
+            m.OnError(CameraState::Error::StreamConfig, "Effects on pictures need ordinary JPEG capture.");
+            return;
+        }
         if (options.highSpeed) {
             if (!Host().openHighSpeed || !Host().configure || !Host().close || !options.videoCapture || options.imageCapture || options.imageAnalysis ||
                 extended || options.hdrVideo || m.group || !options.physicalCameras.Empty()) {
@@ -1645,6 +1703,7 @@ namespace kiln::media {
             }
             m.outputs.jpegSize = ChooseCaptureSize(m.info.jpegSizes, 4.0f / 3);
         }
+        if (m.TakesSnapshots() && !extended) m.outputs.jpegSize = {};   // no stream of their own
         if (extended && m.outputs.jpegSize.width <= 0) {
             m.OnError(CameraState::Error::StreamConfig, "The extension does not expose the required still output.");
             return;
@@ -1664,12 +1723,19 @@ namespace kiln::media {
             }
             if (extended) {
                 const auto aspect = float(m.videoSize.width) / float(m.videoSize.height);
-                m.extensionVideoInputSize = ChoosePreviewSize(m.info.previewSizes, aspect);
-                if (m.extensionVideoInputSize.width <= 0) m.extensionVideoInputSize = ChooseCaptureSize(m.info.previewSizes, aspect);
-                if (m.extensionVideoInputSize.width <= 0) {
+                m.sharedSize = ChoosePreviewSize(m.info.previewSizes, aspect);
+                if (m.sharedSize.width <= 0) m.sharedSize = ChooseCaptureSize(m.info.previewSizes, aspect);
+                if (m.sharedSize.width <= 0) {
                     m.OnError(CameraState::Error::StreamConfig, "The extension does not expose a usable processed preview.");
                     return;
                 }
+            }
+        }
+        if (m.previewEffect && m.sharedSize.width <= 0) {
+            m.sharedSize = options.videoCapture && m.previewEffect == m.videoEffect ? m.videoSize : PreviewSize();
+            if (m.sharedSize.width <= 0) {
+                m.OnError(CameraState::Error::StreamConfig, "The camera has no stream for the effect.");
+                return;
             }
         }
         if (options.imageAnalysis) {
@@ -2233,6 +2299,19 @@ namespace kiln::media {
             }
         }
 
+        // Makes a picture on a background thread; `done` gets it, or why there is none, on the main thread.
+        void OffMainThread(kiln::Function<std::vector<std::uint8_t>()> make, kiln::Function<void(std::vector<std::uint8_t>, std::string)> done) {
+            rt::TaskDispatchers::Platform().IO().Execute([make = std::move(make), done = std::move(done), main = &rt::Dispatcher::Main()]() mutable {
+                std::vector<std::uint8_t> jpeg;
+                std::string error;
+                try { jpeg = make(); }
+                catch (const std::exception& e) { error = e.what(); }
+                main->PostFromAnyThread([done = std::move(done), jpeg = std::move(jpeg), error = std::move(error)]() mutable {
+                    done(std::move(jpeg), std::move(error));
+                });
+            });
+        }
+
         // CapturePipeline: 3A for the capture (AE precapture, AF for maximum quality) within its
         // time limit, the capture, then 3A unlocked.
         void Capture(const std::shared_ptr<Camera::Impl>& self, Camera::Impl::Picture picture) {
@@ -2297,7 +2376,7 @@ namespace kiln::media {
                         if (afTrigger) Host().trigger(i->handle, i->Request(), CameraTrigger::AfCancel);
                     }
                     ImageCaptureResult r;
-                    r.rotationDegrees = orientation;
+                    r.rotationDegrees = i->TakesSnapshots() ? 0 : orientation;   // a snapshot is upright itself
                     r.format = i->options.imageCapture->outputFormat;
                     const bool rawOnly = r.format == ImageCaptureFormat::Raw;
                     const bool rawJpeg = r.format == ImageCaptureFormat::RawJpeg;
@@ -2330,9 +2409,37 @@ namespace kiln::media {
                     Host().captureRaw(i->handle, i->Request(), jpegQuality, orientation, { std::move(start), std::move(finish) });
                     return;
                 }
-                auto onJpeg = [finish = std::move(finish)](std::vector<std::uint8_t> jpeg, std::string error) mutable {
-                    finish({}, std::move(jpeg), std::move(error));
-                };
+                kiln::Function<void(std::vector<std::uint8_t>, std::string)> onJpeg =
+                    [finish = std::move(finish)](std::vector<std::uint8_t> jpeg, std::string error) mutable {
+                        finish({}, std::move(jpeg), std::move(error));
+                    };
+                if (i->TakesSnapshots()) {
+                    if (start) start();
+                    const auto& stage = i->previewStage ? i->previewStage : i->outputs.streamSharing;
+                    detail::CameraLayerTransforms transforms{};
+                    transforms[0] = { orientation, false };
+                    const auto taken = std::make_shared<decltype(onJpeg)>(std::move(onJpeg));
+                    if (!stage || !stage->Snapshot(transforms, [taken, jpegQuality](gfx::ImageBitmap picture) {
+                            OffMainThread([picture, jpegQuality, encode = Host().encodeJpeg] {
+                                return picture ? encode(picture, jpegQuality) : std::vector<std::uint8_t>{};
+                            }, *taken);
+                        })) (*taken)({}, "The camera has no processed stream.");
+                    return;
+                }
+                if (i->stillEffect) {
+                    onJpeg = [effect = i->stillEffect, done = std::make_shared<decltype(onJpeg)>(std::move(onJpeg)), jpegQuality, orientation]
+                        (std::vector<std::uint8_t> jpeg, std::string error) {
+                            if (jpeg.empty()) { (*done)({}, std::move(error)); return; }
+                            OffMainThread([effect, jpeg = std::move(jpeg), jpegQuality, orientation, encode = Host().encodeJpeg] {
+                                return detail::ProcessJpeg(jpeg, *effect->imageProcessor, orientation, [&](const gfx::ImageBitmap& b) {
+                                    return encode(b, jpegQuality);
+                                });
+                            }, [effect, done](std::vector<std::uint8_t> out, std::string problem) {
+                                if (out.empty() && effect->onError) effect->onError(problem);
+                                (*done)(std::move(out), std::move(problem));
+                            });
+                        };
+                }
                 const bool extension = i->options.extensionMode != ExtensionMode::None;
                 const auto& captureWithEvents = extension ? Host().captureExtension : Host().captureWithEvents;
                 if (captureWithEvents) {
@@ -2441,7 +2548,7 @@ namespace kiln::media {
     void Camera::TakePictureWithCallbacks(OutputFileOptions output, ImageCaptureCallbacks callbacks, int displayRotation) {
         auto owner = m_Impl; // A synchronous capture callback can destroy the Camera.
         Impl& m = *owner;
-        if (!m.options.imageCapture || !m.open || (m.outputs.jpegSize.width <= 0 && m.outputs.rawSize.width <= 0)) {
+        if (!m.options.imageCapture || !m.open || (m.outputs.jpegSize.width <= 0 && m.outputs.rawSize.width <= 0 && !m.TakesSnapshots())) {
             if (callbacks.onFinished) callbacks.onFinished({ .error = ImageCaptureResult::Error::InvalidCamera, .message = "Not bound to a valid Camera" });
             return;
         }
@@ -2533,7 +2640,7 @@ namespace kiln::media {
             return fail(VideoRecordEvent::Error::SourceInactive, "The camera is not active.");
         if (auto active = m.recording.lock(); active && !active->finished)
             return fail(VideoRecordEvent::Error::RecorderError, "A recording is already in progress.");
-        if (options.persistent && (m.options.featureGroup || m.highSpeedProfile || m.hdrVideo || m.outputs.streamSharing || (m.group && m.group->compositor)))
+        if (options.persistent && (m.options.featureGroup || m.highSpeedProfile || m.hdrVideo || m.RecordsSharedStream() || (m.group && m.group->compositor)))
             return fail(VideoRecordEvent::Error::InvalidOutputOptions, "This recording cannot detach its source.");
         if (options.persistent && !Host().bindRecordingSource)
             return fail(VideoRecordEvent::Error::RecorderError, "The host cannot retain a detached recording.");
@@ -2599,7 +2706,7 @@ namespace kiln::media {
                   : DefaultAudioBitrate(config.channels, config.sampleRate);
         const auto rotation = m.sensorRotation.value_or(options.displayRotation);
         config.orientationHint = m.Rotation(m.outputs.physicalCameras.videoCapture, rotation);
-        config.compositor = m.outputs.streamSharing; // Single extension input stays in sensor coordinates.
+        if (m.RecordsSharedStream()) config.compositor = m.outputs.streamSharing; // Single extension input stays in sensor coordinates.
         if (m.group && m.group->compositor) {
             config.compositor = m.group->compositor;
             // The compositor rotates pixels for the encoder. Applying an MP4 hint as well
@@ -2610,13 +2717,25 @@ namespace kiln::media {
                 const auto [facing, sensor] = m.compositionSensors[i];
                 config.encoderTransforms[i] = { RotateFromSensor(facing, sensor, rotation), false };
             }
-        } else if (format.container == RecordingContainer::WebM && config.orientationHint) {
+        }
+        const bool ownEffect = m.videoEffect && m.videoEffect->surfaceProcessor && m.videoEffect != m.previewEffect;
+        if (format.container == RecordingContainer::WebM && config.orientationHint) {
             // MediaConfigUtil.canWriteOrientationMetadata: the frames have to be upright themselves.
             const int hint = std::exchange(config.orientationHint, 0);
-            if (config.compositor) {
+            if (config.compositor && !ownEffect) {
                 config.encoderTransforms[0] = { hint, false };
                 config.size = RotatedSize(config.size, hint);
             } else config.pixelRotation = hint;
+        }
+        if (ownEffect || config.pixelRotation) {
+            config.processor = m.CreateStage(config.size, ownEffect ? m.videoEffect : nullptr, m.outputs.physicalCameras.videoCapture,
+                [weak = std::weak_ptr(state)] {
+                    if (auto recording = weak.lock(); recording && !recording->finished) {
+                        recording->stopReason = VideoRecordEvent::Error::RecorderError;
+                        recording->RequestStop();
+                    }
+                });
+            if (!config.processor) return fail(VideoRecordEvent::Error::RecorderError, "The recording's video processor cannot start.");
         }
 
         // The host owns the state until it has finished (Finalize reaches the listener even after
@@ -2687,13 +2806,13 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, "An SDR companion was not enabled for this HDR recording.");
             return;
         }
-        if (m.extensionVideoInputSize.width > 0) {
-            if (m.extensionPreview == surface) return;
-            if (m.outputs.streamSharing && !m.outputs.streamSharing->SetPreview(surface, {})) {
-                m.OnError(CameraState::Error::StreamConfig, "The extension video processor could not attach its preview.");
+        if (m.sharedSize.width > 0) {
+            if (m.sharedPreview == surface) return;
+            if (m.outputs.streamSharing && !(m.previewStage ? m.previewStage : m.outputs.streamSharing)->SetPreview(surface, {})) {
+                m.OnError(CameraState::Error::StreamConfig, "The camera's video processor could not attach its preview.");
                 return;
             }
-            m.extensionPreview = surface;
+            m.sharedPreview = surface;
             return;
         }
         auto& window = secondary ? m.outputs.secondaryPreview : m.outputs.preview;
@@ -2733,7 +2852,7 @@ namespace kiln::media {
             if (m.highSpeedProfile) return m.options.highSpeed->withPreview ? m.highSpeedProfile->size : ui::IntSize{};
             if (m.options.featureGroup && m.options.featureGroup->videoOnly) return {};
             if (m.hdrVideo && !m.hlgPreview && !m.options.hdrVideo->withSdrPreview) return {};
-            if (m.extensionVideoInputSize.width > 0) return m.extensionVideoInputSize;
+            if (m.sharedSize.width > 0) return m.sharedSize;
             if (m.outputs.extensionPreviewFallbackSize.width > 0) return m.outputs.extensionPreviewFallbackSize;
         }
         const auto* sensor = m.Physical(m.PreviewPhysicalId(stream));

@@ -1,6 +1,8 @@
 #pragma once
 
+#include "kiln/graphics/Image.h"
 #include "kiln/ui/ExternalSurface.h"
+#include <kiln/Function.h>
 
 #include <array>
 #include <cstdint>
@@ -36,6 +38,10 @@ namespace kiln::media {
             virtual bool SetPreview(ui::PlatformSurface surface, const CameraLayerTransforms& transforms) = 0;
             virtual bool SetEncoder(ui::PlatformSurface surface, const CameraLayerTransforms& transforms) = 0;
             virtual bool SetComposition(std::span<const CameraCompositionSettings> settings) = 0;
+            // A picture of the next frame, upright pixels of the input's size turned by the first
+            // transform; none if it fails. False: not supported. The callback comes on the main thread.
+            using SnapshotCallback = kiln::Function<void(gfx::ImageBitmap)>;
+            virtual bool Snapshot(const CameraLayerTransforms&, SnapshotCallback) { return false; }
             // Called after both cameras close. Idempotent, even if the recorder still holds it.
             virtual void Close() = 0;
         };
