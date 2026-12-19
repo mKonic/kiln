@@ -685,9 +685,20 @@ namespace kiln::foundation {
                 return block == o.block && refreshHandle == o.refreshHandle && shadowElevationDp == o.shadowElevationDp && (block || static_cast<const GraphicsLayerParams&>(*this) == o);
             }
         };
-        struct LayerNode final : ModifierNode, DrawModifier, ui::SemanticsModifier {
+        struct LayerNode final : ModifierNode, DrawModifier, ui::LayoutModifier, ui::SemanticsModifier {
             LayerSpec params;
             explicit LayerNode(LayerSpec p) : params(std::move(p)) { Resolve(); }
+            // SimpleGraphicsLayerModifier is a layout modifier: the layer keeps the size its
+            // parent sees when what it wraps is larger.
+            ui::LayoutModifier* AsLayout() override { return this; }
+            MeasureResult Measure(MeasureScope& s, Measurable& wrapped, const Constraints& c) override {
+                Placeable& p = wrapped.Measure(c);
+                return s.Layout(p.Width(), p.Height(), [&p](PlacementScope& place) { place.Place(p, 0, 0); });
+            }
+            int MinIntrinsicWidth(MeasureScope&, Measurable& w, int h) override { return w.MinIntrinsicWidth(h); }
+            int MaxIntrinsicWidth(MeasureScope&, Measurable& w, int h) override { return w.MaxIntrinsicWidth(h); }
+            int MinIntrinsicHeight(MeasureScope&, Measurable& w, int width) override { return w.MinIntrinsicHeight(width); }
+            int MaxIntrinsicHeight(MeasureScope&, Measurable& w, int width) override { return w.MaxIntrinsicHeight(width); }
             void OnParamsChanged() { Resolve(); InvalidateDraw(); InvalidateSemantics(); Hook(); }
             void OnAttach() override { Hook(); }
             void OnDetach() override {

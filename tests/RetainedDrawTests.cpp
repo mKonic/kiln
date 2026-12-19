@@ -157,3 +157,26 @@ TEST(RetainedDrawFollowsAPlacementReadFromAnInsetsRuler) {
     }
     CHECK_EQ(child.draws, 1);
 }
+
+// NodeCoordinator.size is the measured size: a modifier before one that overflows draws what it
+// wraps where that is. graphicsLayer is a layout modifier, so a clip keeps its parent's box.
+TEST(DrawingAroundAnOversizedLayout) {
+    Harness h;
+    struct Seen { Size size; Offset at; } plain, layer, inner;
+    auto see = [](Modifier m, Seen& to) {
+        return DrawBehind(std::move(m), [&to](DrawScope& s) {
+            to.size = s.GetSize();
+            s.Record([&to](DrawScope& d) { to.at = { d.CurrentTransform().e, d.CurrentTransform().f }; });
+        });
+    };
+    h.Run([&] {
+        Box(OffsetMod(Modifier{}, Dp(100), Dp(100)), Alignment::TopStart(), false, [&] {
+            Box(RequiredSize(see(SizeMod(Modifier{}, Dp(40), Dp(20)), plain), Dp(60), Dp(80)));
+            Box(see(RequiredSize(ClipToBounds(see(SizeMod(Modifier{}, Dp(40), Dp(20)), layer)), Dp(60), Dp(80)), inner));
+        });
+    });
+    h.Draw();
+    CHECK(plain.size == (Size{ 60, 80 }) && plain.at == (Offset{ 90, 70 }));
+    CHECK(layer.size == (Size{ 40, 20 }) && layer.at == (Offset{ 100, 100 }));
+    CHECK(inner.size == (Size{ 60, 80 }) && inner.at == (Offset{ 90, 70 }));
+}

@@ -239,7 +239,9 @@ namespace kiln::ui {
         LayoutNode& node;
         std::size_t index;
         LayoutModifier* mod;                 // null for the inner coordinator
-        std::vector<DrawModifier*> draws;    // drawn within this coordinator's size
+        // Drawn within this coordinator's own size (NodeCoordinator.size: the measured one, even
+        // outside the constraints), as all its coordinates are.
+        std::vector<DrawModifier*> draws;
         MeasureResult result;
         // Ruler values captured from the result, and the nodes that read each (or read the
         // default here at the top, for rulers nothing provided).
@@ -331,7 +333,7 @@ namespace kiln::ui {
                 // for alignment-line queries the same way), once per measure.
                 if (layoutPendingForAlignment) {
                     layoutPendingForAlignment = false;
-                    PlacementScope scope(node.GetLayoutDirection(), Width());
+                    PlacementScope scope(node.GetLayoutDirection(), MeasuredSize().width);
                     const std::size_t i = index;
                     LayoutNode* n = &node;
                     scope.SetRulerLookup([n, i](const Ruler& r, float d) { return n->FindRulerValue(i, r, d); });
@@ -575,7 +577,7 @@ namespace kiln::ui {
         for (std::size_t i = 0; i < count; ++i) {
             const auto& c = *m_Coordinators[i];
             if (i > 0) m = MatMul(m, gfx::Matrix::Translate(float(c.position.x), float(c.position.y)));
-            const ui::Size size{ float(c.Width()), float(c.Height()) };
+            const ui::Size size{ float(c.MeasuredSize().width), float(c.MeasuredSize().height) };
             for (const DrawModifier* d : c.draws) {
                 gfx::Matrix t;
                 if (d->LayerTransform(size, t)) m = MatMul(m, t);
@@ -623,7 +625,7 @@ namespace kiln::ui {
         Mat3 m = Placed(parentInner, true);
         // Nodes up to and including a layout modifier sit in that modifier's coordinator.
         std::size_t ci = 0;
-        auto sizeOf = [&](std::size_t i) { const auto& c = *m_Coordinators[i]; return ui::Size{ float(c.Width()), float(c.Height()) }; };
+        auto sizeOf = [&](std::size_t i) { const auto& c = *m_Coordinators[i]; return ui::Size{ float(c.MeasuredSize().width), float(c.MeasuredSize().height) }; };
         for (const auto& node : m_Nodes) {
             if (ci > 0 && !m_Coordinators[ci]->placed) break;
             const ui::Size size = sizeOf(ci);
@@ -652,7 +654,7 @@ namespace kiln::ui {
         if (withPlacementLayer && m_PlacementLayer && !m_Coordinators.empty()) {
             const auto& c = *m_Coordinators.front();
             Mat3 t;
-            if (LayerOf(m_PlacementLayer.get(), ui::Size{ float(c.Width()), float(c.Height()) }, t)) m = Mul3(m, t);
+            if (LayerOf(m_PlacementLayer.get(), ui::Size{ float(c.MeasuredSize().width), float(c.MeasuredSize().height) }, t)) m = Mul3(m, t);
         }
         return m;
     }
@@ -706,7 +708,7 @@ namespace kiln::ui {
             std::size_t ci = 0;
             for (const auto& node : m_Nodes) {
                 const auto& c = *m_Coordinators[ci];
-                const ui::Size size{ float(c.Width()), float(c.Height()) };
+                const ui::Size size{ float(c.MeasuredSize().width), float(c.MeasuredSize().height) };
                 if (node.get() == at) {
                     if (sizeOut) *sizeOut = size;
                     return m;
@@ -723,7 +725,7 @@ namespace kiln::ui {
             }
             m = Mul3(ParentInner(m_Parent), Translate3(float(PosX()), float(PosY())));
         }
-        const IntSize sz = Size();
+        const IntSize sz = m_Coordinators.empty() ? IntSize{} : m_Coordinators.front()->MeasuredSize();
         if (!m_Coordinators.empty()) {
             const ui::Size size{ float(sz.width), float(sz.height) };
             for (const DrawModifier* d : m_Coordinators.front()->draws) {
@@ -744,12 +746,11 @@ namespace kiln::ui {
 
     Rect LayoutNode::InnerRectInRoot() const {
         const auto& c = *m_Coordinators.back();
-        return MapBox(InnerToRoot(), { 0, 0, float(c.Width()), float(c.Height()) });
+        return MapBox(InnerToRoot(), { 0, 0, float(c.MeasuredSize().width), float(c.MeasuredSize().height) });
     }
 
     IntSize LayoutNode::InnerSize() const {
-        const auto& c = *m_Coordinators.back();
-        return { c.Width(), c.Height() };
+        return m_Coordinators.back()->MeasuredSize();
     }
 
     Offset LayoutNode::MapPoint(const Mat3& m, Offset p) {
@@ -782,7 +783,7 @@ namespace kiln::ui {
         std::size_t ci = 0;
         for (const auto& node : m_Nodes) {
             const auto& c = *m_Coordinators[ci];
-            const ui::Size size{ float(c.Width()), float(c.Height()) };
+            const ui::Size size{ float(c.MeasuredSize().width), float(c.MeasuredSize().height) };
             if (const DrawModifier* d = node->AsDraw()) {
                 Mat3 t;
                 if (LayerOf(d, size, t)) m = Mul3(m, t);
@@ -1310,7 +1311,7 @@ namespace kiln::ui {
                 // zero alpha). Do not run stale inner placement results from an earlier frame.
                 if (i > 0 && !c->placed) break;
                 CaptureRulers(i);
-                PlacementScope scope(dir, c->Width());
+                PlacementScope scope(dir, c->MeasuredSize().width);
                 scope.SetRulerLookup([this, i](const Ruler& r, float d) { return FindRulerValue(i, r, d); });
                 if (m_Owner) scope.SetInsets(&m_Owner->Insets());
                 scope.SetCoordinates({ this, i, false });
@@ -1398,7 +1399,7 @@ namespace kiln::ui {
             for (std::size_t i = 0; i < m_Coordinators.size(); ++i) {
                 LookaheadDelegate& d = La(i);
                 if (!d.measured || (i > 0 && !d.placed)) break;
-                PlacementScope scope(dir, d.Width());
+                PlacementScope scope(dir, d.MeasuredSize().width);
                 // Rulers: the main pass's values (Compose keeps lookahead ones apart).
                 scope.SetRulerLookup([this, i](const Ruler& r, float v) { return FindRulerValue(i, r, v); });
                 if (m_Owner) scope.SetInsets(&m_Owner->Insets());
@@ -1447,7 +1448,7 @@ namespace kiln::ui {
         for (const auto& [l, v] : result.alignmentLines)
             if (l == &line) return v;
         if (node.m_Lookahead && node.m_Lookahead->inMeasure) {
-            PlacementScope scope(node.GetLayoutDirection(), Width());
+            PlacementScope scope(node.GetLayoutDirection(), MeasuredSize().width);
             const std::size_t i = index;
             LayoutNode* n = &node;
             scope.SetRulerLookup([n, i](const Ruler& r, float d) { return n->FindRulerValue(i, r, d); });
@@ -1553,8 +1554,8 @@ namespace kiln::ui {
         }
         if (coordinator >= node->m_Coordinators.size()) return {};
         const auto& c = *node->m_Coordinators[coordinator];
-        if (lookahead && c.la && c.la->measured) return c.la->Size();
-        return { c.Width(), c.Height() };
+        if (lookahead && c.la && c.la->measured) return c.la->MeasuredSize();
+        return c.MeasuredSize();
     }
 
     namespace {
@@ -1769,7 +1770,7 @@ namespace kiln::ui {
         std::size_t ci = 0;
         for (const auto& node : m_Nodes) {
             const auto& c = *m_Coordinators[ci];
-            const ui::Size size{ float(c.Width()), float(c.Height()) };
+            const ui::Size size{ float(c.MeasuredSize().width), float(c.MeasuredSize().height) };
             if (const DrawModifier* d = node->AsDraw()) {
                 Mat3 t;
                 if (LayerOf(d, size, t)) m = Mul3(m, t);
@@ -1789,7 +1790,7 @@ namespace kiln::ui {
         std::vector<std::pair<const RulerData*, float>> values;
         if (c.result.rulers) {
             const Density d = NodeDensity();
-            RulerScope scope(d, GetLayoutDirection(), c.Width(),
+            RulerScope scope(d, GetLayoutDirection(), c.MeasuredSize().width,
                              [this, index](Offset p) { return MapPoint(CoordinatorToRoot(index), p); });
             c.result.rulers(scope);
             values = scope.Values();
@@ -1852,7 +1853,7 @@ namespace kiln::ui {
                     if (r != id) continue;
                     addReader(c);
                     // calculateCoordinate: through the middle of the definer, into this space.
-                    const Offset local = ruler.IsVertical() ? Offset{ v, float(c.Height()) / 2 } : Offset{ float(c.Width()) / 2, v };
+                    const Offset local = ruler.IsVertical() ? Offset{ v, float(c.MeasuredSize().height) / 2 } : Offset{ float(c.MeasuredSize().width) / 2, v };
                     const Offset root = MapPoint(n->CoordinatorToRoot(i), local);
                     const auto mine = UnmapPoint(CoordinatorToRoot(index), root);
                     if (!mine) return defaultValue;
@@ -1938,7 +1939,7 @@ namespace kiln::ui {
     void LayoutNode::DrawCoordinator(std::size_t index, ContentDrawScope& scope) {
         Coordinator& c = *m_Coordinators[index];
         if (index > 0 && !c.placed) return;
-        const ui::Size size{ float(c.Width()), float(c.Height()) };
+        const ui::Size size{ float(c.MeasuredSize().width), float(c.MeasuredSize().height) };
         // Draw modifiers nest: each one's DrawContent runs the next, the last draws the wrapped
         // content. Their reads subscribe this node's draw watcher.
         kiln::Function<void(std::size_t)> step = [&](std::size_t d) {
@@ -1955,7 +1956,7 @@ namespace kiln::ui {
             Coordinator& c = *m_Coordinators[index];
             const auto it = std::find(c.draws.begin(), c.draws.end(), after);
             if (it == c.draws.end()) continue;
-            const ui::Size size{ float(c.Width()), float(c.Height()) };
+            const ui::Size size{ float(c.MeasuredSize().width), float(c.MeasuredSize().height) };
             kiln::Function<void(std::size_t)> step = [&](std::size_t d) {
                 if (d == c.draws.size()) { DrawWrapped(index, scope); return; }
                 scope.SetSize(size);
