@@ -620,8 +620,9 @@ TEST(CameraRegularPreviewOwnerReceivesOrdinaryAndResolvedEncoder) {
     bool accept = true;
     int roleOpens = 0;
     bool persistent = true;
+    ui::IntSize expectedJpeg;
     host.openRegularPreview = [&](const std::string&, ui::IntSize, const CameraOutputs& outputs, ui::IntSize encoder, CameraHost::Callbacks callbacks) {
-        CHECK((encoder == ui::IntSize{1280, 720} && outputs.jpegSize.width == 0 && outputs.analysisSize.width == 0));
+        CHECK((encoder == ui::IntSize{1280, 720} && outputs.jpegSize == expectedJpeg && outputs.analysisSize.width == 0));
         ++roleOpens;
         if (!accept) return std::uint64_t(0);
         fake.callbacks = std::move(callbacks);
@@ -655,12 +656,25 @@ TEST(CameraRegularPreviewOwnerReceivesOrdinaryAndResolvedEncoder) {
         CHECK((sources == std::vector<std::uint64_t>{0, 8}));
         if (events.onFinished) events.onFinished(VideoRecordEvent::Error::None, {}, {});
     }
+    options.imageCapture = ImageCaptureOptions{ .targetAspectRatio = 16.0f / 9 };
+    expectedJpeg = {4000, 2250}; // The host, not the selector, checks the recording bound.
+    {
+        Camera camera("0", options);
+        CHECK(fake.opens == 0 && roleOpens == 2);
+        fake.callbacks.onOpened();
+        auto recording = camera.StartRecordingWithOptions(FileOutputOptions{ .file = "/tmp/snapshot-role.mp4" }, { .persistent = true }, {});
+        CHECK(recording.Active() && !recording.DetachSource());
+        CHECK(fake.outputs.jpegSize == expectedJpeg && !recording.BindSource(camera));
+        if (events.onFinished) events.onFinished(VideoRecordEvent::Error::None, {}, {});
+    }
+    options.imageCapture.reset();
+    expectedJpeg = {};
     persistent = false;
     options.videoCapture = VideoCaptureOptions{};
     options.featureGroup = OrdinaryCameraFeatureGroup{{Quality::Hd}, {}};
     {
         Camera camera("0", options);
-        CHECK(fake.opens == 0 && roleOpens == 2);
+        CHECK(fake.opens == 0 && roleOpens == 3);
         fake.callbacks.onOpened();
         auto recording = camera.StartRecording({ .file = "/tmp/encoder-role.mp4" }, false, {});
         CHECK(recording.Active() && bool(events.onFinished));
@@ -669,7 +683,7 @@ TEST(CameraRegularPreviewOwnerReceivesOrdinaryAndResolvedEncoder) {
     accept = false;
     {
         Camera camera("0", options);
-        CHECK(fake.opens == 1 && roleOpens == 3);
+        CHECK(fake.opens == 1 && roleOpens == 4);
     }
 }
 

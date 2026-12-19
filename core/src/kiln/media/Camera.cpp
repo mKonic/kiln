@@ -1573,8 +1573,7 @@ namespace kiln::media {
         else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
         else if (raw) m.handle = Host().openRaw(m.info.id, std::move(callbacks));
         else {
-            const bool regularVideo = options.videoCapture && m.videoSize.width > 0 && !options.imageAnalysis &&
-                (options.featureGroup || !options.imageCapture);
+            const bool regularVideo = options.videoCapture && m.videoSize.width > 0 && !options.imageAnalysis;
             if (Host().openRegularPreview && !m.group && !m.outputs.privateAnalysis && (!options.videoCapture || regularVideo) && routes.Empty() &&
                 (!options.imageCapture || (m.outputs.stillBufferFormat == StillBufferFormat::Jpeg &&
                     options.imageCapture->flashMode != FlashMode::Screen)))

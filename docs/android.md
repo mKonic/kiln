@@ -1448,9 +1448,10 @@ capture result. JPEG/R, screen flash, other combinations, and
 caller-supplied preview surfaces do not receive roles from this path. Ordinary embedded
 Preview with VideoCapture can assign `PREVIEW` and `VIDEO_RECORD` to the real surfaces,
 including for persistent recording. An eligible encoder alone can use `VIDEO_RECORD`.
-A resolved nonpersistent feature group without analysis can also add `STILL_CAPTURE`
-when both the JPEG and encoder fit the recording-size bound. Without preview, the encoder
-and JPEG stay bound with `DEFAULT`. A still during recording uses Camera2's video snapshot template on non-legacy
+Without analysis, an ordinary JPEG output can also use `STILL_CAPTURE` when both the JPEG
+and encoder fit the recording-size bound. Detaching a persistent recorder leaves preview
+and JPEG active. Without preview, the encoder and JPEG stay bound with `DEFAULT`.
+A still during recording uses Camera2's video snapshot template on non-legacy
 devices, with the pinned still-capture intent override on affected devices. Ordinary and
 HDR recording requests use preview intent instead of video-record intent on the affected
 devices; the encoder and repeating targets do not change. The encoder is
