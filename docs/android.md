@@ -1687,18 +1687,26 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     timeline: 120 fps capture plays at one-quarter speed, and the duration limit uses the
     playback time. High-speed capture does not fall back to an ordinary session and cannot be
     combined with stills, analysis, vendor effects or physical-camera routing.
-  - `StartRecording` records H.264 video into an MP4 file, upright for the display rotation.
+  - `StartRecording` records a video file, upright for the display rotation.
     Bit rates and sound follow the device's own recording profile;
     `VideoCaptureOptions::targetAudioEncodingBitRate`, `targetAudioChannelCount` and
     `targetAudioSampleRate` ask for others, and the nearest supported values are used.
-  - `ImageCaptureOptions::ultraHighResolutionSensorEnabled` takes pictures in the sensor's
-    maximum resolution mode, where `CameraInfo::UltraHighResolutionSensorSupported()` is true.
-    With audio, it also records AAC from the microphone, which needs
+    The formats follow that profile too, usually H.264 and AAC in an MP4. Set `videoMimeType` or
+    `audioMimeType` to one of `SupportedRecordingVideoMimeTypes()` or
+    `SupportedRecordingAudioMimeTypes()` for another; binding the camera fails if it can't record
+    in it. VP8, VP9, Opus and Vorbis make a WebM file, so name the file to match.
+    `SupportedQualities(camera, mimeType)` lists the sizes for a format.
+    With audio, it also records the microphone, which needs
     `android.permission.RECORD_AUDIO`. Microphone reads run independently of the encoder and
     muxer. The recorder queues up to 500 audio packets, dropping the oldest on overflow.
     A missing microphone timestamp uses the recorder clock
     for that buffer. If the interpolated timestamp drifts by more than 500 ms, Kiln uses the
     recorder clock for the rest of that recording, including across video source changes.
+  - `VideoCaptureOptions::audioProcessors` change the microphone's sound before it is encoded.
+    An `AudioProcessor` can also change its length, sample rate or channels, and has to end with
+    16-bit sound. Derive from `PassthroughAudioProcessor` to only listen.
+  - `ImageCaptureOptions::ultraHighResolutionSensorEnabled` takes pictures in the sensor's
+    maximum resolution mode, where `CameraInfo::UltraHighResolutionSensorSupported()` is true.
   - It returns a `Recording` you can pause, resume, mute or stop. Destroying it stops it.
   - `StartMediaStoreRecording` saves to Android's shared video library. Pass a collection URI
     (`content://media/external/video/media` by default) and Android column names such as

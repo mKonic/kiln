@@ -16,6 +16,7 @@
 #include "kiln/media/internal/RecordingFrameMatch.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
+#include "kiln/media/internal/AudioProcessingPipeline.h"
 #include "kiln/media/internal/RecordingTimebase.h"
 #include "kiln/media/internal/StillImageMatch.h"
 #include "kiln/runtime/Composition.h"
@@ -1324,24 +1325,130 @@ TEST(CameraRecordingFollowsTheDeviceProfile) {
                 CHECK(id == "0" && size == (ui::IntSize{ 1920, 1080 }));
                 return profile;
             },
+            .recordingEncoders = [] { return media::detail::RecordingEncoders{ .video = { "video/avc", "video/hevc", "video/x-vnd.on2.vp8" },
+                .hardwareVideo = { "video/hevc", "video/x-vnd.on2.vp8" }, .audio = { "audio/mp4a-latm", "audio/opus", "audio/3gpp" }, .apiLevel = 34 }; },
+            .encodesVideoSize = [](const std::string&, ui::IntSize) { return true; },
         });
         Camera camera("0", { .videoCapture = video });
         fake.callbacks.onOpened();
         camera.StartRecording({ .file = "/tmp/a.mp4" }, true, [](const VideoRecordEvent&) {}).Stop();
         return out;
     };
-    const RecordingProfile declared{ .videoBitrate = 17'000'000, .frameRate = 30, .audioBitrate = 192'000, .sampleRate = 48000, .channels = 2 };
+    const RecordingProfile declared{ .container = RecordingContainer::Mpeg4, .video = { { "video/avc", 17'000'000, 30 } },
+                                     .audio = { { "audio/mp4a-latm", 192'000, 48000, 2, 2 } } };
     auto c = config({}, declared);
     CHECK(c.videoBitrate == 17'000'000 && c.sampleRate == 48000 && c.channels == 2 && c.fallbackChannels == 2 && c.audioBitrate == 192'000 && !c.audioBitrateChosen);
     c = config({ .targetAudioChannelCount = 1, .targetAudioSampleRate = 24000 }, declared);
     CHECK(c.sampleRate == 24000 && c.channels == 1 && c.fallbackChannels == 2 && c.audioBitrate == 48'000);   // scaled
     c = config({ .targetVideoEncodingBitRate = 5'000'000, .targetAudioEncodingBitRate = 96'000 }, declared);
     CHECK(c.videoBitrate == 5'000'000 && c.audioBitrate == 96'000 && c.audioBitrateChosen);
-    // Converted from an H.265 profile, never below the default; nothing declared: the defaults.
-    CHECK(config({}, RecordingProfile{ .videoBitrate = 14'000'000, .frameRate = 30, .bitrateRelativeToAvc = 0.5f }).videoBitrate == 28'000'000);
-    CHECK(config({}, RecordingProfile{ .videoBitrate = 1'000'000, .frameRate = 30, .bitrateRelativeToAvc = 0.7f }).videoBitrate == 9'000'000);
+    // For another codec: converted from the device's, never below the default.
+    c = config({ .videoMimeType = "video/hevc" }, declared);
+    CHECK(c.format.videoMimeType == "video/hevc" && c.format.container == RecordingContainer::Mpeg4 && c.videoBitrate == 11'900'000 && c.sampleRate == 48000);
+    CHECK(config({ .videoMimeType = "video/hevc" }, RecordingProfile{ .video = { { "video/avc", 1'000'000, 30 } } }).videoBitrate == 9'000'000);
+    // WebM has no orientation: the frames are turned instead of the file's hint.
+    c = config({ .videoMimeType = "video/x-vnd.on2.vp8" }, declared);
+    CHECK(c.format.container == RecordingContainer::WebM && c.format.audioMimeType == "audio/opus" && c.sampleRate == 48000 && c.orientationHint == 0 && c.pixelRotation == 90);
+    c = config({ .audioMimeType = "audio/3gpp" }, declared);
+    CHECK(c.format.videoMimeType == "video/avc" && c.sampleRate == 8000 && c.channels == 1 && c.audioBitrate == 12'200 && c.audioBitrateChosen && c.orientationHint == 90);
     c = config({}, std::nullopt);
     CHECK(c.videoBitrate == 9'000'000 && c.sampleRate == 44100 && c.channels == 1 && c.audioBitrate == 71'662);
+    // The device's profile names a newer codec: that is the default there.
+    CHECK(config({}, RecordingProfile{ .container = RecordingContainer::Mpeg4, .video = { { "video/hevc", 8'000'000, 30 } }, .audio = { { "audio/mp4a-latm", 96'000, 48000, 1, 2 } } })
+              .format.videoMimeType == "video/hevc");
+    // Formats this device doesn't encode are refused when the camera is bound.
+    config({}, declared);
+    CHECK((SupportedRecordingVideoMimeTypes() == std::vector<std::string>{ "video/hevc", "video/x-vnd.on2.vp8", "video/avc" }));
+    Camera refused("0", { .videoCapture = VideoCaptureOptions{ .videoMimeType = "video/av01" } });
+    CHECK(refused.State().error == CameraState::Error::StreamConfig);
+}
+
+TEST(RecordingFormatsResolveAsCameraX) {
+    // MediaConfigUtilTest.
+    using enum RecordingContainer;
+    const media::detail::RecordingEncoders all{ .video = { "video/avc", "video/hevc", "video/av01", "video/x-vnd.on2.vp9" },
+                                         .audio = { "audio/mp4a-latm", "audio/vorbis", "audio/opus" }, .apiLevel = 34 };
+    auto resolve = [&](const RecordingProfile* p, std::string_view v, std::string_view a, const media::detail::RecordingEncoders& e) { return media::detail::ResolveRecordingFormat(p, v, a, e); };
+    auto f = resolve(nullptr, {}, {}, all);
+    CHECK(f.container == Mpeg4 && f.videoMimeType == "video/avc" && f.audioMimeType == "audio/mp4a-latm");
+    f = resolve(nullptr, {}, "audio/opus", all);
+    CHECK(f.container == WebM && f.videoMimeType == "video/x-vnd.on2.vp9" && f.audioMimeType == "audio/opus");
+    f = resolve(nullptr, "video/x-vnd.on2.vp9", {}, all);
+    CHECK(f.container == WebM && f.audioMimeType == "audio/vorbis");
+    CHECK(resolve(nullptr, "video/av01", {}, all).audioMimeType == "audio/mp4a-latm");
+    f = resolve(nullptr, "video/av01", "audio/opus", all);   // held together by no container: the defaults
+    CHECK(f.container == Mpeg4 && f.videoMimeType == "video/av01" && f.audioMimeType == "audio/opus");
+    auto silent = all;
+    silent.audio.clear();
+    CHECK(resolve(nullptr, "video/hevc", {}, silent).audioMimeType.empty());
+    // An HDR profile is not for an SDR recording, and a codec without an encoder is no use.
+    const RecordingProfile profile{ .container = Mpeg4, .video = { { "video/hevc", 9, 30, 10, 2, true }, { "video/3gpp", 9, 30 }, { "video/hevc", 8, 30 } },
+                                    .audio = { { "audio/amr-wb", 9, 16000, 1 }, { "audio/mp4a-latm", 9, 48000, 2, 5 }, { "audio/mp4a-latm", 7, 48000, 2, 2 } } };
+    f = resolve(&profile, {}, "audio/mp4a-latm", all);
+    CHECK(f.videoProfile && f.videoProfile->bitrate == 8 && f.audioProfile && f.audioProfile->bitrate == 7);
+}
+
+TEST(AudioProcessorsRunInOrderAndKeepTime) {
+    // Holds sound back to whole blocks and halves the rate by dropping every second frame.
+    struct Halve final : AudioProcessor {
+        std::vector<std::int16_t> held, out;
+        std::size_t block = 8;
+        std::optional<PcmFormat> Configure(const PcmFormat& f) override { return PcmFormat{ f.sampleRate / 2, f.channels, f.encoding }; }
+        std::size_t QueueInput(std::span<const std::byte> in) override {
+            const std::size_t old = held.size(), take = std::min(in.size() / 2, block - old);
+            held.resize(old + take);
+            if (take) std::memcpy(held.data() + old, in.data(), take * 2);
+            if (held.size() == block) {
+                for (std::size_t i = 0; i < block; i += 2) out.push_back(held[i]);
+                held.clear();
+            }
+            return take * 2;
+        }
+        std::span<const std::byte> GetOutput() override {
+            ready = std::exchange(out, {});
+            return std::as_bytes(std::span(ready));
+        }
+        std::vector<std::int16_t> ready;
+        void Flush() override { held.clear(); out.clear(); }
+    };
+    struct Count final : PassthroughAudioProcessor {
+        std::size_t bytes = 0;
+        bool reset = false;
+        void OnAudio(std::span<const std::byte> a) override { bytes += a.size(); }
+        void OnReset() override { reset = true; }
+    };
+    auto count = std::make_shared<Count>();
+    media::detail::AudioProcessingPipeline pipeline({ count, std::make_shared<Halve>(), std::make_shared<Halve>() });
+    const auto format = pipeline.Configure({ 8000, 1, PcmEncoding::Pcm16 });
+    CHECK(format && format->sampleRate == 2000 && format->channels == 1);
+    std::vector<std::int16_t> got, pcm(20);
+    std::vector<std::int64_t> times;
+    auto sink = [&](std::span<const std::byte> b, std::int64_t us) {
+        const auto at = got.size();
+        got.resize(at + b.size() / 2);
+        std::memcpy(got.data() + at, b.data(), b.size());
+        times.push_back(us);
+    };
+    for (int packet = 0; packet < 4; ++packet) {
+        for (int i = 0; i < 20; ++i) pcm[std::size_t(i)] = std::int16_t(packet * 20 + i);
+        pipeline.Process(std::as_bytes(std::span(pcm)), 1'000'000 + packet * 2'500, sink);
+    }
+    // 80 frames in: five blocks of 16, each 4 frames at a quarter of the rate.
+    CHECK(got.size() == 20 && got[1] == 4 && got[19] == 76 && count->bytes == 160);
+    CHECK((times == std::vector<std::int64_t>{ 1'000'000, 1'002'000, 1'004'000, 1'006'000, 1'008'000 }));
+    pipeline.Flush();
+    times.clear();
+    for (int i = 0; i < 2; ++i) pipeline.Process(std::as_bytes(std::span(pcm)), 5'000'000 + i * 2'500, sink);
+    CHECK(times.size() == 2 && times[0] == 5'000'000);
+    pipeline.Reset();
+    CHECK(count->reset);
+    // The encoder takes 16-bit sound only.
+    struct Wide final : AudioProcessor {
+        std::optional<PcmFormat> Configure(const PcmFormat& f) override { return PcmFormat{ f.sampleRate, f.channels, PcmEncoding::Float }; }
+        std::size_t QueueInput(std::span<const std::byte> in) override { return in.size(); }
+        std::span<const std::byte> GetOutput() override { return {}; }
+    };
+    CHECK(!media::detail::AudioProcessingPipeline({ std::make_shared<Wide>() }).Configure({ 48000, 1 }));
 }
 
 TEST(CameraTakesUltraHighResolutionPictures) {

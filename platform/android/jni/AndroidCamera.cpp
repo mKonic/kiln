@@ -15,6 +15,7 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraSessionQuery.h"
 #include "kiln/media/internal/AudioEncoderDelay.h"
+#include "kiln/media/internal/AudioProcessingPipeline.h"
 #include "kiln/media/internal/RecordingAudioClock.h"
 #include "kiln/media/internal/RecordingAudioQueue.h"
 #include "kiln/media/internal/RecordingFrameMatch.h"
@@ -61,6 +62,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <sstream>
 
 namespace kiln::android {
 
@@ -1019,6 +1021,10 @@ namespace kiln::android {
             AMediaCodec* video = nullptr;
             AMediaCodec* audio = nullptr;
             ANativeWindow* input = nullptr;
+            std::shared_ptr<media::detail::CameraCompositor> rotator;   // turns frames upright between the camera and the encoder
+            ANativeWindow* CameraTarget() const { return rotator ? static_cast<ANativeWindow*>(rotator->Input(0).nativeWindow) : input; }
+            media::detail::AudioProcessingPipeline processing{ {} };
+            media::PcmFormat encoded;   // the sound the encoder takes
             AAudioStream* mic = nullptr;
             std::optional<media::detail::AudioEncoderDelay> audioDelay;   // the audio thread's
             AMediaMuxer* muxer = nullptr;
@@ -1038,7 +1044,8 @@ namespace kiln::android {
             using CodecFormat = std::unique_ptr<AMediaFormat, decltype(&AMediaFormat_delete)>;
             CodecFormat videoFormat{ nullptr, AMediaFormat_delete }, audioFormat{ nullptr, AMediaFormat_delete };
             int videoTrack = -1, audioTrack = -1;
-            bool started = false, audioEnabled = false;
+            bool started = false;
+            std::atomic<bool> audioEnabled{ false };
             struct Pending { std::vector<std::uint8_t> data; AMediaCodecBufferInfo info; };
             std::optional<Pending> pendingVideo;
             std::deque<Pending> pendingAudio;
@@ -1065,7 +1072,7 @@ namespace kiln::android {
                 std::lock_guard lock(muxMutex);
                 videoAttached = attached;
                 if (!attached) pendingVideo.reset();
-                if (stamp) timebase.emplace(false, InconsistentCameraTimebase());
+                if (stamp) timebase.emplace(rotator && stamp->realtime, InconsistentCameraTimebase());
                 videoStamp = std::move(stamp);
                 directStarts.reset();
             }
@@ -1216,12 +1223,14 @@ namespace kiln::android {
                         mkdirError == std::errc::no_space_on_device;
                     openedFile = fd >= 0;
                 }
-                if (fd < 0 || !(muxer = AMediaMuxer_new(fd, AMEDIAMUXER_OUTPUT_FORMAT_MPEG_4))) {
+                if (fd < 0 || !(muxer = AMediaMuxer_new(fd, config.format.container == media::RecordingContainer::WebM
+                        ? AMEDIAMUXER_OUTPUT_FORMAT_WEBM : AMEDIAMUXER_OUTPUT_FORMAT_MPEG_4))) {
                     StopWriting(OutputError(Error::InvalidOutputOptions, storageFull), "The recording destination cannot be opened.");
                     return false;
                 }
-                AMediaMuxer_setOrientationHint(muxer, config.orientationHint);
-                if (const auto& loc = config.location; loc &&
+                if (config.orientationHint) AMediaMuxer_setOrientationHint(muxer, config.orientationHint);
+                // Only MP4 has a place for the coordinates.
+                if (const auto& loc = config.location; loc && config.format.container == media::RecordingContainer::Mpeg4 &&
                     AMediaMuxer_setLocation(muxer, float(loc->latitude), float(loc->longitude)) != AMEDIA_OK) {
                     StopWriting(Error::InvalidOutputOptions, "The muxer cannot store the recording coordinates.");
                     return false;
@@ -1375,14 +1384,32 @@ namespace kiln::android {
                 audioQueue.Close();
             }
             void AudioLoop() {
+                bool failed = false;
                 while (auto packet = audioQueue.Take()) {
-                    const auto& pcm = packet->pcm;
-                    Feed(reinterpret_cast<const std::uint8_t*>(pcm.data()), pcm.size() * sizeof(std::int16_t), packet->timeUs, false);
+                    const auto pcm = std::as_bytes(std::span(packet->pcm));
+                    if (!processing.Operational()) Feed(reinterpret_cast<const std::uint8_t*>(pcm.data()), pcm.size(), packet->timeUs, false);
+                    else if (!failed) try {
+                        processing.Process(pcm, packet->timeUs, [&](std::span<const std::byte> out, std::int64_t us) {
+                            Feed(reinterpret_cast<const std::uint8_t*>(out.data()), out.size(), us, false);
+                        });
+                    } catch (const std::exception& e) {
+                        // The recording goes on with the sound it has.
+                        failed = true;
+                        __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: audio processor: %s", e.what());
+                        audioState = media::RecordingStats::AudioState::SourceError;
+                        std::lock_guard lock(muxMutex);
+                        if (!started) {
+                            audioEnabled = false;
+                            StartMuxerIfReady();
+                        }
+                    }
                     audioQueue.Recycle(std::move(*packet));
                     while (DrainOnce()) {}
                 }
                 Feed(nullptr, 0, PresentationTime(NowUs()), true);
                 while (!Drain(audio, false, 10'000)) {}
+                if (processing.Operational()) try { processing.Reset(); }
+                catch (const std::exception& e) { __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: audio processor: %s", e.what()); }
             }
             bool DrainOnce() {
                 AMediaCodecBufferInfo info{};
@@ -1414,7 +1441,7 @@ namespace kiln::android {
                     std::uint8_t* in = AMediaCodec_getInputBuffer(audio, std::size_t(index), &capacity);
                     const std::size_t n = std::min(capacity, length - done);
                     if (n && in) std::memcpy(in, pcm + done, n);
-                    const std::int64_t t = us + std::int64_t(done / (2 * config.channels)) * 1'000'000 / config.sampleRate;
+                    const std::int64_t t = us + std::int64_t(done / (2 * encoded.channels)) * 1'000'000 / encoded.sampleRate;
                     done += n;
                     if (n && audioDelay) audioDelay->Input(t);
                     AMediaCodec_queueInputBuffer(audio, std::size_t(index), 0, n, std::uint64_t(t),
@@ -1423,6 +1450,7 @@ namespace kiln::android {
             }
 
             ~Recorder() {
+                if (rotator) rotator->Close();
                 if (video) AMediaCodec_delete(video);
                 if (audio) AMediaCodec_delete(audio);
                 if (input) ANativeWindow_release(input);
@@ -1519,7 +1547,7 @@ namespace kiln::android {
                     return true;
                 };
             }
-            if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->input }, r->config.size, [id = r->id] {
+            if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->CameraTarget() }, r->config.size, [id = r->id] {
                     StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
                 }, sensorClock ? &source : nullptr)) return false;
             if (sensorClock) {
@@ -1532,22 +1560,74 @@ namespace kiln::android {
             return true;
         }
 
+        const auto& RecordingProfiles() {
+            static const auto cls = jvm::FindClass("dev/kiln/KilnCameraRecordingProfile");
+            return cls;
+        }
+        std::vector<std::string> RecordingStrings(JNIEnv* env, jobject array) {
+            std::vector<std::string> out;
+            auto* strings = static_cast<jobjectArray>(array);
+            for (jsize i = 0, n = strings ? env->GetArrayLength(strings) : 0; i < n; ++i) {
+                const jvm::Local<jstring> line(static_cast<jstring>(env->GetObjectArrayElement(strings, i)), env);
+                out.push_back(jvm::ToString(env, line.get()));
+            }
+            jvm::Check(env);
+            return out;
+        }
+
         std::optional<media::RecordingProfile> QueryRecordingProfile(const std::string& cameraId, ui::IntSize size) {
             try {
                 auto* env = jvm::Env();
-                static const auto cls = jvm::FindClass("dev/kiln/KilnCameraRecordingProfile");
-                const auto query = jvm::detail::StaticMethod(env, cls.get(), "query", "(Ljava/lang/String;II)[I");
+                const auto& cls = RecordingProfiles();
+                const auto query = jvm::detail::StaticMethod(env, cls.get(), "query", "(Ljava/lang/String;II)[Ljava/lang/String;");
                 const auto id = jvm::ToJava(env, cameraId);
-                const jvm::Local<jintArray> data(static_cast<jintArray>(env->CallStaticObjectMethod(
-                    cls.get(), query, id.get(), jint(size.width), jint(size.height))), env);
+                const jvm::Local<jobject> data(env->CallStaticObjectMethod(
+                    cls.get(), query, id.get(), jint(size.width), jint(size.height)), env);
                 jvm::Check(env);
-                std::array<jint, 6> v{};
-                if (!data || env->GetArrayLength(data.get()) != jsize(v.size())) return std::nullopt;
-                env->GetIntArrayRegion(data.get(), 0, jsize(v.size()), v.data());
-                jvm::Check(env);
-                return media::RecordingProfile{ .videoBitrate = v[2] > 0 ? v[0] : 0, .frameRate = v[1], .bitrateRelativeToAvc = float(v[2]) / 100,
-                                                .audioBitrate = v[3], .sampleRate = v[4], .channels = v[5] };
+                if (!data) return std::nullopt;
+                media::RecordingProfile out;
+                for (const auto& line : RecordingStrings(env, data.get())) {
+                    std::vector<std::string> f;
+                    std::stringstream fields(line);
+                    for (std::string field; std::getline(fields, field, ',');) f.push_back(field);
+                    const auto number = [&](std::size_t i) { return i < f.size() ? std::atoi(f[i].c_str()) : 0; };
+                    if (f[0] == "f" && number(1)) out.container = number(1) == 2 ? media::RecordingContainer::WebM : media::RecordingContainer::Mpeg4;
+                    else if (f[0] == "v") out.video.push_back({ f[1], number(2), number(3), number(4), number(5), number(6) != 0 });
+                    else if (f[0] == "a") out.audio.push_back({ f[1], number(2), number(3), number(4), number(5) });
+                }
+                return out;
             } catch (const std::exception&) { return std::nullopt; }
+        }
+
+        // The device's encoders don't change while the app runs.
+        const media::detail::RecordingEncoders& Encoders() {
+            static const auto found = [] {
+                media::detail::RecordingEncoders out;
+                out.apiLevel = android_get_device_api_level();
+                try {
+                    auto* env = jvm::Env();
+                    const auto& cls = RecordingProfiles();
+                    const auto query = jvm::detail::StaticMethod(env, cls.get(), "encoders", "()[Ljava/lang/String;");
+                    const jvm::Local<jobject> data(env->CallStaticObjectMethod(cls.get(), query), env);
+                    jvm::Check(env);
+                    for (const auto& line : RecordingStrings(env, data.get()))
+                        (line[0] == 'a' ? out.audio : line[0] == 'h' ? out.hardwareVideo : out.video).push_back(line.substr(1));
+                } catch (const std::exception& e) { __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: encoders: %s", e.what()); }
+                return out;
+            }();
+            return found;
+        }
+
+        bool EncodesVideoSize(const std::string& mime, ui::IntSize size) {
+            try {
+                auto* env = jvm::Env();
+                const auto& cls = RecordingProfiles();
+                const auto query = jvm::detail::StaticMethod(env, cls.get(), "encodesSize", "(Ljava/lang/String;II)Z");
+                const auto type = jvm::ToJava(env, mime);
+                const bool takes = env->CallStaticBooleanMethod(cls.get(), query, type.get(), jint(size.width), jint(size.height));
+                jvm::Check(env);
+                return takes;
+            } catch (const std::exception&) { return false; }
         }
 
         std::uint64_t StartRecording(std::uint64_t camera, const media::RecordingConfig& config, media::RecordingCallbacks callbacks) {
@@ -1565,7 +1645,7 @@ namespace kiln::android {
             r->main = d ? d->main : &rt::Dispatcher::Main();
             // VideoCapture.resolveTimebase: composed frames keep the camera's clock, and those sent
             // straight to the encoder are on uptime. A direct session times its own frames.
-            if (!direct || config.compositor) r->timebase.emplace(config.compositor && (d ? d->realtimeTimestamps : extClock.value_or(false)),
+            if (!direct || config.compositor) r->timebase.emplace((config.compositor || config.pixelRotation) && (d ? d->realtimeTimestamps : extClock.value_or(false)),
                                                                   InconsistentCameraTimebase());
             r->muted = config.muted;
             const auto reject = [&](media::VideoRecordEvent::Error error, const char* message) {
@@ -1583,22 +1663,23 @@ namespace kiln::android {
             // The video encoder (VideoEncoderConfig): a surface input, a key frame a second.
             AMediaFormat* vf = AMediaFormat_new();
             const auto* hdr = config.hdrEncoder ? &*config.hdrEncoder : nullptr;
-            const char* mime = hdr ? hdr->mime.c_str() : "video/avc";
+            const char* mime = hdr ? hdr->mime.c_str() : config.format.videoMimeType.c_str();
             AMediaFormat_setString(vf, AMEDIAFORMAT_KEY_MIME, mime);
             if (hdr) {
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_PROFILE, hdr->codecProfile);
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_STANDARD, HdrColorStandard(hdr->range));
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_TRANSFER, HdrColorTransfer(hdr->range));
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_RANGE, media::stream::kColorRangeLimited);
-            } else if (config.compositor || UsesSensorRecordingClock(camera)) { // the latter: an SDR KilnCameraRecordingProcessor
+            } else if (config.compositor || config.pixelRotation || UsesSensorRecordingClock(camera)) { // the latter: an SDR KilnCameraRecordingProcessor
                 // Frames drawn by OpenGL carry no data space, and an encoder would guess one
                 // (MediaCodecDefaultDataSpaceQuirk): BT.709, SDR video, limited range.
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_STANDARD, 1);
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_TRANSFER, 3);
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_RANGE, media::stream::kColorRangeLimited);
             }
-            AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_WIDTH, config.size.width);
-            AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_HEIGHT, config.size.height);
+            const bool sideways = config.pixelRotation % 180 != 0;
+            AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_WIDTH, sideways ? config.size.height : config.size.width);
+            AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_HEIGHT, sideways ? config.size.width : config.size.height);
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_BIT_RATE, config.videoBitrate);
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_FRAME_RATE, config.frameRate);
             if (config.captureFrameRate > config.frameRate) {
@@ -1609,18 +1690,38 @@ namespace kiln::android {
             }
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_I_FRAME_INTERVAL, 1);
             AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_FORMAT, 0x7F000789);   // COLOR_FormatSurface
-            r->video = MakeEncoder(mime, vf, &r->input, hdr ? hdr->name.c_str() : nullptr);
+            if (!hdr && config.format.videoProfile && config.format.videoProfile->codecProfile >= 0) {
+                // The device's own profile; an encoder that refuses it picks one itself.
+                AMediaFormat* profiled = AMediaFormat_new();
+                AMediaFormat_copy(profiled, vf);
+                AMediaFormat_setInt32(profiled, AMEDIAFORMAT_KEY_PROFILE, config.format.videoProfile->codecProfile);
+                r->video = MakeEncoder(mime, profiled, &r->input);
+                AMediaFormat_delete(profiled);
+            }
+            if (!r->video) r->video = MakeEncoder(mime, vf, &r->input, hdr ? hdr->name.c_str() : nullptr);
             AMediaFormat_delete(vf);
             if (!r->video) {
                 __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: no %s encoder for %dx%d", mime, config.size.width, config.size.height);
                 return 0;
             }
-            if (d && !direct && !config.compositor && PreflightRecording(*d, r->input) == media::CameraSessionSupport::Unsupported)
+            if (config.pixelRotation) {
+                r->rotator = CreateCameraCompositor(std::span(&config.size, 1), [id = r->id] {
+                    StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
+                });
+                const std::array layers{ media::CameraCompositionSettings{} };
+                media::detail::CameraLayerTransforms transforms{};
+                transforms[0] = { config.pixelRotation, false };
+                if (!r->rotator || !r->rotator->SetComposition(layers) || !r->rotator->SetEncoder({ .nativeWindow = r->input }, transforms))
+                    return reject(media::VideoRecordEvent::Error::RecorderError, "The recording frames cannot be turned upright.");
+            }
+            if (d && !direct && !config.compositor && PreflightRecording(*d, r->CameraTarget()) == media::CameraSessionSupport::Unsupported)
                 return reject(media::VideoRecordEvent::Error::RecorderError, "The camera does not support this encoder with its current outputs.");
             if (direct && !config.compositor && !AttachDirectEncoder(r, camera))
                 return reject(media::VideoRecordEvent::Error::RecorderError, "The camera rejected the recording surfaces.");
             if (config.audio) {
-                // The microphone and AAC-LC.
+                // The microphone, what the app makes of its sound, and the encoder for that.
+                const std::string& mime = config.format.audioMimeType;
+                r->processing = media::detail::AudioProcessingPipeline(config.audioProcessors);
                 for (const auto& [channels, rate] : media::RecordingAudioCandidates(config.channels, config.sampleRate, config.fallbackChannels)) {
                     auto& chosen = r->config;
                     chosen.channels = channels;
@@ -1634,24 +1735,35 @@ namespace kiln::android {
                         AAudioStream_close(std::exchange(r->mic, nullptr));
                         continue;
                     }
+                    std::optional<media::PcmFormat> sound;
+                    try { sound = r->processing.Configure({ rate, channels, media::PcmEncoding::Pcm16 }); }
+                    catch (const std::exception& e) { __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: audio processor: %s", e.what()); }
+                    if (!sound) {
+                        AAudioStream_close(std::exchange(r->mic, nullptr));
+                        continue;
+                    }
+                    r->encoded = *sound;
                     if (!chosen.audioBitrateChosen)
-                        chosen.audioBitrate = int(double(config.audioBitrate) * channels / config.channels * rate / config.sampleRate);
+                        chosen.audioBitrate = int(double(config.audioBitrate) * sound->channels / config.channels * sound->sampleRate / config.sampleRate);
                     AMediaFormat* af = AMediaFormat_new();
-                    AMediaFormat_setString(af, AMEDIAFORMAT_KEY_MIME, "audio/mp4a-latm");
-                    AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_SAMPLE_RATE, rate);
-                    AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_CHANNEL_COUNT, channels);
+                    AMediaFormat_setString(af, AMEDIAFORMAT_KEY_MIME, mime.c_str());
+                    AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_SAMPLE_RATE, sound->sampleRate);
+                    AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_CHANNEL_COUNT, sound->channels);
                     AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_BIT_RATE, chosen.audioBitrate);
-                    AMediaFormat_setInt32(af, AMEDIAFORMAT_KEY_AAC_PROFILE, 2);   // AAC LC
-                    r->audio = MakeEncoder("audio/mp4a-latm", af, nullptr);
+                    const auto& declared = config.format.audioProfile;
+                    const bool aac = mime == "audio/mp4a-latm";
+                    if (const int profile = declared && declared->codecProfile >= 0 ? declared->codecProfile : aac ? 2 /* LC */ : -1; profile >= 0)
+                        AMediaFormat_setInt32(af, aac ? AMEDIAFORMAT_KEY_AAC_PROFILE : AMEDIAFORMAT_KEY_PROFILE, profile);
+                    r->audio = MakeEncoder(mime.c_str(), af, nullptr);
                     AMediaFormat_delete(af);
                     // An encoder can take an unsupported rate and quietly use another, which would
                     // play the sound at the wrong speed.
                     if (AMediaFormat* in = r->audio ? AMediaCodec_getInputFormat(r->audio) : nullptr) {
-                        std::int32_t actualRate = rate, actualChannels = channels;
+                        std::int32_t actualRate = sound->sampleRate, actualChannels = sound->channels;
                         AMediaFormat_getInt32(in, AMEDIAFORMAT_KEY_SAMPLE_RATE, &actualRate);
                         AMediaFormat_getInt32(in, AMEDIAFORMAT_KEY_CHANNEL_COUNT, &actualChannels);
                         AMediaFormat_delete(in);
-                        if (actualRate != rate || actualChannels != channels) {
+                        if (actualRate != sound->sampleRate || actualChannels != sound->channels) {
                             AMediaCodec_stop(r->audio);
                             AMediaCodec_delete(std::exchange(r->audio, nullptr));
                         }
@@ -1660,7 +1772,7 @@ namespace kiln::android {
                     AAudioStream_close(std::exchange(r->mic, nullptr));
                 }
                 if (char* name = nullptr; r->audio && AMediaCodec_getName(r->audio, &name) == AMEDIA_OK && name) {
-                    r->audioDelay.emplace(name, r->config.sampleRate);
+                    r->audioDelay.emplace(name, r->encoded.sampleRate);
                     AMediaCodec_releaseName(r->audio, name);
                 }
                 r->audioEnabled = r->audio != nullptr;
@@ -1674,7 +1786,7 @@ namespace kiln::android {
                 // receives the composited output instead of a third camera target.
                 if (!config.compositor->SetEncoder({ .nativeWindow = r->input }, config.encoderTransforms)) return 0;
             } else if (!direct) {
-                d->recordWindow = r->input;
+                d->recordWindow = r->CameraTarget();
                 if (!Configure(camera, d->lastOutputs, d->settings, false)) {
                     d->recordWindow = nullptr;
                     Configure(camera, d->lastOutputs, d->settings);
@@ -1723,7 +1835,7 @@ namespace kiln::android {
             if (!camera) {
                 if (IsDirectVideoCamera(r.camera) && !SetDirectVideoEncoder(r.camera, {})) return false;
                 r.SetVideoSource(false);
-                if (auto old = Find(r.camera); old && old->recordWindow == r.input) {
+                if (auto old = Find(r.camera); old && old->recordWindow == r.CameraTarget()) {
                     old->recordWindow = nullptr;
                     SetRecordingStamp(*old, {});
                     if (old->session && AbortCapturesIsSafe()) ACameraCaptureSession_abortCaptures(old->session);
@@ -1741,11 +1853,11 @@ namespace kiln::android {
             }
             auto d = Find(camera);
             if (!d || !d->device || d->lost || d->recordWindow) return false;
-            if (PreflightRecording(*d, r.input) == media::CameraSessionSupport::Unsupported) return false;
+            if (PreflightRecording(*d, r.CameraTarget()) == media::CameraSessionSupport::Unsupported) return false;
             auto stamp = std::make_shared<RecordingSourceStamp>();
             stamp->realtime = d->realtimeTimestamps;
             SetRecordingStamp(*d, stamp);
-            d->recordWindow = r.input;
+            d->recordWindow = r.CameraTarget();
             if (!Configure(camera, d->lastOutputs, d->settings, false)) {
                 d->recordWindow = nullptr;
                 SetRecordingStamp(*d, {});
@@ -1789,12 +1901,13 @@ namespace kiln::android {
             std::shared_ptr<Recorder> r = std::move(it->second);
             g_Recorders.erase(it);
             r->stopping = true;
+            if (r->rotator) r->rotator->SetEncoder({}, {});   // its last draw is over when this returns
             if (r->config.compositor) {
                 // Finish the last GL draw before ending or releasing the input surface.
                 r->config.compositor->SetEncoder({}, {});
             } else if (IsDirectVideoCamera(r->camera)) {
                 SetDirectVideoEncoder(r->camera, {});
-            } else if (auto d = Find(r->camera); d && d->recordWindow == r->input) {
+            } else if (auto d = Find(r->camera); d && d->recordWindow == r->CameraTarget()) {
                 d->recordWindow = nullptr;
                 SetRecordingStamp(*d, {});
                 if (d->device) Configure(r->camera, d->lastOutputs, d->settings);
@@ -1939,6 +2052,8 @@ namespace kiln::android {
         h.realtimeCaptureLatency = RealtimeExtensionCaptureLatency;
         h.startRecording = StartRecording;
         h.recordingProfile = QueryRecordingProfile;
+        h.recordingEncoders = [] { return Encoders(); };
+        h.encodesVideoSize = EncodesVideoSize;
         h.pauseRecording = PauseRecording;
         h.muteRecording = MuteRecording;
         h.stopRecording = [](std::uint64_t id) { StopRecording(id); };

@@ -12,9 +12,11 @@
 //   camera.SetZoomRatio(2);
 //   camera.TakePicture({ .file = dir + "/photo.jpg" }, [](media::ImageCaptureResult r) { ... });
 
+#include "kiln/media/AudioProcessor.h"
 #include "kiln/media/CameraComposition.h"
 #include "kiln/media/CameraDynamicRange.h"
 #include "kiln/media/CameraExtensions.h"
+#include "kiln/media/RecordingFormat.h"
 #include "kiln/runtime/Flow.h"
 #include "kiln/ui/ExternalSurface.h"
 #include "kiln/ui/Geometry.h"
@@ -369,13 +371,12 @@ namespace kiln::media {
         // The sound's settings; 0: the device's own recording profile's, else mono at 44.1 kHz. The
         // nearest the microphone and encoder support is used.
         int targetAudioEncodingBitRate = 0, targetAudioChannelCount = 0, targetAudioSampleRate = 0;
-    };
-    // The device's own recording settings for a camera and size (EncoderProfiles); 0: not declared.
-    struct RecordingProfile {
-        int videoBitrate = 0, frameRate = 0;
-        float bitrateRelativeToAvc = 1;       // of the profile's video codec, for the same quality
-        int audioBitrate = 0, sampleRate = 0, channels = 0;
-        bool operator==(const RecordingProfile&) const = default;
+        // Formats from SupportedRecordingVideoMimeTypes and SupportedRecordingAudioMimeTypes; empty:
+        // the device's own recording profile's, else H.264 and AAC. The container follows from them:
+        // MP4, or WebM for VP8, VP9, Opus and Vorbis.
+        std::string videoMimeType, audioMimeType;
+        // Run on the microphone's sound, in order, before it is encoded.
+        std::vector<std::shared_ptr<AudioProcessor>> audioProcessors;
     };
     // The channel counts and sample rates to try, in order (AudioConfigUtil.resolveAudioSettings):
     // each channel count at the target rate, then at the common rates nearest to it.
@@ -506,18 +507,21 @@ namespace kiln::media {
                          kAeStateFlashRequired = 4, kAeStatePrecapture = 5;
     inline constexpr int kAwbStateInactive = 0, kAwbStateSearching = 1, kAwbStateConverged = 2, kAwbStateLocked = 3;
 
-    // What the host records (Recorder's resolved encoder settings): H.264 into an MP4 at this size,
-    // with AAC audio from the microphone when audio is on.
+    // What the host records (Recorder's resolved encoder settings), with sound from the microphone
+    // when audio is on.
     struct RecordingConfig {
         std::string file;
         ui::IntSize size;
         int videoBitrate = 0, frameRate = 30;
+        detail::RecordingFormat format;
         bool audio = false, muted = false;
         // The target; the host takes the first of RecordingAudioCandidates that works, scaling the
         // bitrate with it unless the app chose it.
         int sampleRate = 44100, channels = 1, audioBitrate = 0, fallbackChannels = 1;
         bool audioBitrateChosen = false;
+        std::vector<std::shared_ptr<AudioProcessor>> audioProcessors;
         int orientationHint = 0;              // MediaMuxer.setOrientationHint
+        int pixelRotation = 0;                // turn the frames themselves: the container holds no orientation
         std::optional<MediaStoreOutputOptions> mediaStore;
         // Borrowed only during startRecording; the host takes its own duplicate if needed.
         std::optional<int> fileDescriptor;
@@ -638,6 +642,9 @@ namespace kiln::media {
         // size. Nonpersistent recording can select a fallback at start. Zero declines ownership.
         kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const CameraOutputs&, ui::IntSize video, Callbacks)> openRegularPreview;
         kiln::Function<std::optional<RecordingProfile>(const std::string& cameraId, ui::IntSize size)> recordingProfile;
+        kiln::Function<detail::RecordingEncoders()> recordingEncoders;
+        // Whether an encoder of this type takes the size, upright or on its side.
+        kiln::Function<bool(const std::string& mimeType, ui::IntSize size)> encodesVideoSize;
         kiln::Function<bool()> supportsHlgDisplay;
         kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const HdrVideoSelection* video, Callbacks)> openHlgPreview;
     };

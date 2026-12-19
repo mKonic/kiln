@@ -785,6 +785,18 @@ namespace kiln::media {
                 (!options.imageCapture || (format == StillBufferFormat::Jpeg && options.imageCapture->flashMode != FlashMode::Screen));
         }
 
+        // What the camera can record in the format asked for.
+        std::vector<Quality> RecordingQualities(const CameraInfo& camera) const {
+            const auto& type = options.videoCapture->videoMimeType;
+            return type.empty() ? SupportedQualities(camera) : SupportedQualities(camera, type);
+        }
+        std::vector<HdrVideoProfile> HdrProfiles(int fps) const {
+            auto out = detail::HdrVideoProfilesAtRate(info.id, fps);
+            if (const auto& type = options.videoCapture->videoMimeType; !type.empty())
+                std::erase_if(out, [&](const auto& profile) { return profile.mimeType != type; });
+            return out;
+        }
+
         ui::IntSize ChooseRecordingSize(bool persistent) const {
             // Binding another camera to a persistent encoder requires its preferred size. A
             // custom preview window has an unknown consumer, and dedicated sessions negotiate
@@ -860,7 +872,7 @@ namespace kiln::media {
                     } else if constexpr (std::is_same_v<T, std::pair<int, int>>) {
                         return std::ranges::find(info.targetFrameRateRanges, value) != info.targetFrameRateRanges.end() && set(choice.fps, value);
                     } else if constexpr (std::is_same_v<T, Quality>) {
-                        return options.videoCapture && QualitySize(info, value).width > 0 && set(choice.quality, value);
+                        return options.videoCapture && std::ranges::contains(RecordingQualities(info), value) && set(choice.quality, value);
                     } else if constexpr (std::is_same_v<T, CameraGroupDynamicRange>) {
                         // GroupableFeature.HDR_HLG10 applies to *all* bound preview/video
                         // streams. An SDR companion cannot satisfy a grouped HDR preview.
@@ -901,7 +913,7 @@ namespace kiln::media {
                     if (!options.videoCapture)
                         return QueryCameraSessionSupport(info.id, targets, parameters) == Support::Supported ? std::optional(resolved) : std::nullopt;
                     auto [profiles, inserted] = hdrProfiles.try_emplace(fps);
-                    if (inserted) profiles->second = detail::HdrVideoProfilesAtRate(info.id, fps);
+                    if (inserted) profiles->second = HdrProfiles(fps);
                     targets.push_back({Kind::Recorder});
                     const QualitySelector selector = choice.quality ? QualitySelector{{*choice.quality}, FallbackRule::None}
                                                                    : options.videoCapture->qualitySelector;
@@ -1403,6 +1415,15 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, "Screen flash needs an ordinary front camera and a UI light callback.");
             return;
         }
+        if (const auto* video = options.videoCapture ? &*options.videoCapture : nullptr) {
+            // Recorder.Builder.build refuses formats the device doesn't encode.
+            if ((!video->videoMimeType.empty() && !std::ranges::contains(SupportedRecordingVideoMimeTypes(), video->videoMimeType)) ||
+                (!video->audioMimeType.empty() && !std::ranges::contains(SupportedRecordingAudioMimeTypes(), video->audioMimeType)) ||
+                std::ranges::contains(video->audioProcessors, nullptr)) {
+                m.OnError(CameraState::Error::StreamConfig, "This device does not encode the requested recording format.");
+                return;
+            }
+        }
         if (options.highSpeed) {
             if (!Host().openHighSpeed || !Host().configure || !Host().close || !options.videoCapture || options.imageCapture || options.imageAnalysis ||
                 extended || options.hdrVideo || m.group || !options.physicalCameras.Empty()) {
@@ -1426,7 +1447,7 @@ namespace kiln::media {
             constexpr std::array<std::uint64_t, 1> standard{ 1 }; // camera2 DynamicRangeProfiles.STANDARD
             const auto companions = options.hdrVideo->withSdrPreview ? std::span<const std::uint64_t>(standard) : std::span<const std::uint64_t>{};
             const int fps = options.targetFrameRate ? options.targetFrameRate->second : 0;
-            m.hdrVideo = SelectHdrVideoProfile(AvailableCameraDynamicRanges(cameraId), detail::HdrVideoProfilesAtRate(cameraId, fps),
+            m.hdrVideo = SelectHdrVideoProfile(AvailableCameraDynamicRanges(cameraId), m.HdrProfiles(fps),
                                                options.videoCapture->qualitySelector, options.hdrVideo->range, companions);
             if (!m.hdrVideo) {
                 m.OnError(CameraState::Error::StreamConfig, "The requested HDR camera and encoder combination is not supported.");
@@ -1632,11 +1653,12 @@ namespace kiln::media {
             CameraInfo videoInfo;
             const auto* sensor = m.Physical(routes.videoCapture);
             videoInfo.previewSizes = extended ? regularPreviewSizes : sensor ? sensor->previewSizes : m.info.previewSizes;
-            const auto prioritized = options.videoCapture->qualitySelector.PrioritizedQualities(SupportedQualities(videoInfo));
+            const auto prioritized = options.videoCapture->qualitySelector.PrioritizedQualities(m.RecordingQualities(videoInfo));
             for (const auto quality : prioritized) m.recordingSizes.push_back(QualitySize(videoInfo, quality));
             if (!m.recordingSizes.empty()) m.videoSize = m.recordingSizes.front();
-            else if (sensor || extended) {
-                m.OnError(CameraState::Error::StreamConfig, sensor ? "The physical camera does not expose a matching recording size."
+            else if (sensor || extended || !options.videoCapture->videoMimeType.empty()) {
+                m.OnError(CameraState::Error::StreamConfig, !options.videoCapture->videoMimeType.empty() ? "The camera cannot record in this video format."
+                                                          : sensor ? "The physical camera does not expose a matching recording size."
                                                                   : "The camera does not expose a matching recording size.");
                 return;
             }
@@ -1768,7 +1790,8 @@ namespace kiln::media {
                 (opts.imageCapture && (opts.imageCapture->outputFormat != ImageCaptureFormat::Jpeg || info.jpegSizes.empty())) ||
                 (opts.imageAnalysis && (opts.imageAnalysis->format == AnalysisFormat::Private
                     ? !info.privateAnalysisAvailable : info.yuvSizes.empty())) ||
-                (opts.videoCapture && SupportedQualities(info).empty()))
+                (opts.videoCapture && (opts.videoCapture->videoMimeType.empty() ? SupportedQualities(info)
+                                                                                : SupportedQualities(info, opts.videoCapture->videoMimeType)).empty()))
                 return fail(CameraError::Kind::IllegalArgument, "A concurrent camera cannot supply the requested use cases.");
         }
         auto owner = std::unique_ptr<ConcurrentCamera>(new ConcurrentCamera);
@@ -2523,21 +2546,29 @@ namespace kiln::media {
             config.captureFrameRate = config.frameRate;
             config.frameRate = 30;
         }
-        const auto profile = Host().recordingProfile ? Host().recordingProfile(m.info.id, config.size) : std::nullopt;
-        const int requestedBitrate = m.options.videoCapture->targetVideoEncodingBitRate;
+        auto profile = Host().recordingProfile ? Host().recordingProfile(m.info.id, config.size) : std::nullopt;
+        const auto& wanted = *m.options.videoCapture;
+        const auto encoders = Host().recordingEncoders ? Host().recordingEncoders() : detail::RecordingEncoders{};
+        // An HDR encoder is selected with the camera; its sound goes by the same rules.
+        if (profile && m.hdrVideo) profile->video.clear();
+        config.format = detail::ResolveRecordingFormat(profile ? &*profile : nullptr,
+            m.hdrVideo ? m.hdrVideo->encoder.mimeType : wanted.videoMimeType, wanted.audioMimeType, encoders);
+        const auto& format = config.format;
+        const int requestedBitrate = wanted.targetVideoEncodingBitRate;
         if (requestedBitrate > 0) config.videoBitrate = requestedBitrate;
         else if (const auto& highSpeed = m.highSpeedProfile) {
             const auto bitrate = std::int64_t(highSpeed->profileBitRate) * config.frameRate / highSpeed->profileFps;
             config.videoBitrate = int(std::clamp<std::int64_t>(bitrate, 1, std::numeric_limits<int>::max()));
         } else {
-            config.videoBitrate = DefaultVideoBitrate(config.size, config.frameRate);
-            if (profile && profile->videoBitrate > 0 && profile->frameRate > 0 && profile->bitrateRelativeToAvc > 0) {
-                // The device's own, for this frame rate. One converted from another codec's is an
-                // estimate, and not used below the default.
-                const double scaled = double(profile->videoBitrate) / profile->bitrateRelativeToAvc * config.frameRate / profile->frameRate;
-                const int bitrate = int(std::clamp(scaled, 1.0, double(std::numeric_limits<int>::max())));
-                config.videoBitrate = profile->bitrateRelativeToAvc == 1 ? bitrate : std::max(config.videoBitrate, bitrate);
-            }
+            const auto scaled = [&](double bitrate, int frameRate) {
+                return int(std::clamp(bitrate * config.frameRate / frameRate, 1.0, double(std::numeric_limits<int>::max())));
+            };
+            const auto& own = format.videoProfile;
+            config.videoBitrate = DefaultVideoBitrate(config.size, config.frameRate) * (format.videoMimeType == "video/av01" ? 2 : 1);
+            if (own && own->bitrate > 0 && own->frameRate > 0) config.videoBitrate = scaled(own->bitrate, own->frameRate);
+            else if (const auto& other = format.referenceVideo)   // an estimate: not used below the default
+                config.videoBitrate = std::max(config.videoBitrate, scaled(std::round(other->bitrate * detail::BitrateRelativeToAvc(format.videoMimeType) /
+                    detail::BitrateRelativeToAvc(other->mimeType)) * 8 / other->bitDepth, other->frameRate));
         }
         if (m.hdrVideo) {
             const auto& profile = m.hdrVideo->encoder;
@@ -2549,15 +2580,23 @@ namespace kiln::media {
         }
         config.audio = options.withAudio;
         config.muted = state->muted;
-        const auto& sound = *m.options.videoCapture;
-        const bool declared = profile && profile->sampleRate > 0 && profile->channels > 0 && profile->audioBitrate > 0;
-        config.sampleRate = sound.targetAudioSampleRate > 0 ? sound.targetAudioSampleRate : declared ? profile->sampleRate : 44100;
-        config.channels = sound.targetAudioChannelCount > 0 ? sound.targetAudioChannelCount : declared ? profile->channels : 1;
-        config.fallbackChannels = declared ? profile->channels : 1;
-        config.audioBitrateChosen = sound.targetAudioEncodingBitRate > 0;
-        config.audioBitrate = config.audioBitrateChosen ? sound.targetAudioEncodingBitRate
-            : declared ? int(double(profile->audioBitrate) * config.channels / profile->channels * config.sampleRate / profile->sampleRate)
-                       : DefaultAudioBitrate(config.channels, config.sampleRate);
+        if (format.audioMimeType.empty() && config.audio) {
+            config.audio = state->audio = false;   // nothing here encodes sound this container holds
+            state->stats.audioState = RecordingStats::AudioState::Disabled;
+        }
+        config.audioProcessors = wanted.audioProcessors;
+        const auto* sound = format.audioProfile && format.audioProfile->sampleRate > 0 && format.audioProfile->channels > 0 &&
+            format.audioProfile->bitrate > 0 ? &*format.audioProfile : nullptr;
+        config.sampleRate = wanted.targetAudioSampleRate > 0 ? wanted.targetAudioSampleRate
+            : sound ? sound->sampleRate : detail::DefaultRecordingSampleRate(format.audioMimeType);
+        config.channels = wanted.targetAudioChannelCount > 0 ? wanted.targetAudioChannelCount : sound ? sound->channels : 1;
+        config.fallbackChannels = sound ? sound->channels : 1;
+        const bool amr = format.audioMimeType == "audio/3gpp" || format.audioMimeType == "audio/amr-wb";
+        config.audioBitrateChosen = wanted.targetAudioEncodingBitRate > 0 || (amr && !sound);   // AMR's doesn't scale
+        config.audioBitrate = wanted.targetAudioEncodingBitRate > 0 ? wanted.targetAudioEncodingBitRate
+            : sound ? int(double(sound->bitrate) * config.channels / sound->channels * config.sampleRate / sound->sampleRate)
+            : amr ? (format.audioMimeType == "audio/3gpp" ? 12'200 : 23'850)
+                  : DefaultAudioBitrate(config.channels, config.sampleRate);
         const auto rotation = m.sensorRotation.value_or(options.displayRotation);
         config.orientationHint = m.Rotation(m.outputs.physicalCameras.videoCapture, rotation);
         config.compositor = m.outputs.streamSharing; // Single extension input stays in sensor coordinates.
@@ -2571,6 +2610,13 @@ namespace kiln::media {
                 const auto [facing, sensor] = m.compositionSensors[i];
                 config.encoderTransforms[i] = { RotateFromSensor(facing, sensor, rotation), false };
             }
+        } else if (format.container == RecordingContainer::WebM && config.orientationHint) {
+            // MediaConfigUtil.canWriteOrientationMetadata: the frames have to be upright themselves.
+            const int hint = std::exchange(config.orientationHint, 0);
+            if (config.compositor) {
+                config.encoderTransforms[0] = { hint, false };
+                config.size = RotatedSize(config.size, hint);
+            } else config.pixelRotation = hint;
         }
 
         // The host owns the state until it has finished (Finalize reaches the listener even after
