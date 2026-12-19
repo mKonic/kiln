@@ -35,6 +35,7 @@ namespace kiln::foundation {
             Color backgroundColor;
             std::shared_ptr<ui::PinnableContainer> pinnable;
             std::optional<selection::Coordinates> coordinates;
+            bool inLookaheadTransition = false;
             std::shared_ptr<const TextLayoutResult> layout;
             std::shared_ptr<selection::Selectable> selectable;
 
@@ -42,7 +43,7 @@ namespace kiln::foundation {
                 if (selectable) return;
                 auto s = std::make_shared<selection::Selectable>();
                 s->selectableId = selectableId;
-                s->coordinatesCallback = [this] { return coordinates; };
+                s->coordinatesCallback = [this] { return Coordinates(); };
                 s->layoutCallback = [this] { return layout; };
                 s->backend = backend;
                 s->pinnableContainer = [this] { return pinnable; };
@@ -59,6 +60,15 @@ namespace kiln::foundation {
             void UpdateTextLayout(std::shared_ptr<const TextLayoutResult> result) {
                 if (layout && !(layout->LayoutInput().text == result->LayoutInput().text)) registrar->NotifySelectableChange(selectableId);
                 layout = std::move(result);
+            }
+            // None while the text is drawn away from its settled place.
+            std::optional<selection::Coordinates> Coordinates() const { return inLookaheadTransition ? std::nullopt : coordinates; }
+            // The text has reflowed to its destination while its box still animates: a selection
+            // would leave handles and a toolbar floating, so starting a transition clears it.
+            void UpdateInLookaheadTransition(bool now) {
+                if (std::exchange(inLookaheadTransition, now) == now) return;
+                if (now) registrar->NotifySelectableChange(selectableId);
+                else registrar->NotifyPositionChange(selectableId);
             }
             void UpdateLayoutCoordinates(selection::Coordinates c) {
                 coordinates = std::move(c);
@@ -158,8 +168,20 @@ namespace kiln::foundation {
             }
             ui::GlobalPositionAwareModifier* AsGlobalPositionAware() override { return params.selection ? this : nullptr; }
 
-            void OnAttach() override { if (params.selection) params.selection->OnPlaced(Backend(), Owner(), this); }
-            void OnDetach() override { if (params.selection) params.selection->OnUnplaced(); }
+            void OnAttach() override {
+                if (params.selection) params.selection->OnPlaced(Backend(), Owner(), this);
+                if (m_LookaheadDetached) {
+                    m_LookaheadDetached = false;
+                    InvalidateMeasure();
+                }
+            }
+            void OnDetach() override {
+                if (params.selection) params.selection->OnUnplaced();
+                // It may come back outside the LookaheadScope.
+                if (m_LookaheadConstraints) m_LookaheadDetached = true;
+                m_LookaheadConstraints.reset();
+                m_OffsetX = 0;
+            }
             void OnGloballyPositioned() override {
                 if (params.selection && Owner()) params.selection->UpdateLayoutCoordinates({ Owner(), this, AliveToken() });
             }
@@ -172,6 +194,7 @@ namespace kiln::foundation {
                         if (m_Drawn) params.selection->UpdateTextLayout(m_Drawn);
                     }
                 }
+                if (params.options.onTextLayout) m_ReportLayout = true;
                 if (params.text.Text() != m_Previous.text.Text()) m_Substitution.reset();
                 if (!params.SameLayout(m_Previous)) {
                     m_Layouts.clear();
@@ -325,21 +348,48 @@ namespace kiln::foundation {
 
             MeasureResult Measure(MeasureScope& s, Measurable& m, const Constraints& in) override {
                 UpdateDynamicStyle();
-                const ui::Constraints c = HeightInLines(s, s.Direction(), in);
+                // isTextLookaheadOptimizationEnabled: the text is laid out once, for where it is
+                // going; the approach only constrains and aligns that layout.
+                if (s.IsLookingAhead()) m_LookaheadConstraints = in;
+                const ui::Constraints c = HeightInLines(s, s.Direction(), m_LookaheadConstraints.value_or(in));
                 auto result = Layout(s, s.Direction(), c);
-                m_Drawn = result;
+                const bool changed = std::exchange(m_Drawn, result) != result;
                 if (params.links) {
                     params.links->layout = result;
                     params.links->owner = Owner() ? Owner()->GetOwner() : nullptr;
                 }
                 if (params.selection) params.selection->UpdateTextLayout(result);
-                if (params.options.onTextLayout) params.options.onTextLayout(*result);
+                if (changed) InvalidateDraw();
+                if (params.options.onTextLayout && (changed || m_ReportLayout)) params.options.onTextLayout(*result);
+                m_ReportLayout = false;
                 const ui::IntSize size = result->Size();
-                const int w = c.ConstrainWidth(size.width), h = std::clamp(std::max(size.height, c.minHeight), c.minHeight, c.maxHeight);
+                int w = c.ConstrainWidth(size.width), h = std::clamp(std::max(size.height, c.minHeight), c.minHeight, c.maxHeight);
+                const bool approaching = m_LookaheadConstraints && !(*m_LookaheadConstraints == in);
+                float offset = 0;
+                if (approaching) {
+                    const int textWidth = w;
+                    w = in.ConstrainWidth(w);
+                    h = in.ConstrainHeight(h);
+                    offset = AlignmentOffset(Style().paragraph.textAlign, s.Direction(), w - textWidth);
+                }
+                if (std::exchange(m_OffsetX, offset) != offset) InvalidateDraw();
+                if (!s.IsLookingAhead() && params.selection) params.selection->UpdateInLookaheadTransition(approaching);
                 // The content (link boxes) lays out over the text.
                 Placeable& content = m.Measure(ui::Constraints::Fixed(w, h));
-                return s.Layout(w, h, [&content](PlacementScope& p) { p.Place(content, 0, 0); },
+                return s.Layout(w, h, [&content, x = RoundJava(offset)](PlacementScope& p) { p.Place(content, x, 0); },
                                 { { &FirstBaseline, RoundJava(result->FirstBaseline()) }, { &LastBaseline, RoundJava(result->LastBaseline()) } });
+            }
+
+            // calculateAlignmentOffset.
+            static float AlignmentOffset(text::TextAlign align, ui::LayoutDirection dir, int space) {
+                const bool ltr = dir == ui::LayoutDirection::Ltr;
+                switch (align) {
+                    case text::TextAlign::Center: return float(space) / 2;
+                    case text::TextAlign::Right: return float(space);
+                    case text::TextAlign::Left: return 0;
+                    case text::TextAlign::End: return ltr ? float(space) : 0;
+                    default: return ltr ? 0 : float(space);
+                }
             }
 
             int MinIntrinsicWidth(MeasureScope& s, Measurable&, int) override {
@@ -359,12 +409,30 @@ namespace kiln::foundation {
             int MaxIntrinsicHeight(MeasureScope& s, Measurable& m, int w) override { return MinIntrinsicHeight(s, m, w); }
 
             void Draw(ContentDrawScope& s) override {
+                // The content was placed at the rounded offset; it moves by what is left, so odd
+                // centred widths don't jitter against a moving parent.
+                const float rest = m_OffsetX - float(RoundJava(m_OffsetX));
+                if (m_OffsetX != 0) {
+                    s.Save();
+                    s.Translate({ m_OffsetX, 0 });
+                    DrawText(s);
+                    s.Restore();
+                    s.Save();
+                    s.Translate({ rest, 0 });
+                    s.DrawContent();
+                    s.Restore();
+                    return;
+                }
+                DrawText(s);
+                s.DrawContent();
+            }
+            void DrawText(ContentDrawScope& s) {
                 if (m_Drawn) {
                     const bool clip = m_Drawn->HasVisualOverflow() && params.options.overflow != TextOverflow::Visible;
                     if (params.selection) params.selection->Draw(s, clip);
                     if (clip) {
                         s.Save();
-                        s.ClipRect({ 0, 0, s.GetSize().width, s.GetSize().height });
+                        s.ClipRect({ 0, 0, float(m_Drawn->Size().width), float(m_Drawn->Size().height) });
                     }
                     // overrideColor: the producer's colour when it gives one (a brush still wins).
                     const TextStyle& current = Style();
@@ -380,7 +448,6 @@ namespace kiln::foundation {
                     DrawAnnotationsOver(s, *m_Drawn);
                     if (clip) s.Restore();
                 }
-                s.DrawContent();
             }
 
             TextParams m_Previous;
@@ -391,6 +458,10 @@ namespace kiln::foundation {
             ui::LayoutDirection m_Direction = ui::LayoutDirection::Ltr;
             int m_FontGeneration = 0;
             std::shared_ptr<TextLayoutResult> m_Drawn;
+            std::optional<ui::Constraints> m_LookaheadConstraints;
+            bool m_LookaheadDetached = false;
+            bool m_ReportLayout = true;   // a new onTextLayout hears the layout it missed
+            float m_OffsetX = 0;
         };
 
         Color Resolve(Color own, Color fallback) { return own.Specified() ? own : fallback; }
@@ -694,7 +765,7 @@ namespace kiln::foundation {
                 return c;
             }, rt::Keys(registrar.get(), selectableId, background.argb));
             selectionController->pinnable = comp->Read(ui::LocalPinnableContainer);
-            selectionModifier = PointerHoverIcon(selection::SelectionGestures(modifier, registrar, selectableId, [c = selectionController] { return c->coordinates; }),
+            selectionModifier = PointerHoverIcon(selection::SelectionGestures(modifier, registrar, selectableId, [c = selectionController] { return c->Coordinates(); }),
                                                  PointerIcon::Text);
         }
         std::vector<Range<LinkAnnotation>> links;

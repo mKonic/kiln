@@ -8,6 +8,8 @@
 #include "kiln/foundation/Semantics.h"
 #include "kiln/text/Paragraph.h"
 #include "kiln/ui/Focus.h"
+#include "kiln/runtime/Composition.h"
+#include "kiln/ui/Locals.h"
 #include "kiln/ui/Semantics.h"
 #include "kiln/ui/Pointer.h"
 #include "kiln/ui/Accessibility.h"
@@ -978,4 +980,135 @@ TEST(BoundingBoxesAndTheirOutlineFollowTheLines) {
     // A spread that leaves no height draws nothing.
     r.PathFromBoundingBoxes(5, 14, p, {}, 0, -13, 0, -13, false);
     CHECK(p.IsEmpty());
+}
+
+namespace {
+    // Gives its child `lookahead` px in the lookahead pass and `approach` px in the main one.
+    void WidthByPass(int lookahead, rt::State<int>& approach, kiln::Function<void()> content) {
+        auto policy = std::make_shared<ui::LambdaMeasurePolicy>([lookahead, &approach](ui::MeasureScope& s, std::span<ui::Measurable* const> children, const ui::Constraints&) {
+            ui::Placeable& p = children[0]->Measure(ui::Constraints::Fixed(s.IsLookingAhead() ? lookahead : approach.Get(), 50));
+            return s.Layout(p.Width(), p.Height(), [&p](ui::PlacementScope& ps) { ps.Place(p, 0, 0); });
+        });
+        // In a Column: the root would otherwise centre what is smaller than the window.
+        foundation::Column(ui::Modifier{}, [policy, content = std::move(content)] { foundation::Layout(ui::Modifier{}, policy, content); });
+    }
+}
+
+TEST(ApproachingTextKeepsItsLookaheadLayoutAndMovesByItsAlignment) {
+    // BasicTextLookaheadTest: the text is laid out for the destination only; a wider approach
+    // box shifts it, with its inline content, by the alignment. (In RTL the box grows leftwards,
+    // so text at its right end stays where it was.)
+    struct Case { TextAlign align; ui::LayoutDirection dir; float shift; };
+    for (const Case& k : { Case{ TextAlign::Center, ui::LayoutDirection::Ltr, 76 }, Case{ TextAlign::Right, ui::LayoutDirection::Ltr, 151 },
+                           Case{ TextAlign::Left, ui::LayoutDirection::Ltr, 0 }, Case{ TextAlign::End, ui::LayoutDirection::Ltr, 151 },
+                           Case{ TextAlign::End, ui::LayoutDirection::Rtl, -151 }, Case{ TextAlign::Start, ui::LayoutDirection::Rtl, 0 } }) {
+        SelectionHarness h;
+        AnnotatedStringBuilder b;
+        b.Append("ab ");
+        foundation::AppendInlineContent(b, "icon", "[i]");
+        const AnnotatedString text = b.ToAnnotatedString();
+        std::vector<int> widths;
+        foundation::BasicTextOptions options;
+        options.inlineContent["icon"] = { Placeholder{ Sp(30), Sp(16), PlaceholderVerticalAlign::AboveBaseline }, [](const std::string&) {
+            foundation::Box(foundation::Semantics(foundation::SizeMod(ui::Modifier{}, ui::Dp(30), ui::Dp(16)), [](ui::SemanticsConfiguration& c) { c.text.push_back("icon"); }));
+        } };
+        options.onTextLayout = [&](const TextLayoutResult& r) { widths.push_back(r.LayoutInput().constraints.maxWidth); };
+        rt::State<int> approach{ 100 };
+        h.Run([&] {
+            rt::Composition::Current()->Provide(ui::LocalLayoutDirection, k.dir, [&] {
+                foundation::LookaheadScope([&](ui::LookaheadScope&) {
+                    WidthByPass(100, approach, [&] { foundation::BasicText(text, {}, TextStyle(Sp(20)).WithAlign(k.align), options); });
+                });
+            });
+        });
+        const auto iconLeft = [&] {
+            float left = NAN;
+            kiln::Function<void(const ui::SemanticsNode&)> walk = [&](const ui::SemanticsNode& n) {
+                if (!n.config.text.empty() && n.config.text[0] == "icon") left = n.boundsInRoot.left;
+                for (const auto& c : n.children) walk(c);
+            };
+            walk(h.owner.BuildSemanticsTree());
+            return left;
+        };
+        const float settled = iconLeft();
+        approach.Set(251);
+        h.Pump();
+        CHECK_NEAR(iconLeft() - settled, k.shift, 1e-3f);   // an odd centre rounds; drawing adds the rest
+        CHECK(widths == std::vector<int>{ 100 });           // one layout, reported once
+        approach.Set(100);
+        h.Pump();
+        CHECK_NEAR(iconLeft(), settled, 1e-3f);
+        CHECK(widths == std::vector<int>{ 100 });
+    }
+}
+
+TEST(SelectionClearsWhenItsTextStartsApproaching) {
+    SelectionHarness h;
+    foundation::SelectionState* state = nullptr;
+    rt::State<int> approach{ 100 };
+    h.Run([&] {
+        auto& s = foundation::RememberSelectionState();
+        state = &s;
+        foundation::LookaheadScope([&](ui::LookaheadScope&) {
+            WidthByPass(100, approach, [&] { foundation::SelectionContainer(s, ui::Modifier{}, [] { foundation::BasicText("abcdef", {}, TextStyle(Sp(20))); }); });
+        });
+    });
+    const auto select = [&] {
+        h.Send(ui::PointerType::Touch, ui::PointerEventType::Press, 25, 10, true);
+        h.Wait(80);
+        h.Send(ui::PointerType::Touch, ui::PointerEventType::Release, 25, 10, false);
+    };
+    select();
+    CHECK_EQ(int(state->SelectedTexts().size()), 1);
+    approach.Set(300);
+    h.Pump();
+    h.Pump();
+    CHECK(state->SelectedTexts().empty());
+    CHECK(h.Handles().empty() && !h.owner.TextToolbarShown());
+    // Settled: it can be selected again.
+    approach.Set(100);
+    h.Pump();
+    h.Wait(1000);
+    select();
+    CHECK_EQ(int(state->SelectedTexts().size()), 1);
+}
+
+TEST(TextMovedOutOfALookaheadScopeLaysOutForItsNewConstraints) {
+    SelectionHarness h;
+    rt::State<bool> inside{ true };
+    rt::State<int> wide{ 200 }, narrow{ 80 };
+    std::shared_ptr<TextLayoutResult> last;
+    foundation::BasicTextOptions options;
+    options.onTextLayout = [&](const TextLayoutResult& r) { last = std::make_shared<TextLayoutResult>(r); };
+    h.Run([&] {
+        auto& movable = rt::Composition::Current()->Remember<rt::MovableContent<int>>([&] {
+            return rt::MovableContentOf<int>(kiln::Function<void(int)>([&](int) { foundation::BasicText("aaaa bbbb", {}, TextStyle(Sp(20)), options); }));
+        });
+        if (inside.Get()) foundation::LookaheadScope([&](ui::LookaheadScope&) { WidthByPass(200, wide, [&] { movable(0); }); });
+        else WidthByPass(80, narrow, [&] { movable(0); });
+    });
+    CHECK(last && last->LineCount() == 1);
+    inside.Set(false);
+    h.Pump();
+    h.Pump();
+    CHECK(last && last->LineCount() == 2 && last->Size().width == 80);
+}
+
+TEST(TextLayoutInALooseBoxDoesNotReportOverflow) {
+    // ParagraphLayoutCache's accessibility layout: a maximum wider than the text, and one
+    // ellipsized line without wrapping.
+    for (const bool wrap : { true, false }) {
+        SelectionHarness h;
+        foundation::BasicTextOptions options;
+        options.softWrap = wrap;
+        options.overflow = TextOverflow::Ellipsis;
+        std::shared_ptr<const TextLayoutResult> result;
+        h.Run([&] { foundation::Column(ui::Modifier{}, [&] { foundation::BasicText("hello", {}, TextStyle(Sp(20)), options); }); });
+        kiln::Function<void(const ui::SemanticsNode&)> walk = [&](const ui::SemanticsNode& n) {
+            if (n.config.getTextLayoutResult) result = n.config.getTextLayoutResult();
+            for (const auto& c : n.children) walk(c);
+        };
+        walk(h.owner.BuildSemanticsTree());
+        CHECK(result && result->Size().width == 50 && !result->HasVisualOverflow());
+    }
 }
