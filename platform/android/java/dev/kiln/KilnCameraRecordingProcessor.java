@@ -2,13 +2,15 @@ package dev.kiln;
 
 import android.view.Surface;
 
-/** One SDR encoder attachment. Retiring camera sessions may outlive the codec producer. */
+/** One processed encoder attachment. Retiring camera sessions may outlive the codec producer. */
 final class KilnCameraRecordingProcessor implements AutoCloseable {
     private final KilnCameraCompositor compositor;
     private Surface codec;
 
-    KilnCameraRecordingProcessor(Surface output, int width, int height, Runnable failed) {
-        compositor = new KilnCameraCompositor(new int[]{width, height}, failed);
+    KilnCameraRecordingProcessor(Surface output, int width, int height, long profile, Runnable failed) {
+        // Camera2's 0x100..0x800 Dolby Vision profiles use an eight-bit base layer.
+        long tenBit = profile >= 2 && profile <= 0x80 ? profile : 0;
+        compositor = new KilnCameraCompositor(new int[]{width, height}, failed, tenBit);
         try {
             // Preserve sensor orientation. The muxer already carries the rotation hint.
             compositor.setComposition(new float[]{1, 1, 0, 0, 1, 0, 0}, new int[]{0, 0});

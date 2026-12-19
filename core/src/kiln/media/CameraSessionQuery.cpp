@@ -19,7 +19,7 @@ namespace kiln::media {
             return CameraSessionSupport::Unknown;
         if (!std::ranges::all_of(streams, [&](const auto& stream) {
             if (stream.kind == CameraSessionStreamKind::Recorder &&
-                (parameters.highSpeed || stream.dynamicRangeProfile != 1 || !stream.physicalCameraId.empty())) return false;
+                (parameters.highSpeed || !stream.physicalCameraId.empty())) return false;
             return stream.kind >= CameraSessionStreamKind::Preview && stream.kind <= CameraSessionStreamKind::Recorder &&
                 stream.size.width > 0 && stream.size.height > 0 && stream.dynamicRangeProfile > 0 && stream.streamUseCase >= 0;
         })) return CameraSessionSupport::Unknown;

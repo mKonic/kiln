@@ -10,6 +10,7 @@ import android.opengl.EGLSurface;
 import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
 import android.opengl.Matrix;
+import android.os.Build;
 import android.view.Surface;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -125,12 +126,21 @@ final class KilnCameraCompositorGl implements AutoCloseable {
             .order(ByteOrder.nativeOrder()).asFloatBuffer();
     private final int[] extent = new int[2];
 
-    KilnCameraCompositorGl() {
+    private int[] windowAttributes = END;
+    private int fullRange = -1;
+
+    KilnCameraCompositorGl(long tenBitProfile) {
+        final boolean hdr = tenBitProfile != 0;
         try {
             display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
             int[] versions = new int[2];
             check(display != EGL14.EGL_NO_DISPLAY && EGL14.eglInitialize(display, versions, 0, versions, 1), "initialize EGL");
-            final int[] attributes = {
+            final int[] attributes;
+            if (hdr) {
+                if (Build.VERSION.SDK_INT < 33) throw new IllegalStateException("HDR recording requires API 33");
+                windowAttributes = KilnCameraHdrProcessor.window(tenBitProfile, EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS));
+                attributes = KilnCameraHdrProcessor.config();
+            } else attributes = new int[]{
                 EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
                 EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT | EGL14.EGL_PBUFFER_BIT,
                 EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
@@ -142,18 +152,24 @@ final class KilnCameraCompositorGl implements AutoCloseable {
                     "select a recordable EGL configuration");
             config = configs[0];
             context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT,
-                    new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE}, 0);
+                    new int[]{EGL14.EGL_CONTEXT_CLIENT_VERSION, hdr ? 3 : 2, EGL14.EGL_NONE}, 0);
             check(context != EGL14.EGL_NO_CONTEXT, "create EGL context");
             idle = EGL14.eglCreatePbufferSurface(display, config,
                     new int[]{EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE}, 0);
             check(idle != EGL14.EGL_NO_SURFACE, "create EGL pbuffer");
             Idle();
             program = GLES20.glCreateProgram();
-            addShader(GLES20.GL_VERTEX_SHADER, VERTEX);
-            addShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT);
+            // The HDR program requires GL_EXT_YUV_target. Never use the eight-bit
+            // RGB program if the driver cannot compile or link the YUV shader.
+            addShader(GLES20.GL_VERTEX_SHADER, hdr ? KilnCameraHdrProcessor.VERTEX : VERTEX);
+            addShader(GLES20.GL_FRAGMENT_SHADER, hdr ? KilnCameraHdrProcessor.FRAGMENT : FRAGMENT);
             GLES20.glLinkProgram(program);
             GLES20.glGetProgramiv(program, GLES20.GL_LINK_STATUS, count, 0);
             if (count[0] == 0) throw new IllegalStateException(GLES20.glGetProgramInfoLog(program));
+            if (hdr) {
+                fullRange = GLES20.glGetUniformLocation(program, "uFullRange");
+                check(fullRange >= 0, "locate HDR color range uniform");
+            }
             position = GLES20.glGetAttribLocation(program, "aPosition");
             placement = GLES20.glGetUniformLocation(program, "uPlacement");
             textureMatrix = GLES20.glGetUniformLocation(program, "uTexture");
@@ -193,7 +209,7 @@ final class KilnCameraCompositorGl implements AutoCloseable {
     }
 
     EGLSurface Attach(Surface window) {
-        EGLSurface target = EGL14.eglCreateWindowSurface(display, config, window, END, 0);
+        EGLSurface target = EGL14.eglCreateWindowSurface(display, config, window, windowAttributes, 0);
         check(target != EGL14.EGL_NO_SURFACE, "create EGL output surface");
         return target;
     }
@@ -242,6 +258,8 @@ final class KilnCameraCompositorGl implements AutoCloseable {
                 Math.min(1, sourceAspect / destAspect), 1);
         Matrix.translateM(outputToInput, 0, -.5f, -.5f, 0);
         Matrix.multiplyMM(combined, 0, input.matrix, 0, outputToInput, 0);
+        if (fullRange >= 0 && Build.VERSION.SDK_INT >= 33)
+            GLES20.glUniform1i(fullRange, KilnCameraHdrProcessor.fullRange(input.source) ? 1 : 0);
         GLES20.glBindTexture(EXTERNAL, input.texture);
         GLES20.glUniformMatrix4fv(textureMatrix, 1, false, combined, 0);
         GLES20.glUniform4f(placement, layer.sx, layer.sy, layer.x, layer.y);
@@ -251,6 +269,8 @@ final class KilnCameraCompositorGl implements AutoCloseable {
         GLES20.glUniform4f(borderColor, ((color >>> 16) & 255) / 255f, ((color >>> 8) & 255) / 255f,
                 (color & 255) / 255f, (color >>> 24) / 255f);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+        if (fullRange >= 0 && GLES20.glGetError() != GLES20.GL_NO_ERROR)
+            throw new IllegalStateException("Cannot sample HDR camera input");
     }
 
     @Override public void close() {

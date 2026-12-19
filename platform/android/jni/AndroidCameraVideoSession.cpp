@@ -18,7 +18,7 @@ namespace kiln::android {
             jvm::Global<jobject> java;
             media::CameraHost::Callbacks callbacks;
             rt::Dispatcher* main = nullptr;
-            bool open = false, closed = false, regularPreview = false, processRecording = false;
+            bool open = false, closed = false, regularPreview = false, sensorClock = false;
             std::mutex analysisMutex;
             std::shared_ptr<AndroidCameraAnalysis> analysis;
             ui::IntSize analysisSize;
@@ -61,11 +61,11 @@ namespace kiln::android {
             }
             // The analyzer worker can finish outside both camera locks.
         }
-        void JNICALL Opened(JNIEnv*, jclass, jlong handle, jboolean processRecording) {
-            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, processRecording] {
+        void JNICALL Opened(JNIEnv*, jclass, jlong handle, jboolean sensorClock) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, sensorClock] {
                 if (d->closed || d->open) return;
                 d->open = true;
-                d->processRecording = processRecording;
+                d->sensorClock = sensorClock;
                 if (d->callbacks.onOpened) d->callbacks.onOpened();
             });
         }
@@ -161,9 +161,9 @@ namespace kiln::android {
         const auto d = Find(handle);
         return d && d->open && !d->closed;
     }
-    bool UsesRecordingProcessor(std::uint64_t handle) {
+    bool UsesSensorRecordingClock(std::uint64_t handle) {
         const auto d = Find(handle);
-        return d && d->processRecording;
+        return d && d->sensorClock;
     }
     static std::uint64_t Open(const std::string& id, ui::IntSize size, media::HighSpeedFrameRate fps, bool withPreview,
                               std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks, bool regularPreview = false, ui::IntSize analysis = {}, ui::IntSize jpeg = {}, ui::IntSize encoder = {}) {

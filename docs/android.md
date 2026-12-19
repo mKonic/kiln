@@ -1457,8 +1457,11 @@ HDR recording requests use preview intent instead of video-record intent on the 
 devices. Independently, some devices need a buffer copy for ordinary SDR recording. In the
 regular Camera2 path (video, optional preview and ordinary JPEG), the camera then targets a
 `SurfaceTexture` and EGL forwards the frames and sensor timestamps to the encoder. This
-workaround does not require stream roles and is not used for high speed or HDR.
-`CameraSessionStreamKind::Recorder` describes this device-dependent SDR target;
+workaround does not require stream roles and is not used for constrained high speed.
+On affected devices, including the Samsung S25, S26 and Fold models identified by CameraX,
+ten-bit HDR recording uses a separate ES 3 YUV shader and ten-bit EGL target. The recording
+is rejected if the driver cannot provide the required HDR path and colorspace.
+`CameraSessionStreamKind::Recorder` describes the device-dependent recording target;
 `Encoder` always describes a direct MediaCodec input. Kiln checks the real camera surfaces
 before replacement; a rejected recording preserves or restores the prior outputs.
 

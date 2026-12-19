@@ -1406,7 +1406,7 @@ namespace kiln::android {
         bool AttachDirectEncoder(const std::shared_ptr<Recorder>& r, std::uint64_t camera) {
             // The processor forwards the SurfaceTexture's sensor time even on API 31/32,
             // which cannot request a monotonic output timestamp base.
-            const bool sensorClock = r->config.persistent || UsesRecordingProcessor(camera);
+            const bool sensorClock = r->config.persistent || UsesSensorRecordingClock(camera);
             SensorVideoSource source{ .recording = r->id, .persistent = r->config.persistent };
             if (sensorClock) {
                 source.started = [weak = std::weak_ptr(r)](std::int64_t sensorNs, bool realtime) {

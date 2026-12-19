@@ -839,7 +839,7 @@ namespace kiln::media {
                     auto remaining = profiles->second;
                     while (auto selection = SelectHdrVideoProfile(camera, remaining, selector, hlg)) {
                         const auto& encoder = selection->encoder;
-                        const CameraSessionStream stream{ .kind = Kind::Encoder, .size = encoder.size,
+                        const CameraSessionStream stream{ .kind = Kind::Recorder, .size = encoder.size,
                             .dynamicRangeProfile = std::int64_t(selection->camera.id) };
                         if (QueryCameraSessionSupport(info.id, std::span(&stream, 1), parameters) == Support::Supported) {
                             resolved.encoderSize = encoder.size;

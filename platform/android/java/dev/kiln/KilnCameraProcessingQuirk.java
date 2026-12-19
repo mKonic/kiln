@@ -6,6 +6,21 @@ import android.os.Build;
 final class KilnCameraProcessingQuirk {
     private KilnCameraProcessingQuirk() { }
 
+    static boolean enabledFor(long profile) {
+        return enabled() || (profile > 1 && samsungHdr(Build.BRAND, Build.DEVICE));
+    }
+
+    // HdrRepeatingRequestFailureQuirk applies even to video-only sessions, not to SDR.
+    static boolean samsungHdr(String brand, String device) {
+        if (!"samsung".equalsIgnoreCase(brand)) return false;
+        switch (device.toLowerCase(java.util.Locale.ROOT)) {
+            case "pa1q": case "pa2q": case "pa3q":
+            case "m1q": case "m2q": case "m3q":
+            case "q7q": case "q7mq": case "h8q": return true;
+            default: return false;
+        }
+    }
+
     static boolean enabled() {
         return matches(Build.MODEL, Build.DEVICE, Build.BRAND, Build.MANUFACTURER, Build.PRODUCT,
             Build.HARDWARE, Build.SOC_MANUFACTURER, Build.VERSION.SDK_INT);

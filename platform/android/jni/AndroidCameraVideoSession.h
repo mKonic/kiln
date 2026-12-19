@@ -15,7 +15,7 @@ namespace kiln::android {
     void CaptureRegularCameraJpeg(std::uint64_t handle, const media::CameraRequest& request, int quality, int orientation,
                                   media::CameraHost::StillCallbacks callbacks);
     bool ConfigureDirectVideoCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request);
-    bool UsesRecordingProcessor(std::uint64_t handle);
+    bool UsesSensorRecordingClock(std::uint64_t handle);
     struct SensorVideoSource {
         std::uint64_t recording;
         bool persistent;

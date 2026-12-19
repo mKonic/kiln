@@ -29,7 +29,7 @@ TEST(CameraSessionQueryDoesNotInferSupportAndPassesExplicitDescriptors) {
     invalid.targetFps = std::pair{ 60, 30 };
     CHECK(QueryCameraSessionSupport("camera", streams, invalid) == Support::Unknown);
     streams[1].kind = Kind::Recorder;
-    CHECK(QueryCameraSessionSupport("camera", streams, parameters) == Support::Unknown); // No HDR or physical processor.
+    CHECK(QueryCameraSessionSupport("camera", streams, parameters) == Support::Unknown); // No physical processor.
     streams[1].dynamicRangeProfile = 1;
     CHECK(QueryCameraSessionSupport("camera", streams, parameters) == Support::Unknown);
     streams[1].physicalCameraId.clear();

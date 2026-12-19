@@ -258,7 +258,8 @@ TEST(CameraVideoOnlyGroupMatchesTheExactHlgEncoderAndBacktracks) {
     bool supportHdr = true;
     detail::SetCameraSessionQuery([&](std::string_view, std::span<const CameraSessionStream> streams, const CameraSessionParameters& params) {
         ++queries;
-        CHECK(streams.size() == 1 && streams.front().kind == Kind::Encoder && params.targetFps == rate &&
+        const auto expected = streams.front().dynamicRangeProfile == kHlg ? Kind::Recorder : Kind::Encoder;
+        CHECK(streams.size() == 1 && streams.front().kind == expected && params.targetFps == rate &&
               params.stabilization == StabilizationMode::Preview && !params.highSpeed);
         const auto& target = streams.front();
         if (target.dynamicRangeProfile == kHlg) {

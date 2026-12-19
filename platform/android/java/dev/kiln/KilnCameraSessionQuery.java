@@ -67,7 +67,7 @@ final class KilnCameraSessionQuery {
                 if (role != 0 && !contains(roles, role)) return 0;
                 if (KilnCameraHlgStabilizationQuirk.rejects(stabilization, profile, size.getWidth(), size.getHeight())) return 0;
                 if (sensor != null && !routes.contains(sensor)) return 0;
-                final OutputConfiguration output = output(kind, size);
+                final OutputConfiguration output = output(kind, size, profile);
                 if (output == null) return -1;
                 if (profile != DynamicRangeProfiles.STANDARD) output.setDynamicRangeProfile(profile);
                 if (role != 0) output.setStreamUseCase(role);
@@ -87,11 +87,11 @@ final class KilnCameraSessionQuery {
             return setup.isSessionConfigurationSupported(configuration) ? 1 : 0;
         }
 
-        private static OutputConfiguration output(int kind, Size size) {
+        private static OutputConfiguration output(int kind, Size size, long profile) {
             switch (kind) {
                 case 0: return new OutputConfiguration(size, SurfaceHolder.class);
                 case 1: return new OutputConfiguration(size, MediaCodec.class);
-                case 9: return KilnCameraProcessingQuirk.enabled() ? new OutputConfiguration(size, SurfaceTexture.class)
+                case 9: return KilnCameraProcessingQuirk.enabledFor(profile) ? new OutputConfiguration(size, SurfaceTexture.class)
                         : new OutputConfiguration(size, MediaCodec.class);
                 case 2: return new OutputConfiguration(ImageFormat.YUV_420_888, size);
                 case 8: // Embedded preview is backed by a GPU-sampled PRIVATE ImageReader.

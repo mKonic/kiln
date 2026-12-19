@@ -69,7 +69,7 @@ final class KilnCameraSurfaceSession {
     private KilnCameraExtensionRequest controls;
     private boolean closed;
 
-    private static native void nativeOpened(long handle, boolean processRecording);
+    private static native void nativeOpened(long handle, boolean sensorClock);
     private static native void nativeReleaseAnalysis(long lease);
     private static native void nativeJpegStarted(long handle, long token);
     private static native boolean nativeEncoderStarted(long handle, long token, long timestamp, boolean realtime);
@@ -107,7 +107,7 @@ final class KilnCameraSurfaceSession {
     private KilnCameraSurfaceSession(long handle, String id, int width, int height, int min, int max, boolean withPreview,
                                      long hdrProfile, boolean regularPreview, int jpegWidth, int jpegHeight, boolean regularRecording) {
         this.regularRecording = regularRecording;
-        processRecording = regularRecording && KilnCameraProcessingQuirk.enabled();
+        processRecording = (regularRecording || hdrProfile > 1) && KilnCameraProcessingQuirk.enabledFor(hdrProfile);
         jpegSize = jpegWidth > 0 ? new Size(jpegWidth, jpegHeight) : null;
         this.handle = handle;
         this.id = id;
@@ -205,7 +205,8 @@ final class KilnCameraSurfaceSession {
                 @Override public void onOpened(CameraDevice value) {
                     if (closed) { value.close(); return; }
                     camera = value;
-                    nativeOpened(handle, processRecording);
+                    // HDR Camera2 outputs already use MONOTONIC, including SurfaceTexture.
+                    nativeOpened(handle, regularRecording && processRecording);
                 }
                 @Override public void onDisconnected(CameraDevice value) {
                     value.close();
@@ -288,7 +289,7 @@ final class KilnCameraSurfaceSession {
         if (next == null && old == null) return true;
         if (next != null && processRecording) {
             try {
-                final var processor = new KilnCameraRecordingProcessor(next, width, height, () -> main.post(() -> {
+                final var processor = new KilnCameraRecordingProcessor(next, width, height, hdrProfile, () -> main.post(() -> {
                     if (!closed && encoderToken == token && encoder != null) rejectEncoder(encoder);
                 }));
                 next = processor.input();
@@ -304,7 +305,7 @@ final class KilnCameraSurfaceSession {
         long role = regularRecording && next != null ? (withinRecordBound ? recordRole : 0) : previewRole;
         sensorRecording = recording;
         awaitingFrame = recording != 0;
-        if (regularRecording && next != null && !feasibleEncoder(next, role)) {
+        if ((regularRecording || processRecording) && next != null && !feasibleEncoder(next, role)) {
             if (role == 0 || !feasibleEncoder(next, 0)) {
                 sensorRecording = 0;
                 awaitingFrame = false;
@@ -438,7 +439,7 @@ final class KilnCameraSurfaceSession {
 
     private boolean configurationFailed(Outputs out, String message) {
         if (out.role != 0) return configure(0);
-        if (out.encoder != null && regularRecording) rejectEncoder(out.encoder);
+        if (out.encoder != null && (regularRecording || processRecording)) rejectEncoder(out.encoder);
         else fail(4, message);
         return false;
     }
@@ -511,7 +512,7 @@ final class KilnCameraSurfaceSession {
             } else if (trigger < 0) out.session.setRepeatingRequest(capture, listener, main);
             else out.session.capture(capture, listener, main);
         } catch (CameraAccessException | RuntimeException e) {
-            if (initial && regularRecording && out.encoder != null)
+            if (initial && (regularRecording || processRecording) && out.encoder != null)
                 configurationFailed(out, "The camera rejected the initial recording request.");
             else if (trackedRepeat && (strength > 0 || requestAe == 6))
                 nativeRequestError(handle, revision, "The video camera rejected the repeating request: " + e.getMessage());
