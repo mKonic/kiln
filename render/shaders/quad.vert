@@ -56,6 +56,6 @@ void main() {
     // A projective transform (a 3D-rotated layer) divides by w; handing w to the rasteriser
     // keeps the interpolated local and texture coordinates perspective-correct.
     float w = 1.0 + dot(iXform2.zw, pos);
-    vec2 device = (m * pos + iXform2.xy) / w;
-    gl_Position = vec4(((device - pc.origin) / pc.viewport * 2.0 - 1.0) * w, 0.0, w);
+    vec2 device = m * pos + iXform2.xy;   // homogeneous; do not divide on the camera plane
+    gl_Position = vec4((device - pc.origin * w) / pc.viewport * 2.0 - w, 0.0, w);
 }

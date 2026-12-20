@@ -322,7 +322,8 @@ namespace kiln::foundation {
         // A render effect on what is drawn behind the layer, under its content (the layer's clip,
         // transform, alpha, filter and render effect apply to the result). It sees what was drawn
         // before the layer in the same window, within the bounds and `outsets`; a Decal Gaussian
-        // blur also reads and fades out past them. Layers rotated in 3D draw without it.
+        // blur also reads and fades out past them. A perspective layer samples the projected
+        // scene, filters it in flat layer coordinates and then composites it in perspective.
         std::optional<RenderEffect> backdropRenderEffect;
         // How the layer composites onto what is below, and a colour filter on its image; either
         // other than the default makes the layer offscreen (GraphicsLayer requiresCompositingLayer).

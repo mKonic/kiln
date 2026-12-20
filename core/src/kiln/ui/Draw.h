@@ -15,6 +15,7 @@
 #include "kiln/graphics/Shape.h"
 #include "kiln/graphics/Vertices.h"
 #include "kiln/ui/Geometry.h"
+#include "kiln/ui/internal/LayerProjection.h"
 
 #include <functional>
 #include <span>
@@ -249,9 +250,11 @@ namespace kiln::ui {
         void BeginLayer(Rect bounds, float alpha, const gfx::Path* clipPath = nullptr, gfx::BlendMode blend = gfx::BlendMode::SrcOver,
                         const gfx::ColorFilter* colorFilter = nullptr);
         void EndLayer(float stretchX = 0, float stretchY = 0);   // with a stretch overscroll
-        // Composites the layer through a projective transform `h` (row-major 3x3, local
-        // coordinates of the BeginLayer call -> local), for 3D-rotated graphics layers.
-        void EndLayerProjective(const float h[9]);
+        // Projective layers keep flat pixels until they composite. Register the row-major
+        // local-space projection at begin so descendant backdrops can see the actual ancestry.
+        void BeginLayerProjective(Rect bounds, float alpha, const std::array<float, 9>& h, const gfx::Path* clipPath = nullptr,
+                                  gfx::BlendMode blend = gfx::BlendMode::SrcOver, const gfx::ColorFilter* colorFilter = nullptr);
+        void EndLayerProjective();
         // Ends a layer through render effects: blurs in order (RenderEffect.createBlurEffect:
         // Gaussian, sigmas in local units; outside the image the edge repeats, or with `decal` is
         // transparent), then composited moved by `offset` (createOffsetEffect, local units). With
@@ -271,7 +274,7 @@ namespace kiln::ui {
         // far over `bounds` (local), in the window and the layers open now; DrawBackdrop draws it
         // through the effects, under the current transform, clip and alpha. Every capture is drawn
         // once, the last one first.
-        void CaptureBackdrop(Rect bounds);
+        void CaptureBackdrop(Rect bounds, const std::array<float, 9>* projection = nullptr);
         void DrawBackdrop(const std::vector<LayerBlur>& blurs, Offset offset = {});
         void Save() {
             if (m_Recording) m_Recording->push_back([](DrawScope& d) { d.Save(); });
@@ -336,7 +339,7 @@ namespace kiln::ui {
         void PaintBrush(Rect bounds, const gfx::Brush& brush);
         void PaintImageTiles(Rect bounds, const gfx::Brush& brush);
         void BeginLayerImpl(Rect bounds, float alpha, const gfx::Path* clipPath, bool forClip, gfx::BlendMode blend = gfx::BlendMode::SrcOver,
-                            const gfx::ColorFilter* colorFilter = nullptr);
+                            const gfx::ColorFilter* colorFilter = nullptr, const std::array<float, 9>* projective = nullptr);
         void EndLayerPlain(float stretchX, float stretchY);
         void EndClipLayers() { while (!m_Layers.empty() && m_Layers.back().forClip) EndLayerPlain(0, 0); }
         bool AxisAligned() const { return m_State.m.b == 0 && m_State.m.c == 0; }
@@ -354,12 +357,18 @@ namespace kiln::ui {
         DrawTarget m_Target;
         State m_State;
         std::vector<State> m_Stack;
-        struct Layer { State saved; float alpha; Rect device; bool active; std::shared_ptr<gfx::Path> clip; gfx::Matrix clipMatrix; bool forClip = false;
-                       gfx::BlendMode blend = gfx::BlendMode::SrcOver; std::shared_ptr<gfx::ColorFilter> filter; };
+        struct Layer { State saved; float alpha; Rect device; bool active; std::shared_ptr<gfx::Path> clip; bool forClip = false;
+                       gfx::BlendMode blend = gfx::BlendMode::SrcOver; std::shared_ptr<gfx::ColorFilter> filter;
+                       std::optional<detail::LayerProjection> projection; };
         std::vector<Layer> m_Layers;
-        struct Backdrop { Rect bounds, device; std::vector<std::pair<const AtlasPage*, float>> levels; };   // with each level's alpha
+        struct Backdrop {
+            Rect bounds, device, source;
+            const AtlasPage* page = nullptr;
+            std::optional<detail::LayerProjection> inverse;
+            Offset anchor;
+        };
         std::vector<Backdrop> m_Backdrops;
-        Rect LayerDeviceRect(Rect bounds) const;
+        Rect LayerDeviceRect(Rect bounds, bool constrainClip = true) const;
         void CompositeLayer(const Layer& l, const kiln::RectF& rect, const kiln::RectF& uv, const kiln::AtlasPage& page);
         void MaskLayer(const Layer& l);
         const AtlasPage* ProgressiveBlur(const AtlasPage* image, Rect device, const LayerBlur& blur, float grain);

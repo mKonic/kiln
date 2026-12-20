@@ -159,6 +159,61 @@ TEST(BackdropEffectDrawsUnderTheContent) {
     CHECK(probe.calls.empty() && probe.order == (std::vector<std::string>{ "content" }));
 }
 
+TEST(ProjectiveBackdropDrawsBeforeTheContentWithOrWithoutAClip) {
+    BackdropProbe probe;
+    GraphicsLayerParams p;
+    p.rotationX = 25;
+    p.rotationY = -35;
+    p.originX = 0.2f;
+    p.originY = 0.75f;
+    p.outsetsPx = { 3, 4, 5, 6 };
+    p.backdropRenderEffect = RenderEffect::Offset(8, 2, std::make_shared<RenderEffect>(RenderEffect::Blur(6, 4)));
+    for (bool clip : { false, true }) {
+        p.clip = clip;
+        if (clip) p.clipShape = RoundedCorner(ui::Dp(5));
+        probe.Run(p);
+        CHECK(probe.order == (std::vector<std::string>{ "layer", "backdrop", "content" }));
+        CHECK(probe.calls.size() == 1);
+        if (probe.calls.empty()) continue;
+        CHECK(probe.calls[0].bounds == (ui::Rect{ -3, -4, 105, 46 }));
+        CHECK(probe.calls[0].offset == (ui::Offset{ 8, 2 }));
+        CHECK(probe.calls[0].blurs.size() == 1);
+    }
+    p.renderEffect = RenderEffect::Offset(8, 0);
+    probe.Run(p);
+    CHECK(probe.order == (std::vector<std::string>{ "layer", "layer", "backdrop", "content" }));
+    CHECK(probe.calls.size() == 1);
+}
+
+TEST(ProjectiveBackdropMapsEachLayerFootprintAndRejectsCameraPlaneCrossings) {
+    namespace project = ui::detail;
+    const gfx::Matrix affine{ 2, 0, 0, 3, 200, 100 };
+    const std::array<float, 9> inner{ 1, 0, 0, 0, 1, 0, 0.01f, 0, 1 };
+    const auto in = project::DeviceProjection(affine, inner);
+    const auto out = project::DeviceProjection({}, { 1, 0, 30, 0, 1, 8, 0, 0, 1 });
+    CHECK(in && out);
+    if (!in || !out) return;
+    const auto map = project::MultiplyProjection(*out, *in);
+    const auto inverse = project::InvertProjection(map);
+    const auto projected = project::ProjectPoint(map, { 250, 190 });
+    CHECK(projected && inverse);
+    if (!projected || !inverse) return;
+    // P maps local (25,30) to (250,190); perspective divides by 1.25 before P applies again.
+    CHECK_NEAR(projected->x, 270, 0.001);
+    CHECK_NEAR(projected->y, 180, 0.001);
+    const auto flat = project::ProjectPoint(*inverse, *projected);
+    CHECK(flat);
+    if (flat) {
+        CHECK_NEAR(flat->x, 250, 0.001);
+        CHECK_NEAR(flat->y, 190, 0.001);
+    }
+    const ui::Rect footprint{ 200, 100, 250, 190 };
+    const auto source = project::ProjectRect(map, footprint);
+    CHECK(source && source->Contains({ 240, 140 }));
+    CHECK(!project::ProjectRect(*in, { -20, 100, 250, 190 }));
+    CHECK(!project::InvertProjection({ 0, 0, 0, 0, 0, 0, 0, 0, 1 }));
+}
+
 TEST(BlurSpecsBecomeRenderEffectsWithGrain) {
     BackdropProbe probe;
     GraphicsLayerParams p;

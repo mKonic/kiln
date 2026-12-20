@@ -47,13 +47,13 @@ namespace kiln::material3 {
                 const float factor = params.targetScale + (1 - params.targetScale) * scale.Float();
                 const float inset = float(int(s.ToPx(ui::Dp(16))));
                 s.Save();
-                s.BeginLayer({ -inset, -inset, size.width + inset, size.height + inset }, std::clamp(alpha.Float(), 0.0f, 1.0f));
-                s.DrawContent();
                 // Scale the recorded layer, including its shadow, rather than scaling the
                 // caster before the shadow is generated. The alignment pivot is node-local.
-                const float transform[9] = { factor, 0, float(pivot.x) * (1 - factor),
-                                             0, factor, float(pivot.y) * (1 - factor), 0, 0, 1 };
-                s.EndLayerProjective(transform);
+                const std::array<float, 9> transform{ factor, 0, float(pivot.x) * (1 - factor),
+                                                      0, factor, float(pivot.y) * (1 - factor), 0, 0, 1 };
+                s.BeginLayerProjective({ -inset, -inset, size.width + inset, size.height + inset }, std::clamp(alpha.Float(), 0.0f, 1.0f), transform);
+                s.DrawContent();
+                s.EndLayerProjective();
                 s.Restore();
             }
         };

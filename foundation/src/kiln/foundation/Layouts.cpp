@@ -964,53 +964,82 @@ namespace kiln::foundation {
                 out.maxRadius = std::min(maxPx, 150.0f);
                 return true;
             }
-            // rotationX / rotationY: the content renders flat (clipped as usual) into a layer that
-            // is composited through the perspective matrix (it is planar, so this is the same image).
+            static Rect JoinBounds(Rect a, Rect b) {
+                if (a.Empty()) return b;
+                if (b.Empty()) return a;
+                return { std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom) };
+            }
+            template<typename Content>
+            static void DrawProjectiveContents(DrawScope& s, const std::optional<Effects>& backdrop,
+                                               const std::optional<Effects>& foreground, Rect foregroundBounds, const Content& drawContent) {
+                if (foreground) s.BeginLayer(foregroundBounds, 1);
+                if (backdrop) s.DrawBackdrop(backdrop->blurs, backdrop->offset);
+                drawContent();
+                if (foreground) s.EndLayerEffects(foreground->blurs, foreground->offset);
+            }
+            // Draw flat into a layer with a known map to its parent. Nested backdrop captures
+            // can then sample each open layer in the coordinate system it still uses.
             void Draw3D(ContentDrawScope& s, Size size) {
                 s.Save();
                 gfx::ShadowProjection projection;
                 LayerMatrix3D(params, size, projection.matrix.data(), &projection.zPlane, ShadowElevationPx(s));
+                const Rect outset = OutsetBounds(s, size);
+                std::optional<Effects> backdrop;
+                Rect backdropBounds{};
+                if (params.backdropRenderEffect) {
+                    auto effects = ResolveEffects(s, size, *params.backdropRenderEffect);
+                    if (!effects.blurs.empty() || effects.offset != Offset{}) {
+                        backdrop = std::move(effects);
+                        backdropBounds = Grown(outset, *backdrop);
+                        s.CaptureBackdrop(backdropBounds, &projection.matrix);
+                    }
+                }
+                const std::optional<Effects> foreground = params.renderEffect ? std::optional{ ResolveEffects(s, size, *params.renderEffect) } : std::nullopt;
+                const Rect foregroundBounds = foreground ? Grown(outset, *foreground) : outset;
                 if (ShadowElevationPx(s) > 0) DrawElevationShadow(s, size, &projection);
                 if (!params.clip) {
-                    // Without a clip, content overflowing the bounds is drawn too (a RenderNode
-                    // projects its whole display list). The layer covers the content's ink,
-                    // measured each time it replays (its children draw live).
+                    // An unclipped RenderNode projects overflowing content too, except when
+                    // explicitly compositing offscreen. Measure live content as it replays.
                     ui::DisplayList content;
                     s.BeginRecording(content);
                     s.DrawContent();
                     s.EndRecording();
                     std::optional<gfx::ColorFilter> filter;
                     if (Filter()) filter = *Filter();
+                    const bool offscreen = foreground || params.compositingStrategy == CompositingStrategy::Offscreen || params.colorFilter ||
+                                           (params.compositingStrategy == CompositingStrategy::Auto && params.alpha < 1) ||
+                                           params.blendMode != gfx::BlendMode::SrcOver;
                     s.Record([list = std::make_shared<const ui::DisplayList>(std::move(content)), alpha = params.alpha, blend = params.blendMode,
-                              filter, m = projection.matrix](ui::DrawScope& d) {
-                        constexpr float kAll = 1e6f;
-                        Rect captured{ -kAll, -kAll, kAll, kAll };
-                        if (const auto ink = d.MeasureInk(*list)) {
-                            if (ink->Width() <= 0 || ink->Height() <= 0) return;   // nothing to show
-                            captured = { ink->left - 1, ink->top - 1, ink->right + 1, ink->bottom + 1 };
+                              filter, m = projection.matrix, backdrop, backdropBounds, foreground, foregroundBounds, offscreen, outset](ui::DrawScope& d) {
+                        Rect captured = outset;
+                        if (foreground) captured = JoinBounds(foregroundBounds, foregroundBounds.Translate(foreground->offset));
+                        else if (!offscreen) {
+                            constexpr float kAll = 1e6f;
+                            captured = { -kAll, -kAll, kAll, kAll };
+                            if (const auto ink = d.MeasureInk(*list)) {
+                                if (ink->Empty() && !backdrop) return;
+                                captured = ink->Empty() ? *ink : ink->Inflate(1);
+                                if (backdrop) captured = JoinBounds(captured, backdropBounds.Translate(backdrop->offset));
+                            }
                         }
-                        d.BeginLayer(captured, alpha, nullptr, blend, filter ? &*filter : nullptr);
-                        d.Replay(*list);
-                        d.EndLayerProjective(m.data());
+                        d.BeginLayerProjective(captured, alpha, m, nullptr, blend, filter ? &*filter : nullptr);
+                        DrawProjectiveContents(d, backdrop, foreground, foregroundBounds, [&] { d.Replay(*list); });
+                        d.EndLayerProjective();
                     });
                     s.Restore();
                     return;
                 }
-                s.BeginLayer({ 0, 0, size.width, size.height }, params.alpha, nullptr, params.blendMode, Filter());
                 std::optional<gfx::Path> clipPath;
-                if (params.clip) {
-                    if (params.clipShape) {
-                        auto outline = params.clipShape->CreateOutline(size, s.Direction(), s);
-                        if (auto* r = std::get_if<Rect>(&outline.value)) s.ClipRect(*r);
-                        else clipPath = outline.ToPath();
-                    } else {
-                        s.ClipRect({ 0, 0, size.width, size.height }, CornerRadiusPx(params.shape, size, s));
-                    }
+                std::optional<gfx::Outline> outline;
+                if (params.clipShape) {
+                    outline = params.clipShape->CreateOutline(size, s.Direction(), s);
+                    if (!std::holds_alternative<Rect>(outline->value)) clipPath = outline->ToPath();
                 }
-                if (clipPath) s.BeginLayer({ 0, 0, size.width, size.height }, 1, &*clipPath);
-                s.DrawContent();
-                if (clipPath) s.EndLayer();
-                s.EndLayerProjective(projection.matrix.data());
+                s.BeginLayerProjective({ 0, 0, size.width, size.height }, params.alpha, projection.matrix, clipPath ? &*clipPath : nullptr,
+                                       params.blendMode, Filter());
+                if (!clipPath) ClipToShape(s, size, outline ? &*outline : nullptr);
+                DrawProjectiveContents(s, backdrop, foreground, foregroundBounds, [&] { s.DrawContent(); });
+                s.EndLayerProjective();
                 s.Restore();
             }
         };

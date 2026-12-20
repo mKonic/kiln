@@ -1378,7 +1378,7 @@ namespace kiln::ui {
         BeginLayerImpl(bounds, alpha, clipPath, false, blend, colorFilter);
     }
 
-    Rect DrawScope::LayerDeviceRect(Rect bounds) const {
+    Rect DrawScope::LayerDeviceRect(Rect bounds, bool constrainClip) const {
         // Device bounding box of the local bounds, within the viewport and the device-space clip.
         Rect d{ 1e30f, 1e30f, -1e30f, -1e30f };
         for (const Offset q : { Offset{ bounds.left, bounds.top }, Offset{ bounds.right, bounds.top },
@@ -1388,27 +1388,28 @@ namespace kiln::ui {
         }
         d = { std::floor(d.left), std::floor(d.top), std::ceil(d.right), std::ceil(d.bottom) };
         d = d.Intersect({ 0, 0, m_Target.viewportWidth, m_Target.viewportHeight });
-        if (m_State.clip && SameMatrix(m_State.clipInverse, {}))
+        if (constrainClip && m_State.clip && SameMatrix(m_State.clipInverse, {}))
             d = d.Intersect({ std::floor(m_State.clipRect.left), std::floor(m_State.clipRect.top),
                               std::ceil(m_State.clipRect.right), std::ceil(m_State.clipRect.bottom) });
-        if (m_State.clip)
+        if (constrainClip && m_State.clip)
             d = d.Intersect({ std::floor(m_State.clipOuter.left), std::floor(m_State.clipOuter.top),
                               std::ceil(m_State.clipOuter.right), std::ceil(m_State.clipOuter.bottom) });
         return d;
     }
 
     void DrawScope::BeginLayerImpl(Rect bounds, float alpha, const gfx::Path* clipPath, bool forClip, gfx::BlendMode blend,
-                                   const gfx::ColorFilter* colorFilter) {
+                                   const gfx::ColorFilter* colorFilter, const std::array<float, 9>* projective) {
         // A clip's layer composites at full alpha; its content keeps drawing with the current one.
         // It also carries the enclosing blend mode to its composite.
-        Layer l{ m_State, forClip ? 1.0f : alpha * m_State.alpha, {}, false, nullptr, m_State.m, forClip,
-                 forClip ? m_State.blend : blend, colorFilter ? std::make_shared<gfx::ColorFilter>(*colorFilter) : nullptr };
+        Layer l{ m_State, forClip ? 1.0f : alpha * m_State.alpha, {}, false, nullptr, forClip,
+                 forClip ? m_State.blend : blend, colorFilter ? std::make_shared<gfx::ColorFilter>(*colorFilter) : nullptr,
+                 projective ? detail::DeviceProjection(m_State.m, *projective) : std::nullopt };
         if (clipPath) {
             l.clip = std::make_shared<gfx::Path>(*clipPath);
             bounds = bounds.Intersect(clipPath->Bounds());
         }
-        const Rect d = LayerDeviceRect(bounds);
-        if (m_Target.quads && !d.Empty() && l.alpha > 0 && m_State.alpha > 0) {
+        const Rect d = LayerDeviceRect(bounds, !projective);
+        if (m_Target.quads && !d.Empty() && l.alpha > 0 && m_State.alpha > 0 && (!projective || l.projection)) {
             l.device = d;
             l.active = true;
             m_Target.quads->BeginLayer(int(d.left), int(d.top), int(d.Width()), int(d.Height()));
@@ -1423,46 +1424,66 @@ namespace kiln::ui {
         ClipRect(bounds);
     }
 
-    void DrawScope::EndLayerProjective(const float h[9]) {
+    void DrawScope::BeginLayerProjective(Rect bounds, float alpha, const std::array<float, 9>& h, const gfx::Path* clipPath,
+                                         gfx::BlendMode blend, const gfx::ColorFilter* colorFilter) {
         if (m_Recording) {
-            std::array<float, 9> m;
-            std::copy(h, h + 9, m.begin());
-            m_Recording->push_back([m](DrawScope& d) { d.EndLayerProjective(m.data()); });
+            m_Recording->push_back([bounds, alpha, h, cp = Opt(clipPath), blend, f = Opt(colorFilter)](DrawScope& d) {
+                d.BeginLayerProjective(bounds, alpha, h, cp ? &*cp : nullptr, blend, f ? &*f : nullptr);
+            });
             return;
         }
+        if (!m_Target.quads && detail::DrawInspection::current) detail::DrawInspection::current->Layer(m_State.m, bounds, alpha);
+        BeginLayerImpl(bounds, alpha, clipPath, false, blend, colorFilter, &h);
+    }
+
+    namespace {
+        Offset CenterOf(Rect r) { return { r.left + r.Width() / 2, r.top + r.Height() / 2 }; }
+
+        std::optional<QuadRenderer::Transform> AnchoredProjection(const detail::LayerProjection& m, Offset anchor) {
+            // The vertex shader's homogeneous constant is 1. Put the origin at a known
+            // point in front of the camera, rather than at the window's unrelated origin.
+            const double w = detail::ProjectionDepth(m, anchor);
+            const auto mapped = detail::ProjectPoint(m, anchor);
+            if (!mapped) return std::nullopt;
+            return QuadRenderer::Transform{ float(m[0] / w), float(m[3] / w), float(m[1] / w), float(m[4] / w), mapped->x, mapped->y,
+                                            float(m[6] / w), float(m[7] / w) };
+        }
+
+        void DrawBackdropPage(QuadRenderer& q, const AtlasPage& page, Rect source, const detail::LayerProjection* map = nullptr, Offset anchor = {}) {
+            QuadRenderer::Transform transform;
+            if (map) {
+                const auto t = AnchoredProjection(*map, anchor);
+                if (!t) return;
+                transform = *t;
+            } else {
+                anchor = {};
+            }
+            q.SetTransform(transform);
+            q.DrawAtlas({ source.left - anchor.x, source.top - anchor.y, source.Width(), source.Height() },
+                        { 0, 0, source.Width() / float(page.Width()), source.Height() / float(page.Height()) }, page, { 1, 1, 1, 1 },
+                        QuadRenderer::Mode::Color);
+            q.SetTransform({});
+        }
+    }
+
+    void DrawScope::EndLayerProjective() {
+        if (m_Recording) { m_Recording->push_back([](DrawScope& d) { d.EndLayerProjective(); }); return; }
         EndClipLayers();
         if (m_Layers.empty()) return;
         Layer l = m_Layers.back();
         m_Layers.pop_back();
+        MaskLayer(l);
         m_State = l.saved;
         ApplyClip();
         if (!l.active) return;
         const QuadRenderer::LayerResult r = m_Target.quads->EndLayer();
-        if (!r.page) return;
-        // The layer holds the content drawn under the parent transform P (device pixels);
-        // device -> device is P * H * P^-1.
-        const gfx::Matrix& p = l.saved.m;
-        const double P[9] = { p.a, p.c, p.e, p.b, p.d, p.f, 0, 0, 1 };
-        const double det = double(p.a) * p.d - double(p.b) * p.c;
-        if (std::abs(det) < 1e-12) return;
-        const double Pi[9] = { p.d / det, -p.c / det, (p.c * p.f - p.d * p.e) / det,
-                               -p.b / det, p.a / det, (p.b * p.e - p.a * p.f) / det, 0, 0, 1 };
-        auto mul = [](const double* x, const double* y, double* o) {
-            for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j) o[i * 3 + j] = x[i * 3] * y[j] + x[i * 3 + 1] * y[3 + j] + x[i * 3 + 2] * y[6 + j];
-        };
-        const double H[9] = { h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7], h[8] };
-        double t[9], d[9];
-        mul(P, H, t);
-        mul(t, Pi, d);
-        if (std::abs(d[8]) < 1e-12) return;
-        for (double& v : d) v /= d[8];
-        QuadRenderer::Transform x;
-        x.a = float(d[0]); x.c = float(d[1]); x.e = float(d[2]);
-        x.b = float(d[3]); x.d = float(d[4]); x.f = float(d[5]);
-        x.g = float(d[6]); x.h = float(d[7]);
+        if (!r.page || !l.projection) return;
+        const Offset anchor = CenterOf(l.device);
+        const auto transform = AnchoredProjection(*l.projection, anchor);
+        if (!transform) return;
         const float u = l.device.Width() / float(r.page->Width()), v = l.device.Height() / float(r.page->Height());
-        m_Target.quads->SetTransform(x);
-        CompositeLayer(l, { l.device.left, l.device.top, l.device.Width(), l.device.Height() }, { 0, 0, u, v }, *r.page);
+        m_Target.quads->SetTransform(*transform);
+        CompositeLayer(l, { l.device.left - anchor.x, l.device.top - anchor.y, l.device.Width(), l.device.Height() }, { 0, 0, u, v }, *r.page);
         m_Target.quads->SetTransform({});
     }
 
@@ -1630,18 +1651,85 @@ namespace kiln::ui {
         return r.page;
     }
 
-    void DrawScope::CaptureBackdrop(Rect bounds) {
-        if (m_Recording) { m_Recording->push_back([bounds](DrawScope& d) { d.CaptureBackdrop(bounds); }); return; }
-        Backdrop b{ bounds, LayerDeviceRect(bounds), {} };
-        if (m_Target.quads && !b.device.Empty() && m_State.alpha > 0) {
-            QuadRenderer& q = *m_Target.quads;
-            std::vector<float> alphas{ 1 };   // the window, then each open layer at what it will composite with
-            for (const Layer& l : m_Layers) if (l.active) alphas.push_back(l.alpha);
-            for (std::size_t i = 0; i < q.OpenTargets(); ++i)
-                if (const AtlasPage* page = q.CopyTarget(i, int(b.device.left), int(b.device.top), int(b.device.Width()), int(b.device.Height())))
-                    b.levels.push_back({ page, i < alphas.size() ? alphas[i] : 1.0f });
+    void DrawScope::CaptureBackdrop(Rect bounds, const std::array<float, 9>* projection) {
+        if (m_Recording) {
+            m_Recording->push_back([bounds, h = Opt(projection)](DrawScope& d) { d.CaptureBackdrop(bounds, h ? &*h : nullptr); });
+            return;
         }
-        m_Backdrops.push_back(std::move(b));
+        Backdrop& b = m_Backdrops.emplace_back();
+        b.bounds = bounds;
+        if (!m_Target.quads || m_Target.quads->Measuring() || m_State.alpha <= 0) return;
+        QuadRenderer& q = *m_Target.quads;
+        b.device = LayerDeviceRect(bounds, false);
+        if (b.device.Empty()) return;
+
+        struct Level {
+            const Layer* layer = nullptr;
+            const AtlasPage* page = nullptr;
+            Rect rect;
+            Offset anchor;
+        };
+        std::vector<Level> levels(1);  // the window, followed by active layers
+        for (const Layer& l : m_Layers) if (l.active) levels.push_back({ .layer = &l });
+        if (levels.size() != q.OpenTargets()) return;
+        auto map = projection ? detail::DeviceProjection(m_State.m, *projection) : detail::IdentityProjection;
+        if (!map) return;
+        // Start in the target's flat space. An open perspective target is still drawn flat;
+        // only after crossing that layer's boundary do its ancestors see the projected pixels.
+        const Offset center = CenterOf(b.device);
+        bool needsProjection = projection != nullptr;
+        for (std::size_t i = levels.size(); i-- > 0;) {
+            Level& level = levels[i];
+            const auto footprint = detail::ProjectRect(*map, b.device);
+            const auto anchor = detail::ProjectPoint(*map, center);
+            if (!footprint || !anchor) return;
+            const Rect limit = level.layer ? level.layer->device : Rect{ 0, 0, m_Target.viewportWidth, m_Target.viewportHeight };
+            const Rect p = *footprint;
+            const float pad = needsProjection ? 1.0f : 0.0f;   // bilinear sampling at the capture edge
+            level.rect = Rect{ std::floor(p.left - pad), std::floor(p.top - pad), std::ceil(p.right + pad), std::ceil(p.bottom + pad) }.Intersect(limit);
+            level.anchor = *anchor;
+            if (level.layer && level.layer->projection) {
+                *map = detail::MultiplyProjection(*level.layer->projection, *map);
+                needsProjection = true;
+            }
+        }
+        const auto inverse = detail::InvertProjection(*map);
+        if (!inverse) return;
+        if (needsProjection) b.inverse = *inverse;
+        for (std::size_t i = 0; i < levels.size(); ++i) {
+            Level& level = levels[i];
+            const Rect r = level.rect;
+            if (!r.Empty()) level.page = q.CopyTarget(i, int(r.left), int(r.top), int(r.Width()), int(r.Height()));
+        }
+
+        // Inline the ancestor spine. Keep its bounds and clips, but not its group alpha,
+        // color filter, or blend: the real composites will apply them to the backdrop once.
+        // A delayed path clip must mask the whole subtree, not just the runs before the child.
+        const State saved = m_State;
+        ApplyBlend(gfx::BlendMode::SrcOver);
+        for (std::size_t i = levels.size(); i-- > 0;) {
+            Level& level = levels[i];
+            if (!level.page) continue;  // neither this layer nor its children can draw outside its extent
+            const Level* child = i + 1 < levels.size() && levels[i + 1].page ? &levels[i + 1] : nullptr;
+            if (!child && !(level.layer && level.layer->clip)) continue;
+            q.SetClip({});
+            const Rect r = level.rect;
+            q.BeginLayer(int(r.left), int(r.top), int(r.Width()), int(r.Height()));
+            DrawBackdropPage(q, *level.page, r);
+            if (child) {
+                m_State = child->layer->saved;
+                ApplyClip();
+                DrawBackdropPage(q, *child->page, child->rect, child->layer->projection ? &*child->layer->projection : nullptr, child->anchor);
+            }
+            if (level.layer) MaskLayer(*level.layer);
+            level.page = q.EndLayer().page;
+        }
+        m_State = saved;
+        ApplyClip();
+        ApplyBlend(m_State.blend);
+        b.page = levels[0].page;
+        b.source = levels[0].rect;
+        b.anchor = levels[0].anchor;
     }
 
     void DrawScope::DrawBackdrop(const std::vector<LayerBlur>& blurs, Offset offset) {
@@ -1653,24 +1741,24 @@ namespace kiln::ui {
             if (auto* probe = detail::DrawInspection::current) probe->Backdrop(m_State.m, b.bounds, blurs, offset);
             return;
         }
-        if (b.levels.empty()) return;
-        // Decal blurs fade out past what was captured.
+        if (!b.page) return;
+        // Decal blurs fade out past what was captured. The output clip is restored on composite;
+        // it must not trim the pixels the blur samples around the boundary.
         Rect around = b.bounds;
         for (const LayerBlur& blur : blurs)
             if (blur.decal && !blur.intensity)
                 around = { around.left - 3 * blur.sigmaX, around.top - 3 * blur.sigmaY, around.right + 3 * blur.sigmaX, around.bottom + 3 * blur.sigmaY };
+        const State saved = m_State;
+        m_State.clip = false;
         BeginLayer(around, 1);
+        m_Layers.back().saved = saved;
         if (m_Layers.back().active) {
-            // Whole pixels, so the effect reads no half covered edge; a turned layer keeps its own.
+            // Clip the reprojected source to the flat capture extent before filtering.
             m_State.clip = false;
-            if (!AxisAligned()) ClipRect(b.bounds);
+            if (b.inverse || !AxisAligned()) ClipRect(b.bounds);
             ApplyClip();
             ApplyBlend(gfx::BlendMode::SrcOver);
-            m_Target.quads->SetTransform({});
-            const kiln::RectF rect{ b.device.left, b.device.top, b.device.Width(), b.device.Height() };
-            for (const auto& [page, alpha] : b.levels)
-                m_Target.quads->DrawAtlas(rect, { 0, 0, rect.w / float(page->Width()), rect.h / float(page->Height()) }, *page, { alpha, alpha, alpha, alpha },
-                                          QuadRenderer::Mode::Color);
+            DrawBackdropPage(*m_Target.quads, *b.page, b.source, b.inverse ? &*b.inverse : nullptr, b.anchor);
         }
         EndLayerEffects(blurs, offset);
     }
