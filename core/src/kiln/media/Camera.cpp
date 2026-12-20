@@ -365,6 +365,8 @@ namespace kiln::media {
         void RunNextPicture(const std::shared_ptr<Camera::Impl>& m);
         // CapturePipeline's 3A time limits.
         constexpr std::int64_t kCheck3aTimeoutMs = 1000, kCheck3aWithFlashTimeoutMs = 5000, kAutoFocusTimeoutMs = 5000;
+        // CameraGraph.Constants3A.DEFAULT_TIME_LIMIT_NS + CHECK_3A_TIMEOUT_BUFFER_IN_MS.
+        constexpr std::int64_t kControlFrameTimeoutMs = 3500;
 
         rt::Job After(std::int64_t ms, kiln::Function<void()> fn) {
             return rt::Launch(rt::Dispatcher::Main(), [](std::int64_t delay, kiln::Function<void()> f) -> rt::Task<> {
@@ -485,8 +487,15 @@ namespace kiln::media {
         std::uint64_t requestRevision = 0;
 
         // Operations completing with the next frame that carries their request.
-        CameraDone zoomDone, torchDone, evDone, focusCancelDone;
-        CameraDone torchStrengthDone, lowLightBoostDone;
+        CameraDone zoomDone, evDone, torchStrengthDone, lowLightBoostDone;
+        struct FrameAck {
+            CameraDone done;
+            rt::Job deadline;
+            CameraDone Take() {
+                deadline.Cancel();
+                return std::exchange(done, {});
+            }
+        } torchAck, focusCancelAck;
         // The focus and metering in progress.
         struct Focus {
             kiln::Function<void(std::optional<FocusMeteringResult>, std::optional<CameraError>)> done;
@@ -739,9 +748,20 @@ namespace kiln::media {
             if (!open) return;
             CameraRequest r = Request();
             if (r == applied) return;
-            if (Extended() || torchStrengthDone || lowLightBoost || lowLightBoostDone) r.revision = ++requestRevision;
+            if (Extended() || torchAck.done || focusCancelAck.done || torchStrengthDone || lowLightBoost || lowLightBoostDone)
+                r.revision = ++requestRevision;
             applied = r;
             if (Host().setRequest) Host().setRequest(handle, r);
+        }
+        void AwaitControlFrame(FrameAck Impl::*slot, CameraDone done) {
+            if (!done) return;
+            auto& ack = this->*slot;
+            ack.done = std::move(done);
+            ++requestRevision;  // a result from before this control was issued cannot acknowledge it
+            ack.deadline = After(kControlFrameTimeoutMs, [weak = weak_from_this(), slot] {
+                // CameraX completes the public torch/reset operation even on a 3A time limit.
+                if (auto camera = weak.lock()) if (auto stop = (camera.get()->*slot).Take()) stop(std::nullopt);
+            });
         }
         // Completes `done` with the next frame (the request has reached the camera by then).
         void OnNextFrame(kiln::Function<void()> f) {
@@ -1000,7 +1020,8 @@ namespace kiln::media {
 
         bool ConfigureOutputs() {
             if (!open || !Host().configure) return true;
-            if (Extended() || torchStrengthDone || lowLightBoost || lowLightBoostDone) ++requestRevision;
+            if (Extended() || torchAck.done || focusCancelAck.done || torchStrengthDone || lowLightBoost || lowLightBoostDone)
+                ++requestRevision;
             applied = Request();
             configuredPreview = false;
             UpdateAnalysisView();
@@ -1160,11 +1181,11 @@ namespace kiln::media {
             UpdateAnalysisRotation();
             waiters.clear();
             if (zoomDone) std::exchange(zoomDone, {})(Canceled("Camera is not active."));
-            if (torchDone) std::exchange(torchDone, {})(Canceled("Camera is not active."));
+            if (auto done = torchAck.Take()) done(Canceled("Camera is not active."));
             if (torchStrengthDone) std::exchange(torchStrengthDone, {})(Canceled("Camera is not active."));
             if (lowLightBoostDone) std::exchange(lowLightBoostDone, {})(Canceled("Camera is not active."));
             if (evDone) std::exchange(evDone, {})(Canceled("Camera is not active."));
-            if (focusCancelDone) std::exchange(focusCancelDone, {})(Canceled("Camera is not active."));
+            if (auto done = focusCancelAck.Take()) done(Canceled("Camera is not active."));
             if (focus) {
                 auto f = std::exchange(focus, {});
                 f->timeout.Cancel();
@@ -1206,8 +1227,8 @@ namespace kiln::media {
             if (!open || !Extended() || revision != requestRevision) return;
             applied.revision = 0; // Do not deduplicate a retry of a rejected request.
             const auto error = Canceled(message);
-            auto zoom = std::exchange(zoomDone, {}), torchOp = std::exchange(torchDone, {});
-            auto ev = std::exchange(evDone, {}), cancel = std::exchange(focusCancelDone, {});
+            auto zoom = std::exchange(zoomDone, {}), torchOp = torchAck.Take();
+            auto ev = std::exchange(evDone, {}), cancel = focusCancelAck.Take();
             auto f = std::exchange(focus, {});
             if (f) { f->timeout.Cancel(); f->autoCancel.Cancel(); }
             waiters.clear();
@@ -1226,26 +1247,31 @@ namespace kiln::media {
             if (!open || revision != requestRevision || applied.revision != revision) return;
             auto strength = IsPendingTorchStrengthFrame(revision) ? std::exchange(torchStrengthDone, {}) : CameraDone{};
             auto boost = !lowLightBoost || applied.aeMode == kAeModeLowLightBoost ? std::exchange(lowLightBoostDone, {}) : CameraDone{};
-            if (!strength && !boost) return;
+            auto torchOp = torchAck.Take(), cancel = focusCancelAck.Take();
+            if (!strength && !boost && !torchOp && !cancel) return;
             applied.revision = 0; // Don't deduplicate a rejected request.
             if (boost && lowLightBoost) SetState([](CameraState& s) { s.lowLightBoost = LowLightBoostState::Off; });
             if (strength) strength(Canceled(message));
             if (boost) boost(Canceled(message));
+            if (torchOp) torchOp(Canceled(message));
+            if (cancel) cancel(Canceled(message));
         }
 
         void OnResult(const CameraFrameResult& r) {
             if (!open || (group && group->stopped)) return;
             auto strength = IsPendingTorchStrengthFrame(r.requestRevision) && r.requestTorchStrength == applied.torchStrengthLevel
                 ? std::exchange(torchStrengthDone, {}) : CameraDone{};
-            if (Extended()) {
-                if (!open || r.requestRevision != requestRevision) return;
-                const bool aeReady = r.aeState < 0 || r.aeState == kAeStateConverged || r.aeState == kAeStateFlashRequired || r.aeState == kAeStateLocked;
-                auto zoom = std::exchange(zoomDone, {}), torchOp = std::exchange(torchDone, {});
-                auto ev = aeReady && r.exposureCompensation == evIndex ? std::exchange(evDone, {}) : CameraDone{};
-                auto cancel = std::exchange(focusCancelDone, {});
-                if (zoom) zoom(std::nullopt);
+            if (Extended() && r.requestRevision != requestRevision) return;
+            if (r.requestRevision == requestRevision && r.requestRevision == applied.revision) {
+                auto torchOp = torchAck.Take(), cancel = focusCancelAck.Take();
+                if (Extended()) {
+                    const bool aeReady = r.aeState < 0 || r.aeState == kAeStateConverged || r.aeState == kAeStateFlashRequired || r.aeState == kAeStateLocked;
+                    auto zoom = std::exchange(zoomDone, {});
+                    auto ev = aeReady && r.exposureCompensation == evIndex ? std::exchange(evDone, {}) : CameraDone{};
+                    if (zoom) zoom(std::nullopt);
+                    if (ev) ev(std::nullopt);
+                }
                 if (torchOp) torchOp(std::nullopt);
-                if (ev) ev(std::nullopt);
                 if (cancel) cancel(std::nullopt);
                 if (!open || r.requestRevision != requestRevision) return;
             }
@@ -2024,7 +2050,8 @@ namespace kiln::media {
             if (done) done(Canceled("Camera is not active."));
             return;
         }
-        auto oldTorch = std::exchange(m.torchDone, std::move(done));
+        auto oldTorch = m.torchAck.Take();
+        m.AwaitControlFrame(&Impl::torchAck, std::move(done));
         auto oldStrength = on ? CameraDone{} : std::exchange(m.torchStrengthDone, {});
         auto oldBoost = on ? std::exchange(m.lowLightBoostDone, {}) : CameraDone{};
         if (on) m.lowLightBoost = false;
@@ -2037,11 +2064,6 @@ namespace kiln::media {
         if (oldTorch) oldTorch(Canceled("There is a new enableTorch being set"));
         if (oldStrength) oldStrength(Canceled("The torch was turned off."));
         if (oldBoost) oldBoost(Canceled("Torch replaced low-light boost."));
-        if (!m.open || m.Extended()) return;
-        std::weak_ptr<Impl> weak = owner;
-        m.OnNextFrame([weak] {
-            if (auto i = weak.lock(); i && i->torchDone) std::exchange(i->torchDone, {})(std::nullopt);
-        });
     }
 
     void Camera::EnableLowLightBoost(bool on, CameraDone done) {
@@ -2056,7 +2078,7 @@ namespace kiln::media {
             return;
         }
         auto oldBoost = std::exchange(m.lowLightBoostDone, std::move(done));
-        auto oldTorch = on ? std::exchange(m.torchDone, {}) : CameraDone{};
+        auto oldTorch = on ? m.torchAck.Take() : CameraDone{};
         auto oldStrength = on ? std::exchange(m.torchStrengthDone, {}) : CameraDone{};
         if (on) m.torch = false;
         m.lowLightBoost = on;
@@ -2197,6 +2219,7 @@ namespace kiln::media {
                 finish(result(r));
                 return true;
             });
+            f->timeout = After(kControlFrameTimeoutMs, [finish] { finish(FocusMeteringResult{ false }); });
         } else {
             const std::int64_t focusTimeout = action.autoCancelDurationMs > 0 && action.autoCancelDurationMs < kAutoFocusTimeoutMs
                                                   ? action.autoCancelDurationMs : kAutoFocusTimeoutMs;
@@ -2245,7 +2268,8 @@ namespace kiln::media {
     }
 
     void Camera::CancelFocusAndMetering(CameraDone done) {
-        Impl& m = *m_Impl;
+        const auto owner = m_Impl;
+        Impl& m = *owner;
         if (m.Extended() && !m.HasExtensionMetering()) {
             if (done) done(CameraError{ CameraError::Kind::IllegalState, "Metering is not exposed by the extension session." });
             return;
@@ -2254,18 +2278,16 @@ namespace kiln::media {
             if (done) done(Canceled("Camera is not active."));
             return;
         }
-        if (m.focus) {
-            auto f = std::exchange(m.focus, {});
-            f->timeout.Cancel();
-            f->autoCancel.Cancel();
-            if (f->done) f->done(std::nullopt, Canceled("Cancelled by cancelFocusAndMetering()"));
-        }
-        if (m.Extended()) {
-            if (m.focusCancelDone) std::exchange(m.focusCancelDone, {})(Canceled("Cancelled by another cancelFocusAndMetering()"));
-            m.focusCancelDone = std::move(done);
+        auto previous = m.focusCancelAck.Take();
+        m.AwaitControlFrame(&Impl::focusCancelAck, std::move(done));
+        auto focus = std::exchange(m.focus, {});
+        if (focus) {
+            focus->timeout.Cancel();
+            focus->autoCancel.Cancel();
         }
         m.CancelFocusNow();
-        if (done) m.OnNextFrame([d = std::move(done)]() mutable { d(std::nullopt); });
+        if (focus && focus->done) focus->done(std::nullopt, Canceled("Cancelled by cancelFocusAndMetering()"));
+        if (previous) previous(Canceled("Cancelled by another cancelFocusAndMetering()"));
     }
 
     // --- ImageCapture -----------------------------------------------------------------------------

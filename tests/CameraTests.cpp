@@ -101,7 +101,7 @@ namespace {
             });
         }
         void Frame(int af = kAfStatePassiveFocused, int ae = kAeStateConverged, int awb = kAwbStateConverged) {
-            callbacks.onResult(CameraFrameResult{ af, ae, awb });
+            callbacks.onResult(CameraFrameResult{ .afState = af, .aeState = ae, .awbState = awb, .requestRevision = request.revision });
         }
         ~FakeCamera() { SetCameraHost({}); }
     };
@@ -1233,6 +1233,60 @@ TEST(CameraControlsAsCameraX) {
         camera.SetTorchStrengthLevel(1, o.Done());
         CHECK(o.Failed(CameraError::Kind::IllegalState) && !camera.Info().SupportsTorchStrength() && camera.State().torchStrengthLevel == 1);
         fake.info.hasFlashUnit = true;
+    }
+    d.RunPending();
+    d.SetVirtualTime(wasVirtual);
+}
+
+TEST(CameraControlAcknowledgementsExpireAndIgnoreOlderRequests) {
+    auto& d = rt::Dispatcher::Main();
+    const bool wasVirtual = d.VirtualTime();
+    d.SetVirtualTime(true);
+    auto advance = [&](int milliseconds) {
+        d.RunPending();
+        d.AdvanceTimeBy(std::chrono::milliseconds(milliseconds));
+        d.RunPending();
+    };
+    FakeCamera fake;
+    fake.Install();
+    {
+        Outcome first, second, reset, onClose;
+        Camera camera("0");
+        fake.callbacks.onOpened();
+        camera.EnableTorch(true, first.Done());
+        const auto old = fake.request.revision;
+        advance(3000);
+        CHECK(!first.called);
+        camera.EnableTorch(false, second.Done());
+        CHECK(first.Failed(CameraError::Kind::OperationCanceled) && fake.request.revision != old);
+        fake.callbacks.onResult(CameraFrameResult{ .requestRevision = old });
+        advance(500);
+        CHECK(!second.called); // Past the superseded request's deadline, not ours.
+        advance(2999);
+        CHECK(!second.called);
+        advance(1);
+        CHECK(second.Ok());
+        camera.CancelFocusAndMetering(reset.Done());
+        CHECK(!reset.called);
+        advance(3500);
+        CHECK(reset.Ok());
+        std::optional<FocusMeteringResult> metering;
+        camera.StartFocusAndMetering(FocusMeteringAction::Of({}, kMeteringAe), [&](auto result, auto error) {
+            CHECK(!error);
+            metering = result;
+        });
+        CHECK(!metering);
+        advance(3500);
+        CHECK(metering && !metering->isFocusSuccessful);
+        int closeCalls = 0;
+        camera.EnableTorch(true, [done = onClose.Done(), &closeCalls](auto error) {
+            ++closeCalls;
+            done(std::move(error));
+        });
+        fake.callbacks.onError(CameraState::Error::CameraFatal, "closed");
+        CHECK(onClose.Failed(CameraError::Kind::OperationCanceled));
+        advance(3500);
+        CHECK(closeCalls == 1 && onClose.Failed(CameraError::Kind::OperationCanceled));
     }
     d.RunPending();
     d.SetVirtualTime(wasVirtual);
