@@ -152,7 +152,7 @@ namespace kiln::foundation {
             using FocusCallback = kiln::Function<void(bool)>;
             auto onFocus = c.Remember<std::shared_ptr<FocusCallback>>([] { return std::make_shared<FocusCallback>(); }, {}, key);
             c.SideEffect([onFocus, callback = std::move(options.onTapToFocus)] { *onFocus = callback; });
-            const auto mapTap = binding.hlgDisplayHandle ? media::detail::DisplayPreviewMeteringPoint : media::PreviewMeteringPoint;
+            const auto mapTap = binding.hlgDisplayOwner ? media::detail::DisplayPreviewMeteringPoint : media::PreviewMeteringPoint;
             m = PointerInput(m, rt::Keys{ binding.key, rotation, mirror, size.width, size.height, crop.left, crop.top, crop.right, crop.bottom },
                 [cam, rotation, mirror, size, crop, onFocus, mapTap, &elementSize](PointerInputScope& scope) -> rt::Task<> {
                 // Only this gesture's coroutine owns the report function. A camera result may
@@ -189,9 +189,12 @@ namespace kiln::foundation {
             });
         }
 #if defined(__ANDROID__)
-        if (binding.hlgDisplayHandle) {
+        if (binding.hlgDisplayOwner) {
+            const auto handle = rt::CollectAsState(*binding.hlgDisplayOwner).Get();
+            // A retiring Camera2 session can still own the old view's BufferQueue. Do not
+            // feed that same window to the replacement, or temporarily mount an SDR preview.
             AndroidView(AndroidViewClass("dev.kiln.KilnCameraHlgView"), m, {
-                .update = [handle = binding.hlgDisplayHandle, processed = binding.hlgDisplayProcessed, size, rotation](void* e, void* v) {
+                .update = [handle, processed = binding.hlgDisplayProcessed, size, rotation](void* e, void* v) {
                     auto* env = static_cast<JNIEnv*>(e);
                     auto view = static_cast<jobject>(v);
                     jvm::Local<jclass> cls(env->GetObjectClass(view), env);
@@ -207,7 +210,8 @@ namespace kiln::foundation {
                 .acceptsPointerInput = false,
                 // A rotated processor must get a fresh window, not reconnect while an old
                 // Camera2 session still owns the earlier processor on the same SurfaceView.
-            }, binding.hlgDisplayProcessed ? rt::Key(std::int64_t(c.CompositeKey(key) ^ std::uint64_t(rotation + 1))) : key);
+            }, rt::Key(std::int64_t(c.CompositeKey(key) ^ c.CompositeKey(rt::Key(std::int64_t(handle))) ^
+                                      (binding.hlgDisplayProcessed ? std::uint64_t(rotation + 1) : 0))));
             return;
         }
 #endif

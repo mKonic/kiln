@@ -777,7 +777,8 @@ namespace kiln::media {
         struct CameraPreviewBinding {
             std::uintptr_t key = 0;
             kiln::Function<void(ui::PlatformSurface, ui::IntSize, bool attach)> update;
-            std::uint64_t hlgDisplayHandle = 0; // Android SurfaceView; never a sampled UI texture.
+            std::uint64_t hlgDisplayHandle = 0; // Initial Android SurfaceView owner snapshot.
+            rt::StateFlow<std::uint64_t>* hlgDisplayOwner = nullptr; // A fresh SurfaceView on each owner; no sampled fallback.
             bool hlgDisplayProcessed = false;
             // Only present for the selected analysis viewfinder. Empty size means not visible.
             kiln::Function<void(ui::PlatformSurface, ui::IntSize, int rotation)> geometry;

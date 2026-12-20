@@ -541,6 +541,69 @@ TEST(CameraHlgPreviewEffectIsQueriedAtSensorSizeAndSurvivesRetiringSessions) {
     CHECK(processor->stopped.size() == 2);
 }
 
+
+TEST(CameraHlgRecoveryWaitsForANewDisplayWindowWithoutFallingBack) {
+    auto& clock = kiln::rt::Dispatcher::Main();
+    struct Reset {
+        kiln::rt::Dispatcher& clock;
+        bool wasVirtual;
+        ~Reset() { clock.SetVirtualTime(wasVirtual); SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetCameraSessionQuery({}); }
+    } reset{clock, clock.VirtualTime()};
+    clock.SetVirtualTime(true);
+    detail::SetCameraDynamicRangeQuery([](std::string_view) {
+        return CameraDynamicRangeCapabilities{{{sdr,kSdr,kSdr},{hlg,kHlg,kHlg}},kHlg};
+    });
+    detail::SetCameraSessionQuery([](std::string_view, std::span<const CameraSessionStream>, const CameraSessionParameters&) {
+        return CameraSessionSupport::Supported;
+    });
+    int opened = 0, closed = 0, regular = 0, configured = 0, first = 0, second = 0;
+    CameraOutputs outputs;
+    CameraHost::Callbacks events;
+    using Size = kiln::ui::IntSize;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{.id="0",.previewSizes={{640,480}},.targetFrameRateRanges={{30,30}}}}; },
+        .open = [&](const auto&, auto) { ++regular; return std::uint64_t(0); },
+        .configure = [&](auto id, const CameraOutputs& o, const CameraRequest&) {
+            CHECK(id == std::uint64_t(opened) && !o.embeddedPreview);
+            outputs = o;
+            ++configured;
+            return true;
+        },
+        .close = [&](auto id) { CHECK(id == std::uint64_t(++closed)); },
+        .supportsHlgDisplay = [] { return true; },
+        .openHlgPreview = [&](const auto&, Size size, const HdrVideoSelection* encoder, bool shared, auto callbacks) {
+            CHECK((size==Size{640,480} && !encoder && !shared));
+            events=std::move(callbacks);
+            return std::uint64_t(++opened);
+        }
+    });
+    {
+        Camera camera("0", {.featureGroup=OrdinaryCameraFeatureGroup{.required={CameraGroupDynamicRange::Hlg10}}});
+        auto binding = camera.PreviewBinding(CameraPreviewStream::Primary);
+        CHECK(binding.hlgDisplayOwner && !binding.update && opened==1 && events.onOpened && events.onDisplayPreview && events.onDeviceFailure);
+        if (!binding.hlgDisplayOwner || !events.onOpened || !events.onDisplayPreview || !events.onDeviceFailure) return;
+        auto setup = binding.beginSurfaceSetup();
+        CHECK(setup && binding.hlgDisplayOwner->Value()==1);
+        auto old = events;
+        old.onDisplayPreview({&first},camera.PreviewSize());
+        old.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open && configured==1 && outputs.preview.nativeWindow==&first);
+        old.onDeviceFailure("display camera restarted");
+        CHECK(binding.hlgDisplayOwner->Value()==0 && camera.State().type == CameraState::Type::PendingOpen && closed==1);
+        clock.AdvanceTimeBy(std::chrono::milliseconds(500)); clock.RunPending();
+        CHECK(binding.hlgDisplayOwner->Value()==2 && opened==2 && camera.State().type == CameraState::Type::Opening);
+        old.onOpened();
+        old.onDisplayPreview({&first},camera.PreviewSize());
+        events.onOpened();
+        CHECK(configured==1 && camera.State().type == CameraState::Type::Opening);
+        events.onDisplayPreview({&second},camera.PreviewSize());
+        CHECK(configured==2 && outputs.preview.nativeWindow==&second && camera.State().type == CameraState::Type::Open);
+        old.onDisplayPreview({},{});
+        CHECK(outputs.preview.nativeWindow==&second && configured==2);
+    }
+    CHECK(opened==2 && closed==2 && regular==0);
+}
+
 TEST(CameraHlgPreviewUsesTheDisplayAndNeverSubstitutesAnSdrCompanion) {
     struct Reset {
         ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); }

@@ -1689,10 +1689,10 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
 ```
 
 * **State.** `StateFlow()` reports whether the camera is open, why it failed, and its zoom,
-  exposure and torch. Ordinary, RAW, extension and direct high-speed/HDR bindings without HLG
-  display or app effects can return to `PendingOpen` and retry when the device is busy or the
-  camera device or service fails. Extension recovery builds a fresh camera session and processor.
-  The binding keeps its mounted preview, but pending
+  exposure and torch. Ordinary, RAW, extension and direct high-speed/HDR/HLG bindings without
+  app effects can return to `PendingOpen` and retry when the device is busy or the
+  camera device or service fails. An extension builds a fresh processor, and a direct HLG view
+  gets a fresh surface so it does not share a window with the retiring session. Pending
   captures and controls from the failed device do not carry over. If a mounted preview does not
   supply a surface within five seconds, the opening camera reports `StreamConfig`; recreate the
   binding to retry that error. A camera bound without a preview does not wait for one.

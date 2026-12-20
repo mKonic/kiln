@@ -681,6 +681,7 @@ namespace kiln::media {
         rt::MutableStateFlow<ui::IntRect> viewPortPreviewCrop{ui::IntRect{}};
         bool hlgPreview = false;
         ui::IntSize hlgPreviewSize;
+        rt::MutableStateFlow<std::uint64_t> hlgDisplayOwner{0};
         std::uint64_t hlgPreviewProfile = 1;
         bool hlgShared = false;
         std::shared_ptr<detail::SharedHlgEffect> hlgSharedStage;
@@ -1399,6 +1400,7 @@ namespace kiln::media {
                         camera->deviceReadyForPreview = false;
                         const auto handle = std::exchange(camera->handle, 0);
                         if (Host().close) Host().close(handle);
+                        if (camera->hlgPreview) camera->hlgDisplayOwner.SetValue(0);
                         // Remain OPENING with a sticky stream-config error until this binding is
                         // closed or replaced. The timed-out graph cannot accept a late surface.
                         camera->SetState([](CameraState& s) {
@@ -1564,7 +1566,10 @@ namespace kiln::media {
                 },
             };
             if (highSpeedProfile) handle = Host().openHighSpeed(info.id, *highSpeedProfile, options.highSpeed->withPreview, std::move(callbacks));
-            else if (hlgPreview) handle = Host().openHlgPreview(info.id, openPreviewSize, hdrVideo ? &*hdrVideo : nullptr, hlgShared, std::move(callbacks));
+            else if (hlgPreview) {
+                handle = Host().openHlgPreview(info.id, openPreviewSize, hdrVideo ? &*hdrVideo : nullptr, hlgShared, std::move(callbacks));
+                hlgDisplayOwner.SetValue(handle);
+            }
             else if (hdrVideo) handle = Host().openHdrVideo(info.id, *hdrVideo, options.hdrVideo->withSdrPreview, std::move(callbacks));
             else if (Extended()) handle = Host().openExtension(info.id, options.extensionMode, std::move(callbacks));
             else if (outputs.rawSize.width > 0) handle = Host().openRaw(info.id, std::move(callbacks));
@@ -1579,9 +1584,10 @@ namespace kiln::media {
             using Error = CameraState::Error;
             // Preserve the mounted UI surface and negotiated profile. The old extension
             // graph keeps its own compositor until Camera2 releases its input; the new
-            // device builds a fresh one. HLG and application processors need distinct leases.
+            // device builds a fresh one. The direct HLG view creates a new window per
+            // owner; application processors still need their own teardown protocol.
             const bool contention = e == Error::CameraInUse || e == Error::MaxCamerasInUse;
-            if (disposed || group || hlgPreview ||
+            if (disposed || group ||
                 previewEffect || videoEffect || stillEffect || !handle || (!contention && !deviceFailure)) return false;
             const auto now = rt::Dispatcher::Main().Now();
             if (!retrySince) retrySince = now;
@@ -1689,6 +1695,11 @@ namespace kiln::media {
                 }
             }
             pendingHlgDisplay.reset();
+            if (hlgPreview) {
+                outputs.preview = {};
+                outputs.previewSize = {};
+                hlgDisplayOwner.SetValue(0);
+            }
             if (outputs.previewLease) {
                 outputs.preview = {};
                 outputs.previewLease.reset(); // the Android owner retains the retiring lease
@@ -3504,7 +3515,8 @@ namespace kiln::media {
             }
         } };
         if (m_Impl->hlgPreview && stream == CameraPreviewStream::Primary) {
-            binding.hlgDisplayHandle = m_Impl->handle;
+            binding.hlgDisplayHandle = m_Impl->hlgDisplayOwner.Value();
+            binding.hlgDisplayOwner = &m_Impl->hlgDisplayOwner;
             binding.hlgDisplayProcessed = bool(m_Impl->previewEffect);
             binding.update = {};
         }
