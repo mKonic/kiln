@@ -67,6 +67,8 @@ namespace kiln::media::detail {
                 std::shared_ptr<void> owner;
                 bool attaching = false, discard = false;
             };
+            // Last member destroyed: the retry must wait through RemoveOutput and Session teardown.
+            std::shared_ptr<void> retirement;
             std::shared_ptr<CameraEffect> effect;
             std::unique_ptr<SharedSurfaceProcessor::Session> session;
             SurfaceProcessor::Stream inputStream;
@@ -201,8 +203,9 @@ namespace kiln::media::detail {
     }
 
     DirectHlgDisplay StartHlgDisplayEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream,
-                                           std::shared_ptr<void> outputOwner) {
+                                           std::shared_ptr<void> outputOwner, std::shared_ptr<void> retirement) {
         struct Lease {
+            std::shared_ptr<void> retirement; // stays live through Stop() and output release
             std::shared_ptr<CameraEffect> effect;
             SurfaceProcessor::Stream stream;
             std::shared_ptr<void> outputOwner;
@@ -214,6 +217,7 @@ namespace kiln::media::detail {
             }
         };
         auto owner = std::make_shared<Lease>();
+        owner->retirement = std::move(retirement);
         owner->effect = std::move(effect);
         owner->stream = std::move(stream);
         owner->outputOwner = std::move(outputOwner);
@@ -230,10 +234,12 @@ namespace kiln::media::detail {
         return {};
     }
 
-    std::shared_ptr<SharedHlgEffect> StartSharedHlgEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream input) {
+    std::shared_ptr<SharedHlgEffect> StartSharedHlgEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream input,
+                                                        std::shared_ptr<void> retirement) {
         const auto processor = std::dynamic_pointer_cast<SharedSurfaceProcessor>(effect->surfaceProcessor);
         if (!processor) return {};
         auto stage = std::make_shared<SharedHlgCompositor>();
+        stage->retirement = std::move(retirement);
         stage->effect = std::move(effect);
         stage->inputStream = std::move(input);
         std::string message = "The shared HLG effect did not supply a Camera2 input.";

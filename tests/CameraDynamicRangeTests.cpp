@@ -451,9 +451,14 @@ TEST(CameraSamsungPrefersWidescreenOnlyWithTenBitHdrVideo) {
 
 
 TEST(CameraHlgPreviewEffectIsQueriedAtSensorSizeAndSurvivesRetiringSessions) {
+    auto& clock = kiln::rt::Dispatcher::Main();
     struct Reset {
-        ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetCameraSessionQuery({}); }
-    } reset;
+        kiln::rt::Dispatcher& clock;
+        bool wasVirtual;
+        ~Reset() { clock.SetVirtualTime(wasVirtual); SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetCameraSessionQuery({}); }
+    } reset{clock, clock.VirtualTime()};
+    clock.SetVirtualTime(true);
+    auto advance = [&](int ms) { clock.AdvanceTimeBy(std::chrono::milliseconds(ms)); clock.RunPending(); };
     struct Effect final : SurfaceProcessor {
         bool supportsHlg = false;
         int firstInput = 0, secondInput = 0;
@@ -493,7 +498,7 @@ TEST(CameraHlgPreviewEffectIsQueriedAtSensorSizeAndSurvivesRetiringSessions) {
             ++opened;
             CHECK(size == input && !encoder && !sharedInput);
             events = std::move(callbacks);
-            return std::uint64_t(32);
+            return std::uint64_t(31 + opened);
         },
     });
     detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> streams, const auto&) {
@@ -531,14 +536,33 @@ TEST(CameraHlgPreviewEffectIsQueriedAtSensorSizeAndSurvivesRetiringSessions) {
         events.onProcessedDisplayPreview({second}, input, 0, std::move(rotated));
         CHECK(current.preview.nativeWindow == &processor->secondInput && processor->streams.size() == 2);
         CHECK(processor->stopped.empty() && !firstWindow.expired() && retiring.size() == 1);
+        auto old = events;
+        CHECK(old.onDeviceFailure);
+        if (!old.onDeviceFailure) return;
+        old.onDeviceFailure("the processed HLG device failed");
+        CHECK(camera.State().type == CameraState::Type::PendingOpen && retiring.size() == 2);
+        advance(500);
+        CHECK(opened == 1 && processor->stopped.empty() && binding.hlgDisplayOwner->Value() == 0);
+        retiring.erase(retiring.begin() + 1);   // most recent lease retires before the earlier rotation
+        advance(500);
+        CHECK(opened == 1 && processor->stopped.size() == 1 && !firstWindow.expired());
         retiring.clear();
-        CHECK(firstWindow.expired() && processor->stopped.size() == 1);
-        CHECK(processor->stopped.front().output.nativeWindow == first);
-        events.onProcessedDisplayPreview({}, {}, 0, {});
-        CHECK(!current.preview.nativeWindow && !current.previewLease && retiring.size() == 1 && processor->stopped.size() == 1);
+        CHECK(firstWindow.expired() && processor->stopped.size() == 2);
+        advance(500);
+        CHECK(opened == 2 && camera.State().type == CameraState::Type::Opening && binding.hlgDisplayOwner->Value() == 33);
+        old.onProcessedDisplayPreview({first}, upright, 90, {});
+        CHECK(processor->streams.size() == 2);
+        events.onOpened();
+        auto recovered = std::make_shared<int>(3);
+        auto* last = recovered.get();
+        events.onProcessedDisplayPreview({last}, input, 0, std::move(recovered));
+        CHECK(camera.State().type == CameraState::Type::Open && processor->streams.size() == 3 && processor->stopped.size() == 2);
+        events.onDeviceFailure("the new HLG device failed");
+        CHECK(camera.State().type == CameraState::Type::PendingOpen);
     }
     retiring.clear();
-    CHECK(processor->stopped.size() == 2);
+    advance(500);
+    CHECK(opened == 2 && processor->stopped.size() == 3);
 }
 
 
@@ -677,9 +701,14 @@ TEST(CameraHlgPreviewUsesTheDisplayAndNeverSubstitutesAnSdrCompanion) {
 }
 
 TEST(CameraSharedHlgUsesOneRetainedSensorInputForDisplayAndRecording) {
+    auto& clock = kiln::rt::Dispatcher::Main();
     struct Reset {
-        ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); }
-    } reset;
+        kiln::rt::Dispatcher& clock;
+        bool wasVirtual;
+        ~Reset() { clock.SetVirtualTime(wasVirtual); SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); }
+    } reset{clock, clock.VirtualTime()};
+    clock.SetVirtualTime(true);
+    auto advance = [&](int ms) { clock.AdvanceTimeBy(std::chrono::milliseconds(ms)); clock.RunPending(); };
     using Size = kiln::ui::IntSize;
     using Target = CameraEffectTargets;
     constexpr Size sensor{1280,720}, upright{720,1280};
@@ -731,7 +760,8 @@ TEST(CameraSharedHlgUsesOneRetainedSensorInputForDisplayAndRecording) {
     bool supported = false;
     int queries = 0, opens = 0, configures = 0, shuts = 0, codec = 0, stopped = 0;
     std::shared_ptr<void> activeLease, retiring;
-    std::shared_ptr<detail::CameraCompositor> recordingStage;
+    std::shared_ptr<detail::CameraCompositor> recordingStage, finalizingStage;
+    bool delayEncoderRelease = false;
     CameraHost::Callbacks event;
     RecordingCallbacks recordEvent;
     detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> streams, const auto&) {
@@ -762,7 +792,8 @@ TEST(CameraSharedHlgUsesOneRetainedSensorInputForDisplayAndRecording) {
             CHECK(recordingStage && recordingStage->SetEncoder({}, {}));
             CHECK(!processor->encoder); // Producer is disconnected before the host sends EOS.
             ++stopped;
-            recordingStage.reset();
+            if (delayEncoderRelease) finalizingStage = std::move(recordingStage);
+            else recordingStage.reset();
             if (recordEvent.onFinished) recordEvent.onFinished(VideoRecordEvent::Error::None, {}, {});
         },
         .supportsHlgDisplay = [] { return true; },
@@ -770,7 +801,7 @@ TEST(CameraSharedHlgUsesOneRetainedSensorInputForDisplayAndRecording) {
             CHECK(shared && selection && selection->encoder == hd && size == sensor);
             ++opens;
             event = std::move(callbacks);
-            return std::uint64_t(2);
+            return std::uint64_t(1 + opens);
         },
     });
     CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .effects = {effect},
@@ -804,14 +835,40 @@ TEST(CameraSharedHlgUsesOneRetainedSensorInputForDisplayAndRecording) {
         CHECK(!processor->display && activeLease && !processor->retired && configures == 1);
         auto noDisplayClip = camera.StartRecording({.file = "shared-hlg-no-view.mp4"}, false, {});
         CHECK(noDisplayClip.Active() && processor->encoder && processor->encoders == 2 && !processor->display && configures == 1);
-        noDisplayClip.Stop();
-        CHECK(stopped == 2);
+        delayEncoderRelease = true;
+        auto old = event;
+        CHECK(old.onDeviceFailure);
+        if (!old.onDeviceFailure) return;
+        old.onDeviceFailure("linked HLG owner failed");
+        CHECK(stopped == 2 && !noDisplayClip.Active() && finalizingStage);
+        CHECK(camera.State().type == CameraState::Type::PendingOpen && shuts == 1 && retiring);
+        advance(500);
+        CHECK(opens == 1 && processor->retired == 0);
+        retiring.reset();
+        advance(500);
+        CHECK(opens == 1 && processor->retired == 0); // Encoder still owns the shared session.
+        finalizingStage.reset();
+        CHECK(processor->retired == 1);
+        advance(500);
+        CHECK(opens == 2 && camera.State().type == CameraState::Type::Opening);
+        old.onOpened();
+        CHECK(processor->sessions == 1 && configures == 1);
+        event.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open && processor->sessions == 2 && configures == 2);
+        event.onDeviceFailure("replacement HLG owner failed");
+        CHECK(camera.State().type == CameraState::Type::PendingOpen && shuts == 2 && retiring);
+        advance(500);
+        advance(9499);
+        CHECK(camera.State().type == CameraState::Type::PendingOpen && opens == 2);
+        advance(1);
+        CHECK(camera.State().type == CameraState::Type::Closed && camera.State().error == CameraState::Error::CameraFatal);
+        retiring.reset();
+        advance(500);
+        CHECK(opens == 2 && processor->retired == 2);
     }
-    CHECK(shuts == 1 && processor->retired == 0 && retiring && !processor->display && !processor->encoder);
-    retiring.reset();
-    CHECK(processor->retired == 1);
+    CHECK(shuts == 2 && !retiring && !processor->display && !processor->encoder);
     processor->refuseInput = true;
     const Camera refused("0", options);
     event.onOpened();
-    CHECK(refused.State().error == CameraState::Error::StreamConfig && failure == 1 && shuts == 2 && configures == 1);
+    CHECK(refused.State().error == CameraState::Error::StreamConfig && failure == 1 && shuts == 3 && configures == 2);
 }

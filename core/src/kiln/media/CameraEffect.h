@@ -102,13 +102,14 @@ namespace kiln::media {
             std::shared_ptr<void> lease;
         };
         DirectHlgDisplay StartHlgDisplayEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream,
-                                              std::shared_ptr<void> outputOwner);
+                                              std::shared_ptr<void> outputOwner, std::shared_ptr<void> retirement);
         class SharedHlgEffect : public CameraCompositor {
         public:
             virtual bool SetDisplay(ui::PlatformSurface surface, ui::IntSize size, int rotation,
                                     std::shared_ptr<void> owner) = 0;
         };
-        std::shared_ptr<SharedHlgEffect> StartSharedHlgEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream input);
+        std::shared_ptr<SharedHlgEffect> StartSharedHlgEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream input,
+                                                            std::shared_ptr<void> retirement);
         // UseCaseGroup.Builder.checkEffectTargets and the CameraEffect constructors; null: fine.
         const char* CameraEffectsProblem(const std::vector<std::shared_ptr<CameraEffect>>& effects);
 

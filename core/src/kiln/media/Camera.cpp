@@ -686,6 +686,20 @@ namespace kiln::media {
         std::uint64_t hlgPreviewProfile = 1;
         bool hlgShared = false;
         std::shared_ptr<detail::SharedHlgEffect> hlgSharedStage;
+        std::vector<std::weak_ptr<void>> hlgProcessorRetirements;
+
+        bool HlgProcessorRetiring() {
+            std::erase_if(hlgProcessorRetirements, [](const auto& marker) { return marker.expired(); });
+            return !hlgProcessorRetirements.empty();
+        }
+
+        std::shared_ptr<void> NewHlgProcessorRetirement() {
+            HlgProcessorRetiring();
+            auto marker = std::make_shared<bool>();
+            hlgProcessorRetirements.emplace_back(marker);
+            return marker;
+        }
+
         struct HlgDisplay {
             ui::PlatformSurface surface;
             ui::IntSize size;
@@ -1351,7 +1365,8 @@ namespace kiln::media {
 
         bool PrepareSharedStream() {
             if (hlgShared) {
-                auto stage = detail::StartSharedHlgEffect(previewEffect, HlgPreviewStream(previewEffect->targets));
+                auto stage = detail::StartSharedHlgEffect(previewEffect, HlgPreviewStream(previewEffect->targets),
+                                                          NewHlgProcessorRetirement());
                 if (!stage || !open || !handle) return false;
                 outputs.preview = stage->Input(0);
                 outputs.previewSize = hlgPreviewSize;
@@ -1553,7 +1568,8 @@ namespace kiln::media {
                     stream.outputSize = size;
                     stream.outputRotationDegrees = rotation;
                     stream.outputMirrored = stream.frontFacing;
-                    auto stage = detail::StartHlgDisplayEffect(i->previewEffect, std::move(stream), std::move(owner));
+                    auto stage = detail::StartHlgDisplayEffect(i->previewEffect, std::move(stream), std::move(owner),
+                                                               i->NewHlgProcessorRetirement());
                     if (i->handle != handle) return;
                     if (!stage.input.nativeWindow) {
                         i->OnError(CameraState::Error::StreamConfig, "The HLG preview effect refused the display surface.");
@@ -1585,11 +1601,11 @@ namespace kiln::media {
             using Error = CameraState::Error;
             // Preserve the mounted UI surface and negotiated profile. The old extension
             // graph keeps its own compositor until Camera2 releases its input; the new
-            // device builds a fresh one. The direct HLG view creates a new window per
-            // owner; application processors still need their own teardown protocol.
+            // device builds a fresh one. HLG creates a new window per owner and waits
+            // for all retiring preview/linked recorder leases before reusing an app processor.
             const bool contention = e == Error::CameraInUse || e == Error::MaxCamerasInUse;
-            if (disposed || group ||
-                previewEffect || videoEffect || stillEffect || !handle || (!contention && !deviceFailure)) return false;
+            const bool unsupportedEffect = (previewEffect && !hlgPreview) || (videoEffect && !hlgShared) || stillEffect;
+            if (disposed || group || unsupportedEffect || !handle || (!contention && !deviceFailure)) return false;
             const auto now = rt::Dispatcher::Main().Now();
             if (!retrySince) retrySince = now;
             const auto elapsed = now - *retrySince;
@@ -1610,12 +1626,30 @@ namespace kiln::media {
             aeLock = awbLock = false;
             Lost(/*keepSharedPreview=*/true);
             if (disposed || cameraRemoved || openEpoch != epoch) return true;
-            retryJob = After(delay, [weak = weak_from_this(), epoch] {
-                if (auto i = weak.lock(); i && i->openEpoch == epoch && !i->disposed) {
-                    i->OpenDevice();
-                    if (!i->handle && !i->disposed) i->OnError(Error::CameraFatal, "the camera cannot be reopened");
+            retryJob = rt::Launch(rt::Dispatcher::Main(), [](std::weak_ptr<Impl> weak, std::uint64_t epoch,
+                    std::int64_t delay, decltype(now) deadline) -> rt::Task<> {
+                co_await rt::Delay(delay);
+                bool waitedForProcessor = false;
+                for (;;) {
+                    auto i = weak.lock();
+                    if (!i || i->openEpoch != epoch || i->disposed) co_return;
+                    const auto now = rt::Dispatcher::Main().Now();
+                    const bool retiring = i->HlgProcessorRetiring();
+                    if ((retiring || waitedForProcessor) && now >= deadline) {
+                        i->OnError(Error::CameraFatal, "The retiring HLG processor did not release its input.");
+                        co_return;
+                    }
+                    if (!retiring) {
+                        i->OpenDevice();
+                        if (!i->handle && !i->disposed) i->OnError(Error::CameraFatal, "the camera cannot be reopened");
+                        co_return;
+                    }
+                    waitedForProcessor = true;
+                    i.reset(); // The wait never owns the camera or an input lease.
+                    const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - now).count();
+                    co_await rt::Delay(std::min<std::int64_t>(delay, remaining));
                 }
-            });
+            }(weak_from_this(), epoch, delay, now - elapsed + limit));
             SetState([&](CameraState& s) {
                 s.type = CameraState::Type::PendingOpen;
                 s.error = deviceFailure ? Error::OtherRecoverable : e;
