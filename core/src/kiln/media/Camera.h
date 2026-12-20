@@ -447,6 +447,7 @@ namespace kiln::media {
         // Run on the microphone's sound, in order, before it is encoded.
         std::vector<std::shared_ptr<AudioProcessor>> audioProcessors;
         HdrVideoProfileSource hdrProfileSource = HdrVideoProfileSource::CamcorderProfile;
+        MirrorMode mirrorMode = MirrorMode::Off; // Recorded display coordinates, independent of Preview.
     };
     // The channel counts and sample rates to try, in order (AudioConfigUtil.resolveAudioSettings):
     // each channel count at the target rate, then at the common rates nearest to it.
@@ -622,6 +623,7 @@ namespace kiln::media {
         ui::IntSize sensorInputSize;
         ui::IntRect sensorCrop;
         std::string viewportEncoder;
+        bool displayMirrored = false;
         bool operator==(const RecordingConfig&) const = default;
     };
     struct RecordingCallbacks {
@@ -760,6 +762,9 @@ namespace kiln::media {
         // Return an EXIF-written JPEG copy, not the final bitstream; called on the capture I/O executor.
         kiln::Function<std::vector<std::uint8_t>(std::span<const std::uint8_t>, int exifTag, const std::optional<StillLocation>&)> writeStillExif;
         kiln::Function<bool()> supportsPreviewMirrorMode; // Android API 33 and newer.
+        // Change the encoder source without advancing the clip, replacing its output geometry,
+        // or detaching the muxer/audio. False leaves the existing source unchanged.
+        kiln::Function<bool(std::uint64_t recording, bool mirrored)> setRecordingMirror;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
@@ -845,6 +850,8 @@ namespace kiln::media {
         const rt::MutableStateFlow<MirrorMode>& PreviewMirrorModeFlow() const;
         // Older Android versions retain OnFrontOnly. Only preview/tap/analysis coordinates change.
         bool SetPreviewMirrorMode(MirrorMode mode);
+        MirrorMode VideoMirrorMode() const;
+        bool SetVideoMirrorMode(MirrorMode mode);
         // 0 disables extension processing; 100 is the vendor default. The result state
         // updates only when capture results report the applied value. False if not supported.
         bool SetExtensionStrength(int strength);

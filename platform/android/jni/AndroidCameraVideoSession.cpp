@@ -364,10 +364,10 @@ namespace kiln::android {
     }
     bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output, ui::IntSize size,
                                kiln::Function<void()> failed, SensorVideoSource* source, bool processedTarget,
-                               const std::shared_ptr<void>& inputLease) {
+                               const std::shared_ptr<void>& inputLease, int outputTransform) {
         auto d = Find(handle);
         if (!d || !d->java || d->closed || !d->open) return !output.nativeWindow;
-        if (source && ((!d->regularPreview && !processedTarget) ||
+        if (source && ((!d->regularPreview && !processedTarget && outputTransform == 0) ||
             (source->persistent && (!d->regularPreview || size != d->encoderSize)))) return false;
         if (output.nativeWindow && (d->encoderToken || (d->regularPreview && d->encoderSize.width <= 0))) return false;
         const auto token = output.nativeWindow ? d->nextEncoder++ : 0;
@@ -378,7 +378,7 @@ namespace kiln::android {
         try {
             auto* env = jvm::Env();
             auto* window = static_cast<ANativeWindow*>(output.nativeWindow);
-            const auto method = jvm::detail::Method(env, Bridge(env), "setEncoder", "(Landroid/view/Surface;JJIIZJ)Z");
+            const auto method = jvm::detail::Method(env, Bridge(env), "setEncoder", "(Landroid/view/Surface;JJIIZJI)Z");
             const jvm::Local<jobject> surface(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             jvm::Check(env);
             if (!window || surface) {
@@ -389,7 +389,7 @@ namespace kiln::android {
                 }
                 // Java releases the input on immediate refusal or on the last onClosed.
                 const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(), jlong(token),
-                    jlong(source ? source->recording : 0), jint(size.width), jint(size.height), jboolean(processedTarget), jlong(lease));
+                    jlong(source ? source->recording : 0), jint(size.width), jint(size.height), jboolean(processedTarget), jlong(lease), jint(outputTransform));
                 jvm::Check(env);
                 if (success && source && (source->persistent || processedTarget)) {
                     source->released = [peer = d->java, handle, recording = source->recording](std::uint64_t next) {
@@ -412,6 +412,19 @@ namespace kiln::android {
         d->encoderStarted = {};
         return false;
     }
+    int SetDirectVideoEncoderTransform(std::uint64_t handle, int outputTransform, SensorVideoSource& source) {
+        auto d = Find(handle);
+        if (!d || !d->java || d->closed || !d->open || !d->encoderToken) return 0;
+        try {
+            auto* env = jvm::Env();
+            const auto method = jvm::detail::Method(env, Bridge(env), "setEncoderTransform", "(JJI)I");
+            const auto accepted = env->CallIntMethod(d->java.get(), method, jlong(d->encoderToken), jlong(source.recording), jint(outputTransform));
+            jvm::Check(env);
+            if (accepted == 2) d->encoderStarted = std::move(source.started);
+            return accepted;
+        } catch (const std::exception&) { return 0; }
+    }
+
     void UpdateDirectVideoRequest(std::uint64_t handle, const media::CameraRequest& request, std::optional<media::CameraTrigger> trigger) {
         auto d = Find(handle);
         if (!d || !d->java || d->closed || !d->open) return;

@@ -651,6 +651,11 @@ namespace kiln::media {
             return MirrorsLens(options.previewMirrorMode, sensor ? sensor->facing : info.facing);
         }
 
+        bool VideoMirrored(MirrorMode mode) const {
+            const auto* sensor = Physical(outputs.physicalCameras.videoCapture);
+            return !highSpeedProfile && MirrorsLens(mode, sensor ? sensor->facing : info.facing);
+        }
+
         bool IsAnalysisViewfinder(CameraPreviewStream stream) const {
             return analysis->coordinates == AnalysisCoordinates::ViewReferenced && options.imageAnalysis->viewfinder == stream;
         }
@@ -2139,6 +2144,10 @@ namespace kiln::media {
             return;
         }
         if (const auto* video = options.videoCapture ? &*options.videoCapture : nullptr) {
+            if (!IsMirrorMode(video->mirrorMode)) {
+                m.OnError(CameraState::Error::StreamConfig, "Unknown video mirror mode.");
+                return;
+            }
             // Recorder.Builder.build refuses formats the device doesn't encode.
             if ((!video->videoMimeType.empty() && !std::ranges::contains(SupportedRecordingVideoMimeTypes(), video->videoMimeType)) ||
                 (!video->audioMimeType.empty() && !std::ranges::contains(SupportedRecordingAudioMimeTypes(), video->audioMimeType)) ||
@@ -2731,6 +2740,22 @@ namespace kiln::media {
             m->outputs.hlgDisplayMirrored = current;
             m->Configure();
         }
+        return true;
+    }
+    MirrorMode Camera::VideoMirrorMode() const {
+        return m_Impl->options.videoCapture ? m_Impl->options.videoCapture->mirrorMode : MirrorMode::Off;
+    }
+    bool Camera::SetVideoMirrorMode(MirrorMode mode) {
+        auto m = m_Impl;
+        auto& options = m->options.videoCapture;
+        if (!IsMirrorMode(mode) || m->disposed || !options || (m->group && m->group->compositor)) return false;
+        if (mode == options->mirrorMode) return true;
+        const bool desired = m->VideoMirrored(mode);
+        if (auto active = m->recording.lock(); active && !active->finished && !active->stopping &&
+                desired != m->VideoMirrored(options->mirrorMode)) {
+            if (!Host().setRecordingMirror || !Host().setRecordingMirror(active->handle, desired)) return false;
+        }
+        if (!m->disposed) options->mirrorMode = mode;
         return true;
     }
     bool Camera::SetExtensionStrength(int strength) {
@@ -3619,6 +3644,7 @@ namespace kiln::media {
         }
         auto profile = Host().recordingProfile ? Host().recordingProfile(m.info.id, config.size) : std::nullopt;
         const auto& wanted = *m.options.videoCapture;
+        config.displayMirrored = m.VideoMirrored(wanted.mirrorMode) && !(m.group && m.group->compositor);
         const auto encoders = Host().recordingEncoders ? Host().recordingEncoders() : detail::RecordingEncoders{};
         // An HDR encoder is selected with the camera; its sound goes by the same rules.
         if (profile && m.hdrVideo) profile->video.clear();

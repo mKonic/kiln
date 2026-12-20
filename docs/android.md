@@ -1718,6 +1718,13 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   all cameras or none. The same transform is used for taps and view-referenced analysis.
   This does not mirror stills or recordings. C (`kiln_camera_set_preview_mirror_mode`), kiln++
   and Rust can set the mode after remembering a camera, including before attaching its preview.
+* **Recording mirroring.** `VideoCaptureOptions::mirrorMode` defaults to `Off`. Use
+  `SetVideoMirrorMode` to change the recorded image without changing the preview. For MP4 the
+  reflection is horizontal after applying the file's orientation. An ordinary active recording
+  can switch to a processed camera input without replacing its codec or muxer. Constrained
+  high-speed recording keeps its direct input, and composed pairs keep their per-layer scales.
+  A direct HDR app effect must implement `SurfaceProcessor::UpdateOutputTransform` to accept a
+  live change. C uses `kiln_camera_set_video_mirror_mode`; kiln++ and Rust expose the same modes.
 * **ViewPort.** Set `CameraOptions::viewPort` to share one sensor crop across ordinary preview,
   analysis, JPEG (including Ultra HDR) and RAW. Choose an aspect ratio and target rotation, then fit the
   common field of view or crop it with center, start or end alignment. The preview displays that

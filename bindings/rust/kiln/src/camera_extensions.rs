@@ -403,6 +403,19 @@ impl Camera {
             raw_file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr), display_rotation, callback.into_callback()) };
     }
 
+    /// Set the recording's mirror mode, independent of the preview.
+    pub fn set_video_mirror_mode(&self, mode: CameraMirrorMode) -> bool {
+        unsafe { sys::kiln_camera_set_video_mirror_mode(self.0, mode as i32) }
+    }
+    pub fn video_mirror_mode(&self) -> Option<CameraMirrorMode> {
+        match unsafe { sys::kiln_camera_get_video_mirror_mode(self.0) } {
+            0 => Some(CameraMirrorMode::Off),
+            1 => Some(CameraMirrorMode::On),
+            2 => Some(CameraMirrorMode::OnFrontOnly),
+            _ => None,
+        }
+    }
+
     /// Set the preview's mirror mode on Android API 33 and newer.
     pub fn set_preview_mirror_mode(&self, mode: CameraMirrorMode) -> bool {
         unsafe { sys::kiln_camera_set_preview_mirror_mode(self.0, mode as i32) }

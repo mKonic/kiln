@@ -362,6 +362,55 @@ TEST(CameraAnalysisCoordinatesFollowVisibleMatchingPreviewAndIgnoreOldWindows) {
     CHECK(!transform); // No calibration from analysis's logical sensor to the physical preview.
 }
 
+TEST(CameraRecorderMirrorSwapsOnlyTheMetadataQuarterTurnAxis) {
+    const ui::IntRect crop{20, 30, 560, 410};
+    for (const int degrees : {0,90,180,270}) {
+        const auto mp4 = media::detail::RecordingBufferTransform(0, degrees, crop, true);
+        CHECK(mp4.rotation == 0 && mp4.sensorCrop == crop);
+        CHECK(mp4.mirror == (degrees % 180 == 0) && mp4.mirrorVertically == (degrees % 180 != 0));
+        CHECK_EQ(media::detail::PackCameraLayerOrientation(mp4), degrees % 180 == 0 ? 360 : 720);
+        const auto webm = media::detail::RecordingBufferTransform(degrees, 0, crop, true);
+        CHECK(webm.rotation == degrees && webm.mirror && !webm.mirrorVertically && webm.sensorCrop == crop);
+        CHECK_EQ(media::detail::PackCameraLayerOrientation(webm), degrees + 360);
+        CHECK_EQ(media::detail::PackCameraLayerOrientation(media::detail::RecordingBufferTransform(degrees, 0, crop, false)), degrees);
+    }
+}
+
+TEST(CameraRecorderMirrorUpdatesAnActiveVideoWithoutChangingPreviewOrFinalizing) {
+    FakeCamera fake;
+    fake.info.facing = LensFacing::Front;
+    fake.Install();
+    std::optional<RecordingConfig> recorded;
+    int opens = 0, stops = 0;
+    std::vector<bool> updates;
+    RecordingCallbacks callbacks;
+    bool accepts = true;
+    auto host = GetCameraHost();
+    host.startRecording = [&](std::uint64_t, const RecordingConfig& config, RecordingCallbacks cb) {
+        recorded = config;
+        callbacks = std::move(cb);
+        return std::uint64_t(++opens);
+    };
+    host.stopRecording = [&](std::uint64_t) { ++stops; };
+    host.setRecordingMirror = [&](std::uint64_t id, bool mirrored) { CHECK(id == 1); updates.push_back(mirrored); return accepts; };
+    SetCameraHost(std::move(host));
+    Camera camera("0", {.videoCapture = VideoCaptureOptions{.mirrorMode=MirrorMode::OnFrontOnly}});
+    fake.callbacks.onOpened();
+    auto recording = camera.StartRecording({.file="active.mp4"}, false, {});
+    CHECK(recording.Active() && recorded && recorded->displayMirrored);
+    CHECK(camera.SetVideoMirrorMode(MirrorMode::On)); // Same effective mode for this source.
+    CHECK(updates.empty());
+    CHECK(camera.SetVideoMirrorMode(MirrorMode::Off));
+    CHECK((updates == std::vector{false}) && recording.Active() && stops == 0);
+    accepts = false;
+    CHECK(!camera.SetVideoMirrorMode(MirrorMode::On) && camera.VideoMirrorMode() == MirrorMode::Off);
+    CHECK((updates == std::vector{false,true}) && fake.opens == 1 && opens == 1);
+    CHECK(camera.PreviewMirrorModeFlow().Value() == MirrorMode::OnFrontOnly && camera.PreviewLensFacing() == LensFacing::Front);
+    recording.Stop();
+    if (callbacks.onFinished) callbacks.onFinished(VideoRecordEvent::Error::None, {}, {});
+    CHECK(!recording.Active() && stops == 1);
+}
+
 TEST(CameraPreviewMirrorHonorsApi33AndUpdatesVisibleAnalysisCoordinates) {
     FakeCamera fake;
     fake.info.yuvSizes = { {640, 480} };

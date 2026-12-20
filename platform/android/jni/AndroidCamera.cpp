@@ -1382,6 +1382,8 @@ namespace kiln::android {
             std::shared_ptr<RecordingSourceStamp> videoStamp;
             std::optional<media::detail::RecordingFrameMatch> directStarts;
             kiln::Function<bool(std::uint64_t)> sourceReleased; // main looper, including after camera close
+            bool switchingMirror = false; // camera dispatcher only, codec kept while old producer retires
+            rt::Job mirrorJob, finishJob;
             std::int64_t videoOffsetUs = 0;
             std::atomic<int> amplitude{ 0 };          // 0..32767
             std::atomic<media::RecordingStats::AudioState> audioState{ media::RecordingStats::AudioState::Disabled };
@@ -1883,33 +1885,50 @@ namespace kiln::android {
             return Support::Unknown;
         }
 
+        auto RecorderBufferTransforms(const media::RecordingConfig& config, bool mirrored) {
+            media::detail::CameraLayerTransforms transforms{};
+            transforms[0] = media::detail::RecordingBufferTransform(config.pixelRotation, config.orientationHint, config.sensorCrop, mirrored);
+            return transforms;
+        }
+
+        auto RecorderSharedTransforms(const media::RecordingConfig& config, bool mirrored) {
+            auto transforms = config.encoderTransforms;
+            const auto axes = media::detail::RecordingBufferTransform(0, config.orientationHint, {}, mirrored);
+            transforms[0].mirror = axes.mirror;
+            transforms[0].mirrorVertically = axes.mirrorVertically;
+            return transforms;
+        }
+
+        auto MatchSensorClock(const std::shared_ptr<Recorder>& r) {
+            return [weak = std::weak_ptr(r)](std::int64_t sensorNs, bool realtime) {
+                const auto recorder = weak.lock();
+                if (!recorder) return false;
+                const auto now = SystemClocks();
+                // REALTIME means elapsedRealtimeNanos. Anchor UNKNOWN to this attachment.
+                const auto mapped = realtime ? sensorNs / 1000 - (now.realtimeUs - now.uptimeUs) : now.uptimeUs;
+                std::lock_guard lock(recorder->muxMutex);
+                if (!recorder->directStarts) return false;
+                recorder->directStarts->Started(sensorNs, mapped);
+                return true;
+            };
+        }
+
         bool AttachDirectEncoder(const std::shared_ptr<Recorder>& r, std::uint64_t camera) {
             // The processor forwards the SurfaceTexture's sensor time even on API 31/32,
             // which cannot request a monotonic output timestamp base.
             const bool viewport = !r->config.sensorCrop.Empty();
-            const bool sensorClock = r->config.persistent || UsesSensorRecordingClock(camera) || viewport;
+            const int transform = r->processor ? 0 : media::detail::PackCameraLayerOrientation(
+                RecorderBufferTransforms(r->config, r->config.displayMirrored)[0]);
+            const bool sensorClock = r->config.persistent || UsesSensorRecordingClock(camera) || viewport || transform != 0;
             SensorVideoSource source{ .recording = r->id, .persistent = r->config.persistent };
-            if (sensorClock) {
-                source.started = [weak = std::weak_ptr(r)](std::int64_t sensorNs, bool realtime) {
-                    const auto recorder = weak.lock();
-                    if (!recorder) return false;
-                    const auto now = SystemClocks();
-                    // REALTIME is elapsedRealtimeNanos. UNKNOWN has no specified relation
-                    // to any system clock: anchor it to this attachment's first capture.
-                    const auto mapped = realtime ? sensorNs / 1000 - (now.realtimeUs - now.uptimeUs) : now.uptimeUs;
-                    std::lock_guard lock(recorder->muxMutex);
-                    if (!recorder->directStarts) return false;
-                    recorder->directStarts->Started(sensorNs, mapped);
-                    return true;
-                };
-            }
-            const bool processedTarget = (r->config.hdrEncoder && r->processor) || viewport;
+            if (sensorClock) source.started = MatchSensorClock(r);
+            const bool processedTarget = bool(r->processor);
             const auto sensorSize = viewport ? r->config.sensorInputSize : r->config.size;
             // Keep the codec sink and app processor together until the last Camera2
             // producer releases the input, even if the file has already finalized.
             if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->CameraTarget() }, sensorSize, [id = r->id] {
                     StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
-                }, sensorClock || processedTarget ? &source : nullptr, processedTarget, r->processor ? r : nullptr)) return false;
+                }, sensorClock || processedTarget ? &source : nullptr, processedTarget, r->processor ? r : nullptr, transform)) return false;
             r->sourceReleased = std::move(source.released);
             if (sensorClock) {
                 std::lock_guard lock(r->muxMutex);
@@ -2047,6 +2066,18 @@ namespace kiln::android {
             r->id = g_NextRecorder++;
             r->camera = camera;
             r->config = config;
+            auto makeProcessor = [&] {
+                auto size = config.sensorInputSize.width > 0 ? config.sensorInputSize : config.size;
+                return CreateCameraCompositor(std::span(&size, 1), [id = r->id] {
+                    StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
+                });
+            };
+            r->processor = config.processor;
+            if (!direct && !config.compositor && !r->processor && config.displayMirrored) {
+                r->processor = makeProcessor();
+                const std::array layers{media::CameraCompositionSettings{}};
+                if (!r->processor || !r->processor->Input(0).nativeWindow || !r->processor->SetComposition(layers)) return 0;
+            }
             r->limits = { config.fileSizeLimitBytes, config.durationLimitMs };
             r->callbacks = std::move(callbacks);
             r->main = d ? d->main : &rt::Dispatcher::Main();
@@ -2054,7 +2085,7 @@ namespace kiln::android {
             // straight to the encoder are on uptime. A direct session times its own frames.
             if (!direct || config.compositor) {
                 const bool realtime = direct ? DirectVideoSensorRealtime(camera) : d ? d->realtimeTimestamps : extClock.value_or(false);
-                r->timebase.emplace((config.compositor || config.processor) && realtime, InconsistentCameraTimebase());
+                r->timebase.emplace((config.compositor || r->processor) && realtime, InconsistentCameraTimebase());
             }
             r->muted = config.muted;
             const auto reject = [&](media::VideoRecordEvent::Error error, const char* message) {
@@ -2080,7 +2111,7 @@ namespace kiln::android {
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_STANDARD, HdrColorStandard(hdr->range));
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_TRANSFER, HdrColorTransfer(hdr->range));
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_RANGE, media::stream::kColorRangeLimited);
-            } else if (config.compositor || config.processor || UsesSensorRecordingClock(camera)) { // the latter: an SDR KilnCameraRecordingProcessor
+            } else if (config.compositor || r->processor || config.displayMirrored || UsesSensorRecordingClock(camera)) { // the latter: an SDR KilnCameraRecordingProcessor
                 // Frames drawn by OpenGL carry no data space, and an encoder would guess one
                 // (MediaCodecDefaultDataSpaceQuirk): BT.709, SDR video, limited range.
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_COLOR_STANDARD, 1);
@@ -2114,10 +2145,8 @@ namespace kiln::android {
                 __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: no %s encoder for %dx%d", mime, config.size.width, config.size.height);
                 return 0;
             }
-            if ((r->processor = config.processor)) {
-                media::detail::CameraLayerTransforms transforms{};
-                transforms[0] = { config.pixelRotation, false, config.sensorCrop };
-                if (!r->processor->SetEncoder({ .nativeWindow = r->input }, transforms))
+            if (r->processor) {
+                if (!r->processor->SetEncoder({ .nativeWindow = r->input }, RecorderBufferTransforms(config, config.displayMirrored)))
                     return reject(media::VideoRecordEvent::Error::RecorderError, "The recording's video processor cannot reach the encoder.");
             }
             if (d && !direct && !config.compositor && PreflightRecording(*d, r->CameraTarget()) == media::CameraSessionSupport::Unsupported)
@@ -2190,10 +2219,10 @@ namespace kiln::android {
             if (config.compositor) {
                 // Both Camera2 sessions keep their existing processor inputs. The encoder
                 // receives the composited output instead of a third camera target.
-                if (!config.compositor->SetEncoder({ .nativeWindow = r->CameraTarget() }, config.encoderTransforms)) return 0;
+                if (!config.compositor->SetEncoder({ .nativeWindow = r->CameraTarget() }, RecorderSharedTransforms(config, config.displayMirrored))) return 0;
             } else if (!direct) {
                 d->recordWindow = r->CameraTarget();
-                d->recordingLease = r->processor ? r : nullptr;
+                d->recordingLease = std::make_shared<std::shared_ptr<Recorder>>(r);
                 if (!Configure(camera, d->lastOutputs, d->settings, false)) {
                     d->recordWindow = nullptr;
                     d->recordingLease.reset();
@@ -2267,7 +2296,7 @@ namespace kiln::android {
             stamp->realtime = d->realtimeTimestamps;
             SetRecordingStamp(*d, stamp);
             d->recordWindow = r.CameraTarget();
-            d->recordingLease = r.processor ? it->second : nullptr;
+            d->recordingLease = std::make_shared<std::shared_ptr<Recorder>>(it->second);
             if (!Configure(camera, d->lastOutputs, d->settings, false)) {
                 d->recordWindow = nullptr;
                 d->recordingLease.reset();
@@ -2279,6 +2308,100 @@ namespace kiln::android {
             r.sourceReleased = {};
             r.SetVideoSource(true, std::move(stamp));
             r.RequestKeyFrame();
+            return true;
+        }
+
+        bool SetRecordingMirror(std::uint64_t id, bool mirrored) {
+            const auto found = g_Recorders.find(id);
+            if (found == g_Recorders.end() || found->second->stopping) return false;
+            const auto r = found->second;
+            if (r->config.displayMirrored == mirrored) return true;
+            const auto transforms = RecorderBufferTransforms(r->config, mirrored);
+            if (r->switchingMirror) {
+                r->config.displayMirrored = mirrored; // The pending attach reads the latest transform.
+                return true;
+            }
+            if (r->config.compositor) {
+                if (!r->config.compositor->SetEncoder({.nativeWindow = r->input}, RecorderSharedTransforms(r->config, mirrored))) return false;
+            } else if (r->processor) {
+                if (!r->processor->SetEncoder({.nativeWindow = r->input}, transforms)) return false;
+            } else if (IsDirectVideoCamera(r->camera)) {
+                SensorVideoSource source{.recording = id, .started = MatchSensorClock(r)};
+                const auto result = SetDirectVideoEncoderTransform(r->camera, media::detail::PackCameraLayerOrientation(transforms[0]), source);
+                if (!result) return false;
+                if (result == 2) {
+                    {
+                        std::lock_guard lock(r->muxMutex);
+                        r->timebase.reset();
+                        r->pendingVideo.reset();
+                        r->directStarts.emplace();
+                    }
+                    r->mirrorJob = rt::Launch(*r->main, [](std::weak_ptr<Recorder> pending) -> rt::Task<> {
+                        co_await rt::Delay(Recorder::kCodecDrainLimitUs / 1000);
+                        const auto r = pending.lock();
+                        if (!r || r->stopping) co_return;
+                        bool waiting;
+                        {
+                            std::lock_guard lock(r->muxMutex);
+                            waiting = r->directStarts.has_value();
+                        }
+                        if (waiting) StopRecording(r->id, media::VideoRecordEvent::Error::RecorderError);
+                    }(r));
+                }
+            } else {
+                const auto d = Find(r->camera);
+                if (!d || !d->device || d->lost || d->recordWindow != r->input) return false;
+                const auto size = r->config.size;
+                auto processor = CreateCameraCompositor(std::span(&size, 1), [id] {
+                    StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
+                });
+                const std::array layers{media::CameraCompositionSettings{}};
+                if (!processor || !processor->Input(0).nativeWindow || !processor->SetComposition(layers)) return false;
+                auto* input = static_cast<ANativeWindow*>(processor->Input(0).nativeWindow);
+                if (PreflightRecording(*d, input) == media::CameraSessionSupport::Unsupported) return false;
+                const auto previous = std::exchange(d->recordingLease, std::make_shared<std::shared_ptr<Recorder>>(r));
+                const auto retired = std::weak_ptr(previous);
+                r->SetVideoSource(false);
+                auto stamp = std::make_shared<RecordingSourceStamp>();
+                stamp->realtime = d->realtimeTimestamps;
+                SetRecordingStamp(*d, stamp);
+                d->recordWindow = input;
+                r->processor = std::move(processor);
+                if (!Configure(r->camera, d->lastOutputs, d->settings, false)) {
+                    // A failed replacement may have reached Camera2; leave its lease intact.
+                    d->recordWindow = nullptr;
+                    d->recordingLease.reset();
+                    SetRecordingStamp(*d, {});
+                    Configure(r->camera, d->lastOutputs, d->settings, false);
+                    StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
+                    return false;
+                }
+                r->switchingMirror = true;
+                const auto deadline = r->NowUs() + Recorder::kCodecDrainLimitUs;
+                r->mirrorJob = rt::Launch(*r->main, [](std::weak_ptr<Recorder> weak, std::weak_ptr<void> retired,
+                        std::shared_ptr<RecordingSourceStamp> stamp, std::int64_t deadline) -> rt::Task<> {
+                    do {
+                        co_await rt::Delay(10);
+                        auto r = weak.lock();
+                        if (!r || r->stopping || !r->switchingMirror) co_return;
+                        if (r->NowUs() >= deadline) {
+                            StopRecording(r->id, media::VideoRecordEvent::Error::RecorderError);
+                            co_return;
+                        }
+                        if (!retired.expired()) continue;
+                        r->switchingMirror = false;
+                        if (!r->processor->SetEncoder({.nativeWindow = r->input}, RecorderBufferTransforms(r->config, r->config.displayMirrored))) {
+                            StopRecording(r->id, media::VideoRecordEvent::Error::RecorderError);
+                            co_return;
+                        }
+                        r->SetVideoSource(true, std::move(stamp));
+                        r->RequestKeyFrame();
+                        co_return;
+                    } while (true);
+                }(r, retired, std::move(stamp), deadline));
+            }
+            r->config.displayMirrored = mirrored;
+            r->RequestKeyFrame();
             return true;
         }
 
@@ -2315,6 +2438,7 @@ namespace kiln::android {
             g_Recorders.erase(it);
             r->codecDrainDeadlineUs = r->NowUs() + Recorder::kCodecDrainLimitUs;
             r->stopping = true;
+            r->mirrorJob.Cancel();
             const bool directHdrEffect = r->config.hdrEncoder && r->processor;
             if (r->processor && !directHdrEffect) r->processor->SetEncoder({}, {});
             if (r->config.compositor) {
@@ -2333,7 +2457,7 @@ namespace kiln::android {
                 // graph and wait for the last session using it before asking the app to release it.
                 // Don't wait on this looper: Camera2 posts its session-closed callbacks here.
                 auto& dispatcher = *r->main;
-                rt::Launch(dispatcher, [](std::shared_ptr<Recorder> recorder, Recorder::Error error) -> rt::Task<> {
+                r->finishJob = rt::Launch(dispatcher, [](std::shared_ptr<Recorder> recorder, Recorder::Error error) -> rt::Task<> {
                     bool released = true;
                     while (recorder->sourceReleased && !recorder->sourceReleased(0)) {
                         if (recorder->NowUs() >= recorder->codecDrainDeadlineUs) {
@@ -2348,7 +2472,7 @@ namespace kiln::android {
                     // stop the effect on onClosed even if codec finalization finishes first.
                     if (released) recorder->processor->SetEncoder({}, {});
                     FinishRecording(std::move(recorder), error);
-                }(std::move(r), reason));
+                }(r, reason));
                 return;
             }
             FinishRecording(std::move(r), reason);
@@ -2531,6 +2655,7 @@ namespace kiln::android {
         h.muteRecording = MuteRecording;
         h.stopRecording = [](std::uint64_t id) { StopRecording(id); };
         h.bindRecordingSource = BindRecordingSource;
+        h.setRecordingMirror = SetRecordingMirror;
         h.createCompositor = CreateCameraCompositor;
         h.saveStillMediaStore = StoreCameraStill;
         h.writeStillExif = WriteStillExif;

@@ -37,12 +37,27 @@ namespace kiln::media::detail {
             ui::PlatformSurface Input(int) const override { return input; }
             bool SetPreview(ui::PlatformSurface s, const CameraLayerTransforms&) override { return !s.nativeWindow; }
             bool SetComposition(std::span<const CameraCompositionSettings>) override { return false; }
-            bool SetEncoder(ui::PlatformSurface output, const CameraLayerTransforms&) override {
+            bool SetEncoder(ui::PlatformSurface output, const CameraLayerTransforms& t) override {
                 if (closed) return !output.nativeWindow;
-                if (stream.output == output) return !output.nativeWindow || input.nativeWindow;
+                if (!output.nativeWindow) { Detach(); return true; }
+                auto next = stream;
+                next.output = output;
+                next.outputRotationDegrees = t[0].rotation;
+                next.outputMirrored = t[0].mirror;
+                next.outputMirroredVertically = t[0].mirrorVertically;
+                next.outputSize = next.size;
+                if (t[0].rotation % 180 != 0) std::swap(next.outputSize.width, next.outputSize.height);
+                if (stream.output == output) {
+                    if (!input.nativeWindow) return false;
+                    if (stream.outputRotationDegrees == next.outputRotationDegrees && stream.outputMirrored == next.outputMirrored &&
+                            stream.outputMirroredVertically == next.outputMirroredVertically) return true;
+                    try { if (!effect->surfaceProcessor->UpdateOutputTransform(next)) return false; }
+                    catch (...) { return false; }
+                    stream = std::move(next);
+                    return true;
+                }
                 Detach();
-                if (!output.nativeWindow) return true;
-                stream.output = output;
+                stream = std::move(next);
                 std::string message = "The HDR effect gave the camera no encoder input.";
                 try { input = effect->surfaceProcessor->Start(stream); }
                 catch (const std::exception& e) { message = e.what(); }
@@ -85,12 +100,12 @@ namespace kiln::media::detail {
                 return !s.nativeWindow && SetDisplay({}, {}, 0, false, {});
             }
             bool SetDisplay(ui::PlatformSurface s, ui::IntSize size, int rotation, bool mirrored, std::shared_ptr<void> owner) override {
-                return Connect(0, s, size, rotation, mirrored, std::move(owner));
+                return Connect(0, s, size, rotation, mirrored, false, std::move(owner));
             }
             bool SetEncoder(ui::PlatformSurface s, const CameraLayerTransforms& t) override {
                 auto size = inputStream.size;
                 if (t[0].rotation % 180 != 0) std::swap(size.width, size.height);
-                return Connect(1, s, size, t[0].rotation, t[0].mirror, {});
+                return Connect(1, s, size, t[0].rotation, t[0].mirror, t[0].mirrorVertically, {});
             }
 
             static CameraEffectTargets Target(std::size_t slot) {
@@ -104,7 +119,7 @@ namespace kiln::media::detail {
                 session->RemoveOutput(Target(slot));
             }
             bool Connect(std::size_t slot, ui::PlatformSurface s, ui::IntSize size, int rotation, bool mirror,
-                         std::shared_ptr<void> owner) {
+                         bool mirrorVertically, std::shared_ptr<void> owner) {
                 if (!s.nativeWindow) { Disconnect(slot); return true; }
                 auto& route = outputs[slot];
                 if (closed || route.attaching || s == input || s == outputs[1 - slot].output) return false;
@@ -116,6 +131,7 @@ namespace kiln::media::detail {
                 description.outputSize = size;
                 description.outputRotationDegrees = rotation;
                 description.outputMirrored = mirror;
+                description.outputMirroredVertically = mirrorVertically;
                 route.output = s;
                 route.owner = std::move(owner);
                 route.attaching = true;

@@ -161,10 +161,16 @@ TEST(CameraHdrVideoRequiresAnExplicitlyCompatibleSurfaceEffect) {
     struct Reset { ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); } } reset;
     struct Effect final : SurfaceProcessor {
         bool supportsHlg = false;
-        int window = 0, starts = 0, stops = 0;
+        int window = 0, starts = 0, stops = 0, updates = 0;
         std::optional<Stream> stream;
         bool SupportsDynamicRange(DynamicRange range) const override { return supportsHlg && range == hlg; }
         kiln::ui::PlatformSurface Start(const Stream& s) override { stream = s; ++starts; return {&window}; }
+        bool UpdateOutputTransform(const Stream& s) override {
+            CHECK(stream && s.output == stream->output && s.dynamicRange == stream->dynamicRange);
+            stream = s;
+            ++updates;
+            return true;
+        }
         void Stop(const Stream& s) override { CHECK(stream && s.output == stream->output); ++stops; }
     };
     auto effect = std::make_shared<Effect>();
@@ -183,7 +189,7 @@ TEST(CameraHdrVideoRequiresAnExplicitlyCompatibleSurfaceEffect) {
     });
     CameraHost::Callbacks events;
     RecordingCallbacks recordEvents;
-    int opened = 0, codec = 0;
+    int opened = 0, codec = 0, hint = 0;
     std::shared_ptr<detail::CameraCompositor> processor;
     SetCameraHost({
         .cameras = [] { return std::vector<CameraInfo>{{.id="0", .sensorOrientation=90, .targetFrameRateRanges={{30,30}}}}; },
@@ -193,6 +199,7 @@ TEST(CameraHdrVideoRequiresAnExplicitlyCompatibleSurfaceEffect) {
         .startRecording = [&](auto, const RecordingConfig& c, RecordingCallbacks callbacks) {
             CHECK(c.hdrEncoder && c.hdrEncoder->range == hlg && c.processor && !c.compositor);
             processor = c.processor;
+            hint = c.orientationHint;
             CHECK(processor && processor->SetEncoder({&codec}, {}));
             CHECK(processor && processor->Input(0).nativeWindow == &effect->window);
             recordEvents = std::move(callbacks);
@@ -205,6 +212,12 @@ TEST(CameraHdrVideoRequiresAnExplicitlyCompatibleSurfaceEffect) {
             events = std::move(callbacks);
             return std::uint64_t(2);
         },
+        .setRecordingMirror = [&](auto id, bool mirror) {
+            CHECK(id == 3);
+            detail::CameraLayerTransforms transforms{};
+            transforms[0] = detail::RecordingBufferTransform(0, hint, {}, mirror);
+            return processor && processor->SetEncoder({&codec}, transforms);
+        },
     });
     CameraOptions options{.videoCapture = VideoCaptureOptions{}, .effects = {configEffect}, .hdrVideo = HdrVideoOptions{}};
     { const Camera rejected("0", options); CHECK(rejected.State().error == CameraState::Error::StreamConfig && !opened); }
@@ -216,6 +229,9 @@ TEST(CameraHdrVideoRequiresAnExplicitlyCompatibleSurfaceEffect) {
     auto recording = camera.StartRecording(FileOutputOptions{.file="hdr-effect.mp4"}, false, {});
     CHECK(recording.Active() && effect->starts == 1 && effect->stream && effect->stream->output.nativeWindow == &codec &&
         effect->stream->dynamicRange == hlg && effect->stream->cameraProfile == kHlg && effect->stream->sensorOrientation == 90);
+    CHECK(camera.SetVideoMirrorMode(MirrorMode::On));
+    CHECK(effect->updates == 1 && effect->starts == 1 && effect->stops == 0 && recording.Active());
+    CHECK(effect->stream && effect->stream->outputMirroredVertically && !effect->stream->outputMirrored);
     recording.Stop();
     CHECK(effect->stops == 1);
     if (processor) processor->Close();

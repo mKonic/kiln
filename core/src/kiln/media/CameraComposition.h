@@ -26,8 +26,21 @@ namespace kiln::media {
             int rotation = 0; // Clockwise in degrees, in the output's coordinate system.
             bool mirror = false;
             ui::IntRect sensorCrop; // Empty: full input buffer. Applied before rotation and output mirror.
+            bool mirrorVertically = false;
             bool operator==(const CameraLayerTransform&) const = default;
         };
+        // Encoder buffers with a container orientation hint do not have the display's axes.
+        // Horizontal display mirroring at a quarter turn is vertical in that buffer.
+        constexpr CameraLayerTransform RecordingBufferTransform(int pixelRotation, int orientationHint,
+                                                               ui::IntRect crop, bool displayMirror) {
+            const bool vertical = displayMirror && orientationHint % 180 != 0;
+            return {pixelRotation, displayMirror && !vertical, crop, vertical};
+        }
+        // Rotation stays in the remainder; existing EXTERNAL and Snapshot paths can still
+        // extract it modulo 360, independently of both reflection bits in the quotient.
+        constexpr int PackCameraLayerOrientation(const CameraLayerTransform& t) {
+            return (t.rotation % 360 + 360) % 360 + (t.mirror ? 360 : 0) + (t.mirrorVertically ? 720 : 0);
+        }
         using CameraLayerTransforms = std::array<CameraLayerTransform, 2>;
 
         // Owned by one camera group or extension session. Attach encoder and preview separately;

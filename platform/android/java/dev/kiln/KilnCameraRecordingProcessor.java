@@ -7,14 +7,14 @@ final class KilnCameraRecordingProcessor implements AutoCloseable {
     private final KilnCameraCompositor compositor;
     private Surface codec;
 
-    KilnCameraRecordingProcessor(Surface output, int width, int height, long profile, Runnable failed) {
+    KilnCameraRecordingProcessor(Surface output, int width, int height, long profile, int transform, Runnable failed) {
         // Camera2's 0x100..0x800 Dolby Vision profiles use an eight-bit base layer.
         long tenBit = profile >= 2 && profile <= 0x80 ? profile : 0;
         compositor = new KilnCameraCompositor(new int[]{width, height}, failed, tenBit);
         try {
-            // Preserve sensor orientation. The muxer already carries the rotation hint.
+            // Rotation/mirror is in the encoder's axes. The muxer may apply a later turn.
             compositor.setComposition(new float[]{1, 1, 0, 0, 1, 0, 0}, new int[]{0, 0});
-            compositor.setOutput(1, output, new int[]{0});
+            compositor.setOutput(1, output, new int[]{transform});
             codec = output;
         } catch (RuntimeException failure) {
             compositor.close();
@@ -23,6 +23,12 @@ final class KilnCameraRecordingProcessor implements AutoCloseable {
     }
 
     Surface input() { return compositor.inputSurface(0); }
+
+    boolean setTransform(int transform) {
+        if (codec == null) return false;
+        compositor.setOutput(1, codec, new int[]{transform});
+        return true;
+    }
 
     // Drain the last draw synchronously before rebind or MediaCodec EOS. Keep consuming
     // the old camera input until every referencing session has delivered onClosed.

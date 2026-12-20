@@ -68,6 +68,7 @@ final class KilnCameraSurfaceSession {
     private final boolean alwaysProcessRecording;
     private Size previewSize, recordingSize;
     private boolean waitingForEncoderRelease, externalEncoderProcessor;
+    private int encoderTransform;
     private final IdentityHashMap<Surface, KilnCameraRecordingProcessor> processors = new IdentityHashMap<>();
     private final IdentityHashMap<Surface, Long> inputLeases = new IdentityHashMap<>();
     private KilnCameraSessionJpeg jpeg;
@@ -311,7 +312,7 @@ final class KilnCameraSurfaceSession {
         return true;
     }
 
-    boolean setEncoder(Surface next, long token, long recording, int width, int height, boolean processedTarget, long inputLease) {
+    boolean setEncoder(Surface next, long token, long recording, int width, int height, boolean processedTarget, long inputLease, int transform) {
         if (!active() || (next != null && ((kind == Kind.REGULAR_PREVIEW && !regularRecording) || encoder != null || rejectsStabilizedHdr(controls)))) {
             if (next != null) next.release();
             if (inputLease != 0) nativeReleasePreview(inputLease);
@@ -320,9 +321,9 @@ final class KilnCameraSurfaceSession {
         Surface old = encoder;
         if (next == null && old == null) return true;
         final Size nextSize = next != null ? new Size(width, height) : null;
-        if (next != null && !processedTarget && (alwaysProcessRecording || needsHdrCopy(nextSize))) {
+        if (next != null && !processedTarget && (transform != 0 || alwaysProcessRecording || needsHdrCopy(nextSize))) {
             try {
-                next = processedEncoder(next, nextSize, token);
+                next = processedEncoder(next, nextSize, token, transform);
             } catch (RuntimeException failure) {
                 next.release();
                 if (inputLease != 0) nativeReleasePreview(inputLease);
@@ -348,6 +349,7 @@ final class KilnCameraSurfaceSession {
         detachProcessor(old);
         encoder = next;
         encoderToken = token;
+        encoderTransform = next != null ? transform : 0;
         recordingSize = nextSize;
         externalEncoderProcessor = next != null && processedTarget;
         boolean accepted = configure(role);
@@ -355,13 +357,33 @@ final class KilnCameraSurfaceSession {
         return accepted;
     }
 
+    int setEncoderTransform(long token, long recording, int transform) {
+        if (!active() || encoder == null || encoderToken != token || externalEncoderProcessor || kind == Kind.HIGH_SPEED)
+            return 0;
+        if (encoderTransform == transform) return 1;
+        final var processor = processors.get(encoder);
+        if (processor != null) {
+            // The same EGLSurface stays connected to the codec until the clip ends.
+            try { if (!processor.setTransform(transform)) return 0; }
+            catch (RuntimeException e) { return 0; }
+            encoderTransform = transform;
+            return 1;
+        }
+        // Reconfigure only once, on the first switch from a direct encoder to processing.
+        // configure waits for all old sessions to release the codec before EGL attaches.
+        encoderTransform = transform;
+        sensorRecording = recording;
+        awaitingFrame = recording != 0;
+        return configure() ? 2 : 0;
+    }
+
     private boolean needsHdrCopy(Size video) {
         // HDR sessions do not accept analysis; the support query also checks it for proposed graphs.
         return video != null && KilnCameraProcessingQuirk.hdrNeedsCopy(hdrProfile, video, previewSize);
     }
 
-    private Surface processedEncoder(Surface codec, Size video, long token) {
-        final var processor = new KilnCameraRecordingProcessor(codec, video.getWidth(), video.getHeight(), hdrProfile,
+    private Surface processedEncoder(Surface codec, Size video, long token, int transform) {
+        final var processor = new KilnCameraRecordingProcessor(codec, video.getWidth(), video.getHeight(), hdrProfile, transform,
             () -> main.post(() -> {
                 if (!closed && encoderToken == token && encoder != null) rejectEncoder(encoder);
             }));
@@ -418,7 +440,7 @@ final class KilnCameraSurfaceSession {
         if (e != null) {
             var target = new OutputConfiguration(e);
             if (kind != Kind.HIGH_SPEED && Build.VERSION.SDK_INT >= 33) {
-                if (kind == Kind.HDR) Api33.setProfile(target, streamProfile);
+                if (kind == Kind.HDR) Api33.setProfile(target, streamProfile, sensorRecording != 0);
                 else Api33.setRecordRole(target, role != 0, sensorRecording != 0);
             }
             surfaces.add(target);
@@ -449,7 +471,8 @@ final class KilnCameraSurfaceSession {
     private boolean configure(long role) {
         retire();
         waitingForEncoderRelease = false;
-        if (encoder != null && !externalEncoderProcessor && !processors.containsKey(encoder) && needsHdrCopy(recordingSize)) {
+        if (encoder != null && !externalEncoderProcessor && !processors.containsKey(encoder) &&
+                (encoderTransform != 0 || needsHdrCopy(recordingSize))) {
             // A preview can attach or change size after recording starts. Wait for every direct
             // Camera2 session to disconnect before the EGL compositor connects to the codec surface.
             for (Outputs old : allocated) if (old.encoder == encoder) {
@@ -457,7 +480,7 @@ final class KilnCameraSurfaceSession {
                 return true;
             }
             try {
-                encoder = processedEncoder(encoder, recordingSize, encoderToken);
+                encoder = processedEncoder(encoder, recordingSize, encoderToken, encoderTransform);
             } catch (RuntimeException failure) {
                 rejectEncoder(encoder);
                 return true; // the recording failed, not the newly attached preview
@@ -541,6 +564,7 @@ final class KilnCameraSurfaceSession {
         encoder = null;
         recordingSize = null;
         externalEncoderProcessor = false;
+        encoderTransform = 0;
         encoderToken = sensorRecording = 0;
         awaitingFrame = false;
         configure();
@@ -802,10 +826,9 @@ final class KilnCameraSurfaceSession {
             return KilnCameraDolbyVisionQuirk.streamProfile(profile, info.get(CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES));
         }
 
-        static void setProfile(OutputConfiguration target, long profile) {
+        static void setProfile(OutputConfiguration target, long profile, boolean sensorClock) {
             target.setDynamicRangeProfile(profile);
-            // Match the default Camera2 MediaCodec target clock, not the sensor clock.
-            target.setTimestampBase(OutputConfiguration.TIMESTAMP_BASE_MONOTONIC);
+            target.setTimestampBase(sensorClock ? OutputConfiguration.TIMESTAMP_BASE_SENSOR : OutputConfiguration.TIMESTAMP_BASE_MONOTONIC);
         }
     }
 

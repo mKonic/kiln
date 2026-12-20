@@ -314,7 +314,9 @@ final class KilnCameraCompositorGl implements AutoCloseable {
 
     private void drawLayer(Input input, Layer layer, int[] transforms, int take, int stride) {
         final int rotation = Math.floorMod(transforms[take], 360);
-        final boolean mirrored = transforms[take] >= 360;
+        final int mirrorFlags = transforms[take] / 360;
+        final float mirrorX = (mirrorFlags & 1) == 0 ? 1 : -1;
+        final float mirrorY = (mirrorFlags & 2) == 0 ? 1 : -1;
         int left = 0, bottom = input.height, width = input.width, height = input.height;
         if (stride == 5 && transforms[take + 3] > transforms[take + 1] && transforms[take + 4] > transforms[take + 2]) {
             left = transforms[take + 1];
@@ -338,8 +340,8 @@ final class KilnCameraCompositorGl implements AutoCloseable {
         }
         Matrix.translateM(outputToInput, 0, .5f, .5f, 0);
         Matrix.rotateM(outputToInput, 0, rotation, 0, 0, 1);
-        Matrix.scaleM(outputToInput, 0, Math.min(1, destAspect / sourceAspect) * (mirrored ? -1 : 1),
-                Math.min(1, sourceAspect / destAspect), 1);
+        Matrix.scaleM(outputToInput, 0, Math.min(1, destAspect / sourceAspect) * mirrorX,
+                Math.min(1, sourceAspect / destAspect) * mirrorY, 1);
         Matrix.translateM(outputToInput, 0, -.5f, -.5f, 0);
         Matrix.multiplyMM(combined, 0, input.matrix, 0, outputToInput, 0);
         if (fullRange >= 0 && Build.VERSION.SDK_INT >= 33)

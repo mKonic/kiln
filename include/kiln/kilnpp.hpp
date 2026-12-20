@@ -724,6 +724,11 @@ namespace kpp {
             if (!kiln_camera_get_stabilization(m_C, &mode)) return std::nullopt;
             return kiln_camera_stabilization_mode(mode);
         }
+        bool setVideoMirrorMode(kiln_camera_mirror_mode mode) { return kiln_camera_set_video_mirror_mode(m_C, mode); }
+        std::optional<kiln_camera_mirror_mode> videoMirrorMode() const {
+            const auto value = kiln_camera_get_video_mirror_mode(m_C);
+            return value < 0 ? std::nullopt : std::optional{kiln_camera_mirror_mode(value)};
+        }
         bool setPreviewMirrorMode(kiln_camera_mirror_mode mode) { return kiln_camera_set_preview_mirror_mode(m_C, mode); }
         std::optional<kiln_camera_mirror_mode> previewMirrorMode() const {
             const auto value = kiln_camera_get_preview_mirror_mode(m_C);

@@ -79,8 +79,9 @@ namespace kiln::android {
                     jvm::Check(env);
                     std::array<jint, 10> packed{};
                     for (std::size_t i = 0; i < count; ++i) {
-                        const auto& [rotation, mirror, crop] = transforms[i];
-                        packed[5 * i] = (rotation % 360 + 360) % 360 + (mirror ? 360 : 0);
+                        const auto& transform = transforms[i];
+                        const auto& crop = transform.sensorCrop;
+                        packed[5 * i] = media::detail::PackCameraLayerOrientation(transform);
                         packed[5 * i + 1] = crop.left;
                         packed[5 * i + 2] = crop.top;
                         packed[5 * i + 3] = crop.right;

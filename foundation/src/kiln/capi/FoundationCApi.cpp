@@ -3150,6 +3150,12 @@ KILN_API int32_t kiln_camera_get_preview_mirror_mode(kiln_camera* c) {
         return int32_t(rt::Composition::Current() ? rt::CollectAsState(flow, session).Get() : flow.Value());
     } CATCH(-1)
 }
+KILN_API bool kiln_camera_set_video_mirror_mode(kiln_camera* c, int32_t mode) {
+    TRY { return c && c->camera && c->camera->SetVideoMirrorMode(media::MirrorMode(mode)); } CATCH(false)
+}
+KILN_API int32_t kiln_camera_get_video_mirror_mode(kiln_camera* c) {
+    TRY { return c && c->camera ? int32_t(c->camera->VideoMirrorMode()) : -1; } CATCH(-1)
+}
 KILN_API void kiln_camera_preview_of(kiln_key key, const kiln_modifier* m, kiln_camera* c, bool tap, bool pinch) {
     TRY {
         if (!c || !c->camera) return;

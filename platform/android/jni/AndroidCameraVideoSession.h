@@ -28,7 +28,9 @@ namespace kiln::android {
     };
     bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output, ui::IntSize size = {},
                                kiln::Function<void()> failed = {}, SensorVideoSource* source = nullptr, bool processedTarget = false,
-                               const std::shared_ptr<void>& inputLease = {});
+                               const std::shared_ptr<void>& inputLease = {}, int outputTransform = 0);
+    // 0: rejected; 1: updated in-place; 2: waiting for a new sensor-timed source.
+    int SetDirectVideoEncoderTransform(std::uint64_t handle, int outputTransform, SensorVideoSource& source);
     void UpdateDirectVideoRequest(std::uint64_t handle, const media::CameraRequest& request, std::optional<media::CameraTrigger> trigger = {});
     void CloseDirectVideoCamera(std::uint64_t handle);
 }

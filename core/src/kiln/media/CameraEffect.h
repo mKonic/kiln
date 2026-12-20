@@ -49,6 +49,7 @@ namespace kiln::media {
             ui::IntSize outputSize;        // empty for the ordinary same-geometry processor contract
             int outputRotationDegrees = 0; // clockwise from camera buffer to the display buffer
             bool outputMirrored = false;   // horizontal after rotation
+            bool outputMirroredVertically = false; // encoder with a later quarter-turn orientation hint
         };
         virtual ~SurfaceProcessor() = default;
         // Opt in only for formats the processor preserves end-to-end. For HDR video the output
@@ -60,6 +61,9 @@ namespace kiln::media {
         // The surface the camera is to draw into, of the stream's size; none refuses it. One processor
         // can have several streams at once, told apart by their output.
         virtual ui::PlatformSurface Start(const Stream& stream) = 0;
+        // A direct HDR effect can update a transform without changing its Camera2 input or
+        // encoder output. Return false without changing output if a live update is unsupported.
+        virtual bool UpdateOutputTransform(const Stream&) { return false; }
         // The camera is done with it: stop drawing to the output before returning.
         virtual void Stop(const Stream& stream) = 0;
     };

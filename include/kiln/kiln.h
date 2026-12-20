@@ -1881,6 +1881,8 @@ KILN_API void kiln_camera_take_picture(kiln_camera* camera, const char* file, in
 /* On API 33+, changes both the displayed preview and its tap/analysis coordinates. */
 KILN_API bool kiln_camera_set_preview_mirror_mode(kiln_camera* camera, int32_t mode);
 KILN_API int32_t kiln_camera_get_preview_mirror_mode(kiln_camera* camera); /* -1 for an invalid handle. */
+KILN_API bool kiln_camera_set_video_mirror_mode(kiln_camera* camera, int32_t mode);
+KILN_API int32_t kiln_camera_get_video_mirror_mode(kiln_camera* camera);
 KILN_API void kiln_camera_preview_of(kiln_key key, const kiln_modifier* modifier, kiln_camera* camera, bool tap_to_focus, bool pinch_to_zoom);
 
 /* BasicTextField over a remembered text field state. */
