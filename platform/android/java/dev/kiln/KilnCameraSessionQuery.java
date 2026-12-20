@@ -82,7 +82,7 @@ final class KilnCameraSessionQuery {
                 if (role != 0) output.setStreamUseCase(role);
                 if (sensor != null) output.setPhysicalCameraId(sensor);
                 outputs.add(output);
-                recording |= kind == 1 || kind == 9;
+                recording |= kind == 1 || kind == 9 || kind == 11;
             }
             final var setup = manager.getCameraDeviceSetup(id);
             final var configuration = new SessionConfiguration(highSpeed ? SessionConfiguration.SESSION_HIGH_SPEED
@@ -100,7 +100,8 @@ final class KilnCameraSessionQuery {
             switch (kind) {
                 case 0: return new OutputConfiguration(size, SurfaceHolder.class);
                 case 1: return new OutputConfiguration(size, MediaCodec.class);
-                case 10: return new OutputConfiguration(size, SurfaceTexture.class);
+                case 10: // Preview effect.
+                case 11: return new OutputConfiguration(size, SurfaceTexture.class); // Video effect.
                 case 9: return copied ? new OutputConfiguration(size, SurfaceTexture.class)
                         : new OutputConfiguration(size, MediaCodec.class);
                 case 2: return new OutputConfiguration(ImageFormat.YUV_420_888, size);

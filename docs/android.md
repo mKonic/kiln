@@ -1462,8 +1462,9 @@ preview's size. An `ImageProcessor` changes full-size JPEG photos in the backgro
 EXIF data. Two effects can't cover the same output, and an effect on photos needs ordinary JPEG capture.
 A preview-only effect can also process the preview of a constrained high-speed session, or the
 SDR companion of an HDR recording. It does not process the recorded stream. Ordinary SDR feature
-groups can query a preview-only effect if the effect declares `inputIsSurfaceTexture` (as `OverlayEffect`
-does); they query the processor's input, not the embedded viewfinder. A `ConcurrentCameraComposition`
+groups can query preview and video effects if the effect declares `inputIsSurfaceTexture` (as `OverlayEffect`
+does). A shared effect replaces preview and video with a single stream at the resolved recording size;
+separate effects are queried as separate processor inputs. A `ConcurrentCameraComposition`
 can apply effects to its composed preview and recording via `ConcurrentCompositionOptions::effects`.
 Each target processes its own upright output, so a preview-only effect never appears in the recording.
 A grouped HLG preview and the video stream of a constrained or HDR session do not accept surface effects.

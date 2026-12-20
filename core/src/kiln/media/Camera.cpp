@@ -805,7 +805,7 @@ namespace kiln::media {
         }
 
         bool CanUseRegularOwner(StillBufferFormat format) const {
-            return Host().openRegularPreview && !group && sharedSize.width <= 0 && !outputs.privateAnalysis && options.physicalCameras.Empty() &&
+            return Host().openRegularPreview && !group && !videoEffect && sharedSize.width <= 0 && !outputs.privateAnalysis && options.physicalCameras.Empty() &&
                 (!options.videoCapture || !options.imageAnalysis) &&
                 (!options.imageCapture || (format == StillBufferFormat::Jpeg && options.imageCapture->flashMode != FlashMode::Screen));
         }
@@ -868,6 +868,8 @@ namespace kiln::media {
             if (features.videoOnly) {
                 if (!options.videoCapture || options.imageCapture || options.imageAnalysis) return false;
             } else if (preview.width <= 0 || preview.height <= 0) return false;
+            const bool sharedEffect = previewEffect && videoEffect == previewEffect && options.videoCapture;
+            const bool snapshots = TakesSnapshots();
 
             // SessionConfig treats required features as a set and preferred features as a
             // priority list. Validate before filtering choices with missing use cases.
@@ -901,15 +903,15 @@ namespace kiln::media {
                     } else if constexpr (std::is_same_v<T, CameraGroupDynamicRange>) {
                         // GroupableFeature.HDR_HLG10 applies to *all* bound preview/video
                         // streams. An SDR companion cannot satisfy a grouped HDR preview.
-                        if (value != CameraGroupDynamicRange::Hlg10 || previewEffect || options.imageAnalysis || options.imageCapture ||
+                        if (value != CameraGroupDynamicRange::Hlg10 || previewEffect || videoEffect || options.imageAnalysis || options.imageCapture ||
                             !Host().configure || !Host().close) return false;
                         if (features.videoOnly ? !Host().openHdrVideo :
                             (!Host().openHlgPreview || !Host().supportsHlgDisplay || !Host().supportsHlgDisplay())) return false;
                         choice.hlg = true;
                         return true;
                     } else {
-                        return options.imageCapture && (value == ImageCaptureFormat::Jpeg || value == ImageCaptureFormat::JpegUltraHdr) &&
-                            set(choice.still, value);
+                        return options.imageCapture && (value == ImageCaptureFormat::Jpeg || (!snapshots && value == ImageCaptureFormat::JpegUltraHdr)) &&
+                            (!stillEffect || value == ImageCaptureFormat::Jpeg) && set(choice.still, value);
                     }
                 }, feature);
             };
@@ -960,8 +962,9 @@ namespace kiln::media {
                     return {};
                 }
                 std::vector<CameraSessionStream> streams;
-                if (!features.videoOnly) streams.push_back({previewEffect ? Kind::ProcessedPreview : Kind::EmbeddedPreview, preview});
-                if (options.imageCapture) {
+                if (!features.videoOnly && !sharedEffect)
+                    streams.push_back({previewEffect ? Kind::ProcessedPreview : Kind::EmbeddedPreview, preview});
+                if (options.imageCapture && !snapshots) {
                     if (choice.still) {
                         const bool ultraHdr = *choice.still == ImageCaptureFormat::JpegUltraHdr;
                         resolved.stillFormat = ultraHdr ? StillBufferFormat::JpegR : StillBufferFormat::Jpeg;
@@ -976,7 +979,9 @@ namespace kiln::media {
                     streams.push_back({outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, outputs.analysisSize});
                 if (!options.videoCapture)
                     return QueryCameraSessionSupport(info.id, streams, parameters) == Support::Supported ? std::optional(resolved) : std::nullopt;
-                streams.push_back({CanUseRegularOwner(resolved.stillFormat) ? Kind::Recorder : Kind::Encoder});
+                // A shared preview/video effect replaces both inputs with one stream. A video-only
+                // effect replaces just the encoder target; its preview still has a separate input.
+                streams.push_back({videoEffect ? Kind::ProcessedVideo : CanUseRegularOwner(resolved.stillFormat) ? Kind::Recorder : Kind::Encoder});
                 auto accepts = [&](ui::IntSize size) {
                     if (size.width <= 0) return false;
                     streams.back().size = size;
@@ -1009,6 +1014,7 @@ namespace kiln::media {
             outputs.stillBufferFormat = resolved->stillFormat;
             if (options.imageCapture && resolved->features.still) options.imageCapture->outputFormat = *resolved->features.still;
             if (options.videoCapture) videoSize = resolved->encoderSize;
+            if (sharedEffect) sharedSize = videoSize;
             hlgPreview = resolved->features.hlg && !features.videoOnly;
             if (resolved->hdr) {
                 hdrVideo = std::move(resolved->hdr);
@@ -1514,7 +1520,9 @@ namespace kiln::media {
             if (m.group || !Host().createCompositor ||
                 (options.highSpeed && (!previewOnly || !options.highSpeed->withPreview)) ||
                 (options.hdrVideo && (!previewOnly || !options.hdrVideo->withSdrPreview)) ||
-                (options.featureGroup && (!previewOnly || options.featureGroup->videoOnly || !m.previewEffect->inputIsSurfaceTexture))) {
+                (options.featureGroup && ((m.previewEffect && !m.previewEffect->inputIsSurfaceTexture) ||
+                    (m.videoEffect && !m.videoEffect->inputIsSurfaceTexture) ||
+                    (m.previewEffect && options.featureGroup->videoOnly) || (m.videoEffect && !options.videoCapture)))) {
                 m.OnError(CameraState::Error::StreamConfig, "These camera outputs do not support the requested surface effects.");
                 return;
             }
@@ -2852,7 +2860,8 @@ namespace kiln::media {
         auto& m = *this;
         const bool secondary = stream == CameraPreviewStream::Secondary;
         if (secondary && m.outputs.physicalCameras.secondaryPreview.empty()) return;
-        if (surface.nativeWindow && m.options.featureGroup && (m.options.featureGroup->videoOnly || !embedded || size != ChoosePreviewSize(m.info.previewSizes, m.DefaultPreviewAspect()))) {
+        if (surface.nativeWindow && m.options.featureGroup && (m.options.featureGroup->videoOnly || !embedded ||
+                size != (m.sharedSize.width > 0 ? m.sharedSize : ChoosePreviewSize(m.info.previewSizes, m.DefaultPreviewAspect())))) {
             m.OnError(CameraState::Error::StreamConfig, m.options.featureGroup->videoOnly
                 ? "A video-only feature group cannot attach a preview."
                 : "The resolved Camera2 feature group needs its embedded preview size.");

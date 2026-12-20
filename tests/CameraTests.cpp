@@ -1797,6 +1797,57 @@ TEST(CameraPreviewEffectsPreserveDedicatedAndQueriedVideoTargets) {
     CHECK(fastOpened == 1 && hdrOpened == 1 && queries == 1 && processor->starts == 3 && processor->stops == 3);
 }
 
+TEST(CameraFeatureGroupQueriesItsActualVideoEffectTopology) {
+    using enum CameraEffectTargets;
+    using Kind = CameraSessionStreamKind;
+    struct Reset { ~Reset() { media::detail::SetCameraSessionQuery({}); } } reset;
+    struct Processor : SurfaceProcessor {
+        int window = 0;
+        ui::PlatformSurface Start(const Stream& s) override { CHECK(s.output.nativeWindow); return {&window}; }
+        void Stop(const Stream&) override {}
+    };
+    FakeCamera fake;
+    fake.info.previewSizes.push_back({1280,720});
+    fake.info.targetFrameRateRanges = {{30,30}};
+    fake.Install();
+    auto host = GetCameraHost();
+    host.createCompositor = [](auto, auto) { return std::make_shared<FakeStage>(); };
+    RecordingConfig recorded;
+    host.startRecording = [&](auto, const RecordingConfig& config, auto) { recorded = config; return std::uint64_t(1); };
+    host.stopRecording = [](auto) {};
+    SetCameraHost(std::move(host));
+    const auto effect = std::make_shared<CameraEffect>(CameraEffect{
+        .targets = VideoCapture, .surfaceProcessor = std::make_shared<Processor>(), .inputIsSurfaceTexture = true});
+    CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .effects = {effect},
+        .featureGroup = OrdinaryCameraFeatureGroup{.required = {Quality::Hd, std::pair{30,30}}} };
+    int queries = 0;
+    media::detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> targets, const CameraSessionParameters& params) {
+        ++queries;
+        const bool shared = effect->Has(Preview);
+        const bool only = options.featureGroup->videoOnly;
+        CHECK(targets.size() == ((only || shared) ? 1u : 2u));
+        if (!only && !shared) CHECK(targets.front().kind == Kind::EmbeddedPreview);
+        CHECK((targets.back().kind == Kind::ProcessedVideo && targets.back().size == ui::IntSize{1280,720}));
+        CHECK((params.targetFps == std::pair{30,30}));
+        return CameraSessionSupport::Supported;
+    });
+    int window = 0;
+    for (int scenario = 0; scenario < 3; ++scenario) {
+        if (scenario == 1) options.featureGroup->videoOnly = true;
+        if (scenario == 2) { effect->targets = Preview | VideoCapture; options.featureGroup->videoOnly = false; }
+        Camera camera("0", options);
+        if (!options.featureGroup->videoOnly)
+            camera.PreviewBinding(CameraPreviewStream::Primary).update({&window}, camera.PreviewSize(), true);
+        fake.callbacks.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open);
+        auto recording = camera.StartRecording(FileOutputOptions{.file = "group-effect.mp4"}, false, {});
+        CHECK((recording.Active() && recorded.size == ui::IntSize{1280,720}));
+        CHECK(bool(recorded.compositor) == (scenario == 2) && bool(recorded.processor) == (scenario != 2));
+        if (scenario == 2) CHECK(camera.PreviewSize() == recorded.size && fake.outputs.previewSize == recorded.size);
+    }
+    CHECK(queries == 3);
+}
+
 TEST(OverlayEffectDrawsOverFrames) {
     struct Frames final : media::detail::OverlayStream {
         int window = 0, closes = 0;

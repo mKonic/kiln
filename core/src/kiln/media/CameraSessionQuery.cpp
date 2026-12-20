@@ -24,9 +24,9 @@ namespace kiln::media {
         if (parameters.stabilization && (*parameters.stabilization < StabilizationMode::Off || *parameters.stabilization > StabilizationMode::Preview))
             return CameraSessionSupport::Unknown;
         if (!std::ranges::all_of(streams, [&](const auto& stream) {
-            if (stream.kind == CameraSessionStreamKind::Recorder &&
+            if ((stream.kind == CameraSessionStreamKind::Recorder || stream.kind == CameraSessionStreamKind::ProcessedVideo) &&
                 (parameters.highSpeed || !stream.physicalCameraId.empty())) return false;
-            return stream.kind >= CameraSessionStreamKind::Preview && stream.kind <= CameraSessionStreamKind::ProcessedPreview &&
+            return stream.kind >= CameraSessionStreamKind::Preview && stream.kind <= CameraSessionStreamKind::ProcessedVideo &&
                 stream.size.width > 0 && stream.size.height > 0 && stream.dynamicRangeProfile > 0 && stream.streamUseCase >= 0;
         })) return CameraSessionSupport::Unknown;
         // JPEG/R carries a gain map, but its Camera2 BLOB surface is not a ten-bit target.

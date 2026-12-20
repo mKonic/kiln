@@ -13,6 +13,7 @@ namespace kiln::media {
         Encoder, Yuv, PrivateAnalysis, Jpeg, JpegUltraHdr, Raw, P010, EmbeddedPreview,
         Recorder, // VideoCapture: SurfaceTexture on affected cameras, MediaCodec otherwise.
         ProcessedPreview, // A SurfaceTexture used by a preview-only effect.
+        ProcessedVideo, // Camera2 feeds a SurfaceTexture before VideoCapture (possibly shared with Preview).
     };
 
     struct CameraSessionStream {
