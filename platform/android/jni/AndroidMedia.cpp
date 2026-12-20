@@ -40,6 +40,7 @@
 #include <android/log.h>
 #include <dlfcn.h>
 #include <android/native_window.h>
+#include <android/native_window_jni.h>
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaDataSource.h>
 #include <media/NdkMediaExtractor.h>
@@ -68,6 +69,40 @@
 #include <vector>
 
 namespace kiln::android {
+    class ProtectedVideoViewBridge {
+    public:
+        static void Install() {
+            auto* env = jvm::Env();
+            const JNINativeMethod method{ "nativeSurface", "(JLandroid/view/Surface;)Z", reinterpret_cast<void*>(&Surface) };
+            jvm::detail::RegisterNatives(env, Class(), &method, 1);
+        }
+        static std::string SecureDecoder(const std::string& mime, AMediaFormat* format) {
+            try {
+                auto* env = jvm::Env();
+                static const auto method = jvm::detail::StaticMethod(env, Class(), "secureDecoder", "(Ljava/lang/String;III)Ljava/lang/String;");
+                const auto type = jvm::ToJava(env, mime);
+                std::int32_t width = 0, height = 0, profile = 0;
+                AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_WIDTH, &width);
+                AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_HEIGHT, &height);
+                AMediaFormat_getInt32(format, "profile", &profile);
+                const jvm::Local<jstring> name(static_cast<jstring>(env->CallStaticObjectMethod(Class(), method, type.get(), width, height, profile)), env);
+                jvm::Check(env);
+                return name ? jvm::ToString(env, name.get()) : std::string{};
+            } catch (const std::exception&) { return {}; }
+        }
+    private:
+        static jclass Class() {
+            static const auto cls = jvm::FindClass("dev/kiln/KilnProtectedVideoView");
+            return cls.get();
+        }
+        static jboolean JNICALL Surface(JNIEnv* env, jclass, jlong token, jobject surface) {
+            if (!surface) return media::detail::DeliverProtectedVideoWindow(std::uint64_t(token), std::nullopt);
+            auto* window = ANativeWindow_fromSurface(env, surface);
+            if (!window) return JNI_FALSE;
+            return media::detail::DeliverProtectedVideoWindow(std::uint64_t(token),
+                media::detail::ProtectedVideoWindow(std::shared_ptr<void>(window, [](void* w) { ANativeWindow_release(static_cast<ANativeWindow*>(w)); })));
+        }
+    };
 
     namespace {
         std::int64_t NowNs() {
@@ -717,6 +752,7 @@ namespace kiln::android {
             bool streamed = false;
             std::function<std::unique_ptr<SampleSource>()> makeReader;
             bool drmProtected = false;
+            bool secureDecoderRequired = false;
             std::shared_ptr<TrackDrmSession> drmSession; // Retained until after the codec drains and releases its crypto binding.
             std::shared_ptr<const media::stream::DrmInitData> streamProtection;
             std::optional<media::stream::Uuid> firstStreamKey;
@@ -799,7 +835,6 @@ namespace kiln::android {
                 if (renewal) renewal->Cancel();
                 m_Cv.notify_all();
                 m_Thread.join();
-                if (m_Window) ANativeWindow_release(m_Window);
             }
 
             void Load(media::EngineLoad load) override {
@@ -838,16 +873,32 @@ namespace kiln::android {
             void SetSurface(ui::PlatformSurface surface) override {
                 auto* w = static_cast<ANativeWindow*>(surface.nativeWindow);
                 if (w) ANativeWindow_acquire(w);
-                std::unique_lock lock(m_Mutex);
-                if (m_Window) ANativeWindow_release(m_Window);
-                m_Window = w;
-                ++m_SurfaceGeneration;
-                m_Cv.notify_all();
-                // The window may go once this returns: wait until the decoder let go of it.
-                if (!w) m_Cv.wait(lock, [this] { return m_AppliedSurface == m_SurfaceGeneration || m_Quit; });
+                SetOutput({ w ? std::shared_ptr<ANativeWindow>(w, ANativeWindow_release) : nullptr, false }, !w);
+            }
+            void SetProtectedSurface(std::optional<media::detail::ProtectedVideoWindow> surface) override {
+                // Retain the old secure window on the playback thread through codec teardown.
+                // Android's view callback does not wait on a network or DRM operation.
+                SetOutput({ surface ? std::static_pointer_cast<ANativeWindow>(surface->Owner()) : nullptr, bool(surface) }, false);
             }
 
         private:
+            struct VideoOutput {
+                std::shared_ptr<ANativeWindow> window;
+                bool protectedWindow = false;
+                media::detail::VideoOutputKind Kind() const {
+                    using Kind = media::detail::VideoOutputKind;
+                    return !window ? Kind::None : protectedWindow ? Kind::Protected : Kind::Ordinary;
+                }
+            };
+            void SetOutput(VideoOutput output, bool waitForRetirement) {
+                std::unique_lock lock(m_Mutex);
+                m_Output = std::move(output);
+                const auto generation = ++m_SurfaceGeneration;
+                m_Cv.notify_all();
+                // An ordinary surface owner can release its BufferQueue after returning.
+                if (waitForRetirement) m_Cv.wait(lock, [&] { return m_AppliedSurface >= generation || m_Quit; });
+            }
+
             using DrmWake = media::detail::DrmRenewalInbox;
             struct IdleDrmSession {
                 media::detail::DrmKeepaliveIdentity identity;
@@ -915,13 +966,9 @@ namespace kiln::android {
                     if (m_TrackSelectionChanged) trackSelection = m_TrackSelectionWanted;
                     m_TrackSelectionChanged = false;
                     auto text = std::exchange(m_TextWanted, std::nullopt);
-                    ANativeWindow* window = nullptr;
-                    bool surfaceChanged = m_AppliedSurface != m_SurfaceGeneration;
-                    std::uint64_t generation = m_SurfaceGeneration;
-                    if (surfaceChanged && m_Window) {
-                        window = m_Window;
-                        ANativeWindow_acquire(window);
-                    }
+                    const bool surfaceChanged = m_AppliedSurface != m_SurfaceGeneration;
+                    const std::uint64_t generation = m_SurfaceGeneration;
+                    auto output = surfaceChanged ? m_Output : VideoOutput{};
                     lock.unlock();
 
                     const auto now = media::detail::DrmKeepaliveClock::now();
@@ -941,11 +988,14 @@ namespace kiln::android {
                         m_TextGroup.clear();   // the player chooses the new item's text track
                         m_TextTrack = -1;
                         m_TrackSelection = load->trackSelection;
+                        // When the item and its output arrive together, do not try the previous
+                        // item's window. Open releases the old codec before this lease goes away.
+                        VideoOutput previous;
+                        if (surfaceChanged) previous = std::exchange(m_LastOutput, std::move(output));
                         Open(load->uri, m_StartUs);
                     }
                     if (surfaceChanged) {
-                        ApplySurface(window);
-                        if (window) ANativeWindow_release(window);
+                        if (!load) ApplySurface(std::move(output));
                         {
                             std::lock_guard l(m_Mutex);
                             m_AppliedSurface = generation;
@@ -970,8 +1020,7 @@ namespace kiln::android {
                     Report();
                 }
                 Close();
-                if (m_LastWindow) ANativeWindow_release(m_LastWindow);
-                m_LastWindow = nullptr;
+                m_LastOutput = {};
             }
 
             bool NeedsDecoding() const {
@@ -1226,6 +1275,12 @@ namespace kiln::android {
                 return m_TrackDrmKeepalive.NextExpiry();
             }
 
+            static void CheckDecoderProtection(Track& track, AndroidDrmSession& session) {
+                track.secureDecoderRequired = session.RequiresSecureDecoder(track.mime);
+                if (track.secureDecoderRequired && !track.video)
+                    throw DrmPlaybackError(media::PlaybackException::DrmDisallowedOperation, "This DRM session requires a secure audio path.");
+            }
+
             AndroidDrmSession* SessionFor(const Track& track) const {
                 return track.drmSession ? track.drmSession->session.get() : m_DrmSession.get();
             }
@@ -1293,8 +1348,7 @@ namespace kiln::android {
                             peer->session = open();
                         }
                     }
-                    if (peer->session->RequiresSecureDecoder(track.mime))
-                        throw DrmPlaybackError(media::PlaybackException::DrmDisallowedOperation, "This DRM session requires a secure decoder and output path.");
+                    CheckDecoderProtection(track, *peer->session);
                     if (newPeer) {
                         peer->request = std::move(request);
                         peer->identity = identity;
@@ -1339,11 +1393,8 @@ namespace kiln::android {
                     m_DrmSession = AndroidDrmSession::Open(*m_DrmOptions, init.init, init.containerMime.c_str(), call, init.manifestLicense);
                     if (auto renewed = m_DrmSession->TakeRenewedOfflineKeySetId(); !renewed.empty())
                         m_DrmOptions->offlineLicenseKeySetId = std::move(renewed);
-                    for (const auto* track : { m_Video.get(), m_Audio.get() }) {
-                        if (track && track->drmProtected && m_DrmSession->RequiresSecureDecoder(track->mime))
-                            throw DrmPlaybackError(media::PlaybackException::DrmDisallowedOperation,
-                                "This DRM session requires a secure decoder and output path.");
-                    }
+                    for (auto* track : { m_Video.get(), m_Audio.get() })
+                        if (track && track->drmProtected) CheckDecoderProtection(*track, *m_DrmSession);
                     m_InitialDrmRequest = std::move(init);
                     std::uint64_t epoch;
                     {
@@ -1573,7 +1624,7 @@ namespace kiln::android {
                 m_Prepared = true;
                 m_State.hasVideo = renderVideo;
                 m_State.hasAudio = bool(m_Audio);
-                if (renderVideo && m_LastWindow && !CreateVideoCodec(m_LastWindow)) return;
+                if (renderVideo && m_LastOutput.window && !CreateVideoCodec()) return;
                 StartFrom(startUs);
                 if (!m_Adaptive && !m_TextGroup.empty()) ApplyTextTrack(m_TextGroup, m_TextTrack, m_TextGeneration);
             }
@@ -1629,7 +1680,21 @@ namespace kiln::android {
                 return true;
             }
 
-            bool CreateVideoCodec(ANativeWindow* window) {
+            bool CreateVideoCodec() {
+                auto* drm = m_Video->drmProtected ? SessionFor(*m_Video) : nullptr;
+                auto* crypto = drm ? drm->Crypto() : nullptr;
+                if (m_Video->drmProtected && !crypto) { ProtectionError(); return false; }
+                if (drm) {
+                    try { CheckDecoderProtection(*m_Video, *drm); }
+                    catch (const DrmPlaybackError& e) { Fail(e.what(), e.code); return false; }
+                }
+                using Route = media::detail::VideoDecoderRoute;
+                const auto route = media::detail::ChooseVideoDecoderRoute(m_Video->secureDecoderRequired, m_LastOutput.Kind());
+                if (route == Route::WaitForSurface) return true;
+                if (route == Route::Denied) {
+                    Fail("This DRM session requires the protected video surface.", media::PlaybackException::DrmDisallowedOperation);
+                    return false;
+                }
                 // MediaCodecVideoRenderer.getCodecMaxValues: room for the largest rendition the
                 // stream may switch to, so a switch needs no new decoder.
                 if (m_Video->stream && m_VideoTracks.size() > 1) {
@@ -1646,33 +1711,41 @@ namespace kiln::android {
                         AMediaFormat_setInt32(m_Video->format, AMEDIAFORMAT_KEY_MAX_HEIGHT, maxHeight);
                     }
                 }
-                m_Video->codec = AMediaCodec_createDecoderByType(m_Video->mime.c_str());
-                if (!m_Video->codec || AMediaCodec_configure(m_Video->codec, m_Video->format, window, m_Video->drmProtected ? SessionFor(*m_Video)->Crypto() : nullptr, 0) != AMEDIA_OK
+                FormatPtr secureFormat;
+                if (route == Route::Secure) {
+                    const auto name = ProtectedVideoViewBridge::SecureDecoder(m_Video->mime, m_Video->format);
+                    secureFormat.reset(AMediaFormat_new());
+                    if (!name.empty() && secureFormat && AMediaFormat_copy(secureFormat.get(), m_Video->format) == AMEDIA_OK) {
+                        AMediaFormat_setInt32(secureFormat.get(), "feature-secure-playback", 1);
+                        m_Video->codec = AMediaCodec_createCodecByName(name.c_str());
+                    }
+                } else m_Video->codec = AMediaCodec_createDecoderByType(m_Video->mime.c_str());
+                if (!m_Video->codec || AMediaCodec_configure(m_Video->codec, secureFormat ? secureFormat.get() : m_Video->format, m_LastOutput.window.get(), crypto, 0) != AMEDIA_OK
                     || AMediaCodec_start(m_Video->codec) != AMEDIA_OK) {
                     m_Video->ReleaseCodec();
-                    Fail("no decoder for " + m_Video->mime, media::PlaybackException::DecoderInitFailed);
+                    Fail(std::string(route == Route::Secure ? "no secure decoder for " : "no decoder for ") + m_Video->mime,
+                        media::PlaybackException::DecoderInitFailed);
                     return false;
                 }
                 return true;
             }
 
             // The decoder moves to the window (or lets go of the old one) before that is released.
-            void ApplySurface(ANativeWindow* window) {
-                ANativeWindow* old = std::exchange(m_LastWindow, window);
-                if (window) ANativeWindow_acquire(window);
-                struct ReleaseOld {
-                    ANativeWindow* w;
-                    ~ReleaseOld() { if (w) ANativeWindow_release(w); }
-                } releaseOld{ old };
+            void ApplySurface(VideoOutput output) {
+                auto previous = std::exchange(m_LastOutput, std::move(output));
+                auto* window = m_LastOutput.window.get();
                 if (!m_Video || (m_Adaptive && !m_StreamSelection.renderVideo)) return;
-                if (window && m_Video->codec && AMediaCodec_setOutputSurface(m_Video->codec, window) == AMEDIA_OK) {
+                // Never pass another output to an existing secure decoder. Re-evaluate the
+                // decoder/surface pair after retiring it, before feeding another sample.
+                if (window && previous.Kind() == m_LastOutput.Kind() && !m_Video->secureDecoderRequired && m_Video->codec &&
+                        AMediaCodec_setOutputSurface(m_Video->codec, window) == AMEDIA_OK) {
                     m_FirstFrameRendered = false;   // show the current frame on the new surface
                     return;
                 }
                 m_PendingVideo = -1;
                 m_Video->ReleaseCodec();
                 if (window && m_Video->streamed) {
-                    if (!CreateVideoCodec(window)) return;
+                    if (!CreateVideoCodec()) return;
                     m_FirstFrameRendered = false;
                     // Nothing read yet (no surface since the start): decoding starts where the
                     // track is, showing from the clock on. Otherwise a stream reads on, not back:
@@ -1681,7 +1754,7 @@ namespace kiln::android {
                     else Seek(ClockUs());
                     return;
                 }
-                if (window && CreateVideoCodec(window)) {
+                if (window && CreateVideoCodec()) {
                     // Decode from the keyframe before the clock, showing from the clock on.
                     std::int64_t now = ClockUs();
                     SeekProgressiveTrack(*m_Video, now);
@@ -2176,15 +2249,16 @@ namespace kiln::android {
                 if (protection && protection->firstPresentationUs != media::stream::kTimeUnset)
                     t.seekTargetUs = std::max(t.seekTargetUs, protection->firstPresentationUs);
                 if (protection && !ChangeDecoderProtection(t, std::move(*protection), oldMime)) return;
-                if (t.drmProtected && (protection || oldMime != t.mime)) {
-                    try {
-                        if (SessionFor(t)->RequiresSecureDecoder(t.mime))
-                            return Fail("This DRM session requires a secure decoder and output path.", media::PlaybackException::DrmDisallowedOperation);
-                    } catch (const DrmPlaybackError& e) { return Fail(e.what(), e.code); }
+                t.secureDecoderRequired = false;
+                if (t.drmProtected) {
+                    auto* drm = SessionFor(t);
+                    if (!drm) return ProtectionError();
+                    try { CheckDecoderProtection(t, *drm); }
+                    catch (const DrmPlaybackError& e) { return Fail(e.what(), e.code); }
                 }
                 if (&t == m_Video.get()) {
                     m_PendingVideo = -1;
-                    if (m_LastWindow) CreateVideoCodec(m_LastWindow);
+                    if (m_LastOutput.window) CreateVideoCodec();
                     return;
                 }
                 CreateAudioCodec(protection.has_value());
@@ -3137,7 +3211,7 @@ namespace kiln::android {
                             AMediaCodec_flush(t->codec);
                         } else {
                             t->ReleaseCodec();
-                            if (!(t == m_Video.get() ? CreateVideoCodec(m_LastWindow) : CreateAudioCodec())) return;
+                            if (!(t == m_Video.get() ? CreateVideoCodec() : CreateAudioCodec())) return;
                         }
                     }
                     t->fed = false;
@@ -3665,7 +3739,7 @@ namespace kiln::android {
             bool m_RepeatWanted = false;
             float m_VolumeWanted = 1;
             std::atomic<int> m_Usage{ AAUDIO_USAGE_MEDIA }, m_ContentType{ 0 }, m_CapturePolicy{ AAUDIO_ALLOW_CAPTURE_BY_ALL }, m_Spatialization{ 0 };
-            ANativeWindow* m_Window = nullptr;
+            VideoOutput m_Output;
             std::uint64_t m_SurfaceGeneration = 0, m_AppliedSurface = 0;
 
             // The playback thread's.
@@ -3673,7 +3747,7 @@ namespace kiln::android {
             float m_Volume = 1;
             std::unique_ptr<Source> m_Source;
             std::unique_ptr<Track> m_Video, m_Audio;
-            ANativeWindow* m_LastWindow = nullptr;
+            VideoOutput m_LastOutput;
             bool m_Prepared = false, m_Playing = false, m_FirstFrameRendered = false, m_AudioReady = false;
             std::int64_t m_DurationUs = -1;
             std::int64_t m_ClockBaseUs = 0, m_ClockRealUs = 0, m_LastReleaseUs = 0;
@@ -3782,6 +3856,10 @@ namespace kiln::android {
     }
 
     void InstallMedia() {
+        try { ProtectedVideoViewBridge::Install(); }
+        catch (const std::exception& e) {
+            __android_log_print(ANDROID_LOG_ERROR, "kiln", "protected video view unavailable: %s", e.what());
+        }
         InstallOfflineDrmLicenses();
         media::SetPlayerEngineFactory([] { return std::unique_ptr<media::PlayerEngine>(std::make_unique<Engine>()); });
     }

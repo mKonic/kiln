@@ -20,6 +20,19 @@
 using namespace kiln;
 using namespace kiln::media;
 
+TEST(MediaDrmSecureDecoderRequiresAProtectedOutput) {
+    using media::detail::ChooseVideoDecoderRoute;
+    using Kind = media::detail::VideoOutputKind;
+    using Route = media::detail::VideoDecoderRoute;
+    CHECK(ChooseVideoDecoderRoute(true, Kind::None) == Route::WaitForSurface);
+    CHECK(ChooseVideoDecoderRoute(true, Kind::Ordinary) == Route::Denied);
+    CHECK(ChooseVideoDecoderRoute(true, Kind::Protected) == Route::Secure);
+    CHECK(ChooseVideoDecoderRoute(false, Kind::None) == Route::WaitForSurface);
+    CHECK(ChooseVideoDecoderRoute(false, Kind::Ordinary) == Route::Ordinary);
+    CHECK(ChooseVideoDecoderRoute(false, Kind::Protected) == Route::Ordinary);
+    static_assert(!std::is_constructible_v<media::detail::ProtectedVideoWindow, std::shared_ptr<void>>);
+}
+
 TEST(MediaFrameReleaseFollowsMedia3) {
     auto decide = [](std::int64_t early, bool started = true, bool first = true, bool last = false, std::int64_t since = 0) {
         return DecideFrameRelease({ early, started, first, last, since });

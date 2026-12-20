@@ -33,7 +33,29 @@ namespace kiln::foundation {
         media::Player* p = &player;
         // PlayerView: the subtitles over the picture, in the same frame.
         Box(m, Alignment::TopStart(), false, [p, options = std::move(options)] {
-            AndroidExternalSurface(MatchParentSize(Modifier{}), true, {}, AndroidExternalSurfaceZOrder::Behind, false, [p](AndroidExternalSurfaceScope& scope) {
+            if (options.protectedPlayback) {
+#if defined(__ANDROID__)
+                auto& c = *rt::Composition::Current();
+                const auto& binding = c.Remember<media::detail::ProtectedVideoBinding>([p] {
+                    return media::detail::BindProtectedVideoView(*p);
+                }, rt::Keys(p));
+                AndroidView(AndroidViewClass("dev.kiln.KilnProtectedVideoView"), MatchParentSize(Modifier{}), {
+                    .update = [binding](void* e, void* v) {
+                        auto* env = static_cast<JNIEnv*>(e);
+                        auto view = static_cast<jobject>(v);
+                        const jvm::Local<jclass> cls(env->GetObjectClass(view), env);
+                        env->CallVoidMethod(view, env->GetMethodID(cls.get(), "bindPlayer", "(J)V"), jlong(binding.token));
+                    },
+                    .onRelease = [](void* e, void* v) {
+                        auto* env = static_cast<JNIEnv*>(e);
+                        auto view = static_cast<jobject>(v);
+                        const jvm::Local<jclass> cls(env->GetObjectClass(view), env);
+                        env->CallVoidMethod(view, env->GetMethodID(cls.get(), "releasePlayer", "()V"));
+                    },
+                    .acceptsPointerInput = false,
+                });
+#endif
+            } else AndroidExternalSurface(MatchParentSize(Modifier{}), true, {}, AndroidExternalSurfaceZOrder::Behind, false, [p](AndroidExternalSurfaceScope& scope) {
                 scope.OnSurface([p](SurfaceCoroutineScope& surface, Surface window, int, int) -> rt::Task<> {
                     p->SetSurface(window);
                     // The decoder lets go of the window before it goes.

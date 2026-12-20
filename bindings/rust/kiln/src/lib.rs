@@ -1067,6 +1067,10 @@ pub fn remember_media_session(player: Player, on_skip_to_previous: Option<impl F
 pub fn video_surface(player: Player, modifier: Modifier, keep_aspect_ratio: bool) {
     unsafe { sys::kiln_video_surface(here(), modifier.0, player.0, keep_aspect_ratio) }
 }
+/// Android protected video decoder output, separate from the ordinary video surface.
+pub fn protected_video_surface(player: Player, modifier: Modifier, keep_aspect_ratio: bool) {
+    unsafe { sys::kiln_protected_video_surface(here(), modifier.0, player.0, keep_aspect_ratio) }
+}
 /// The id of the first camera facing that way (0 front, 1 back, 2 external).
 pub fn find_camera(facing: i32) -> Option<String> {
     let p = unsafe { sys::kiln_find_camera(facing) };

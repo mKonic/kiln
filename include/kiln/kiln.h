@@ -1385,6 +1385,8 @@ KILN_API void kiln_media_session_set_media_button_preferences(kiln_media_session
 /* setSessionExtras: key, value pairs. */
 KILN_API void kiln_media_session_set_extras(kiln_media_session* session, const char* const* keys, const char* const* values, size_t count);
 KILN_API void kiln_video_surface(kiln_key key, const kiln_modifier* modifier, kiln_player* player, bool keep_aspect_ratio);
+/* Dedicated Android secure SurfaceView; not a window flag on the ordinary video surface. */
+KILN_API void kiln_protected_video_surface(kiln_key key, const kiln_modifier* modifier, kiln_player* player, bool keep_aspect_ratio);
 /* facing: 0 front, 1 back, 2 external. The id is valid until the next call; NULL: none. */
 KILN_API const char* kiln_find_camera(int32_t facing);
 KILN_API void kiln_camera_preview(kiln_key key, const kiln_modifier* modifier, const char* camera_id);

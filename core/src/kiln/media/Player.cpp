@@ -85,6 +85,7 @@ namespace kiln::media {
         using Command = AudioFocusManager::PlayerCommand;
         rt::MutableStateFlow<PlayerState> state{ PlayerState{} };
         std::unique_ptr<PlayerEngine> engine;
+        std::uint64_t activeProtectedView = 0, newestProtectedView = 0;
 
         // The playlist.
         std::vector<MediaItem> items;
@@ -1124,7 +1125,55 @@ namespace kiln::media {
     void Player::RemoveListener(int id) { m_Shared->listeners.erase(id); }
 
     void Player::SetSurface(ui::PlatformSurface surface) {
+        // An ordinary view being destroyed may not withdraw a newer protected view.
+        if (!surface.nativeWindow && m_Shared->activeProtectedView) return;
+        if (m_Shared->activeProtectedView)
+            m_Shared->newestProtectedView = m_Shared->activeProtectedView + 1;
+        m_Shared->activeProtectedView = 0;
         if (m_Shared->engine) m_Shared->engine->SetSurface(surface);
+    }
+
+    namespace {
+        struct ProtectedOutputRegistration;
+        using ProtectedViewMap = std::map<std::uint64_t, std::weak_ptr<ProtectedOutputRegistration>>;
+        const auto& ProtectedViews() {
+            static const auto views = std::make_shared<ProtectedViewMap>();
+            return views;
+        }
+        struct ProtectedOutputRegistration {
+            std::uint64_t id;
+            std::shared_ptr<ProtectedViewMap> views = ProtectedViews();
+            kiln::Function<bool(std::optional<detail::ProtectedVideoWindow>)> update;
+            ~ProtectedOutputRegistration() { views->erase(id); if (update) update(std::nullopt); }
+        };
+    }
+
+    detail::ProtectedVideoBinding detail::BindProtectedVideoView(Player& player) {
+        static std::uint64_t next = 1; // Android view callbacks and bindings run on the main thread.
+        auto binding = std::make_shared<ProtectedOutputRegistration>();
+        binding->id = next++;
+        binding->update = [weak = std::weak_ptr(player.m_Shared), id = binding->id](std::optional<ProtectedVideoWindow> window) {
+            const auto p = weak.lock();
+            if (!p || !p->engine) return false;
+            if (window) {
+                if (id < p->newestProtectedView) return false; // a retired view cannot reattach
+                p->newestProtectedView = p->activeProtectedView = id;
+            } else {
+                if (id != p->activeProtectedView) return false;
+                p->activeProtectedView = 0;
+            }
+            p->engine->SetProtectedSurface(std::move(window));
+            return true;
+        };
+        ProtectedViews()->emplace(binding->id, binding);
+        return { binding->id, std::move(binding) };
+    }
+
+    bool detail::DeliverProtectedVideoWindow(std::uint64_t token, std::optional<ProtectedVideoWindow> surface) {
+        const auto it = ProtectedViews()->find(token);
+        if (it == ProtectedViews()->end()) return false;
+        const auto binding = it->second.lock();
+        return binding && binding->update(std::move(surface));
     }
     void Player::SetDeviceVolumeControlEnabled(bool enabled) {
         Shared& s = *m_Shared;

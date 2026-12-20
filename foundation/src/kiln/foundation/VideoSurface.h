@@ -30,6 +30,9 @@ namespace kiln::foundation {
         bool keepAspectRatio = true;
         bool showSubtitles = true;
         SubtitleViewOptions subtitles;
+        // Use a dedicated secure SurfaceView. Required for tracks whose DRM plugin requires a
+        // secure video decoder; ordinary display surfaces are never promoted to this route.
+        bool protectedPlayback = false;
     };
     void VideoSurface(const Modifier& modifier, media::Player& player, VideoSurfaceOptions options);
 

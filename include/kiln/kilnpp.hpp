@@ -659,6 +659,9 @@ namespace kpp {
     inline void video_surface(const Player& player, Modifier m = {}, bool keepAspectRatio = true, Key key = {}) {
         kiln_video_surface(key, m, player.get(), keepAspectRatio);
     }
+    inline void protected_video_surface(const Player& player, Modifier m = {}, bool keepAspectRatio = true, Key key = {}) {
+        kiln_protected_video_surface(key, m, player.get(), keepAspectRatio);
+    }
     inline void camera_preview(const char* cameraId, Modifier m = {}, Key key = {}) { kiln_camera_preview(key, m, cameraId); }
     inline bool check_self_permission(const char* permission) { return kiln_check_self_permission(permission); }
     // A camera with its use cases, remembered at the call; see kiln_remember_camera.

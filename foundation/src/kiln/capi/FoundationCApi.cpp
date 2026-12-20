@@ -2199,6 +2199,13 @@ KILN_API void kiln_video_surface(kiln_key key, const kiln_modifier* m, kiln_play
         InGroup(key, [&] { fd::VideoSurface(mod, *p->player, keep); });
     } CATCH_VOID
 }
+KILN_API void kiln_protected_video_surface(kiln_key key, const kiln_modifier* m, kiln_player* p, bool keep) {
+    TRY {
+        if (!p) return;
+        const ui::Modifier mod = ToModifier(m);
+        InGroup(key, [&] { fd::VideoSurface(mod, *p->player, fd::VideoSurfaceOptions{ .keepAspectRatio = keep, .protectedPlayback = true }); });
+    } CATCH_VOID
+}
 KILN_API const char* kiln_find_camera(int32_t facing) {
     TRY {
         static thread_local std::string id;

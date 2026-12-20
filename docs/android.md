@@ -1249,9 +1249,13 @@ void Live(kiln::media::Player& player) {
   Boolean choice per item. Existing playlists still use the default shared session.
   A change between clear and protected adaptive formats drains the old decoder and configures
   a new one for the next format. The last DRM session can stay open across a clear section for
-  up to five minutes and be reused if the licensed format and protection match. Missing licenses
-  or crypto metadata and a required secure output
-  path stop playback. Encrypted samples are never sent to a clear decoder. In C and kiln++,
+  up to five minutes and be reused if the licensed format and protection match. When Android DRM
+  requires secure video decoding, use `VideoSurfaceOptions::protectedPlayback` or the
+  `kiln_protected_video_surface` binding (`protected_video_surface` in kiln++ and Rust). Kiln
+  negotiates a stock secure decoder and presents it on a dedicated Android secure `SurfaceView`,
+  outside Kiln's renderer. An ordinary surface is rejected; there is no clear-decoder fallback.
+  Secure-required audio, missing licenses, or missing crypto metadata stop playback. Encrypted
+  samples are submitted only with the DRM session's MediaCrypto binding. In C and kiln++,
   use a `kiln_media_item_with_drm` playlist; the older `kiln_media_item` layout is unchanged.
   In Rust, set `MediaItem::drm` before adding the item to the playlist. The C++ media API
   can also restore an app-owned Android offline license by supplying its opaque platform

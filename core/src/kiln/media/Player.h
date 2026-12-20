@@ -26,6 +26,7 @@
 #include "kiln/media/TrackSelection.h"
 #include "kiln/runtime/Flow.h"
 #include "kiln/ui/ExternalSurface.h"
+#include "kiln/media/internal/ProtectedVideoOutput.h"
 #include <kiln/Function.h>
 
 #include <cstdint>
@@ -185,6 +186,8 @@ namespace kiln::media {
         virtual void SetAudioAttributes(AudioAttributes) {}
         // The video's output; nativeWindow null: none (frames are decoded and dropped).
         virtual void SetSurface(ui::PlatformSurface surface) = 0;
+        // A separate lease for Android's secure SurfaceView, never a property of an app surface.
+        virtual void SetProtectedSurface(std::optional<detail::ProtectedVideoWindow>) {}
         // Speed (the audio time-stretched, its pitch kept unless pitch says otherwise).
         virtual void SetPlaybackParameters(PlaybackParameters) {}
         // New track preferences for the current load (it reports its Tracks with what plays).
@@ -342,6 +345,7 @@ namespace kiln::media {
         void SetPlayWhenReady(bool playWhenReady, PlayWhenReadyChangeReason reason);
 
     private:
+        friend detail::ProtectedVideoBinding detail::BindProtectedVideoView(Player&);
         struct Shared;
         std::shared_ptr<Shared> m_Shared;
     };
