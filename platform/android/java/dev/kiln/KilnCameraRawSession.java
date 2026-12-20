@@ -246,7 +246,8 @@ final class KilnCameraRawSession {
             valueOf(result.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION), Integer.MIN_VALUE), strength, requestAe,
             valueOf(result.get(CaptureResult.CONTROL_AE_MODE), -1), requestAe == 6 ? KilnCameraExtensionRequest.boostState(result) : -1,
             valueOf(result.get(CaptureResult.CONTROL_VIDEO_STABILIZATION_MODE), -1),
-            repeating ? KilnCameraMetadata.nightModeIndicator(result) : KilnCameraMetadata.NO_NIGHT_INDICATOR);
+            repeating ? KilnCameraMetadata.nightModeIndicator(result) : KilnCameraMetadata.NO_NIGHT_INDICATOR,
+            repeating ? result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID) : null);
     }
 
     boolean capture(long token, int quality, int orientation, long revision, float zoom, int[] values) {
@@ -392,7 +393,7 @@ final class KilnCameraRawSession {
 
     private static native void nativeOpened(long handle);
     private static native void nativeError(long handle, int code, String why);
-    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int exposure, int strength, int requestAe, int resultAe, int boost, int stabilization, int nightIndicator);
+    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int exposure, int strength, int requestAe, int resultAe, int boost, int stabilization, int nightIndicator, String physicalCameraId);
     private static native void nativeRequestError(long handle, long revision, String message);
     private static native void nativeStarted(long handle, long token);
     private static native void nativeDone(long handle, long token, byte[] dng, byte[] jpeg, String error);

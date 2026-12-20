@@ -116,6 +116,19 @@ pub fn camera_supports_stabilization(id: &str, mode: StabilizationMode) -> bool 
     unsafe { sys::kiln_camera_supports_stabilization(id.ptr(), mode as i32) }
 }
 
+/// Optical field of view relative to the default camera of the same facing, or 1 if unavailable.
+pub fn camera_intrinsic_zoom_ratio(id: &str) -> f32 {
+    let id = CStrBuf::new(id);
+    unsafe { sys::kiln_camera_get_intrinsic_zoom_ratio(id.ptr()) }
+}
+
+impl Camera {
+    /// Optical zoom of the active physical lens reported by the HAL, not the requested zoom.
+    pub fn active_intrinsic_zoom_ratio(&self) -> f32 {
+        unsafe { sys::kiln_camera_get_active_intrinsic_zoom_ratio(self.0) }
+    }
+}
+
 /// The HAL can report when the Night extension would help; this is not an active mode.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NightModeIndicator { Unknown, NotRecommended, Recommended }

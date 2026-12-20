@@ -1433,6 +1433,13 @@ high-speed and vendor extension sessions do not expose this control. In C, use
 `kiln_camera_get_low_light_boost` and `kiln_camera_enable_low_light_boost`; kiln++ uses
 `lowLightBoost`/`enableLowLightBoost`, and Rust uses `low_light_boost`/`enable_low_light_boost`.
 
+`CameraInfo::IntrinsicZoomRatio()` and `PhysicalCameraInfo::IntrinsicZoomRatio()` compare the
+lens's field of view to the default camera of the same facing. `ZoomState::activeIntrinsicZoomRatio`
+updates when Camera2 reports a switch to another physical lens; it is independent of requested
+zoom. Both fall back to 1 when the required metadata is unavailable. The C functions
+`kiln_camera_get_intrinsic_zoom_ratio` and `kiln_camera_get_active_intrinsic_zoom_ratio` expose
+these separately from the existing zoom fields.
+
 On API 36 and newer, `CameraInfo::nightModeIndicatorAvailable` reports whether the camera
 advertises the night recommendation key. Read `CameraState::nightModeIndicator` from the state
 flow: `Unknown`, `NotRecommended`, or `Recommended`. Missing metadata leaves the last result

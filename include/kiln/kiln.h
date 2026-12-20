@@ -1677,6 +1677,9 @@ KILN_API void kiln_recording_free(kiln_recording* recording);
 KILN_API void kiln_camera_get_state(kiln_camera* camera, kiln_camera_state* out);
 KILN_API void kiln_camera_set_zoom_ratio(kiln_camera* camera, float ratio, kiln_fn_camera_done done);
 KILN_API void kiln_camera_set_linear_zoom(kiln_camera* camera, float linear_zoom, kiln_fn_camera_done done);
+/* Optical field of view relative to the default camera of the same facing. Both functions return 1 when unavailable. */
+KILN_API float kiln_camera_get_intrinsic_zoom_ratio(const char* camera_id);
+KILN_API float kiln_camera_get_active_intrinsic_zoom_ratio(kiln_camera* camera);
 KILN_API void kiln_camera_enable_torch(kiln_camera* camera, bool on, kiln_fn_camera_done done);
 KILN_API void kiln_camera_get_torch_strength(kiln_camera* camera, kiln_camera_torch_strength* out);
 /* While off, stores the selection without lighting the torch; while on, waits for the updated request. */

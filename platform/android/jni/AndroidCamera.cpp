@@ -440,6 +440,18 @@ namespace kiln::android {
             } catch (const std::exception&) { return false; }
         }
 
+        float AndroidIntrinsicZoomRatio(const std::string& id) {
+            try {
+                auto* env = jvm::Env();
+                static const auto type = jvm::FindClass("dev/kiln/KilnCameraOptics");
+                const auto method = jvm::detail::StaticMethod(env, type.get(), "intrinsicZoomRatio", "(Ljava/lang/String;)F");
+                auto name = jvm::ToJava(env, id);
+                const auto ratio = env->CallStaticFloatMethod(type.get(), method, name.get());
+                jvm::Check(env);
+                return ratio;
+            } catch (const std::exception&) { return 1; }
+        }
+
         std::vector<media::CameraInfo> ListCameras() {
             std::vector<media::CameraInfo> out;
             ACameraIdList* ids = nullptr;
@@ -619,6 +631,11 @@ namespace kiln::android {
             if (Repeating && android_get_device_api_level() >= 36 &&
                 ACameraMetadata_getConstEntry(result, kNightModeIndicator, &e) == ACAMERA_OK && e.type == ACAMERA_TYPE_INT32 && e.count)
                 frame.nightModeIndicator = e.data.i32[0];
+            if (Repeating && ACameraMetadata_getConstEntry(result, ACAMERA_LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID, &e) == ACAMERA_OK &&
+                e.type == ACAMERA_TYPE_BYTE && e.count) {
+                const auto end = std::find(e.data.u8, e.data.u8 + e.count, std::uint8_t{});
+                frame.activePhysicalCameraId.assign(reinterpret_cast<const char*>(e.data.u8), std::size_t(end - e.data.u8));
+            }
             frame.requestRevision = RequestRevision(request);
             if (Repeating && frame.requestRevision) {
                 if (ACaptureRequest_getConstEntry(request, ACAMERA_FLASH_STRENGTH_LEVEL, &e) == ACAMERA_OK && e.count)
@@ -2113,6 +2130,7 @@ namespace kiln::android {
         media::CameraHost h;
         h.cameras = ListCameras;
         h.mustPlayShutterSound = MustPlayAndroidShutterSound;
+        h.intrinsicZoomRatio = AndroidIntrinsicZoomRatio;
         h.physicalCameras = PhysicalCameraInfos;
         h.open = Open;
         h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) {

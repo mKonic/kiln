@@ -173,15 +173,16 @@ namespace kiln::android {
             });
         }
 
-        void JNICALL Frame(JNIEnv*, jclass, jlong handle, jlong revision, jint af, jint ae, jint awb, jint ev, jint nightIndicator) {
-            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) {
+        void JNICALL Frame(JNIEnv* env, jclass, jlong handle, jlong revision, jint af, jint ae, jint awb, jint ev, jint nightIndicator, jstring physicalCameraId) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) try {
                 const media::CameraFrameResult frame{
                     .afState = af, .aeState = ae, .awbState = awb, .requestRevision = std::bit_cast<std::uint64_t>(revision),
                     .exposureCompensation = ev != std::numeric_limits<jint>::min() ? std::optional<int>(ev) : std::nullopt,
                     .nightModeIndicator = nightIndicator >= 0 ? std::optional<int>(nightIndicator) : std::nullopt,
+                    .activePhysicalCameraId = jvm::ToString(env, physicalCameraId),
                 };
                 d->main->PostFromAnyThread([d, frame] { if (!d->closed && d->callbacks.onResult) d->callbacks.onResult(frame); });
-            }
+            } catch (const std::exception&) {}
         }
 
         void JNICALL RequestError(JNIEnv* env, jclass, jlong handle, jlong revision, jstring message) {
@@ -200,7 +201,7 @@ namespace kiln::android {
                     { "nativeCaptureEvent", "(JJI)V", reinterpret_cast<void*>(&CaptureEvent) },
                     { "nativePostview", "(JJIII[[B[I)V", reinterpret_cast<void*>(&Postview) },
                     { "nativeExtensionResult", "(JII)V", reinterpret_cast<void*>(&ExtensionResult) },
-                    { "nativeFrame", "(JJIIIII)V", reinterpret_cast<void*>(&Frame) },
+                    { "nativeFrame", "(JJIIIIILjava/lang/String;)V", reinterpret_cast<void*>(&Frame) },
                     { "nativeRequestError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&RequestError) },
                 };
                 const auto result = env->RegisterNatives(cls.get(), callbacks, std::size(callbacks));

@@ -41,6 +41,10 @@ namespace kiln::media {
     // CameraCharacteristics.LENS_FACING.
     enum class LensFacing { Front, Back, External };
 
+    // Optical field of view relative to the first camera of this facing. Returns 1 if unavailable.
+    // IDs may identify a logical camera or one of its hidden physical lenses.
+    float IntrinsicZoomRatio(const std::string& cameraId);
+
     // The camera's characteristics kiln uses (CameraInfo, Camera2CameraInfo).
     struct CameraInfo {
         std::string id;
@@ -84,6 +88,7 @@ namespace kiln::media {
         // ImageCaptureCapabilities.isUltraHighResolutionSensorSupported.
         bool UltraHighResolutionSensorSupported() const { return !maximumResolutionJpegSizes.empty(); }
         bool nightModeIndicatorAvailable = false; // Camera2 advertises EXTENSION_NIGHT_MODE_INDICATOR (API 36+).
+        float IntrinsicZoomRatio() const { return media::IntrinsicZoomRatio(id); }
         bool operator==(const CameraInfo&) const = default;
     };
 
@@ -100,6 +105,7 @@ namespace kiln::media {
         int sensorOrientation = 0;
         std::vector<ui::IntSize> previewSizes, jpegSizes, yuvSizes, jpegRSizes;
         ui::IntRect activeArray; // This sensor, not the logical camera's default active array.
+        float IntrinsicZoomRatio() const { return media::IntrinsicZoomRatio(id); }
         bool operator==(const PhysicalCameraInfo&) const = default;
     };
     std::vector<PhysicalCameraInfo> PhysicalCameraInfos(const std::string& logicalCameraId);
@@ -178,6 +184,8 @@ namespace kiln::media {
 
     struct ZoomState {
         float zoomRatio = 1, minZoomRatio = 1, maxZoomRatio = 1, linearZoom = 0;
+        // Optical zoom of the physical lens reported by the last Camera2 result, not requested zoom.
+        float activeIntrinsicZoomRatio = 1;
         bool operator==(const ZoomState&) const = default;
     };
     struct ExposureState {
@@ -515,6 +523,7 @@ namespace kiln::media {
         int requestAeMode = -1, resultAeMode = -1, lowLightBoost = -1; // Absent until the host reads Camera2 metadata.
         std::optional<StabilizationMode> stabilization;
         std::optional<int> nightModeIndicator; // An absent key leaves the last recommendation unchanged.
+        std::string activePhysicalCameraId; // Empty if the result does not report a lens.
     };
     // camera2's states kiln reads.
     inline constexpr int kAfStateInactive = 0, kAfStatePassiveScan = 1, kAfStatePassiveFocused = 2, kAfStateActiveScan = 3,
@@ -668,6 +677,7 @@ namespace kiln::media {
         kiln::Function<bool()> supportsHlgDisplay;
         kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const HdrVideoSelection* video, Callbacks)> openHlgPreview;
         kiln::Function<bool()> mustPlayShutterSound;
+        kiln::Function<float(const std::string&)> intrinsicZoomRatio;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();

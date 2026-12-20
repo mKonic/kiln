@@ -57,7 +57,7 @@ final class KilnCameraExtensionSession {
     private static native void nativeCaptureEvent(long handle, long token, int progress);
     private static native void nativePostview(long handle, long token, int width, int height, int rotation, byte[][] planes, int[] strides);
     private static native void nativeExtensionResult(long handle, int strength, int mode);
-    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int ev, int nightIndicator);
+    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int ev, int nightIndicator, String physicalCameraId);
     private static native void nativeRequestError(long handle, long revision, String message);
 
     private static final int REPORT_START = 1, REPORT_PROGRESS = 2, REPORT_POSTVIEW = 4;
@@ -336,11 +336,12 @@ final class KilnCameraExtensionSession {
         if (current != out || closed || out.controls.revision != controls.revision) return;
         observeResult(out, result);
         final int nightIndicator = repeating ? KilnCameraMetadata.nightModeIndicator(result) : KilnCameraMetadata.NO_NIGHT_INDICATOR;
-        if (!reportsControlFrames && nightIndicator == KilnCameraMetadata.NO_NIGHT_INDICATOR) return;
+        final String physicalId = repeating ? result.get(CaptureResult.LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID) : null;
+        if (!reportsControlFrames && nightIndicator == KilnCameraMetadata.NO_NIGHT_INDICATOR && physicalId == null) return;
         final Integer af = result.get(CaptureResult.CONTROL_AF_STATE), ae = result.get(CaptureResult.CONTROL_AE_STATE);
         final Integer awb = result.get(CaptureResult.CONTROL_AWB_STATE), ev = result.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION);
         nativeFrame(handle, controls.revision, af == null ? -1 : af, ae == null ? -1 : ae, awb == null ? -1 : awb,
-            ev == null ? Integer.MIN_VALUE : ev, nightIndicator);
+            ev == null ? Integer.MIN_VALUE : ev, nightIndicator, physicalId);
     }
 
     private void startPreview(Outputs out) throws CameraAccessException {

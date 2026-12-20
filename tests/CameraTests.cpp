@@ -2881,6 +2881,58 @@ TEST(CameraStabilizationMergesPreviewAndVideoAndReportsActualMode) {
     CHECK(fake.request.stabilization == Mode::Video);
 }
 
+TEST(CameraIntrinsicZoomTracksReportedPhysicalLensIndependentlyOfDigitalZoom) {
+    FakeCamera fake;
+    fake.Install();
+    std::vector<std::string> queried;
+    auto host = GetCameraHost();
+    host.intrinsicZoomRatio = [&](const std::string& id) {
+        queried.push_back(id);
+        if (id == "wide") return .64f;
+        if (id == "tele") return 1.87f;
+        return std::numeric_limits<float>::quiet_NaN();
+    };
+    SetCameraHost(std::move(host));
+    CHECK(kiln_camera_get_intrinsic_zoom_ratio("wide") == .64f);
+    CHECK(PhysicalCameraInfo{ .id = "tele" }.IntrinsicZoomRatio() == 1.87f);
+    CHECK(IntrinsicZoomRatio("missing") == 1);
+    CHECK(kiln_camera_get_intrinsic_zoom_ratio(nullptr) == 1);
+    CHECK(kiln_camera_get_active_intrinsic_zoom_ratio(nullptr) == 1);
+    queried.clear();
+
+    Camera camera("0");
+    int preview = 0;
+    camera.SetPreviewSurface({ &preview }, {640, 480});
+    fake.callbacks.onOpened();
+    auto lens = [&](const char* id) {
+        fake.callbacks.onResult({ .requestRevision = fake.request.revision, .activePhysicalCameraId = id });
+    };
+    CHECK(camera.State().zoom.activeIntrinsicZoomRatio == 1 && queried.empty());
+    camera.SetZoomRatio(3);
+    fake.Frame();
+    CHECK(camera.State().zoom.zoomRatio == 3 && camera.State().zoom.activeIntrinsicZoomRatio == 1 && queried.empty());
+    lens("wide");
+    lens("wide");
+    CHECK(camera.State().zoom.activeIntrinsicZoomRatio == .64f && queried.size() == 1);
+    camera.SetZoomRatio(2);
+    fake.Frame();
+    CHECK(camera.State().zoom.zoomRatio == 2 && camera.State().zoom.activeIntrinsicZoomRatio == .64f);
+    lens("tele");
+    CHECK(camera.State().zoom.activeIntrinsicZoomRatio == 1.87f && queried.size() == 2);
+    lens("missing");
+    CHECK(camera.State().zoom.activeIntrinsicZoomRatio == 1 && queried.size() == 3);
+    lens("tele");
+    camera.SetPreviewSurface({}, {});
+    lens("wide");
+    CHECK(camera.State().zoom.activeIntrinsicZoomRatio == 1 && queried.size() == 4);
+    camera.SetPreviewSurface({ &preview }, {640, 480});
+    lens("tele");
+    CHECK(camera.State().zoom.activeIntrinsicZoomRatio == 1.87f && queried.size() == 5);
+    fake.callbacks.onError(CameraState::Error::CameraFatal, "camera lost");
+    lens("wide");
+    CHECK(camera.State().zoom.activeIntrinsicZoomRatio == 1 && queried.size() == 5);
+}
+
 TEST(CameraNightModeIndicatorFollowsPresentResultsUntilTheStreamDetaches) {
     using enum NightModeIndicator;
     FakeCamera fake;

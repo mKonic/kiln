@@ -2779,6 +2779,12 @@ KILN_API void kiln_camera_set_zoom_ratio(kiln_camera* c, float r, kiln_fn_camera
 KILN_API void kiln_camera_set_linear_zoom(kiln_camera* c, float z, kiln_fn_camera_done d) {
     TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->SetLinearZoom(z, std::move(done)); } CATCH_VOID
 }
+KILN_API float kiln_camera_get_intrinsic_zoom_ratio(const char* id) {
+    TRY { return media::IntrinsicZoomRatio(ToString(id)); } CATCH(1.0f)
+}
+KILN_API float kiln_camera_get_active_intrinsic_zoom_ratio(kiln_camera* c) {
+    TRY { return c && c->camera ? ObservedCameraState(*c->camera).zoom.activeIntrinsicZoomRatio : 1.0f; } CATCH(1.0f)
+}
 KILN_API void kiln_camera_enable_torch(kiln_camera* c, bool on, kiln_fn_camera_done d) {
     TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->EnableTorch(on, std::move(done)); } CATCH_VOID
 }

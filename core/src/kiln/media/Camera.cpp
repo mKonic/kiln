@@ -38,6 +38,10 @@ namespace kiln::media {
 
     std::vector<CameraInfo> Cameras() { return Host().cameras ? Host().cameras() : std::vector<CameraInfo>{}; }
     bool MustPlayShutterSound() { return Host().mustPlayShutterSound && Host().mustPlayShutterSound(); }
+    float IntrinsicZoomRatio(const std::string& cameraId) {
+        const auto ratio = !cameraId.empty() && Host().intrinsicZoomRatio ? Host().intrinsicZoomRatio(cameraId) : 1.0f;
+        return std::isfinite(ratio) && ratio > 0 ? ratio : 1.0f;
+    }
 
     std::optional<CameraInfo> FindCamera(LensFacing facing) {
         for (CameraInfo& c : Cameras()) if (c.facing == facing) return std::move(c);
@@ -650,7 +654,8 @@ namespace kiln::media {
         }
 
         ZoomState Zoom(float ratio) const {
-            return { ratio, info.minZoomRatio, info.maxZoomRatio, LinearZoomFromZoomRatio(ratio, info.minZoomRatio, info.maxZoomRatio) };
+            return { ratio, info.minZoomRatio, info.maxZoomRatio, LinearZoomFromZoomRatio(ratio, info.minZoomRatio, info.maxZoomRatio),
+                activeIntrinsicZoomRatio };
         }
         // ZoomCompat.getCropSensorRegion: the active array (the zoom ratio's regions are relative
         // to the zoomed field of view), or the crop region zooming.
@@ -709,12 +714,39 @@ namespace kiln::media {
             const auto activeRecording = recording.lock();
             return HasPreview() || outputs.analysisSize.width > 0 || (activeRecording && !activeRecording->finished);
         }
-        bool HasNightModeRequestOutput() const {
+        bool HasRepeatingMetadataOutput() const {
             return HasTorchRequestOutput() || (Extended() && HasSessionPreview());
         }
-        void ResetNightModeIndicator() {
-            if (state.Value().nightModeIndicator != NightModeIndicator::Unknown)
-                SetState([](CameraState& s) { s.nightModeIndicator = NightModeIndicator::Unknown; });
+        std::string activePhysicalCameraId;
+        float activeIntrinsicZoomRatio = 1;
+        void ResetRepeatingMetadata() {
+            activePhysicalCameraId.clear();
+            activeIntrinsicZoomRatio = 1;
+            if (state.Value().nightModeIndicator != NightModeIndicator::Unknown || state.Value().zoom.activeIntrinsicZoomRatio != 1)
+                SetState([](CameraState& s) {
+                    s.nightModeIndicator = NightModeIndicator::Unknown;
+                    s.zoom.activeIntrinsicZoomRatio = 1;
+                });
+        }
+        void UpdateRepeatingMetadata(const CameraFrameResult& result) {
+            if (!HasRepeatingMetadataOutput()) return;
+            if (!result.activePhysicalCameraId.empty() && activePhysicalCameraId != result.activePhysicalCameraId) {
+                activePhysicalCameraId = result.activePhysicalCameraId;
+                activeIntrinsicZoomRatio = media::IntrinsicZoomRatio(activePhysicalCameraId);
+            }
+            auto indicator = state.Value().nightModeIndicator;
+            if (const auto value = result.nightModeIndicator; value && info.nightModeIndicatorAvailable) {
+                switch (*value) {
+                    case int(NightModeIndicator::Recommended): indicator = NightModeIndicator::Recommended; break;
+                    case int(NightModeIndicator::NotRecommended): indicator = NightModeIndicator::NotRecommended; break;
+                    default: indicator = NightModeIndicator::Unknown; break;
+                }
+            }
+            if (indicator != state.Value().nightModeIndicator || activeIntrinsicZoomRatio != state.Value().zoom.activeIntrinsicZoomRatio)
+                SetState([&](CameraState& s) {
+                    s.nightModeIndicator = indicator;
+                    s.zoom.activeIntrinsicZoomRatio = activeIntrinsicZoomRatio;
+                });
         }
         bool HasExtensionZoom() const { return info.zoomRatioControl || extensionControls.cropRegion; }
         bool HasExtensionMetering() const { return info.maxAfRegions > 0 || info.maxAeRegions > 0 || info.maxAwbRegions > 0; }
@@ -1064,7 +1096,7 @@ namespace kiln::media {
             auto screenShot = inflight && inflight->screenLighting ? std::exchange(inflight, {}) : nullptr;
             const bool configured = ConfigureOutputs();
             const bool missing = !configured || !HasTorchRequestOutput();
-            if (!configured || !HasNightModeRequestOutput()) ResetNightModeIndicator();
+            if (!configured || !HasRepeatingMetadataOutput()) ResetRepeatingMetadata();
             auto strengthOp = missing ? std::exchange(torchStrengthDone, {}) : CameraDone{};
             auto boostOp = missing ? std::exchange(lowLightBoostDone, {}) : CameraDone{};
             if (missing && lowLightBoost)
@@ -1194,7 +1226,7 @@ namespace kiln::media {
         // The camera is gone: pending operations fail as CameraX's do when it closes.
         void Lost() {
             open = false;
-            ResetNightModeIndicator();
+            ResetRepeatingMetadata();
             UpdateAnalysisView();
             rotationSensor.Reset();
             sensorRotation.reset();
@@ -1295,12 +1327,7 @@ namespace kiln::media {
                 if (cancel) cancel(std::nullopt);
                 if (!open || r.requestRevision != requestRevision) return;
             }
-            if (const auto value = r.nightModeIndicator; value && info.nightModeIndicatorAvailable && HasNightModeRequestOutput()) {
-                const auto indicator = *value == int(NightModeIndicator::Recommended) ? NightModeIndicator::Recommended :
-                    *value == int(NightModeIndicator::NotRecommended) ? NightModeIndicator::NotRecommended : NightModeIndicator::Unknown;
-                if (state.Value().nightModeIndicator != indicator)
-                    SetState([&](CameraState& s) { s.nightModeIndicator = indicator; });
-            }
+            UpdateRepeatingMetadata(r);
             if (stabilization && r.stabilization && state.Value().stabilization != r.stabilization)
                 SetState([&](CameraState& s) { s.stabilization = r.stabilization; });
             CameraDone boost;
@@ -1459,7 +1486,7 @@ namespace kiln::media {
             if (!Host().bindRecordingSource(m_State->handle, 0))
                 return CameraError{ CameraError::Kind::IllegalState, "The camera cannot detach the recording stream." };
             source->recording.reset();
-            if (!source->HasNightModeRequestOutput()) source->ResetNightModeIndicator();
+            if (!source->HasRepeatingMetadataOutput()) source->ResetRepeatingMetadata();
             m_State->source.reset();
         }
         return {};
@@ -2855,7 +2882,7 @@ namespace kiln::media {
             .onFinished = [owner](VideoRecordEvent::Error e, std::string message, std::string uri) {
                 if (auto camera = owner->source.lock(); camera && camera->recording.lock() == owner) {
                     camera->recording.reset();
-                    if (!camera->HasNightModeRequestOutput()) camera->ResetNightModeIndicator();
+                    if (!camera->HasRepeatingMetadataOutput()) camera->ResetRepeatingMetadata();
                 }
                 owner->Finish(e, std::move(message), std::move(uri));
             },
