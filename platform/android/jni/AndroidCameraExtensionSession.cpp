@@ -60,10 +60,12 @@ namespace kiln::android {
                 }
             });
         }
-        void JNICALL Error(JNIEnv* env, jclass, jlong handle, jint reason, jstring message) {
+        void JNICALL Error(JNIEnv* env, jclass, jlong handle, jint reason, jstring message, jboolean deviceFailure) {
             if (auto d = Find(std::bit_cast<std::uint64_t>(handle)))
-                d->main->PostFromAnyThread([d, reason, text = jvm::ToString(env, message)]() mutable {
-                    if (!d->closed && d->callbacks.onError) d->callbacks.onError(media::CameraState::Error(reason), std::move(text));
+                d->main->PostFromAnyThread([d, reason, deviceFailure, text = jvm::ToString(env, message)]() mutable {
+                    if (d->closed) return;
+                    if (deviceFailure && d->callbacks.onDeviceFailure) d->callbacks.onDeviceFailure(std::move(text));
+                    else if (d->callbacks.onError) d->callbacks.onError(media::CameraState::Error(reason), std::move(text));
                 });
         }
         void FinishPicture(Device& d, JpegResult jpeg) {
@@ -199,7 +201,7 @@ namespace kiln::android {
                 const JNINativeMethod callbacks[] = {
                     { "nativeOpened", "(JZ)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeReleased", "(J)V", reinterpret_cast<void*>(&Released) },
-                    { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
+                    { "nativeError", "(JILjava/lang/String;Z)V", reinterpret_cast<void*>(&Error) },
                     { "nativePicture", "(JJ[BLjava/lang/String;I)V", reinterpret_cast<void*>(&Picture) },
                     { "nativeCaptureEvent", "(JJI)V", reinterpret_cast<void*>(&CaptureEvent) },
                     { "nativePostview", "(JJIII[[B[I)V", reinterpret_cast<void*>(&Postview) },

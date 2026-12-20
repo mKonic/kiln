@@ -1358,8 +1358,8 @@ namespace kiln::media {
                 return true;
             }
             if (sharedSize.width <= 0 || outputs.streamSharing) return true;
-            const auto failed = [weak = weak_from_this()] {
-                if (auto camera = weak.lock(); camera && camera->open)
+            const auto failed = [weak = weak_from_this(), epoch = openEpoch.load()] {
+                if (auto camera = weak.lock(); camera && camera->open && camera->openEpoch == epoch)
                     camera->OnError(CameraState::Error::StreamConfig, "The camera's video processor failed.");
             };
             const auto& route = outputs.physicalCameras.preview;
@@ -1577,10 +1577,11 @@ namespace kiln::media {
 
         bool RetryDevice(CameraState::Error e, const std::string& message, bool deviceFailure) {
             using Error = CameraState::Error;
-            // Direct owners keep the app's preview surface and negotiated profile. Extension
-            // processing, HLG displays and concurrent owners have separate producer lifetimes.
+            // Preserve the mounted UI surface and negotiated profile. The old extension
+            // graph keeps its own compositor until Camera2 releases its input; the new
+            // device builds a fresh one. HLG and application processors need distinct leases.
             const bool contention = e == Error::CameraInUse || e == Error::MaxCamerasInUse;
-            if (disposed || group || Extended() || hlgPreview ||
+            if (disposed || group || hlgPreview ||
                 previewEffect || videoEffect || stillEffect || !handle || (!contention && !deviceFailure)) return false;
             const auto now = rt::Dispatcher::Main().Now();
             if (!retrySince) retrySince = now;
@@ -1600,7 +1601,7 @@ namespace kiln::media {
             preferredAfMode.reset();
             afRegions.reset(); aeRegions.reset(); awbRegions.reset();
             aeLock = awbLock = false;
-            Lost();
+            Lost(/*keepSharedPreview=*/true);
             if (disposed || cameraRemoved || openEpoch != epoch) return true;
             retryJob = After(delay, [weak = weak_from_this(), epoch] {
                 if (auto i = weak.lock(); i && i->openEpoch == epoch && !i->disposed) {
@@ -1646,7 +1647,7 @@ namespace kiln::media {
             });
         }
         // The camera is gone: pending operations fail as CameraX's do when it closes.
-        void Lost() {
+        void Lost(bool keepSharedPreview = false) {
             open = false;
             deviceReadyForPreview = false;
             previewSetupTimer.Cancel();
@@ -1699,7 +1700,7 @@ namespace kiln::media {
                 else if (!Extended() && !hlgShared) outputs.streamSharing->Close();
                 outputs.streamSharing.reset();
                 if (auto stage = std::exchange(previewStage, {})) stage->Close();
-                sharedPreview = {};
+                if (!keepSharedPreview) sharedPreview = {};
             }
             for (auto& p : pending)
                 if (p.callbacks.onFinished) p.callbacks.onFinished({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });

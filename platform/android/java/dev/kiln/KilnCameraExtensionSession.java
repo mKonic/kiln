@@ -51,7 +51,7 @@ final class KilnCameraExtensionSession {
 
     private static native void nativeOpened(long handle, boolean realtimeTimestamps);
     private static native void nativeReleased(long handle);
-    private static native void nativeError(long handle, int error, String message);
+    private static native void nativeError(long handle, int error, String message, boolean deviceFailure);
     private static native void nativePicture(long handle, long token, byte[] jpeg, String error, int flashState);
     // -1 is capture start; 0–100 is processing progress for the same capture token.
     private static native void nativeCaptureEvent(long handle, long token, int progress);
@@ -161,7 +161,8 @@ final class KilnCameraExtensionSession {
                 @Override public void onError(CameraDevice device, int error) {
                     device.close();
                     fail(error == ERROR_CAMERA_IN_USE ? 2 : error == ERROR_MAX_CAMERAS_IN_USE ? 1
-                         : error == ERROR_CAMERA_DISABLED ? 5 : 6, "The extension camera failed (" + error + ").");
+                         : error == ERROR_CAMERA_DISABLED ? 5 : 6, "The extension camera failed (" + error + ").",
+                         error == ERROR_CAMERA_DEVICE || error == ERROR_CAMERA_SERVICE);
                 }
                 @Override public void onClosed(CameraDevice device) {
                     if (!closed) fail(6, "The extension camera closed.");
@@ -172,15 +173,23 @@ final class KilnCameraExtensionSession {
             });
         } catch (SecurityException e) {
             fail(5, "Camera permission is not granted.");
-        } catch (CameraAccessException | RuntimeException e) {
+        } catch (CameraAccessException e) {
+            int reason = e.getReason();
+            fail(reason == CameraAccessException.CAMERA_IN_USE || reason == CameraAccessException.CAMERA_DISCONNECTED ? 2
+                : reason == CameraAccessException.MAX_CAMERAS_IN_USE ? 1
+                : reason == CameraAccessException.CAMERA_DISABLED ? 5 : 6, "Cannot open the extension camera: " + e.getMessage(),
+                reason == CameraAccessException.CAMERA_ERROR);
+        } catch (RuntimeException e) {
             fail(6, "Cannot open the extension camera: " + e.getMessage());
         }
     }
 
-    private void fail(int error, String message) {
+    private void fail(int error, String message) { fail(error, message, false); }
+
+    private void fail(int error, String message, boolean deviceFailure) {
         if (closed) return;
         closeNow();
-        nativeError(handle, error, message);
+        nativeError(handle, error, message, deviceFailure);
     }
 
     boolean configure(Surface preview, int fallbackWidth, int fallbackHeight, int width, int height, int bufferFormat,

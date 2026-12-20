@@ -5034,6 +5034,73 @@ TEST(CameraDedicatedVideoReopensWithItsNegotiatedProfileAndMountedPreview) {
     CHECK(opened == 4 && fake.closes == 4 && fake.opens == 0);
 }
 
+
+TEST(CameraExtensionRecoveryBuildsAFreshProcessorForTheRetainedPreview) {
+    auto& clock = rt::Dispatcher::Main();
+    struct Reset {
+        rt::Dispatcher& clock;
+        bool wasVirtual;
+        ~Reset() { clock.SetVirtualTime(wasVirtual); SetCameraHost({}); SetCameraExtensionQuery({}); }
+    } reset{clock, clock.VirtualTime()};
+    clock.SetVirtualTime(true);
+    SetCameraExtensionQuery([](std::string_view id, ExtensionMode mode) -> std::optional<CameraExtensionCapabilities> {
+        if (id != "back" || mode != ExtensionMode::Hdr) return std::nullopt;
+        return CameraExtensionCapabilities{.previewSizes={{1280,720}}, .jpegSizes={{1600,1200}}};
+    });
+    CameraHost::Callbacks owner;
+    std::vector<std::shared_ptr<FakeStage>> stages;
+    std::vector<kiln::Function<void()>> failed;
+    CameraOutputs configured;
+    int opened=0, closed=0, regular=0;
+    SetCameraHost({
+        .cameras=[] { return std::vector<CameraInfo>{{.id="back", .sensorOrientation=90,.previewSizes={{1280,720}}}}; },
+        .open=[&](const auto&, auto) { ++regular; return std::uint64_t(0); },
+        .configure=[&](auto handle, const CameraOutputs& outputs, const CameraRequest&) {
+            CHECK(handle == std::uint64_t(opened));
+            CHECK(!stages.empty() && outputs.streamSharing == stages.back() && outputs.preview == stages.back()->Input(0));
+            configured=outputs; return true;
+        },
+        .close=[&](auto handle) { CHECK(handle == std::uint64_t(++closed)); },
+        .openExtension=[&](const std::string& id, ExtensionMode mode, CameraHost::Callbacks callbacks) {
+            CHECK(id == "back" && mode == ExtensionMode::Hdr);
+            owner=std::move(callbacks); return std::uint64_t(++opened);
+        },
+        .createCompositor=[&](std::span<const ui::IntSize> sizes, kiln::Function<void()> failure) {
+            CHECK((sizes.size()==1 && sizes[0]==ui::IntSize{1280,720}));
+            failed.push_back(std::move(failure));
+            stages.push_back(std::make_shared<FakeStage>());
+            return stages.back();
+        }
+    });
+    int localView=0;
+    {
+        Camera camera("back", {.videoCapture=VideoCaptureOptions{}, .extensionMode=ExtensionMode::Hdr});
+        CHECK(opened == 1 && owner.onOpened && owner.onDeviceFailure);
+        if (!owner.onOpened || !owner.onDeviceFailure) return;
+        camera.PreviewBinding(CameraPreviewStream::Primary).update({&localView}, camera.PreviewSize(), true);
+        auto old = owner;
+        old.onOpened();
+        CHECK(stages.size() == 1 && camera.State().type == CameraState::Type::Open);
+        if (stages.empty()) return;
+        CHECK(stages[0]->preview.nativeWindow == &localView);
+        old.onDeviceFailure("extension device recycled");
+        CHECK(closed==1 && camera.State().type == CameraState::Type::PendingOpen);
+        CHECK(stages[0]->closes == 0); // the extension backend retains this processor until producer release
+        clock.AdvanceTimeBy(std::chrono::milliseconds(500)); clock.RunPending();
+        CHECK(opened == 2 && camera.State().type == CameraState::Type::Opening);
+        old.onOpened();
+        CHECK(stages.size()==1);
+        owner.onOpened();
+        CHECK(stages.size()==2 && camera.State().type == CameraState::Type::Open);
+        if (stages.size()!=2) return;
+        CHECK(stages[1] != stages[0] && stages[1]->preview.nativeWindow == &localView);
+        stages[0]->Close();  // backend callback from the old producer only closes the retiring stage
+        failed[0]();
+        CHECK(camera.State().type == CameraState::Type::Open && configured.streamSharing == stages[1] && stages[1]->closes == 0);
+    }
+    CHECK(closed==2 && regular==0);
+}
+
 TEST(CameraReopenIsBoundedAndRemovalDoesNotRetryADeviceThatDisappeared) {
     auto& clock = rt::Dispatcher::Main();
     struct Restore { rt::Dispatcher& clock; bool wasVirtual; ~Restore() { clock.SetVirtualTime(wasVirtual); } } restore{clock, clock.VirtualTime()};
