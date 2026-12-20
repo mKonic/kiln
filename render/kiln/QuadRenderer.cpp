@@ -528,16 +528,22 @@ namespace kiln {
         return DestinationCopy(x0, y0, x1, y1);
     }
 
-    const AtlasPage* QuadRenderer::CopyTarget(std::size_t level, int x, int y, int w, int h) {
+    QuadRenderer::RunPrefix QuadRenderer::MarkTargetPrefix() const {
+        const auto& runs = m_Targets[m_Stack.back()].runs;
+        return {runs.size(), runs.empty() ? 0 : runs.back().count};
+    }
+
+    const AtlasPage* QuadRenderer::CopyTarget(std::size_t level, int x, int y, int w, int h, std::optional<RunPrefix> prefix) {
         if (Measuring() || level >= m_Stack.size()) return nullptr;
         const Target& t = m_Targets[m_Stack[level]];
         const float x0 = float(x) - t.origin[0], y0 = float(y) - t.origin[1];
-        return DestinationCopy(x0, y0, x0 + float(w), y0 + float(h), level);
+        return DestinationCopy(x0, y0, x0 + float(w), y0 + float(h), level, prefix);
     }
 
     const AtlasPage* QuadRenderer::DestinationCopy(float x0, float y0, float x1, float y1) { return DestinationCopy(x0, y0, x1, y1, m_Stack.size() - 1); }
 
-    const AtlasPage* QuadRenderer::DestinationCopy(float x0, float y0, float x1, float y1, std::size_t level) {
+    const AtlasPage* QuadRenderer::DestinationCopy(float x0, float y0, float x1, float y1, std::size_t level,
+                                                    std::optional<RunPrefix> prefix) {
         const std::size_t index = m_Stack[level];
         const Target& cur = m_Targets[index];
         const float ox = cur.origin[0], oy = cur.origin[1], tw = cur.size[0], th = cur.size[1];
@@ -549,7 +555,9 @@ namespace kiln {
         copy.origin[1] = oy + y0;
         m_CopyOrigin[0] = copy.origin[0];
         m_CopyOrigin[1] = copy.origin[1];
-        copy.runs = cur.runs;
+        const std::size_t runs = prefix ? std::min(prefix->first, cur.runs.size()) : cur.runs.size();
+        copy.runs.assign(cur.runs.begin(), cur.runs.begin() + std::ptrdiff_t(runs));
+        if (prefix && !copy.runs.empty()) copy.runs.back().count = std::min(copy.runs.back().count, prefix->second);
         copy.aliased = true;
         copy.alias = index;
         if (index == 0) std::copy(std::begin(m_RootClear), std::end(m_RootClear), copy.clear);

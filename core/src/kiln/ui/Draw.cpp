@@ -51,7 +51,7 @@ namespace kiln::ui {
     }
 
     void DrawScope::Concat(const gfx::Matrix& t) {
-        if (m_Recording) m_Recording->push_back([t](DrawScope& d) { d.Concat(t); });
+        auto cmd = RecordDrawCommand([&] { return [t](DrawScope& d) { d.Concat(t); }; });
         m_State.m = Mul(m_State.m, t);
     }
 
@@ -198,12 +198,14 @@ namespace kiln::ui {
     }
 
     void DrawScope::ClipRect(Rect local, float radius) {
-        if (m_Recording) { m_Recording->push_back([local, radius](DrawScope& d) { d.ClipRect(local, radius); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [local, radius](DrawScope& d) { d.ClipRect(local, radius); }; });
+        if (cmd) return;
         ClipRounded(local, { radius, radius, radius, radius });
     }
 
     void DrawScope::ClipRoundRect(const gfx::RoundRect& rr) {
-        if (m_Recording) { m_Recording->push_back([rr](DrawScope& d) { d.ClipRoundRect(rr); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [rr](DrawScope& d) { d.ClipRoundRect(rr); }; });
+        if (cmd) return;
         const bool circular = rr.topLeft.x == rr.topLeft.y && rr.topRight.x == rr.topRight.y && rr.bottomRight.x == rr.bottomRight.y &&
                               rr.bottomLeft.x == rr.bottomLeft.y;
         if (circular) { ClipRounded(rr.rect, { rr.topLeft.x, rr.topRight.x, rr.bottomRight.x, rr.bottomLeft.x }); return; }
@@ -274,8 +276,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::Restore() {
-        if (m_Recording) {
-            m_Recording->push_back([](DrawScope& d) { d.Restore(); });
+        auto cmd = RecordDrawCommand([] { return [](DrawScope& d) { d.Restore(); }; });
+        if (cmd) {
             if (!m_Stack.empty()) { m_State = m_Stack.back(); m_Stack.pop_back(); }
             return;
         }
@@ -302,7 +304,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::DrawRect(Color color, Offset p, Size s) {
-        if (m_Recording) { m_Recording->push_back([=](DrawScope& d) { d.DrawRect(color, p, s); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [=](DrawScope& d) { d.DrawRect(color, p, s); }; });
+        if (cmd) return;
         if (!m_Target.quads) {
             if (auto* probe = detail::DrawInspection::current) probe->Rectangle(m_State.m, { p.x, p.y, p.x + s.width, p.y + s.height }, color);
             return;
@@ -313,7 +316,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::DrawRoundRect(Color color, Offset p, Size s, float r) {
-        if (m_Recording) { m_Recording->push_back([=](DrawScope& d) { d.DrawRoundRect(color, p, s, r); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [=](DrawScope& d) { d.DrawRoundRect(color, p, s, r); }; });
+        if (cmd) return;
         if (!m_Target.quads) {
             if (auto* probe = detail::DrawInspection::current) probe->RoundRectangle(m_State.m, { p.x, p.y, p.x + s.width, p.y + s.height }, color);
             return;
@@ -326,13 +330,13 @@ namespace kiln::ui {
     void DrawScope::DrawParagraph(const ParagraphData& para, Offset p, Color color) { DrawParagraph(para, p, color, {}); }
 
     void DrawScope::DrawParagraph(const ParagraphData& para, Offset p, Color color, std::span<const Color> runColors) {
-        if (m_Recording) {
+        auto cmd = RecordDrawCommand([&] {
             auto copy = std::make_shared<ParagraphData>(para);
             copy->handle = 0;   // the copy only draws
             std::vector<Color> colors(runColors.begin(), runColors.end());
-            m_Recording->push_back([copy, p, color, colors](DrawScope& d) { d.DrawParagraph(*copy, p, color, colors); });
-            return;
-        }
+            return [copy, p, color, colors = std::move(colors)](DrawScope& d) { d.DrawParagraph(*copy, p, color, colors); };
+        });
+        if (cmd) return;
         if (!m_Target.quads) {
             if (auto* probe = detail::DrawInspection::current) probe->Paragraph(m_State.m, { p.x, p.y, p.x + para.width, p.y + para.height });
             return;
@@ -395,7 +399,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::DrawPath(const gfx::Path& path, Color color, const gfx::Stroke* stroke) {
-        if (m_Recording) { m_Recording->push_back([path, color, st = Opt(stroke)](DrawScope& d) { d.DrawPath(path, color, st ? &*st : nullptr); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [path, color, st = Opt(stroke)](DrawScope& d) { d.DrawPath(path, color, st ? &*st : nullptr); }; });
+        if (cmd) return;
         if (!m_Target.quads) {
             if (auto* probe = detail::DrawInspection::current) probe->Path(m_State.m, path, gfx::Brush::SolidColor(color), stroke);
             return;
@@ -516,7 +521,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::DrawRect(const gfx::Brush& b, Offset topLeft, Size size, float alpha) {
-        if (m_Recording) { m_Recording->push_back([=](DrawScope& d) { d.DrawRect(b, topLeft, size, alpha); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [=](DrawScope& d) { d.DrawRect(b, topLeft, size, alpha); }; });
+        if (cmd) return;
         if (b.IsLayered()) {
             const Rect r{ topLeft.x, topLeft.y, topLeft.x + size.width, topLeft.y + size.height };
             FillLayered([&] { DrawRect(Color(0xFFFFFFFFu), topLeft, size); }, r, b, alpha, nullptr);
@@ -526,7 +532,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::DrawRoundRect(const gfx::Brush& brush, const gfx::RoundRect& rr, float alpha) {
-        if (m_Recording) { m_Recording->push_back([brush, rr, alpha](DrawScope& d) { d.DrawRoundRect(brush, rr, alpha); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [brush, rr, alpha](DrawScope& d) { d.DrawRoundRect(brush, rr, alpha); }; });
+        if (cmd) return;
         const gfx::Matrix& m = m_State.m;
         const bool circular = rr.topLeft.x == rr.topLeft.y && rr.topRight.x == rr.topRight.y && rr.bottomRight.x == rr.bottomRight.y &&
                               rr.bottomLeft.x == rr.bottomLeft.y;
@@ -574,7 +581,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::DrawRoundRect(const gfx::Brush& b, Offset p, Size size, float r, float alpha) {
-        if (m_Recording) { m_Recording->push_back([=](DrawScope& d) { d.DrawRoundRect(b, p, size, r, alpha); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [=](DrawScope& d) { d.DrawRoundRect(b, p, size, r, alpha); }; });
+        if (cmd) return;
         if (b.IsLayered()) {
             const Rect bounds{ p.x, p.y, p.x + size.width, p.y + size.height };
             FillLayered([&] { DrawRoundRect(Color(0xFFFFFFFFu), p, size, r); }, bounds, b, alpha, nullptr);
@@ -850,7 +858,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::ClipPath(const gfx::Path& path, ClipOp op) {
-        if (m_Recording) { m_Recording->push_back([path, op](DrawScope& d) { d.ClipPath(path, op); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [path, op](DrawScope& d) { d.ClipPath(path, op); }; });
+        if (cmd) return;
         if (op == ClipOp::Intersect) {
             BeginLayerImpl(path.Bounds(), 1, &path, true);
             return;
@@ -866,7 +875,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::DrawPath(const gfx::Path& path, const gfx::Brush& b, const gfx::Stroke* stroke, float alpha, const gfx::ColorFilter* filter) {
-        if (m_Recording) { m_Recording->push_back([path, b, st = Opt(stroke), alpha, f = Opt(filter)](DrawScope& d) { d.DrawPath(path, b, st ? &*st : nullptr, alpha, f ? &*f : nullptr); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [path, b, st = Opt(stroke), alpha, f = Opt(filter)](DrawScope& d) { d.DrawPath(path, b, st ? &*st : nullptr, alpha, f ? &*f : nullptr); }; });
+        if (cmd) return;
         if (!m_Target.quads) {
             if (auto* probe = detail::DrawInspection::current) probe->Path(m_State.m, path, b, stroke);
             return;
@@ -894,7 +904,8 @@ namespace kiln::ui {
 
     void DrawScope::DrawImage(const gfx::ImageBitmap& image, Rect src, Offset dst, Size size, float alpha, const gfx::ColorFilter* filter,
                               gfx::FilterQuality quality) {
-        if (m_Recording) { m_Recording->push_back([image, src, dst, size, alpha, f = Opt(filter), quality](DrawScope& d) { d.DrawImage(image, src, dst, size, alpha, f ? &*f : nullptr, quality); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [image, src, dst, size, alpha, f = Opt(filter), quality](DrawScope& d) { d.DrawImage(image, src, dst, size, alpha, f ? &*f : nullptr, quality); }; });
+        if (cmd) return;
         if (!m_Target.quads) {
             if (auto* probe = detail::DrawInspection::current; probe && image)
                 probe->Image(m_State.m, { dst.x, dst.y, dst.x + size.width, dst.y + size.height }, image, quality);
@@ -913,7 +924,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::DrawExternalFrame(const AtlasPage& page, Offset dst, Size size, float alpha, bool opaque) {
-        if (m_Recording) { m_Recording->push_back([p = &page, dst, size, alpha, opaque](DrawScope& d) { d.DrawExternalFrame(*p, dst, size, alpha, opaque); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [p = &page, dst, size, alpha, opaque](DrawScope& d) { d.DrawExternalFrame(*p, dst, size, alpha, opaque); }; });
+        if (cmd) return;
         if (!m_Target.quads) return;
         const float a = alpha * m_State.alpha;
         if (a <= 0) return;
@@ -923,7 +935,8 @@ namespace kiln::ui {
 
     void DrawScope::DrawMaskShader(const gfx::ImageBitmap& mask, const gfx::Brush& brush, Offset origin, float alpha,
                                    const gfx::ColorFilter* filter) {
-        if (m_Recording) { m_Recording->push_back([mask, brush, origin, alpha, f = Opt(filter)](DrawScope& d) { d.DrawMaskShader(mask, brush, origin, alpha, f ? &*f : nullptr); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [mask, brush, origin, alpha, f = Opt(filter)](DrawScope& d) { d.DrawMaskShader(mask, brush, origin, alpha, f ? &*f : nullptr); }; });
+        if (cmd) return;
         if (brush.IsLayered()) {
             const Rect bounds{ origin.x, origin.y, origin.x + float(mask.Width()), origin.y + float(mask.Height()) };
             FillLayered([&] { DrawMaskShader(mask, gfx::Brush::SolidColor(Color(0xFFFFFFFFu)), origin, 1); }, bounds, brush, alpha, filter);
@@ -944,7 +957,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::DrawRipple(const Ripple& r) {
-        if (m_Recording) { m_Recording->push_back([r](DrawScope& d) { d.DrawRipple(r); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [r](DrawScope& d) { d.DrawRipple(r); }; });
+        if (cmd) return;
         if (!m_Target.quads || !m_Target.filters || m_State.alpha <= 0 || !(r.radius > 0)) return;
         // AnimatedRippleDrawable::draw, in its float arithmetic (in_noisePhase = phase * 0.001).
         constexpr float kPi = 3.1415926535897932384626f, kRight = kPi * 0.0078125f, kLeft = kPi * -0.0078125f, kScale = 1.5f;
@@ -983,7 +997,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::DrawLighting(Rect rect, std::vector<float> uniforms) {
-        if (m_Recording) { m_Recording->push_back([rect, uniforms](DrawScope& d) { d.DrawLighting(rect, uniforms); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [rect, uniforms](DrawScope& d) { d.DrawLighting(rect, uniforms); }; });
+        if (cmd) return;
         constexpr std::size_t kRow = 24;
         if (!m_Target.quads || !m_Target.filters || m_State.alpha <= 0 || uniforms.size() < 2 * kRow || uniforms.size() % kRow) return;
         uniforms[kRow + 2] = m_State.alpha;
@@ -1000,7 +1015,8 @@ namespace kiln::ui {
 
     void DrawScope::DrawVertices(const gfx::Vertices& v, const gfx::Brush& brush, float alpha, const gfx::ColorFilter* filter, gfx::BlendMode blendMode) {
         if (blendMode != gfx::BlendMode::SrcOver) { WithBlend(*this, blendMode, [&] { DrawVertices(v, brush, alpha, filter); }); return; }
-        if (m_Recording) { m_Recording->push_back([v, brush, alpha, f = Opt(filter)](DrawScope& d) { d.DrawVertices(v, brush, alpha, f ? &*f : nullptr); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [v, brush, alpha, f = Opt(filter), blendMode](DrawScope& d) { d.DrawVertices(v, brush, alpha, f ? &*f : nullptr, blendMode); }; });
+        if (cmd) return;
         if (!m_Target.quads) {
             if (auto* probe = detail::DrawInspection::current) probe->Vertices(m_State.m, v, brush, m_State.blend);
             return;
@@ -1149,7 +1165,8 @@ namespace kiln::ui {
 
     void DrawScope::DrawShadow(const gfx::Outline& outline, float elevation, Color ambientColor, Color spotColor, float casterAlpha,
                                const gfx::ShadowProjection* projection) {
-        if (m_Recording) { m_Recording->push_back([outline, elevation, ambientColor, spotColor, casterAlpha, pr = Opt(projection)](DrawScope& d) { d.DrawShadow(outline, elevation, ambientColor, spotColor, casterAlpha, pr ? &*pr : nullptr); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [outline, elevation, ambientColor, spotColor, casterAlpha, pr = Opt(projection)](DrawScope& d) { d.DrawShadow(outline, elevation, ambientColor, spotColor, casterAlpha, pr ? &*pr : nullptr); }; });
+        if (cmd) return;
         if (!m_Target.quads || !std::isfinite(elevation) || elevation <= 0 || !std::isfinite(casterAlpha)) return;
         const gfx::ShadowLight& light = m_Target.shadowLight;
         // EndReorderBarrierDrawable::drawShadow
@@ -1373,7 +1390,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::BeginLayer(Rect bounds, float alpha, const gfx::Path* clipPath, gfx::BlendMode blend, const gfx::ColorFilter* colorFilter) {
-        if (m_Recording) { m_Recording->push_back([bounds, alpha, cp = Opt(clipPath), blend, f = Opt(colorFilter)](DrawScope& d) { d.BeginLayer(bounds, alpha, cp ? &*cp : nullptr, blend, f ? &*f : nullptr); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [bounds, alpha, cp = Opt(clipPath), blend, f = Opt(colorFilter)](DrawScope& d) { d.BeginLayer(bounds, alpha, cp ? &*cp : nullptr, blend, f ? &*f : nullptr); }; });
+        if (cmd) return;
         if (!m_Target.quads && detail::DrawInspection::current) detail::DrawInspection::current->Layer(m_State.m, bounds, alpha);
         BeginLayerImpl(bounds, alpha, clipPath, false, blend, colorFilter);
     }
@@ -1440,12 +1458,12 @@ namespace kiln::ui {
 
     void DrawScope::BeginLayerProjective(Rect bounds, float alpha, const std::array<float, 9>& h, const gfx::Path* clipPath,
                                          gfx::BlendMode blend, const gfx::ColorFilter* colorFilter) {
-        if (m_Recording) {
-            m_Recording->push_back([bounds, alpha, h, cp = Opt(clipPath), blend, f = Opt(colorFilter)](DrawScope& d) {
+        auto cmd = RecordDrawCommand([&] {
+            return [bounds, alpha, h, cp = Opt(clipPath), blend, f = Opt(colorFilter)](DrawScope& d) {
                 d.BeginLayerProjective(bounds, alpha, h, cp ? &*cp : nullptr, blend, f ? &*f : nullptr);
-            });
-            return;
-        }
+            };
+        });
+        if (cmd) return;
         if (!m_Target.quads && detail::DrawInspection::current) detail::DrawInspection::current->Layer(m_State.m, bounds, alpha);
         BeginLayerImpl(bounds, alpha, clipPath, false, blend, colorFilter, &h);
     }
@@ -1470,7 +1488,8 @@ namespace kiln::ui {
             return { map[6] >= 0 ? bounds.right : bounds.left, map[7] >= 0 ? bounds.bottom : bounds.top };
         }
 
-        void DrawBackdropPage(QuadRenderer& q, const AtlasPage& page, Rect source, const detail::LayerProjection* map = nullptr, Offset anchor = {}) {
+        void DrawBackdropPage(QuadRenderer& q, const AtlasPage& page, Rect source, const detail::LayerProjection* map = nullptr,
+                              Offset anchor = {}, float alpha = 1) {
             QuadRenderer::Transform transform;
             if (map) {
                 anchor = VisibleProjectionAnchor(*map, source, anchor);
@@ -1482,14 +1501,16 @@ namespace kiln::ui {
             }
             q.SetTransform(transform);
             q.DrawAtlas({ source.left - anchor.x, source.top - anchor.y, source.Width(), source.Height() },
-                        { 0, 0, source.Width() / float(page.Width()), source.Height() / float(page.Height()) }, page, { 1, 1, 1, 1 },
+                        { 0, 0, source.Width() / float(page.Width()), source.Height() / float(page.Height()) }, page,
+                        { alpha, alpha, alpha, alpha },
                         QuadRenderer::Mode::Color);
             q.SetTransform({});
         }
     }
 
     void DrawScope::EndLayerProjective() {
-        if (m_Recording) { m_Recording->push_back([](DrawScope& d) { d.EndLayerProjective(); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [](DrawScope& d) { d.EndLayerProjective(); }; });
+        if (cmd) return;
         EndClipLayers();
         if (m_Layers.empty()) return;
         Layer l = m_Layers.back();
@@ -1526,7 +1547,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::EndLayerEffects(const std::vector<LayerBlur>& blurs, Offset offset) {
-        if (m_Recording) { m_Recording->push_back([blurs, offset](DrawScope& d) { d.EndLayerEffects(blurs, offset); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [blurs, offset](DrawScope& d) { d.EndLayerEffects(blurs, offset); }; });
+        if (cmd) return;
         EndClipLayers();
         if (m_Layers.empty()) return;
         Layer l = m_Layers.back();
@@ -1673,6 +1695,94 @@ namespace kiln::ui {
         return r.page;
     }
 
+    bool DrawScope::TraceDraws() const { return m_Target.quads && !m_Target.quads->Measuring(); }
+
+    void DrawScope::BeginModulateAlpha(float alpha) {
+        if (m_Recording) {
+            m_Recording->emplace_back([alpha](DrawScope& d) { d.BeginModulateAlpha(alpha); });
+        } else if (TraceDraws()) {
+            if (!m_AlphaTrace) {
+                auto& q = *m_Target.quads;
+                m_AlphaTrace = AlphaTrace{ m_State, m_Layers, q.MarkTargetPrefix(), q.OpenTargets() - 1 };
+            }
+            auto& trace = *m_AlphaTrace;
+            const auto id = ++trace.nextId;
+            trace.spine.push_back(id);
+            trace.commands.emplace_back([alpha, id](DrawScope& d) { d.ReplayModulateAlpha(alpha, id); });
+        }
+        m_Stack.push_back(m_State);
+        m_State.alpha *= alpha;
+    }
+
+    void DrawScope::EndModulateAlpha() {
+        if (m_Recording) {
+            m_Recording->emplace_back([](DrawScope& d) { d.EndModulateAlpha(); });
+            if (!m_Stack.empty()) { m_State = m_Stack.back(); m_Stack.pop_back(); }
+            return;
+        }
+        if (m_ReplayAlphaTrace) {
+            if (m_ReplayAlphaGroups.back()) EndLayerPlain(0, 0);
+            m_ReplayAlphaGroups.pop_back();
+        } else if (m_AlphaTrace && TraceDraws()) {
+            m_AlphaTrace->spine.pop_back();
+            if (m_AlphaTrace->spine.empty()) m_AlphaTrace.reset();
+            else m_AlphaTrace->commands.emplace_back([](DrawScope& d) { d.EndModulateAlpha(); });
+            // Replay the paired restore from EndModulateAlpha itself.
+            const bool saved = std::exchange(m_InDrawCommand, true);
+            Restore();
+            m_InDrawCommand = saved;
+            return;
+        }
+        Restore();
+    }
+
+    void DrawScope::SetLayerBackdropAlpha(float alpha) {
+        auto cmd = RecordDrawCommand([&] { return [alpha](DrawScope& d) { d.SetLayerBackdropAlpha(alpha); }; });
+        if (cmd || m_Layers.empty()) return;
+        m_Layers.back().backdropAlpha = std::round(std::clamp(alpha, 0.f, 1.f) * 255) / 255;
+    }
+
+    void DrawScope::ReplayModulateAlpha(float alpha, std::size_t id) {
+        m_Stack.push_back(m_State);
+        const auto& spine = m_ReplayAlphaTrace->spine;
+        const bool group = std::ranges::find(spine, id) != spine.end();
+        m_ReplayAlphaGroups.push_back(group);
+        if (!group) { m_State.alpha *= alpha; return; }
+        // saveLayerAlpha(null): no bounds from the graphics layer, only the current aperture.
+        Rect target = WindowBounds();
+        for (const auto& layer : m_Layers) if (layer.active) target = layer.device;
+        const State saved = m_State;
+        m_State.m = {};
+        const float a = std::round(std::clamp(alpha, 0.f, 1.f) * 255) / 255;
+        BeginLayerImpl(target, a, nullptr, false);
+        m_Layers.back().saved = saved;
+        m_Layers.back().alpha = m_Layers.back().backdropAlpha = a;
+        m_State.m = saved.m;
+        if (m_Layers.back().active) m_State.alpha = saved.alpha;
+        m_State.blend = saved.blend;
+    }
+
+    void DrawScope::CaptureModulatedBackdrop(Backdrop& b, const std::array<float, 9>* projection) {
+        auto& q = *m_Target.quads;
+        const auto& trace = *m_AlphaTrace;
+        const auto base = q.OpenTargets();
+        // The replay begins inside a fresh transparent alpha group. Keep a tiny scratch root
+        // even if the group is clipped away, so no replay command touches the visible target.
+        // The ancestor prefix is copied only over the sampled aperture by CaptureBackdropSource.
+        q.BeginLayer(0, 0, 1, 1);
+        DrawScope replay(*this, m_Dir, m_Target);
+        replay.m_State = trace.initial;
+        replay.m_Layers = trace.layers;
+        replay.m_ReplayAlphaTrace = &trace;
+        for (const auto& command : trace.commands) command(replay);
+        // Copy the changed targets, inlining the simulated spine, before discarding it.
+        replay.CaptureBackdropSource(b, projection, trace.level, base);
+        while (q.OpenTargets() > base) q.EndLayer();
+        ApplyTransform();
+        ApplyClip();
+        ApplyBlend(m_State.blend);
+    }
+
     void DrawScope::CaptureBackdrop(Rect bounds, const std::array<float, 9>* projection) {
         if (m_Recording) {
             m_Recording->push_back([bounds, h = Opt(projection)](DrawScope& d) { d.CaptureBackdrop(bounds, h ? &*h : nullptr); });
@@ -1680,9 +1790,20 @@ namespace kiln::ui {
         }
         Backdrop& b = m_Backdrops.emplace_back();
         b.bounds = bounds;
-        if (!m_Target.quads || m_Target.quads->Measuring() || m_State.alpha <= 0) return;
+        if (TraceDraws() && m_State.alpha > 0) {
+            if (m_AlphaTrace) CaptureModulatedBackdrop(b, projection);
+            else CaptureBackdropSource(b, projection, 0, 0);
+        }
+        if (m_AlphaTrace && TraceDraws()) {
+            // An earlier backdrop keeps its actual capture. Never recursively replay its capture.
+            m_AlphaTrace->commands.emplace_back([b](DrawScope& d) { d.m_Backdrops.push_back(b); });
+        }
+    }
+
+    void DrawScope::CaptureBackdropSource(Backdrop& b, const std::array<float, 9>* projection,
+                                          std::size_t splitLevel, std::size_t scratchBase) {
         QuadRenderer& q = *m_Target.quads;
-        b.device = AffineLayerBounds(m_State.m, bounds);
+        b.device = AffineLayerBounds(m_State.m, b.bounds);
         if (b.device.Empty() || !b.device.IsFinite()) return;
 
         struct Level {
@@ -1693,7 +1814,7 @@ namespace kiln::ui {
         };
         std::vector<Level> levels(1);  // the window, followed by active layers
         for (const Layer& l : m_Layers) if (l.active) levels.push_back({ .layer = &l });
-        if (levels.size() != q.OpenTargets()) return;
+        if (splitLevel >= levels.size() || levels.size() - splitLevel + scratchBase != q.OpenTargets()) return;
         auto map = projection ? detail::DeviceProjection(m_State.m, *projection) : detail::IdentityProjection;
         if (!map) return;
         // Start in the target's flat space. An open perspective target is still drawn flat;
@@ -1731,12 +1852,15 @@ namespace kiln::ui {
         for (std::size_t i = 0; i < levels.size(); ++i) {
             Level& level = levels[i];
             const Rect r = level.rect;
-            if (!r.Empty()) level.page = q.CopyTarget(i, int(r.left), int(r.top), int(r.Width()), int(r.Height()));
+            const bool prefix = m_ReplayAlphaTrace && i == splitLevel;
+            const auto index = i < splitLevel || prefix ? i : i - splitLevel + scratchBase;
+            if (!r.Empty()) level.page = q.CopyTarget(index, int(r.left), int(r.top), int(r.Width()), int(r.Height()),
+                                                       prefix ? std::optional{m_ReplayAlphaTrace->prefix} : std::nullopt);
         }
 
-        // Inline the ancestor spine. Keep its bounds and clips, but not its group alpha,
-        // color filter, or blend: the real composites will apply them to the backdrop once.
-        // A delayed path clip must mask the whole subtree, not just the runs before the child.
+        // Inline the ancestor spine. Keep bounds and clips, and the capture-only ModulateAlpha
+        // groups. Omit normal group alpha, color filters, and blend: the real composites will
+        // apply them once. A delayed path clip masks the whole subtree, not just the earlier runs.
         const State saved = m_State;
         ApplyBlend(gfx::BlendMode::SrcOver);
         for (std::size_t i = levels.size(); i-- > 0;) {
@@ -1751,7 +1875,8 @@ namespace kiln::ui {
             if (child) {
                 m_State = child->layer->saved;
                 ApplyClip();
-                DrawBackdropPage(q, *child->page, child->rect, child->layer->projection ? &*child->layer->projection : nullptr, child->anchor);
+                DrawBackdropPage(q, *child->page, child->rect, child->layer->projection ? &*child->layer->projection : nullptr,
+                                 child->anchor, child->layer->backdropAlpha);
             }
             if (level.layer) MaskLayer(*level.layer);
             level.page = q.EndLayer().page;
@@ -1765,7 +1890,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::DrawBackdrop(const std::vector<LayerBlur>& blurs, Offset offset) {
-        if (m_Recording) { m_Recording->push_back([blurs, offset](DrawScope& d) { d.DrawBackdrop(blurs, offset); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [blurs, offset](DrawScope& d) { d.DrawBackdrop(blurs, offset); }; });
+        if (cmd) return;
         if (m_Backdrops.empty()) return;
         const Backdrop b = std::move(m_Backdrops.back());
         m_Backdrops.pop_back();
@@ -1773,13 +1899,19 @@ namespace kiln::ui {
             if (auto* probe = detail::DrawInspection::current) probe->Backdrop(m_State.m, b.bounds, blurs, offset);
             return;
         }
-        if (!b.page) return;
         // Decal blurs fade out past what was captured. The output clip is restored on composite;
         // it must not trim the pixels the blur samples around the boundary.
         Rect around = b.bounds;
         for (const LayerBlur& blur : blurs)
             if (blur.decal && !blur.intensity)
                 around = { around.left - 3 * blur.sigmaX, around.top - 3 * blur.sigmaY, around.right + 3 * blur.sigmaX, around.bottom + 3 * blur.sigmaY };
+        if (m_Target.quads->Measuring()) {
+            // The capture is not materialized during ink measurement, but its output can
+            // extend past the earlier draws, especially inside an unclipped projected layer.
+            DrawRect(Color::Black(), { around.left + offset.x, around.top + offset.y }, { around.Width(), around.Height() });
+            return;
+        }
+        if (!b.page) return;
         const State saved = m_State;
         m_State.clip = false;
         BeginLayer(around, 1);
@@ -1796,7 +1928,8 @@ namespace kiln::ui {
     }
 
     void DrawScope::EndLayer(float stretchX, float stretchY) {
-        if (m_Recording) { m_Recording->push_back([=](DrawScope& d) { d.EndLayer(stretchX, stretchY); }); return; }
+        auto cmd = RecordDrawCommand([&] { return [=](DrawScope& d) { d.EndLayer(stretchX, stretchY); }; });
+        if (cmd) return;
         EndClipLayers();
         EndLayerPlain(stretchX, stretchY);
     }

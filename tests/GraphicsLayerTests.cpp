@@ -159,6 +159,34 @@ TEST(BackdropEffectDrawsUnderTheContent) {
     CHECK(probe.calls.empty() && probe.order == (std::vector<std::string>{ "content" }));
 }
 
+TEST(ModulateAlphaKeepsNestedScopeStateWhenRecordingABackdrop) {
+    auto scope = Headless();
+    ui::DisplayList list;
+    scope.BeginRecording(list);
+    scope.BeginModulateAlpha(0.5f);
+    scope.Translate({ 10, 0 });
+    scope.BeginModulateAlpha(0.5f);
+    scope.Translate({ 17, 0 });
+    scope.CaptureBackdrop({ 0, 0, 100, 40 });
+    scope.DrawBackdrop({}, { 5, 0 });
+    scope.EndModulateAlpha();
+    CHECK_EQ(scope.CurrentTransform().e, 10.0f);
+    scope.DrawRect(ui::Color::Red(), {}, { 20, 20 });
+    scope.EndModulateAlpha();
+    CHECK_EQ(scope.CurrentTransform().e, 0.0f);
+    scope.EndRecording();
+
+    BackdropProbe probe;
+    auto* previous = std::exchange(probe.current, &probe);
+    scope.Translate({ 3, 0 });
+    scope.Replay(list);
+    probe.current = previous;
+    CHECK_EQ(scope.CurrentTransform().e, 3.0f);
+    CHECK(probe.order == (std::vector<std::string>{ "backdrop", "content" }));
+    CHECK(probe.calls.size() == 1);
+    if (!probe.calls.empty()) CHECK_EQ(probe.calls.front().m.e, 30.0f);
+}
+
 TEST(ProjectiveBackdropDrawsBeforeTheContentWithOrWithoutAClip) {
     BackdropProbe probe;
     GraphicsLayerParams p;

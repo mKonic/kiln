@@ -829,14 +829,21 @@ namespace kiln::foundation {
                     s.Restore();
                     return;
                 }
-                const bool offscreen = clipPath || params.compositingStrategy == CompositingStrategy::Offscreen ||
+                const bool offscreen = (clipPath && params.compositingStrategy != CompositingStrategy::ModulateAlpha) ||
+                                       params.compositingStrategy == CompositingStrategy::Offscreen ||
                                        params.blendMode != gfx::BlendMode::SrcOver || params.colorFilter ||
                                        (params.compositingStrategy == CompositingStrategy::Auto && params.alpha < 1);
-                if (offscreen) s.BeginLayer(clipPath ? Rect{ 0, 0, size.width, size.height } : OutsetBounds(s, size), params.alpha, clipPath ? &*clipPath : nullptr,
-                                            params.blendMode, Filter());
-                else if (params.alpha < 1) s.MultiplyAlpha(params.alpha);   // ModulateAlpha
+                if (offscreen) {
+                    s.BeginLayer(clipPath ? Rect{ 0, 0, size.width, size.height } : OutsetBounds(s, size), params.alpha,
+                                 clipPath ? &*clipPath : nullptr, params.blendMode, Filter());
+                    if (params.compositingStrategy == CompositingStrategy::ModulateAlpha) s.SetLayerBackdropAlpha(params.alpha);
+                }
                 if (params.clip && !clipPath) ClipToShape(s, size, outline ? &*outline : nullptr);
+                if (clipPath && !offscreen) s.ClipPath(*clipPath);
+                const bool modulate = !offscreen && params.alpha < 1;
+                if (modulate) s.BeginModulateAlpha(params.alpha);
                 drawContent();
+                if (modulate) s.EndModulateAlpha();
                 if (offscreen) s.EndLayer();
                 s.Restore();
             }
@@ -919,11 +926,18 @@ namespace kiln::foundation {
                 const Effects e = ResolveEffects(s, size, *params.renderEffect);
                 const Rect bounds{ 0, 0, size.width, size.height };
                 float alpha = params.alpha;
-                if (clipPath) { s.BeginLayer(bounds, alpha, clipPath, params.blendMode, Filter()); alpha = 1; }
-                else if (params.clip) ClipToShape(s, size, outline);
+                const bool modulate = params.compositingStrategy == CompositingStrategy::ModulateAlpha;
+                if (clipPath) {
+                    s.BeginLayer(bounds, alpha, clipPath, params.blendMode, Filter());
+                    if (modulate) s.SetLayerBackdropAlpha(alpha);
+                    alpha = 1;
+                } else if (params.clip) ClipToShape(s, size, outline);
                 const Rect layer = Grown(OutsetBounds(s, size), e);
                 if (clipPath) s.BeginLayer(layer, alpha);
-                else s.BeginLayer(layer, alpha, nullptr, params.blendMode, Filter());
+                else {
+                    s.BeginLayer(layer, alpha, nullptr, params.blendMode, Filter());
+                    if (modulate) s.SetLayerBackdropAlpha(alpha);
+                }
                 drawContent();
                 s.EndLayerEffects(e.blurs, e.offset);
                 if (clipPath) s.EndLayer();
@@ -996,6 +1010,11 @@ namespace kiln::foundation {
                 }
                 const std::optional<Effects> foreground = params.renderEffect ? std::optional{ ResolveEffects(s, size, *params.renderEffect) } : std::nullopt;
                 const Rect foregroundBounds = foreground ? Grown(outset, *foreground) : outset;
+                const bool modulate = params.compositingStrategy == CompositingStrategy::ModulateAlpha && params.alpha < 1;
+                const bool offscreen = foreground || params.compositingStrategy == CompositingStrategy::Offscreen || params.colorFilter ||
+                                       (params.compositingStrategy == CompositingStrategy::Auto && params.alpha < 1) ||
+                                       params.blendMode != gfx::BlendMode::SrcOver;
+                const bool perDrawAlpha = modulate && !offscreen;
                 if (ShadowElevationPx(s) > 0) DrawElevationShadow(s, size, &projection);
                 if (!params.clip) {
                     // An unclipped RenderNode projects overflowing content too, except when
@@ -1006,11 +1025,9 @@ namespace kiln::foundation {
                     s.EndRecording();
                     std::optional<gfx::ColorFilter> filter;
                     if (Filter()) filter = *Filter();
-                    const bool offscreen = foreground || params.compositingStrategy == CompositingStrategy::Offscreen || params.colorFilter ||
-                                           (params.compositingStrategy == CompositingStrategy::Auto && params.alpha < 1) ||
-                                           params.blendMode != gfx::BlendMode::SrcOver;
                     s.Record([list = std::make_shared<const ui::DisplayList>(std::move(content)), alpha = params.alpha, blend = params.blendMode,
-                              filter, m = projection.matrix, backdrop, backdropBounds, foreground, foregroundBounds, offscreen, outset](ui::DrawScope& d) {
+                              filter, m = projection.matrix, backdrop, backdropBounds, foreground, foregroundBounds, offscreen,
+                              modulate, perDrawAlpha, outset](ui::DrawScope& d) {
                         Rect captured = outset;
                         if (foreground) captured = JoinBounds(foregroundBounds, foregroundBounds.Translate(foreground->offset));
                         else if (!offscreen) {
@@ -1022,8 +1039,11 @@ namespace kiln::foundation {
                                 if (backdrop) captured = JoinBounds(captured, backdropBounds.Translate(backdrop->offset));
                             }
                         }
-                        d.BeginLayerProjective(captured, alpha, m, nullptr, blend, filter ? &*filter : nullptr);
+                        d.BeginLayerProjective(captured, perDrawAlpha ? 1 : alpha, m, nullptr, blend, filter ? &*filter : nullptr);
+                        if (perDrawAlpha) d.BeginModulateAlpha(alpha);
+                        else if (modulate) d.SetLayerBackdropAlpha(alpha);
                         DrawProjectiveContents(d, backdrop, foreground, foregroundBounds, [&] { d.Replay(*list); });
+                        if (perDrawAlpha) d.EndModulateAlpha();
                         d.EndLayerProjective();
                     });
                     s.Restore();
@@ -1035,10 +1055,13 @@ namespace kiln::foundation {
                     outline = params.clipShape->CreateOutline(size, s.Direction(), s);
                     if (!std::holds_alternative<Rect>(outline->value)) clipPath = outline->ToPath();
                 }
-                s.BeginLayerProjective({ 0, 0, size.width, size.height }, params.alpha, projection.matrix, clipPath ? &*clipPath : nullptr,
-                                       params.blendMode, Filter());
+                s.BeginLayerProjective({ 0, 0, size.width, size.height }, perDrawAlpha ? 1 : params.alpha, projection.matrix,
+                                       clipPath ? &*clipPath : nullptr, params.blendMode, Filter());
+                if (modulate && !perDrawAlpha) s.SetLayerBackdropAlpha(params.alpha);
                 if (!clipPath) ClipToShape(s, size, outline ? &*outline : nullptr);
+                if (perDrawAlpha) s.BeginModulateAlpha(params.alpha);
                 DrawProjectiveContents(s, backdrop, foreground, foregroundBounds, [&] { s.DrawContent(); });
+                if (perDrawAlpha) s.EndModulateAlpha();
                 s.EndLayerProjective();
                 s.Restore();
             }

@@ -7,6 +7,8 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace kiln {
@@ -178,7 +180,10 @@ namespace kiln {
         // What the target `level` (0: the window, then the open layers) holds so far, over the
         // device rect. The page starts at that rect's left and top.
         std::size_t OpenTargets() const { return m_Stack.size(); }
-        const AtlasPage* CopyTarget(std::size_t level, int x, int y, int width, int height);
+        using RunPrefix = std::pair<std::size_t, std::uint32_t>;
+        RunPrefix MarkTargetPrefix() const;
+        const AtlasPage* CopyTarget(std::size_t level, int x, int y, int width, int height,
+                                    std::optional<RunPrefix> prefix = {});
 
         // Ink measurement: between BeginMeasure and EndMeasure nothing is drawn; each quad and
         // triangle adds its device bounds (after transform and clip), and a layer the bounds it
@@ -234,7 +239,8 @@ namespace kiln {
         const AtlasPage* DestinationCopy(const Instance& instance);
         // The same within target pixels [x0, x1) x [y0, y1).
         const AtlasPage* DestinationCopy(float x0, float y0, float x1, float y1);
-        const AtlasPage* DestinationCopy(float x0, float y0, float x1, float y1, std::size_t level);
+        const AtlasPage* DestinationCopy(float x0, float y0, float x1, float y1, std::size_t level,
+                                         std::optional<RunPrefix> prefix = {});
         struct PooledLayer;
         PooledLayer& AcquireLayer(int width, int height);
         struct PooledLayer {

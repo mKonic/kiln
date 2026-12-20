@@ -225,13 +225,20 @@ namespace kiln::ui {
         void Concat(const gfx::Matrix& m);
         const gfx::Matrix& CurrentTransform() const { return m_State.m; }
         void MultiplyAlpha(float a) {
-            if (m_Recording) m_Recording->push_back([a](DrawScope& d) { d.MultiplyAlpha(a); });
+            auto cmd = RecordDrawCommand([&] { return [a](DrawScope& d) { d.MultiplyAlpha(a); }; });
             m_State.alpha *= a;
         }
+        // Visible draws still modulate individually. A descendant's backdrop capture groups only
+        // the ModulateAlpha layers open on its ancestor spine.
+        void BeginModulateAlpha(float alpha);
+        void EndModulateAlpha();
+        // When a ModulateAlpha layer also needs an offscreen effect, replay its alpha but not
+        // the filter or blend mode. The ordinary layer composite is unchanged.
+        void SetLayerBackdropAlpha(float alpha);
         // Blend mode of the draws that follow, until the Restore (DrawScope's blendMode argument).
         // Modes other than SrcOver read what is drawn below (a copy of it), so they cost a pass.
         void SetBlendMode(gfx::BlendMode mode) {
-            if (m_Recording) m_Recording->push_back([mode](DrawScope& d) { d.SetBlendMode(mode); });
+            auto cmd = RecordDrawCommand([&] { return [mode](DrawScope& d) { d.SetBlendMode(mode); }; });
             m_State.blend = mode;
         }
         // Intersects the clip with a local rect, rounded by `radius` (local px). Clips that
@@ -277,7 +284,7 @@ namespace kiln::ui {
         void CaptureBackdrop(Rect bounds, const std::array<float, 9>* projection = nullptr);
         void DrawBackdrop(const std::vector<LayerBlur>& blurs, Offset offset = {});
         void Save() {
-            if (m_Recording) m_Recording->push_back([](DrawScope& d) { d.Save(); });
+            auto cmd = RecordDrawCommand([&] { return [](DrawScope& d) { d.Save(); }; });
             m_Stack.push_back(m_State);
         }
         void Restore();
@@ -359,7 +366,8 @@ namespace kiln::ui {
         std::vector<State> m_Stack;
         struct Layer { State saved; float alpha; Rect device; bool active; std::shared_ptr<gfx::Path> clip; bool forClip = false;
                        gfx::BlendMode blend = gfx::BlendMode::SrcOver; std::shared_ptr<gfx::ColorFilter> filter;
-                       std::optional<detail::LayerProjection> projection; };
+                       std::optional<detail::LayerProjection> projection;
+                       float backdropAlpha = 1; };
         std::vector<Layer> m_Layers;
         struct Backdrop {
             Rect bounds, device, source;
@@ -368,6 +376,44 @@ namespace kiln::ui {
             Offset anchor;
         };
         std::vector<Backdrop> m_Backdrops;
+        struct AlphaTrace {
+            State initial;
+            std::vector<Layer> layers;
+            std::pair<std::size_t, std::uint32_t> prefix;
+            std::size_t level, nextId = 0;
+            DisplayList commands;
+            std::vector<std::size_t> spine;
+        };
+        std::optional<AlphaTrace> m_AlphaTrace;
+        const AlphaTrace* m_ReplayAlphaTrace = nullptr;
+        std::vector<bool> m_ReplayAlphaGroups;
+        bool m_InDrawCommand = false;
+        bool TraceDraws() const;
+        struct DrawCommand {
+            bool recorded = false;
+            DrawScope* trace = nullptr;
+            ~DrawCommand() { if (trace) trace->m_InDrawCommand = false; }
+            explicit operator bool() const { return recorded; }
+        };
+        DrawCommand RecordDrawCommand(auto make) {
+            if (m_Recording) {
+                m_Recording->push_back(make());
+                return { true };
+            }
+            if (m_AlphaTrace && !m_InDrawCommand && TraceDraws()) {
+                m_AlphaTrace->commands.emplace_back([size = m_Size, op = make()](DrawScope& d) {
+                    d.m_Size = size;
+                    op(d);
+                });
+                m_InDrawCommand = true;
+                return { false, this };
+            }
+            return {};
+        }
+        void ReplayModulateAlpha(float alpha, std::size_t id);
+        void CaptureBackdropSource(Backdrop& b, const std::array<float, 9>* projection,
+                                   std::size_t splitLevel, std::size_t scratchBase);
+        void CaptureModulatedBackdrop(Backdrop& b, const std::array<float, 9>* projection);
         Rect WindowBounds() const;
         Rect FlatViewport() const;
         Rect LayerDeviceRect(Rect bounds, const detail::LayerProjection* projection = nullptr) const;
