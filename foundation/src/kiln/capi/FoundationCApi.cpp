@@ -3055,6 +3055,9 @@ KILN_API void kiln_camera_set_flash_mode(kiln_camera* c, int32_t mode) {
         if (c && c->camera) c->camera->SetFlashMode(media::FlashMode(mode == KILN_CAMERA_FLASH_SCREEN ? mode : std::clamp(mode, 0, 2)));
     } CATCH_VOID
 }
+KILN_API bool kiln_camera_set_still_crop_aspect_ratio(kiln_camera* c, int32_t width, int32_t height, int32_t referenceRotation) {
+    TRY { return c && c->camera && c->camera->SetStillCropAspectRatio(width, height, referenceRotation); } CATCH(false)
+}
 KILN_API void kiln_camera_take_picture(kiln_camera* c, const char* file, int32_t rotation, kiln_fn_picture done) {
     TRY {
         auto o = Own(done);

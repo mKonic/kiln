@@ -9,6 +9,7 @@
 #include <vector>
 
 namespace kiln::media::detail {
+    std::optional<ui::IntSize> CameraJpegRasterSize(std::span<const std::uint8_t>);
     struct CameraJpegViewPort {
         ui::IntRect crop;
         int rotationDegrees;

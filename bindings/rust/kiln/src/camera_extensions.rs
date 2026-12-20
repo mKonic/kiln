@@ -293,7 +293,13 @@ impl Camera {
             raw_file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr), display_rotation, callback.into_callback()) };
     }
 
-    /// The shared viewport crop for a successful in-memory image; `None` when there is no crop.
+    /// Set a still-only output ratio in upright coordinates. A bound viewport takes precedence.
+    /// Use zero for both dimensions to clear it.
+    pub fn set_still_crop_aspect_ratio(&self, width: i32, height: i32, reference_rotation: i32) -> bool {
+        unsafe { sys::kiln_camera_set_still_crop_aspect_ratio(self.0, width, height, reference_rotation) }
+    }
+
+    /// The crop for a successful in-memory image; `None` when there is no crop.
     pub fn take_picture_with_crop(&self, file: Option<&str>, raw_file: Option<&str>, display_rotation: i32,
             mut listener: impl for<'a> FnMut(PictureEventWithDng<'a>, FlashState, Option<sys::kiln_camera_crop_rect>) + 'static) {
         let file = file.map(CStrBuf::new);

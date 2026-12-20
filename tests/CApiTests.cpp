@@ -1446,6 +1446,9 @@ TEST(CApiCameraViewPortReportsCropThroughTheOwnedPictureCallback) {
     CHECK(handle && events.onOpened);
     if (!handle || !events.onOpened) return;
     events.onOpened();
+    CHECK(!kiln_camera_set_still_crop_aspect_ratio(nullptr, 4, 5, 0));
+    CHECK(!kiln_camera_set_still_crop_aspect_ratio(handle, 4, 0, 0));
+    CHECK(kiln_camera_set_still_crop_aspect_ratio(handle, 4, 5, 0)); // the bound ViewPort still wins
     struct Counts { int final = 0, drop = 0; } counts;
     kiln_camera_take_picture_with_crop(handle, nullptr, nullptr, 0, {
         .call = [](void* p, const kiln_camera_picture_event_with_dng* result, int32_t, kiln_camera_crop_rect crop) {

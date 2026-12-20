@@ -119,6 +119,8 @@ namespace kiln::media::detail {
         }
     }
 
+    std::optional<ui::IntSize> CameraJpegRasterSize(std::span<const std::uint8_t> jpeg) { return JpegRasterSize(jpeg); }
+
     std::optional<CameraJpegViewPort> MapCameraJpegViewPort(std::span<const std::uint8_t> jpeg, ui::IntRect crop,
             ui::IntSize sensor, int requestedRotation) {
         if (const auto raster = JpegRasterSize(jpeg)) return MapJpegCrop(jpeg, crop, sensor, *raster, requestedRotation);

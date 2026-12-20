@@ -1719,6 +1719,13 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   this option. C exposes `kiln_remember_camera_with_view_port`, `kiln_camera_take_picture_with_crop`
   for JPEG, and `kiln_camera_take_picture_with_crops` for both in-memory rectangles. kiln++ and Rust
   have the corresponding configured camera and picture callbacks.
+* **Still-only crop.** `SetStillCropAspectRatio(width, height, referenceDisplayRotation)` defines an
+  output aspect in upright coordinates at that rotation, without selecting a different camera
+  stream or affecting the viewfinder, analysis, or recording. Capture snapshots the aspect and
+  orientation when queued. A bound `ViewPort` takes precedence. JPEG/RAW in-memory results keep
+  their original bytes and report crops; saved JPEGs apply their crop, and saved DNGs stay full-size.
+  Pass two zeros to clear it. C exposes `kiln_camera_set_still_crop_aspect_ratio` and kiln++ and Rust
+  provide equivalent methods.
 * **Controls.** `SetZoomRatio`, `SetLinearZoom`, `EnableTorch`,
   `SetExposureCompensationIndex`, `StartFocusAndMetering` and `CancelFocusAndMetering` follow
   CameraX's rules:

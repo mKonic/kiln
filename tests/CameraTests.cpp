@@ -15,6 +15,7 @@
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
+#include "kiln/media/internal/CameraStillCrop.h"
 #include "kiln/media/internal/AudioEncoderDelay.h"
 #include "kiln/media/internal/RecordingAudioClock.h"
 #include "kiln/media/internal/RecordingAudioQueue.h"
@@ -4568,6 +4569,75 @@ TEST(CameraResolutionSelectorsBacktrackOnlyThroughAllowedGroupCandidates) {
     fake.callbacks.onOpened();
     CHECK((fake.outputs.previewSize == Size{640,480} && fake.outputs.jpegSize == Size{1600,1200} &&
         fake.outputs.analysisSize == Size{640,480}));
+}
+
+
+TEST(CameraStillCropKeepsTheNegotiatedStreamAndSnapshotsQueuedGeometry) {
+    using Rect = ui::IntRect;
+    using Size = ui::IntSize;
+    FakeCamera fake;
+    fake.info.jpegSizes = {{640, 480}};
+    fake.info.yuvSizes = {{320, 240}};
+    fake.Install();
+    Camera camera("0", {.imageCapture=ImageCaptureOptions{}, .imageAnalysis=ImageAnalysisOptions{}});
+    fake.callbacks.onOpened();
+    const auto before = fake.configures;
+    const auto preview = camera.PreviewSize();
+    const std::vector<std::uint8_t> jpeg{0xff,0xd8, 0xff,0xc0,0,8,8,1,224,2,128,0, 0xff,0xd9};
+    std::vector<ImageCaptureResult> results;
+    auto done = [&](ImageCaptureResult r) { results.push_back(std::move(r)); };
+    CHECK(camera.SetStillCropAspectRatio(4,5));
+    CHECK(!camera.SetStillCropAspectRatio(4,0) && !camera.SetStillCropAspectRatio(4,5,33));
+    camera.TakePicture({}, done, 0);   // 90° sensor rotation: 5:4 in the raster.
+    camera.TakePicture({}, done, 90);  // Target turn swaps to 5:4; sensor already upright.
+    CHECK(camera.SetStillCropAspectRatio(1,1,90));
+    camera.TakePicture({}, done, 90);
+    CHECK(camera.SetStillCropAspectRatio(0,0));
+    camera.TakePicture({}, done, 90);
+    CHECK(camera.PreviewSize() == preview && fake.configures == before);
+    CHECK((fake.outputs.jpegSize == Size{640,480} && fake.outputs.analysisSize == Size{320,240}));
+    for (int orientation : {90, 0, 0, 0}) {
+        CHECK(fake.captures.size() == 1);
+        if (fake.captures.empty()) return;
+        auto next = std::move(fake.captures.front());
+        fake.captures.pop_front();
+        CHECK(next.orientation == orientation);
+        next.done(jpeg, {});
+    }
+    CHECK(results.size() == 4);
+    if (results.size() != 4) return;
+    CHECK((results[0].cropRect == Rect{20,0,620,480} && results[0].rotationDegrees == 90));
+    CHECK((results[1].cropRect == Rect{20,0,620,480} && results[1].rotationDegrees == 0));
+    CHECK((results[2].cropRect == Rect{80,0,560,480}));
+    CHECK(results[3].cropRect.Empty());
+    for (const auto& result : results) CHECK(result.error == ImageCaptureResult::Error::None && result.jpeg == jpeg);
+    CHECK((media::detail::CenteredStillCrop({7,5},{1,2}) == Rect{2,0,5,5}));
+}
+
+TEST(CameraStillCropUsesCaptureModeForSensorQualityOnlyWhenSavingACrop) {
+    for (const auto mode : { CaptureMode::MinimizeLatency, CaptureMode::MaximizeQuality }) {
+        FakeCamera fake;
+        fake.info.jpegSizes = {{640,480}};
+        fake.info.hasFlashUnit = false;
+        fake.info.afModes.clear();
+        fake.Install();
+        Camera camera("0", {.imageCapture=ImageCaptureOptions{.captureMode=mode,.jpegQuality=50}});
+        fake.callbacks.onOpened();
+        CHECK(camera.SetStillCropAspectRatio(1,1));
+        const auto shot = [&](OutputFileOptions output, int expectedQuality) {
+            camera.TakePicture(std::move(output), {});
+            CHECK(fake.captures.size() == 1);
+            if (fake.captures.empty()) return;
+            auto next = std::move(fake.captures.front());
+            fake.captures.pop_front();
+            CHECK(next.quality == expectedQuality);
+            next.done({}, "injected capture failure; never write a fixture to disk");
+        };
+        shot({}, 50);
+        shot({.file="cropped.jpg"}, mode == CaptureMode::MaximizeQuality ? 100 : 95);
+        CHECK(camera.SetStillCropAspectRatio(3,4)); // current 90° JPEG turn makes this the full 4:3 raster
+        shot({.file="uncropped.jpg"}, 50);
+    }
 }
 
 TEST(CameraViewPortProjectsOneSensorIntersectionToAllOutputBuffers) {

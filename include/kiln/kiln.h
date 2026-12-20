@@ -1832,6 +1832,10 @@ KILN_API void kiln_camera_set_screen_flash(kiln_camera* camera, kiln_fn_camera_s
 /* Thread-safe. Signal that the app light is ready. Late and repeated signals are harmless. */
 KILN_API void kiln_camera_screen_flash_ready(uint64_t ready_token);
 KILN_API void kiln_camera_set_flash_mode(kiln_camera* camera, int32_t flash_mode);
+// Still-only output ratio in upright coordinates at reference_rotation_degrees. A bound
+// ViewPort wins. Pass (0, 0) to clear. Returns false if invalid or no still use case is bound.
+KILN_API bool kiln_camera_set_still_crop_aspect_ratio(kiln_camera* camera, int32_t width, int32_t height,
+                                                      int32_t reference_rotation_degrees);
 /* Takes a picture into file, upright for the display rotation (degrees). */
 KILN_API void kiln_camera_take_picture(kiln_camera* camera, const char* file, int32_t display_rotation, kiln_fn_picture done);
 /* The camera's preview; a tap focuses there, a pinch zooms. */

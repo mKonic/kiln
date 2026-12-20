@@ -821,6 +821,10 @@ namespace kiln::media {
         // ImageCapture.
         void SetFlashMode(FlashMode mode);
         void SetScreenFlash(ScreenFlash flash);
+        // Still-only crop in upright coordinates at referenceDisplayRotation. Subsequent
+        // quarter-turn target changes transpose the ratio. A bound ViewPort takes precedence.
+        // Zero for both dimensions clears the crop. Returns false for invalid settings.
+        bool SetStillCropAspectRatio(int width, int height, int referenceDisplayRotation = 0);
         FlashMode GetFlashMode() const;
         // Per-session estimate for the current scene/settings. Each component can be
         // unavailable independently. Call on the camera's dispatcher, like its controls.

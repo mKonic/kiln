@@ -795,6 +795,9 @@ namespace kpp {
         void setScreenFlash(Callback<kiln_fn_camera_screen_flash> light = {}) { kiln_camera_set_screen_flash(m_C, light.release()); }
         static void screenFlashReady(std::uint64_t token) { kiln_camera_screen_flash_ready(token); }
         void setFlashMode(int32_t mode) { kiln_camera_set_flash_mode(m_C, mode); }
+        bool setStillCropAspectRatio(int32_t width, int32_t height, int32_t referenceRotation = 0) {
+            return kiln_camera_set_still_crop_aspect_ratio(m_C, width, height, referenceRotation);
+        }
         // done(error: -1 none, uri or message).
         void takePicture(const std::string& file, Callback<kiln_fn_picture> done, int32_t displayRotation = 0) {
             kiln_camera_take_picture(m_C, file.c_str(), displayRotation, done.release());
