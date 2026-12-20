@@ -200,7 +200,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
 
     private static boolean isIdle(Context context) {
         PowerManager power = context.getSystemService(PowerManager.class);
-        return power != null && (power.isDeviceIdleMode() || (Build.VERSION.SDK_INT >= 33 &&
+        return power != null && (!power.isInteractive() || power.isDeviceIdleMode() || (Build.VERSION.SDK_INT >= 33 &&
             (power.isDeviceLightIdleMode() || power.isLowPowerStandbyEnabled())));
     }
 
@@ -209,6 +209,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
         if (context == null) return false;
         if (!watchingIdle) {
             IntentFilter filter = new IntentFilter(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED);
+            filter.addAction(Intent.ACTION_SCREEN_OFF);
             if (Build.VERSION.SDK_INT >= 33) {
                 filter.addAction(PowerManager.ACTION_DEVICE_LIGHT_IDLE_MODE_CHANGED);
                 filter.addAction(PowerManager.ACTION_LOW_POWER_STANDBY_ENABLED_CHANGED);

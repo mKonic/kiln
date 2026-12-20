@@ -659,7 +659,8 @@ g::ActionCallbackRegistration tap("tap", [](const g::ActionContext&) { ++taps; }
   `ProvideContent(...)`. Android runs it once per background widget session. Remembered state,
   effects, and lambda actions live in that session, and changes can publish new content without
   opening the activity. Sessions normally expire 45 seconds after their first published view;
-  late actions can extend them, and device idle can shorten them. Use the widget's datastore
+  late actions can extend them. When the screen is off or Android enters idle mode, the session
+  has at most five seconds left. Use the widget's datastore
   for values that must survive expiry or process death. Application action callbacks may also be
   coroutines (`rt::Task<>(ActionContext)`); the widget refreshes when they finish. When the content
   throws, the widget shows Glance's "Can't show content" view, in the launcher's language,
