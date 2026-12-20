@@ -115,6 +115,22 @@ final class KilnCameraCompositorGl implements AutoCloseable {
         int color = 0xffffffff, z;
     }
 
+    // Android's last eglTerminate can race a concurrent eglInitialize while libEGL
+    // is still tearing down the driver. Vulkan doesn't hold a default EGL display reference.
+    private static EGLDisplay processDisplay = EGL14.EGL_NO_DISPLAY;
+
+    private static synchronized EGLDisplay acquireDisplay() {
+        if (processDisplay.equals(EGL14.EGL_NO_DISPLAY)) {
+            EGLDisplay candidate = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
+            int[] version = new int[2];
+            check(!candidate.equals(EGL14.EGL_NO_DISPLAY) && EGL14.eglInitialize(candidate, version, 0, version, 1), "pin EGL display");
+            processDisplay = candidate; // One intentional process-lifetime reference.
+        }
+        int[] version = new int[2];
+        check(EGL14.eglInitialize(processDisplay, version, 0, version, 1), "initialize EGL");
+        return processDisplay;
+    }
+
     private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
     private EGLConfig config;
     private EGLContext context = EGL14.EGL_NO_CONTEXT;
@@ -133,9 +149,9 @@ final class KilnCameraCompositorGl implements AutoCloseable {
         this.tenBitProfile = tenBitProfile;
         final boolean hdr = tenBitProfile != 0;
         try {
-            display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
-            int[] versions = new int[2];
-            check(display != EGL14.EGL_NO_DISPLAY && EGL14.eglInitialize(display, versions, 0, versions, 1), "initialize EGL");
+            // Publish the instance handle only after acquiring its own reference. A failed
+            // initialize must not make close() terminate a reference held by another owner.
+            display = acquireDisplay();
             final int[] attributes;
             if (hdr) {
                 if (Build.VERSION.SDK_INT < 33) throw new IllegalStateException("HDR recording requires API 33");
@@ -342,7 +358,7 @@ final class KilnCameraCompositorGl implements AutoCloseable {
     }
 
     @Override public void close() {
-        if (display == EGL14.EGL_NO_DISPLAY) return;
+        if (display.equals(EGL14.EGL_NO_DISPLAY)) return;
         if (program != 0) GLES20.glDeleteProgram(program);
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
         if (idle != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, idle);
