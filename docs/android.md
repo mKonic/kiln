@@ -1691,8 +1691,9 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
 * **State.** `StateFlow()` reports whether the camera is open, why it failed, and its zoom,
   exposure and torch. Ordinary, RAW, extension and direct high-speed/HDR/HLG bindings without
   app effects can return to `PendingOpen` and retry when the device is busy or the
-  camera device or service fails. HLG preview effects and a shared HLG preview/recording effect
-  also retry once all retiring processor inputs are released, within the retry budget. An
+  camera device or service fails. An ordinary or HLG preview effect, including one shared with
+  recording, also retries once all retiring processor inputs are released within the retry
+  budget. Recovery does not resume an interrupted nonpersistent recording. An
   extension builds a fresh processor, and an HLG view gets a fresh surface so it does not
   share a window with the retiring session. Pending
   captures and controls from the failed device do not carry over. If a mounted preview does not

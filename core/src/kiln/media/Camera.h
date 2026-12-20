@@ -654,8 +654,8 @@ namespace kiln::media {
         int analysisFifoDepth = 0; // Zero: keep only latest. Positive: block the producer at this depth.
         bool privateAnalysis = false;
         bool embeddedPreview = false; // The primary output is our GPU-sampled PRIVATE reader.
-        // A direct display effect owns the SurfaceTexture input until every camera session
-        // referencing it has closed. The host must retain this lease until then.
+        // A preview effect owns its Camera2 input. Each host session retaining that
+        // surface must hold this lease until the producer has actually released it.
         std::shared_ptr<void> previewLease;
         bool zeroShutterLag = false;
         // Camera-direct HLG SurfaceView only; sampled or app-processed inputs stay in sensor coordinates.
@@ -693,7 +693,7 @@ namespace kiln::media {
         // JPEG_ORIENTATION); done runs on the main thread with the JPEG, or empty on failure.
         kiln::Function<void(std::uint64_t camera, const CameraRequest& request, int jpegQuality, int orientation,
                             kiln::Function<void(std::vector<std::uint8_t> jpeg, std::string error)> done)> capture;
-        // Closes it; its surfaces are free when this returns.
+        // Stops the owner. A retired session can still retain its output leases after this returns.
         kiln::Function<void(std::uint64_t camera)> close;
         // Recording: the host adds the encoder's surface to the session and writes the output.
         // Returns a handle, or 0 if it cannot start (onFinished is not called then).

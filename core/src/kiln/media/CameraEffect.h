@@ -115,7 +115,7 @@ namespace kiln::media {
 
         // A compositor whose input is the effect's, drawing into `inner`'s. Null if the processor refuses.
         std::shared_ptr<CameraCompositor> ApplySurfaceEffect(std::shared_ptr<CameraCompositor> inner, std::shared_ptr<CameraEffect> effect,
-                                                             SurfaceProcessor::Stream stream);
+                                                             SurfaceProcessor::Stream stream, std::shared_ptr<void> retirement = {});
 
         // Connect a custom processor directly to a ten-bit encoder without a second RGB copy.
         std::shared_ptr<CameraCompositor> DirectVideoEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream);

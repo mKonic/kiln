@@ -692,17 +692,17 @@ namespace kiln::media {
         std::uint64_t hlgPreviewProfile = 1;
         bool hlgShared = false;
         std::shared_ptr<detail::SharedHlgEffect> hlgSharedStage;
-        std::vector<std::weak_ptr<void>> hlgProcessorRetirements;
+        std::vector<std::weak_ptr<void>> processorRetirements;
 
-        bool HlgProcessorRetiring() {
-            std::erase_if(hlgProcessorRetirements, [](const auto& marker) { return marker.expired(); });
-            return !hlgProcessorRetirements.empty();
+        bool ProcessorRetiring() {
+            std::erase_if(processorRetirements, [](const auto& marker) { return marker.expired(); });
+            return !processorRetirements.empty();
         }
 
-        std::shared_ptr<void> NewHlgProcessorRetirement() {
-            HlgProcessorRetiring();
+        std::shared_ptr<void> NewProcessorRetirement() {
+            ProcessorRetiring();
             auto marker = std::make_shared<bool>();
-            hlgProcessorRetirements.emplace_back(marker);
+            processorRetirements.emplace_back(marker);
             return marker;
         }
 
@@ -1355,7 +1355,7 @@ namespace kiln::media {
 
         // Draws a stream of `size` into others: changed by the effect, if any.
         std::shared_ptr<detail::CameraCompositor> CreateStage(ui::IntSize size, std::shared_ptr<CameraEffect> effect, const std::string& physicalId,
-                                                              kiln::Function<void()> failed) {
+                                                              kiln::Function<void()> failed, bool retainProcessor = false) {
             if (!Host().createCompositor) return {};
             auto stage = Host().createCompositor(std::span(&size, 1), std::move(failed));
             const std::array layers{ CameraCompositionSettings{} };
@@ -1366,13 +1366,14 @@ namespace kiln::media {
             return detail::ApplySurfaceEffect(std::move(stage), std::move(effect), {
                 .size = size, .targets = targets, .sensorOrientation = sensor ? sensor->sensorOrientation : info.sensorOrientation,
                 .frontFacing = (sensor ? sensor->facing : info.facing) == LensFacing::Front,
-                .sensorToBuffer = detail::AnalysisSensorToBuffer(sensor ? sensor->activeArray : info.activeArray, size, 0) });
+                .sensorToBuffer = detail::AnalysisSensorToBuffer(sensor ? sensor->activeArray : info.activeArray, size, 0) },
+                retainProcessor ? NewProcessorRetirement() : nullptr);
         }
 
         bool PrepareSharedStream() {
             if (hlgShared) {
                 auto stage = detail::StartSharedHlgEffect(previewEffect, HlgPreviewStream(previewEffect->targets),
-                                                          NewHlgProcessorRetirement());
+                                                          NewProcessorRetirement());
                 if (!stage || !open || !handle) return false;
                 outputs.preview = stage->Input(0);
                 outputs.previewSize = hlgPreviewSize;
@@ -1381,21 +1382,25 @@ namespace kiln::media {
                 return true;
             }
             if (sharedSize.width <= 0 || outputs.streamSharing) return true;
-            const auto failed = [weak = weak_from_this(), epoch = openEpoch.load()] {
+            const auto epoch = openEpoch.load();
+            const auto failed = [weak = weak_from_this(), epoch] {
                 if (auto camera = weak.lock(); camera && camera->open && camera->openEpoch == epoch)
                     camera->OnError(CameraState::Error::StreamConfig, "The camera's video processor failed.");
             };
             const auto& route = outputs.physicalCameras.preview;
             const bool apart = previewEffect && RecordsSharedStream() && previewEffect != videoEffect;
-            auto compositor = CreateStage(sharedSize, apart ? nullptr : previewEffect, route, failed);
-            if (!compositor) return false;
+            const bool retainProcessor = previewEffect && !Extended();
+            auto compositor = CreateStage(sharedSize, apart ? nullptr : previewEffect, route, failed, retainProcessor);
+            if (!compositor || !open || openEpoch != epoch) return false;
             if (apart) {
                 previewStage = CreateStage(sharedSize, previewEffect, route, failed);
                 if (!previewStage || !compositor->SetPreview(previewStage->Input(0), {})) return false;
             }
             if (sharedPreview.nativeWindow && !(previewStage ? previewStage : compositor)->SetPreview(sharedPreview, {})) return false;
+            if (!open || openEpoch != epoch) return false;
             outputs.preview = compositor->Input(0);
             outputs.previewSize = sharedSize;
+            if (retainProcessor) outputs.previewLease = compositor;
             outputs.streamSharing = std::move(compositor);
             return true;
         }
@@ -1575,7 +1580,7 @@ namespace kiln::media {
                     stream.outputRotationDegrees = rotation;
                     stream.outputMirrored = i->PreviewMirrored();
                     auto stage = detail::StartHlgDisplayEffect(i->previewEffect, std::move(stream), std::move(owner),
-                                                               i->NewHlgProcessorRetirement());
+                                                               i->NewProcessorRetirement());
                     if (i->handle != handle) return;
                     if (!stage.input.nativeWindow) {
                         i->OnError(CameraState::Error::StreamConfig, "The HLG preview effect refused the display surface.");
@@ -1605,12 +1610,12 @@ namespace kiln::media {
 
         bool RetryDevice(CameraState::Error e, const std::string& message, bool deviceFailure) {
             using Error = CameraState::Error;
-            // Preserve the mounted UI surface and negotiated profile. The old extension
-            // graph keeps its own compositor until Camera2 releases its input; the new
-            // device builds a fresh one. HLG creates a new window per owner and waits
-            // for all retiring preview/linked recorder leases before reusing an app processor.
+            // Preserve the mounted UI surface and negotiated profile. An extension opens a
+            // fresh graph; a retained app processor waits for the previous producers to retire.
             const bool contention = e == Error::CameraInUse || e == Error::MaxCamerasInUse;
-            const bool unsupportedEffect = (previewEffect && !hlgPreview) || (videoEffect && !hlgShared) || stillEffect;
+            const bool sharedEffect = previewEffect && videoEffect == previewEffect && !Extended();
+            const bool unsupportedEffect = (previewEffect && Extended()) || (videoEffect && !sharedEffect) ||
+                (stillEffect && stillEffect != previewEffect);
             if (disposed || group || unsupportedEffect || !handle || (!contention && !deviceFailure)) return false;
             const auto now = rt::Dispatcher::Main().Now();
             if (!retrySince) retrySince = now;
@@ -1640,9 +1645,9 @@ namespace kiln::media {
                     auto i = weak.lock();
                     if (!i || i->openEpoch != epoch || i->disposed) co_return;
                     const auto now = rt::Dispatcher::Main().Now();
-                    const bool retiring = i->HlgProcessorRetiring();
+                    const bool retiring = i->ProcessorRetiring();
                     if ((retiring || waitedForProcessor) && now >= deadline) {
-                        i->OnError(Error::CameraFatal, "The retiring HLG processor did not release its input.");
+                        i->OnError(Error::CameraFatal, "The retiring camera processor did not release its input.");
                         co_return;
                     }
                     if (!retiring) {
@@ -1742,16 +1747,15 @@ namespace kiln::media {
                 outputs.previewSize = {};
                 hlgDisplayOwner.SetValue(0);
             }
-            if (outputs.previewLease) {
+            const auto retiredPreview = std::exchange(outputs.previewLease, {});
+            if (retiredPreview) outputs.preview = {};
+            if (auto stream = std::exchange(outputs.streamSharing, {})) {
                 outputs.preview = {};
-                outputs.previewLease.reset(); // the Android owner retains the retiring lease
-            }
-            if (outputs.streamSharing) {
-                outputs.preview = {};
-                // An extension's producer can outlive its camera: its host closes the stream then.
+                // The producer retains its own preview lease. Disconnect the UI output now,
+                // but leave the app's input alone until the last Camera2/encoder owner releases it.
                 if (auto shared = std::exchange(hlgSharedStage, {})) shared->SetDisplay({}, {}, 0, false, {});
-                else if (!Extended() && !hlgShared) outputs.streamSharing->Close();
-                outputs.streamSharing.reset();
+                else if (retiredPreview) stream->SetPreview({}, {});
+                else if (!Extended() && !hlgShared) stream->Close();
                 if (auto stage = std::exchange(previewStage, {})) stage->Close();
                 if (!keepSharedPreview) sharedPreview = {};
             }

@@ -8,6 +8,7 @@
 namespace kiln::media::detail {
     namespace {
         struct EffectCompositor final : CameraCompositor {
+            std::shared_ptr<void> retirement; // release only after app Stop returns
             std::shared_ptr<CameraCompositor> inner;
             std::shared_ptr<CameraEffect> effect;
             SurfaceProcessor::Stream stream;
@@ -269,8 +270,9 @@ namespace kiln::media::detail {
     }
 
     std::shared_ptr<CameraCompositor> ApplySurfaceEffect(std::shared_ptr<CameraCompositor> inner, std::shared_ptr<CameraEffect> effect,
-                                                         SurfaceProcessor::Stream stream) {
+                                                         SurfaceProcessor::Stream stream, std::shared_ptr<void> retirement) {
         auto out = std::make_shared<EffectCompositor>();
+        out->retirement = std::move(retirement);
         stream.output = inner->Input(0);
         out->inner = std::move(inner);
         out->effect = std::move(effect);

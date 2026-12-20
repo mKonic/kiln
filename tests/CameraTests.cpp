@@ -103,7 +103,11 @@ namespace {
                 .capture = [this](std::uint64_t, const CameraRequest& r, int q, int o, auto done) {
                     captures.push_back({ r, q, o, std::move(done) });
                 },
-                .close = [this](std::uint64_t) { ++closes; },
+                .close = [this](std::uint64_t) {
+                    ++closes;
+                    outputs.previewLease.reset();
+                    outputs.streamSharing.reset();
+                },
             });
         }
         void Frame(int af = kAfStatePassiveFocused, int ae = kAeStateConverged, int awb = kAwbStateConverged) {
@@ -1759,6 +1763,83 @@ TEST(CameraEffectsChangePreviewsRecordingsAndPictures) {
     }
     Camera ultraHdr("0", { .imageCapture = ImageCaptureOptions{ .outputFormat = ImageCaptureFormat::JpegUltraHdr }, .effects = { effect(Preview | ImageCapture, processor) } });
     CHECK(ultraHdr.State().error == CameraState::Error::StreamConfig);
+}
+
+TEST(CameraSharedSdrEffectRecoveryWaitsForBothRetiredOwners) {
+    FakeCamera fake;
+    fake.Install();
+    auto& clock = kiln::rt::Dispatcher::Main();
+    struct ResetTime {
+        kiln::rt::Dispatcher& clock;
+        bool virtualTime;
+        ~ResetTime() { clock.SetVirtualTime(virtualTime); }
+    } restore{clock, clock.VirtualTime()};
+    clock.SetVirtualTime(true);
+    auto advance = [&] { clock.AdvanceTimeBy(std::chrono::milliseconds(500)); clock.RunPending(); };
+
+    struct Effect final : SurfaceProcessor {
+        int input = 0, starts = 0, stops = 0;
+        ui::PlatformSurface Start(const Stream&) override { CHECK(starts == stops); ++starts; return {&input}; }
+        void Stop(const Stream&) override { CHECK(starts == stops + 1); ++stops; }
+    };
+    auto processor = std::make_shared<Effect>();
+    auto effect = std::make_shared<CameraEffect>(CameraEffect{ .targets = CameraEffectTargets::Preview | CameraEffectTargets::VideoCapture,
+        .surfaceProcessor = processor });
+    std::vector<kiln::Function<void()>> failures;
+    std::shared_ptr<FakeStage> stage;
+    std::shared_ptr<void> retiringCamera;
+    std::shared_ptr<media::detail::CameraCompositor> retiringRecorder;
+    RecordingCallbacks clipEvents;
+    int view = 0, stops = 0;
+    auto host = GetCameraHost();
+    host.createCompositor = [&](auto sizes, kiln::Function<void()> failed) {
+        CHECK(sizes.size() == 1);
+        failures.push_back(std::move(failed));
+        return stage = std::make_shared<FakeStage>();
+    };
+    host.close = [&](auto) {
+        ++fake.closes;
+        retiringCamera = std::exchange(fake.outputs.previewLease, {});
+        fake.outputs.streamSharing.reset();
+    };
+    host.startRecording = [&](auto, const RecordingConfig& config, RecordingCallbacks complete) {
+        CHECK(config.compositor && !config.processor);
+        retiringRecorder = config.compositor;
+        clipEvents = std::move(complete);
+        return std::uint64_t(1);
+    };
+    host.stopRecording = [&](auto) { ++stops; };
+    SetCameraHost(std::move(host));
+    {
+        Camera camera("0", {.videoCapture = VideoCaptureOptions{}, .effects = {effect}});
+        camera.SetPreviewSurface({&view}, camera.PreviewSize());
+        const auto staleDevice = fake.callbacks;
+        staleDevice.onOpened();
+        CHECK(fake.outputs.previewLease && processor->starts == 1 && stage->preview.nativeWindow == &view);
+        auto clip = camera.StartRecording({.file = "shared-sdr.mp4"}, false, {});
+        CHECK(clip.Active());
+        staleDevice.onDeviceFailure("injected ordinary camera failure");
+        CHECK(camera.State().type == CameraState::Type::PendingOpen && fake.closes == 1 && stops == 1);
+        CHECK(!stage->preview.nativeWindow && processor->stops == 0);
+        advance();
+        CHECK(fake.opens == 1 && retiringCamera && retiringRecorder);
+        retiringCamera.reset();
+        advance();
+        CHECK(fake.opens == 1 && processor->stops == 0);
+        if (clipEvents.onFinished) clipEvents.onFinished(VideoRecordEvent::Error::SourceInactive, {}, {});
+        retiringRecorder.reset();
+        CHECK(processor->stops == 1 && !clip.Active());
+        advance();
+        CHECK(fake.opens == 2 && camera.State().type == CameraState::Type::Opening);
+        staleDevice.onOpened();
+        CHECK(processor->starts == 1);
+        fake.callbacks.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open && stage->preview.nativeWindow == &view && processor->starts == 2);
+        failures.front()();
+        CHECK(camera.State().type == CameraState::Type::Open && stops == 1);
+    }
+    retiringCamera.reset();
+    CHECK(processor->stops == 2 && fake.closes == 2);
 }
 
 TEST(CameraPreviewEffectsPreserveDedicatedAndQueriedVideoTargets) {

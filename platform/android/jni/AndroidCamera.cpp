@@ -373,6 +373,33 @@ namespace kiln::android {
         std::shared_ptr<Device> Find(std::uint64_t handle) { return Find(reinterpret_cast<void*>(std::uintptr_t(handle))); }
         void* Context(std::uint64_t handle) { return reinterpret_cast<void*>(std::uintptr_t(handle)); }
 
+        struct SessionLease {
+            rt::Dispatcher* main;
+            std::shared_ptr<void> preview;
+        };
+        std::map<std::uintptr_t, SessionLease> g_SessionLeases;
+        std::uintptr_t g_NextSessionLease = 1;
+
+        void* RetainSessionPreview(rt::Dispatcher* main, const std::shared_ptr<void>& input) {
+            if (!input) return nullptr;
+            std::lock_guard lock(g_Mutex);
+            const auto token = g_NextSessionLease++;
+            g_SessionLeases.emplace(token, SessionLease{main, input});
+            return reinterpret_cast<void*>(token);
+        }
+        void ReleaseSessionPreview(void* context, ACameraCaptureSession*) {
+            if (!context) return;
+            decltype(g_SessionLeases)::node_type lease;
+            {
+                std::lock_guard lock(g_Mutex);
+                lease = g_SessionLeases.extract(reinterpret_cast<std::uintptr_t>(context));
+            }
+            // The session's onClosed may run after the Device was removed from g_Devices.
+            // Do not run app Stop() in an NDK callback, under the registry lock, or until
+            // the last Camera2 session using this input releases it.
+            if (lease) lease.mapped().main->PostFromAnyThread([input = std::move(lease.mapped().preview)] {});
+        }
+
         media::CameraState::Error StateError(camera_status_t s) {
             switch (s) {
                 case ACAMERA_ERROR_CAMERA_DISCONNECTED:
@@ -1134,8 +1161,7 @@ namespace kiln::android {
             if (d->readerWindow && !add(d->readerWindow, routes.imageCapture, d->jpegOutput, d->jpegTarget)) return false;
             if (analysisWindow && !add(analysisWindow, routes.imageAnalysis, d->analysisOutput, d->analysisTarget)) return false;
             if (d->recordWindow && !add(d->recordWindow, routes.videoCapture, d->recordOutput, d->recordTarget)) return false;
-            d->sessionCallbacks.context = ctx;
-            d->sessionCallbacks.onClosed = [](void*, ACameraCaptureSession*) {};
+            d->sessionCallbacks.onClosed = &ReleaseSessionPreview;
             d->sessionCallbacks.onReady = [](void*, ACameraCaptureSession*) {};
             d->sessionCallbacks.onActive = [](void*, ACameraCaptureSession*) {};
             std::unique_ptr<ACaptureRequest, decltype(&ACaptureRequest_free)> parameters(nullptr, ACaptureRequest_free);
@@ -1146,10 +1172,12 @@ namespace kiln::android {
                 parameters.reset(r);
                 if (SetStabilization(r, request) != ACAMERA_OK || SetTargetFrameRate(r, request) != ACAMERA_OK) return false;
             }
+            d->sessionCallbacks.context = RetainSessionPreview(d->main, outputs.previewLease);
             const auto s = parameters ? ACameraDevice_createCaptureSessionWithSessionParameters(
                 d->device, d->outputs, parameters.get(), &d->sessionCallbacks, &d->session) :
                 ACameraDevice_createCaptureSession(d->device, d->outputs, &d->sessionCallbacks, &d->session);
             if (s != ACAMERA_OK) {
+                ReleaseSessionPreview(std::exchange(d->sessionCallbacks.context, nullptr), nullptr);
                 if (reportFailure) ReportError(d, media::CameraState::Error::StreamConfig, StatusText(s));
                 return false;
             }
