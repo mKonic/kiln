@@ -270,6 +270,7 @@ namespace kiln::android {
             ACameraOutputTarget* analysisTarget = nullptr;
             // A recording's encoder surface, while it records.
             ANativeWindow* recordWindow = nullptr;
+            std::shared_ptr<void> recordingLease; // owns the processor and codec sink together
             ACaptureSessionOutput* recordOutput = nullptr;
             ACameraOutputTarget* recordTarget = nullptr;
             std::shared_ptr<RecordingSourceStamp> recordingStamp;   // g_Mutex, only for rebinding video
@@ -376,18 +377,20 @@ namespace kiln::android {
         struct SessionLease {
             rt::Dispatcher* main;
             std::shared_ptr<void> preview;
+            std::shared_ptr<void> encoder;
         };
         std::map<std::uintptr_t, SessionLease> g_SessionLeases;
         std::uintptr_t g_NextSessionLease = 1;
 
-        void* RetainSessionPreview(rt::Dispatcher* main, const std::shared_ptr<void>& input) {
-            if (!input) return nullptr;
+        void* RetainSessionInputs(rt::Dispatcher* main, const std::shared_ptr<void>& preview,
+                                  const std::shared_ptr<void>& encoder) {
+            if (!preview && !encoder) return nullptr;
             std::lock_guard lock(g_Mutex);
             const auto token = g_NextSessionLease++;
-            g_SessionLeases.emplace(token, SessionLease{main, input});
+            g_SessionLeases.emplace(token, SessionLease{main, preview, encoder});
             return reinterpret_cast<void*>(token);
         }
-        void ReleaseSessionPreview(void* context, ACameraCaptureSession*) {
+        void ReleaseSessionInputs(void* context, ACameraCaptureSession*) {
             if (!context) return;
             decltype(g_SessionLeases)::node_type lease;
             {
@@ -397,7 +400,10 @@ namespace kiln::android {
             // The session's onClosed may run after the Device was removed from g_Devices.
             // Do not run app Stop() in an NDK callback, under the registry lock, or until
             // the last Camera2 session using this input releases it.
-            if (lease) lease.mapped().main->PostFromAnyThread([input = std::move(lease.mapped().preview)] {});
+            if (lease) {
+                auto inputs = std::move(lease.mapped());
+                inputs.main->PostFromAnyThread([preview = std::move(inputs.preview), encoder = std::move(inputs.encoder)] {});
+            }
         }
 
         media::CameraState::Error StateError(camera_status_t s) {
@@ -1161,7 +1167,7 @@ namespace kiln::android {
             if (d->readerWindow && !add(d->readerWindow, routes.imageCapture, d->jpegOutput, d->jpegTarget)) return false;
             if (analysisWindow && !add(analysisWindow, routes.imageAnalysis, d->analysisOutput, d->analysisTarget)) return false;
             if (d->recordWindow && !add(d->recordWindow, routes.videoCapture, d->recordOutput, d->recordTarget)) return false;
-            d->sessionCallbacks.onClosed = &ReleaseSessionPreview;
+            d->sessionCallbacks.onClosed = &ReleaseSessionInputs;
             d->sessionCallbacks.onReady = [](void*, ACameraCaptureSession*) {};
             d->sessionCallbacks.onActive = [](void*, ACameraCaptureSession*) {};
             std::unique_ptr<ACaptureRequest, decltype(&ACaptureRequest_free)> parameters(nullptr, ACaptureRequest_free);
@@ -1172,12 +1178,12 @@ namespace kiln::android {
                 parameters.reset(r);
                 if (SetStabilization(r, request) != ACAMERA_OK || SetTargetFrameRate(r, request) != ACAMERA_OK) return false;
             }
-            d->sessionCallbacks.context = RetainSessionPreview(d->main, outputs.previewLease);
+            d->sessionCallbacks.context = RetainSessionInputs(d->main, outputs.previewLease, d->recordingLease);
             const auto s = parameters ? ACameraDevice_createCaptureSessionWithSessionParameters(
                 d->device, d->outputs, parameters.get(), &d->sessionCallbacks, &d->session) :
                 ACameraDevice_createCaptureSession(d->device, d->outputs, &d->sessionCallbacks, &d->session);
             if (s != ACAMERA_OK) {
-                ReleaseSessionPreview(std::exchange(d->sessionCallbacks.context, nullptr), nullptr);
+                ReleaseSessionInputs(std::exchange(d->sessionCallbacks.context, nullptr), nullptr);
                 if (reportFailure) ReportError(d, media::CameraState::Error::StreamConfig, StatusText(s));
                 return false;
             }
@@ -1897,9 +1903,11 @@ namespace kiln::android {
             }
             const bool processedTarget = (r->config.hdrEncoder && r->processor) || viewport;
             const auto sensorSize = viewport ? r->config.sensorInputSize : r->config.size;
+            // Keep the codec sink and app processor together until the last Camera2
+            // producer releases the input, even if the file has already finalized.
             if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->CameraTarget() }, sensorSize, [id = r->id] {
                     StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
-                }, sensorClock || processedTarget ? &source : nullptr, processedTarget)) return false;
+                }, sensorClock || processedTarget ? &source : nullptr, processedTarget, r->processor ? r : nullptr)) return false;
             r->sourceReleased = std::move(source.released);
             if (sensorClock) {
                 std::lock_guard lock(r->muxMutex);
@@ -2183,8 +2191,10 @@ namespace kiln::android {
                 if (!config.compositor->SetEncoder({ .nativeWindow = r->CameraTarget() }, config.encoderTransforms)) return 0;
             } else if (!direct) {
                 d->recordWindow = r->CameraTarget();
+                d->recordingLease = r->processor ? r : nullptr;
                 if (!Configure(camera, d->lastOutputs, d->settings, false)) {
                     d->recordWindow = nullptr;
+                    d->recordingLease.reset();
                     Configure(camera, d->lastOutputs, d->settings);
                     return reject(media::VideoRecordEvent::Error::RecorderError, "The camera rejected the recording session.");
                 }
@@ -2233,6 +2243,7 @@ namespace kiln::android {
                 r.SetVideoSource(false);
                 if (auto old = Find(r.camera); old && old->recordWindow == r.CameraTarget()) {
                     old->recordWindow = nullptr;
+                    old->recordingLease.reset();
                     SetRecordingStamp(*old, {});
                     if (old->session && AbortCapturesIsSafe()) ACameraCaptureSession_abortCaptures(old->session);
                     if (!Configure(r.camera, old->lastOutputs, old->settings, false)) old->CloseSession();
@@ -2254,8 +2265,10 @@ namespace kiln::android {
             stamp->realtime = d->realtimeTimestamps;
             SetRecordingStamp(*d, stamp);
             d->recordWindow = r.CameraTarget();
+            d->recordingLease = r.processor ? it->second : nullptr;
             if (!Configure(camera, d->lastOutputs, d->settings, false)) {
                 d->recordWindow = nullptr;
+                d->recordingLease.reset();
                 SetRecordingStamp(*d, {});
                 Configure(camera, d->lastOutputs, d->settings);
                 return false;
@@ -2309,6 +2322,7 @@ namespace kiln::android {
                 SetDirectVideoEncoder(r->camera, {});
             } else if (auto d = Find(r->camera); d && d->recordWindow == r->CameraTarget()) {
                 d->recordWindow = nullptr;
+                d->recordingLease.reset();
                 SetRecordingStamp(*d, {});
                 if (d->device) Configure(r->camera, d->lastOutputs, d->settings);
             }
@@ -2318,15 +2332,19 @@ namespace kiln::android {
                 // Don't wait on this looper: Camera2 posts its session-closed callbacks here.
                 auto& dispatcher = *r->main;
                 rt::Launch(dispatcher, [](std::shared_ptr<Recorder> recorder, Recorder::Error error) -> rt::Task<> {
+                    bool released = true;
                     while (recorder->sourceReleased && !recorder->sourceReleased(0)) {
                         if (recorder->NowUs() >= recorder->codecDrainDeadlineUs) {
                             recorder->FailCodec("The camera did not release the HDR effect input after stop.");
+                            released = false;
                             break;
                         }
                         co_await rt::Delay(10);
                     }
                     recorder->sourceReleased = {};
-                    recorder->processor->SetEncoder({}, {});
+                    // On a timeout, the Java producer still owns its input lease. It will
+                    // stop the effect on onClosed even if codec finalization finishes first.
+                    if (released) recorder->processor->SetEncoder({}, {});
                     FinishRecording(std::move(recorder), error);
                 }(std::move(r), reason));
                 return;
@@ -2411,6 +2429,7 @@ namespace kiln::android {
                 } else end.push_back(id);
             }
             d->recordWindow = nullptr;   // the device is gone from the map: nothing is reconfigured
+            d->recordingLease.reset(); // the last configured session still retains it until onClosed
             SetRecordingStamp(*d, {});
             for (auto id : end) StopRecording(id, media::VideoRecordEvent::Error::SourceInactive);
             // Closing the session and device here (synchronously) frees the windows; callbacks

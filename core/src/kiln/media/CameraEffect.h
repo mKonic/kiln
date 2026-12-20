@@ -118,7 +118,8 @@ namespace kiln::media {
                                                              SurfaceProcessor::Stream stream, std::shared_ptr<void> retirement = {});
 
         // Connect a custom processor directly to a ten-bit encoder without a second RGB copy.
-        std::shared_ptr<CameraCompositor> DirectVideoEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream);
+        std::shared_ptr<CameraCompositor> DirectVideoEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream,
+                                                            std::shared_ptr<void> retirement);
 
         // Route the already composed preview and video through separate processors. The geometry
         // passed to the factory is upright for each output; no one sensor owns the result.

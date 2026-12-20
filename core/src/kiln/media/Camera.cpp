@@ -1613,9 +1613,7 @@ namespace kiln::media {
             // Preserve the mounted UI surface and negotiated profile. An extension opens a
             // fresh graph; a retained app processor waits for the previous producers to retire.
             const bool contention = e == Error::CameraInUse || e == Error::MaxCamerasInUse;
-            const bool sharedEffect = previewEffect && videoEffect == previewEffect && !Extended();
-            const bool unsupportedEffect = (previewEffect && Extended()) || (videoEffect && !sharedEffect) ||
-                (stillEffect && stillEffect != previewEffect);
+            const bool unsupportedEffect = Extended() && (previewEffect || videoEffect || stillEffect);
             if (disposed || group || unsupportedEffect || !handle || (!contention && !deviceFailure)) return false;
             const auto now = rt::Dispatcher::Main().Now();
             if (!retrySince) retrySince = now;
@@ -3495,6 +3493,7 @@ namespace kiln::media {
         if (options.persistent && !Host().bindRecordingSource)
             return fail(VideoRecordEvent::Error::RecorderError, "The host cannot retain a detached recording.");
 
+        const auto epoch = m.openEpoch.load();
         config.size = m.ChooseRecordingSize(options.persistent);
         config.persistent = options.persistent;
         config.frameRate = m.highSpeedProfile ? m.highSpeedProfile->framesPerSecond.maximum
@@ -3603,7 +3602,7 @@ namespace kiln::media {
                 .sensorOrientation = m.info.sensorOrientation, .frontFacing = m.info.facing == LensFacing::Front,
                 .sensorToBuffer = detail::AnalysisSensorToBuffer(m.info.activeArray, config.size, 0),
                 .dynamicRange = selection.encoder.range,
-                .cameraProfile = selection.camera.id });
+                .cameraProfile = selection.camera.id }, m.NewProcessorRetirement());
         } else if (ownEffect || config.pixelRotation || !config.sensorCrop.Empty()) {
             const auto inputSize = config.sensorInputSize.width > 0 ? config.sensorInputSize : config.size;
             config.processor = m.CreateStage(inputSize, ownEffect ? m.videoEffect : nullptr, m.outputs.physicalCameras.videoCapture,
@@ -3612,13 +3611,13 @@ namespace kiln::media {
                         recording->stopReason = VideoRecordEvent::Error::RecorderError;
                         recording->RequestStop();
                     }
-                });
+                }, ownEffect);
             if (!config.processor) return fail(VideoRecordEvent::Error::RecorderError, "The recording's video processor cannot start.");
         }
 
         // The host owns the state until it has finished (Finalize reaches the listener even after
         // the Recording handle is gone).
-        if (!m.open) return fail(VideoRecordEvent::Error::SourceInactive, "The camera closed during recording setup.");
+        if (!m.open || m.openEpoch != epoch) return fail(VideoRecordEvent::Error::SourceInactive, "The camera closed during recording setup.");
         std::shared_ptr<Recording::State> owner = state;
         state->handle = Host().startRecording(m.handle, config, {
             .onStarted = [owner] { owner->Emit(VideoRecordEvent::Type::Start); },
@@ -3637,9 +3636,12 @@ namespace kiln::media {
             },
             .onFinalStats = [owner](const RecordingStats& stats) { if (!owner->finished) owner->UpdateStats(stats); },
         });
-        if (!state->handle) return fail(VideoRecordEvent::Error::RecorderError, "The recorder cannot start.");
+        if (state->finished) return Recording(state);
+        const bool sameSource = m.open && m.openEpoch == epoch;
+        if (!state->handle) return sameSource ? fail(VideoRecordEvent::Error::RecorderError, "The recorder cannot start.")
+                                              : fail(VideoRecordEvent::Error::SourceInactive, "The camera closed during recording setup.");
         state->size = config.size;
-        if (m.open) {
+        if (sameSource) {
             state->source = camera;
             m.recording = state;
         } else {

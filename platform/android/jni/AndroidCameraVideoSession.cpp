@@ -43,11 +43,11 @@ namespace kiln::android {
         std::map<std::uint64_t, std::shared_ptr<AndroidCameraAnalysis>> g_AnalysisLeases;
         std::uint64_t g_NextAnalysisLease = 1;
         // Main looper only: a processor's Stop must run after its last Camera2 owner releases it.
-        std::map<std::uint64_t, std::shared_ptr<void>> g_PreviewLeases;
-        std::uint64_t g_NextPreviewLease = 1;
+        std::map<std::uint64_t, std::shared_ptr<void>> g_InputLeases;
+        std::uint64_t g_NextInputLease = 1;
 
         void JNICALL ReleasePreview(JNIEnv*, jclass, jlong lease) {
-            if (auto node = g_PreviewLeases.extract(std::uint64_t(lease)); node) {
+            if (auto node = g_InputLeases.extract(std::uint64_t(lease)); node) {
                 auto owner = std::move(node.mapped());
                 // Do not reenter the Camera2 session from Surface retirement via app callbacks.
                 rt::Dispatcher::Main().Post([owner = std::move(owner)] {});
@@ -326,8 +326,8 @@ namespace kiln::android {
             }
             std::uint64_t previewLease = 0;
             if (surface && outputs.previewLease) {
-                previewLease = g_NextPreviewLease++;
-                g_PreviewLeases.emplace(previewLease, outputs.previewLease);
+                previewLease = g_NextInputLease++;
+                g_InputLeases.emplace(previewLease, outputs.previewLease);
             }
             // setOutputs consumes both Surface wrappers and leases on every path.
             const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(),
@@ -363,7 +363,8 @@ namespace kiln::android {
         if (done) done({}, "The regular camera could not queue a JPEG capture.");
     }
     bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output, ui::IntSize size,
-                               kiln::Function<void()> failed, SensorVideoSource* source, bool processedTarget) {
+                               kiln::Function<void()> failed, SensorVideoSource* source, bool processedTarget,
+                               const std::shared_ptr<void>& inputLease) {
         auto d = Find(handle);
         if (!d || !d->java || d->closed || !d->open) return !output.nativeWindow;
         if (source && ((!d->regularPreview && !processedTarget) ||
@@ -377,12 +378,18 @@ namespace kiln::android {
         try {
             auto* env = jvm::Env();
             auto* window = static_cast<ANativeWindow*>(output.nativeWindow);
-            const auto method = jvm::detail::Method(env, Bridge(env), "setEncoder", "(Landroid/view/Surface;JJIIZ)Z");
+            const auto method = jvm::detail::Method(env, Bridge(env), "setEncoder", "(Landroid/view/Surface;JJIIZJ)Z");
             const jvm::Local<jobject> surface(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             jvm::Check(env);
             if (!window || surface) {
+                std::uint64_t lease = 0;
+                if (surface && inputLease) {
+                    lease = g_NextInputLease++;
+                    g_InputLeases.emplace(lease, inputLease);
+                }
+                // Java releases the input on immediate refusal or on the last onClosed.
                 const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(), jlong(token),
-                    jlong(source ? source->recording : 0), jint(size.width), jint(size.height), jboolean(processedTarget));
+                    jlong(source ? source->recording : 0), jint(size.width), jint(size.height), jboolean(processedTarget), jlong(lease));
                 jvm::Check(env);
                 if (success && source && (source->persistent || processedTarget)) {
                     source->released = [peer = d->java, handle, recording = source->recording](std::uint64_t next) {

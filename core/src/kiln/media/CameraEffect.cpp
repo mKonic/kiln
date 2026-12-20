@@ -27,6 +27,7 @@ namespace kiln::media::detail {
         };
 
         struct DirectVideoEffectCompositor final : CameraCompositor {
+            std::shared_ptr<void> retirement; // leave the marker live through the app's Stop callback
             std::shared_ptr<CameraEffect> effect;
             SurfaceProcessor::Stream stream;
             ui::PlatformSurface input;
@@ -285,8 +286,10 @@ namespace kiln::media::detail {
         return {};
     }
 
-    std::shared_ptr<CameraCompositor> DirectVideoEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream) {
+    std::shared_ptr<CameraCompositor> DirectVideoEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream,
+                                                        std::shared_ptr<void> retirement) {
         auto out = std::make_shared<DirectVideoEffectCompositor>();
+        out->retirement = std::move(retirement);
         out->effect = std::move(effect);
         out->stream = stream;
         return out;

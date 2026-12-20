@@ -69,7 +69,7 @@ final class KilnCameraSurfaceSession {
     private Size previewSize, recordingSize;
     private boolean waitingForEncoderRelease, externalEncoderProcessor;
     private final IdentityHashMap<Surface, KilnCameraRecordingProcessor> processors = new IdentityHashMap<>();
-    private final IdentityHashMap<Surface, Long> previewLeases = new IdentityHashMap<>();
+    private final IdentityHashMap<Surface, Long> inputLeases = new IdentityHashMap<>();
     private KilnCameraSessionJpeg jpeg;
     private boolean legacyStills, snapshotIntentWorkaround, recordingIntentWorkaround;
     private Outputs current;
@@ -270,7 +270,7 @@ final class KilnCameraSurfaceSession {
         AnalysisTarget oldAnalysis = analysis;
         preview = next;
         displayMirrored = mirror;
-        if (next != null && previewLease != 0) previewLeases.put(next, previewLease);
+        if (next != null && previewLease != 0) inputLeases.put(next, previewLease);
         previewSize = next != null ? new Size(width, height) : null;
         analysis = nextAnalysis;
         if (jpeg != null) previewRole = KilnCameraPreviewRole.still(streamUseCases, previewAreaLimit, next != null, embedded,
@@ -311,11 +311,11 @@ final class KilnCameraSurfaceSession {
         return true;
     }
 
-    boolean setEncoder(Surface next, long token, long recording, int width, int height, boolean processedTarget) {
-        if (!active()) { if (next != null) next.release(); return next == null; }
-        if (next != null && ((kind == Kind.REGULAR_PREVIEW && !regularRecording) || encoder != null || rejectsStabilizedHdr(controls))) {
-            next.release();
-            return false;
+    boolean setEncoder(Surface next, long token, long recording, int width, int height, boolean processedTarget, long inputLease) {
+        if (!active() || (next != null && ((kind == Kind.REGULAR_PREVIEW && !regularRecording) || encoder != null || rejectsStabilizedHdr(controls)))) {
+            if (next != null) next.release();
+            if (inputLease != 0) nativeReleasePreview(inputLease);
+            return next == null;
         }
         Surface old = encoder;
         if (next == null && old == null) return true;
@@ -325,9 +325,11 @@ final class KilnCameraSurfaceSession {
                 next = processedEncoder(next, nextSize, token);
             } catch (RuntimeException failure) {
                 next.release();
+                if (inputLease != 0) nativeReleasePreview(inputLease);
                 return false;
             }
         }
+        if (next != null && inputLease != 0) inputLeases.put(next, inputLease);
         // A nonpersistent quality fallback can have different geometry from the preferred
         // size checked at open. Keep the encoder but not its role above the RECORD bound.
         withinRecordBound = (long) width * height <= recordAreaLimit;
@@ -678,8 +680,8 @@ final class KilnCameraSurfaceSession {
         var processor = processors.remove(surface);
         if (processor != null) processor.close();
         else surface.release();
-        Long previewLease = previewLeases.remove(surface);
-        if (previewLease != null) nativeReleasePreview(previewLease);
+        Long inputLease = inputLeases.remove(surface);
+        if (inputLease != null) nativeReleasePreview(inputLease);
     }
 
     void close() {

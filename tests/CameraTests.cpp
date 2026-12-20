@@ -1765,6 +1765,72 @@ TEST(CameraEffectsChangePreviewsRecordingsAndPictures) {
     CHECK(ultraHdr.State().error == CameraState::Error::StreamConfig);
 }
 
+TEST(CameraSeparateVideoEffectRecoveryWaitsForOldProcessorEvenAfterFinalize) {
+    FakeCamera fake;
+    fake.Install();
+    auto& clock = kiln::rt::Dispatcher::Main();
+    struct ResetTime {
+        kiln::rt::Dispatcher& clock;
+        bool virtualTime;
+        ~ResetTime() { clock.SetVirtualTime(virtualTime); }
+    } restore{clock, clock.VirtualTime()};
+    clock.SetVirtualTime(true);
+    auto advance = [&] { clock.AdvanceTimeBy(std::chrono::milliseconds(500)); clock.RunPending(); };
+
+    struct Effect final : SurfaceProcessor {
+        int input = 0, starts = 0, stops = 0;
+        ui::PlatformSurface Start(const Stream&) override { CHECK(starts == stops); ++starts; return {&input}; }
+        void Stop(const Stream&) override { CHECK(starts == stops + 1); ++stops; }
+    };
+    auto processor = std::make_shared<Effect>();
+    auto effect = std::make_shared<CameraEffect>(CameraEffect{ .targets = CameraEffectTargets::VideoCapture, .surfaceProcessor = processor });
+    std::shared_ptr<media::detail::CameraCompositor> camera2Lease, recorderLease;
+    RecordingCallbacks callbacks;
+    int started = 0, stopped = 0, finalized = 0, view = 0;
+    auto host = GetCameraHost();
+    host.createCompositor = [](auto, auto) { return std::make_shared<FakeStage>(); };
+    host.startRecording = [&](auto, const RecordingConfig& config, RecordingCallbacks complete) {
+        CHECK(config.processor && !config.compositor);
+        camera2Lease = recorderLease = config.processor;
+        callbacks = std::move(complete);
+        return std::uint64_t(++started);
+    };
+    host.stopRecording = [&](auto) { ++stopped; };
+    SetCameraHost(std::move(host));
+    {
+        Camera camera("0", {.videoCapture = VideoCaptureOptions{}, .effects = {effect}});
+        camera.SetPreviewSurface({&view}, camera.PreviewSize());
+        const auto stale = fake.callbacks;
+        stale.onOpened();
+        auto clip = camera.StartRecording({.file = "effect-1.mp4"}, false, [&](const VideoRecordEvent& event) {
+            if (event.type == VideoRecordEvent::Type::Finalize) { ++finalized; CHECK(event.error == VideoRecordEvent::Error::SourceInactive); }
+        });
+        CHECK(clip.Active() && started == 1 && processor->starts == 1);
+        stale.onDeviceFailure("injected recorder camera failure");
+        CHECK(camera.State().type == CameraState::Type::PendingOpen && stopped == 1 && processor->stops == 0);
+        CHECK(callbacks.onFinished);
+        if (callbacks.onFinished) callbacks.onFinished(VideoRecordEvent::Error::SourceInactive, {}, {});
+        recorderLease.reset();
+        advance();
+        CHECK(!clip.Active() && finalized == 1 && fake.opens == 1 && processor->stops == 0);
+        camera2Lease.reset();
+        CHECK(processor->stops == 1);
+        advance();
+        CHECK(fake.opens == 2 && camera.State().type == CameraState::Type::Opening);
+        fake.callbacks.onOpened();
+        stale.onDeviceFailure("late failure");
+        CHECK(camera.State().type == CameraState::Type::Open && fake.outputs.preview.nativeWindow == &view && started == 1);
+        auto next = camera.StartRecording({.file = "effect-2.mp4"}, false, {});
+        CHECK(next.Active() && processor->starts == 2 && started == 2);
+        next.Stop();
+        if (callbacks.onFinished) callbacks.onFinished(VideoRecordEvent::Error::None, {}, {});
+        CHECK(!next.Active() && stopped == 2);
+    }
+    camera2Lease.reset();
+    recorderLease.reset();
+    CHECK(processor->stops == 2 && fake.closes == 2 && finalized == 1);
+}
+
 TEST(CameraSharedSdrEffectRecoveryWaitsForBothRetiredOwners) {
     FakeCamera fake;
     fake.Install();
