@@ -665,7 +665,7 @@ namespace kiln::media {
         std::optional<HdrVideoSelection> hdrVideo;
         std::optional<ui::IntSize> preferredPreview, preferredSecondaryPreview;
         std::vector<ui::IntSize> previewCandidates, stillCandidates, analysisCandidates;
-        ui::IntRect viewPortStillCrop, viewPortVideoCrop;
+        ui::IntRect viewPortStillCrop, viewPortVideoCrop, viewPortRawCrop;
         ui::IntSize viewPortPlannedPreview;
         rt::MutableStateFlow<ui::IntRect> viewPortPreviewCrop{ui::IntRect{}};
         bool hlgPreview = false;
@@ -1234,15 +1234,16 @@ namespace kiln::media {
             // preview remains a bound use case even if its UI surface temporarily goes away.
             const bool hasVideo = options.videoCapture && videoSize.width > 0;
             const std::array sizes{hasVideo ? viewPortPlannedPreview : previewSize, outputs.jpegSize, analysisSize,
-                hasVideo ? videoSize : ui::IntSize{}};
+                hasVideo ? videoSize : ui::IntSize{}, outputs.rawSize};
             std::vector<ui::IntSize> active;
             for (auto size : sizes) if (size.width > 0 && size.height > 0) active.push_back(size);
             const auto crops = detail::CameraViewPortCrops(info.activeArray, info.facing == LensFacing::Front, rotation, viewport, active);
-            std::array<ui::IntRect, 4> mapped{};
+            std::array<ui::IntRect, 5> mapped{};
             for (std::size_t i = 0, index = 0; i < sizes.size(); ++i)
                 if (sizes[i].width > 0 && sizes[i].height > 0) mapped[i] = crops[index++];
             viewPortStillCrop = mapped[1];
             viewPortVideoCrop = mapped[3];
+            viewPortRawCrop = mapped[4];
             {
                 std::lock_guard lock(analysis->viewMutex);
                 analysis->cropBasis = analysisSize;
@@ -2199,15 +2200,15 @@ namespace kiln::media {
         }
         if (options.viewPort) {
             const auto& viewport = *options.viewPort;
-            const bool canCropJpeg = !options.imageCapture || (m.outputs.stillBufferFormat == StillBufferFormat::JpegR
+            const bool canCropJpeg = m.outputs.jpegSize.width <= 0 || (m.outputs.stillBufferFormat == StillBufferFormat::JpegR
                 ? bool(Host().cropUltraHdrJpeg) : bool(Host().encodeJpeg));
-            if (extended || raw || maximumResolution || !canCropJpeg || m.highSpeedProfile || m.hdrVideo ||
+            if (extended || maximumResolution || !canCropJpeg || m.highSpeedProfile || m.hdrVideo ||
                 (options.videoCapture && (!Host().selectRecordingCrop || !Host().createCompositor)) ||
                 m.group || m.hlgPreview || surfaceEffects ||
                 !routes.Empty() || viewport.aspectRatio.width <= 0 || viewport.aspectRatio.height <= 0 ||
                 viewport.targetRotationDegrees % 90 != 0 || m.info.activeArray.right <= m.info.activeArray.left ||
                 m.info.activeArray.bottom <= m.info.activeArray.top) {
-                m.OnError(CameraState::Error::StreamConfig, "The viewport requires ordinary preview, analysis or compatible JPEG outputs from one sensor.");
+                m.OnError(CameraState::Error::StreamConfig, "The viewport requires compatible outputs from one sensor.");
                 return;
             }
             // Before layout, give the viewfinder its prospective aspect. A recording keeps
@@ -2851,9 +2852,11 @@ namespace kiln::media {
                 if (!i || !i->open || i->inflight != shot) return;
                 const auto crop = i->viewPortStillCrop;
                 const auto jpegSize = i->outputs.jpegSize;
+                const auto rawCrop = i->viewPortRawCrop;
                 const bool gainMap = i->outputs.stillBufferFormat == StillBufferFormat::JpegR;
                 const bool cropSavedJpeg = !output.file.empty() && !crop.Empty() && crop != ui::IntRect{0, 0, jpegSize.width, jpegSize.height};
-                auto finish = [weak, output = std::move(output), shot, progress, precapture, afTrigger, orientation, crop, jpegSize]
+                kiln::Function<void(std::vector<std::uint8_t>, std::vector<std::uint8_t>, std::string)> finish =
+                    [weak, output = std::move(output), shot, progress, precapture, afTrigger, orientation, crop, jpegSize, rawCrop, cropSavedJpeg]
                     (std::vector<std::uint8_t> dng, std::vector<std::uint8_t> jpeg, std::string error) mutable {
                     auto i = weak.lock();
                     if (!i || i->inflight != shot) return;
@@ -2879,12 +2882,17 @@ namespace kiln::media {
                     r.format = i->options.imageCapture->outputFormat;
                     const bool rawOnly = r.format == ImageCaptureFormat::Raw;
                     const bool rawJpeg = r.format == ImageCaptureFormat::RawJpeg;
-                    if ((!rawOnly && jpeg.empty()) || ((rawOnly || rawJpeg) && dng.empty())) {
+                    const bool jpegFailed = !rawOnly && jpeg.empty();
+                    const bool rawFailed = (rawOnly || rawJpeg) && dng.empty();
+                    if (jpegFailed || rawFailed) {
                         r.error = ImageCaptureResult::Error::CaptureFailed;
                         r.message = error.empty() ? "Capture failed." : error;
-                    } else {
+                    }
+                    // Preserve the independently captured Bayer file even if cropping the
+                    // paired JPEG fails. The result still reports the JPEG error.
+                    if (r.error == ImageCaptureResult::Error::None || (cropSavedJpeg && rawJpeg && !rawFailed)) {
                         r.flashState = shot->flashState;
-                        if (!rawOnly) {
+                        if (!rawOnly && !jpegFailed) {
                             if (output.file.empty()) {
                                 if (!crop.Empty()) {
                                     if (auto mapped = detail::MapCameraJpegViewPort(jpeg, crop, jpegSize, orientation)) {
@@ -2901,7 +2909,7 @@ namespace kiln::media {
                         }
                         if (rawOnly || rawJpeg) {
                             const auto& file = rawOnly ? output.file : output.rawFile;
-                            if (file.empty()) r.dng = std::move(dng);
+                            if (file.empty()) { r.dng = std::move(dng); r.rawCropRect = rawCrop; }
                             else SaveStill(file, dng, rawOnly ? r.savedUri : r.savedRawUri, r);
                         }
                     }
@@ -2919,19 +2927,10 @@ namespace kiln::media {
                 auto flash = [shot = std::weak_ptr(shot)](FlashState value) {
                     if (auto active = shot.lock()) active->flashState = value;
                 };
-                if (i->outputs.rawSize.width > 0) {
-                    Host().captureRaw(i->handle, i->Request(), jpegQuality, orientation,
-                        { std::move(start), std::move(finish), std::move(flash) });
-                    return;
-                }
-                kiln::Function<void(std::vector<std::uint8_t>, std::string)> onJpeg =
-                    [finish = std::move(finish)](std::vector<std::uint8_t> jpeg, std::string error) mutable {
-                        finish({}, std::move(jpeg), std::move(error));
-                    };
                 if (cropSavedJpeg) {
-                    onJpeg = [crop, jpegSize, orientation, jpegQuality, gainMap,
-                              done = std::make_shared<decltype(onJpeg)>(std::move(onJpeg))](auto bytes, auto error) {
-                        if (bytes.empty()) { (*done)({}, std::move(error)); return; }
+                    finish = [crop, jpegSize, orientation, jpegQuality, gainMap,
+                              done = std::make_shared<decltype(finish)>(std::move(finish))](auto dng, auto bytes, auto error) {
+                        if (bytes.empty()) { (*done)(std::move(dng), {}, std::move(error)); return; }
                         OffMainThread([crop, jpegSize, orientation, jpegQuality, gainMap, bytes = std::move(bytes),
                                        encode = Host().encodeJpeg, cropHdr = Host().cropUltraHdrJpeg] {
                             if (gainMap) {
@@ -2943,9 +2942,20 @@ namespace kiln::media {
                             return detail::CropCameraJpeg(bytes, crop, jpegSize, orientation, [&](const gfx::ImageBitmap& picture) {
                                 return encode(picture, jpegQuality);
                             });
-                        }, [done](auto bytes, auto message) { (*done)(std::move(bytes), std::move(message)); });
+                        }, [done, dng = std::move(dng)](auto bytes, auto message) mutable {
+                            (*done)(std::move(dng), std::move(bytes), std::move(message));
+                        });
                     };
                 }
+                if (i->outputs.rawSize.width > 0) {
+                    Host().captureRaw(i->handle, i->Request(), jpegQuality, orientation,
+                        { std::move(start), std::move(finish), std::move(flash) });
+                    return;
+                }
+                kiln::Function<void(std::vector<std::uint8_t>, std::string)> onJpeg =
+                    [finish = std::move(finish)](std::vector<std::uint8_t> jpeg, std::string error) mutable {
+                        finish({}, std::move(jpeg), std::move(error));
+                    };
                 if (i->TakesSnapshots()) {
                     if (start) start();
                     const auto& stage = i->previewStage ? i->previewStage : i->outputs.streamSharing;

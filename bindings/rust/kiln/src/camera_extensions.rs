@@ -308,4 +308,18 @@ impl Camera {
             raw_file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr), display_rotation, callback.into_callback()) };
     }
 
+    /// Photos with independent in-memory JPEG and RAW crop rectangles.
+    pub fn take_picture_with_crops(&self, file: Option<&str>, raw_file: Option<&str>, display_rotation: i32,
+            mut listener: impl for<'a> FnMut(PictureEventWithDng<'a>, FlashState, sys::kiln_camera_picture_crops) + 'static) {
+        let file = file.map(CStrBuf::new);
+        let raw_file = raw_file.map(CStrBuf::new);
+        let callback = move |p: *const sys::kiln_camera_picture_event_with_dng, flash: i32, crop: sys::kiln_camera_picture_crops| {
+            if let Some(event) = unsafe { p.as_ref() }.and_then(picture_event_with_dng) {
+                listener(event, FlashState::from_capture_value(flash), crop);
+            }
+        };
+        unsafe { sys::kiln_camera_take_picture_with_crops(self.0, file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr),
+            raw_file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr), display_rotation, callback.into_callback()) };
+    }
+
 }

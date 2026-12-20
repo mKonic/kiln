@@ -291,8 +291,9 @@ namespace kiln::media {
         std::vector<std::uint8_t> dng;
         std::string savedRawUri;              // DNG target when both formats were selected
         FlashState flashState = FlashState::Unknown;
-        // For in-memory images: a viewport crop in the encoded buffer before display orientation, or empty.
+        // For an in-memory JPEG, a viewport in the encoded pixels before display orientation.
         ui::IntRect cropRect;
+        ui::IntRect rawCropRect; // in-memory DNG sensor coordinates; empty if not set
     };
     struct ImageCaptureCallbacks {
         // Extension shots can report capture start, then vendor processing progress (0–100)

@@ -2684,7 +2684,7 @@ KILN_API bool kiln_camera_query_raw_capabilities(const char* id, kiln_fn_camera_
 
 namespace {
     void TakeCameraPicture(kiln_camera* camera, media::OutputFileOptions output, std::int32_t rotation,
-                           kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_crop_rect)> emit) {
+                           kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_picture_crops)> emit) {
         if (!camera || !camera->camera) {
             if (emit) emit({ .event = { .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(media::ImageCaptureResult::Error::InvalidCamera),
                                         .message = "Not bound to a valid Camera" } }, KILN_CAMERA_FLASH_UNKNOWN, {});
@@ -2705,7 +2705,8 @@ namespace {
                                   .format = int32_t(result.format), .message = result.message.c_str(), .saved_uri = result.savedUri.c_str(),
                                   .jpeg = result.jpeg.data(), .jpeg_size = result.jpeg.size() },
                        .saved_raw_uri = result.savedRawUri.c_str(), .dng = result.dng.data(), .dng_size = result.dng.size() }, int32_t(result.flashState),
-                    {result.cropRect.left, result.cropRect.top, result.cropRect.right, result.cropRect.bottom});
+                    {{result.cropRect.left, result.cropRect.top, result.cropRect.right, result.cropRect.bottom},
+                     {result.rawCropRect.left, result.rawCropRect.top, result.rawCropRect.right, result.rawCropRect.bottom}});
             };
         }
         camera->camera->TakePictureWithCallbacks(std::move(output), std::move(events), rotation);
@@ -2714,8 +2715,8 @@ namespace {
 
 KILN_API void kiln_camera_take_picture_with_events(kiln_camera* camera, const char* file, int32_t rotation, kiln_fn_camera_picture_event callback) {
     TRY {
-        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_crop_rect)> emit;
-        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t, kiln_camera_crop_rect) {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_picture_crops)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t, kiln_camera_picture_crops) {
             CallbackScope scope;
             receive->f.call(receive->f.user, &event.event);
         };
@@ -2726,8 +2727,8 @@ KILN_API void kiln_camera_take_picture_with_events(kiln_camera* camera, const ch
 KILN_API void kiln_camera_take_picture_with_dng(kiln_camera* camera, const char* file, const char* rawFile, int32_t rotation,
                                                kiln_fn_camera_picture_event_with_dng callback) {
     TRY {
-        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_crop_rect)> emit;
-        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t, kiln_camera_crop_rect) {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_picture_crops)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t, kiln_camera_picture_crops) {
             CallbackScope scope;
             receive->f.call(receive->f.user, &event);
         };
@@ -2737,8 +2738,8 @@ KILN_API void kiln_camera_take_picture_with_dng(kiln_camera* camera, const char*
 KILN_API void kiln_camera_take_picture_with_metadata(kiln_camera* camera, const char* file, const char* rawFile, int32_t rotation,
                                                     kiln_fn_camera_picture_event_with_metadata callback) {
     TRY {
-        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_crop_rect)> emit;
-        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t flash, kiln_camera_crop_rect) {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_picture_crops)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t flash, kiln_camera_picture_crops) {
             CallbackScope scope;
             receive->f.call(receive->f.user, &event, flash);
         };
@@ -2749,8 +2750,19 @@ KILN_API void kiln_camera_take_picture_with_metadata(kiln_camera* camera, const 
 KILN_API void kiln_camera_take_picture_with_crop(kiln_camera* camera, const char* file, const char* rawFile, int32_t rotation,
                                                 kiln_fn_camera_picture_event_with_crop callback) {
     TRY {
-        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_crop_rect)> emit;
-        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t flash, kiln_camera_crop_rect crop) {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_picture_crops)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t flash, kiln_camera_picture_crops crop) {
+            CallbackScope scope;
+            receive->f.call(receive->f.user, &event, flash, crop.jpeg);
+        };
+        TakeCameraPicture(camera, { .file = ToString(file), .rawFile = ToString(rawFile) }, rotation, std::move(emit));
+    } CATCH_VOID
+}
+KILN_API void kiln_camera_take_picture_with_crops(kiln_camera* camera, const char* file, const char* rawFile, int32_t rotation,
+                                                kiln_fn_camera_picture_event_with_crops callback) {
+    TRY {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_picture_crops)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t flash, kiln_camera_picture_crops crop) {
             CallbackScope scope;
             receive->f.call(receive->f.user, &event, flash, crop);
         };

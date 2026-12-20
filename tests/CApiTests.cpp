@@ -1460,6 +1460,50 @@ TEST(CApiCameraViewPortReportsCropThroughTheOwnedPictureCallback) {
     CHECK(counts.final == 1 && counts.drop == 1);
 }
 
+TEST(CApiCameraViewPortReturnsSeparateJpegAndRawCrops) {
+    struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
+    media::CameraHost::Callbacks events;
+    media::SetCameraHost({
+        .cameras = [] { return std::vector<media::CameraInfo>{{.id="0", .jpegSizes={{1920,1080}},
+            .activeArray={0,0,800,600}, .rawSizes={{800,600}}, .rawJpegAvailable=true}}; },
+        .configure = [](auto, const auto&, const auto&) { return true; },
+        .close = [](auto) {},
+        .openRaw = [&](const auto&, auto callbacks) { events = std::move(callbacks); return std::uint64_t(1); },
+        .captureRaw = [](auto, const auto&, int, int, auto callbacks) {
+            callbacks.onFinished({'I','I',42,0}, {0xff,0xd8,0xff,0xc0,0,8,8,4,56,7,128,0,0xff,0xd9}, {});
+        },
+        .encodeJpeg = [](const auto&, int) { return std::vector<std::uint8_t>{}; },
+    });
+    Harness harness;
+    kiln_camera* handle = nullptr;
+    kiln_camera_options options;
+    kiln_camera_options_init(&options);
+    options.image_capture = true;
+    options.image_capture_format = KILN_CAMERA_CAPTURE_RAW_JPEG;
+    const kiln_camera_view_port viewport{{1,1},0,KILN_CAMERA_VIEW_PORT_FILL_CENTER,false};
+    harness.composition.SetContent([&] {
+        handle = kiln_remember_camera_with_view_port(KILN_HERE, "0", &options, nullptr, nullptr, nullptr, nullptr, &viewport);
+    });
+    harness.Pump();
+    CHECK(handle && events.onOpened);
+    if (!handle || !events.onOpened) return;
+    events.onOpened();
+    struct Counts { int final = 0, drop = 0; } counts;
+    kiln_camera_take_picture_with_crops(handle, nullptr, nullptr, 0, {
+        .call = [](void* p, const kiln_camera_picture_event_with_dng* result, int32_t, kiln_camera_picture_crops crops) {
+            if (result->event.kind != KILN_CAMERA_PICTURE_FINISHED) return;
+            ++static_cast<Counts*>(p)->final;
+            CHECK(result->event.error == -1 && result->event.jpeg_size == 14 && result->dng_size == 4);
+            CHECK(crops.jpeg.left == 420 && crops.jpeg.top == 0 && crops.jpeg.right == 1500 && crops.jpeg.bottom == 1080);
+            CHECK(crops.raw.left == 175 && crops.raw.top == 75 && crops.raw.right == 625 && crops.raw.bottom == 525);
+        },
+        .user = &counts,
+        .drop = [](void* p) { ++static_cast<Counts*>(p)->drop; },
+    });
+    harness.Pump();
+    CHECK(counts.final == 1 && counts.drop == 1);
+}
+
 TEST(CApiVideoOnlyGroupUsesTheStandaloneEncoderAndDefaultRate) {
     struct Reset { ~Reset() { media::detail::SetCameraSessionQuery({}); media::SetCameraHost({}); } } reset;
     int opens = 0, queries = 0;

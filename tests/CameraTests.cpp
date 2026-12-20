@@ -4776,3 +4776,35 @@ TEST(CameraVideoViewPortUsesSensorSizeForTheProducerAndAlignedCropForTheEncoder)
     CHECK(camera.PreviewCropFlow().Value() == previewCrop && codecQueries == 1);
     recording.Stop();
 }
+
+TEST(CameraRawViewPortReturnsIndependentCropsWithoutRewritingTheBayerData) {
+    struct Reset { ~Reset() { SetCameraHost({}); } } reset;
+    CameraHost::Callbacks session;
+    CameraOutputs outputs;
+    const std::vector<std::uint8_t> dng{'I','I',42,0}, jpeg{0xff,0xd8, 0xff,0xc0,0,8,8,4,56,7,128,0, 0xff,0xd9};
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{.id="0", .sensorOrientation=90, .previewSizes={{640,480}},
+            .jpegSizes={{1920,1080}}, .activeArray={0,0,800,600}, .rawSizes={{800,600}}, .rawJpegAvailable=true}}; },
+        .configure = [&](std::uint64_t, const CameraOutputs& o, const CameraRequest&) { outputs = o; return true; },
+        .close = [](std::uint64_t) {},
+        .openRaw = [&](const std::string&, CameraHost::Callbacks c) { session = std::move(c); return std::uint64_t(1); },
+        .captureRaw = [&](std::uint64_t, const CameraRequest&, int, int, CameraHost::RawCallbacks c) { c.onFinished(dng, jpeg, {}); },
+        .encodeJpeg = [](const gfx::ImageBitmap&, int) { return std::vector<std::uint8_t>{}; },
+    });
+    Camera camera("0", {.imageCapture=ImageCaptureOptions{.outputFormat=ImageCaptureFormat::RawJpeg},
+        .viewPort=CameraViewPort{.aspectRatio={1,1},.targetRotationDegrees=90}});
+    CHECK(session.onOpened);
+    if (!session.onOpened) return;
+    int view = 0;
+    camera.PreviewBinding(CameraPreviewStream::Primary).update({&view}, camera.PreviewSize(), true);
+    session.onOpened();
+    CHECK((outputs.rawSize == ui::IntSize{800,600} && outputs.jpegSize == ui::IntSize{1920,1080}));
+    int returned = 0;
+    camera.TakePicture({}, [&](ImageCaptureResult result) {
+        CHECK(result.error == ImageCaptureResult::Error::None && result.dng == dng && result.jpeg == jpeg);
+        CHECK((result.rawCropRect == ui::IntRect{175,75,625,525}));
+        CHECK((result.cropRect == ui::IntRect{420,0,1500,1080}));
+        ++returned;
+    });
+    CHECK(returned == 1);
+}

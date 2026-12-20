@@ -111,6 +111,7 @@ __kiln_callback!(sys::kiln_fn_camera_picture_event, (event: *const sys::kiln_cam
 __kiln_callback!(sys::kiln_fn_camera_picture_event_with_dng, (event: *const sys::kiln_camera_picture_event_with_dng) -> ());
 __kiln_callback!(sys::kiln_fn_camera_picture_event_with_metadata, (event: *const sys::kiln_camera_picture_event_with_dng, flash: i32) -> ());
 __kiln_callback!(sys::kiln_fn_camera_picture_event_with_crop, (event: *const sys::kiln_camera_picture_event_with_dng, flash: i32, crop: sys::kiln_camera_crop_rect) -> ());
+__kiln_callback!(sys::kiln_fn_camera_picture_event_with_crops, (event: *const sys::kiln_camera_picture_event_with_dng, flash: i32, crop: sys::kiln_camera_picture_crops) -> ());
 __kiln_callback!(sys::kiln_fn_camera_screen_flash, (event: i32, expiration_ms: i64, ready_token: u64) -> ());
 __kiln_callback!(sys::kiln_fn_record_event, (event: *const sys::kiln_record_event) -> ());
 __kiln_callback!(sys::kiln_fn_rating, (kind: i32, rated: bool, liked: bool, max_stars: i32, value: f32) -> ());

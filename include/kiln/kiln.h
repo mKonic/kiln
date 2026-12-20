@@ -1693,6 +1693,15 @@ typedef struct kiln_fn_camera_picture_event_with_crop {
 /* Empty crop: no ViewPort, no in-memory image, or not a final successful event. */
 KILN_API void kiln_camera_take_picture_with_crop(kiln_camera* camera, const char* file, const char* raw_file,
     int32_t display_rotation, kiln_fn_camera_picture_event_with_crop callback);
+typedef struct kiln_camera_picture_crops { kiln_camera_crop_rect jpeg, raw; } kiln_camera_picture_crops;
+typedef struct kiln_fn_camera_picture_event_with_crops {
+    void (*call)(void* user, const kiln_camera_picture_event_with_dng* event, int32_t flash_state, kiln_camera_picture_crops crops);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_picture_event_with_crops;
+/* Separate crop metadata for in-memory JPEG and RAW. Saving a RAW file does not crop Bayer pixels. */
+KILN_API void kiln_camera_take_picture_with_crops(kiln_camera* camera, const char* file, const char* raw_file,
+    int32_t display_rotation, kiln_fn_camera_picture_event_with_crops callback);
 /* A recording (Recorder): events as VideoRecordEvent (type 0 start, 1 status, 2 pause, 3 resume,
  * 4 finalize, with its error code; uri: the file on finalize). */
 typedef struct kiln_recording kiln_recording;
