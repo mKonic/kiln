@@ -5,15 +5,17 @@
 
 namespace kiln::android {
     namespace {
-        std::vector<media::HdrVideoProfile> QueryHdrVideoProfiles(std::string_view cameraId, int frameRate) {
+        std::vector<media::HdrVideoProfile> QueryHdrVideoProfiles(std::string_view cameraId, int frameRate, media::HdrVideoProfileSource source) {
             constexpr std::array qualities{ media::Quality::Sd, media::Quality::Hd, media::Quality::Fhd,
                                              media::Quality::Qhd, media::Quality::Uhd };
             try {
                 auto* env = jvm::Env();
                 static const auto cls = jvm::FindClass("dev/kiln/KilnCameraHdrVideoProfiles");
-                const auto query = jvm::detail::StaticMethod(env, cls.get(), "query", "(Ljava/lang/String;I)[[Ljava/lang/Object;");
+                const auto query = jvm::detail::StaticMethod(env, cls.get(), "query", "(Ljava/lang/String;IZ)[[Ljava/lang/Object;");
                 const auto id = jvm::ToJava(env, cameraId);
-                const jvm::Local<jobjectArray> data(static_cast<jobjectArray>(env->CallStaticObjectMethod(cls.get(), query, id.get(), jint(frameRate))), env);
+                const jboolean explore = source == media::HdrVideoProfileSource::CodecCapabilities;
+                const jvm::Local<jobjectArray> data(static_cast<jobjectArray>(
+                    env->CallStaticObjectMethod(cls.get(), query, id.get(), jint(frameRate), explore)), env);
                 jvm::Check(env);
                 std::vector<media::HdrVideoProfile> profiles;
                 if (!data) return profiles;

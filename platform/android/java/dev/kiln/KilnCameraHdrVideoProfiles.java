@@ -18,17 +18,18 @@ import android.util.Size;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /** Finds MP4-compatible encoders for actual Camera2 HDR output profiles. */
 final class KilnCameraHdrVideoProfiles {
     private KilnCameraHdrVideoProfiles() {}
 
-    static Object[][] query(String id, int requestedFps) {
+    static Object[][] query(String id, int requestedFps, boolean explore) {
         if (Build.VERSION.SDK_INT < 33) return new Object[0][];
         final Context context = KilnContent.context();
         final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return new Object[0][];
-        try { return Api33.query(manager.getCameraCharacteristics(id), id, requestedFps); }
+        try { return Api33.query(manager.getCameraCharacteristics(id), id, requestedFps, explore); }
         catch (CameraAccessException | RuntimeException unavailable) { return new Object[0][]; }
     }
 
@@ -37,7 +38,7 @@ final class KilnCameraHdrVideoProfiles {
         private static final int[] QUALITIES = { CamcorderProfile.QUALITY_480P, CamcorderProfile.QUALITY_720P,
             CamcorderProfile.QUALITY_1080P, CamcorderProfile.QUALITY_QHD, CamcorderProfile.QUALITY_2160P };
 
-        static Object[][] query(CameraCharacteristics camera, String id, int requestedFps) {
+        static Object[][] query(CameraCharacteristics camera, String id, int requestedFps, boolean explore) {
             final var profiles = camera.get(CameraCharacteristics.REQUEST_AVAILABLE_DYNAMIC_RANGE_PROFILES);
             final var streamMap = camera.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
             if (profiles == null || streamMap == null) return new Object[0][];
@@ -47,7 +48,11 @@ final class KilnCameraHdrVideoProfiles {
             final var supported = profiles.getSupportedProfiles();
             final var codecs = new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos();
             final var out = new ArrayList<Object[]>();
+            final var declarations = new ArrayList<List<EncoderProfiles.VideoProfile>>(QUALITIES.length);
+            final long[] found = new long[QUALITIES.length];
             for (int quality = 0; quality < QUALITIES.length; ++quality) {
+                final var validSizes = new ArrayList<EncoderProfiles.VideoProfile>();
+                declarations.add(validSizes);
                 final EncoderProfiles encoders;
                 try { encoders = CamcorderProfile.getAll(id, QUALITIES[quality]); }
                 catch (RuntimeException unavailable) { continue; }
@@ -55,6 +60,7 @@ final class KilnCameraHdrVideoProfiles {
                 EncoderProfiles.VideoProfile base = null;
                 for (var video : encoders.getVideoProfiles()) {
                     if (!sizes.contains(new Size(video.getWidth(), video.getHeight()))) continue;
+                    validSizes.add(video);
                     final int hdr = video.getHdrFormat(), depth = video.getBitDepth();
                     if (hdr == EncoderProfiles.VideoProfile.HDR_NONE) {
                         if (depth == 8 && base == null) base = video;
@@ -65,19 +71,99 @@ final class KilnCameraHdrVideoProfiles {
                     final String mime = video.getMediaType();
                     final int codecProfile = codecProfile(mime, hdr, depth);
                     if (codecProfile == 0 || (video.getProfile() > 0 && video.getProfile() != codecProfile)) continue;
+                    final int before = out.size();
                     append(out, codecs, quality, cameraProfile, mime, codecProfile, depth, hdr,
                         video.getWidth(), video.getHeight(), video.getFrameRate(), video.getBitrate(), requestedFps);
+                    if (out.size() > before) found[quality] |= cameraProfile;
                 }
                 // Pinned CameraX derives this fallback from a same-quality SDR profile,
                 // but only when the camera supplies genuine HLG and the codec can encode it.
-                if (base != null && supported.contains(DynamicRangeProfiles.HLG10)) {
+                if (!explore && base != null && supported.contains(DynamicRangeProfiles.HLG10)) {
                     final int rate = (int)Math.min(Integer.MAX_VALUE, base.getBitrate() * 10L / 8L);
                     append(out, codecs, quality, DynamicRangeProfiles.HLG10, MediaFormat.MIMETYPE_VIDEO_HEVC,
                         CodecProfileLevel.HEVCProfileMain10, 10, EncoderProfiles.VideoProfile.HDR_HLG,
                         base.getWidth(), base.getHeight(), base.getFrameRate(), rate, requestedFps);
                 }
             }
+            if (explore) exploreMissingProfiles(out, profiles, codecs, declarations, sizes, found, requestedFps);
             return out.toArray(new Object[0][]);
+        }
+
+        private static final int[] EXPLORED_FORMATS = { EncoderProfiles.VideoProfile.HDR_HLG,
+            EncoderProfiles.VideoProfile.HDR_HDR10, EncoderProfiles.VideoProfile.HDR_HDR10PLUS,
+            EncoderProfiles.VideoProfile.HDR_DOLBY_VISION };
+        private static final Size[][] TYPICAL_SIZES = { {new Size(720,480), new Size(640,480)}, {new Size(1280,720)},
+            {new Size(1920,1080)}, {new Size(2560,1440)}, {new Size(3840,2160)} };
+
+        private static void exploreMissingProfiles(ArrayList<Object[]> out, DynamicRangeProfiles profiles, MediaCodecInfo[] codecs,
+                List<List<EncoderProfiles.VideoProfile>> declarations, List<Size> cameraSizes, long[] found, int fps) {
+            for (int quality = 0; quality < declarations.size(); ++quality) {
+                final var declared = declarations.get(quality);
+                // A declared quality's geometry stays fixed. For a quality without profiles, try
+                // typical sizes only if the camera actually advertises them as PRIVATE outputs.
+                final Size[] sizes = declared.isEmpty() ? TYPICAL_SIZES[quality] :
+                    new Size[]{new Size(declared.get(0).getWidth(), declared.get(0).getHeight())};
+                for (Size size : sizes) {
+                    if (!cameraSizes.contains(size)) continue;
+                    final int before = out.size();
+                    for (int hdr : EXPLORED_FORMATS) {
+                        final long profile = cameraProfile(profiles, hdr, 10);
+                        if (profile == 0 || (found[quality] & profile) != 0) continue;
+                        exploreProfile(out, codecs, declarations, declared, quality, profile, hdr, size, fps);
+                    }
+                    if (out.size() > before) break; // one consistent geometry per quality
+                }
+            }
+        }
+
+        private static void exploreProfile(ArrayList<Object[]> out, MediaCodecInfo[] codecs,
+                List<List<EncoderProfiles.VideoProfile>> declarations, List<EncoderProfiles.VideoProfile> declared,
+                int quality, long profile, int hdr, Size size, int fps) {
+            final int before = out.size();
+            final int width = size.getWidth(), height = size.getHeight();
+            final long area = (long) width * height;
+            final var reference = nearestHdrReference(declarations, hdr, area);
+            if (reference != null) {
+                final String mime = reference.getMediaType();
+                final double refArea = (double) reference.getWidth() * reference.getHeight();
+                append(out, codecs, quality, profile, mime, codecProfile(mime, hdr, 10), 10, hdr, width, height,
+                    reference.getFrameRate(), roundedBitrate(reference.getBitrate() * (area / refArea)), fps);
+                if (out.size() > before) return;
+            }
+            final String mime = hdr == EncoderProfiles.VideoProfile.HDR_DOLBY_VISION
+                ? MediaFormat.MIMETYPE_VIDEO_DOLBY_VISION : MediaFormat.MIMETYPE_VIDEO_HEVC;
+            final int level = codecProfile(mime, hdr, 10);
+            for (var sdr : declared) if (sdr.getHdrFormat() == EncoderProfiles.VideoProfile.HDR_NONE && sdr.getBitDepth() == 8 &&
+                    sdr.getWidth() == width && sdr.getHeight() == height) {
+                append(out, codecs, quality, profile, mime, level, 10, hdr, width, height,
+                    sdr.getFrameRate(), roundedBitrate(sdr.getBitrate() * 1.25), fps);
+                if (out.size() > before) return;
+            }
+            // Default at 720p30: 4 Mbps for eight bits, 5 Mbps for ten bits. append()
+            // scales to the requested frame rate and clamps to the actual encoder's range.
+            append(out, codecs, quality, profile, mime, level, 10, hdr, width, height,
+                30, roundedBitrate(5_000_000.0 * area / (1280 * 720)), fps);
+        }
+
+        private static int roundedBitrate(double value) { return (int) Math.min(Integer.MAX_VALUE, Math.round(value)); }
+
+        private static EncoderProfiles.VideoProfile nearestHdrReference(
+                List<List<EncoderProfiles.VideoProfile>> declarations, int hdr, long area) {
+            EncoderProfiles.VideoProfile best = null;
+            long bestArea = 0;
+            for (var profiles : declarations) for (var video : profiles) {
+                if (video.getHdrFormat() != hdr || video.getBitDepth() != 10 || video.getFrameRate() <= 0 || video.getBitrate() <= 0)
+                    continue;
+                int level = codecProfile(video.getMediaType(), hdr, 10);
+                if (level == 0 || (video.getProfile() > 0 && video.getProfile() != level)) continue;
+                final long candidate = (long) video.getWidth() * video.getHeight();
+                if (best == null || (candidate >= area && (bestArea < area || candidate < bestArea)) ||
+                    (candidate < area && bestArea < area && candidate > bestArea)) {
+                    best = video;
+                    bestArea = candidate;
+                }
+            }
+            return best;
         }
 
         private static long cameraProfile(DynamicRangeProfiles profiles, int hdr, int depth) {

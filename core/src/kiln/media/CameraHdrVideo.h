@@ -19,6 +19,7 @@ namespace kiln::media {
     // Ten-bit surface capture requires a hardware-accelerated encoder. Capabilities
     // are not a guarantee that a particular combination of outputs will configure.
     std::vector<HdrVideoProfile> AvailableHdrVideoProfiles(std::string_view cameraId);
+    std::vector<HdrVideoProfile> AvailableHdrVideoProfiles(std::string_view cameraId, HdrVideoProfileSource source);
 
     struct HdrVideoSelection {
         CameraDynamicRangeProfile camera;
@@ -34,8 +35,8 @@ namespace kiln::media {
     namespace detail {
         // A zero rate keeps the declared profile rate. A requested rate requires a fresh
         // codec size/rate and format check, not a rewrite of an existing selection.
-        std::vector<HdrVideoProfile> HdrVideoProfilesAtRate(std::string_view cameraId, int frameRate);
-        using HdrVideoQuery = kiln::Function<std::vector<HdrVideoProfile>(std::string_view, int)>;
+        std::vector<HdrVideoProfile> HdrVideoProfilesAtRate(std::string_view cameraId, int frameRate, HdrVideoProfileSource source);
+        using HdrVideoQuery = kiln::Function<std::vector<HdrVideoProfile>(std::string_view, int, HdrVideoProfileSource)>;
         void SetHdrVideoQuery(HdrVideoQuery query);
     }
 }

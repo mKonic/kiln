@@ -109,7 +109,7 @@ TEST(CameraHdrVideoValidatesExactAeRangeAndEncoderRateTogether) {
     const HdrVideoProfile profile{ Quality::Hd, {1280, 720}, hlg, "hevc", "video/hevc", 2, 60, 12'000'000, 1, 30'000'000 };
     int queried = 0, opens = 0;
     bool stale = true;
-    detail::SetHdrVideoQuery([&](std::string_view, int fps) {
+    detail::SetHdrVideoQuery([&](std::string_view, int fps, HdrVideoProfileSource) {
         queried = fps;
         auto candidate = profile;
         if (stale) candidate.frameRate = 30;
@@ -157,13 +157,47 @@ TEST(CameraHdrVideoValidatesExactAeRangeAndEncoderRateTogether) {
     if (recorder.onFinished) recorder.onFinished(VideoRecordEvent::Error::None, {}, {});
 }
 
+TEST(CameraHdrVideoCanOptInToCodecDiscoveredQualities) {
+    struct Reset { ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); } } reset;
+    const auto discovered = HdrVideoProfile{Quality::Fhd, {1920,1080}, dv10, "dv", "video/dolby-vision",
+        256, 30, 9'000'000, 1, 20'000'000};
+    detail::SetCameraDynamicRangeQuery([](std::string_view) {
+        return CameraDynamicRangeCapabilities{{{sdr, kSdr}, {hdr10, kHdr10}, {dv10, kDvOem}}, kHdr10};
+    });
+    int explored = 0, declared = 0, opened = 0;
+    detail::SetHdrVideoQuery([&](std::string_view id, int fps, HdrVideoProfileSource source) {
+        CHECK(id == "0" && !fps);
+        if (source == HdrVideoProfileSource::CamcorderProfile) { ++declared; return std::vector<HdrVideoProfile>{}; }
+        ++explored;
+        return std::vector{discovered};
+    });
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{.id = "0"}}; },
+        .configure = [](auto, const auto&, const auto&) { return true; },
+        .close = [](auto) {},
+        .openHdrVideo = [&](const std::string&, const HdrVideoSelection& selection, bool, auto) {
+            CHECK(selection.camera.id == kDvOem && selection.encoder == discovered);
+            ++opened;
+            return std::uint64_t(1);
+        },
+    });
+    CHECK(AvailableHdrVideoProfiles("0").empty() && declared == 1 && !explored);
+    CHECK(AvailableHdrVideoProfiles("0", HdrVideoProfileSource::CodecCapabilities) == std::vector{discovered});
+    CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .hdrVideo = HdrVideoOptions{} };
+    const Camera unsupported("0", options);
+    CHECK(!opened && unsupported.State().error == CameraState::Error::StreamConfig);
+    options.videoCapture->hdrProfileSource = HdrVideoProfileSource::CodecCapabilities;
+    const Camera camera("0", options);
+    CHECK(opened == 1 && camera.VideoSize() == discovered.size && declared == 2 && explored == 2);
+}
+
 TEST(CameraHdrVideoOpensOnlyTheSelectedProfileAndConfiguresItsEncoder) {
     struct Reset { ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); } } reset;
     const HdrVideoProfile encoder{ Quality::Hd, { 1280, 720 }, hlg, "chosen.hevc", "video/hevc", 2, 24, 6'000'000, 1'000'000, 30'000'000 };
     detail::SetCameraDynamicRangeQuery([](std::string_view) {
         return CameraDynamicRangeCapabilities{ { { sdr, kSdr, kSdr }, { hlg, kHlg, kHlg } }, kHlg };
     });
-    detail::SetHdrVideoQuery([&](std::string_view id, int fps) { CHECK(fps == 0); return id == "0" ? std::vector{ encoder } : std::vector<HdrVideoProfile>{}; });
+    detail::SetHdrVideoQuery([&](std::string_view id, int fps, HdrVideoProfileSource) { CHECK(fps == 0); return id == "0" ? std::vector{ encoder } : std::vector<HdrVideoProfile>{}; });
     CameraHost::Callbacks cameraEvents;
     RecordingCallbacks recordingEvents;
     std::optional<RecordingConfig> config;
@@ -221,7 +255,7 @@ TEST(CameraVideoOnlyGroupMatchesTheExactHlgEncoderAndBacktracks) {
     detail::SetCameraDynamicRangeQuery([](std::string_view) {
         return CameraDynamicRangeCapabilities{ { {sdr, kSdr}, {hlg, kHlg} }, kHlg };
     });
-    detail::SetHdrVideoQuery([&](std::string_view, int fps) {
+    detail::SetHdrVideoQuery([&](std::string_view, int fps, HdrVideoProfileSource) {
         CHECK(fps == 60);
         return std::vector{hd, fhd};
     });
@@ -310,7 +344,7 @@ TEST(CameraSamsungPrefersWidescreenOnlyWithTenBitHdrVideo) {
     detail::SetCameraDynamicRangeQuery([](std::string_view) {
         return CameraDynamicRangeCapabilities{{{sdr, kSdr, companions}, {hlg, kHlg, companions}, {dv8, kDv8, companions}}, kHlg};
     });
-    detail::SetHdrVideoQuery([](std::string_view, int) {
+    detail::SetHdrVideoQuery([](std::string_view, int, HdrVideoProfileSource) {
         return std::vector<HdrVideoProfile>{
             {Quality::Hd, {1280,720}, hlg, "hevc", "video/hevc", 2, 30, 5'000'000, 1, 30'000'000},
             {Quality::Hd, {1280,720}, dv8, "dv", "video/dolby-vision", 256, 30, 5'000'000, 1, 30'000'000},
@@ -349,7 +383,7 @@ TEST(CameraHlgPreviewUsesTheDisplayAndNeverSubstitutesAnSdrCompanion) {
     const HdrVideoProfile hd{Quality::Hd, {1280, 720}, hlg, "codec.hevc", "video/hevc", 2, 30, 5'000'000, 1, 30'000'000};
     int codecs = 0, opens = 0, closes = 0, queries = 0, regular = 0;
     bool display = false, video = false;
-    detail::SetHdrVideoQuery([&](std::string_view, int fps) { ++codecs; CHECK(fps == 30); return std::vector{hd}; });
+    detail::SetHdrVideoQuery([&](std::string_view, int fps, HdrVideoProfileSource) { ++codecs; CHECK(fps == 30); return std::vector{hd}; });
     CameraHost::Callbacks events;
     CameraOutputs outputs;
     SetCameraHost({

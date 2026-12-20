@@ -368,6 +368,10 @@ namespace kiln::media {
         bool withSdrPreview = false; // requires a declared SDR + HDR companion combination
     };
 
+    // The recorder normally follows CamcorderProfile. CodecCapabilities can discover additional
+    // ten-bit HDR qualities supported by a camera and a hardware encoder.
+    enum class HdrVideoProfileSource { CamcorderProfile, CodecCapabilities };
+
     struct VideoCaptureOptions {
         QualitySelector qualitySelector;
         int targetVideoEncodingBitRate = 0;   // 0: the default for the size
@@ -381,6 +385,7 @@ namespace kiln::media {
         std::string videoMimeType, audioMimeType;
         // Run on the microphone's sound, in order, before it is encoded.
         std::vector<std::shared_ptr<AudioProcessor>> audioProcessors;
+        HdrVideoProfileSource hdrProfileSource = HdrVideoProfileSource::CamcorderProfile;
     };
     // The channel counts and sample rates to try, in order (AudioConfigUtil.resolveAudioSettings):
     // each channel count at the target rate, then at the common rates nearest to it.

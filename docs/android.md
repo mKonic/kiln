@@ -1702,7 +1702,11 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     profiles, their compatible companions, and any recommended ten-bit profile. The list
     describes the camera, not the encoder or display. `AvailableHdrVideoProfiles` in
     `<kiln/media/CameraHdrVideo.h>` further checks the camera's recording sizes and compatible
-    MP4 encoders. Set `CameraOptions::hdrVideo` with `videoCapture` to request that path on
+    MP4 encoders. By default it uses camcorder profiles. Pass `HdrVideoProfileSource::CodecCapabilities`
+    to discover additional ten-bit HLG, HDR10, HDR10+ and Dolby Vision qualities from camera stream
+    sizes and hardware encoder capabilities. Use the same source in `VideoCaptureOptions::hdrProfileSource`
+    when binding. Discovery checks encoder formats and rates, not whether every combined Camera2 session works.
+    Set `CameraOptions::hdrVideo` with `videoCapture` to request that path on
     Android 13 or later. The default request is any supported ten-bit HDR range. It never
     substitutes SDR if no camera and encoder match. An explicit `targetFrameRate` must match
     a declared AE range. The recorder checks the HDR encoder at the upper frame rate and

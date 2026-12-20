@@ -816,7 +816,7 @@ namespace kiln::media {
             return type.empty() ? SupportedQualities(camera) : SupportedQualities(camera, type);
         }
         std::vector<HdrVideoProfile> HdrProfiles(int fps) const {
-            auto out = detail::HdrVideoProfilesAtRate(info.id, fps);
+            auto out = detail::HdrVideoProfilesAtRate(info.id, fps, options.videoCapture->hdrProfileSource);
             if (const auto& type = options.videoCapture->videoMimeType; !type.empty())
                 std::erase_if(out, [&](const auto& profile) { return profile.mimeType != type; });
             return out;
