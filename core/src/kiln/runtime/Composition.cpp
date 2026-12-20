@@ -142,9 +142,10 @@ namespace kiln::rt {
 
     // --- Composition --------------------------------------------------------------------------
 
-    Composition::Composition(TreeNode& root, Dispatcher& dispatcher) : m_Root(root), m_Dispatcher(dispatcher) {
+    Composition::Composition(TreeNode& root, Dispatcher& dispatcher, RecompositionMode mode)
+        : m_Root(root), m_Dispatcher(dispatcher), m_Mode(mode) {
         m_EffectContext = EffectContext::Current();
-        t_All.push_back(this);
+        if (m_Mode == RecompositionMode::Incremental) t_All.push_back(this);
     }
 
     bool Composition::RecomposeAll() {
@@ -244,8 +245,9 @@ namespace kiln::rt {
         Invalidate(*m_RootScope);
     }
 
-    void Composition::Invalidate(Scope& scope) {
-        if (scope.m_Disposed || m_Deactivated) return;
+    void Composition::Invalidate(Scope& requested) {
+        if (requested.m_Disposed || m_Deactivated) return;
+        auto& scope = m_Mode == RecompositionMode::WholeContent && m_RootScope ? *m_RootScope : requested;
         scope.m_Invalid = true;
         if (m_Pending.insert(&scope).second) {
             m_Invalid.push_back({scope.m_Self, scope.m_Depth});
@@ -315,7 +317,8 @@ namespace kiln::rt {
     }
 
     void Composition::RunChild(Scope& scope, kiln::Function<void()> content, const Keys* memo) {
-        if (memo && scope.m_HasMemo && *memo == scope.m_Memo && !scope.m_Invalid) return;   // skipped
+        if (m_Mode == RecompositionMode::Incremental && memo && scope.m_HasMemo && *memo == scope.m_Memo && !scope.m_Invalid)
+            return; // A whole-content consumer needs every child in each snapshot.
         scope.m_Content = std::move(content);
         if (memo) { scope.m_Memo = *memo; scope.m_HasMemo = true; }
         RunScope(scope);

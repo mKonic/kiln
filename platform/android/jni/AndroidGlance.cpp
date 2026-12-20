@@ -3,6 +3,7 @@
 // lists, measures and pins widgets through it.
 #include "AndroidGlance.h"
 #include "AndroidServices.h"
+#include "AndroidWidgetSession.h"
 
 #include "kiln/glance/Glance.h"
 #include "kiln/jvm/Codec.h"
@@ -16,72 +17,107 @@ namespace kiln::android {
         jvm::Global<jclass> g_Receiver;
         jmethodID g_UpdateAll = nullptr, g_Update = nullptr, g_Ids = nullptr, g_Sizes = nullptr, g_RequestPin = nullptr, g_MinimumSize = nullptr, g_SetPreview = nullptr;
 
+        jmethodID g_SessionInputs = nullptr, g_PublishSession = nullptr, g_WatchSessionIdle = nullptr;
         using Result = std::optional<std::vector<std::uint8_t>>;
 
-        // The drawing's bytes for KilnWidgetReceiver.show.
-        rt::Task<Result> DrawTask(std::string widget, int id, std::vector<ui::Size> launcher, ui::Size minimum, ui::Bundle options) {
+        std::vector<std::uint8_t> EncodeFrame(const glance::detail::WidgetComposition::Frame& frame) {
+            const auto& d = frame.drawing;
             jvm::Writer w;
-            const glance::GlanceAppWidget* g = glance::FindWidget(widget);
-            if (!g) {
-                w.Bool(false);
-                co_return w.Take();
-            }
-            std::vector<ui::Size> sizes = glance::SizesToDraw(*g, launcher, minimum);
-            glance::Drawing d = co_await glance::Draw(widget, { widget, id, {}, std::move(options) }, sizes);
             w.Bool(d.found);
             w.Bool(d.failed);
             w.Str(d.errorLayout);
             w.I32(std::int32_t(d.contents.size()));
             for (std::size_t i = 0; i < d.contents.size(); ++i) {
-                w.F32(sizes[i].width);
-                w.F32(sizes[i].height);
+                w.F32(frame.sizes[i].width);
+                w.F32(frame.sizes[i].height);
                 w.Bytes(d.contents[i]);
             }
-            co_return w.Take();
+            return w.Take();
         }
 
-        void DrawJni(JNIEnv* env, jclass, jstring name, jint id, jfloatArray launcher, jfloat minWidth, jfloat minHeight, jobjectArray options, jobject done) {
+        std::optional<WidgetSessionInputs> ReadSessionInputs(const std::string& name, int id) {
+            auto* env = jvm::Env();
+            const auto widget = jvm::ToJava(env, name);
+            const jvm::Local<jobjectArray> result(static_cast<jobjectArray>(env->CallStaticObjectMethod(
+                g_Receiver.get(), g_SessionInputs, widget.get(), jint(id))), env);
+            jvm::Check(env);
+            if (!result || env->GetArrayLength(result.get()) != 3) return std::nullopt;
+            const jvm::Local<jfloatArray> launcher(static_cast<jfloatArray>(env->GetObjectArrayElement(result.get(), 0)), env);
+            const jvm::Local<jfloatArray> minimum(static_cast<jfloatArray>(env->GetObjectArrayElement(result.get(), 1)), env);
+            const jvm::Local<jobjectArray> options(static_cast<jobjectArray>(env->GetObjectArrayElement(result.get(), 2)), env);
+            jvm::Check(env);
+            WidgetSessionInputs out;
+            if (minimum && env->GetArrayLength(minimum.get()) == 2) {
+                jfloat size[2];
+                env->GetFloatArrayRegion(minimum.get(), 0, 2, size);
+                out.minimum = { size[0], size[1] };
+            }
+            if (launcher) {
+                std::vector<float> v(std::size_t(env->GetArrayLength(launcher.get())));
+                if (!v.empty()) env->GetFloatArrayRegion(launcher.get(), 0, jsize(v.size()), v.data());
+                for (std::size_t i = 0; i + 1 < v.size(); i += 2) out.launcherSizes.push_back({ v[i], v[i + 1] });
+            }
+            jvm::Check(env);
+            if (options) out.options = BundleFromJavaArrays(env, options.get());
+            return out;
+        }
+
+        bool PublishFrame(const std::string& name, int id, const glance::detail::WidgetComposition::Frame& frame) {
+            auto* env = jvm::Env();
+            const auto widget = jvm::ToJava(env, name);
+            const auto encoded = EncodeFrame(frame);
+            const auto bytes = jvm::ToJava(env, std::span<const std::uint8_t>(encoded));
+            const bool published = env->CallStaticBooleanMethod(g_Receiver.get(), g_PublishSession, widget.get(), jint(id), bytes.get());
+            jvm::Check(env);
+            return published;
+        }
+
+        bool WatchIdle() {
+            auto* env = jvm::Env();
+            const bool idle = env->CallStaticBooleanMethod(g_Receiver.get(), g_WatchSessionIdle);
+            jvm::Check(env);
+            return idle;
+        }
+
+        void RequestJni(JNIEnv* env, jclass, jstring name, jint id, jboolean resize) {
             try {
-                std::vector<ui::Size> sizes;
-                jsize n = launcher ? env->GetArrayLength(launcher) : 0;
-                std::vector<float> v(static_cast<std::size_t>(n));
-                if (n) env->GetFloatArrayRegion(launcher, 0, n, v.data());
-                for (jsize i = 0; i + 1 < n; i += 2) sizes.push_back({ v[std::size_t(i)], v[std::size_t(i) + 1] });
-                ui::Bundle o = options ? BundleFromJavaArrays(env, options) : ui::Bundle{};
-                jvm::detail::StartTask(env, done, DrawTask(jvm::ToString(env, name), int(id), std::move(sizes), { minWidth, minHeight }, std::move(o)));
-            } catch (...) {
-                jvm::ThrowCurrent(env);
-            }
+                jvm::detail::EnsureMainPump();
+                RequestWidgetSession(jvm::ToString(env, name), int(id), resize);
+            } catch (const std::exception& e) { __android_log_print(ANDROID_LOG_ERROR, "kiln", "widget session: %s", e.what()); }
         }
 
-        rt::Task<Result> CallbackTask(glance::ActionContext c, std::optional<std::string> key, std::optional<std::string> lambda) {
-            if (lambda) {
-                if (!co_await glance::RunLambdaAction(c.widget, c.appWidgetId, *lambda))
-                    __android_log_print(ANDROID_LOG_ERROR, "kiln", "widget %s: no lambda %s in its content", c.widget.c_str(), lambda->c_str());
-                co_return std::nullopt;
-            }
+        void LambdaJni(JNIEnv* env, jclass, jstring name, jint id, jstring key) {
+            try {
+                jvm::detail::EnsureMainPump();
+                RequestWidgetLambda(jvm::ToString(env, name), int(id), jvm::ToString(env, key));
+            } catch (const std::exception& e) { __android_log_print(ANDROID_LOG_ERROR, "kiln", "widget action: %s", e.what()); }
+        }
+
+        void IdleJni(JNIEnv*, jclass) { WidgetSessionsEnteredIdle(); }
+
+        rt::Task<Result> CallbackTask(glance::ActionContext c, std::optional<std::string> key) {
             const std::string k = key.value_or("");
             if (!co_await glance::RunActionCallback(k, c))
                 __android_log_print(ANDROID_LOG_ERROR, "kiln", "widget: no action callback %s (register it with glance::ActionCallbackRegistration)", k.c_str());
             co_return std::nullopt;
         }
 
-        void RunCallbackJni(JNIEnv* env, jclass, jstring name, jint id, jstring key, jstring lambda, jbyteArray params, jobject done) {
+        void RunCallbackJni(JNIEnv* env, jclass, jstring name, jint id, jstring key, jbyteArray params, jobject done) {
             try {
                 glance::ActionContext c;
                 c.widget = jvm::ToString(env, name);
                 c.appWidgetId = id;
                 c.parameters = glance::ParametersFromBytes(jvm::ToBytes(env, params));
-                std::optional<std::string> k, l;
+                std::optional<std::string> k;
                 if (key) k = jvm::ToString(env, key);
-                if (lambda) l = jvm::ToString(env, lambda);
-                jvm::detail::StartTask(env, done, CallbackTask(std::move(c), std::move(k), std::move(l)));
+                jvm::detail::StartTask(env, done, CallbackTask(std::move(c), std::move(k)));
             } catch (...) {
                 jvm::ThrowCurrent(env);
             }
         }
 
         rt::Task<Result> DeletedTask(std::string widget, int id) {
+            CloseWidgetSession(widget, id);
             co_await glance::Deleted(std::move(widget), id);
             co_return std::nullopt;
         }
@@ -112,12 +148,17 @@ namespace kiln::android {
             g_Receiver = jvm::FindClass("dev/kiln/KilnWidgetReceiver");
             jclass c = g_Receiver.get();
             static const JNINativeMethod natives[] = {
-                { "draw", "(Ljava/lang/String;I[FFF[Ljava/lang/Object;Ldev/kiln/bridge/Completion;)V", reinterpret_cast<void*>(&DrawJni) },
-                { "runCallback", "(Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;[BLdev/kiln/bridge/Completion;)V", reinterpret_cast<void*>(&RunCallbackJni) },
+                { "requestSession", "(Ljava/lang/String;IZ)V", reinterpret_cast<void*>(&RequestJni) },
+                { "runLambda", "(Ljava/lang/String;ILjava/lang/String;)V", reinterpret_cast<void*>(&LambdaJni) },
+                { "enteredIdle", "()V", reinterpret_cast<void*>(&IdleJni) },
+                { "runCallback", "(Ljava/lang/String;ILjava/lang/String;[BLdev/kiln/bridge/Completion;)V", reinterpret_cast<void*>(&RunCallbackJni) },
                 { "deleted", "(Ljava/lang/String;ILdev/kiln/bridge/Completion;)V", reinterpret_cast<void*>(&DeletedJni) },
                 { "redrawsOnResize", "(Ljava/lang/String;I)Z", reinterpret_cast<void*>(&RedrawsOnResizeJni) },
             };
-            jvm::detail::RegisterNatives(env, c, natives, 4);
+            jvm::detail::RegisterNatives(env, c, natives, std::size(natives));
+            g_SessionInputs = jvm::detail::StaticMethod(env, c, "sessionInputs", "(Ljava/lang/String;I)[Ljava/lang/Object;");
+            g_PublishSession = jvm::detail::StaticMethod(env, c, "publishSession", "(Ljava/lang/String;I[B)Z");
+            g_WatchSessionIdle = jvm::detail::StaticMethod(env, c, "watchSessionIdle", "()Z");
             g_UpdateAll = jvm::detail::StaticMethod(env, c, "updateAll", "(Ljava/lang/String;)V");
             g_Update = jvm::detail::StaticMethod(env, c, "update", "(Ljava/lang/String;I)V");
             g_Ids = jvm::detail::StaticMethod(env, c, "appWidgetIds", "(Ljava/lang/String;)[I");
@@ -195,6 +236,7 @@ namespace kiln::android {
             return Check(env) && ok == JNI_TRUE;
         };
         glance::SetGlanceHost(std::move(h));
+        InstallWidgetSessionHost({ &ReadSessionInputs, &PublishFrame, &WatchIdle });
     }
 
 }

@@ -653,11 +653,15 @@ g::ActionCallbackRegistration tap("tap", [](const g::ActionContext&) { ++taps; }
   reads it with `CurrentState(key)`, and `UpdateAppWidgetState(id, [](MutablePreferences& p) { ... })`
   changes it, followed by `Update(name, id)` to redraw. A `GlanceStateDefinition<T>` keeps a
   typed `DataStore<T>` per widget instead. Set it as `stateDefinition`, or set none for a widget
-  without state. The state is read before each drawing, and deleted when the widget is removed,
-  after `onDelete` runs.
+  without state. The state is read when the session opens and on refresh, and deleted when the
+  widget is removed, after `onDelete` runs.
 * `provideGlance` loads what the content needs, asynchronously, then returns the content with
-  `ProvideContent(...)`. It runs before each drawing. Action callbacks may also be coroutines
-  (`rt::Task<>(ActionContext)`); the widget is redrawn when they finish. When the content
+  `ProvideContent(...)`. Android runs it once per background widget session. Remembered state,
+  effects, and lambda actions live in that session, and changes can publish new content without
+  opening the activity. Sessions normally expire 45 seconds after their first published view;
+  late actions can extend them, and device idle can shorten them. Use the widget's datastore
+  for values that must survive expiry or process death. Application action callbacks may also be
+  coroutines (`rt::Task<>(ActionContext)`); the widget refreshes when they finish. When the content
   throws, the widget shows Glance's "Can't show content" view, in the launcher's language,
   unless the widget sets `onCompositionError` or an `errorUiLayout` of its own.
 * `glance::UpdateAll(name)` redraws every placed instance after the app's data changes, for

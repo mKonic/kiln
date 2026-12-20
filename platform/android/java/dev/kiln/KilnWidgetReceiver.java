@@ -8,6 +8,8 @@ import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.PowerManager;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -31,18 +33,18 @@ import java.util.Map;
  * A kiln::glance widget's receiver (GlanceAppWidgetReceiver). Each widget has its own subclass
  * (kiln-pack generates them for WIDGETS; a Gradle app writes {@code class X : KilnWidgetReceiver()})
  * declared with the appwidget-provider info and {@code <meta-data android:name="dev.kiln.widget"
- * android:value="name">}, the name the C++ side registered. Drawing, callbacks and deletions run
- * as native tasks (the widget's state is read, provideGlance runs) while the broadcast is kept
- * alive with goAsync.
+ * android:value="name">}, the name the C++ side registered. Drawing belongs to the widget's
+ * bounded background session. Standalone callbacks and deletions use short native tasks.
  */
 public class KilnWidgetReceiver extends AppWidgetProvider {
     private static Context appContext;
 
-    // glance::Draw for each size: the result's bytes are found, failed, the error layout, then
-    // each drawn size and its content.
-    static native void draw(String widget, int appWidgetId, float[] launcherSizes, float minWidth, float minHeight, Object[] options, Completion done);
-    // A callback (key) or a lambda of the widget's drawing (lambda), with its parameters.
-    static native void runCallback(String widget, int appWidgetId, String key, String lambda, byte[] params, Completion done);
+    private static native void requestSession(String widget, int appWidgetId, boolean resize);
+    private static native void runLambda(String widget, int appWidgetId, String lambda);
+    private static native void enteredIdle();
+    private static boolean watchingIdle;
+    // Application callbacks can suspend independently of widget content.
+    static native void runCallback(String widget, int appWidgetId, String key, byte[] params, Completion done);
     static native void deleted(String widget, int appWidgetId, Completion done);
     static native boolean redrawsOnResize(String widget, int sdkInt);
 
@@ -55,9 +57,11 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
     }
 
     /** This receiver's widget name (its dev.kiln.widget meta-data). */
-    private String widgetName(Context context) {
+    private String widgetName(Context context) { return widgetName(context, new ComponentName(context, getClass())); }
+
+    private static String widgetName(Context context, ComponentName receiver) {
         try {
-            ActivityInfo info = context.getPackageManager().getReceiverInfo(new ComponentName(context, getClass()), PackageManager.GET_META_DATA);
+            ActivityInfo info = context.getPackageManager().getReceiverInfo(receiver, PackageManager.GET_META_DATA);
             if (info.metaData != null) return info.metaData.getString("dev.kiln.widget");
         } catch (PackageManager.NameNotFoundException ignored) {
         }
@@ -85,8 +89,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         ensureLoaded(context);
         String name = widgetName(context);
-        Pending p = new Pending(goAsync(), ids.length);
-        for (int id : ids) draw(context, manager, new ComponentName(context, getClass()), name, id, p::done);
+        if (name != null) for (int id : ids) requestSession(name, id, false);
     }
 
     @Override
@@ -95,8 +98,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
         String name = widgetName(context);
         // GlanceAppWidget.resize: Single, and Responsive past API 31, need no redraw.
         if (name == null || !redrawsOnResize(name, Build.VERSION.SDK_INT)) return;
-        Pending p = new Pending(goAsync(), 1);
-        draw(context, manager, new ComponentName(context, getClass()), name, id, p::done);
+        requestSession(name, id, true);
     }
 
     @Override
@@ -114,14 +116,18 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
             ensureLoaded(context);
             String name = widgetName(context);
             int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
+            String lambda = intent.getStringExtra(KilnGlance.EXTRA_LAMBDA);
+            if (lambda != null) {
+                if (name != null) runLambda(name, id, lambda);
+                return;
+            }
             Bundle params = intent.getBundleExtra(KilnGlance.EXTRA_PARAMS);
             if (params == null) params = new Bundle();
             // A toggle's new state (ActionCallbackBroadcastReceiver: ToggleableStateKey).
             if (intent.hasExtra(RemoteViews.EXTRA_CHECKED)) params.putBoolean(RemoteViews.EXTRA_CHECKED, intent.getBooleanExtra(RemoteViews.EXTRA_CHECKED, false));
             Pending p = new Pending(goAsync(), 1);
             final String widget = name;
-            runCallback(name, id, intent.getStringExtra(KilnGlance.EXTRA_KEY), intent.getStringExtra(KilnGlance.EXTRA_LAMBDA),
-                    KilnGlance.bundleToParams(params), completion(() -> {
+            runCallback(name, id, intent.getStringExtra(KilnGlance.EXTRA_KEY), KilnGlance.bundleToParams(params), completion(() -> {
                         // Redrawn after its callback, as Glance does.
                         drawAll(context, widget, p::done);
                     }, "callback in " + name));
@@ -156,12 +162,13 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
         return sizes;
     }
 
-    static void draw(Context context, AppWidgetManager manager, ComponentName receiver, String name, int id, Runnable after) {
-        if (name == null) {
-            Log.e("kiln", "widget: " + receiver.getClassName() + " has no dev.kiln.widget meta-data");
-            after.run();
-            return;
-        }
+    // Current provider data is also read when Android starts the worker in a new process.
+    private static Object[] sessionInputs(String name, int id) {
+        Context context = appContext;
+        if (context == null) return null;
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
+        AppWidgetProviderInfo info = manager.getAppWidgetInfo(id);
+        if (info == null || !name.equals(widgetName(context, info.provider))) return null;
         Bundle options = manager.getAppWidgetOptions(id);
         ArrayList<SizeF> sizes = launcherSizes(options);
         float[] launcher = new float[sizes.size() * 2];
@@ -169,31 +176,51 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
             launcher[2 * i] = sizes.get(i).getWidth();
             launcher[2 * i + 1] = sizes.get(i).getHeight();
         }
-        // Glance's appWidgetMinSize: the provider's minimum (its resize minimum when it resizes).
-        float minWidth = 0, minHeight = 0;
+        float density = context.getResources().getDisplayMetrics().density;
+        int w = info.minWidth, h = info.minHeight;
+        if ((info.resizeMode & AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0) w = Math.min(w, info.minResizeWidth);
+        if ((info.resizeMode & AppWidgetProviderInfo.RESIZE_VERTICAL) != 0) h = Math.min(h, info.minResizeHeight);
+        return new Object[]{ launcher, new float[]{w / density, h / density}, KilnBundles.fromBundle(options) };
+    }
+
+    private static boolean publishSession(String name, int id, byte[] value) {
+        Context context = appContext;
+        if (context == null) return false;
+        AppWidgetManager manager = AppWidgetManager.getInstance(context);
         AppWidgetProviderInfo info = manager.getAppWidgetInfo(id);
-        if (info != null) {
-            float density = context.getResources().getDisplayMetrics().density;
-            int w = info.minWidth, h = info.minHeight;
-            if ((info.resizeMode & AppWidgetProviderInfo.RESIZE_HORIZONTAL) != 0) w = Math.min(w, info.minResizeWidth);
-            if ((info.resizeMode & AppWidgetProviderInfo.RESIZE_VERTICAL) != 0) h = Math.min(h, info.minResizeHeight);
-            minWidth = w / density;
-            minHeight = h / density;
+        if (info == null || !name.equals(widgetName(context, info.provider))) return false;
+        try {
+            show(context, manager, info.provider, name, id, value);
+            return true;
+        } catch (RuntimeException e) {
+            Log.e("kiln", "widget " + name + ": cannot publish", e);
+            return false;
         }
-        draw(name, id, launcher, minWidth, minHeight, KilnBundles.fromBundle(options), new Completion() {
-            @Override public void resume(byte[] value) {
-                try {
-                    show(context, manager, receiver, name, id, value);
-                } catch (RuntimeException e) {
-                    Log.e("kiln", "widget " + name + ": cannot draw", e);
-                }
-                after.run();
+    }
+
+    private static boolean isIdle(Context context) {
+        PowerManager power = context.getSystemService(PowerManager.class);
+        return power != null && (power.isDeviceIdleMode() || (Build.VERSION.SDK_INT >= 33 &&
+            (power.isDeviceLightIdleMode() || power.isLowPowerStandbyEnabled())));
+    }
+
+    private static boolean watchSessionIdle() {
+        Context context = appContext;
+        if (context == null) return false;
+        if (!watchingIdle) {
+            IntentFilter filter = new IntentFilter(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED);
+            if (Build.VERSION.SDK_INT >= 33) {
+                filter.addAction(PowerManager.ACTION_DEVICE_LIGHT_IDLE_MODE_CHANGED);
+                filter.addAction(PowerManager.ACTION_LOW_POWER_STANDBY_ENABLED_CHANGED);
             }
-            @Override public void fail(String type, String message) {
-                Log.e("kiln", "widget " + name + ": cannot draw: " + type + ": " + message);
-                after.run();
-            }
-        });
+            BroadcastReceiver receiver = new BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent intent) { if (isIdle(c)) enteredIdle(); }
+            };
+            if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            else context.registerReceiver(receiver, filter);
+            watchingIdle = true;
+        }
+        return isIdle(context);
     }
 
     /** A drawing's RemoteViews, or the error view. */
@@ -282,24 +309,15 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
         return out;
     }
 
-    /** Draws every placed instance, then runs `after`. */
+    /** Requests a refresh for each placed instance without holding a broadcast for drawing. */
     private static void drawAll(Context c, String name, Runnable after) {
-        if (c == null || name == null) {
-            after.run();
-            return;
-        }
-        AppWidgetManager manager = AppWidgetManager.getInstance(c);
-        List<ComponentName> rs = receivers(c, name);
-        List<int[]> work = new ArrayList<>();
-        for (ComponentName r : rs) for (int id : manager.getAppWidgetIds(r)) work.add(new int[] { rs.indexOf(r), id });
-        if (work.isEmpty()) {
-            after.run();
-            return;
-        }
-        int[] left = { work.size() };
-        for (int[] w : work) draw(c, manager, rs.get(w[0]), name, w[1], () -> {
-            if (--left[0] == 0) after.run();
-        });
+        try {
+            if (c != null && name != null) {
+                AppWidgetManager manager = AppWidgetManager.getInstance(c);
+                for (ComponentName receiver : receivers(c, name))
+                    for (int id : manager.getAppWidgetIds(receiver)) requestSession(name, id, false);
+            }
+        } finally { after.run(); }
     }
 
     // --- glance::GlanceHost -----------------------------------------------------------------
@@ -314,7 +332,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         for (ComponentName r : receivers(c, name))
             for (int placed : manager.getAppWidgetIds(r))
-                if (placed == id) draw(c, manager, r, name, id, () -> {});
+                if (placed == id) requestSession(name, id, false);
     }
 
     static int[] appWidgetIds(String name) {

@@ -4,6 +4,9 @@
 
 #include "kiln/glance/Glance.h"
 #include "kiln/glance/GlanceComponents.h"
+#include "kiln/glance/internal/WidgetComposition.h"
+#include "kiln/glance/internal/WidgetSessionLifetime.h"
+#include "kiln/runtime/Composition.h"
 #include "kiln/jvm/Codec.h"
 #include "kiln/ui/AppDirectories.h"
 #include <kiln/kiln.h>
@@ -686,4 +689,72 @@ TEST(GlancePreviewsLeaveTapsOut) {
     CHECK(Await(SetWidgetPreviews("test-preview", { WIDGET_CATEGORY_KEYGUARD, WIDGET_CATEGORY_SEARCHBOX })) == SET_WIDGET_PREVIEWS_RESULT_RATE_LIMITED);
     CHECK(calls == (std::vector<std::string>{ "test-preview 1 2 2", "test-preview 2 2 2" }));
     SetGlanceHost({});
+}
+
+TEST(GlanceWidgetSessionLifetimeBeginsAfterPublishAndAllowsLateActions) {
+    using namespace std::chrono_literals;
+    using glance::detail::WidgetSessionLifetime;
+    const auto t = WidgetSessionLifetime::Time{};
+    WidgetSessionLifetime life;
+    CHECK(!life.Deadline());
+    life.Event(t);
+    CHECK(!life.Deadline());
+    life.Published(t + 60s);
+    CHECK(life.Deadline() == t + 105s);
+    life.Published(t + 61s);
+    life.Event(t + 100s);
+    CHECK(life.Deadline() == t + 105s);
+    life.Event(t + 101s);
+    CHECK(life.Deadline() == t + 110s);
+    life.Idle(t + 102s);
+    CHECK(life.Deadline() == t + 107s);
+    CHECK(!life.Expired(t + 106s) && life.Expired(t + 107s));
+    life.Event(t + 108s);
+    CHECK(life.Deadline() == t + 107s);
+    WidgetSessionLifetime earlyIdle;
+    earlyIdle.Idle(t + 10s);
+    earlyIdle.Published(t + 12s);
+    CHECK(earlyIdle.Deadline() == t + 15s);
+}
+
+TEST(GlanceRetainedWidgetPublishesStateAndLambdaWritesWithoutReloadingContent) {
+    using glance::detail::WidgetComposition;
+    struct Counts { int loads = 0, remembers = 0, disposed = 0; };
+    auto observed = std::make_shared<Counts>();
+    RegisterWidget("retained-test", {
+        .provideGlance = [observed](WidgetContext) -> rt::Task<kiln::Function<void(const WidgetContext&)>> {
+            ++observed->loads;
+            co_return [observed](const WidgetContext& ctx) {
+                auto& c = *rt::Composition::Current();
+                auto& count = c.RememberNew<rt::State<int>>({}, {}, int(ctx.size.width));
+                c.DisposableEffect({}, [observed] { ++observed->remembers; return [observed] { ++observed->disposed; }; });
+                Column({}, { HorizontalAlignment::Start, VerticalAlignment::Top }, [&] {
+                    c.Child([&] { Text(std::to_string(count.Get())); });
+                    Button("Increment", LambdaAction([&count] { count.Set(count.Get() + 1); }, "increment"));
+                });
+            };
+        },
+        .stateDefinition = nullptr,
+    });
+    rt::Dispatcher frames;
+    auto session = Await(WidgetComposition::Open("retained-test", {"retained-test", 42}, {{100, 100}, {200, 100}}, frames));
+    CHECK(session && observed->loads == 1);
+    auto text = [](const std::optional<WidgetComposition::Frame>& frame, int size) {
+        return ReadText(ReadTree(frame->drawing.contents.at(size)).children.at(0)).text;
+    };
+    auto first = session->Recompose();
+    CHECK(first && !first->drawing.failed && first->drawing.contents.size() == 2);
+    CHECK(text(first, 0) == "100" && text(first, 1) == "200");
+    CHECK(!session->RunLambda("increment+1@1"));
+    session->AcceptFrame();
+    CHECK(session->RunLambda("increment+1@1"));
+    auto second = session->Recompose();
+    CHECK(second && text(second, 0) == "100" && text(second, 1) == "201");
+    session->AcceptFrame();
+    session->Resize({}, {{200, 100}, {100, 100}});
+    auto resized = session->Recompose();
+    CHECK(resized && text(resized, 0) == "201" && text(resized, 1) == "100");
+    CHECK(observed->loads == 1 && observed->remembers == 2 && observed->disposed == 0);
+    session.reset();
+    CHECK(observed->disposed == 2);
 }

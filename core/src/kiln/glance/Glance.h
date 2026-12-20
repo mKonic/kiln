@@ -707,8 +707,8 @@ namespace kiln::glance {
         std::vector<ui::Size> responsiveSizes;   // dp
         // provideContent's content: drawn for each size.
         kiln::Function<void(const WidgetContext&)> content;
-        // provideGlance: loads what the content needs, then provides it (ProvideContent); run
-        // before each drawing. Unset: `content`.
+        // provideGlance: loads and provides content once per retained Android widget session.
+        // A standalone Draw loads its own content. Unset: `content`.
         kiln::Function<rt::Task<kiln::Function<void(const WidgetContext&)>>(WidgetContext)> provideGlance;
         // stateDefinition: none for a widget without state.
         std::shared_ptr<StateDefinition> stateDefinition = PreferencesGlanceStateDefinition();

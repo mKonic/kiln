@@ -203,8 +203,12 @@ namespace kiln::rt {
 
     class Composition {
     public:
+        // WholeContent retains slots and effects but always reruns the root. It is driven by
+        // its owner instead of by RecomposeAll, for consumers that rebuild a value snapshot.
+        enum class RecompositionMode { Incremental, WholeContent };
         // root: the node the top-level content's nodes become children of.
-        explicit Composition(TreeNode& root, Dispatcher& dispatcher = Dispatcher::Main());
+        explicit Composition(TreeNode& root, Dispatcher& dispatcher = Dispatcher::Main(),
+                             RecompositionMode mode = RecompositionMode::Incremental);
         ~Composition();
 
         void SetContent(kiln::Function<void()> content);
@@ -424,6 +428,7 @@ namespace kiln::rt {
 
         TreeNode& m_Root;
         Dispatcher& m_Dispatcher;
+        const RecompositionMode m_Mode;
         std::unique_ptr<Scope> m_RootScope;
 
         // Per-run matching state for the scope currently running.

@@ -62,6 +62,38 @@ TEST(StateChangeRecomposesOnlyReaders) {
     CHECK(!c.Recompose());
 }
 
+TEST(WholeContentCompositionRetainsSlotsAndRebuildsItsEntireSnapshot) {
+    Node root("root");
+    Dispatcher dispatcher;
+    Composition composition(root, dispatcher, Composition::RecompositionMode::WholeContent);
+    State<int> count(1);
+    std::vector<int> snapshot;
+    const Keys memo{ 42 };
+    int runs = 0, initializations = 0, starts = 0, disposes = 0;
+    composition.SetContent([&] {
+        ++runs;
+        snapshot.clear();
+        composition.Child([&] { snapshot.push_back(count.Get()); }, {}, &memo);
+        composition.Child([&] {
+            auto& remembered = composition.Remember<int>([&] { ++initializations; return 33; });
+            snapshot.push_back(remembered);
+            composition.DisposableEffect({}, [&] { ++starts; return [&] { ++disposes; }; });
+        }, {}, &memo);
+    });
+    Composition::RecomposeAll();
+    CHECK(runs == 0);
+    CHECK(composition.Recompose());
+    CHECK((snapshot == std::vector{1, 33}));
+    count.Set(2);
+    Composition::RecomposeAll();
+    CHECK(runs == 1);
+    CHECK(composition.Recompose());
+    CHECK((snapshot == std::vector{2, 33}));
+    CHECK(initializations == 1 && starts == 1 && disposes == 0);
+    composition.Deactivate();
+    CHECK(disposes == 1 && !composition.Recompose());
+}
+
 TEST(RememberSurvivesConditionalAbove) {
     Node root("root");
     Composition c(root);

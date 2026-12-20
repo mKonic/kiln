@@ -1,10 +1,13 @@
 #include "kiln/glance/Glance.h"
 #include "kiln/glance/GlanceComponents.h"
+#include "kiln/glance/internal/WidgetComposition.h"
+#include "kiln/runtime/Composition.h"
 
 #include "kiln/Log.h"
 #include "kiln/jvm/Codec.h"
 
 #include <algorithm>
+#include <bit>
 #include <map>
 #include <mutex>
 
@@ -1153,6 +1156,122 @@ namespace kiln::glance {
         return RenderWith(name, widget->content, context, std::move(state));
     }
 
+    namespace {
+        Drawing DrawingFailure(const std::string& name, const GlanceAppWidget& w, const WidgetContext& context, std::exception_ptr error) {
+            Drawing out{ .failed = true };
+            try {
+                std::rethrow_exception(error);
+            } catch (const std::exception& e) {
+                log::Error("kiln", "glance: widget {} ({}) cannot draw: {}", name, context.appWidgetId, e.what());
+            } catch (...) {
+                log::Error("kiln", "glance: widget {} ({}) cannot draw", name, context.appWidgetId);
+            }
+            if (w.onCompositionError) w.onCompositionError(context, error);
+            else out.errorLayout = w.errorUiLayout;
+            return out;
+        }
+    }
+
+    struct detail::WidgetComposition::Impl {
+        struct Root final : rt::TreeNode {
+            void SetChildren(std::vector<rt::TreeNode*>) override {}
+        } root;
+        // Destroy the composition first: its forget/effect callbacks may still use the input.
+        const GlanceAppWidget widget;
+        WidgetContext context;
+        std::vector<ui::Size> sizes;
+        std::map<std::uint64_t, WidgetContext> contexts; // stable arguments for each live size
+        std::any state;
+        kiln::Function<void(const WidgetContext&)> content;
+        std::exception_ptr startupError;
+        Lambdas pending, accepted;
+        Drawing drawing;
+        rt::Composition composition;
+
+        Impl(GlanceAppWidget config, WidgetContext c, std::vector<ui::Size> s, rt::Dispatcher& dispatcher)
+            : widget(std::move(config)), context(std::move(c)), sizes(std::move(s)),
+              composition(root, dispatcher, rt::Composition::RecompositionMode::WholeContent) {}
+
+        void Invalidate() {
+            composition.SetContent([this] {
+                Lambdas fresh;
+                Drawing next;
+                next.contents.resize(sizes.size());
+                for (std::size_t i = 0; i < sizes.size(); ++i) {
+                    const auto size = sizes[i];
+                    // Reordering launcher sizes must not exchange their remember/effect slots.
+                    auto key = std::uint64_t(std::bit_cast<std::uint32_t>(size.width)) << 32;
+                    key |= std::bit_cast<std::uint32_t>(size.height);
+                    auto& c = contexts.try_emplace(key, context).first->second;
+                    c.size = size;
+                    c.options = context.options;
+                    composition.Section([&] {
+                        next.contents[i] = RenderWith(context.name, content, c, state, false, int(i), &fresh);
+                    }, rt::Key(std::bit_cast<std::int64_t>(key)));
+                }
+                drawing = std::move(next);
+                pending = std::move(fresh);
+            });
+        }
+    };
+
+    detail::WidgetComposition::WidgetComposition(std::unique_ptr<Impl> impl) : m_Impl(std::move(impl)) {}
+    detail::WidgetComposition::~WidgetComposition() = default;
+
+    rt::Task<std::unique_ptr<detail::WidgetComposition>> detail::WidgetComposition::Open(std::string widget,
+            WidgetContext context, std::vector<ui::Size> sizes, rt::Dispatcher& dispatcher) {
+        const auto* config = FindWidget(widget);
+        if (!config) co_return nullptr;
+        context.name = std::move(widget);
+        auto impl = std::make_unique<Impl>(*config, std::move(context), std::move(sizes), dispatcher);
+        try {
+            if (impl->widget.stateDefinition)
+                impl->state = co_await impl->widget.stateDefinition->GetAny(AppWidgetStateKey(impl->context.appWidgetId));
+            impl->content = impl->widget.content;
+            if (impl->widget.provideGlance) impl->content = co_await impl->widget.provideGlance(impl->context);
+            impl->Invalidate();
+        } catch (...) {
+            impl->startupError = std::current_exception();
+        }
+        co_return std::unique_ptr<WidgetComposition>(new WidgetComposition(std::move(impl)));
+    }
+
+    std::optional<detail::WidgetComposition::Frame> detail::WidgetComposition::Recompose() {
+        auto& i = *m_Impl;
+        try {
+            if (i.startupError) std::rethrow_exception(std::exchange(i.startupError, {}));
+            if (!i.composition.Recompose()) return {};
+            return Frame{ std::exchange(i.drawing, {}), i.sizes };
+        } catch (...) {
+            i.pending.clear();
+            return Frame{ DrawingFailure(i.context.name, i.widget, i.context, std::current_exception()), i.sizes };
+        }
+    }
+
+    void detail::WidgetComposition::AcceptFrame() { m_Impl->accepted = std::exchange(m_Impl->pending, {}); }
+
+    bool detail::WidgetComposition::RunLambda(const std::string& key) {
+        auto& i = *m_Impl;
+        const auto found = i.accepted.find(key);
+        if (found == i.accepted.end()) return false;
+        auto actions = found->second;
+        for (const auto& action : actions) if (action) action();
+        return true;
+    }
+
+    rt::Task<> detail::WidgetComposition::Refresh() {
+        auto& i = *m_Impl;
+        if (i.widget.stateDefinition) i.state = co_await i.widget.stateDefinition->GetAny(AppWidgetStateKey(i.context.appWidgetId));
+        i.Invalidate();
+    }
+
+    void detail::WidgetComposition::Resize(ui::Bundle options, std::vector<ui::Size> sizes) {
+        auto& i = *m_Impl;
+        i.context.options = std::move(options);
+        i.sizes = std::move(sizes);
+        i.Invalidate();
+    }
+
     rt::Task<Drawing> Draw(std::string name, WidgetContext context, std::vector<ui::Size> sizes) {
         Drawing out;
         const GlanceAppWidget* w = FindWidget(name);
@@ -1181,20 +1300,7 @@ namespace kiln::glance {
         } catch (...) {
             error = std::current_exception();
         }
-        if (error) {
-            // onCompositionError: by default the error layout.
-            out.contents.clear();
-            out.failed = true;
-            try {
-                std::rethrow_exception(error);
-            } catch (const std::exception& e) {
-                log::Error("kiln", "glance: widget {} ({}) cannot draw: {}", name, context.appWidgetId, e.what());
-            } catch (...) {
-                log::Error("kiln", "glance: widget {} ({}) cannot draw", name, context.appWidgetId);
-            }
-            if (w->onCompositionError) w->onCompositionError(context, error);
-            else out.errorLayout = w->errorUiLayout;
-        }
+        if (error) co_return DrawingFailure(name, *w, context, error);
         co_return out;
     }
 
