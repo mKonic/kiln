@@ -35,6 +35,7 @@ final class KilnCameraExtensions {
             case CameraExtensionCharacteristics.EXTENSION_NIGHT: return 3;
             case CameraExtensionCharacteristics.EXTENSION_FACE_RETOUCH: return 4;
             case CameraExtensionCharacteristics.EXTENSION_AUTOMATIC: return 5;
+            case 5: return -1; // Camera2 eyes-free videography is not an ImageCapture extension.
             default: return mode;
         }
     }

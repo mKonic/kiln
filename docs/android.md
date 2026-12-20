@@ -1375,7 +1375,7 @@ camera rejects the mode or output combination, it reports `CameraState::Error::S
 instead of silently switching to the regular camera. On supported devices, use
 `SetExtensionStrength(0..100)` and observe the reported `extensionStrength` and
 `currentExtensionMode` in `StateFlow()`. `EstimatedCaptureLatencyRange(id, mode)` asks the
-camera for a static JPEG latency range. An active still-capture session can also report
+camera for a static latency range at its largest supported JPEG size. An active still-capture session can also report
 `GetRealtimeCaptureLatencyEstimate()`, with separate capture and processing times for the
 current scene. Missing components are not zero, and `TotalMs()` requires both estimates.
 C apps can use `kiln_remember_camera_with_options`, as can kiln++ with its options constructor

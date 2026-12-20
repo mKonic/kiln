@@ -4,6 +4,12 @@
 
 namespace kiln::media {
     namespace {
+        constexpr bool RequiresStandardProfile(const CameraSessionStream& stream) {
+            using Kind = CameraSessionStreamKind;
+            return stream.kind == Kind::Yuv || stream.kind == Kind::Jpeg ||
+                stream.kind == Kind::JpegUltraHdr || stream.kind == Kind::Raw;
+        }
+
         detail::CameraSessionQuery& Query() {
             static detail::CameraSessionQuery query;
             return query;
@@ -23,7 +29,14 @@ namespace kiln::media {
             return stream.kind >= CameraSessionStreamKind::Preview && stream.kind <= CameraSessionStreamKind::Recorder &&
                 stream.size.width > 0 && stream.size.height > 0 && stream.dynamicRangeProfile > 0 && stream.streamUseCase >= 0;
         })) return CameraSessionSupport::Unknown;
-        return Query()(cameraId, streams, parameters);
+        // JPEG/R carries a gain map, but its Camera2 BLOB surface is not a ten-bit target.
+        const auto needsStandard = [](const CameraSessionStream& s) {
+            return s.dynamicRangeProfile != 1 && RequiresStandardProfile(s);
+        };
+        if (!std::ranges::any_of(streams, needsStandard)) return Query()(cameraId, streams, parameters);
+        std::vector<CameraSessionStream> normalized(streams.begin(), streams.end());
+        for (auto& stream : normalized) if (needsStandard(stream)) stream.dynamicRangeProfile = 1;
+        return Query()(cameraId, normalized, parameters);
     }
 
     void detail::SetCameraSessionQuery(CameraSessionQuery query) { Query() = std::move(query); }

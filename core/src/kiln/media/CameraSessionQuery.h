@@ -18,7 +18,8 @@ namespace kiln::media {
         CameraSessionStreamKind kind = CameraSessionStreamKind::Preview;
         ui::IntSize size;
         std::string physicalCameraId;
-        std::int64_t dynamicRangeProfile = 1; // Camera2 STANDARD; pass the actual profile ID, not a color space.
+        // Pass a Camera2 profile ID, not a color space. YUV, JPEG (including JPEG/R), and RAW use STANDARD.
+        std::int64_t dynamicRangeProfile = 1;
         std::int64_t streamUseCase = 0;       // Camera2 DEFAULT; the stream role is optional.
     };
 

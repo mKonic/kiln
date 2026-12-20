@@ -95,7 +95,7 @@ final class KilnCameraCompositor implements AutoCloseable {
             if (renderFailed && window != null) throw new IllegalStateException("The camera compositor has failed");
             Output out = outputs[slot];
             if (window != out.window) {
-                EGLSurface target = window != null ? gl.Attach(window) : EGL14.EGL_NO_SURFACE;
+                EGLSurface target = window != null ? gl.Attach(window, slot == 1) : EGL14.EGL_NO_SURFACE;
                 if (out.target != EGL14.EGL_NO_SURFACE) gl.Detach(out.target);
                 out.target = target;
                 out.window = window;

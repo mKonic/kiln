@@ -79,7 +79,7 @@ final class KilnCameraOverlay {
         gl = new KilnCameraCompositorGl(0);
         input = new KilnCameraCompositorGl.Input(width, height);
         inputWindow = input.surface;
-        target = gl.Attach(output);
+        target = gl.Attach(output, false);
         program = GLES20.glCreateProgram();
         for (int type : new int[]{GLES20.GL_VERTEX_SHADER, GLES20.GL_FRAGMENT_SHADER}) {
             final int shader = GLES20.glCreateShader(type);

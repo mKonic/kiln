@@ -32,12 +32,11 @@ namespace kiln::media {
         if (!LatencyQuery()) return std::nullopt;
         const auto caps = ExtensionCapabilities(cameraId, mode);
         if (!caps) return std::nullopt;
-        // Camera2ExtensionsVendorExtender uses maxWith(CompareSizesByArea(true)), whose
-        // reversed comparator selects the first smallest JPEG size despite the helper's name.
-        const auto smallest = std::ranges::min_element(caps->jpegSizes, {}, [](ui::IntSize size) {
+        // ExtensionsManager asks for the maximum supported JPEG size.
+        const auto largest = std::ranges::max_element(caps->jpegSizes, {}, [](ui::IntSize size) {
             return std::int64_t(size.width) * size.height;
         });
-        const auto range = LatencyQuery()(cameraId, mode, smallest == caps->jpegSizes.end() ? ui::IntSize{} : *smallest);
+        const auto range = LatencyQuery()(cameraId, mode, largest == caps->jpegSizes.end() ? ui::IntSize{} : *largest);
         if (!range || range->minimumMs < 0 || range->maximumMs < range->minimumMs) return std::nullopt;
         return range;
     }

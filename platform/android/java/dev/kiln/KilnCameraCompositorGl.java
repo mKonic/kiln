@@ -126,10 +126,11 @@ final class KilnCameraCompositorGl implements AutoCloseable {
             .order(ByteOrder.nativeOrder()).asFloatBuffer();
     private final int[] extent = new int[2];
 
-    private int[] windowAttributes = END;
+    private final long tenBitProfile;
     private int fullRange = -1;
 
     KilnCameraCompositorGl(long tenBitProfile) {
+        this.tenBitProfile = tenBitProfile;
         final boolean hdr = tenBitProfile != 0;
         try {
             display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY);
@@ -138,7 +139,6 @@ final class KilnCameraCompositorGl implements AutoCloseable {
             final int[] attributes;
             if (hdr) {
                 if (Build.VERSION.SDK_INT < 33) throw new IllegalStateException("HDR recording requires API 33");
-                windowAttributes = KilnCameraHdrProcessor.window(tenBitProfile, EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS));
                 attributes = KilnCameraHdrProcessor.config();
             } else attributes = new int[]{
                 EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
@@ -208,7 +208,10 @@ final class KilnCameraCompositorGl implements AutoCloseable {
         check(EGL14.eglMakeCurrent(display, target, target, context), "make EGL target current");
     }
 
-    EGLSurface Attach(Surface window) {
+    EGLSurface Attach(Surface window, boolean encoder) {
+        // A tagged EGL window would override MediaCodec's limited YUV range with full range.
+        final int[] windowAttributes = encoder || tenBitProfile == 0 ? END :
+            KilnCameraHdrProcessor.window(tenBitProfile, EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS));
         EGLSurface target = EGL14.eglCreateWindowSurface(display, config, window, windowAttributes, 0);
         check(target != EGL14.EGL_NO_SURFACE, "create EGL output surface");
         return target;

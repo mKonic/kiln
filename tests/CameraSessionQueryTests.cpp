@@ -40,3 +40,27 @@ TEST(CameraSessionQueryDoesNotInferSupportAndPassesExplicitDescriptors) {
     CHECK(QueryCameraSessionSupport("camera", streams, parameters) == Support::Unknown);
     CHECK(calls == 3);
 }
+
+TEST(CameraSessionQueryKeepsHdrOnlyOnTenBitCapableTargets) {
+    struct Reset { ~Reset() { detail::SetCameraSessionQuery({}); } } reset;
+    using Kind = CameraSessionStreamKind;
+    const CameraSessionStream streams[]{
+        {Kind::Preview, {1280,720}, {}, 2}, {Kind::P010, {640,480}, {}, 2},
+        {Kind::EmbeddedPreview, {1280,720}, {}, 2}, {Kind::PrivateAnalysis, {640,480}, {}, 2},
+        {Kind::Encoder, {1280,720}, {}, 2}, {Kind::Recorder, {1280,720}, {}, 2},
+        {Kind::JpegUltraHdr, {4000,3000}, "4", 2, 2}, {Kind::Jpeg, {4000,3000}, {}, 2},
+        {Kind::Yuv, {640,480}, {}, 2}, {Kind::Raw, {4000,3000}, {}, 2},
+    };
+    detail::SetCameraSessionQuery([&](std::string_view, std::span<const CameraSessionStream> normalized, const CameraSessionParameters&) {
+        CHECK(normalized.size() == std::size(streams));
+        for (std::size_t i = 0; i < normalized.size(); ++i) {
+            const auto& s = normalized[i];
+            CHECK(s.dynamicRangeProfile == (i < 6 ? 2 : 1));
+            CHECK(s.size == streams[i].size && s.kind == streams[i].kind &&
+                  s.physicalCameraId == streams[i].physicalCameraId && s.streamUseCase == streams[i].streamUseCase);
+        }
+        return CameraSessionSupport::Supported;
+    });
+    CHECK(QueryCameraSessionSupport("camera", streams) == CameraSessionSupport::Supported);
+    CHECK(streams[6].dynamicRangeProfile == 2);
+}

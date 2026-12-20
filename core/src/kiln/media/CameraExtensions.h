@@ -39,7 +39,7 @@ namespace kiln::media {
         bool operator==(const CaptureLatencyRange&) const = default;
     };
 
-    // Characteristics estimate for the extension's default JPEG size, independent of an open
+    // Characteristics estimate for the extension's largest supported JPEG size, independent of an open
     // session. Empty when the mode or the platform's estimate is unavailable.
     std::optional<CaptureLatencyRange> EstimatedCaptureLatencyRange(std::string_view cameraId, ExtensionMode mode);
 

@@ -327,7 +327,7 @@ final class KilnCameraExtensionSession {
             changedStrength = observedStrength = applied;
         if (currentMode != null && currentMode >= 0) {
             int translated = KilnCameraExtensions.toCameraX(currentMode);
-            if (translated != observedMode) changedMode = observedMode = translated;
+            if (translated >= 0 && translated != observedMode) changedMode = observedMode = translated;
         }
         if (changedStrength >= 0 || changedMode >= 0) nativeExtensionResult(handle, changedStrength, changedMode);
     }

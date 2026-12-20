@@ -1319,6 +1319,13 @@ TEST(CameraFocusAndMeteringAsCameraX) {
         CHECK(fake.request.afMode == 1 && fake.triggers.back() == CameraTrigger::AfStart);
         CHECK(fake.request.afRegions && fake.request.afRegions->size() == 1 && ((*fake.request.afRegions)[0].rect == ui::IntRect{ 340, 255, 460, 345 }));
         CHECK(fake.request.aeRegions && fake.request.awbRegions && !fake.request.aeLock);
+        // An unsupported action must not cancel the active tap or its timers.
+        int invalidCalls = 0;
+        camera.StartFocusAndMetering({}, [&](auto rejected, std::optional<CameraError> invalid) {
+            ++invalidCalls;
+            CHECK(!rejected && invalid && invalid->kind == CameraError::Kind::IllegalArgument);
+        });
+        CHECK(invalidCalls == 1 && calls == 0 && fake.triggers.back() == CameraTrigger::AfStart);
         fake.Frame(kAfStateActiveScan);
         CHECK(calls == 0);
         fake.Frame(kAfStateFocusedLocked);
@@ -2027,10 +2034,10 @@ TEST(CameraExtensionsUseOnlyDeclaredCapabilities) {
     CHECK(queries == 4);
 }
 
-TEST(CameraExtensionStaticLatencyMatchesPinnedDefaultJpegSize) {
+TEST(CameraExtensionStaticLatencyUsesTheLargestJpegSize) {
     struct Reset { ~Reset() { SetCameraExtensionQuery({}); SetCameraExtensionLatencyQuery({}); } } reset;
     int discovery = 0, estimates = 0;
-    std::vector<ui::IntSize> sizes{ { 4000, 3000 }, { 1920, 1080 }, { 1280, 1440 }, { 1440, 1280 } };
+    std::vector<ui::IntSize> sizes{ { 1920, 1080 }, { 4000, 3000 }, { 6000, 2000 }, { 1440, 1280 } };
     ui::IntSize queried;
     std::optional<CaptureLatencyRange> response{ CaptureLatencyRange{ 0, 5'000'000'000 } };
     SetCameraExtensionQuery([&](std::string_view, ExtensionMode mode) -> std::optional<CameraExtensionCapabilities> {
@@ -2047,7 +2054,7 @@ TEST(CameraExtensionStaticLatencyMatchesPinnedDefaultJpegSize) {
     CHECK(!EstimatedCaptureLatencyRange("back", ExtensionMode::Night) && discovery == 1 && estimates == 0);
     CHECK(IsExtensionAvailable("back", ExtensionMode::Hdr) && estimates == 0);
     CHECK(EstimatedCaptureLatencyRange("back", ExtensionMode::Hdr) == response);
-    CHECK((queried == ui::IntSize{ 1280, 1440 })); // First minimum-area size wins ties.
+    CHECK((queried == ui::IntSize{ 4000, 3000 })); // First maximum-area size wins ties.
     sizes.clear();
     CHECK(EstimatedCaptureLatencyRange("back", ExtensionMode::Hdr) == response && queried == ui::IntSize{});
     response = CaptureLatencyRange{ 10, 9 };

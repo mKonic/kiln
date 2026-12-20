@@ -2139,16 +2139,11 @@ namespace kiln::media {
     // FocusMeteringControl.startFocusAndMetering.
     void Camera::StartFocusAndMetering(FocusMeteringAction action,
                                        kiln::Function<void(std::optional<FocusMeteringResult>, std::optional<CameraError>)> done) {
-        Impl& m = *m_Impl;
+        const auto owner = m_Impl;
+        Impl& m = *owner;
         if (!m.open || (m.Extended() && (!m.HasSessionPreview() || !Host().setRequest))) {
             if (done) done(std::nullopt, Canceled("Camera is not active."));
             return;
-        }
-        if (m.focus) {
-            auto old = std::exchange(m.focus, {});
-            old->timeout.Cancel();
-            old->autoCancel.Cancel();
-            if (old->done) old->done(std::nullopt, Canceled("Cancelled by another startFocusAndMetering()"));
         }
         const ui::IntRect crop = m.CropRegion();
         const float aspect = m.DefaultAspectRatio();
@@ -2165,7 +2160,11 @@ namespace kiln::media {
         f->lockAe = m.info.maxAeRegions > 0 && m.info.aeLockAvailable && !ae.empty() && (action.lockingMode & kMeteringAe);
         f->lockAwb = m.info.maxAwbRegions > 0 && m.info.awbLockAvailable && !awb.empty() && (action.lockingMode & kMeteringAwb);
         const bool lockAf = m.info.maxAfRegions > 0 && m.SupportsAfTrigger() && !af.empty() && (action.lockingMode & kMeteringAf);
-        m.focus = f;
+        auto old = std::exchange(m.focus, f);
+        if (old) {
+            old->timeout.Cancel();
+            old->autoCancel.Cancel();
+        }
         if (lockAf) m.preferredAfMode = kAfModeAuto;
         m.aeRegions = m.info.maxAeRegions > 0 ? std::optional(ae.empty() ? Impl::DefaultRegions() : ae) : std::nullopt;
         m.afRegions = m.info.maxAfRegions > 0 ? std::optional(af.empty() ? Impl::DefaultRegions() : af) : std::nullopt;
@@ -2173,7 +2172,7 @@ namespace kiln::media {
         m.aeLock = m.awbLock = false;
         m.Apply();
 
-        std::weak_ptr<Impl> weak = m_Impl;
+        std::weak_ptr<Impl> weak = owner;
         std::weak_ptr<Impl::Focus> weakFocus = f;
         auto finish = [weak, weakFocus](std::optional<FocusMeteringResult> r) {
             auto i = weak.lock();
@@ -2241,6 +2240,8 @@ namespace kiln::media {
                 i->CancelFocusNow();
             });
         }
+        // Notify after the replacement is installed, in case the callback starts another one.
+        if (old && old->done) old->done(std::nullopt, Canceled("Cancelled by another startFocusAndMetering()"));
     }
 
     void Camera::CancelFocusAndMetering(CameraDone done) {
