@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kiln/graphics/Image.h"
+#include "kiln/media/CameraDynamicRange.h"
 #include "kiln/ui/ExternalSurface.h"
 #include "kiln/ui/Geometry.h"
 #include <kiln/Function.h>
@@ -42,8 +43,16 @@ namespace kiln::media {
             bool frontFacing = false;      // the preview is mirrored afterwards
             // From the sensor's active array to a frame, row by row; none if the camera doesn't say.
             std::optional<std::array<float, 9>> sensorToBuffer;
+            DynamicRange dynamicRange{DynamicRangeEncoding::Sdr, 8};
+            std::uint64_t cameraProfile = 1; // Camera2 profile ID, distinct from the encoder format
         };
         virtual ~SurfaceProcessor() = default;
+        // Opt in only for formats the processor preserves end-to-end. For HDR video the output
+        // is the MediaCodec input itself: draw in the stream's transfer function and bit depth,
+        // preserve the timestamps, and leave the window colorspace unset to respect its range.
+        virtual bool SupportsDynamicRange(DynamicRange range) const {
+            return range == DynamicRange{DynamicRangeEncoding::Sdr, 8};
+        }
         // The surface the camera is to draw into, of the stream's size; none refuses it. One processor
         // can have several streams at once, told apart by their output.
         virtual ui::PlatformSurface Start(const Stream& stream) = 0;
@@ -72,6 +81,9 @@ namespace kiln::media {
         // A compositor whose input is the effect's, drawing into `inner`'s. Null if the processor refuses.
         std::shared_ptr<CameraCompositor> ApplySurfaceEffect(std::shared_ptr<CameraCompositor> inner, std::shared_ptr<CameraEffect> effect,
                                                              SurfaceProcessor::Stream stream);
+
+        // Connect a custom processor directly to a ten-bit encoder without a second RGB copy.
+        std::shared_ptr<CameraCompositor> DirectVideoEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream);
 
         // Route the already composed preview and video through separate processors. The geometry
         // passed to the factory is upright for each output; no one sensor owns the result.

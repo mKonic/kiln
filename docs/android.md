@@ -1467,7 +1467,11 @@ does). A shared effect replaces preview and video with a single stream at the re
 separate effects are queried as separate processor inputs. A `ConcurrentCameraComposition`
 can apply effects to its composed preview and recording via `ConcurrentCompositionOptions::effects`.
 Each target processes its own upright output, so a preview-only effect never appears in the recording.
-A grouped HLG preview and the video stream of a constrained or HDR session do not accept surface effects.
+A constrained recording keeps its direct codec input. Custom HDR recording effects must declare a
+`SurfaceTexture` input and opt in via `SupportsDynamicRange`. Kiln passes the selected HDR range and
+Camera2 profile and connects the shader's output directly to MediaCodec, without an SDR copy.
+The processor must preserve the transfer function, ten-bit precision, sensor orientation and timestamps.
+`OverlayEffect` is SDR-only. The grouped HLG display remains a separate, direct preview.
 
 On supported devices, a regular session with only the embedded PRIVATE preview can assign the
 Camera2 `PREVIEW_VIDEO_STILL` stream role. For a preview-sized stream on a Samsung camera that

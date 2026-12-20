@@ -1595,11 +1595,12 @@ namespace kiln::android {
                     return true;
                 };
             }
+            const bool hdrEffect = r->config.hdrEncoder && r->processor;
             if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->CameraTarget() }, r->config.size, [id = r->id] {
                     StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
-                }, sensorClock ? &source : nullptr)) return false;
+                }, sensorClock || hdrEffect ? &source : nullptr, hdrEffect)) return false;
+            r->sourceReleased = std::move(source.released);
             if (sensorClock) {
-                r->sourceReleased = std::move(source.released);
                 std::lock_guard lock(r->muxMutex);
                 r->videoAttached = true;
                 r->timebase.reset();
@@ -1950,6 +1951,8 @@ namespace kiln::android {
                 it->second->audioState = muted ? media::RecordingStats::AudioState::Muted : media::RecordingStats::AudioState::Active;
         }
 
+        void FinishRecording(std::shared_ptr<Recorder> r, Recorder::Error reason);
+
         // Ends the recording: the camera stops feeding the encoder, the streams end, the file is
         // finished on a thread of its own, then onFinished runs on the main thread.
         void StopRecording(std::uint64_t id, media::VideoRecordEvent::Error reason) {
@@ -1959,7 +1962,8 @@ namespace kiln::android {
             g_Recorders.erase(it);
             r->codecDrainDeadlineUs = r->NowUs() + Recorder::kCodecDrainLimitUs;
             r->stopping = true;
-            if (r->processor) r->processor->SetEncoder({}, {});   // its last draw is over when this returns
+            const bool directHdrEffect = r->config.hdrEncoder && r->processor;
+            if (r->processor && !directHdrEffect) r->processor->SetEncoder({}, {});
             if (r->config.compositor) {
                 // Finish the last GL draw before ending or releasing the input surface.
                 r->config.compositor->SetEncoder({}, {});
@@ -1970,7 +1974,30 @@ namespace kiln::android {
                 SetRecordingStamp(*d, {});
                 if (d->device) Configure(r->camera, d->lastOutputs, d->settings);
             }
-            std::thread([r, reason] {
+            if (directHdrEffect) {
+                // A custom processor owns the input, including its consumer. Retire the Camera2
+                // graph and wait for the last session using it before asking the app to release it.
+                // Don't wait on this looper: Camera2 posts its session-closed callbacks here.
+                auto& dispatcher = *r->main;
+                rt::Launch(dispatcher, [](std::shared_ptr<Recorder> recorder, Recorder::Error error) -> rt::Task<> {
+                    while (recorder->sourceReleased && !recorder->sourceReleased(0)) {
+                        if (recorder->NowUs() >= recorder->codecDrainDeadlineUs) {
+                            recorder->FailCodec("The camera did not release the HDR effect input after stop.");
+                            break;
+                        }
+                        co_await rt::Delay(10);
+                    }
+                    recorder->sourceReleased = {};
+                    recorder->processor->SetEncoder({}, {});
+                    FinishRecording(std::move(recorder), error);
+                }(std::move(r), reason));
+                return;
+            }
+            FinishRecording(std::move(r), reason);
+        }
+
+        void FinishRecording(std::shared_ptr<Recorder> r, Recorder::Error reason) {
+            std::thread([r = std::move(r), reason] {
                 if (!r->codecFailed && AMediaCodec_signalEndOfInputStream(r->video) != AMEDIA_OK)
                     r->FailCodec("The video encoder rejected end of stream.");
                 if (r->videoThread.joinable()) r->videoThread.join();

@@ -25,6 +25,42 @@ namespace kiln::media::detail {
             }
         };
 
+        struct DirectVideoEffectCompositor final : CameraCompositor {
+            std::shared_ptr<CameraEffect> effect;
+            SurfaceProcessor::Stream stream;
+            ui::PlatformSurface input;
+            bool closed = false;
+
+            ~DirectVideoEffectCompositor() override { Close(); }
+            ui::PlatformSurface Input(int) const override { return input; }
+            bool SetPreview(ui::PlatformSurface s, const CameraLayerTransforms&) override { return !s.nativeWindow; }
+            bool SetComposition(std::span<const CameraCompositionSettings>) override { return false; }
+            bool SetEncoder(ui::PlatformSurface output, const CameraLayerTransforms&) override {
+                if (closed) return !output.nativeWindow;
+                if (stream.output == output) return !output.nativeWindow || input.nativeWindow;
+                Detach();
+                if (!output.nativeWindow) return true;
+                stream.output = output;
+                std::string message = "The HDR effect gave the camera no encoder input.";
+                try { input = effect->surfaceProcessor->Start(stream); }
+                catch (const std::exception& e) { message = e.what(); }
+                if (input.nativeWindow) return true;
+                stream.output = {};
+                if (effect->onError) effect->onError(message);
+                return false;
+            }
+            void Detach() {
+                if (!std::exchange(input, {}).nativeWindow) return;
+                auto previous = stream;
+                stream.output = {};
+                try { effect->surfaceProcessor->Stop(previous); }
+                catch (const std::exception& e) { if (effect->onError) effect->onError(e.what()); }
+            }
+            void Close() override {
+                if (!std::exchange(closed, true)) Detach();
+            }
+        };
+
         struct OutputEffectCompositor final : CameraCompositor {
             struct Route {
                 ui::IntSize size;
@@ -142,6 +178,13 @@ namespace kiln::media::detail {
         if (out->input.nativeWindow) return out;
         if (out->effect->onError) out->effect->onError(message);
         return {};
+    }
+
+    std::shared_ptr<CameraCompositor> DirectVideoEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream) {
+        auto out = std::make_shared<DirectVideoEffectCompositor>();
+        out->effect = std::move(effect);
+        out->stream = stream;
+        return out;
     }
 
     std::shared_ptr<CameraCompositor> ApplyCameraOutputEffects(std::shared_ptr<CameraCompositor> inner,

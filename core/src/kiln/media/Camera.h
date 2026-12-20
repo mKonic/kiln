@@ -682,8 +682,8 @@ namespace kiln::media {
         std::optional<ImageAnalysisOptions> imageAnalysis;
         // VideoCapture with a Recorder: StartRecording records.
         std::optional<VideoCaptureOptions> videoCapture;
-        // UseCaseGroup.addEffect: at most one for each output. Surface effects need an ordinary SDR
-        // camera or a vendor extension.
+        // UseCaseGroup.addEffect: at most one for each output. Support depends on the session's
+        // formats and each processor's declared input and dynamic range.
         std::vector<std::shared_ptr<CameraEffect>> effects;
         // Optional vendor effect for preview and JPEG capture. Video uses the processed
         // preview as its source. Extensions do not support image analysis.

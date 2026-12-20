@@ -817,8 +817,12 @@ namespace kiln::media {
         }
         std::vector<HdrVideoProfile> HdrProfiles(int fps) const {
             auto out = detail::HdrVideoProfilesAtRate(info.id, fps, options.videoCapture->hdrProfileSource);
-            if (const auto& type = options.videoCapture->videoMimeType; !type.empty())
-                std::erase_if(out, [&](const auto& profile) { return profile.mimeType != type; });
+            const auto& type = options.videoCapture->videoMimeType;
+            std::erase_if(out, [&](const auto& profile) {
+                return (!type.empty() && profile.mimeType != type) ||
+                    (videoEffect && (!videoEffect->inputIsSurfaceTexture ||
+                        !videoEffect->surfaceProcessor->SupportsDynamicRange(profile.range)));
+            });
             return out;
         }
 
@@ -903,7 +907,7 @@ namespace kiln::media {
                     } else if constexpr (std::is_same_v<T, CameraGroupDynamicRange>) {
                         // GroupableFeature.HDR_HLG10 applies to *all* bound preview/video
                         // streams. An SDR companion cannot satisfy a grouped HDR preview.
-                        if (value != CameraGroupDynamicRange::Hlg10 || previewEffect || videoEffect || options.imageAnalysis || options.imageCapture ||
+                        if (value != CameraGroupDynamicRange::Hlg10 || previewEffect || options.imageAnalysis || options.imageCapture ||
                             !Host().configure || !Host().close) return false;
                         if (features.videoOnly ? !Host().openHdrVideo :
                             (!Host().openHlgPreview || !Host().supportsHlgDisplay || !Host().supportsHlgDisplay())) return false;
@@ -943,7 +947,7 @@ namespace kiln::media {
                         return QueryCameraSessionSupport(info.id, targets, parameters) == Support::Supported ? std::optional(resolved) : std::nullopt;
                     auto [profiles, inserted] = hdrProfiles.try_emplace(fps);
                     if (inserted) profiles->second = HdrProfiles(fps);
-                    targets.push_back({Kind::Recorder});
+                    targets.push_back({videoEffect ? Kind::ProcessedVideo : Kind::Recorder});
                     const QualitySelector selector = choice.quality ? QualitySelector{{*choice.quality}, FallbackRule::None}
                                                                    : options.videoCapture->qualitySelector;
                     auto remaining = profiles->second;
@@ -1517,9 +1521,9 @@ namespace kiln::media {
             // Constrained video keeps its direct codec target. An HDR video may have a separate
             // SDR preview. A feature group may query that preview's real processor input instead
             // of an embedded consumer, but never substitute SDR for an HLG display requirement.
-            if (m.group || !Host().createCompositor ||
+            if (m.group || (!Host().createCompositor && (m.previewEffect || (!options.hdrVideo && !options.featureGroup))) ||
                 (options.highSpeed && (!previewOnly || !options.highSpeed->withPreview)) ||
-                (options.hdrVideo && (!previewOnly || !options.hdrVideo->withSdrPreview)) ||
+                (options.hdrVideo && ((m.previewEffect && (!options.hdrVideo->withSdrPreview || m.previewEffect == m.videoEffect)) || m.stillEffect)) ||
                 (options.featureGroup && ((m.previewEffect && !m.previewEffect->inputIsSurfaceTexture) ||
                     (m.videoEffect && !m.videoEffect->inputIsSurfaceTexture) ||
                     (m.previewEffect && options.featureGroup->videoOnly) || (m.videoEffect && !options.videoCapture)))) {
@@ -1826,6 +1830,10 @@ namespace kiln::media {
                 options.previewStabilizationEnabled || (options.videoCapture && options.videoCapture->stabilizationEnabled) ||
                 options.targetFrameRate || !m.ResolveOrdinaryFeatureGroup(PreviewSize()))) {
             m.OnError(CameraState::Error::StreamConfig, "No supported ordinary Camera2 feature group for these outputs.");
+            return;
+        }
+        if (surfaceEffects && !m.hdrVideo && !Host().createCompositor) {
+            m.OnError(CameraState::Error::StreamConfig, "The camera effect requires a platform compositor.");
             return;
         }
         m.SetState([](CameraState& s) { s.type = CameraState::Type::Opening; });
@@ -2668,7 +2676,8 @@ namespace kiln::media {
 
     Recording Camera::StartRecordingWithOptions(RecordingDestination output, RecordingStartOptions options,
                                                 kiln::Function<void(const VideoRecordEvent&)> listener) {
-        Impl& m = *m_Impl;
+        auto camera = m_Impl; // A processor callback can close the camera during attachment.
+        Impl& m = *camera;
         auto state = std::make_shared<Recording::State>();
         state->listener = std::move(listener);
         state->persistent = options.persistent;
@@ -2795,7 +2804,15 @@ namespace kiln::media {
                 config.size = RotatedSize(config.size, hint);
             } else config.pixelRotation = hint;
         }
-        if (ownEffect || config.pixelRotation) {
+        if (ownEffect && m.hdrVideo) {
+            const auto& selection = *m.hdrVideo;
+            config.processor = detail::DirectVideoEffect(m.videoEffect, {
+                .size = config.size, .targets = CameraEffectTargets::VideoCapture,
+                .sensorOrientation = m.info.sensorOrientation, .frontFacing = m.info.facing == LensFacing::Front,
+                .sensorToBuffer = detail::AnalysisSensorToBuffer(m.info.activeArray, config.size, 0),
+                .dynamicRange = selection.encoder.range,
+                .cameraProfile = selection.camera.id });
+        } else if (ownEffect || config.pixelRotation) {
             config.processor = m.CreateStage(config.size, ownEffect ? m.videoEffect : nullptr, m.outputs.physicalCameras.videoCapture,
                 [weak = std::weak_ptr(state)] {
                     if (auto recording = weak.lock(); recording && !recording->finished) {
@@ -2808,6 +2825,7 @@ namespace kiln::media {
 
         // The host owns the state until it has finished (Finalize reaches the listener even after
         // the Recording handle is gone).
+        if (!m.open) return fail(VideoRecordEvent::Error::SourceInactive, "The camera closed during recording setup.");
         std::shared_ptr<Recording::State> owner = state;
         state->handle = Host().startRecording(m.handle, config, {
             .onStarted = [owner] { owner->Emit(VideoRecordEvent::Type::Start); },
@@ -2822,8 +2840,13 @@ namespace kiln::media {
         });
         if (!state->handle) return fail(VideoRecordEvent::Error::RecorderError, "The recorder cannot start.");
         state->size = config.size;
-        state->source = m_Impl;
-        m.recording = state;
+        if (m.open) {
+            state->source = camera;
+            m.recording = state;
+        } else {
+            state->stopReason = VideoRecordEvent::Error::SourceInactive;
+            state->RequestStop();
+        }
         return Recording(state);
     }
 

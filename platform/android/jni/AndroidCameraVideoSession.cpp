@@ -325,10 +325,11 @@ namespace kiln::android {
         if (done) done({}, "The regular camera could not queue a JPEG capture.");
     }
     bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output, ui::IntSize size,
-                               kiln::Function<void()> failed, SensorVideoSource* source) {
+                               kiln::Function<void()> failed, SensorVideoSource* source, bool processedTarget) {
         auto d = Find(handle);
         if (!d || !d->java || d->closed || !d->open) return !output.nativeWindow;
-        if (source && (!d->regularPreview || (source->persistent && size != d->encoderSize))) return false;
+        if (source && ((!d->regularPreview && !processedTarget) ||
+            (source->persistent && (!d->regularPreview || size != d->encoderSize)))) return false;
         if (output.nativeWindow && (d->encoderToken || (d->regularPreview && d->encoderSize.width <= 0))) return false;
         const auto token = output.nativeWindow ? d->nextEncoder++ : 0;
         d->encoderToken = token;
@@ -338,14 +339,14 @@ namespace kiln::android {
         try {
             auto* env = jvm::Env();
             auto* window = static_cast<ANativeWindow*>(output.nativeWindow);
-            const auto method = jvm::detail::Method(env, Bridge(env), "setEncoder", "(Landroid/view/Surface;JJII)Z");
+            const auto method = jvm::detail::Method(env, Bridge(env), "setEncoder", "(Landroid/view/Surface;JJIIZ)Z");
             const jvm::Local<jobject> surface(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             jvm::Check(env);
             if (!window || surface) {
                 const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(), jlong(token),
-                    jlong(source ? source->recording : 0), jint(size.width), jint(size.height));
+                    jlong(source ? source->recording : 0), jint(size.width), jint(size.height), jboolean(processedTarget));
                 jvm::Check(env);
-                if (success && source && source->persistent) {
+                if (success && source && (source->persistent || processedTarget)) {
                     source->released = [peer = d->java, handle, recording = source->recording](std::uint64_t next) {
                         // Camera2 can replace a session on the same device synchronously.
                         if (next == handle) return true;

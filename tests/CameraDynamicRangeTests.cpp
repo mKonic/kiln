@@ -157,6 +157,83 @@ TEST(CameraHdrVideoValidatesExactAeRangeAndEncoderRateTogether) {
     if (recorder.onFinished) recorder.onFinished(VideoRecordEvent::Error::None, {}, {});
 }
 
+TEST(CameraHdrVideoRequiresAnExplicitlyCompatibleSurfaceEffect) {
+    struct Reset { ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); } } reset;
+    struct Effect final : SurfaceProcessor {
+        bool supportsHlg = false;
+        int window = 0, starts = 0, stops = 0;
+        std::optional<Stream> stream;
+        bool SupportsDynamicRange(DynamicRange range) const override { return supportsHlg && range == hlg; }
+        kiln::ui::PlatformSurface Start(const Stream& s) override { stream = s; ++starts; return {&window}; }
+        void Stop(const Stream& s) override { CHECK(stream && s.output == stream->output); ++stops; }
+    };
+    auto effect = std::make_shared<Effect>();
+    using Kind = CameraEffectTargets;
+    auto configEffect = std::make_shared<CameraEffect>(CameraEffect{
+        .targets = Kind::VideoCapture, .surfaceProcessor = effect, .inputIsSurfaceTexture = true});
+    const HdrVideoProfile encoder{Quality::Fhd, {1920,1080}, hlg, "chosen.hevc", "video/hevc", 2, 30, 6'000'000, 1, 30'000'000};
+    detail::SetCameraDynamicRangeQuery([](std::string_view) {
+        return CameraDynamicRangeCapabilities{{{sdr,kSdr}, {hlg,kHlg}, {hdr10,kHdr10}}, kHdr10};
+    });
+    detail::SetHdrVideoQuery([&](auto, int, HdrVideoProfileSource) {
+        auto other = encoder;
+        other.range = hdr10;
+        other.codecProfile = 4096;
+        return std::vector{encoder, other};
+    });
+    CameraHost::Callbacks events;
+    RecordingCallbacks recordEvents;
+    int opened = 0, codec = 0;
+    std::shared_ptr<detail::CameraCompositor> processor;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{.id="0", .sensorOrientation=90, .targetFrameRateRanges={{30,30}}}}; },
+        .open = [](const auto&, auto) { CHECK(false); return std::uint64_t(0); },
+        .configure = [](auto, const auto&, const auto&) { return true; },
+        .close = [](auto) {},
+        .startRecording = [&](auto, const RecordingConfig& c, RecordingCallbacks callbacks) {
+            CHECK(c.hdrEncoder && c.hdrEncoder->range == hlg && c.processor && !c.compositor);
+            processor = c.processor;
+            CHECK(processor && processor->SetEncoder({&codec}, {}));
+            CHECK(processor && processor->Input(0).nativeWindow == &effect->window);
+            recordEvents = std::move(callbacks);
+            return std::uint64_t(3);
+        },
+        .stopRecording = [&](auto) { CHECK(processor && processor->SetEncoder({}, {})); },
+        .openHdrVideo = [&](auto, const HdrVideoSelection& chosen, bool preview, CameraHost::Callbacks callbacks) {
+            CHECK(chosen.encoder == encoder && !preview);
+            ++opened;
+            events = std::move(callbacks);
+            return std::uint64_t(2);
+        },
+    });
+    CameraOptions options{.videoCapture = VideoCaptureOptions{}, .effects = {configEffect}, .hdrVideo = HdrVideoOptions{}};
+    { const Camera rejected("0", options); CHECK(rejected.State().error == CameraState::Error::StreamConfig && !opened); }
+    effect->supportsHlg = true;
+    Camera camera("0", options);
+    CHECK(opened == 1 && events.onOpened && !effect->starts);
+    if (!events.onOpened) return;
+    events.onOpened();
+    auto recording = camera.StartRecording(FileOutputOptions{.file="hdr-effect.mp4"}, false, {});
+    CHECK(recording.Active() && effect->starts == 1 && effect->stream && effect->stream->output.nativeWindow == &codec &&
+        effect->stream->dynamicRange == hlg && effect->stream->cameraProfile == kHlg && effect->stream->sensorOrientation == 90);
+    recording.Stop();
+    CHECK(effect->stops == 1);
+    if (processor) processor->Close();
+    CHECK(effect->stops == 1);
+    if (recordEvents.onFinished) recordEvents.onFinished(VideoRecordEvent::Error::None, {}, {});
+    int queried = 0;
+    detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> targets, const CameraSessionParameters&) {
+        CHECK(targets.size() == 1 && targets[0].kind == CameraSessionStreamKind::ProcessedVideo &&
+              targets[0].size == encoder.size && targets[0].dynamicRangeProfile == kHlg);
+        ++queried;
+        return CameraSessionSupport::Supported;
+    });
+    options.hdrVideo.reset();
+    options.featureGroup = OrdinaryCameraFeatureGroup{ .required = {CameraGroupDynamicRange::Hlg10}, .videoOnly = true };
+    const Camera grouped("0", options);
+    CHECK(queried == 1 && opened == 2 && grouped.VideoSize() == encoder.size);
+}
+
 TEST(CameraHdrVideoCanOptInToCodecDiscoveredQualities) {
     struct Reset { ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); } } reset;
     const auto discovered = HdrVideoProfile{Quality::Fhd, {1920,1080}, dv10, "dv", "video/dolby-vision",
