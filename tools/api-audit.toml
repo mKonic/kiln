@@ -83,7 +83,8 @@ modules = [
 "compose/ui/ui-text" = ["core/src/kiln/text", "core/src/kiln/TextBackend.h", "core/src/kiln/ui/Geometry.h",
     "core/src/kiln/ui/TextInput.h", "core/src/kiln/ui/TextToolbar.h", "core/src/kiln/ui/SpellCheck.h",
     "core/src/kiln/ui/PlatformTextInput.h", "core/src/kiln/ui/Configuration.h",
-    "foundation/src/kiln/foundation/text", "foundation/src/kiln/foundation/Semantics.h"]
+    "foundation/src/kiln/foundation/text", "foundation/src/kiln/foundation/Semantics.h",
+    "foundation/src/kiln/foundation/TextureAtlas.h"]
 "compose/ui/ui" = ["core/src/kiln/ui", "core/src/kiln/graphics", "core/src/kiln/text",
     "core/src/kiln/TextBackend.h", "foundation/src/kiln/foundation", "core/src/kiln/App.h",
     "core/src/kiln/runtime/Task.h", "core/src/kiln/runtime/TaskDispatchers.h", "core/src/kiln/animation/Animation.h",
@@ -1233,6 +1234,8 @@ IntentReader = "ReceivedShare"   # ReadShare(intent)
 "IntentReader.isMultipleShare" = "multiple"
 "IntentReader.isSingleShare" = "multiple"
 [skipped]
+"AndroidGraphicsContext_android.kt.withDrawPass" = "Android ViewGroup draw dispatch hook; Kiln starts backdrop capture within its native draw pass"
+"TestMode.key" = "Kotlin CoroutineContext key; EffectContext stores the native TestMode by C++ type"
 "FileProvider.onCreate" = "lifecycle hook of the Android provider implemented by KilnFileProvider, not a C++ app API"
 "FileProvider.insert" = "KilnFileProvider refuses external file creation through insert, as FileProvider does"
 "NotificationCompat.Builder.setContentInfo" = "legacy extra displayed only by pre-Android 7 target apps; use Notification.subText"

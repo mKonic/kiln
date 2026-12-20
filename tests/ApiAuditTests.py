@@ -1,6 +1,6 @@
 """Unit tests for the scoped API inventory; no upstream checkout required."""
 
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 import io
 from pathlib import Path
 import runpy
@@ -13,12 +13,21 @@ from unittest.mock import patch
 AUDIT = Path(__file__).resolve().parent.parent / "tools" / "api-audit"
 
 
+@contextmanager
+def fixture_root():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "tools").mkdir()
+        # The audit loads the upstream registry even when these tests supply local API dumps.
+        (root / "tools/upstreams.toml").write_text("[androidx]\n[media3]\n")
+        yield root
+
+
 class ScopeTests(unittest.TestCase):
     def test_scope_does_not_accept_unrelated_definitions_or_renames(self):
         main = runpy.run_path(str(AUDIT))["main"]
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            for directory in ("tools", "core/src/local", "foundation/src/unrelated", "androidx/probe/api"):
+        with fixture_root() as root:
+            for directory in ("core/src/local", "foundation/src/unrelated", "androidx/probe/api"):
                 (root / directory).mkdir(parents=True)
             (root / "core/src/local/Probe.h").write_text("struct Probe {};\n")
             (root / "foundation/src/unrelated/Other.h").write_text("struct Accidental {}; void UnrelatedHook();\n")
@@ -46,9 +55,8 @@ class ScopeTests(unittest.TestCase):
 
     def test_nested_rename_does_not_apply_to_another_outer_type(self):
         main = runpy.run_path(str(AUDIT))["main"]
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            for directory in ("tools", "core/src", "androidx/probe/api"):
+        with fixture_root() as root:
+            for directory in ("core/src", "androidx/probe/api"):
                 (root / directory).mkdir(parents=True)
             (root / "core/src/Probe.h").write_text("void MakeOne();\nstruct One {};\nstruct Two {};\n")
             (root / "androidx/probe/api/current.txt").write_text(
@@ -70,9 +78,8 @@ class ScopeTests(unittest.TestCase):
 
     def test_facade_qualified_rename_stays_in_its_file(self):
         main = runpy.run_path(str(AUDIT))["main"]
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            for directory in ("tools", "core/src", "androidx/probe/api"):
+        with fixture_root() as root:
+            for directory in ("core/src", "androidx/probe/api"):
                 (root / directory).mkdir(parents=True)
             (root / "core/src/Probe.h").write_text("int operator_minus;\n")
             (root / "androidx/probe/api/current.txt").write_text(
@@ -94,9 +101,8 @@ class ScopeTests(unittest.TestCase):
 
     def test_module_qualified_rename_applies_to_its_module_only(self):
         main = runpy.run_path(str(AUDIT))["main"]
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            for directory in ("tools", "core/src/a", "core/src/b", "androidx/a/api", "androidx/b/api"):
+        with fixture_root() as root:
+            for directory in ("core/src/a", "core/src/b", "androidx/a/api", "androidx/b/api"):
                 (root / directory).mkdir(parents=True)
             (root / "core/src/a/A.h").write_text("struct AlignmentH {};\n")
             (root / "core/src/b/B.h").write_text("enum class HorizontalAlignment {};\n")
