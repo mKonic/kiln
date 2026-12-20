@@ -913,8 +913,10 @@ namespace kiln::media {
                     const auto ranges = ResolveCameraDynamicRanges(camera, std::span(&hlg, 1));
                     if (!ranges) return {};
                     std::vector<CameraSessionStream> targets;
-                    if (!features.videoOnly) targets.push_back({ .kind = Kind::Preview, .size = preview,
-                        .dynamicRangeProfile = std::int64_t(ranges->front().id) });
+                    if (!features.videoOnly) {
+                        const auto hdrPreview = options.videoCapture ? ChoosePreviewSize(info.previewSizes, PreviewAspect(true)) : preview;
+                        targets.push_back({ .kind = Kind::Preview, .size = hdrPreview, .dynamicRangeProfile = std::int64_t(ranges->front().id) });
+                    }
                     if (!options.videoCapture)
                         return QueryCameraSessionSupport(info.id, targets, parameters) == Support::Supported ? std::optional(resolved) : std::nullopt;
                     auto [profiles, inserted] = hdrProfiles.try_emplace(fps);
@@ -1048,6 +1050,11 @@ namespace kiln::media {
             if (strengthOp) strengthOp(Canceled("The camera has no active torch request."));
             if (boostOp) boostOp(Canceled("The camera has no active low-light boost request."));
         }
+
+        // HdrVideoAspectRatioWorkaround.getDefaultPreviewAspectRatio.
+        float PreviewAspect(bool hdrVideo) const { return hdrVideo && info.hdrVideoNeedsMatchingPreview ? 16.0f / 9 : 4.0f / 3; }
+
+        float DefaultPreviewAspect() const { return PreviewAspect(hdrVideo && hdrVideo->encoder.range.bitDepth == 10); }
 
         // A vendor extension's only video is its preview, and an effect for both draws them once.
         bool RecordsSharedStream() const {
@@ -2792,7 +2799,7 @@ namespace kiln::media {
         auto& m = *this;
         const bool secondary = stream == CameraPreviewStream::Secondary;
         if (secondary && m.outputs.physicalCameras.secondaryPreview.empty()) return;
-        if (surface.nativeWindow && m.options.featureGroup && (m.options.featureGroup->videoOnly || !embedded || size != ChoosePreviewSize(m.info.previewSizes, 4.0f / 3.0f))) {
+        if (surface.nativeWindow && m.options.featureGroup && (m.options.featureGroup->videoOnly || !embedded || size != ChoosePreviewSize(m.info.previewSizes, m.DefaultPreviewAspect()))) {
             m.OnError(CameraState::Error::StreamConfig, m.options.featureGroup->videoOnly
                 ? "A video-only feature group cannot attach a preview."
                 : "The resolved Camera2 feature group needs its embedded preview size.");
@@ -2846,7 +2853,7 @@ namespace kiln::media {
     }
     ui::IntSize Camera::PreviewSize() const { return PreviewSize(CameraPreviewStream::Primary); }
     ui::IntSize Camera::PreviewSize(CameraPreviewStream stream) const {
-        // Preview's default: 4:3 within 1080p. Don't replace a physical stream with a logical one.
+        // Use the negotiated default aspect within 1080p. Keep physical streams on their own sizes.
         const auto& m = *m_Impl;
         if (stream == CameraPreviewStream::Primary) {
             if (m.highSpeedProfile) return m.options.highSpeed->withPreview ? m.highSpeedProfile->size : ui::IntSize{};
@@ -2857,8 +2864,9 @@ namespace kiln::media {
         }
         const auto* sensor = m.Physical(m.PreviewPhysicalId(stream));
         if (!sensor && stream == CameraPreviewStream::Secondary) return {};
-        const auto size = ChoosePreviewSize(sensor ? sensor->previewSizes : m.info.previewSizes, 4.0f / 3.0f);
-        return size.width > 0 || !sensor ? size : ChooseCaptureSize(sensor->previewSizes, 4.0f / 3.0f);
+        const float aspect = m.DefaultPreviewAspect();
+        const auto size = ChoosePreviewSize(sensor ? sensor->previewSizes : m.info.previewSizes, aspect);
+        return size.width > 0 || !sensor ? size : ChooseCaptureSize(sensor->previewSizes, aspect);
     }
     LensFacing Camera::PreviewLensFacing() const { return PreviewLensFacing(CameraPreviewStream::Primary); }
     LensFacing Camera::PreviewLensFacing(CameraPreviewStream stream) const {

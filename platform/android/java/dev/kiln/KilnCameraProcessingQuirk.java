@@ -1,24 +1,40 @@
 package dev.kiln;
 
 import android.os.Build;
+import android.util.Size;
 
 /** CameraX camera2 and video quirks requiring a buffer copy, not just a different intent. */
 final class KilnCameraProcessingQuirk {
     private KilnCameraProcessingQuirk() { }
 
-    static boolean enabledFor(long profile) {
-        return enabled() || (profile > 1 && samsungHdr(Build.BRAND, Build.DEVICE));
+    /** HdrRepeatingRequestFailureQuirk: an HDR encoder beside a repeating stream of another shape
+     *  fails on Samsung's cameras. `others` are the preview's and the analysis's sizes. */
+    static boolean hdrNeedsCopy(long profile, Size video, Size... others) {
+        if (!samsungHdr10(profile)) return false;
+        for (Size other : others) if (other != null && !sameShape(other, video)) return true;
+        return false;
     }
 
-    // HdrRepeatingRequestFailureQuirk applies even to video-only sessions, not to SDR.
-    static boolean samsungHdr(String brand, String device) {
-        if (!"samsung".equalsIgnoreCase(brand)) return false;
-        switch (device.toLowerCase(java.util.Locale.ROOT)) {
-            case "pa1q": case "pa2q": case "pa3q":
-            case "m1q": case "m2q": case "m3q":
-            case "q7q": case "q7mq": case "h8q": return true;
-            default: return false;
-        }
+    static boolean samsungHdr10(long profile) {
+        // Camera2 HLG10, HDR10, HDR10+ and the four 10-bit Dolby Vision profiles.
+        return profile >= 0x2 && profile <= 0x80 && vendor("Samsung", Build.BRAND, Build.MANUFACTURER);
+    }
+
+    private static boolean sameShape(Size a, Size b) { return matches(a, b) || matches(b, a); }
+
+    // AspectRatioUtil.hasMatchingAspectRatio: from VGA up, a side rounded to 16 pixels still matches.
+    private static boolean matches(Size size, Size ratio) {
+        final long w = size.getWidth(), h = size.getHeight(), rw = ratio.getWidth(), rh = ratio.getHeight();
+        if (w <= 0 || h <= 0 || rw <= 0 || rh <= 0) return false;
+        if (w * rh == h * rw) return true;
+        if (w * h < 640 * 480) return false;
+        final boolean wide = w % 16 == 0, high = h % 16 == 0;
+        if (wide && high) return near(Math.max(0, h - 16), w, rw, rh) || near(Math.max(0, w - 16), h, rh, rw);
+        return wide && near(h, w, rw, rh) || high && near(w, h, rh, rw);
+    }
+    private static boolean near(long other, long rounded, long rw, long rh) {
+        final double exact = other * rw / (double) rh;
+        return exact > Math.max(0, rounded - 16) && exact < rounded + 16;
     }
 
     static boolean enabled() {

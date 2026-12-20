@@ -403,6 +403,16 @@ namespace kiln::android {
             return affected;
         }
 
+        bool IsSamsung() {
+            static const bool samsung = [] {
+                char manufacturer[PROP_VALUE_MAX]{}, brand[PROP_VALUE_MAX]{};
+                __system_property_get("ro.product.manufacturer", manufacturer);
+                __system_property_get("ro.product.brand", brand);
+                return !strcasecmp(manufacturer, "samsung") || !strcasecmp(brand, "samsung");
+            }();
+            return samsung;
+        }
+
         bool NeedsAnalysisPixelShift() {
             static const bool affected = [] {
                 char manufacturer[PROP_VALUE_MAX]{}, brand[PROP_VALUE_MAX]{}, model[PROP_VALUE_MAX]{};
@@ -478,6 +488,7 @@ namespace kiln::android {
                 ACameraMetadata_free(meta);
                 info.jpegRSizes = JpegRSizes(info.id);
                 ReadAndroidRawFormats(info);
+                info.hdrVideoNeedsMatchingPreview = IsSamsung();
                 info.torchForScreenFlash3a = info.facing == media::LensFacing::Front && TorchForScreenFlash3a();
                 out.push_back(std::move(info));
             }

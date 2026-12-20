@@ -66,6 +66,9 @@ namespace kiln::media {
         std::vector<ui::IntSize> jpegRSizes;        // Ultra HDR JPEG/R, not ordinary SDR JPEG.
         std::vector<ui::IntSize> rawSizes;
         bool rawJpegAvailable = false;           // Device permits selecting both; not every session combination is guaranteed.
+        // HdrRepeatingRequestFailureQuirk: HDR video fails beside a preview of another shape, unless
+        // it goes through the GPU. A 16:9 preview avoids that.
+        bool hdrVideoNeedsMatchingPreview = false;
         bool torchForScreenFlash3a = false;      // CameraX front-camera 3A workaround, not a reported torch state.
         int defaultTorchStrengthLevel = 1, maxTorchStrengthLevel = 1;
         bool SupportsTorchStrength() const { return hasFlashUnit && maxTorchStrengthLevel > 1; }

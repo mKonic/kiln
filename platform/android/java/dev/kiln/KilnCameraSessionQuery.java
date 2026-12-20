@@ -67,7 +67,16 @@ final class KilnCameraSessionQuery {
                 if (role != 0 && !contains(roles, role)) return 0;
                 if (KilnCameraHlgStabilizationQuirk.rejects(stabilization, profile, size.getWidth(), size.getHeight())) return 0;
                 if (sensor != null && !routes.contains(sensor)) return 0;
-                final OutputConfiguration output = output(kind, size, profile);
+                boolean copied = false;
+                if (kind == 9) {
+                    copied = KilnCameraProcessingQuirk.enabled();
+                    for (int other = 0; !highSpeed && other < physical.length && !copied; ++other) {
+                        final int q = FIELDS * other, with = (int) streams[q];
+                        if (with == 0 || with == 2 || with == 3 || with == 8)   // previews and analysis
+                            copied = KilnCameraProcessingQuirk.hdrNeedsCopy(profile, size, new Size((int) streams[q + 1], (int) streams[q + 2]));
+                    }
+                }
+                final OutputConfiguration output = output(kind, size, copied);
                 if (output == null) return -1;
                 if (profile != DynamicRangeProfiles.STANDARD) output.setDynamicRangeProfile(KilnCameraDolbyVisionQuirk.streamProfile(profile, profiles));
                 if (role != 0) output.setStreamUseCase(role);
@@ -87,11 +96,11 @@ final class KilnCameraSessionQuery {
             return setup.isSessionConfigurationSupported(configuration) ? 1 : 0;
         }
 
-        private static OutputConfiguration output(int kind, Size size, long profile) {
+        private static OutputConfiguration output(int kind, Size size, boolean copied) {
             switch (kind) {
                 case 0: return new OutputConfiguration(size, SurfaceHolder.class);
                 case 1: return new OutputConfiguration(size, MediaCodec.class);
-                case 9: return KilnCameraProcessingQuirk.enabledFor(profile) ? new OutputConfiguration(size, SurfaceTexture.class)
+                case 9: return copied ? new OutputConfiguration(size, SurfaceTexture.class)
                         : new OutputConfiguration(size, MediaCodec.class);
                 case 2: return new OutputConfiguration(ImageFormat.YUV_420_888, size);
                 case 8: // Embedded preview is backed by a GPU-sampled PRIVATE ImageReader.

@@ -1489,9 +1489,12 @@ devices. Independently, some devices need a buffer copy for ordinary SDR recordi
 regular Camera2 path (video, optional preview and ordinary JPEG), the camera then targets a
 `SurfaceTexture` and EGL forwards the frames and sensor timestamps to the encoder. This
 workaround does not require stream roles and is not used for constrained high speed.
-On affected devices, including the Samsung S25, S26 and Fold models identified by CameraX,
-ten-bit HDR recording uses a separate ES 3 YUV shader and ten-bit EGL target. The recording
-is rejected if the driver cannot provide the required HDR path and colorspace.
+On Samsung devices, the default preview prefers 16:9 when bound with ten-bit HDR video.
+When a repeating preview stream has a different aspect ratio from the video, the camera
+writes to a `SurfaceTexture` instead of the encoder. A separate ES 3 YUV shader and ten-bit
+EGL target forward those frames to the recorder. Video by itself, or with a matching preview,
+does not need this workaround. If a mismatched preview attaches while recording directly,
+Kiln waits for Camera2 to release the codec surface before switching it to EGL.
 `CameraSessionStreamKind::Recorder` describes the device-dependent recording target;
 `Encoder` always describes a direct MediaCodec input. Kiln checks the real camera surfaces
 before replacement; a rejected recording preserves or restores the prior outputs.

@@ -302,6 +302,42 @@ TEST(CameraVideoOnlyGroupMatchesTheExactHlgEncoderAndBacktracks) {
     if (recorder.onFinished) recorder.onFinished(VideoRecordEvent::Error::None, {}, {});
 }
 
+TEST(CameraSamsungPrefersWidescreenOnlyWithTenBitHdrVideo) {
+    struct Reset { ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); } } reset;
+    constexpr DynamicRange dv8{E::DolbyVision, 8};
+    constexpr std::uint64_t kDv8 = 0x100;
+    constexpr auto companions = kSdr | kHlg | kDv8;
+    detail::SetCameraDynamicRangeQuery([](std::string_view) {
+        return CameraDynamicRangeCapabilities{{{sdr, kSdr, companions}, {hlg, kHlg, companions}, {dv8, kDv8, companions}}, kHlg};
+    });
+    detail::SetHdrVideoQuery([](std::string_view, int) {
+        return std::vector<HdrVideoProfile>{
+            {Quality::Hd, {1280,720}, hlg, "hevc", "video/hevc", 2, 30, 5'000'000, 1, 30'000'000},
+            {Quality::Hd, {1280,720}, dv8, "dv", "video/dolby-vision", 256, 30, 5'000'000, 1, 30'000'000},
+        };
+    });
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{
+            { .id = "samsung", .previewSizes = {{640,480}, {1280,720}}, .hdrVideoNeedsMatchingPreview = true },
+            { .id = "other", .previewSizes = {{640,480}, {1280,720}} },
+        }; },
+        .open = [](const auto&, auto) { return std::uint64_t(1); },
+        .configure = [](auto, const auto&, const auto&) { return true; },
+        .close = [](auto) {},
+        .openHdrVideo = [](const auto&, const auto&, bool, auto) { return std::uint64_t(2); },
+    });
+    constexpr kiln::ui::IntSize standard{640,480}, hd{1280,720};
+    CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .hdrVideo = HdrVideoOptions{ .range = hlg, .withSdrPreview = true } };
+    CHECK(Camera("samsung", options).PreviewSize() == hd);
+    CHECK(Camera("other", options).PreviewSize() == standard);
+    options.hdrVideo->range = dv8;
+    CHECK(Camera("samsung", options).PreviewSize() == standard);
+    options.hdrVideo->withSdrPreview = false;
+    CHECK(Camera("samsung", options).PreviewSize() == kiln::ui::IntSize{});
+    options.hdrVideo.reset();
+    CHECK(Camera("samsung", options).PreviewSize() == standard);
+}
+
 TEST(CameraHlgPreviewUsesTheDisplayAndNeverSubstitutesAnSdrCompanion) {
     struct Reset {
         ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); }
@@ -317,7 +353,7 @@ TEST(CameraHlgPreviewUsesTheDisplayAndNeverSubstitutesAnSdrCompanion) {
     CameraHost::Callbacks events;
     CameraOutputs outputs;
     SetCameraHost({
-        .cameras = [] { return std::vector<CameraInfo>{ { .id = "0", .previewSizes = {{640,480},{1280,720}}, .targetFrameRateRanges = {{30,30}} } }; },
+        .cameras = [] { return std::vector<CameraInfo>{ { .id = "0", .previewSizes = {{640,480},{1280,720}}, .hdrVideoNeedsMatchingPreview = true, .targetFrameRateRanges = {{30,30}} } }; },
         .open = [&](const std::string&, CameraHost::Callbacks) { ++regular; return std::uint64_t(1); },
         .configure = [&](std::uint64_t, const CameraOutputs& next, const CameraRequest& request) {
             outputs = next;
@@ -327,7 +363,7 @@ TEST(CameraHlgPreviewUsesTheDisplayAndNeverSubstitutesAnSdrCompanion) {
         .close = [&](std::uint64_t) { ++closes; },
         .supportsHlgDisplay = [&] { return display; },
         .openHlgPreview = [&](const std::string&, kiln::ui::IntSize size, const HdrVideoSelection* selected, CameraHost::Callbacks callbacks) {
-            CHECK((size == kiln::ui::IntSize{640,480} && bool(selected) == video));
+            CHECK((size == (video ? kiln::ui::IntSize{1280,720} : kiln::ui::IntSize{640,480}) && bool(selected) == video));
             if (selected) CHECK(selected->camera.id == kHlg && selected->encoder == hd);
             events = std::move(callbacks);
             ++opens;
@@ -339,7 +375,8 @@ TEST(CameraHlgPreviewUsesTheDisplayAndNeverSubstitutesAnSdrCompanion) {
         CHECK(streams.size() == (video ? 2u : 1u));
         CHECK(streams.front().kind == (display ? Kind::Preview : Kind::EmbeddedPreview));
         CHECK(streams.front().dynamicRangeProfile == (display ? kHlg : kSdr));
-        if (video) CHECK(streams.back().kind == Kind::Recorder && streams.back().dynamicRangeProfile == kHlg);
+        if (video) CHECK((streams.front().size == kiln::ui::IntSize{1280,720} &&
+                         streams.back().kind == Kind::Recorder && streams.back().dynamicRangeProfile == kHlg));
         return CameraSessionSupport::Supported;
     });
     constexpr auto feature = CameraGroupDynamicRange::Hlg10;
@@ -366,7 +403,7 @@ TEST(CameraHlgPreviewUsesTheDisplayAndNeverSubstitutesAnSdrCompanion) {
     video = true;
     options.videoCapture = VideoCaptureOptions{};
     Camera both("0", options);
-    CHECK(queries == 3 && opens == 2 && codecs == 1 && both.VideoSize() == hd.size && both.PreviewSize().width == 640);
+    CHECK(queries == 3 && opens == 2 && codecs == 1 && both.VideoSize() == hd.size && both.PreviewSize() == hd.size);
     events.onOpened();
     events.onError(CameraState::Error::StreamConfig, "display lost HLG support");
     CHECK(closes == 3 && both.State().type == CameraState::Type::Closed);

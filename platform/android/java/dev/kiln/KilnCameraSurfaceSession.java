@@ -61,7 +61,9 @@ final class KilnCameraSurfaceSession {
     private AnalysisTarget analysis;
     private final Size jpegSize;
     private final boolean regularRecording;
-    private final boolean processRecording;
+    private final boolean alwaysProcessRecording;
+    private Size previewSize, recordingSize;
+    private boolean waitingForEncoderRelease;
     private final IdentityHashMap<Surface, KilnCameraRecordingProcessor> processors = new IdentityHashMap<>();
     private KilnCameraSessionJpeg jpeg;
     private boolean legacyStills, snapshotIntentWorkaround, recordingIntentWorkaround;
@@ -110,7 +112,7 @@ final class KilnCameraSurfaceSession {
                                      long hdrProfile, boolean regularPreview, int jpegWidth, int jpegHeight, boolean regularRecording, boolean hlgPreview) {
         this.hlgPreview = hlgPreview;
         this.regularRecording = regularRecording;
-        processRecording = (regularRecording || hdrProfile > 1) && KilnCameraProcessingQuirk.enabledFor(hdrProfile);
+        alwaysProcessRecording = (regularRecording || hdrProfile > 1) && KilnCameraProcessingQuirk.enabled();
         jpegSize = jpegWidth > 0 ? new Size(jpegWidth, jpegHeight) : null;
         this.handle = handle;
         this.id = id;
@@ -127,7 +129,7 @@ final class KilnCameraSurfaceSession {
         KilnCameraSurfaceSession owner = new KilnCameraSurfaceSession(handle, id, width, height, min, max, withPreview, hdrProfile, regularPreview,
             jpegWidth, jpegHeight, regularPreview && encoderWidth > 0, hlgPreview);
         // Surface processing is independent of the API 33 stream-use-case capability.
-        if (regularPreview && !owner.processRecording && (Build.VERSION.SDK_INT < 33 ||
+        if (regularPreview && !owner.alwaysProcessRecording && (Build.VERSION.SDK_INT < 33 ||
                 !Api33.canAssignPreviewRole(id, width, height, analysisWidth, analysisHeight,
                     jpegWidth, jpegHeight, encoderWidth, encoderHeight))) return null;
         return owner.main.post(owner::openNow) ? owner : null;
@@ -210,7 +212,7 @@ final class KilnCameraSurfaceSession {
                     if (closed) { value.close(); return; }
                     camera = value;
                     // HDR Camera2 outputs already use MONOTONIC, including SurfaceTexture.
-                    nativeOpened(handle, regularRecording && processRecording);
+                    nativeOpened(handle, regularRecording && alwaysProcessRecording);
                 }
                 @Override public void onDisconnected(CameraDevice value) {
                     value.close();
@@ -245,6 +247,7 @@ final class KilnCameraSurfaceSession {
         Surface old = preview;
         AnalysisTarget oldAnalysis = analysis;
         preview = next;
+        previewSize = next != null ? new Size(width, height) : null;
         analysis = nextAnalysis;
         if (jpeg != null) previewRole = KilnCameraPreviewRole.still(streamUseCases, previewAreaLimit, next != null, embedded,
             width, height, analysisWidth, analysisHeight);
@@ -292,13 +295,10 @@ final class KilnCameraSurfaceSession {
         }
         Surface old = encoder;
         if (next == null && old == null) return true;
-        if (next != null && processRecording) {
+        final Size nextSize = next != null ? new Size(width, height) : null;
+        if (next != null && (alwaysProcessRecording || needsHdrCopy(nextSize))) {
             try {
-                final var processor = new KilnCameraRecordingProcessor(next, width, height, hdrProfile, () -> main.post(() -> {
-                    if (!closed && encoderToken == token && encoder != null) rejectEncoder(encoder);
-                }));
-                next = processor.input();
-                processors.put(next, processor);
+                next = processedEncoder(next, nextSize, token);
             } catch (RuntimeException failure) {
                 next.release();
                 return false;
@@ -310,7 +310,7 @@ final class KilnCameraSurfaceSession {
         long role = regularRecording && next != null ? (withinRecordBound ? recordRole : 0) : previewRole;
         sensorRecording = recording;
         awaitingFrame = recording != 0;
-        if ((regularRecording || processRecording) && next != null && !feasibleEncoder(next, role)) {
+        if (next != null && (regularRecording || processors.containsKey(next)) && !feasibleEncoder(next, role)) {
             if (role == 0 || !feasibleEncoder(next, 0)) {
                 sensorRecording = 0;
                 awaitingFrame = false;
@@ -322,9 +322,25 @@ final class KilnCameraSurfaceSession {
         detachProcessor(old);
         encoder = next;
         encoderToken = token;
+        recordingSize = nextSize;
         boolean accepted = configure(role);
         releaseIfUnused(old);
         return accepted;
+    }
+
+    private boolean needsHdrCopy(Size video) {
+        // HDR sessions do not accept analysis; the support query also checks it for proposed graphs.
+        return video != null && KilnCameraProcessingQuirk.hdrNeedsCopy(hdrProfile, video, previewSize);
+    }
+
+    private Surface processedEncoder(Surface codec, Size video, long token) {
+        final var processor = new KilnCameraRecordingProcessor(codec, video.getWidth(), video.getHeight(), hdrProfile,
+            () -> main.post(() -> {
+                if (!closed && encoderToken == token && encoder != null) rejectEncoder(encoder);
+            }));
+        Surface input = processor.input();
+        processors.put(input, processor);
+        return input;
     }
 
     private boolean active() { return !closed && camera != null && Looper.myLooper() == main.getLooper(); }
@@ -399,6 +415,21 @@ final class KilnCameraSurfaceSession {
 
     private boolean configure(long role) {
         retire();
+        waitingForEncoderRelease = false;
+        if (encoder != null && !processors.containsKey(encoder) && needsHdrCopy(recordingSize)) {
+            // A preview can attach or change size after recording starts. Wait for every direct
+            // Camera2 session to disconnect before the EGL compositor connects to the codec surface.
+            for (Outputs old : allocated) if (old.encoder == encoder) {
+                waitingForEncoderRelease = true;
+                return true;
+            }
+            try {
+                encoder = processedEncoder(encoder, recordingSize, encoderToken);
+            } catch (RuntimeException failure) {
+                rejectEncoder(encoder);
+                return true; // the recording failed, not the newly attached preview
+            }
+        }
         if (preview == null && encoder == null && analysis == null && jpeg == null) {
             if (controls != null && controls.revision != 0)
                 nativeRequestError(handle, controls.revision, "The video camera has no repeating output.");
@@ -446,7 +477,7 @@ final class KilnCameraSurfaceSession {
 
     private boolean configurationFailed(Outputs out, String message) {
         if (out.role != 0) return configure(0);
-        if (out.encoder != null && (regularRecording || processRecording)) rejectEncoder(out.encoder);
+        if (out.encoder != null && (regularRecording || processors.containsKey(out.encoder))) rejectEncoder(out.encoder);
         else fail(4, message);
         return false;
     }
@@ -456,6 +487,7 @@ final class KilnCameraSurfaceSession {
         final long token = encoderToken;
         detachProcessor(refused);
         encoder = null;
+        recordingSize = null;
         encoderToken = sensorRecording = 0;
         awaitingFrame = false;
         configure();
@@ -519,7 +551,7 @@ final class KilnCameraSurfaceSession {
             } else if (trigger < 0) out.session.setRepeatingRequest(capture, listener, main);
             else out.session.capture(capture, listener, main);
         } catch (CameraAccessException | RuntimeException e) {
-            if (initial && (regularRecording || processRecording) && out.encoder != null)
+            if (initial && out.encoder != null && (regularRecording || processors.containsKey(out.encoder)))
                 configurationFailed(out, "The camera rejected the initial recording request.");
             else if (trackedRepeat && (strength > 0 || requestAe == 6))
                 nativeRequestError(handle, revision, "The video camera rejected the repeating request: " + e.getMessage());
@@ -537,7 +569,7 @@ final class KilnCameraSurfaceSession {
         }
         if (trigger < 0) controls = snapshot;
         if (current == null) {
-            if (trigger < 0 && snapshot.revision != 0)
+            if (!waitingForEncoderRelease && trigger < 0 && snapshot.revision != 0)
                 nativeRequestError(handle, revision, "The video camera has no repeating output.");
             return;
         }
@@ -559,6 +591,10 @@ final class KilnCameraSurfaceSession {
         releaseIfUnused(out.preview);
         releaseIfUnused(out.encoder);
         releaseAnalysisIfUnused(out.analysis);
+        if (!closed && waitingForEncoderRelease && out.encoder == encoder) {
+            for (Outputs old : allocated) if (old.encoder == encoder) return;
+            configure();
+        }
     }
 
     private void releaseAnalysisIfUnused(AnalysisTarget target) {
