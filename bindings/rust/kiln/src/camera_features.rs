@@ -144,6 +144,10 @@ impl FlashState {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NightModeIndicator { Unknown, NotRecommended, Recommended }
 
+pub fn camera_supports_zero_shutter_lag(id: &str) -> bool {
+    let id = crate::CStrBuf::new(id);
+    unsafe { sys::kiln_camera_supports_zero_shutter_lag(id.ptr()) }
+}
 pub fn camera_supports_night_mode_indicator(id: &str) -> bool {
     let id = CStrBuf::new(id);
     unsafe { sys::kiln_camera_supports_night_mode_indicator(id.ptr()) }

@@ -66,6 +66,7 @@ namespace kiln::media {
         int exposureCompensationStepNumerator = 0, exposureCompensationStepDenominator = 1;
         int maxAfRegions = 0, maxAeRegions = 0, maxAwbRegions = 0;   // CONTROL_MAX_REGIONS
         std::vector<int> afModes, aeModes;          // CONTROL_AF / AE_AVAILABLE_MODES
+        bool zeroShutterLagAvailable = false;     // Camera2 PRIVATE reprocessing, with a JPEG output.
         bool aeLockAvailable = false, awbLockAvailable = false;
         std::vector<ui::IntSize> jpegRSizes;        // Ultra HDR JPEG/R, not ordinary SDR JPEG.
         std::vector<ui::IntSize> rawSizes;
@@ -235,7 +236,7 @@ namespace kiln::media {
     // --- ImageCapture ---------------------------------------------------------------------------
 
     // ImageCapture.CAPTURE_MODE_* and FLASH_MODE_*.
-    enum class CaptureMode { MaximizeQuality = 0, MinimizeLatency = 1 };
+    enum class CaptureMode { MaximizeQuality = 0, MinimizeLatency = 1, ZeroShutterLag = 2 };
     enum class FlashMode { Auto = 0, On = 1, Off = 2, Screen = 3 };
     // ImageInfo.getFlashState: measured from this exposure, not the requested flash mode.
     enum class FlashState { Unknown = 0, Fired = 1, Unavailable = 2, NotFired = 3 };
@@ -514,6 +515,7 @@ namespace kiln::media {
         // SENSOR_PIXEL_MODE_MAXIMUM_RESOLUTION, a still's: its regions are in
         // maximumResolutionActiveArray, and it goes to the still output alone.
         bool maximumResolution = false;
+        bool allowZeroShutterLag = false; // flash OFF on a session that bound a ZSL still
         bool operator==(const CameraRequest&) const = default;
     };
     // CONTROL_AF_TRIGGER / CONTROL_AE_PRECAPTURE_TRIGGER for one request.
@@ -608,6 +610,7 @@ namespace kiln::media {
         // A direct display effect owns the SurfaceTexture input until every camera session
         // referencing it has closed. The host must retain this lease until then.
         std::shared_ptr<void> previewLease;
+        bool zeroShutterLag = false;
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {

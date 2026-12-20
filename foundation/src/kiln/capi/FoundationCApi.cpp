@@ -2256,7 +2256,7 @@ KILN_API kiln_camera* kiln_remember_camera(kiln_key key, const char* id, bool im
             auto& c = *rt::Composition::Current();
             kiln::media::CameraOptions options;
             if (imageCapture)
-                options.imageCapture = kiln::media::ImageCaptureOptions{ .captureMode = kiln::media::CaptureMode(captureMode == 0 ? 0 : 1),
+                options.imageCapture = kiln::media::ImageCaptureOptions{ .captureMode = media::CaptureMode(captureMode == 0 || captureMode == 2 ? captureMode : 1),
                                                                          .flashMode = kiln::media::FlashMode(std::clamp(flashMode, 0, 2)) };
             auto& cam = c.RememberNew<kiln::media::Camera>(rt::Keys{ cameraId, imageCapture }, {}, cameraId, options);
             auto& handle = c.Remember<kiln_camera>([&] { return kiln_camera{ &cam }; });
@@ -2406,7 +2406,7 @@ static kiln_camera* RememberConstrainedCamera(kiln_key key, const char* id, cons
             if (!bound.camera || bound.config != config) {
                 media::CameraOptions options;
                 if (o.image_capture) options.imageCapture = media::ImageCaptureOptions{
-                    .captureMode = o.capture_mode == 0 ? media::CaptureMode::MaximizeQuality : media::CaptureMode::MinimizeLatency,
+                    .captureMode = media::CaptureMode(o.capture_mode == 0 || o.capture_mode == 2 ? o.capture_mode : 1),
                     .flashMode = media::FlashMode(std::clamp(o.flash_mode, 0, 2)),
                     .postviewEnabled = (o.still_options & KILN_CAMERA_STILL_POSTVIEW) != 0,
                     .outputFormat = media::ImageCaptureFormat(o.image_capture_format),
@@ -2838,6 +2838,14 @@ KILN_API void kiln_camera_get_low_light_boost(kiln_camera* c, kiln_camera_low_li
 }
 KILN_API void kiln_camera_enable_low_light_boost(kiln_camera* c, bool on, kiln_fn_camera_done d) {
     TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->EnableLowLightBoost(on, std::move(done)); } CATCH_VOID
+}
+KILN_API bool kiln_camera_supports_zero_shutter_lag(const char* id) {
+    TRY {
+        const auto cameraId = ToString(id);
+        return std::ranges::any_of(media::Cameras(), [&](const auto& info) {
+            return info.id == cameraId && info.zeroShutterLagAvailable;
+        });
+    } CATCH(false)
 }
 KILN_API bool kiln_camera_supports_night_mode_indicator(const char* id) {
     TRY {

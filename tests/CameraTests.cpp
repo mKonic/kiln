@@ -4399,3 +4399,55 @@ TEST(CameraBoundPreviewTimesOutWithoutSurfaceAndKeepsItsStreamConfigError) {
         CHECK(camera.State().type == CameraState::Type::Open && fake.configures == 3 && fake.closes == 3);
     }
 }
+
+TEST(CameraZeroShutterLagIsOptInAndFlashDisablesBufferedCapture) {
+    struct Reset { ~Reset() { SetCameraHost({}); } } reset;
+    bool supported = true;
+    int regular = 0;
+    CameraHost::Callbacks callbacks;
+    CameraRequest request;
+    CameraOutputs outputs;
+    SetCameraHost({
+        .cameras = [&] {
+            CameraInfo info{ .id = "0", .previewSizes = {{640,480}}, .jpegSizes = {{1920,1080}}, .hasFlashUnit = true };
+            info.zeroShutterLagAvailable = supported;
+            return std::vector{info};
+        },
+        .open = [](const auto&, auto) { CHECK(false); return std::uint64_t(0); },
+        .configure = [&](auto, const auto& next, const auto& state) { outputs = next; request = state; return true; },
+        .setRequest = [&](auto, const auto& state) { request = state; },
+        .close = [](auto) {},
+        .openRegularPreview = [&](const auto&, auto, const CameraOutputs&, auto, auto events) {
+            ++regular;
+            callbacks = std::move(events);
+            return std::uint64_t(27);
+        },
+    });
+    CHECK(kiln_camera_supports_zero_shutter_lag("0") && !kiln_camera_supports_zero_shutter_lag("missing"));
+    CameraOptions options{ .imageCapture = ImageCaptureOptions{ .captureMode = CaptureMode::ZeroShutterLag } };
+    {
+        Camera camera("0", options);
+        CHECK(regular == 1 && callbacks.onOpened);
+        if (!callbacks.onOpened) return;
+        callbacks.onOpened();
+        CHECK(outputs.zeroShutterLag && request.allowZeroShutterLag);
+        camera.SetFlashMode(FlashMode::Auto);
+        CHECK(!request.allowZeroShutterLag);
+        camera.SetFlashMode(FlashMode::On);
+        CHECK(!request.allowZeroShutterLag);
+        camera.SetFlashMode(FlashMode::Off);
+        CHECK(request.allowZeroShutterLag);
+    }
+    supported = false;
+    {
+        Camera camera("0", options);
+        CHECK(!kiln_camera_supports_zero_shutter_lag("0"));
+        callbacks.onOpened();
+        CHECK(!outputs.zeroShutterLag && !request.allowZeroShutterLag && camera.State().type == CameraState::Type::Open);
+    }
+    supported = true;
+    options.imageCapture->captureMode = CaptureMode::MinimizeLatency;
+    Camera camera("0", options);
+    callbacks.onOpened();
+    CHECK(regular == 3 && !outputs.zeroShutterLag && !request.allowZeroShutterLag);
+}

@@ -2,7 +2,7 @@
 
 namespace kiln::android {
     jvm::Local<jintArray> PackAndroidCameraRequest(JNIEnv* env, const media::CameraRequest& request) {
-        const int flags = (request.torch ? 1 : 0) | (request.aeLock ? 2 : 0) | (request.awbLock ? 4 : 0) | (request.cropRegion ? 8 : 0);
+        const int flags = (request.torch ? 1 : 0) | (request.aeLock ? 2 : 0) | (request.awbLock ? 4 : 0) | (request.cropRegion ? 8 : 0) | (request.allowZeroShutterLag ? 16 : 0);
         const auto crop = request.cropRegion.value_or(ui::IntRect{});
         std::vector<jint> values{ flags, request.afMode, request.aeMode, request.aeCompensation,
             crop.left, crop.top, crop.right, crop.bottom };

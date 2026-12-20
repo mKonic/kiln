@@ -1391,7 +1391,7 @@ KILN_API void kiln_protected_video_surface(kiln_key key, const kiln_modifier* mo
 KILN_API const char* kiln_find_camera(int32_t facing);
 KILN_API void kiln_camera_preview(kiln_key key, const kiln_modifier* modifier, const char* camera_id);
 /* A camera opened with its use cases (media::Camera, CameraX's Camera): still capture when
- * image_capture (capture_mode: 0 maximize quality, 1 minimize latency; flash_mode: 0 auto, 1 on,
+ * image_capture (capture_mode: 0 maximize quality, 1 minimize latency, 2 zero shutter lag; flash_mode: 0 auto, 1 on,
  * 2 off). Remembered at the call; closed when the call leaves. */
 typedef struct kiln_camera kiln_camera;
 typedef struct kiln_camera_state {
@@ -1722,6 +1722,7 @@ KILN_API void kiln_camera_enable_low_light_boost(kiln_camera* camera, bool on, k
 typedef enum kiln_camera_night_mode_indicator {
     KILN_CAMERA_NIGHT_UNKNOWN = 0, KILN_CAMERA_NIGHT_NOT_RECOMMENDED = 1, KILN_CAMERA_NIGHT_RECOMMENDED = 2
 } kiln_camera_night_mode_indicator;
+KILN_API bool kiln_camera_supports_zero_shutter_lag(const char* camera_id);
 KILN_API bool kiln_camera_supports_night_mode_indicator(const char* camera_id);
 /* Live HAL recommendation (kiln_camera_night_mode_indicator), not the active extension. */
 KILN_API int32_t kiln_camera_get_night_mode_indicator(kiln_camera* camera);

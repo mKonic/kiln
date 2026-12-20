@@ -59,6 +59,7 @@ final class KilnCameraExtensionRequest {
         if (stabilization() >= 0) request.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, stabilization());
     }
     int aeMode() { return values[2]; }
+    boolean allowsZeroShutterLag() { return (values[0] & 16) != 0; }
     Range<Integer> targetFrameRate() {
         final int minimum = values[values.length - 4], maximum = values[values.length - 3];
         return minimum > 0 ? new Range<>(minimum, maximum) : null;

@@ -778,6 +778,7 @@ namespace kiln::media {
             const bool external = lit && Has(info.aeModes, kAeModeOnExternalFlash);
             const bool flashTorch = UsesTorchForScreenFlash();
             r.torch = torch || flashTorch;
+            r.allowZeroShutterLag = outputs.zeroShutterLag && flashMode == FlashMode::Off;
             r.aeCompensation = evIndex;
             r.afMode = SupportedAfMode(preferredAfMode.value_or(kAfModeContinuousPicture));
             // The external-light override lasts for this exposure only.
@@ -2007,6 +2008,9 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, "The camera effect requires a platform compositor.");
             return;
         }
+        m.outputs.zeroShutterLag = m.info.zeroShutterLagAvailable && options.imageCapture &&
+            options.imageCapture->captureMode == CaptureMode::ZeroShutterLag && !extended && !raw && !m.TakesSnapshots() &&
+            !options.videoCapture && !options.featureGroup && !maximumResolution && m.CanUseRegularOwner(m.outputs.stillBufferFormat);
         m.SetState([](CameraState& s) { s.type = CameraState::Type::Opening; });
         std::weak_ptr<Impl> weak = m_Impl;
         CameraHost::Callbacks callbacks{

@@ -450,6 +450,18 @@ namespace kiln::android {
             } catch (const std::exception&) { return false; }
         }
 
+        bool SupportsAndroidZeroShutterLag(const std::string& id) {
+            try {
+                auto* env = jvm::Env();
+                static const auto type = jvm::FindClass("dev/kiln/KilnCameraZsl");
+                static const auto supported = jvm::detail::StaticMethod(env, type.get(), "supported", "(Ljava/lang/String;)Z");
+                const auto camera = jvm::ToJava(env, id);
+                const bool result = env->CallStaticBooleanMethod(type.get(), supported, camera.get());
+                jvm::Check(env);
+                return result;
+            } catch (const std::exception&) { return false; }
+        }
+
         float AndroidIntrinsicZoomRatio(const std::string& id) {
             try {
                 auto* env = jvm::Env();
@@ -502,6 +514,9 @@ namespace kiln::android {
                     info.maxAwbRegions = e.data.i32[1];
                     info.maxAfRegions = e.data.i32[2];
                 }
+                // PRIVATE reprocessing is only exposed through the Java Camera2 API.
+                if (!info.previewSizes.empty() && !info.jpegSizes.empty())
+                    info.zeroShutterLagAvailable = SupportsAndroidZeroShutterLag(info.id);
                 if (get(ACAMERA_CONTROL_AF_AVAILABLE_MODES))
                     for (std::uint32_t k = 0; k < e.count; ++k) info.afModes.push_back(e.data.u8[k]);
                 if (get(ACAMERA_CONTROL_AE_AVAILABLE_MODES))

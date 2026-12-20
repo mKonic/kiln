@@ -225,7 +225,7 @@ namespace kiln::android {
         return d && d->realtimeSensor;
     }
     static std::uint64_t Open(const std::string& id, ui::IntSize size, media::HighSpeedFrameRate fps, bool withPreview,
-                              std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks, bool regularPreview = false, ui::IntSize analysis = {}, ui::IntSize jpeg = {}, ui::IntSize encoder = {}, bool hlgPreview = false, bool sharedHlg = false) {
+                              std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks, bool regularPreview = false, ui::IntSize analysis = {}, ui::IntSize jpeg = {}, ui::IntSize encoder = {}, bool hlgPreview = false, bool sharedHlg = false, bool zsl = false) {
         auto d = std::make_shared<Device>();
         d->main = &rt::Dispatcher::Main();
         d->callbacks = std::move(callbacks);
@@ -237,13 +237,13 @@ namespace kiln::android {
             auto* env = jvm::Env();
             auto cls = Bridge(env);
             auto name = jvm::ToJava(env, id);
-            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZJZIIIIIIZZ)Ldev/kiln/KilnCameraSurfaceSession;");
+            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZJZIIIIIIZZZ)Ldev/kiln/KilnCameraSurfaceSession;");
             {
                 std::lock_guard lock(g_Mutex);
                 g_Devices.emplace(handle, d);
             }
             const jvm::Local<jobject> peer(env->CallStaticObjectMethod(cls, method, std::bit_cast<jlong>(handle), name.get(),
-                size.width, size.height, fps.minimum, fps.maximum, jboolean(withPreview), std::bit_cast<jlong>(hdrProfile), jboolean(regularPreview), jint(analysis.width), jint(analysis.height), jint(jpeg.width), jint(jpeg.height), jint(encoder.width), jint(encoder.height), jboolean(hlgPreview), jboolean(sharedHlg)), env);
+                size.width, size.height, fps.minimum, fps.maximum, jboolean(withPreview), std::bit_cast<jlong>(hdrProfile), jboolean(regularPreview), jint(analysis.width), jint(analysis.height), jint(jpeg.width), jint(jpeg.height), jint(encoder.width), jint(encoder.height), jboolean(hlgPreview), jboolean(sharedHlg), jboolean(zsl)), env);
             jvm::Check(env);
             if (peer) {
                 d->java = jvm::Global(peer.get(), env);
@@ -285,7 +285,7 @@ namespace kiln::android {
     }
     std::uint64_t OpenRegularPreviewCamera(const std::string& id, ui::IntSize size, const media::CameraOutputs& outputs,
                                           ui::IntSize encoder, media::CameraHost::Callbacks callbacks) {
-        return Open(id, size, {30, 30}, true, 0, std::move(callbacks), true, outputs.analysisSize, outputs.jpegSize, encoder);
+        return Open(id, size, {30, 30}, true, 0, std::move(callbacks), true, outputs.analysisSize, outputs.jpegSize, encoder, false, false, outputs.zeroShutterLag);
     }
     bool ConfigureDirectVideoCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request) {
         auto d = Find(handle);

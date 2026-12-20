@@ -1705,6 +1705,12 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   - The flash mode decides whether the flash fires. In auto, it fires when exposure asks for it,
     after a precapture metering sequence.
   - `CaptureMode::MaximizeQuality` also locks focus and white balance before the shot.
+  - `CaptureMode::ZeroShutterLag` (C capture mode `2`) opts into Camera2 PRIVATE reprocessing for
+    compatible ordinary JPEG sessions. With flash off, the camera can use a buffered exposure with
+    matching, converged 3A results. If no such frame or compatible session is available, it takes a
+    fresh picture. Query `CameraInfo::zeroShutterLagAvailable` or
+    `kiln_camera_supports_zero_shutter_lag` for device capability; it does not guarantee every shot
+    will be reprocessed.
   - The JPEG is turned upright for the display rotation you pass.
   - Pictures are taken one at a time and saved whole, or handed to you as bytes.
 * **Analysis.** Add `.imageAnalysis = kiln::media::ImageAnalysisOptions{}` to the options and

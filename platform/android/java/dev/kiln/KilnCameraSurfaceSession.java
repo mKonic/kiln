@@ -16,6 +16,8 @@ import android.hardware.camera2.CaptureResult;
 import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.DynamicRangeProfiles;
 import android.hardware.camera2.params.OutputConfiguration;
+import android.hardware.camera2.params.InputConfiguration;
+import android.graphics.ImageFormat;
 import android.hardware.camera2.params.SessionConfiguration;
 import android.media.CamcorderProfile;
 import android.media.MediaRecorder;
@@ -42,7 +44,8 @@ final class KilnCameraSurfaceSession {
     private final String id;
     private final Size size;
     private final Range<Integer> rate;
-    private final boolean withPreview, hlgPreview, sharedHlg;
+    private final boolean withPreview, hlgPreview, sharedHlg, wantsZsl;
+    private Size zslSize;
     private enum Kind { REGULAR_PREVIEW, HIGH_SPEED, HDR }
     private final Kind kind;
     private final long hdrProfile;
@@ -100,21 +103,24 @@ final class KilnCameraSurfaceSession {
         final Surface preview, encoder;
         final AnalysisTarget analysis;
         final long role, sensorRecording;
+        final KilnCameraZsl zsl;
         CameraCaptureSession session;
         long repeatingId;
-        Outputs(Surface preview, Surface encoder, AnalysisTarget analysis, long role, long sensorRecording) {
+        Outputs(Surface preview, Surface encoder, AnalysisTarget analysis, long role, long sensorRecording, KilnCameraZsl zsl) {
             this.preview = preview;
             this.encoder = encoder;
             this.analysis = analysis;
             this.role = role;
             this.sensorRecording = sensorRecording;
+            this.zsl = zsl;
         }
     }
 
     private KilnCameraSurfaceSession(long handle, String id, int width, int height, int min, int max, boolean withPreview,
-                                     long hdrProfile, boolean regularPreview, int jpegWidth, int jpegHeight, boolean regularRecording, boolean hlgPreview, boolean sharedHlg) {
+                                     long hdrProfile, boolean regularPreview, int jpegWidth, int jpegHeight, boolean regularRecording, boolean hlgPreview, boolean sharedHlg, boolean wantsZsl) {
         this.hlgPreview = hlgPreview;
         this.sharedHlg = sharedHlg;
+        this.wantsZsl = wantsZsl;
         this.regularRecording = regularRecording;
         alwaysProcessRecording = (regularRecording || hdrProfile > 1) && KilnCameraProcessingQuirk.enabled();
         jpegSize = jpegWidth > 0 ? new Size(jpegWidth, jpegHeight) : null;
@@ -129,11 +135,11 @@ final class KilnCameraSurfaceSession {
 
     static KilnCameraSurfaceSession open(long handle, String id, int width, int height, int min, int max, boolean withPreview,
                                          long hdrProfile, boolean regularPreview, int analysisWidth, int analysisHeight, int jpegWidth, int jpegHeight,
-                                         int encoderWidth, int encoderHeight, boolean hlgPreview, boolean sharedHlg) {
+                                         int encoderWidth, int encoderHeight, boolean hlgPreview, boolean sharedHlg, boolean wantsZsl) {
         KilnCameraSurfaceSession owner = new KilnCameraSurfaceSession(handle, id, width, height, min, max, withPreview, hdrProfile, regularPreview,
-            jpegWidth, jpegHeight, regularPreview && encoderWidth > 0, hlgPreview, sharedHlg);
+            jpegWidth, jpegHeight, regularPreview && encoderWidth > 0, hlgPreview, sharedHlg, wantsZsl);
         // Surface processing is independent of the API 33 stream-use-case capability.
-        if (regularPreview && !owner.alwaysProcessRecording && (Build.VERSION.SDK_INT < 33 ||
+        if (regularPreview && !wantsZsl && !owner.alwaysProcessRecording && (Build.VERSION.SDK_INT < 33 ||
                 !Api33.canAssignPreviewRole(id, width, height, analysisWidth, analysisHeight,
                     jpegWidth, jpegHeight, encoderWidth, encoderHeight))) return null;
         return owner.main.post(owner::openNow) ? owner : null;
@@ -172,6 +178,7 @@ final class KilnCameraSurfaceSession {
                     streamUseCases = Api33.roles(info);
                     if (regularRecording) recordAreaLimit = Api33.recordArea(id, info);
                 }
+                if (wantsZsl) zslSize = KilnCameraZsl.inputSize(info);
                 var source = info.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE);
                 realtimeSensor = source != null && source == CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE_REALTIME;
                 preferPreview = samsungWithLowLightBoost(info);
@@ -284,7 +291,7 @@ final class KilnCameraSurfaceSession {
 
     private void submitJpeg(Outputs out) {
         final int template = out.encoder != null && !legacyStills ? CameraDevice.TEMPLATE_VIDEO_SNAPSHOT : CameraDevice.TEMPLATE_STILL_CAPTURE;
-        jpeg.submit(camera, out.session, out.preview, keys, template, snapshotIntentWorkaround);
+        jpeg.submit(camera, out.session, out.preview, keys, template, snapshotIntentWorkaround, out.zsl);
     }
 
     // Called on the camera looper. A detached Surface may still be referenced by several
@@ -368,7 +375,7 @@ final class KilnCameraSurfaceSession {
                     @Override public void onConfigured(CameraCaptureSession unused) { }
                     @Override public void onConfigureFailed(CameraCaptureSession unused) { }
                 });
-            setParameters(configuration, true);
+            setParameters(configuration, true, false);
             return camera.isSessionConfigurationSupported(configuration);
         } catch (CameraAccessException | RuntimeException unavailable) { return true; }
     }
@@ -405,16 +412,17 @@ final class KilnCameraSurfaceSession {
         return surfaces;
     }
 
-    private CaptureRequest.Builder repeatingRequest(boolean recording) throws CameraAccessException {
-        final var request = camera.createCaptureRequest(recording ? CameraDevice.TEMPLATE_RECORD : CameraDevice.TEMPLATE_PREVIEW);
+    private CaptureRequest.Builder repeatingRequest(boolean recording, boolean zsl) throws CameraAccessException {
+        final var request = camera.createCaptureRequest(recording ? CameraDevice.TEMPLATE_RECORD :
+            zsl ? CameraDevice.TEMPLATE_ZERO_SHUTTER_LAG : CameraDevice.TEMPLATE_PREVIEW);
         if (recording && recordingIntentWorkaround)
             request.set(CaptureRequest.CONTROL_CAPTURE_INTENT, CaptureRequest.CONTROL_CAPTURE_INTENT_PREVIEW);
         return request;
     }
 
-    private void setParameters(SessionConfiguration configuration, boolean recording) throws CameraAccessException {
+    private void setParameters(SessionConfiguration configuration, boolean recording, boolean zsl) throws CameraAccessException {
         if (kind == Kind.HIGH_SPEED || controls == null || (controls.stabilization() < 0 && controls.targetFrameRate() == null)) return;
-        var parameters = repeatingRequest(recording);
+        var parameters = repeatingRequest(recording, zsl);
         controls.setStabilization(parameters);
         var requestedRate = controls.targetFrameRate();
         if (requestedRate != null)
@@ -446,11 +454,17 @@ final class KilnCameraSurfaceSession {
                 nativeRequestError(handle, controls.revision, "The video camera has no repeating output.");
             return true;
         }
-        final Outputs out = new Outputs(preview, encoder, analysis, role, sensorRecording);
+        KilnCameraZsl reprocess = null;
+        if (zslSize != null && encoder == null) {
+            try { reprocess = new KilnCameraZsl(zslSize, main); }
+            catch (RuntimeException unavailable) { zslSize = null; }
+        }
+        final Outputs out = new Outputs(preview, encoder, analysis, reprocess != null ? 0 : role, sensorRecording, reprocess);
         try {
-            var surfaces = outputConfigurations(out.preview, out.encoder, out.analysis, role);
             current = out;
             allocated.add(out);
+            var surfaces = outputConfigurations(out.preview, out.encoder, out.analysis, out.role);
+            if (out.zsl != null) surfaces.add(new OutputConfiguration(out.zsl.surface()));
             var config = new SessionConfiguration(kind == Kind.HIGH_SPEED ? SessionConfiguration.SESSION_HIGH_SPEED
                     : SessionConfiguration.SESSION_REGULAR, surfaces, executor,
                 new CameraCaptureSession.StateCallback() {
@@ -462,7 +476,11 @@ final class KilnCameraSurfaceSession {
                         }
                         out.session = session;
                         if (closed || current != out) { session.close(); return; }
-                        if (out.preview != null || out.encoder != null || out.analysis != null) submit(out, controls, -1, true);
+                        if (out.zsl != null && !out.zsl.connect(session)) {
+                            configurationFailed(out, "Could not connect the camera reprocessing input.");
+                            return;
+                        }
+                        if (hasRepeatingOutput(out)) submit(out, controls, -1, true);
                         if (jpeg != null && current == out) submitJpeg(out);
                     }
                     @Override public void onConfigureFailed(CameraCaptureSession session) {
@@ -476,7 +494,8 @@ final class KilnCameraSurfaceSession {
                         if (current == out && !closed) fail(4, "The video capture session closed.");
                     }
                 });
-            setParameters(config, sharedHlg || out.encoder != null);
+            if (out.zsl != null) config.setInputConfiguration(new InputConfiguration(out.zsl.size.getWidth(), out.zsl.size.getHeight(), ImageFormat.PRIVATE));
+            setParameters(config, sharedHlg || out.encoder != null, out.zsl != null);
             camera.createCaptureSession(config);
             return true;
         } catch (CameraAccessException | RuntimeException e) {
@@ -486,7 +505,15 @@ final class KilnCameraSurfaceSession {
         }
     }
 
+    private static boolean hasRepeatingOutput(Outputs out) {
+        return out.preview != null || out.encoder != null || out.analysis != null || out.zsl != null;
+    }
+
     private boolean configurationFailed(Outputs out, String message) {
+        if (out.zsl != null && zslSize != null) {
+            zslSize = null; // Try once without the reprocessing topology; normal stills remain available.
+            return configure(0);
+        }
         if (out.role != 0) return configure(0);
         if (out.encoder != null && (regularRecording || externalEncoderProcessor || processors.containsKey(out.encoder))) rejectEncoder(out.encoder);
         else fail(4, message);
@@ -514,7 +541,11 @@ final class KilnCameraSurfaceSession {
         final int requestAe = trackedRepeat ? snapshot.aeMode() : -1;
         final long sequence = trigger < 0 ? ++out.repeatingId : out.repeatingId;
         try {
-            var request = repeatingRequest(sharedHlg || out.encoder != null);
+            var request = repeatingRequest(sharedHlg || out.encoder != null, out.zsl != null);
+            if (out.zsl != null) {
+                if (trigger < 0) out.zsl.setBuffering(snapshot != null && snapshot.allowsZeroShutterLag());
+                request.addTarget(out.zsl.surface());
+            }
             if (out.preview != null) request.addTarget(out.preview);
             if (out.analysis != null) request.addTarget(out.analysis.surface);
             if (out.encoder != null) request.addTarget(out.encoder);
@@ -541,6 +572,7 @@ final class KilnCameraSurfaceSession {
                 }
                 @Override public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest r, TotalCaptureResult result) {
                     if (closed || current != out || out.repeatingId != sequence) return;
+                    if (trigger < 0 && out.zsl != null) out.zsl.result(result);
                     if (out.analysis != null) {
                         Long timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP);
                         if (timestamp != null) nativeAnalysisResult(out.analysis.lease, timestamp, KilnCameraMetadata.flashState(result));
@@ -569,8 +601,8 @@ final class KilnCameraSurfaceSession {
             } else if (trigger < 0) out.session.setRepeatingRequest(capture, listener, main);
             else out.session.capture(capture, listener, main);
         } catch (CameraAccessException | RuntimeException e) {
-            if (initial && out.encoder != null && (regularRecording || externalEncoderProcessor || processors.containsKey(out.encoder)))
-                configurationFailed(out, "The camera rejected the initial recording request.");
+            if (initial && (out.zsl != null || (out.encoder != null && (regularRecording || externalEncoderProcessor || processors.containsKey(out.encoder)))))
+                configurationFailed(out, "The camera rejected the initial repeating request.");
             else if (trackedRepeat && (strength > 0 || requestAe == 6))
                 nativeRequestError(handle, revision, "The video camera rejected the repeating request: " + e.getMessage());
             else fail(4, "The video camera rejected the request: " + e.getMessage());
@@ -591,7 +623,7 @@ final class KilnCameraSurfaceSession {
                 nativeRequestError(handle, revision, "The video camera has no repeating output.");
             return;
         }
-        if (current.session != null && (current.preview != null || current.encoder != null || current.analysis != null))
+        if (current.session != null && hasRepeatingOutput(current))
             submit(current, snapshot, trigger, false);
     }
 
@@ -599,6 +631,7 @@ final class KilnCameraSurfaceSession {
         if (jpeg != null) jpeg.cancel();
         Outputs old = current;
         current = null;
+        if (old != null && old.zsl != null) old.zsl.setBuffering(false);
         if (old == null || old.session == null) return; // onConfigured closes a retired session without starting its burst.
         try { old.session.stopRepeating(); } catch (CameraAccessException | RuntimeException ignored) {}
         old.session.close();
@@ -606,6 +639,7 @@ final class KilnCameraSurfaceSession {
 
     private void release(Outputs out) {
         if (!allocated.remove(out)) return;
+        if (out.zsl != null) out.zsl.close();
         releaseIfUnused(out.preview);
         releaseIfUnused(out.encoder);
         releaseAnalysisIfUnused(out.analysis);

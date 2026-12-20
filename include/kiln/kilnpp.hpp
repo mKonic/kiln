@@ -749,6 +749,7 @@ namespace kpp {
         void enableLowLightBoost(bool on, Callback<kiln_fn_camera_done> done = {}) {
             kiln_camera_enable_low_light_boost(m_C, on, done.release());
         }
+        static bool supportsZeroShutterLag(const char* cameraId) { return kiln_camera_supports_zero_shutter_lag(cameraId); }
         static bool supportsNightModeIndicator(const char* cameraId) {
             return kiln_camera_supports_night_mode_indicator(cameraId);
         }
