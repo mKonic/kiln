@@ -4451,3 +4451,117 @@ TEST(CameraZeroShutterLagIsOptInAndFlashDisablesBufferedCapture) {
     callbacks.onOpened();
     CHECK(regular == 3 && !outputs.zeroShutterLag && !request.allowZeroShutterLag);
 }
+
+TEST(CameraResolutionSelectorOrdersAspectBoundAndHighResolutionBeforeFiltering) {
+    using media::detail::OrderCameraResolutions;
+    using Size = ui::IntSize;
+    const std::vector<Size> sizes{{1920, 1088}, {1280, 720}, {1600, 1200}, {800, 600}, {640, 480}, {320, 240}, {1920, 1088}};
+    const std::vector<Size> high{{4000, 3000}};
+    ResolutionSelector selector;
+    CHECK((OrderCameraResolutions(selector, sizes, high) == std::vector<Size>{{1600,1200},{800,600},{640,480},{320,240},{1920,1088},{1280,720}}));
+    selector.preferHigherResolution = true;
+    CHECK((OrderCameraResolutions(selector, sizes, high).front() == Size{4000,3000}));
+    CHECK((OrderCameraResolutions(selector, sizes, high, {4,3}, {1920,1080}).front() == Size{1600,1200}));
+    selector.aspectFallback = AspectRatioFallback::None;
+    selector.strategy = ResolutionStrategy{{750,550}, ResolutionFallback::ClosestHigherThenLower};
+    CHECK((OrderCameraResolutions(selector, sizes) == std::vector<Size>{{800,600},{1600,1200},{640,480},{320,240}}));
+    selector.strategy->fallback = ResolutionFallback::ClosestLowerThenHigher;
+    CHECK((OrderCameraResolutions(selector, sizes) == std::vector<Size>{{640,480},{320,240},{800,600},{1600,1200}}));
+    selector.strategy->fallback = ResolutionFallback::ClosestHigher;
+    CHECK((OrderCameraResolutions(selector, sizes) == std::vector<Size>{{800,600},{1600,1200}}));
+    selector.strategy->fallback = ResolutionFallback::ClosestLower;
+    CHECK((OrderCameraResolutions(selector, sizes) == std::vector<Size>{{640,480},{320,240}}));
+    selector.strategy->fallback = ResolutionFallback::None;
+    CHECK(OrderCameraResolutions(selector, sizes).empty());
+    selector.strategy->bound = {640,480};
+    CHECK((OrderCameraResolutions(selector, sizes) == std::vector<Size>{{640,480}}));
+    selector.aspect = ResolutionAspectRatio::Ratio16By9;
+    selector.strategy.reset();
+    selector.filter = [](std::span<const Size> candidates, int rotation) -> std::vector<Size> {
+        CHECK(rotation == 270 && candidates.size() == 2);
+        if (candidates.size() != 2) return {};
+        return {candidates[1]};
+    };
+    CHECK((OrderCameraResolutions(selector, sizes, {}, {4,3}, {}, 270) == std::vector<Size>{{1280,720}}));
+    selector.filter = [](std::span<const Size>, int) { return std::vector<Size>{{6,7}}; };
+    bool rejected = false;
+    try { OrderCameraResolutions(selector, sizes); }
+    catch (const std::invalid_argument&) { rejected = true; }
+    CHECK(rejected);
+}
+
+TEST(CameraResolutionSelectorsReachTheActualPreviewStillAndAnalysisOutputs) {
+    FakeCamera fake;
+    fake.info.previewSizes = {{1920,1080},{1440,1080},{640,480}};
+    fake.info.yuvSizes = {{800,600},{640,480}};
+    fake.Install();
+    int filtered = 0;
+    const auto preview = ResolutionSelector{.aspect = ResolutionAspectRatio::Ratio16By9,
+        .aspectFallback = AspectRatioFallback::None,
+        .filter = [&](std::span<const ui::IntSize> candidates, int rotation) {
+            ++filtered;
+            CHECK(rotation == 270 && candidates.size() == 1);
+            return std::vector<ui::IntSize>(candidates.begin(), candidates.end());
+        }};
+    CameraOptions options{
+        .imageCapture = ImageCaptureOptions{ .resolutionSelector = ResolutionSelector{
+            .strategy = ResolutionStrategy{{1600,1200}, ResolutionFallback::None} } },
+        .imageAnalysis = ImageAnalysisOptions{ .resolutionSelector = ResolutionSelector{
+            .strategy = ResolutionStrategy{{800,600}, ResolutionFallback::None} } },
+        .previewResolutionSelector = preview,
+        .resolutionTargetRotationDegrees = 180,
+    };
+    {
+        Camera camera("0", options);
+        const auto size = camera.PreviewSize();
+        CHECK((size == ui::IntSize{1920,1080} && filtered == 1));
+        int window = 0;
+        camera.PreviewBinding(CameraPreviewStream::Primary).update({&window}, size, true);
+        fake.callbacks.onOpened();
+        CHECK((fake.outputs.previewSize == size && fake.outputs.jpegSize == ui::IntSize{1600,1200} && fake.outputs.analysisSize == ui::IntSize{800,600}));
+    }
+    options.imageAnalysis->resolutionSelector->strategy->bound = {1000,1000};
+    const Camera rejected("0", options);
+    CHECK(fake.opens == 1 && rejected.State().error == CameraState::Error::StreamConfig);
+}
+
+TEST(CameraResolutionSelectorsBacktrackOnlyThroughAllowedGroupCandidates) {
+    struct Reset { ~Reset() { media::detail::SetCameraSessionQuery({}); } } reset;
+    FakeCamera fake;
+    fake.info.previewSizes = {{1440,1080},{640,480}};
+    fake.info.jpegSizes = {{1600,1200},{800,600}};
+    fake.info.yuvSizes = {{800,600},{640,480},{320,240}};
+    fake.info.targetFrameRateRanges = {{30,30}};
+    fake.Install();
+    using Kind = CameraSessionStreamKind;
+    using Size = ui::IntSize;
+    int queries = 0;
+    media::detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> streams, const CameraSessionParameters& params) {
+        ++queries;
+        CHECK((streams.size() == 3 && params.targetFps == std::pair{30,30}));
+        if (streams.size() != 3) return CameraSessionSupport::Unsupported;
+        CHECK(streams[0].kind == Kind::EmbeddedPreview && streams[1].kind == Kind::Jpeg && streams[2].kind == Kind::Yuv);
+        CHECK((streams[2].size != Size{320,240})); // removed by the caller's filter
+        return streams[0].size == Size{640,480} && streams[1].size == Size{1600,1200} && streams[2].size == Size{640,480}
+            ? CameraSessionSupport::Supported : CameraSessionSupport::Unsupported;
+    });
+    const ResolutionSelector selector{.aspectFallback = AspectRatioFallback::None};
+    auto analysis = selector;
+    analysis.filter = [](std::span<const Size> sizes, int) {
+        std::vector<Size> pass;
+        for (const auto size : sizes) if (size.width >= 640) pass.push_back(size);
+        std::ranges::reverse(pass); // Try 800x600 first, then the supported 640x480 fallback.
+        return pass;
+    };
+    Camera camera("0", { .imageCapture = ImageCaptureOptions{.resolutionSelector = selector},
+        .imageAnalysis = ImageAnalysisOptions{.resolutionSelector = analysis},
+        .featureGroup = OrdinaryCameraFeatureGroup{ .required = {std::pair{30,30}} },
+        .previewResolutionSelector = selector });
+    CHECK((fake.opens == 1 && queries == 4 && camera.PreviewSize() == Size{640,480}));
+    if (!fake.callbacks.onOpened) return;
+    int surface = 0;
+    camera.PreviewBinding(CameraPreviewStream::Primary).update({&surface}, camera.PreviewSize(), true);
+    fake.callbacks.onOpened();
+    CHECK((fake.outputs.previewSize == Size{640,480} && fake.outputs.jpegSize == Size{1600,1200} &&
+        fake.outputs.analysisSize == Size{640,480}));
+}

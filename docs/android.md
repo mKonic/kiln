@@ -1692,6 +1692,12 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   exposure and torch. If a mounted preview does not supply a surface within five seconds,
   the opening camera reports `StreamConfig`. Recreate the camera binding to retry. A camera
   bound without a preview does not wait for one.
+* **Resolution.** Set `CameraOptions::previewResolutionSelector` or a still/analysis use case's
+  `resolutionSelector` to order advertised sizes by aspect and then by a size bound. An explicit
+  filter receives the ordered sensor sizes and relative rotation and can return a reordered subset.
+  `preferHigherResolution` also admits slower sizes Android reports separately; it does not enable
+  the ultra-high-resolution sensor mode. With no selector, existing defaults are unchanged.
+  C uses `kiln_remember_camera_with_resolutions` without changing any older options layout.
 * **Controls.** `SetZoomRatio`, `SetLinearZoom`, `EnableTorch`,
   `SetExposureCompensationIndex`, `StartFocusAndMetering` and `CancelFocusAndMetering` follow
   CameraX's rules:

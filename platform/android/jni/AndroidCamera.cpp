@@ -462,6 +462,30 @@ namespace kiln::android {
             } catch (const std::exception&) { return false; }
         }
 
+        std::optional<media::CameraHost::ResolutionSizes> AndroidResolutionSizes(const std::string& id, media::CameraHost::ResolutionOutput format) {
+            try {
+                auto* env = jvm::Env();
+                static const auto type = jvm::FindClass("dev/kiln/KilnCameraMetadata");
+                static const auto query = jvm::detail::StaticMethod(env, type.get(), "resolutionSizes", "(Ljava/lang/String;I)[I");
+                const auto camera = jvm::ToJava(env, id);
+                const jvm::Local<jintArray> array(static_cast<jintArray>(env->CallStaticObjectMethod(type.get(), query, camera.get(), jint(format))), env);
+                jvm::Check(env);
+                if (!array) return {};
+                std::vector<jint> pairs(std::size_t(env->GetArrayLength(array.get())));
+                if (!pairs.empty()) env->GetIntArrayRegion(array.get(), 0, jsize(pairs.size()), pairs.data());
+                jvm::Check(env);
+                if (pairs.empty() || pairs.front() < 0 || pairs.size() % 2 == 0 || std::size_t(pairs.front()) > pairs.size() / 2)
+                    return std::nullopt;
+                media::CameraHost::ResolutionSizes sizes;
+                const auto split = std::size_t(pairs.front());
+                for (std::size_t i = 1; i + 1 < pairs.size(); i += 2) {
+                    if (pairs[i] <= 0 || pairs[i + 1] <= 0) continue;
+                    (i / 2 < split ? sizes.normal : sizes.high).push_back({pairs[i], pairs[i + 1]});
+                }
+                return sizes;
+            } catch (const std::exception&) { return {}; }
+        }
+
         float AndroidIntrinsicZoomRatio(const std::string& id) {
             try {
                 auto* env = jvm::Env();
@@ -2266,6 +2290,7 @@ namespace kiln::android {
         h.cameras = ListCameras;
         h.mustPlayShutterSound = MustPlayAndroidShutterSound;
         h.intrinsicZoomRatio = AndroidIntrinsicZoomRatio;
+        h.resolutionSizes = AndroidResolutionSizes;
         h.physicalCameras = PhysicalCameraInfos;
         h.open = Open;
         h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) {

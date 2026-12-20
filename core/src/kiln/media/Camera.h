@@ -16,6 +16,7 @@
 #include "kiln/media/CameraComposition.h"
 #include "kiln/media/CameraDynamicRange.h"
 #include "kiln/media/CameraEffect.h"
+#include "kiln/media/CameraResolution.h"
 #include "kiln/media/CameraExtensions.h"
 #include "kiln/media/RecordingFormat.h"
 #include "kiln/runtime/Flow.h"
@@ -267,6 +268,7 @@ namespace kiln::media {
         // can stall for each. JPEG only, and not with video, extensions, concurrent cameras, physical
         // outputs, feature groups or preview stabilization.
         bool ultraHighResolutionSensorEnabled = false;
+        std::optional<ResolutionSelector> resolutionSelector;
     };
     // Where each picture goes. Empty paths return bytes in the callback. For Raw, file is
     // the DNG target; in RawJpeg, file is the JPEG target and rawFile is the DNG target.
@@ -312,6 +314,7 @@ namespace kiln::media {
         AnalysisCoordinates coordinates = AnalysisCoordinates::Original;
         CameraPreviewStream viewfinder = CameraPreviewStream::Primary; // ViewReferenced only.
         std::optional<bool> onePixelShiftEnabled; // Defaults to the camera's quirk; CPU formats only.
+        std::optional<ResolutionSelector> resolutionSelector;
     };
     // An analysis frame (ImageProxy), valid only during the analyzer's call: YUV_420_888's three
     // planes, one RGBA_8888 plane, or a PRIVATE hardware buffer with no CPU planes. Nv21 has
@@ -691,6 +694,9 @@ namespace kiln::media {
         kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const HdrVideoSelection* video, bool sharedInput, Callbacks)> openHlgPreview;
         kiln::Function<bool()> mustPlayShutterSound;
         kiln::Function<float(const std::string&)> intrinsicZoomRatio;
+        enum class ResolutionOutput { Private, Jpeg, Yuv, JpegR, Raw };
+        struct ResolutionSizes { std::vector<ui::IntSize> normal, high; };
+        kiln::Function<std::optional<ResolutionSizes>(const std::string&, ResolutionOutput)> resolutionSizes;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
@@ -734,6 +740,8 @@ namespace kiln::media {
         std::optional<std::pair<int, int>> targetFrameRate;
         // Requires a positive Camera2 combination query. The embedded preview uses PreviewSize().
         std::optional<OrdinaryCameraFeatureGroup> featureGroup;
+        std::optional<ResolutionSelector> previewResolutionSelector;
+        int resolutionTargetRotationDegrees = 0; // Rotation passed to the selectors' filters, relative to each sensor.
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when

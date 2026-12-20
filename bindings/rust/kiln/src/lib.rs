@@ -34,7 +34,7 @@ pub use camera_extensions::{camera_extension_available, estimated_capture_latenc
                             ScreenFlashEvent, ScreenFlashReady};
 mod camera_features;
 pub use camera_features::{camera_frame_rate_ranges, camera_intrinsic_zoom_ratio, camera_must_play_shutter_sound, camera_supports_night_mode_indicator, camera_supports_zero_shutter_lag,
-    camera_supports_stabilization, remember_camera_with_constraints, remember_configured_camera, remember_video_camera_with_constraints,
+    camera_supports_stabilization, remember_camera_with_constraints, remember_camera_with_resolutions, remember_configured_camera, remember_video_camera_with_constraints,
     CameraFrameRateRange, CameraGroupFeature, CameraRecordingQuality, CameraSessionConstraints, CameraSessionFeatures, FlashState, NightModeIndicator,
     StabilizationMode};
 mod offline_drm;

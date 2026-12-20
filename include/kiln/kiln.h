@@ -1533,6 +1533,38 @@ KILN_API void kiln_camera_session_constraints_init(kiln_camera_session_constrain
 KILN_API kiln_camera* kiln_remember_camera_with_constraints(kiln_key key, const char* camera_id,
     const kiln_camera_options* options, const kiln_camera_analysis_options* analysis,
     const kiln_camera_session_features* features, const kiln_camera_session_constraints* constraints);
+typedef enum kiln_camera_resolution_aspect {
+    KILN_CAMERA_RESOLUTION_4_3, KILN_CAMERA_RESOLUTION_16_9
+} kiln_camera_resolution_aspect;
+typedef enum kiln_camera_resolution_fallback {
+    KILN_CAMERA_RESOLUTION_EXACT, KILN_CAMERA_RESOLUTION_HIGHER_THEN_LOWER,
+    KILN_CAMERA_RESOLUTION_HIGHER, KILN_CAMERA_RESOLUTION_LOWER_THEN_HIGHER, KILN_CAMERA_RESOLUTION_LOWER
+} kiln_camera_resolution_fallback;
+/* Reorder or compact the candidate array in place, returning the number of retained entries. */
+typedef struct kiln_fn_camera_resolution_filter {
+    size_t (*call)(void* user, kiln_int_size* sizes, size_t count, int32_t rotation_degrees);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_resolution_filter;
+typedef struct kiln_camera_resolution_selector {
+    kiln_camera_resolution_aspect aspect;
+    bool exact_aspect, prefer_higher_resolution;
+    kiln_int_size bound; /* both zero: unbounded within each aspect */
+    kiln_camera_resolution_fallback fallback;
+    kiln_fn_camera_resolution_filter filter;
+    uint64_t filter_revision; /* change this to rebind when a filter's result can change */
+} kiln_camera_resolution_selector;
+typedef struct kiln_camera_resolution_options {
+    const kiln_camera_resolution_selector* preview;
+    const kiln_camera_resolution_selector* still;
+    const kiln_camera_resolution_selector* analysis;
+    int32_t target_rotation_degrees;
+} kiln_camera_resolution_options;
+/* Copies selectors for the call and consumes each filter callback. The options are borrowed. */
+KILN_API kiln_camera* kiln_remember_camera_with_resolutions(kiln_key key, const char* camera_id,
+    const kiln_camera_options* options, const kiln_camera_analysis_options* analysis,
+    const kiln_camera_session_features* features, const kiln_camera_session_constraints* constraints,
+    const kiln_camera_resolution_options* resolutions);
 /* Video-only feature group: video_capture must be enabled. No preview or still output.
  * Required HLG10 never falls back to SDR. Layout of the constraints struct is unchanged. */
 KILN_API kiln_camera* kiln_remember_video_camera_with_constraints(kiln_key key, const char* camera_id,

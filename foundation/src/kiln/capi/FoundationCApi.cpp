@@ -2312,7 +2312,12 @@ KILN_API size_t kiln_camera_frame_rate_ranges(const char* id, kiln_camera_frame_
 }
 static kiln_camera* RememberConstrainedCamera(kiln_key key, const char* id, const kiln_camera_options* in,
     const kiln_camera_analysis_options* inputAnalysis, const kiln_camera_session_features* inputFeatures,
-    const kiln_camera_session_constraints* inputConstraints, bool videoOnly) {
+    const kiln_camera_session_constraints* inputConstraints, bool videoOnly, const kiln_camera_resolution_options* resolutions = nullptr) {
+    using Filter = kiln_fn_camera_resolution_filter;
+    const auto own = [](const auto* selector) { return kiln::capi::Own(selector ? selector->filter : Filter{}); };
+    const auto previewFilter = own(resolutions ? resolutions->preview : nullptr);
+    const auto stillFilter = own(resolutions ? resolutions->still : nullptr);
+    const auto analysisFilter = own(resolutions ? resolutions->analysis : nullptr);
     TRY {
         const auto o = ReadOptions(in, kiln_camera_options_init);
         const auto a = ReadOptions(inputAnalysis, kiln_camera_analysis_options_init);
@@ -2374,6 +2379,33 @@ static kiln_camera* RememberConstrainedCamera(kiln_key key, const char* id, cons
             if (v == KILN_CAMERA_FEATURE_DEFAULT) return std::nullopt;
             return v == KILN_CAMERA_FEATURE_ENABLED;
         };
+        const auto convertSelector = [](const kiln_camera_resolution_selector* in, const auto& filter) -> std::optional<media::ResolutionSelector> {
+            if (!in) return std::nullopt;
+            if ((in->aspect != KILN_CAMERA_RESOLUTION_4_3 && in->aspect != KILN_CAMERA_RESOLUTION_16_9) ||
+                in->fallback < KILN_CAMERA_RESOLUTION_EXACT || in->fallback > KILN_CAMERA_RESOLUTION_LOWER ||
+                in->bound.width < 0 || in->bound.height < 0 || bool(in->bound.width) != bool(in->bound.height))
+                throw std::invalid_argument("Invalid camera resolution selector.");
+            media::ResolutionSelector result{
+                .aspect = media::ResolutionAspectRatio(in->aspect),
+                .aspectFallback = in->exact_aspect ? media::AspectRatioFallback::None : media::AspectRatioFallback::Auto,
+                .preferHigherResolution = in->prefer_higher_resolution,
+            };
+            if (in->bound.width) result.strategy = media::ResolutionStrategy{
+                {in->bound.width, in->bound.height}, media::ResolutionFallback(in->fallback)};
+            if (filter) result.filter = [filter](std::span<const ui::IntSize> input, int rotation) {
+                std::vector<kiln_int_size> values;
+                for (auto s : input) values.push_back({s.width, s.height});
+                kiln::capi::CallbackScope scope;
+                const auto count = filter->f.call(filter->f.user, values.data(), values.size(), rotation);
+                if (count > values.size()) throw std::invalid_argument("Camera resolution filter returned too many sizes.");
+                std::vector<ui::IntSize> ordered;
+                for (std::size_t i = 0; i < count; ++i) ordered.push_back({values[i].width, values[i].height});
+                return ordered;
+            };
+            return result;
+        };
+        if (resolutions && ((resolutions->still && !o.image_capture) || (resolutions->analysis && !inputAnalysis) ||
+            resolutions->target_rotation_degrees % 90 != 0)) return nullptr;
         const auto cameraId = ToString(id);
         if (cameraId.empty() || o.extension_mode < 0 ||
             (o.image_capture && (o.image_capture_format < KILN_CAMERA_CAPTURE_JPEG ||
@@ -2403,6 +2435,17 @@ static kiln_camera* RememberConstrainedCamera(kiln_key key, const char* id, cons
                     a.queue_depth, a.coordinates, a.rotate_output };
                 config.hashes.insert(config.hashes.end(), analysisKey.hashes.begin(), analysisKey.hashes.end());
             }
+            if (resolutions) {
+                config.hashes.push_back(std::hash<int>{}(resolutions->target_rotation_degrees));
+                for (auto* s : {resolutions->preview, resolutions->still, resolutions->analysis}) {
+                    config.hashes.push_back(s != nullptr);
+                    if (s) {
+                        const rt::Keys selectorKey{int(s->aspect), s->exact_aspect, s->prefer_higher_resolution, s->bound.width,
+                            s->bound.height, int(s->fallback), s->filter.call, s->filter_revision};
+                        config.hashes.insert(config.hashes.end(), selectorKey.hashes.begin(), selectorKey.hashes.end());
+                    }
+                }
+            }
             if (!bound.camera || bound.config != config) {
                 media::CameraOptions options;
                 if (o.image_capture) options.imageCapture = media::ImageCaptureOptions{
@@ -2425,6 +2468,12 @@ static kiln_camera* RememberConstrainedCamera(kiln_key key, const char* id, cons
                     .outputImageRotationEnabled = a.rotate_output, .coordinates = media::AnalysisCoordinates(a.coordinates),
                     .onePixelShiftEnabled = setting(f.analysis_pixel_shift),
                 };
+                if (resolutions) {
+                    options.resolutionTargetRotationDegrees = resolutions->target_rotation_degrees;
+                    options.previewResolutionSelector = convertSelector(resolutions->preview, previewFilter);
+                    if (options.imageCapture) options.imageCapture->resolutionSelector = convertSelector(resolutions->still, stillFilter);
+                    if (options.imageAnalysis) options.imageAnalysis->resolutionSelector = convertSelector(resolutions->analysis, analysisFilter);
+                }
                 // Close before reopening the same ID. Surface teardown ignores expired bindings.
                 bound.handle.camera = nullptr;
                 bound.camera.reset();
@@ -2441,6 +2490,11 @@ KILN_API kiln_camera* kiln_remember_camera_with_constraints(kiln_key key, const 
     const kiln_camera_analysis_options* analysis, const kiln_camera_session_features* features,
     const kiln_camera_session_constraints* constraints) {
     return RememberConstrainedCamera(key, id, in, analysis, features, constraints, false);
+}
+KILN_API kiln_camera* kiln_remember_camera_with_resolutions(kiln_key key, const char* id, const kiln_camera_options* in,
+    const kiln_camera_analysis_options* analysis, const kiln_camera_session_features* features,
+    const kiln_camera_session_constraints* constraints, const kiln_camera_resolution_options* resolutions) {
+    return RememberConstrainedCamera(key, id, in, analysis, features, constraints, false, resolutions);
 }
 KILN_API kiln_camera* kiln_remember_video_camera_with_constraints(kiln_key key, const char* id, const kiln_camera_options* in,
     const kiln_camera_session_constraints* constraints) {

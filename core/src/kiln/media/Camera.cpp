@@ -636,6 +636,8 @@ namespace kiln::media {
         std::vector<ui::IntSize> recordingSizes; // QualitySelector order for ordinary recording.
         std::optional<HighSpeedVideoProfile> highSpeedProfile;
         std::optional<HdrVideoSelection> hdrVideo;
+        std::optional<ui::IntSize> preferredPreview, preferredSecondaryPreview;
+        std::vector<ui::IntSize> previewCandidates, stillCandidates, analysisCandidates;
         bool hlgPreview = false;
         ui::IntSize hlgPreviewSize;
         std::uint64_t hlgPreviewProfile = 1;
@@ -827,6 +829,22 @@ namespace kiln::media {
             });
         }
 
+        std::vector<ui::IntSize> Resolutions(const ResolutionSelector& selector, std::span<const ui::IntSize> sizes,
+                CameraHost::ResolutionOutput output, const std::string& route = {}, ui::IntSize maximum = {}, bool allowHigh = true) const {
+            const auto* physical = Physical(route);
+            auto sensor = physical ? physical->activeArray : info.activeArray;
+            ui::IntSize sensorSize{sensor.right - sensor.left, sensor.bottom - sensor.top};
+            if (sensorSize.width <= 0 || sensorSize.height <= 0) {
+                const auto& jpeg = physical ? physical->jpegSizes : info.jpegSizes;
+                if (!jpeg.empty()) sensorSize = *std::ranges::max_element(jpeg, {}, [](auto s) { return std::int64_t(s.width) * s.height; });
+            }
+            const auto reported = allowHigh && Host().resolutionSizes
+                ? Host().resolutionSizes(route.empty() ? info.id : route, output) : std::nullopt;
+            return detail::OrderCameraResolutions(selector, reported ? std::span<const ui::IntSize>(reported->normal) : sizes,
+                reported ? std::span<const ui::IntSize>(reported->high) : std::span<const ui::IntSize>{}, sensorSize, maximum,
+                Rotation(route, options.resolutionTargetRotationDegrees));
+        }
+
         std::optional<ui::IntSize> NegotiateAnalysisSize() const {
             // Keep mounted previews and higher-priority stills as they were requested. Analysis
             // has a target size, not a fixed allocation. Don't alter an explicit route or a
@@ -845,6 +863,14 @@ namespace kiln::media {
             const CameraSessionParameters parameters{ .stabilization = stabilization, .targetFps = options.targetFrameRate };
             if (QueryCameraSessionSupport(info.id, streams, parameters) != Support::Unsupported) return std::nullopt;
 
+            if (options.imageAnalysis->resolutionSelector) {
+                for (const auto size : analysisCandidates) {
+                    if (size == outputs.analysisSize) continue;
+                    streams.back().size = size;
+                    if (QueryCameraSessionSupport(info.id, streams, parameters) == Support::Supported) return size;
+                }
+                return std::nullopt; // Do not undo a caller's filter or its fallback bound.
+            }
             auto sizes = outputs.privateAnalysis ? info.previewSizes : info.yuvSizes;
             std::erase(sizes, outputs.analysisSize);
             const auto target = options.imageAnalysis->targetResolution;
@@ -858,6 +884,36 @@ namespace kiln::media {
             // An unavailable or inconclusive query never silently drops a use case. Let the
             // normal platform configure path validate the requested set and publish its error.
             return std::nullopt;
+        }
+
+        bool ResolveOrdinaryResolutionGraph() {
+            if (options.featureGroup || options.videoCapture || Extended() || group || highSpeedProfile || outputs.rawSize.width > 0 ||
+                !outputs.physicalCameras.Empty() || sharedSize.width > 0 ||
+                (previewCandidates.empty() && stillCandidates.empty() && analysisCandidates.empty())) return true;
+            // Keep the higher-priority still choice as long as a compatible preview/analysis can
+            // be found. Unknown doesn't justify dropping a requested size; Camera2 can still try it.
+            using Kind = CameraSessionStreamKind;
+            using Support = CameraSessionSupport;
+            const std::vector<ui::IntSize> noPreview{{}}, stillDefault{outputs.jpegSize}, analysisDefault{outputs.analysisSize};
+            const auto& previews = previewCandidates.empty() ? noPreview : previewCandidates;
+            const auto& stills = stillCandidates.empty() ? stillDefault : stillCandidates;
+            const auto& analyses = analysisCandidates.empty() ? analysisDefault : analysisCandidates;
+            const CameraSessionParameters parameters{ .stabilization = stabilization, .targetFps = options.targetFrameRate };
+            bool queried = false;
+            for (const auto still : stills) for (const auto preview : previews) for (const auto analysis : analyses) {
+                std::vector<CameraSessionStream> graph;
+                if (still.width > 0) graph.push_back({outputs.stillBufferFormat == StillBufferFormat::JpegR ? Kind::JpegUltraHdr : Kind::Jpeg, still});
+                if (preview.width > 0) graph.push_back({Kind::EmbeddedPreview, preview});
+                if (analysis.width > 0) graph.push_back({outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, analysis});
+                if (graph.size() < 2) return true;
+                const auto support = QueryCameraSessionSupport(info.id, graph, parameters);
+                if (support == Support::Unsupported) { queried = true; continue; }
+                if (preview.width > 0) preferredPreview = preview;
+                outputs.jpegSize = still;
+                outputs.analysisSize = analysis;
+                return true;
+            }
+            return !queried;
         }
 
         bool CanUseRegularOwner(StillBufferFormat format) const {
@@ -923,7 +979,7 @@ namespace kiln::media {
                 ui::IntSize stillSize, encoderSize;
                 StillBufferFormat stillFormat;
                 std::optional<HdrVideoSelection> hdr;
-                ui::IntSize hlgPreviewSize;
+                ui::IntSize hlgPreviewSize, previewSize, analysisSize;
                 std::uint64_t hlgPreviewProfile = 1;
             };
             if (features.required.empty() && features.preferred.empty()) return false;
@@ -984,7 +1040,7 @@ namespace kiln::media {
             auto query = [&](const Choice& choice) -> std::optional<Resolved> {
                 using Kind = CameraSessionStreamKind;
                 using Support = CameraSessionSupport;
-                Resolved resolved{ choice, outputs.jpegSize, {}, outputs.stillBufferFormat };
+                Resolved resolved{ .features = choice, .stillSize = outputs.jpegSize, .stillFormat = outputs.stillBufferFormat, .analysisSize = outputs.analysisSize };
                 // Standalone video and HLG groups require Camera2 feature-combination queries.
                 // Use the pin's fixed 30 fps default for the query and the actual encoder.
                 if ((features.videoOnly || choice.hlg) && !choice.fps) {
@@ -1001,13 +1057,26 @@ namespace kiln::media {
                     if (!ranges) return {};
                     std::vector<CameraSessionStream> targets;
                     if (!features.videoOnly && !sharedEffect) {
-                        resolved.hlgPreviewSize = options.videoCapture ? ChoosePreviewSize(info.previewSizes, PreviewAspect(true)) : preview;
+                        resolved.hlgPreviewSize = options.videoCapture && !options.previewResolutionSelector
+                            ? ChoosePreviewSize(info.previewSizes, PreviewAspect(true)) : preview;
                         resolved.hlgPreviewProfile = ranges->front().id;
                         targets.push_back({ .kind = previewEffect ? Kind::ProcessedPreview : Kind::Preview, .size = resolved.hlgPreviewSize,
                             .dynamicRangeProfile = std::int64_t(resolved.hlgPreviewProfile) });
                     }
-                    if (!options.videoCapture)
-                        return QueryCameraSessionSupport(info.id, targets, parameters) == Support::Supported ? std::optional(resolved) : std::nullopt;
+                    auto supportedWithPreview = [&] {
+                        if (!targets.empty() && !sharedEffect && !features.videoOnly && !previewCandidates.empty()) {
+                            for (const auto size : previewCandidates) {
+                                targets.front().size = size;
+                                if (QueryCameraSessionSupport(info.id, targets, parameters) == Support::Supported) {
+                                    resolved.hlgPreviewSize = size;
+                                    return true;
+                                }
+                            }
+                            return false;
+                        }
+                        return QueryCameraSessionSupport(info.id, targets, parameters) == Support::Supported;
+                    };
+                    if (!options.videoCapture) return supportedWithPreview() ? std::optional(resolved) : std::nullopt;
                     auto [profiles, inserted] = hdrProfiles.try_emplace(fps);
                     if (inserted) profiles->second = HdrProfiles(fps);
                     targets.push_back({videoEffect ? Kind::ProcessedVideo : Kind::Recorder});
@@ -1018,7 +1087,7 @@ namespace kiln::media {
                         const auto& encoder = selection->encoder;
                         targets.back().size = encoder.size;
                         targets.back().dynamicRangeProfile = std::int64_t(selection->camera.id);
-                        if (QueryCameraSessionSupport(info.id, targets, parameters) == Support::Supported) {
+                        if (supportedWithPreview()) {
                             resolved.encoderSize = encoder.size;
                             if (sharedEffect) {
                                 resolved.hlgPreviewSize = encoder.size;
@@ -1032,37 +1101,52 @@ namespace kiln::media {
                     }
                     return {};
                 }
-                std::vector<CameraSessionStream> streams;
-                if (!features.videoOnly && !sharedEffect)
-                    streams.push_back({previewEffect ? Kind::ProcessedPreview : Kind::EmbeddedPreview, preview});
+                std::vector<ui::IntSize> stills = stillCandidates;
                 if (options.imageCapture && !snapshots) {
                     if (choice.still) {
                         const bool ultraHdr = *choice.still == ImageCaptureFormat::JpegUltraHdr;
                         resolved.stillFormat = ultraHdr ? StillBufferFormat::JpegR : StillBufferFormat::Jpeg;
                         const auto& sizes = ultraHdr ? info.jpegRSizes : info.jpegSizes;
-                        const auto aspect = options.imageCapture->targetAspectRatio;
-                        resolved.stillSize = ChooseCaptureSize(sizes, aspect > 0 ? aspect : 4.0f / 3.0f);
+                        if (const auto& selector = options.imageCapture->resolutionSelector) {
+                            if (*choice.still != options.imageCapture->outputFormat) {
+                                stills = Resolutions(*selector, sizes, ultraHdr ? CameraHost::ResolutionOutput::JpegR : CameraHost::ResolutionOutput::Jpeg);
+                                if (stills.empty()) return {};
+                            }
+                        } else {
+                            const auto aspect = options.imageCapture->targetAspectRatio;
+                            resolved.stillSize = ChooseCaptureSize(sizes, aspect > 0 ? aspect : 4.0f / 3.0f);
+                        }
                     }
-                    if (resolved.stillSize.width <= 0) return {};
-                    streams.push_back({resolved.stillFormat == StillBufferFormat::JpegR ? Kind::JpegUltraHdr : Kind::Jpeg, resolved.stillSize});
+                    if (stills.empty() && resolved.stillSize.width <= 0) return {};
+                } else stills.clear();
+                const std::vector<ui::IntSize> defaultPreview{features.videoOnly || sharedEffect ? ui::IntSize{} : preview};
+                const std::vector<ui::IntSize> defaultStill{resolved.stillSize}, defaultAnalysis{outputs.analysisSize};
+                const auto& previewSizes = features.videoOnly || sharedEffect || previewCandidates.empty() ? defaultPreview : previewCandidates;
+                const auto& stillSizes = stills.empty() ? defaultStill : stills;
+                const auto& analysisSizes = analysisCandidates.empty() ? defaultAnalysis : analysisCandidates;
+                const std::vector<ui::IntSize> oneVideo{!options.videoCapture ? ui::IntSize{}
+                    : choice.quality ? QualitySize(info, *choice.quality) : ui::IntSize{}};
+                const auto& videoSizes = !options.videoCapture || choice.quality ? oneVideo : recordingSizes;
+                for (const auto still : stillSizes) for (const auto video : videoSizes) {
+                    if (options.videoCapture && video.width <= 0) continue;
+                    for (const auto candidate : previewSizes) for (const auto analysis : analysisSizes) {
+                        std::vector<CameraSessionStream> streams;
+                        if (candidate.width > 0)
+                            streams.push_back({previewEffect ? Kind::ProcessedPreview : Kind::EmbeddedPreview, candidate});
+                        if (still.width > 0 && !snapshots)
+                            streams.push_back({resolved.stillFormat == StillBufferFormat::JpegR ? Kind::JpegUltraHdr : Kind::Jpeg, still});
+                        if (analysis.width > 0)
+                            streams.push_back({outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, analysis});
+                        if (options.videoCapture)
+                            streams.push_back({videoEffect ? Kind::ProcessedVideo : CanUseRegularOwner(resolved.stillFormat) ? Kind::Recorder : Kind::Encoder, video});
+                        if (QueryCameraSessionSupport(info.id, streams, parameters) != Support::Supported) continue;
+                        resolved.previewSize = candidate;
+                        resolved.stillSize = still;
+                        resolved.analysisSize = analysis;
+                        resolved.encoderSize = video;
+                        return resolved;
+                    }
                 }
-                if (outputs.analysisSize.width > 0)
-                    streams.push_back({outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, outputs.analysisSize});
-                if (!options.videoCapture)
-                    return QueryCameraSessionSupport(info.id, streams, parameters) == Support::Supported ? std::optional(resolved) : std::nullopt;
-                // A shared preview/video effect replaces both inputs with one stream. A video-only
-                // effect replaces just the encoder target; its preview still has a separate input.
-                streams.push_back({videoEffect ? Kind::ProcessedVideo : CanUseRegularOwner(resolved.stillFormat) ? Kind::Recorder : Kind::Encoder});
-                auto accepts = [&](ui::IntSize size) {
-                    if (size.width <= 0) return false;
-                    streams.back().size = size;
-                    if (QueryCameraSessionSupport(info.id, streams, parameters) != Support::Supported) return false;
-                    resolved.encoderSize = size;
-                    return true;
-                };
-                if (choice.quality) {
-                    if (accepts(QualitySize(info, *choice.quality))) return resolved;
-                } else for (const auto size : recordingSizes) if (accepts(size)) return resolved;
                 return {};
             };
             Choice required;
@@ -1082,6 +1166,10 @@ namespace kiln::media {
             options.targetFrameRate = resolved->features.fps;
             if (options.targetFrameRate && options.targetFrameRate->second > 30) info.lowLightBoostAvailable = false;
             outputs.jpegSize = resolved->stillSize;
+            outputs.analysisSize = resolved->analysisSize;
+            if (preferredPreview && resolved->previewSize.width > 0) preferredPreview = resolved->previewSize;
+            if (previewEffect && !sharedEffect && sharedSize.width > 0 && resolved->previewSize.width > 0)
+                sharedSize = resolved->previewSize;
             outputs.stillBufferFormat = resolved->stillFormat;
             if (options.imageCapture && resolved->features.still) options.imageCapture->outputFormat = *resolved->features.still;
             if (options.videoCapture) videoSize = resolved->encoderSize;
@@ -1902,10 +1990,33 @@ namespace kiln::media {
             });
             return;
         }
+        using ResolutionOutput = CameraHost::ResolutionOutput;
+        const auto preferred = [](const std::vector<ui::IntSize>& candidates) -> ui::IntSize {
+            return candidates.empty() ? ui::IntSize{} : candidates.front();
+        };
+        if (options.previewResolutionSelector && !m.highSpeedProfile && (!m.hdrVideo || options.hdrVideo->withSdrPreview) &&
+                (!options.featureGroup || !options.featureGroup->videoOnly)) {
+            const auto& selector = *options.previewResolutionSelector;
+            const auto* sensor = m.Physical(routes.preview);
+            const auto limit = selector.strategy ? ui::IntSize{} : ui::IntSize{1920, 1080};
+            m.previewCandidates = m.Resolutions(selector, sensor ? sensor->previewSizes : m.info.previewSizes,
+                ResolutionOutput::Private, routes.preview, limit, !extended);
+            m.preferredPreview = preferred(m.previewCandidates);
+            if (const auto* secondary = m.Physical(routes.secondaryPreview))
+                m.preferredSecondaryPreview = preferred(m.Resolutions(selector, secondary->previewSizes, ResolutionOutput::Private,
+                    routes.secondaryPreview, limit, !extended));
+            if (m.preferredPreview->width <= 0 || (m.preferredSecondaryPreview && m.preferredSecondaryPreview->width <= 0)) {
+                m.OnError(CameraState::Error::StreamConfig, "The preview resolution selector did not leave a supported size.");
+                return;
+            }
+        }
         if (raw) {
             const auto aspect = ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f;
-            m.outputs.rawSize = ChooseCaptureSize(m.info.rawSizes, aspect);
-            if (rawJpeg && m.info.rawJpegAvailable) m.outputs.jpegSize = ChooseCaptureSize(m.info.jpegSizes, aspect);
+            m.outputs.rawSize = ic->resolutionSelector ? preferred(m.Resolutions(*ic->resolutionSelector, m.info.rawSizes, ResolutionOutput::Raw))
+                                                       : ChooseCaptureSize(m.info.rawSizes, aspect);
+            if (rawJpeg && m.info.rawJpegAvailable)
+                m.outputs.jpegSize = ic->resolutionSelector ? preferred(m.Resolutions(*ic->resolutionSelector, m.info.jpegSizes, ResolutionOutput::Jpeg))
+                                                            : ChooseCaptureSize(m.info.jpegSizes, aspect);
             if (m.outputs.rawSize.width <= 0 || (rawJpeg && m.outputs.jpegSize.width <= 0)) {
                 m.OnError(CameraState::Error::StreamConfig, "The camera does not report the requested RAW still outputs.");
                 return;
@@ -1915,9 +2026,14 @@ namespace kiln::media {
             const auto& sizes = maximumResolution ? m.info.maximumResolutionJpegSizes : extended ? m.info.jpegSizes
                 : sensor ? (ultraHdr ? sensor->jpegRSizes : sensor->jpegSizes)
                          : (ultraHdr ? m.info.jpegRSizes : m.info.jpegSizes);
-            m.outputs.jpegSize = ChooseCaptureSize(sizes, ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f);
-            if (ultraHdr && m.outputs.jpegSize.width <= 0) {
-                m.OnError(CameraState::Error::StreamConfig, "The camera does not report an Ultra HDR still output.");
+            if (ic->resolutionSelector) {
+                m.stillCandidates = m.Resolutions(*ic->resolutionSelector, sizes,
+                    ultraHdr ? ResolutionOutput::JpegR : ResolutionOutput::Jpeg, routes.imageCapture, {}, !extended && !maximumResolution);
+                m.outputs.jpegSize = preferred(m.stillCandidates);
+            } else m.outputs.jpegSize = ChooseCaptureSize(sizes, ic->targetAspectRatio > 0 ? ic->targetAspectRatio : 4.0f / 3.0f);
+            if ((ultraHdr || ic->resolutionSelector) && m.outputs.jpegSize.width <= 0) {
+                m.OnError(CameraState::Error::StreamConfig, ic->resolutionSelector ? "The still resolution selector did not leave a supported size."
+                    : "The camera does not report an Ultra HDR still output.");
                 return;
             }
         } else if (extended) {
@@ -1986,7 +2102,13 @@ namespace kiln::media {
             const auto* sensor = m.Physical(routes.imageAnalysis);
             const auto& sizes = privateAnalysis ? (sensor ? sensor->previewSizes : m.info.previewSizes)
                                                 : (sensor ? sensor->yuvSizes : m.info.yuvSizes);
-            m.outputs.analysisSize = ChooseAnalysisSize(sizes, analysis.targetResolution);
+            if (analysis.resolutionSelector) {
+                auto selector = *analysis.resolutionSelector;
+                if (!selector.strategy && analysis.targetResolution.width > 0 && analysis.targetResolution.height > 0)
+                    selector.strategy = ResolutionStrategy{analysis.targetResolution, ResolutionFallback::ClosestHigherThenLower};
+                m.analysisCandidates = m.Resolutions(selector, sizes, privateAnalysis ? ResolutionOutput::Private : ResolutionOutput::Yuv, routes.imageAnalysis);
+                m.outputs.analysisSize = preferred(m.analysisCandidates);
+            } else m.outputs.analysisSize = ChooseAnalysisSize(sizes, analysis.targetResolution);
             if (m.outputs.analysisSize.width <= 0) {
                 m.OnError(CameraState::Error::StreamConfig, "The camera does not declare the requested analysis output.");
                 return;
@@ -2006,6 +2128,10 @@ namespace kiln::media {
         }
         if (surfaceEffects && !m.hlgPreview && !Host().createCompositor && (m.previewEffect || !m.hdrVideo)) {
             m.OnError(CameraState::Error::StreamConfig, "The camera effect requires a platform compositor.");
+            return;
+        }
+        if (!m.ResolveOrdinaryResolutionGraph()) {
+            m.OnError(CameraState::Error::StreamConfig, "Camera2 rejected all combinations allowed by the resolution selectors.");
             return;
         }
         m.outputs.zeroShutterLag = m.info.zeroShutterLagAvailable && options.imageCapture &&
@@ -3118,7 +3244,8 @@ namespace kiln::media {
         const bool secondary = stream == CameraPreviewStream::Secondary;
         if (secondary && m.outputs.physicalCameras.secondaryPreview.empty()) return;
         if (surface.nativeWindow && m.options.featureGroup && (m.options.featureGroup->videoOnly || !embedded ||
-                size != (m.hlgPreview ? m.hlgPreviewSize : m.sharedSize.width > 0 ? m.sharedSize : ChoosePreviewSize(m.info.previewSizes, m.DefaultPreviewAspect())))) {
+                size != (m.hlgPreview ? m.hlgPreviewSize : m.sharedSize.width > 0 ? m.sharedSize :
+                    m.preferredPreview.value_or(ChoosePreviewSize(m.info.previewSizes, m.DefaultPreviewAspect()))))) {
             m.OnError(CameraState::Error::StreamConfig, m.options.featureGroup->videoOnly
                 ? "A video-only feature group cannot attach a preview."
                 : "The resolved Camera2 feature group needs its embedded preview size.");
@@ -3153,7 +3280,8 @@ namespace kiln::media {
             return;
         }
         if (const auto* sensor = m.Physical(m.PreviewPhysicalId(stream)); surface.nativeWindow && sensor &&
-            std::ranges::find(sensor->previewSizes, size) == sensor->previewSizes.end()) {
+            std::ranges::find(sensor->previewSizes, size) == sensor->previewSizes.end() &&
+            size != (secondary ? m.preferredSecondaryPreview : m.preferredPreview)) {
             m.OnError(CameraState::Error::StreamConfig, "The physical camera does not expose that preview size.");
             return;
         }
@@ -3181,8 +3309,9 @@ namespace kiln::media {
             if (m.hdrVideo && !m.hlgPreview && !m.options.hdrVideo->withSdrPreview) return {};
             if (m.hlgPreview) return m.hlgPreviewSize;
             if (m.sharedSize.width > 0) return m.sharedSize;
+            if (m.preferredPreview) return *m.preferredPreview;
             if (m.outputs.extensionPreviewFallbackSize.width > 0) return m.outputs.extensionPreviewFallbackSize;
-        }
+        } else if (m.preferredSecondaryPreview) return *m.preferredSecondaryPreview;
         const auto* sensor = m.Physical(m.PreviewPhysicalId(stream));
         if (!sensor && stream == CameraPreviewStream::Secondary) return {};
         const float aspect = m.DefaultPreviewAspect();

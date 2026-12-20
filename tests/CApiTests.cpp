@@ -1369,6 +1369,57 @@ TEST(CApiCameraConstraintsCopyChoicesAndKeepTheLegacyCameraLayout) {
     CHECK(camera && opens == 3 && !request.targetFrameRate && !request.stabilization);
 }
 
+TEST(CApiCameraResolutionFilterIsOwnedAndReboundOnlyWhenItsRevisionChanges) {
+    struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
+    std::optional<media::CameraHost::Callbacks> events;
+    media::CameraOutputs outputs;
+    int opens = 0, filters = 0, drops = 0;
+    media::SetCameraHost({
+        .cameras = [] { return std::vector<media::CameraInfo>{{ .id = "0", .sensorOrientation = 90,
+            .previewSizes = {{640,480}}, .jpegSizes = {{1600,1200},{640,480}} }}; },
+        .open = [&](const auto&, auto callbacks) { events = std::move(callbacks); return std::uint64_t(++opens); },
+        .configure = [&](auto, const auto& next, const auto&) { outputs = next; return true; },
+        .close = [](auto) {},
+    });
+    struct Counts { int& filter; int& drop; } counts{filters, drops};
+    kiln_camera_options camera;
+    kiln_camera_options_init(&camera);
+    camera.image_capture = true;
+    kiln_camera_resolution_selector still{};
+    still.filter = {
+        .call = [](void* user, kiln_int_size* sizes, std::size_t count, std::int32_t rotation) -> std::size_t {
+            ++static_cast<Counts*>(user)->filter;
+            CHECK(count == 2 && rotation == 270);
+            if (!count) return 0;
+            sizes[0] = sizes[count - 1];
+            return 1;
+        },
+        .user = &counts,
+        .drop = [](void* user) { ++static_cast<Counts*>(user)->drop; },
+    };
+    const kiln_camera_resolution_selector defaultPreview{};
+    const kiln_camera_resolution_options resolutions{ .preview = &defaultPreview, .still = &still, .target_rotation_degrees = 180 };
+    {
+        Harness harness;
+        auto content = [&] {
+            CHECK(kiln_remember_camera_with_resolutions(KILN_HERE, "0", &camera, nullptr, nullptr, nullptr, &resolutions));
+        };
+        harness.composition.SetContent(content);
+        harness.Pump();
+        if (!events || !events->onOpened) { CHECK(false); return; }
+        events->onOpened();
+        CHECK((opens == 1 && filters == 1 && drops == 0 && outputs.jpegSize == ui::IntSize{640,480}));
+        harness.composition.SetContent(content);
+        harness.Pump();
+        CHECK(opens == 1 && filters == 1 && drops == 1);
+        ++still.filter_revision;
+        harness.composition.SetContent(content);
+        harness.Pump();
+        CHECK(opens == 2 && filters == 2 && drops == 2);
+    }
+    CHECK(drops == 3);
+}
+
 TEST(CApiVideoOnlyGroupUsesTheStandaloneEncoderAndDefaultRate) {
     struct Reset { ~Reset() { media::detail::SetCameraSessionQuery({}); media::SetCameraHost({}); } } reset;
     int opens = 0, queries = 0;
