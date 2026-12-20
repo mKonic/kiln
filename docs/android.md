@@ -1451,6 +1451,13 @@ kiln++ and Rust expose the same query and live state.
 `media::MustPlayShutterSound()` (`kiln_camera_must_play_shutter_sound` in C) queries Android's
 device-wide shutter-sound requirement without opening a camera or playing a sound. The app is
 responsible for honoring that policy.
+
+`ImageCaptureResult::flashState` and `ImageFrame::flashState` describe the actual exposure:
+`Fired`, `Unavailable`, `NotFired`, or `Unknown` if the result did not report it. This is not
+inferred from `FlashMode` or the torch. Analysis matches the exact sensor timestamp, including on
+a routed physical lens. The additive C entry points `kiln_camera_take_picture_with_metadata` and
+`kiln_camera_set_analyzer_with_metadata` retain the original borrowed payload layouts. Rust exposes
+`take_picture_with_metadata` and `AnalysisFrame::flash_state()`.
 The bindings leave `kiln_camera_state` unchanged.
 
 `CameraOptions::effects` change the camera's pictures before they are shown, recorded or saved.

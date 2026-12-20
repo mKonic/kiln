@@ -1,4 +1,4 @@
-use crate::{here, sys, CStrBuf, Camera, IntoCallback};
+use crate::{here, sys, CStrBuf, Camera, FlashState, IntoCallback};
 
 /// Options for a remembered camera session. Extension modes use CameraX's integers, including
 /// vendor-defined values. Zero is a regular camera; default capture format is JPEG.
@@ -214,6 +214,14 @@ fn picture_event(e: &sys::kiln_camera_picture_event) -> Option<PictureEvent<'_>>
     })
 }
 
+fn picture_event_with_dng(e: &sys::kiln_camera_picture_event_with_dng) -> Option<PictureEventWithDng<'_>> {
+    let event = picture_event(&e.event)?;
+    let dng = if e.dng.is_null() || e.dng_size == 0 { &[] } else {
+        unsafe { std::slice::from_raw_parts(e.dng, e.dng_size) }
+    };
+    Some(PictureEventWithDng { event, dng, saved_raw_uri: crate::from_c(e.saved_raw_uri) })
+}
+
 /// A one-shot readiness signal that can be moved to another thread. Dropping it lets the
 /// camera's UI deadline expire normally.
 pub struct ScreenFlashReady(u64);
@@ -265,14 +273,23 @@ impl Camera {
         let file = file.map(CStrBuf::new);
         let raw_file = raw_file.map(CStrBuf::new);
         let callback = move |p: *const sys::kiln_camera_picture_event_with_dng| {
-            let Some(e) = (unsafe { p.as_ref() }) else { return; };
-            let Some(event) = picture_event(&e.event) else { return; };
-            let dng = if e.dng.is_null() || e.dng_size == 0 { &[] } else {
-                unsafe { std::slice::from_raw_parts(e.dng, e.dng_size) }
-            };
-            listener(PictureEventWithDng { event, dng, saved_raw_uri: crate::from_c(e.saved_raw_uri) });
+            if let Some(event) = unsafe { p.as_ref() }.and_then(picture_event_with_dng) { listener(event); }
         };
         unsafe { sys::kiln_camera_take_picture_with_dng(self.0, file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr),
+            raw_file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr), display_rotation, callback.into_callback()) };
+    }
+
+    /// Includes the finished exposure's actual flash result, if reported by the camera.
+    pub fn take_picture_with_metadata(&self, file: Option<&str>, raw_file: Option<&str>, display_rotation: i32,
+                                      mut listener: impl for<'a> FnMut(PictureEventWithDng<'a>, FlashState) + 'static) {
+        let file = file.map(CStrBuf::new);
+        let raw_file = raw_file.map(CStrBuf::new);
+        let callback = move |p: *const sys::kiln_camera_picture_event_with_dng, flash: i32| {
+            if let Some(event) = unsafe { p.as_ref() }.and_then(picture_event_with_dng) {
+                listener(event, FlashState::from_capture_value(flash));
+            }
+        };
+        unsafe { sys::kiln_camera_take_picture_with_metadata(self.0, file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr),
             raw_file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr), display_rotation, callback.into_callback()) };
     }
 }

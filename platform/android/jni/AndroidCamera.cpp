@@ -25,6 +25,7 @@
 #include "kiln/media/internal/RecordingPresentationTime.h"
 #include "kiln/media/internal/RecordingTimebase.h"
 #include "kiln/media/internal/StillImageMatch.h"
+#include "kiln/media/internal/CameraFlashState.h"
 #include "kiln/media/stream/StreamUtil.h"
 #include "kiln/runtime/Task.h"
 
@@ -211,6 +212,7 @@ namespace kiln::android {
             struct Still {
                 media::CameraHost::StillCallbacks callbacks;
                 media::detail::StillImageMatch match;
+                media::FlashState flashState = media::FlashState::Unknown;
                 int sequence = -1;
                 std::int64_t startTimestamp = 0;
             };
@@ -227,6 +229,10 @@ namespace kiln::android {
             // Held by the image readers' callbacks while they read an image; Close takes it to
             // mark the device closed before the readers go.
             std::mutex readerMutex;
+            struct AnalysisSource {
+                ACameraCaptureSession* session = nullptr;
+                std::string physicalId;
+            } analysisSource; // readerMutex
             bool closed = false;
 
             Done RetireStill() {
@@ -238,6 +244,10 @@ namespace kiln::android {
             }
 
             void CloseSession() {
+                {
+                    std::lock_guard lock(readerMutex);
+                    analysisSource = {};
+                }
                 if (auto done = RetireStill()) main->Post([done = std::move(done)]() mutable {
                     done({}, "the capture session was replaced");
                 });
@@ -608,9 +618,37 @@ namespace kiln::android {
             return request && ACaptureRequest_getUserContext(request, &tag) == ACAMERA_OK ? reinterpret_cast<std::uintptr_t>(tag) : 0;
         }
 
+        struct ExposureMetadata {
+            std::int64_t timestamp = 0;
+            media::FlashState flash = media::FlashState::Unknown;
+        };
+
+        ExposureMetadata ReadExposureMetadata(const ACameraMetadata* result) {
+            if (!result) return {};
+            ExposureMetadata out;
+            ACameraMetadata_const_entry entry{};
+            if (ACameraMetadata_getConstEntry(result, ACAMERA_SENSOR_TIMESTAMP, &entry) == ACAMERA_OK &&
+                entry.type == ACAMERA_TYPE_INT64 && entry.count) out.timestamp = entry.data.i64[0];
+            if (ACameraMetadata_getConstEntry(result, ACAMERA_FLASH_STATE, &entry) == ACAMERA_OK &&
+                entry.type == ACAMERA_TYPE_BYTE && entry.count) out.flash = media::detail::Camera2FlashState(entry.data.u8[0]);
+            return out;
+        }
+
+        struct PhysicalCaptureResults {
+            std::size_t count = 0;
+            const char** ids = nullptr;
+            const ACameraMetadata** results = nullptr;
+            const ACameraMetadata* Find(const std::string& id) const {
+                for (std::size_t i = 0; ids && results && i < count; ++i)
+                    if (ids[i] && ids[i] == id) return results[i];
+                return nullptr;
+            }
+        };
+
         // Completed repeating/trigger frames supply 3A; only a repeating frame confirms torch strength.
         template<bool Repeating>
-        void OnCompleted(void* context, ACameraCaptureSession* session, ACaptureRequest* request, const ACameraMetadata* result) {
+        void ReportCompleted(void* context, ACameraCaptureSession* session, ACaptureRequest* request,
+                             const ACameraMetadata* result, PhysicalCaptureResults physical) {
             auto d = Find(context);
             if (!d || !d->main) return;
             ACameraMetadata_const_entry e{};
@@ -622,6 +660,20 @@ namespace kiln::android {
                     const auto now = SystemClocks();
                     stamp->recordingUs = stamp->realtime ? sensorUs - (now.realtimeUs - now.uptimeUs) : now.uptimeUs;
                     stamp->sensorUs = sensorUs;
+                }
+            }
+            {
+                std::lock_guard lock(d->readerMutex);
+                if (!d->closed && d->analysis && d->analysisSource.session == session) {
+                    const auto& id = d->analysisSource.physicalId;
+                    auto exposure = ReadExposureMetadata(id.empty() ? result : physical.Find(id));
+                    if (exposure.timestamp <= 0 && !id.empty()) {
+                        // Never attribute the other lens's flash to this output, even when
+                        // the device stamps its physical buffer with the logical timestamp.
+                        exposure.timestamp = ReadExposureMetadata(result).timestamp;
+                        exposure.flash = media::FlashState::Unknown;
+                    }
+                    if (exposure.timestamp > 0) d->analysis->OnCaptureResult(exposure.timestamp, exposure.flash);
                 }
             }
             if (!d->callbacks.onResult) return;
@@ -651,6 +703,17 @@ namespace kiln::android {
             });
         }
 
+        template<bool Repeating>
+        void OnCompleted(void* context, ACameraCaptureSession* session, ACaptureRequest* request, const ACameraMetadata* result) {
+            ReportCompleted<Repeating>(context, session, request, result, {});
+        }
+
+        template<bool Repeating>
+        void OnCompletedLogical(void* context, ACameraCaptureSession* session, ACaptureRequest* request, const ACameraMetadata* result,
+                                std::size_t count, const char** ids, const ACameraMetadata** results) {
+            ReportCompleted<Repeating>(context, session, request, result, { count, ids, results });
+        }
+
         void OnRepeatFailed(void* context, ACameraCaptureSession* session, ACaptureRequest* request, ACameraCaptureFailure*) {
             const auto revision = RequestRevision(request);
             if (!revision) return;
@@ -665,7 +728,10 @@ namespace kiln::android {
         }
 
         void TryFinishStill(Device& d) {
-            if (auto jpeg = d.still->match.Take()) FinishStill(d, std::move(*jpeg));
+            if (auto jpeg = d.still->match.Take()) {
+                if (!jpeg->empty() && d.still->callbacks.onFlashState) d.still->callbacks.onFlashState(d.still->flashState);
+                FinishStill(d, std::move(*jpeg));
+            }
         }
 
         void PostStill(void* context, ACameraCaptureSession* session, const ACaptureRequest* request, auto event) {
@@ -686,21 +752,38 @@ namespace kiln::android {
             });
         }
 
-        void OnStillCompleted(void* context, ACameraCaptureSession* session, ACaptureRequest* request,
-                             const ACameraMetadata* result) {
-            ACameraMetadata_const_entry entry{};
-            const auto timestamp = ACameraMetadata_getConstEntry(result, ACAMERA_SENSOR_TIMESTAMP, &entry) == ACAMERA_OK && entry.count
-                ? entry.data.i64[0] : 0;
-            PostStill(context, session, request, [timestamp, frame = FrameResult(result)](Device& d, std::uintptr_t token) {
-                const auto exposure = timestamp > 0 ? timestamp : d.still->startTimestamp;
-                if (exposure <= 0) {
+        void ReportStillCompleted(void* context, ACameraCaptureSession* session, ACaptureRequest* request,
+                                  const ACameraMetadata* result, PhysicalCaptureResults physical) {
+            std::vector<std::pair<std::string, ExposureMetadata>> exposures;
+            for (std::size_t i = 0; physical.ids && physical.results && i < physical.count; ++i)
+                if (physical.ids[i]) exposures.emplace_back(physical.ids[i], ReadExposureMetadata(physical.results[i]));
+            PostStill(context, session, request, [logical = ReadExposureMetadata(result), frame = FrameResult(result),
+                exposures = std::move(exposures)](Device& d, std::uintptr_t token) {
+                auto exposure = logical;
+                if (const auto& id = d.lastOutputs.physicalCameras.imageCapture; !id.empty()) {
+                    auto match = std::ranges::find_if(exposures, [&](const auto& item) { return item.first == id; });
+                    exposure.flash = media::FlashState::Unknown;
+                    if (match != exposures.end() && match->second.timestamp > 0) exposure = match->second;
+                }
+                const auto timestamp = exposure.timestamp > 0 ? exposure.timestamp : d.still->startTimestamp;
+                if (timestamp <= 0) {
                     FinishStill(d, {}, "the capture result has no exposure timestamp");
                     return;
                 }
-                d.still->match.SetResult(exposure);
+                d.still->match.SetResult(timestamp, logical.timestamp > 0 ? logical.timestamp : d.still->startTimestamp);
+                d.still->flashState = exposure.flash;
                 if (d.callbacks.onResult) d.callbacks.onResult(frame);
                 if (d.stillToken == token) TryFinishStill(d);
             });
+        }
+
+        void OnStillCompleted(void* context, ACameraCaptureSession* session, ACaptureRequest* request, const ACameraMetadata* result) {
+            ReportStillCompleted(context, session, request, result, {});
+        }
+
+        void OnStillCompletedLogical(void* context, ACameraCaptureSession* session, ACaptureRequest* request,
+                                     const ACameraMetadata* result, std::size_t count, const char** ids, const ACameraMetadata** results) {
+            ReportStillCompleted(context, session, request, result, { count, ids, results });
         }
 
         void OnStillFailed(void* context, ACameraCaptureSession* session, ACaptureRequest* request, ACameraCaptureFailure* failure) {
@@ -848,8 +931,23 @@ namespace kiln::android {
         bool SubmitRepeating(const std::shared_ptr<Device>& d, const media::CameraRequest& request, bool reportFailure = true) {
             const bool applied = Apply(d->repeating, request);
             const auto tag = reinterpret_cast<void*>(std::uintptr_t(request.revision));
-            if (applied && ACaptureRequest_setUserContext(d->repeating, tag) == ACAMERA_OK &&
-                ACameraCaptureSession_setRepeatingRequest(d->session, &d->resultCallbacks, 1, &d->repeating, nullptr) == ACAMERA_OK) return true;
+            if (applied && ACaptureRequest_setUserContext(d->repeating, tag) == ACAMERA_OK) {
+                if (d->analysisTarget && !d->lastOutputs.physicalCameras.imageAnalysis.empty()) {
+                    ACameraCaptureSession_logicalCamera_captureCallbacks c{};
+                    c.context = d->resultCallbacks.context;
+                    c.onLogicalCameraCaptureCompleted = &OnCompletedLogical<true>;
+                    c.onLogicalCameraCaptureFailed = [](void* context, auto* session, auto* request, ALogicalCameraCaptureFailure* failure) {
+                        OnRepeatFailed(context, session, request, failure ? &failure->captureFailure : nullptr);
+                    };
+                    const auto status = ACameraCaptureSession_logicalCamera_setRepeatingRequest(d->session, &c, 1, &d->repeating, nullptr);
+                    if (status == ACAMERA_OK) return true;
+                    if (status != ACAMERA_ERROR_INVALID_PARAMETER && status != ACAMERA_ERROR_INVALID_OPERATION) {
+                        if (reportFailure) ReportRepeatingRequestError(d, request.revision, "The camera rejected the repeating request.");
+                        return false;
+                    }
+                }
+                if (ACameraCaptureSession_setRepeatingRequest(d->session, &d->resultCallbacks, 1, &d->repeating, nullptr) == ACAMERA_OK) return true;
+            }
             if (reportFailure) ReportRepeatingRequestError(d, request.revision, "The camera rejected the repeating request.");
             return false;
         }
@@ -944,6 +1042,10 @@ namespace kiln::android {
             {
                 std::lock_guard lock(g_Mutex);
                 if (d->recordingStamp) d->recordingStamp->session = d->session;
+            }
+            if (analysisWindow) {
+                std::lock_guard lock(d->readerMutex);
+                d->analysisSource = { d->session, outputs.physicalCameras.imageAnalysis };
             }
             d->resultCallbacks = {};
             d->resultCallbacks.context = ctx;
@@ -1044,9 +1146,25 @@ namespace kiln::android {
             ACaptureRequest_setEntry_i32(r, ACAMERA_JPEG_ORIENTATION, 1, &o);
             d->still.emplace(Device::Still{ .callbacks = std::move(callbacks) });
             d->stillToken = token;
-            const camera_status_t s = ACameraCaptureSession_capture(d->session, &d->stillCallbacks, 1, &r, &d->still->sequence);
+            const auto ordinary = [&] { return ACameraCaptureSession_capture(d->session, &d->stillCallbacks, 1, &r, &d->still->sequence); };
+            const auto submit = [&] {
+                if (d->lastOutputs.physicalCameras.imageCapture.empty()) return ordinary();
+                ACameraCaptureSession_logicalCamera_captureCallbacks c{};
+                c.context = d->stillCallbacks.context;
+                c.onCaptureStarted = d->stillCallbacks.onCaptureStarted;
+                c.onLogicalCameraCaptureCompleted = &OnStillCompletedLogical;
+                c.onLogicalCameraCaptureFailed = [](void* context, auto* session, auto* request, ALogicalCameraCaptureFailure* failure) {
+                    OnStillFailed(context, session, request, failure ? &failure->captureFailure : nullptr);
+                };
+                c.onCaptureSequenceAborted = d->stillCallbacks.onCaptureSequenceAborted;
+                c.onCaptureBufferLost = d->stillCallbacks.onCaptureBufferLost;
+                const auto status = ACameraCaptureSession_logicalCamera_capture(d->session, &c, 1, &r, &d->still->sequence);
+                if (status == ACAMERA_ERROR_INVALID_PARAMETER || status == ACAMERA_ERROR_INVALID_OPERATION) return ordinary();
+                return status;
+            };
+            const auto status = submit();
             ACaptureRequest_free(r);
-            if (s != ACAMERA_OK) FinishStill(*d, {}, StatusText(s));
+            if (status != ACAMERA_OK) FinishStill(*d, {}, StatusText(status));
         }
 
         // --- recording (Recorder: an H.264 encoder fed by the camera, AAC from the microphone,

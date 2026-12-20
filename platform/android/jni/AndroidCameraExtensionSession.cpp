@@ -1,5 +1,6 @@
 #include "AndroidCameraExtensionSession.h"
 #include "AndroidCameraRequest.h"
+#include "kiln/media/internal/CameraFlashState.h"
 
 #include "kiln/graphics/Exif.h"
 #include "kiln/graphics/Image.h"
@@ -17,7 +18,7 @@ namespace kiln::android {
         // The NDK cameras use increasing low handles. The high bit selects the Java host.
         constexpr std::uint64_t kExtension = std::uint64_t{ 1 } << 63;
         using StillCallbacks = media::CameraHost::StillCallbacks;
-        struct JpegResult { std::vector<std::uint8_t> bytes; std::string error; };
+        struct JpegResult { std::vector<std::uint8_t> bytes; std::string error; int flashState = -1; };
         struct Device {
             rt::Dispatcher* main = nullptr;
             jvm::Global<jobject> java;
@@ -68,13 +69,15 @@ namespace kiln::android {
         void FinishPicture(Device& d, JpegResult jpeg) {
             d.decodingPostview = false;
             d.waitingJpeg.reset();
-            std::exchange(d.picture, {}).onJpeg(std::move(jpeg.bytes), std::move(jpeg.error));
+            auto callbacks = std::exchange(d.picture, {});
+            if (!jpeg.bytes.empty() && callbacks.onFlashState) callbacks.onFlashState(media::detail::Camera2FlashState(jpeg.flashState));
+            if (callbacks.onJpeg) callbacks.onJpeg(std::move(jpeg.bytes), std::move(jpeg.error));
         }
 
-        void JNICALL Picture(JNIEnv* env, jclass, jlong handle, jlong token, jbyteArray image, jstring message) {
+        void JNICALL Picture(JNIEnv* env, jclass, jlong handle, jlong token, jbyteArray image, jstring message, jint flashState) {
             if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) {
                 JpegResult result{ image ? jvm::ToBytes(env, image) : std::vector<std::uint8_t>{},
-                                   message ? jvm::ToString(env, message) : std::string{} };
+                                   message ? jvm::ToString(env, message) : std::string{}, flashState };
                 d->main->PostFromAnyThread([d, token, result = std::move(result)]() mutable {
                     if (d->closed || std::uint64_t(token) != d->token || !d->picture.onJpeg) return;
                     // Defer only for a provisional frame we've already received, never for
@@ -197,7 +200,7 @@ namespace kiln::android {
                     { "nativeOpened", "(JZ)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeReleased", "(J)V", reinterpret_cast<void*>(&Released) },
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
-                    { "nativePicture", "(JJ[BLjava/lang/String;)V", reinterpret_cast<void*>(&Picture) },
+                    { "nativePicture", "(JJ[BLjava/lang/String;I)V", reinterpret_cast<void*>(&Picture) },
                     { "nativeCaptureEvent", "(JJI)V", reinterpret_cast<void*>(&CaptureEvent) },
                     { "nativePostview", "(JJIII[[B[I)V", reinterpret_cast<void*>(&Postview) },
                     { "nativeExtensionResult", "(JII)V", reinterpret_cast<void*>(&ExtensionResult) },

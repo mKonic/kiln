@@ -1467,6 +1467,12 @@ typedef struct kiln_fn_camera_analyzer {
     void* user;
     void (*drop)(void* user);
 } kiln_fn_camera_analyzer;
+/* Borrows the same frame layout and adds its kiln_camera_flash_state. */
+typedef struct kiln_fn_camera_analyzer_with_metadata {
+    void (*call)(void* user, const kiln_camera_analysis_frame* frame, int32_t flash_state);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_analyzer_with_metadata;
 KILN_API void kiln_camera_analysis_options_init(kiln_camera_analysis_options* options);
 KILN_API bool kiln_camera_supports_private_analysis(const char* camera_id);
 KILN_API kiln_camera* kiln_remember_camera_with_analysis(kiln_key key, const char* camera_id,
@@ -1527,6 +1533,7 @@ KILN_API kiln_camera* kiln_remember_video_camera_with_constraints(kiln_key key, 
 /* Called from UI. The callback runs on an analysis worker; never wait on or call UI here.
  * A null callback clears it. Replacing/clearing waits for any active callback to return. */
 KILN_API void kiln_camera_set_analyzer(kiln_camera* camera, kiln_fn_camera_analyzer analyzer);
+KILN_API void kiln_camera_set_analyzer_with_metadata(kiln_camera* camera, kiln_fn_camera_analyzer_with_metadata analyzer);
 KILN_API void kiln_camera_set_analysis_target_rotation(kiln_camera* camera, int32_t degrees);
 KILN_API bool kiln_camera_is_extension_available(const char* camera_id, int32_t mode);
 typedef struct kiln_camera_extension_state {
@@ -1575,6 +1582,10 @@ typedef struct kiln_fn_camera_raw_capabilities {
 } kiln_fn_camera_raw_capabilities;
 KILN_API bool kiln_camera_query_raw_capabilities(const char* camera_id, kiln_fn_camera_raw_capabilities callback);
 
+/* Flash state of this exposure (not the requested flash or torch setting). */
+typedef enum kiln_camera_flash_state {
+    KILN_CAMERA_FLASH_UNKNOWN, KILN_CAMERA_FLASH_FIRED, KILN_CAMERA_FLASH_UNAVAILABLE, KILN_CAMERA_FLASH_NOT_FIRED
+} kiln_camera_flash_state;
 /* A shot reports supported events first, then its result. Borrowed strings, JPEG bytes and
  * bitmap last through the callback. Retain the bitmap explicitly to draw it later. */
 typedef enum kiln_camera_picture_event_kind {
@@ -1612,6 +1623,14 @@ typedef struct kiln_fn_camera_picture_event_with_dng {
 } kiln_fn_camera_picture_event_with_dng;
 KILN_API void kiln_camera_take_picture_with_dng(kiln_camera* camera, const char* file, const char* raw_file,
                                                int32_t display_rotation, kiln_fn_camera_picture_event_with_dng callback);
+/* Same borrowed image payloads as above plus the exposure's kiln_camera_flash_state. */
+typedef struct kiln_fn_camera_picture_event_with_metadata {
+    void (*call)(void* user, const kiln_camera_picture_event_with_dng* event, int32_t flash_state);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_picture_event_with_metadata;
+KILN_API void kiln_camera_take_picture_with_metadata(kiln_camera* camera, const char* file, const char* raw_file,
+    int32_t display_rotation, kiln_fn_camera_picture_event_with_metadata callback);
 /* A recording (Recorder): events as VideoRecordEvent (type 0 start, 1 status, 2 pause, 3 resume,
  * 4 finalize, with its error code; uri: the file on finalize). */
 typedef struct kiln_recording kiln_recording;

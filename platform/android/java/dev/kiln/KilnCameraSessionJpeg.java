@@ -18,7 +18,7 @@ import java.util.Set;
 final class KilnCameraSessionJpeg {
     interface Callbacks {
         void started(long token);
-        void finished(long token, byte[] data, String error);
+        void finished(long token, byte[] data, String error, int flashState);
     }
 
     private static final class Shot {
@@ -26,7 +26,7 @@ final class KilnCameraSessionJpeg {
         final int quality, orientation;
         final KilnCameraExtensionRequest controls;
         long started, result, imageTimestamp;
-        int sequence = -1;
+        int sequence = -1, flashState = -1;
         byte[] image;
         Runnable timeout;
         Shot(long token, int quality, int orientation, KilnCameraExtensionRequest controls) {
@@ -83,6 +83,7 @@ final class KilnCameraSessionJpeg {
                     if (shot != pending) return;
                     final Long timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP);
                     pending.result = timestamp == null ? pending.started : timestamp;
+                    pending.flashState = KilnCameraMetadata.flashState(result);
                     if (pending.result <= 0) { finish(null, "No JPEG exposure timestamp."); return; }
                     if (pending.imageTimestamp != pending.result) pending.image = null;
                     maybeFinish();
@@ -126,7 +127,7 @@ final class KilnCameraSessionJpeg {
         shot = null;
         if (previous == null) return;
         main.removeCallbacks(previous.timeout);
-        callbacks.finished(previous.token, data, error);
+        callbacks.finished(previous.token, data, error, data == null ? -1 : previous.flashState);
     }
 
     void cancel() { finish(null, "The JPEG capture session was replaced."); }

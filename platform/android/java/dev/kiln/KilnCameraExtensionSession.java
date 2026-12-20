@@ -43,7 +43,7 @@ final class KilnCameraExtensionSession {
     private CameraDevice camera;
     private CameraExtensionCharacteristics characteristics;
     private Set<?> requestKeys = Set.of();
-    private boolean reportsControlFrames;
+    private boolean reportsControlFrames, reportsFlashState;
     private Outputs current;
     private final HashSet<Outputs> allocated = new HashSet<>();
     private boolean closed, supportsStrength, observesMode;
@@ -52,7 +52,7 @@ final class KilnCameraExtensionSession {
     private static native void nativeOpened(long handle, boolean realtimeTimestamps);
     private static native void nativeReleased(long handle);
     private static native void nativeError(long handle, int error, String message);
-    private static native void nativePicture(long handle, long token, byte[] jpeg, String error);
+    private static native void nativePicture(long handle, long token, byte[] jpeg, String error, int flashState);
     // -1 is capture start; 0–100 is processing progress for the same capture token.
     private static native void nativeCaptureEvent(long handle, long token, int progress);
     private static native void nativePostview(long handle, long token, int width, int height, int rotation, byte[][] planes, int[] strides);
@@ -66,6 +66,8 @@ final class KilnCameraExtensionSession {
         final long token;
         final int quality, orientation, events;
         long startedAt = -1, resultAt = -1;
+        int flashState = -1;
+        boolean resultComplete;
         KilnCameraExtensionImage image, postview;
         boolean postviewSent, encoding;
         final KilnCameraExtensionRequest controls;
@@ -130,6 +132,8 @@ final class KilnCameraExtensionSession {
             characteristics = manager.getCameraExtensionCharacteristics(id);
             requestKeys = KilnCameraExtensionRequest.keys(characteristics, mode);
             reportsControlFrames = KilnCameraExtensionRequest.controls(requestKeys) != 0;
+            if (Build.VERSION.SDK_INT >= 33)
+                reportsFlashState = characteristics.getAvailableCaptureResultKeys(mode).contains(CaptureResult.FLASH_STATE);
             if (Build.VERSION.SDK_INT >= 34) {
                 supportsStrength = requestKeys.contains(CaptureRequest.EXTENSION_STRENGTH);
                 observesMode = characteristics.getAvailableCaptureResultKeys(mode).contains(CaptureResult.EXTENSION_CURRENT_TYPE);
@@ -436,7 +440,7 @@ final class KilnCameraExtensionSession {
     private void finish(Outputs out, byte[] jpeg, String error) {
         Picture picture = out.picture;
         out.picture = null;
-        if (picture != null) nativePicture(handle, picture.token, jpeg, error);
+        if (picture != null) nativePicture(handle, picture.token, jpeg, error, jpeg == null ? -1 : picture.flashState);
     }
 
     private void deliver(Outputs out) {
@@ -450,6 +454,9 @@ final class KilnCameraExtensionSession {
         }
         final KilnCameraExtensionImage image = shot.image;
         if (image == null || shot.encoding || !shot.matches(image.timestamp)) return;
+        // A supporting extension can deliver the image before the total capture result.
+        // If the sequence ends without that result, still return the image as Unknown.
+        if (reportsFlashState && !shot.resultComplete) return;
         shot.image = null;
         if (!image.isYuv()) {
             finish(out, image.planes[0], null);
@@ -509,7 +516,7 @@ final class KilnCameraExtensionSession {
         return main.post(() -> {
             Outputs out = current;
             if (closed || out == null || out.released || out.pictures == null || out.picture != null) {
-                nativePicture(handle, token, null, "The extension has no JPEG output.");
+                nativePicture(handle, token, null, "The extension has no JPEG output.", -1);
                 return;
             }
             out.picture = new Picture(token, quality, orientation, events, controls);
@@ -553,7 +560,16 @@ final class KilnCameraExtensionSession {
                     }
                     if (current == out && out.picture == picture) {
                         Long stamp = result.get(CaptureResult.SENSOR_TIMESTAMP);
-                        if (stamp != null) { picture.resultAt = stamp; deliver(out); }
+                        if (stamp != null) picture.resultAt = stamp;
+                        picture.flashState = KilnCameraMetadata.flashState(result);
+                        picture.resultComplete = true;
+                        deliver(out);
+                    }
+                }
+                @Override public void onCaptureSequenceCompleted(CameraExtensionSession s, int seq) {
+                    if (current == out && out.picture == picture) {
+                        picture.resultComplete = true;
+                        deliver(out);
                     }
                 }
                 @Override public void onCaptureSequenceAborted(CameraExtensionSession s, int seq) {

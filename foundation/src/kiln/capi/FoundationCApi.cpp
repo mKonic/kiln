@@ -2479,12 +2479,13 @@ KILN_API bool kiln_camera_get_stabilization(kiln_camera* camera, int32_t* mode) 
         return true;
     } CATCH(false)
 }
-KILN_API void kiln_camera_set_analyzer(kiln_camera* camera, kiln_fn_camera_analyzer analyzer) {
-    TRY {
+namespace {
+    template<class Callback, class Invoke>
+    void SetCameraAnalyzer(kiln_camera* camera, Callback analyzer, Invoke invoke) {
         auto fn = Own(analyzer);
         if (!camera || !camera->camera) return;
         if (!fn) { camera->camera->SetAnalyzer({}); return; }
-        camera->camera->SetAnalyzer([fn = std::move(fn)](const media::ImageFrame& f) {
+        camera->camera->SetAnalyzer([fn = std::move(fn), invoke](const media::ImageFrame& f) {
             kiln_camera_analysis_frame frame{ .width = f.width, .height = f.height, .format = int32_t(f.format),
                 .rotation_degrees = f.rotationDegrees, .plane_count = std::clamp(f.planeCount, 0, 3), .timestamp_ns = f.timestampNs };
             for (int i = 0; i < frame.plane_count; ++i) {
@@ -2503,9 +2504,15 @@ KILN_API void kiln_camera_set_analyzer(kiln_camera* camera, kiln_fn_camera_analy
             }
             frame.hardware_buffer = f.hardwareBuffer;
             CallbackScope scope;
-            fn->f.call(fn->f.user, &frame);
+            invoke(fn->f, &frame, int32_t(f.flashState));
         });
-    } CATCH_VOID
+    }
+}
+KILN_API void kiln_camera_set_analyzer(kiln_camera* camera, kiln_fn_camera_analyzer analyzer) {
+    TRY { SetCameraAnalyzer(camera, analyzer, [](const auto& f, const auto* frame, int32_t) { f.call(f.user, frame); }); } CATCH_VOID
+}
+KILN_API void kiln_camera_set_analyzer_with_metadata(kiln_camera* camera, kiln_fn_camera_analyzer_with_metadata analyzer) {
+    TRY { SetCameraAnalyzer(camera, analyzer, [](const auto& f, const auto* frame, int32_t flash) { f.call(f.user, frame, flash); }); } CATCH_VOID
 }
 KILN_API void kiln_camera_set_analysis_target_rotation(kiln_camera* camera, int32_t degrees) {
     TRY { if (camera && camera->camera && degrees % 90 == 0) camera->camera->SetTargetRotation((degrees % 360 + 360) % 360); } CATCH_VOID
@@ -2597,27 +2604,27 @@ KILN_API bool kiln_camera_query_raw_capabilities(const char* id, kiln_fn_camera_
 
 namespace {
     void TakeCameraPicture(kiln_camera* camera, media::OutputFileOptions output, std::int32_t rotation,
-                           kiln::Function<void(const kiln_camera_picture_event_with_dng&)> emit) {
+                           kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t)> emit) {
         if (!camera || !camera->camera) {
             if (emit) emit({ .event = { .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(media::ImageCaptureResult::Error::InvalidCamera),
-                                        .message = "Not bound to a valid Camera" } });
+                                        .message = "Not bound to a valid Camera" } }, KILN_CAMERA_FLASH_UNKNOWN);
             return;
         }
         media::ImageCaptureCallbacks events;
         if (emit) {
-            events.onCaptureStarted = [emit] { emit({ .event = { .kind = KILN_CAMERA_PICTURE_STARTED } }); };
+            events.onCaptureStarted = [emit] { emit({ .event = { .kind = KILN_CAMERA_PICTURE_STARTED } }, KILN_CAMERA_FLASH_UNKNOWN); };
             events.onCaptureProcessProgressed = [emit](int progress) {
-                emit({ .event = { .kind = KILN_CAMERA_PICTURE_PROGRESS, .progress = progress } });
+                emit({ .event = { .kind = KILN_CAMERA_PICTURE_PROGRESS, .progress = progress } }, KILN_CAMERA_FLASH_UNKNOWN);
             };
             events.onPostviewBitmapAvailable = [emit](const gfx::ImageBitmap& bitmap) {
                 std::unique_ptr<kiln_image_bitmap, decltype(&kiln_image_bitmap_release)> handle(NewBitmap(bitmap), kiln_image_bitmap_release);
-                if (handle) emit({ .event = { .kind = KILN_CAMERA_PICTURE_POSTVIEW, .postview = handle.get() } });
+                if (handle) emit({ .event = { .kind = KILN_CAMERA_PICTURE_POSTVIEW, .postview = handle.get() } }, KILN_CAMERA_FLASH_UNKNOWN);
             };
             events.onFinished = [emit](media::ImageCaptureResult result) {
                 emit({ .event = { .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(result.error), .rotation = result.rotationDegrees,
                                   .format = int32_t(result.format), .message = result.message.c_str(), .saved_uri = result.savedUri.c_str(),
                                   .jpeg = result.jpeg.data(), .jpeg_size = result.jpeg.size() },
-                       .saved_raw_uri = result.savedRawUri.c_str(), .dng = result.dng.data(), .dng_size = result.dng.size() });
+                       .saved_raw_uri = result.savedRawUri.c_str(), .dng = result.dng.data(), .dng_size = result.dng.size() }, int32_t(result.flashState));
             };
         }
         camera->camera->TakePictureWithCallbacks(std::move(output), std::move(events), rotation);
@@ -2626,8 +2633,8 @@ namespace {
 
 KILN_API void kiln_camera_take_picture_with_events(kiln_camera* camera, const char* file, int32_t rotation, kiln_fn_camera_picture_event callback) {
     TRY {
-        kiln::Function<void(const kiln_camera_picture_event_with_dng&)> emit;
-        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event) {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t) {
             CallbackScope scope;
             receive->f.call(receive->f.user, &event.event);
         };
@@ -2638,10 +2645,21 @@ KILN_API void kiln_camera_take_picture_with_events(kiln_camera* camera, const ch
 KILN_API void kiln_camera_take_picture_with_dng(kiln_camera* camera, const char* file, const char* rawFile, int32_t rotation,
                                                kiln_fn_camera_picture_event_with_dng callback) {
     TRY {
-        kiln::Function<void(const kiln_camera_picture_event_with_dng&)> emit;
-        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event) {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t) {
             CallbackScope scope;
             receive->f.call(receive->f.user, &event);
+        };
+        TakeCameraPicture(camera, { .file = ToString(file), .rawFile = ToString(rawFile) }, rotation, std::move(emit));
+    } CATCH_VOID
+}
+KILN_API void kiln_camera_take_picture_with_metadata(kiln_camera* camera, const char* file, const char* rawFile, int32_t rotation,
+                                                    kiln_fn_camera_picture_event_with_metadata callback) {
+    TRY {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t flash) {
+            CallbackScope scope;
+            receive->f.call(receive->f.user, &event, flash);
         };
         TakeCameraPicture(camera, { .file = ToString(file), .rawFile = ToString(rawFile) }, rotation, std::move(emit));
     } CATCH_VOID

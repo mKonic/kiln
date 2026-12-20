@@ -693,6 +693,9 @@ namespace kpp {
         }
         static bool supportsPrivateAnalysis(const char* cameraId) { return kiln_camera_supports_private_analysis(cameraId); }
         void setAnalyzer(Callback<kiln_fn_camera_analyzer> callback = {}) { kiln_camera_set_analyzer(m_C, callback.release()); }
+        void setAnalyzerWithMetadata(Callback<kiln_fn_camera_analyzer_with_metadata> callback = {}) {
+            kiln_camera_set_analyzer_with_metadata(m_C, callback.release());
+        }
         void setAnalysisTargetRotation(int32_t degrees) { kiln_camera_set_analysis_target_rotation(m_C, degrees); }
         static bool isExtensionAvailable(const char* cameraId, int32_t mode) { return kiln_camera_is_extension_available(cameraId, mode); }
         static bool queryExtensionCapabilities(const char* cameraId, int32_t mode, Callback<kiln_fn_camera_capabilities> callback = {}) {
@@ -768,6 +771,10 @@ namespace kpp {
         void takePictureWithDng(const char* file, const char* rawFile, Callback<kiln_fn_camera_picture_event_with_dng> listener,
                                 int32_t displayRotation = 0) {
             kiln_camera_take_picture_with_dng(m_C, file, rawFile, displayRotation, listener.release());
+        }
+        void takePictureWithMetadata(const char* file, const char* rawFile, Callback<kiln_fn_camera_picture_event_with_metadata> listener,
+                                     int32_t displayRotation = 0) {
+            kiln_camera_take_picture_with_metadata(m_C, file, rawFile, displayRotation, listener.release());
         }
         void preview(Modifier m = {}, bool tapToFocus = true, bool pinchToZoom = true, Key key = {}) {
             kiln_camera_preview_of(key, m, m_C, tapToFocus, pinchToZoom);

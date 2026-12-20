@@ -3,10 +3,13 @@
 #include <android/hardware_buffer.h>
 #include <android/log.h>
 
+#include <chrono>
+
 namespace kiln::android {
-    AndroidCameraAnalysis::AndroidCameraAnalysis(bool keepLatest, bool gpuPrivate,
+    AndroidCameraAnalysis::AndroidCameraAnalysis(bool keepLatest, bool gpuPrivate, int depth,
         kiln::Function<void(const media::ImageFrame&)> analyzer)
-        : m_KeepLatest(keepLatest), m_Private(gpuPrivate), m_Analyzer(std::move(analyzer)) {}
+        : m_KeepLatest(keepLatest), m_Private(gpuPrivate), m_Analyzer(std::move(analyzer)),
+          m_FlashResults(std::size_t(depth) + 8) {} // reader credits plus a few results ahead of the analyzer
 
     std::unique_ptr<AndroidCameraAnalysis> AndroidCameraAnalysis::Open(ui::IntSize size, int fifoDepth, bool gpuPrivate,
         kiln::Function<void(const media::ImageFrame&)> analyzer, AImageReader_ImageListener listener) {
@@ -16,7 +19,7 @@ namespace kiln::android {
         try {
             // Latest holds at most one cached and one borrowed frame, with two spare slots
             // for acquireLatestImage() to discard all but the freshest available image.
-            std::unique_ptr<AndroidCameraAnalysis> pipe(new AndroidCameraAnalysis(keepLatest, gpuPrivate, std::move(analyzer)));
+            std::unique_ptr<AndroidCameraAnalysis> pipe(new AndroidCameraAnalysis(keepLatest, gpuPrivate, depth, std::move(analyzer)));
             media_status_t status;
             if (gpuPrivate) {
                 auto open = [&](std::uint64_t usage) {
@@ -55,6 +58,13 @@ namespace kiln::android {
         if (m_Count > 0) m_Ready.notify_one();
     }
 
+    void AndroidCameraAnalysis::OnCaptureResult(std::int64_t timestamp, media::FlashState state) {
+        std::lock_guard lock(m_Mutex);
+        if (m_Stopping) return;
+        m_FlashResults.Put(timestamp, state);
+        m_Ready.notify_one();
+    }
+
     void AndroidCameraAnalysis::FillLocked() {
         if (m_KeepLatest) {
             AImage* acquired = nullptr;
@@ -87,9 +97,20 @@ namespace kiln::android {
             m_Head = (m_Head + 1) % m_Slots.size();
             --m_Count;
             m_InFlight = true;
+            std::int64_t timestamp = 0;
+            const bool hasTimestamp = AImage_getTimestamp(image.get(), &timestamp) == AMEDIA_OK;
+            if (hasTimestamp && timestamp > 0 && !m_FlashResults.Contains(timestamp)) {
+                // Neither callback is required to arrive first. Only the analyzer worker waits;
+                // missing metadata must not wedge the reader or reserve a buffer indefinitely.
+                m_Ready.wait_for(lock, std::chrono::milliseconds(40), [&] {
+                    return m_Stopping || m_FlashResults.Contains(timestamp);
+                });
+            }
+            if (m_Stopping) return;
+            const auto flash = m_FlashResults.Take(timestamp);
             lock.unlock();
             try {
-                if (m_Analyzer) Deliver(image.get());
+                if (hasTimestamp && m_Analyzer) Deliver(image.get(), timestamp, flash);
             } catch (...) {
                 __android_log_write(ANDROID_LOG_WARN, "kiln", "camera: image analyzer threw");
             }
@@ -102,10 +123,11 @@ namespace kiln::android {
         }
     }
 
-    void AndroidCameraAnalysis::Deliver(AImage* image) {
+    void AndroidCameraAnalysis::Deliver(AImage* image, std::int64_t timestamp, media::FlashState flash) {
         media::ImageFrame frame;
-        if (AImage_getWidth(image, &frame.width) != AMEDIA_OK || AImage_getHeight(image, &frame.height) != AMEDIA_OK ||
-            AImage_getTimestamp(image, &frame.timestampNs) != AMEDIA_OK) return;
+        if (AImage_getWidth(image, &frame.width) != AMEDIA_OK || AImage_getHeight(image, &frame.height) != AMEDIA_OK) return;
+        frame.timestampNs = timestamp;
+        frame.flashState = flash;
         AImageCropRect rect{};
         if (AImage_getCropRect(image, &rect) == AMEDIA_OK) frame.cropRect = { rect.left, rect.top, rect.right, rect.bottom };
         if (m_Private) {

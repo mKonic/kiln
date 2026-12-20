@@ -237,6 +237,8 @@ namespace kiln::media {
     // ImageCapture.CAPTURE_MODE_* and FLASH_MODE_*.
     enum class CaptureMode { MaximizeQuality = 0, MinimizeLatency = 1 };
     enum class FlashMode { Auto = 0, On = 1, Off = 2, Screen = 3 };
+    // ImageInfo.getFlashState: measured from this exposure, not the requested flash mode.
+    enum class FlashState { Unknown = 0, Fired = 1, Unavailable = 2, NotFired = 3 };
     struct ScreenFlash {
         // Main thread. Apply an app-owned UI light and signal after it is ready, from any
         // thread. The deadline is Unix epoch milliseconds. Capture continues after timeout.
@@ -282,6 +284,7 @@ namespace kiln::media {
         ImageCaptureFormat format = ImageCaptureFormat::Jpeg;
         std::vector<std::uint8_t> dng;
         std::string savedRawUri;              // DNG target when both formats were selected
+        FlashState flashState = FlashState::Unknown;
     };
     struct ImageCaptureCallbacks {
         // Extension shots can report capture start, then vendor processing progress (0–100)
@@ -333,6 +336,7 @@ namespace kiln::media {
         // Row-major: Sensor is buffer -> sensor; ViewReferenced is sensor -> preview element pixels.
         // Original, missing calibration, and an unavailable viewfinder have no transform.
         std::optional<std::array<float, 9>> coordinateTransform;
+        FlashState flashState = FlashState::Unknown; // exact Camera2 result for timestampNs
     };
     // ImageProcessingUtil.convertYUVToRGB: libyuv's Android420ToABGR with full-swing BT.601
     // (kYvuJPEGConstants), RGBA bytes, width * 4 a row.
@@ -650,6 +654,7 @@ namespace kiln::media {
             kiln::Function<void(int)> onProgress;
             kiln::Function<void(const gfx::ImageBitmap&)> onPostview;
             kiln::Function<void(std::vector<std::uint8_t>, std::string)> onJpeg;
+            kiln::Function<void(FlashState)> onFlashState; // matched exposure, before onJpeg
         };
         kiln::Function<void(std::uint64_t, const CameraRequest&, int quality, int rotation, StillCallbacks)> captureExtension;
         kiln::Function<ImageCaptureLatencyEstimate(std::uint64_t camera)> realtimeCaptureLatency;
@@ -663,6 +668,7 @@ namespace kiln::media {
         struct RawCallbacks {
             kiln::Function<void()> onStarted;
             kiln::Function<void(std::vector<std::uint8_t> dng, std::vector<std::uint8_t> jpeg, std::string error)> onFinished;
+            kiln::Function<void(FlashState)> onFlashState; // matched exposure, before onFinished
         };
         kiln::Function<std::uint64_t(const std::string&, Callbacks)> openRaw;
         kiln::Function<void(std::uint64_t, const CameraRequest&, int quality, int rotation, RawCallbacks)> captureRaw;

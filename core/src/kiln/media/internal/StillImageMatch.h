@@ -14,13 +14,16 @@ namespace kiln::media::detail {
     public:
         using Bytes = std::vector<std::uint8_t>;
 
-        void SetResult(std::int64_t timestamp) {
+        // A routed physical output may be stamped with either exposure time from the same
+        // Camera2 result. Accept no other frame, regardless of the order the callbacks arrive.
+        void SetResult(std::int64_t timestamp, std::int64_t alternate = 0) {
             m_Result = timestamp;
-            if (m_Image && m_Image->first != timestamp) m_Image.reset();
+            m_Alternate = alternate;
+            if (m_Image && !Matches(m_Image->first)) m_Image.reset();
         }
 
         void AddImage(std::int64_t timestamp, Bytes bytes) {
-            if (timestamp <= 0 || (m_Result && *m_Result != timestamp) ||
+            if (timestamp <= 0 || (m_Result && !Matches(timestamp)) ||
                 (m_Image && m_Image->first >= timestamp)) return;
             m_Image.emplace(timestamp, std::move(bytes));
         }
@@ -32,7 +35,9 @@ namespace kiln::media::detail {
         }
 
     private:
+        bool Matches(std::int64_t timestamp) const { return m_Result == timestamp || m_Alternate == timestamp; }
         std::optional<std::int64_t> m_Result;
+        std::int64_t m_Alternate = 0;
         std::optional<std::pair<std::int64_t, Bytes>> m_Image;
     };
 

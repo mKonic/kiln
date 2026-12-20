@@ -2,6 +2,7 @@
 #include "AndroidMedia.h"
 
 #include "AndroidCameraRequest.h"
+#include "kiln/media/internal/CameraFlashState.h"
 #include "AndroidCameraAnalysis.h"
 #include "kiln/jvm/Jvm.h"
 
@@ -64,6 +65,14 @@ namespace kiln::android {
             }
             // The analyzer worker can finish outside both camera locks.
         }
+        void JNICALL AnalysisResult(JNIEnv*, jclass, jlong lease, jlong timestamp, jint flashState) {
+            std::shared_ptr<AndroidCameraAnalysis> analysis;
+            {
+                std::lock_guard lock(g_Mutex);
+                if (auto it = g_AnalysisLeases.find(std::uint64_t(lease)); it != g_AnalysisLeases.end()) analysis = it->second;
+            }
+            if (analysis) analysis->OnCaptureResult(timestamp, media::detail::Camera2FlashState(flashState));
+        }
         void JNICALL Opened(JNIEnv*, jclass, jlong handle, jboolean sensorClock) {
             if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, sensorClock] {
                 if (d->closed || d->open) return;
@@ -108,16 +117,17 @@ namespace kiln::android {
                 if (!d->closed && d->jpegToken == std::uint64_t(token) && d->still.onStarted) d->still.onStarted();
             });
         }
-        void JNICALL JpegFinished(JNIEnv* env, jclass, jlong handle, jlong token, jbyteArray data, jstring message) {
+        void JNICALL JpegFinished(JNIEnv* env, jclass, jlong handle, jlong token, jbyteArray data, jstring message, jint flashState) {
             if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) {
                 try {
                     auto jpeg = jvm::ToBytes(env, data);
                     auto why = jvm::ToString(env, message);
-                    d->main->PostFromAnyThread([d, token, jpeg = std::move(jpeg), why = std::move(why)]() mutable {
+                    d->main->PostFromAnyThread([d, token, flashState, jpeg = std::move(jpeg), why = std::move(why)]() mutable {
                         if (d->closed || d->jpegToken != std::uint64_t(token)) return;
                         d->jpegToken = 0;
-                        auto callback = std::exchange(d->still, {}).onJpeg;
-                        if (callback) callback(std::move(jpeg), std::move(why));
+                        auto callbacks = std::exchange(d->still, {});
+                        if (!jpeg.empty() && callbacks.onFlashState) callbacks.onFlashState(media::detail::Camera2FlashState(flashState));
+                        if (callbacks.onJpeg) callbacks.onJpeg(std::move(jpeg), std::move(why));
                     });
                 } catch (const std::exception&) {}
             }
@@ -168,10 +178,11 @@ namespace kiln::android {
                     { "nativeHlgSurface", "(JJLandroid/view/Surface;II)J", reinterpret_cast<void*>(&HlgSurface) },
                     { "nativeOpened", "(JZ)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeReleaseAnalysis", "(J)V", reinterpret_cast<void*>(&ReleaseAnalysis) },
+                    { "nativeAnalysisResult", "(JJI)V", reinterpret_cast<void*>(&AnalysisResult) },
                     { "nativeJpegStarted", "(JJ)V", reinterpret_cast<void*>(&JpegStarted) },
                     { "nativeEncoderStarted", "(JJJZ)Z", reinterpret_cast<void*>(&EncoderStarted) },
                     { "nativeEncoderFailed", "(JJ)V", reinterpret_cast<void*>(&EncoderFailed) },
-                    { "nativeJpegFinished", "(JJ[BLjava/lang/String;)V", reinterpret_cast<void*>(&JpegFinished) },
+                    { "nativeJpegFinished", "(JJ[BLjava/lang/String;I)V", reinterpret_cast<void*>(&JpegFinished) },
                     { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
                     { "nativeFrame", "(JJIIIIIIIIIILjava/lang/String;)V", reinterpret_cast<void*>(&Frame) },
                     { "nativeRequestError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&RequestError) },

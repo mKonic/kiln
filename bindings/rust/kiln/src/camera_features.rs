@@ -129,6 +129,17 @@ impl Camera {
     }
 }
 
+/// Flash state measured for this exposure, independent of the request.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FlashState { Unknown, Fired, Unavailable, NotFired }
+impl FlashState {
+    pub(crate) fn from_capture_value(value: i32) -> Self {
+        match value {
+            1 => Self::Fired, 2 => Self::Unavailable, 3 => Self::NotFired, _ => Self::Unknown,
+        }
+    }
+}
+
 /// The HAL can report when the Night extension would help; this is not an active mode.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum NightModeIndicator { Unknown, NotRecommended, Recommended }

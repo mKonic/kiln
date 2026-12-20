@@ -24,6 +24,8 @@
 #include "kiln/media/internal/AudioProcessingPipeline.h"
 #include "kiln/media/internal/RecordingTimebase.h"
 #include "kiln/media/internal/StillImageMatch.h"
+#include "kiln/media/internal/CameraFlashState.h"
+#include "kiln/media/internal/AnalysisFlashResults.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/ui/LayoutNode.h"
 #include "kiln/runtime/Task.h"
@@ -2146,6 +2148,56 @@ TEST(CameraOrdinaryStillEventsAreScopedToTheActiveShot) {
     CHECK((events == std::vector<int>{ 1, 11, 2, -2 }));
 }
 
+TEST(CameraStillFlashMetadataOnlyBelongsToTheMatchedShot) {
+    using enum FlashState;
+    using media::detail::Camera2FlashState;
+    CHECK(Camera2FlashState(-1) == Unknown && Camera2FlashState(9) == Unknown);
+    CHECK(Camera2FlashState(0) == Unavailable && Camera2FlashState(1) == Unavailable);
+    CHECK(Camera2FlashState(2) == NotFired);
+    CHECK(Camera2FlashState(3) == Fired && Camera2FlashState(4) == Fired);
+    FakeCamera fake;
+    fake.Install();
+    std::vector<CameraHost::StillCallbacks> pending;
+    auto host = GetCameraHost();
+    host.captureWithEvents = [&](std::uint64_t, const CameraRequest&, int, int, CameraHost::StillCallbacks shot) {
+        pending.push_back(std::move(shot));
+    };
+    SetCameraHost(std::move(host));
+    Camera camera("0", { .imageCapture = ImageCaptureOptions{} });
+    fake.callbacks.onOpened();
+    std::vector<FlashState> states;
+    auto take = [&] { camera.TakePicture({}, [&](ImageCaptureResult result) { states.push_back(result.flashState); }); };
+    take(); take(); take();
+    auto first = std::move(pending.at(0));
+    first.onFlashState(Fired);
+    first.onJpeg({11}, {});
+    CHECK((states == std::vector{Fired}));
+    auto second = std::move(pending.at(1));
+    first.onFlashState(Unavailable); // Retired capture cannot update its successor.
+    second.onJpeg({22}, {});
+    CHECK((states == std::vector{Fired, Unknown}));
+    auto third = std::move(pending.at(2));
+    third.onFlashState(NotFired);
+    third.onJpeg({}, "capture failed");
+    CHECK((states == std::vector{Fired, Unknown, Unknown}));
+}
+
+TEST(CameraAnalysisFlashResultsNeverBorrowMetadataFromAnotherImage) {
+    using enum FlashState;
+    media::detail::AnalysisFlashResults results(3);
+    results.Put(20, Fired);
+    results.Put(30, Unknown); // An actual result with absent FLASH_STATE.
+    results.Put(50, NotFired);
+    results.Put(10, Unavailable); // Too old for the bounded buffer.
+    CHECK(!results.Contains(10) && results.Contains(20) && results.Contains(30));
+    CHECK(results.Take(15) == Unknown);
+    CHECK(results.Take(20) == Fired);
+    results.Put(20, Fired); // Too late, no frame can use this result again.
+    CHECK(!results.Contains(20) && results.Take(30) == Unknown);
+    CHECK(results.Take(40) == Unknown && results.Contains(50));
+    CHECK(results.Take(50) == NotFired && !results.Contains(50));
+}
+
 TEST(CameraOrdinaryStillMatchesImageToExposureTimestamp) {
     media::detail::StillImageMatch match;
     match.AddImage(200, { 2 });
@@ -2163,6 +2215,15 @@ TEST(CameraOrdinaryStillMatchesImageToExposureTimestamp) {
     CHECK(!next.Take());
     next.AddImage(300, {}); // matching buffer, but no readable JPEG
     CHECK(next.Take() == media::detail::StillImageMatch::Bytes{});
+    media::detail::StillImageMatch physical;
+    physical.AddImage(300, { 3 }); // Valid logical timestamp for this physical output.
+    physical.SetResult(301, 300);
+    CHECK(physical.Take() == media::detail::StillImageMatch::Bytes{ 3 });
+    physical.SetResult(401, 400);
+    physical.AddImage(402, { 9 });
+    CHECK(!physical.Take());
+    physical.AddImage(401, { 4 });
+    CHECK(physical.Take() == media::detail::StillImageMatch::Bytes{ 4 });
 }
 
 TEST(CameraImageAnalysisAsCameraX) {

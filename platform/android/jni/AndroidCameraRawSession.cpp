@@ -1,6 +1,7 @@
 #include "AndroidCameraRawSession.h"
 
 #include "AndroidCameraRequest.h"
+#include "kiln/media/internal/CameraFlashState.h"
 #include "kiln/jvm/Jvm.h"
 #include "kiln/runtime/Task.h"
 
@@ -72,17 +73,18 @@ namespace kiln::android {
                 if (d->token == token && !d->closed) if (auto callback = std::exchange(d->still.onStarted, {})) callback();
             });
         }
-        void Finish(Device& d, std::uint64_t token, std::vector<std::uint8_t> dng, std::vector<std::uint8_t> jpeg, std::string error) {
+        void Finish(Device& d, std::uint64_t token, std::vector<std::uint8_t> dng, std::vector<std::uint8_t> jpeg, std::string error, int flashState = -1) {
             if (d.closed || d.token != token) return;
             d.token = 0;
             auto still = std::exchange(d.still, {});
+            if (!dng.empty() && still.onFlashState) still.onFlashState(media::detail::Camera2FlashState(flashState));
             if (still.onFinished) still.onFinished(std::move(dng), std::move(jpeg), std::move(error));
         }
-        void JNICALL Done(JNIEnv* env, jclass, jlong handle, jlong token, jbyteArray dng, jbyteArray jpeg, jstring error) {
+        void JNICALL Done(JNIEnv* env, jclass, jlong handle, jlong token, jbyteArray dng, jbyteArray jpeg, jstring error, jint flashState) {
             if (auto d = Find(handle); d && d->token == std::uint64_t(token)) try {
-                d->main->PostFromAnyThread([d, token, raw = jvm::ToBytes(env, dng), compressed = jvm::ToBytes(env, jpeg),
+                d->main->PostFromAnyThread([d, token, flashState, raw = jvm::ToBytes(env, dng), compressed = jvm::ToBytes(env, jpeg),
                                            why = jvm::ToString(env, error)]() mutable {
-                    Finish(*d, std::uint64_t(token), std::move(raw), std::move(compressed), std::move(why));
+                    Finish(*d, std::uint64_t(token), std::move(raw), std::move(compressed), std::move(why), flashState);
                 });
             } catch (const std::exception&) {
                 d->main->PostFromAnyThread([d, token] { Finish(*d, std::uint64_t(token), {}, {}, "Cannot read the RAW result."); });
@@ -97,7 +99,7 @@ namespace kiln::android {
                     { "nativeFrame", "(JJIIIIIIIIIILjava/lang/String;)V", reinterpret_cast<void*>(&Frame) },
                     { "nativeRequestError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&RequestError) },
                     { "nativeStarted", "(JJ)V", reinterpret_cast<void*>(&Started) },
-                    { "nativeDone", "(JJ[B[BLjava/lang/String;)V", reinterpret_cast<void*>(&Done) },
+                    { "nativeDone", "(JJ[B[BLjava/lang/String;I)V", reinterpret_cast<void*>(&Done) },
                 };
                 const auto status = env->RegisterNatives(type.get(), callbacks, std::size(callbacks));
                 jvm::Check(env);

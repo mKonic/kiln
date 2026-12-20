@@ -254,7 +254,7 @@ final class KilnCameraRawSession {
         return !stopping && work.post(() -> {
             var out = outputs;
             if (out == null || !active(out) || out.shot != null) {
-                nativeDone(handle, token, null, null, "No RAW capture session is available.");
+                nativeDone(handle, token, null, null, "No RAW capture session is available.", -1);
                 return;
             }
             var shot = new Shot(token, quality, orientation, new KilnCameraExtensionRequest(revision, zoom, values));
@@ -365,7 +365,8 @@ final class KilnCameraRawSession {
         out.shot = null;
         work.removeCallbacks(shot.timeout);
         shot.closeImages();
-        if (!stopping) nativeDone(handle, shot.token, dng, jpeg, error);
+        if (!stopping) nativeDone(handle, shot.token, dng, jpeg, error,
+            error == null ? KilnCameraMetadata.flashState(shot.result) : -1);
     }
 
     private void retire() {
@@ -396,5 +397,5 @@ final class KilnCameraRawSession {
     private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int exposure, int strength, int requestAe, int resultAe, int boost, int stabilization, int nightIndicator, String physicalCameraId);
     private static native void nativeRequestError(long handle, long revision, String message);
     private static native void nativeStarted(long handle, long token);
-    private static native void nativeDone(long handle, long token, byte[] dng, byte[] jpeg, String error);
+    private static native void nativeDone(long handle, long token, byte[] dng, byte[] jpeg, String error, int flashState);
 }

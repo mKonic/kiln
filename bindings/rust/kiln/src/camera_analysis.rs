@@ -59,7 +59,7 @@ pub struct AnalysisPlane<'a> {
 }
 
 /// Valid only during the installed analyzer callback.
-pub struct AnalysisFrame<'a>(&'a sys::kiln_camera_analysis_frame);
+pub struct AnalysisFrame<'a>(&'a sys::kiln_camera_analysis_frame, crate::FlashState);
 impl AnalysisFrame<'_> {
     pub fn format(&self) -> Option<AnalysisFormat> {
         match self.0.format { 1 => Some(AnalysisFormat::Yuv420), 2 => Some(AnalysisFormat::Rgba8888),
@@ -68,6 +68,8 @@ impl AnalysisFrame<'_> {
     pub fn size(&self) -> (i32, i32) { (self.0.width, self.0.height) }
     pub fn rotation_degrees(&self) -> i32 { self.0.rotation_degrees }
     pub fn timestamp_ns(&self) -> i64 { self.0.timestamp_ns }
+    /// The Camera2 flash result matched to this frame, or Unknown if unavailable.
+    pub fn flash_state(&self) -> crate::FlashState { self.1 }
     /// Crop in delivered buffer coordinates, as [left, top, right, bottom].
     pub fn crop(&self) -> [i32; 4] { [self.0.crop_left, self.0.crop_top, self.0.crop_right, self.0.crop_bottom] }
     pub fn sensor_to_buffer(&self) -> Option<[f32; 9]> { self.0.has_sensor_to_buffer.then_some(self.0.sensor_to_buffer) }
@@ -89,10 +91,12 @@ impl AnalysisFrame<'_> {
 impl Camera {
     /// Install on UI, run on the analysis worker. Post results without waiting on UI.
     pub fn set_analyzer(&self, mut f: impl for<'frame> FnMut(AnalysisFrame<'frame>) + Send + 'static) {
-        let callback = (move |p: *const sys::kiln_camera_analysis_frame| {
-            if let Some(frame) = unsafe { p.as_ref() } { f(AnalysisFrame(frame)); }
+        let callback = (move |p: *const sys::kiln_camera_analysis_frame, flash: i32| {
+            if let Some(frame) = unsafe { p.as_ref() } {
+                f(AnalysisFrame(frame, crate::FlashState::from_capture_value(flash)));
+            }
         }).into_callback();
-        unsafe { sys::kiln_camera_set_analyzer(self.0, callback) }
+        unsafe { sys::kiln_camera_set_analyzer_with_metadata(self.0, callback) }
     }
     pub fn clear_analyzer(&self) { unsafe { sys::kiln_camera_set_analyzer(self.0, Default::default()) } }
     pub fn set_analysis_target_rotation(&self, degrees: i32) { unsafe { sys::kiln_camera_set_analysis_target_rotation(self.0, degrees) } }

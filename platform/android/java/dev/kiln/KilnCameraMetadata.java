@@ -9,6 +9,11 @@ final class KilnCameraMetadata {
     // Distinct from UNKNOWN (0): an omitted result must not reset the previous recommendation.
     static final int NO_NIGHT_INDICATOR = -1;
 
+    static int flashState(CaptureResult result) {
+        Integer value = result == null ? null : result.get(CaptureResult.FLASH_STATE);
+        return value == null ? -1 : value;
+    }
+
     static int nightModeIndicator(CaptureResult result) {
         return Build.VERSION.SDK_INT >= 36 ? Api36.nightModeIndicator(result) : NO_NIGHT_INDICATOR;
     }

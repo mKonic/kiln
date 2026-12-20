@@ -522,6 +522,7 @@ namespace kiln::media {
             ImageCaptureCallbacks callbacks;
             bool started = false, postviewDelivered = false;
             int progress = -1;
+            FlashState flashState = FlashState::Unknown;
             bool screenLighting = false, capture3aStarted = false, flashOverridesBoost = false;
             kiln::Function<void()> clearScreenFlash;
             rt::Job screenApplyDeadline;
@@ -2504,6 +2505,7 @@ namespace kiln::media {
                         r.error = ImageCaptureResult::Error::CaptureFailed;
                         r.message = error.empty() ? "Capture failed." : error;
                     } else {
+                        r.flashState = shot->flashState;
                         if (!rawOnly) {
                             if (output.file.empty()) r.jpeg = std::move(jpeg);
                             else SaveStill(output.file, jpeg, r.savedUri, r);
@@ -2525,8 +2527,12 @@ namespace kiln::media {
                     if (!active || active->inflight != shot || std::exchange(shot->started, true)) return;
                     shot->callbacks.onCaptureStarted();
                 };
+                auto flash = [shot = std::weak_ptr(shot)](FlashState value) {
+                    if (auto active = shot.lock()) active->flashState = value;
+                };
                 if (i->outputs.rawSize.width > 0) {
-                    Host().captureRaw(i->handle, i->Request(), jpegQuality, orientation, { std::move(start), std::move(finish) });
+                    Host().captureRaw(i->handle, i->Request(), jpegQuality, orientation,
+                        { std::move(start), std::move(finish), std::move(flash) });
                     return;
                 }
                 kiln::Function<void(std::vector<std::uint8_t>, std::string)> onJpeg =
@@ -2573,6 +2579,7 @@ namespace kiln::media {
                             shot->callbacks.onPostviewBitmapAvailable(bitmap);
                         };
                     callbacks.onJpeg = std::move(onJpeg);
+                    callbacks.onFlashState = std::move(flash);
                     captureWithEvents(i->handle, i->Request(), jpegQuality, orientation, std::move(callbacks));
                 } else if (Host().capture) {
                     Host().capture(i->handle, i->StillRequest(), jpegQuality, orientation, std::move(onJpeg));

@@ -75,10 +75,11 @@ final class KilnCameraSurfaceSession {
     static native long nativeHlgSurface(long handle, long generation, Surface surface, int width, int height);
     private static native void nativeOpened(long handle, boolean sensorClock);
     private static native void nativeReleaseAnalysis(long lease);
+    private static native void nativeAnalysisResult(long lease, long timestamp, int flashState);
     private static native void nativeJpegStarted(long handle, long token);
     private static native boolean nativeEncoderStarted(long handle, long token, long timestamp, boolean realtime);
     private static native void nativeEncoderFailed(long handle, long token);
-    private static native void nativeJpegFinished(long handle, long token, byte[] data, String error);
+    private static native void nativeJpegFinished(long handle, long token, byte[] data, String error, int flashState);
     private static native void nativeError(long handle, int error, String message);
     private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength, int requestAe, int resultAe, int boost, int stabilization, int exposure, int nightIndicator, String physicalCameraId);
     private static native void nativeRequestError(long handle, long revision, String message);
@@ -180,7 +181,9 @@ final class KilnCameraSurfaceSession {
                     jpeg = new KilnCameraSessionJpeg(jpegSize.getWidth(), jpegSize.getHeight(), main,
                         new KilnCameraSessionJpeg.Callbacks() {
                             @Override public void started(long token) { nativeJpegStarted(handle, token); }
-                            @Override public void finished(long token, byte[] data, String error) { nativeJpegFinished(handle, token, data, error); }
+                            @Override public void finished(long token, byte[] data, String error, int flashState) {
+                                nativeJpegFinished(handle, token, data, error, flashState);
+                            }
                         });
                 }
                 final var ranges = info.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
@@ -531,6 +534,10 @@ final class KilnCameraSurfaceSession {
                 }
                 @Override public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest r, TotalCaptureResult result) {
                     if (closed || current != out || out.repeatingId != sequence) return;
+                    if (out.analysis != null) {
+                        Long timestamp = result.get(CaptureResult.SENSOR_TIMESTAMP);
+                        if (timestamp != null) nativeAnalysisResult(out.analysis.lease, timestamp, KilnCameraMetadata.flashState(result));
+                    }
                     final Integer af = result.get(CaptureResult.CONTROL_AF_STATE), ae = result.get(CaptureResult.CONTROL_AE_STATE);
                     final Integer awb = result.get(CaptureResult.CONTROL_AWB_STATE);
                     final Integer resultAe = result.get(CaptureResult.CONTROL_AE_MODE);
