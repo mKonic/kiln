@@ -2391,6 +2391,22 @@ namespace kiln::android {
         }
     }
 
+    static std::vector<std::uint8_t> WriteStillExif(std::span<const std::uint8_t> bytes, int tag,
+                                                    const std::optional<media::StillLocation>& location) {
+        auto* env = jvm::Env();
+        static const auto cls = jvm::FindClass("dev/kiln/KilnCameraStillExif");
+        const auto rewrite = jvm::detail::StaticMethod(env, cls.get(), "rewrite", "([BILjava/lang/String;ZDDDDJ)[B");
+        auto input = jvm::ToJava(env, bytes);
+        auto provider = jvm::ToJava(env, location ? location->provider : std::string{});
+        const auto none = std::numeric_limits<double>::quiet_NaN();
+        jvm::Local<jbyteArray> result(static_cast<jbyteArray>(env->CallStaticObjectMethod(cls.get(), rewrite, input.get(), jint(tag),
+            provider.get(), jboolean(location.has_value()), location ? location->latitude : 0.0, location ? location->longitude : 0.0,
+            location ? location->altitudeMeters.value_or(none) : none, location ? location->speedMetersPerSecond.value_or(none) : none,
+            jlong(location ? location->timeMillis.value_or(-1) : -1))), env);
+        jvm::Check(env);
+        return result ? jvm::ToBytes(env, result.get()) : std::vector<std::uint8_t>{};
+    }
+
     void InstallCamera() {
         InstallCameraExtensionQuery();
         InstallCameraHighSpeedQuery();
@@ -2468,6 +2484,7 @@ namespace kiln::android {
         h.bindRecordingSource = BindRecordingSource;
         h.createCompositor = CreateCameraCompositor;
         h.saveStillMediaStore = StoreCameraStill;
+        h.writeStillExif = WriteStillExif;
         InstallCameraOverlay();
         media::SetCameraHost(std::move(h));
     }

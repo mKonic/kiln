@@ -1737,6 +1737,9 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   or flush the stream. A stream save has no output URI. JPEG crops and gain maps follow the
   same rules as file output; saving a DNG does not crop Bayer pixels. C exposes
   `kiln_camera_take_picture_to`; kiln++ and Rust provide corresponding methods.
+  `jpegMetadata` can explicitly set GPS location and reverse the image horizontally or vertically
+  in EXIF without re-encoding the JPEG. It applies to a saved JPEG (including one in MediaStore
+  or a stream), not in-memory bytes or DNG. C uses `kiln_camera_take_picture_to_with_metadata`.
 * **Controls.** `SetZoomRatio`, `SetLinearZoom`, `EnableTorch`,
   `SetExposureCompensationIndex`, `StartFocusAndMetering` and `CancelFocusAndMetering` follow
   CameraX's rules:

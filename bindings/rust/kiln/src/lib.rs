@@ -41,7 +41,7 @@ mod offline_drm;
 pub use offline_drm::{OfflineDrmCall, OfflineDrmError, OfflineDrmLicenses, OfflineDrmStatus};
 mod recording;
 pub use recording::{MediaStoreValue, RecordingDestination, RecordingOptions};
-pub use camera_extensions::StillDestination;
+pub use camera_extensions::{StillDestination, StillLocation, StillSaveMetadata};
 
 use std::ffi::{c_void, CStr, CString};
 use std::panic::Location;

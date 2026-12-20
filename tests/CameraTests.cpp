@@ -4814,6 +4814,29 @@ TEST(CameraViewPortJpegCropsPixelsAndRepairsExifInEitherByteOrder) {
     }
 }
 
+
+TEST(CameraSavedJpegExifComposesBothDisplayFlipsAndPreservesRasterBytes) {
+    namespace md = kiln::media::detail;
+    const auto jpeg = [](std::uint8_t tag) {
+        return std::vector<std::uint8_t>{0xff,0xd8, 0xff,0xe1, 0,34, 'E','x','i','f',0,0,
+            'I','I',42,0,8,0,0,0, 1,0, 0x12,1,3,0,1,0,0,0, tag,0,0,0, 0,0,0,0,
+            0xff,0xc0,0,8,8,0,3,0,4,0, 0xff,0xd9};
+    };
+    const int horizontal[]{2,1,4,3,6,5,8,7}, vertical[]{4,3,2,1,8,7,6,5}, both[]{3,4,1,2,7,8,5,6};
+    for (int i = 0; i < 8; ++i) {
+        const auto bytes = jpeg(std::uint8_t(i + 1));
+        CHECK(md::CameraSavedJpegOrientation(bytes, {4,3}, 90, true, false) == horizontal[i]);
+        CHECK(md::CameraSavedJpegOrientation(bytes, {4,3}, 90, false, true) == vertical[i]);
+        CHECK(md::CameraSavedJpegOrientation(bytes, {4,3}, 90, true, true) == both[i]);
+    }
+    const auto src = jpeg(6);
+    auto writer = jpeg(5);
+    writer.back() = 0xc0; // Only the platform-written EXIF is taken; its raster bytes are ignored.
+    CHECK(md::ReplaceCameraJpegExif(src,writer,false)==jpeg(5));
+    const std::vector<std::uint8_t> baked{0xff,0xd8, 0xff,0xc0,0,8,8,0,4,0,3,0, 0xff,0xd9};
+    CHECK(md::CameraSavedJpegOrientation(baked, {4,3}, 90, false, false) == 1);
+}
+
 TEST(CameraViewPortUltraHdrExifPreservesTheEncoderMpfOffsetBase) {
     namespace md = kiln::media::detail;
     const std::vector<std::uint8_t> exif{0xff,0xd8, 0xff,0xe1, 0,34, 'E','x','i','f',0,0,

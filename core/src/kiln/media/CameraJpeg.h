@@ -19,6 +19,11 @@ namespace kiln::media::detail {
     std::optional<CameraJpegViewPort> MapCameraJpegViewPort(std::span<const std::uint8_t>, ui::IntRect crop,
         ui::IntSize sensorSize, int requestedRotation);
 
+    // Compose optional display-space flips onto the original EXIF orientation (or the
+    // packet rotation when the HAL did not supply it). The return value is a TIFF tag (1–8).
+    std::optional<int> CameraSavedJpegOrientation(std::span<const std::uint8_t>, ui::IntSize sensorSize,
+        int requestedRotation, bool horizontal, bool vertical);
+
     // Region in the original sensor geometry. Keeps the original JPEG orientation and exposure
     // metadata, but updates dimensions and discards a stale EXIF thumbnail.
     std::vector<std::uint8_t> CropCameraJpeg(std::span<const std::uint8_t>, ui::IntRect crop, ui::IntSize sensorSize,
@@ -26,4 +31,6 @@ namespace kiln::media::detail {
 
     std::vector<std::uint8_t> FinishCroppedCameraJpeg(std::span<const std::uint8_t> source,
         std::vector<std::uint8_t> encoded, ui::IntSize size, bool retainsGainMap);
+    std::vector<std::uint8_t> ReplaceCameraJpegExif(std::vector<std::uint8_t> originalRaster,
+        std::span<const std::uint8_t> rewrittenExifCopy, bool retainsGainMap);
 }

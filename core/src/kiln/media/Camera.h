@@ -286,12 +286,24 @@ namespace kiln::media {
     };
     using StillSaveTarget = std::variant<std::monostate, MediaStoreStillOutput, StillOutputStream>;
 
+    struct StillLocation {
+        double latitude = 0, longitude = 0;
+        std::optional<double> altitudeMeters, speedMetersPerSecond;
+        std::optional<std::int64_t> timeMillis;
+        std::string provider;
+    };
+    struct StillSaveMetadata {
+        bool reversedHorizontal = false, reversedVertical = false;
+        std::optional<StillLocation> location;
+    };
+
     // Where each picture goes. Empty paths return bytes unless a save target is specified. For Raw, file is
     // the DNG target; in RawJpeg, file is the JPEG target and rawFile is the DNG target.
     struct OutputFileOptions {
         std::string file;
         std::string rawFile;
         StillSaveTarget target, rawTarget;
+        std::optional<StillSaveMetadata> jpegMetadata; // only applied to a saved JPEG, including Ultra HDR
     };
     struct ImageCaptureResult {
         // ImageCaptureException's codes.
@@ -734,6 +746,8 @@ namespace kiln::media {
         kiln::Function<bool()> activeCameraResume; // Platform’s foreground active-resume policy.
         // Publish exactly one owned pending row; failure must remove that row. Runs on I/O.
         kiln::Function<std::string(const MediaStoreStillOutput&, std::span<const std::uint8_t>, bool raw)> saveStillMediaStore;
+        // Return an EXIF-written JPEG copy, not the final bitstream; called on the capture I/O executor.
+        kiln::Function<std::vector<std::uint8_t>(std::span<const std::uint8_t>, int exifTag, const std::optional<StillLocation>&)> writeStillExif;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();

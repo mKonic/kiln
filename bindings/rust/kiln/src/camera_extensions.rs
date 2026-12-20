@@ -246,6 +246,23 @@ pub enum StillDestination<'a> {
     Stream(Box<dyn FnMut(&[u8]) -> bool + Send>),
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct StillLocation<'a> {
+    pub latitude: f64,
+    pub longitude: f64,
+    pub altitude_meters: Option<f64>,
+    pub speed_meters_per_second: Option<f64>,
+    pub time_ms: Option<i64>,
+    pub provider: Option<&'a str>,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StillSaveMetadata<'a> {
+    pub reversed_horizontal: bool,
+    pub reversed_vertical: bool,
+    pub location: Option<StillLocation<'a>>,
+}
+
 fn pack_still_destination(destination: StillDestination<'_>) -> (sys::kiln_camera_still_destination, Option<CStrBuf>, Vec<CStrBuf>, Vec<sys::kiln_media_store_value>) {
     use sys::kiln_camera_still_destination_kind::*;
     let mut out = sys::kiln_camera_still_destination::default();
@@ -282,7 +299,32 @@ impl Camera {
     /// Save independently to file, a new MediaStore row, a caller stream, or memory.
     /// Non-paired capture must use `StillDestination::Memory` for `raw`.
     pub fn take_picture_to(&self, primary: StillDestination<'_>, raw: StillDestination<'_>, display_rotation: i32,
+            listener: impl for<'a> FnMut(PictureEventWithDng<'a>, FlashState, sys::kiln_camera_picture_crops) + 'static) {
+        self.take_picture_to_with_metadata(primary, raw, display_rotation, None, listener);
+    }
+
+    /// Attach explicit EXIF metadata to a saved JPEG without changing the JPEG raster or DNG.
+    pub fn take_picture_to_with_metadata(&self, primary: StillDestination<'_>, raw: StillDestination<'_>, display_rotation: i32,
+            metadata: Option<StillSaveMetadata<'_>>,
             mut listener: impl for<'a> FnMut(PictureEventWithDng<'a>, FlashState, sys::kiln_camera_picture_crops) + 'static) {
+        let provider = metadata.and_then(|m| m.location).and_then(|l| l.provider).map(CStrBuf::new);
+        let metadata = metadata.map(|m| {
+            let mut out = sys::kiln_camera_still_metadata { reversed_horizontal: m.reversed_horizontal,
+                reversed_vertical: m.reversed_vertical, ..Default::default() };
+            if let Some(l) = m.location {
+                out.has_location = true;
+                out.latitude = l.latitude;
+                out.longitude = l.longitude;
+                out.has_altitude = l.altitude_meters.is_some();
+                out.altitude_meters = l.altitude_meters.unwrap_or_default();
+                out.has_speed = l.speed_meters_per_second.is_some();
+                out.speed_meters_per_second = l.speed_meters_per_second.unwrap_or_default();
+                out.has_time = l.time_ms.is_some();
+                out.time_ms = l.time_ms.unwrap_or_default();
+                out.provider = provider.as_ref().map_or(std::ptr::null(), CStrBuf::ptr);
+            }
+            out
+        });
         let (primary, _primary_name, _primary_strings, _primary_columns) = pack_still_destination(primary);
         let (raw, _raw_name, _raw_strings, _raw_columns) = pack_still_destination(raw);
         let callback = move |p: *const sys::kiln_camera_picture_event_with_dng, flash: i32, crops| {
@@ -290,7 +332,8 @@ impl Camera {
                 listener(event, FlashState::from_capture_value(flash), crops);
             }
         };
-        unsafe { sys::kiln_camera_take_picture_to(self.0, primary, raw, display_rotation, callback.into_callback()) };
+        unsafe { sys::kiln_camera_take_picture_to_with_metadata(self.0, primary, raw, display_rotation,
+            metadata.as_ref().map_or(std::ptr::null(), std::ptr::from_ref), callback.into_callback()) };
     }
 
     /// Call on the UI thread before selecting SCREEN on an ordinary front camera.

@@ -822,6 +822,10 @@ namespace kpp {
                            Callback<kiln_fn_camera_picture_event_with_crops> listener, int32_t displayRotation = 0) {
             kiln_camera_take_picture_to(m_C, primary, raw, displayRotation, listener.release());
         }
+        void takePictureTo(kiln_camera_still_destination primary, kiln_camera_still_destination raw, const kiln_camera_still_metadata& metadata,
+                           Callback<kiln_fn_camera_picture_event_with_crops> listener, int32_t displayRotation = 0) {
+            kiln_camera_take_picture_to_with_metadata(m_C, primary, raw, displayRotation, &metadata, listener.release());
+        }
         void takePictureWithCrops(const char* file, const char* rawFile, Callback<kiln_fn_camera_picture_event_with_crops> listener,
                                  int32_t displayRotation = 0) {
             kiln_camera_take_picture_with_crops(m_C, file, rawFile, displayRotation, listener.release());

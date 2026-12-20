@@ -1773,6 +1773,18 @@ typedef struct kiln_camera_still_destination {
 KILN_API void kiln_camera_take_picture_to(kiln_camera* camera, kiln_camera_still_destination primary,
                                          kiln_camera_still_destination raw, int32_t rotation,
                                          kiln_fn_camera_picture_event_with_crops listener);
+
+typedef struct kiln_camera_still_metadata {
+    bool reversed_horizontal, reversed_vertical;
+    bool has_location, has_altitude, has_speed, has_time;
+    double latitude, longitude, altitude_meters, speed_meters_per_second;
+    int64_t time_ms;
+    const char* provider;
+} kiln_camera_still_metadata;
+// Metadata is copied and applies only to the saved JPEG; memory bytes and DNG are untouched.
+KILN_API void kiln_camera_take_picture_to_with_metadata(kiln_camera* camera, kiln_camera_still_destination primary,
+    kiln_camera_still_destination raw, int32_t rotation, const kiln_camera_still_metadata* metadata,
+    kiln_fn_camera_picture_event_with_crops listener);
 typedef struct kiln_recording_options {
     size_t size;
     int32_t destination;            /* kiln_recording_destination_kind */

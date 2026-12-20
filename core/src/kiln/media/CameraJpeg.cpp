@@ -127,6 +127,22 @@ namespace kiln::media::detail {
         return std::nullopt;
     }
 
+    std::optional<int> CameraSavedJpegOrientation(std::span<const std::uint8_t> jpeg, ui::IntSize sensor,
+            int rotation, bool horizontal, bool vertical) {
+        auto orientation = gfx::FindExifOrientation(jpeg);
+        if (!orientation) {
+            if (const auto mapped = MapCameraJpegViewPort(jpeg, {0,0,sensor.width,sensor.height}, sensor, rotation))
+                orientation = gfx::ExifOrientation{false, mapped->rotationDegrees};
+        }
+        if (!orientation) return std::nullopt;
+        auto o = *orientation;
+        if (horizontal) { o.flipped = !o.flipped; o.rotationDegrees = (360 - o.rotationDegrees) % 360; }
+        if (vertical) { o.flipped = !o.flipped; o.rotationDegrees = (540 - o.rotationDegrees) % 360; }
+        for (int tag = 1; tag <= 8; ++tag)
+            if (gfx::OrientationFromTag(tag) == o) return tag;
+        return std::nullopt;
+    }
+
     namespace {
         // MP-entry offsets are TIFF-relative. Prepending EXIF moves the TIFF base and the
         // auxiliary JPEGs together; removing EXIF after MPF also changes their relative offsets.
@@ -209,6 +225,19 @@ namespace kiln::media::detail {
             MoveCroppedExif(std::move(exif), encoded, size);
         }
         return encoded;
+    }
+
+    std::vector<std::uint8_t> ReplaceCameraJpegExif(std::vector<std::uint8_t> original,
+            std::span<const std::uint8_t> rewritten, bool gainMap) {
+        auto exif = SplitExif(rewritten, false).exif;
+        if (exif.empty()) throw std::runtime_error("The rewritten JPEG has no EXIF metadata.");
+        std::size_t lateExif = 0;
+        const auto oldExifSize = SplitExif(original, false, &lateExif).exif.size();
+        if (gainMap && !ResizeMpfForExif(original, std::int64_t(exif.size()) - std::int64_t(oldExifSize), lateExif))
+            throw std::runtime_error("The saved JPEG did not retain a usable gain map.");
+        if (oldExifSize) original = SplitExif(original).picture;
+        original.insert(original.begin() + 2, exif.begin(), exif.end());
+        return original;
     }
 
     std::vector<std::uint8_t> CropCameraJpeg(std::span<const std::uint8_t> jpeg, ui::IntRect crop, ui::IntSize sensor,

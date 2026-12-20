@@ -3003,15 +3003,19 @@ namespace kiln::media {
                 const auto snapshotAspect = picture.snapshotAspect;
                 const bool gainMap = picture.gainMap;
                 const bool hasSnapshotCrop = snapshotAspect.width > 0;
-                const bool cropSavedJpeg = (!picture.output.file.empty() || HasStillTarget(picture.output.target)) && (hasSnapshotCrop ||
+                const bool saveJpeg = i->options.imageCapture->outputFormat != ImageCaptureFormat::Raw &&
+                    (!picture.output.file.empty() || HasStillTarget(picture.output.target));
+                const bool cropSavedJpeg = saveJpeg && (hasSnapshotCrop ||
                     (!crop.Empty() && crop != ui::IntRect{0, 0, jpegSize.width, jpegSize.height}));
+                const auto metadata = saveJpeg ? std::exchange(picture.output.jpegMetadata, {}) : std::nullopt;
+                const bool uprightSnapshot = i->TakesSnapshots();
                 // A second encoding uses the app's quality. The sensor's first encode
                 // uses the capture mode default when the saved file needs a real crop.
                 const int cameraJpegQuality = cropSavedJpeg ? (maxQuality ? 100 : 95) : jpegQuality;
-                kiln::Function<void(std::vector<std::uint8_t>, std::vector<std::uint8_t>, std::string)> finish =
-                    [weak, output = std::move(picture.output), shot, progress, precapture, afTrigger, orientation, crop, jpegSize, rawCrop,
-                     snapshotAspect, cropSavedJpeg]
-                    (std::vector<std::uint8_t> dng, std::vector<std::uint8_t> jpeg, std::string error) mutable {
+                auto deliver = [weak, output = std::move(picture.output), shot, progress, precapture, afTrigger, orientation, crop, jpegSize, rawCrop,
+                                snapshotAspect, postProcessing = cropSavedJpeg || bool(metadata)]
+                    (std::vector<std::uint8_t> dng, std::vector<std::uint8_t> jpeg, std::string error,
+                     ImageCaptureResult::Error failure = ImageCaptureResult::Error::CaptureFailed) mutable {
                     auto i = weak.lock();
                     if (!i || i->inflight != shot) return;
                     // CameraX emits the final progress before the image if processing was seen.
@@ -3039,12 +3043,12 @@ namespace kiln::media {
                     const bool jpegFailed = !rawOnly && jpeg.empty();
                     const bool rawFailed = (rawOnly || rawJpeg) && dng.empty();
                     if (jpegFailed || rawFailed) {
-                        r.error = ImageCaptureResult::Error::CaptureFailed;
+                        r.error = failure;
                         r.message = error.empty() ? "Capture failed." : error;
                     }
-                    // Preserve the independently captured Bayer file even if cropping the
+                    // Preserve the independently captured Bayer file even if preparing the
                     // paired JPEG fails. The result still reports the JPEG error.
-                    if (r.error == ImageCaptureResult::Error::None || (cropSavedJpeg && rawJpeg && !rawFailed)) {
+                    if (r.error == ImageCaptureResult::Error::None || (postProcessing && rawJpeg && !rawFailed)) {
                         r.flashState = shot->flashState;
                         if (!rawOnly && !jpegFailed) {
                             if (output.file.empty() && !HasStillTarget(output.target)) {
@@ -3102,38 +3106,51 @@ namespace kiln::media {
                 auto flash = [shot = std::weak_ptr(shot)](FlashState value) {
                     if (auto active = shot.lock()) active->flashState = value;
                 };
-                if (cropSavedJpeg) {
-                    finish = [crop, jpegSize, orientation, jpegQuality, gainMap, snapshotAspect,
-                              done = std::make_shared<decltype(finish)>(std::move(finish))](auto dng, auto bytes, auto error) {
+                kiln::Function<void(std::vector<std::uint8_t>, std::vector<std::uint8_t>, std::string)> finish;
+                if (cropSavedJpeg || metadata) {
+                    finish = [crop, jpegSize, orientation, jpegQuality, gainMap, snapshotAspect, uprightSnapshot, cropSavedJpeg, metadata,
+                              done = std::make_shared<decltype(deliver)>(std::move(deliver))](auto dng, auto bytes, auto error) {
                         if (bytes.empty()) { (*done)(std::move(dng), {}, std::move(error)); return; }
-                        OffMainThread([crop, jpegSize, orientation, jpegQuality, gainMap, snapshotAspect, bytes = std::move(bytes),
-                                       encode = Host().encodeJpeg, cropHdr = Host().cropUltraHdrJpeg]() mutable {
+                        auto failure = std::make_shared<ImageCaptureResult::Error>(ImageCaptureResult::Error::CaptureFailed);
+                        OffMainThread([crop, jpegSize, orientation, jpegQuality, gainMap, snapshotAspect, uprightSnapshot, cropSavedJpeg, metadata,
+                                       bytes = std::move(bytes), failure, encode = Host().encodeJpeg, cropHdr = Host().cropUltraHdrJpeg,
+                                       rewriteExif = Host().writeStillExif]() mutable {
                             ui::IntSize source = jpegSize;
                             ui::IntRect region = crop;
                             int rotation = orientation;
-                            if (snapshotAspect.width > 0) {
+                            if (uprightSnapshot) {
                                 const auto raster = detail::CameraJpegRasterSize(bytes);
                                 if (!raster) throw std::runtime_error("The processed JPEG geometry could not be read.");
                                 source = *raster;
                                 rotation = 0;
-                                region = detail::CenteredStillCrop(*raster, snapshotAspect);
-                                if (region.GetSize() == *raster) return std::move(bytes);
+                                if (snapshotAspect.width > 0) region = detail::CenteredStillCrop(*raster, snapshotAspect);
                             }
-                            if (gainMap) {
-                                if (!cropHdr) throw std::runtime_error("Ultra HDR JPEG cropping is unavailable.");
-                                const auto mapped = detail::MapCameraJpegViewPort(bytes, region, source, rotation);
-                                if (!mapped) throw std::runtime_error("The JPEG geometry did not match the viewport's captured buffer.");
-                                return detail::FinishCroppedCameraJpeg(bytes, cropHdr(bytes, mapped->crop, jpegQuality),
-                                    mapped->crop.GetSize(), true);
+                            const auto tag = metadata ? detail::CameraSavedJpegOrientation(bytes, source, rotation,
+                                metadata->reversedHorizontal, metadata->reversedVertical) : std::nullopt;
+                            if (cropSavedJpeg && !region.Empty() && region.GetSize() != source) {
+                                if (gainMap) {
+                                    if (!cropHdr) throw std::runtime_error("Ultra HDR JPEG cropping is unavailable.");
+                                    const auto mapped = detail::MapCameraJpegViewPort(bytes, region, source, rotation);
+                                    if (!mapped) throw std::runtime_error("The JPEG geometry did not match the captured buffer.");
+                                    bytes = detail::FinishCroppedCameraJpeg(bytes, cropHdr(bytes, mapped->crop, jpegQuality), mapped->crop.GetSize(), true);
+                                } else {
+                                    bytes = detail::CropCameraJpeg(bytes, region, source, rotation, [&](const gfx::ImageBitmap& picture) {
+                                        return encode ? encode(picture, jpegQuality) : std::vector<std::uint8_t>{};
+                                    });
+                                }
                             }
-                            return detail::CropCameraJpeg(bytes, region, source, rotation, [&](const gfx::ImageBitmap& picture) {
-                                return encode(picture, jpegQuality);
-                            });
-                        }, [done, dng = std::move(dng)](auto bytes, auto message) mutable {
-                            (*done)(std::move(dng), std::move(bytes), std::move(message));
+                            if (metadata) {
+                                *failure = ImageCaptureResult::Error::FileIo;
+                                if (!rewriteExif || !tag) throw std::runtime_error("The JPEG save metadata could not be written.");
+                                auto rewritten = rewriteExif(bytes, *tag, metadata->location);
+                                return detail::ReplaceCameraJpegExif(std::move(bytes), rewritten, gainMap);
+                            }
+                            return std::move(bytes);
+                        }, [done, dng = std::move(dng), failure](auto bytes, auto message) mutable {
+                            (*done)(std::move(dng), std::move(bytes), std::move(message), *failure);
                         });
                     };
-                }
+                } else finish = std::move(deliver);
                 if (i->outputs.rawSize.width > 0) {
                     Host().captureRaw(i->handle, i->Request(), cameraJpegQuality, orientation,
                         { std::move(start), std::move(finish), std::move(flash) });
@@ -3297,6 +3314,16 @@ namespace kiln::media {
             (HasStillTarget(output.rawTarget) && m.options.imageCapture->outputFormat != ImageCaptureFormat::RawJpeg)) {
             if (callbacks.onFinished) callbacks.onFinished({ .error = ImageCaptureResult::Error::FileIo, .message = "Invalid still save destination." });
             return;
+        }
+        if (output.jpegMetadata && output.jpegMetadata->location) {
+            const auto& l = *output.jpegMetadata->location;
+            if (!std::isfinite(l.latitude) || std::abs(l.latitude) > 90 || !std::isfinite(l.longitude) || std::abs(l.longitude) > 180 ||
+                (l.altitudeMeters && !std::isfinite(*l.altitudeMeters)) ||
+                (l.speedMetersPerSecond && (!std::isfinite(*l.speedMetersPerSecond) || *l.speedMetersPerSecond < 0 ||
+                    *l.speedMetersPerSecond > std::numeric_limits<float>::max())) || (l.timeMillis && *l.timeMillis < 0)) {
+                if (callbacks.onFinished) callbacks.onFinished({ .error = ImageCaptureResult::Error::FileIo, .message = "Invalid still location." });
+                return;
+            }
         }
         // Snapshot orientation and crop at enqueue, not after another shot or 3A converges.
         // Explicit ViewPort geometry always wins over a still-only aspect.

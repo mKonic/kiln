@@ -2827,8 +2827,9 @@ namespace {
     }
 }
 
-KILN_API void kiln_camera_take_picture_to(kiln_camera* camera, kiln_camera_still_destination primary, kiln_camera_still_destination raw,
-                                         int32_t rotation, kiln_fn_camera_picture_event_with_crops listener) {
+KILN_API void kiln_camera_take_picture_to_with_metadata(kiln_camera* camera, kiln_camera_still_destination primary,
+    kiln_camera_still_destination raw, int32_t rotation, const kiln_camera_still_metadata* metadata,
+    kiln_fn_camera_picture_event_with_crops listener) {
     TRY {
         auto primaryWrite = Own(primary.write), rawWrite = Own(raw.write);
         auto receive = Own(listener);
@@ -2875,8 +2876,24 @@ KILN_API void kiln_camera_take_picture_to(kiln_camera* camera, kiln_camera_still
                                         .message = "Invalid still save destination." } }, KILN_CAMERA_FLASH_UNKNOWN, {});
             return;
         }
+        if (metadata) {
+            media::StillSaveMetadata record{ .reversedHorizontal = metadata->reversed_horizontal, .reversedVertical = metadata->reversed_vertical };
+            if (metadata->has_location) {
+                record.location = media::StillLocation{ .latitude = metadata->latitude, .longitude = metadata->longitude,
+                    .altitudeMeters = metadata->has_altitude ? std::optional{metadata->altitude_meters} : std::nullopt,
+                    .speedMetersPerSecond = metadata->has_speed ? std::optional{metadata->speed_meters_per_second} : std::nullopt,
+                    .timeMillis = metadata->has_time ? std::optional{metadata->time_ms} : std::nullopt,
+                    .provider = ToString(metadata->provider) };
+            }
+            output.jpegMetadata = std::move(record);
+        }
         TakeCameraPicture(camera, std::move(output), rotation, std::move(emit));
     } CATCH_VOID
+}
+
+KILN_API void kiln_camera_take_picture_to(kiln_camera* camera, kiln_camera_still_destination primary, kiln_camera_still_destination raw,
+                                         int32_t rotation, kiln_fn_camera_picture_event_with_crops listener) {
+    kiln_camera_take_picture_to_with_metadata(camera, primary, raw, rotation, nullptr, listener);
 }
 
 KILN_API void kiln_recording_options_init(kiln_recording_options* o) {
