@@ -702,6 +702,8 @@ namespace kiln::glance {
 
     // --- widgets ------------------------------------------------------------------------------
 
+    enum class WidgetUpdateStrategy { BackgroundSession, Immediate };
+
     struct GlanceAppWidget {
         SizeMode sizeMode = SizeMode::Single;
         std::vector<ui::Size> responsiveSizes;   // dp
@@ -724,6 +726,8 @@ namespace kiln::glance {
         kiln::Function<rt::Task<kiln::Function<void(const WidgetContext&)>>(int widgetCategory)> providePreview;
         SizeMode previewSizeMode = SizeMode::Single;
         std::vector<ui::Size> previewSizes;   // dp
+        // Immediate runs in the receiving process, publishes once, and keeps no composition.
+        WidgetUpdateStrategy updateStrategy = WidgetUpdateStrategy::BackgroundSession;
     };
     // provideContent: the content provideGlance provides.
     inline kiln::Function<void(const WidgetContext&)> ProvideContent(kiln::Function<void(const WidgetContext&)> content) { return content; }

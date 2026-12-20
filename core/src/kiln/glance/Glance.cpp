@@ -1236,6 +1236,23 @@ namespace kiln::glance {
         co_return std::unique_ptr<WidgetComposition>(new WidgetComposition(std::move(impl)));
     }
 
+    rt::Task<std::optional<detail::WidgetComposition::Frame>> detail::WidgetComposition::ComposeOnce(std::string widget,
+            WidgetContext context, std::vector<ui::Size> sizes, rt::Dispatcher& dispatcher, std::optional<std::string> lambda) {
+        auto composition = co_await Open(std::move(widget), std::move(context), std::move(sizes), dispatcher);
+        if (!composition) co_return std::nullopt;
+        auto initial = composition->Recompose();
+        if (!lambda || !initial || initial->drawing.failed) co_return initial;
+        auto& i = *composition->m_Impl;
+        try {
+            composition->AcceptFrame(); // accept the fresh lambda table without publishing the initial view
+            if (!composition->RunLambda(*lambda)) log::Warn("kiln", "widget {}: no action {} in the new composition", i.context.name, *lambda);
+            co_await composition->Refresh(); // force a post-action draw, even if no state changed
+            co_return composition->Recompose();
+        } catch (...) {
+            co_return Frame{ DrawingFailure(i.context.name, i.widget, i.context, std::current_exception()), i.sizes };
+        }
+    }
+
     std::optional<detail::WidgetComposition::Frame> detail::WidgetComposition::Recompose() {
         auto& i = *m_Impl;
         try {

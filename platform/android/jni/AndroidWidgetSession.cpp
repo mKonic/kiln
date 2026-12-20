@@ -146,7 +146,8 @@ namespace kiln::android {
             } retire{ session };
             const auto* widget = glance::FindWidget(key.first);
             auto input = g_Host.inputs(key.first, key.second);
-            if (!widget || !input) co_return work::Result::Success();
+            if (!widget || !input || widget->updateStrategy == glance::WidgetUpdateStrategy::Immediate)
+                co_return work::Result::Success();
             auto sizes = glance::SizesToDraw(*widget, input->launcherSizes, input->minimum);
             auto snapshots = ObserveSnapshots();
             session->StartDispatcher();
@@ -196,7 +197,8 @@ namespace kiln::android {
         }
 
         void Request(const std::string& name, int id, Event event) {
-            if (name.empty() || id <= 0 || !glance::FindWidget(name)) return;
+            const auto* widget = glance::FindWidget(name);
+            if (id <= 0 || !widget || widget->updateStrategy == glance::WidgetUpdateStrategy::Immediate) return;
             Key key{ name, id };
             if (auto it = g_Sessions.find(key); it != g_Sessions.end() && !it->second->stopped && !it->second->life.Expired(it->second->main.Now())) {
                 auto session = it->second;

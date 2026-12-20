@@ -758,3 +758,58 @@ TEST(GlanceRetainedWidgetPublishesStateAndLambdaWritesWithoutReloadingContent) {
     session.reset();
     CHECK(observed->disposed == 2);
 }
+
+TEST(GlanceImmediateWidgetPublishesOnlyTheRequestedDrawAndDisposesTheComposition) {
+    using glance::detail::WidgetComposition;
+    struct Counts { int loads = 0, remembers = 0, disposed = 0, actions = 0; };
+    auto observed = std::make_shared<Counts>();
+    const std::string widget = "only-once-test";
+    RegisterWidget(widget, {
+        .provideGlance = [observed](WidgetContext) -> rt::Task<kiln::Function<void(const WidgetContext&)>> {
+            ++observed->loads;
+            co_return [observed](const WidgetContext& ctx) {
+                auto& c = *rt::Composition::Current();
+                auto& count = c.RememberNew<rt::State<int>>({}, {}, int(ctx.size.width));
+                c.DisposableEffect({}, [observed] { ++observed->remembers; return [observed] { ++observed->disposed; }; });
+                Column({}, { HorizontalAlignment::Start, VerticalAlignment::Top }, [&] {
+                    Text(std::to_string(count.Get()));
+                    Button("Increment", LambdaAction([observed, &count] { ++observed->actions; count.Set(count.Get() + 1); }, "increment"));
+                });
+            };
+        },
+        .stateDefinition = nullptr,
+        .updateStrategy = WidgetUpdateStrategy::Immediate,
+    });
+    const auto* config = FindWidget(widget);
+    CHECK(config && config->updateStrategy == WidgetUpdateStrategy::Immediate);
+    rt::Dispatcher frames;
+    auto text = [](const std::optional<WidgetComposition::Frame>& frame) -> std::string {
+        if (!frame || frame->drawing.contents.empty()) return {};
+        return ReadText(ReadTree(frame->drawing.contents.front()).children.at(0)).text;
+    };
+    WidgetContext context{widget, 33};
+    auto first = Await(WidgetComposition::ComposeOnce(widget, context, {{100, 100}}, frames));
+    CHECK(text(first) == "100" && observed->loads == 1 && observed->disposed == 1 && observed->actions == 0);
+    if (!first || first->drawing.contents.empty()) return;
+    const auto initialTree = ReadTree(first->drawing.contents.front());
+    const auto* action = initialTree.children.at(1).Find(GlanceModifier::Item::Kind::Clickable);
+    CHECK(action && action->actionKind == int(Action::Kind::Lambda));
+    if (!action) return;
+    auto tap = Await(WidgetComposition::ComposeOnce(widget, context, {{100, 100}}, frames, action->actionKey));
+    CHECK(text(tap) == "101" && observed->loads == 2 && observed->disposed == 2 && observed->actions == 1);
+    auto resize = Await(WidgetComposition::ComposeOnce(widget, context, {{200, 100}}, frames));
+    CHECK(text(resize) == "200" && observed->loads == 3 && observed->disposed == 3 && observed->remembers == 3);
+    auto freshTap = Await(WidgetComposition::ComposeOnce(widget, context, {{200, 100}}, frames, action->actionKey));
+    CHECK(text(freshTap) == "201" && observed->loads == 4 && observed->disposed == 4 && observed->actions == 2);
+    CHECK(!Await(WidgetComposition::ComposeOnce("nonexistent-widget", context, {{100, 100}}, frames)));
+}
+
+TEST(GlanceCWidgetRegistrationKeepsTheDefaultAndCanOptIntoImmediateUpdates) {
+    kiln_fn_glance_content noop{ .call = [](void*, const char*, std::int32_t, float, float) {} };
+    kiln_glance_register_widget("retained-c-default", 0, noop);
+    kiln_glance_register_widget_with_update_strategy("immediate-c-explicit", 1, KILN_GLANCE_UPDATE_IMMEDIATE, noop);
+    const auto* retained = FindWidget("retained-c-default");
+    const auto* immediate = FindWidget("immediate-c-explicit");
+    CHECK(retained && retained->updateStrategy == WidgetUpdateStrategy::BackgroundSession);
+    CHECK(immediate && immediate->updateStrategy == WidgetUpdateStrategy::Immediate && immediate->sizeMode == SizeMode::Exact);
+}

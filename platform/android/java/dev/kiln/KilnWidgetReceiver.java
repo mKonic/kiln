@@ -42,6 +42,8 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
     private static native void requestSession(String widget, int appWidgetId, boolean resize);
     private static native void runLambda(String widget, int appWidgetId, String lambda);
     private static native void enteredIdle();
+    private static native boolean usesImmediateUpdate(String widget);
+    private static native void composeOnce(String widget, int appWidgetId, String lambda, Completion done);
     private static boolean watchingIdle;
     // Application callbacks can suspend independently of widget content.
     static native void runCallback(String widget, int appWidgetId, String key, byte[] params, Completion done);
@@ -70,26 +72,38 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
 
     /** Runs `count` pieces of work, then finishes the broadcast. */
     private static final class Pending {
-        private final BroadcastReceiver.PendingResult result;
+        private final Runnable finish;
         private int left;
-        Pending(BroadcastReceiver.PendingResult result, int count) {
-            this.result = result;
+        Pending(Runnable finish, int count) {
+            this.finish = finish;
             this.left = count;
-            if (count == 0) finish();
+            if (count == 0) finish.run();
         }
         void done() {
-            if (--left == 0) finish();
+            if (--left == 0) finish.run();
         }
-        private void finish() {
-            if (result != null) result.finish();
-        }
+    }
+
+    private Runnable holdBroadcast() {
+        BroadcastReceiver.PendingResult result = goAsync();
+        return result == null ? () -> {} : result::finish;
+    }
+
+    private static void composeOnce(String widget, int id, String lambda, Runnable after) {
+        String what = "immediate update of " + widget;
+        try { composeOnce(widget, id, lambda, completion(after, what)); }
+        catch (RuntimeException e) { Log.e("kiln", "widget: " + what, e); after.run(); }
     }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
         ensureLoaded(context);
         String name = widgetName(context);
-        if (name != null) for (int id : ids) requestSession(name, id, false);
+        if (name == null) return;
+        if (usesImmediateUpdate(name)) {
+            Pending pending = new Pending(holdBroadcast(), ids.length);
+            for (int id : ids) composeOnce(name, id, null, pending::done);
+        } else for (int id : ids) requestSession(name, id, false);
     }
 
     @Override
@@ -98,7 +112,8 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
         String name = widgetName(context);
         // GlanceAppWidget.resize: Single, and Responsive past API 31, need no redraw.
         if (name == null || !redrawsOnResize(name, Build.VERSION.SDK_INT)) return;
-        requestSession(name, id, true);
+        if (usesImmediateUpdate(name)) composeOnce(name, id, null, holdBroadcast());
+        else requestSession(name, id, true);
     }
 
     @Override
@@ -106,7 +121,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
         ensureLoaded(context);
         String name = widgetName(context);
         if (name == null) return;
-        Pending p = new Pending(goAsync(), ids.length);
+        Pending p = new Pending(holdBroadcast(), ids.length);
         for (int id : ids) deleted(name, id, completion(p::done, "delete " + name));
     }
 
@@ -118,14 +133,17 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
             int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0);
             String lambda = intent.getStringExtra(KilnGlance.EXTRA_LAMBDA);
             if (lambda != null) {
-                if (name != null) runLambda(name, id, lambda);
+                if (name != null) {
+                    if (usesImmediateUpdate(name)) composeOnce(name, id, lambda, holdBroadcast());
+                    else runLambda(name, id, lambda);
+                }
                 return;
             }
             Bundle params = intent.getBundleExtra(KilnGlance.EXTRA_PARAMS);
             if (params == null) params = new Bundle();
             // A toggle's new state (ActionCallbackBroadcastReceiver: ToggleableStateKey).
             if (intent.hasExtra(RemoteViews.EXTRA_CHECKED)) params.putBoolean(RemoteViews.EXTRA_CHECKED, intent.getBooleanExtra(RemoteViews.EXTRA_CHECKED, false));
-            Pending p = new Pending(goAsync(), 1);
+            Pending p = new Pending(holdBroadcast(), 1);
             final String widget = name;
             runCallback(name, id, intent.getStringExtra(KilnGlance.EXTRA_KEY), KilnGlance.bundleToParams(params), completion(() -> {
                         // Redrawn after its callback, as Glance does.
@@ -137,7 +155,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
             // Redrawn in the new language, as GlanceAppWidgetReceiver does, and after an update of
             // the app (MyPackageReplacedReceiver), whose layouts may have changed.
             ensureLoaded(context);
-            Pending p = new Pending(goAsync(), 1);
+            Pending p = new Pending(holdBroadcast(), 1);
             drawAll(context, widgetName(context), p::done);
             return;
         }
@@ -310,15 +328,28 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
         return out;
     }
 
-    /** Requests a refresh for each placed instance without holding a broadcast for drawing. */
+    /** An immediate update completes after publishing; a retained update completes on enqueue. */
     private static void drawAll(Context c, String name, Runnable after) {
+        ArrayList<Integer> ids = new ArrayList<>();
+        boolean immediate;
         try {
             if (c != null && name != null) {
                 AppWidgetManager manager = AppWidgetManager.getInstance(c);
                 for (ComponentName receiver : receivers(c, name))
-                    for (int id : manager.getAppWidgetIds(receiver)) requestSession(name, id, false);
+                    for (int id : manager.getAppWidgetIds(receiver)) ids.add(id);
             }
-        } finally { after.run(); }
+            immediate = !ids.isEmpty() && usesImmediateUpdate(name);
+        } catch (RuntimeException e) {
+            after.run();
+            throw e;
+        }
+        if (immediate) {
+            Pending pending = new Pending(after, ids.size());
+            for (int id : ids) composeOnce(name, id, null, pending::done);
+        } else {
+            try { for (int id : ids) requestSession(name, id, false); }
+            finally { after.run(); }
+        }
     }
 
     // --- glance::GlanceHost -----------------------------------------------------------------
@@ -333,7 +364,11 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         for (ComponentName r : receivers(c, name))
             for (int placed : manager.getAppWidgetIds(r))
-                if (placed == id) requestSession(name, id, false);
+                if (placed == id) {
+                    if (usesImmediateUpdate(name)) composeOnce(name, id, null, () -> {});
+                    else requestSession(name, id, false);
+                    return;
+                }
     }
 
     static int[] appWidgetIds(String name) {

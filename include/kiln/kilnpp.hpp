@@ -1365,6 +1365,9 @@ namespace kpp {
         template<typename F> void register_widget(const char* name, int32_t sizeMode, F&& content) {
             kiln_glance_register_widget(name, sizeMode, fn<kiln_fn_glance_content>(std::forward<F>(content)));
         }
+        template<typename F> void register_widget(const char* name, int32_t sizeMode, kiln_glance_update_strategy strategy, F&& content) {
+            kiln_glance_register_widget_with_update_strategy(name, sizeMode, strategy, fn<kiln_fn_glance_content>(std::forward<F>(content)));
+        }
         template<typename F> void register_action(const char* key, F&& action) {
             kiln_glance_register_action(key, fn<kiln_fn_glance_action>(std::forward<F>(action)));
         }

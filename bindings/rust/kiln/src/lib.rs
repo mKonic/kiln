@@ -1367,6 +1367,13 @@ pub fn glance_register_widget(name: &str, size_mode: i32, mut content: impl FnMu
     let cb = move |w: *const std::ffi::c_char, id: i32, width: f32, height: f32| content(&from_c(w), id, width, height);
     unsafe { sys::kiln_glance_register_widget(n.ptr(), size_mode, IntoCallback::<sys::kiln_fn_glance_content>::into_callback(cb)) }
 }
+/// Register a home-screen widget with an explicit update strategy.
+pub fn glance_register_widget_with_update_strategy(name: &str, size_mode: i32, strategy: sys::kiln_glance_update_strategy,
+    mut content: impl FnMut(&str, i32, f32, f32) + 'static) {
+    let n = CStrBuf::new(name);
+    let cb = move |w: *const std::ffi::c_char, id: i32, width: f32, height: f32| content(&from_c(w), id, width, height);
+    unsafe { sys::kiln_glance_register_widget_with_update_strategy(n.ptr(), size_mode, strategy, IntoCallback::<sys::kiln_fn_glance_content>::into_callback(cb)) }
+}
 /// `action(widget, app_widget_id, params, checked)`; checked is -1 unless a check box changed.
 pub fn glance_register_action(key: &str, mut action: impl FnMut(&str, i32, &str, i32) + 'static) {
     let k = CStrBuf::new(key);

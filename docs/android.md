@@ -661,7 +661,11 @@ g::ActionCallbackRegistration tap("tap", [](const g::ActionContext&) { ++taps; }
   opening the activity. Sessions normally expire 45 seconds after their first published view;
   late actions can extend them. When the screen is off or Android enters idle mode, the session
   has at most five seconds left. Use the widget's datastore
-  for values that must survive expiry or process death. Application action callbacks may also be
+  for values that must survive expiry or process death. With `WidgetUpdateStrategy::Immediate`,
+  Android draws and publishes once per update in the current process, without a background worker.
+  A lambda action rebuilds its composition, runs the action, and publishes the updated view without
+  keeping the composition alive. Use `KILN_GLANCE_UPDATE_IMMEDIATE` with the C, kiln++, or Rust
+  registration that accepts a strategy. Application action callbacks may also be
   coroutines (`rt::Task<>(ActionContext)`); the widget refreshes when they finish. When the content
   throws, the widget shows Glance's "Can't show content" view, in the launcher's language,
   unless the widget sets `onCompositionError` or an `errorUiLayout` of its own.

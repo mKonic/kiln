@@ -4026,10 +4026,15 @@ KILN_API void kiln_glance_check_box(bool checked, kiln_glance_action onChange, c
     TRY { gl::CheckBox(checked, GlanceAction(onChange), GlanceModifierOf(m), ToString(text)); } CATCH_VOID
 }
 KILN_API void kiln_glance_register_widget(const char* name, int32_t sizeMode, kiln_fn_glance_content content) {
+    kiln_glance_register_widget_with_update_strategy(name, sizeMode, KILN_GLANCE_UPDATE_BACKGROUND_SESSION, content);
+}
+KILN_API void kiln_glance_register_widget_with_update_strategy(const char* name, int32_t sizeMode,
+    kiln_glance_update_strategy strategy, kiln_fn_glance_content content) {
     auto owned = kiln::capi::Own(content);
     TRY {
         gl::GlanceAppWidget w;
         w.sizeMode = sizeMode == 1 ? gl::SizeMode::Exact : gl::SizeMode::Single;
+        if (strategy == KILN_GLANCE_UPDATE_IMMEDIATE) w.updateStrategy = gl::WidgetUpdateStrategy::Immediate;
         w.content = [owned](const gl::WidgetContext& c) {
             kiln::capi::CallbackScope scope;
             owned->f.call(owned->f.user, c.name.c_str(), c.appWidgetId, c.size.width, c.size.height);

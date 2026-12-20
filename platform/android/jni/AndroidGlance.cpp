@@ -95,6 +95,31 @@ namespace kiln::android {
 
         void IdleJni(JNIEnv*, jclass) { WidgetSessionsEnteredIdle(); }
 
+        jboolean ImmediateJni(JNIEnv* env, jclass, jstring name) {
+            const auto* widget = glance::FindWidget(jvm::ToString(env, name));
+            return widget && widget->updateStrategy == glance::WidgetUpdateStrategy::Immediate ? JNI_TRUE : JNI_FALSE;
+        }
+
+        rt::Task<Result> ComposeOnceTask(std::string name, int id, std::optional<std::string> lambda) {
+            const auto* widget = glance::FindWidget(name);
+            auto inputs = ReadSessionInputs(name, id);
+            if (!widget || !inputs || widget->updateStrategy != glance::WidgetUpdateStrategy::Immediate) co_return std::nullopt;
+            auto sizes = glance::SizesToDraw(*widget, inputs->launcherSizes, inputs->minimum);
+            rt::Dispatcher frames;
+            if (auto frame = co_await glance::detail::WidgetComposition::ComposeOnce(name,
+                    {name, id, {}, std::move(inputs->options)}, std::move(sizes), frames, std::move(lambda)))
+                PublishFrame(name, id, *frame);
+            co_return std::nullopt;
+        }
+
+        void ComposeOnceJni(JNIEnv* env, jclass, jstring name, jint id, jstring lambda, jobject done) {
+            try {
+                std::optional<std::string> key;
+                if (lambda) key = jvm::ToString(env, lambda);
+                jvm::detail::StartTask(env, done, ComposeOnceTask(jvm::ToString(env, name), int(id), std::move(key)));
+            } catch (...) { jvm::ThrowCurrent(env); }
+        }
+
         rt::Task<Result> CallbackTask(glance::ActionContext c, std::optional<std::string> key) {
             const std::string k = key.value_or("");
             if (!co_await glance::RunActionCallback(k, c))
@@ -151,6 +176,8 @@ namespace kiln::android {
                 { "requestSession", "(Ljava/lang/String;IZ)V", reinterpret_cast<void*>(&RequestJni) },
                 { "runLambda", "(Ljava/lang/String;ILjava/lang/String;)V", reinterpret_cast<void*>(&LambdaJni) },
                 { "enteredIdle", "()V", reinterpret_cast<void*>(&IdleJni) },
+                { "usesImmediateUpdate", "(Ljava/lang/String;)Z", reinterpret_cast<void*>(&ImmediateJni) },
+                { "composeOnce", "(Ljava/lang/String;ILjava/lang/String;Ldev/kiln/bridge/Completion;)V", reinterpret_cast<void*>(&ComposeOnceJni) },
                 { "runCallback", "(Ljava/lang/String;ILjava/lang/String;[BLdev/kiln/bridge/Completion;)V", reinterpret_cast<void*>(&RunCallbackJni) },
                 { "deleted", "(Ljava/lang/String;ILdev/kiln/bridge/Completion;)V", reinterpret_cast<void*>(&DeletedJni) },
                 { "redrawsOnResize", "(Ljava/lang/String;I)Z", reinterpret_cast<void*>(&RedrawsOnResizeJni) },

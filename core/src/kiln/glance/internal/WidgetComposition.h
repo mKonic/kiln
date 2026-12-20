@@ -15,6 +15,10 @@ namespace kiln::glance::detail {
 
         static rt::Task<std::unique_ptr<WidgetComposition>> Open(std::string widget, WidgetContext context,
             std::vector<ui::Size> sizes, rt::Dispatcher& dispatcher);
+        // Open a new composition and return only its initial or post-lambda drawing. No
+        // remembered objects, effects or lambda table outlive the request.
+        static rt::Task<std::optional<Frame>> ComposeOnce(std::string widget, WidgetContext context,
+            std::vector<ui::Size> sizes, rt::Dispatcher& dispatcher, std::optional<std::string> lambda = {});
         ~WidgetComposition();
         // Call only after Android successfully publishes (or reuses) the returned drawing.
         void AcceptFrame();

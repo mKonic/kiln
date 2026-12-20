@@ -639,6 +639,11 @@ KILN_API void kiln_glance_check_box(bool checked, kiln_glance_action on_checked_
 typedef struct kiln_fn_glance_content { void (*call)(void* user, const char* widget, int32_t app_widget_id, float width_dp, float height_dp); void* user; void (*drop)(void* user); } kiln_fn_glance_content;
 typedef struct kiln_fn_glance_action { void (*call)(void* user, const char* widget, int32_t app_widget_id, const char* params, int32_t checked /* -1, 0, 1 */); void* user; void (*drop)(void* user); } kiln_fn_glance_action;
 KILN_API void kiln_glance_register_widget(const char* name, int32_t size_mode, kiln_fn_glance_content content);
+typedef enum kiln_glance_update_strategy {
+    KILN_GLANCE_UPDATE_BACKGROUND_SESSION = 0, KILN_GLANCE_UPDATE_IMMEDIATE = 1
+} kiln_glance_update_strategy;
+KILN_API void kiln_glance_register_widget_with_update_strategy(const char* name, int32_t size_mode,
+    kiln_glance_update_strategy strategy, kiln_fn_glance_content content);
 KILN_API void kiln_glance_register_action(const char* key, kiln_fn_glance_action action);
 KILN_API void kiln_glance_update_all(const char* name);
 KILN_API bool kiln_glance_request_pin(const char* name);
