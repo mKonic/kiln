@@ -631,6 +631,11 @@ namespace kiln::media {
         int viewfinderRotation = 0;
         bool configuredPreview = false;
 
+        bool PreviewMirrored(CameraPreviewStream stream = CameraPreviewStream::Primary) const {
+            const auto* sensor = Physical(PreviewPhysicalId(stream));
+            return MirrorsLens(options.previewMirrorMode, sensor ? sensor->facing : info.facing);
+        }
+
         bool IsAnalysisViewfinder(CameraPreviewStream stream) const {
             return analysis->coordinates == AnalysisCoordinates::ViewReferenced && options.imageAnalysis->viewfinder == stream;
         }
@@ -643,7 +648,7 @@ namespace kiln::media {
                 const auto* sensor = Physical(sensorId);
                 const auto previewSize = stream == CameraPreviewStream::Primary ? outputs.previewSize : outputs.secondaryPreviewSize;
                 transform = detail::AnalysisSensorToView(sensor ? sensor->activeArray : info.activeArray, previewSize,
-                    viewfinderSize, viewfinderRotation, (sensor ? sensor->facing : info.facing) == LensFacing::Front,
+                    viewfinderSize, viewfinderRotation, PreviewMirrored(stream),
                     stream == CameraPreviewStream::Primary ? viewPortPreviewCrop.Value() : ui::IntRect{});
             }
             std::lock_guard lock(analysis->viewMutex);
@@ -680,6 +685,7 @@ namespace kiln::media {
         ui::IntRect viewPortStillCrop, viewPortVideoCrop, viewPortRawCrop;
         ui::IntSize viewPortPlannedPreview;
         rt::MutableStateFlow<ui::IntRect> viewPortPreviewCrop{ui::IntRect{}};
+        rt::MutableStateFlow<MirrorMode> previewMirrorMode{MirrorMode::OnFrontOnly};
         bool hlgPreview = false;
         ui::IntSize hlgPreviewSize;
         rt::MutableStateFlow<std::uint64_t> hlgDisplayOwner{0};
@@ -1500,7 +1506,7 @@ namespace kiln::media {
                 TryOpenAfterPreviewSetup();
                 return true;
             }
-            return stage->SetDisplay(display.surface, display.size, display.rotation, std::move(display.owner));
+            return stage->SetDisplay(display.surface, display.size, display.rotation, PreviewMirrored(), std::move(display.owner));
         }
 
         void PublishOpen(bool configured) {
@@ -1567,7 +1573,7 @@ namespace kiln::media {
                     stream.output = surface;
                     stream.outputSize = size;
                     stream.outputRotationDegrees = rotation;
-                    stream.outputMirrored = stream.frontFacing;
+                    stream.outputMirrored = i->PreviewMirrored();
                     auto stage = detail::StartHlgDisplayEffect(i->previewEffect, std::move(stream), std::move(owner),
                                                                i->NewHlgProcessorRetirement());
                     if (i->handle != handle) return;
@@ -1743,7 +1749,7 @@ namespace kiln::media {
             if (outputs.streamSharing) {
                 outputs.preview = {};
                 // An extension's producer can outlive its camera: its host closes the stream then.
-                if (auto shared = std::exchange(hlgSharedStage, {})) shared->SetDisplay({}, {}, 0, {});
+                if (auto shared = std::exchange(hlgSharedStage, {})) shared->SetDisplay({}, {}, 0, false, {});
                 else if (!Extended() && !hlgShared) outputs.streamSharing->Close();
                 outputs.streamSharing.reset();
                 if (auto stage = std::exchange(previewStage, {})) stage->Close();
@@ -2007,6 +2013,9 @@ namespace kiln::media {
             return;
         }
         m.options = options;
+        if (!IsMirrorMode(m.options.previewMirrorMode) || !Host().supportsPreviewMirrorMode || !Host().supportsPreviewMirrorMode())
+            m.options.previewMirrorMode = MirrorMode::OnFrontOnly;
+        m.previewMirrorMode.SetValue(m.options.previewMirrorMode);
         if (options.imageCapture) m.flashMode = options.imageCapture->flashMode;
         for (auto& c : Cameras())
             if (c.id == cameraId) m.info = c;
@@ -2590,6 +2599,23 @@ namespace kiln::media {
     const CameraState& Camera::State() const { return m_Impl->state.Value(); }
     rt::MutableStateFlow<CameraState>& Camera::StateFlow() { return m_Impl->state; }
     rt::MutableStateFlow<ui::IntRect>& Camera::PreviewCropFlow() { return m_Impl->viewPortPreviewCrop; }
+    const rt::MutableStateFlow<MirrorMode>& Camera::PreviewMirrorModeFlow() const { return m_Impl->previewMirrorMode; }
+    bool Camera::SetPreviewMirrorMode(MirrorMode mode) {
+        if (!IsMirrorMode(mode)) return false;
+        auto m = m_Impl;
+        if (m->disposed || !Host().supportsPreviewMirrorMode || !Host().supportsPreviewMirrorMode()) return false;
+        if (mode == m->options.previewMirrorMode) return true;
+        m->options.previewMirrorMode = mode;
+        const bool current = m->PreviewMirrored();
+        m->UpdateAnalysisView();
+        m->previewMirrorMode.SetValue(mode);
+        if (m->disposed || m->options.previewMirrorMode != mode) return true;
+        if (m->hlgPreview && !m->previewEffect && m->outputs.preview.nativeWindow && m->outputs.hlgDisplayMirrored != current) {
+            m->outputs.hlgDisplayMirrored = current;
+            m->Configure();
+        }
+        return true;
+    }
     bool Camera::SetExtensionStrength(int strength) {
         const Impl& m = *m_Impl;
         return strength >= 0 && strength <= 100 && m.open && m.state.Value().extensionStrength &&
@@ -3717,7 +3743,10 @@ namespace kiln::media {
         }
         window = surface;
         dimensions = size;
-        if (!secondary) m.outputs.embeddedPreview = embedded;
+        if (!secondary) {
+            m.outputs.embeddedPreview = embedded;
+            if (m.hlgPreview && !m.previewEffect) m.outputs.hlgDisplayMirrored = m.PreviewMirrored();
+        }
         if (!m.TryOpenAfterPreviewSetup()) m.Configure();
         if (detach && !m.HasPreview()) {
             m.OnExtensionRequestError(m.requestRevision, "The extension preview was detached.");

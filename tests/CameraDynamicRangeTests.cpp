@@ -500,6 +500,7 @@ TEST(CameraHlgPreviewEffectIsQueriedAtSensorSizeAndSurvivesRetiringSessions) {
             events = std::move(callbacks);
             return std::uint64_t(31 + opened);
         },
+        .supportsPreviewMirrorMode = [] { return true; },
     });
     detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> streams, const auto&) {
         ++queries;
@@ -531,11 +532,13 @@ TEST(CameraHlgPreviewEffectIsQueriedAtSensorSizeAndSurvivesRetiringSessions) {
         CHECK(stream.output.nativeWindow == first && stream.size == input && stream.outputSize == upright &&
               stream.dynamicRange == hlg && stream.cameraProfile == kHlg && stream.outputRotationDegrees == 90 &&
               stream.outputMirrored && stream.sensorToBuffer);
+        CHECK(camera.SetPreviewMirrorMode(MirrorMode::Off));
         auto rotated = std::make_shared<int>(2);
         auto* second = rotated.get();
         events.onProcessedDisplayPreview({second}, input, 0, std::move(rotated));
         CHECK(current.preview.nativeWindow == &processor->secondInput && processor->streams.size() == 2);
         CHECK(processor->stopped.empty() && !firstWindow.expired() && retiring.size() == 1);
+        CHECK(!processor->streams.back().outputMirrored && processor->streams.back().frontFacing && !current.hlgDisplayMirrored);
         auto old = events;
         CHECK(old.onDeviceFailure);
         if (!old.onDeviceFailure) return;
@@ -585,7 +588,7 @@ TEST(CameraHlgRecoveryWaitsForANewDisplayWindowWithoutFallingBack) {
     CameraHost::Callbacks events;
     using Size = kiln::ui::IntSize;
     SetCameraHost({
-        .cameras = [] { return std::vector<CameraInfo>{{.id="0",.previewSizes={{640,480}},.targetFrameRateRanges={{30,30}}}}; },
+        .cameras = [] { return std::vector<CameraInfo>{{.id="0",.facing=LensFacing::Back,.previewSizes={{640,480}},.targetFrameRateRanges={{30,30}}}}; },
         .open = [&](const auto&, auto) { ++regular; return std::uint64_t(0); },
         .configure = [&](auto id, const CameraOutputs& o, const CameraRequest&) {
             CHECK(id == std::uint64_t(opened) && !o.embeddedPreview);
@@ -599,7 +602,8 @@ TEST(CameraHlgRecoveryWaitsForANewDisplayWindowWithoutFallingBack) {
             CHECK((size==Size{640,480} && !encoder && !shared));
             events=std::move(callbacks);
             return std::uint64_t(++opened);
-        }
+        },
+        .supportsPreviewMirrorMode = [] { return true; },
     });
     {
         Camera camera("0", {.featureGroup=OrdinaryCameraFeatureGroup{.required={CameraGroupDynamicRange::Hlg10}}});
@@ -612,6 +616,9 @@ TEST(CameraHlgRecoveryWaitsForANewDisplayWindowWithoutFallingBack) {
         old.onDisplayPreview({&first},camera.PreviewSize());
         old.onOpened();
         CHECK(camera.State().type == CameraState::Type::Open && configured==1 && outputs.preview.nativeWindow==&first);
+        CHECK(outputs.hlgDisplayMirrored == false);
+        CHECK(camera.SetPreviewMirrorMode(MirrorMode::On));
+        CHECK(configured == 2 && outputs.preview.nativeWindow == &first && outputs.hlgDisplayMirrored == true);
         old.onDeviceFailure("display camera restarted");
         CHECK(binding.hlgDisplayOwner->Value()==0 && camera.State().type == CameraState::Type::PendingOpen && closed==1);
         clock.AdvanceTimeBy(std::chrono::milliseconds(500)); clock.RunPending();
@@ -619,11 +626,11 @@ TEST(CameraHlgRecoveryWaitsForANewDisplayWindowWithoutFallingBack) {
         old.onOpened();
         old.onDisplayPreview({&first},camera.PreviewSize());
         events.onOpened();
-        CHECK(configured==1 && camera.State().type == CameraState::Type::Opening);
+        CHECK(configured==2 && camera.State().type == CameraState::Type::Opening);
         events.onDisplayPreview({&second},camera.PreviewSize());
-        CHECK(configured==2 && outputs.preview.nativeWindow==&second && camera.State().type == CameraState::Type::Open);
+        CHECK(configured==3 && outputs.preview.nativeWindow==&second && outputs.hlgDisplayMirrored == true && camera.State().type == CameraState::Type::Open);
         old.onDisplayPreview({},{});
-        CHECK(outputs.preview.nativeWindow==&second && configured==2);
+        CHECK(outputs.preview.nativeWindow==&second && configured==3);
     }
     CHECK(opened==2 && closed==2 && regular==0);
 }

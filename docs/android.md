@@ -1709,6 +1709,11 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   `preferHigherResolution` also admits slower sizes Android reports separately; it does not enable
   the ultra-high-resolution sensor mode. With no selector, existing defaults are unchanged.
   C uses `kiln_remember_camera_with_resolutions` without changing any older options layout.
+* **Preview mirroring.** Preview mirrors front-facing cameras by default. On Android API 33 and
+  newer, set `CameraOptions::previewMirrorMode` or call `SetPreviewMirrorMode` to mirror either
+  all cameras or none. The same transform is used for taps and view-referenced analysis.
+  This does not mirror stills or recordings. C (`kiln_camera_set_preview_mirror_mode`), kiln++
+  and Rust can set the mode after remembering a camera, including before attaching its preview.
 * **ViewPort.** Set `CameraOptions::viewPort` to share one sensor crop across ordinary preview,
   analysis, JPEG (including Ultra HDR) and RAW. Choose an aspect ratio and target rotation, then fit the
   common field of view or crop it with center, start or end alignment. The preview displays that

@@ -61,6 +61,7 @@ final class KilnCameraSurfaceSession {
     private Set<CaptureRequest.Key<?>> keys = Set.of();
     private CameraDevice camera;
     private Surface preview, encoder;
+    private boolean displayMirrored;
     private AnalysisTarget analysis;
     private final Size jpegSize;
     private final boolean regularRecording;
@@ -254,7 +255,7 @@ final class KilnCameraSurfaceSession {
     }
 
     /** All JNI control calls run on the camera's dispatcher, Android's main looper. */
-    boolean setOutputs(Surface next, int width, int height, boolean embedded, long previewLease, Surface analysisSurface, long lease,
+    boolean setOutputs(Surface next, int width, int height, boolean embedded, boolean mirror, long previewLease, Surface analysisSurface, long lease,
                        int analysisWidth, int analysisHeight, long revision, float zoom, int[] values) {
         var nextAnalysis = analysisSurface == null ? null : new AnalysisTarget(analysisSurface, lease);
         var snapshot = new KilnCameraExtensionRequest(revision, zoom, values);
@@ -268,6 +269,7 @@ final class KilnCameraSurfaceSession {
         Surface old = preview;
         AnalysisTarget oldAnalysis = analysis;
         preview = next;
+        displayMirrored = mirror;
         if (next != null && previewLease != 0) previewLeases.put(next, previewLease);
         previewSize = next != null ? new Size(width, height) : null;
         analysis = nextAnalysis;
@@ -394,6 +396,9 @@ final class KilnCameraSurfaceSession {
             if (hlgPreview && Build.VERSION.SDK_INT >= 33) {
                 previewConfig.setDynamicRangeProfile(DynamicRangeProfiles.HLG10);
                 if (sharedHlg) previewConfig.setTimestampBase(OutputConfiguration.TIMESTAMP_BASE_SENSOR);
+                // Only the direct display target may be mirrored by Camera2. A processor
+                // applies its own output mirror and must see a sensor-oriented input.
+                previewConfig.setMirrorMode(displayMirrored ? OutputConfiguration.MIRROR_MODE_H : OutputConfiguration.MIRROR_MODE_NONE);
             }
             if (role != 0 && Build.VERSION.SDK_INT >= 33) Api33.setRole(previewConfig, role);
             surfaces.add(previewConfig);

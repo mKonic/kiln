@@ -39,6 +39,15 @@ impl CameraOptions {
     }
 }
 
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum CameraMirrorMode {
+    Off = 0,
+    On = 1,
+    #[default]
+    OnFrontOnly = 2,
+}
+
 #[track_caller]
 pub fn remember_camera_with_options(camera_id: &str, options: CameraOptions) -> Option<Camera> {
     let id = CStrBuf::new(camera_id);
@@ -392,6 +401,19 @@ impl Camera {
         };
         unsafe { sys::kiln_camera_take_picture_with_metadata(self.0, file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr),
             raw_file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr), display_rotation, callback.into_callback()) };
+    }
+
+    /// Set the preview's mirror mode on Android API 33 and newer.
+    pub fn set_preview_mirror_mode(&self, mode: CameraMirrorMode) -> bool {
+        unsafe { sys::kiln_camera_set_preview_mirror_mode(self.0, mode as i32) }
+    }
+    pub fn preview_mirror_mode(&self) -> Option<CameraMirrorMode> {
+        match unsafe { sys::kiln_camera_get_preview_mirror_mode(self.0) } {
+            0 => Some(CameraMirrorMode::Off),
+            1 => Some(CameraMirrorMode::On),
+            2 => Some(CameraMirrorMode::OnFrontOnly),
+            _ => None,
+        }
     }
 
     /// Set a still-only output ratio in upright coordinates. A bound viewport takes precedence.

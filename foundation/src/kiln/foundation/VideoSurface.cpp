@@ -111,7 +111,9 @@ namespace kiln::foundation {
         const int displayRotation = c.Read(ui::LocalConfiguration).displayRotation;
         const int rotation = camera.PreviewRotationDegrees(displayRotation, stream);
         c.SideEffect([&camera, displayRotation] { camera.SetTargetRotation(displayRotation); });
-        const bool mirror = camera.PreviewLensFacing(stream) == media::LensFacing::Front;
+        const auto& mirrorFlow = camera.PreviewMirrorModeFlow();
+        const auto mirrorMode = rt::CollectAsState(mirrorFlow, rt::Key(std::int64_t(reinterpret_cast<std::uintptr_t>(mirrorFlow.Identity())))).Get();
+        const bool mirror = media::MirrorsLens(mirrorMode, camera.PreviewLensFacing(stream));
         const auto crop = rt::CollectAsState(camera.PreviewCropFlow()).Get();
         const auto displaySize = crop.right > crop.left && crop.bottom > crop.top
             ? ui::IntSize{crop.right - crop.left, crop.bottom - crop.top} : size;
@@ -211,7 +213,7 @@ namespace kiln::foundation {
                 // A rotated processor must get a fresh window, not reconnect while an old
                 // Camera2 session still owns the earlier processor on the same SurfaceView.
             }, rt::Key(std::int64_t(c.CompositeKey(key) ^ c.CompositeKey(rt::Key(std::int64_t(handle))) ^
-                                      (binding.hlgDisplayProcessed ? std::uint64_t(rotation + 1) : 0))));
+                                      (binding.hlgDisplayProcessed ? std::uint64_t(2 * (rotation + 1) + mirror) : 0))));
             return;
         }
 #endif

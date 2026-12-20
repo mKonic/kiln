@@ -2485,6 +2485,7 @@ namespace kiln::android {
         h.createCompositor = CreateCameraCompositor;
         h.saveStillMediaStore = StoreCameraStill;
         h.writeStillExif = WriteStillExif;
+        h.supportsPreviewMirrorMode = [] { return android_get_device_api_level() >= 33; };
         InstallCameraOverlay();
         media::SetCameraHost(std::move(h));
     }

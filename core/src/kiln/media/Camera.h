@@ -336,6 +336,13 @@ namespace kiln::media {
     enum class AnalysisFormat { Yuv420 = 1, Rgba8888 = 2, Nv21 = 3, Private = 4 };
     enum class AnalysisBackpressure { KeepOnlyLatest, BlockProducer };
     enum class CameraPreviewStream { Primary, Secondary };
+    enum class MirrorMode { Off, On, OnFrontOnly };
+    constexpr bool IsMirrorMode(MirrorMode mode) {
+        return mode == MirrorMode::Off || mode == MirrorMode::On || mode == MirrorMode::OnFrontOnly;
+    }
+    constexpr bool MirrorsLens(MirrorMode mode, LensFacing facing) {
+        return mode == MirrorMode::On || (mode == MirrorMode::OnFrontOnly && facing == LensFacing::Front);
+    }
     enum class AnalysisCoordinates { Original = 0, ViewReferenced = 1, Sensor = 2 };
     struct ImageAnalysisOptions {
         AnalysisFormat format = AnalysisFormat::Yuv420;
@@ -651,6 +658,8 @@ namespace kiln::media {
         // referencing it has closed. The host must retain this lease until then.
         std::shared_ptr<void> previewLease;
         bool zeroShutterLag = false;
+        // Camera-direct HLG SurfaceView only; sampled or app-processed inputs stay in sensor coordinates.
+        std::optional<bool> hlgDisplayMirrored;
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {
@@ -748,6 +757,7 @@ namespace kiln::media {
         kiln::Function<std::string(const MediaStoreStillOutput&, std::span<const std::uint8_t>, bool raw)> saveStillMediaStore;
         // Return an EXIF-written JPEG copy, not the final bitstream; called on the capture I/O executor.
         kiln::Function<std::vector<std::uint8_t>(std::span<const std::uint8_t>, int exifTag, const std::optional<StillLocation>&)> writeStillExif;
+        kiln::Function<bool()> supportsPreviewMirrorMode; // Android API 33 and newer.
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
@@ -794,6 +804,7 @@ namespace kiln::media {
         std::optional<ResolutionSelector> previewResolutionSelector;
         int resolutionTargetRotationDegrees = 0; // Display rotation used in the selectors' relative-rotation calculation.
         std::optional<CameraViewPort> viewPort;
+        MirrorMode previewMirrorMode = MirrorMode::OnFrontOnly;
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when
@@ -829,6 +840,9 @@ namespace kiln::media {
         rt::MutableStateFlow<CameraState>& StateFlow();
         // An empty rect is the normal full-buffer preview. Only the bound primary viewport uses this flow.
         rt::MutableStateFlow<ui::IntRect>& PreviewCropFlow();
+        const rt::MutableStateFlow<MirrorMode>& PreviewMirrorModeFlow() const;
+        // Older Android versions retain OnFrontOnly. Only preview/tap/analysis coordinates change.
+        bool SetPreviewMirrorMode(MirrorMode mode);
         // 0 disables extension processing; 100 is the vendor default. The result state
         // updates only when capture results report the applied value. False if not supported.
         bool SetExtensionStrength(int strength);

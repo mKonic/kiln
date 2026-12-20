@@ -105,7 +105,7 @@ namespace kiln::media {
                                               std::shared_ptr<void> outputOwner, std::shared_ptr<void> retirement);
         class SharedHlgEffect : public CameraCompositor {
         public:
-            virtual bool SetDisplay(ui::PlatformSurface surface, ui::IntSize size, int rotation,
+            virtual bool SetDisplay(ui::PlatformSurface surface, ui::IntSize size, int rotation, bool mirrored,
                                     std::shared_ptr<void> owner) = 0;
         };
         std::shared_ptr<SharedHlgEffect> StartSharedHlgEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream input,

@@ -80,10 +80,10 @@ namespace kiln::media::detail {
             ui::PlatformSurface Input(int slot) const override { return slot == 0 ? input : ui::PlatformSurface{}; }
             bool SetComposition(std::span<const CameraCompositionSettings>) override { return false; }
             bool SetPreview(ui::PlatformSurface s, const CameraLayerTransforms&) override {
-                return !s.nativeWindow && SetDisplay({}, {}, 0, {});
+                return !s.nativeWindow && SetDisplay({}, {}, 0, false, {});
             }
-            bool SetDisplay(ui::PlatformSurface s, ui::IntSize size, int rotation, std::shared_ptr<void> owner) override {
-                return Connect(0, s, size, rotation, inputStream.frontFacing, std::move(owner));
+            bool SetDisplay(ui::PlatformSurface s, ui::IntSize size, int rotation, bool mirrored, std::shared_ptr<void> owner) override {
+                return Connect(0, s, size, rotation, mirrored, std::move(owner));
             }
             bool SetEncoder(ui::PlatformSurface s, const CameraLayerTransforms& t) override {
                 auto size = inputStream.size;

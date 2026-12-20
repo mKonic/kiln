@@ -1452,6 +1452,9 @@ typedef struct kiln_camera_options {
     int32_t image_capture_format;     /* kiln_camera_capture_format */
     uint64_t still_options;           /* kiln_camera_still_option flags */
 } kiln_camera_options;
+typedef enum kiln_camera_mirror_mode {
+    KILN_CAMERA_MIRROR_OFF = 0, KILN_CAMERA_MIRROR_ON = 1, KILN_CAMERA_MIRROR_ON_FRONT_ONLY = 2
+} kiln_camera_mirror_mode;
 KILN_API void kiln_camera_options_init(kiln_camera_options* options);
 KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char* camera_id, const kiln_camera_options* options);
 typedef enum kiln_camera_analysis_format {
@@ -1875,6 +1878,9 @@ KILN_API bool kiln_camera_set_still_crop_aspect_ratio(kiln_camera* camera, int32
 /* Takes a picture into file, upright for the display rotation (degrees). */
 KILN_API void kiln_camera_take_picture(kiln_camera* camera, const char* file, int32_t display_rotation, kiln_fn_picture done);
 /* The camera's preview; a tap focuses there, a pinch zooms. */
+/* On API 33+, changes both the displayed preview and its tap/analysis coordinates. */
+KILN_API bool kiln_camera_set_preview_mirror_mode(kiln_camera* camera, int32_t mode);
+KILN_API int32_t kiln_camera_get_preview_mirror_mode(kiln_camera* camera); /* -1 for an invalid handle. */
 KILN_API void kiln_camera_preview_of(kiln_key key, const kiln_modifier* modifier, kiln_camera* camera, bool tap_to_focus, bool pinch_to_zoom);
 
 /* BasicTextField over a remembered text field state. */

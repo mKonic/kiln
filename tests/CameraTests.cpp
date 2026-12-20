@@ -358,6 +358,55 @@ TEST(CameraAnalysisCoordinatesFollowVisibleMatchingPreviewAndIgnoreOldWindows) {
     CHECK(!transform); // No calibration from analysis's logical sensor to the physical preview.
 }
 
+TEST(CameraPreviewMirrorHonorsApi33AndUpdatesVisibleAnalysisCoordinates) {
+    FakeCamera fake;
+    fake.info.yuvSizes = { {640, 480} };
+    fake.Install();
+    bool supported = false;
+    auto host = GetCameraHost();
+    host.supportsPreviewMirrorMode = [&] { return supported; };
+    SetCameraHost(std::move(host));
+    for (const auto facing : {LensFacing::Front, LensFacing::Back}) {
+        fake.info.facing = facing;
+        const bool front = facing == LensFacing::Front;
+        for (const bool api33 : {false, true}) {
+            supported = api33;
+            Camera camera("0", {.imageAnalysis = ImageAnalysisOptions{.coordinates = AnalysisCoordinates::ViewReferenced},
+                                 .previewMirrorMode = front ? MirrorMode::Off : MirrorMode::On});
+            fake.callbacks.onOpened();
+            CHECK(camera.PreviewLensFacing() == facing);
+            CHECK(camera.PreviewMirrorModeFlow().Value() == (api33 ? (front ? MirrorMode::Off : MirrorMode::On) : MirrorMode::OnFrontOnly));
+            int window = 0;
+            const auto binding = camera.PreviewBinding(CameraPreviewStream::Primary);
+            if (!binding.geometry) { CHECK(false); return; }
+            binding.update({&window}, {640, 480}, true);
+            std::optional<std::array<float, 9>> transform;
+            camera.SetAnalyzer([&](const ImageFrame& f) { transform = f.coordinateTransform; });
+            auto checkFrame = [&](bool mirrored) {
+                fake.callbacks.onAnalysisFrame(ImageFrame{.width = 640, .height = 480});
+                CHECK(transform.has_value());
+                if (!transform) return;
+                const auto& m = *transform;
+                CHECK((m[0] * m[4] - m[1] * m[3] < 0) == mirrored);
+            };
+            for (const auto rotation : {0, 90, 180, 270}) {
+                binding.geometry({&window}, {320, 240}, rotation);
+                const auto opposite = front ? MirrorMode::Off : MirrorMode::On;
+                CHECK(camera.SetPreviewMirrorMode(opposite) == api33);
+                checkFrame(api33 ? !front : front);
+                CHECK(camera.SetPreviewMirrorMode(MirrorMode::OnFrontOnly) == api33);
+                checkFrame(front);
+                const auto mirrored = PreviewMeteringPoint({64, 94}, {320, 240}, rotation, true, {640, 480});
+                const auto reflected = PreviewMeteringPoint({256, 94}, {320, 240}, rotation, false, {640, 480});
+                CHECK_NEAR(mirrored.x, reflected.x, 0.0001f);
+                CHECK_NEAR(mirrored.y, reflected.y, 0.0001f);
+            }
+            CHECK(!camera.SetPreviewMirrorMode(MirrorMode(-1)));
+            CHECK(camera.PreviewLensFacing() == facing && fake.outputs.preview.nativeWindow == &window);
+        }
+    }
+}
+
 TEST(CameraAnalysisCoordinatesInvertSensorMetadataAndLeaveOriginalUntouched) {
     FakeCamera fake;
     fake.info.activeArray = { 10, 20, 810, 620 };
