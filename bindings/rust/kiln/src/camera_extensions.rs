@@ -234,7 +234,65 @@ pub enum ScreenFlashEvent {
     Clear,
 }
 
+/// Where to deliver one still. RAW-only uses the primary destination.
+pub enum StillDestination<'a> {
+    Memory,
+    File(&'a str),
+    MediaStore {
+        collection_uri: Option<&'a str>,
+        content_values: &'a [(&'a str, crate::MediaStoreValue<'a>)],
+    },
+    /// Owned callback running on a capture I/O worker. The bytes cannot outlive this call.
+    Stream(Box<dyn FnMut(&[u8]) -> bool + Send>),
+}
+
+fn pack_still_destination(destination: StillDestination<'_>) -> (sys::kiln_camera_still_destination, Option<CStrBuf>, Vec<CStrBuf>, Vec<sys::kiln_media_store_value>) {
+    use sys::kiln_camera_still_destination_kind::*;
+    let mut out = sys::kiln_camera_still_destination::default();
+    let mut name = None;
+    let (mut strings, mut columns) = (Vec::new(), Vec::new());
+    match destination {
+        StillDestination::Memory => {},
+        StillDestination::File(path) => {
+            name = Some(CStrBuf::new(path));
+            out.kind = KILN_CAMERA_STILL_FILE as i32;
+            out.file = name.as_ref().unwrap().ptr();
+        }
+        StillDestination::MediaStore { collection_uri, content_values } => {
+            name = collection_uri.map(CStrBuf::new);
+            (strings, columns) = crate::recording::pack_media_store_values(content_values);
+            out.kind = KILN_CAMERA_STILL_MEDIA_STORE as i32;
+            out.collection_uri = name.as_ref().map_or(std::ptr::null(), CStrBuf::ptr);
+            out.content_values = columns.as_ptr();
+            out.content_value_count = columns.len();
+        }
+        StillDestination::Stream(mut write) => {
+            out.kind = KILN_CAMERA_STILL_STREAM as i32;
+            let callback = move |bytes: *const u8, size: usize| {
+                if bytes.is_null() || size == 0 { return false; }
+                write(unsafe { std::slice::from_raw_parts(bytes, size) })
+            };
+            out.write = callback.into_callback();
+        }
+    }
+    (out, name, strings, columns)
+}
+
 impl Camera {
+    /// Save independently to file, a new MediaStore row, a caller stream, or memory.
+    /// Non-paired capture must use `StillDestination::Memory` for `raw`.
+    pub fn take_picture_to(&self, primary: StillDestination<'_>, raw: StillDestination<'_>, display_rotation: i32,
+            mut listener: impl for<'a> FnMut(PictureEventWithDng<'a>, FlashState, sys::kiln_camera_picture_crops) + 'static) {
+        let (primary, _primary_name, _primary_strings, _primary_columns) = pack_still_destination(primary);
+        let (raw, _raw_name, _raw_strings, _raw_columns) = pack_still_destination(raw);
+        let callback = move |p: *const sys::kiln_camera_picture_event_with_dng, flash: i32, crops| {
+            if let Some(event) = unsafe { p.as_ref() }.and_then(picture_event_with_dng) {
+                listener(event, FlashState::from_capture_value(flash), crops);
+            }
+        };
+        unsafe { sys::kiln_camera_take_picture_to(self.0, primary, raw, display_rotation, callback.into_callback()) };
+    }
+
     /// Call on the UI thread before selecting SCREEN on an ordinary front camera.
     pub fn set_screen_flash(&self, mut light: impl FnMut(ScreenFlashEvent) + 'static) {
         use sys::kiln_camera_screen_flash_event::*;

@@ -274,11 +274,24 @@ namespace kiln::media {
         bool ultraHighResolutionSensorEnabled = false;
         std::optional<ResolutionSelector> resolutionSelector;
     };
-    // Where each picture goes. Empty paths return bytes in the callback. For Raw, file is
+    using MediaStoreValue = std::variant<std::monostate, bool, std::int64_t, double, std::string, std::vector<std::uint8_t>>;
+    struct MediaStoreStillOutput {
+        std::string collectionUri = "content://media/external/images/media";
+        std::vector<std::pair<std::string, MediaStoreValue>> contentValues;
+    };
+    struct StillOutputStream {
+        // Called with the complete still on the capture I/O executor. Return false to
+        // report FileIo. The caller owns the stream; Kiln neither flushes nor closes it.
+        kiln::Function<bool(std::span<const std::uint8_t>)> write;
+    };
+    using StillSaveTarget = std::variant<std::monostate, MediaStoreStillOutput, StillOutputStream>;
+
+    // Where each picture goes. Empty paths return bytes unless a save target is specified. For Raw, file is
     // the DNG target; in RawJpeg, file is the JPEG target and rawFile is the DNG target.
     struct OutputFileOptions {
         std::string file;
         std::string rawFile;
+        StillSaveTarget target, rawTarget;
     };
     struct ImageCaptureResult {
         // ImageCaptureException's codes.
@@ -442,7 +455,7 @@ namespace kiln::media {
     // CameraX MediaStoreOutputOptions. Content values use Android column names;
     // the recorder owns IS_PENDING and defaults MIME_TYPE to video/mp4.
     struct MediaStoreOutputOptions {
-        using Value = std::variant<std::monostate, bool, std::int64_t, double, std::string, std::vector<std::uint8_t>>;
+        using Value = MediaStoreValue;
         std::string collectionUri = "content://media/external/video/media";
         std::vector<std::pair<std::string, Value>> contentValues;
         std::int64_t fileSizeLimitBytes = 0;
@@ -719,6 +732,8 @@ namespace kiln::media {
         // Whole camera-ID snapshots on the main thread, not availability or request events.
         kiln::Function<std::shared_ptr<void>(kiln::Function<void(std::vector<std::string>)>)> observeCameraIds;
         kiln::Function<bool()> activeCameraResume; // Platform’s foreground active-resume policy.
+        // Publish exactly one owned pending row; failure must remove that row. Runs on I/O.
+        kiln::Function<std::string(const MediaStoreStillOutput&, std::span<const std::uint8_t>, bool raw)> saveStillMediaStore;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();

@@ -2827,6 +2827,58 @@ namespace {
     }
 }
 
+KILN_API void kiln_camera_take_picture_to(kiln_camera* camera, kiln_camera_still_destination primary, kiln_camera_still_destination raw,
+                                         int32_t rotation, kiln_fn_camera_picture_event_with_crops listener) {
+    TRY {
+        auto primaryWrite = Own(primary.write), rawWrite = Own(raw.write);
+        auto receive = Own(listener);
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_picture_crops)> emit;
+        if (receive) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t flash, kiln_camera_picture_crops crops) {
+            CallbackScope scope;
+            receive->f.call(receive->f.user, &event, flash, crops);
+        };
+        const auto parse = [](const kiln_camera_still_destination& input, auto write, std::string& file, media::StillSaveTarget& target) {
+            if (input.kind != KILN_CAMERA_STILL_STREAM && write) return false;
+            switch (input.kind) {
+                case KILN_CAMERA_STILL_MEMORY: return true;
+                case KILN_CAMERA_STILL_FILE:
+                    file = ToString(input.file);
+                    return !file.empty();
+                case KILN_CAMERA_STILL_MEDIA_STORE: {
+                    if (input.content_value_count && !input.content_values) return false;
+                    media::MediaStoreStillOutput row;
+                    if (input.collection_uri) row.collectionUri = input.collection_uri;
+                    row.contentValues.reserve(input.content_value_count);
+                    for (std::size_t i = 0; i < input.content_value_count; ++i) {
+                        const auto& value = input.content_values[i];
+                        auto data = RecordingColumnValue(value);
+                        if (!value.column || !data) return false;
+                        row.contentValues.emplace_back(value.column, std::move(*data));
+                    }
+                    target = std::move(row);
+                    return true;
+                }
+                case KILN_CAMERA_STILL_STREAM:
+                    if (!write) return false;
+                    target = media::StillOutputStream{[write = std::move(write)](std::span<const std::uint8_t> bytes) {
+                        CallbackScope scope;
+                        return write->f.call(write->f.user, bytes.data(), bytes.size());
+                    }};
+                    return true;
+                default: return false;
+            }
+        };
+        media::OutputFileOptions output;
+        if (!parse(primary, std::move(primaryWrite), output.file, output.target) ||
+            !parse(raw, std::move(rawWrite), output.rawFile, output.rawTarget)) {
+            if (emit) emit({ .event = { .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(media::ImageCaptureResult::Error::FileIo),
+                                        .message = "Invalid still save destination." } }, KILN_CAMERA_FLASH_UNKNOWN, {});
+            return;
+        }
+        TakeCameraPicture(camera, std::move(output), rotation, std::move(emit));
+    } CATCH_VOID
+}
+
 KILN_API void kiln_recording_options_init(kiln_recording_options* o) {
     if (o) *o = { .size = sizeof(*o), .destination = KILN_RECORDING_FILE, .descriptor = -1 };
 }

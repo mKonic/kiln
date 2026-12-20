@@ -2467,6 +2467,7 @@ namespace kiln::android {
         h.stopRecording = [](std::uint64_t id) { StopRecording(id); };
         h.bindRecordingSource = BindRecordingSource;
         h.createCompositor = CreateCameraCompositor;
+        h.saveStillMediaStore = StoreCameraStill;
         InstallCameraOverlay();
         media::SetCameraHost(std::move(h));
     }

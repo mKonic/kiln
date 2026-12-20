@@ -63,18 +63,18 @@ final class KilnRecordingOutputs {
         }
     }
 
-    static String insertVideo(String collection, ContentValues options) {
+    static String insertPending(String collection, ContentValues options, String defaultMime) {
         Context context = KilnContent.context();
         if (context == null) return null;
         ContentValues pending = new ContentValues(options);
         pending.put(MediaStore.MediaColumns.IS_PENDING, 1);
-        if (!pending.containsKey(MediaStore.MediaColumns.MIME_TYPE)) pending.put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4");
+        if (!pending.containsKey(MediaStore.MediaColumns.MIME_TYPE)) pending.put(MediaStore.MediaColumns.MIME_TYPE, defaultMime);
         try {
             Uri uri = context.getContentResolver().insert(Uri.parse(collection), pending);
             return uri == null ? null : uri.toString();
         } catch (RuntimeException e) {
             if (isStorageError(e)) throw new StorageFull(e);
-            Log.w("kiln", "Can't create a MediaStore video", e);
+            Log.w("kiln", "Cannot create a pending MediaStore row", e);
             return null;
         }
     }
@@ -127,7 +127,7 @@ final class KilnRecordingOutputs {
         }
     }
 
-    static boolean finishVideo(String item, boolean keep) {
+    static boolean finishPending(String item, boolean keep) {
         Context context = KilnContent.context();
         if (context == null) return false;
         ContentResolver resolver = context.getContentResolver();

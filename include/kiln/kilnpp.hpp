@@ -817,6 +817,11 @@ namespace kpp {
                                  int32_t displayRotation = 0) {
             kiln_camera_take_picture_with_crop(m_C, file, rawFile, displayRotation, listener.release());
         }
+        // Destination write callbacks, if supplied, transfer to this single call.
+        void takePictureTo(kiln_camera_still_destination primary, kiln_camera_still_destination raw,
+                           Callback<kiln_fn_camera_picture_event_with_crops> listener, int32_t displayRotation = 0) {
+            kiln_camera_take_picture_to(m_C, primary, raw, displayRotation, listener.release());
+        }
         void takePictureWithCrops(const char* file, const char* rawFile, Callback<kiln_fn_camera_picture_event_with_crops> listener,
                                  int32_t displayRotation = 0) {
             kiln_camera_take_picture_with_crops(m_C, file, rawFile, displayRotation, listener.release());

@@ -8,4 +8,5 @@ namespace kiln::android {
     int OpenRecordingVideo(std::string_view uri, bool& storageFull);
     std::optional<std::int64_t> RecordingVideoAvailableBytes(std::string_view collection);
     bool FinishRecordingVideo(std::string_view uri, bool keep);
+    std::string StoreCameraStill(const media::MediaStoreStillOutput&, std::span<const std::uint8_t>, bool raw);
 }

@@ -41,6 +41,7 @@ mod offline_drm;
 pub use offline_drm::{OfflineDrmCall, OfflineDrmError, OfflineDrmLicenses, OfflineDrmStatus};
 mod recording;
 pub use recording::{MediaStoreValue, RecordingDestination, RecordingOptions};
+pub use camera_extensions::StillDestination;
 
 use std::ffi::{c_void, CStr, CString};
 use std::panic::Location;
@@ -105,6 +106,7 @@ __kiln_callback!(sys::kiln_fn_camera_analyzer, (frame: *const sys::kiln_camera_a
 __kiln_callback!(sys::kiln_fn_camera_analyzer_with_metadata, (frame: *const sys::kiln_camera_analysis_frame, flash: i32) -> ());
 __kiln_callback!(sys::kiln_fn_camera_done, (error: *const ::std::ffi::c_char) -> ());
 __kiln_callback!(sys::kiln_fn_picture, (error: i32, text: *const ::std::ffi::c_char) -> ());
+__kiln_callback!(sys::kiln_fn_camera_still_write, (bytes: *const u8, size: usize) -> bool);
 __kiln_callback!(sys::kiln_fn_camera_presence_change, (change: *const sys::kiln_camera_presence_change) -> ());
 __kiln_callback!(sys::kiln_fn_camera_capabilities, (caps: *const sys::kiln_camera_extension_capabilities) -> ());
 __kiln_callback!(sys::kiln_fn_camera_raw_capabilities, (caps: *const sys::kiln_camera_raw_capabilities) -> ());

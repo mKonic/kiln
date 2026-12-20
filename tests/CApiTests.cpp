@@ -1420,6 +1420,28 @@ TEST(CApiCameraResolutionFilterIsOwnedAndReboundOnlyWhenItsRevisionChanges) {
     CHECK(drops == 3);
 }
 
+TEST(CApiStillDestinationsDropOwnedStreamsOnAnInvalidRequest) {
+    struct Results { int writes = 0, drops = 0, final = 0, listenerDrops = 0; } actual;
+    kiln_camera_still_destination stream{
+        .kind = KILN_CAMERA_STILL_STREAM,
+        .write = {
+            .call = [](void* u, const uint8_t*, size_t) { ++static_cast<Results*>(u)->writes; return true; },
+            .user = &actual,
+            .drop = [](void* u) { ++static_cast<Results*>(u)->drops; },
+        },
+    };
+    kiln_camera_still_destination invalid{.kind = KILN_CAMERA_STILL_MEDIA_STORE, .content_value_count = 1};
+    kiln_camera_take_picture_to(nullptr, invalid, stream, 0, {
+        .call = [](void* u, const kiln_camera_picture_event_with_dng* e, int32_t, kiln_camera_picture_crops) {
+            CHECK(e && e->event.kind == KILN_CAMERA_PICTURE_FINISHED && e->event.error == int(media::ImageCaptureResult::Error::FileIo));
+            ++static_cast<Results*>(u)->final;
+        },
+        .user = &actual,
+        .drop = [](void* u) { ++static_cast<Results*>(u)->listenerDrops; },
+    });
+    CHECK(actual.writes == 0 && actual.drops == 1 && actual.final == 1 && actual.listenerDrops == 1);
+}
+
 TEST(CApiCameraViewPortReportsCropThroughTheOwnedPictureCallback) {
     struct Reset { ~Reset() { media::SetCameraHost({}); } } reset;
     media::CameraHost::Callbacks events;

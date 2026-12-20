@@ -1749,6 +1749,30 @@ typedef struct kiln_media_store_value {
     const uint8_t* bytes;            /* BLOB */
     size_t byte_count;
 } kiln_media_store_value;
+
+typedef enum kiln_camera_still_destination_kind {
+    KILN_CAMERA_STILL_MEMORY, KILN_CAMERA_STILL_FILE, KILN_CAMERA_STILL_MEDIA_STORE, KILN_CAMERA_STILL_STREAM,
+} kiln_camera_still_destination_kind;
+// The caller owns the stream. Write runs on an I/O worker; bytes are borrowed until it returns.
+// Return false on failure. Kiln drops the callback once and never closes or flushes the stream.
+typedef struct kiln_fn_camera_still_write {
+    bool (*call)(void* user, const uint8_t* bytes, size_t size);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_still_write;
+typedef struct kiln_camera_still_destination {
+    int32_t kind; // kiln_camera_still_destination_kind; a zero-initialized destination returns bytes
+    const char* file;
+    const char* collection_uri; // null: Android's external image collection
+    const kiln_media_store_value* content_values;
+    size_t content_value_count;
+    kiln_fn_camera_still_write write;
+} kiln_camera_still_destination;
+// Primary is the JPEG, or the DNG for RAW-only. Use raw only in RAW+JPEG. Destination
+// strings/values are copied here. The stream callbacks and listener are taken on every call.
+KILN_API void kiln_camera_take_picture_to(kiln_camera* camera, kiln_camera_still_destination primary,
+                                         kiln_camera_still_destination raw, int32_t rotation,
+                                         kiln_fn_camera_picture_event_with_crops listener);
 typedef struct kiln_recording_options {
     size_t size;
     int32_t destination;            /* kiln_recording_destination_kind */

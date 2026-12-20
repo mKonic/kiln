@@ -549,6 +549,7 @@ namespace kiln::media {
             int progress = -1;
             FlashState flashState = FlashState::Unknown;
             bool screenLighting = false, capture3aStarted = false, flashOverridesBoost = false;
+            std::atomic<bool> canceled = false;
             kiln::Function<void()> clearScreenFlash;
             rt::Job screenApplyDeadline;
             void ClearScreenFlash() {
@@ -1679,6 +1680,7 @@ namespace kiln::media {
             pictures.clear();
             capturing = false;
             if (auto shot = std::exchange(inflight, {})) {
+                shot->canceled.store(true, std::memory_order_relaxed);
                 shot->ClearScreenFlash();
                 if (auto done = std::exchange(shot->callbacks.onFinished, {}))
                     done({ .error = ImageCaptureResult::Error::CameraClosed, .message = "Camera is closed." });
@@ -2909,6 +2911,37 @@ namespace kiln::media {
             }
         }
 
+        bool HasStillTarget(const StillSaveTarget& target) { return !std::holds_alternative<std::monostate>(target); }
+
+        void CompleteStill(const std::shared_ptr<Camera::Impl>& camera, const std::shared_ptr<Camera::Impl::InFlightPicture>& shot,
+                           ImageCaptureResult result) {
+            if (!camera || camera->inflight != shot) return;
+            camera->capturing = false;
+            camera->inflight.reset();
+            if (shot->callbacks.onFinished) std::exchange(shot->callbacks.onFinished, {})(std::move(result));
+            RunNextPicture(camera);
+        }
+
+        void SaveStillTarget(const StillSaveTarget& target, std::span<const std::uint8_t> bytes, bool raw,
+                             const decltype(CameraHost::saveStillMediaStore)& mediaStore, std::string& uri, ImageCaptureResult& result) {
+            if (bytes.empty() || !HasStillTarget(target)) return;
+            bool success = false;
+            const char* message = "The still output stream did not accept the picture.";
+            try {
+                if (const auto* output = std::get_if<MediaStoreStillOutput>(&target)) {
+                    message = "The picture could not be saved to MediaStore.";
+                    if (mediaStore) uri = mediaStore(*output, bytes, raw);
+                    success = !uri.empty();
+                } else if (const auto* output = std::get_if<StillOutputStream>(&target)) {
+                    success = output->write && output->write(bytes);
+                }
+            } catch (...) {} // A failed stream/provider write is not a camera-device failure.
+            if (!success && result.error == ImageCaptureResult::Error::None) {
+                result.error = ImageCaptureResult::Error::FileIo;
+                result.message = message;
+            }
+        }
+
         // Makes a picture on a background thread; `done` gets it, or why there is none, on the main thread.
         void OffMainThread(kiln::Function<std::vector<std::uint8_t>()> make, kiln::Function<void(std::vector<std::uint8_t>, std::string)> done) {
             rt::TaskDispatchers::Platform().IO().Execute([make = std::move(make), done = std::move(done), main = &rt::Dispatcher::Main()]() mutable {
@@ -2970,7 +3003,7 @@ namespace kiln::media {
                 const auto snapshotAspect = picture.snapshotAspect;
                 const bool gainMap = picture.gainMap;
                 const bool hasSnapshotCrop = snapshotAspect.width > 0;
-                const bool cropSavedJpeg = !picture.output.file.empty() && (hasSnapshotCrop ||
+                const bool cropSavedJpeg = (!picture.output.file.empty() || HasStillTarget(picture.output.target)) && (hasSnapshotCrop ||
                     (!crop.Empty() && crop != ui::IntRect{0, 0, jpegSize.width, jpegSize.height}));
                 // A second encoding uses the app's quality. The sensor's first encode
                 // uses the capture mode default when the saved file needs a real crop.
@@ -3014,7 +3047,7 @@ namespace kiln::media {
                     if (r.error == ImageCaptureResult::Error::None || (cropSavedJpeg && rawJpeg && !rawFailed)) {
                         r.flashState = shot->flashState;
                         if (!rawOnly && !jpegFailed) {
-                            if (output.file.empty()) {
+                            if (output.file.empty() && !HasStillTarget(output.target)) {
                                 if (snapshotAspect.width > 0) {
                                     if (const auto raster = detail::CameraJpegRasterSize(jpeg)) r.cropRect = detail::CenteredStillCrop(*raster, snapshotAspect);
                                     else {
@@ -3032,18 +3065,33 @@ namespace kiln::media {
                                 }
                                 if (r.error == ImageCaptureResult::Error::None) r.jpeg = std::move(jpeg);
                             }
-                            else SaveStill(output.file, jpeg, r.savedUri, r);
+                            else if (!output.file.empty()) SaveStill(output.file, jpeg, r.savedUri, r);
                         }
                         if (rawOnly || rawJpeg) {
                             const auto& file = rawOnly ? output.file : output.rawFile;
-                            if (file.empty()) { r.dng = std::move(dng); r.rawCropRect = rawCrop; }
-                            else SaveStill(file, dng, rawOnly ? r.savedUri : r.savedRawUri, r);
+                            const auto& target = rawOnly ? output.target : output.rawTarget;
+                            if (file.empty() && !HasStillTarget(target)) { r.dng = std::move(dng); r.rawCropRect = rawCrop; }
+                            else if (!file.empty()) SaveStill(file, dng, rawOnly ? r.savedUri : r.savedRawUri, r);
+                        }
+                        const bool writeJpeg = !rawOnly && !jpegFailed && HasStillTarget(output.target);
+                        const bool writeRaw = (rawOnly || rawJpeg) && !rawFailed && HasStillTarget(rawOnly ? output.target : output.rawTarget);
+                        if (writeJpeg || writeRaw) {
+                            rt::TaskDispatchers::Platform().IO().Execute([weak, shot, writeJpeg, writeRaw, rawOnly, output = std::move(output),
+                                jpeg = std::move(jpeg), dng = std::move(dng), result = std::move(r), mediaStore = Host().saveStillMediaStore,
+                                main = &rt::Dispatcher::Main()]() mutable {
+                                if (writeJpeg && !shot->canceled.load(std::memory_order_relaxed))
+                                    SaveStillTarget(output.target, jpeg, false, mediaStore, result.savedUri, result);
+                                if (writeRaw && !shot->canceled.load(std::memory_order_relaxed))
+                                    SaveStillTarget(rawOnly ? output.target : output.rawTarget, dng, true, mediaStore,
+                                        rawOnly ? result.savedUri : result.savedRawUri, result);
+                                main->PostFromAnyThread([weak, shot, result = std::move(result), output = std::move(output)]() mutable {
+                                    CompleteStill(weak.lock(), shot, std::move(result));
+                                });
+                            });
+                            return;
                         }
                     }
-                    i->capturing = false;
-                    i->inflight.reset();
-                    if (shot->callbacks.onFinished) std::exchange(shot->callbacks.onFinished, {})(std::move(r));
-                    RunNextPicture(i);
+                    CompleteStill(i, shot, std::move(r));
                 };
                 kiln::Function<void()> start;
                 if (shot->callbacks.onCaptureStarted) start = [weak, shot] {
@@ -3237,6 +3285,17 @@ namespace kiln::media {
         }
         if (m.options.imageCapture->outputFormat == ImageCaptureFormat::RawJpeg && !output.file.empty() && output.file == output.rawFile) {
             if (callbacks.onFinished) callbacks.onFinished({ .error = ImageCaptureResult::Error::FileIo, .message = "JPEG and DNG need separate output files." });
+            return;
+        }
+        const auto validate = [](const std::string& path, const StillSaveTarget& target) {
+            if (!HasStillTarget(target)) return true;
+            if (!path.empty()) return false;
+            if (const auto* media = std::get_if<MediaStoreStillOutput>(&target)) return !media->collectionUri.empty();
+            return bool(std::get<StillOutputStream>(target).write);
+        };
+        if (!validate(output.file, output.target) || !validate(output.rawFile, output.rawTarget) ||
+            (HasStillTarget(output.rawTarget) && m.options.imageCapture->outputFormat != ImageCaptureFormat::RawJpeg)) {
+            if (callbacks.onFinished) callbacks.onFinished({ .error = ImageCaptureResult::Error::FileIo, .message = "Invalid still save destination." });
             return;
         }
         // Snapshot orientation and crop at enqueue, not after another shot or 3A converges.

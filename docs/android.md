@@ -1728,6 +1728,15 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   their original bytes and report crops; saved JPEGs apply their crop, and saved DNGs stay full-size.
   Pass two zeros to clear it. C exposes `kiln_camera_set_still_crop_aspect_ratio` and kiln++ and Rust
   provide equivalent methods.
+* **Still save targets.** A still can return JPEG/DNG bytes, save to a file, write to a caller
+  stream, or create a new MediaStore image. `OutputFileOptions::target` applies to JPEG or
+  RAW-only; `rawTarget` is the independent DNG destination for paired RAW+JPEG. A target and
+  a file path are mutually exclusive for each image. MediaStore values are copied, and Kiln
+  publishes the new row only after writing the image. The stream writer receives borrowed
+  bytes on a capture I/O worker and returns whether it accepted the image. Kiln does not close
+  or flush the stream. A stream save has no output URI. JPEG crops and gain maps follow the
+  same rules as file output; saving a DNG does not crop Bayer pixels. C exposes
+  `kiln_camera_take_picture_to`; kiln++ and Rust provide corresponding methods.
 * **Controls.** `SetZoomRatio`, `SetLinearZoom`, `EnableTorch`,
   `SetExposureCompensationIndex`, `StartFocusAndMetering` and `CancelFocusAndMetering` follow
   CameraX's rules:

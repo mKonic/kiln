@@ -4573,6 +4573,58 @@ TEST(CameraResolutionSelectorsBacktrackOnlyThroughAllowedGroupCandidates) {
 }
 
 
+
+TEST(CameraStillDestinationsWriteIndependentJpegAndRawTargetsOnIo) {
+    struct Reset { ~Reset() { SetCameraHost({}); } } reset;
+    const auto caller = std::this_thread::get_id();
+    const std::vector<std::uint8_t> jpg{0xff,0xd8,0xff,0xd9}, dng{'I','I',42,0};
+    CameraHost::Callbacks device;
+    struct Writes {
+        std::thread::id streamThread, storeThread, finalThread;
+        std::vector<std::uint8_t> stream, store;
+        bool storeWasRaw = false;
+        std::string name;
+        std::optional<ImageCaptureResult> result;
+    };
+    auto evidence = std::make_shared<Writes>();
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{.id="0", .jpegSizes={{640,480}},
+            .rawSizes={{800,600}}, .rawJpegAvailable=true}}; },
+        .configure = [](auto, const auto&, const auto&) { return true; },
+        .close = [](auto) {},
+        .openRaw = [&](const auto&, auto cb) { device = std::move(cb); return std::uint64_t(1); },
+        .captureRaw = [&](auto, const auto&, int, int, auto cb) { cb.onFinished(dng,jpg,{}); },
+        .saveStillMediaStore = [evidence](const auto& target, auto bytes, bool raw) {
+            evidence->storeThread = std::this_thread::get_id();
+            evidence->storeWasRaw = raw;
+            evidence->name = std::get<std::string>(target.contentValues.front().second);
+            evidence->store.assign(bytes.begin(),bytes.end());
+            return std::string("content://media/owned/23");
+        },
+    });
+    Camera camera("0",{.imageCapture=ImageCaptureOptions{.outputFormat=ImageCaptureFormat::RawJpeg}});
+    CHECK(device.onOpened);
+    if (!device.onOpened) return;
+    device.onOpened();
+    auto done = [evidence](ImageCaptureResult r) { evidence->finalThread = std::this_thread::get_id(); evidence->result = std::move(r); };
+    camera.TakePicture({.target=StillOutputStream{[evidence](auto bytes) {
+        evidence->stream.assign(bytes.begin(),bytes.end()); evidence->streamThread = std::this_thread::get_id(); return true;
+    }}, .rawTarget=MediaStoreStillOutput{.contentValues={{"_display_name",std::string("test.dng")}}}}, done);
+    auto& result = evidence->result;
+    PumpUntil([&] { return result.has_value(); });
+    CHECK(result.has_value());
+    if (!result) return;
+    CHECK(evidence->storeThread != caller && evidence->streamThread != caller && evidence->finalThread == caller);
+    CHECK(evidence->stream == jpg && evidence->store == dng && evidence->storeWasRaw && evidence->name == "test.dng");
+    CHECK(result->error == ImageCaptureResult::Error::None && result->savedUri.empty());
+    CHECK(result->jpeg.empty() && result->dng.empty() && result->savedRawUri == "content://media/owned/23");
+    result.reset();
+    camera.TakePicture({.target=StillOutputStream{[](auto) { return false; }}}, done);
+    PumpUntil([&] { return result.has_value(); });
+    CHECK(result && result->error == ImageCaptureResult::Error::FileIo && result->savedUri.empty());
+    CHECK(result && result->dng == dng);
+}
+
 TEST(CameraStillCropKeepsTheNegotiatedStreamAndSnapshotsQueuedGeometry) {
     using Rect = ui::IntRect;
     using Size = ui::IntSize;

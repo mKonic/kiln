@@ -52,7 +52,6 @@ impl Camera {
     /// A successful descriptor recording has no output URI; the FD remains caller-owned.
     pub fn start_recording_with_options(&self, destination: RecordingDestination<'_>, options: RecordingOptions,
                                         listener: impl FnMut(*const sys::kiln_record_event) + 'static) -> Option<Recording> {
-        use sys::kiln_media_store_value_kind::*;
         use sys::kiln_recording_destination_kind::*;
 
         let mut o = std::mem::MaybeUninit::<sys::kiln_recording_options>::uninit();
@@ -71,7 +70,7 @@ impl Camera {
 
         // Own the encoded strings until the native call finishes copying the options.
         let uri;
-        let (mut strings, mut columns) = (Vec::new(), Vec::new());
+        let (_strings, columns);
         match destination {
             RecordingDestination::File(file) => {
                 uri = Some(CStrBuf::new(file));
@@ -87,30 +86,7 @@ impl Camera {
                 o.destination = KILN_RECORDING_MEDIA_STORE as i32;
                 uri = collection_uri.map(CStrBuf::new);
                 o.collection_uri = uri.as_ref().map_or(std::ptr::null(), CStrBuf::ptr);
-                columns.reserve(content_values.len());
-                for &(key, value) in content_values {
-                    let key = CStrBuf::new(key);
-                    let mut field = sys::kiln_media_store_value { column: key.ptr(), ..Default::default() };
-                    strings.push(key);
-                    field.kind = match value {
-                        MediaStoreValue::Null => KILN_MEDIA_STORE_NULL,
-                        MediaStoreValue::Bool(value) => { field.integer = i64::from(value); KILN_MEDIA_STORE_BOOL }
-                        MediaStoreValue::Integer(value) => { field.integer = value; KILN_MEDIA_STORE_INTEGER }
-                        MediaStoreValue::Real(value) => { field.real = value; KILN_MEDIA_STORE_REAL }
-                        MediaStoreValue::String(value) => {
-                            let value = CStrBuf::new(value);
-                            field.string = value.ptr();
-                            strings.push(value);
-                            KILN_MEDIA_STORE_STRING
-                        }
-                        MediaStoreValue::Blob(value) => {
-                            field.bytes = value.as_ptr();
-                            field.byte_count = value.len();
-                            KILN_MEDIA_STORE_BLOB
-                        }
-                    } as i32;
-                    columns.push(field);
-                }
+                (_strings, columns) = pack_media_store_values(content_values);
                 o.content_values = columns.as_ptr();
                 o.content_value_count = columns.len();
             }
@@ -119,4 +95,34 @@ impl Camera {
         let r = unsafe { start(self.0, &o, listener.into_callback()) };
         (!r.is_null()).then_some(Recording(r))
     }
+}
+
+pub(crate) fn pack_media_store_values(values: &[(&str, MediaStoreValue<'_>)]) -> (Vec<CStrBuf>, Vec<sys::kiln_media_store_value>) {
+    use sys::kiln_media_store_value_kind::*;
+    let mut strings = Vec::with_capacity(values.len());
+    let mut columns = Vec::with_capacity(values.len());
+    for &(key, value) in values {
+        let key = CStrBuf::new(key);
+        let mut field = sys::kiln_media_store_value { column: key.ptr(), ..Default::default() };
+        strings.push(key);
+        field.kind = match value {
+            MediaStoreValue::Null => KILN_MEDIA_STORE_NULL,
+            MediaStoreValue::Bool(value) => { field.integer = i64::from(value); KILN_MEDIA_STORE_BOOL }
+            MediaStoreValue::Integer(value) => { field.integer = value; KILN_MEDIA_STORE_INTEGER }
+            MediaStoreValue::Real(value) => { field.real = value; KILN_MEDIA_STORE_REAL }
+            MediaStoreValue::String(value) => {
+                let value = CStrBuf::new(value);
+                field.string = value.ptr();
+                strings.push(value);
+                KILN_MEDIA_STORE_STRING
+            }
+            MediaStoreValue::Blob(value) => {
+                field.bytes = value.as_ptr();
+                field.byte_count = value.len();
+                KILN_MEDIA_STORE_BLOB
+            }
+        } as i32;
+        columns.push(field);
+    }
+    (strings, columns)
 }

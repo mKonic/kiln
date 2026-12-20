@@ -113,8 +113,8 @@ namespace kiln::ui {
         std::size_t done = 0;
         while (done < bytes.size()) {
             const ssize_t n = ::write(fd, bytes.data() + done, bytes.size() - done);
-            if (n < 0) {
-                if (errno == EINTR) continue;
+            if (n <= 0) {
+                if (n < 0 && errno == EINTR) continue;
                 ::close(fd);
                 return false;
             }
