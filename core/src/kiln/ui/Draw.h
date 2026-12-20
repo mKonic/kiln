@@ -368,7 +368,9 @@ namespace kiln::ui {
             Offset anchor;
         };
         std::vector<Backdrop> m_Backdrops;
-        Rect LayerDeviceRect(Rect bounds, bool constrainClip = true) const;
+        Rect WindowBounds() const;
+        Rect FlatViewport() const;
+        Rect LayerDeviceRect(Rect bounds, const detail::LayerProjection* projection = nullptr) const;
         void CompositeLayer(const Layer& l, const kiln::RectF& rect, const kiln::RectF& uv, const kiln::AtlasPage& page);
         void MaskLayer(const Layer& l);
         const AtlasPage* ProgressiveBlur(const AtlasPage* image, Rect device, const LayerBlur& blur, float grain);

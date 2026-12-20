@@ -415,7 +415,7 @@ namespace kiln::ui {
         // Visible region relative to the integer origin; a mask clipped by it is position-keyed.
         // (A rotated clip is applied by the shader; only device-space clips shrink the mask.)
         ui::Rect visible = deviceVisible ? deviceVisible->Translate({ -ox, -oy })
-                                        : ui::Rect{ -ox, -oy, m_Target.viewportWidth - ox, m_Target.viewportHeight - oy };
+                                        : FlatViewport().Translate({ -ox, -oy });
         if (m_State.clip && m_State.clipInverse.b == 0 && m_State.clipInverse.c == 0 && m_State.clipInverse.a == 1 && m_State.clipInverse.d == 1)
             visible = visible.Intersect(m_State.clipRect.Translate({ -ox, -oy }));
         if (m_State.clip) visible = visible.Intersect(m_State.clipOuter.Translate({ -ox, -oy }));
@@ -1341,7 +1341,7 @@ namespace kiln::ui {
         // The enclosing clip applies only when the finished shadow is composited.
         Rect d{ std::floor(bounds.left - pad), std::floor(bounds.top - pad),
                 std::ceil(bounds.right + pad), std::ceil(bounds.bottom + pad) };
-        d = d.Intersect({ -pad, -pad, m_Target.viewportWidth + pad, m_Target.viewportHeight + pad });
+        d = d.Intersect(FlatViewport().Inflate(pad));
         if (d.Empty()) return;
         const State saved = m_State;
         m_State.m = gfx::Matrix::Translate(shift.x, shift.y);
@@ -1378,23 +1378,35 @@ namespace kiln::ui {
         BeginLayerImpl(bounds, alpha, clipPath, false, blend, colorFilter);
     }
 
-    Rect DrawScope::LayerDeviceRect(Rect bounds, bool constrainClip) const {
-        // Device bounding box of the local bounds, within the viewport and the device-space clip.
-        Rect d{ 1e30f, 1e30f, -1e30f, -1e30f };
-        for (const Offset q : { Offset{ bounds.left, bounds.top }, Offset{ bounds.right, bounds.top },
-                                Offset{ bounds.left, bounds.bottom }, Offset{ bounds.right, bounds.bottom } }) {
-            const Offset p = m_State.m.Map(q);
-            d = { std::min(d.left, p.x), std::min(d.top, p.y), std::max(d.right, p.x), std::max(d.bottom, p.y) };
+    Rect DrawScope::WindowBounds() const { return { 0, 0, m_Target.viewportWidth, m_Target.viewportHeight }; }
+
+    Rect DrawScope::FlatViewport() const {
+        for (auto i = m_Layers.rbegin(); i != m_Layers.rend(); ++i)
+            if (i->active && i->projection) return i->device;
+        return WindowBounds();
+    }
+
+    namespace {
+        Rect AffineLayerBounds(const gfx::Matrix& m, Rect bounds) {
+            if (bounds.Empty() || !bounds.IsFinite()) return {};
+            const std::array corners{ m.Map({ bounds.left, bounds.top }), m.Map({ bounds.right, bounds.top }),
+                m.Map({ bounds.left, bounds.bottom }), m.Map({ bounds.right, bounds.bottom }) };
+            return detail::FlatPolygonBounds(corners);
         }
-        d = { std::floor(d.left), std::floor(d.top), std::ceil(d.right), std::ceil(d.bottom) };
-        d = d.Intersect({ 0, 0, m_Target.viewportWidth, m_Target.viewportHeight });
-        if (constrainClip && m_State.clip && SameMatrix(m_State.clipInverse, {}))
-            d = d.Intersect({ std::floor(m_State.clipRect.left), std::floor(m_State.clipRect.top),
-                              std::ceil(m_State.clipRect.right), std::ceil(m_State.clipRect.bottom) });
-        if (constrainClip && m_State.clip)
-            d = d.Intersect({ std::floor(m_State.clipOuter.left), std::floor(m_State.clipOuter.top),
-                              std::ceil(m_State.clipOuter.right), std::ceil(m_State.clipOuter.bottom) });
-        return d;
+        Rect RoundOut(Rect r) {
+            return { std::floor(r.left), std::floor(r.top), std::ceil(r.right), std::ceil(r.bottom) };
+        }
+    }
+
+    Rect DrawScope::LayerDeviceRect(Rect bounds, const detail::LayerProjection* projection) const {
+        const Rect flat = AffineLayerBounds(m_State.m, bounds);
+        if (flat.Empty() || !flat.IsFinite()) return {};
+        Rect aperture = FlatViewport();
+        if (m_State.clip && SameMatrix(m_State.clipInverse, {})) aperture = aperture.Intersect(RoundOut(m_State.clipRect));
+        if (m_State.clip) aperture = aperture.Intersect(RoundOut(m_State.clipOuter));
+        if (!projection) return RoundOut(flat).Intersect(aperture);
+        const Rect visible = detail::FlatPolygonBounds(detail::VisibleFlatPolygon(*projection, flat, aperture));
+        return visible.Empty() ? Rect{} : RoundOut(visible.Inflate(1).Intersect(flat));
     }
 
     void DrawScope::BeginLayerImpl(Rect bounds, float alpha, const gfx::Path* clipPath, bool forClip, gfx::BlendMode blend,
@@ -1408,8 +1420,10 @@ namespace kiln::ui {
             l.clip = std::make_shared<gfx::Path>(*clipPath);
             bounds = bounds.Intersect(clipPath->Bounds());
         }
-        const Rect d = LayerDeviceRect(bounds, !projective);
-        if (m_Target.quads && !d.Empty() && l.alpha > 0 && m_State.alpha > 0 && (!projective || l.projection)) {
+        const Rect d = LayerDeviceRect(bounds, l.projection ? &*l.projection : nullptr);
+        const auto coordinateFits = [](float v) { return double(v) >= INT32_MIN && double(v) <= INT32_MAX; };
+        if (m_Target.quads && d.IsFinite() && coordinateFits(d.left) && coordinateFits(d.top) &&
+            m_Target.quads->CanAllocateLayer(d.Width(), d.Height()) && l.alpha > 0 && m_State.alpha > 0 && (!projective || l.projection)) {
             l.device = d;
             l.active = true;
             m_Target.quads->BeginLayer(int(d.left), int(d.top), int(d.Width()), int(d.Height()));
@@ -1449,9 +1463,17 @@ namespace kiln::ui {
                                             float(m[6] / w), float(m[7] / w) };
         }
 
+        Offset VisibleProjectionAnchor(const detail::LayerProjection& map, Rect bounds, Offset preferred) {
+            if (detail::ProjectionDepth(map, preferred) > 1e-6) return preferred;
+            // The visible polygon's device rectangle may still contain a corner behind the
+            // camera. Rebase the shader at its front-most corner, and let it clip w <= 0.
+            return { map[6] >= 0 ? bounds.right : bounds.left, map[7] >= 0 ? bounds.bottom : bounds.top };
+        }
+
         void DrawBackdropPage(QuadRenderer& q, const AtlasPage& page, Rect source, const detail::LayerProjection* map = nullptr, Offset anchor = {}) {
             QuadRenderer::Transform transform;
             if (map) {
+                anchor = VisibleProjectionAnchor(*map, source, anchor);
                 const auto t = AnchoredProjection(*map, anchor);
                 if (!t) return;
                 transform = *t;
@@ -1478,7 +1500,7 @@ namespace kiln::ui {
         if (!l.active) return;
         const QuadRenderer::LayerResult r = m_Target.quads->EndLayer();
         if (!r.page || !l.projection) return;
-        const Offset anchor = CenterOf(l.device);
+        const Offset anchor = VisibleProjectionAnchor(*l.projection, l.device, CenterOf(l.device));
         const auto transform = AnchoredProjection(*l.projection, anchor);
         if (!transform) return;
         const float u = l.device.Width() / float(r.page->Width()), v = l.device.Height() / float(r.page->Height());
@@ -1495,7 +1517,7 @@ namespace kiln::ui {
             m_State.clip = false;
             ApplyClip();
             float ox = 0, oy = 0;
-            if (const auto* e = static_cast<const PathCache::Entry*>(PathMask(*l.clip, nullptr, ox, oy))) {
+            if (const auto* e = static_cast<const PathCache::Entry*>(PathMask(*l.clip, nullptr, ox, oy, &l.device))) {
                 m_Target.quads->SetTransform({});
                 m_Target.quads->DrawMask({ ox + float(e->x), oy + float(e->y), float(e->w), float(e->h) }, e->uv, *e->page);
             }
@@ -1660,8 +1682,8 @@ namespace kiln::ui {
         b.bounds = bounds;
         if (!m_Target.quads || m_Target.quads->Measuring() || m_State.alpha <= 0) return;
         QuadRenderer& q = *m_Target.quads;
-        b.device = LayerDeviceRect(bounds, false);
-        if (b.device.Empty()) return;
+        b.device = AffineLayerBounds(m_State.m, bounds);
+        if (b.device.Empty() || !b.device.IsFinite()) return;
 
         struct Level {
             const Layer* layer = nullptr;
@@ -1676,18 +1698,28 @@ namespace kiln::ui {
         if (!map) return;
         // Start in the target's flat space. An open perspective target is still drawn flat;
         // only after crossing that layer's boundary do its ancestors see the projected pixels.
-        const Offset center = CenterOf(b.device);
         bool needsProjection = projection != nullptr;
         for (std::size_t i = levels.size(); i-- > 0;) {
             Level& level = levels[i];
-            const auto footprint = detail::ProjectRect(*map, b.device);
-            const auto anchor = detail::ProjectPoint(*map, center);
-            if (!footprint || !anchor) return;
-            const Rect limit = level.layer ? level.layer->device : Rect{ 0, 0, m_Target.viewportWidth, m_Target.viewportHeight };
-            const Rect p = *footprint;
-            const float pad = needsProjection ? 1.0f : 0.0f;   // bilinear sampling at the capture edge
-            level.rect = Rect{ std::floor(p.left - pad), std::floor(p.top - pad), std::ceil(p.right + pad), std::ceil(p.bottom + pad) }.Intersect(limit);
-            level.anchor = *anchor;
+            const Rect limit = level.layer ? level.layer->device : WindowBounds();
+            if (!needsProjection) level.rect = RoundOut(b.device).Intersect(limit);
+            else {
+                const auto visible = detail::VisibleFlatPolygon(*map, b.device, limit);
+                if (!visible.empty()) {
+                    Offset center{};
+                    std::vector<Offset> footprint;
+                    footprint.reserve(visible.size());
+                    for (const Offset v : visible) {
+                        if (const auto p = detail::ProjectPoint(*map, v)) footprint.push_back(*p);
+                        center = center + v;
+                    }
+                    if (const auto anchor = detail::ProjectPoint(*map, center / float(visible.size()))) {
+                        level.anchor = *anchor;
+                        const auto r = detail::FlatPolygonBounds(footprint);
+                        if (!r.Empty()) level.rect = RoundOut(r.Inflate(1)).Intersect(limit);
+                    }
+                }
+            }
             if (level.layer && level.layer->projection) {
                 *map = detail::MultiplyProjection(*level.layer->projection, *map);
                 needsProjection = true;

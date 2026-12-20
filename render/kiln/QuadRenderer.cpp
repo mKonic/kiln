@@ -462,9 +462,17 @@ namespace kiln {
         }
     }
 
+    namespace { constexpr int kLayerPoolStep = 64; }
+
+    bool QuadRenderer::CanAllocateLayer(float width, float height) const {
+        const auto max = m_Device.Caps().maxTextureSize / kLayerPoolStep * kLayerPoolStep;
+        return width > 0 && height > 0 && width <= max && height <= max;
+    }
+
     QuadRenderer::PooledLayer& QuadRenderer::AcquireLayer(int w, int h) {
         // Pooled targets come in 64 px steps so animated sizes reuse them.
-        const std::uint32_t tw = std::uint32_t((std::max(w, 1) + 63) / 64 * 64), th = std::uint32_t((std::max(h, 1) + 63) / 64 * 64);
+        const auto extent = [](int n) { return std::uint32_t((std::max(n, 1) + kLayerPoolStep - 1) / kLayerPoolStep * kLayerPoolStep); };
+        const std::uint32_t tw = extent(w), th = extent(h);
         auto& pool = m_Pool[m_Device.FrameIndex() % m_Pool.size()];
         PooledLayer* layer = nullptr;
         for (auto& l : pool) if (!l.used && l.width == tw && l.height == th) { layer = &l; break; }

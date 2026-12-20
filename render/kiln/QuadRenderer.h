@@ -171,6 +171,8 @@ namespace kiln {
         // covering the device-space rect `bounds` (whole pixels). EndLayer returns the texture and
         // its uv extent; draw it back with DrawAtlas(Mode::Color). Layers nest.
         void BeginLayer(int x, int y, int width, int height);
+        // Offscreen textures are rounded to the allocator's pool step.
+        bool CanAllocateLayer(float width, float height) const;
         struct LayerResult { const AtlasPage* page = nullptr; RectF uv; };
         LayerResult EndLayer();
         // What the target `level` (0: the window, then the open layers) holds so far, over the

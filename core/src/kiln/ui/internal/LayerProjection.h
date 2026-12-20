@@ -7,6 +7,8 @@
 #include <array>
 #include <cmath>
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace kiln::ui::detail {
     // DrawScope keeps its offscreen images in flat framebuffer coordinates, even for a 3D
@@ -66,5 +68,54 @@ namespace kiln::ui::detail {
         if (!tl || !tr || !bl || !br) return std::nullopt;
         return Rect{ std::min({ tl->x, tr->x, bl->x, br->x }), std::min({ tl->y, tr->y, bl->y, br->y }),
                      std::max({ tl->x, tr->x, bl->x, br->x }), std::max({ tl->y, tr->y, bl->y, br->y }) };
+    }
+
+    // Plane of visible source pixels before a projective layer is composited. Clip in
+    // homogeneous coordinates: inverting the parent rectangle itself isn't bounded
+    // if it straddles the projected horizon.
+    inline std::vector<Offset> VisibleFlatPolygon(const LayerProjection& map, Rect source, Rect destination) {
+        if (source.Empty() || destination.Empty() || !source.IsFinite() || !destination.IsFinite()) return {};
+        struct Point { double x, y; };
+        using Plane = std::array<double, 3>;
+        auto side = [&](int row, double boundary, double sign) {
+            return Plane{ sign * (map[row] - boundary * map[6]), sign * (map[row+1] - boundary * map[7]),
+                          sign * (map[row+2] - boundary * map[8]) };
+        };
+        const std::array planes{ Plane{map[6], map[7], map[8] - 1e-6}, side(0, destination.left, 1),
+            side(0, destination.right, -1), side(3, destination.top, 1), side(3, destination.bottom, -1) };
+        std::vector<Point> polygon{{source.left, source.top}, {source.right, source.top},
+            {source.right, source.bottom}, {source.left, source.bottom}};
+        std::vector<Point> clipped;
+        clipped.reserve(9);
+        for (const Plane& plane : planes) {
+            if (polygon.empty()) break;
+            const auto distance = [&](Point p) { return plane[0] * p.x + plane[1] * p.y + plane[2]; };
+            Point previous = polygon.back();
+            double before = distance(previous);
+            for (const Point point : polygon) {
+                const double now = distance(point);
+                if ((now < 0) != (before < 0)) {
+                    const double t = before / (before - now);
+                    clipped.push_back({ std::lerp(previous.x, point.x, t), std::lerp(previous.y, point.y, t) });
+                }
+                if (now >= 0) clipped.push_back(point);
+                previous = point;
+                before = now;
+            }
+            polygon.swap(clipped);
+            clipped.clear();
+        }
+        std::vector<Offset> result;
+        result.reserve(polygon.size());
+        for (auto p : polygon) result.push_back({ float(p.x), float(p.y) });
+        return result;
+    }
+
+    inline Rect FlatPolygonBounds(std::span<const Offset> polygon) {
+        if (polygon.empty()) return {};
+        Rect r{ polygon[0].x, polygon[0].y, polygon[0].x, polygon[0].y };
+        for (Offset p : polygon)
+            r = { std::min(r.left,p.x), std::min(r.top,p.y), std::max(r.right,p.x), std::max(r.bottom,p.y) };
+        return r;
     }
 }

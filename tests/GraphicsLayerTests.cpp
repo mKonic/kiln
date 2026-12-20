@@ -214,6 +214,26 @@ TEST(ProjectiveBackdropMapsEachLayerFootprintAndRejectsCameraPlaneCrossings) {
     CHECK(!project::InvertProjection({ 0, 0, 0, 0, 0, 0, 0, 0, 1 }));
 }
 
+
+TEST(ProjectiveBackdropKeepsOnlyFlatPixelsProjectingIntoItsParent) {
+    namespace project = ui::detail;
+    const project::LayerProjection translate{1,0,200, 0,1,0, 0,0,1};
+    const ui::Rect window{0,0,100,100};
+    auto polygon = project::VisibleFlatPolygon(translate, {-180,20,-80,120}, window);
+    CHECK((project::FlatPolygonBounds(polygon) == ui::Rect{-180,20,-100,100}));
+    CHECK(project::VisibleFlatPolygon(translate, {-500,20,-400,120}, window).empty());
+    const project::LayerProjection horizon{1,0,120, 0,1,0, 0.01,0,1};
+    polygon = project::VisibleFlatPolygon(horizon, {-160,0,20,50}, {0,0,200,100});
+    CHECK(!polygon.empty());
+    if (polygon.empty()) return;
+    const auto r = project::FlatPolygonBounds(polygon);
+    CHECK_NEAR(r.left, -80, 1e-4);
+    for (const auto p : polygon) {
+        const auto view = project::ProjectPoint(horizon,p);
+        CHECK(view && view->x >= -1e-4f && view->x <= 200.0001f && view->y >= -1e-4f && view->y <= 100.0001f);
+    }
+}
+
 TEST(BlurSpecsBecomeRenderEffectsWithGrain) {
     BackdropProbe probe;
     GraphicsLayerParams p;
