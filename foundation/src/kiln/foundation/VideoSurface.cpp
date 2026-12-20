@@ -121,10 +121,17 @@ namespace kiln::foundation {
         }
         // CameraController's gestures: a tap focuses and meters there, a pinch zooms (twice as fast).
         if (options.tapToFocus) {
-            auto onFocus = std::make_shared<kiln::Function<void(bool)>>(std::move(options.onTapToFocus));
+            using FocusCallback = kiln::Function<void(bool)>;
+            auto onFocus = c.Remember<std::shared_ptr<FocusCallback>>([] { return std::make_shared<FocusCallback>(); }, {}, key);
+            c.SideEffect([onFocus, callback = std::move(options.onTapToFocus)] { *onFocus = callback; });
             const auto mapTap = binding.hlgDisplayHandle ? media::detail::DisplayPreviewMeteringPoint : media::PreviewMeteringPoint;
             m = PointerInput(m, rt::Keys{ binding.key, rotation, mirror, size.width, size.height }, [cam, rotation, mirror, size, onFocus, mapTap, &elementSize](PointerInputScope& scope) -> rt::Task<> {
-                co_await DetectTapGestures(scope, { .onTap = [cam, rotation, mirror, size, onFocus, mapTap, &elementSize](Offset tap) {
+                // Only this gesture's coroutine owns the report function. A camera result may
+                // still arrive after the preview is removed or tap-to-focus is disabled.
+                const auto report = std::make_shared<FocusCallback>([onFocus](bool focused) {
+                    if (auto callback = *onFocus) callback(focused);
+                });
+                co_await DetectTapGestures(scope, { .onTap = [cam, rotation, mirror, size, report = std::weak_ptr(report), mapTap, &elementSize](Offset tap) {
                     const ui::IntSize e = elementSize.Get();
                     media::MeteringPoint af = mapTap(tap, e, rotation, mirror, size);
                     media::MeteringPoint ae = af;
@@ -132,8 +139,9 @@ namespace kiln::foundation {
                     ae.size = af.size * 1.5f;
                     auto action = media::FocusMeteringAction::Of(af, media::kMeteringAf);
                     action.AddPoint(ae, media::kMeteringAe);
-                    cam->StartFocusAndMetering(std::move(action), [onFocus](std::optional<media::FocusMeteringResult> r, std::optional<media::CameraError>) {
-                        if (*onFocus) (*onFocus)(r && r->isFocusSuccessful);
+                    cam->StartFocusAndMetering(std::move(action), [report](std::optional<media::FocusMeteringResult> r, std::optional<media::CameraError> error) {
+                        if (error && error->kind == media::CameraError::Kind::OperationCanceled) return;
+                        if (auto callback = report.lock()) (*callback)(r && r->isFocusSuccessful);
                     });
                 } });
             });

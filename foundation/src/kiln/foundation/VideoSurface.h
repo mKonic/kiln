@@ -34,13 +34,13 @@ namespace kiln::foundation {
     void VideoSurface(const Modifier& modifier, media::Player& player, VideoSurfaceOptions options);
 
     // CameraController's gestures over the preview: a tap focuses and meters there
-    // (onTapToFocus: whether it focused), a pinch zooms.
+    // (onTapToFocus: whether it focused; cancelled taps are not reported), a pinch zooms.
     struct CameraPreviewOptions {
         bool tapToFocus = true, pinchToZoom = true;
         kiln::Function<void(bool focused)> onTapToFocus;
         media::CameraPreviewStream stream = media::CameraPreviewStream::Primary;
     };
-    // A camera's preview (PreviewView), upright on the display, 4:3 within 1080p.
+    // A camera's preview (PreviewView), upright on the display, using the camera's preview size.
     void CameraPreview(const Modifier& modifier, media::Camera& camera, CameraPreviewOptions options = {});
     // The shared preview of a concurrent pair. The compositor already orients and mirrors it.
     void CameraPreview(const Modifier& modifier, media::ConcurrentCameraComposition& camera);

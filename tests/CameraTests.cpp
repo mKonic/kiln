@@ -2,7 +2,9 @@
 // and ImageCapture's pipeline (CapturePipeline's 3A, the queue, saving), through a fake camera2.
 #include "Check.h"
 
+#include "kiln/foundation/VideoSurface.h"
 #include "kiln/graphics/Image.h"
+#include "kiln/ui/Pointer.h"
 #include "kiln/media/Camera.h"
 #include "kiln/media/OverlayEffect.h"
 #include "kiln/media/CameraExtensions.h"
@@ -1234,6 +1236,61 @@ TEST(CameraControlsAsCameraX) {
     }
     d.RunPending();
     d.SetVirtualTime(wasVirtual);
+}
+
+TEST(CameraPreviewReportsFocusResultsOnlyForActiveTaps) {
+    FakeCamera fake;
+    fake.Install();
+    Camera camera("0");
+    fake.callbacks.onOpened();
+    ui::Owner owner;
+    owner.SetDensity({1, 1});
+    rt::Composition comp(owner.Root(), rt::Dispatcher::Main());
+    bool enabled = true, visible = true;
+    std::vector<bool> results;
+    auto draw = [&] {
+        comp.SetContent([&] {
+            if (visible) foundation::CameraPreview({}, camera, {
+                .tapToFocus = enabled, .pinchToZoom = false,
+                .onTapToFocus = [&](bool focused) { results.push_back(focused); },
+            });
+        });
+        comp.Recompose();
+        owner.MeasureAndLayout({100, 100});
+        rt::Dispatcher::Main().RunPending();
+    };
+    std::int64_t time = 0;
+    auto tap = [&] {
+        for (const bool down : {true, false}) {
+            ui::RawPointerEvent event;
+            event.type = down ? ui::PointerEventType::Press : ui::PointerEventType::Release;
+            event.uptimeMillis = time += 20;
+            event.pointers.push_back({1, {30, 30}, down, ui::PointerType::Touch, {}});
+            owner.ProcessPointer(event);
+        }
+    };
+    draw();
+    tap();
+    tap(); // Supersedes the previous AF request; no failure callback.
+    CHECK(std::ranges::count(fake.triggers, CameraTrigger::AfStart) == 2 && results.empty());
+    fake.Frame(kAfStateFocusedLocked);
+    CHECK(results == std::vector<bool>{true});
+    tap();
+    fake.Frame(kAfStateNotFocusedLocked);
+    CHECK((results == std::vector<bool>{true, false}));
+    tap();
+    enabled = false;
+    draw();
+    fake.Frame(kAfStateNotFocusedLocked);
+    CHECK(results.size() == 2);
+    enabled = true;
+    draw();
+    tap();
+    CHECK(std::ranges::count(fake.triggers, CameraTrigger::AfStart) == 5);
+    visible = false;
+    draw();
+    fake.Frame(kAfStateNotFocusedLocked);
+    CHECK(results.size() == 2);
 }
 
 TEST(CameraFocusAndMeteringAsCameraX) {
