@@ -1226,6 +1226,7 @@ TEST(CameraControlsAsCameraX) {
         CHECK(fake.configures == 2 && (fake.outputs.previewSize == ui::IntSize{ 1440, 1080 }));
         // A fatal error closes it; controls are then not active.
         fake.callbacks.onError(CameraState::Error::CameraFatal, "device failed");
+        CHECK(fake.closes == 1); // Release the failed owner before the app drops its binding.
         CHECK(camera.State().type == CameraState::Type::Closed && camera.State().error == CameraState::Error::CameraFatal);
         camera.SetZoomRatio(1, o.Done());
         CHECK(o.Failed(CameraError::Kind::OperationCanceled));
@@ -4968,6 +4969,69 @@ TEST(CameraReopensBusyBindingAndRejectsCallbacksFromTheRetiredDevice) {
     }
     advance(1000);
     CHECK(fake.opens == 2 && fake.closes == 2);
+}
+
+
+TEST(CameraDedicatedVideoReopensWithItsNegotiatedProfileAndMountedPreview) {
+    auto& clock = rt::Dispatcher::Main();
+    struct Restore {
+        rt::Dispatcher& clock;
+        bool wasVirtual;
+        ~Restore() {
+            clock.SetVirtualTime(wasVirtual);
+            SetCameraHighSpeedQuery({});
+            media::detail::SetHdrVideoQuery({});
+            media::detail::SetCameraDynamicRangeQuery({});
+        }
+    } restore{clock, clock.VirtualTime()};
+    clock.SetVirtualTime(true);
+    FakeCamera fake;
+    fake.Install();
+    const HighSpeedVideoProfile fast{Quality::Fhd, {1920,1080}, {120,120}, 120, 12'000'000};
+    constexpr DynamicRange hlg{DynamicRangeEncoding::Hlg, 10}, sdr{DynamicRangeEncoding::Sdr, 8};
+    const HdrVideoProfile hdr{Quality::Fhd, {1920,1080}, hlg, "hevc", "video/hevc", 2, 30, 8'000'000, 1, 40'000'000};
+    SetCameraHighSpeedQuery([&](auto) { return std::vector{fast}; });
+    media::detail::SetCameraDynamicRangeQuery([&](auto) { return CameraDynamicRangeCapabilities{{{sdr,1,3},{hlg,2,3}}, 2}; });
+    media::detail::SetHdrVideoQuery([&](auto, int, HdrVideoProfileSource) { return std::vector{hdr}; });
+    auto host = GetCameraHost();
+    int opened = 0;
+    host.openHighSpeed = [&](const auto&, const auto& profile, bool preview, auto callbacks) {
+        CHECK(profile == fast && preview);
+        fake.callbacks = std::move(callbacks);
+        return std::uint64_t(++opened);
+    };
+    host.openHdrVideo = [&](const auto&, const HdrVideoSelection& selection, bool preview, auto callbacks) {
+        CHECK(selection.encoder == hdr && selection.camera.id == 2 && preview);
+        fake.callbacks = std::move(callbacks);
+        return std::uint64_t(++opened);
+    };
+    SetCameraHost(std::move(host));
+    auto run = [&](CameraOptions options) {
+        const int previous = opened;
+        int view = 0;
+        Camera camera("0", options);
+        CHECK(opened == previous + 1 && fake.opens == 0 && fake.callbacks.onOpened);
+        if (opened != previous + 1 || !fake.callbacks.onOpened) return;
+        auto old = fake.callbacks;
+        camera.PreviewBinding(CameraPreviewStream::Primary).update({&view}, camera.PreviewSize(), true);
+        old.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open && fake.outputs.preview.nativeWindow == &view);
+        CHECK(old.onDeviceFailure);
+        if (!old.onDeviceFailure) return;
+        old.onDeviceFailure("camera device restarted");
+        CHECK(camera.State().type == CameraState::Type::PendingOpen && camera.State().error == CameraState::Error::OtherRecoverable);
+        clock.AdvanceTimeBy(std::chrono::milliseconds(500));
+        clock.RunPending();
+        CHECK(opened == previous + 2 && camera.State().type == CameraState::Type::Opening);
+        old.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Opening);
+        fake.callbacks.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open && fake.outputs.preview.nativeWindow == &view);
+        CHECK((camera.VideoSize() == ui::IntSize{1920,1080}));
+    };
+    run({.videoCapture=VideoCaptureOptions{}, .highSpeed=HighSpeedVideoOptions{.withPreview=true}});
+    run({.videoCapture=VideoCaptureOptions{}, .hdrVideo=HdrVideoOptions{.withSdrPreview=true}});
+    CHECK(opened == 4 && fake.closes == 4 && fake.opens == 0);
 }
 
 TEST(CameraReopenIsBoundedAndRemovalDoesNotRetryADeviceThatDisappeared) {

@@ -1577,10 +1577,10 @@ namespace kiln::media {
 
         bool RetryDevice(CameraState::Error e, const std::string& message, bool deviceFailure) {
             using Error = CameraState::Error;
-            // Ordinary and RAW owners keep the app's preview surface. Extension processing,
-            // dedicated HDR displays and concurrent owners have separate producer lifetimes.
+            // Direct owners keep the app's preview surface and negotiated profile. Extension
+            // processing, HLG displays and concurrent owners have separate producer lifetimes.
             const bool contention = e == Error::CameraInUse || e == Error::MaxCamerasInUse;
-            if (disposed || group || Extended() || highSpeedProfile || hdrVideo || hlgPreview ||
+            if (disposed || group || Extended() || hlgPreview ||
                 previewEffect || videoEffect || stillEffect || !handle || (!contention && !deviceFailure)) return false;
             const auto now = rt::Dispatcher::Main().Now();
             if (!retrySince) retrySince = now;
@@ -1629,7 +1629,7 @@ namespace kiln::media {
                 retryJob.Cancel();
                 ++openEpoch;
             }
-            if (fatal && (cameraRemoved || retrySince || RequiresExplicitOutputs()) && handle) {
+            if (fatal && handle) {
                 open = false;
                 const auto closedHandle = std::exchange(handle, 0);
                 if (Host().close) Host().close(closedHandle);
