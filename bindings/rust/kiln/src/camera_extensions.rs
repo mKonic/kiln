@@ -292,4 +292,20 @@ impl Camera {
         unsafe { sys::kiln_camera_take_picture_with_metadata(self.0, file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr),
             raw_file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr), display_rotation, callback.into_callback()) };
     }
+
+    /// The shared viewport crop for a successful in-memory image; `None` when there is no crop.
+    pub fn take_picture_with_crop(&self, file: Option<&str>, raw_file: Option<&str>, display_rotation: i32,
+            mut listener: impl for<'a> FnMut(PictureEventWithDng<'a>, FlashState, Option<sys::kiln_camera_crop_rect>) + 'static) {
+        let file = file.map(CStrBuf::new);
+        let raw_file = raw_file.map(CStrBuf::new);
+        let callback = move |p: *const sys::kiln_camera_picture_event_with_dng, flash: i32, crop: sys::kiln_camera_crop_rect| {
+            if let Some(event) = unsafe { p.as_ref() }.and_then(picture_event_with_dng) {
+                let crop = (crop.right > crop.left && crop.bottom > crop.top).then_some(crop);
+                listener(event, FlashState::from_capture_value(flash), crop);
+            }
+        };
+        unsafe { sys::kiln_camera_take_picture_with_crop(self.0, file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr),
+            raw_file.as_ref().map_or(std::ptr::null(), CStrBuf::ptr), display_rotation, callback.into_callback()) };
+    }
+
 }

@@ -1698,6 +1698,15 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   `preferHigherResolution` also admits slower sizes Android reports separately; it does not enable
   the ultra-high-resolution sensor mode. With no selector, existing defaults are unchanged.
   C uses `kiln_remember_camera_with_resolutions` without changing any older options layout.
+* **ViewPort.** Set `CameraOptions::viewPort` to share one sensor crop across ordinary preview,
+  JPEG (including Ultra HDR) and analysis. Choose an aspect ratio and target rotation, then fit the
+  common field of view or crop it with center, start or end alignment. The preview displays that
+  crop, analysis reports it in `ImageFrame::cropRect`, and an in-memory JPEG reports the crop in
+  encoded pixel coordinates without changing its bytes. Saving crops the JPEG and keeps its EXIF
+  orientation and, for Ultra HDR, its gain map. Video, HLG viewfinders, RAW, extensions, physically
+  routed streams and surface effects do not accept this option. C exposes
+  `kiln_remember_camera_with_view_port` and `kiln_camera_take_picture_with_crop`; kiln++ and Rust
+  have corresponding configured camera and picture callbacks.
 * **Controls.** `SetZoomRatio`, `SetLinearZoom`, `EnableTorch`,
   `SetExposureCompensationIndex`, `StartFocusAndMetering` and `CancelFocusAndMetering` follow
   CameraX's rules:
@@ -1718,7 +1727,7 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
     `kiln_camera_supports_zero_shutter_lag` for device capability; it does not guarantee every shot
     will be reprocessed.
   - The JPEG is turned upright for the display rotation you pass.
-  - Pictures are taken one at a time and saved whole, or handed to you as bytes.
+  - Pictures are taken one at a time and saved to a file or handed to you as bytes.
 * **Analysis.** Add `.imageAnalysis = kiln::media::ImageAnalysisOptions{}` to the options and
   call `SetAnalyzer`. The analyzer borrows frames on an analysis worker (YUV_420_888 by default,
   640x480 or the closest supported size) along with the rotation that turns them upright.

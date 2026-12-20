@@ -1876,6 +1876,24 @@ namespace kiln::android {
             return found;
         }
 
+        std::vector<std::uint8_t> CropUltraHdrJpeg(std::span<const std::uint8_t> jpeg, ui::IntRect crop, int quality) {
+            auto* env = jvm::Env();
+            static const auto cls = jvm::FindClass("dev/kiln/KilnCameraJpegCrop");
+            const auto method = jvm::detail::StaticMethod(env, cls.get(), "cropUltraHdr", "([BIIIII)[B");
+            const jvm::Local<jbyteArray> source(env->NewByteArray(jsize(jpeg.size())), env);
+            jvm::Check(env);
+            env->SetByteArrayRegion(source.get(), 0, jsize(jpeg.size()), reinterpret_cast<const jbyte*>(jpeg.data()));
+            jvm::Check(env);
+            const jvm::Local<jbyteArray> out(static_cast<jbyteArray>(env->CallStaticObjectMethod(cls.get(), method, source.get(),
+                jint(crop.left), jint(crop.top), jint(crop.right), jint(crop.bottom), jint(quality))), env);
+            jvm::Check(env);
+            if (!out) return {};
+            std::vector<std::uint8_t> bytes(std::size_t(env->GetArrayLength(out.get())));
+            env->GetByteArrayRegion(out.get(), 0, jsize(bytes.size()), reinterpret_cast<jbyte*>(bytes.data()));
+            jvm::Check(env);
+            return bytes;
+        }
+
         bool EncodesVideoSize(const std::string& mime, ui::IntSize size) {
             try {
                 auto* env = jvm::Env();
@@ -2340,6 +2358,7 @@ namespace kiln::android {
         h.startRecording = StartRecording;
         h.recordingProfile = QueryRecordingProfile;
         h.encodeJpeg = EncodeJpeg;
+        if (android_get_device_api_level() >= 34) h.cropUltraHdrJpeg = CropUltraHdrJpeg;
         h.recordingEncoders = [] { return Encoders(); };
         h.encodesVideoSize = EncodesVideoSize;
         h.pauseRecording = PauseRecording;

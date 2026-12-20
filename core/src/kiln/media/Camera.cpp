@@ -1,6 +1,7 @@
 #include "kiln/media/Camera.h"
 #include "kiln/media/CameraHighSpeed.h"
 #include "kiln/media/CameraHdrVideo.h"
+#include "kiln/media/CameraJpeg.h"
 #include "kiln/media/CameraSessionQuery.h"
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
@@ -90,6 +91,19 @@ namespace kiln::media {
         // About the element's centre.
         const float tx = w / 2 - (a * w / 2 + b * h / 2), ty = h / 2 - (d * w / 2 + e * h / 2);
         return { a, b, tx, d, e, ty, 0, 0, 1 };
+    }
+
+    std::array<float, 9> CroppedPreviewTransform(int rotation, bool mirror, ui::IntSize element,
+                                                  ui::IntSize buffer, ui::IntRect crop) {
+        auto m = PreviewTransform(rotation, mirror, float(element.width), float(element.height));
+        const int w = crop.right - crop.left, h = crop.bottom - crop.top;
+        if (w <= 0 || h <= 0 || buffer.width <= 0 || buffer.height <= 0) return m;
+        const float sx = float(buffer.width) / w, sy = float(buffer.height) / h;
+        const float tx = -float(crop.left) * element.width / w, ty = -float(crop.top) * element.height / h;
+        m[2] += m[0] * tx + m[1] * ty;
+        m[5] += m[3] * tx + m[4] * ty;
+        m[0] *= sx; m[1] *= sy; m[3] *= sx; m[4] *= sy;
+        return m;
     }
 
     namespace {
@@ -549,6 +563,8 @@ namespace kiln::media {
             AnalysisCoordinates coordinates = AnalysisCoordinates::Original;
             std::mutex viewMutex; // Never held across app analysis or conversion.
             std::optional<std::array<float, 9>> sensorToView;
+            ui::IntSize cropBasis;
+            ui::IntRect viewPortCrop;
             std::atomic<int> rotation{ 0 };
             std::vector<std::uint8_t> rgba, rotated, nv21, shifted;
             void Deliver(ImageFrame f) {
@@ -557,6 +573,16 @@ namespace kiln::media {
                 f.rotationDegrees = rotation.load();
                 const ui::IntSize sourceSize{ f.width, f.height };
                 f.cropRect = detail::AnalysisBufferCrop(f.cropRect, sourceSize);
+                {
+                    std::lock_guard viewLock(viewMutex);
+                    if (cropBasis == sourceSize && viewPortCrop.right > viewPortCrop.left && viewPortCrop.bottom > viewPortCrop.top) {
+                        const auto& viewport = viewPortCrop;
+                        const ui::IntRect combined{std::max(f.cropRect.left, viewport.left), std::max(f.cropRect.top, viewport.top),
+                            std::min(f.cropRect.right, viewport.right), std::min(f.cropRect.bottom, viewport.bottom)};
+                        if (combined.right <= combined.left || combined.bottom <= combined.top) return;
+                        f.cropRect = combined;
+                    }
+                }
                 if (shiftPixels && !detail::ShiftAnalysisPlanes(f, shifted)) return;
                 if (format == AnalysisFormat::Rgba8888) {
                     rgba = YuvToRgba(f);
@@ -605,7 +631,8 @@ namespace kiln::media {
                 const auto* sensor = Physical(sensorId);
                 const auto previewSize = stream == CameraPreviewStream::Primary ? outputs.previewSize : outputs.secondaryPreviewSize;
                 transform = detail::AnalysisSensorToView(sensor ? sensor->activeArray : info.activeArray, previewSize,
-                    viewfinderSize, viewfinderRotation, (sensor ? sensor->facing : info.facing) == LensFacing::Front);
+                    viewfinderSize, viewfinderRotation, (sensor ? sensor->facing : info.facing) == LensFacing::Front,
+                    stream == CameraPreviewStream::Primary ? viewPortPreviewCrop.Value() : ui::IntRect{});
             }
             std::lock_guard lock(analysis->viewMutex);
             analysis->sensorToView = transform;
@@ -638,6 +665,8 @@ namespace kiln::media {
         std::optional<HdrVideoSelection> hdrVideo;
         std::optional<ui::IntSize> preferredPreview, preferredSecondaryPreview;
         std::vector<ui::IntSize> previewCandidates, stillCandidates, analysisCandidates;
+        ui::IntRect viewPortStillCrop;
+        rt::MutableStateFlow<ui::IntRect> viewPortPreviewCrop{ui::IntRect{}};
         bool hlgPreview = false;
         ui::IntSize hlgPreviewSize;
         std::uint64_t hlgPreviewProfile = 1;
@@ -1189,6 +1218,26 @@ namespace kiln::media {
             return true;
         }
 
+        void UpdateViewPort(ui::IntSize previewSize, ui::IntSize analysisSize) {
+            if (!options.viewPort) return;
+            const auto& viewport = *options.viewPort;
+            const auto rotation = Rotation({}, (viewport.targetRotationDegrees % 360 + 360) % 360);
+            const std::array sizes{previewSize, outputs.jpegSize, analysisSize};
+            std::vector<ui::IntSize> active;
+            for (auto size : sizes) if (size.width > 0 && size.height > 0) active.push_back(size);
+            const auto crops = detail::CameraViewPortCrops(info.activeArray, info.facing == LensFacing::Front, rotation, viewport, active);
+            std::array<ui::IntRect, 3> mapped{};
+            for (std::size_t i = 0, index = 0; i < sizes.size(); ++i)
+                if (sizes[i].width > 0 && sizes[i].height > 0) mapped[i] = crops[index++];
+            viewPortStillCrop = mapped[1];
+            {
+                std::lock_guard lock(analysis->viewMutex);
+                analysis->cropBasis = analysisSize;
+                analysis->viewPortCrop = mapped[2];
+            }
+            viewPortPreviewCrop.SetValue(mapped[0]);
+        }
+
         bool ConfigureOutputs() {
             if (!open || !Host().configure) return true;
             if (Extended() || torchAck.done || focusCancelAck.done || torchStrengthDone || lowLightBoost || lowLightBoostDone)
@@ -1204,6 +1253,7 @@ namespace kiln::media {
                 return Host().configure(handle, negotiated, applied);
             }();
             configuredPreview = configured;
+            if (configured) UpdateViewPort(outputs.previewSize, analysisSize.value_or(outputs.analysisSize));
             UpdateAnalysisView();
             return configured;
         }
@@ -2134,6 +2184,22 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, "Camera2 rejected all combinations allowed by the resolution selectors.");
             return;
         }
+        if (options.viewPort) {
+            const auto& viewport = *options.viewPort;
+            const bool canCropJpeg = !options.imageCapture || (m.outputs.stillBufferFormat == StillBufferFormat::JpegR
+                ? bool(Host().cropUltraHdrJpeg) : bool(Host().encodeJpeg));
+            if (extended || raw || maximumResolution || !canCropJpeg ||
+                options.videoCapture || m.group || m.hlgPreview || surfaceEffects ||
+                !routes.Empty() || viewport.aspectRatio.width <= 0 || viewport.aspectRatio.height <= 0 ||
+                viewport.targetRotationDegrees % 90 != 0 || m.info.activeArray.right <= m.info.activeArray.left ||
+                m.info.activeArray.bottom <= m.info.activeArray.top) {
+                m.OnError(CameraState::Error::StreamConfig, "The viewport requires ordinary preview, analysis or compatible JPEG outputs from one sensor.");
+                return;
+            }
+            // Before layout, give the viewfinder its prospective aspect. Once the session
+            // opens, only attached outputs participate in the common sensor intersection.
+            m.UpdateViewPort(PreviewSize(), m.outputs.analysisSize);
+        }
         m.outputs.zeroShutterLag = m.info.zeroShutterLagAvailable && options.imageCapture &&
             options.imageCapture->captureMode == CaptureMode::ZeroShutterLag && !extended && !raw && !m.TakesSnapshots() &&
             !options.videoCapture && !options.featureGroup && !maximumResolution && m.CanUseRegularOwner(m.outputs.stillBufferFormat);
@@ -2366,6 +2432,7 @@ namespace kiln::media {
     const CameraInfo& Camera::Info() const { return m_Impl->info; }
     const CameraState& Camera::State() const { return m_Impl->state.Value(); }
     rt::MutableStateFlow<CameraState>& Camera::StateFlow() { return m_Impl->state; }
+    rt::MutableStateFlow<ui::IntRect>& Camera::PreviewCropFlow() { return m_Impl->viewPortPreviewCrop; }
     bool Camera::SetExtensionStrength(int strength) {
         const Impl& m = *m_Impl;
         return strength >= 0 && strength <= 100 && m.open && m.state.Value().extensionStrength &&
@@ -2767,7 +2834,11 @@ namespace kiln::media {
             *shoot = [weak, output = std::move(picture.output), shot, progress, precapture, afTrigger, jpegQuality, orientation]() mutable {
                 auto i = weak.lock();
                 if (!i || !i->open || i->inflight != shot) return;
-                auto finish = [weak, output = std::move(output), shot, progress, precapture, afTrigger, orientation]
+                const auto crop = i->viewPortStillCrop;
+                const auto jpegSize = i->outputs.jpegSize;
+                const bool gainMap = i->outputs.stillBufferFormat == StillBufferFormat::JpegR;
+                const bool cropSavedJpeg = !output.file.empty() && !crop.Empty() && crop != ui::IntRect{0, 0, jpegSize.width, jpegSize.height};
+                auto finish = [weak, output = std::move(output), shot, progress, precapture, afTrigger, orientation, crop, jpegSize]
                     (std::vector<std::uint8_t> dng, std::vector<std::uint8_t> jpeg, std::string error) mutable {
                     auto i = weak.lock();
                     if (!i || i->inflight != shot) return;
@@ -2799,7 +2870,18 @@ namespace kiln::media {
                     } else {
                         r.flashState = shot->flashState;
                         if (!rawOnly) {
-                            if (output.file.empty()) r.jpeg = std::move(jpeg);
+                            if (output.file.empty()) {
+                                if (!crop.Empty()) {
+                                    if (auto mapped = detail::MapCameraJpegViewPort(jpeg, crop, jpegSize, orientation)) {
+                                        r.cropRect = mapped->crop;
+                                        r.rotationDegrees = mapped->rotationDegrees;
+                                    } else {
+                                        r.error = ImageCaptureResult::Error::CaptureFailed;
+                                        r.message = "The JPEG geometry did not match the viewport's captured buffer.";
+                                    }
+                                }
+                                if (r.error == ImageCaptureResult::Error::None) r.jpeg = std::move(jpeg);
+                            }
                             else SaveStill(output.file, jpeg, r.savedUri, r);
                         }
                         if (rawOnly || rawJpeg) {
@@ -2831,6 +2913,24 @@ namespace kiln::media {
                     [finish = std::move(finish)](std::vector<std::uint8_t> jpeg, std::string error) mutable {
                         finish({}, std::move(jpeg), std::move(error));
                     };
+                if (cropSavedJpeg) {
+                    onJpeg = [crop, jpegSize, orientation, jpegQuality, gainMap,
+                              done = std::make_shared<decltype(onJpeg)>(std::move(onJpeg))](auto bytes, auto error) {
+                        if (bytes.empty()) { (*done)({}, std::move(error)); return; }
+                        OffMainThread([crop, jpegSize, orientation, jpegQuality, gainMap, bytes = std::move(bytes),
+                                       encode = Host().encodeJpeg, cropHdr = Host().cropUltraHdrJpeg] {
+                            if (gainMap) {
+                                const auto mapped = detail::MapCameraJpegViewPort(bytes, crop, jpegSize, orientation);
+                                if (!mapped) throw std::runtime_error("The JPEG geometry did not match the viewport's captured buffer.");
+                                return detail::FinishCroppedCameraJpeg(bytes, cropHdr(bytes, mapped->crop, jpegQuality),
+                                    mapped->crop.GetSize(), true);
+                            }
+                            return detail::CropCameraJpeg(bytes, crop, jpegSize, orientation, [&](const gfx::ImageBitmap& picture) {
+                                return encode(picture, jpegQuality);
+                            });
+                        }, [done](auto bytes, auto message) { (*done)(std::move(bytes), std::move(message)); });
+                    };
+                }
                 if (i->TakesSnapshots()) {
                     if (start) start();
                     const auto& stage = i->previewStage ? i->previewStage : i->outputs.streamSharing;

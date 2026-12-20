@@ -2312,7 +2312,8 @@ KILN_API size_t kiln_camera_frame_rate_ranges(const char* id, kiln_camera_frame_
 }
 static kiln_camera* RememberConstrainedCamera(kiln_key key, const char* id, const kiln_camera_options* in,
     const kiln_camera_analysis_options* inputAnalysis, const kiln_camera_session_features* inputFeatures,
-    const kiln_camera_session_constraints* inputConstraints, bool videoOnly, const kiln_camera_resolution_options* resolutions = nullptr) {
+    const kiln_camera_session_constraints* inputConstraints, bool videoOnly, const kiln_camera_resolution_options* resolutions = nullptr,
+    const kiln_camera_view_port* viewPort = nullptr) {
     using Filter = kiln_fn_camera_resolution_filter;
     const auto own = [](const auto* selector) { return kiln::capi::Own(selector ? selector->filter : Filter{}); };
     const auto previewFilter = own(resolutions ? resolutions->preview : nullptr);
@@ -2323,6 +2324,9 @@ static kiln_camera* RememberConstrainedCamera(kiln_key key, const char* id, cons
         const auto a = ReadOptions(inputAnalysis, kiln_camera_analysis_options_init);
         const auto f = ReadOptions(inputFeatures, kiln_camera_session_features_init);
         const auto constraints = ReadOptions(inputConstraints, kiln_camera_session_constraints_init);
+        if (viewPort && (viewPort->aspect_ratio.width <= 0 || viewPort->aspect_ratio.height <= 0 ||
+            viewPort->rotation_degrees % 90 != 0 || viewPort->scale < KILN_CAMERA_VIEW_PORT_FILL_START ||
+            viewPort->scale > KILN_CAMERA_VIEW_PORT_FIT)) return nullptr;
         const auto rate = constraints.frame_rate;
         const bool exactRate = rate.minimum || rate.maximum;
         if (exactRate && (rate.minimum <= 0 || rate.maximum < rate.minimum)) return nullptr;
@@ -2435,6 +2439,12 @@ static kiln_camera* RememberConstrainedCamera(kiln_key key, const char* id, cons
                     a.queue_depth, a.coordinates, a.rotate_output };
                 config.hashes.insert(config.hashes.end(), analysisKey.hashes.begin(), analysisKey.hashes.end());
             }
+            config.hashes.push_back(viewPort != nullptr);
+            if (viewPort) {
+                const rt::Keys cropKey{viewPort->aspect_ratio.width, viewPort->aspect_ratio.height, viewPort->rotation_degrees,
+                    int(viewPort->scale), viewPort->right_to_left};
+                config.hashes.insert(config.hashes.end(), cropKey.hashes.begin(), cropKey.hashes.end());
+            }
             if (resolutions) {
                 config.hashes.push_back(std::hash<int>{}(resolutions->target_rotation_degrees));
                 for (auto* s : {resolutions->preview, resolutions->still, resolutions->analysis}) {
@@ -2474,6 +2484,9 @@ static kiln_camera* RememberConstrainedCamera(kiln_key key, const char* id, cons
                     if (options.imageCapture) options.imageCapture->resolutionSelector = convertSelector(resolutions->still, stillFilter);
                     if (options.imageAnalysis) options.imageAnalysis->resolutionSelector = convertSelector(resolutions->analysis, analysisFilter);
                 }
+                if (viewPort) options.viewPort = media::CameraViewPort{
+                    {viewPort->aspect_ratio.width, viewPort->aspect_ratio.height}, viewPort->rotation_degrees,
+                    media::ViewPortScale(viewPort->scale), viewPort->right_to_left};
                 // Close before reopening the same ID. Surface teardown ignores expired bindings.
                 bound.handle.camera = nullptr;
                 bound.camera.reset();
@@ -2495,6 +2508,12 @@ KILN_API kiln_camera* kiln_remember_camera_with_resolutions(kiln_key key, const 
     const kiln_camera_analysis_options* analysis, const kiln_camera_session_features* features,
     const kiln_camera_session_constraints* constraints, const kiln_camera_resolution_options* resolutions) {
     return RememberConstrainedCamera(key, id, in, analysis, features, constraints, false, resolutions);
+}
+KILN_API kiln_camera* kiln_remember_camera_with_view_port(kiln_key key, const char* id, const kiln_camera_options* in,
+    const kiln_camera_analysis_options* analysis, const kiln_camera_session_features* features,
+    const kiln_camera_session_constraints* constraints, const kiln_camera_resolution_options* resolutions,
+    const kiln_camera_view_port* viewPort) {
+    return RememberConstrainedCamera(key, id, in, analysis, features, constraints, false, resolutions, viewPort);
 }
 KILN_API kiln_camera* kiln_remember_video_camera_with_constraints(kiln_key key, const char* id, const kiln_camera_options* in,
     const kiln_camera_session_constraints* constraints) {
@@ -2665,27 +2684,28 @@ KILN_API bool kiln_camera_query_raw_capabilities(const char* id, kiln_fn_camera_
 
 namespace {
     void TakeCameraPicture(kiln_camera* camera, media::OutputFileOptions output, std::int32_t rotation,
-                           kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t)> emit) {
+                           kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_crop_rect)> emit) {
         if (!camera || !camera->camera) {
             if (emit) emit({ .event = { .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(media::ImageCaptureResult::Error::InvalidCamera),
-                                        .message = "Not bound to a valid Camera" } }, KILN_CAMERA_FLASH_UNKNOWN);
+                                        .message = "Not bound to a valid Camera" } }, KILN_CAMERA_FLASH_UNKNOWN, {});
             return;
         }
         media::ImageCaptureCallbacks events;
         if (emit) {
-            events.onCaptureStarted = [emit] { emit({ .event = { .kind = KILN_CAMERA_PICTURE_STARTED } }, KILN_CAMERA_FLASH_UNKNOWN); };
+            events.onCaptureStarted = [emit] { emit({ .event = { .kind = KILN_CAMERA_PICTURE_STARTED } }, KILN_CAMERA_FLASH_UNKNOWN, {}); };
             events.onCaptureProcessProgressed = [emit](int progress) {
-                emit({ .event = { .kind = KILN_CAMERA_PICTURE_PROGRESS, .progress = progress } }, KILN_CAMERA_FLASH_UNKNOWN);
+                emit({ .event = { .kind = KILN_CAMERA_PICTURE_PROGRESS, .progress = progress } }, KILN_CAMERA_FLASH_UNKNOWN, {});
             };
             events.onPostviewBitmapAvailable = [emit](const gfx::ImageBitmap& bitmap) {
                 std::unique_ptr<kiln_image_bitmap, decltype(&kiln_image_bitmap_release)> handle(NewBitmap(bitmap), kiln_image_bitmap_release);
-                if (handle) emit({ .event = { .kind = KILN_CAMERA_PICTURE_POSTVIEW, .postview = handle.get() } }, KILN_CAMERA_FLASH_UNKNOWN);
+                if (handle) emit({ .event = { .kind = KILN_CAMERA_PICTURE_POSTVIEW, .postview = handle.get() } }, KILN_CAMERA_FLASH_UNKNOWN, {});
             };
             events.onFinished = [emit](media::ImageCaptureResult result) {
                 emit({ .event = { .kind = KILN_CAMERA_PICTURE_FINISHED, .error = int32_t(result.error), .rotation = result.rotationDegrees,
                                   .format = int32_t(result.format), .message = result.message.c_str(), .saved_uri = result.savedUri.c_str(),
                                   .jpeg = result.jpeg.data(), .jpeg_size = result.jpeg.size() },
-                       .saved_raw_uri = result.savedRawUri.c_str(), .dng = result.dng.data(), .dng_size = result.dng.size() }, int32_t(result.flashState));
+                       .saved_raw_uri = result.savedRawUri.c_str(), .dng = result.dng.data(), .dng_size = result.dng.size() }, int32_t(result.flashState),
+                    {result.cropRect.left, result.cropRect.top, result.cropRect.right, result.cropRect.bottom});
             };
         }
         camera->camera->TakePictureWithCallbacks(std::move(output), std::move(events), rotation);
@@ -2694,8 +2714,8 @@ namespace {
 
 KILN_API void kiln_camera_take_picture_with_events(kiln_camera* camera, const char* file, int32_t rotation, kiln_fn_camera_picture_event callback) {
     TRY {
-        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t)> emit;
-        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t) {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_crop_rect)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t, kiln_camera_crop_rect) {
             CallbackScope scope;
             receive->f.call(receive->f.user, &event.event);
         };
@@ -2706,8 +2726,8 @@ KILN_API void kiln_camera_take_picture_with_events(kiln_camera* camera, const ch
 KILN_API void kiln_camera_take_picture_with_dng(kiln_camera* camera, const char* file, const char* rawFile, int32_t rotation,
                                                kiln_fn_camera_picture_event_with_dng callback) {
     TRY {
-        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t)> emit;
-        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t) {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_crop_rect)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t, kiln_camera_crop_rect) {
             CallbackScope scope;
             receive->f.call(receive->f.user, &event);
         };
@@ -2717,10 +2737,22 @@ KILN_API void kiln_camera_take_picture_with_dng(kiln_camera* camera, const char*
 KILN_API void kiln_camera_take_picture_with_metadata(kiln_camera* camera, const char* file, const char* rawFile, int32_t rotation,
                                                     kiln_fn_camera_picture_event_with_metadata callback) {
     TRY {
-        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t)> emit;
-        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t flash) {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_crop_rect)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t flash, kiln_camera_crop_rect) {
             CallbackScope scope;
             receive->f.call(receive->f.user, &event, flash);
+        };
+        TakeCameraPicture(camera, { .file = ToString(file), .rawFile = ToString(rawFile) }, rotation, std::move(emit));
+    } CATCH_VOID
+}
+
+KILN_API void kiln_camera_take_picture_with_crop(kiln_camera* camera, const char* file, const char* rawFile, int32_t rotation,
+                                                kiln_fn_camera_picture_event_with_crop callback) {
+    TRY {
+        kiln::Function<void(const kiln_camera_picture_event_with_dng&, int32_t, kiln_camera_crop_rect)> emit;
+        if (auto receive = Own(callback)) emit = [receive](const kiln_camera_picture_event_with_dng& event, int32_t flash, kiln_camera_crop_rect crop) {
+            CallbackScope scope;
+            receive->f.call(receive->f.user, &event, flash, crop);
         };
         TakeCameraPicture(camera, { .file = ToString(file), .rawFile = ToString(rawFile) }, rotation, std::move(emit));
     } CATCH_VOID

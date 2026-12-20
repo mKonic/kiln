@@ -6,6 +6,7 @@
 // it itself on Android; the dev host's decoders use these.
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -23,6 +24,8 @@ namespace kiln::gfx {
     ExifOrientation OrientationFromTag(int tag);
     // The orientation in a JPEG or WebP; none for other formats or without EXIF.
     ExifOrientation ReadExifOrientation(std::span<const std::uint8_t> encoded);
+    // Unlike the display default, distinguishes a stored normal orientation from a missing tag.
+    std::optional<ExifOrientation> FindExifOrientation(std::span<const std::uint8_t> encoded);
     // RGBA pixels (4 bytes each) with the orientation reversed; width and height swap for 90 / 270.
     std::vector<std::uint8_t> ApplyExifOrientation(const std::vector<std::uint8_t>& rgba, int& width, int& height, ExifOrientation o);
 

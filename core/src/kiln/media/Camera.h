@@ -17,6 +17,7 @@
 #include "kiln/media/CameraDynamicRange.h"
 #include "kiln/media/CameraEffect.h"
 #include "kiln/media/CameraResolution.h"
+#include "kiln/media/CameraViewPort.h"
 #include "kiln/media/CameraExtensions.h"
 #include "kiln/media/RecordingFormat.h"
 #include "kiln/runtime/Flow.h"
@@ -138,6 +139,8 @@ namespace kiln::media {
     // stretched over a w x h element, upright and unstretched (CameraX PreviewTransformation's
     // TextureView correction); `mirror` flips it as a front camera's preview is shown.
     std::array<float, 9> PreviewTransform(int rotationDegrees, bool mirror, float width, float height);
+    std::array<float, 9> CroppedPreviewTransform(int rotationDegrees, bool mirror, ui::IntSize element,
+                                                  ui::IntSize buffer, ui::IntRect crop);
 
     // --- ZoomMath, metering --------------------------------------------------------------------
 
@@ -288,6 +291,8 @@ namespace kiln::media {
         std::vector<std::uint8_t> dng;
         std::string savedRawUri;              // DNG target when both formats were selected
         FlashState flashState = FlashState::Unknown;
+        // For in-memory images: a viewport crop in the encoded buffer before display orientation, or empty.
+        ui::IntRect cropRect;
     };
     struct ImageCaptureCallbacks {
         // Extension shots can report capture start, then vendor processing progress (0–100)
@@ -687,6 +692,8 @@ namespace kiln::media {
         kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const CameraOutputs&, ui::IntSize video, Callbacks)> openRegularPreview;
         kiln::Function<std::optional<RecordingProfile>(const std::string& cameraId, ui::IntSize size)> recordingProfile;
         kiln::Function<std::vector<std::uint8_t>(const gfx::ImageBitmap& image, int quality)> encodeJpeg;   // any thread
+        // Input rectangle is in the actual (unoriented) JPEG raster. The new JPEG must still have a gain map.
+        kiln::Function<std::vector<std::uint8_t>(std::span<const std::uint8_t>, ui::IntRect, int quality)> cropUltraHdrJpeg;
         kiln::Function<detail::RecordingEncoders()> recordingEncoders;
         // Whether an encoder of this type takes the size, upright or on its side.
         kiln::Function<bool(const std::string& mimeType, ui::IntSize size)> encodesVideoSize;
@@ -741,7 +748,8 @@ namespace kiln::media {
         // Requires a positive Camera2 combination query. The embedded preview uses PreviewSize().
         std::optional<OrdinaryCameraFeatureGroup> featureGroup;
         std::optional<ResolutionSelector> previewResolutionSelector;
-        int resolutionTargetRotationDegrees = 0; // Rotation passed to the selectors' filters, relative to each sensor.
+        int resolutionTargetRotationDegrees = 0; // Display rotation used in the selectors' relative-rotation calculation.
+        std::optional<CameraViewPort> viewPort;
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when
@@ -774,6 +782,8 @@ namespace kiln::media {
         const CameraInfo& Info() const;
         const CameraState& State() const;
         rt::MutableStateFlow<CameraState>& StateFlow();
+        // An empty rect is the normal full-buffer preview. Only the bound primary viewport uses this flow.
+        rt::MutableStateFlow<ui::IntRect>& PreviewCropFlow();
         // 0 disables extension processing; 100 is the vendor default. The result state
         // updates only when capture results report the applied value. False if not supported.
         bool SetExtensionStrength(int strength);

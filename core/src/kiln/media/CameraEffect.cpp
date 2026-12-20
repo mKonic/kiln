@@ -198,28 +198,6 @@ namespace kiln::media::detail {
 
         // Where the JPEG's metadata segments end (the first that is neither APPn nor a comment), and
         // the EXIF ones among them.
-        struct Metadata {
-            std::vector<std::uint8_t> exif;
-            std::vector<std::uint8_t> picture;   // the JPEG without them
-        };
-        Metadata SplitExif(std::span<const std::uint8_t> jpeg) {
-            if (jpeg.size() < 4 || jpeg[0] != 0xFF || jpeg[1] != 0xD8) throw std::runtime_error("The picture is not a JPEG.");
-            constexpr std::uint8_t kExif[]{ 'E', 'x', 'i', 'f', 0, 0 };
-            Metadata out;
-            out.picture.assign(jpeg.begin(), jpeg.begin() + 2);
-            std::size_t at = 2;
-            while (at + 4 <= jpeg.size() && jpeg[at] == 0xFF && ((jpeg[at + 1] & 0xF0) == 0xE0 || jpeg[at + 1] == 0xFE)) {
-                const std::size_t end = at + 2 + (std::size_t(jpeg[at + 2]) << 8 | jpeg[at + 3]);
-                if (end > jpeg.size() || end < at + 4) break;
-                const auto segment = jpeg.subspan(at, end - at);
-                const bool exif = segment[1] == 0xE1 && segment.size() >= 10 && std::equal(std::begin(kExif), std::end(kExif), segment.begin() + 4);
-                auto& into = exif ? out.exif : out.picture;
-                into.insert(into.end(), segment.begin(), segment.end());
-                at = end;
-            }
-            out.picture.insert(out.picture.end(), jpeg.begin() + std::ptrdiff_t(at), jpeg.end());
-            return out;
-        }
     }
 
     DirectHlgDisplay StartHlgDisplayEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream,
@@ -315,20 +293,6 @@ namespace kiln::media::detail {
             out->routes[i].size = sizes[i];
             out->routes[i].effect = std::move(effects[i]);
         }
-        return out;
-    }
-
-    std::vector<std::uint8_t> ProcessJpeg(std::span<const std::uint8_t> jpeg, ImageProcessor& processor, int rotationDegrees,
-                                          const kiln::Function<std::vector<std::uint8_t>(const gfx::ImageBitmap&)>& encode) {
-        // Decoded without its EXIF data, whose orientation a decoder would otherwise apply.
-        const auto parts = SplitExif(jpeg);
-        const auto image = gfx::ImageBitmap::Decode(parts.picture);
-        if (!image) throw std::runtime_error("The picture cannot be decoded.");
-        const auto processed = processor.Process(image, rotationDegrees);
-        if (!processed) throw std::runtime_error("The effect returned no picture.");
-        auto out = encode ? encode(processed) : std::vector<std::uint8_t>{};
-        if (out.size() < 2) throw std::runtime_error("The processed picture cannot be encoded.");
-        out.insert(out.begin() + 2, parts.exif.begin(), parts.exif.end());
         return out;
     }
 }

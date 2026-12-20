@@ -58,10 +58,10 @@ namespace kiln::media::detail {
     }
 
     inline std::optional<std::array<float, 9>> AnalysisSensorToView(ui::IntRect sensor, ui::IntSize buffer,
-                                                                     ui::IntSize element, int rotation, bool mirror) {
+                                                                     ui::IntSize element, int rotation, bool mirror, ui::IntRect crop = {}) {
         auto a = AnalysisSensorToBuffer(sensor, buffer, 0);
         if (!a || element.width <= 0 || element.height <= 0 || AnalysisQuarterTurn(rotation) < 0) return {};
-        auto b = PreviewTransform(rotation, mirror, float(element.width), float(element.height));
+        auto b = CroppedPreviewTransform(rotation, mirror, element, buffer, crop);
         const float sx = float(element.width) / float(buffer.width), sy = float(element.height) / float(buffer.height);
         // CameraPreview draws the full buffer stretched into the element, then transforms it.
         const float bx = b[0] * sx, by = b[1] * sy, dx = b[3] * sx, dy = b[4] * sy;

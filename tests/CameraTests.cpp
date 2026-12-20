@@ -6,6 +6,7 @@
 #include "kiln/graphics/Image.h"
 #include "kiln/ui/Pointer.h"
 #include "kiln/media/Camera.h"
+#include "kiln/media/CameraJpeg.h"
 #include "kiln/media/OverlayEffect.h"
 #include "kiln/media/CameraExtensions.h"
 #include "kiln/media/CameraHighSpeed.h"
@@ -4564,4 +4565,165 @@ TEST(CameraResolutionSelectorsBacktrackOnlyThroughAllowedGroupCandidates) {
     fake.callbacks.onOpened();
     CHECK((fake.outputs.previewSize == Size{640,480} && fake.outputs.jpegSize == Size{1600,1200} &&
         fake.outputs.analysisSize == Size{640,480}));
+}
+
+TEST(CameraViewPortProjectsOneSensorIntersectionToAllOutputBuffers) {
+    using media::detail::CameraViewPortCrops;
+    using Rect = ui::IntRect;
+    constexpr Rect active{20, 30, 4020, 3030};
+    const std::array sizes{ui::IntSize{4000,3000}, ui::IntSize{1920,1080}, ui::IntSize{640,480}};
+    CHECK((CameraViewPortCrops(active, false, 0, CameraViewPort{.aspectRatio = {1,1}, .scale = ViewPortScale::Fit}, sizes) ==
+        std::vector<Rect>{{0,375,4000,2625}, {0,0,1920,1080}, {0,60,640,420}}));
+    CHECK((CameraViewPortCrops(active, false, 0, CameraViewPort{.aspectRatio = {1,1}}, sizes) ==
+        std::vector<Rect>{{875,375,3125,2625}, {420,0,1500,1080}, {140,60,500,420}}));
+    const auto start = CameraViewPort{.aspectRatio = {1,1}, .scale = ViewPortScale::FillStart};
+    CHECK((CameraViewPortCrops(active, false, 0, start, sizes).front() == Rect{0,375,2250,2625}));
+    CHECK((CameraViewPortCrops(active, true, 0, start, sizes).front() == Rect{1750,375,4000,2625}));
+    auto rtl = start;
+    rtl.rightToLeft = true;
+    CHECK(CameraViewPortCrops(active, true, 0, rtl, sizes) == CameraViewPortCrops(active, false, 0, start, sizes));
+    CHECK(CameraViewPortCrops(active, false, 270, start, sizes) == CameraViewPortCrops(active, true, 0, start, sizes));
+    CHECK(CameraViewPortCrops(active, true, 90, start, sizes) == CameraViewPortCrops(active, false, 0, start, sizes));
+    const auto crop = CameraViewPortCrops(active, false, 90, CameraViewPort{.aspectRatio = {16,9}}, sizes);
+    CHECK((crop[0].right - crop[0].left == 1266 && crop[0].bottom - crop[0].top == 2250));
+}
+
+TEST(CameraViewPortMapsTheLivePreviewAnalysisAndInMemoryJpegToTheSameCrop) {
+    FakeCamera fake;
+    fake.info.previewSizes = {{640,480}};
+    fake.info.jpegSizes = {{1920,1080}};
+    fake.info.yuvSizes = {{640,480}};
+    fake.Install();
+    auto host = GetCameraHost();
+    host.encodeJpeg = [](const gfx::ImageBitmap&, int) { return std::vector<std::uint8_t>{}; };
+    SetCameraHost(std::move(host));
+    Camera camera("0", {.imageCapture = ImageCaptureOptions{}, .imageAnalysis = ImageAnalysisOptions{},
+        .viewPort = CameraViewPort{.aspectRatio={1,1}, .targetRotationDegrees=90}});
+    CHECK(fake.callbacks.onOpened);
+    if (!fake.callbacks.onOpened) return;
+    int window = 0;
+    camera.PreviewBinding(CameraPreviewStream::Primary).update({&window}, camera.PreviewSize(), true);
+    fake.callbacks.onOpened();
+    const ui::IntRect preview{140,60,500,420};
+    CHECK(camera.PreviewCropFlow().Value() == preview);
+    auto transform = CroppedPreviewTransform(0, false, {100,100}, {640,480}, preview);
+    CHECK(std::abs(transform[0] * (140.f / 640 * 100) + transform[2]) < 1e-4f);
+    CHECK(std::abs(transform[4] * (60.f / 480 * 100) + transform[5]) < 1e-4f);
+    ui::IntRect analysis;
+    camera.SetAnalyzer([&](const ImageFrame& f) { analysis = f.cropRect; });
+    fake.callbacks.onAnalysisFrame(ImageFrame{.width=640,.height=480});
+    CHECK(analysis == preview);
+    std::optional<ImageCaptureResult> still;
+    camera.TakePicture({}, [&](ImageCaptureResult r) { still = std::move(r); });
+    CHECK(fake.captures.size() == 1);
+    if (!fake.captures.empty()) fake.captures.front().done(
+        {0xff,0xd8, 0xff,0xc0, 0,8, 8, 4,56, 7,128, 0, 0xff,0xd9}, {});
+    CHECK((still && still->error == ImageCaptureResult::Error::None && still->cropRect == ui::IntRect{420,0,1500,1080}));
+}
+
+TEST(CameraViewPortOnlyIntersectsOutputsThatAreAttached) {
+    FakeCamera fake;
+    fake.info.previewSizes = {{1920,1080}};
+    fake.info.yuvSizes = {{640,480}};
+    fake.Install();
+    Camera camera("0", {.imageAnalysis = ImageAnalysisOptions{},
+        .viewPort = CameraViewPort{.aspectRatio={1,1}, .scale=ViewPortScale::Fit}});
+    if (!fake.callbacks.onOpened) { CHECK(false); return; }
+    fake.callbacks.onOpened();
+    ui::IntRect crop;
+    camera.SetAnalyzer([&](const ImageFrame& f) { crop = f.cropRect; });
+    auto analyze = [&] { fake.callbacks.onAnalysisFrame(ImageFrame{.width=640,.height=480}); return crop; };
+    CHECK((analyze() == ui::IntRect{0,0,640,480}));
+    int window = 0;
+    auto binding = camera.PreviewBinding(CameraPreviewStream::Primary);
+    binding.update({&window}, camera.PreviewSize(), true);
+    CHECK((analyze() == ui::IntRect{0,60,640,420}));
+    binding.update({&window}, {}, false);
+    CHECK(camera.PreviewCropFlow().Value().Empty());
+    CHECK((analyze() == ui::IntRect{0,0,640,480}));
+}
+
+TEST(CameraViewPortJpegUsesTheActualRasterWhenCamera2BakesTheRotation) {
+    std::vector<std::uint8_t> rotated{0xff,0xd8, 0xff,0xe1, 0,34, 'E','x','i','f',0,0,
+        'I','I',42,0,8,0,0,0, 1,0, 0x12,1,3,0,1,0,0,0, 1,0,0,0, 0,0,0,0,
+        0xff,0xc0, 0,8, 8, 0,4, 0,3, 0, 0xff,0xd9};
+    using media::detail::MapCameraJpegViewPort;
+    auto mapped = MapCameraJpegViewPort(rotated, {0,0,2,1}, {4,3}, 90);
+    CHECK((mapped && mapped->crop == ui::IntRect{2,0,3,2} && mapped->rotationDegrees == 0));
+    rotated[44] = 3; rotated[46] = 4;
+    mapped = MapCameraJpegViewPort(rotated, {0,0,2,1}, {4,3}, 180);
+    CHECK((mapped && mapped->crop == ui::IntRect{2,2,4,3} && mapped->rotationDegrees == 0));
+    CHECK(!MapCameraJpegViewPort(rotated, {0,0,2,1}, {4,3}, 90));
+}
+
+TEST(CameraViewPortJpegCropsPixelsAndRepairsExifInEitherByteOrder) {
+    struct Reset { ~Reset() { gfx::SetImageDecoder({}); } } reset;
+    gfx::SetImageDecoder([](std::span<const std::uint8_t> bytes) -> std::optional<gfx::DecodedImage> {
+        CHECK((bytes.size() == 4 && bytes[1] == 0xd8 && bytes[3] == 0xd9));
+        gfx::DecodedImage image{.width=4, .height=3, .rgba=std::vector<std::uint8_t>(48,255)};
+        for (int i = 0; i < 12; ++i) image.rgba[i*4] = std::uint8_t(i);
+        return image;
+    });
+    for (const bool little : {false, true}) {
+        std::vector<std::uint8_t> jpeg{0xff,0xd8,0xff,0xe1,0,58,'E','x','i','f',0,0};
+        jpeg.resize(62);
+        auto put = [&](int at, int count, unsigned word) {
+            for (int i=0; i<count; ++i) jpeg[12+at+(little ? i : count-1-i)] = std::uint8_t(word >> (8*i));
+        };
+        jpeg[12] = jpeg[13] = little ? 'I' : 'M';
+        put(2,2,42); put(4,4,8); put(8,2,3);
+        auto tag = [&](int at, unsigned name, unsigned type, unsigned value) {
+            put(at,2,name); put(at+2,2,type); put(at+4,4,1); put(at+8,type==3 ? 2 : 4,value);
+        };
+        tag(10,0x100,4,4); tag(22,0x101,3,3); tag(34,0x112,3,6);
+        put(46,4,50);
+        jpeg.insert(jpeg.end(), {0xff,0xd9});
+        const auto result = media::detail::CropCameraJpeg(jpeg, {1,0,3,3}, {4,3}, 90, [](const gfx::ImageBitmap& cropped) {
+            CHECK(cropped.Width() == 2 && cropped.Height() == 3);
+            CHECK(cropped.Pixels()[0] == 1 && cropped.Pixels()[4] == 2 && cropped.Pixels()[20] == 10);
+            return std::vector<std::uint8_t>{0xff,0xd8,0xff,0xd9};
+        });
+        put(18,4,2); put(46,4,0);
+        CHECK(result == jpeg);
+    }
+}
+
+TEST(CameraViewPortUltraHdrExifPreservesTheEncoderMpfOffsetBase) {
+    namespace md = kiln::media::detail;
+    const std::vector<std::uint8_t> exif{0xff,0xd8, 0xff,0xe1, 0,34, 'E','x','i','f',0,0,
+        'I','I',42,0,8,0,0,0, 1,0, 0x12,1,3,0,1,0,0,0, 6,0,0,0, 0,0,0,0, 0xff,0xd9};
+    for (const bool little : {false, true}) {
+        std::vector<std::uint8_t> jpeg{0xff,0xd8,0xff,0xe2,0,64,'M','P','F',0};
+        jpeg.resize(68);
+        auto write = [&](int at, int count, unsigned word) {
+            for (int i=0; i<count; ++i) jpeg[10+at+(little ? i : count-1-i)] = std::uint8_t(word >> (8*i));
+        };
+        jpeg[10] = jpeg[11] = little ? 'I' : 'M';
+        write(2,2,42); write(4,4,8); write(8,2,1);
+        write(10,2,0xb002); write(12,2,7); write(14,4,32); write(18,4,26);
+        jpeg.insert(jpeg.end(), {0xff,0xc0, 0,8, 8,0,3,0,2,0, 0xff,0xd9});
+        const auto primarySize = unsigned(jpeg.size());
+        write(30,4,primarySize); write(46,4,4); write(50,4,primarySize-10);
+        jpeg.insert(jpeg.end(), {0xff,0xd8,0xff,0xd9});
+        auto result = md::FinishCroppedCameraJpeg(exif, jpeg, {2,3}, true);
+        write(30,4,primarySize + unsigned(exif.size()-4));
+        jpeg.insert(jpeg.begin()+2, exif.begin()+2, exif.end()-2);
+        CHECK(result == jpeg);
+        // Platform compressors may add their own EXIF after MPF. Replacing it changes
+        // both the primary byte count and the auxiliary JPEG's TIFF-relative offset.
+        auto encoderExif = exif;
+        encoderExif[30] = 1; // orientation tag
+        auto late = result;
+        late.erase(late.begin()+2, late.begin()+std::ptrdiff_t(exif.size()-2));
+        late.insert(late.begin()+68, encoderExif.begin()+2, encoderExif.end()-2);
+        const unsigned relative = primarySize - 10 + unsigned(exif.size()-4);
+        for (unsigned i=0; i<4; ++i) late[60+(little ? i : 3-i)] = std::uint8_t(relative >> (8*i));
+        CHECK(md::FinishCroppedCameraJpeg(exif, std::move(late), {2,3}, true) == result);
+        auto withoutGainMap = result;
+        withoutGainMap.resize(withoutGainMap.size()-4);
+        bool rejected = false;
+        try { (void)md::FinishCroppedCameraJpeg(exif, std::move(withoutGainMap), {2,3}, true); }
+        catch (const std::runtime_error&) { rejected = true; }
+        CHECK(rejected);
+    }
 }

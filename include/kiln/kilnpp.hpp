@@ -687,6 +687,12 @@ namespace kpp {
                                  const kiln_camera_analysis_options* analysis = nullptr, Key key = {}) {
             return Camera(kiln_remember_camera_with_resolutions(key, id, &options, analysis, &features, &constraints, &resolutions));
         }
+        static Camera configured(const char* id, const kiln_camera_options& options, const kiln_camera_view_port& viewPort,
+                                 const kiln_camera_analysis_options* analysis = nullptr, const kiln_camera_session_features* features = nullptr,
+                                 const kiln_camera_session_constraints* constraints = nullptr, const kiln_camera_resolution_options* resolutions = nullptr,
+                                 Key key = {}) {
+            return Camera(kiln_remember_camera_with_view_port(key, id, &options, analysis, features, constraints, resolutions, &viewPort));
+        }
         static Camera videoOnly(const char* id, const kiln_camera_options& options,
                                 const kiln_camera_session_constraints& constraints, Key key = {}) {
             return Camera(kiln_remember_video_camera_with_constraints(key, id, &options, &constraints));
@@ -784,6 +790,10 @@ namespace kpp {
         void takePictureWithMetadata(const char* file, const char* rawFile, Callback<kiln_fn_camera_picture_event_with_metadata> listener,
                                      int32_t displayRotation = 0) {
             kiln_camera_take_picture_with_metadata(m_C, file, rawFile, displayRotation, listener.release());
+        }
+        void takePictureWithCrop(const char* file, const char* rawFile, Callback<kiln_fn_camera_picture_event_with_crop> listener,
+                                 int32_t displayRotation = 0) {
+            kiln_camera_take_picture_with_crop(m_C, file, rawFile, displayRotation, listener.release());
         }
         void preview(Modifier m = {}, bool tapToFocus = true, bool pinchToZoom = true, Key key = {}) {
             kiln_camera_preview_of(key, m, m_C, tapToFocus, pinchToZoom);

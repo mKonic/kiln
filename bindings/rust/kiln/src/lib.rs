@@ -34,7 +34,7 @@ pub use camera_extensions::{camera_extension_available, estimated_capture_latenc
                             ScreenFlashEvent, ScreenFlashReady};
 mod camera_features;
 pub use camera_features::{camera_frame_rate_ranges, camera_intrinsic_zoom_ratio, camera_must_play_shutter_sound, camera_supports_night_mode_indicator, camera_supports_zero_shutter_lag,
-    camera_supports_stabilization, remember_camera_with_constraints, remember_camera_with_resolutions, remember_configured_camera, remember_video_camera_with_constraints,
+    camera_supports_stabilization, remember_camera_with_constraints, remember_camera_with_resolutions, remember_camera_with_view_port, remember_configured_camera, remember_video_camera_with_constraints,
     CameraFrameRateRange, CameraGroupFeature, CameraRecordingQuality, CameraSessionConstraints, CameraSessionFeatures, FlashState, NightModeIndicator,
     StabilizationMode};
 mod offline_drm;
@@ -110,6 +110,7 @@ __kiln_callback!(sys::kiln_fn_camera_raw_capabilities, (caps: *const sys::kiln_c
 __kiln_callback!(sys::kiln_fn_camera_picture_event, (event: *const sys::kiln_camera_picture_event) -> ());
 __kiln_callback!(sys::kiln_fn_camera_picture_event_with_dng, (event: *const sys::kiln_camera_picture_event_with_dng) -> ());
 __kiln_callback!(sys::kiln_fn_camera_picture_event_with_metadata, (event: *const sys::kiln_camera_picture_event_with_dng, flash: i32) -> ());
+__kiln_callback!(sys::kiln_fn_camera_picture_event_with_crop, (event: *const sys::kiln_camera_picture_event_with_dng, flash: i32, crop: sys::kiln_camera_crop_rect) -> ());
 __kiln_callback!(sys::kiln_fn_camera_screen_flash, (event: i32, expiration_ms: i64, ready_token: u64) -> ());
 __kiln_callback!(sys::kiln_fn_record_event, (event: *const sys::kiln_record_event) -> ());
 __kiln_callback!(sys::kiln_fn_rating, (kind: i32, rated: bool, liked: bool, max_stars: i32, value: f32) -> ());

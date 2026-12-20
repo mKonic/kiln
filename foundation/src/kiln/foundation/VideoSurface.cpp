@@ -112,13 +112,16 @@ namespace kiln::foundation {
         const int rotation = camera.PreviewRotationDegrees(displayRotation, stream);
         c.SideEffect([&camera, displayRotation] { camera.SetTargetRotation(displayRotation); });
         const bool mirror = camera.PreviewLensFacing(stream) == media::LensFacing::Front;
+        const auto crop = rt::CollectAsState(camera.PreviewCropFlow()).Get();
+        const auto displaySize = crop.right > crop.left && crop.bottom > crop.top
+            ? ui::IntSize{crop.right - crop.left, crop.bottom - crop.top} : size;
         // The frames come in the sensor's orientation (an image reader takes no transform from
         // the camera) and are turned here, as CameraX turns a TextureView's.
         auto& elementSize = RememberState(ui::IntSize{});
         // Viewfinder clips to its bounds: a box of another shape crops the picture around its middle.
         Modifier m = ClipToBounds(modifier);
-        if (size.width > 0 && size.height > 0)
-            m = AspectRatio(m, rotation % 180 != 0 ? float(size.height) / float(size.width) : float(size.width) / float(size.height));
+        if (displaySize.width > 0 && displaySize.height > 0)
+            m = AspectRatio(m, rotation % 180 != 0 ? float(displaySize.height) / float(displaySize.width) : float(displaySize.width) / float(displaySize.height));
         m = OnSizeChanged(m, [&elementSize](ui::IntSize s) { elementSize.Set(s); });
         media::Camera* cam = &camera;
         auto binding = camera.PreviewBinding(stream);
@@ -150,15 +153,20 @@ namespace kiln::foundation {
             auto onFocus = c.Remember<std::shared_ptr<FocusCallback>>([] { return std::make_shared<FocusCallback>(); }, {}, key);
             c.SideEffect([onFocus, callback = std::move(options.onTapToFocus)] { *onFocus = callback; });
             const auto mapTap = binding.hlgDisplayHandle ? media::detail::DisplayPreviewMeteringPoint : media::PreviewMeteringPoint;
-            m = PointerInput(m, rt::Keys{ binding.key, rotation, mirror, size.width, size.height }, [cam, rotation, mirror, size, onFocus, mapTap, &elementSize](PointerInputScope& scope) -> rt::Task<> {
+            m = PointerInput(m, rt::Keys{ binding.key, rotation, mirror, size.width, size.height, crop.left, crop.top, crop.right, crop.bottom },
+                [cam, rotation, mirror, size, crop, onFocus, mapTap, &elementSize](PointerInputScope& scope) -> rt::Task<> {
                 // Only this gesture's coroutine owns the report function. A camera result may
                 // still arrive after the preview is removed or tap-to-focus is disabled.
                 const auto report = std::make_shared<FocusCallback>([onFocus](bool focused) {
                     if (auto callback = *onFocus) callback(focused);
                 });
-                co_await DetectTapGestures(scope, { .onTap = [cam, rotation, mirror, size, report = std::weak_ptr(report), mapTap, &elementSize](Offset tap) {
+                co_await DetectTapGestures(scope, { .onTap = [cam, rotation, mirror, size, crop, report = std::weak_ptr(report), mapTap, &elementSize](Offset tap) {
                     const ui::IntSize e = elementSize.Get();
                     media::MeteringPoint af = mapTap(tap, e, rotation, mirror, size);
+                    if (crop.right > crop.left && crop.bottom > crop.top && size.width > 0 && size.height > 0) {
+                        af.x = (crop.left + af.x * (crop.right - crop.left)) / size.width;
+                        af.y = (crop.top + af.y * (crop.bottom - crop.top)) / size.height;
+                    }
                     media::MeteringPoint ae = af;
                     af.size = 1.0f / 6.0f;
                     ae.size = af.size * 1.5f;
@@ -206,7 +214,7 @@ namespace kiln::foundation {
         if (!binding.update) return;
         std::optional<std::array<float, 9>> transform;
         const ui::IntSize e = elementSize.Get();
-        if (e.width > 0 && e.height > 0) transform = media::PreviewTransform(rotation, mirror, float(e.width), float(e.height));
+        if (e.width > 0 && e.height > 0) transform = media::CroppedPreviewTransform(rotation, mirror, e, size, crop);
         if (geometry) c.SideEffect([geometry, e, rotation] {
             geometry->element = e;
             geometry->rotation = rotation;

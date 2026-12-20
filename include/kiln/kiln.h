@@ -1565,6 +1565,20 @@ KILN_API kiln_camera* kiln_remember_camera_with_resolutions(kiln_key key, const 
     const kiln_camera_options* options, const kiln_camera_analysis_options* analysis,
     const kiln_camera_session_features* features, const kiln_camera_session_constraints* constraints,
     const kiln_camera_resolution_options* resolutions);
+typedef enum kiln_camera_view_port_scale {
+    KILN_CAMERA_VIEW_PORT_FILL_START, KILN_CAMERA_VIEW_PORT_FILL_CENTER, KILN_CAMERA_VIEW_PORT_FILL_END, KILN_CAMERA_VIEW_PORT_FIT
+} kiln_camera_view_port_scale;
+typedef struct kiln_camera_view_port {
+    kiln_int_size aspect_ratio;
+    int32_t rotation_degrees;
+    kiln_camera_view_port_scale scale;
+    bool right_to_left;
+} kiln_camera_view_port;
+/* Binds a shared sensor crop for preview, analysis, and ordinary JPEG. All option layouts stay unchanged. */
+KILN_API kiln_camera* kiln_remember_camera_with_view_port(kiln_key key, const char* camera_id,
+    const kiln_camera_options* options, const kiln_camera_analysis_options* analysis,
+    const kiln_camera_session_features* features, const kiln_camera_session_constraints* constraints,
+    const kiln_camera_resolution_options* resolutions, const kiln_camera_view_port* view_port);
 /* Video-only feature group: video_capture must be enabled. No preview or still output.
  * Required HLG10 never falls back to SDR. Layout of the constraints struct is unchanged. */
 KILN_API kiln_camera* kiln_remember_video_camera_with_constraints(kiln_key key, const char* camera_id,
@@ -1670,6 +1684,15 @@ typedef struct kiln_fn_camera_picture_event_with_metadata {
 } kiln_fn_camera_picture_event_with_metadata;
 KILN_API void kiln_camera_take_picture_with_metadata(kiln_camera* camera, const char* file, const char* raw_file,
     int32_t display_rotation, kiln_fn_camera_picture_event_with_metadata callback);
+typedef struct kiln_camera_crop_rect { int32_t left, top, right, bottom; } kiln_camera_crop_rect;
+typedef struct kiln_fn_camera_picture_event_with_crop {
+    void (*call)(void* user, const kiln_camera_picture_event_with_dng* event, int32_t flash_state, kiln_camera_crop_rect crop);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_picture_event_with_crop;
+/* Empty crop: no ViewPort, no in-memory image, or not a final successful event. */
+KILN_API void kiln_camera_take_picture_with_crop(kiln_camera* camera, const char* file, const char* raw_file,
+    int32_t display_rotation, kiln_fn_camera_picture_event_with_crop callback);
 /* A recording (Recorder): events as VideoRecordEvent (type 0 start, 1 status, 2 pause, 3 resume,
  * 4 finalize, with its error code; uri: the file on finalize). */
 typedef struct kiln_recording kiln_recording;

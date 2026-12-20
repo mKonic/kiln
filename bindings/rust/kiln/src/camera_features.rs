@@ -47,14 +47,14 @@ pub fn camera_frame_rate_ranges(id: &str) -> Vec<CameraFrameRateRange> {
 #[track_caller]
 pub fn remember_camera_with_constraints(id: &str, camera: CameraOptions, analysis: Option<AnalysisOptions>,
     features: CameraSessionFeatures, constraints: CameraSessionConstraints<'_>) -> Option<Camera> {
-    constrained_camera(id, camera, analysis, features, constraints, false, std::ptr::null())
+    constrained_camera(id, camera, analysis, features, constraints, false, std::ptr::null(), std::ptr::null())
 }
 
 /// VideoCapture without a preview or still stream. Required HLG10 never falls back to SDR.
 #[track_caller]
 pub fn remember_video_camera_with_constraints(id: &str, camera: CameraOptions,
     constraints: CameraSessionConstraints<'_>) -> Option<Camera> {
-    constrained_camera(id, camera, None, CameraSessionFeatures::default(), constraints, true, std::ptr::null())
+    constrained_camera(id, camera, None, CameraSessionFeatures::default(), constraints, true, std::ptr::null(), std::ptr::null())
 }
 
 /// Remember a camera with per-use-case resolution selectors. See `kiln_camera_resolution_options`.
@@ -64,13 +64,20 @@ pub fn remember_video_camera_with_constraints(id: &str, camera: CameraOptions,
 #[track_caller]
 pub unsafe fn remember_camera_with_resolutions(id: &str, camera: CameraOptions, analysis: Option<AnalysisOptions>,
     features: CameraSessionFeatures, constraints: CameraSessionConstraints<'_>, resolutions: &sys::kiln_camera_resolution_options) -> Option<Camera> {
-    constrained_camera(id, camera, analysis, features, constraints, false, resolutions)
+    constrained_camera(id, camera, analysis, features, constraints, false, resolutions, std::ptr::null())
+}
+
+/// Remember an ordinary camera with a common preview, JPEG and analysis viewport.
+#[track_caller]
+pub fn remember_camera_with_view_port(id: &str, camera: CameraOptions, analysis: Option<AnalysisOptions>,
+    features: CameraSessionFeatures, constraints: CameraSessionConstraints<'_>, viewport: &sys::kiln_camera_view_port) -> Option<Camera> {
+    constrained_camera(id, camera, analysis, features, constraints, false, std::ptr::null(), viewport)
 }
 
 #[track_caller]
 fn constrained_camera(id: &str, camera: CameraOptions, analysis: Option<AnalysisOptions>,
     features: CameraSessionFeatures, constraints: CameraSessionConstraints<'_>, video_only: bool,
-    resolutions: *const sys::kiln_camera_resolution_options) -> Option<Camera> {
+    resolutions: *const sys::kiln_camera_resolution_options, viewport: *const sys::kiln_camera_view_port) -> Option<Camera> {
     use sys::kiln_camera_feature_setting::*;
     let setting = |value| match value {
         None => KILN_CAMERA_FEATURE_DEFAULT as i32,
@@ -110,8 +117,8 @@ fn constrained_camera(id: &str, camera: CameraOptions, analysis: Option<Analysis
         if video_only {
             sys::kiln_remember_video_camera_with_constraints(here(), id.ptr(), &camera.to_ffi(), &config)
         } else {
-            sys::kiln_remember_camera_with_resolutions(here(), id.ptr(), &camera.to_ffi(),
-                a.as_ref().map_or(std::ptr::null(), |a| a), &f, &config, resolutions)
+            sys::kiln_remember_camera_with_view_port(here(), id.ptr(), &camera.to_ffi(),
+                a.as_ref().map_or(std::ptr::null(), |a| a), &f, &config, resolutions, viewport)
         }
     };
     (!p.is_null()).then_some(Camera(p))

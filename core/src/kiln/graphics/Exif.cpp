@@ -45,7 +45,11 @@ namespace kiln::gfx {
         }
     }
 
-    ExifOrientation ReadExifOrientation(std::span<const std::uint8_t> b) {
+    std::optional<ExifOrientation> FindExifOrientation(std::span<const std::uint8_t> b) {
+        const auto found = [](int tag) -> std::optional<ExifOrientation> {
+            if (tag < 1 || tag > 8) return std::nullopt;
+            return OrientationFromTag(tag);
+        };
         const std::uint8_t* d = b.data();
         const std::size_t n = b.size();
         if (n >= 4 && d[0] == 0xFF && d[1] == 0xD8) {
@@ -58,7 +62,7 @@ namespace kiln::gfx {
                 const std::size_t len = std::size_t(d[o + 2]) << 8 | d[o + 3];
                 if (len < 2 || o + 2 + len > n) break;
                 if (marker == 0xE1 && len >= 8 && std::memcmp(d + o + 4, "Exif\0\0", 6) == 0)
-                    return OrientationFromTag(ExifPayloadOrientation(d + o + 4, len - 2));
+                    return found(ExifPayloadOrientation(d + o + 4, len - 2));
                 o += 2 + len;
             }
             return {};
@@ -69,11 +73,15 @@ namespace kiln::gfx {
             while (o + 8 <= n) {
                 const std::size_t size = std::size_t(d[o + 4]) | std::size_t(d[o + 5]) << 8 | std::size_t(d[o + 6]) << 16 | std::size_t(d[o + 7]) << 24;
                 if (o + 8 + size > n) break;
-                if (std::memcmp(d + o, "EXIF", 4) == 0) return OrientationFromTag(ExifPayloadOrientation(d + o + 8, size));
+                if (std::memcmp(d + o, "EXIF", 4) == 0) return found(ExifPayloadOrientation(d + o + 8, size));
                 o += 8 + size + (size & 1);
             }
         }
         return {};
+    }
+
+    ExifOrientation ReadExifOrientation(std::span<const std::uint8_t> b) {
+        return FindExifOrientation(b).value_or(ExifOrientation{});
     }
 
     std::vector<std::uint8_t> ApplyExifOrientation(const std::vector<std::uint8_t>& src, int& w, int& h, ExifOrientation o) {
