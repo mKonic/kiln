@@ -3810,6 +3810,7 @@ TEST(CameraConcurrentCompositionSharesOneRecorderAndClosesBothProducers) {
     auto compositor = std::make_shared<Compositor>(released, windows);
     std::array<CameraHost::Callbacks, 2> callbacks;
     std::vector<std::uint64_t> configured;
+    std::array<std::shared_ptr<void>, 2> producerLeases;
     std::optional<RecordingConfig> recording;
     kiln::Function<void()> compositorFailed;
     int opens = 0;
@@ -3825,7 +3826,8 @@ TEST(CameraConcurrentCompositionSharesOneRecorderAndClosesBothProducers) {
             return std::uint64_t(slot + 1);
         },
         .configure = [&](std::uint64_t id, const CameraOutputs& outputs, const CameraRequest&) {
-            CHECK(outputs.preview.nativeWindow == &windows[id - 1]);
+            CHECK(outputs.preview.nativeWindow == &windows[id - 1] && outputs.concurrentLease);
+            producerLeases[id - 1] = outputs.concurrentLease;
             configured.push_back(id);
             return true;
         },
@@ -3865,9 +3867,13 @@ TEST(CameraConcurrentCompositionSharesOneRecorderAndClosesBothProducers) {
     CHECK((recording->encoderTransforms == media::detail::CameraLayerTransforms{{ { 90, false }, { 270, false } }}));
     CHECK(configured.size() == 2);
     compositorFailed();
-    CHECK((released == std::vector<int>{ 1, 2, 3, 4 } && pair->State().error == CameraState::Error::StreamConfig));
+    CHECK((released == std::vector<int>{ 1, 2, 4 } && pair->State().error == CameraState::Error::StreamConfig));
+    CHECK(!compositor->preview.nativeWindow);
     pair.reset();
-    CHECK(released.size() == 4);
+    producerLeases[1].reset();
+    CHECK(released.size() == 3);
+    producerLeases[0].reset();
+    CHECK((released == std::vector<int>{ 1, 2, 4, 3 }));
 }
 
 TEST(CameraConcurrentEffectsRouteOnlyTheirTargetWithSingleRotation) {
@@ -3996,9 +4002,9 @@ TEST(CameraConcurrentGroupWaitsForBothDevicesAndClosesTogether) {
     callbacks[1].onOpened();
     CHECK((configures == std::vector{ 1, 0 }));
     CHECK(group->At(0).Info().id == "1" && group->At(0).State().type == CameraState::Type::Open && group->At(1).State().type == CameraState::Type::Open);
-    callbacks[0].onError(CameraState::Error::CameraInUse, "disconnected");
+    callbacks[0].onError(CameraState::Error::CameraDisabled, "camera disabled");
     CHECK((closes == std::vector{ 1, 0 }));
-    CHECK(group->At(0).State().errorMessage == "disconnected" && group->At(1).State().type == CameraState::Type::Closed);
+    CHECK(group->At(0).State().errorMessage == "camera disabled" && group->At(1).State().type == CameraState::Type::Closed);
     callbacks[1].onOpened();
     CHECK(configures.size() == 2);
     group.reset();
@@ -4011,6 +4017,98 @@ TEST(CameraConcurrentGroupWaitsForBothDevicesAndClosesTogether) {
     callbacks[0].onOpened();
     CHECK(group->At(0).State().type == CameraState::Type::Closed && group->At(1).State().error == CameraState::Error::StreamConfig);
     CHECK(configures.size() == 4 && closes.size() == 4);
+}
+
+TEST(CameraConcurrentRetryRetiresBothGenerationsBeforeConfiguringEitherReplacement) {
+    auto& clock = kiln::rt::Dispatcher::Main();
+    struct Reset {
+        kiln::rt::Dispatcher& clock;
+        bool wasVirtual;
+        ~Reset() { clock.SetVirtualTime(wasVirtual); SetCameraHost({}); SetConcurrentCameraQuery({}); }
+    } reset{clock, clock.VirtualTime()};
+    clock.SetVirtualTime(true);
+    auto advance = [&] { clock.AdvanceTimeBy(std::chrono::milliseconds(500)); clock.RunPending(); };
+    SetConcurrentCameraQuery([] { return std::vector<std::vector<std::string>>{{"0", "1"}}; });
+    std::array<CameraHost::Callbacks, 2> callbacks;
+    std::array<std::shared_ptr<void>, 2> active, retired;
+    std::array<int, 2> windows{};
+    std::vector<std::uint64_t> closed;
+    int opens = 0, configures = 0, frames = 0;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{.id="0", .previewSizes={{640,480}}, .yuvSizes={{640,480}}},
+            {.id="1", .previewSizes={{640,480}}, .yuvSizes={{640,480}}}}; },
+        .open = [&](const std::string& id, CameraHost::Callbacks c) {
+            const int slot = id == "0" ? 0 : 1;
+            CHECK(slot == opens % 2);
+            callbacks[slot] = std::move(c);
+            return std::uint64_t(++opens);
+        },
+        .configure = [&](std::uint64_t handle, const CameraOutputs& outputs, const auto&) {
+            const int slot = (handle - 1) % 2;
+            CHECK(outputs.preview.nativeWindow == &windows[slot] && outputs.concurrentLease);
+            active[slot] = outputs.concurrentLease;
+            ++configures;
+            return true;
+        },
+        .close = [&](std::uint64_t handle) {
+            const int slot = (handle - 1) % 2;
+            closed.push_back(handle);
+            retired[slot] = std::exchange(active[slot], {});
+        },
+    });
+    const CameraOptions options{.imageAnalysis = ImageAnalysisOptions{}};
+    auto group = ConcurrentCamera::Open({{{"0", options}, {"1", options}}});
+    CHECK(group && opens == 2);
+    if (!group) return;
+    for (int i = 0; i < 2; ++i) {
+        group->At(i).SetPreviewSurface({&windows[i]}, {640,480});
+        group->At(i).SetAnalyzer([&](const ImageFrame&) { ++frames; });
+    }
+    const auto old = callbacks;
+    old[0].onOpened(); old[1].onOpened();
+    CHECK(configures == 2 && group->At(0).State().type == CameraState::Type::Open);
+    old[0].onDeviceFailure("injected concurrent device failure");
+    CHECK((closed == std::vector<std::uint64_t>{1,2}));
+    CHECK(group->At(0).State().type == CameraState::Type::PendingOpen && group->At(1).State().type == CameraState::Type::PendingOpen);
+    old[1].onAnalysisFrame(ImageFrame{.width=640,.height=480});
+    CHECK(frames == 0);
+    advance();
+    CHECK(opens == 2 && retired[0] && retired[1]);
+    retired[1].reset();
+    advance();
+    CHECK(opens == 2 && configures == 2);
+    retired[0].reset();
+    advance();
+    CHECK(opens == 4 && configures == 2);
+    callbacks[1].onOpened();
+    old[0].onOpened();
+    CHECK(configures == 2 && group->At(1).State().type == CameraState::Type::Opening);
+    callbacks[0].onOpened();
+    CHECK(configures == 4 && group->At(1).State().type == CameraState::Type::Open);
+    callbacks[1].onAnalysisFrame(ImageFrame{.width=640,.height=480});
+    old[0].onDeviceFailure("old device");
+    CHECK(frames == 1 && closed.size() == 2);
+    callbacks[1].onError(CameraState::Error::CameraInUse, "concurrent contention");
+    CHECK(group->At(0).State().type == CameraState::Type::PendingOpen && closed.size() == 4);
+    group.reset();
+    retired = {};
+    advance();
+    CHECK(opens == 4 && configures == 4 && closed.size() == 4);
+
+    group = ConcurrentCamera::Open({{{"0", options}, {"1", options}}});
+    CHECK(group && opens == 6);
+    if (!group) return;
+    for (int i = 0; i < 2; ++i) group->At(i).SetPreviewSurface({&windows[i]}, {640,480});
+    callbacks[0].onOpened(); callbacks[1].onOpened();
+    callbacks[0].onDeviceFailure("unreleased pair input");
+    advance();
+    clock.AdvanceTimeBy(std::chrono::milliseconds(9499)); clock.RunPending();
+    CHECK(opens == 6 && group->At(1).State().type == CameraState::Type::PendingOpen);
+    clock.AdvanceTimeBy(std::chrono::milliseconds(1)); clock.RunPending();
+    CHECK(group->At(0).State().type == CameraState::Type::Closed && group->At(1).State().error == CameraState::Error::CameraFatal);
+    retired = {};
+    advance();
+    CHECK(opens == 6 && closed.size() == 6);
 }
 
 TEST(CameraPhysicalOutputsUseDeclaredSensorsOnTheLogicalDevice) {

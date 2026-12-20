@@ -660,6 +660,8 @@ namespace kiln::media {
         bool zeroShutterLag = false;
         // Camera-direct HLG SurfaceView only; sampled or app-processed inputs stay in sensor coordinates.
         std::optional<bool> hlgDisplayMirrored;
+        // Both concurrent owners wait for these per-device generation leases before reopening.
+        std::shared_ptr<void> concurrentLease;
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {

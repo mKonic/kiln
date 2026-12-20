@@ -1651,8 +1651,10 @@ aren't necessarily a concurrent pair, and a declared pair does not guarantee tha
 combination of use cases and sizes is supported. `ConcurrentCamera::Open` binds a declared pair
 with separate options per camera. Release standalone cameras first; the group waits for both
 devices to open before configuring the first session. `At(0)` and `At(1)` follow the order you
-requested. Each camera can feed a separate preview or capture its own JPEG. If either device
-or session fails, both close; check their camera states.
+requested. Each camera can feed a separate preview or capture its own JPEG. A recoverable
+failure retires both sessions before reopening the pair; mounted previews stay attached.
+Permission, unsupported combinations and camera removal are terminal. Concurrent mode does
+not accept ten-bit outputs.
 
 Use `ConcurrentCameraComposition::Open` instead to combine a declared pair into one preview
 and one MP4 recording. Pass the composition to `CameraPreview` and keep it alive while the

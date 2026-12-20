@@ -448,13 +448,28 @@ namespace kiln::media {
         }
     };
 
-    struct detail::ConcurrentOpen {
+    struct detail::ConcurrentOpen : std::enable_shared_from_this<ConcurrentOpen> {
+        using Members = std::array<std::shared_ptr<Camera::Impl>, 2>;
+        struct CompositionLifetime {
+            std::shared_ptr<CameraCompositor> compositor;
+            ~CompositionLifetime() { compositor->Close(); }
+        };
+        struct ProducerLease { std::shared_ptr<CompositionLifetime> composition; };
         std::array<std::weak_ptr<Camera::Impl>, 2> members;
+        std::array<std::weak_ptr<ProducerLease>, 2> producers;
+        std::shared_ptr<CompositionLifetime> compositionLifetime;
+        std::optional<rt::Dispatcher::Clock::time_point> retrySince;
+        rt::Job retryJob;
+        std::uint64_t generation = 0;
         std::array<bool, 2> ready{};
         std::shared_ptr<CameraCompositor> compositor;
         bool started = false, stopped = false;
 
+        Members LiveMembers() const { return { members[0].lock(), members[1].lock() }; }
+        bool Retiring() const { return !producers[0].expired() || !producers[1].expired(); }
         void Opened(std::size_t slot);
+        void Retire(const Members& cameras);
+        bool Retry(CameraState::Error error, const std::string& message, bool deviceFailure);
         void Stop(CameraState::Error error, const std::string& message);
     };
 
@@ -1523,10 +1538,16 @@ namespace kiln::media {
             });
         }
         void OpenDevice() {
-            if (disposed || cameraRemoved || previewSetupTimedOut) return;
+            if (disposed || cameraRemoved || previewSetupTimedOut || (group && group->stopped)) return;
+            const auto previousEpoch = openEpoch.load();
             SetState([](CameraState& s) { s.type = CameraState::Type::Opening; });
-            if (disposed || cameraRemoved || previewSetupTimedOut) return;
+            if (disposed || cameraRemoved || previewSetupTimedOut || openEpoch != previousEpoch) return;
             const auto epoch = ++openEpoch;
+            if (group) {
+                auto lease = std::make_shared<detail::ConcurrentOpen::ProducerLease>(group->compositionLifetime);
+                group->producers[groupSlot] = lease;
+                outputs.concurrentLease = std::move(lease);
+            }
             auto current = [weak = weak_from_this(), epoch] {
                 auto camera = weak.lock();
                 return camera && camera->openEpoch == epoch ? camera : nullptr;
@@ -1671,7 +1692,7 @@ namespace kiln::media {
 
         void OnError(CameraState::Error e, std::string message, bool deviceFailure = false) {
             if (disposed || cameraRemoved || (previewSetupTimedOut && e != CameraState::Error::CameraRemoved)) return;
-            if (RetryDevice(e, message, deviceFailure)) return;
+            if (group ? group->Retry(e, message, deviceFailure) : RetryDevice(e, message, deviceFailure)) return;
             cameraRemoved = e == CameraState::Error::CameraRemoved;
             const bool fatal = e != CameraState::Error::OtherRecoverable;
             if (group && fatal) { group->Stop(e, message); return; }
@@ -1885,38 +1906,127 @@ namespace kiln::media {
         if (stopped || started) return;
         ready[slot] = true;
         if (!ready[0] || !ready[1]) return;
-        std::array cameras{ members[0].lock(), members[1].lock() };
+        const auto cameras = LiveMembers();
         if (!cameras[0] || !cameras[1]) {
             Stop(CameraState::Error::CameraFatal, "A concurrent camera was released during open.");
             return;
         }
         started = true;
+        const auto currentGeneration = generation;
         // Camera2 needs all devices open before creating the first capture session. NDK
         // CreateCaptureSession reports configuration synchronously; serialize the two calls.
         for (const auto& camera : cameras) {
             camera->open = true;
-            if (!camera->ConfigureOutputs()) {
+            const bool configured = camera->ConfigureOutputs();
+            if (stopped || generation != currentGeneration) return;
+            if (!configured) {
                 Stop(CameraState::Error::StreamConfig, "A concurrent camera could not configure its outputs.");
                 return;
             }
-            if (stopped) return;
         }
+        retrySince.reset();
         for (const auto& camera : cameras) {
-            if (stopped) return;
+            if (stopped || generation != currentGeneration) return;
             camera->PublishOpen(true);
         }
     }
 
+    void detail::ConcurrentOpen::Retire(const Members& cameras) {
+        // Invalidate both generations and clear both handles before either host closes.
+        std::array<std::uint64_t, 2> handles{};
+        for (std::size_t i = 0; i < cameras.size(); ++i) if (const auto& camera = cameras[i]) {
+            ++camera->openEpoch;
+            camera->open = false;
+            camera->outputs.concurrentLease.reset();
+            handles[i] = std::exchange(camera->handle, 0);
+        }
+        for (auto handle : handles) if (handle && Host().close) Host().close(handle);
+    }
+
+    bool detail::ConcurrentOpen::Retry(CameraState::Error error, const std::string& message, bool deviceFailure) {
+        using Error = CameraState::Error;
+        const bool contention = error == Error::CameraInUse || error == Error::MaxCamerasInUse;
+        if (stopped || (!contention && !deviceFailure)) return false;
+        const auto cameras = LiveMembers();
+        if (!cameras[0] || !cameras[1] || cameras[0]->disposed || cameras[1]->disposed) return false;
+        const auto now = rt::Dispatcher::Main().Now();
+        if (!retrySince) retrySince = now;
+        const auto elapsed = now - *retrySince;
+        const bool activeResume = contention && Host().activeCameraResume && Host().activeCameraResume();
+        const auto limit = activeResume ? std::chrono::minutes(30) : std::chrono::seconds(10);
+        if (elapsed >= limit) return false;
+        const std::int64_t delay = !activeResume || elapsed < std::chrono::minutes(2) ? 500
+                                 : elapsed < std::chrono::minutes(5) ? 2000 : 4000;
+        auto keep = shared_from_this();
+        const auto attempt = ++generation;
+        ready = {};
+        started = false;
+        Retire(cameras);
+        for (const auto& camera : cameras) {
+            if (stopped || generation != attempt) return true;
+            camera->Lost(/*keepSharedPreview=*/true);
+            camera->lastResult.reset();
+            camera->preferredAfMode.reset();
+            camera->afRegions.reset(); camera->aeRegions.reset(); camera->awbRegions.reset();
+            camera->aeLock = camera->awbLock = false;
+        }
+        if (stopped || generation != attempt) return true;
+        retryJob = rt::Launch(rt::Dispatcher::Main(), [](std::weak_ptr<ConcurrentOpen> pending, std::uint64_t attempt,
+                std::int64_t delay, decltype(now) deadline) -> rt::Task<> {
+            for (;;) {
+                auto group = pending.lock();
+                if (!group || group->stopped || group->generation != attempt) co_return;
+                const auto now = rt::Dispatcher::Main().Now();
+                if (now >= deadline) {
+                    group->Stop(Error::CameraFatal, "The concurrent camera could not reopen within its retry budget.");
+                    co_return;
+                }
+                const auto wait = std::chrono::ceil<std::chrono::milliseconds>(deadline - now).count();
+                group.reset();
+                co_await rt::Delay(std::min<std::int64_t>(delay, wait));
+                group = pending.lock();
+                if (!group || group->stopped || group->generation != attempt) co_return;
+                if (group->Retiring() || rt::Dispatcher::Main().Now() >= deadline) continue;
+                const auto cameras = group->LiveMembers();
+                if (!cameras[0] || !cameras[1]) {
+                    group->Stop(Error::CameraFatal, "A concurrent camera was released during recovery.");
+                    co_return;
+                }
+                for (const auto& camera : cameras) {
+                    camera->OpenDevice();
+                    if (group->stopped || group->generation != attempt) co_return;
+                    if (!camera->handle) {
+                        group->Stop(Error::CameraFatal, "A concurrent camera cannot be reopened.");
+                        co_return;
+                    }
+                }
+                co_return;
+            }
+        }(weak_from_this(), attempt, delay, *retrySince + limit));
+        for (const auto& camera : cameras) {
+            if (stopped || generation != attempt) break;
+            camera->SetState([&](CameraState& s) {
+                s.type = CameraState::Type::PendingOpen;
+                s.error = deviceFailure ? Error::OtherRecoverable : error;
+                s.errorMessage = message;
+                s.lowLightBoost = LowLightBoostState::Off;
+                s.stabilization.reset();
+            });
+        }
+        return true;
+    }
+
     void detail::ConcurrentOpen::Stop(CameraState::Error error, const std::string& message) {
         if (std::exchange(stopped, true)) return;
-        const std::array cameras{ members[0].lock(), members[1].lock() };
-        // Invalidate both handles and close devices before any listener can open a replacement.
-        for (const auto& camera : cameras) if (camera) camera->open = false;
-        for (const auto& camera : cameras) if (camera) {
-            const auto handle = std::exchange(camera->handle, 0);
-            if (handle && Host().close) Host().close(handle);
+        ++generation;
+        retryJob.Cancel();
+        const auto cameras = LiveMembers();
+        Retire(cameras);
+        auto lifetime = std::exchange(compositionLifetime, {});
+        if (compositor) {
+            if (lifetime) compositor->SetPreview({}, {});
+            else compositor->Close(); // Setup failed before a producer took ownership.
         }
-        if (compositor) compositor->Close();
         for (const auto& camera : cameras) if (camera) {
             camera->Lost();
             camera->SetState([&](CameraState& state) {
@@ -2476,12 +2586,12 @@ namespace kiln::media {
             return fail(CameraError::Kind::IllegalState, "Release the active concurrent camera group first.");
         if (std::ranges::any_of(g_SingleCameras, [](const auto& weak) {
                 auto single = weak.lock();
-                return single && single->handle && single->state.Value().type != CameraState::Type::Closed;
+                return single && !single->disposed && single->state.Value().type != CameraState::Type::Closed;
             })) return fail(CameraError::Kind::IllegalState, "Release the active single cameras first.");
         for (const auto& config : configs) {
             const auto& info = (*pair)[(*pair)[0].id == config.cameraId ? 0 : 1];
             const auto& opts = config.options;
-            if (opts.highSpeed || opts.extensionMode != ExtensionMode::None ||
+            if (opts.highSpeed || opts.hdrVideo || opts.extensionMode != ExtensionMode::None ||
                 (opts.imageCapture && (opts.imageCapture->outputFormat != ImageCaptureFormat::Jpeg || info.jpegSizes.empty())) ||
                 (opts.imageAnalysis && (opts.imageAnalysis->format == AnalysisFormat::Private
                     ? !info.privateAnalysisAvailable : info.yuvSizes.empty())) ||
@@ -2564,6 +2674,11 @@ namespace kiln::media {
                 });
             group->compositor = owner->m_Compositor;
         }
+        // Hold the composition until both NDK generations release their producer surfaces.
+        group->compositionLifetime = std::make_shared<detail::ConcurrentOpen::CompositionLifetime>();
+        group->compositionLifetime->compositor = owner->m_Compositor;
+        for (const auto& producer : group->producers)
+            if (auto lease = producer.lock()) lease->composition = group->compositionLifetime;
         for (int i = 0; i < 2; ++i) {
             auto& camera = pair.At(i);
             const auto input = owner->m_Compositor->Input(i);

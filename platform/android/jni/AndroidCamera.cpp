@@ -378,16 +378,17 @@ namespace kiln::android {
             rt::Dispatcher* main;
             std::shared_ptr<void> preview;
             std::shared_ptr<void> encoder;
+            std::shared_ptr<void> concurrent;
         };
         std::map<std::uintptr_t, SessionLease> g_SessionLeases;
         std::uintptr_t g_NextSessionLease = 1;
 
         void* RetainSessionInputs(rt::Dispatcher* main, const std::shared_ptr<void>& preview,
-                                  const std::shared_ptr<void>& encoder) {
-            if (!preview && !encoder) return nullptr;
+                                  const std::shared_ptr<void>& encoder, const std::shared_ptr<void>& concurrent) {
+            if (!preview && !encoder && !concurrent) return nullptr;
             std::lock_guard lock(g_Mutex);
             const auto token = g_NextSessionLease++;
-            g_SessionLeases.emplace(token, SessionLease{main, preview, encoder});
+            g_SessionLeases.emplace(token, SessionLease{main, preview, encoder, concurrent});
             return reinterpret_cast<void*>(token);
         }
         void ReleaseSessionInputs(void* context, ACameraCaptureSession*) {
@@ -402,7 +403,8 @@ namespace kiln::android {
             // the last Camera2 session using this input releases it.
             if (lease) {
                 auto inputs = std::move(lease.mapped());
-                inputs.main->PostFromAnyThread([preview = std::move(inputs.preview), encoder = std::move(inputs.encoder)] {});
+                inputs.main->PostFromAnyThread([preview = std::move(inputs.preview), encoder = std::move(inputs.encoder),
+                                                concurrent = std::move(inputs.concurrent)] {});
             }
         }
 
@@ -1178,7 +1180,7 @@ namespace kiln::android {
                 parameters.reset(r);
                 if (SetStabilization(r, request) != ACAMERA_OK || SetTargetFrameRate(r, request) != ACAMERA_OK) return false;
             }
-            d->sessionCallbacks.context = RetainSessionInputs(d->main, outputs.previewLease, d->recordingLease);
+            d->sessionCallbacks.context = RetainSessionInputs(d->main, outputs.previewLease, d->recordingLease, outputs.concurrentLease);
             const auto s = parameters ? ACameraDevice_createCaptureSessionWithSessionParameters(
                 d->device, d->outputs, parameters.get(), &d->sessionCallbacks, &d->session) :
                 ACameraDevice_createCaptureSession(d->device, d->outputs, &d->sessionCallbacks, &d->session);

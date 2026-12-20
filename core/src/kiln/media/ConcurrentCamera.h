@@ -15,7 +15,8 @@ namespace kiln::media {
     };
 
     // Two independently configured cameras with a common device-open barrier and lifetime.
-    // A configuration or device failure closes both cameras and appears in their StateFlows.
+    // A device failure can reopen the pair after both old sessions retire. A configuration
+    // error closes both cameras and appears in their StateFlows.
     class ConcurrentCamera {
     public:
         static std::unique_ptr<ConcurrentCamera> Open(std::array<ConcurrentCameraConfig, 2> configs,
@@ -36,7 +37,7 @@ namespace kiln::media {
     };
 
     // A declared pair feeding one composited preview and one recording, not two independent
-    // recordings. An error in either camera ends the shared session.
+    // recordings. A recoverable device failure reopens both inputs, but ends the current recording.
     class ConcurrentCameraComposition {
     public:
         static std::unique_ptr<ConcurrentCameraComposition> Open(std::array<std::string, 2> cameraIds,
