@@ -104,18 +104,37 @@ namespace catalog::samples {
                                            Spaced());
     }
 
-    void MultiAspectCarouselRowSample() {
+    void MultiAspectCarouselRowSample() { CarouselParallaxScrollEffectRowSample(); }
+
+    void CarouselParallaxScrollEffectRowSample() {
         static constexpr Dp mainAxisSizes[5] = { Dp(305), Dp(205), Dp(275), Dp(350), Dp(100) };
         LazyListState& state = RememberLazyListState();
         const auto layoutInfo = Here().Remember<std::shared_ptr<m3::CarouselParallaxScrollEffectLayoutInfoProvider>>(
             [&state] { return m3::MakeCarouselParallaxScrollEffectLayoutInfoProvider(state); }, kiln::rt::Keys(&state));
         LazyListOptions o;
-        o.contentPadding = PaddingValues{ 16_dp, 16_dp, 16_dp, 16_dp };
+        o.contentPadding = PaddingValues{ 16_dp, 0_dp, 16_dp, 0_dp };
         o.arrangement = Arrangement::SpacedBy(8_dp);
         LazyRow(Height(FillMax({}, Axis::Horizontal), 221_dp), state, [layoutInfo](LazyListScope& scope) {
             scope.Items(ItemCount(), [layoutInfo](int i) {
                 CropImage(Items()[i], m3::CarouselParallaxScrollEffect(Height(Width({}, mainAxisSizes[i]), 205_dp), i, layoutInfo,
                                                                        m3::MaterialTheme::shapes().extraLarge));
+            });
+        }, o);
+    }
+
+    void CarouselParallaxScrollEffectHorizontalGridSample() {
+        static constexpr Dp mainAxisSizes[] = { 305_dp, 205_dp, 275_dp, 350_dp, 100_dp, 100_dp, 225_dp, 85_dp, 175_dp, 300_dp };
+        auto& state = RememberLazyGridState();
+        const auto layoutInfo = Here().Remember<std::shared_ptr<m3::CarouselParallaxScrollEffectLayoutInfoProvider>>(
+            [&state] { return m3::MakeCarouselParallaxScrollEffectLayoutInfoProvider(state); }, kiln::rt::Keys(&state));
+        LazyGridOptions o;
+        o.contentPadding = PaddingValues{ 16_dp, 16_dp, 16_dp, 16_dp };
+        o.mainAxisArrangement = Arrangement::SpacedBy(8_dp);
+        o.crossAxisArrangement = Arrangement::SpacedBy(8_dp);
+        LazyHorizontalGrid(Height(FillMax({}, Axis::Horizontal), 400_dp), GridCells::Fixed(2), state, [layoutInfo](LazyGridScope& scope) {
+            scope.Items(int(std::size(mainAxisSizes)), [layoutInfo](int i) {
+                CropImage(Items()[i % ItemCount()], m3::CarouselParallaxScrollEffect(Width({}, mainAxisSizes[i]), i, layoutInfo,
+                                                                                   m3::MaterialTheme::shapes().extraLarge));
             });
         }, o);
     }

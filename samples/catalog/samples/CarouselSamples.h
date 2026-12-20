@@ -5,6 +5,8 @@ namespace catalog::samples {
     void HorizontalUncontainedCarouselSample();
     void HorizontalCenteredHeroCarouselSample();
     void MultiAspectCarouselRowSample();
+    void CarouselParallaxScrollEffectRowSample();
+    void CarouselParallaxScrollEffectHorizontalGridSample();
     void FadingHorizontalMultiBrowseCarouselSample();
     void CarouselWithShowAllButtonSample();
 }
