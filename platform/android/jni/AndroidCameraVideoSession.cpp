@@ -42,6 +42,17 @@ namespace kiln::android {
         // current reader on the live Device.
         std::map<std::uint64_t, std::shared_ptr<AndroidCameraAnalysis>> g_AnalysisLeases;
         std::uint64_t g_NextAnalysisLease = 1;
+        // Main looper only: a processor's Stop must run after its last Camera2 owner releases it.
+        std::map<std::uint64_t, std::shared_ptr<void>> g_PreviewLeases;
+        std::uint64_t g_NextPreviewLease = 1;
+
+        void JNICALL ReleasePreview(JNIEnv*, jclass, jlong lease) {
+            if (auto node = g_PreviewLeases.extract(std::uint64_t(lease)); node) {
+                auto owner = std::move(node.mapped());
+                // Do not reenter the Camera2 session from Surface retirement via app callbacks.
+                rt::Dispatcher::Main().Post([owner = std::move(owner)] {});
+            }
+        }
 
         std::shared_ptr<Device> Find(std::uint64_t handle) {
             std::lock_guard lock(g_Mutex);
@@ -149,9 +160,10 @@ namespace kiln::android {
         }
         // SurfaceHolder callbacks run on the UI looper. A retired view must not remove a
         // replacement surface, even if both views were bound to the same camera handle.
-        jlong JNICALL HlgSurface(JNIEnv* env, jclass, jlong handle, jlong generation, jobject surface, jint width, jint height) {
+        jlong JNICALL HlgSurface(JNIEnv* env, jclass, jlong handle, jlong generation, jobject surface, jint width, jint height,
+                                  jint rotation, jboolean processed) {
             auto d = Find(std::bit_cast<std::uint64_t>(handle));
-            if (!d || d->closed || !d->callbacks.onDisplayPreview) return 0;
+            if (!d || d->closed || (processed ? !d->callbacks.onProcessedDisplayPreview : !d->callbacks.onDisplayPreview)) return 0;
             if (!surface && width < 0) {
                 // Generation zero reports a view that never attached. It cannot fail a camera
                 // another view is presenting, and neither can a retired view's generation.
@@ -168,14 +180,16 @@ namespace kiln::android {
             const auto token = ++d->displayGeneration;
             auto old = std::move(d->displayWindow);
             if (window) d->displayWindow.reset(window, ANativeWindow_release);
-            d->callbacks.onDisplayPreview({ .nativeWindow = window }, {width, height});
-            return window ? jlong(token) : 0;
+            if (processed) d->callbacks.onProcessedDisplayPreview({ .nativeWindow = window }, {width, height}, rotation, d->displayWindow);
+            else d->callbacks.onDisplayPreview({ .nativeWindow = window }, {width, height});
+            return window && !d->closed ? jlong(token) : 0;
         }
         jclass Bridge(JNIEnv* env) {
             static const auto type = [env] {
                 auto cls = jvm::FindClass("dev/kiln/KilnCameraSurfaceSession");
                 const JNINativeMethod methods[] = {
-                    { "nativeHlgSurface", "(JJLandroid/view/Surface;II)J", reinterpret_cast<void*>(&HlgSurface) },
+                    { "nativeHlgSurface", "(JJLandroid/view/Surface;IIIZ)J", reinterpret_cast<void*>(&HlgSurface) },
+                    { "nativeReleasePreview", "(J)V", reinterpret_cast<void*>(&ReleasePreview) },
                     { "nativeOpened", "(JZ)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeReleaseAnalysis", "(J)V", reinterpret_cast<void*>(&ReleaseAnalysis) },
                     { "nativeAnalysisResult", "(JJI)V", reinterpret_cast<void*>(&AnalysisResult) },
@@ -289,7 +303,7 @@ namespace kiln::android {
                 d->analysisDepth = outputs.analysisFifoDepth;
             }
             auto* env = jvm::Env();
-            const auto method = jvm::detail::Method(env, Bridge(env), "setOutputs", "(Landroid/view/Surface;IIZLandroid/view/Surface;JIIJF[I)Z");
+            const auto method = jvm::detail::Method(env, Bridge(env), "setOutputs", "(Landroid/view/Surface;IIZJLandroid/view/Surface;JIIJF[I)Z");
             auto packed = PackAndroidCameraRequest(env, request);
             auto* window = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
             const jvm::Local<jobject> surface(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
@@ -304,9 +318,14 @@ namespace kiln::android {
                 lease = g_NextAnalysisLease++;
                 g_AnalysisLeases.emplace(lease, d->analysis);
             }
-            // setOutputs consumes both Surface wrappers and the reader lease on every path.
+            std::uint64_t previewLease = 0;
+            if (surface && outputs.previewLease) {
+                previewLease = g_NextPreviewLease++;
+                g_PreviewLeases.emplace(previewLease, outputs.previewLease);
+            }
+            // setOutputs consumes both Surface wrappers and leases on every path.
             const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(),
-                jint(outputs.previewSize.width), jint(outputs.previewSize.height), jboolean(outputs.embeddedPreview),
+                jint(outputs.previewSize.width), jint(outputs.previewSize.height), jboolean(outputs.embeddedPreview), jlong(previewLease),
                 analysis.get(), jlong(lease), jint(outputs.analysisSize.width), jint(outputs.analysisSize.height),
                 jlong(request.revision), jfloat(request.zoomRatio), packed.get());
             jvm::Check(env);

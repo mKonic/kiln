@@ -449,6 +449,98 @@ TEST(CameraSamsungPrefersWidescreenOnlyWithTenBitHdrVideo) {
     CHECK(Camera("samsung", options).PreviewSize() == standard);
 }
 
+
+TEST(CameraHlgPreviewEffectIsQueriedAtSensorSizeAndSurvivesRetiringSessions) {
+    struct Reset {
+        ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetCameraSessionQuery({}); }
+    } reset;
+    struct Effect final : SurfaceProcessor {
+        bool supportsHlg = false;
+        int firstInput = 0, secondInput = 0;
+        std::vector<Stream> streams, stopped;
+        bool SupportsDynamicRange(DynamicRange range) const override { return supportsHlg && range == hlg; }
+        kiln::ui::PlatformSurface Start(const Stream& s) override {
+            streams.push_back(s);
+            return {streams.size() == 1 ? &firstInput : &secondInput};
+        }
+        void Stop(const Stream& s) override { stopped.push_back(s); }
+    };
+    detail::SetCameraDynamicRangeQuery([](std::string_view) {
+        return CameraDynamicRangeCapabilities{{{sdr, kSdr, kSdr}, {hlg, kHlg, kHlg}}, kHlg};
+    });
+    auto processor = std::make_shared<Effect>();
+    auto effect = std::make_shared<CameraEffect>(CameraEffect{.targets = CameraEffectTargets::Preview,
+        .surfaceProcessor = processor, .inputIsSurfaceTexture = true});
+    CameraHost::Callbacks events;
+    CameraOutputs current;
+    std::vector<std::shared_ptr<void>> retiring;
+    constexpr kiln::ui::IntSize input{640,480}, upright{480,640};
+    int opened = 0, queries = 0;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{.id = "0", .facing = LensFacing::Front, .sensorOrientation = 90,
+            .previewSizes = {{640,480}}, .activeArray = {0,0,640,480}, .targetFrameRateRanges = {{30,30}}}}; },
+        .open = [](const auto&, auto) { CHECK(false); return std::uint64_t(0); },
+        .configure = [&](auto, const auto& next, const auto&) {
+            if (current.previewLease) retiring.push_back(current.previewLease);
+            current = next;
+            return true;
+        },
+        .close = [&](auto) {
+            if (auto lease = std::exchange(current.previewLease, {})) retiring.push_back(std::move(lease));
+        },
+        .supportsHlgDisplay = [] { return true; },
+        .openHlgPreview = [&](const auto&, kiln::ui::IntSize size, const HdrVideoSelection* encoder, auto callbacks) {
+            ++opened;
+            CHECK(size == input && !encoder);
+            events = std::move(callbacks);
+            return std::uint64_t(32);
+        },
+    });
+    detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> streams, const auto&) {
+        ++queries;
+        CHECK(streams.size() == 1 && streams.front().kind == CameraSessionStreamKind::ProcessedPreview &&
+            streams.front().size == input && streams.front().dynamicRangeProfile == kHlg);
+        return CameraSessionSupport::Supported;
+    });
+    CameraOptions options{.effects = {effect}, .featureGroup = OrdinaryCameraFeatureGroup{.required = {CameraGroupDynamicRange::Hlg10}}};
+    {
+        Camera unsupported("0", options);
+        CHECK(!opened && !queries && unsupported.State().error == CameraState::Error::StreamConfig);
+    }
+    processor->supportsHlg = true;
+    std::weak_ptr<int> firstWindow;
+    {
+        Camera camera("0", options);
+        CHECK(opened == 1 && queries == 1 && camera.PreviewSize() == input);
+        const auto binding = camera.PreviewBinding(CameraPreviewStream::Primary);
+        CHECK(binding.hlgDisplayHandle == 32 && binding.hlgDisplayProcessed && !binding.update);
+        CHECK(events.onOpened && events.onProcessedDisplayPreview);
+        if (!events.onOpened || !events.onProcessedDisplayPreview) return;
+        events.onOpened();
+        auto window = std::make_shared<int>(1);
+        firstWindow = window;
+        auto* first = window.get();
+        events.onProcessedDisplayPreview({first}, upright, 90, std::move(window));
+        CHECK(current.preview.nativeWindow == &processor->firstInput && current.previewSize == input && current.previewLease);
+        const auto& stream = processor->streams.at(0);
+        CHECK(stream.output.nativeWindow == first && stream.size == input && stream.outputSize == upright &&
+              stream.dynamicRange == hlg && stream.cameraProfile == kHlg && stream.outputRotationDegrees == 90 &&
+              stream.outputMirrored && stream.sensorToBuffer);
+        auto rotated = std::make_shared<int>(2);
+        auto* second = rotated.get();
+        events.onProcessedDisplayPreview({second}, input, 0, std::move(rotated));
+        CHECK(current.preview.nativeWindow == &processor->secondInput && processor->streams.size() == 2);
+        CHECK(processor->stopped.empty() && !firstWindow.expired() && retiring.size() == 1);
+        retiring.clear();
+        CHECK(firstWindow.expired() && processor->stopped.size() == 1);
+        CHECK(processor->stopped.front().output.nativeWindow == first);
+        events.onProcessedDisplayPreview({}, {}, 0, {});
+        CHECK(!current.preview.nativeWindow && !current.previewLease && retiring.size() == 1 && processor->stopped.size() == 1);
+    }
+    retiring.clear();
+    CHECK(processor->stopped.size() == 2);
+}
+
 TEST(CameraHlgPreviewUsesTheDisplayAndNeverSubstitutesAnSdrCompanion) {
     struct Reset {
         ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); }

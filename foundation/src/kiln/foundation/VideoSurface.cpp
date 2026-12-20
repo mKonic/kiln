@@ -158,12 +158,12 @@ namespace kiln::foundation {
 #if defined(__ANDROID__)
         if (binding.hlgDisplayHandle) {
             AndroidView(AndroidViewClass("dev.kiln.KilnCameraHlgView"), m, {
-                .update = [handle = binding.hlgDisplayHandle, size, rotation](void* e, void* v) {
+                .update = [handle = binding.hlgDisplayHandle, processed = binding.hlgDisplayProcessed, size, rotation](void* e, void* v) {
                     auto* env = static_cast<JNIEnv*>(e);
                     auto view = static_cast<jobject>(v);
                     jvm::Local<jclass> cls(env->GetObjectClass(view), env);
-                    env->CallVoidMethod(view, env->GetMethodID(cls.get(), "bindCamera", "(JIII)V"),
-                                        jlong(handle), jint(size.width), jint(size.height), jint(rotation));
+                    env->CallVoidMethod(view, env->GetMethodID(cls.get(), "bindCamera", "(JIIIZ)V"),
+                                        jlong(handle), jint(size.width), jint(size.height), jint(rotation), jboolean(processed));
                 },
                 .onRelease = [](void* e, void* v) {
                     auto* env = static_cast<JNIEnv*>(e);
@@ -172,7 +172,9 @@ namespace kiln::foundation {
                     env->CallVoidMethod(view, env->GetMethodID(cls.get(), "releaseCamera", "()V"));
                 },
                 .acceptsPointerInput = false,
-            }, key);
+                // A rotated processor must get a fresh window, not reconnect while an old
+                // Camera2 session still owns the earlier processor on the same SurfaceView.
+            }, binding.hlgDisplayProcessed ? rt::Key(std::int64_t(c.CompositeKey(key) ^ std::uint64_t(rotation + 1))) : key);
             return;
         }
 #endif

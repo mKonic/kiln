@@ -65,6 +65,7 @@ final class KilnCameraSurfaceSession {
     private Size previewSize, recordingSize;
     private boolean waitingForEncoderRelease, externalEncoderProcessor;
     private final IdentityHashMap<Surface, KilnCameraRecordingProcessor> processors = new IdentityHashMap<>();
+    private final IdentityHashMap<Surface, Long> previewLeases = new IdentityHashMap<>();
     private KilnCameraSessionJpeg jpeg;
     private boolean legacyStills, snapshotIntentWorkaround, recordingIntentWorkaround;
     private Outputs current;
@@ -72,7 +73,8 @@ final class KilnCameraSurfaceSession {
     private KilnCameraExtensionRequest controls;
     private boolean closed;
 
-    static native long nativeHlgSurface(long handle, long generation, Surface surface, int width, int height);
+    static native long nativeHlgSurface(long handle, long generation, Surface surface, int width, int height, int rotation, boolean processed);
+    private static native void nativeReleasePreview(long lease);
     private static native void nativeOpened(long handle, boolean sensorClock);
     private static native void nativeReleaseAnalysis(long lease);
     private static native void nativeAnalysisResult(long lease, long timestamp, int flashState);
@@ -237,19 +239,21 @@ final class KilnCameraSurfaceSession {
     }
 
     /** All JNI control calls run on the camera's dispatcher, Android's main looper. */
-    boolean setOutputs(Surface next, int width, int height, boolean embedded, Surface analysisSurface, long lease,
+    boolean setOutputs(Surface next, int width, int height, boolean embedded, long previewLease, Surface analysisSurface, long lease,
                        int analysisWidth, int analysisHeight, long revision, float zoom, int[] values) {
         var nextAnalysis = analysisSurface == null ? null : new AnalysisTarget(analysisSurface, lease);
         var snapshot = new KilnCameraExtensionRequest(revision, zoom, values);
         if (!active() || (!withPreview && next != null) || (encoder != null && rejectsStabilizedHdr(snapshot)) ||
             (nextAnalysis != null && kind != Kind.REGULAR_PREVIEW)) {
             if (next != null) next.release();
+            if (previewLease != 0) nativeReleasePreview(previewLease);
             if (nextAnalysis != null) nextAnalysis.release();
             return false;
         }
         Surface old = preview;
         AnalysisTarget oldAnalysis = analysis;
         preview = next;
+        if (next != null && previewLease != 0) previewLeases.put(next, previewLease);
         previewSize = next != null ? new Size(width, height) : null;
         analysis = nextAnalysis;
         if (jpeg != null) previewRole = KilnCameraPreviewRole.still(streamUseCases, previewAreaLimit, next != null, embedded,
@@ -625,6 +629,8 @@ final class KilnCameraSurfaceSession {
         var processor = processors.remove(surface);
         if (processor != null) processor.close();
         else surface.release();
+        Long previewLease = previewLeases.remove(surface);
+        if (previewLease != null) nativeReleasePreview(previewLease);
     }
 
     void close() {

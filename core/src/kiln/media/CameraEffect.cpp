@@ -150,6 +150,36 @@ namespace kiln::media::detail {
         }
     }
 
+    DirectHlgDisplay StartHlgDisplayEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream,
+                                           std::shared_ptr<void> outputOwner) {
+        struct Lease {
+            std::shared_ptr<CameraEffect> effect;
+            SurfaceProcessor::Stream stream;
+            std::shared_ptr<void> outputOwner;
+            bool started = false;
+            ~Lease() {
+                if (!started) return;
+                try { effect->surfaceProcessor->Stop(stream); }
+                catch (...) { /* Retirement cannot throw through a host's release callback. */ }
+            }
+        };
+        auto owner = std::make_shared<Lease>();
+        owner->effect = std::move(effect);
+        owner->stream = std::move(stream);
+        owner->outputOwner = std::move(outputOwner);
+        std::string message = "The HLG display effect did not supply a Camera2 input.";
+        try {
+            const auto input = owner->effect->surfaceProcessor->Start(owner->stream);
+            if (input.nativeWindow) {
+                owner->started = true;
+                if (input != owner->stream.output) return { input, std::move(owner) };
+                message = "An HLG display effect cannot use its output as its input.";
+            }
+        } catch (const std::exception& e) { message = e.what(); }
+        if (owner->effect->onError) owner->effect->onError(message);
+        return {};
+    }
+
     const char* CameraEffectsProblem(const std::vector<std::shared_ptr<CameraEffect>>& effects) {
         auto taken = CameraEffectTargets::None;
         for (const auto& effect : effects) {

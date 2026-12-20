@@ -605,6 +605,9 @@ namespace kiln::media {
         int analysisFifoDepth = 0; // Zero: keep only latest. Positive: block the producer at this depth.
         bool privateAnalysis = false;
         bool embeddedPreview = false; // The primary output is our GPU-sampled PRIVATE reader.
+        // A direct display effect owns the SurfaceTexture input until every camera session
+        // referencing it has closed. The host must retain this lease until then.
+        std::shared_ptr<void> previewLease;
         bool operator==(const CameraOutputs&) const = default;
     };
     struct CameraHost {
@@ -623,6 +626,7 @@ namespace kiln::media {
             kiln::Function<void(std::uint64_t revision, std::string message)> onExtensionRequestError;
             kiln::Function<void(std::uint64_t revision, std::string message)> onRepeatingRequestError;
             kiln::Function<void(ui::PlatformSurface, ui::IntSize)> onDisplayPreview;
+            kiln::Function<void(ui::PlatformSurface, ui::IntSize, int rotation, std::shared_ptr<void>)> onProcessedDisplayPreview;
         };
         kiln::Function<std::uint64_t(const std::string& cameraId, Callbacks callbacks)> open;
         // (Re)configures the capture session with these outputs and starts the repeating request.
@@ -739,7 +743,8 @@ namespace kiln::media {
         struct CameraPreviewBinding {
             std::uintptr_t key = 0;
             kiln::Function<void(ui::PlatformSurface, ui::IntSize, bool attach)> update;
-            std::uint64_t hlgDisplayHandle = 0; // Direct Android SurfaceView; never a sampled UI texture.
+            std::uint64_t hlgDisplayHandle = 0; // Android SurfaceView; never a sampled UI texture.
+            bool hlgDisplayProcessed = false;
             // Only present for the selected analysis viewfinder. Empty size means not visible.
             kiln::Function<void(ui::PlatformSurface, ui::IntSize, int rotation)> geometry;
         };

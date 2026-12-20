@@ -45,6 +45,11 @@ namespace kiln::media {
             std::optional<std::array<float, 9>> sensorToBuffer;
             DynamicRange dynamicRange{DynamicRangeEncoding::Sdr, 8};
             std::uint64_t cameraProfile = 1; // Camera2 profile ID, distinct from the encoder format
+            // An HLG display effect writes an upright HLG buffer to a real SurfaceView. Unlike
+            // camera-direct display, Camera2 will not rotate or mirror that buffer for us.
+            ui::IntSize outputSize;        // empty for the ordinary same-geometry processor contract
+            int outputRotationDegrees = 0; // clockwise from camera buffer to the display buffer
+            bool outputMirrored = false;   // horizontal after rotation
         };
         virtual ~SurfaceProcessor() = default;
         // Opt in only for formats the processor preserves end-to-end. For HDR video the output
@@ -75,6 +80,12 @@ namespace kiln::media {
     };
 
     namespace detail {
+        struct DirectHlgDisplay {
+            ui::PlatformSurface input;
+            std::shared_ptr<void> lease;
+        };
+        DirectHlgDisplay StartHlgDisplayEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream,
+                                              std::shared_ptr<void> outputOwner);
         // UseCaseGroup.Builder.checkEffectTargets and the CameraEffect constructors; null: fine.
         const char* CameraEffectsProblem(const std::vector<std::shared_ptr<CameraEffect>>& effects);
 

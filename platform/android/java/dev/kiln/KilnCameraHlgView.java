@@ -13,7 +13,7 @@ public final class KilnCameraHlgView extends SurfaceView implements SurfaceHolde
     private final DisplayManager displays;
     private long handle, generation;
     private int width, height, rotation;
-    private boolean provided;
+    private boolean provided, processed;
 
     public KilnCameraHlgView(Context context) {
         super(context);
@@ -29,49 +29,57 @@ public final class KilnCameraHlgView extends SurfaceView implements SurfaceHolde
         return false;
     }
 
-    public void bindCamera(long camera, int w, int h, int degrees) {
-        if (handle != camera || width != w || height != h) {
+    public void bindCamera(long camera, int w, int h, int degrees, boolean processed) {
+        boolean changed = handle != camera || width != w || height != h || this.processed != processed;
+        if (changed) {
             withdraw();
             handle = camera;
             width = w;
             height = h;
-            if (w > 0 && h > 0) getHolder().setFixedSize(w, h);
+            this.processed = processed;
         }
-        if (rotation != degrees) { rotation = degrees; requestLayout(); }
+        if (changed || rotation != degrees) {
+            rotation = degrees;
+            if (w > 0 && h > 0) getHolder().setFixedSize(bufferWidth(), bufferHeight());
+            requestLayout();
+        }
         provide();
     }
 
-    // Camera2 supplies display rotation and front mirroring on SurfaceView. Only use
-    // rotation to compute the upright aspect; another rotation here would apply it twice.
+    // Camera-direct SurfaceView gets a camera transform. A processed view instead expects
+    // an already-upright output buffer, with width and height swapped for quarter turns.
     float uprightAspect() {
         if (width <= 0 || height <= 0) return 0;
         return rotation % 180 == 0 ? (float) width / height : (float) height / width;
     }
 
+    private int bufferWidth() { return processed && rotation % 180 != 0 ? height : width; }
+    private int bufferHeight() { return processed && rotation % 180 != 0 ? width : height; }
+
     private void provide() {
         if (handle == 0 || !isAttachedToWindow()) return;
         if (!supported(this)) {
-            KilnCameraSurfaceSession.nativeHlgSurface(handle, provided ? generation : 0, null, -1, -1);
+            KilnCameraSurfaceSession.nativeHlgSurface(handle, provided ? generation : 0, null, -1, -1, rotation, processed);
             withdraw();
             handle = 0;
             return;
         }
         var holder = getHolder();
-        if (provided || !holder.getSurface().isValid() || holder.getSurfaceFrame().width() != width ||
-            holder.getSurfaceFrame().height() != height) return;
-        generation = KilnCameraSurfaceSession.nativeHlgSurface(handle, 0, holder.getSurface(), width, height);
+        if (provided || !holder.getSurface().isValid() || holder.getSurfaceFrame().width() != bufferWidth() ||
+            holder.getSurfaceFrame().height() != bufferHeight()) return;
+        generation = KilnCameraSurfaceSession.nativeHlgSurface(handle, 0, holder.getSurface(), bufferWidth(), bufferHeight(), rotation, processed);
         provided = generation != 0;
     }
 
     private void withdraw() {
-        if (provided) KilnCameraSurfaceSession.nativeHlgSurface(handle, generation, null, 0, 0);
+        if (provided) KilnCameraSurfaceSession.nativeHlgSurface(handle, generation, null, 0, 0, rotation, processed);
         provided = false;
     }
 
     public void releaseCamera() { withdraw(); handle = 0; }
     @Override public void surfaceCreated(SurfaceHolder holder) { provide(); }
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
-        if (w != width || h != height) withdraw();
+        if (w != bufferWidth() || h != bufferHeight()) withdraw();
         else provide();
     }
     @Override public void surfaceDestroyed(SurfaceHolder holder) { withdraw(); }

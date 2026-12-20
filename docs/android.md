@@ -1501,7 +1501,12 @@ A constrained recording keeps its direct codec input. Custom HDR recording effec
 `SurfaceTexture` input and opt in via `SupportsDynamicRange`. Kiln passes the selected HDR range and
 Camera2 profile and connects the shader's output directly to MediaCodec, without an SDR copy.
 The processor must preserve the transfer function, ten-bit precision, sensor orientation and timestamps.
-`OverlayEffect` is SDR-only. The grouped HLG display remains a separate, direct preview.
+`OverlayEffect` is SDR-only. In a grouped HLG session, a separate preview effect can opt in to
+HLG10 with a real `SurfaceTexture` input. It receives the camera input size, upright `outputSize`,
+`outputRotationDegrees`, and `outputMirrored`. Render directly into the supplied display surface
+using a ten-bit HLG output; Camera2 does not transform the processor's copied pixels. Kiln retains
+the effect input until all retiring Camera2 sessions release it. One effect shared by both the HLG
+preview and HDR recording is not supported by this path.
 
 On supported devices, a regular session with only the embedded PRIVATE preview can assign the
 Camera2 `PREVIEW_VIDEO_STILL` stream role. For a preview-sized stream on a Samsung camera that
