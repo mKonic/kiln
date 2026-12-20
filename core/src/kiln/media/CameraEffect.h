@@ -1,6 +1,7 @@
 #pragma once
 
 #include "kiln/graphics/Image.h"
+#include "kiln/media/CameraComposition.h"
 #include "kiln/media/CameraDynamicRange.h"
 #include "kiln/ui/ExternalSurface.h"
 #include "kiln/ui/Geometry.h"
@@ -14,8 +15,6 @@
 #include <vector>
 
 namespace kiln::media {
-    namespace detail { class CameraCompositor; }
-
     // What an effect changes; combine with |.
     enum class CameraEffectTargets : unsigned { None = 0, Preview = 1, VideoCapture = 2, ImageCapture = 4 };
     constexpr CameraEffectTargets operator|(CameraEffectTargets a, CameraEffectTargets b) { return CameraEffectTargets(unsigned(a) | unsigned(b)); }
@@ -65,6 +64,24 @@ namespace kiln::media {
         virtual void Stop(const Stream& stream) = 0;
     };
 
+    // Optional single-input implementation for grouped HLG Preview | VideoCapture. A session
+    // owns the input, even with no outputs, and keeps consuming frames until it is destroyed.
+    class SharedSurfaceProcessor : public SurfaceProcessor {
+    public:
+        class Session {
+        public:
+            virtual ~Session() = default; // called only after the last Camera2 owner releases the input
+            virtual ui::PlatformSurface Input() const = 0;
+            // Each target gets its own size and transform. Returning false refuses only that
+            // output. Preserve stream timestamps; never send either output back into the input.
+            virtual bool AddOutput(const Stream& output) = 0;
+            // Finish the last draw before returning. Safe even if AddOutput failed or threw.
+            virtual void RemoveOutput(CameraEffectTargets target) noexcept = 0;
+        };
+        // `input` describes the sensor stream and has no output surface. Null refuses the session.
+        virtual std::unique_ptr<Session> OpenShared(const Stream& input) = 0;
+    };
+
     // CameraEffect: one of the processors, and what it applies to. An ImageProcessor takes pictures
     // only. A SurfaceProcessor takes the preview, recordings or both, and pictures together with the
     // preview: they are then taken from its stream, at that size.
@@ -86,6 +103,12 @@ namespace kiln::media {
         };
         DirectHlgDisplay StartHlgDisplayEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream stream,
                                               std::shared_ptr<void> outputOwner);
+        class SharedHlgEffect : public CameraCompositor {
+        public:
+            virtual bool SetDisplay(ui::PlatformSurface surface, ui::IntSize size, int rotation,
+                                    std::shared_ptr<void> owner) = 0;
+        };
+        std::shared_ptr<SharedHlgEffect> StartSharedHlgEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream input);
         // UseCaseGroup.Builder.checkEffectTargets and the CameraEffect constructors; null: fine.
         const char* CameraEffectsProblem(const std::vector<std::shared_ptr<CameraEffect>>& effects);
 

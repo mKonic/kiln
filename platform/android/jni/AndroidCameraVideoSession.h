@@ -5,7 +5,7 @@
 
 namespace kiln::android {
     bool SupportsHlgDisplay();
-    std::uint64_t OpenHlgPreview(const std::string& id, ui::IntSize size, const media::HdrVideoSelection* video,
+    std::uint64_t OpenHlgPreview(const std::string& id, ui::IntSize size, const media::HdrVideoSelection* video, bool sharedInput,
                                  media::CameraHost::Callbacks callbacks);
     bool IsDirectVideoCamera(std::uint64_t handle);
     bool IsDirectVideoCameraOpen(std::uint64_t handle);
@@ -19,6 +19,7 @@ namespace kiln::android {
                                   media::CameraHost::StillCallbacks callbacks);
     bool ConfigureDirectVideoCamera(std::uint64_t handle, const media::CameraOutputs& outputs, const media::CameraRequest& request);
     bool UsesSensorRecordingClock(std::uint64_t handle);
+    bool DirectVideoSensorRealtime(std::uint64_t handle);
     struct SensorVideoSource {
         std::uint64_t recording;
         bool persistent;

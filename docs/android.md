@@ -1506,8 +1506,11 @@ The processor must preserve the transfer function, ten-bit precision, sensor ori
 HLG10 with a real `SurfaceTexture` input. It receives the camera input size, upright `outputSize`,
 `outputRotationDegrees`, and `outputMirrored`. Render directly into the supplied display surface
 using a ten-bit HLG output; Camera2 does not transform the processor's copied pixels. Kiln retains
-the effect input until all retiring Camera2 sessions release it. One effect shared by both the HLG
-preview and HDR recording is not supported by this path.
+the effect input until all retiring Camera2 sessions release it. For an effect shared by the HLG
+preview and recording, implement `SharedSurfaceProcessor::OpenShared`. Kiln negotiates one HLG
+camera input at the recording size. Its session receives separate display and encoder outputs with
+independent transforms and lifetimes; stopping a recording or rotating the viewfinder does not
+replace the camera input.
 
 On supported devices, a regular session with only the embedded PRIVATE preview can assign the
 Camera2 `PREVIEW_VIDEO_STILL` stream role. For a preview-sized stream on a Samsung camera that

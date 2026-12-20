@@ -685,7 +685,7 @@ namespace kiln::media {
         // Whether an encoder of this type takes the size, upright or on its side.
         kiln::Function<bool(const std::string& mimeType, ui::IntSize size)> encodesVideoSize;
         kiln::Function<bool()> supportsHlgDisplay;
-        kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const HdrVideoSelection* video, Callbacks)> openHlgPreview;
+        kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const HdrVideoSelection* video, bool sharedInput, Callbacks)> openHlgPreview;
         kiln::Function<bool()> mustPlayShutterSound;
         kiln::Function<float(const std::string&)> intrinsicZoomRatio;
     };

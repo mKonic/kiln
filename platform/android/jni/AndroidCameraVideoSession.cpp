@@ -20,7 +20,7 @@ namespace kiln::android {
             jvm::Global<jobject> java;
             media::CameraHost::Callbacks callbacks;
             rt::Dispatcher* main = nullptr;
-            bool open = false, closed = false, regularPreview = false, sensorClock = false;
+            bool open = false, closed = false, regularPreview = false, sensorClock = false, realtimeSensor = false;
             std::mutex analysisMutex;
             std::shared_ptr<AndroidCameraAnalysis> analysis;
             ui::IntSize analysisSize;
@@ -84,11 +84,12 @@ namespace kiln::android {
             }
             if (analysis) analysis->OnCaptureResult(timestamp, media::detail::Camera2FlashState(flashState));
         }
-        void JNICALL Opened(JNIEnv*, jclass, jlong handle, jboolean sensorClock) {
-            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, sensorClock] {
+        void JNICALL Opened(JNIEnv*, jclass, jlong handle, jboolean sensorClock, jboolean realtimeSensor) {
+            if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) d->main->PostFromAnyThread([d, sensorClock, realtimeSensor] {
                 if (d->closed || d->open) return;
                 d->open = true;
                 d->sensorClock = sensorClock;
+                d->realtimeSensor = realtimeSensor;
                 if (d->callbacks.onOpened) d->callbacks.onOpened();
             });
         }
@@ -190,7 +191,7 @@ namespace kiln::android {
                 const JNINativeMethod methods[] = {
                     { "nativeHlgSurface", "(JJLandroid/view/Surface;IIIZ)J", reinterpret_cast<void*>(&HlgSurface) },
                     { "nativeReleasePreview", "(J)V", reinterpret_cast<void*>(&ReleasePreview) },
-                    { "nativeOpened", "(JZ)V", reinterpret_cast<void*>(&Opened) },
+                    { "nativeOpened", "(JZZ)V", reinterpret_cast<void*>(&Opened) },
                     { "nativeReleaseAnalysis", "(J)V", reinterpret_cast<void*>(&ReleaseAnalysis) },
                     { "nativeAnalysisResult", "(JJI)V", reinterpret_cast<void*>(&AnalysisResult) },
                     { "nativeJpegStarted", "(JJ)V", reinterpret_cast<void*>(&JpegStarted) },
@@ -219,8 +220,12 @@ namespace kiln::android {
         const auto d = Find(handle);
         return d && d->sensorClock;
     }
+    bool DirectVideoSensorRealtime(std::uint64_t handle) {
+        const auto d = Find(handle);
+        return d && d->realtimeSensor;
+    }
     static std::uint64_t Open(const std::string& id, ui::IntSize size, media::HighSpeedFrameRate fps, bool withPreview,
-                              std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks, bool regularPreview = false, ui::IntSize analysis = {}, ui::IntSize jpeg = {}, ui::IntSize encoder = {}, bool hlgPreview = false) {
+                              std::uint64_t hdrProfile, media::CameraHost::Callbacks callbacks, bool regularPreview = false, ui::IntSize analysis = {}, ui::IntSize jpeg = {}, ui::IntSize encoder = {}, bool hlgPreview = false, bool sharedHlg = false) {
         auto d = std::make_shared<Device>();
         d->main = &rt::Dispatcher::Main();
         d->callbacks = std::move(callbacks);
@@ -232,13 +237,13 @@ namespace kiln::android {
             auto* env = jvm::Env();
             auto cls = Bridge(env);
             auto name = jvm::ToJava(env, id);
-            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZJZIIIIIIZ)Ldev/kiln/KilnCameraSurfaceSession;");
+            const auto method = jvm::detail::StaticMethod(env, cls, "open", "(JLjava/lang/String;IIIIZJZIIIIIIZZ)Ldev/kiln/KilnCameraSurfaceSession;");
             {
                 std::lock_guard lock(g_Mutex);
                 g_Devices.emplace(handle, d);
             }
             const jvm::Local<jobject> peer(env->CallStaticObjectMethod(cls, method, std::bit_cast<jlong>(handle), name.get(),
-                size.width, size.height, fps.minimum, fps.maximum, jboolean(withPreview), std::bit_cast<jlong>(hdrProfile), jboolean(regularPreview), jint(analysis.width), jint(analysis.height), jint(jpeg.width), jint(jpeg.height), jint(encoder.width), jint(encoder.height), jboolean(hlgPreview)), env);
+                size.width, size.height, fps.minimum, fps.maximum, jboolean(withPreview), std::bit_cast<jlong>(hdrProfile), jboolean(regularPreview), jint(analysis.width), jint(analysis.height), jint(jpeg.width), jint(jpeg.height), jint(encoder.width), jint(encoder.height), jboolean(hlgPreview), jboolean(sharedHlg)), env);
             jvm::Check(env);
             if (peer) {
                 d->java = jvm::Global(peer.get(), env);
@@ -262,11 +267,11 @@ namespace kiln::android {
             return supported;
         } catch (const std::exception&) { return false; }
     }
-    std::uint64_t OpenHlgPreview(const std::string& id, ui::IntSize size, const media::HdrVideoSelection* video,
+    std::uint64_t OpenHlgPreview(const std::string& id, ui::IntSize size, const media::HdrVideoSelection* video, bool sharedInput,
                                  media::CameraHost::Callbacks callbacks) {
         if (!SupportsHlgDisplay() || (video && video->camera.id != 2)) return 0;
         const int fps = video ? video->encoder.frameRate : 30;
-        return Open(id, video ? video->encoder.size : size, {fps, fps}, true, 2, std::move(callbacks), false, {}, {}, {}, true);
+        return Open(id, video ? video->encoder.size : size, {fps, fps}, true, 2, std::move(callbacks), false, {}, {}, {}, true, sharedInput);
     }
     std::uint64_t OpenHighSpeedCamera(const std::string& id, const media::HighSpeedVideoProfile& profile, bool withPreview,
                                       media::CameraHost::Callbacks callbacks) {

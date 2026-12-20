@@ -61,6 +61,78 @@ namespace kiln::media::detail {
             }
         };
 
+        struct SharedHlgCompositor final : SharedHlgEffect {
+            struct Route {
+                ui::PlatformSurface output;
+                std::shared_ptr<void> owner;
+                bool attaching = false, discard = false;
+            };
+            std::shared_ptr<CameraEffect> effect;
+            std::unique_ptr<SharedSurfaceProcessor::Session> session;
+            SurfaceProcessor::Stream inputStream;
+            ui::PlatformSurface input;
+            std::array<Route, 2> outputs;
+            bool closed = false;
+
+            ~SharedHlgCompositor() override { Close(); }
+            ui::PlatformSurface Input(int slot) const override { return slot == 0 ? input : ui::PlatformSurface{}; }
+            bool SetComposition(std::span<const CameraCompositionSettings>) override { return false; }
+            bool SetPreview(ui::PlatformSurface s, const CameraLayerTransforms&) override {
+                return !s.nativeWindow && SetDisplay({}, {}, 0, {});
+            }
+            bool SetDisplay(ui::PlatformSurface s, ui::IntSize size, int rotation, std::shared_ptr<void> owner) override {
+                return Connect(0, s, size, rotation, inputStream.frontFacing, std::move(owner));
+            }
+            bool SetEncoder(ui::PlatformSurface s, const CameraLayerTransforms& t) override {
+                auto size = inputStream.size;
+                if (t[0].rotation % 180 != 0) std::swap(size.width, size.height);
+                return Connect(1, s, size, t[0].rotation, t[0].mirror, {});
+            }
+
+            static CameraEffectTargets Target(std::size_t slot) {
+                return slot == 0 ? CameraEffectTargets::Preview : CameraEffectTargets::VideoCapture;
+            }
+            void Disconnect(std::size_t slot) noexcept {
+                auto& route = outputs[slot];
+                if (route.attaching) { route.discard = true; return; }
+                if (!std::exchange(route.output, {}).nativeWindow) return;
+                auto owner = std::move(route.owner);
+                session->RemoveOutput(Target(slot));
+            }
+            bool Connect(std::size_t slot, ui::PlatformSurface s, ui::IntSize size, int rotation, bool mirror,
+                         std::shared_ptr<void> owner) {
+                if (!s.nativeWindow) { Disconnect(slot); return true; }
+                auto& route = outputs[slot];
+                if (closed || route.attaching || s == input || s == outputs[1 - slot].output) return false;
+                Disconnect(slot);
+                if (closed) return false;
+                auto description = inputStream;
+                description.output = s;
+                description.targets = Target(slot);
+                description.outputSize = size;
+                description.outputRotationDegrees = rotation;
+                description.outputMirrored = mirror;
+                route.output = s;
+                route.owner = std::move(owner);
+                route.attaching = true;
+                bool accepted = false;
+                std::string message = "The shared HLG effect refused an output.";
+                try { accepted = session->AddOutput(description); }
+                catch (const std::exception& e) { message = e.what(); }
+                catch (...) {}
+                route.attaching = false;
+                const bool retired = std::exchange(route.discard, false) || closed;
+                if (retired || !accepted) Disconnect(slot);
+                if (!accepted && !retired && effect->onError) effect->onError(message);
+                return accepted && !retired;
+            }
+            void Close() override {
+                if (std::exchange(closed, true)) return;
+                Disconnect(0);
+                Disconnect(1);
+            }
+        };
+
         struct OutputEffectCompositor final : CameraCompositor {
             struct Route {
                 ui::IntSize size;
@@ -177,6 +249,23 @@ namespace kiln::media::detail {
             }
         } catch (const std::exception& e) { message = e.what(); }
         if (owner->effect->onError) owner->effect->onError(message);
+        return {};
+    }
+
+    std::shared_ptr<SharedHlgEffect> StartSharedHlgEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream input) {
+        const auto processor = std::dynamic_pointer_cast<SharedSurfaceProcessor>(effect->surfaceProcessor);
+        if (!processor) return {};
+        auto stage = std::make_shared<SharedHlgCompositor>();
+        stage->effect = std::move(effect);
+        stage->inputStream = std::move(input);
+        std::string message = "The shared HLG effect did not supply a Camera2 input.";
+        try {
+            stage->session = processor->OpenShared(stage->inputStream);
+            if (stage->session) stage->input = stage->session->Input();
+            if (stage->input.nativeWindow) return stage;
+        } catch (const std::exception& e) { message = e.what(); }
+        catch (...) {}
+        if (stage->effect->onError) stage->effect->onError(message);
         return {};
     }
 

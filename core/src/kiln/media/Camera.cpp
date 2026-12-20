@@ -639,6 +639,15 @@ namespace kiln::media {
         bool hlgPreview = false;
         ui::IntSize hlgPreviewSize;
         std::uint64_t hlgPreviewProfile = 1;
+        bool hlgShared = false;
+        std::shared_ptr<detail::SharedHlgEffect> hlgSharedStage;
+        struct HlgDisplay {
+            ui::PlatformSurface surface;
+            ui::IntSize size;
+            int rotation;
+            std::shared_ptr<void> owner;
+        };
+        std::optional<HlgDisplay> pendingHlgDisplay;
         ui::PlatformSurface sharedPreview;
         // The effect for each output, and the stage that applies the preview's when the shared stream
         // also goes to recordings it isn't for.
@@ -952,10 +961,11 @@ namespace kiln::media {
                     } else if constexpr (std::is_same_v<T, CameraGroupDynamicRange>) {
                         // GroupableFeature.HDR_HLG10 applies to *all* bound preview/video
                         // streams. An SDR companion cannot satisfy a grouped HDR preview.
-                        if (value != CameraGroupDynamicRange::Hlg10 || sharedEffect || options.imageAnalysis || options.imageCapture ||
+                        if (value != CameraGroupDynamicRange::Hlg10 || options.imageAnalysis || options.imageCapture ||
                             !Host().configure || !Host().close) return false;
                         if (previewEffect && (!previewEffect->inputIsSurfaceTexture ||
                             !previewEffect->surfaceProcessor->SupportsDynamicRange({DynamicRangeEncoding::Hlg, 10}))) return false;
+                        if (sharedEffect && !dynamic_cast<SharedSurfaceProcessor*>(previewEffect->surfaceProcessor.get())) return false;
                         if (features.videoOnly ? !Host().openHdrVideo :
                             (!Host().openHlgPreview || !Host().supportsHlgDisplay || !Host().supportsHlgDisplay())) return false;
                         choice.hlg = true;
@@ -986,7 +996,7 @@ namespace kiln::media {
                     const auto ranges = ResolveCameraDynamicRanges(camera, std::span(&hlg, 1));
                     if (!ranges) return {};
                     std::vector<CameraSessionStream> targets;
-                    if (!features.videoOnly) {
+                    if (!features.videoOnly && !sharedEffect) {
                         resolved.hlgPreviewSize = options.videoCapture ? ChoosePreviewSize(info.previewSizes, PreviewAspect(true)) : preview;
                         resolved.hlgPreviewProfile = ranges->front().id;
                         targets.push_back({ .kind = previewEffect ? Kind::ProcessedPreview : Kind::Preview, .size = resolved.hlgPreviewSize,
@@ -1006,6 +1016,10 @@ namespace kiln::media {
                         targets.back().dynamicRangeProfile = std::int64_t(selection->camera.id);
                         if (QueryCameraSessionSupport(info.id, targets, parameters) == Support::Supported) {
                             resolved.encoderSize = encoder.size;
+                            if (sharedEffect) {
+                                resolved.hlgPreviewSize = encoder.size;
+                                resolved.hlgPreviewProfile = selection->camera.id;
+                            }
                             resolved.hdr = std::move(selection);
                             return resolved;
                         }
@@ -1072,7 +1086,8 @@ namespace kiln::media {
             if (hlgPreview) {
                 hlgPreviewSize = resolved->hlgPreviewSize;
                 hlgPreviewProfile = resolved->hlgPreviewProfile;
-                sharedSize = {}; // The processor writes directly to the display, not the SDR compositor.
+                hlgShared = sharedEffect;
+                sharedSize = {}; // The HLG processor never uses the SDR compositor.
             }
             if (resolved->hdr) {
                 hdrVideo = std::move(resolved->hdr);
@@ -1144,7 +1159,7 @@ namespace kiln::media {
 
         // A vendor extension's only video is its preview, and an effect for both draws them once.
         bool RecordsSharedStream() const {
-            return options.videoCapture && sharedSize.width > 0 && (Extended() || (previewEffect && previewEffect == videoEffect));
+            return hlgShared || (options.videoCapture && sharedSize.width > 0 && (Extended() || (previewEffect && previewEffect == videoEffect)));
         }
         // Pictures come from the preview's effect too (CameraEffect: PREVIEW | IMAGE_CAPTURE).
         bool TakesSnapshots() const { return options.imageCapture && stillEffect && stillEffect->surfaceProcessor; }
@@ -1166,6 +1181,15 @@ namespace kiln::media {
         }
 
         bool PrepareSharedStream() {
+            if (hlgShared) {
+                auto stage = detail::StartSharedHlgEffect(previewEffect, HlgPreviewStream(previewEffect->targets));
+                if (!stage || !open || !handle) return false;
+                outputs.preview = stage->Input(0);
+                outputs.previewSize = hlgPreviewSize;
+                outputs.previewLease = stage;
+                outputs.streamSharing = hlgSharedStage = std::move(stage);
+                return true;
+            }
             if (sharedSize.width <= 0 || outputs.streamSharing) return true;
             const auto failed = [weak = weak_from_this()] {
                 if (auto camera = weak.lock(); camera && camera->open)
@@ -1186,13 +1210,20 @@ namespace kiln::media {
             return true;
         }
 
+        SurfaceProcessor::Stream HlgPreviewStream(CameraEffectTargets target) const {
+            return { .size = hlgPreviewSize, .targets = target,
+                .sensorOrientation = info.sensorOrientation, .frontFacing = info.facing == LensFacing::Front,
+                .sensorToBuffer = detail::AnalysisSensorToBuffer(info.activeArray, hlgPreviewSize, 0),
+                .dynamicRange = {DynamicRangeEncoding::Hlg, 10}, .cameraProfile = hlgPreviewProfile };
+        }
+
         void OnOpened() {
             if (group) { group->Opened(groupSlot); return; }
             const bool explicitOutputs = RequiresExplicitOutputs();
             if (explicitOutputs && !handle) return;
             open = true;
             if (!PrepareSharedStream()) {
-                OnError(CameraState::Error::StreamConfig, "The camera's video processor could not be configured.");
+                if (open) OnError(CameraState::Error::StreamConfig, "The camera's video processor could not be configured.");
                 return;
             }
             // StateFlow collectors resume synchronously and may immediately queue a still.
@@ -1206,7 +1237,20 @@ namespace kiln::media {
                                                 : "The camera could not configure the requested physical outputs.");
                 return;
             }
+            if (auto display = std::exchange(pendingHlgDisplay, {}); open && display && !SetSharedHlgDisplay(std::move(*display))) {
+                if (open) OnError(CameraState::Error::StreamConfig, "The shared HLG effect refused the display surface.");
+                return;
+            }
             if (open) PublishOpen(configured);
+        }
+
+        bool SetSharedHlgDisplay(HlgDisplay display) {
+            const auto stage = hlgSharedStage;
+            if (!stage) {
+                pendingHlgDisplay = display.surface.nativeWindow ? std::optional(std::move(display)) : std::nullopt;
+                return true;
+            }
+            return stage->SetDisplay(display.surface, display.size, display.rotation, std::move(display.owner));
         }
 
         void PublishOpen(bool configured) {
@@ -1277,6 +1321,7 @@ namespace kiln::media {
                     r->RequestStop();
                 }
             }
+            pendingHlgDisplay.reset();
             if (outputs.previewLease) {
                 outputs.preview = {};
                 outputs.previewLease.reset(); // the Android owner retains the retiring lease
@@ -1284,7 +1329,8 @@ namespace kiln::media {
             if (outputs.streamSharing) {
                 outputs.preview = {};
                 // An extension's producer can outlive its camera: its host closes the stream then.
-                if (!Extended()) outputs.streamSharing->Close();
+                if (auto shared = std::exchange(hlgSharedStage, {})) shared->SetDisplay({}, {}, 0, {});
+                else if (!Extended() && !hlgShared) outputs.streamSharing->Close();
                 outputs.streamSharing.reset();
                 if (auto stage = std::exchange(previewStage, {})) stage->Close();
                 sharedPreview = {};
@@ -1926,6 +1972,7 @@ namespace kiln::media {
                 if (!i || !i->hlgPreview || !i->previewEffect || !i->handle) return;
                 auto previous = i->outputs.previewLease;
                 if (!surface.nativeWindow) {
+                    if (i->hlgShared) { i->SetSharedHlgDisplay({}); return; }
                     i->outputs.previewLease.reset();
                     i->SetPreviewSurface({}, {}, CameraPreviewStream::Primary);
                     return;
@@ -1937,13 +1984,17 @@ namespace kiln::media {
                     return;
                 }
                 const auto handle = i->handle;
-                auto stage = detail::StartHlgDisplayEffect(i->previewEffect, {
-                    .size = inputSize, .output = surface, .targets = CameraEffectTargets::Preview,
-                    .sensorOrientation = i->info.sensorOrientation, .frontFacing = i->info.facing == LensFacing::Front,
-                    .sensorToBuffer = detail::AnalysisSensorToBuffer(i->info.activeArray, inputSize, 0),
-                    .dynamicRange = {DynamicRangeEncoding::Hlg, 10}, .cameraProfile = i->hlgPreviewProfile,
-                    .outputSize = size, .outputRotationDegrees = rotation, .outputMirrored = i->info.facing == LensFacing::Front,
-                }, std::move(owner));
+                if (i->hlgShared) {
+                    if (!i->SetSharedHlgDisplay({surface, size, rotation, std::move(owner)}) && i->handle == handle)
+                        i->OnError(CameraState::Error::StreamConfig, "The shared HLG effect refused the display surface.");
+                    return;
+                }
+                auto stream = i->HlgPreviewStream(CameraEffectTargets::Preview);
+                stream.output = surface;
+                stream.outputSize = size;
+                stream.outputRotationDegrees = rotation;
+                stream.outputMirrored = stream.frontFacing;
+                auto stage = detail::StartHlgDisplayEffect(i->previewEffect, std::move(stream), std::move(owner));
                 if (i->handle != handle) return;
                 if (!stage.input.nativeWindow) {
                     i->OnError(CameraState::Error::StreamConfig, "The HLG preview effect refused the display surface.");
@@ -1954,7 +2005,7 @@ namespace kiln::media {
             },
         };
         if (m.highSpeedProfile) m.handle = Host().openHighSpeed(m.info.id, *m.highSpeedProfile, options.highSpeed->withPreview, std::move(callbacks));
-        else if (m.hlgPreview) m.handle = Host().openHlgPreview(m.info.id, PreviewSize(), m.hdrVideo ? &*m.hdrVideo : nullptr, std::move(callbacks));
+        else if (m.hlgPreview) m.handle = Host().openHlgPreview(m.info.id, PreviewSize(), m.hdrVideo ? &*m.hdrVideo : nullptr, m.hlgShared, std::move(callbacks));
         else if (m.hdrVideo) m.handle = Host().openHdrVideo(m.info.id, *m.hdrVideo, m.options.hdrVideo->withSdrPreview, std::move(callbacks));
         else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
         else if (raw) m.handle = Host().openRaw(m.info.id, std::move(callbacks));
@@ -2987,6 +3038,10 @@ namespace kiln::media {
     }
     void Camera::Impl::SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream, bool embedded) {
         auto& m = *this;
+        if (m.hlgShared) {
+            if (surface.nativeWindow) m.OnError(CameraState::Error::StreamConfig, "The HLG group needs its display view.");
+            return;
+        }
         const bool secondary = stream == CameraPreviewStream::Secondary;
         if (secondary && m.outputs.physicalCameras.secondaryPreview.empty()) return;
         if (surface.nativeWindow && m.options.featureGroup && (m.options.featureGroup->videoOnly || !embedded ||

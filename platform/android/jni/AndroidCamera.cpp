@@ -1864,8 +1864,10 @@ namespace kiln::android {
             r->main = d ? d->main : &rt::Dispatcher::Main();
             // VideoCapture.resolveTimebase: composed frames keep the camera's clock, and those sent
             // straight to the encoder are on uptime. A direct session times its own frames.
-            if (!direct || config.compositor) r->timebase.emplace((config.compositor || config.processor) && (d ? d->realtimeTimestamps : extClock.value_or(false)),
-                                                                  InconsistentCameraTimebase());
+            if (!direct || config.compositor) {
+                const bool realtime = direct ? DirectVideoSensorRealtime(camera) : d ? d->realtimeTimestamps : extClock.value_or(false);
+                r->timebase.emplace((config.compositor || config.processor) && realtime, InconsistentCameraTimebase());
+            }
             r->muted = config.muted;
             const auto reject = [&](media::VideoRecordEvent::Error error, const char* message) {
                 r->main->Post([failed = r->callbacks.onFinished, error, message] { if (failed) failed(error, message, {}); });

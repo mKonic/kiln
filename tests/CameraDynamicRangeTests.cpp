@@ -489,9 +489,9 @@ TEST(CameraHlgPreviewEffectIsQueriedAtSensorSizeAndSurvivesRetiringSessions) {
             if (auto lease = std::exchange(current.previewLease, {})) retiring.push_back(std::move(lease));
         },
         .supportsHlgDisplay = [] { return true; },
-        .openHlgPreview = [&](const auto&, kiln::ui::IntSize size, const HdrVideoSelection* encoder, auto callbacks) {
+        .openHlgPreview = [&](const auto&, kiln::ui::IntSize size, const HdrVideoSelection* encoder, bool sharedInput, auto callbacks) {
             ++opened;
-            CHECK(size == input && !encoder);
+            CHECK(size == input && !encoder && !sharedInput);
             events = std::move(callbacks);
             return std::uint64_t(32);
         },
@@ -565,8 +565,9 @@ TEST(CameraHlgPreviewUsesTheDisplayAndNeverSubstitutesAnSdrCompanion) {
         },
         .close = [&](std::uint64_t) { ++closes; },
         .supportsHlgDisplay = [&] { return display; },
-        .openHlgPreview = [&](const std::string&, kiln::ui::IntSize size, const HdrVideoSelection* selected, CameraHost::Callbacks callbacks) {
+        .openHlgPreview = [&](const std::string&, kiln::ui::IntSize size, const HdrVideoSelection* selected, bool sharedInput, CameraHost::Callbacks callbacks) {
             CHECK((size == (video ? kiln::ui::IntSize{1280,720} : kiln::ui::IntSize{640,480}) && bool(selected) == video));
+            CHECK(!sharedInput);
             if (selected) CHECK(selected->camera.id == kHlg && selected->encoder == hd);
             events = std::move(callbacks);
             ++opens;
@@ -610,4 +611,144 @@ TEST(CameraHlgPreviewUsesTheDisplayAndNeverSubstitutesAnSdrCompanion) {
     events.onOpened();
     events.onError(CameraState::Error::StreamConfig, "display lost HLG support");
     CHECK(closes == 3 && both.State().type == CameraState::Type::Closed);
+}
+
+TEST(CameraSharedHlgUsesOneRetainedSensorInputForDisplayAndRecording) {
+    struct Reset {
+        ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); }
+    } reset;
+    using Size = kiln::ui::IntSize;
+    using Target = CameraEffectTargets;
+    constexpr Size sensor{1280,720}, upright{720,1280};
+    constexpr auto both = Target::Preview | Target::VideoCapture;
+    struct Effect final : SharedSurfaceProcessor {
+        int inputWindow = 0;
+        std::optional<Stream> input, display, encoder;
+        int sessions = 0, retired = 0, displays = 0, encoders = 0;
+        bool refuseInput = false;
+        struct Shared final : Session {
+            Effect& parent;
+            explicit Shared(Effect& effect) : parent(effect) {}
+            ~Shared() override {
+                CHECK(!parent.display && !parent.encoder);
+                ++parent.retired;
+            }
+            kiln::ui::PlatformSurface Input() const override { return {&parent.inputWindow}; }
+            bool AddOutput(const Stream& stream) override {
+                auto& slot = stream.targets == Target::Preview ? parent.display : parent.encoder;
+                CHECK(!slot && stream.dynamicRange == hlg && stream.cameraProfile == kHlg);
+                slot = stream;
+                if (stream.targets == Target::Preview) ++parent.displays;
+                else ++parent.encoders;
+                return true;
+            }
+            void RemoveOutput(Target target) noexcept override {
+                (target == Target::Preview ? parent.display : parent.encoder).reset();
+            }
+        };
+        bool SupportsDynamicRange(DynamicRange range) const override { return range == hlg; }
+        kiln::ui::PlatformSurface Start(const Stream&) override { CHECK(false); return {}; }
+        void Stop(const Stream&) override { CHECK(false); }
+        std::unique_ptr<Session> OpenShared(const Stream& stream) override {
+            input = stream;
+            if (refuseInput) return {};
+            ++sessions;
+            return std::make_unique<Shared>(*this);
+        }
+    };
+    auto processor = std::make_shared<Effect>();
+    int failure = 0;
+    auto effect = std::make_shared<CameraEffect>(CameraEffect{ .targets = both, .surfaceProcessor = processor,
+        .onError = [&](const auto&) { ++failure; }, .inputIsSurfaceTexture = true });
+    const HdrVideoProfile hd{Quality::Hd, sensor, hlg, "codec.hevc", "video/hevc", 2, 30, 5'000'000, 1, 30'000'000};
+    detail::SetCameraDynamicRangeQuery([](std::string_view) {
+        return CameraDynamicRangeCapabilities{{{sdr, kSdr, kSdr}, {hlg, kHlg, kHlg}}, kHlg};
+    });
+    detail::SetHdrVideoQuery([&](auto, int, HdrVideoProfileSource) { return std::vector{hd}; });
+    bool supported = false;
+    int queries = 0, opens = 0, configures = 0, shuts = 0, codec = 0, stopped = 0;
+    std::shared_ptr<void> activeLease, retiring;
+    std::shared_ptr<detail::CameraCompositor> recordingStage;
+    CameraHost::Callbacks event;
+    RecordingCallbacks recordEvent;
+    detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> streams, const auto&) {
+        ++queries;
+        CHECK(streams.size() == 1 && streams[0].kind == CameraSessionStreamKind::ProcessedVideo &&
+            streams[0].size == sensor && streams[0].dynamicRangeProfile == kHlg);
+        return supported ? CameraSessionSupport::Supported : CameraSessionSupport::Unsupported;
+    });
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{.id = "0", .facing = LensFacing::Front, .sensorOrientation = 90,
+            .previewSizes = {{640,480}}, .activeArray = {0,0,2560,1440}, .targetFrameRateRanges = {{30,30}}}}; },
+        .open = [](const auto&, auto) { CHECK(false); return std::uint64_t(0); },
+        .configure = [&](auto, const auto& output, const auto&) {
+            ++configures;
+            CHECK(output.preview.nativeWindow == &processor->inputWindow && output.previewSize == sensor && output.previewLease);
+            activeLease = output.previewLease;
+            return true;
+        },
+        .close = [&](auto) { ++shuts; retiring = std::exchange(activeLease, {}); },
+        .startRecording = [&](auto, const RecordingConfig& c, RecordingCallbacks cb) {
+            CHECK(c.hdrEncoder && c.hdrEncoder->range == hlg && c.compositor && !c.processor && c.size == sensor && c.orientationHint == 90);
+            recordingStage = c.compositor;
+            if (!recordingStage || !recordingStage->SetEncoder({&codec}, c.encoderTransforms)) return std::uint64_t(0);
+            recordEvent = std::move(cb);
+            return std::uint64_t(3);
+        },
+        .stopRecording = [&](auto) {
+            CHECK(recordingStage && recordingStage->SetEncoder({}, {}));
+            CHECK(!processor->encoder); // Producer is disconnected before the host sends EOS.
+            ++stopped;
+            recordingStage.reset();
+            if (recordEvent.onFinished) recordEvent.onFinished(VideoRecordEvent::Error::None, {}, {});
+        },
+        .supportsHlgDisplay = [] { return true; },
+        .openHlgPreview = [&](const auto&, Size size, const HdrVideoSelection* selection, bool shared, auto callbacks) {
+            CHECK(shared && selection && selection->encoder == hd && size == sensor);
+            ++opens;
+            event = std::move(callbacks);
+            return std::uint64_t(2);
+        },
+    });
+    CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .effects = {effect},
+        .featureGroup = OrdinaryCameraFeatureGroup{ .required = {CameraGroupDynamicRange::Hlg10} } };
+    { const Camera denied("0", options); CHECK(denied.State().error == CameraState::Error::StreamConfig && queries == 1 && opens == 0); }
+    supported = true;
+    int rotatedWindow = 0;
+    {
+        Camera camera("0", options);
+        CHECK(camera.PreviewSize() == sensor && camera.VideoSize() == sensor && opens == 1);
+        if (!event.onOpened || !event.onProcessedDisplayPreview) { CHECK(false); return; }
+        auto first = std::make_shared<int>(0);
+        std::weak_ptr<int> owner = first;
+        auto* window = first.get();
+        // The SurfaceView can be ready before Camera2's asynchronous onOpened callback.
+        event.onProcessedDisplayPreview({window}, upright, 90, std::move(first));
+        CHECK(!owner.expired() && !processor->display && !configures);
+        event.onOpened();
+        CHECK(configures == 1 && processor->sessions == 1 && processor->input && !processor->input->output.nativeWindow &&
+            processor->input->targets == both && processor->input->size == sensor);
+        CHECK(processor->display && processor->display->output.nativeWindow == window && processor->display->outputSize == upright &&
+            processor->display->outputRotationDegrees == 90 && processor->display->outputMirrored);
+        auto clip = camera.StartRecording({.file = "shared-hlg.mp4"}, false, {});
+        CHECK(clip.Active() && processor->encoder && processor->encoder->output.nativeWindow == &codec &&
+            processor->encoder->outputSize == sensor && processor->encoder->outputRotationDegrees == 0 && !processor->encoder->outputMirrored);
+        event.onProcessedDisplayPreview({&rotatedWindow}, sensor, 0, {});
+        CHECK(owner.expired() && processor->encoder && processor->display && processor->displays == 2 && processor->encoders == 1 && configures == 1);
+        clip.Stop();
+        CHECK(processor->display && !processor->encoder && stopped == 1 && configures == 1);
+        event.onProcessedDisplayPreview({}, {}, 0, {});
+        CHECK(!processor->display && activeLease && !processor->retired && configures == 1);
+        auto noDisplayClip = camera.StartRecording({.file = "shared-hlg-no-view.mp4"}, false, {});
+        CHECK(noDisplayClip.Active() && processor->encoder && processor->encoders == 2 && !processor->display && configures == 1);
+        noDisplayClip.Stop();
+        CHECK(stopped == 2);
+    }
+    CHECK(shuts == 1 && processor->retired == 0 && retiring && !processor->display && !processor->encoder);
+    retiring.reset();
+    CHECK(processor->retired == 1);
+    processor->refuseInput = true;
+    const Camera refused("0", options);
+    event.onOpened();
+    CHECK(refused.State().error == CameraState::Error::StreamConfig && failure == 1 && shuts == 2 && configures == 1);
 }
