@@ -36,7 +36,7 @@ mod camera_features;
 pub use camera_features::{camera_frame_rate_ranges, camera_intrinsic_zoom_ratio, camera_must_play_shutter_sound, camera_supports_night_mode_indicator, camera_supports_zero_shutter_lag,
     camera_supports_stabilization, remember_camera_with_constraints, remember_camera_with_resolutions, remember_camera_with_view_port, remember_configured_camera, remember_video_camera_with_constraints,
     CameraFrameRateRange, CameraGroupFeature, CameraRecordingQuality, CameraSessionConstraints, CameraSessionFeatures, FlashState, NightModeIndicator,
-    StabilizationMode};
+    StabilizationMode, CameraPresenceChange, CameraPresenceSubscription, listen_for_camera_presence};
 mod offline_drm;
 pub use offline_drm::{OfflineDrmCall, OfflineDrmError, OfflineDrmLicenses, OfflineDrmStatus};
 mod recording;
@@ -105,6 +105,7 @@ __kiln_callback!(sys::kiln_fn_camera_analyzer, (frame: *const sys::kiln_camera_a
 __kiln_callback!(sys::kiln_fn_camera_analyzer_with_metadata, (frame: *const sys::kiln_camera_analysis_frame, flash: i32) -> ());
 __kiln_callback!(sys::kiln_fn_camera_done, (error: *const ::std::ffi::c_char) -> ());
 __kiln_callback!(sys::kiln_fn_picture, (error: i32, text: *const ::std::ffi::c_char) -> ());
+__kiln_callback!(sys::kiln_fn_camera_presence_change, (change: *const sys::kiln_camera_presence_change) -> ());
 __kiln_callback!(sys::kiln_fn_camera_capabilities, (caps: *const sys::kiln_camera_extension_capabilities) -> ());
 __kiln_callback!(sys::kiln_fn_camera_raw_capabilities, (caps: *const sys::kiln_camera_raw_capabilities) -> ());
 __kiln_callback!(sys::kiln_fn_camera_picture_event, (event: *const sys::kiln_camera_picture_event) -> ());

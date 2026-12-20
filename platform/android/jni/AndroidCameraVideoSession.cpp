@@ -93,13 +93,14 @@ namespace kiln::android {
                 if (d->callbacks.onOpened) d->callbacks.onOpened();
             });
         }
-        void JNICALL Error(JNIEnv* env, jclass, jlong handle, jint reason, jstring why) {
+        void JNICALL Error(JNIEnv* env, jclass, jlong handle, jint reason, jstring why, jboolean deviceFailure) {
             if (auto d = Find(std::bit_cast<std::uint64_t>(handle))) {
                 try {
-                    d->main->PostFromAnyThread([d, reason, message = jvm::ToString(env, why)]() mutable {
+                    d->main->PostFromAnyThread([d, reason, deviceFailure, message = jvm::ToString(env, why)]() mutable {
                         if (d->closed) return;
                         d->open = false;
-                        if (d->callbacks.onError) d->callbacks.onError(media::CameraState::Error(reason), std::move(message));
+                        if (deviceFailure && d->callbacks.onDeviceFailure) d->callbacks.onDeviceFailure(std::move(message));
+                        else if (d->callbacks.onError) d->callbacks.onError(media::CameraState::Error(reason), std::move(message));
                     });
                 } catch (const std::exception&) {}
             }
@@ -198,7 +199,7 @@ namespace kiln::android {
                     { "nativeEncoderStarted", "(JJJZ)Z", reinterpret_cast<void*>(&EncoderStarted) },
                     { "nativeEncoderFailed", "(JJ)V", reinterpret_cast<void*>(&EncoderFailed) },
                     { "nativeJpegFinished", "(JJ[BLjava/lang/String;I)V", reinterpret_cast<void*>(&JpegFinished) },
-                    { "nativeError", "(JILjava/lang/String;)V", reinterpret_cast<void*>(&Error) },
+                    { "nativeError", "(JILjava/lang/String;Z)V", reinterpret_cast<void*>(&Error) },
                     { "nativeFrame", "(JJIIIIIIIIIILjava/lang/String;)V", reinterpret_cast<void*>(&Frame) },
                     { "nativeRequestError", "(JJLjava/lang/String;)V", reinterpret_cast<void*>(&RequestError) },
                 };

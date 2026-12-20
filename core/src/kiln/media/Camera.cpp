@@ -468,7 +468,12 @@ namespace kiln::media {
         CameraInfo info;
         CameraOptions options;
         std::uint64_t handle = 0;
-        bool open = false;
+        bool open = false, cameraRemoved = false, disposed = false;
+        std::atomic<std::uint64_t> openEpoch = 0;
+        ui::IntSize openPreviewSize;
+        std::optional<rt::Dispatcher::Clock::time_point> retrySince;
+        rt::Job retryJob;
+        std::shared_ptr<void> presence;
         rt::MutableStateFlow<CameraState> state{ CameraState{} };
         CameraOutputs outputs;
         std::vector<PhysicalCameraInfo> physicalInfos;
@@ -1378,12 +1383,8 @@ namespace kiln::media {
             return sharedSize.width > 0 ? sharedPreview.nativeWindow : outputs.preview.nativeWindow;
         }
 
-        // UseCaseSurfaceManager: only a bound Preview waits. A camera used exclusively for an
-        // analyzer, still capture or recording does not have an unfulfilled preview request.
-        std::shared_ptr<void> BeginPreviewSurfaceSetup() {
-            if (group || !handle || previewSetupTimedOut || InitialPreviewSurfaceReady() ||
-                    state.Value().type != CameraState::Type::Opening) return {};
-            if (previewSetupLeases++ == 0) {
+        void ArmPreviewSetupTimer() {
+            if (!previewSetupTimer.Active()) {
                 previewSetupTimer = rt::Launch(rt::Dispatcher::Main(), [](std::weak_ptr<Impl> pending) -> rt::Task<> {
                     co_await rt::Delay(5000);
                     if (auto camera = pending.lock(); camera && camera->handle && camera->previewSetupLeases > 0 &&
@@ -1401,6 +1402,15 @@ namespace kiln::media {
                     }
                 }(weak_from_this()));
             }
+        }
+
+        // UseCaseSurfaceManager: only a bound Preview waits. A camera used exclusively for an
+        // analyzer, still capture or recording does not have an unfulfilled preview request.
+        std::shared_ptr<void> BeginPreviewSurfaceSetup() {
+            if (group || disposed || cameraRemoved || (!handle && !retryJob.Active()) || previewSetupTimedOut || InitialPreviewSurfaceReady() ||
+                    (state.Value().type != CameraState::Type::Opening && state.Value().type != CameraState::Type::PendingOpen)) return {};
+            ++previewSetupLeases;
+            if (handle) ArmPreviewSetupTimer();
             struct Lease {
                 explicit Lease(std::weak_ptr<Impl> camera) : owner(std::move(camera)) {}
                 std::weak_ptr<Impl> owner;
@@ -1423,9 +1433,12 @@ namespace kiln::media {
         }
 
         void OnOpened() {
+            if (disposed || cameraRemoved) return;
+            retrySince.reset();
             if (group) { group->Opened(groupSlot); return; }
             if (previewSetupTimedOut) return;
             if (previewSetupLeases && !InitialPreviewSurfaceReady()) {
+                ArmPreviewSetupTimer();
                 deviceReadyForPreview = true;
                 return;
             }
@@ -1474,12 +1487,143 @@ namespace kiln::media {
                 s.errorMessage = configured ? "" : "the camera cannot stream to these outputs";
             });
         }
-        void OnError(CameraState::Error e, std::string message) {
-            if (previewSetupTimedOut) return; // errors from the retired graph cannot replace the timeout
+        void OpenDevice() {
+            if (disposed || cameraRemoved || previewSetupTimedOut) return;
+            SetState([](CameraState& s) { s.type = CameraState::Type::Opening; });
+            if (disposed || cameraRemoved || previewSetupTimedOut) return;
+            const auto epoch = ++openEpoch;
+            auto current = [weak = weak_from_this(), epoch] {
+                auto camera = weak.lock();
+                return camera && camera->openEpoch == epoch ? camera : nullptr;
+            };
+            CameraHost::Callbacks callbacks{
+                .onOpened = [current] { if (auto i = current()) i->OnOpened(); },
+                .onError = [current](CameraState::Error e, std::string message) { if (auto i = current()) i->OnError(e, std::move(message)); },
+                .onResult = [current](const CameraFrameResult& r) { if (auto i = current()) i->OnResult(r); },
+                .onAnalysisFrame = [current](const ImageFrame& f) { if (auto i = current()) i->analysis->Deliver(f); },
+                .onExtensionResult = [current](std::optional<int> strength, std::optional<ExtensionMode> mode) {
+                    if (auto i = current(); i && i->open) i->SetState([&](CameraState& s) {
+                        if (s.extensionStrength && strength && *strength >= 0 && *strength <= 100) s.extensionStrength = strength;
+                        if (s.currentExtensionMode && mode && int(*mode) >= 0) s.currentExtensionMode = mode;
+                    });
+                },
+                .onExtensionRequestError = [current](std::uint64_t revision, std::string message) {
+                    if (auto i = current()) i->OnExtensionRequestError(revision, message);
+                },
+                .onRepeatingRequestError = [current](std::uint64_t revision, std::string message) {
+                    if (auto i = current()) i->OnRepeatingRequestError(revision, message);
+                },
+                .onDisplayPreview = [current](ui::PlatformSurface surface, ui::IntSize size) {
+                    if (auto i = current(); i && i->hlgPreview && !i->previewEffect && i->handle)
+                        i->SetPreviewSurface(surface, size, CameraPreviewStream::Primary, true);
+                },
+                .onProcessedDisplayPreview = [current](ui::PlatformSurface surface, ui::IntSize size, int rotation, std::shared_ptr<void> owner) {
+                    auto i = current();
+                    if (!i || !i->hlgPreview || !i->previewEffect || !i->handle) return;
+                    auto previous = i->outputs.previewLease;
+                    if (!surface.nativeWindow) {
+                        if (i->hlgShared) { i->SetSharedHlgDisplay({}); return; }
+                        i->outputs.previewLease.reset();
+                        i->SetPreviewSurface({}, {}, CameraPreviewStream::Primary);
+                        return;
+                    }
+                    const auto inputSize = i->hlgPreviewSize;
+                    const auto expected = rotation % 180 == 0 ? inputSize : ui::IntSize{inputSize.height, inputSize.width};
+                    if (expected != size) {
+                        i->OnError(CameraState::Error::StreamConfig, "The HLG display buffer does not match the processed preview geometry.");
+                        return;
+                    }
+                    const auto handle = i->handle;
+                    if (i->hlgShared) {
+                        if (!i->SetSharedHlgDisplay({surface, size, rotation, std::move(owner)}) && i->handle == handle)
+                            i->OnError(CameraState::Error::StreamConfig, "The shared HLG effect refused the display surface.");
+                        return;
+                    }
+                    auto stream = i->HlgPreviewStream(CameraEffectTargets::Preview);
+                    stream.output = surface;
+                    stream.outputSize = size;
+                    stream.outputRotationDegrees = rotation;
+                    stream.outputMirrored = stream.frontFacing;
+                    auto stage = detail::StartHlgDisplayEffect(i->previewEffect, std::move(stream), std::move(owner));
+                    if (i->handle != handle) return;
+                    if (!stage.input.nativeWindow) {
+                        i->OnError(CameraState::Error::StreamConfig, "The HLG preview effect refused the display surface.");
+                        return;
+                    }
+                    i->outputs.previewLease = std::move(stage.lease);
+                    i->SetPreviewSurface(stage.input, inputSize, CameraPreviewStream::Primary, true);
+                },
+                .onDeviceFailure = [current](std::string message) {
+                    if (auto i = current()) i->OnError(CameraState::Error::CameraFatal, std::move(message), true);
+                },
+            };
+            if (highSpeedProfile) handle = Host().openHighSpeed(info.id, *highSpeedProfile, options.highSpeed->withPreview, std::move(callbacks));
+            else if (hlgPreview) handle = Host().openHlgPreview(info.id, openPreviewSize, hdrVideo ? &*hdrVideo : nullptr, hlgShared, std::move(callbacks));
+            else if (hdrVideo) handle = Host().openHdrVideo(info.id, *hdrVideo, options.hdrVideo->withSdrPreview, std::move(callbacks));
+            else if (Extended()) handle = Host().openExtension(info.id, options.extensionMode, std::move(callbacks));
+            else if (outputs.rawSize.width > 0) handle = Host().openRaw(info.id, std::move(callbacks));
+            else {
+                if (CanUseRegularOwner(outputs.stillBufferFormat) && (!options.videoCapture || videoSize.width > 0))
+                    handle = Host().openRegularPreview(info.id, openPreviewSize, outputs, videoSize, callbacks);
+                if (!handle) handle = Host().open(info.id, std::move(callbacks));
+            }
+        }
+
+        bool RetryDevice(CameraState::Error e, const std::string& message, bool deviceFailure) {
+            using Error = CameraState::Error;
+            // Ordinary and RAW owners keep the app's preview surface. Extension processing,
+            // dedicated HDR displays and concurrent owners have separate producer lifetimes.
+            const bool contention = e == Error::CameraInUse || e == Error::MaxCamerasInUse;
+            if (disposed || group || Extended() || highSpeedProfile || hdrVideo || hlgPreview ||
+                previewEffect || videoEffect || stillEffect || !handle || (!contention && !deviceFailure)) return false;
+            const auto now = rt::Dispatcher::Main().Now();
+            if (!retrySince) retrySince = now;
+            const auto elapsed = now - *retrySince;
+            const bool activeResume = contention && Host().activeCameraResume && Host().activeCameraResume();
+            const auto limit = activeResume ? std::chrono::minutes(30) : std::chrono::seconds(10);
+            if (elapsed > limit) return false;
+            const std::int64_t delay = !activeResume || elapsed < std::chrono::minutes(2) ? 500
+                                     : elapsed < std::chrono::minutes(5) ? 2000 : 4000;
+            // Invalidate before closing: a queued result from the old device cannot
+            // open the replacement or complete its controls.
+            const auto epoch = ++openEpoch;
+            open = false;
+            const auto old = std::exchange(handle, 0);
+            if (Host().close) Host().close(old);
+            lastResult.reset();
+            preferredAfMode.reset();
+            afRegions.reset(); aeRegions.reset(); awbRegions.reset();
+            aeLock = awbLock = false;
+            Lost();
+            if (disposed || cameraRemoved || openEpoch != epoch) return true;
+            retryJob = After(delay, [weak = weak_from_this(), epoch] {
+                if (auto i = weak.lock(); i && i->openEpoch == epoch && !i->disposed) {
+                    i->OpenDevice();
+                    if (!i->handle && !i->disposed) i->OnError(Error::CameraFatal, "the camera cannot be reopened");
+                }
+            });
+            SetState([&](CameraState& s) {
+                s.type = CameraState::Type::PendingOpen;
+                s.error = deviceFailure ? Error::OtherRecoverable : e;
+                s.errorMessage = message;
+                s.lowLightBoost = LowLightBoostState::Off;
+                s.stabilization.reset();
+            });
+            return true;
+        }
+
+        void OnError(CameraState::Error e, std::string message, bool deviceFailure = false) {
+            if (disposed || cameraRemoved || (previewSetupTimedOut && e != CameraState::Error::CameraRemoved)) return;
+            if (RetryDevice(e, message, deviceFailure)) return;
+            cameraRemoved = e == CameraState::Error::CameraRemoved;
             const bool fatal = e != CameraState::Error::OtherRecoverable;
             if (group && fatal) { group->Stop(e, message); return; }
             if (group && group->stopped) return;
-            if (fatal && RequiresExplicitOutputs() && handle) {
+            if (fatal) {
+                retryJob.Cancel();
+                ++openEpoch;
+            }
+            if (fatal && (cameraRemoved || retrySince || RequiresExplicitOutputs()) && handle) {
                 open = false;
                 const auto closedHandle = std::exchange(handle, 0);
                 if (Host().close) Host().close(closedHandle);
@@ -2219,85 +2363,28 @@ namespace kiln::media {
         m.outputs.zeroShutterLag = m.info.zeroShutterLagAvailable && options.imageCapture &&
             options.imageCapture->captureMode == CaptureMode::ZeroShutterLag && !extended && !raw && !m.TakesSnapshots() &&
             !options.videoCapture && !options.featureGroup && !maximumResolution && m.CanUseRegularOwner(m.outputs.stillBufferFormat);
-        m.SetState([](CameraState& s) { s.type = CameraState::Type::Opening; });
-        std::weak_ptr<Impl> weak = m_Impl;
-        CameraHost::Callbacks callbacks{
-            .onOpened = [weak] { if (auto i = weak.lock()) i->OnOpened(); },
-            .onError = [weak](CameraState::Error e, std::string message) { if (auto i = weak.lock()) i->OnError(e, std::move(message)); },
-            .onResult = [weak](const CameraFrameResult& r) { if (auto i = weak.lock()) i->OnResult(r); },
-            .onAnalysisFrame = [a = m.analysis](const ImageFrame& f) { a->Deliver(f); },
-            .onExtensionResult = [weak](std::optional<int> strength, std::optional<ExtensionMode> mode) {
-                if (auto i = weak.lock(); i && i->open) i->SetState([&](CameraState& s) {
-                    if (s.extensionStrength && strength && *strength >= 0 && *strength <= 100) s.extensionStrength = strength;
-                    if (s.currentExtensionMode && mode && int(*mode) >= 0) s.currentExtensionMode = mode;
-                });
-            },
-            .onExtensionRequestError = [weak](std::uint64_t revision, std::string message) {
-                if (auto i = weak.lock()) i->OnExtensionRequestError(revision, message);
-            },
-            .onRepeatingRequestError = [weak](std::uint64_t revision, std::string message) {
-                if (auto i = weak.lock()) i->OnRepeatingRequestError(revision, message);
-            },
-            .onDisplayPreview = [weak](ui::PlatformSurface surface, ui::IntSize size) {
-                if (auto i = weak.lock(); i && i->hlgPreview && !i->previewEffect && i->handle)
-                    i->SetPreviewSurface(surface, size, CameraPreviewStream::Primary, true);
-            },
-            .onProcessedDisplayPreview = [weak](ui::PlatformSurface surface, ui::IntSize size, int rotation, std::shared_ptr<void> owner) {
-                auto i = weak.lock();
-                if (!i || !i->hlgPreview || !i->previewEffect || !i->handle) return;
-                auto previous = i->outputs.previewLease;
-                if (!surface.nativeWindow) {
-                    if (i->hlgShared) { i->SetSharedHlgDisplay({}); return; }
-                    i->outputs.previewLease.reset();
-                    i->SetPreviewSurface({}, {}, CameraPreviewStream::Primary);
-                    return;
-                }
-                const auto inputSize = i->hlgPreviewSize;
-                const auto expected = rotation % 180 == 0 ? inputSize : ui::IntSize{inputSize.height, inputSize.width};
-                if (expected != size) {
-                    i->OnError(CameraState::Error::StreamConfig, "The HLG display buffer does not match the processed preview geometry.");
-                    return;
-                }
-                const auto handle = i->handle;
-                if (i->hlgShared) {
-                    if (!i->SetSharedHlgDisplay({surface, size, rotation, std::move(owner)}) && i->handle == handle)
-                        i->OnError(CameraState::Error::StreamConfig, "The shared HLG effect refused the display surface.");
-                    return;
-                }
-                auto stream = i->HlgPreviewStream(CameraEffectTargets::Preview);
-                stream.output = surface;
-                stream.outputSize = size;
-                stream.outputRotationDegrees = rotation;
-                stream.outputMirrored = stream.frontFacing;
-                auto stage = detail::StartHlgDisplayEffect(i->previewEffect, std::move(stream), std::move(owner));
-                if (i->handle != handle) return;
-                if (!stage.input.nativeWindow) {
-                    i->OnError(CameraState::Error::StreamConfig, "The HLG preview effect refused the display surface.");
-                    return;
-                }
-                i->outputs.previewLease = std::move(stage.lease);
-                i->SetPreviewSurface(stage.input, inputSize, CameraPreviewStream::Primary, true);
-            },
-        };
-        if (m.highSpeedProfile) m.handle = Host().openHighSpeed(m.info.id, *m.highSpeedProfile, options.highSpeed->withPreview, std::move(callbacks));
-        else if (m.hlgPreview) m.handle = Host().openHlgPreview(m.info.id, PreviewSize(), m.hdrVideo ? &*m.hdrVideo : nullptr, m.hlgShared, std::move(callbacks));
-        else if (m.hdrVideo) m.handle = Host().openHdrVideo(m.info.id, *m.hdrVideo, m.options.hdrVideo->withSdrPreview, std::move(callbacks));
-        else if (extended) m.handle = Host().openExtension(m.info.id, options.extensionMode, std::move(callbacks));
-        else if (raw) m.handle = Host().openRaw(m.info.id, std::move(callbacks));
-        else {
-            if (m.CanUseRegularOwner(m.outputs.stillBufferFormat) && (!options.videoCapture || m.videoSize.width > 0))
-                m.handle = Host().openRegularPreview(m.info.id, PreviewSize(), m.outputs, m.videoSize, callbacks);
-            if (!m.handle) m.handle = Host().open(m.info.id, std::move(callbacks));
-        }
+        m.openPreviewSize = PreviewSize();
+        m.OpenDevice();
+        const auto weak = std::weak_ptr(m_Impl);
         if (!m.handle) m.OnError(CameraState::Error::CameraFatal, "the camera cannot be opened");
-        else if (!m.group) {
-            std::erase_if(g_SingleCameras, [](const auto& camera) { return camera.expired(); });
-            g_SingleCameras.push_back(m_Impl);
+        else {
+            m.presence = detail::WatchCameraRemoval(m.info.id, [weak] {
+                if (auto i = weak.lock(); i && !i->disposed)
+                    i->OnError(CameraState::Error::CameraRemoved, "The camera was removed.");
+            });
+            if (!m.group && m.handle) {
+                std::erase_if(g_SingleCameras, [](const auto& camera) { return camera.expired(); });
+                g_SingleCameras.push_back(m_Impl);
+            }
         }
     }
 
     Camera::~Camera() {
         Impl& m = *m_Impl;
+        m.disposed = true;
+        ++m.openEpoch;
+        m.retryJob.Cancel();
+        m.presence.reset();
         SetAnalyzer({});   // waits for a frame being analyzed
         if (m.group) m.group->Stop(CameraState::Error::None, {});
         else {

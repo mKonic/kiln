@@ -665,6 +665,25 @@ namespace kpp {
     inline void camera_preview(const char* cameraId, Modifier m = {}, Key key = {}) { kiln_camera_preview(key, m, cameraId); }
     inline bool check_self_permission(const char* permission) { return kiln_check_self_permission(permission); }
     // A camera with its use cases, remembered at the call; see kiln_remember_camera.
+    // Main-thread camera topology subscription. Destruction stops future notifications.
+    class CameraPresenceSubscription {
+    public:
+        explicit CameraPresenceSubscription(Callback<kiln_fn_camera_presence_change> listener)
+            : m_Watch(kiln_camera_listen_for_presence(listener.release())) { }
+        CameraPresenceSubscription(CameraPresenceSubscription&& other) noexcept : m_Watch(std::exchange(other.m_Watch, nullptr)) { }
+        CameraPresenceSubscription& operator=(CameraPresenceSubscription&& other) noexcept {
+            if (this != &other) {
+                kiln_camera_presence_unsubscribe(m_Watch);
+                m_Watch = std::exchange(other.m_Watch, nullptr);
+            }
+            return *this;
+        }
+        ~CameraPresenceSubscription() { kiln_camera_presence_unsubscribe(m_Watch); }
+        explicit operator bool() const { return m_Watch != nullptr; }
+    private:
+        kiln_camera_presence_subscription* m_Watch;
+    };
+
     class Camera {
     public:
         explicit Camera(const char* cameraId, bool imageCapture = true, int32_t captureMode = 1, int32_t flashMode = 2, Key key = {})

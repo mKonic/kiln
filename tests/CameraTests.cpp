@@ -459,11 +459,14 @@ TEST(CameraAutoRotationUsesHysteresisAndSnapshotsQueuedShots) {
         if (fake.captures.empty()) return;
         finish();
 
+        fake.callbacks.onAnalysisFrame({});
+        CHECK(analysisOrientation == 90);
         fake.callbacks.onError(CameraState::Error::CameraFatal, "camera lost");
         CHECK(stopped == 1 && !sensor && bool(lateSensor));
         if (lateSensor) lateSensor(reading(180));
+        analysisOrientation = -1;
         fake.callbacks.onAnalysisFrame({});
-        CHECK(analysisOrientation == 90);
+        CHECK(analysisOrientation == -1); // A retired device cannot deliver stale analysis frames.
     }
     CHECK(stopped == 1);
     {
@@ -1221,8 +1224,8 @@ TEST(CameraControlsAsCameraX) {
         camera.SetPreviewSurface({ &window }, camera.PreviewSize());
         CHECK(fake.configures == 2 && (fake.outputs.previewSize == ui::IntSize{ 1440, 1080 }));
         // A fatal error closes it; controls are then not active.
-        fake.callbacks.onError(CameraState::Error::CameraInUse, "taken");
-        CHECK(camera.State().type == CameraState::Type::Closed && camera.State().error == CameraState::Error::CameraInUse);
+        fake.callbacks.onError(CameraState::Error::CameraFatal, "device failed");
+        CHECK(camera.State().type == CameraState::Type::Closed && camera.State().error == CameraState::Error::CameraFatal);
         camera.SetZoomRatio(1, o.Done());
         CHECK(o.Failed(CameraError::Kind::OperationCanceled));
     }
@@ -4807,4 +4810,146 @@ TEST(CameraRawViewPortReturnsIndependentCropsWithoutRewritingTheBayerData) {
         ++returned;
     });
     CHECK(returned == 1);
+}
+
+TEST(CameraPresenceReportsDeltasAfterRetiringRemovedBindings) {
+    FakeCamera fake;
+    fake.Install();
+    auto host = GetCameraHost();
+    kiln::Function<void(std::vector<std::string>)> snapshot;
+    std::weak_ptr<void> nativeWatch;
+    int registrations = 0;
+    host.observeCameraIds = [&](auto listener) {
+        auto lease = std::make_shared<int>(++registrations);
+        nativeWatch = lease;
+        snapshot = std::move(listener);
+        return lease;
+    };
+    SetCameraHost(std::move(host));
+    std::vector<CameraPresenceChange> events;
+    Camera* active = nullptr;
+    auto watch = ListenForCameraPresence([&](const CameraPresenceChange& event) {
+        events.push_back(event);
+        if (event.removed == std::vector<std::string>{"0"}) {
+            CHECK(active && active->State().type == CameraState::Type::Closed && active->State().error == CameraState::Error::CameraRemoved);
+            CHECK(fake.closes == 1);
+            snapshot({"usb", "later"}); // Queue reentrant census callbacks until this one ends.
+            CHECK(events.size() == 2);
+        }
+    });
+    CHECK(watch && snapshot && registrations == 1);
+    if (!snapshot) return;
+    snapshot({});
+    CHECK(events.empty());
+    snapshot({"usb", "0", "usb"});
+    CHECK((events.size() == 1 && events[0].added == std::vector<std::string>{"0", "usb"}));
+    {
+        Camera camera("0", {});
+        active = &camera;
+        CHECK(fake.callbacks.onOpened);
+        if (!fake.callbacks.onOpened) return;
+        fake.callbacks.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open && registrations == 1);
+        snapshot({"0", "usb"}); // Same list regardless of opening/busy availability notification.
+        CHECK(events.size() == 1);
+        snapshot({"usb"});
+        CHECK((events.size() == 3 && events[1].removed == std::vector<std::string>{"0"} && events[2].added == std::vector<std::string>{"later"}));
+        fake.callbacks.onOpened();
+        fake.callbacks.onError(CameraState::Error::CameraFatal, "stale error");
+        CHECK(camera.State().type == CameraState::Type::Closed && camera.State().error == CameraState::Error::CameraRemoved);
+    }
+    CHECK(fake.closes == 1);
+    watch.reset();
+    CHECK(nativeWatch.expired());
+    snapshot({"other"});
+    CHECK(events.size() == 3);
+}
+
+TEST(CameraReopensBusyBindingAndRejectsCallbacksFromTheRetiredDevice) {
+    auto& clock = rt::Dispatcher::Main();
+    struct Restore { rt::Dispatcher& clock; bool wasVirtual; ~Restore() { clock.SetVirtualTime(wasVirtual); } } restore{clock, clock.VirtualTime()};
+    clock.SetVirtualTime(true);
+    auto advance = [&](int ms) { clock.AdvanceTimeBy(std::chrono::milliseconds(ms)); clock.RunPending(); };
+    FakeCamera fake;
+    fake.Install();
+    {
+        Camera camera("0");
+        auto former = fake.callbacks;
+        int view = 0;
+        camera.SetPreviewSurface({&view}, camera.PreviewSize());
+        former.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open);
+        former.onError(CameraState::Error::CameraInUse, "taken");
+        CHECK(camera.State().type == CameraState::Type::PendingOpen && camera.State().error == CameraState::Error::CameraInUse);
+        CHECK(fake.closes == 1);
+        former.onOpened();
+        former.onError(CameraState::Error::CameraFatal, "stale");
+        advance(499);
+        CHECK(fake.opens == 1 && camera.State().type == CameraState::Type::PendingOpen);
+        advance(1);
+        CHECK(fake.opens == 2 && camera.State().type == CameraState::Type::Opening);
+        former.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Opening);
+        fake.callbacks.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open && camera.State().error == CameraState::Error::None);
+        CHECK(fake.outputs.preview.nativeWindow == &view);
+        fake.callbacks.onError(CameraState::Error::MaxCamerasInUse, "taken again");
+        CHECK(camera.State().type == CameraState::Type::PendingOpen && fake.closes == 2);
+    }
+    advance(1000);
+    CHECK(fake.opens == 2 && fake.closes == 2);
+}
+
+TEST(CameraReopenIsBoundedAndRemovalDoesNotRetryADeviceThatDisappeared) {
+    auto& clock = rt::Dispatcher::Main();
+    struct Restore { rt::Dispatcher& clock; bool wasVirtual; ~Restore() { clock.SetVirtualTime(wasVirtual); } } restore{clock, clock.VirtualTime()};
+    clock.SetVirtualTime(true);
+    auto advance = [&](int ms) { clock.AdvanceTimeBy(std::chrono::milliseconds(ms)); clock.RunPending(); };
+    FakeCamera fake;
+    fake.Install();
+    auto host = GetCameraHost();
+    kiln::Function<void(std::vector<std::string>)> snapshot;
+    host.observeCameraIds = [&](auto fn) { snapshot = std::move(fn); return std::make_shared<int>(0); };
+    SetCameraHost(std::move(host));
+    {
+        Camera camera("0");
+        snapshot({"0"});
+        fake.callbacks.onError(CameraState::Error::CameraInUse, "taken");
+        advance(10001);
+        CHECK(fake.opens == 2);
+        fake.callbacks.onError(CameraState::Error::CameraInUse, "still taken");
+        advance(500);
+        CHECK(fake.opens == 2 && fake.closes == 2 && camera.State().type == CameraState::Type::Closed);
+    }
+    {
+        Camera camera("0");
+        snapshot({"0"});
+        fake.callbacks.onError(CameraState::Error::CameraInUse, "taken");
+        snapshot({});
+        advance(500);
+        CHECK(fake.opens == 3 && fake.closes == 3 && camera.State().type == CameraState::Type::Closed);
+        CHECK(camera.State().error == CameraState::Error::CameraRemoved);
+    }
+}
+
+TEST(CameraDeviceFailureReopensWithoutLosingTheMountedPreviewDeadline) {
+    auto& clock = rt::Dispatcher::Main();
+    struct Restore { rt::Dispatcher& clock; bool wasVirtual; ~Restore() { clock.SetVirtualTime(wasVirtual); } } restore{clock, clock.VirtualTime()};
+    clock.SetVirtualTime(true);
+    auto advance = [&](int ms) { clock.AdvanceTimeBy(std::chrono::milliseconds(ms)); clock.RunPending(); };
+    FakeCamera fake;
+    fake.Install();
+    Camera camera("0");
+    auto view = camera.PreviewBinding(CameraPreviewStream::Primary).beginSurfaceSetup();
+    CHECK(view && fake.callbacks.onDeviceFailure);
+    if (!fake.callbacks.onDeviceFailure) return;
+    fake.callbacks.onDeviceFailure("camera service recycled");
+    CHECK(camera.State().error == CameraState::Error::OtherRecoverable && camera.State().type == CameraState::Type::PendingOpen);
+    advance(500);
+    CHECK(fake.opens == 2 && fake.closes == 1);
+    fake.callbacks.onOpened();
+    advance(4999);
+    CHECK(camera.State().type == CameraState::Type::Opening);
+    advance(1);
+    CHECK(camera.State().error == CameraState::Error::StreamConfig && fake.closes == 2);
 }

@@ -17,6 +17,7 @@
 #include "kiln/media/CameraDynamicRange.h"
 #include "kiln/media/CameraEffect.h"
 #include "kiln/media/CameraResolution.h"
+#include "kiln/media/CameraPresence.h"
 #include "kiln/media/CameraViewPort.h"
 #include "kiln/media/CameraExtensions.h"
 #include "kiln/media/RecordingFormat.h"
@@ -210,7 +211,7 @@ namespace kiln::media {
         enum class Type { PendingOpen, Opening, Open, Closing, Closed };
         // CameraState.ERROR_*.
         enum class Error { None = 0, MaxCamerasInUse = 1, CameraInUse = 2, OtherRecoverable = 3, StreamConfig = 4,
-                           CameraDisabled = 5, CameraFatal = 6, DoNotDisturbModeEnabled = 7 };
+                           CameraDisabled = 5, CameraFatal = 6, DoNotDisturbModeEnabled = 7, CameraRemoved = 8 };
         Type type = Type::PendingOpen;
         Error error = Error::None;
         std::string errorMessage;
@@ -644,6 +645,8 @@ namespace kiln::media {
             kiln::Function<void(std::uint64_t revision, std::string message)> onRepeatingRequestError;
             kiln::Function<void(ui::PlatformSurface, ui::IntSize)> onDisplayPreview;
             kiln::Function<void(ui::PlatformSurface, ui::IntSize, int rotation, std::shared_ptr<void>)> onProcessedDisplayPreview;
+            // Device/service failures, distinct from fatal permission and configuration errors.
+            kiln::Function<void(std::string)> onDeviceFailure;
         };
         kiln::Function<std::uint64_t(const std::string& cameraId, Callbacks callbacks)> open;
         // (Re)configures the capture session with these outputs and starts the repeating request.
@@ -713,6 +716,9 @@ namespace kiln::media {
         enum class ResolutionOutput { Private, Jpeg, Yuv, JpegR, Raw };
         struct ResolutionSizes { std::vector<ui::IntSize> normal, high; };
         kiln::Function<std::optional<ResolutionSizes>(const std::string&, ResolutionOutput)> resolutionSizes;
+        // Whole camera-ID snapshots on the main thread, not availability or request events.
+        kiln::Function<std::shared_ptr<void>(kiln::Function<void(std::vector<std::string>)>)> observeCameraIds;
+        kiln::Function<bool()> activeCameraResume; // Platform’s foreground active-resume policy.
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();

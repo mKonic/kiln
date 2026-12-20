@@ -27,6 +27,7 @@
 #include "kiln/media/internal/StillImageMatch.h"
 #include "kiln/media/internal/CameraFlashState.h"
 #include "kiln/media/stream/StreamUtil.h"
+#include "kiln/lifecycle/ProcessLifecycleOwner.h"
 #include "kiln/runtime/Task.h"
 
 #include <aaudio/AAudio.h>
@@ -74,6 +75,74 @@ namespace kiln::android {
         ACameraManager* Manager() {
             static ACameraManager* m = ACameraManager_create();
             return m;
+        }
+
+        struct CameraCensus;
+        std::mutex g_CensusMutex;
+        std::map<std::uintptr_t, std::weak_ptr<CameraCensus>> g_Censuses;
+        std::uintptr_t g_NextCensus = 1;
+
+        struct CameraCensus : std::enable_shared_from_this<CameraCensus> {
+            rt::Dispatcher* main;
+            kiln::Function<void(std::vector<std::string>)> report;
+            ACameraManager_AvailabilityCallbacks callbacks{};
+            std::atomic<bool> queued = false;
+            bool registered = false;
+
+            CameraCensus(rt::Dispatcher& dispatcher, decltype(report) callback)
+                : main(&dispatcher), report(std::move(callback)) { }
+            void Stop() {
+                {
+                    std::lock_guard lock(g_CensusMutex);
+                    g_Censuses.erase(reinterpret_cast<std::uintptr_t>(callbacks.context));
+                }
+                if (registered) ACameraManager_unregisterAvailabilityCallback(Manager(), &callbacks);
+            }
+
+            void Refresh() {
+                if (queued.exchange(true)) return;
+                main->PostFromAnyThread([weak = weak_from_this()] {
+                    const auto self = weak.lock();
+                    if (!self) return;
+                    self->queued = false;
+                    ACameraIdList* ids = nullptr;
+                    if (ACameraManager_getCameraIdList(Manager(), &ids) != ACAMERA_OK || !ids) return;
+                    std::unique_ptr<ACameraIdList, decltype(&ACameraManager_deleteCameraIdList)> owner(ids, ACameraManager_deleteCameraIdList);
+                    std::vector<std::string> present;
+                    for (int i = 0; i < ids->numCameras; ++i) if (ids->cameraIds[i]) present.emplace_back(ids->cameraIds[i]);
+                    self->report(std::move(present));
+                });
+            }
+
+            static void Invalidate(void* context, const char*) {
+                std::shared_ptr<CameraCensus> self;
+                {
+                    std::lock_guard lock(g_CensusMutex);
+                    const auto it = g_Censuses.find(reinterpret_cast<std::uintptr_t>(context));
+                    if (it != g_Censuses.end()) self = it->second.lock();
+                }
+                if (self) self->Refresh(); // Busy devices invalidate the census, but are not removed from it.
+            }
+        };
+
+        std::shared_ptr<void> ObserveCameraIds(kiln::Function<void(std::vector<std::string>)> report) {
+            struct Lease {
+                explicit Lease(std::shared_ptr<CameraCensus> cameraCensus) : state(std::move(cameraCensus)) { }
+                ~Lease() { state->Stop(); } // Unregister on the subscriber's dispatcher, never inside the NDK callback.
+                std::shared_ptr<CameraCensus> state;
+            };
+            auto state = std::make_shared<CameraCensus>(rt::Dispatcher::Main(), std::move(report));
+            const auto lease = std::make_shared<Lease>(state);
+            {
+                std::lock_guard lock(g_CensusMutex);
+                const auto id = g_NextCensus++;
+                state->callbacks = {reinterpret_cast<void*>(id), CameraCensus::Invalidate, CameraCensus::Invalidate};
+                g_Censuses.emplace(id, state);
+            }
+            state->registered = ACameraManager_registerAvailabilityCallback(Manager(), &state->callbacks) == ACAMERA_OK;
+            if (!state->registered) return {};
+            state->Refresh(); // An empty initial census need not trigger an availability callback.
+            return lease;
         }
 
         using Done = kiln::Function<void(std::vector<std::uint8_t>, std::string)>;
@@ -306,6 +375,7 @@ namespace kiln::android {
 
         media::CameraState::Error StateError(camera_status_t s) {
             switch (s) {
+                case ACAMERA_ERROR_CAMERA_DISCONNECTED:
                 case ACAMERA_ERROR_CAMERA_IN_USE: return media::CameraState::Error::CameraInUse;
                 case ACAMERA_ERROR_MAX_CAMERA_IN_USE: return media::CameraState::Error::MaxCamerasInUse;
                 case ACAMERA_ERROR_CAMERA_DISABLED: return media::CameraState::Error::CameraDisabled;
@@ -322,10 +392,15 @@ namespace kiln::android {
                 default: return "the camera failed";
             }
         }
-        void ReportError(const std::shared_ptr<Device>& d, media::CameraState::Error e, std::string message) {
+        void ReportError(const std::shared_ptr<Device>& d, media::CameraState::Error e, std::string message, bool deviceFailure = false) {
             if (e != media::CameraState::Error::OtherRecoverable && e != media::CameraState::Error::StreamConfig) d->lost = true;
             __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: %s", message.c_str());
-            if (d->main && d->callbacks.onError) d->main->PostFromAnyThread([f = d->callbacks.onError, e, message]() mutable { f(e, message); });
+            if (!d->main) return;
+            if (deviceFailure && d->callbacks.onDeviceFailure) {
+                d->main->PostFromAnyThread([f = d->callbacks.onDeviceFailure, message = std::move(message)]() mutable { f(std::move(message)); });
+            } else if (d->callbacks.onError) d->main->PostFromAnyThread([f = d->callbacks.onError, e, message = std::move(message)]() mutable {
+                f(e, std::move(message));
+            });
         }
 
         template <typename Info>
@@ -948,7 +1023,7 @@ namespace kiln::android {
                              : error == 2 ? media::CameraState::Error::MaxCamerasInUse
                              : error == 3 ? media::CameraState::Error::CameraDisabled
                              : media::CameraState::Error::CameraFatal;
-                if (auto d = Find(c)) ReportError(d, e, "the camera failed (" + std::to_string(error) + ")");
+                if (auto d = Find(c)) ReportError(d, e, "the camera failed (" + std::to_string(error) + ")", error == 4 || error == 5);
             };
             ACameraMetadata* meta = nullptr;
             if (ACameraManager_getCameraCharacteristics(Manager(), id.c_str(), &meta) == ACAMERA_OK) {
@@ -959,7 +1034,7 @@ namespace kiln::android {
             }
             const camera_status_t s = ACameraManager_openCamera(Manager(), id.c_str(), &d->deviceCallbacks, &d->device);
             if (s != ACAMERA_OK) {
-                ReportError(d, StateError(s), StatusText(s));
+                ReportError(d, StateError(s), StatusText(s), s == ACAMERA_ERROR_CAMERA_DEVICE || s == ACAMERA_ERROR_CAMERA_SERVICE);
                 return d->handle;   // the error arrives; Close forgets it
             }
             // Opened (the NDK opens synchronously); reported after the caller has the handle.
@@ -2328,6 +2403,12 @@ namespace kiln::android {
         h.mustPlayShutterSound = MustPlayAndroidShutterSound;
         h.intrinsicZoomRatio = AndroidIntrinsicZoomRatio;
         h.resolutionSizes = AndroidResolutionSizes;
+        h.observeCameraIds = ObserveCameraIds;
+        h.activeCameraResume = [] {
+            // CameraPipe's active-resume exemption ends after Android 12L.
+            return android_get_device_api_level() <= 32 &&
+                lifecycle::ProcessLifecycleOwner::Get().GetLifecycle().CurrentState() == lifecycle::State::Resumed;
+        };
         h.physicalCameras = PhysicalCameraInfos;
         h.open = Open;
         h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) {

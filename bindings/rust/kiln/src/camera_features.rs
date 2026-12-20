@@ -199,3 +199,29 @@ impl Camera {
         }
     }
 }
+
+/// Changes to installed cameras, independent of whether they are busy.
+pub struct CameraPresenceChange {
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+}
+
+/// Main-thread registration. Dropping it stops notifications.
+pub struct CameraPresenceSubscription(*mut sys::kiln_camera_presence_subscription);
+impl Drop for CameraPresenceSubscription {
+    fn drop(&mut self) { unsafe { sys::kiln_camera_presence_unsubscribe(self.0) }; }
+}
+
+pub fn listen_for_camera_presence(mut listener: impl FnMut(CameraPresenceChange) + 'static) -> Option<CameraPresenceSubscription> {
+    let copy = |ids: *const *const std::ffi::c_char, count: usize| -> Vec<String> {
+        if ids.is_null() || count == 0 { return Vec::new(); }
+        unsafe { std::slice::from_raw_parts(ids, count) }.iter().map(|p| crate::from_c(*p)).collect()
+    };
+    let callback = move |change: *const sys::kiln_camera_presence_change| {
+        if let Some(change) = unsafe { change.as_ref() } {
+            listener(CameraPresenceChange { added: copy(change.added, change.added_count), removed: copy(change.removed, change.removed_count) });
+        }
+    };
+    let raw = unsafe { sys::kiln_camera_listen_for_presence(crate::IntoCallback::into_callback(callback)) };
+    (!raw.is_null()).then(|| CameraPresenceSubscription(raw))
+}

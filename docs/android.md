@@ -1689,9 +1689,16 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
 ```
 
 * **State.** `StateFlow()` reports whether the camera is open, why it failed, and its zoom,
-  exposure and torch. If a mounted preview does not supply a surface within five seconds,
-  the opening camera reports `StreamConfig`. Recreate the camera binding to retry. A camera
-  bound without a preview does not wait for one.
+  exposure and torch. An ordinary or RAW camera can return to `PendingOpen` and retry when its
+  device is busy or the camera service fails. The binding keeps its mounted preview, but pending
+  captures and controls from the failed device do not carry over. If a mounted preview does not
+  supply a surface within five seconds, the opening camera reports `StreamConfig`; recreate the
+  binding to retry that error. A camera bound without a preview does not wait for one.
+* **Presence.** `ListenForCameraPresence` reports the initial camera IDs, then only additions
+  and removals. Keep its subscription on the main thread. A camera in use remains present. Before
+  a removal is reported, the affected binding closes with `CameraRemoved` (C error `8`). To use
+  this from C, call `kiln_camera_listen_for_presence` and release it with
+  `kiln_camera_presence_unsubscribe`; kiln++ and Rust provide scoped subscription handles.
 * **Resolution.** Set `CameraOptions::previewResolutionSelector` or a still/analysis use case's
   `resolutionSelector` to order advertised sizes by aspect and then by a size bound. An explicit
   filter receives the ordered sensor sizes and relative rotation and can return a reordered subset.

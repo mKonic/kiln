@@ -2226,6 +2226,26 @@ KILN_API void kiln_camera_preview(kiln_key key, const kiln_modifier* m, const ch
 KILN_API bool kiln_check_self_permission(const char* permission) {
     TRY { return kiln::ui::CheckSelfPermission(ToString(permission)); } CATCH(false)
 }
+struct kiln_camera_presence_subscription { std::shared_ptr<void> watch; };
+KILN_API kiln_camera_presence_subscription* kiln_camera_listen_for_presence(kiln_fn_camera_presence_change listener) {
+    TRY {
+        auto owned = Own(listener);
+        if (!owned) return nullptr;
+        auto watch = media::ListenForCameraPresence([owned](const media::CameraPresenceChange& change) {
+            std::vector<const char*> added, removed;
+            added.reserve(change.added.size());
+            removed.reserve(change.removed.size());
+            for (const auto& id : change.added) added.push_back(id.c_str());
+            for (const auto& id : change.removed) removed.push_back(id.c_str());
+            const kiln_camera_presence_change event{added.data(), added.size(), removed.data(), removed.size()};
+            CallbackScope scope;
+            owned->f.call(owned->f.user, &event);
+        });
+        return watch ? new kiln_camera_presence_subscription{std::move(watch)} : nullptr;
+    } CATCH(nullptr)
+}
+KILN_API void kiln_camera_presence_unsubscribe(kiln_camera_presence_subscription* subscription) { delete subscription; }
+
 struct kiln_camera {
     kiln::media::Camera* camera;
 };

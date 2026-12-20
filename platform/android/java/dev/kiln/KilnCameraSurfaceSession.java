@@ -85,7 +85,7 @@ final class KilnCameraSurfaceSession {
     private static native boolean nativeEncoderStarted(long handle, long token, long timestamp, boolean realtime);
     private static native void nativeEncoderFailed(long handle, long token);
     private static native void nativeJpegFinished(long handle, long token, byte[] data, String error, int flashState);
-    private static native void nativeError(long handle, int error, String message);
+    private static native void nativeError(long handle, int error, String message, boolean deviceFailure);
     private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength, int requestAe, int resultAe, int boost, int stabilization, int exposure, int nightIndicator, String physicalCameraId);
     private static native void nativeRequestError(long handle, long revision, String message);
 
@@ -150,7 +150,7 @@ final class KilnCameraSurfaceSession {
         if (closed) return;
         Context context = KilnContent.context();
         CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
-        if (manager == null) { fail(6, "Camera service is unavailable."); return; }
+        if (manager == null) { fail(6, "Camera service is unavailable.", true); return; }
         try {
             CameraCharacteristics info = manager.getCameraCharacteristics(id);
             var map = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
@@ -234,7 +234,8 @@ final class KilnCameraSurfaceSession {
                 @Override public void onError(CameraDevice value, int reason) {
                     value.close();
                     fail(reason == ERROR_CAMERA_IN_USE ? 2 : reason == ERROR_MAX_CAMERAS_IN_USE ? 1
-                         : reason == ERROR_CAMERA_DISABLED ? 5 : 6, "The video camera failed (" + reason + ").");
+                         : reason == ERROR_CAMERA_DISABLED ? 5 : 6, "The video camera failed (" + reason + ").",
+                         reason == ERROR_CAMERA_DEVICE || reason == ERROR_CAMERA_SERVICE);
                 }
                 @Override public void onClosed(CameraDevice value) {
                     if (!closed) fail(6, "The video camera closed.");
@@ -243,7 +244,13 @@ final class KilnCameraSurfaceSession {
                 }
             });
         } catch (SecurityException e) { fail(5, "Camera permission is not granted.");
-        } catch (CameraAccessException | RuntimeException e) { fail(4, "Cannot open the video camera: " + e.getMessage()); }
+        } catch (CameraAccessException e) {
+            final int reason = e.getReason();
+            fail(reason == CameraAccessException.CAMERA_IN_USE || reason == CameraAccessException.CAMERA_DISCONNECTED ? 2
+                : reason == CameraAccessException.MAX_CAMERAS_IN_USE ? 1
+                : reason == CameraAccessException.CAMERA_DISABLED ? 5 : 6, "Cannot open the video camera: " + e.getMessage(),
+                reason == CameraAccessException.CAMERA_ERROR);
+        } catch (RuntimeException e) { fail(4, "Cannot open the video camera: " + e.getMessage()); }
     }
 
     /** All JNI control calls run on the camera's dispatcher, Android's main looper. */
@@ -795,9 +802,11 @@ final class KilnCameraSurfaceSession {
         }
     }
 
-    private void fail(int reason, String message) {
+    private void fail(int reason, String message) { fail(reason, message, false); }
+
+    private void fail(int reason, String message, boolean deviceFailure) {
         if (closed) return;
         closeNow();
-        nativeError(handle, reason, message);
+        nativeError(handle, reason, message, deviceFailure);
     }
 }

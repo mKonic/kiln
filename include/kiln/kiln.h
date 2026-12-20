@@ -1394,6 +1394,22 @@ KILN_API void kiln_camera_preview(kiln_key key, const kiln_modifier* modifier, c
  * image_capture (capture_mode: 0 maximize quality, 1 minimize latency, 2 zero shutter lag; flash_mode: 0 auto, 1 on,
  * 2 off). Remembered at the call; closed when the call leaves. */
 typedef struct kiln_camera kiln_camera;
+typedef struct kiln_camera_presence_subscription kiln_camera_presence_subscription;
+typedef struct kiln_camera_presence_change {
+    const char* const* added;
+    size_t added_count;
+    const char* const* removed;
+    size_t removed_count;
+} kiln_camera_presence_change;
+typedef struct kiln_fn_camera_presence_change {
+    void (*call)(void* user, const kiln_camera_presence_change* change);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_presence_change;
+/* Main thread. Owns listener; arrays and strings are borrowed during the call.
+ * A busy camera does not leave this list. An open removed camera first reports Closed/error 8. */
+KILN_API kiln_camera_presence_subscription* kiln_camera_listen_for_presence(kiln_fn_camera_presence_change listener);
+KILN_API void kiln_camera_presence_unsubscribe(kiln_camera_presence_subscription* subscription);
 typedef struct kiln_camera_state {
     int32_t type;                       /* 0 pending open, 1 opening, 2 open, 3 closing, 4 closed */
     int32_t error;                      /* CameraState.ERROR_*; 0 none */
