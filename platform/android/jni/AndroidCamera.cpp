@@ -18,6 +18,7 @@
 #include "kiln/media/internal/AudioProcessingPipeline.h"
 #include "kiln/media/internal/RecordingAudioClock.h"
 #include "kiln/media/internal/RecordingAudioQueue.h"
+#include "kiln/media/internal/RecordingCodecInput.h"
 #include "kiln/media/internal/RecordingFrameMatch.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/CameraAnalysisTransform.h"
@@ -1046,7 +1047,10 @@ namespace kiln::android {
             std::string pendingVideoUri;
             std::thread videoThread, audioThread, microphoneThread;
             media::detail::RecordingAudioQueue audioQueue;
-            std::atomic<bool> stopping{ false }, muted{ false };
+            std::atomic<bool> stopping{ false }, muted{ false }, codecFailed{ false };
+            // Measured on the same monotonic clock as the recording, not the paused media timeline.
+            static constexpr std::int64_t kCodecDrainLimitUs = 5'000'000;
+            std::atomic<std::int64_t> codecDrainDeadlineUs{ 0 };
             // Pause: samples between pausing and resuming are dropped and the time skipped.
             std::mutex timeMutex;
             bool paused = false;
@@ -1134,6 +1138,19 @@ namespace kiln::android {
                     errorMessage = reason == Error::InsufficientStorage ? "Not enough storage to record." : message;
                 }
                 main->PostFromAnyThread([id = id] { StopRecording(id); });
+            }
+            void FailCodec(const char* message) {
+                if (codecFailed.exchange(true)) return;
+                audioQueue.Close(); // Wake the audio worker even if no microphone packets arrive.
+                std::lock_guard lock(muxMutex);
+                StopWriting(Error::EncodingFailed, message);
+            }
+            bool CodecCanRun() {
+                if (codecFailed) return false;
+                const auto deadline = codecDrainDeadlineUs.load();
+                if (!deadline || NowUs() < deadline) return true;
+                FailCodec("The encoders did not finish after stop.");
+                return false;
             }
             void Write(bool isVideo, const std::uint8_t* data, AMediaCodecBufferInfo info) {
                 std::lock_guard lock(muxMutex);
@@ -1315,28 +1332,46 @@ namespace kiln::android {
                 }
                 StartMuxerIfReady();
             }
-            // Drains an encoder's output into the muxer; true at the end of the stream.
-            bool Drain(AMediaCodec* codec, bool isVideo, std::int64_t timeoutUs) {
+            enum class DrainResult { Idle, Progress, End };
+            DrainResult Drain(AMediaCodec* codec, bool isVideo, std::int64_t timeoutUs) {
+                if (!CodecCanRun()) return DrainResult::End;
                 AMediaCodecBufferInfo info{};
                 const ssize_t index = AMediaCodec_dequeueOutputBuffer(codec, &info, timeoutUs);
+                if (index == AMEDIACODEC_INFO_TRY_AGAIN_LATER) return DrainResult::Idle;
+                if (index == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) return DrainResult::Progress;
                 if (index == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {
                     SetOutputFormat(codec, isVideo);
-                    return false;
+                    return DrainResult::Progress;
                 }
-                if (index < 0) return false;
-                std::size_t size = 0;
-                std::uint8_t* data = AMediaCodec_getOutputBuffer(codec, std::size_t(index), &size);
-                const bool end = info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM;
-                if (data && info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG)) {
+                if (index < 0) {
+                    if (index != AMEDIA_ERROR_END_OF_STREAM || !stopping)
+                        FailCodec(isVideo ? "The video encoder could not dequeue an output buffer." :
+                                           "The audio encoder could not dequeue an output buffer.");
+                    return DrainResult::End;
+                }
+                const bool sample = info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG);
+                std::size_t capacity = 0;
+                const auto data = sample ? AMediaCodec_getOutputBuffer(codec, std::size_t(index), &capacity) : nullptr;
+                const bool invalid = info.size < 0 || info.offset < 0 || (sample && !data);
+                if (sample && !invalid) {
                     if (!isVideo && audioDelay) info.presentationTimeUs = audioDelay->Output(info.presentationTimeUs);
                     Write(isVideo, data, info);
                 }
-                AMediaCodec_releaseOutputBuffer(codec, std::size_t(index), false);
-                return end;
+                const auto released = AMediaCodec_releaseOutputBuffer(codec, std::size_t(index), false);
+                if (invalid || released != AMEDIA_OK) {
+                    FailCodec(isVideo ? "The video encoder returned an unreadable output buffer." :
+                                       "The audio encoder returned an unreadable output buffer.");
+                    return DrainResult::End;
+                }
+                if (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) {
+                    if (!stopping) FailCodec("An encoder ended before the recording stopped.");
+                    return DrainResult::End;
+                }
+                return DrainResult::Progress;
             }
 
             void VideoLoop() {
-                while (!Drain(video, true, 10'000)) {}
+                while (Drain(video, true, 10'000) != DrainResult::End) {}
             }
             // The microphone (AudioSource: CAMCORDER, 16-bit PCM), started.
             bool OpenMicrophone() {
@@ -1358,7 +1393,7 @@ namespace kiln::android {
                 const int frames = config.sampleRate / 50;   // 20 ms
                 media::detail::RecordingAudioClock captureClock;
                 std::int64_t framesRead = 0;
-                while (!stopping) {
+                while (!stopping && !codecFailed) {
                     auto packet = audioQueue.Acquire(std::size_t(frames * config.channels));
                     auto& buffer = packet.pcm;
                     const aaudio_result_t n = mic ? AAudioStream_read(mic, buffer.data(), frames, 100'000'000) : AAUDIO_ERROR_DISCONNECTED;
@@ -1368,7 +1403,7 @@ namespace kiln::android {
                         std::this_thread::sleep_for(std::chrono::milliseconds(mic ? 20 : 100));
                         // A change of microphone (a headset plugged in) ends an AAudio stream, which
                         // AudioRecord would move by itself: open one on the new device.
-                        if (n == AAUDIO_ERROR_DISCONNECTED || !mic) {
+                        if (!stopping && !codecFailed && (n == AAUDIO_ERROR_DISCONNECTED || !mic)) {
                             if (mic) AAudioStream_close(std::exchange(mic, nullptr));
                             if (OpenMicrophone()) {
                                 captureClock = {};
@@ -1398,7 +1433,9 @@ namespace kiln::android {
             }
             void AudioLoop() {
                 bool failed = false;
-                while (auto packet = audioQueue.Take()) {
+                while (!codecFailed) {
+                    auto packet = audioQueue.Take();
+                    if (!packet) break;
                     const auto pcm = std::as_bytes(std::span(packet->pcm));
                     if (!processing.Operational()) Feed(reinterpret_cast<const std::uint8_t*>(pcm.data()), pcm.size(), packet->timeUs, false);
                     else if (!failed) try {
@@ -1417,49 +1454,47 @@ namespace kiln::android {
                         }
                     }
                     audioQueue.Recycle(std::move(*packet));
-                    while (DrainOnce()) {}
+                    while (Drain(audio, false, 0) == DrainResult::Progress) {}
                 }
-                Feed(nullptr, 0, PresentationTime(NowUs()), true);
-                while (!Drain(audio, false, 10'000)) {}
+                if (Feed(nullptr, 0, PresentationTime(NowUs()), true))
+                    while (Drain(audio, false, 10'000) != DrainResult::End) {}
                 if (processing.Operational()) try { processing.Reset(); }
                 catch (const std::exception& e) { __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: audio processor: %s", e.what()); }
             }
-            bool DrainOnce() {
-                AMediaCodecBufferInfo info{};
-                const ssize_t index = AMediaCodec_dequeueOutputBuffer(audio, &info, 0);
-                if (index == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED) {
-                    SetOutputFormat(audio, false);
-                    return true;
-                }
-                if (index < 0) return false;
-                std::size_t size = 0;
-                std::uint8_t* data = AMediaCodec_getOutputBuffer(audio, std::size_t(index), &size);
-                if (data && info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_CODEC_CONFIG)) {
-                    if (audioDelay) info.presentationTimeUs = audioDelay->Output(info.presentationTimeUs);
-                    Write(false, data, info);
-                }
-                AMediaCodec_releaseOutputBuffer(audio, std::size_t(index), false);
-                return true;
-            }
-            void Feed(const std::uint8_t* pcm, std::size_t length, std::int64_t us, bool end) {
-                std::size_t done = 0;
-                do {
+            bool Feed(const std::uint8_t* pcm, std::size_t length, std::int64_t us, bool end) {
+                using Step = media::detail::RecordingCodecInputStep;
+                using State = Step::State;
+                return media::detail::QueueRecordingCodecInput(length, end, [&](std::size_t offset, std::size_t remaining, bool final) -> Step {
+                    if (!CodecCanRun()) return {State::Stopped};
                     const ssize_t index = AMediaCodec_dequeueInputBuffer(audio, 10'000);
-                    if (index < 0) {
-                        if (stopping.load() && !end) return;
-                        DrainOnce();
-                        continue;
+                    if (index == AMEDIACODEC_INFO_TRY_AGAIN_LATER) {
+                        if ((stopping && !final) || Drain(audio, false, 0) == DrainResult::End) return {State::Stopped};
+                        return {State::Retry};
                     }
-                    std::size_t capacity = 0;
-                    std::uint8_t* in = AMediaCodec_getInputBuffer(audio, std::size_t(index), &capacity);
-                    const std::size_t n = std::min(capacity, length - done);
-                    if (n && in) std::memcpy(in, pcm + done, n);
-                    const std::int64_t t = us + std::int64_t(done / (2 * encoded.channels)) * 1'000'000 / encoded.sampleRate;
-                    done += n;
+                    if (index < 0) {
+                        FailCodec("The audio encoder could not dequeue an input buffer.");
+                        return {State::Stopped};
+                    }
+                    std::size_t n = 0;
+                    if (remaining) {
+                        std::size_t capacity = 0;
+                        auto* in = AMediaCodec_getInputBuffer(audio, std::size_t(index), &capacity);
+                        if (!in || !capacity) {
+                            FailCodec("The audio encoder returned an unwritable input buffer.");
+                            return {State::Stopped};
+                        }
+                        n = std::min(capacity, remaining);
+                        std::memcpy(in, pcm + offset, n);
+                    }
+                    const std::int64_t t = us + std::int64_t(offset / (2 * encoded.channels)) * 1'000'000 / encoded.sampleRate;
+                    if (AMediaCodec_queueInputBuffer(audio, std::size_t(index), 0, n, std::uint64_t(t),
+                            final && n == remaining ? AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM : 0) != AMEDIA_OK) {
+                        FailCodec("The audio encoder rejected an input buffer.");
+                        return {State::Stopped};
+                    }
                     if (n && audioDelay) audioDelay->Input(t);
-                    AMediaCodec_queueInputBuffer(audio, std::size_t(index), 0, n, std::uint64_t(t),
-                                                 end && done >= length ? AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM : 0);
-                } while (done < length);
+                    return {State::Queued, n};
+                });
             }
 
             ~Recorder() {
@@ -1922,6 +1957,7 @@ namespace kiln::android {
             if (it == g_Recorders.end()) return;
             std::shared_ptr<Recorder> r = std::move(it->second);
             g_Recorders.erase(it);
+            r->codecDrainDeadlineUs = r->NowUs() + Recorder::kCodecDrainLimitUs;
             r->stopping = true;
             if (r->processor) r->processor->SetEncoder({}, {});   // its last draw is over when this returns
             if (r->config.compositor) {
@@ -1934,8 +1970,9 @@ namespace kiln::android {
                 SetRecordingStamp(*d, {});
                 if (d->device) Configure(r->camera, d->lastOutputs, d->settings);
             }
-            AMediaCodec_signalEndOfInputStream(r->video);
             std::thread([r, reason] {
+                if (!r->codecFailed && AMediaCodec_signalEndOfInputStream(r->video) != AMEDIA_OK)
+                    r->FailCodec("The video encoder rejected end of stream.");
                 if (r->videoThread.joinable()) r->videoThread.join();
                 if (r->microphoneThread.joinable()) r->microphoneThread.join();
                 if (r->audioThread.joinable()) r->audioThread.join();

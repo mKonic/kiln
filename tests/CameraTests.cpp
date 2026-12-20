@@ -16,6 +16,7 @@
 #include "kiln/media/internal/AudioEncoderDelay.h"
 #include "kiln/media/internal/RecordingAudioClock.h"
 #include "kiln/media/internal/RecordingAudioQueue.h"
+#include "kiln/media/internal/RecordingCodecInput.h"
 #include "kiln/media/internal/RecordingFrameMatch.h"
 #include "kiln/media/internal/RecordingLimits.h"
 #include "kiln/media/internal/RecordingPresentationTime.h"
@@ -3542,6 +3543,30 @@ TEST(CameraDualPhysicalPreviewUsesOneDeviceAndIndependentSurfaces) {
         CHECK(configures == 4 && closes == 1 && camera.State().error == CameraState::Error::StreamConfig);
     }
     CHECK(closes == 1);
+}
+
+TEST(RecordingCodecInputRetriesEmptyEosAndStopsOnFailure) {
+    using media::detail::QueueRecordingCodecInput;
+    using Step = media::detail::RecordingCodecInputStep;
+    using State = Step::State;
+    int attempts = 0;
+    CHECK(QueueRecordingCodecInput(0, true, [&](std::size_t offset, std::size_t remaining, bool end) -> Step {
+        CHECK(offset == 0 && remaining == 0 && end);
+        return {++attempts < 3 ? State::Retry : State::Queued};
+    }));
+    CHECK(attempts == 3);
+    attempts = 0;
+    CHECK(!QueueRecordingCodecInput(0, true, [&](auto, auto, bool) -> Step {
+        return {++attempts == 1 ? State::Retry : State::Stopped};
+    }));
+    CHECK(attempts == 2);
+    attempts = 0;
+    CHECK(QueueRecordingCodecInput(8, false, [&](std::size_t offset, std::size_t remaining, bool end) -> Step {
+        CHECK(!end && offset + remaining == 8);
+        if (++attempts == 2) return {State::Retry};
+        return {State::Queued, 4};
+    }));
+    CHECK(attempts == 3);
 }
 
 TEST(RecordingAudioQueuePreservesPacketTimingAndDropsTheOldestOnOverflow) {
