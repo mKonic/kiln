@@ -31,6 +31,8 @@ namespace kiln::media {
         VideoCaptureOptions videoCapture;
         std::array<CameraCompositionSettings, 2> layers;
         bool autoRotationEnabled = false;
+        // Effects on the upright composited streams, with a separate processor input for each target.
+        std::vector<std::shared_ptr<CameraEffect>> effects;
     };
 
     // A declared pair feeding one composited preview and one recording, not two independent

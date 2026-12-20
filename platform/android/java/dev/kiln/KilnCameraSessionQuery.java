@@ -72,7 +72,7 @@ final class KilnCameraSessionQuery {
                     copied = KilnCameraProcessingQuirk.enabled();
                     for (int other = 0; !highSpeed && other < physical.length && !copied; ++other) {
                         final int q = FIELDS * other, with = (int) streams[q];
-                        if (with == 0 || with == 2 || with == 3 || with == 8)   // previews and analysis
+                        if (with == 0 || with == 2 || with == 3 || with == 8 || with == 10)   // previews and analysis
                             copied = KilnCameraProcessingQuirk.hdrNeedsCopy(profile, size, new Size((int) streams[q + 1], (int) streams[q + 2]));
                     }
                 }
@@ -100,6 +100,7 @@ final class KilnCameraSessionQuery {
             switch (kind) {
                 case 0: return new OutputConfiguration(size, SurfaceHolder.class);
                 case 1: return new OutputConfiguration(size, MediaCodec.class);
+                case 10: return new OutputConfiguration(size, SurfaceTexture.class);
                 case 9: return copied ? new OutputConfiguration(size, SurfaceTexture.class)
                         : new OutputConfiguration(size, MediaCodec.class);
                 case 2: return new OutputConfiguration(ImageFormat.YUV_420_888, size);

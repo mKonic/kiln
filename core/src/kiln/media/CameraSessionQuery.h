@@ -12,6 +12,7 @@ namespace kiln::media {
         Preview, // SurfaceHolder; use EmbeddedPreview for Kiln's GPU ImageReader viewfinder.
         Encoder, Yuv, PrivateAnalysis, Jpeg, JpegUltraHdr, Raw, P010, EmbeddedPreview,
         Recorder, // VideoCapture: SurfaceTexture on affected cameras, MediaCodec otherwise.
+        ProcessedPreview, // A SurfaceTexture used by a preview-only effect.
     };
 
     struct CameraSessionStream {

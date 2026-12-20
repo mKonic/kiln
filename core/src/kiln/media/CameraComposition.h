@@ -36,6 +36,8 @@ namespace kiln::media {
             virtual ~CameraCompositor() = default;
             virtual ui::PlatformSurface Input(int index) const = 0;
             virtual bool SetPreview(ui::PlatformSurface surface, const CameraLayerTransforms& transforms) = 0;
+            // A preview drawn into a processor, not a display, must retain the sensor timestamp.
+            virtual bool SetTimestampedPreview(ui::PlatformSurface, const CameraLayerTransforms&) { return false; }
             virtual bool SetEncoder(ui::PlatformSurface surface, const CameraLayerTransforms& transforms) = 0;
             virtual bool SetComposition(std::span<const CameraCompositionSettings> settings) = 0;
             // A picture of the next frame, upright pixels of the input's size turned by the first

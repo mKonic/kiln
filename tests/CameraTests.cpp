@@ -9,6 +9,7 @@
 #include "kiln/media/OverlayEffect.h"
 #include "kiln/media/CameraExtensions.h"
 #include "kiln/media/CameraHighSpeed.h"
+#include "kiln/media/CameraHdrVideo.h"
 #include "kiln/media/CameraSessionQuery.h"
 #include "kiln/media/ConcurrentCamera.h"
 #include "kiln/media/internal/CameraAutoRotation.h"
@@ -1703,6 +1704,99 @@ TEST(CameraEffectsChangePreviewsRecordingsAndPictures) {
     CHECK(ultraHdr.State().error == CameraState::Error::StreamConfig);
 }
 
+TEST(CameraPreviewEffectsPreserveDedicatedAndQueriedVideoTargets) {
+    using enum CameraEffectTargets;
+    using Kind = CameraSessionStreamKind;
+    struct Reset {
+        ~Reset() {
+            SetCameraHighSpeedQuery({});
+            media::detail::SetHdrVideoQuery({});
+            media::detail::SetCameraDynamicRangeQuery({});
+            media::detail::SetCameraSessionQuery({});
+        }
+    } reset;
+    struct Processor final : SurfaceProcessor {
+        int input = 0;
+        unsigned starts = 0, stops = 0;
+        ui::PlatformSurface Start(const Stream& s) override {
+            CHECK(s.targets == Preview && s.size.width > 0 && s.output.nativeWindow);
+            ++starts;
+            return {&input};
+        }
+        void Stop(const Stream&) override { ++stops; }
+    };
+    FakeCamera fake;
+    fake.info.targetFrameRateRanges = {{30,30}};
+    fake.Install();
+    auto host = GetCameraHost();
+    const HighSpeedVideoProfile fast{Quality::Fhd, {1920,1080}, {120,120}, 120, 12'000'000};
+    constexpr DynamicRange hlg{DynamicRangeEncoding::Hlg, 10}, sdr{DynamicRangeEncoding::Sdr, 8};
+    const HdrVideoProfile hdr{Quality::Fhd, {1920,1080}, hlg, "hevc", "video/hevc", 2, 30, 8'000'000, 1, 40'000'000};
+    SetCameraHighSpeedQuery([&](auto) { return std::vector{fast}; });
+    media::detail::SetCameraDynamicRangeQuery([&](auto) { return CameraDynamicRangeCapabilities{{{sdr,1,3}, {hlg,2,3}}, 2}; });
+    media::detail::SetHdrVideoQuery([&](auto, int, HdrVideoProfileSource) { return std::vector{hdr}; });
+    int fastOpened = 0, hdrOpened = 0, queries = 0;
+    host.openHighSpeed = [&](const auto&, const auto& profile, bool withPreview, auto callbacks) {
+        CHECK(profile == fast && withPreview);
+        ++fastOpened;
+        fake.callbacks = std::move(callbacks);
+        return std::uint64_t(8);
+    };
+    host.openHdrVideo = [&](const auto&, const auto& selection, bool withPreview, auto callbacks) {
+        CHECK(selection.encoder == hdr && withPreview);
+        ++hdrOpened;
+        fake.callbacks = std::move(callbacks);
+        return std::uint64_t(9);
+    };
+    std::shared_ptr<FakeStage> stage;
+    host.createCompositor = [&](auto sizes, auto) {
+        CHECK(sizes.size() == 1);
+        stage = std::make_shared<FakeStage>();
+        return stage;
+    };
+    RecordingConfig recorded;
+    host.startRecording = [&](auto, const RecordingConfig& config, auto) { recorded = config; return std::uint64_t(10); };
+    host.stopRecording = [](auto) {};
+    SetCameraHost(std::move(host));
+    media::detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> streams, const CameraSessionParameters& params) {
+        ++queries;
+        CHECK((streams.size() == 2 && streams[0].kind == Kind::ProcessedPreview && streams[1].kind == Kind::Encoder));
+        CHECK((params.targetFps == std::pair{30,30}));
+        return CameraSessionSupport::Supported;
+    });
+    auto processor = std::make_shared<Processor>();
+    const auto preview = std::make_shared<CameraEffect>(CameraEffect{ .targets = Preview, .surfaceProcessor = processor, .inputIsSurfaceTexture = true });
+    CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .effects = {preview} };
+    int view = 0;
+    auto verify = [&](bool expectsHdr, bool expectsHighSpeed) {
+        Camera camera("0", options);
+        CHECK(camera.State().type == CameraState::Type::Opening);
+        camera.PreviewBinding(CameraPreviewStream::Primary).update({&view}, camera.PreviewSize(), true);
+        fake.callbacks.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open && stage && stage->preview.nativeWindow == &view);
+        CHECK(fake.outputs.preview.nativeWindow == &processor->input);
+        auto record = camera.StartRecording({ .file = "preview-effect.mp4" }, false, {});
+        CHECK(record.Active() && !recorded.processor && !recorded.compositor && recorded.hdrEncoder.has_value() == expectsHdr);
+        CHECK(recorded.frameRate == (expectsHighSpeed ? 120 : 30));
+    };
+    options.highSpeed = HighSpeedVideoOptions{};
+    verify(false, true);
+    options.highSpeed->withPreview = false;
+    { const Camera denied("0", options); CHECK(denied.State().error == CameraState::Error::StreamConfig && fastOpened == 1); }
+    options.highSpeed.reset();
+    options.hdrVideo = HdrVideoOptions{.withSdrPreview = true};
+    verify(true, false);
+    options.hdrVideo.reset();
+    options.featureGroup = OrdinaryCameraFeatureGroup{ .required = {std::pair{30,30}} };
+    verify(false, false);
+    preview->inputIsSurfaceTexture = false;
+    { const Camera denied("0", options); CHECK(denied.State().error == CameraState::Error::StreamConfig); }
+    preview->inputIsSurfaceTexture = true;
+    options.featureGroup->required.push_back(CameraGroupDynamicRange::Hlg10);
+    { const Camera denied("0", options); CHECK(denied.State().error == CameraState::Error::StreamConfig); }
+    CHECK(fastOpened == 1 && hdrOpened == 1 && queries == 1 && processor->starts == 3 && processor->stops == 3);
+}
+
 TEST(OverlayEffectDrawsOverFrames) {
     struct Frames final : media::detail::OverlayStream {
         int window = 0, closes = 0;
@@ -3347,6 +3441,88 @@ TEST(CameraConcurrentCompositionSharesOneRecorderAndClosesBothProducers) {
     CHECK((released == std::vector<int>{ 1, 2, 3, 4 } && pair->State().error == CameraState::Error::StreamConfig));
     pair.reset();
     CHECK(released.size() == 4);
+}
+
+TEST(CameraConcurrentEffectsRouteOnlyTheirTargetWithSingleRotation) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetConcurrentCameraQuery({}); } } reset;
+    SetConcurrentCameraQuery([] { return std::vector<std::vector<std::string>>{{"0", "1"}}; });
+    using enum CameraEffectTargets;
+    using Transforms = media::detail::CameraLayerTransforms;
+    struct Stage final : media::detail::CameraCompositor {
+        int windows[2]{}, closes = 0, timestamped = 0;
+        ui::PlatformSurface preview, encoder;
+        Transforms previewTransforms, encoderTransforms;
+        ui::PlatformSurface Input(int i) const override { return {const_cast<int*>(&windows[i])}; }
+        bool SetPreview(ui::PlatformSurface s, const Transforms& t) override { preview = s; previewTransforms = t; return true; }
+        bool SetTimestampedPreview(ui::PlatformSurface s, const Transforms& t) override { ++timestamped; return SetPreview(s, t); }
+        bool SetEncoder(ui::PlatformSurface s, const Transforms& t) override { encoder = s; encoderTransforms = t; return true; }
+        bool SetComposition(std::span<const CameraCompositionSettings>) override { return true; }
+        void Close() override { ++closes; }
+    };
+    struct Effect final : SurfaceProcessor {
+        int inputs[3]{}, started = 0, stopped = 0;
+        std::vector<Stream> streams;
+        ui::PlatformSurface Start(const Stream& s) override { streams.push_back(s); return {&inputs[started++]}; }
+        void Stop(const Stream&) override { ++stopped; }
+    };
+    int view = 0, codec = 0;
+    std::vector<std::shared_ptr<Stage>> stages;
+    std::array<CameraHost::Callbacks, 2> callbacks;
+    std::shared_ptr<media::detail::CameraCompositor> recordingStage;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{
+            {.id="0", .sensorOrientation=90, .previewSizes={{640,480}}},
+            {.id="1", .facing=LensFacing::Front, .sensorOrientation=270, .previewSizes={{640,480}}},
+        }; },
+        .open = [&](const std::string& id, auto cb) {
+            const int i = id == "0" ? 0 : 1;
+            callbacks[i] = std::move(cb);
+            return std::uint64_t(i+1);
+        },
+        .configure = [&](auto handle, const CameraOutputs& outputs, const auto&) {
+            CHECK(outputs.preview == stages[0]->Input(int(handle)-1));
+            return true;
+        },
+        .close = [](auto) {},
+        .startRecording = [&](auto, const RecordingConfig& config, auto) {
+            recordingStage = config.compositor;
+            CHECK(recordingStage && recordingStage->SetEncoder({&codec}, config.encoderTransforms));
+            return std::uint64_t(10);
+        },
+        .stopRecording = [&](auto) { CHECK(recordingStage->SetEncoder({}, {})); },
+        .createCompositor = [&](std::span<const ui::IntSize> sizes, auto) {
+            CHECK(sizes.size() == (stages.empty() ? 2u : 1u));
+            return stages.emplace_back(std::make_shared<Stage>());
+        },
+    });
+    auto forPreview = std::make_shared<Effect>();
+    auto forVideo = std::make_shared<Effect>();
+    ConcurrentCompositionOptions options{ .effects = {
+        std::make_shared<CameraEffect>(CameraEffect{.targets = Preview, .surfaceProcessor = forPreview}),
+        std::make_shared<CameraEffect>(CameraEffect{.targets = VideoCapture, .surfaceProcessor = forVideo}),
+    } };
+    auto pair = ConcurrentCameraComposition::Open({"0", "1"}, options);
+    CHECK(pair && stages.size() == 1);
+    if (!pair) return;
+    callbacks[0].onOpened();
+    callbacks[1].onOpened();
+    CHECK(pair->SetPreviewSurface({&view}, 90));
+    CHECK(stages.size() == 2 && forPreview->started == 1 && forVideo->started == 0);
+    CHECK((forPreview->streams[0].size == ui::IntSize{640,480} && forPreview->streams[0].targets == Preview));
+    CHECK((stages[0]->preview.nativeWindow == &forPreview->inputs[0] && stages[0]->timestamped == 1 && stages[0]->previewTransforms[1].mirror));
+    CHECK((stages[1]->preview.nativeWindow == &view && stages[1]->previewTransforms == Transforms{}));
+    auto recording = pair->StartRecording(FileOutputOptions{.file = "dual-effect.mp4"}, {}, {});
+    CHECK(recording.Active() && stages.size() == 3 && forVideo->started == 1);
+    CHECK((forVideo->streams[0].size == ui::IntSize{480,640} && forVideo->streams[0].targets == VideoCapture));
+    CHECK((stages[0]->encoder.nativeWindow == &forVideo->inputs[0] && stages[0]->encoderTransforms[1].rotation == 270));
+    CHECK((stages[2]->encoder.nativeWindow == &codec && stages[2]->encoderTransforms == Transforms{}));
+    CHECK(pair->SetPreviewSurface({&view}, 0) && stages.size() == 4);
+    CHECK((forPreview->streams[1].size == ui::IntSize{480,640} && !stages[1]->preview.nativeWindow && forPreview->stopped == 1));
+    CHECK(forVideo->stopped == 0 && stages[2]->encoder.nativeWindow == &codec);
+    recording.Stop();
+    CHECK(forVideo->stopped == 1 && !stages[0]->encoder.nativeWindow && stages[3]->preview.nativeWindow == &view);
+    pair.reset();
+    CHECK(stages[0]->closes == 1 && forPreview->stopped == 2 && forVideo->stopped == 1);
 }
 
 TEST(CameraConcurrentGroupWaitsForBothDevicesAndClosesTogether) {

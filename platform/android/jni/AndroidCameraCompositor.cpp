@@ -59,10 +59,13 @@ namespace kiln::android {
             bool SetPreview(ui::PlatformSurface surface, const media::detail::CameraLayerTransforms& transforms) override {
                 return SetOutput(0, surface, transforms);
             }
+            bool SetTimestampedPreview(ui::PlatformSurface surface, const media::detail::CameraLayerTransforms& transforms) override {
+                return SetOutput(0, surface, transforms, true);
+            }
             bool SetEncoder(ui::PlatformSurface surface, const media::detail::CameraLayerTransforms& transforms) override {
                 return SetOutput(1, surface, transforms);
             }
-            bool SetOutput(int slot, ui::PlatformSurface surface, const media::detail::CameraLayerTransforms& transforms) {
+            bool SetOutput(int slot, ui::PlatformSurface surface, const media::detail::CameraLayerTransforms& transforms, bool timestamped = false) {
                 if (closed) return !surface.nativeWindow;
                 try {
                     auto* env = jvm::Env();
@@ -80,8 +83,8 @@ namespace kiln::android {
                         packed[i] = rotation + (transforms[i].mirror ? 360 : 0);
                     }
                     auto data = Ints(env, std::span(packed).first(count));
-                    auto setOutput = jvm::detail::Method(env, Bridge(env), "setOutput", "(ILandroid/view/Surface;[I)V");
-                    env->CallVoidMethod(peer.get(), setOutput, jint(slot), replace ? next.get() : outputSurfaces[slot].get(), data.get());
+                    auto setOutput = jvm::detail::Method(env, Bridge(env), "setOutput", "(ILandroid/view/Surface;[IZ)V");
+                    env->CallVoidMethod(peer.get(), setOutput, jint(slot), replace ? next.get() : outputSurfaces[slot].get(), data.get(), jboolean(timestamped));
                     jvm::Check(env);
                     if (replace) {
                         outputWindows[slot] = window;

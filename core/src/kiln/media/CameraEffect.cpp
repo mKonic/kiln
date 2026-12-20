@@ -25,6 +25,69 @@ namespace kiln::media::detail {
             }
         };
 
+        struct OutputEffectCompositor final : CameraCompositor {
+            struct Route {
+                ui::IntSize size;
+                std::shared_ptr<CameraEffect> effect;
+                std::shared_ptr<CameraCompositor> stage;
+                ui::IntSize stageSize;
+                ui::PlatformSurface output;
+            };
+            std::shared_ptr<CameraCompositor> inner;
+            OutputEffectStage makeStage;
+            std::array<Route, 2> routes;
+            bool closed = false;
+
+            ~OutputEffectCompositor() override { Close(); }
+            ui::PlatformSurface Input(int index) const override { return inner->Input(index); }
+            bool SetComposition(std::span<const CameraCompositionSettings> s) override { return !closed && inner->SetComposition(s); }
+            bool SetPreview(ui::PlatformSurface s, const CameraLayerTransforms& t) override { return SetOutput(0, s, t); }
+            bool SetEncoder(ui::PlatformSurface s, const CameraLayerTransforms& t) override { return SetOutput(1, s, t); }
+
+            bool SetOutput(std::size_t index, ui::PlatformSurface s, const CameraLayerTransforms& transforms) {
+                if (closed) return !s.nativeWindow;
+                auto& route = routes[index];
+                if (!route.effect) return index == 0 ? inner->SetPreview(s, transforms) : inner->SetEncoder(s, transforms);
+                const auto connect = [&](ui::PlatformSurface input) {
+                    return index == 0 ? inner->SetTimestampedPreview(input, transforms) : inner->SetEncoder(input, transforms);
+                };
+                if (!s.nativeWindow) {
+                    if (!connect({})) return false;
+                    if (auto old = std::exchange(route.stage, {})) old->Close();
+                    route.output = {};
+                    return true;
+                }
+                auto size = route.size;
+                if (transforms[1].rotation % 180 != 0) std::swap(size.width, size.height);
+                auto next = route.stage && size == route.stageSize ? route.stage : makeStage(size, route.effect);
+                // Stage one owns the sensor transforms (including preview-only mirroring). Do
+                // not apply those again in stage two after the effect has drawn the composed frame.
+                const auto attach = [&](CameraCompositor& stage, ui::PlatformSurface output) {
+                    return index == 0 ? stage.SetPreview(output, {}) : stage.SetEncoder(output, {});
+                };
+                if (closed || !next) return false;
+                const auto prior = route.stage;
+                if (prior && next != prior && !attach(*prior, {})) return false; // only one EGL producer per destination
+                if (!attach(*next, s) || !connect(next->Input(0))) {
+                    if (next != prior) next->Close();
+                    if (prior) attach(*prior, route.output);
+                    return false;
+                }
+                if (next != prior) {
+                    if (auto old = std::exchange(route.stage, std::move(next))) old->Close();
+                    route.stageSize = size;
+                }
+                route.output = s;
+                return true;
+            }
+
+            void Close() override {
+                if (std::exchange(closed, true)) return;
+                inner->Close();
+                for (auto& route : routes) if (auto stage = std::exchange(route.stage, {})) stage->Close();
+            }
+        };
+
         // Where the JPEG's metadata segments end (the first that is neither APPn nor a comment), and
         // the EXIF ones among them.
         struct Metadata {
@@ -79,6 +142,18 @@ namespace kiln::media::detail {
         if (out->input.nativeWindow) return out;
         if (out->effect->onError) out->effect->onError(message);
         return {};
+    }
+
+    std::shared_ptr<CameraCompositor> ApplyCameraOutputEffects(std::shared_ptr<CameraCompositor> inner,
+            std::array<ui::IntSize, 2> sizes, std::array<std::shared_ptr<CameraEffect>, 2> effects, OutputEffectStage makeStage) {
+        auto out = std::make_shared<OutputEffectCompositor>();
+        out->inner = std::move(inner);
+        out->makeStage = std::move(makeStage);
+        for (std::size_t i = 0; i < out->routes.size(); ++i) {
+            out->routes[i].size = sizes[i];
+            out->routes[i].effect = std::move(effects[i]);
+        }
+        return out;
     }
 
     std::vector<std::uint8_t> ProcessJpeg(std::span<const std::uint8_t> jpeg, ImageProcessor& processor, int rotationDegrees,

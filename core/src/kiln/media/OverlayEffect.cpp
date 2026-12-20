@@ -74,7 +74,7 @@ namespace kiln::media {
         : m_Processor(std::make_shared<Processor>()), m_Effect(std::make_shared<CameraEffect>()) {
         m_Processor->owner = &owner;
         m_Processor->queueDepth = std::max(0, queueDepth);
-        *m_Effect = { .targets = targets, .surfaceProcessor = m_Processor, .onError = std::move(onError) };
+        *m_Effect = { .targets = targets, .surfaceProcessor = m_Processor, .onError = std::move(onError), .inputIsSurfaceTexture = true };
     }
     OverlayEffect::~OverlayEffect() {
         // The camera may still send frames: they end here.

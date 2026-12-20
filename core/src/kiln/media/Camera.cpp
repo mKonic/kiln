@@ -901,7 +901,7 @@ namespace kiln::media {
                     } else if constexpr (std::is_same_v<T, CameraGroupDynamicRange>) {
                         // GroupableFeature.HDR_HLG10 applies to *all* bound preview/video
                         // streams. An SDR companion cannot satisfy a grouped HDR preview.
-                        if (value != CameraGroupDynamicRange::Hlg10 || options.imageAnalysis || options.imageCapture ||
+                        if (value != CameraGroupDynamicRange::Hlg10 || previewEffect || options.imageAnalysis || options.imageCapture ||
                             !Host().configure || !Host().close) return false;
                         if (features.videoOnly ? !Host().openHdrVideo :
                             (!Host().openHlgPreview || !Host().supportsHlgDisplay || !Host().supportsHlgDisplay())) return false;
@@ -960,7 +960,7 @@ namespace kiln::media {
                     return {};
                 }
                 std::vector<CameraSessionStream> streams;
-                if (!features.videoOnly) streams.push_back({Kind::EmbeddedPreview, preview});
+                if (!features.videoOnly) streams.push_back({previewEffect ? Kind::ProcessedPreview : Kind::EmbeddedPreview, preview});
                 if (options.imageCapture) {
                     if (choice.still) {
                         const bool ultraHdr = *choice.still == ImageCaptureFormat::JpegUltraHdr;
@@ -1506,9 +1506,18 @@ namespace kiln::media {
             if (effect->Has(VideoCapture)) m.videoEffect = effect;
             if (effect->Has(ImageCapture)) m.stillEffect = effect;
         }
-        if (surfaceEffects && (options.highSpeed || options.hdrVideo || options.featureGroup || m.group || !Host().createCompositor)) {
-            m.OnError(CameraState::Error::StreamConfig, "Surface effects need a single SDR camera without a feature group.");
-            return;
+        if (surfaceEffects) {
+            const bool previewOnly = m.previewEffect && !m.videoEffect && !m.stillEffect;
+            // Constrained video keeps its direct codec target. An HDR video may have a separate
+            // SDR preview. A feature group may query that preview's real processor input instead
+            // of an embedded consumer, but never substitute SDR for an HLG display requirement.
+            if (m.group || !Host().createCompositor ||
+                (options.highSpeed && (!previewOnly || !options.highSpeed->withPreview)) ||
+                (options.hdrVideo && (!previewOnly || !options.hdrVideo->withSdrPreview)) ||
+                (options.featureGroup && (!previewOnly || options.featureGroup->videoOnly || !m.previewEffect->inputIsSurfaceTexture))) {
+                m.OnError(CameraState::Error::StreamConfig, "These camera outputs do not support the requested surface effects.");
+                return;
+            }
         }
         if (m.stillEffect && options.imageCapture && (options.imageCapture->outputFormat != ImageCaptureFormat::Jpeg ||
                 options.imageCapture->ultraHighResolutionSensorEnabled || !Host().encodeJpeg)) {
@@ -1929,6 +1938,15 @@ namespace kiln::media {
             return {};
         };
         if (!ValidComposition(options.layers)) return fail(CameraError::Kind::IllegalArgument, "Invalid camera composition settings.");
+        if (const char* problem = detail::CameraEffectsProblem(options.effects)) return fail(CameraError::Kind::IllegalArgument, problem);
+        std::array<std::shared_ptr<CameraEffect>, 2> effects;
+        for (auto& effect : options.effects) {
+            using enum CameraEffectTargets;
+            if (effect->Has(ImageCapture))
+                return fail(CameraError::Kind::IllegalArgument, "A concurrent composition has no still capture output.");
+            if (effect->Has(Preview)) effects[0] = effect;
+            if (effect->Has(VideoCapture)) effects[1] = effect;
+        }
         if (!Host().createCompositor) return fail(CameraError::Kind::IllegalState, "Camera composition is unavailable on this platform.");
         auto owner = std::unique_ptr<ConcurrentCameraComposition>(new ConcurrentCameraComposition);
         owner->m_Pair = ConcurrentCamera::Open({{
@@ -1947,6 +1965,18 @@ namespace kiln::media {
         group->compositor = owner->m_Compositor;
         if (!owner->m_Compositor || !owner->m_Compositor->SetComposition(options.layers))
             return fail(CameraError::Kind::IllegalState, "The camera compositor could not be configured.");
+        if (effects[0] || effects[1]) {
+            owner->m_Compositor = detail::ApplyCameraOutputEffects(owner->m_Compositor, {sizes[1], pair.At(1).VideoSize()}, std::move(effects),
+                [weak = std::weak_ptr(group)](ui::IntSize size, const std::shared_ptr<CameraEffect>& effect) {
+                    auto stage = Host().createCompositor(std::span(&size, 1), [weak] {
+                        if (auto active = weak.lock()) active->Stop(CameraState::Error::StreamConfig, "A camera output effect failed.");
+                    });
+                    const std::array layers{ CameraCompositionSettings{} };
+                    if (!stage || !stage->Input(0).nativeWindow || !stage->SetComposition(layers)) return std::shared_ptr<detail::CameraCompositor>{};
+                    return detail::ApplySurfaceEffect(std::move(stage), effect, { .size = size, .targets = effect->targets });
+                });
+            group->compositor = owner->m_Compositor;
+        }
         for (int i = 0; i < 2; ++i) {
             auto& camera = pair.At(i);
             const auto input = owner->m_Compositor->Input(i);

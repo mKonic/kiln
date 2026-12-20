@@ -30,6 +30,7 @@ final class KilnCameraCompositor implements AutoCloseable {
     private final ArrayDeque<Integer> snapshots = new ArrayDeque<>();
 
     private static final class Output {
+        boolean timestamped;
         EGLSurface target = EGL14.EGL_NO_SURFACE;
         Surface window;
         int[] transforms;
@@ -90,7 +91,9 @@ final class KilnCameraCompositor implements AutoCloseable {
     }
 
     /** Slot zero is preview; slot one is a MediaCodec input surface. A null window detaches it. */
-    void setOutput(int slot, Surface window, int[] transforms) {
+    void setOutput(int slot, Surface window, int[] transforms) { setOutput(slot, window, transforms, false); }
+
+    void setOutput(int slot, Surface window, int[] transforms, boolean timestamped) {
         invoke(() -> {
             if (renderFailed && window != null) throw new IllegalStateException("The camera compositor has failed");
             Output out = outputs[slot];
@@ -101,6 +104,7 @@ final class KilnCameraCompositor implements AutoCloseable {
                 out.window = window;
             }
             out.transforms = transforms;
+            out.timestamped = timestamped;
             return null;
         });
     }
@@ -138,7 +142,7 @@ final class KilnCameraCompositor implements AutoCloseable {
             lastInputTime = stamp;
             for (int i = 0; i < outputs.length; i++) {
                 Output out = outputs[i];
-                if (out.target != EGL14.EGL_NO_SURFACE) gl.draw(out.target, inputs, layers, out.transforms, stamp, i == 1);
+                if (out.target != EGL14.EGL_NO_SURFACE) gl.draw(out.target, inputs, layers, out.transforms, stamp, i == 1 || out.timestamped);
             }
             while (!snapshots.isEmpty()) takeSnapshot(snapshots.remove());
         } catch (RuntimeException failure) {

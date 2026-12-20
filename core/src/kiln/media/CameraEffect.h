@@ -59,6 +59,9 @@ namespace kiln::media {
         std::shared_ptr<SurfaceProcessor> surfaceProcessor;
         std::shared_ptr<ImageProcessor> imageProcessor;
         kiln::Function<void(const std::string& message)> onError;   // main thread
+        // Declares the Camera2 consumer returned by Start(), for descriptor-only queries.
+        // Leave false if the consumer is not a SurfaceTexture or is not known before opening.
+        bool inputIsSurfaceTexture = false;
         bool Has(CameraEffectTargets target) const { return (targets & target) != CameraEffectTargets::None; }
     };
 
@@ -69,6 +72,12 @@ namespace kiln::media {
         // A compositor whose input is the effect's, drawing into `inner`'s. Null if the processor refuses.
         std::shared_ptr<CameraCompositor> ApplySurfaceEffect(std::shared_ptr<CameraCompositor> inner, std::shared_ptr<CameraEffect> effect,
                                                              SurfaceProcessor::Stream stream);
+
+        // Route the already composed preview and video through separate processors. The geometry
+        // passed to the factory is upright for each output; no one sensor owns the result.
+        using OutputEffectStage = kiln::Function<std::shared_ptr<CameraCompositor>(ui::IntSize, const std::shared_ptr<CameraEffect>&)>;
+        std::shared_ptr<CameraCompositor> ApplyCameraOutputEffects(std::shared_ptr<CameraCompositor> inner,
+            std::array<ui::IntSize, 2> sizes, std::array<std::shared_ptr<CameraEffect>, 2> effects, OutputEffectStage makeStage);
 
         // BitmapEffect: the picture decoded, processed and encoded again with its EXIF data. Throws
         // if any of it fails.

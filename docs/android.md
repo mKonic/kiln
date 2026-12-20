@@ -1459,9 +1459,14 @@ For your own GPU processing, put a `SurfaceProcessor` in a `CameraEffect`: it gi
 surface and draws each frame into the one it receives. It can cover the preview, recordings, or
 both, and photos along with the preview; those are then taken from the preview's frames, at the
 preview's size. An `ImageProcessor` changes full-size JPEG photos in the background and keeps their
-EXIF data. Two effects can't cover the same output. Surface effects work with one SDR camera, not with high-speed
-or HDR video, a feature group or a concurrent pair, and an effect on photos needs ordinary JPEG capture;
-other combinations report `CameraState::Error::StreamConfig`.
+EXIF data. Two effects can't cover the same output, and an effect on photos needs ordinary JPEG capture.
+A preview-only effect can also process the preview of a constrained high-speed session, or the
+SDR companion of an HDR recording. It does not process the recorded stream. Ordinary SDR feature
+groups can query a preview-only effect if the effect declares `inputIsSurfaceTexture` (as `OverlayEffect`
+does); they query the processor's input, not the embedded viewfinder. A `ConcurrentCameraComposition`
+can apply effects to its composed preview and recording via `ConcurrentCompositionOptions::effects`.
+Each target processes its own upright output, so a preview-only effect never appears in the recording.
+A grouped HLG preview and the video stream of a constrained or HDR session do not accept surface effects.
 
 On supported devices, a regular session with only the embedded PRIVATE preview can assign the
 Camera2 `PREVIEW_VIDEO_STILL` stream role. For a preview-sized stream on a Samsung camera that
