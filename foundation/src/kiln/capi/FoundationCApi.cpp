@@ -2808,6 +2808,22 @@ KILN_API void kiln_camera_get_low_light_boost(kiln_camera* c, kiln_camera_low_li
 KILN_API void kiln_camera_enable_low_light_boost(kiln_camera* c, bool on, kiln_fn_camera_done d) {
     TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->EnableLowLightBoost(on, std::move(done)); } CATCH_VOID
 }
+KILN_API bool kiln_camera_supports_night_mode_indicator(const char* id) {
+    TRY {
+        const auto cameraId = ToString(id);
+        return std::ranges::any_of(media::Cameras(), [&](const auto& info) {
+            return info.id == cameraId && info.nightModeIndicatorAvailable;
+        });
+    } CATCH(false)
+}
+KILN_API int32_t kiln_camera_get_night_mode_indicator(kiln_camera* c) {
+    TRY {
+        return c && c->camera ? int32_t(ObservedCameraState(*c->camera).nightModeIndicator) : KILN_CAMERA_NIGHT_UNKNOWN;
+    } CATCH(KILN_CAMERA_NIGHT_UNKNOWN)
+}
+KILN_API bool kiln_camera_must_play_shutter_sound(void) {
+    TRY { return media::MustPlayShutterSound(); } CATCH(false)
+}
 KILN_API void kiln_camera_set_exposure_compensation_index(kiln_camera* c, int32_t i, kiln_fn_camera_done d) {
     TRY { auto done = CameraDone(d); if (c && c->camera) c->camera->SetExposureCompensationIndex(i, std::move(done)); } CATCH_VOID
 }

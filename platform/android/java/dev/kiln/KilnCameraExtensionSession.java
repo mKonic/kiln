@@ -57,7 +57,7 @@ final class KilnCameraExtensionSession {
     private static native void nativeCaptureEvent(long handle, long token, int progress);
     private static native void nativePostview(long handle, long token, int width, int height, int rotation, byte[][] planes, int[] strides);
     private static native void nativeExtensionResult(long handle, int strength, int mode);
-    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int ev);
+    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int ev, int nightIndicator);
     private static native void nativeRequestError(long handle, long revision, String message);
 
     private static final int REPORT_START = 1, REPORT_PROGRESS = 2, REPORT_POSTVIEW = 4;
@@ -332,14 +332,15 @@ final class KilnCameraExtensionSession {
         if (changedStrength >= 0 || changedMode >= 0) nativeExtensionResult(handle, changedStrength, changedMode);
     }
 
-    private void observeFrame(Outputs out, KilnCameraExtensionRequest controls, TotalCaptureResult result) {
+    private void observeFrame(Outputs out, KilnCameraExtensionRequest controls, TotalCaptureResult result, boolean repeating) {
         if (current != out || closed || out.controls.revision != controls.revision) return;
         observeResult(out, result);
-        if (!reportsControlFrames) return;
+        final int nightIndicator = repeating ? KilnCameraMetadata.nightModeIndicator(result) : KilnCameraMetadata.NO_NIGHT_INDICATOR;
+        if (!reportsControlFrames && nightIndicator == KilnCameraMetadata.NO_NIGHT_INDICATOR) return;
         final Integer af = result.get(CaptureResult.CONTROL_AF_STATE), ae = result.get(CaptureResult.CONTROL_AE_STATE);
         final Integer awb = result.get(CaptureResult.CONTROL_AWB_STATE), ev = result.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION);
         nativeFrame(handle, controls.revision, af == null ? -1 : af, ae == null ? -1 : ae, awb == null ? -1 : awb,
-            ev == null ? Integer.MIN_VALUE : ev);
+            ev == null ? Integer.MIN_VALUE : ev, nightIndicator);
     }
 
     private void startPreview(Outputs out) throws CameraAccessException {
@@ -351,7 +352,7 @@ final class KilnCameraExtensionSession {
         applyStrength(request);
         out.session.setRepeatingRequest(request.build(), executor, new CameraExtensionSession.ExtensionCaptureCallback() {
             @Override public void onCaptureResultAvailable(CameraExtensionSession s, CaptureRequest r, TotalCaptureResult result) {
-                if (out.repeatingId == repeatingId) observeFrame(out, controls, result);
+                if (out.repeatingId == repeatingId) observeFrame(out, controls, result, true);
             }
         });
         out.repeatingId = repeatingId;
@@ -397,7 +398,7 @@ final class KilnCameraExtensionSession {
             applyStrength(request);
             out.session.capture(request.build(), executor, new CameraExtensionSession.ExtensionCaptureCallback() {
                 @Override public void onCaptureResultAvailable(CameraExtensionSession s, CaptureRequest r, TotalCaptureResult result) {
-                    observeFrame(out, controls, result);
+                    observeFrame(out, controls, result, false);
                 }
                 @Override public void onCaptureFailed(CameraExtensionSession s, CaptureRequest r) {
                     if (current == out && out.controls.revision == controls.revision)
@@ -546,7 +547,7 @@ final class KilnCameraExtensionSession {
                 }
                 @Override public void onCaptureResultAvailable(CameraExtensionSession s, CaptureRequest r, TotalCaptureResult result) {
                     if (current == out && out.controls.revision == picture.controls.revision) {
-                        if (out.fallbackTexture != null) observeFrame(out, picture.controls, result);
+                        if (out.fallbackTexture != null) observeFrame(out, picture.controls, result, false);
                         else observeResult(out, result);
                     }
                     if (current == out && out.picture == picture) {

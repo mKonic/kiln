@@ -80,7 +80,7 @@ final class KilnCameraSurfaceSession {
     private static native void nativeEncoderFailed(long handle, long token);
     private static native void nativeJpegFinished(long handle, long token, byte[] data, String error);
     private static native void nativeError(long handle, int error, String message);
-    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength, int requestAe, int resultAe, int boost, int stabilization, int exposure);
+    private static native void nativeFrame(long handle, long revision, int af, int ae, int awb, int strength, int requestAe, int resultAe, int boost, int stabilization, int exposure, int nightIndicator);
     private static native void nativeRequestError(long handle, long revision, String message);
 
     private static final class AnalysisTarget {
@@ -538,7 +538,8 @@ final class KilnCameraSurfaceSession {
                     final Integer exposure = result.get(CaptureResult.CONTROL_AE_EXPOSURE_COMPENSATION);
                     nativeFrame(handle, revision, af == null ? -1 : af, ae == null ? -1 : ae, awb == null ? -1 : awb, strength,
                         requestAe, resultAe == null ? -1 : resultAe, requestAe == 6 ? KilnCameraExtensionRequest.boostState(result) : -1,
-                        stabilization == null ? -1 : stabilization, exposure == null ? Integer.MIN_VALUE : exposure);
+                        stabilization == null ? -1 : stabilization, exposure == null ? Integer.MIN_VALUE : exposure,
+                        trigger < 0 ? KilnCameraMetadata.nightModeIndicator(result) : KilnCameraMetadata.NO_NIGHT_INDICATOR);
                 }
                 @Override public void onCaptureFailed(CameraCaptureSession session, CaptureRequest r, CaptureFailure failure) {
                     if (trackedRepeat && !closed && current == out && out.repeatingId == sequence)

@@ -2881,6 +2881,67 @@ TEST(CameraStabilizationMergesPreviewAndVideoAndReportsActualMode) {
     CHECK(fake.request.stabilization == Mode::Video);
 }
 
+TEST(CameraNightModeIndicatorFollowsPresentResultsUntilTheStreamDetaches) {
+    using enum NightModeIndicator;
+    FakeCamera fake;
+    fake.info.nightModeIndicatorAvailable = true;
+    fake.Install();
+    CHECK(kiln_camera_supports_night_mode_indicator("0"));
+    CHECK(!kiln_camera_supports_night_mode_indicator("other"));
+    CHECK(kiln_camera_get_night_mode_indicator(nullptr) == KILN_CAMERA_NIGHT_UNKNOWN);
+    Camera camera("0");
+    int preview = 0;
+    camera.SetPreviewSurface({ &preview }, {640, 480});
+    CHECK(camera.State().nightModeIndicator == Unknown);
+    fake.callbacks.onOpened();
+    auto report = [&](int indicator) {
+        fake.callbacks.onResult({ .requestRevision = fake.request.revision, .nightModeIndicator = indicator });
+    };
+    report(2);
+    CHECK(camera.State().nightModeIndicator == Recommended && camera.State().lowLightBoost == LowLightBoostState::Off);
+    fake.Frame();
+    CHECK(camera.State().nightModeIndicator == Recommended);
+    report(1);
+    CHECK(camera.State().nightModeIndicator == NotRecommended);
+    report(0);
+    CHECK(camera.State().nightModeIndicator == Unknown);
+    report(2);
+    report(-3);
+    CHECK(camera.State().nightModeIndicator == Unknown);
+    report(2);
+    camera.SetPreviewSurface({}, {});
+    CHECK(camera.State().nightModeIndicator == Unknown);
+    report(2);
+    CHECK(camera.State().nightModeIndicator == Unknown);
+    camera.SetPreviewSurface({ &preview }, {640, 480});
+    report(2);
+    CHECK(camera.State().nightModeIndicator == Recommended);
+    fake.callbacks.onError(CameraState::Error::CameraFatal, "camera lost");
+    report(2);
+    CHECK(camera.State().type == CameraState::Type::Closed && camera.State().nightModeIndicator == Unknown);
+}
+
+TEST(CameraNightModeIndicatorRequiresSupportAndSoundPolicyDoesNotOpenCamera) {
+    FakeCamera fake;
+    fake.Install();
+    CHECK(!kiln_camera_must_play_shutter_sound());
+    bool required = true;
+    auto host = GetCameraHost();
+    host.mustPlayShutterSound = [&] { return required; };
+    SetCameraHost(std::move(host));
+    CHECK(MustPlayShutterSound() && kiln_camera_must_play_shutter_sound());
+    required = false;
+    CHECK(!kiln_camera_must_play_shutter_sound());
+    CHECK(fake.opens == 0);
+    CHECK(!kiln_camera_supports_night_mode_indicator("0"));
+    Camera camera("0");
+    int preview = 0;
+    camera.SetPreviewSurface({ &preview }, {640, 480});
+    fake.callbacks.onOpened();
+    fake.callbacks.onResult({ .requestRevision = fake.request.revision, .nightModeIndicator = 2 });
+    CHECK(camera.State().nightModeIndicator == NightModeIndicator::Unknown);
+}
+
 TEST(CameraLowLightBoostMatchesActualAeResultsAndYieldsToTorch) {
     FakeCamera fake;
     fake.info.lowLightBoostAvailable = true;

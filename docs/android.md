@@ -1432,6 +1432,18 @@ A camera or stream combination that refuses the request is not treated as active
 high-speed and vendor extension sessions do not expose this control. In C, use
 `kiln_camera_get_low_light_boost` and `kiln_camera_enable_low_light_boost`; kiln++ uses
 `lowLightBoost`/`enableLowLightBoost`, and Rust uses `low_light_boost`/`enable_low_light_boost`.
+
+On API 36 and newer, `CameraInfo::nightModeIndicatorAvailable` reports whether the camera
+advertises the night recommendation key. Read `CameraState::nightModeIndicator` from the state
+flow: `Unknown`, `NotRecommended`, or `Recommended`. Missing metadata leaves the last result
+intact; detaching the repeating outputs or closing the camera clears it. This indicates when the
+Night extension may help, not whether that extension or low-light boost is active. The C API
+exposes `kiln_camera_supports_night_mode_indicator` and `kiln_camera_get_night_mode_indicator`;
+kiln++ and Rust expose the same query and live state.
+
+`media::MustPlayShutterSound()` (`kiln_camera_must_play_shutter_sound` in C) queries Android's
+device-wide shutter-sound requirement without opening a camera or playing a sound. The app is
+responsible for honoring that policy.
 The bindings leave `kiln_camera_state` unchanged.
 
 `CameraOptions::effects` change the camera's pictures before they are shown, recorded or saved.

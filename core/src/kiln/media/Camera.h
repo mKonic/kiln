@@ -83,12 +83,15 @@ namespace kiln::media {
         ui::IntRect maximumResolutionActiveArray;
         // ImageCaptureCapabilities.isUltraHighResolutionSensorSupported.
         bool UltraHighResolutionSensorSupported() const { return !maximumResolutionJpegSizes.empty(); }
+        bool nightModeIndicatorAvailable = false; // Camera2 advertises EXTENSION_NIGHT_MODE_INDICATOR (API 36+).
         bool operator==(const CameraInfo&) const = default;
     };
 
     std::vector<CameraInfo> Cameras();
     std::optional<CameraInfo> FindCamera(LensFacing facing);
     std::optional<CameraInfo> FindCamera(); // Any camera, whichever way it faces (DEFAULT_ANY_CAMERA).
+    // Device policy, independent of the selected camera. Does not play the shutter sound.
+    bool MustPlayShutterSound();
 
     // A sensor behind a logical camera. Open the logical ID; these IDs select output streams.
     struct PhysicalCameraInfo {
@@ -187,6 +190,8 @@ namespace kiln::media {
     enum class StabilizationMode { Off = 0, Video = 1, Preview = 2 };
     enum class TorchState { Off = 0, On = 1 };
     enum class LowLightBoostState { Off = -1, Inactive = 0, Active = 1 };
+    // A recommendation from the HAL, not whether Night extension or low-light boost is enabled.
+    enum class NightModeIndicator { Unknown = 0, NotRecommended = 1, Recommended = 2 };
     // CameraState: the camera's lifecycle (opening as soon as it is made) and why it failed.
     struct CameraState {
         enum class Type { PendingOpen, Opening, Open, Closing, Closed };
@@ -206,6 +211,7 @@ namespace kiln::media {
         LowLightBoostState lowLightBoost = LowLightBoostState::Off;
         // Reported by the HAL for explicit stabilization requests, not inferred from support.
         std::optional<StabilizationMode> stabilization;
+        NightModeIndicator nightModeIndicator = NightModeIndicator::Unknown;
         bool operator==(const CameraState&) const = default;
     };
 
@@ -508,6 +514,7 @@ namespace kiln::media {
         int requestTorchStrength = 0; // Strength on the submitted repeating request, not actual flash power.
         int requestAeMode = -1, resultAeMode = -1, lowLightBoost = -1; // Absent until the host reads Camera2 metadata.
         std::optional<StabilizationMode> stabilization;
+        std::optional<int> nightModeIndicator; // An absent key leaves the last recommendation unchanged.
     };
     // camera2's states kiln reads.
     inline constexpr int kAfStateInactive = 0, kAfStatePassiveScan = 1, kAfStatePassiveFocused = 2, kAfStateActiveScan = 3,
@@ -660,6 +667,7 @@ namespace kiln::media {
         kiln::Function<bool(const std::string& mimeType, ui::IntSize size)> encodesVideoSize;
         kiln::Function<bool()> supportsHlgDisplay;
         kiln::Function<std::uint64_t(const std::string&, ui::IntSize preview, const HdrVideoSelection* video, Callbacks)> openHlgPreview;
+        kiln::Function<bool()> mustPlayShutterSound;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();

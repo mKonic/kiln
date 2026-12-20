@@ -1690,6 +1690,14 @@ typedef struct kiln_camera_low_light_boost {
 } kiln_camera_low_light_boost;
 KILN_API void kiln_camera_get_low_light_boost(kiln_camera* camera, kiln_camera_low_light_boost* out);
 KILN_API void kiln_camera_enable_low_light_boost(kiln_camera* camera, bool on, kiln_fn_camera_done done);
+typedef enum kiln_camera_night_mode_indicator {
+    KILN_CAMERA_NIGHT_UNKNOWN = 0, KILN_CAMERA_NIGHT_NOT_RECOMMENDED = 1, KILN_CAMERA_NIGHT_RECOMMENDED = 2
+} kiln_camera_night_mode_indicator;
+KILN_API bool kiln_camera_supports_night_mode_indicator(const char* camera_id);
+/* Live HAL recommendation (kiln_camera_night_mode_indicator), not the active extension. */
+KILN_API int32_t kiln_camera_get_night_mode_indicator(kiln_camera* camera);
+/* Queries device policy. Does not play any sound. */
+KILN_API bool kiln_camera_must_play_shutter_sound(void);
 KILN_API void kiln_camera_set_exposure_compensation_index(kiln_camera* camera, int32_t index, kiln_fn_camera_done done);
 /* Focuses (AF) and meters (AE, AWB) on a point normalized in the camera's frame; done gets
  * whether it focused (kiln_fn_bool; false on failure too). */

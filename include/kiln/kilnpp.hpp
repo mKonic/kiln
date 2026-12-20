@@ -741,6 +741,13 @@ namespace kpp {
         void enableLowLightBoost(bool on, Callback<kiln_fn_camera_done> done = {}) {
             kiln_camera_enable_low_light_boost(m_C, on, done.release());
         }
+        static bool supportsNightModeIndicator(const char* cameraId) {
+            return kiln_camera_supports_night_mode_indicator(cameraId);
+        }
+        kiln_camera_night_mode_indicator nightModeIndicator() const {
+            return kiln_camera_night_mode_indicator(kiln_camera_get_night_mode_indicator(m_C));
+        }
+        static bool mustPlayShutterSound() { return kiln_camera_must_play_shutter_sound(); }
         void setExposureCompensationIndex(int32_t i, Callback<kiln_fn_camera_done> done = {}) {
             kiln_camera_set_exposure_compensation_index(m_C, i, done.release());
         }

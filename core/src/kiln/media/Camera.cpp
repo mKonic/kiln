@@ -37,6 +37,7 @@ namespace kiln::media {
     const CameraHost& GetCameraHost() { return Host(); }
 
     std::vector<CameraInfo> Cameras() { return Host().cameras ? Host().cameras() : std::vector<CameraInfo>{}; }
+    bool MustPlayShutterSound() { return Host().mustPlayShutterSound && Host().mustPlayShutterSound(); }
 
     std::optional<CameraInfo> FindCamera(LensFacing facing) {
         for (CameraInfo& c : Cameras()) if (c.facing == facing) return std::move(c);
@@ -708,6 +709,13 @@ namespace kiln::media {
             const auto activeRecording = recording.lock();
             return HasPreview() || outputs.analysisSize.width > 0 || (activeRecording && !activeRecording->finished);
         }
+        bool HasNightModeRequestOutput() const {
+            return HasTorchRequestOutput() || (Extended() && HasSessionPreview());
+        }
+        void ResetNightModeIndicator() {
+            if (state.Value().nightModeIndicator != NightModeIndicator::Unknown)
+                SetState([](CameraState& s) { s.nightModeIndicator = NightModeIndicator::Unknown; });
+        }
         bool HasExtensionZoom() const { return info.zoomRatioControl || extensionControls.cropRegion; }
         bool HasExtensionMetering() const { return info.maxAfRegions > 0 || info.maxAeRegions > 0 || info.maxAwbRegions > 0; }
 
@@ -1056,6 +1064,7 @@ namespace kiln::media {
             auto screenShot = inflight && inflight->screenLighting ? std::exchange(inflight, {}) : nullptr;
             const bool configured = ConfigureOutputs();
             const bool missing = !configured || !HasTorchRequestOutput();
+            if (!configured || !HasNightModeRequestOutput()) ResetNightModeIndicator();
             auto strengthOp = missing ? std::exchange(torchStrengthDone, {}) : CameraDone{};
             auto boostOp = missing ? std::exchange(lowLightBoostDone, {}) : CameraDone{};
             if (missing && lowLightBoost)
@@ -1185,6 +1194,7 @@ namespace kiln::media {
         // The camera is gone: pending operations fail as CameraX's do when it closes.
         void Lost() {
             open = false;
+            ResetNightModeIndicator();
             UpdateAnalysisView();
             rotationSensor.Reset();
             sensorRotation.reset();
@@ -1284,6 +1294,12 @@ namespace kiln::media {
                 if (torchOp) torchOp(std::nullopt);
                 if (cancel) cancel(std::nullopt);
                 if (!open || r.requestRevision != requestRevision) return;
+            }
+            if (const auto value = r.nightModeIndicator; value && info.nightModeIndicatorAvailable && HasNightModeRequestOutput()) {
+                const auto indicator = *value == int(NightModeIndicator::Recommended) ? NightModeIndicator::Recommended :
+                    *value == int(NightModeIndicator::NotRecommended) ? NightModeIndicator::NotRecommended : NightModeIndicator::Unknown;
+                if (state.Value().nightModeIndicator != indicator)
+                    SetState([&](CameraState& s) { s.nightModeIndicator = indicator; });
             }
             if (stabilization && r.stabilization && state.Value().stabilization != r.stabilization)
                 SetState([&](CameraState& s) { s.stabilization = r.stabilization; });
@@ -1443,6 +1459,7 @@ namespace kiln::media {
             if (!Host().bindRecordingSource(m_State->handle, 0))
                 return CameraError{ CameraError::Kind::IllegalState, "The camera cannot detach the recording stream." };
             source->recording.reset();
+            if (!source->HasNightModeRequestOutput()) source->ResetNightModeIndicator();
             m_State->source.reset();
         }
         return {};
@@ -2835,7 +2852,13 @@ namespace kiln::media {
                 s->UpdateStats(stats);
                 s->Emit(VideoRecordEvent::Type::Status);
             },
-            .onFinished = [owner](VideoRecordEvent::Error e, std::string message, std::string uri) { owner->Finish(e, std::move(message), std::move(uri)); },
+            .onFinished = [owner](VideoRecordEvent::Error e, std::string message, std::string uri) {
+                if (auto camera = owner->source.lock(); camera && camera->recording.lock() == owner) {
+                    camera->recording.reset();
+                    if (!camera->HasNightModeRequestOutput()) camera->ResetNightModeIndicator();
+                }
+                owner->Finish(e, std::move(message), std::move(uri));
+            },
             .onFinalStats = [owner](const RecordingStats& stats) { if (!owner->finished) owner->UpdateStats(stats); },
         });
         if (!state->handle) return fail(VideoRecordEvent::Error::RecorderError, "The recorder cannot start.");

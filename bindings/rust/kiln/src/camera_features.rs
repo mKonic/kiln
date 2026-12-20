@@ -116,6 +116,30 @@ pub fn camera_supports_stabilization(id: &str, mode: StabilizationMode) -> bool 
     unsafe { sys::kiln_camera_supports_stabilization(id.ptr(), mode as i32) }
 }
 
+/// The HAL can report when the Night extension would help; this is not an active mode.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NightModeIndicator { Unknown, NotRecommended, Recommended }
+
+pub fn camera_supports_night_mode_indicator(id: &str) -> bool {
+    let id = CStrBuf::new(id);
+    unsafe { sys::kiln_camera_supports_night_mode_indicator(id.ptr()) }
+}
+
+/// Device shutter-sound policy. Does not play the sound.
+pub fn camera_must_play_shutter_sound() -> bool {
+    unsafe { sys::kiln_camera_must_play_shutter_sound() }
+}
+
+impl crate::Camera {
+    pub fn night_mode_indicator(&self) -> NightModeIndicator {
+        match unsafe { sys::kiln_camera_get_night_mode_indicator(self.0) } {
+            1 => NightModeIndicator::NotRecommended,
+            2 => NightModeIndicator::Recommended,
+            _ => NightModeIndicator::Unknown,
+        }
+    }
+}
+
 impl Camera {
     /// The mode reported by the camera, or `None` without a result for an explicit request.
     pub fn stabilization(&self) -> Option<StabilizationMode> {

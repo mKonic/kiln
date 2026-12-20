@@ -425,6 +425,21 @@ namespace kiln::android {
             return affected;
         }
 
+        // Android 16 camera metadata added this INT32 result after EXTENSION_CURRENT_TYPE.
+        // Older NDK headers do not publish its name, but can read the standard tag by ID.
+        constexpr std::uint32_t kNightModeIndicator = ACAMERA_EXTENSION_START + 2;
+
+        bool MustPlayAndroidShutterSound() {
+            try {
+                auto* env = jvm::Env();
+                static const auto type = jvm::FindClass("dev/kiln/KilnCameraMetadata");
+                const auto method = jvm::detail::StaticMethod(env, type.get(), "mustPlayShutterSound", "()Z");
+                const bool required = env->CallStaticBooleanMethod(type.get(), method);
+                jvm::Check(env);
+                return required;
+            } catch (const std::exception&) { return false; }
+        }
+
         std::vector<media::CameraInfo> ListCameras() {
             std::vector<media::CameraInfo> out;
             ACameraIdList* ids = nullptr;
@@ -485,6 +500,10 @@ namespace kiln::android {
                     std::ranges::find(info.aeModes, ACAMERA_CONTROL_AE_MODE_ON_LOW_LIGHT_BOOST_BRIGHTNESS_PRIORITY) != info.aeModes.end();
                 if (get(ACAMERA_CONTROL_AE_LOCK_AVAILABLE)) info.aeLockAvailable = e.data.u8[0] == ACAMERA_CONTROL_AE_LOCK_AVAILABLE_TRUE;
                 if (get(ACAMERA_CONTROL_AWB_LOCK_AVAILABLE)) info.awbLockAvailable = e.data.u8[0] == ACAMERA_CONTROL_AWB_LOCK_AVAILABLE_TRUE;
+                if (android_get_device_api_level() >= 36 && get(ACAMERA_REQUEST_AVAILABLE_RESULT_KEYS) && e.type == ACAMERA_TYPE_INT32) {
+                    const std::span keys(e.data.i32, e.count);
+                    info.nightModeIndicatorAvailable = std::ranges::find(keys, std::int32_t(kNightModeIndicator)) != keys.end();
+                }
                 ReadMaximumResolution(info, meta);
                 ACameraMetadata_free(meta);
                 info.jpegRSizes = JpegRSizes(info.id);
@@ -597,6 +616,9 @@ namespace kiln::android {
             auto frame = FrameResult(result);
             if (Repeating && ACameraMetadata_getConstEntry(result, ACAMERA_CONTROL_VIDEO_STABILIZATION_MODE, &e) == ACAMERA_OK &&
                 e.count && e.data.u8[0] <= 2) frame.stabilization = media::StabilizationMode(e.data.u8[0]);
+            if (Repeating && android_get_device_api_level() >= 36 &&
+                ACameraMetadata_getConstEntry(result, kNightModeIndicator, &e) == ACAMERA_OK && e.type == ACAMERA_TYPE_INT32 && e.count)
+                frame.nightModeIndicator = e.data.i32[0];
             frame.requestRevision = RequestRevision(request);
             if (Repeating && frame.requestRevision) {
                 if (ACaptureRequest_getConstEntry(request, ACAMERA_FLASH_STRENGTH_LEVEL, &e) == ACAMERA_OK && e.count)
@@ -2090,6 +2112,7 @@ namespace kiln::android {
         InstallConcurrentCameraQuery();
         media::CameraHost h;
         h.cameras = ListCameras;
+        h.mustPlayShutterSound = MustPlayAndroidShutterSound;
         h.physicalCameras = PhysicalCameraInfos;
         h.open = Open;
         h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) {
