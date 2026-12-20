@@ -1689,7 +1689,9 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
 ```
 
 * **State.** `StateFlow()` reports whether the camera is open, why it failed, and its zoom,
-  exposure and torch.
+  exposure and torch. If a mounted preview does not supply a surface within five seconds,
+  the opening camera reports `StreamConfig`. Recreate the camera binding to retry. A camera
+  bound without a preview does not wait for one.
 * **Controls.** `SetZoomRatio`, `SetLinearZoom`, `EnableTorch`,
   `SetExposureCompensationIndex`, `StartFocusAndMetering` and `CancelFocusAndMetering` follow
   CameraX's rules:

@@ -4335,3 +4335,67 @@ TEST(RecordingFramesAreTimedByUptimeAsCameraX) {
     CHECK(direct.SensorToUptime(99 * kSecond + kAsleep, true) == 99 * kSecond);
     CHECK(direct.SensorToUptime(99 * kSecond, false) == 99 * kSecond);
 }
+
+TEST(CameraBoundPreviewTimesOutWithoutSurfaceAndKeepsItsStreamConfigError) {
+    auto& main = rt::Dispatcher::Main();
+    struct Clock {
+        rt::Dispatcher& d;
+        bool prior = d.VirtualTime();
+        explicit Clock(rt::Dispatcher& dispatcher) : d(dispatcher) { d.SetVirtualTime(true); }
+        ~Clock() { d.RunPending(); d.SetVirtualTime(prior); }
+        void Advance(int ms) { d.RunPending(); d.AdvanceTimeBy(std::chrono::milliseconds(ms)); d.RunPending(); }
+    } clock(main);
+    FakeCamera fake;
+    fake.Install();
+    int surface = 0;
+    {
+        Camera camera("0");
+        auto binding = camera.PreviewBinding(CameraPreviewStream::Primary);
+        auto first = binding.beginSurfaceSetup();
+        auto second = binding.beginSurfaceSetup();
+        CHECK(first && second);
+        fake.callbacks.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Opening && !fake.configures);
+        first.reset();
+        clock.Advance(4999);
+        CHECK(camera.State().error == CameraState::Error::None && !fake.closes);
+        clock.Advance(1);
+        CHECK(camera.State().type == CameraState::Type::Opening && camera.State().error == CameraState::Error::StreamConfig &&
+            camera.State().errorMessage.find("5000 ms") != std::string::npos && fake.closes == 1);
+        fake.callbacks.onError(CameraState::Error::OtherRecoverable, "old graph");
+        fake.callbacks.onOpened();
+        binding.update({&surface}, camera.PreviewSize(), true);
+        CHECK(camera.State().error == CameraState::Error::StreamConfig && !fake.configures && fake.closes == 1);
+    }
+    {
+        Camera camera("0");
+        auto binding = camera.PreviewBinding(CameraPreviewStream::Primary);
+        auto waiting = binding.beginSurfaceSetup();
+        fake.callbacks.onOpened();
+        clock.Advance(3000);
+        binding.update({&surface}, camera.PreviewSize(), true);
+        CHECK(camera.State().type == CameraState::Type::Open && camera.State().error == CameraState::Error::None &&
+            fake.configures == 1 && fake.outputs.preview.nativeWindow == &surface);
+        clock.Advance(3000);
+        CHECK(camera.State().error == CameraState::Error::None && fake.closes == 1);
+    }
+    {
+        Camera camera("0");
+        auto waiting = camera.PreviewBinding(CameraPreviewStream::Primary).beginSurfaceSetup();
+        fake.callbacks.onOpened();
+        clock.Advance(2000);
+        waiting.reset();
+        main.RunPending();
+        CHECK(camera.State().type == CameraState::Type::Open && fake.configures == 2);
+        clock.Advance(4000);
+        CHECK(camera.State().error == CameraState::Error::None && fake.closes == 2);
+    }
+    {
+        Camera camera("0");
+        // Inspecting the binding doesn't opt into a mounted viewfinder.
+        auto binding = camera.PreviewBinding(CameraPreviewStream::Primary);
+        fake.callbacks.onOpened();
+        clock.Advance(5000);
+        CHECK(camera.State().type == CameraState::Type::Open && fake.configures == 3 && fake.closes == 3);
+    }
+}

@@ -648,6 +648,9 @@ namespace kiln::media {
             std::shared_ptr<void> owner;
         };
         std::optional<HlgDisplay> pendingHlgDisplay;
+        rt::Job previewSetupTimer;
+        int previewSetupLeases = 0;
+        bool deviceReadyForPreview = false, previewSetupTimedOut = false;
         ui::PlatformSurface sharedPreview;
         // The effect for each output, and the stage that applies the preview's when the shared stream
         // also goes to recordings it isn't for.
@@ -1217,8 +1220,64 @@ namespace kiln::media {
                 .dynamicRange = {DynamicRangeEncoding::Hlg, 10}, .cameraProfile = hlgPreviewProfile };
         }
 
+        bool InitialPreviewSurfaceReady() const {
+            if (hlgShared) return pendingHlgDisplay && pendingHlgDisplay->surface.nativeWindow;
+            return sharedSize.width > 0 ? sharedPreview.nativeWindow : outputs.preview.nativeWindow;
+        }
+
+        // UseCaseSurfaceManager: only a bound Preview waits. A camera used exclusively for an
+        // analyzer, still capture or recording does not have an unfulfilled preview request.
+        std::shared_ptr<void> BeginPreviewSurfaceSetup() {
+            if (group || !handle || previewSetupTimedOut || InitialPreviewSurfaceReady() ||
+                    state.Value().type != CameraState::Type::Opening) return {};
+            if (previewSetupLeases++ == 0) {
+                previewSetupTimer = rt::Launch(rt::Dispatcher::Main(), [](std::weak_ptr<Impl> pending) -> rt::Task<> {
+                    co_await rt::Delay(5000);
+                    if (auto camera = pending.lock(); camera && camera->handle && camera->previewSetupLeases > 0 &&
+                        !camera->InitialPreviewSurfaceReady() && camera->state.Value().type == CameraState::Type::Opening) {
+                        camera->previewSetupTimedOut = true;
+                        camera->deviceReadyForPreview = false;
+                        const auto handle = std::exchange(camera->handle, 0);
+                        if (Host().close) Host().close(handle);
+                        // Remain OPENING with a sticky stream-config error until this binding is
+                        // closed or replaced. The timed-out graph cannot accept a late surface.
+                        camera->SetState([](CameraState& s) {
+                            s.error = CameraState::Error::StreamConfig;
+                            s.errorMessage = "The preview surface was not ready within 5000 ms.";
+                        });
+                    }
+                }(weak_from_this()));
+            }
+            struct Lease {
+                explicit Lease(std::weak_ptr<Impl> camera) : owner(std::move(camera)) {}
+                std::weak_ptr<Impl> owner;
+                ~Lease() {
+                    if (auto camera = owner.lock(); camera && --camera->previewSetupLeases == 0) {
+                        camera->previewSetupTimer.Cancel();
+                        rt::Dispatcher::Main().Post([pending = owner] {
+                            if (auto current = pending.lock()) current->TryOpenAfterPreviewSetup();
+                        });
+                    }
+                }
+            };
+            return std::make_shared<Lease>(weak_from_this());
+        }
+
+        bool TryOpenAfterPreviewSetup() {
+            if (!deviceReadyForPreview || previewSetupTimedOut || (previewSetupLeases && !InitialPreviewSurfaceReady())) return false;
+            OnOpened();
+            return true;
+        }
+
         void OnOpened() {
             if (group) { group->Opened(groupSlot); return; }
+            if (previewSetupTimedOut) return;
+            if (previewSetupLeases && !InitialPreviewSurfaceReady()) {
+                deviceReadyForPreview = true;
+                return;
+            }
+            deviceReadyForPreview = false;
+            previewSetupTimer.Cancel();
             const bool explicitOutputs = RequiresExplicitOutputs();
             if (explicitOutputs && !handle) return;
             open = true;
@@ -1248,6 +1307,7 @@ namespace kiln::media {
             const auto stage = hlgSharedStage;
             if (!stage) {
                 pendingHlgDisplay = display.surface.nativeWindow ? std::optional(std::move(display)) : std::nullopt;
+                TryOpenAfterPreviewSetup();
                 return true;
             }
             return stage->SetDisplay(display.surface, display.size, display.rotation, std::move(display.owner));
@@ -1262,6 +1322,7 @@ namespace kiln::media {
             });
         }
         void OnError(CameraState::Error e, std::string message) {
+            if (previewSetupTimedOut) return; // errors from the retired graph cannot replace the timeout
             const bool fatal = e != CameraState::Error::OtherRecoverable;
             if (group && fatal) { group->Stop(e, message); return; }
             if (group && group->stopped) return;
@@ -1284,6 +1345,8 @@ namespace kiln::media {
         // The camera is gone: pending operations fail as CameraX's do when it closes.
         void Lost() {
             open = false;
+            deviceReadyForPreview = false;
+            previewSetupTimer.Cancel();
             ResetRepeatingMetadata();
             UpdateAnalysisView();
             rotationSensor.Reset();
@@ -3034,10 +3097,16 @@ namespace kiln::media {
                     camera->UpdateAnalysisView();
                 }
             };
+        if (stream == CameraPreviewStream::Primary)
+            binding.beginSurfaceSetup = [weak = std::weak_ptr(m_Impl)]() -> std::shared_ptr<void> {
+                if (auto camera = weak.lock()) return camera->BeginPreviewSurfaceSetup();
+                return {};
+            };
         return binding;
     }
     void Camera::Impl::SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size, CameraPreviewStream stream, bool embedded) {
         auto& m = *this;
+        if (m.previewSetupTimedOut) return;
         if (m.hlgShared) {
             if (surface.nativeWindow) m.OnError(CameraState::Error::StreamConfig, "The HLG group needs its display view.");
             return;
@@ -3066,6 +3135,7 @@ namespace kiln::media {
                 return;
             }
             m.sharedPreview = surface;
+            m.TryOpenAfterPreviewSetup();
             return;
         }
         auto& window = secondary ? m.outputs.secondaryPreview : m.outputs.preview;
@@ -3091,7 +3161,7 @@ namespace kiln::media {
         window = surface;
         dimensions = size;
         if (!secondary) m.outputs.embeddedPreview = embedded;
-        m.Configure();
+        if (!m.TryOpenAfterPreviewSetup()) m.Configure();
         if (detach && !m.HasPreview()) {
             m.OnExtensionRequestError(m.requestRevision, "The extension preview was detached.");
             if (!m.HasPreview()) m.CancelFocusNow();

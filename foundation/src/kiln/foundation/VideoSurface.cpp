@@ -131,6 +131,9 @@ namespace kiln::foundation {
             void Update() const { if (window.nativeWindow) publish(window, visible ? element : ui::IntSize{}, rotation); }
         };
         const auto key = rt::Key(std::int64_t(binding.key));
+        if (binding.beginSurfaceSetup) c.DisposableEffect({}, [begin = std::move(binding.beginSurfaceSetup)] {
+            return [setup = begin()] {};
+        }, key);
         std::shared_ptr<PreviewGeometry> geometry;
         if (binding.geometry) {
             geometry = c.Remember<std::shared_ptr<PreviewGeometry>>([&] {

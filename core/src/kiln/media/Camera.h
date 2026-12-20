@@ -747,6 +747,9 @@ namespace kiln::media {
             bool hlgDisplayProcessed = false;
             // Only present for the selected analysis viewfinder. Empty size means not visible.
             kiln::Function<void(ui::PlatformSurface, ui::IntSize, int rotation)> geometry;
+            // The mounted Preview use case expects a surface. Dropping this lease cancels setup
+            // if no other preview is mounted; simply inspecting the binding does not start it.
+            kiln::Function<std::shared_ptr<void>()> beginSurfaceSetup;
         };
     }
 
