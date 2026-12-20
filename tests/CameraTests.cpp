@@ -4727,3 +4727,52 @@ TEST(CameraViewPortUltraHdrExifPreservesTheEncoderMpfOffsetBase) {
         CHECK(rejected);
     }
 }
+
+TEST(CameraVideoViewPortUsesSensorSizeForTheProducerAndAlignedCropForTheEncoder) {
+    FakeCamera fake;
+    fake.info.previewSizes = {{640,480}, {1280,720}};
+    fake.Install();
+    auto host = GetCameraHost();
+    auto compositor = std::make_shared<FakeStage>();
+    std::optional<RecordingConfig> config;
+    RecordingCallbacks recorderCallbacks;
+    int codecQueries = 0;
+    host.createCompositor = [&](std::span<const ui::IntSize> input, kiln::Function<void()>) {
+        CHECK((input.size() == 1 && input.front() == ui::IntSize{1280,720}));
+        return compositor;
+    };
+    host.selectRecordingCrop = [&](std::string_view mime, ui::IntSize desired, ui::IntSize maximum, int rate) {
+        ++codecQueries;
+        CHECK((mime == "video/avc" && desired == ui::IntSize{720,720} && maximum == ui::IntSize{1280,720} && rate == 30));
+        return CameraHost::RecordingCropEncoder{"viewport.encoder", {718,720}};
+    };
+    host.startRecording = [&](std::uint64_t, const RecordingConfig& requested, RecordingCallbacks callbacks) {
+        config = requested;
+        recorderCallbacks = std::move(callbacks);
+        return std::uint64_t(9);
+    };
+    host.stopRecording = [&](std::uint64_t) { recorderCallbacks.onFinished(VideoRecordEvent::Error::None, {}, "view.mp4"); };
+    SetCameraHost(std::move(host));
+    const ResolutionSelector preview{.strategy=ResolutionStrategy{{640,480}, ResolutionFallback::None}};
+    Camera camera("0", {.videoCapture=VideoCaptureOptions{.qualitySelector={{Quality::Hd}, FallbackRule::None}},
+        .previewResolutionSelector=preview,
+        .viewPort=CameraViewPort{.aspectRatio={1,1}, .targetRotationDegrees=90, .scale=ViewPortScale::FillStart}});
+    CHECK(fake.callbacks.onOpened);
+    if (!fake.callbacks.onOpened) return;
+    int window = 0;
+    const auto binding = camera.PreviewBinding(CameraPreviewStream::Primary);
+    binding.update({&window}, camera.PreviewSize(), true);
+    fake.callbacks.onOpened();
+    const ui::IntRect previewCrop{0,60,360,420};
+    CHECK(camera.PreviewCropFlow().Value() == previewCrop);
+    auto recording = camera.StartRecording({.file="view.mp4"}, false, {});
+    CHECK(codecQueries == 1 && config);
+    if (!config) return;
+    CHECK((config->sensorInputSize == ui::IntSize{1280,720} && config->size == ui::IntSize{718,720}));
+    CHECK((config->sensorCrop == ui::IntRect{1,0,719,720} && config->processor == compositor));
+    CHECK(config->viewportEncoder == "viewport.encoder" && config->orientationHint == 90);
+    binding.update({&window}, {}, false);
+    binding.update({&window}, camera.PreviewSize(), true);
+    CHECK(camera.PreviewCropFlow().Value() == previewCrop && codecQueries == 1);
+    recording.Stop();
+}

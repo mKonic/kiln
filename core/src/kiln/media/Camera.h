@@ -583,6 +583,11 @@ namespace kiln::media {
             bool operator==(const HdrEncoder&) const = default;
         };
         std::optional<HdrEncoder> hdrEncoder;
+        // A ViewPort processor receives the actual sensor-sized Camera2 output and draws
+        // its crop to the independently sized encoder. Empty for ordinary direct recording.
+        ui::IntSize sensorInputSize;
+        ui::IntRect sensorCrop;
+        std::string viewportEncoder;
         bool operator==(const RecordingConfig&) const = default;
     };
     struct RecordingCallbacks {
@@ -694,6 +699,9 @@ namespace kiln::media {
         kiln::Function<std::vector<std::uint8_t>(const gfx::ImageBitmap& image, int quality)> encodeJpeg;   // any thread
         // Input rectangle is in the actual (unoriented) JPEG raster. The new JPEG must still have a gain map.
         kiln::Function<std::vector<std::uint8_t>(std::span<const std::uint8_t>, ui::IntRect, int quality)> cropUltraHdrJpeg;
+        struct RecordingCropEncoder { std::string name; ui::IntSize size; };
+        // Both sizes are in codec (not camera/display) buffer orientation.
+        kiln::Function<std::optional<RecordingCropEncoder>(std::string_view mime, ui::IntSize desired, ui::IntSize maximum, int frameRate)> selectRecordingCrop;
         kiln::Function<detail::RecordingEncoders()> recordingEncoders;
         // Whether an encoder of this type takes the size, upright or on its side.
         kiln::Function<bool(const std::string& mimeType, ui::IntSize size)> encodesVideoSize;

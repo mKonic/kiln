@@ -94,7 +94,17 @@ final class KilnCameraCompositor implements AutoCloseable {
     void setOutput(int slot, Surface window, int[] transforms) { setOutput(slot, window, transforms, false); }
 
     void setOutput(int slot, Surface window, int[] transforms, boolean timestamped) {
+        if (window != null && (transforms == null || (transforms.length != inputs.length && transforms.length != inputs.length * 5)))
+            throw new IllegalArgumentException("Camera output needs one transform per input");
         invoke(() -> {
+            if (window != null && transforms.length == inputs.length * 5) {
+                for (int i = 0; i < inputs.length; ++i) {
+                    int left = transforms[5*i+1], top = transforms[5*i+2], right = transforms[5*i+3], bottom = transforms[5*i+4];
+                    boolean unset = left == 0 && top == 0 && right == 0 && bottom == 0;
+                    if (!unset && (left < 0 || top < 0 || right <= left || bottom <= top || right > inputs[i].width || bottom > inputs[i].height))
+                        throw new IllegalArgumentException("Camera output crop is outside its input");
+                }
+            }
             if (renderFailed && window != null) throw new IllegalStateException("The camera compositor has failed");
             Output out = outputs[slot];
             if (window != out.window) {

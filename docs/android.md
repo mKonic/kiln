@@ -1703,8 +1703,10 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   common field of view or crop it with center, start or end alignment. The preview displays that
   crop, analysis reports it in `ImageFrame::cropRect`, and an in-memory JPEG reports the crop in
   encoded pixel coordinates without changing its bytes. Saving crops the JPEG and keeps its EXIF
-  orientation and, for Ultra HDR, its gain map. Video, HLG viewfinders, RAW, extensions, physically
-  routed streams and surface effects do not accept this option. C exposes
+  orientation and, for Ultra HDR, its gain map. Ordinary SDR recording uses this same crop, sized
+  to the encoder's supported pixel alignment. Hiding the preview does not resize a running
+  encoder. Persistent or constrained high-speed recording, HDR video and HLG viewfinders, RAW,
+  extensions, physically routed streams and surface effects do not accept this option. C exposes
   `kiln_remember_camera_with_view_port` and `kiln_camera_take_picture_with_crop`; kiln++ and Rust
   have corresponding configured camera and picture callbacks.
 * **Controls.** `SetZoomRatio`, `SetLinearZoom`, `EnableTorch`,

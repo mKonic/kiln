@@ -291,21 +291,35 @@ final class KilnCameraCompositorGl implements AutoCloseable {
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
         GLES20.glUniform1i(image, 0);
         final int first = inputs.length == 2 && layers[1].z < layers[0].z ? 1 : 0;
-        drawLayer(inputs[first], layers[first], transforms[first]);
-        if (inputs.length == 2) drawLayer(inputs[1 - first], layers[1 - first], transforms[1 - first]);
+        final int stride = transforms.length == inputs.length ? 1 : 5;
+        drawLayer(inputs[first], layers[first], transforms, first * stride, stride);
+        if (inputs.length == 2) drawLayer(inputs[1 - first], layers[1 - first], transforms, (1 - first) * stride, stride);
     }
 
-    private void drawLayer(Input input, Layer layer, int transform) {
-        final int rotation = Math.floorMod(transform, 360);
-        final boolean mirrored = transform >= 360;
+    private void drawLayer(Input input, Layer layer, int[] transforms, int take, int stride) {
+        final int rotation = Math.floorMod(transforms[take], 360);
+        final boolean mirrored = transforms[take] >= 360;
+        int left = 0, bottom = input.height, width = input.width, height = input.height;
+        if (stride == 5 && transforms[take + 3] > transforms[take + 1] && transforms[take + 4] > transforms[take + 2]) {
+            left = transforms[take + 1];
+            bottom = transforms[take + 4];
+            width = transforms[take + 3] - left;
+            height = bottom - transforms[take + 2];
+        }
         final float w = extent[0] * Math.abs(layer.sx), h = extent[1] * Math.abs(layer.sy);
         if (w <= 0 || h <= 0 || layer.opacity <= 0) return;
         final float shortSide = Math.min(w, h);
         // Crop in the rotated input's axes, then map back to the source buffer.
         boolean quarterTurn = rotation % 180 != 0;
-        float sourceAspect = quarterTurn ? (float)input.height / input.width : (float)input.width / input.height;
+        float sourceAspect = quarterTurn ? (float)height / width : (float)width / height;
         float destAspect = w / h;
         Matrix.setIdentityM(outputToInput, 0);
+        // Shader positions are bottom-left, Camera2 crop rectangles are top-left. The
+        // SurfaceTexture matrix subsequently applies its own GL Y flip and HAL buffer crop.
+        if (left != 0 || bottom != input.height || width != input.width || height != input.height) {
+            Matrix.translateM(outputToInput, 0, (float)left / input.width, 1f - (float)bottom / input.height, 0);
+            Matrix.scaleM(outputToInput, 0, (float)width / input.width, (float)height / input.height, 1);
+        }
         Matrix.translateM(outputToInput, 0, .5f, .5f, 0);
         Matrix.rotateM(outputToInput, 0, rotation, 0, 0, 1);
         Matrix.scaleM(outputToInput, 0, Math.min(1, destAspect / sourceAspect) * (mirrored ? -1 : 1),

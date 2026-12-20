@@ -77,12 +77,16 @@ namespace kiln::android {
                     if (replace && window && !local) return false;
                     jvm::Global<jobject> next(local.get(), env);
                     jvm::Check(env);
-                    std::array<jint, 2> packed{};
+                    std::array<jint, 10> packed{};
                     for (std::size_t i = 0; i < count; ++i) {
-                        const int rotation = (transforms[i].rotation % 360 + 360) % 360;
-                        packed[i] = rotation + (transforms[i].mirror ? 360 : 0);
+                        const auto& [rotation, mirror, crop] = transforms[i];
+                        packed[5 * i] = (rotation % 360 + 360) % 360 + (mirror ? 360 : 0);
+                        packed[5 * i + 1] = crop.left;
+                        packed[5 * i + 2] = crop.top;
+                        packed[5 * i + 3] = crop.right;
+                        packed[5 * i + 4] = crop.bottom;
                     }
-                    auto data = Ints(env, std::span(packed).first(count));
+                    auto data = Ints(env, std::span(packed).first(count * 5));
                     auto setOutput = jvm::detail::Method(env, Bridge(env), "setOutput", "(ILandroid/view/Surface;[IZ)V");
                     env->CallVoidMethod(peer.get(), setOutput, jint(slot), replace ? next.get() : outputSurfaces[slot].get(), data.get(), jboolean(timestamped));
                     jvm::Check(env);

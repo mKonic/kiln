@@ -1775,7 +1775,8 @@ namespace kiln::android {
         bool AttachDirectEncoder(const std::shared_ptr<Recorder>& r, std::uint64_t camera) {
             // The processor forwards the SurfaceTexture's sensor time even on API 31/32,
             // which cannot request a monotonic output timestamp base.
-            const bool sensorClock = r->config.persistent || UsesSensorRecordingClock(camera);
+            const bool viewport = !r->config.sensorCrop.Empty();
+            const bool sensorClock = r->config.persistent || UsesSensorRecordingClock(camera) || viewport;
             SensorVideoSource source{ .recording = r->id, .persistent = r->config.persistent };
             if (sensorClock) {
                 source.started = [weak = std::weak_ptr(r)](std::int64_t sensorNs, bool realtime) {
@@ -1791,10 +1792,11 @@ namespace kiln::android {
                     return true;
                 };
             }
-            const bool hdrEffect = r->config.hdrEncoder && r->processor;
-            if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->CameraTarget() }, r->config.size, [id = r->id] {
+            const bool processedTarget = (r->config.hdrEncoder && r->processor) || viewport;
+            const auto sensorSize = viewport ? r->config.sensorInputSize : r->config.size;
+            if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->CameraTarget() }, sensorSize, [id = r->id] {
                     StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
-                }, sensorClock || hdrEffect ? &source : nullptr, hdrEffect)) return false;
+                }, sensorClock || processedTarget ? &source : nullptr, processedTarget)) return false;
             r->sourceReleased = std::move(source.released);
             if (sensorClock) {
                 std::lock_guard lock(r->muxMutex);
@@ -1906,6 +1908,22 @@ namespace kiln::android {
             } catch (const std::exception&) { return false; }
         }
 
+        std::optional<media::CameraHost::RecordingCropEncoder> SelectRecordingCrop(std::string_view mime, ui::IntSize desired,
+                ui::IntSize maximum, int frameRate) {
+            try {
+                auto* env = jvm::Env();
+                static const auto cls = jvm::FindClass("dev/kiln/KilnCameraRecordingCrop");
+                const auto query = jvm::detail::StaticMethod(env, cls.get(), "select", "(Ljava/lang/String;Ljava/lang/String;IIIII)[Ljava/lang/String;");
+                const auto type = jvm::ToJava(env, mime), any = jvm::ToJava(env, "");
+                const jvm::Local<jobject> data(env->CallStaticObjectMethod(cls.get(), query, type.get(), any.get(),
+                    jint(desired.width), jint(desired.height), jint(maximum.width), jint(maximum.height), jint(frameRate)), env);
+                jvm::Check(env);
+                const auto parts = RecordingStrings(env, data.get());
+                if (parts.size() == 3) return media::CameraHost::RecordingCropEncoder{parts[0], {std::atoi(parts[1].c_str()), std::atoi(parts[2].c_str())}};
+            } catch (const std::exception& e) { __android_log_print(ANDROID_LOG_WARN, "kiln", "Camera viewport encoder selection: %s", e.what()); }
+            return {};
+        }
+
         std::uint64_t StartRecording(std::uint64_t camera, const media::RecordingConfig& config, media::RecordingCallbacks callbacks) {
             const auto d = Find(camera);
             const auto extClock = IsExtensionCamera(camera) ? ExtensionRecordingRealtime(camera, config.compositor.get()) : std::nullopt;
@@ -1942,6 +1960,7 @@ namespace kiln::android {
             AMediaFormat* vf = AMediaFormat_new();
             const auto* hdr = config.hdrEncoder ? &*config.hdrEncoder : nullptr;
             const char* mime = hdr ? hdr->mime.c_str() : config.format.videoMimeType.c_str();
+            const char* codecName = hdr ? hdr->name.c_str() : config.viewportEncoder.empty() ? nullptr : config.viewportEncoder.c_str();
             AMediaFormat_setString(vf, AMEDIAFORMAT_KEY_MIME, mime);
             if (hdr) {
                 AMediaFormat_setInt32(vf, AMEDIAFORMAT_KEY_PROFILE, hdr->codecProfile);
@@ -1973,10 +1992,10 @@ namespace kiln::android {
                 AMediaFormat* profiled = AMediaFormat_new();
                 AMediaFormat_copy(profiled, vf);
                 AMediaFormat_setInt32(profiled, AMEDIAFORMAT_KEY_PROFILE, config.format.videoProfile->codecProfile);
-                r->video = MakeEncoder(mime, profiled, &r->input);
+                r->video = MakeEncoder(mime, profiled, &r->input, codecName);
                 AMediaFormat_delete(profiled);
             }
-            if (!r->video) r->video = MakeEncoder(mime, vf, &r->input, hdr ? hdr->name.c_str() : nullptr);
+            if (!r->video) r->video = MakeEncoder(mime, vf, &r->input, codecName);
             AMediaFormat_delete(vf);
             if (!r->video) {
                 __android_log_print(ANDROID_LOG_ERROR, "kiln", "camera: no %s encoder for %dx%d", mime, config.size.width, config.size.height);
@@ -1984,7 +2003,7 @@ namespace kiln::android {
             }
             if ((r->processor = config.processor)) {
                 media::detail::CameraLayerTransforms transforms{};
-                transforms[0] = { config.pixelRotation, false };
+                transforms[0] = { config.pixelRotation, false, config.sensorCrop };
                 if (!r->processor->SetEncoder({ .nativeWindow = r->input }, transforms))
                     return reject(media::VideoRecordEvent::Error::RecorderError, "The recording's video processor cannot reach the encoder.");
             }
@@ -2361,6 +2380,7 @@ namespace kiln::android {
         if (android_get_device_api_level() >= 34) h.cropUltraHdrJpeg = CropUltraHdrJpeg;
         h.recordingEncoders = [] { return Encoders(); };
         h.encodesVideoSize = EncodesVideoSize;
+        h.selectRecordingCrop = SelectRecordingCrop;
         h.pauseRecording = PauseRecording;
         h.muteRecording = MuteRecording;
         h.stopRecording = [](std::uint64_t id) { StopRecording(id); };

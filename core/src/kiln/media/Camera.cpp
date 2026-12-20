@@ -665,7 +665,8 @@ namespace kiln::media {
         std::optional<HdrVideoSelection> hdrVideo;
         std::optional<ui::IntSize> preferredPreview, preferredSecondaryPreview;
         std::vector<ui::IntSize> previewCandidates, stillCandidates, analysisCandidates;
-        ui::IntRect viewPortStillCrop;
+        ui::IntRect viewPortStillCrop, viewPortVideoCrop;
+        ui::IntSize viewPortPlannedPreview;
         rt::MutableStateFlow<ui::IntRect> viewPortPreviewCrop{ui::IntRect{}};
         bool hlgPreview = false;
         ui::IntSize hlgPreviewSize;
@@ -915,29 +916,35 @@ namespace kiln::media {
             return std::nullopt;
         }
 
-        bool ResolveOrdinaryResolutionGraph() {
-            if (options.featureGroup || options.videoCapture || Extended() || group || highSpeedProfile || outputs.rawSize.width > 0 ||
+        bool ResolveOrdinaryResolutionGraph(ui::IntSize plannedPreview) {
+            const bool videoViewPort = options.viewPort && options.videoCapture && !hdrVideo && !highSpeedProfile && !videoEffect;
+            if (options.featureGroup || (options.videoCapture && !videoViewPort) || Extended() || group || highSpeedProfile || outputs.rawSize.width > 0 ||
                 !outputs.physicalCameras.Empty() || sharedSize.width > 0 ||
-                (previewCandidates.empty() && stillCandidates.empty() && analysisCandidates.empty())) return true;
+                (!videoViewPort && previewCandidates.empty() && stillCandidates.empty() && analysisCandidates.empty())) return true;
             // Keep the higher-priority still choice as long as a compatible preview/analysis can
             // be found. Unknown doesn't justify dropping a requested size; Camera2 can still try it.
             using Kind = CameraSessionStreamKind;
             using Support = CameraSessionSupport;
-            const std::vector<ui::IntSize> noPreview{{}}, stillDefault{outputs.jpegSize}, analysisDefault{outputs.analysisSize};
-            const auto& previews = previewCandidates.empty() ? noPreview : previewCandidates;
+            const std::vector<ui::IntSize> defaultPreview{videoViewPort ? plannedPreview : ui::IntSize{}},
+                stillDefault{outputs.jpegSize}, analysisDefault{outputs.analysisSize}, noVideo{{}};
+            const auto& previews = previewCandidates.empty() ? defaultPreview : previewCandidates;
+            const auto& videos = videoViewPort ? recordingSizes : noVideo;
             const auto& stills = stillCandidates.empty() ? stillDefault : stillCandidates;
             const auto& analyses = analysisCandidates.empty() ? analysisDefault : analysisCandidates;
             const CameraSessionParameters parameters{ .stabilization = stabilization, .targetFps = options.targetFrameRate };
             bool queried = false;
-            for (const auto still : stills) for (const auto preview : previews) for (const auto analysis : analyses) {
+            for (const auto still : stills) for (const auto video : videos)
+            for (const auto preview : previews) for (const auto analysis : analyses) {
                 std::vector<CameraSessionStream> graph;
                 if (still.width > 0) graph.push_back({outputs.stillBufferFormat == StillBufferFormat::JpegR ? Kind::JpegUltraHdr : Kind::Jpeg, still});
                 if (preview.width > 0) graph.push_back({Kind::EmbeddedPreview, preview});
                 if (analysis.width > 0) graph.push_back({outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, analysis});
+                if (video.width > 0) graph.push_back({Kind::ProcessedVideo, video});
                 if (graph.size() < 2) return true;
                 const auto support = QueryCameraSessionSupport(info.id, graph, parameters);
                 if (support == Support::Unsupported) { queried = true; continue; }
                 if (preview.width > 0) preferredPreview = preview;
+                if (video.width > 0) videoSize = video;
                 outputs.jpegSize = still;
                 outputs.analysisSize = analysis;
                 return true;
@@ -971,7 +978,7 @@ namespace kiln::media {
             // Binding another camera to a persistent encoder requires its preferred size. A
             // custom preview window has an unknown consumer, and dedicated sessions negotiate
             // their own profiles. Only describe the ordinary graph when its inputs are known.
-            if (options.featureGroup || persistent || recordingSizes.size() < 2 || group || Extended() || highSpeedProfile || hdrVideo ||
+            if (options.featureGroup || options.viewPort || persistent || recordingSizes.size() < 2 || group || Extended() || highSpeedProfile || hdrVideo ||
                 outputs.rawSize.width > 0 || !outputs.physicalCameras.Empty() || outputs.secondaryPreview.nativeWindow ||
                 (outputs.preview.nativeWindow && !outputs.embeddedPreview)) return videoSize;
             using Kind = CameraSessionStreamKind;
@@ -1050,7 +1057,7 @@ namespace kiln::media {
                     } else if constexpr (std::is_same_v<T, CameraGroupDynamicRange>) {
                         // GroupableFeature.HDR_HLG10 applies to *all* bound preview/video
                         // streams. An SDR companion cannot satisfy a grouped HDR preview.
-                        if (value != CameraGroupDynamicRange::Hlg10 || options.imageAnalysis || options.imageCapture ||
+                        if (value != CameraGroupDynamicRange::Hlg10 || options.viewPort || options.imageAnalysis || options.imageCapture ||
                             !Host().configure || !Host().close) return false;
                         if (previewEffect && (!previewEffect->inputIsSurfaceTexture ||
                             !previewEffect->surfaceProcessor->SupportsDynamicRange({DynamicRangeEncoding::Hlg, 10}))) return false;
@@ -1167,7 +1174,8 @@ namespace kiln::media {
                         if (analysis.width > 0)
                             streams.push_back({outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, analysis});
                         if (options.videoCapture)
-                            streams.push_back({videoEffect ? Kind::ProcessedVideo : CanUseRegularOwner(resolved.stillFormat) ? Kind::Recorder : Kind::Encoder, video});
+                            streams.push_back({videoEffect || options.viewPort ? Kind::ProcessedVideo
+                                : CanUseRegularOwner(resolved.stillFormat) ? Kind::Recorder : Kind::Encoder, video});
                         if (QueryCameraSessionSupport(info.id, streams, parameters) != Support::Supported) continue;
                         resolved.previewSize = candidate;
                         resolved.stillSize = still;
@@ -1222,14 +1230,19 @@ namespace kiln::media {
             if (!options.viewPort) return;
             const auto& viewport = *options.viewPort;
             const auto rotation = Rotation({}, (viewport.targetRotationDegrees % 360 + 360) % 360);
-            const std::array sizes{previewSize, outputs.jpegSize, analysisSize};
+            // A bound recorder's aperture must not change once its encoder starts. Its
+            // preview remains a bound use case even if its UI surface temporarily goes away.
+            const bool hasVideo = options.videoCapture && videoSize.width > 0;
+            const std::array sizes{hasVideo ? viewPortPlannedPreview : previewSize, outputs.jpegSize, analysisSize,
+                hasVideo ? videoSize : ui::IntSize{}};
             std::vector<ui::IntSize> active;
             for (auto size : sizes) if (size.width > 0 && size.height > 0) active.push_back(size);
             const auto crops = detail::CameraViewPortCrops(info.activeArray, info.facing == LensFacing::Front, rotation, viewport, active);
-            std::array<ui::IntRect, 3> mapped{};
+            std::array<ui::IntRect, 4> mapped{};
             for (std::size_t i = 0, index = 0; i < sizes.size(); ++i)
                 if (sizes[i].width > 0 && sizes[i].height > 0) mapped[i] = crops[index++];
             viewPortStillCrop = mapped[1];
+            viewPortVideoCrop = mapped[3];
             {
                 std::lock_guard lock(analysis->viewMutex);
                 analysis->cropBasis = analysisSize;
@@ -2180,7 +2193,7 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, "The camera effect requires a platform compositor.");
             return;
         }
-        if (!m.ResolveOrdinaryResolutionGraph()) {
+        if (!m.ResolveOrdinaryResolutionGraph(PreviewSize())) {
             m.OnError(CameraState::Error::StreamConfig, "Camera2 rejected all combinations allowed by the resolution selectors.");
             return;
         }
@@ -2188,17 +2201,19 @@ namespace kiln::media {
             const auto& viewport = *options.viewPort;
             const bool canCropJpeg = !options.imageCapture || (m.outputs.stillBufferFormat == StillBufferFormat::JpegR
                 ? bool(Host().cropUltraHdrJpeg) : bool(Host().encodeJpeg));
-            if (extended || raw || maximumResolution || !canCropJpeg ||
-                options.videoCapture || m.group || m.hlgPreview || surfaceEffects ||
+            if (extended || raw || maximumResolution || !canCropJpeg || m.highSpeedProfile || m.hdrVideo ||
+                (options.videoCapture && (!Host().selectRecordingCrop || !Host().createCompositor)) ||
+                m.group || m.hlgPreview || surfaceEffects ||
                 !routes.Empty() || viewport.aspectRatio.width <= 0 || viewport.aspectRatio.height <= 0 ||
                 viewport.targetRotationDegrees % 90 != 0 || m.info.activeArray.right <= m.info.activeArray.left ||
                 m.info.activeArray.bottom <= m.info.activeArray.top) {
                 m.OnError(CameraState::Error::StreamConfig, "The viewport requires ordinary preview, analysis or compatible JPEG outputs from one sensor.");
                 return;
             }
-            // Before layout, give the viewfinder its prospective aspect. Once the session
-            // opens, only attached outputs participate in the common sensor intersection.
-            m.UpdateViewPort(PreviewSize(), m.outputs.analysisSize);
+            // Before layout, give the viewfinder its prospective aspect. A recording keeps
+            // that same aperture even when the UI viewfinder is unmounted.
+            m.viewPortPlannedPreview = m.options.featureGroup && m.options.featureGroup->videoOnly ? ui::IntSize{} : PreviewSize();
+            m.UpdateViewPort(m.viewPortPlannedPreview, m.outputs.analysisSize);
         }
         m.outputs.zeroShutterLag = m.info.zeroShutterLagAvailable && options.imageCapture &&
             options.imageCapture->captureMode == CaptureMode::ZeroShutterLag && !extended && !raw && !m.TakesSnapshots() &&
@@ -3160,7 +3175,7 @@ namespace kiln::media {
             return fail(VideoRecordEvent::Error::SourceInactive, "The camera is not active.");
         if (auto active = m.recording.lock(); active && !active->finished)
             return fail(VideoRecordEvent::Error::RecorderError, "A recording is already in progress.");
-        if (options.persistent && (m.options.featureGroup || m.highSpeedProfile || m.hdrVideo || m.RecordsSharedStream() || (m.group && m.group->compositor)))
+        if (options.persistent && (m.options.featureGroup || m.options.viewPort || m.highSpeedProfile || m.hdrVideo || m.RecordsSharedStream() || (m.group && m.group->compositor)))
             return fail(VideoRecordEvent::Error::InvalidOutputOptions, "This recording cannot detach its source.");
         if (options.persistent && !Host().bindRecordingSource)
             return fail(VideoRecordEvent::Error::RecorderError, "The host cannot retain a detached recording.");
@@ -3181,14 +3196,35 @@ namespace kiln::media {
         config.format = detail::ResolveRecordingFormat(profile ? &*profile : nullptr,
             m.hdrVideo ? m.hdrVideo->encoder.mimeType : wanted.videoMimeType, wanted.audioMimeType, encoders);
         const auto& format = config.format;
+        const auto rotation = m.sensorRotation.value_or(options.displayRotation);
+        config.orientationHint = m.Rotation(m.outputs.physicalCameras.videoCapture, rotation);
+        if (m.options.viewPort) {
+            const auto crop = m.viewPortVideoCrop;
+            const bool sideways = format.container == RecordingContainer::WebM && config.orientationHint % 180 != 0;
+            const auto toCodec = [sideways](ui::IntSize size) { return sideways ? ui::IntSize{size.height, size.width} : size; };
+            const auto selected = Host().selectRecordingCrop(format.videoMimeType, toCodec(crop.GetSize()),
+                toCodec(config.size), config.frameRate);
+            const auto actual = selected ? toCodec(selected->size) : ui::IntSize{};
+            if (crop.Empty() || !selected || selected->name.empty() || actual.width <= 0 || actual.height <= 0 ||
+                actual.width > config.size.width || actual.height > config.size.height)
+                return fail(VideoRecordEvent::Error::RecorderError, "No encoder can record the camera viewport at this size and frame rate.");
+            const auto left = std::clamp(crop.left + crop.Width() / 2 - actual.width / 2, 0, config.size.width - actual.width);
+            const auto top = std::clamp(crop.top + crop.Height() / 2 - actual.height / 2, 0, config.size.height - actual.height);
+            config.sensorInputSize = config.size;
+            config.sensorCrop = {left, top, left + actual.width, top + actual.height};
+            config.viewportEncoder = selected->name;
+            config.size = actual;
+        }
         const int requestedBitrate = wanted.targetVideoEncodingBitRate;
         if (requestedBitrate > 0) config.videoBitrate = requestedBitrate;
         else if (const auto& highSpeed = m.highSpeedProfile) {
             const auto bitrate = std::int64_t(highSpeed->profileBitRate) * config.frameRate / highSpeed->profileFps;
             config.videoBitrate = int(std::clamp<std::int64_t>(bitrate, 1, std::numeric_limits<int>::max()));
         } else {
+            const double areaScale = config.sensorInputSize.width > 0
+                ? double(config.size.width) * config.size.height / (double(config.sensorInputSize.width) * config.sensorInputSize.height) : 1.0;
             const auto scaled = [&](double bitrate, int frameRate) {
-                return int(std::clamp(bitrate * config.frameRate / frameRate, 1.0, double(std::numeric_limits<int>::max())));
+                return int(std::clamp(bitrate * areaScale * config.frameRate / frameRate, 1.0, double(std::numeric_limits<int>::max())));
             };
             const auto& own = format.videoProfile;
             config.videoBitrate = DefaultVideoBitrate(config.size, config.frameRate) * (format.videoMimeType == "video/av01" ? 2 : 1);
@@ -3224,8 +3260,6 @@ namespace kiln::media {
             : sound ? int(double(sound->bitrate) * config.channels / sound->channels * config.sampleRate / sound->sampleRate)
             : amr ? (format.audioMimeType == "audio/3gpp" ? 12'200 : 23'850)
                   : DefaultAudioBitrate(config.channels, config.sampleRate);
-        const auto rotation = m.sensorRotation.value_or(options.displayRotation);
-        config.orientationHint = m.Rotation(m.outputs.physicalCameras.videoCapture, rotation);
         if (m.RecordsSharedStream()) config.compositor = m.outputs.streamSharing; // Single extension input stays in sensor coordinates.
         if (m.group && m.group->compositor) {
             config.compositor = m.group->compositor;
@@ -3255,8 +3289,9 @@ namespace kiln::media {
                 .sensorToBuffer = detail::AnalysisSensorToBuffer(m.info.activeArray, config.size, 0),
                 .dynamicRange = selection.encoder.range,
                 .cameraProfile = selection.camera.id });
-        } else if (ownEffect || config.pixelRotation) {
-            config.processor = m.CreateStage(config.size, ownEffect ? m.videoEffect : nullptr, m.outputs.physicalCameras.videoCapture,
+        } else if (ownEffect || config.pixelRotation || !config.sensorCrop.Empty()) {
+            const auto inputSize = config.sensorInputSize.width > 0 ? config.sensorInputSize : config.size;
+            config.processor = m.CreateStage(inputSize, ownEffect ? m.videoEffect : nullptr, m.outputs.physicalCameras.videoCapture,
                 [weak = std::weak_ptr(state)] {
                     if (auto recording = weak.lock(); recording && !recording->finished) {
                         recording->stopReason = VideoRecordEvent::Error::RecorderError;
@@ -3349,6 +3384,10 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, m.options.featureGroup->videoOnly
                 ? "A video-only feature group cannot attach a preview."
                 : "The resolved Camera2 feature group needs its embedded preview size.");
+            return;
+        }
+        if (surface.nativeWindow && m.options.viewPort && m.options.videoCapture && size != m.viewPortPlannedPreview) {
+            m.OnError(CameraState::Error::StreamConfig, "The recording viewport needs the negotiated preview size.");
             return;
         }
         if (surface.nativeWindow && m.highSpeedProfile && (!m.options.highSpeed->withPreview || size != m.highSpeedProfile->size)) {

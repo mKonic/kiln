@@ -25,6 +25,7 @@ namespace kiln::media {
         struct CameraLayerTransform {
             int rotation = 0; // Clockwise in degrees, in the output's coordinate system.
             bool mirror = false;
+            ui::IntRect sensorCrop; // Empty: full input buffer. Applied before rotation and output mirror.
             bool operator==(const CameraLayerTransform&) const = default;
         };
         using CameraLayerTransforms = std::array<CameraLayerTransform, 2>;
