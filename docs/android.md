@@ -1253,7 +1253,8 @@ void Live(kiln::media::Player& player) {
   a new one for the next format. The last DRM session can stay open across a clear section for
   up to five minutes and be reused if the licensed format and protection match. When Android DRM
   requires secure video decoding, use `VideoSurfaceOptions::protectedPlayback` or the
-  `kiln_protected_video_surface` binding (`protected_video_surface` in kiln++ and Rust). Kiln
+  `kiln_protected_video_surface` binding (`protected_video_surface` in kiln++,
+  `video_surface(player).protected()` in Rust). Kiln
   negotiates a stock secure decoder and presents it on a dedicated Android secure `SurfaceView`,
   outside Kiln's renderer. An ordinary surface is rejected; there is no clear-decoder fallback.
   Secure-required audio, missing licenses, or missing crypto metadata stop playback. Encrypted

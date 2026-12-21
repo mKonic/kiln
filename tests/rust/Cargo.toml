@@ -1,0 +1,17 @@
+[package]
+name = "kiln_rust_tests"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Content for tests/RustTests.cpp"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+kiln = { path = "../../bindings/rust/kiln", features = ["glass"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[workspace]

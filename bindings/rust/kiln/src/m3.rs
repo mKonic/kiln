@@ -1,88 +1,55 @@
-//! Material 3: the common components with closures. Everything else in `kiln_m3.h` is in
-//! [`crate::sys`] (the `kiln_m3_*` functions), callable with [`crate::here`] for the key and
-//! `IntoCallback` for closures.
-use crate::{here, sys, CStrBuf, IntoCallback, Modifier, TextFieldState};
-use std::ptr::null;
+//! Material 3: every component as an element (generated from kiln_m3.h into [`crate::material3`]),
+//! and what makes the common ones shorter.
+//!
+//! ```ignore
+//! m3::theme().content(move || {
+//!     m3::scaffold().top_bar(|| m3::top_app_bar(|| m3::text("Notes"))).content(move |p| {
+//!         column().padding_of(p).content(move || m3::button().label("Add").on_click(move || add()))
+//!     })
+//! });
+//! ```
+pub use crate::material3::*;
+use crate::elements::{init, put, Styled, TextStyle};
+use crate::{sys, IntoCallback, __kiln_element as element};
+use std::fmt::Display;
 
-
-/// MaterialTheme with the default (light) scheme, or `scheme` when given.
-#[track_caller]
-pub fn material_theme(dark: bool, content: impl FnMut() + 'static) {
-    let key = here();
-    let mut scheme: sys::kiln_m3_color_scheme = Default::default();
-    unsafe {
-        sys::kiln_m3_color_scheme_init(&mut scheme);
-        if dark { sys::kiln_m3_dark_color_scheme(key, crate::none(), &mut scheme) } else { sys::kiln_m3_light_color_scheme(key, crate::none(), &mut scheme) }
-        let mut args: sys::kiln_m3_material_theme_args = Default::default();
-        sys::kiln_m3_material_theme_args_init(&mut args);
+element! {
+    /// Material's colours, text styles and shapes for what it holds: the light colours, unless set.
+    Theme theme() |keep| { dark: bool = false, scheme: Option<sys::kiln_m3_color_scheme> = None, content: sys::kiln_fn = Default::default() }
+    |s| {
+        let scheme = s.scheme.unwrap_or_else(|| {
+            let mut c = init(sys::kiln_m3_color_scheme_init);
+            if s.dark { sys::kiln_m3_dark_color_scheme(s.key, Default::default(), &mut c) } else { sys::kiln_m3_light_color_scheme(s.key, Default::default(), &mut c) }
+            c
+        });
+        let mut args = init(sys::kiln_m3_material_theme_args_init);
         args.color_scheme = &scheme;
-        sys::kiln_m3_material_theme(key, &args, content.into_callback());
+        sys::kiln_m3_material_theme(s.key, &args, s.content);
     }
 }
+impl Theme {
+    pub fn dark(mut self, on: bool) -> Self { self.dark = on; self }
+    pub fn colors(mut self, scheme: sys::kiln_m3_color_scheme) -> Self { self.scheme = Some(scheme); self }
+    pub fn content(mut self, f: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, f.into_callback()); self }
+}
 
-/// The current theme's colour scheme.
+/// The theme's colours here.
 #[track_caller]
-pub fn color_scheme() -> sys::kiln_m3_color_scheme {
-    let mut s: sys::kiln_m3_color_scheme = Default::default();
-    unsafe {
-        sys::kiln_m3_color_scheme_init(&mut s);
-        sys::kiln_m3_material_theme_color_scheme(here(), &mut s);
+pub fn colors() -> sys::kiln_m3_color_scheme { material_theme_color_scheme() }
+
+/// A text as the content of what holds one.
+macro_rules! label { ($($t:ident),* $(,)?) => { $(impl $t {
+    pub fn label(self, text: impl Display) -> Self {
+        let words = text.to_string();
+        self.content(move || crate::m3::text(&words))
     }
-    s
-}
+})* } }
+label!(Button, ElevatedButton, FilledTonalButton, OutlinedButton, TextButton, FloatingActionButton, SmallFloatingActionButton, LargeFloatingActionButton);
 
-#[track_caller]
-pub fn text(text: &str) { text_with(text, Modifier::new()) }
-#[track_caller]
-pub fn text_with(text: &str, modifier: Modifier) {
-    let t = CStrBuf::new(text);
-    unsafe { sys::kiln_m3_text(here(), t.ptr(), modifier.raw(), null()) }
+impl Text {
+    pub fn bold(self) -> Self { let mut w = init(sys::kiln_font_weight_init); w.weight = 700; self.font_weight(w) }
 }
-
-#[track_caller]
-pub fn button(on_click: impl FnMut() + 'static, modifier: Modifier, content: impl FnMut() + 'static) {
-    unsafe { sys::kiln_m3_button(here(), on_click.into_callback(), modifier.raw(), null(), content.into_callback()) }
-}
-#[track_caller]
-pub fn text_button(on_click: impl FnMut() + 'static, modifier: Modifier, content: impl FnMut() + 'static) {
-    unsafe { sys::kiln_m3_text_button(here(), on_click.into_callback(), modifier.raw(), null(), content.into_callback()) }
-}
-#[track_caller]
-pub fn checkbox(checked: bool, on_change: impl FnMut(bool) + 'static, modifier: Modifier) {
-    unsafe { sys::kiln_m3_checkbox(here(), checked, on_change.into_callback(), modifier.raw(), null()) }
-}
-#[track_caller]
-pub fn switch(checked: bool, on_change: impl FnMut(bool) + 'static, modifier: Modifier) {
-    unsafe { sys::kiln_m3_switch(here(), checked, on_change.into_callback(), modifier.raw(), null()) }
-}
-#[track_caller]
-pub fn outlined_text_field(state: TextFieldState, modifier: Modifier) {
-    unsafe { sys::kiln_m3_outlined_text_field(here(), state.raw(), modifier.raw(), null()) }
-}
-#[track_caller]
-pub fn list_item(headline: impl FnMut() + 'static, modifier: Modifier) {
-    unsafe { sys::kiln_m3_list_item(here(), headline.into_callback(), modifier.raw(), null()) }
-}
-#[track_caller]
-pub fn top_app_bar(title: impl FnMut() + 'static) {
-    unsafe { sys::kiln_m3_top_app_bar(here(), title.into_callback(), null(), null()) }
-}
-#[track_caller]
-pub fn floating_action_button(on_click: impl FnMut() + 'static, content: impl FnMut() + 'static) {
-    unsafe { sys::kiln_m3_floating_action_button(here(), on_click.into_callback(), null(), null(), content.into_callback()) }
-}
-
-/// Scaffold: an optional top bar and floating action button around content, which gets the
-/// padding the bars take.
-#[track_caller]
-pub fn scaffold(
-    top_bar: Option<Box<dyn FnMut()>>,
-    fab: Option<Box<dyn FnMut()>>,
-    content: impl FnMut(sys::kiln_padding) + 'static,
-) {
-    let mut o: sys::kiln_m3_scaffold_options = Default::default();
-    unsafe { sys::kiln_m3_scaffold_options_init(&mut o) };
-    if let Some(mut t) = top_bar { o.top_bar = (move || t()).into_callback(); }
-    if let Some(mut f) = fab { o.floating_action_button = (move || f()).into_callback(); }
-    unsafe { sys::kiln_m3_scaffold(here(), null(), &o, content.into_callback()) }
+impl TextStyle {
+    /// One of the theme's text styles with settings of your own: `m3::text(t).style(TextStyle::new().bold())`.
+    pub fn sized(sp: impl crate::Num) -> Self { TextStyle::new().font_size(sp) }
 }

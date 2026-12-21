@@ -11,10 +11,9 @@
 //! pub extern "C" fn kiln_main(app: *mut kiln::sys::kiln_app) {
 //!     kiln::set_content(app, || {
 //!         let count = remember_state(0i64);
-//!         column(Modifier::new().padding(16.0), move || {
-//!             basic_text(&format!("Count {}", count.get()), Modifier::new());
-//!             box_(Modifier::new().size(48.0, 48.0).background(argb(0xFF6750A4), None)
-//!                     .clickable(move || count.set(count.get() + 1)), || {});
+//!         column().padding(16).gap(8).content(move || {
+//!             text(format!("Count {}", count.get())).font_size(24).bold();
+//!             text("Add").padding(12).on_click(move || count.set(count.get() + 1))
 //!         });
 //!     });
 //! }
@@ -22,12 +21,18 @@
 
 pub use kiln_sys as sys;
 
+#[macro_use]
+pub mod elements;
+pub use elements::*;
 pub mod m3;
 pub mod material3;
 #[cfg(feature = "glass")]
 pub mod glass;
 #[cfg(feature = "glass")]
 pub mod glass_api;
+// `use kiln::*` brings the settings glass adds.
+#[cfg(feature = "glass")]
+pub use glass::{Glass as _, Glassy as _};
 mod camera_analysis;
 pub use camera_analysis::{camera_supports_private_analysis, remember_camera_with_analysis, AnalysisBackpressure,
                          AnalysisCoordinates, AnalysisFormat, AnalysisFrame, AnalysisOptions, AnalysisPlane};
@@ -71,6 +76,33 @@ fn guard<R>(f: impl FnOnce() -> R) -> R {
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __kiln_callback {
+    // Returning nothing: the closure may end with an element, which shows as it is dropped.
+    ($c:ty, ($($a:ident: $t:ty),*) -> ()) => {
+        impl<F: FnMut($($t),*) -> R + 'static, R: $crate::elements::Shown> $crate::IntoCallback<$c> for F {
+            fn into_callback(self) -> $c {
+                unsafe extern "C" fn call<F: FnMut($($t),*) -> R, R>(u: *mut ::std::ffi::c_void, $($a: $t),*) {
+                    $crate::__guard(|| drop(unsafe { (*(u as *mut F))($($a),*) }))
+                }
+                unsafe extern "C" fn drop_it<F>(u: *mut ::std::ffi::c_void) {
+                    drop(unsafe { Box::from_raw(u as *mut F) })
+                }
+                let mut c: $c = Default::default();
+                c.call = Some(call::<F, R>);
+                c.user = Box::into_raw(Box::new(self)) as *mut ::std::ffi::c_void;
+                c.drop = Some(drop_it::<F>);
+                c
+            }
+        }
+        $crate::__kiln_callback!(@release $c);
+    };
+    (@release $c:ty) => {
+        impl $crate::elements::CCallback for $c {
+            fn release(&mut self) {
+                if let Some(d) = self.drop.take() { unsafe { d(self.user) } }
+                self.call = None;
+            }
+        }
+    };
     ($c:ty, ($($a:ident: $t:ty),*) -> $r:ty) => {
         impl<F: FnMut($($t),*) -> $r + 'static> $crate::IntoCallback<$c> for F {
             fn into_callback(self) -> $c {
@@ -87,6 +119,7 @@ macro_rules! __kiln_callback {
                 c
             }
         }
+        $crate::__kiln_callback!(@release $c);
     };
 }
 #[doc(hidden)]
@@ -125,6 +158,7 @@ __kiln_callback!(sys::kiln_fn_record_event, (event: *const sys::kiln_record_even
 __kiln_callback!(sys::kiln_fn_rating, (kind: i32, rated: bool, liked: bool, max_stars: i32, value: f32) -> ());
 __kiln_callback!(sys::kiln_fn_media_request, (media_id: *const ::std::ffi::c_char, uri: *const ::std::ffi::c_char, query: *const ::std::ffi::c_char) -> *const ::std::ffi::c_char);
 __kiln_callback!(sys::kiln_fn_float, (v: f32) -> ());
+__kiln_callback!(sys::kiln_fn_text_layout, (l: *const sys::kiln_text_layout_result) -> ());
 __kiln_callback!(sys::kiln_fn_lazy, (s: *mut sys::kiln_lazy_scope) -> ());
 __kiln_callback!(sys::kiln_fn_item_key, (i: i32) -> sys::kiln_key);
 __kiln_callback!(sys::kiln_fn_layout_coordinates, (c: *const sys::kiln_layout_coordinates) -> ());
@@ -158,11 +192,6 @@ pub fn none<C: Default>() -> C { C::default() }
 pub const fn argb(v: u32) -> sys::kiln_color { 0x1_0000_0000 | v as u64 }
 pub const UNSPECIFIED: sys::kiln_color = 0;
 
-pub fn alignment(horizontal: f32, vertical: f32) -> sys::kiln_alignment { sys::kiln_alignment { horizontal, vertical } }
-pub fn spaced_by(dp: f32) -> sys::kiln_arrangement {
-    sys::kiln_arrangement { kind: sys::kiln_arrangement_kind::KILN_ARRANGE_SPACED_BY, spacing: dp, align_bias: f32::NAN }
-}
-
 pub(crate) struct CStrBuf(CString);
 impl CStrBuf {
     pub(crate) fn new(s: &str) -> Self { CStrBuf(CString::new(s.replace('\0', "")).unwrap()) }
@@ -193,128 +222,29 @@ pub fn key_int(v: i64) -> sys::kiln_key { sys::kiln_key { value: (v as u64).wrap
 pub fn key_str(s: &str) -> sys::kiln_key { sys::kiln_key { value: fnv(s) | 1, explicit_key: true } }
 
 /// `key(k) { content }`: content with its own identity (items in a loop).
-pub fn key(k: sys::kiln_key, content: impl FnMut() + 'static) {
+pub fn key(k: sys::kiln_key, content: impl IntoCallback<sys::kiln_fn>) {
     unsafe { sys::kiln_group(k, content.into_callback()) }
 }
 
 // --- App ------------------------------------------------------------------------------------
 
 /// The app's content (call from `kiln_main`).
-pub fn set_content(app: *mut sys::kiln_app, content: impl FnMut() + 'static) {
+pub fn set_content(app: *mut sys::kiln_app, content: impl IntoCallback<sys::kiln_fn>) {
     unsafe { sys::kiln_app_set_content(app, content.into_callback()) }
 }
 
 // --- Modifiers ------------------------------------------------------------------------------
 
-/// A modifier chain, valid inside the content call that built it.
+/// Settings kept apart from an element, to give to one with [`Chain::modifier`]. Valid inside the
+/// content call that made them.
 #[derive(Clone, Copy)]
 pub struct Modifier(*mut sys::kiln_modifier);
 
 impl Default for Modifier { fn default() -> Self { Modifier::new() } }
 
-macro_rules! modifier_fns {
-    ($($name:ident($($a:ident: $t:ty),*) => $f:ident;)*) => {
-        $(pub fn $name(self, $($a: $t),*) -> Self { Modifier(unsafe { sys::$f(self.0, $($a),*) }) })*
-    };
-}
-
 impl Modifier {
     pub fn new() -> Self { Modifier(std::ptr::null_mut()) }
     pub fn raw(self) -> *const sys::kiln_modifier { self.0 }
-    modifier_fns! {
-        padding(all: f32) => kiln_mod_padding_all;
-        padding_hv(horizontal: f32, vertical: f32) => kiln_mod_padding_hv;
-        padding_each(start: f32, top: f32, end: f32, bottom: f32) => kiln_mod_padding;
-        size(width: f32, height: f32) => kiln_mod_size;
-        width(width: f32) => kiln_mod_width;
-        height(height: f32) => kiln_mod_height;
-        size_in(min_w: f32, min_h: f32, max_w: f32, max_h: f32) => kiln_mod_size_in;
-        fill_max_width(fraction: f32) => kiln_mod_fill_max_width;
-        fill_max_height(fraction: f32) => kiln_mod_fill_max_height;
-        fill_max_size(fraction: f32) => kiln_mod_fill_max_size;
-        aspect_ratio(ratio: f32) => kiln_mod_aspect_ratio;
-        offset(x: f32, y: f32) => kiln_mod_offset;
-        weight(weight: f32, fill: bool) => kiln_mod_weight;
-        align(a: sys::kiln_alignment) => kiln_mod_align_in_box;
-        align_in_row(vertical_bias: f32) => kiln_mod_align_in_row;
-        align_in_column(horizontal_bias: f32) => kiln_mod_align_in_column;
-        alpha(a: f32) => kiln_mod_alpha;
-        rotate(degrees: f32) => kiln_mod_rotate;
-        scale(sx: f32, sy: f32) => kiln_mod_scale;
-        z_index(z: f32) => kiln_mod_z_index;
-    }
-    /// alignBy: aligns a Row / Column child on the line with its siblings that use it.
-    pub fn align_by(self, line: AlignmentLine) -> Self { Modifier(unsafe { sys::kiln_mod_align_by(self.0, line.0) }) }
-    /// paddingFrom: `before` / `after` are dp, `f32::NAN` to leave a side alone.
-    pub fn padding_from(self, line: AlignmentLine, before: f32, after: f32) -> Self {
-        Modifier(unsafe { sys::kiln_mod_padding_from(self.0, line.0, before, after) })
-    }
-    /// `f(coordinates)` after any move in the window.
-    pub fn on_globally_positioned(self, mut f: impl FnMut(&LayoutCoordinates) + 'static) -> Self {
-        let c = move |p: *const sys::kiln_layout_coordinates| f(&LayoutCoordinates(p));
-        Modifier(unsafe { sys::kiln_mod_on_globally_positioned(self.0, c.into_callback()) })
-    }
-    pub fn on_placed(self, mut f: impl FnMut(&LayoutCoordinates) + 'static) -> Self {
-        let c = move |p: *const sys::kiln_layout_coordinates| f(&LayoutCoordinates(p));
-        Modifier(unsafe { sys::kiln_mod_on_placed(self.0, c.into_callback()) })
-    }
-    /// `f(width, height)` in px.
-    pub fn on_size_changed(self, mut f: impl FnMut(i32, i32) + 'static) -> Self {
-        let c = move |s: sys::kiln_int_size| f(s.width, s.height);
-        Modifier(unsafe { sys::kiln_mod_on_size_changed(self.0, c.into_callback()) })
-    }
-    pub fn draw_behind(self, mut on_draw: impl FnMut(&mut DrawScope) + 'static) -> Self {
-        let c = move |d: *mut sys::kiln_draw_scope| on_draw(&mut DrawScope(d));
-        Modifier(unsafe { sys::kiln_mod_draw_behind(self.0, c.into_callback()) })
-    }
-    /// `on_draw` draws the content itself with `DrawScope::draw_content`.
-    pub fn draw_with_content(self, mut on_draw: impl FnMut(&mut DrawScope) + 'static) -> Self {
-        let c = move |d: *mut sys::kiln_draw_scope| on_draw(&mut DrawScope(d));
-        Modifier(unsafe { sys::kiln_mod_draw_with_content(self.0, c.into_callback()) })
-    }
-    /// Modifier.layout: `measure(scope, measurable, constraints)` measures and places what it wraps.
-    pub fn layout(self, mut measure: impl FnMut(&MeasureScope, Measurable, sys::kiln_int_constraints) -> MeasureResult + 'static) -> Self {
-        let c = move |s: *mut sys::kiln_measure_scope, m: *mut sys::kiln_measurable, k: sys::kiln_int_constraints| {
-            measure(&MeasureScope(s), Measurable(m), k).0
-        };
-        Modifier(unsafe { sys::kiln_mod_layout(self.0, c.into_callback()) })
-    }
-    pub fn layout_id(self, id: &str) -> Self {
-        let t = CStrBuf::new(id);
-        Modifier(unsafe { sys::kiln_mod_layout_id(self.0, t.ptr()) })
-    }
-    pub fn focus_requester(self, r: FocusRequester) -> Self { Modifier(unsafe { sys::kiln_mod_focus_requester(self.0, r.0) }) }
-    pub fn focusable(self, enabled: bool) -> Self { Modifier(unsafe { sys::kiln_mod_focusable(self.0, enabled) }) }
-    /// `on_change(focused)` for the first focus target after it.
-    pub fn on_focus_changed(self, on_change: impl FnMut(bool) + 'static) -> Self {
-        Modifier(unsafe { sys::kiln_mod_on_focus_changed(self.0, on_change.into_callback()) })
-    }
-    pub fn safe_drawing_padding(self) -> Self { Modifier(unsafe { sys::kiln_mod_safe_drawing_padding(self.0) }) }
-    pub fn system_bars_padding(self) -> Self { Modifier(unsafe { sys::kiln_mod_system_bars_padding(self.0) }) }
-    pub fn ime_padding(self) -> Self { Modifier(unsafe { sys::kiln_mod_ime_padding(self.0) }) }
-    pub fn background(self, color: sys::kiln_color, shape: Option<&Shape>) -> Self {
-        Modifier(unsafe { sys::kiln_mod_background(self.0, color, shape.map_or(std::ptr::null(), |s| s.0)) })
-    }
-    pub fn border(self, width: f32, color: sys::kiln_color, shape: Option<&Shape>) -> Self {
-        Modifier(unsafe { sys::kiln_mod_border(self.0, width, color, shape.map_or(std::ptr::null(), |s| s.0)) })
-    }
-    pub fn clip(self, shape: Option<&Shape>) -> Self { Modifier(unsafe { sys::kiln_mod_clip(self.0, shape.map_or(std::ptr::null(), |s| s.0)) }) }
-    pub fn clickable(self, on_click: impl FnMut() + 'static) -> Self {
-        Modifier(unsafe { sys::kiln_mod_clickable(self.0, true, on_click.into_callback()) })
-    }
-    pub fn toggleable(self, value: bool, on_change: impl FnMut(bool) + 'static) -> Self {
-        Modifier(unsafe { sys::kiln_mod_toggleable(self.0, value, true, on_change.into_callback()) })
-    }
-    pub fn vertical_scroll(self, state: ScrollState) -> Self { Modifier(unsafe { sys::kiln_mod_vertical_scroll(self.0, state.0, true) }) }
-    pub fn horizontal_scroll(self, state: ScrollState) -> Self { Modifier(unsafe { sys::kiln_mod_horizontal_scroll(self.0, state.0, true) }) }
-    pub fn test_tag(self, tag: &str) -> Self {
-        let t = CStrBuf::new(tag);
-        Modifier(unsafe { sys::kiln_mod_test_tag(self.0, t.ptr()) })
-    }
-    pub fn content_description(self, d: &str) -> Self {
-        let t = CStrBuf::new(d);
-        Modifier(unsafe { sys::kiln_mod_content_description(self.0, t.ptr()) })
-    }
 }
 
 /// An alignment line (a baseline, a component's line). Static, compared by identity.
@@ -339,22 +269,6 @@ impl Shape {
 }
 impl Clone for Shape { fn clone(&self) -> Self { Shape(unsafe { sys::kiln_shape_retain(self.0) }) } }
 impl Drop for Shape { fn drop(&mut self) { unsafe { sys::kiln_shape_release(self.0) } } }
-
-/// A text style (refcounted).
-pub struct TextStyle(*mut sys::kiln_text_style);
-impl TextStyle {
-    pub fn new(size_sp: f32, color: sys::kiln_color, weight: i32) -> Self {
-        let mut o: sys::kiln_text_style_options = Default::default();
-        unsafe { sys::kiln_text_style_options_init(&mut o) };
-        o.font_size_sp = size_sp;
-        o.color = color;
-        o.font_weight = weight;
-        TextStyle(unsafe { sys::kiln_text_style_new(&o) })
-    }
-    pub fn raw(&self) -> *const sys::kiln_text_style { self.0 }
-}
-impl Clone for TextStyle { fn clone(&self) -> Self { TextStyle(unsafe { sys::kiln_text_style_retain(self.0) }) } }
-impl Drop for TextStyle { fn drop(&mut self) { unsafe { sys::kiln_text_style_release(self.0) } } }
 
 // --- State ----------------------------------------------------------------------------------
 
@@ -477,74 +391,7 @@ pub fn launched_effect(keys: &[u64], mut start: impl FnMut(&Task) + 'static) {
     unsafe { sys::kiln_launched_effect(here(), keys.as_ptr(), keys.len(), c.into_callback()) }
 }
 
-// --- Layouts --------------------------------------------------------------------------------
-
-#[track_caller]
-pub fn box_(modifier: Modifier, content: impl FnMut() + 'static) {
-    unsafe { sys::kiln_box(here(), modifier.0, std::ptr::null(), content.into_callback()) }
-}
-#[track_caller]
-pub fn box_aligned(modifier: Modifier, content_alignment: sys::kiln_alignment, content: impl FnMut() + 'static) {
-    let mut o: sys::kiln_box_options = Default::default();
-    unsafe { sys::kiln_box_options_init(&mut o) };
-    o.content_alignment = content_alignment;
-    unsafe { sys::kiln_box(here(), modifier.0, &o, content.into_callback()) }
-}
-#[track_caller]
-pub fn row(modifier: Modifier, arrangement: Option<sys::kiln_arrangement>, vertical_alignment: f32, content: impl FnMut() + 'static) {
-    let mut o: sys::kiln_row_options = Default::default();
-    unsafe { sys::kiln_row_options_init(&mut o) };
-    if let Some(a) = arrangement { o.horizontal_arrangement = a; }
-    o.vertical_alignment = vertical_alignment;
-    unsafe { sys::kiln_row(here(), modifier.0, &o, content.into_callback()) }
-}
-#[track_caller]
-pub fn column(modifier: Modifier, content: impl FnMut() + 'static) { column_with(modifier, None, -1.0, content) }
-#[track_caller]
-pub fn column_with(modifier: Modifier, arrangement: Option<sys::kiln_arrangement>, horizontal_alignment: f32, content: impl FnMut() + 'static) {
-    let mut o: sys::kiln_column_options = Default::default();
-    unsafe { sys::kiln_column_options_init(&mut o) };
-    if let Some(a) = arrangement { o.vertical_arrangement = a; }
-    o.horizontal_alignment = horizontal_alignment;
-    unsafe { sys::kiln_column(here(), modifier.0, &o, content.into_callback()) }
-}
-#[track_caller]
-pub fn spacer(modifier: Modifier) { unsafe { sys::kiln_spacer(here(), modifier.0) } }
-
-/// AndroidView: an Android View inside kiln content, made by `factory(env, context)` (a JNIEnv*
-/// and the window's Context; it returns a local reference). `update(env, view)` runs after the
-/// View is made and after each recomposition.
-#[track_caller]
-pub fn android_view(modifier: Modifier, factory: impl IntoCallback<sys::kiln_fn_view_factory>, update: impl IntoCallback<sys::kiln_fn_view>) {
-    let o = sys::kiln_android_view_options { update: update.into_callback(), ..Default::default() };
-    unsafe { sys::kiln_android_view(here(), modifier.0, factory.into_callback(), &o) }
-}
-/// The same for a View class with a (Context) constructor, such as "android.webkit.WebView".
-#[track_caller]
-pub fn android_view_class(class_name: &str, modifier: Modifier, update: impl IntoCallback<sys::kiln_fn_view>) {
-    let name = CStrBuf::new(class_name);
-    let o = sys::kiln_android_view_options { update: update.into_callback(), ..Default::default() };
-    unsafe { sys::kiln_android_view_class(here(), modifier.0, name.ptr(), &o) }
-}
-
-#[track_caller]
-pub fn basic_text(text: &str, modifier: Modifier) { basic_text_styled(text, modifier, None) }
-#[track_caller]
-pub fn basic_text_styled(text: &str, modifier: Modifier, style: Option<&TextStyle>) {
-    let t = CStrBuf::new(text);
-    unsafe { sys::kiln_basic_text(here(), t.ptr(), modifier.0, style.map_or(std::ptr::null(), |s| s.0), std::ptr::null()) }
-}
-
-/// At most `max_lines` lines, the last ending in … when there is more.
-#[track_caller]
-pub fn basic_text_lines(text: &str, modifier: Modifier, style: Option<&TextStyle>, max_lines: i32) {
-    let t = CStrBuf::new(text);
-    let mut o: sys::kiln_text_options = Default::default();
-    unsafe { sys::kiln_text_options_init(&mut o) };
-    o.max_lines = max_lines;
-    o.overflow = sys::kiln_text_overflow::KILN_TEXT_OVERFLOW_ELLIPSIS;
-    unsafe { sys::kiln_basic_text(here(), t.ptr(), modifier.0, style.map_or(std::ptr::null(), |s| s.0), &o) }
-}
+// --- Text fields ----------------------------------------------------------------------------
 
 /// A remembered text field state.
 #[derive(Clone, Copy)]
@@ -563,31 +410,6 @@ pub fn remember_text_field_state(initial: &str) -> TextFieldState {
     TextFieldState(unsafe { sys::kiln_remember_text_field_state(here(), c.ptr()) })
 }
 
-/// How [`basic_text_field`] behaves and looks.
-pub struct TextFieldOptions {
-    pub enabled: bool,
-    pub read_only: bool,
-    pub single_line: bool,
-    pub style: Option<TextStyle>,
-    /// 0: black.
-    pub cursor_color: sys::kiln_color,
-}
-impl Default for TextFieldOptions {
-    fn default() -> Self { TextFieldOptions { enabled: true, read_only: false, single_line: false, style: None, cursor_color: 0 } }
-}
-/// A text editor with nothing drawn around it.
-#[track_caller]
-pub fn basic_text_field(state: TextFieldState, modifier: Modifier, options: &TextFieldOptions) {
-    let mut o: sys::kiln_text_field_options = Default::default();
-    unsafe { sys::kiln_text_field_options_init(&mut o) };
-    o.enabled = options.enabled;
-    o.read_only = options.read_only;
-    o.single_line = options.single_line;
-    o.text_style = options.style.as_ref().map_or(std::ptr::null(), |s| s.0);
-    if options.cursor_color != 0 { o.cursor_color = options.cursor_color; }
-    unsafe { sys::kiln_basic_text_field(here(), state.0, modifier.0, &o) }
-}
-
 // --- Scrolling and lazy lists ---------------------------------------------------------------
 
 #[derive(Clone, Copy)]
@@ -604,108 +426,12 @@ impl ScrollState {
 #[track_caller]
 pub fn remember_scroll_state() -> ScrollState { ScrollState(unsafe { sys::kiln_remember_scroll_state(here(), 0) }) }
 
-/// The items of a lazy list.
-pub struct LazyScope(*mut sys::kiln_lazy_scope);
-impl LazyScope {
-    pub fn item(&self, content: impl FnMut() + 'static) { unsafe { sys::kiln_lazy_item(self.0, std::ptr::null(), content.into_callback()) } }
-    /// `count` items; `key(index)` gives each one's identity.
-    pub fn items(&self, count: usize, content: impl FnMut(i32) + 'static, mut key: impl FnMut(i32) -> i64 + 'static) {
-        let k = move |i: i32| key_int(key(i));
-        unsafe { sys::kiln_lazy_items(self.0, count as i32, content.into_callback(), k.into_callback()) }
-    }
-}
-/// How a lazy grid's cross axis splits into slots.
-pub mod grid_cells {
-    use super::sys;
-    pub fn fixed(count: i32) -> sys::kiln_grid_cells { sys::kiln_grid_cells { kind: sys::kiln_grid_cells_kind::KILN_GRID_CELLS_FIXED, count, size: 0.0 } }
-    pub fn adaptive(min_size: f32) -> sys::kiln_grid_cells { sys::kiln_grid_cells { kind: sys::kiln_grid_cells_kind::KILN_GRID_CELLS_ADAPTIVE, count: 1, size: min_size } }
-    pub fn fixed_size(size: f32) -> sys::kiln_grid_cells { sys::kiln_grid_cells { kind: sys::kiln_grid_cells_kind::KILN_GRID_CELLS_FIXED_SIZE, count: 1, size } }
-}
-
-/// The items of a lazy grid.
-pub struct LazyGridScope(*mut sys::kiln_lazy_grid_scope);
-impl LazyGridScope {
-    pub fn item(&self, content: impl FnMut() + 'static) {
-        unsafe { sys::kiln_lazy_grid_item(self.0, std::ptr::null(), Default::default(), content.into_callback()) }
-    }
-    /// An item across the whole line (a header).
-    pub fn full_line_item(&self, content: impl FnMut() + 'static) {
-        let span = |_: i32, _: i32, max_line_span: i32| max_line_span;
-        unsafe { sys::kiln_lazy_grid_item(self.0, std::ptr::null(), span.into_callback(), content.into_callback()) }
-    }
-    /// `count` items; `key(index)` gives each one's identity.
-    pub fn items(&self, count: usize, content: impl FnMut(i32) + 'static, mut key: impl FnMut(i32) -> i64 + 'static) {
-        let k = move |i: i32| key_int(key(i));
-        unsafe { sys::kiln_lazy_grid_items(self.0, count as i32, content.into_callback(), k.into_callback(), Default::default()) }
-    }
-    /// Items with `span(index, max_current_line_span, max_line_span)` slots each.
-    pub fn items_spanned(&self, count: usize, content: impl FnMut(i32) + 'static, mut key: impl FnMut(i32) -> i64 + 'static,
-                         span: impl FnMut(i32, i32, i32) -> i32 + 'static) {
-        let k = move |i: i32| key_int(key(i));
-        unsafe { sys::kiln_lazy_grid_items(self.0, count as i32, content.into_callback(), k.into_callback(), span.into_callback()) }
-    }
-}
-#[track_caller]
-pub fn lazy_vertical_grid(modifier: Modifier, columns: sys::kiln_grid_cells, mut content: impl FnMut(&LazyGridScope) + 'static) {
-    let c = move |s: *mut sys::kiln_lazy_grid_scope| content(&LazyGridScope(s));
-    unsafe { sys::kiln_lazy_vertical_grid(here(), modifier.0, columns, std::ptr::null_mut(), std::ptr::null(), c.into_callback()) }
-}
-#[track_caller]
-pub fn lazy_horizontal_grid(modifier: Modifier, rows: sys::kiln_grid_cells, mut content: impl FnMut(&LazyGridScope) + 'static) {
-    let c = move |s: *mut sys::kiln_lazy_grid_scope| content(&LazyGridScope(s));
-    unsafe { sys::kiln_lazy_horizontal_grid(here(), modifier.0, rows, std::ptr::null_mut(), std::ptr::null(), c.into_callback()) }
-}
-
-/// The items of a lazy staggered grid: each goes to the shortest lane.
-pub struct LazyStaggeredGridScope(*mut sys::kiln_lazy_staggered_grid_scope);
-impl LazyStaggeredGridScope {
-    pub fn item(&self, content: impl FnMut() + 'static) {
-        unsafe { sys::kiln_lazy_staggered_grid_item(self.0, std::ptr::null(), false, content.into_callback()) }
-    }
-    /// An item across every lane (a header).
-    pub fn full_line_item(&self, content: impl FnMut() + 'static) {
-        unsafe { sys::kiln_lazy_staggered_grid_item(self.0, std::ptr::null(), true, content.into_callback()) }
-    }
-    /// `count` items; `key(index)` gives each one's identity.
-    pub fn items(&self, count: usize, content: impl FnMut(i32) + 'static, mut key: impl FnMut(i32) -> i64 + 'static) {
-        let k = move |i: i32| key_int(key(i));
-        unsafe { sys::kiln_lazy_staggered_grid_items(self.0, count as i32, content.into_callback(), k.into_callback(), Default::default()) }
-    }
-}
-/// `spacing` dp between items both ways, `padding` around them (it scrolls with them).
-#[track_caller]
-pub fn lazy_vertical_staggered_grid(modifier: Modifier, columns: sys::kiln_grid_cells, spacing: f32, padding: sys::kiln_padding,
-                                    mut content: impl FnMut(&LazyStaggeredGridScope) + 'static) {
-    let mut o: sys::kiln_lazy_staggered_grid_options = Default::default();
-    unsafe { sys::kiln_lazy_staggered_grid_options_init(&mut o) };
-    o.content_padding = padding;
-    o.main_axis_item_spacing = spacing;
-    o.cross_axis_arrangement = spaced_by(spacing);
-    let c = move |s: *mut sys::kiln_lazy_staggered_grid_scope| content(&LazyStaggeredGridScope(s));
-    unsafe { sys::kiln_lazy_vertical_staggered_grid(here(), modifier.0, columns, std::ptr::null_mut(), &o, c.into_callback()) }
-}
-#[track_caller]
-pub fn lazy_column(modifier: Modifier, mut content: impl FnMut(&LazyScope) + 'static) {
-    let c = move |s: *mut sys::kiln_lazy_scope| content(&LazyScope(s));
-    unsafe { sys::kiln_lazy_column(here(), modifier.0, std::ptr::null_mut(), std::ptr::null(), c.into_callback()) }
-}
-#[track_caller]
-pub fn lazy_row(modifier: Modifier, mut content: impl FnMut(&LazyScope) + 'static) {
-    let c = move |s: *mut sys::kiln_lazy_scope| content(&LazyScope(s));
-    unsafe { sys::kiln_lazy_row(here(), modifier.0, std::ptr::null_mut(), std::ptr::null(), c.into_callback()) }
-}
-
 // --- Animation ------------------------------------------------------------------------------
 
 #[track_caller]
 pub fn animate_float(target: f32) -> f32 { unsafe { sys::kiln_animate_float(here(), target, std::ptr::null()) } }
 #[track_caller]
 pub fn animate_color(target: sys::kiln_color) -> sys::kiln_color { unsafe { sys::kiln_animate_color(here(), target, std::ptr::null()) } }
-#[track_caller]
-pub fn animated_visibility(visible: bool, modifier: Modifier, content: impl FnMut() + 'static) {
-    unsafe { sys::kiln_animated_visibility(here(), visible, modifier.0, content.into_callback()) }
-}
-
 /// A measure pass (px); only valid inside the measure callback.
 pub struct MeasureScope(*mut sys::kiln_measure_scope);
 /// What a measure callback returns.
@@ -739,17 +465,6 @@ impl PlacementScope {
     pub fn place(&self, p: Placeable, x: i32, y: i32) { unsafe { sys::kiln_place(self.0, p.0, x, y) } }
     pub fn place_relative(&self, p: Placeable, x: i32, y: i32) { unsafe { sys::kiln_place_relative(self.0, p.0, x, y) } }
 }
-/// Layout: `measure(scope, children, constraints)` measures and places the content's children.
-#[track_caller]
-pub fn layout(modifier: Modifier, content: impl FnMut() + 'static,
-              mut measure: impl FnMut(&MeasureScope, &[Measurable], sys::kiln_int_constraints) -> MeasureResult + 'static) {
-    let c = move |s: *mut sys::kiln_measure_scope, m: *const *mut sys::kiln_measurable, n: usize, k: sys::kiln_int_constraints| {
-        let children: Vec<Measurable> = (0..n).map(|i| Measurable(unsafe { *m.add(i) })).collect();
-        measure(&MeasureScope(s), &children, k).0
-    };
-    unsafe { sys::kiln_layout(here(), modifier.0, content.into_callback(), c.into_callback()) }
-}
-
 /// Content from pickers and shares (content:// URIs; files on the desktop): the bytes.
 pub fn read_content(uri: &str) -> Option<Vec<u8>> {
     let u = CStrBuf::new(uri);
@@ -781,22 +496,6 @@ pub fn no_backup_files_dir() -> String { crate::from_c(unsafe { sys::kiln_no_bac
 /// Where a database file goes (Context.getDatabasePath).
 pub fn database_path(name: &str) -> String { let n = CStrBuf::new(name); crate::from_c(unsafe { sys::kiln_database_path(n.ptr()) }) }
 
-/// An image loaded in the background (a URL, content or file URI, path, `asset:///path` or
-/// `data:` URI) at the size its layout gives it; see `kiln_async_image`. `options` may set the
-/// placeholder and error colours, content scale and alignment; `on_state` gets 0 (loading),
-/// 1 (loaded) or 2 (failed).
-#[track_caller]
-pub fn async_image(model: &str, content_description: Option<&str>, modifier: Modifier, options: Option<sys::kiln_async_image_options>,
-                   on_state: Option<Box<dyn FnMut(i32)>>) {
-    let m = CStrBuf::new(model);
-    let d = content_description.map(CStrBuf::new);
-    let mut o: sys::kiln_async_image_options = match options {
-        Some(o) => o,
-        None => { let mut o = unsafe { std::mem::zeroed() }; unsafe { sys::kiln_async_image_options_init(&mut o) }; o }
-    };
-    if let Some(mut f) = on_state { o.on_state = (move |v: i32| f(v)).into_callback(); }
-    unsafe { sys::kiln_async_image(here(), m.ptr(), d.as_ref().map_or(std::ptr::null(), |d| d.ptr()), modifier.0, &o) }
-}
 /// A media player remembered at the call (see `kiln_remember_player`).
 #[derive(Clone, Copy)]
 pub struct Player(*mut sys::kiln_player);
@@ -1170,25 +869,10 @@ pub fn remember_media_session(player: Player, on_skip_to_previous: Option<impl F
     o.notification = notification;
     MediaSession(unsafe { sys::kiln_remember_media_session(here(), player.0, &o) })
 }
-/// The player's video, sized to its aspect ratio unless `keep_aspect_ratio` is false.
-#[track_caller]
-pub fn video_surface(player: Player, modifier: Modifier, keep_aspect_ratio: bool) {
-    unsafe { sys::kiln_video_surface(here(), modifier.0, player.0, keep_aspect_ratio) }
-}
-/// Android protected video decoder output, separate from the ordinary video surface.
-pub fn protected_video_surface(player: Player, modifier: Modifier, keep_aspect_ratio: bool) {
-    unsafe { sys::kiln_protected_video_surface(here(), modifier.0, player.0, keep_aspect_ratio) }
-}
 /// The id of the first camera facing that way (0 front, 1 back, 2 external).
 pub fn find_camera(facing: i32) -> Option<String> {
     let p = unsafe { sys::kiln_find_camera(facing) };
     if p.is_null() { None } else { Some(from_c(p)) }
-}
-/// A camera's live preview (android.permission.CAMERA granted first).
-#[track_caller]
-pub fn camera_preview(camera_id: &str, modifier: Modifier) {
-    let c = CStrBuf::new(camera_id);
-    unsafe { sys::kiln_camera_preview(here(), modifier.0, c.ptr()) }
 }
 /// ContextCompat.checkSelfPermission.
 pub fn check_self_permission(permission: &str) -> bool {
@@ -1260,9 +944,7 @@ impl Camera {
     }
     /// Its preview; a tap focuses, a pinch zooms.
     #[track_caller]
-    pub fn preview(&self, modifier: Modifier, tap_to_focus: bool, pinch_to_zoom: bool) {
-        unsafe { sys::kiln_camera_preview_of(here(), modifier.0, self.0, tap_to_focus, pinch_to_zoom) }
-    }
+    pub fn preview(&self) -> CameraView { camera_view(*self) }
 }
 /// A camera with video capture (see `kiln_remember_video_camera`).
 #[track_caller]
@@ -1288,12 +970,6 @@ impl Camera {
         let f = CStrBuf::new(file);
         Recording(unsafe { sys::kiln_camera_start_recording(self.0, f.ptr(), with_audio, 0, 0, display_rotation, listener.into_callback()) })
     }
-}
-/// The default async image options, to change before passing to [`async_image`].
-pub fn async_image_options() -> sys::kiln_async_image_options {
-    let mut o = unsafe { std::mem::zeroed() };
-    unsafe { sys::kiln_async_image_options_init(&mut o) };
-    o
 }
 
 /// An HTTP request for [`http_fetch`]. Timeouts of 0 mean 10 s; negative, no limit.
@@ -1787,13 +1463,6 @@ impl Path {
 impl Default for Path { fn default() -> Self { Path::new() } }
 impl Drop for Path { fn drop(&mut self) { unsafe { sys::kiln_path_free(self.0) } } }
 
-/// Canvas: a box that only draws.
-#[track_caller]
-pub fn canvas(modifier: Modifier, mut on_draw: impl FnMut(&mut DrawScope) + 'static) {
-    let c = move |d: *mut sys::kiln_draw_scope| on_draw(&mut DrawScope(d));
-    unsafe { sys::kiln_canvas(here(), modifier.0, c.into_callback()) }
-}
-
 /// Where an element sits, in px; only valid inside the callback that gave it.
 pub struct LayoutCoordinates(pub *const sys::kiln_layout_coordinates);
 impl LayoutCoordinates {
@@ -1834,11 +1503,6 @@ impl TransitionState {
 }
 #[track_caller]
 pub fn remember_transition_state(initial: bool) -> TransitionState { TransitionState(unsafe { sys::kiln_remember_transition_state(here(), initial) }) }
-#[track_caller]
-pub fn animated_visibility_state(state: TransitionState, modifier: Modifier, content: impl FnMut() + 'static) {
-    unsafe { sys::kiln_animated_visibility_state(here(), state.0, modifier.0, content.into_callback()) }
-}
-
 // --- Android --------------------------------------------------------------------------------
 
 /// The library's JNI entry: kiln registers its natives. A Rust cdylib exports only Rust symbols,

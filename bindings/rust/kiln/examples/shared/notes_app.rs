@@ -18,46 +18,45 @@ pub extern "C" fn kiln_main(app: *mut sys::kiln_app) {
         state: Some(Box::new(|f| f.string("screen", "notes"))),
         ..Default::default()
     }));
-    set_content(app, || {
-        m3::material_theme(false, || {
-            let notes: Rc<RefCell<Notes>> = remember(|| Rc::new(RefCell::new(Notes::default()))).clone();
-            let revision = remember_state(0i64);
-            let field = remember_text_field_state("");
-            let bump = move || revision.set(revision.get() + 1);
-            m3::scaffold(Some(Box::new(|| m3::top_app_bar(|| m3::text("Notes (Rust)")))), None, move |p| {
-                let notes = notes.clone();
-                column_with(Modifier::new().fill_max_size(1.0).padding_each(p.start, p.top, p.end, p.bottom), Some(spaced_by(8.0)), -1.0, move || {
-                    let add = notes.clone();
-                    row(Modifier::new().fill_max_width(1.0).padding_hv(16.0, 0.0), Some(spaced_by(8.0)), 0.0, move || {
-                        m3::outlined_text_field(field, Modifier::new().weight(1.0, true));
-                        let add = add.clone();
-                        m3::button(move || {
-                            let text = field.text();
-                            if text.is_empty() { return; }
-                            let mut n = add.borrow_mut();
-                            let id = n.next_id;
-                            n.next_id += 1;
-                            n.items.push((id, text));
-                            field.set_text("");
-                            bump();
-                        }, Modifier::new(), || m3::text("Add"));
-                    });
-                    revision.get();   // the list recomposes when the notes change
-                    let list = notes.clone();
-                    lazy_column(Modifier::new().fill_max_width(1.0).weight(1.0, true), move |s| {
-                        let count = list.borrow().items.len();
-                        let (items, keys) = (list.clone(), list.clone());
-                        s.items(count, move |i| {
-                            let (id, text) = items.borrow().items[i as usize].clone();
-                            let remove = items.clone();
-                            m3::list_item(move || m3::text(&text), Modifier::new().clickable(move || {
-                                remove.borrow_mut().items.retain(|(x, _)| *x != id);
-                                bump();
-                            }));
-                        }, move |i| keys.borrow().items[i as usize].0);
-                    });
-                });
+    set_content(app, || m3::theme().content(notes));
+}
+
+fn notes() {
+    let notes: Rc<RefCell<Notes>> = remember(|| Rc::new(RefCell::new(Notes::default()))).clone();
+    let revision = remember_state(0i64);
+    let field = remember_text_field_state("");
+    let changed = move || revision.set(revision.get() + 1);
+    m3::scaffold().top_bar(|| m3::top_app_bar(|| m3::text("Notes (Rust)"))).content(move |space| {
+        let notes = notes.clone();
+        column().fill().padding_of(space).gap(8).content(move || {
+            let add = notes.clone();
+            row().fill_width().padding_x(16).gap(8).align_items(Align::Center).content(move || {
+                m3::outlined_text_field(field).weight(1);
+                let add = add.clone();
+                m3::button().label("Add").on_click(move || {
+                    let text = field.text();
+                    if text.is_empty() { return; }
+                    let mut n = add.borrow_mut();
+                    let id = n.next_id;
+                    n.next_id += 1;
+                    n.items.push((id, text));
+                    field.set_text("");
+                    changed();
+                })
             });
-        });
+            revision.get();   // the list runs again when the notes change
+            let list = notes.clone();
+            lazy_column(move |s| {
+                let (keys, items) = (list.clone(), list.clone());
+                s.items(list.borrow().items.len(), move |i| keys.borrow().items[i as usize].0, move |i| {
+                    let (id, text) = items.borrow().items[i as usize].clone();
+                    let list = items.clone();
+                    m3::list_item(move || m3::text(&text)).on_click(move || {
+                        list.borrow_mut().items.retain(|(x, _)| *x != id);
+                        changed();
+                    })
+                });
+            }).fill_width().weight(1)
+        })
     });
 }

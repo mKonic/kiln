@@ -44,13 +44,13 @@ GlassMenu(open.Get(), [&open] { open.Set(false); },
 | Rust | `kiln::glass::button(...)` | `features = ["glass"]` in Cargo.toml |
 
 ```rust
-glass::menu(open.get(), move || open.set(false), Modifier::new(), &Style::new(), 210.0,
-    move || glass::button(move || open.set(true), Modifier::new(), &ButtonOptions::default(), || glass::text("More", 16.0, false, Modifier::new())),
-    || glass::menu_item("Delete", true, || delete(), |color| icon(Icon::Trash, color)));
+glass::menu(open.get(), move || glass::button().label("More").on_click(move || open.set(true)))
+    .on_dismiss(move || open.set(false))
+    .content(|| glass::menu_item("Delete").destructive().on_click(|| delete()));
 
 let mut look = Look::clear();
 look.edge = 20.0;
-Modifier::new().size(80.0, 80.0).glass(&Style::new().look(look), Corners::Pill)
+stack().size(80, 80).glass(Style::new().look(look), Corners::Pill);
 ```
 
 ## The look

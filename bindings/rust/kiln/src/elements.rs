@@ -1,0 +1,674 @@
+//! Elements: what content is made of. An element is a value whose settings are chained, and which
+//! shows where its statement ends:
+//!
+//! ```ignore
+//! column().padding(16).gap(8).content(move || {
+//!     text("Notes").font_size(24).bold();
+//!     text(count.get()).color(FAINT)
+//! });
+//! ```
+//!
+//! The last element of a content closure needs no semicolon. One kept in a variable shows when the
+//! variable is dropped, so do not keep them.
+use crate::{key_int, sys, AlignmentLine, CStrBuf, Camera, DrawScope, FocusRequester, IntoCallback, LayoutCoordinates, Measurable, MeasureResult,
+            MeasureScope, Modifier, Player, ScrollState, Shape, TextFieldState, TransitionState};
+use std::any::Any;
+use std::fmt::Display;
+use std::ptr::{null, null_mut};
+
+/// A colour; [`crate::argb`] makes one, 0 leaves it unset.
+pub type Color = sys::kiln_color;
+
+/// A length or factor: `12` or `12.5`.
+pub trait Num { fn num(self) -> f32; }
+impl Num for f32 { fn num(self) -> f32 { self } }
+impl Num for i32 { fn num(self) -> f32 { self as f32 } }
+
+/// What a content closure may end with: nothing, or its last element.
+pub trait Shown {}
+impl Shown for () {}
+
+/// What an element's settings point to, kept until it has shown.
+#[derive(Default)]
+#[doc(hidden)]
+pub struct Keep(Vec<Box<dyn Any>>);
+impl Keep {
+    pub fn put<T: 'static>(&mut self, v: T) -> *const T {
+        let b = Box::new(v);
+        let p: *const T = &*b;
+        self.0.push(b);
+        p
+    }
+    pub fn list<T: Clone + 'static>(&mut self, v: &[T]) -> *const T {
+        let v = v.to_vec();
+        let p = v.as_ptr();
+        self.0.push(Box::new(v));
+        p
+    }
+    pub fn str(&mut self, s: impl AsRef<str>) -> *const std::ffi::c_char {
+        let c = CStrBuf::new(s.as_ref());
+        let p = c.ptr();
+        self.0.push(Box::new(c));
+        p
+    }
+    pub fn shape(&mut self, s: impl Into<Shape>) -> *const sys::kiln_shape {
+        let s = s.into();
+        let p = s.raw();
+        self.0.push(Box::new(s));
+        p
+    }
+    pub fn style(&mut self, s: TextStyle) -> *const sys::kiln_text_style {
+        let s = RawTextStyle::new(&s);
+        let p: *const sys::kiln_text_style = s.0;
+        self.0.push(Box::new(s));
+        p
+    }
+}
+
+/// A C struct with its defaults.
+#[doc(hidden)]
+pub fn init<T: Default>(f: unsafe extern "C" fn(*mut T)) -> T {
+    let mut v = T::default();
+    unsafe { f(&mut v) };
+    v
+}
+/// Puts a callback in place of the one there.
+#[doc(hidden)]
+pub fn put<C: CCallback>(slot: &mut C, new: C) {
+    slot.release();
+    *slot = new;
+}
+/// The C callback structs: one that is not given to kiln is released by hand.
+#[doc(hidden)]
+pub trait CCallback: Copy { fn release(&mut self); }
+
+/// Defines an element: its function (what it cannot do without), its fields with their defaults,
+/// and the C call that shows it.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __kiln_element {
+    ($(#[$doc:meta])* $name:ident $func:ident($($a:ident: $at:ty),*) |$keep:ident| { $($f:ident: $ft:ty = $fe:expr),* $(,)? } |$s:ident| $show:expr) => {
+        $(#[$doc])*
+        pub struct $name { key: $crate::sys::kiln_key, modifier: $crate::Modifier, #[allow(dead_code)] keep: $crate::elements::Keep, $($f: $ft),* }
+        $(#[$doc])*
+        #[track_caller]
+        pub fn $func($($a: $at),*) -> $name {
+            #[allow(unused_mut)]
+            let mut $keep = $crate::elements::Keep::default();
+            $(let $f: $ft = $fe;)*
+            $name { key: $crate::here(), modifier: $crate::Modifier::new(), keep: $keep, $($f),* }
+        }
+        impl $crate::Chain for $name { fn __modifier(&mut self) -> &mut $crate::Modifier { &mut self.modifier } }
+        impl $crate::elements::Shown for $name {}
+        impl Drop for $name {
+            fn drop(&mut self) {
+                if std::thread::panicking() { return; }
+                #[allow(unused_mut)]
+                let mut $s = self;
+                #[allow(unused_unsafe)]
+                unsafe { $show }
+            }
+        }
+    };
+}
+use crate::__kiln_element as element;
+
+// --- Settings every element has -------------------------------------------------------------
+
+/// The settings every element and [`Modifier`] shares. Their order matters: each applies inside
+/// the one before it, so `padding(8).background(c)` leaves the padding clear and
+/// `background(c).padding(8)` colours it.
+pub trait Chain: Sized {
+    #[doc(hidden)]
+    fn __modifier(&mut self) -> &mut Modifier;
+    /// Settings kept apart, after the ones so far.
+    fn modifier(self, m: Modifier) -> Self { self.__c(|p| unsafe { sys::kiln_mod_then(p, m.0) }) }
+    #[doc(hidden)]
+    fn __c(mut self, f: impl FnOnce(*mut sys::kiln_modifier) -> *mut sys::kiln_modifier) -> Self {
+        let m = self.__modifier();
+        m.0 = f(m.0);
+        self
+    }
+
+    /// Space around, dp.
+    fn padding(self, all: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_padding_all(m, all.num()) }) }
+    fn padding_x(self, sides: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_padding_hv(m, sides.num(), 0.0) }) }
+    fn padding_y(self, ends: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_padding_hv(m, 0.0, ends.num()) }) }
+    fn padding_top(self, top: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_padding(m, 0.0, top.num(), 0.0, 0.0) }) }
+    fn padding_bottom(self, bottom: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_padding(m, 0.0, 0.0, 0.0, bottom.num()) }) }
+    fn padding_start(self, start: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_padding(m, start.num(), 0.0, 0.0, 0.0) }) }
+    fn padding_end(self, end: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_padding(m, 0.0, 0.0, end.num(), 0.0) }) }
+    /// The space a scaffold's content is given.
+    fn padding_of(self, p: sys::kiln_padding) -> Self { self.__c(|m| unsafe { sys::kiln_mod_padding(m, p.start, p.top, p.end, p.bottom) }) }
+    /// Room for the status and navigation bars, a cutout and the keyboard.
+    fn safe_drawing_padding(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_safe_drawing_padding(m) }) }
+    fn system_bars_padding(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_system_bars_padding(m) }) }
+    /// Room for the keyboard.
+    fn ime_padding(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_ime_padding(m) }) }
+    /// paddingFrom: from a baseline to the edges, dp; `f32::NAN` leaves a side alone.
+    fn padding_from(self, line: AlignmentLine, before: impl Num, after: impl Num) -> Self {
+        self.__c(|m| unsafe { sys::kiln_mod_padding_from(m, line.0, before.num(), after.num()) })
+    }
+
+    fn size(self, width: impl Num, height: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_size(m, width.num(), height.num()) }) }
+    fn width(self, w: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_width(m, w.num()) }) }
+    fn height(self, h: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_height(m, h.num()) }) }
+    fn min_size(self, width: impl Num, height: impl Num) -> Self {
+        self.__c(|m| unsafe { sys::kiln_mod_size_in(m, width.num(), height.num(), f32::NAN, f32::NAN) })
+    }
+    fn max_size(self, width: impl Num, height: impl Num) -> Self {
+        self.__c(|m| unsafe { sys::kiln_mod_size_in(m, f32::NAN, f32::NAN, width.num(), height.num()) })
+    }
+    /// All the width there is.
+    fn fill_width(self) -> Self { self.fill_width_part(1.0) }
+    fn fill_height(self) -> Self { self.fill_height_part(1.0) }
+    /// All the space there is.
+    fn fill(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_max_size(m, 1.0) }) }
+    /// A part of the width, 0 to 1.
+    fn fill_width_part(self, part: f32) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_max_width(m, part) }) }
+    fn fill_height_part(self, part: f32) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fill_max_height(m, part) }) }
+    /// Exactly this, whatever space it is given.
+    fn required_size(self, width: impl Num, height: impl Num) -> Self {
+        self.__c(|m| unsafe { sys::kiln_mod_required_size(m, width.num(), height.num()) })
+    }
+    /// At least this, unless something else sets its size.
+    fn default_min_size(self, width: impl Num, height: impl Num) -> Self {
+        self.__c(|m| unsafe { sys::kiln_mod_default_min_size(m, width.num(), height.num()) })
+    }
+    /// Its own size, placed so in the space it must fill.
+    fn wrap_content(self, a: Alignment) -> Self { self.__c(|m| unsafe { sys::kiln_mod_wrap_content_size(m, a.c()) }) }
+    /// The size of the [`stack`] it is in, without making that larger.
+    fn match_parent(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_match_parent_size(m) }) }
+    fn aspect_ratio(self, ratio: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_aspect_ratio(m, ratio.num()) }) }
+    /// In a row or column: its share of the space the others leave.
+    fn weight(self, w: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_weight(m, w.num(), true) }) }
+    /// The same share at most: it may stay smaller.
+    fn weight_at_most(self, w: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_weight(m, w.num(), false) }) }
+    fn offset(self, x: impl Num, y: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_offset(m, x.num(), y.num()) }) }
+    /// Its place in a [`stack`].
+    fn align(self, a: Alignment) -> Self { self.__c(|m| unsafe { sys::kiln_mod_align_in_box(m, a.c()) }) }
+    /// Its place across a [`row`], in place of the row's own.
+    fn align_in_row(self, a: Align) -> Self { self.__c(|m| unsafe { sys::kiln_mod_align_in_row(m, a.c()) }) }
+    /// Its place across a [`column`], in place of the column's own.
+    fn align_in_column(self, a: Align) -> Self { self.__c(|m| unsafe { sys::kiln_mod_align_in_column(m, a.c()) }) }
+    /// Lined up on `line` with its neighbours that use it.
+    fn align_by(self, line: AlignmentLine) -> Self { self.__c(|m| unsafe { sys::kiln_mod_align_by(m, line.0) }) }
+
+    fn background(self, color: Color) -> Self { self.__c(|m| unsafe { sys::kiln_mod_background(m, color, null()) }) }
+    fn background_in(self, color: Color, shape: impl Into<Shape>) -> Self {
+        let s = shape.into();
+        self.__c(|m| unsafe { sys::kiln_mod_background(m, color, s.raw()) })
+    }
+    fn border(self, width: impl Num, color: Color) -> Self { self.__c(|m| unsafe { sys::kiln_mod_border(m, width.num(), color, null()) }) }
+    fn border_in(self, width: impl Num, color: Color, shape: impl Into<Shape>) -> Self {
+        let s = shape.into();
+        self.__c(|m| unsafe { sys::kiln_mod_border(m, width.num(), color, s.raw()) })
+    }
+    /// Cuts what follows, touch effects included, to a shape.
+    fn clip(self, shape: impl Into<Shape>) -> Self {
+        let s = shape.into();
+        self.__c(|m| unsafe { sys::kiln_mod_clip(m, s.raw()) })
+    }
+    /// Cut to round corners of `radius` dp.
+    fn rounded(self, radius: impl Num) -> Self { self.clip(Shape::rounded(radius.num())) }
+    /// Cut to a circle, or to round ends when it is longer than high.
+    fn round(self) -> Self { self.clip(Shape::circle()) }
+    fn shadow(self, elevation: impl Num, shape: impl Into<Shape>) -> Self {
+        let s = shape.into();
+        self.__c(|m| unsafe { sys::kiln_mod_shadow(m, elevation.num(), s.raw()) })
+    }
+    fn alpha(self, a: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_alpha(m, a.num()) }) }
+    fn rotate(self, degrees: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_rotate(m, degrees.num()) }) }
+    fn scale(self, s: impl Num) -> Self { let s = s.num(); self.scale_xy(s, s) }
+    fn scale_xy(self, x: impl Num, y: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_scale(m, x.num(), y.num()) }) }
+    fn z_index(self, z: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_z_index(m, z.num()) }) }
+    /// Draws below the content.
+    fn draw_behind(self, mut on_draw: impl FnMut(&mut DrawScope) + 'static) -> Self {
+        let c = move |d: *mut sys::kiln_draw_scope| on_draw(&mut DrawScope(d));
+        self.__c(|m| unsafe { sys::kiln_mod_draw_behind(m, c.into_callback()) })
+    }
+    /// `on_draw` draws the content itself with `DrawScope::draw_content`.
+    fn draw_with_content(self, mut on_draw: impl FnMut(&mut DrawScope) + 'static) -> Self {
+        let c = move |d: *mut sys::kiln_draw_scope| on_draw(&mut DrawScope(d));
+        self.__c(|m| unsafe { sys::kiln_mod_draw_with_content(m, c.into_callback()) })
+    }
+
+    /// Pressed, or clicked by a keyboard or a screen reader.
+    fn on_click(self, f: impl FnMut() + 'static) -> Self { self.__c(|m| unsafe { sys::kiln_mod_clickable(m, true, f.into_callback()) }) }
+    fn toggleable(self, value: bool, on_change: impl FnMut(bool) + 'static) -> Self {
+        self.__c(|m| unsafe { sys::kiln_mod_toggleable(m, value, true, on_change.into_callback()) })
+    }
+    /// One of several to choose from.
+    fn selectable(self, selected: bool, on_click: impl FnMut() + 'static) -> Self {
+        self.__c(|m| unsafe { sys::kiln_mod_selectable(m, selected, true, on_click.into_callback()) })
+    }
+    fn vertical_scroll(self, state: ScrollState) -> Self { self.__c(|m| unsafe { sys::kiln_mod_vertical_scroll(m, state.0, true) }) }
+    fn horizontal_scroll(self, state: ScrollState) -> Self { self.__c(|m| unsafe { sys::kiln_mod_horizontal_scroll(m, state.0, true) }) }
+    fn focus_requester(self, r: FocusRequester) -> Self { self.__c(|m| unsafe { sys::kiln_mod_focus_requester(m, r.0) }) }
+    fn focusable(self) -> Self { self.__c(|m| unsafe { sys::kiln_mod_focusable(m, true) }) }
+    /// `on_change(focused)` for the first focus target after it.
+    fn on_focus_changed(self, on_change: impl FnMut(bool) + 'static) -> Self {
+        self.__c(|m| unsafe { sys::kiln_mod_on_focus_changed(m, on_change.into_callback()) })
+    }
+
+    /// Where it is, after any move in the window.
+    fn on_globally_positioned(self, mut f: impl FnMut(&LayoutCoordinates) + 'static) -> Self {
+        let c = move |p: *const sys::kiln_layout_coordinates| f(&LayoutCoordinates(p));
+        self.__c(|m| unsafe { sys::kiln_mod_on_globally_positioned(m, c.into_callback()) })
+    }
+    fn on_placed(self, mut f: impl FnMut(&LayoutCoordinates) + 'static) -> Self {
+        let c = move |p: *const sys::kiln_layout_coordinates| f(&LayoutCoordinates(p));
+        self.__c(|m| unsafe { sys::kiln_mod_on_placed(m, c.into_callback()) })
+    }
+    /// `f(width, height)` in px.
+    fn on_size_changed(self, mut f: impl FnMut(i32, i32) + 'static) -> Self {
+        let c = move |s: sys::kiln_int_size| f(s.width, s.height);
+        self.__c(|m| unsafe { sys::kiln_mod_on_size_changed(m, c.into_callback()) })
+    }
+    /// `measure(scope, measurable, constraints)` measures and places what it wraps.
+    fn measured_by(self, mut measure: impl FnMut(&MeasureScope, Measurable, sys::kiln_int_constraints) -> MeasureResult + 'static) -> Self {
+        let c = move |s: *mut sys::kiln_measure_scope, m: *mut sys::kiln_measurable, k: sys::kiln_int_constraints| {
+            measure(&MeasureScope(s), Measurable(m), k).0
+        };
+        self.__c(|m| unsafe { sys::kiln_mod_layout(m, c.into_callback()) })
+    }
+    fn layout_id(self, id: &str) -> Self {
+        let t = CStrBuf::new(id);
+        self.__c(|m| unsafe { sys::kiln_mod_layout_id(m, t.ptr()) })
+    }
+    fn test_tag(self, tag: &str) -> Self {
+        let t = CStrBuf::new(tag);
+        self.__c(|m| unsafe { sys::kiln_mod_test_tag(m, t.ptr()) })
+    }
+    /// What a screen reader says for it.
+    fn describe(self, description: &str) -> Self {
+        let t = CStrBuf::new(description);
+        self.__c(|m| unsafe { sys::kiln_mod_content_description(m, t.ptr()) })
+    }
+}
+impl Chain for Modifier { fn __modifier(&mut self) -> &mut Modifier { self } }
+
+// --- Where things go ------------------------------------------------------------------------
+
+/// A place along one side; `At` from -1 (start, top) to 1 (end, bottom).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Align { Start, Center, End, At(f32) }
+impl Align {
+    pub(crate) fn c(self) -> f32 { match self { Align::Start => -1.0, Align::Center => 0.0, Align::End => 1.0, Align::At(v) => v } }
+}
+
+/// A place in a [`stack`]; `At` with both sides from -1 to 1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Alignment { TopStart, TopCenter, TopEnd, CenterStart, Center, CenterEnd, BottomStart, BottomCenter, BottomEnd, At(f32, f32) }
+impl Alignment {
+    pub(crate) fn c(self) -> sys::kiln_alignment {
+        use Alignment::*;
+        let (horizontal, vertical) = match self {
+            TopStart => (-1.0, -1.0), TopCenter => (0.0, -1.0), TopEnd => (1.0, -1.0),
+            CenterStart => (-1.0, 0.0), Center => (0.0, 0.0), CenterEnd => (1.0, 0.0),
+            BottomStart => (-1.0, 1.0), BottomCenter => (0.0, 1.0), BottomEnd => (1.0, 1.0),
+            At(h, v) => (h, v),
+        };
+        sys::kiln_alignment { horizontal, vertical }
+    }
+}
+
+/// How the elements of a row or column share its length. `Gap(dp)`: that far apart.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Arrange { Start, Center, End, SpaceBetween, SpaceAround, SpaceEvenly, Gap(f32) }
+impl Arrange {
+    pub(crate) fn c(self) -> sys::kiln_arrangement {
+        use sys::kiln_arrangement_kind::*;
+        let (kind, spacing) = match self {
+            Arrange::Start => (KILN_ARRANGE_START, 0.0), Arrange::Center => (KILN_ARRANGE_CENTER, 0.0), Arrange::End => (KILN_ARRANGE_END, 0.0),
+            Arrange::SpaceBetween => (KILN_ARRANGE_SPACE_BETWEEN, 0.0), Arrange::SpaceAround => (KILN_ARRANGE_SPACE_AROUND, 0.0),
+            Arrange::SpaceEvenly => (KILN_ARRANGE_SPACE_EVENLY, 0.0), Arrange::Gap(dp) => (KILN_ARRANGE_SPACED_BY, dp),
+        };
+        sys::kiln_arrangement { kind, spacing, align_bias: f32::NAN }
+    }
+}
+
+impl From<&Shape> for Shape { fn from(s: &Shape) -> Shape { s.clone() } }
+
+// --- Layouts --------------------------------------------------------------------------------
+
+element! {
+    /// Elements side by side.
+    Row row() |keep| { options: sys::kiln_row_options = init(sys::kiln_row_options_init), content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_row(s.key, s.modifier.0, &s.options, s.content)
+}
+element! {
+    /// Elements one below another.
+    Column column() |keep| { options: sys::kiln_column_options = init(sys::kiln_column_options_init), content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_column(s.key, s.modifier.0, &s.options, s.content)
+}
+element! {
+    /// Elements on top of each other, the last in front (Compose's Box).
+    Stack stack() |keep| { options: sys::kiln_box_options = init(sys::kiln_box_options_init), content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_box(s.key, s.modifier.0, &s.options, s.content)
+}
+impl Row {
+    /// Space between the elements, dp.
+    pub fn gap(self, dp: impl Num) -> Self { self.arrange(Arrange::Gap(dp.num())) }
+    pub fn arrange(mut self, a: Arrange) -> Self { self.options.horizontal_arrangement = a.c(); self }
+    /// Where the elements sit across the row: the top, unless set.
+    pub fn align_items(mut self, a: Align) -> Self { self.options.vertical_alignment = a.c(); self }
+}
+impl Column {
+    /// Space between the elements, dp.
+    pub fn gap(self, dp: impl Num) -> Self { self.arrange(Arrange::Gap(dp.num())) }
+    pub fn arrange(mut self, a: Arrange) -> Self { self.options.vertical_arrangement = a.c(); self }
+    /// Where the elements sit across the column: the start, unless set.
+    pub fn align_items(mut self, a: Align) -> Self { self.options.horizontal_alignment = a.c(); self }
+}
+impl Stack {
+    /// Where the elements sit: the top start, unless set.
+    pub fn align_items(mut self, a: Alignment) -> Self { self.options.content_alignment = a.c(); self }
+    pub fn center(self) -> Self { self.align_items(Alignment::Center) }
+    /// Its elements are at least as large as it must be.
+    pub fn propagate_min_size(mut self) -> Self { self.options.propagate_min_constraints = true; self }
+}
+macro_rules! content { ($($t:ty),*) => { $(impl $t {
+    /// What it holds. The closure runs again when a state it reads changes.
+    pub fn content(mut self, f: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, f.into_callback()); self }
+})* } }
+content!(Row, Column, Stack, Layout, AnimatedVisibility, AnimatedVisibilityState);
+
+element! {
+    /// Empty space.
+    Spacer spacer() |keep| {} |s| sys::kiln_spacer(s.key, s.modifier.0)
+}
+element! {
+    /// Content that is told the space it has, dp (a maximum may be infinite).
+    StackWithConstraints stack_with_constraints(content: impl IntoCallback<sys::kiln_fn_constraints>) |keep| {
+        options: sys::kiln_box_options = init(sys::kiln_box_options_init), content: sys::kiln_fn_constraints = content.into_callback() }
+    |s| sys::kiln_box_with_constraints(s.key, s.modifier.0, &s.options, s.content)
+}
+impl StackWithConstraints {
+    pub fn align_items(mut self, a: Alignment) -> Self { self.options.content_alignment = a.c(); self }
+}
+element! {
+    /// A layout of your own: `measure(scope, children, constraints)` measures and places the content's elements.
+    Layout layout(measure: impl FnMut(&MeasureScope, &[Measurable], sys::kiln_int_constraints) -> MeasureResult + 'static) |keep| {
+        content: sys::kiln_fn = Default::default(), measure: sys::kiln_fn_measure = measure_callback(measure) }
+    |s| sys::kiln_layout(s.key, s.modifier.0, s.content, s.measure)
+}
+fn measure_callback(mut measure: impl FnMut(&MeasureScope, &[Measurable], sys::kiln_int_constraints) -> MeasureResult + 'static) -> sys::kiln_fn_measure {
+    (move |s: *mut sys::kiln_measure_scope, m: *const *mut sys::kiln_measurable, n: usize, k: sys::kiln_int_constraints| {
+        let children: Vec<Measurable> = (0..n).map(|i| Measurable(unsafe { *m.add(i) })).collect();
+        measure(&MeasureScope(s), &children, k).0
+    }).into_callback()
+}
+element! {
+    /// A drawing.
+    Canvas canvas(on_draw: impl FnMut(&mut DrawScope) + 'static) |keep| { on_draw: sys::kiln_fn_draw = draw_callback(on_draw) }
+    |s| sys::kiln_canvas(s.key, s.modifier.0, s.on_draw)
+}
+fn draw_callback(mut on_draw: impl FnMut(&mut DrawScope) + 'static) -> sys::kiln_fn_draw {
+    (move |d: *mut sys::kiln_draw_scope| on_draw(&mut DrawScope(d))).into_callback()
+}
+
+// --- Text -----------------------------------------------------------------------------------
+
+/// How text looks: what is not set comes from around it.
+#[derive(Clone, Copy)]
+pub struct TextStyle(sys::kiln_text_style_options);
+impl TextStyle {
+    pub fn new() -> Self { TextStyle(init(sys::kiln_text_style_options_init)) }
+}
+impl Default for TextStyle { fn default() -> Self { TextStyle::new() } }
+/// A style as C has it, alive while this is.
+pub struct RawTextStyle(*mut sys::kiln_text_style);
+impl RawTextStyle {
+    pub fn new(s: &TextStyle) -> Self { RawTextStyle(unsafe { sys::kiln_text_style_new(&s.0) }) }
+    pub fn raw(&self) -> *const sys::kiln_text_style { self.0 }
+}
+impl Drop for RawTextStyle { fn drop(&mut self) { unsafe { sys::kiln_text_style_release(self.0) } } }
+
+/// What can be set on text, and on a [`TextStyle`].
+pub trait Styled: Sized {
+    #[doc(hidden)]
+    fn __style(&mut self) -> &mut TextStyle;
+    /// All of a style's settings, in place of those so far.
+    fn style(mut self, s: TextStyle) -> Self { *self.__style() = s; self }
+    /// sp: it grows with the text size chosen in the phone's settings.
+    fn font_size(mut self, sp: impl Num) -> Self { self.__style().0.font_size_sp = sp.num(); self }
+    /// 100 (thin) to 900 (black); 400 is regular.
+    fn font_weight(mut self, w: i32) -> Self { self.__style().0.font_weight = w; self }
+    fn bold(self) -> Self { self.font_weight(700) }
+    fn italic(mut self) -> Self { self.__style().0.italic = sys::kiln_opt_bool { set: true, value: true }; self }
+    fn color(mut self, c: Color) -> Self { self.__style().0.color = c; self }
+    fn letter_spacing(mut self, sp: impl Num) -> Self { self.__style().0.letter_spacing_sp = sp.num(); self }
+    fn line_height(mut self, sp: impl Num) -> Self { self.__style().0.line_height_sp = sp.num(); self }
+    fn text_align(mut self, a: sys::kiln_text_align) -> Self { self.__style().0.text_align = a; self }
+    fn decoration(mut self, d: sys::kiln_text_decoration) -> Self { self.__style().0.decoration = d; self }
+}
+impl Styled for TextStyle { fn __style(&mut self) -> &mut TextStyle { self } }
+
+element! {
+    /// Text with a style of its own; `m3::text` takes the theme's.
+    Text text(text: impl Display) |keep| {
+        text: *const std::ffi::c_char = keep.str(text.to_string()), style: TextStyle = TextStyle::new(),
+        options: sys::kiln_text_options = init(sys::kiln_text_options_init) }
+    |s| { let style = s.keep.style(s.style); sys::kiln_basic_text(s.key, s.text, s.modifier.0, style, &s.options) }
+}
+impl Styled for Text { fn __style(&mut self) -> &mut TextStyle { &mut self.style } }
+impl Text {
+    /// At most `n` lines, the last ending in … when there is more.
+    pub fn max_lines(mut self, n: i32) -> Self {
+        self.options.max_lines = n;
+        self.options.overflow = sys::kiln_text_overflow::KILN_TEXT_OVERFLOW_ELLIPSIS;
+        self
+    }
+    pub fn min_lines(mut self, n: i32) -> Self { self.options.min_lines = n; self }
+    pub fn no_wrap(mut self) -> Self { self.options.soft_wrap = false; self }
+}
+element! {
+    /// A place to write, with nothing drawn around it.
+    TextField text_field(state: TextFieldState) |keep| {
+        state: TextFieldState = state, style: TextStyle = TextStyle::new(), options: sys::kiln_text_field_options = init(sys::kiln_text_field_options_init) }
+    |s| { s.options.text_style = s.keep.style(s.style); sys::kiln_basic_text_field(s.key, s.state.0, s.modifier.0, &s.options) }
+}
+impl Styled for TextField { fn __style(&mut self) -> &mut TextStyle { &mut self.style } }
+impl TextField {
+    pub fn enabled(mut self, on: bool) -> Self { self.options.enabled = on; self }
+    pub fn read_only(mut self) -> Self { self.options.read_only = true; self }
+    pub fn single_line(mut self) -> Self { self.options.single_line = true; self }
+    pub fn cursor_color(mut self, c: Color) -> Self { self.options.cursor_color = c; self }
+}
+
+// --- Images and video -----------------------------------------------------------------------
+
+element! {
+    /// An image loaded in the background: an https, content or file address, a path, or asset:///path.
+    AsyncImage async_image(address: impl AsRef<str>) |keep| {
+        address: *const std::ffi::c_char = keep.str(address), description: *const std::ffi::c_char = null(),
+        options: sys::kiln_async_image_options = init(sys::kiln_async_image_options_init) }
+    |s| sys::kiln_async_image(s.key, s.address, s.description, s.modifier.0, &s.options)
+}
+impl AsyncImage {
+    /// What a screen reader says for it; without one it is decoration.
+    pub fn describe(mut self, d: &str) -> Self { self.description = self.keep.str(d); self }
+    pub fn scale_to(mut self, s: sys::kiln_content_scale) -> Self { self.options.content_scale = s; self }
+    pub fn align_image(mut self, a: Alignment) -> Self { self.options.alignment = a.c(); self }
+    /// Drawn while it loads.
+    pub fn placeholder(mut self, c: Color) -> Self { self.options.placeholder_color = c; self }
+    /// Drawn when it cannot be loaded.
+    pub fn error(mut self, c: Color) -> Self { self.options.error_color = c; self }
+    /// Fades in over `millis` when it was not in memory.
+    pub fn crossfade(mut self, millis: i32) -> Self { self.options.crossfade_millis = millis; self }
+    /// 0: loading, 1: loaded, 2: failed.
+    pub fn on_state(mut self, f: impl FnMut(i32) + 'static) -> Self { put(&mut self.options.on_state, f.into_callback()); self }
+}
+element! {
+    /// A player's video, in its own proportions.
+    VideoSurface video_surface(player: Player) |keep| { player: Player = player, keep_ratio: bool = true, protected: bool = false }
+    |s| if s.protected { sys::kiln_protected_video_surface(s.key, s.modifier.0, s.player.0, s.keep_ratio) }
+        else { sys::kiln_video_surface(s.key, s.modifier.0, s.player.0, s.keep_ratio) }
+}
+impl VideoSurface {
+    /// Stretched to its space.
+    pub fn stretch(mut self) -> Self { self.keep_ratio = false; self }
+    /// Android's protected decoder output, for videos that must not be captured.
+    pub fn protected(mut self) -> Self { self.protected = true; self }
+}
+element! {
+    /// A camera's live picture (once android.permission.CAMERA is granted).
+    CameraPreview camera_preview(camera_id: &str) |keep| { id: *const std::ffi::c_char = keep.str(camera_id) }
+    |s| sys::kiln_camera_preview(s.key, s.modifier.0, s.id)
+}
+element! {
+    /// The picture of a camera with its use cases (Camera::preview); a tap focuses, a pinch zooms.
+    CameraView camera_view(camera: Camera) |keep| { camera: Camera = camera, tap: bool = true, pinch: bool = true }
+    |s| sys::kiln_camera_preview_of(s.key, s.modifier.0, s.camera.0, s.tap, s.pinch)
+}
+impl CameraView {
+    pub fn tap_to_focus(mut self, on: bool) -> Self { self.tap = on; self }
+    pub fn pinch_to_zoom(mut self, on: bool) -> Self { self.pinch = on; self }
+}
+element! {
+    /// An Android View: `factory(env, context)` returns a local reference to a new one.
+    AndroidView android_view(factory: impl IntoCallback<sys::kiln_fn_view_factory>) |keep| {
+        factory: sys::kiln_fn_view_factory = factory.into_callback(), options: sys::kiln_android_view_options = Default::default() }
+    |s| sys::kiln_android_view(s.key, s.modifier.0, s.factory, &s.options)
+}
+element! {
+    /// An Android View of a class with a (Context) constructor, such as "android.webkit.WebView".
+    AndroidViewClass android_view_class(class_name: &str) |keep| {
+        class: *const std::ffi::c_char = keep.str(class_name), options: sys::kiln_android_view_options = Default::default() }
+    |s| sys::kiln_android_view_class(s.key, s.modifier.0, s.class, &s.options)
+}
+macro_rules! view { ($($t:ty),*) => { $(impl $t {
+    /// `f(env, view)` after the View is made and after each time the content runs again.
+    pub fn update(mut self, f: impl IntoCallback<sys::kiln_fn_view>) -> Self { put(&mut self.options.update, f.into_callback()); self }
+    /// The View is kept with a reused lazy item and reset here.
+    pub fn on_reset(mut self, f: impl IntoCallback<sys::kiln_fn_view>) -> Self { put(&mut self.options.on_reset, f.into_callback()); self }
+    /// The View leaves for good.
+    pub fn on_release(mut self, f: impl IntoCallback<sys::kiln_fn_view>) -> Self { put(&mut self.options.on_release, f.into_callback()); self }
+})* } }
+view!(AndroidView, AndroidViewClass);
+
+// --- Animation ------------------------------------------------------------------------------
+
+element! {
+    /// Content that fades and grows in and out as `visible` changes.
+    AnimatedVisibility animated_visibility(visible: bool) |keep| { visible: bool = visible, content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_animated_visibility(s.key, s.visible, s.modifier.0, s.content)
+}
+element! {
+    /// The same, with a state that can be watched and set by hand.
+    AnimatedVisibilityState animated_visibility_state(state: TransitionState) |keep| { state: TransitionState = state, content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_animated_visibility_state(s.key, s.state.0, s.modifier.0, s.content)
+}
+
+// --- Lazy lists: only the elements in view exist ----------------------------------------------
+
+/// How a lazy grid's cross axis splits: so many slots, as many as fit at least so wide, or
+/// slots of exactly that size (dp).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Cells { Fixed(i32), Adaptive(f32), FixedSize(f32) }
+impl Cells {
+    fn c(self) -> sys::kiln_grid_cells {
+        use sys::kiln_grid_cells_kind::*;
+        match self {
+            Cells::Fixed(count) => sys::kiln_grid_cells { kind: KILN_GRID_CELLS_FIXED, count, size: 0.0 },
+            Cells::Adaptive(size) => sys::kiln_grid_cells { kind: KILN_GRID_CELLS_ADAPTIVE, count: 1, size },
+            Cells::FixedSize(size) => sys::kiln_grid_cells { kind: KILN_GRID_CELLS_FIXED_SIZE, count: 1, size },
+        }
+    }
+}
+fn item_key(mut key: impl FnMut(i32) -> i64 + 'static) -> sys::kiln_fn_item_key { (move |i: i32| key_int(key(i))).into_callback() }
+
+/// The items of a lazy list.
+pub struct LazyScope(*mut sys::kiln_lazy_scope);
+impl LazyScope {
+    pub fn item(&self, content: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_lazy_item(self.0, null(), content.into_callback()) } }
+    /// `count` items; `key(index)` gives each one's identity.
+    pub fn items(&self, count: usize, key: impl FnMut(i32) -> i64 + 'static, content: impl IntoCallback<sys::kiln_fn_int>) {
+        unsafe { sys::kiln_lazy_items(self.0, count as i32, content.into_callback(), item_key(key)) }
+    }
+    /// Stays at the edge while the items after it scroll.
+    pub fn sticky_header(&self, content: impl IntoCallback<sys::kiln_fn_int>) { unsafe { sys::kiln_lazy_sticky_header(self.0, null(), content.into_callback()) } }
+}
+/// The items of a lazy grid.
+pub struct LazyGridScope(*mut sys::kiln_lazy_grid_scope);
+impl LazyGridScope {
+    pub fn item(&self, content: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_lazy_grid_item(self.0, null(), Default::default(), content.into_callback()) } }
+    /// An item across the whole line (a header).
+    pub fn full_line_item(&self, content: impl IntoCallback<sys::kiln_fn>) {
+        let span = |_: i32, _: i32, max_line_span: i32| max_line_span;
+        unsafe { sys::kiln_lazy_grid_item(self.0, null(), span.into_callback(), content.into_callback()) }
+    }
+    /// `count` items; `key(index)` gives each one's identity.
+    pub fn items(&self, count: usize, key: impl FnMut(i32) -> i64 + 'static, content: impl IntoCallback<sys::kiln_fn_int>) {
+        unsafe { sys::kiln_lazy_grid_items(self.0, count as i32, content.into_callback(), item_key(key), Default::default()) }
+    }
+    /// Items with `span(index, max_current_line_span, max_line_span)` slots each.
+    pub fn items_spanned(&self, count: usize, key: impl FnMut(i32) -> i64 + 'static, span: impl FnMut(i32, i32, i32) -> i32 + 'static,
+                         content: impl IntoCallback<sys::kiln_fn_int>) {
+        unsafe { sys::kiln_lazy_grid_items(self.0, count as i32, content.into_callback(), item_key(key), span.into_callback()) }
+    }
+}
+/// The items of a staggered grid: each goes to the shortest lane.
+pub struct LazyStaggeredGridScope(*mut sys::kiln_lazy_staggered_grid_scope);
+impl LazyStaggeredGridScope {
+    pub fn item(&self, content: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_lazy_staggered_grid_item(self.0, null(), false, content.into_callback()) } }
+    /// An item across every lane (a header).
+    pub fn full_line_item(&self, content: impl IntoCallback<sys::kiln_fn>) {
+        unsafe { sys::kiln_lazy_staggered_grid_item(self.0, null(), true, content.into_callback()) }
+    }
+    /// `count` items; `key(index)` gives each one's identity.
+    pub fn items(&self, count: usize, key: impl FnMut(i32) -> i64 + 'static, content: impl IntoCallback<sys::kiln_fn_int>) {
+        unsafe { sys::kiln_lazy_staggered_grid_items(self.0, count as i32, content.into_callback(), item_key(key), Default::default()) }
+    }
+}
+
+macro_rules! lazy { ($($(#[$doc:meta])* $name:ident $func:ident($($a:ident: $at:ty),*) $c:ident $opt:ident $init:ident $scope:ident $cb:ident;)*) => { $(
+    element! {
+        $(#[$doc])*
+        $name $func($($a: $at,)* content: impl FnMut(&$scope) + 'static) |keep| {
+            $($a: $at = $a,)* options: sys::$opt = init(sys::$init),
+            content: sys::$cb = { let mut content = content; (move |s| content(&$scope(s))).into_callback() } }
+        |s| sys::$c(s.key, s.modifier.0, $(s.$a.c(),)* null_mut(), &s.options, s.content)
+    }
+    impl $name {
+        /// Space around the items, which scrolls with them.
+        pub fn content_padding(mut self, all: impl Num) -> Self {
+            let p = all.num();
+            self.options.content_padding = sys::kiln_padding { start: p, top: p, end: p, bottom: p };
+            self
+        }
+        pub fn content_padding_of(mut self, p: sys::kiln_padding) -> Self { self.options.content_padding = p; self }
+        /// From the end, as a chat is.
+        pub fn reversed(mut self) -> Self { self.options.reverse_layout = true; self }
+        pub fn scrollable(mut self, by_touch: bool) -> Self { self.options.user_scroll_enabled = by_touch; self }
+    }
+)* } }
+lazy! {
+    /// A scrolling column of any number of items.
+    LazyColumn lazy_column() kiln_lazy_column kiln_lazy_list_options kiln_lazy_list_options_init LazyScope kiln_fn_lazy;
+    /// A scrolling row of any number of items.
+    LazyRow lazy_row() kiln_lazy_row kiln_lazy_list_options kiln_lazy_list_options_init LazyScope kiln_fn_lazy;
+    /// A grid that scrolls down.
+    LazyGrid lazy_grid(columns: Cells) kiln_lazy_vertical_grid kiln_lazy_grid_options kiln_lazy_grid_options_init LazyGridScope kiln_fn_lazy_grid;
+    /// A grid that scrolls sideways.
+    LazyGridRow lazy_grid_row(rows: Cells) kiln_lazy_horizontal_grid kiln_lazy_grid_options kiln_lazy_grid_options_init LazyGridScope kiln_fn_lazy_grid;
+    /// A grid that scrolls down, whose items have heights of their own.
+    StaggeredGrid lazy_staggered_grid(columns: Cells) kiln_lazy_vertical_staggered_grid kiln_lazy_staggered_grid_options kiln_lazy_staggered_grid_options_init LazyStaggeredGridScope kiln_fn_lazy_staggered_grid;
+    /// The same, sideways.
+    StaggeredGridRow lazy_staggered_grid_row(rows: Cells) kiln_lazy_horizontal_staggered_grid kiln_lazy_staggered_grid_options kiln_lazy_staggered_grid_options_init LazyStaggeredGridScope kiln_fn_lazy_staggered_grid;
+}
+macro_rules! lazy_gap { ($($t:ty: |$o:ident, $g:ident| $set:block;)*) => { $(impl $t {
+    /// Space between the items, dp.
+    pub fn gap(mut self, dp: impl Num) -> Self { let ($o, $g) = (&mut self.options, dp.num()); $set; self }
+})* } }
+lazy_gap! {
+    LazyColumn: |o, g| { o.has_arrangement = true; o.arrangement = Arrange::Gap(g).c(); };
+    LazyRow: |o, g| { o.has_arrangement = true; o.arrangement = Arrange::Gap(g).c(); };
+    LazyGrid: |o, g| { o.main_axis_arrangement = Arrange::Gap(g).c(); o.cross_axis_arrangement = Arrange::Gap(g).c(); };
+    LazyGridRow: |o, g| { o.main_axis_arrangement = Arrange::Gap(g).c(); o.cross_axis_arrangement = Arrange::Gap(g).c(); };
+    StaggeredGrid: |o, g| { o.main_axis_item_spacing = g; o.cross_axis_arrangement = Arrange::Gap(g).c(); };
+    StaggeredGridRow: |o, g| { o.main_axis_item_spacing = g; o.cross_axis_arrangement = Arrange::Gap(g).c(); };
+}
+impl LazyColumn { pub fn align_items(mut self, a: Align) -> Self { self.options.alignment = a.c(); self } }
+impl LazyRow { pub fn align_items(mut self, a: Align) -> Self { self.options.alignment = a.c(); self } }

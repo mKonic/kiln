@@ -5,12 +5,18 @@
 //! kiln = { path = "...", features = ["glass"] }
 //! ```
 //!
+//! ```ignore
+//! glass::button().tint(ACCENT).label("Save").on_click(move || save());
+//! ```
+//!
 //! All controls show the value they are given and report what the user asks for. What is not here
 //! is in [`crate::glass_api`], every function of kiln_glass.h.
 
-use crate::{glass_api as api, sys, CStrBuf, IntoCallback, Modifier};
-use std::ops::{Deref, DerefMut};
-use std::ptr::null;
+use crate::elements::{init, put, Arrange, Color, Num};
+use crate::{glass_api as api, sys, Chain, IntoCallback, __kiln_element as element};
+use std::fmt::Display;
+use std::ops::{Deref, DerefMut, RangeInclusive};
+use std::ptr::{null, null_mut};
 
 /// What glass looks like, in numbers (`edge`, `bend`, `blur`, ...: GlassLook in Glass.h). Start
 /// from one and change what you like: `let mut look = Look::clear(); look.edge = 20.0;`
@@ -101,139 +107,200 @@ impl Ink {
     pub fn get(&self) -> sys::kiln_color { api::ink_get(self.0) }
 }
 #[track_caller]
-pub fn remember_ink(style: &Style) -> Ink { Ink(api::remember_ink(&style.c())) }
+pub fn remember_ink(style: Style) -> Ink { Ink(api::remember_ink(&style.c())) }
 
-/// Glass drawn behind an element's content: after the modifiers that size it.
-pub trait GlassModifier {
-    fn glass(self, style: &Style, corners: Corners) -> Self;
+/// Glass drawn behind an element's content: after the settings that size it.
+pub trait Glass: Chain {
+    #[track_caller]
+    fn glass(self, style: Style, corners: Corners) -> Self {
+        let (shape, key) = (corners.c(), crate::here());
+        let c = style.c();
+        self.__c(|m| unsafe { sys::kiln_glass_glass(key, m, &c, &shape) }.cast_mut())
+    }
     /// The same; `ink` learns what is behind it.
-    fn glass_with_ink(self, style: &Style, corners: Corners, ink: Ink) -> Self;
+    #[track_caller]
+    fn glass_with_ink(self, style: Style, corners: Corners, ink: Ink) -> Self {
+        let (shape, key) = (corners.c(), crate::here());
+        let c = style.c();
+        self.__c(|m| unsafe { sys::kiln_glass_glass_source(key, m, &c, &shape, null_mut(), ink.0) }.cast_mut())
+    }
     /// Draws the glass inside it together: much faster than each on its own, and pieces closer
-    /// than `spacing` dp flow into one another.
-    fn glass_group(self, spacing: f32) -> Self;
-}
-impl GlassModifier for Modifier {
+    /// than `spacing` dp flow into one another (0: never).
     #[track_caller]
-    fn glass(self, style: &Style, corners: Corners) -> Self {
-        let shape = corners.c();
-        Modifier(api::glass(self, &style.c(), &shape).cast_mut())
+    fn glass_group(self, spacing: impl Num) -> Self {
+        let key = crate::here();
+        self.__c(|m| unsafe { sys::kiln_glass_group(key, m, spacing.num()) }.cast_mut())
     }
-    #[track_caller]
-    fn glass_with_ink(self, style: &Style, corners: Corners, ink: Ink) -> Self {
-        let shape = corners.c();
-        Modifier(api::glass_source(self, &style.c(), &shape, std::ptr::null_mut(), ink.0).cast_mut())
-    }
-    #[track_caller]
-    fn glass_group(self, spacing: f32) -> Self { Modifier(api::group(self, spacing).cast_mut()) }
 }
+impl<T: Chain> Glass for T {}
 
-/// The look of all glass in `content`. `dark` None follows the system. `strength` goes from 0, the
-/// look as it is, through frosted at a half to 1, not see-through: a setting for the app's users.
-#[track_caller]
-pub fn theme(look: Look, dark: Option<bool>, strength: f32, content: impl FnMut() + 'static) {
-    let d = sys::kiln_opt_bool { set: dark.is_some(), value: dark.unwrap_or(false) };
-    api::theme(&look.0, d, strength, content);
+/// The glass of a control.
+pub trait Glassy: Sized {
+    #[doc(hidden)]
+    fn __glass(&mut self) -> &mut Style;
+    /// All of a style's settings, in place of those so far.
+    fn style(mut self, s: Style) -> Self { *self.__glass() = s; self }
+    fn look(mut self, look: Look) -> Self { self.__glass().look = Some(look); self }
+    /// Coloured glass, for the one action that matters most.
+    fn tint(mut self, c: Color) -> Self { self.__glass().tint = c; self }
 }
-/// The colour of what is chosen or on, in `content`.
-#[track_caller]
-pub fn accent(color: sys::kiln_color, content: impl FnMut() + 'static) { api::local_accent_provide(color, content) }
+macro_rules! glassy { ($($t:ty),*) => { $(impl Glassy for $t { fn __glass(&mut self) -> &mut Style { &mut self.style } })* } }
+glassy!(Button, ButtonGroup, TabBar, Menu, Sheet);
+macro_rules! content { ($($t:ty),*) => { $(impl $t {
+    pub fn content(mut self, f: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, f.into_callback()); self }
+})* } }
+content!(Theme, Accent, Button, ButtonGroup, Toolbar, Menu, Sheet);
+
+element! {
+    /// The look of all glass in its content.
+    Theme theme(look: Look) |keep| { look: Look = look, dark: sys::kiln_opt_bool = Default::default(), strength: f32 = 0.0, content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_glass_theme(s.key, &s.look.0, s.dark, s.strength, s.content)
+}
+impl Theme {
+    /// Dark or light glass, whatever the system shows.
+    pub fn dark(mut self, on: bool) -> Self { self.dark = sys::kiln_opt_bool { set: true, value: on }; self }
+    /// From 0, the look as it is, through frosted at a half to 1, not see-through: a setting for
+    /// the app's users.
+    pub fn strength(mut self, s: impl Num) -> Self { self.strength = s.num(); self }
+}
+element! {
+    /// The colour of what is chosen or on, in its content.
+    Accent accent(color: Color) |keep| { color: Color = color, content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_glass_local_accent_provide(s.key, s.color, s.content)
+}
 /// The colour to draw with inside a part: what reads on its glass.
 #[track_caller]
-pub fn content_color() -> sys::kiln_color { api::local_content_color_current() }
+pub fn content_color() -> Color { api::local_content_color_current() }
 
-/// Text in [`content_color`].
-#[track_caller]
-pub fn text(text: &str, size: f32, bold: bool, modifier: Modifier) { api::text(text, size, bold, modifier) }
+element! {
+    /// Text in [`content_color`].
+    Text text(text: impl Display) |keep| { text: *const std::ffi::c_char = keep.str(text.to_string()), size: f32 = 16.0, bold: bool = false }
+    |s| sys::kiln_glass_text(s.key, s.text, s.size, s.bold, s.modifier.raw())
+}
+impl Text {
+    pub fn font_size(mut self, sp: impl Num) -> Self { self.size = sp.num(); self }
+    pub fn bold(mut self) -> Self { self.bold = true; self }
+}
+element! {
+    /// At least 48 dp each way. Inside a [`button_group`] it has no glass of its own.
+    Button button() |keep| {
+        on_click: sys::kiln_fn = Default::default(), style: Style = Style::new().interactive(), corners: Corners = Corners::Pill,
+        options: sys::kiln_glass_button_options = init(sys::kiln_glass_button_options_init), content: sys::kiln_fn = Default::default() }
+    |s| {
+        let (style, shape) = (s.style.c(), s.corners.c());
+        s.options.style = &style;
+        s.options.shape = &shape;
+        sys::kiln_glass_button(s.key, s.on_click, s.content, s.modifier.raw(), &s.options)
+    }
+}
+impl Button {
+    pub fn on_click(mut self, f: impl FnMut() + 'static) -> Self { put(&mut self.on_click, f.into_callback()); self }
+    /// A text as its content.
+    pub fn label(self, text: impl Display) -> Self {
+        let words = text.to_string();
+        self.content(move || crate::glass::text(&words).bold())
+    }
+    /// What a screen reader says, for a button without text.
+    pub fn describe(mut self, d: &str) -> Self { self.options.label = self.keep.str(d); self }
+    pub fn enabled(mut self, on: bool) -> Self { self.options.enabled = on; self }
+    pub fn corners(mut self, c: Corners) -> Self { self.corners = c; self }
+}
+element! {
+    /// Buttons side by side on one piece of glass.
+    ButtonGroup button_group() |keep| { style: Style = Style::new(), content: sys::kiln_fn = Default::default() }
+    |s| { let style = s.style.c(); sys::kiln_glass_button_group(s.key, s.content, s.modifier.raw(), &style) }
+}
+element! {
+    /// A row of buttons and groups over the top or bottom of a screen, apart unless set.
+    Toolbar toolbar() |keep| { arrange: Arrange = Arrange::SpaceBetween, content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_glass_toolbar(s.key, s.content, s.modifier.raw(), s.arrange.c())
+}
+impl Toolbar { pub fn arrange(mut self, a: Arrange) -> Self { self.arrange = a; self } }
 
-pub struct ButtonOptions {
-    pub style: Style,
-    pub corners: Corners,
-    pub enabled: bool,
-    /// What accessibility reads, for a button without text.
-    pub label: String,
-}
-impl Default for ButtonOptions {
-    fn default() -> Self { ButtonOptions { style: Style::new().interactive(), corners: Corners::Pill, enabled: true, label: String::new() } }
-}
-/// At least 48 dp each way. Inside a [`button_group`] it has no glass of its own.
-#[track_caller]
-pub fn button(on_click: impl FnMut() + 'static, modifier: Modifier, options: &ButtonOptions, content: impl FnMut() + 'static) {
-    let (shape, label) = (options.corners.c(), CStrBuf::new(&options.label));
-    let s = options.style.c();
-    let mut c: sys::kiln_glass_button_options = Default::default();
-    unsafe { sys::kiln_glass_button_options_init(&mut c) };
-    c.style = &s;
-    c.shape = &shape;
-    c.enabled = options.enabled;
-    c.label = label.ptr();
-    api::button(on_click, content, modifier, &c);
-}
-/// Buttons side by side on one piece of glass.
-#[track_caller]
-pub fn button_group(modifier: Modifier, style: &Style, content: impl FnMut() + 'static) {
-    api::button_group(content, modifier, &style.c())
-}
-/// A row of buttons and groups over the top or bottom of a screen. `arrangement` None: apart.
-#[track_caller]
-pub fn toolbar(modifier: Modifier, arrangement: Option<sys::kiln_arrangement>, content: impl FnMut() + 'static) {
-    let apart = sys::kiln_arrangement { kind: sys::kiln_arrangement_kind::KILN_ARRANGE_SPACE_BETWEEN, spacing: 0.0, align_bias: f32::NAN };
-    api::toolbar(content, modifier, arrangement.unwrap_or(apart))
-}
-
-/// A tab: its label, and what draws its icon in the colour given, about 24 dp.
+/// The tabs of a [`tab_bar`]: each a label, and what draws its icon in the colour given, about 24 dp.
 pub struct Tab { label: String, icon: sys::kiln_glass_fn_color }
 impl Tab {
-    pub fn new(label: &str, icon: impl FnMut(sys::kiln_color) + 'static) -> Self { Tab { label: label.into(), icon: icon.into_callback() } }
+    pub fn new(label: &str, icon: impl IntoCallback<sys::kiln_glass_fn_color>) -> Self { Tab { label: label.into(), icon: icon.into_callback() } }
 }
-/// The chosen tab's mark lifts into a drop of glass while it moves and can be dragged along.
-#[track_caller]
-pub fn tab_bar(selected: usize, on_select: impl FnMut(i32) + 'static, tabs: Vec<Tab>, modifier: Modifier, style: &Style) {
-    let labels: Vec<_> = tabs.iter().map(|t| CStrBuf::new(&t.label)).collect();
-    let tabs: Vec<_> = tabs.into_iter().zip(&labels).map(|(t, label)| {
-        let mut c: sys::kiln_glass_tab = Default::default();
-        unsafe { sys::kiln_glass_tab_init(&mut c) };
-        c.label = label.ptr();
-        c.icon = t.icon;
-        c
-    }).collect();
-    api::tab_bar(selected as i32, on_select, &tabs, modifier, &style.c())
+element! {
+    /// The chosen tab's mark lifts into a drop of glass while it moves and can be dragged along.
+    TabBar tab_bar(selected: usize, tabs: Vec<Tab>) |keep| {
+        selected: i32 = selected as i32, on_select: sys::kiln_fn_int = Default::default(), style: Style = Style::new(),
+        tabs: Vec<sys::kiln_glass_tab> = tabs.into_iter().map(|t| {
+            let mut c = init(sys::kiln_glass_tab_init);
+            c.label = keep.str(&t.label);
+            c.icon = t.icon;
+            c
+        }).collect() }
+    |s| { let style = s.style.c(); sys::kiln_glass_tab_bar(s.key, s.selected, s.on_select, s.tabs.as_ptr(), s.tabs.len(), s.modifier.raw(), &style) }
 }
+impl TabBar { pub fn on_select(mut self, f: impl FnMut(i32) + 'static) -> Self { put(&mut self.on_select, f.into_callback()); self } }
 
-#[track_caller]
-pub fn switch(checked: bool, on_change: impl FnMut(bool) + 'static, modifier: Modifier, enabled: bool) {
-    api::r#switch(checked, on_change, modifier, enabled)
+element! {
+    Switch switch(checked: bool) |keep| { checked: bool = checked, on_change: sys::kiln_fn_bool = Default::default(), enabled: bool = true }
+    |s| sys::kiln_glass_switch(s.key, s.checked, s.on_change, s.modifier.raw(), s.enabled)
 }
-#[track_caller]
-pub fn slider(value: f32, on_change: impl FnMut(f32) + 'static, modifier: Modifier, range: std::ops::RangeInclusive<f32>) {
-    let mut c: sys::kiln_glass_slider_options = Default::default();
-    unsafe { sys::kiln_glass_slider_options_init(&mut c) };
-    (c.start, c.end) = (*range.start(), *range.end());
-    api::slider(value, on_change, modifier, &c)
+impl Switch {
+    pub fn on_change(mut self, f: impl FnMut(bool) + 'static) -> Self { put(&mut self.on_change, f.into_callback()); self }
+    pub fn enabled(mut self, on: bool) -> Self { self.enabled = on; self }
 }
-
-/// `anchor` (a [`button`]) turns into the menu while `expanded`, and back.
-#[track_caller]
-pub fn menu(expanded: bool, on_dismiss: impl FnMut() + 'static, modifier: Modifier, style: &Style, width: f32,
-            anchor: impl FnMut() + 'static, content: impl FnMut() + 'static) {
-    let s = style.c();
-    let mut c: sys::kiln_glass_menu_options = Default::default();
-    unsafe { sys::kiln_glass_menu_options_init(&mut c) };
-    c.style = &s;
-    c.width = width;
-    api::menu(expanded, on_dismiss, anchor, content, modifier, &c)
+element! {
+    /// From 0 to 1, unless set.
+    Slider slider(value: f32) |keep| { value: f32 = value, on_change: sys::kiln_fn_float = Default::default(), options: sys::kiln_glass_slider_options = init(sys::kiln_glass_slider_options_init) }
+    |s| sys::kiln_glass_slider(s.key, s.value, s.on_change, s.modifier.raw(), &s.options)
 }
-/// Closes the menu once clicked.
-#[track_caller]
-pub fn menu_item(text: &str, destructive: bool, on_click: impl FnMut() + 'static, icon: impl FnMut(sys::kiln_color) + 'static) {
-    api::menu_item(text, on_click, icon, destructive, true)
+impl Slider {
+    pub fn on_change(mut self, f: impl FnMut(f32) + 'static) -> Self { put(&mut self.on_change, f.into_callback()); self }
+    /// The finger left it.
+    pub fn on_change_finished(mut self, f: impl FnMut() + 'static) -> Self { put(&mut self.options.on_value_change_finished, f.into_callback()); self }
+    pub fn range(mut self, r: RangeInclusive<f32>) -> Self { (self.options.start, self.options.end) = (*r.start(), *r.end()); self }
+    pub fn enabled(mut self, on: bool) -> Self { self.options.enabled = on; self }
 }
-/// A panel from the bottom, over a dimmed app. Dragging it down, a press outside it and back ask
-/// to dismiss it.
-#[track_caller]
-pub fn sheet(visible: bool, on_dismiss: impl FnMut() + 'static, style: &Style, content: impl FnMut() + 'static) {
-    let s = style.c();
-    let mut c: sys::kiln_glass_sheet_options = Default::default();
-    unsafe { sys::kiln_glass_sheet_options_init(&mut c) };
-    c.style = &s;
-    api::sheet(visible, on_dismiss, content, &c)
+element! {
+    /// `anchor` (a [`button`]) turns into the menu while `expanded`, and back.
+    Menu menu(expanded: bool, anchor: impl IntoCallback<sys::kiln_fn>) |keep| {
+        expanded: bool = expanded, anchor: sys::kiln_fn = anchor.into_callback(), on_dismiss: sys::kiln_fn = Default::default(), style: Style = Style::new(),
+        options: sys::kiln_glass_menu_options = init(sys::kiln_glass_menu_options_init), content: sys::kiln_fn = Default::default() }
+    |s| {
+        let style = s.style.c();
+        s.options.style = &style;
+        sys::kiln_glass_menu(s.key, s.expanded, s.on_dismiss, s.anchor, s.content, s.modifier.raw(), &s.options)
+    }
+}
+impl Menu {
+    /// A press outside it, back, or a chosen item.
+    pub fn on_dismiss(mut self, f: impl FnMut() + 'static) -> Self { put(&mut self.on_dismiss, f.into_callback()); self }
+    pub fn menu_width(mut self, dp: impl Num) -> Self { self.options.width = dp.num(); self }
+    pub fn corner(mut self, dp: impl Num) -> Self { self.options.corner = dp.num(); self }
+}
+element! {
+    /// Closes the menu once clicked.
+    MenuItem menu_item(text: impl Display) |keep| {
+        text: *const std::ffi::c_char = keep.str(text.to_string()), on_click: sys::kiln_fn = Default::default(), icon: sys::kiln_glass_fn_color = Default::default(),
+        destructive: bool = false, enabled: bool = true }
+    |s| sys::kiln_glass_menu_item(s.key, s.text, s.on_click, s.icon, s.destructive, s.enabled)
+}
+impl MenuItem {
+    pub fn on_click(mut self, f: impl FnMut() + 'static) -> Self { put(&mut self.on_click, f.into_callback()); self }
+    /// Draws its icon in the colour given.
+    pub fn icon(mut self, f: impl IntoCallback<sys::kiln_glass_fn_color>) -> Self { put(&mut self.icon, f.into_callback()); self }
+    /// Red: it takes something away.
+    pub fn destructive(mut self) -> Self { self.destructive = true; self }
+    pub fn enabled(mut self, on: bool) -> Self { self.enabled = on; self }
+}
+element! {
+    /// A panel from the bottom, over a dimmed app. Dragging it down, a press outside it and back
+    /// ask to dismiss it.
+    Sheet sheet(visible: bool) |keep| {
+        visible: bool = visible, on_dismiss: sys::kiln_fn = Default::default(), style: Style = Style::new(),
+        options: sys::kiln_glass_sheet_options = init(sys::kiln_glass_sheet_options_init), content: sys::kiln_fn = Default::default() }
+    |s| {
+        let style = s.style.c();
+        s.options.style = &style;
+        sys::kiln_glass_sheet(s.key, s.visible, s.on_dismiss, s.content, &s.options)
+    }
+}
+impl Sheet {
+    pub fn on_dismiss(mut self, f: impl FnMut() + 'static) -> Self { put(&mut self.on_dismiss, f.into_callback()); self }
+    pub fn corner(mut self, dp: impl Num) -> Self { self.options.corner = dp.num(); self }
 }

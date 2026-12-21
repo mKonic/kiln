@@ -208,6 +208,10 @@ if(ANDROID)
     target_sources(kiln_tests PRIVATE platform/android/jni/Jvm.cpp)
     target_compile_options(kiln_tests PRIVATE -ffp-contract=off)   # as the code whose results they work out
     target_link_options(kiln_tests PRIVATE -Wl,-z,max-page-size=16384)
+    list(FILTER KILN_TEST_SOURCES INCLUDE REGEX RustTests)
+    set_source_files_properties(${KILN_TEST_SOURCES} PROPERTIES HEADER_FILE_ONLY ON)
 else()
+    # Content in Rust, for the host's tests.
+    kiln_rust_library(kiln_tests ${CMAKE_CURRENT_SOURCE_DIR}/tests/rust debug)
     add_test(NAME kiln_tests COMMAND kiln_tests)
 endif()

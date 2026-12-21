@@ -44,9 +44,9 @@ namespace kiln::hostdev {
         public:
             HostTextBackend(float density, float fontScale) : m_Density(density), m_FontScale(fontScale) {
                 FT_Init_FreeType(&m_Lib);
-                Open(m_Main, { "/usr/share/fonts/TTF/Roboto-Regular.ttf",
-                               "/usr/share/fonts/noto/NotoSans-Regular.ttf" });
-                Open(m_Emoji, { "/usr/share/fonts/noto/NotoColorEmoji.ttf" });
+                for (const char* family : { "/usr/share/fonts/TTF/Roboto-", "/usr/share/fonts/noto/NotoSans-" })
+                    if (Open(m_Main, std::string(family) + "Regular.ttf")) { m_Family = family; break; }
+                Open(m_Emoji, "/usr/share/fonts/noto/NotoColorEmoji.ttf");
             }
 
             // Approximate: each run shaped on its own at its size, greedy wrap at spaces, line
@@ -67,10 +67,11 @@ namespace kiln::hostdev {
                     const auto& run = req.runs[r];
                     const std::size_t b0 = Utf16ToByte(utf8, run.start), b1 = Utf16ToByte(utf8, run.end);
                     if (b1 <= b0) continue;
-                    SetSize(m_Main, run.sizePx);
+                    Face& face = FaceFor(run.font.weight, run.font.italic);
+                    SetSize(face, run.sizePx);
                     const float spacing = !std::isnan(run.letterSpacingPx) ? run.letterSpacingPx
                                         : !std::isnan(run.letterSpacingEm) ? run.letterSpacingEm * run.sizePx : 0;
-                    for (G g : Shape(m_Main, std::string_view(utf8).substr(0, b1), run.sizePx, b0)) {
+                    for (G g : Shape(face, std::string_view(utf8).substr(0, b1), run.sizePx, b0)) {
                         g.adv = g.adv * run.scaleX + spacing;
                         glyphs.push_back({ g, int(r), run.sizePx });
                     }
@@ -144,7 +145,10 @@ namespace kiln::hostdev {
                         const std::size_t at = l.g1 > l.g0 ? l.g1 - 1 : l.g0;
                         dots.run = at < glyphs.size() ? glyphs[at].run : 0;
                         dots.px = at < glyphs.size() ? glyphs[at].px : basePx;
-                        const auto shaped = Shape(m_Main, "\xE2\x80\xA6", dots.px);
+                        const auto& dotsRun = req.runs[std::size_t(dots.run)];
+                        Face& face = FaceFor(dotsRun.font.weight, dotsRun.font.italic);
+                        SetSize(face, dots.px);
+                        const auto shaped = Shape(face, "\xE2\x80\xA6", dots.px);
                         if (!shaped.empty()) dots.g = shaped.front();
                         else dots.skip = true;
                         dots.g.adv = 0;
@@ -382,15 +386,31 @@ namespace kiln::hostdev {
             }
 
         private:
-            void Open(Face& f, std::initializer_list<const char*> paths) {
-                for (const char* path : paths) {
-                    if (FT_New_Face(m_Lib, path, 0, &f.ft) == 0) {
-                        f.bitmapOnly = !FT_IS_SCALABLE(f.ft);
-                        f.hb = hb_ft_font_create_referenced(f.ft);
-                        return;
-                    }
-                    f.ft = nullptr;
+            bool Open(Face& f, const std::string& path) {
+                if (FT_New_Face(m_Lib, path.c_str(), 0, &f.ft) != 0) { f.ft = nullptr; return false; }
+                f.bitmapOnly = !FT_IS_SCALABLE(f.ft);
+                f.hb = hb_ft_font_create_referenced(f.ft);
+                return true;
+            }
+
+            // The system font in the installed weight nearest to the one asked for. Line heights
+            // stay those of the regular one.
+            Face& FaceFor(int weight, bool italic) {
+                const auto [it, isNew] = m_Styles.try_emplace({ weight, italic }, nullptr);
+                if (!isNew) return *it->second;
+                it->second = &m_Main;
+                if (weight == 400 && !italic) return m_Main;
+                std::vector<std::pair<int, const char*>> names = { { 100, "Thin" }, { 200, "ExtraLight" }, { 300, "Light" }, { 400, "Regular" },
+                    { 500, "Medium" }, { 600, "SemiBold" }, { 700, "Bold" }, { 800, "ExtraBold" }, { 900, "Black" } };
+                std::stable_sort(names.begin(), names.end(), [&](const auto& a, const auto& b) { return std::abs(a.first - weight) < std::abs(b.first - weight); });
+                for (const auto& [w, name] : names) {
+                    if (w == 400 && !italic) return m_Main;
+                    const std::string file = m_Family + (italic ? (w == 400 ? "Italic" : std::string(name) + "Italic") : name) + ".ttf";
+                    auto [face, unopened] = m_Files.try_emplace(file);
+                    if (unopened) Open(face->second, file);
+                    if (face->second.ft) return *(it->second = &face->second);
                 }
+                return m_Main;
             }
 
             void SetSize(Face& f, float px) {
@@ -508,6 +528,9 @@ namespace kiln::hostdev {
             std::int64_t m_NextHandle = 0;
             FT_Library m_Lib = nullptr;
             Face m_Main, m_Emoji;
+            std::string m_Family;
+            std::map<std::string, Face> m_Files;   // the other weights, by file; ft null: not there
+            std::map<std::pair<int, bool>, Face*> m_Styles;
             float m_Density, m_FontScale;
             std::vector<Page> m_Pages;
             std::map<std::tuple<Face*, unsigned, long>, Slot> m_Slots;

@@ -163,6 +163,38 @@ capture by value. State and handles are small and cheap to copy.
   CMake.
 * `kiln`: a safe layer with closures for callbacks and keys from the call site.
 
+```rust
+use kiln::*;
+
+fn counter() {
+    let count = remember_state(0i64);
+    column().padding(16).gap(8).content(move || {
+        m3::text(format!("Pressed {} times", count.get())).font_size(20);
+        m3::button().label("Add").on_click(move || count.set(count.get() + 1))
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn kiln_main(app: *mut sys::kiln_app) {
+    set_content(app, || m3::theme().content(counter));
+}
+```
+
+* **Elements.** A function makes an element: `row()`, `text("Hi")`, `m3::checkbox(on)`. What it
+  cannot do without goes in the brackets, and every setting is a method after it.
+* **Order.** Size, padding, background and the like apply in the order written, as Compose's
+  modifiers do: `.padding(8).background(c)` leaves the padding uncoloured,
+  `.background(c).padding(8)` colours it.
+* **When it shows.** An element shows at the end of its statement. One kept in a variable shows
+  when the variable goes away, so finish it there: `let b = m3::button(); b.label("Add");`.
+* **Names.** Compose's `Box` is `stack()`, as Rust has a `Box` of its own. `size` is an element's
+  box and `font_size` its text.
+* **Numbers** are dp, or sp for text, and can be whole: `.padding(16)`.
+* **Your own.** An element is a function that shows others. To take settings from its caller, let
+  it return its outermost element: `fn round(says: &str) -> m3::Button { ... }`.
+* **Keys** come from the line that makes the element. In a loop use `key(key_int(id), || ...)`.
+  Mark a function `#[track_caller]` when it is called more than once in the same content.
+
 `kiln create --rust` makes an app that uses them:
 
 ```sh
