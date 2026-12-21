@@ -15,10 +15,12 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -34,7 +36,7 @@ namespace kiln::media::stream {
         std::int64_t Size() const;
         // A reader is blocked in ReadAt, waiting for bytes the loader has not brought yet.
         bool IsWaiting(int reader) const;
-        // The first segment is loaded (and, for TS and packed audio, its timestamps resolved): an
+        // The first segment is loaded, or far enough to be read on while the rest arrives (and, for TS and packed audio, its timestamps resolved): an
         // extractor can be made.
         bool CanOpen() const;
         // Reads past the loaded bytes fail instead of waiting (while the platform's TS extractor
@@ -102,6 +104,11 @@ namespace kiln::media::stream {
             bool init;
         };
         void Append(std::vector<std::uint8_t> bytes, std::int64_t endUs, bool init, std::vector<Mp4CaptionPacket> captions = {});
+        // More of the segment appended last, which has `expected` bytes in all (-1: unknown).
+        void Extend(std::span<const std::uint8_t> bytes, std::int64_t expected);
+        // MP4: the piece goes on at `offset`, not loaded yet, with a fragment header of `size`
+        // bytes (or ends there): what is known of the header can be read from now on.
+        void Promise(std::int64_t offset, std::size_t size);
         // No more bytes (reads past the end return 0), the next piece still unknown.
         void Complete();
         void End(std::shared_ptr<StreamPiece> next);
@@ -129,6 +136,8 @@ namespace kiln::media::stream {
         std::vector<Part> m_Parts;
         std::multimap<std::int64_t, Mp4CaptionPacket> m_Mp4CaptionPackets;
         std::int64_t m_LoadedBytes = 0;
+        std::int64_t m_PromisedAt = -1;
+        std::size_t m_PromisedSize = 0;
         std::int64_t m_LoadedEndUs;
         // Per reader: the furthest byte asked for (whether reads will wait) and the end of the
         // last read (how far it got: what may be evicted).
@@ -185,6 +194,11 @@ namespace kiln::media::stream {
         bool LoadNext(std::unique_lock<std::mutex>& lock);
         void Wait(std::unique_lock<std::mutex>& lock, std::int64_t us);
         std::vector<std::uint8_t> Fetch(const MediaSegment& segment);
+        // Loads a media segment into `target` as it downloads, `publish` (m_Mutex held) linking the
+        // piece in once an extractor can start on it. False when stopped: a new start, or an
+        // error for good. Throws what Fetch throws while nothing of the segment has arrived.
+        bool Feed(const MediaSegment& segment, StreamPiece& target, std::vector<std::uint8_t> init, bool newPiece, std::uint64_t generation,
+                  const std::function<void()>& publish);
 
         std::shared_ptr<AdaptiveSource> m_Source;
         Config m_Config;
@@ -214,6 +228,7 @@ namespace kiln::media::stream {
         // The last initialization segment, which several pieces may start with (loader thread).
         std::shared_ptr<const MediaSegment> m_InitSegment;
         std::vector<std::uint8_t> m_InitBytes;
+        bool m_StartPiece = false;   // the next segment does not fit the current piece (loader thread)
         std::thread m_Thread;   // last
     };
 

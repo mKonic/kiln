@@ -32,15 +32,20 @@ namespace kiln::media::stream {
     }
 
     // --- fetching ------------------------------------------------------------------------------
-    std::vector<std::uint8_t> SegmentFetcher::Get(const std::string& url, std::int64_t offset, std::int64_t length, net::HttpCall* call, std::string* finalUrl) {
+    namespace {
+        net::HttpRequest RangeRequest(const std::string& url, std::int64_t offset, std::int64_t length) {
+            net::HttpRequest request;
+            request.url = url;
+            if (offset != 0 || length != kLengthUnset)
+                request.headers.Set("Range", "bytes=" + std::to_string(offset) + "-" + (length != kLengthUnset ? std::to_string(offset + length - 1) : std::string()));
+            return request;
+        }
+    }
+
+    // The final response (any status), its bytes reported to the bandwidth meter.
+    net::HttpResponse SegmentFetcher::Request(net::HttpRequest current, net::HttpCall& c) {
         if (!m_Engine) throw net::HttpError(net::HttpError::Kind::NoEngine, "kiln: no HTTP engine");
-        net::HttpCall ownCall;
-        net::HttpCall& c = call ? *call : ownCall;
         TransferListener* listener = m_Meter ? m_Meter->GetTransferListener() : nullptr;
-        net::HttpRequest request;
-        request.url = url;
-        if (offset != 0 || length != kLengthUnset)
-            request.headers.Set("Range", "bytes=" + std::to_string(offset) + "-" + (length != kLengthUnset ? std::to_string(offset + length - 1) : std::string()));
         std::int64_t reported = 0;
         c.progressSink = [&](std::int64_t received, std::int64_t) {
             if (listener && received > reported) listener->OnBytesTransferred(true, int(received - reported));
@@ -55,7 +60,6 @@ namespace kiln::media::stream {
                 if (listener && started) listener->OnTransferEnd(true);
             }
         } end{ listener, c };
-        net::HttpRequest current = request;
         int prior = 0;
         for (int followUps = 0;;) {
             if (c.Cancelled()) throw net::HttpError(net::HttpError::Kind::Cancelled, "cancelled");
@@ -68,22 +72,74 @@ namespace kiln::media::stream {
             if (!next) {
                 // Bytes the engine did not report as progress still count.
                 if (listener && std::int64_t(response.body.size()) > reported) listener->OnBytesTransferred(true, int(response.body.size() - std::size_t(reported)));
-                reported = std::max<std::int64_t>(reported, std::int64_t(response.body.size()));
-                if (!response.Ok()) throw HttpStatusError(response.status, url);
-                if (finalUrl) *finalUrl = response.url.empty() ? current.url : response.url;
-                std::vector<std::uint8_t> bytes(response.body.begin(), response.body.end());
-                // A server that ignores Range sends the whole resource (200 instead of 206).
-                if (response.status == 200 && (offset != 0 || length != kLengthUnset) && !response.headers.Contains("Content-Range")) {
-                    if (std::int64_t(bytes.size()) < offset) throw HttpStatusError(416, url);
-                    const std::int64_t n = length == kLengthUnset ? std::int64_t(bytes.size()) - offset : std::min<std::int64_t>(length, std::int64_t(bytes.size()) - offset);
-                    bytes = std::vector<std::uint8_t>(bytes.begin() + offset, bytes.begin() + offset + n);
-                }
-                return bytes;
+                if (response.url.empty()) response.url = current.url;
+                return response;
             }
             if (++followUps > 20) throw net::HttpError(net::HttpError::Kind::TooManyRedirects, "Too many follow-up requests: " + std::to_string(followUps));
             prior = response.status;
             current = std::move(*next);
         }
+    }
+
+    std::vector<std::uint8_t> SegmentFetcher::Get(const std::string& url, std::int64_t offset, std::int64_t length, net::HttpCall* call, std::string* finalUrl) {
+        net::HttpCall ownCall;
+        const net::HttpResponse response = Request(RangeRequest(url, offset, length), call ? *call : ownCall);
+        if (!response.Ok()) throw HttpStatusError(response.status, url);
+        if (finalUrl) *finalUrl = response.url;
+        std::vector<std::uint8_t> bytes(response.body.begin(), response.body.end());
+        // A server that ignores Range sends the whole resource (200 instead of 206).
+        if (response.status == 200 && (offset != 0 || length != kLengthUnset) && !response.headers.Contains("Content-Range")) {
+            if (std::int64_t(bytes.size()) < offset) throw HttpStatusError(416, url);
+            const std::int64_t n = length == kLengthUnset ? std::int64_t(bytes.size()) - offset : std::min<std::int64_t>(length, std::int64_t(bytes.size()) - offset);
+            bytes = std::vector<std::uint8_t>(bytes.begin() + offset, bytes.begin() + offset + n);
+        }
+        return bytes;
+    }
+
+    void SegmentFetcher::Stream(const std::string& url, std::int64_t offset, std::int64_t length, const Sink& sink, net::HttpCall* call) {
+        net::HttpCall ownCall;
+        net::HttpCall& c = call ? *call : ownCall;
+        net::HttpRequest request = RangeRequest(url, offset, length);
+        request.headers.Set("Accept-Encoding", "identity");   // a range is of the bytes as sent
+        const bool ranged = request.headers.Contains("Range");
+        std::int64_t position = 0, delivered = 0;
+        // A server that ignores Range sends the whole resource (200 instead of 206): only the
+        // bytes asked for are passed on.
+        auto receive = [&](int status, std::int64_t total, std::span<const std::uint8_t> bytes) {
+            if (ranged && status == 200) {
+                const std::int64_t skip = std::clamp<std::int64_t>(offset - position, 0, std::int64_t(bytes.size()));
+                position += std::int64_t(bytes.size());
+                bytes = bytes.subspan(std::size_t(skip));
+                total = total < 0 ? -1 : std::max<std::int64_t>(total - offset, 0);
+            }
+            if (length != kLengthUnset) {
+                total = length;
+                bytes = bytes.first(std::size_t(std::min<std::int64_t>(std::int64_t(bytes.size()), length - delivered)));
+            }
+            delivered += std::int64_t(bytes.size());
+            if (!bytes.empty()) sink(bytes, total);
+        };
+        bool streamed = false;
+        struct Reset {
+            net::HttpCall& call;
+            ~Reset() { call.bodySink = {}; }
+        } reset{ c };
+        c.bodySink = [&](int status, std::int64_t total, std::span<const std::uint8_t> bytes) {
+            streamed = true;
+            receive(status, total, bytes);
+            return !c.Cancelled();
+        };
+        const net::HttpResponse response = Request(std::move(request), c);
+        if (!response.Ok()) {
+            // Asked for what follows the last byte (DefaultHttpDataSource.open): there is nothing.
+            if (response.status == 416 && length == kLengthUnset)
+                if (const auto range = response.headers.Get("Content-Range"); range && *range == "bytes */" + std::to_string(offset)) return;
+            throw HttpStatusError(response.status, url);
+        }
+        // An engine that gathers the body all the same.
+        if (!streamed && !response.body.empty())
+            receive(response.status, std::int64_t(response.body.size()), std::span(reinterpret_cast<const std::uint8_t*>(response.body.data()), response.body.size()));
+        if (ranged && response.status == 200 && std::max<std::int64_t>(position, 0) < offset) throw HttpStatusError(416, url);
     }
 
     // --- AdaptiveSource ------------------------------------------------------------------------

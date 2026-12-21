@@ -17,6 +17,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <span>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -100,9 +101,15 @@ namespace kiln::media::stream {
         // (what a manifest's relative URLs resolve against).
         virtual std::vector<std::uint8_t> Get(const std::string& url, std::int64_t offset, std::int64_t length, net::HttpCall* call = nullptr,
                                               std::string* finalUrl = nullptr);
+        // The same bytes handed to `sink` as they arrive, with how many the whole request has (-1
+        // while unknown). After a throw, asking again from where the sink got to goes on.
+        using Sink = std::function<void(std::span<const std::uint8_t> bytes, std::int64_t total)>;
+        virtual void Stream(const std::string& url, std::int64_t offset, std::int64_t length, const Sink& sink, net::HttpCall* call = nullptr);
         BandwidthMeter* Meter() const { return m_Meter; }
 
     private:
+        net::HttpResponse Request(net::HttpRequest request, net::HttpCall& call);
+
         std::shared_ptr<net::HttpEngine> m_Engine;
         BandwidthMeter* m_Meter;
     };

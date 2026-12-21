@@ -1209,6 +1209,10 @@ void Live(kiln::media::Player& player) {
   A stream's audio languages and subtitles appear in `tracks` and are chosen like a file's.
   Subtitle renditions can carry standalone WebVTT, standalone DASH TTML, or WebVTT and TTML
   in fragmented MP4.
+* **Starting quickly.** MP4 segments play while they download, so playback starts once a few
+  seconds are in, not after whole segments, and a broken connection goes on from the last byte.
+  Segments encrypted as a whole (HLS AES-128), MPEG-TS, WebM and MP4 with CEA-608 tracks are
+  loaded one whole segment at a time.
 * **Closed captions.** HLS `CLOSED-CAPTIONS` renditions and DASH CEA accessibility descriptors
   expose their CEA-608/708 services as text tracks. Captions come from the selected video's
   H.264/H.265 SEI messages or MPEG-2 user data, even without a video surface. When HLS must read

@@ -7,6 +7,7 @@
 #include "kiln/media/smoothstreaming/SsInitSegment.h"
 #include "kiln/media/Ttml.h"
 #include "kiln/media/stream/AdaptiveSource.h"
+#include "kiln/media/stream/Mp4SegmentFeed.h"
 #include "kiln/media/stream/Mp4Text.h"
 #include "kiln/media/stream/SegmentProbe.h"
 #include "kiln/media/stream/SegmentStream.h"
@@ -1018,10 +1019,12 @@ TEST(AdaptiveStream_ss_vod) {
     stream.Start(0);
     CHECK(WaitFor([&] { return stream.IsEnded(); }));
     const Bytes bytes = ReadAll(*stream.FirstPiece());
-    CHECK(bytes.size() == init.size() + 2 * SsFragment(1, 'a').size());
     CHECK(std::equal(init.begin(), init.end(), bytes.begin()));
     const Bytes rest(bytes.begin() + std::ptrdiff_t(init.size()), bytes.end());
-    CHECK(rest == Cat({ SsFragment(1, 'a'), SsFragment(1, 'b') }));
+    // (the second one's header made the size the reader was told while it was on its way).
+    const Bytes second = SsFragment(1, 'b');
+    const std::ptrdiff_t header = std::ptrdiff_t(second.size()) - 12;
+    CHECK(rest == Cat({ SsFragment(1, 'a'), *PadFragment(std::span(second).first(std::size_t(header)), 65536), Bytes(second.begin() + header, second.end()) }));
 }
 
 TEST(AdaptiveStream_ss_live_windowAndRefresh) {

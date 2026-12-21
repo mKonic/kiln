@@ -1,5 +1,6 @@
 #include "kiln/media/stream/SegmentStream.h"
 
+#include "kiln/media/stream/Mp4SegmentFeed.h"
 #include "kiln/media/stream/SegmentProbe.h"
 #include "kiln/media/smoothstreaming/SsInitSegment.h"
 #include "kiln/media/stream/TsCaptionServices.h"
@@ -7,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
+#include <utility>
 
 namespace kiln::media::stream {
 
@@ -79,6 +81,11 @@ namespace kiln::media::stream {
         for (;;) {
             if (m_Cancelled) return -1;
             if (offset + std::int64_t(size) <= m_LoadedBytes) break;
+            if (m_PromisedAt >= 0 && offset >= m_PromisedAt && m_LoadedBytes <= m_PromisedAt && !m_Complete &&
+                offset - m_PromisedAt + std::int64_t(size) <= std::int64_t(kFragmentLead)) {
+                ReadFragmentLead(m_PromisedSize, std::size_t(offset - m_PromisedAt), std::span(buffer, size));
+                return std::int64_t(size);
+            }
             if (m_Complete) {
                 if (offset >= m_LoadedBytes) return 0;
                 break;
@@ -208,6 +215,26 @@ namespace kiln::media::stream {
             }
         }
         m_Cv.notify_all();
+    }
+    void StreamPiece::Extend(std::span<const std::uint8_t> bytes, std::int64_t expected) {
+        {
+            std::lock_guard lock(m_Mutex);
+            Part& part = m_Parts.back();
+            if (part.bytes.size() + bytes.size() > part.bytes.capacity())
+                part.bytes.reserve(std::max({ std::size_t(std::max<std::int64_t>(expected, 0)), part.bytes.size() + bytes.size(), part.bytes.capacity() * 2 }));
+            part.bytes.insert(part.bytes.end(), bytes.begin(), bytes.end());
+            part.length += std::int64_t(bytes.size());
+            m_LoadedBytes += std::int64_t(bytes.size());
+        }
+        m_Cv.notify_all();
+    }
+    void StreamPiece::Promise(std::int64_t offset, std::size_t size) {
+        {
+            std::lock_guard lock(m_Mutex);
+            m_PromisedAt = offset;
+            m_PromisedSize = size;
+        }
+        m_Cv.notify_all();   // someone may wait there already
     }
     void StreamPiece::Complete() {
         {
@@ -383,6 +410,79 @@ namespace kiln::media::stream {
         return bytes;
     }
 
+    // ContainerMediaChunk.load: samples are read while the segment downloads, and after an error the
+    // same chunk goes on from the bytes it has (Loader.LoadTask; a chunk with bytes loaded is not
+    // given up for another track).
+    bool SegmentStream::Feed(const MediaSegment& segment, StreamPiece& target, std::vector<std::uint8_t> init, bool newPiece, std::uint64_t generation,
+                             const std::function<void()>& publish) {
+        // The size a later segment's first header is given: room for several times this one's.
+        constexpr std::size_t kHeaderSize = 64 * 1024;
+        const std::size_t promised = newPiece || target.m_PromisedAt != target.m_LoadedBytes ? 0 : target.m_PromisedSize;
+        Mp4SegmentFeed feed(m_InitBytes, segment.offset, segment.fragmentTrackId, promised);
+        bool promisedNext = false;
+        bool started = false;
+        auto deliver = [&](std::int64_t total, bool last) {
+            if (feed.BrokePromise() || (!started && !last && !feed.HasFragment())) return;
+            const std::vector<std::uint8_t> bytes = feed.Take();
+            if (!started) {
+                // fMP4 in HLS: the primary's first fragment starts the discontinuity's timestamps
+                // (its tfdt at the segment's start), which WebVTT's X-TIMESTAMP-MAP refers to. The
+                // samples themselves are placed by the segment's start.
+                if (newPiece && feed.HasFragment() && target.m_Adjuster && m_Group.primary && !target.m_Adjuster->IsInitialized())
+                    if (std::optional<std::int64_t> decodeUs = FirstFragmentDecodeTimeUs(init, feed.FirstFragment()))
+                        if (target.m_Adjuster->TrySharedInitialize(true, segment.startUs)) target.m_Adjuster->AdjustSampleTimestamp(*decodeUs);
+                if (newPiece) target.Append(std::move(init), segment.startUs, true);
+                target.Append({}, segment.EndUs(), false);
+            }
+            if (!bytes.empty()) target.Extend(bytes, total < 0 ? -1 : total + std::int64_t(promised));
+            if (!promisedNext && feed.HasFragment())
+                if (const auto left = feed.RemainingData(total)) {
+                    promisedNext = true;
+                    target.Promise(target.m_LoadedBytes + *left, std::max(kHeaderSize, 4 * feed.FirstFragment().size()));
+                }
+            std::lock_guard lock(m_Mutex);
+            if (m_Quit || m_Generation != generation) return;
+            if (!started) publish();
+            started = true;
+            const std::int64_t loadedUs = std::min(segment.startUs + feed.LoadedDurationUs(), segment.EndUs());
+            m_BufferedUs = std::max(m_BufferedUs == kTimeUnset ? segment.startUs : m_BufferedUs, loadedUs);
+        };
+        auto finish = [&] {
+            feed.Finish();
+            deliver(-1, true);
+            m_StartPiece = feed.BrokePromise();
+            return !m_StartPiece;
+        };
+        for (;;) {
+            const std::int64_t received = feed.Received();
+            std::string error;
+            try {
+                m_Source->Fetcher().Stream(segment.url, segment.offset + received, segment.length == kLengthUnset ? kLengthUnset : segment.length - received,
+                                           [&](std::span<const std::uint8_t> bytes, std::int64_t total) {
+                                               feed.Append(bytes);
+                                               deliver(total < 0 ? -1 : received + total, false);
+                                           }, m_Call.get());
+                return finish();
+            } catch (const net::HttpError& e) {
+                if (e.kind == net::HttpError::Kind::Cancelled || feed.Received() == 0) throw;
+                error = e.what();
+            } catch (const std::exception& e) {
+                if (feed.Received() == 0) throw;
+                error = e.what();
+            }
+            if (segment.length != kLengthUnset && feed.Received() >= segment.length) return finish();   // it broke after the last byte
+            std::unique_lock lock(m_Mutex);
+            if (m_Quit || m_Generation != generation) return false;
+            if (++m_ErrorCount > kMinLoadableRetryCount) {
+                m_Error = error;
+                if (m_Piece) m_Piece->Cancel();
+                return false;
+            }
+            Wait(lock, std::min<std::int64_t>(std::int64_t(m_ErrorCount - 1) * 1'000'000, 5'000'000));
+            if (m_Quit || m_Generation != generation) return false;
+        }
+    }
+
     // HlsChunkSource.getNextChunk / DefaultDashChunkSource.getNextChunk: choose the track and the
     // next segment, then load it into the current piece (or a new one).
     bool SegmentStream::LoadNext(std::unique_lock<std::mutex>& lock) {
@@ -503,7 +603,10 @@ namespace kiln::media::stream {
         const bool oneSegment = timeline.container == SegmentContainer::PackedAudio || timeline.container == SegmentContainer::WebM || timeline.container == SegmentContainer::WebVtt ||
                                 timeline.container == SegmentContainer::Ttml ||
                                 (m_Group.type == TrackType::Text && timeline.container == SegmentContainer::Mp4);
-        const bool newPiece = !piece || track != piece->Track() || segment.discontinuity != piece->m_Discontinuity || !SameInit(segment.init, piece->m_Init)
+        // MP4 is read while it downloads, unless the bytes are needed whole: encrypted as a whole,
+        // or with captions to index.
+        const bool streamable = timeline.container == SegmentContainer::Mp4 && !oneSegment && segment.init && !segment.data && segment.keyUrl.empty() && !segment.gap;
+        const bool newPiece = !piece || m_StartPiece || (piece->m_PromisedAt == piece->m_LoadedBytes && !streamable) || track != piece->Track() || segment.discontinuity != piece->m_Discontinuity || !SameInit(segment.init, piece->m_Init)
                            || !SameProtection(segment.drmInitData, piece->m_Protection)
                            || segment.timeOffsetUs != piece->m_DashTimeOffsetUs || oneSegment || segment.gap || minPresentationUs != kTimeUnset;
         std::shared_ptr<StreamPiece> target = piece;
@@ -516,6 +619,31 @@ namespace kiln::media::stream {
                 if (detached[r]) target->Detach(int(r));
         }
 
+        // Linked in once an extractor can read it: a reader at the end of the previous piece moves
+        // on to bytes that are there. (m_Mutex held.)
+        bool linked = !newPiece;
+        auto link = [&] {
+            if (std::exchange(linked, true)) return;
+            if (m_Piece) m_Piece->End(target);
+            else m_First = target;
+            m_Piece = target;
+            m_SelectedTrack = track;
+        };
+        bool captionsOpened = false;
+        auto openCaptions = [&](std::vector<std::uint8_t>& header) {
+            if (!newPiece || std::exchange(captionsOpened, true)) return;
+            // AOSP cannot always open a movie with a separate c608 entry.
+            // Index captions natively and give the A/V extractor an intact
+            // layout with just those caption track types replaced by padding.
+            auto reader = Mp4CaptionSegmentReader::Open(header);
+            if (!reader) return;
+            for (const auto& track : reader->Headers()) {
+                std::memcpy(header.data() + track.trackBoxTypeOffset, "free", 4);
+                if (m_Group.discoverMp4Captions) target->m_Mp4CaptionFormats.push_back(track.format);
+            }
+            if (m_Group.discoverMp4Captions) target->m_Mp4Captions = std::move(reader);
+        };
+
         try {
             if (!segment.gap) {
                 std::vector<std::uint8_t> init;
@@ -526,70 +654,70 @@ namespace kiln::media::stream {
                     }
                     init = m_InitBytes;
                 }
-                std::vector<std::uint8_t> bytes = Fetch(segment);
-                // fMP4 in HLS: the primary's first fragment starts the discontinuity's timestamps
-                // (its tfdt at the segment's start), which WebVTT's X-TIMESTAMP-MAP refers to. The
-                // samples themselves are placed by the segment's start.
-                if (newPiece && target->m_Adjuster && timeline.container == SegmentContainer::Mp4 && m_Group.primary && !target->m_Adjuster->IsInitialized()) {
-                    if (std::optional<std::int64_t> decodeUs = FirstFragmentDecodeTimeUs(init, bytes))
-                        if (target->m_Adjuster->TrySharedInitialize(true, segment.startUs)) target->m_Adjuster->AdjustSampleTimestamp(*decodeUs);
+                bool streamed = false;
+                if (streamable) {
+                    openCaptions(init);
+                    streamed = !target->m_Mp4Captions;
                 }
-                if (newPiece && target->m_Adjuster && (timeline.container == SegmentContainer::Ts || timeline.container == SegmentContainer::PackedAudio)) {
-                    // The timestamps of TS and packed audio, from the bytes (HlsMediaChunk).
-                    std::shared_ptr<TimestampAdjuster> adjuster = target->m_Adjuster;
-                    while (!adjuster->SharedInitializeOrWait(m_Group.primary, segment.startUs, 100)) {
-                        std::lock_guard l(m_Mutex);
-                        if (m_Quit || m_Generation != generation) return false;
+                if (streamed) {
+                    if (!Feed(segment, *target, std::move(init), newPiece, generation, link)) {
+                        lock.lock();
+                        return false;
                     }
-                    std::int64_t offsetUs = segment.startUs;
-                    if (timeline.container == SegmentContainer::Ts) {
-                        if (std::optional<std::int64_t> base = FirstTsTimestampBase(bytes)) offsetUs = adjuster->AdjustTsTimestamp(*base);
-                    } else {   // packed audio
-                        const std::int64_t id3 = PeekId3PrivTimestamp(bytes);
-                        if (id3 != kTimeUnset) offsetUs = adjuster->AdjustTsTimestamp(id3);
-                        bytes.erase(bytes.begin(), bytes.begin() + std::ptrdiff_t(Id3TagsLength(bytes)));
+                } else {
+                    std::vector<std::uint8_t> bytes = Fetch(segment);
+                    // fMP4 in HLS: the primary's first fragment starts the discontinuity's timestamps
+                    // (its tfdt at the segment's start), which WebVTT's X-TIMESTAMP-MAP refers to. The
+                    // samples themselves are placed by the segment's start.
+                    if (newPiece && target->m_Adjuster && timeline.container == SegmentContainer::Mp4 && m_Group.primary && !target->m_Adjuster->IsInitialized()) {
+                        if (std::optional<std::int64_t> decodeUs = FirstFragmentDecodeTimeUs(init, bytes))
+                            if (target->m_Adjuster->TrySharedInitialize(true, segment.startUs)) target->m_Adjuster->AdjustSampleTimestamp(*decodeUs);
                     }
-                    target->SetTimeOffset(offsetUs);
-                }
-                if (newPiece && timeline.container == SegmentContainer::Ts && m_Group.discoverTsCaptions) {
-                    std::optional<std::vector<Format>> captions;
-                    if (!init.empty()) captions = ReadTsCaptionServices(init, true);
-                    if (!captions) captions = ReadTsCaptionServices(bytes, true);
-                    if (captions) target->m_TsCaptionFormats = std::move(*captions);
-                }
-                std::vector<Mp4CaptionPacket> captions;
-                if (timeline.container == SegmentContainer::Mp4) {
-                    if (newPiece) {
+                    if (newPiece && target->m_Adjuster && (timeline.container == SegmentContainer::Ts || timeline.container == SegmentContainer::PackedAudio)) {
+                        // The timestamps of TS and packed audio, from the bytes (HlsMediaChunk).
+                        std::shared_ptr<TimestampAdjuster> adjuster = target->m_Adjuster;
+                        while (!adjuster->SharedInitializeOrWait(m_Group.primary, segment.startUs, 100)) {
+                            lock.lock();
+                            if (m_Quit || m_Generation != generation) return false;
+                            lock.unlock();
+                        }
+                        std::int64_t offsetUs = segment.startUs;
+                        if (timeline.container == SegmentContainer::Ts) {
+                            if (std::optional<std::int64_t> base = FirstTsTimestampBase(bytes)) offsetUs = adjuster->AdjustTsTimestamp(*base);
+                        } else {   // packed audio
+                            const std::int64_t id3 = PeekId3PrivTimestamp(bytes);
+                            if (id3 != kTimeUnset) offsetUs = adjuster->AdjustTsTimestamp(id3);
+                            bytes.erase(bytes.begin(), bytes.begin() + std::ptrdiff_t(Id3TagsLength(bytes)));
+                        }
+                        target->SetTimeOffset(offsetUs);
+                    }
+                    if (newPiece && timeline.container == SegmentContainer::Ts && m_Group.discoverTsCaptions) {
+                        std::optional<std::vector<Format>> captions;
+                        if (!init.empty()) captions = ReadTsCaptionServices(init, true);
+                        if (!captions) captions = ReadTsCaptionServices(bytes, true);
+                        if (captions) target->m_TsCaptionFormats = std::move(*captions);
+                    }
+                    std::vector<Mp4CaptionPacket> captions;
+                    if (timeline.container == SegmentContainer::Mp4) {
+                        openCaptions(init.empty() ? bytes : init);
+                        if (target->m_Mp4Captions && target->m_Adjuster && target->m_Adjuster->IsInitialized()) {
+                            const auto offset = target->m_Adjuster->GetTimestampOffsetUs();
+                            captions = target->m_Mp4Captions->Read(bytes, segment.offset, offset);
+                            std::erase_if(captions, [&](const auto& cue) { return cue.timeUs < target->m_MinPresentationUs; });
+                        }
+                        NeutralizeSegmentIndices(bytes);
+                    }
+                    if (newPiece && timeline.container == SegmentContainer::WebM) {
                         auto& header = init.empty() ? bytes : init;
-                        // AOSP cannot always open a movie with a separate c608 entry.
-                        // Index captions natively and give the A/V extractor an intact
-                        // layout with just those caption track types replaced by padding.
-                        auto reader = Mp4CaptionSegmentReader::Open(header);
-                        if (reader) {
-                            for (const auto& track : reader->Headers()) {
-                                std::memcpy(header.data() + track.trackBoxTypeOffset, "free", 4);
-                                if (m_Group.discoverMp4Captions) target->m_Mp4CaptionFormats.push_back(track.format);
-                            }
-                            if (m_Group.discoverMp4Captions) target->m_Mp4Captions = std::move(reader);
+                        if (auto tracks = ReadMatroskaProtectedTracks(header)) {
+                            for (const auto& track : *tracks) std::ranges::copy(kMatroskaMaskedEncodings, header.begin() + std::ptrdiff_t(track.encodingsOffset));
+                            target->m_WebmProtectedTracks = std::move(*tracks);
                         }
                     }
-                    if (target->m_Mp4Captions && target->m_Adjuster && target->m_Adjuster->IsInitialized()) {
-                        const auto offset = target->m_Adjuster->GetTimestampOffsetUs();
-                        captions = target->m_Mp4Captions->Read(bytes, segment.offset, offset);
-                        std::erase_if(captions, [&](const auto& cue) { return cue.timeUs < target->m_MinPresentationUs; });
-                    }
-                    NeutralizeSegmentIndices(bytes);
+                    if (newPiece && segment.init) target->Append(std::move(init), segment.startUs, true);
+                    if (segment.fragmentTrackId) ss::SetFragmentTrackIds(bytes, segment.fragmentTrackId);
+                    target->Append(std::move(bytes), segment.EndUs(), false, std::move(captions));
                 }
-                if (newPiece && timeline.container == SegmentContainer::WebM) {
-                    auto& header = init.empty() ? bytes : init;
-                    if (auto tracks = ReadMatroskaProtectedTracks(header)) {
-                        for (const auto& track : *tracks) std::ranges::copy(kMatroskaMaskedEncodings, header.begin() + std::ptrdiff_t(track.encodingsOffset));
-                        target->m_WebmProtectedTracks = std::move(*tracks);
-                    }
-                }
-                if (newPiece && segment.init) target->Append(std::move(init), segment.startUs, true);
-                if (segment.fragmentTrackId) ss::SetFragmentTrackIds(bytes, segment.fragmentTrackId);
-                target->Append(std::move(bytes), segment.EndUs(), false, std::move(captions));
             }
             // This piece has all its bytes after one segment (or none, for a gap).
             if (oneSegment || segment.gap) target->Complete();
@@ -618,14 +746,8 @@ namespace kiln::media::stream {
         chunk->startTimeUs = segment.startUs;
         chunk->endTimeUs = segment.EndUs();
         m_Queue.push_back(std::move(chunk));
-        if (newPiece) {
-            // Linked in once its first segment is loaded: a reader at the end of the previous
-            // piece moves on to bytes that are there.
-            if (m_Piece) m_Piece->End(target);
-            else m_First = target;
-            m_Piece = target;
-            m_SelectedTrack = track;
-        }
+        link();
+        m_StartPiece = false;
         return true;
     }
 
