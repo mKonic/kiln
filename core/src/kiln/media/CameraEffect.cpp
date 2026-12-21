@@ -198,8 +198,11 @@ namespace kiln::media::detail {
                     route.output = {};
                     return true;
                 }
-                auto size = route.size;
-                if (transforms[1].rotation % 180 != 0) std::swap(size.width, size.height);
+                auto size = transforms[0].outputRaster;
+                if (size.width <= 0 || size.height <= 0) {
+                    size = route.size;
+                    if (transforms[1].rotation % 180 != 0) std::swap(size.width, size.height);
+                }
                 auto next = route.stage && size == route.stageSize ? route.stage : makeStage(size, route.effect);
                 // Stage one owns the sensor transforms (including preview-only mirroring). Do
                 // not apply those again in stage two after the effect has drawn the composed frame.

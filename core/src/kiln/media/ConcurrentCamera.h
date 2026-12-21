@@ -34,6 +34,7 @@ namespace kiln::media {
         bool autoRotationEnabled = false;
         // Effects on the upright composited streams, with a separate processor input for each target.
         std::vector<std::shared_ptr<CameraEffect>> effects;
+        std::optional<CameraViewPort> viewPort;
     };
 
     // A declared pair feeding one composited preview and one recording, not two independent

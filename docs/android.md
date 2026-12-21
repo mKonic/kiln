@@ -1753,6 +1753,8 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   Preview stream and each independently bound concurrent camera has its own buffer crop. Vendor
   extensions calculate the crop from their declared still and preview rasters, including the
   fallback preview; extension recordings crop the shared input to the encoder aperture.
+  `ConcurrentCompositionOptions::viewPort` applies one aperture to both camera layers before
+  composition, with encoder alignment and cropped dimensions for the separate output effects.
   Persistent ViewPort rebind does not use camera effects.
   C exposes `kiln_remember_camera_with_view_port` and `kiln_remember_video_camera_with_view_port`
   (including video-only HLG10 feature groups). Use `kiln_camera_take_picture_with_crop` for JPEG,

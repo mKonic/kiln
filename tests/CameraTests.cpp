@@ -4016,7 +4016,7 @@ TEST(CameraConcurrentCompositionSharesOneRecorderAndClosesBothProducers) {
     int opens = 0;
     SetCameraHost({
         .cameras = [] { return std::vector<CameraInfo>{
-            { .id = "0", .facing = LensFacing::Back, .sensorOrientation = 90, .previewSizes = { { 640, 480 } } },
+            { .id = "0", .facing = LensFacing::Back, .sensorOrientation = 90, .previewSizes = {{640,480}}, .activeArray={0,0,4000,3000} },
             { .id = "1", .facing = LensFacing::Front, .sensorOrientation = 270, .previewSizes = { { 640, 480 } } },
         }; },
         .open = [&](const std::string& id, CameraHost::Callbacks c) {
@@ -4043,11 +4043,16 @@ TEST(CameraConcurrentCompositionSharesOneRecorderAndClosesBothProducers) {
             compositorFailed = std::move(error);
             return compositor;
         },
+        .selectRecordingCrop = [](auto type, ui::IntSize desired, ui::IntSize maximum, int rate) {
+            CHECK((type == "video/avc" && desired == ui::IntSize{320,640} && maximum == ui::IntSize{480,640} && rate == 30));
+            return CameraHost::RecordingCropEncoder{"viewport.avc",{320,638}};
+        },
     });
     ConcurrentCompositionOptions settings;
     settings.layers[1].alpha = -1;
     CHECK(!ConcurrentCameraComposition::Open({ "0", "1" }, settings) && opens == 0);
     settings.layers[1] = { .scaleX = -.5f, .scaleY = .5f, .zOrder = 1 };
+    settings.viewPort = CameraViewPort{.aspectRatio={2,1},.targetRotationDegrees=90};
     auto pair = ConcurrentCameraComposition::Open({ "0", "1" }, settings);
     CHECK(pair && opens == 2 && compositor->updates == 1);
     if (!pair) return;
@@ -4055,16 +4060,22 @@ TEST(CameraConcurrentCompositionSharesOneRecorderAndClosesBothProducers) {
     CHECK(configured.empty());
     callbacks[1].onOpened();
     CHECK((configured == std::vector<std::uint64_t>{ 1, 2 } && pair->State().type == CameraState::Type::Open));
-    CHECK((pair->PreviewSize() == ui::IntSize{ 480, 640 }));
+    CHECK((pair->PreviewSize() == ui::IntSize{320,640}));
     CHECK(pair->SetPreviewSurface({ &windows[2] }, 90) && compositor->preview.nativeWindow == &windows[2]);
-    CHECK((compositor->previewTransforms == media::detail::CameraLayerTransforms{{ { 0, false }, { 0, true } }}));
+    CHECK((compositor->previewTransforms == media::detail::CameraLayerTransforms{{
+        {.rotation=0,.mirror=false,.sensorCrop={0,80,640,400},.outputRaster={640,320}},
+        {.rotation=0,.mirror=true,.sensorCrop={0,80,640,400}}
+    }}));
     settings.layers[1].offsetX = .4f;
     CHECK(pair->SetCompositionSettings(settings.layers) && compositor->updates == 2);
     auto video = pair->StartRecording(FileOutputOptions{ .file = "shared.mp4" }, {}, {});
     CHECK(video.Active() && recording && recording->compositor == compositor);
     if (!recording || !compositorFailed) return;
-    CHECK((recording->size == ui::IntSize{ 480, 640 } && recording->orientationHint == 0));
-    CHECK((recording->encoderTransforms == media::detail::CameraLayerTransforms{{ { 90, false }, { 270, false } }}));
+    CHECK((recording->size == ui::IntSize{320,638} && recording->orientationHint == 0 && recording->viewportEncoder == "viewport.avc"));
+    CHECK((recording->encoderTransforms == media::detail::CameraLayerTransforms{{
+        {.rotation=90,.mirror=false,.sensorCrop={1,80,639,400},.outputRaster={320,638}},
+        {.rotation=270,.mirror=false,.sensorCrop={1,80,639,400}}
+    }}));
     CHECK(configured.size() == 2);
     compositorFailed();
     CHECK((released == std::vector<int>{ 1, 2, 4 } && pair->State().error == CameraState::Error::StreamConfig));

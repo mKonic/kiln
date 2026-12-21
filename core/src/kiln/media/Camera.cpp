@@ -500,6 +500,9 @@ namespace kiln::media {
         std::uint64_t generation = 0;
         std::array<bool, 2> ready{};
         std::shared_ptr<CameraCompositor> compositor;
+        std::array<ui::IntRect,2> compositionCrops{};
+        std::array<ui::IntSize,2> compositionRasters{};
+        ui::IntRect compositionVideoCrop;
         bool started = false, stopped = false;
 
         Members LiveMembers() const { return { members[0].lock(), members[1].lock() }; }
@@ -2810,6 +2813,19 @@ namespace kiln::media {
         const std::array sizes{ pair.At(0).PreviewSize(), pair.At(1).PreviewSize() };
         if (pair.At(1).VideoSize().width <= 0 || std::ranges::any_of(sizes, [](ui::IntSize s) { return s.width <= 0 || s.height <= 0; }))
             return fail(CameraError::Kind::IllegalArgument, "The pair cannot supply the requested preview and recording sizes.");
+        if (options.viewPort) {
+            const auto& viewport = *options.viewPort;
+            const auto& first = pair.At(0);
+            if (viewport.aspectRatio.width <= 0 || viewport.aspectRatio.height <= 0 || viewport.targetRotationDegrees % 90 != 0 ||
+                first.Info().activeArray.Empty() || !Host().selectRecordingCrop)
+                return fail(CameraError::Kind::IllegalArgument, "The composed viewport requires a sensor aperture and codec alignment.");
+            const std::array streams{sizes[0],sizes[1],pair.At(1).VideoSize()};
+            const auto crops = detail::CameraViewPortCrops(first.Info().activeArray, first.PreviewLensFacing() == LensFacing::Front,
+                first.PreviewRotationDegrees((viewport.targetRotationDegrees % 360 + 360) % 360), viewport, streams);
+            group->compositionCrops = {crops[0],crops[1]};
+            group->compositionRasters = sizes;
+            group->compositionVideoCrop = crops[2];
+        }
         owner->m_Compositor = Host().createCompositor(sizes, [weak = std::weak_ptr(group)] {
             if (auto active = weak.lock()) active->Stop(CameraState::Error::StreamConfig, "The camera compositor failed.");
         });
@@ -2848,14 +2864,17 @@ namespace kiln::media {
     rt::MutableStateFlow<CameraState>& ConcurrentCameraComposition::StateFlow() { return m_Pair->At(1).StateFlow(); }
     ui::IntSize ConcurrentCameraComposition::PreviewSize(int displayRotation) const {
         const auto& pacing = m_Pair->At(1);
-        return RotatedSize(pacing.PreviewSize(), pacing.PreviewRotationDegrees(displayRotation));
+        const auto crop = pacing.m_Impl->group->compositionCrops[1];
+        return RotatedSize(crop.Empty() ? pacing.PreviewSize() : crop.GetSize(), pacing.PreviewRotationDegrees(displayRotation));
     }
     bool ConcurrentCameraComposition::SetPreviewSurface(ui::PlatformSurface surface, int displayRotation) {
         detail::CameraLayerTransforms transforms;
+        const auto& crops = m_Pair->At(0).m_Impl->group->compositionCrops;
         for (int i = 0; i < 2; ++i) {
             const auto& camera = m_Pair->At(i);
-            transforms[i] = { camera.PreviewRotationDegrees(displayRotation), camera.PreviewLensFacing() == LensFacing::Front };
+            transforms[i] = { camera.PreviewRotationDegrees(displayRotation), camera.PreviewLensFacing() == LensFacing::Front, crops[i] };
         }
+        if (!crops[1].Empty()) transforms[0].outputRaster = PreviewSize(displayRotation);
         return m_Compositor->SetPreview(surface, transforms);
     }
     bool ConcurrentCameraComposition::SetCompositionSettings(const std::array<CameraCompositionSettings, 2>& settings) {
@@ -3814,9 +3833,11 @@ namespace kiln::media {
         const auto& format = config.format;
         const auto rotation = m.sensorRotation.value_or(options.displayRotation);
         config.orientationHint = m.Rotation(m.outputs.physicalCameras.videoCapture, rotation);
-        if (m.options.viewPort && !m.highSpeedProfile) {
-            const auto crop = m.viewPortVideoCrop;
-            const bool sideways = format.container == RecordingContainer::WebM && config.orientationHint % 180 != 0;
+        const bool composing = m.group && m.group->compositor;
+        const auto viewport = composing ? m.group->compositionVideoCrop : m.viewPortVideoCrop;
+        if ((m.options.viewPort || !viewport.Empty()) && !m.highSpeedProfile) {
+            const auto crop = viewport;
+            const bool sideways = (composing || format.container == RecordingContainer::WebM) && config.orientationHint % 180 != 0;
             const auto toCodec = [sideways](ui::IntSize size) { return sideways ? ui::IntSize{size.height, size.width} : size; };
             const auto maximum = toCodec(config.size);
             const auto desired = toCodec(crop.GetSize());
@@ -3895,7 +3916,12 @@ namespace kiln::media {
             for (int i = 0; i < 2; ++i) {
                 const auto [facing, sensor] = m.compositionSensors[i];
                 config.encoderTransforms[i] = { RotateFromSensor(facing, sensor, rotation), false };
+                if (!viewport.Empty()) {
+                    config.encoderTransforms[i].sensorCrop = MoveCropBetweenApertures(config.sensorCrop, viewport,
+                        m.group->compositionCrops[i], m.group->compositionRasters[i]);
+                }
             }
+            if (!viewport.Empty()) config.encoderTransforms[0].outputRaster = config.size;
         }
         const bool ownEffect = m.videoEffect && m.videoEffect->surfaceProcessor && m.videoEffect != m.previewEffect;
         if (format.container == RecordingContainer::WebM && config.orientationHint) {

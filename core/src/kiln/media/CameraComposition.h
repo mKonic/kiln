@@ -27,6 +27,8 @@ namespace kiln::media {
             bool mirror = false;
             ui::IntRect sensorCrop; // Empty: full input buffer. Applied before rotation and output mirror.
             bool mirrorVertically = false;
+            // Optional output raster for an effect behind a composed target, not a sensor size.
+            ui::IntSize outputRaster;
             bool operator==(const CameraLayerTransform&) const = default;
         };
         // Encoder buffers with a container orientation hint do not have the display's axes.
