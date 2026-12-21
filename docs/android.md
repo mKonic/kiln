@@ -1745,8 +1745,10 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   It receives its original camera raster and each target's `outputCrop`, output size, rotation
   and mirror. Apply the crop before the output transform. A cropped shared encoder effect can
   accept live mirror changes through `Session::UpdateOutputTransform` without losing its sink.
-  Persistent recording, extensions, physically routed streams and ordinary SDR surface effects
-  do not accept this option.
+  Ordinary SDR effects keep their full input; ViewPort is applied to the preview, recording or
+  still output after processing. In-memory effect snapshots report their crop in upright JPEG
+  coordinates. Persistent recording, extensions and physically routed streams do not accept
+  this option.
   C exposes `kiln_remember_camera_with_view_port` and `kiln_remember_video_camera_with_view_port`
   (including video-only HLG10 feature groups). Use `kiln_camera_take_picture_with_crop` for JPEG,
   and `kiln_camera_take_picture_with_crops` for both in-memory rectangles. kiln++ and Rust have

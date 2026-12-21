@@ -1818,6 +1818,69 @@ TEST(CameraEffectsChangePreviewsRecordingsAndPictures) {
         CHECK(result && result->error == ImageCaptureResult::Error::None && result->rotationDegrees == 0);
         CHECK((result->jpeg == std::vector<std::uint8_t>{ 0xFF, 0xD8, 3, 80 }));
     }
+    // A shared SDR effect retains one camera input. Its recorder and still use the same
+    // aperture independently, with the still's crop reported in its upright JPEG raster.
+    install();
+    {
+        auto host = GetCameraHost();
+        host.selectRecordingCrop = [](auto mime, ui::IntSize desired, ui::IntSize maximum, int rate) {
+            CHECK((mime == "video/avc" && desired == ui::IntSize{480,480} && maximum == ui::IntSize{640,480} && rate == 30));
+            return CameraHost::RecordingCropEncoder{"crop.encoder", {478,480}};
+        };
+        host.encodeJpeg = [](const gfx::ImageBitmap& image, int) -> std::vector<std::uint8_t> {
+            CHECK(image.Width() == 480 && image.Height() == 640);
+            return {0xff,0xd8, 0xff,0xc0, 0,8, 8,2,128,1,224,0, 0xff,0xd9};
+        };
+        SetCameraHost(std::move(host));
+        Camera camera("0", {.imageCapture=ImageCaptureOptions{}, .videoCapture=VideoCaptureOptions{.qualitySelector={{Quality::Sd}, FallbackRule::None}},
+            .effects={effect(Preview | VideoCapture | ImageCapture, processor)},
+            .viewPort=CameraViewPort{.aspectRatio={1,1}, .targetRotationDegrees=90, .scale=ViewPortScale::FillEnd}});
+        CHECK(fake.callbacks.onOpened && (camera.PreviewSize() == ui::IntSize{640,480}));
+        if (!fake.callbacks.onOpened) return;
+        fake.callbacks.onOpened();
+        CHECK((sizes == std::vector<ui::IntSize>{{640,480}} && processor->started.size() == 1 &&
+            processor->started.front().size == ui::IntSize{640,480} && !fake.outputs.jpegSize.width));
+        CHECK((camera.PreviewCropFlow().Value() == ui::IntRect{160,0,640,480}));
+        record(camera);
+        CHECK((recorded.compositor && !recorded.processor && recorded.size == ui::IntSize{478,480} &&
+            recorded.encoderTransforms[0].sensorCrop == ui::IntRect{161,0,639,480} && recorded.orientationHint == 90 && stages.size() == 1));
+        std::optional<ImageCaptureResult> result;
+        camera.TakePicture({}, [&](ImageCaptureResult value) { result = std::move(value); });
+        CHECK(stages.size() == 1 && stages[0]->snapshots.size() == 1 && stages[0]->snapshots[0].first == 90 && fake.captures.empty());
+        if (stages.empty() || stages[0]->snapshots.empty()) return;
+        const std::vector<std::uint8_t> pixels(480*640*4, 255);
+        stages[0]->snapshots[0].second(gfx::ImageBitmap::FromPixels(480,640,pixels));
+        PumpUntil([&] { return result.has_value(); });
+        CHECK((result && result->error == ImageCaptureResult::Error::None && result->rotationDegrees == 0 &&
+            result->cropRect == ui::IntRect{0,160,480,640}));
+        recorded = {};
+    }
+    // A separate video effect must query its actual camera consumer at the full HD
+    // raster. The preview remains an independent embedded output, not a second app input.
+    install();
+    {
+        struct ResetQuery { ~ResetQuery() { media::detail::SetCameraSessionQuery({}); } } reset;
+        int queries = 0;
+        media::detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> graph, const auto&) {
+            ++queries;
+            CHECK((graph.size() == 2 && graph[0].kind == CameraSessionStreamKind::EmbeddedPreview &&
+                graph[1].kind == CameraSessionStreamKind::ProcessedVideo && graph[1].size == ui::IntSize{1920,1080}));
+            return CameraSessionSupport::Supported;
+        });
+        auto host = GetCameraHost();
+        host.selectRecordingCrop = [](auto, auto desired, auto, int) {
+            return CameraHost::RecordingCropEncoder{"crop.encoder", desired};
+        };
+        SetCameraHost(std::move(host));
+        Camera camera("0", {.videoCapture=VideoCaptureOptions{.qualitySelector={{Quality::Fhd}, FallbackRule::None}},
+            .effects={effect(VideoCapture, processor)},
+            .viewPort=CameraViewPort{.aspectRatio={1,1}, .targetRotationDegrees=90}});
+        fake.callbacks.onOpened();
+        record(camera);
+        CHECK((queries == 1 && stages.size() == 1 && sizes[0] == ui::IntSize{1920,1080} && recorded.processor &&
+            !recorded.compositor && recorded.sensorCrop == ui::IntRect{420,0,1500,1080} && recorded.size == ui::IntSize{1080,1080}));
+        recorded = {};
+    }
     // A processor that gives no surface is an error, told to the effect too.
     install();
     {

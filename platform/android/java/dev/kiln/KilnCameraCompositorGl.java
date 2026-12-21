@@ -266,7 +266,8 @@ final class KilnCameraCompositorGl implements AutoCloseable {
                 throw new IllegalStateException("Cannot draw a camera picture of " + width + "x" + height);
             extent[0] = width;
             extent[1] = height;
-            drawLayers(inputs, layers, new int[]{transform, transform});
+            final int[] transforms = inputs.length == 1 ? new int[]{transform} : new int[]{transform, transform};
+            drawLayers(inputs, layers, transforms);
             final ByteBuffer pixels = ByteBuffer.allocateDirect(width * height * 4);
             GLES20.glReadPixels(0, 0, width, height, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels);
             final int error = GLES20.glGetError();

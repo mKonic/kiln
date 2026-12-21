@@ -1000,20 +1000,21 @@ namespace kiln::media {
         }
 
         bool ResolveOrdinaryResolutionGraph(ui::IntSize plannedPreview) {
-            const bool videoViewPort = options.viewPort && options.videoCapture && !hdrVideo && !highSpeedProfile && !videoEffect;
+            const bool videoViewPort = options.viewPort && options.videoCapture && !hdrVideo && !highSpeedProfile;
+            const bool shared = videoViewPort && RecordsSharedStream();
             if (options.featureGroup || (options.videoCapture && !videoViewPort) || Extended() || group || highSpeedProfile ||
                 (options.imageCapture && options.imageCapture->ultraHighResolutionSensorEnabled) || outputs.rawSize.width > 0 ||
-                !outputs.physicalCameras.Empty() || sharedSize.width > 0 ||
+                !outputs.physicalCameras.Empty() || (sharedSize.width > 0 && !videoViewPort) ||
                 (!videoViewPort && previewCandidates.empty() && stillCandidates.empty() && analysisCandidates.empty())) return true;
             // Keep the higher-priority still choice as long as a compatible preview/analysis can
             // be found. Unknown doesn't justify dropping a requested size; Camera2 can still try it.
             using Kind = CameraSessionStreamKind;
             using Support = CameraSessionSupport;
-            const std::vector<ui::IntSize> defaultPreview{videoViewPort ? plannedPreview : ui::IntSize{}},
+            const std::vector<ui::IntSize> defaultPreview{videoViewPort && !shared ? plannedPreview : ui::IntSize{}},
                 stillDefault{outputs.jpegSize}, analysisDefault{outputs.analysisSize}, noVideo{{}};
-            const auto& previews = previewCandidates.empty() ? defaultPreview : previewCandidates;
+            const auto& previews = shared || previewCandidates.empty() ? defaultPreview : previewCandidates;
             const auto& videos = videoViewPort ? recordingSizes : noVideo;
-            const auto& stills = stillCandidates.empty() ? stillDefault : stillCandidates;
+            const auto& stills = TakesSnapshots() || stillCandidates.empty() ? stillDefault : stillCandidates;
             const auto& analyses = analysisCandidates.empty() ? analysisDefault : analysisCandidates;
             const CameraSessionParameters parameters{ .stabilization = stabilization, .targetFps = options.targetFrameRate };
             bool queried = false;
@@ -1021,14 +1022,20 @@ namespace kiln::media {
             for (const auto preview : previews) for (const auto analysis : analyses) {
                 std::vector<CameraSessionStream> graph;
                 if (still.width > 0) graph.push_back({outputs.stillBufferFormat == StillBufferFormat::JpegR ? Kind::JpegUltraHdr : Kind::Jpeg, still});
-                if (preview.width > 0) graph.push_back({Kind::EmbeddedPreview, preview});
+                if (preview.width > 0) graph.push_back({previewEffect ? Kind::ProcessedPreview : Kind::EmbeddedPreview, preview});
                 if (analysis.width > 0) graph.push_back({outputs.privateAnalysis ? Kind::PrivateAnalysis : Kind::Yuv, analysis});
                 if (video.width > 0) graph.push_back({Kind::ProcessedVideo, video});
                 if (graph.size() < 2) return true;
                 const auto support = QueryCameraSessionSupport(info.id, graph, parameters);
                 if (support == Support::Unsupported) { queried = true; continue; }
-                if (preview.width > 0) preferredPreview = preview;
-                if (video.width > 0) videoSize = video;
+                if (preview.width > 0) {
+                    preferredPreview = preview;
+                    if (previewEffect) sharedSize = preview;
+                }
+                if (video.width > 0) {
+                    videoSize = video;
+                    if (shared) sharedSize = video;
+                }
                 outputs.jpegSize = still;
                 outputs.analysisSize = analysis;
                 return true;
@@ -1341,7 +1348,8 @@ namespace kiln::media {
             // A bound recorder's aperture must not change once its encoder starts. Its
             // preview remains a bound use case even if its UI surface temporarily goes away.
             const bool hasVideo = options.videoCapture && videoSize.width > 0;
-            const std::array sizes{hasVideo || hlgPreview ? viewPortPlannedPreview : previewSize, outputs.jpegSize, analysisSize,
+            const auto stillRaster = TakesSnapshots() ? sharedSize : outputs.jpegSize;
+            const std::array sizes{hasVideo || hlgPreview || sharedSize.width > 0 ? viewPortPlannedPreview : previewSize, stillRaster, analysisSize,
                 hasVideo ? videoSize : ui::IntSize{}, outputs.rawSize};
             std::vector<ui::IntSize> active;
             for (auto size : sizes) if (size.width > 0 && size.height > 0) active.push_back(size);
@@ -2615,14 +2623,18 @@ namespace kiln::media {
         }
         if (options.viewPort) {
             const auto& viewport = *options.viewPort;
-            const bool canCropJpeg = m.outputs.jpegSize.width <= 0 || (m.outputs.stillBufferFormat == StillBufferFormat::JpegR
-                ? bool(Host().cropUltraHdrJpeg) : bool(Host().encodeJpeg));
+            const bool canCropJpeg = m.TakesSnapshots() ? bool(Host().encodeJpeg)
+                : m.outputs.jpegSize.width <= 0 || (m.outputs.stillBufferFormat == StillBufferFormat::JpegR
+                    ? bool(Host().cropUltraHdrJpeg) : bool(Host().encodeJpeg));
             const bool canCropVideo = !options.videoCapture || m.highSpeedProfile || (m.hdrVideo
                 ? bool(Host().selectNamedRecordingCrop) : bool(Host().selectRecordingCrop && Host().createCompositor));
             const auto canCropEffect = [](const auto& effect) {
                 return !effect || effect->surfaceProcessor->SupportsOutputCrop();
             };
-            const bool canCropEffects = !surfaceEffects || ((m.hdrVideo || m.hlgPreview) && !m.stillEffect &&
+            // Ordinary processors still see their full input. The display samples its aperture
+            // and the downstream stock recorder/snapshot paths do their own crop.
+            const bool sdrEffects = !m.hdrVideo && !m.hlgPreview;
+            const bool canCropEffects = !surfaceEffects || sdrEffects || (!m.stillEffect &&
                 (!m.previewEffect || (m.hlgPreview && canCropEffect(m.previewEffect))) && canCropEffect(m.videoEffect));
             if (extended || !canCropJpeg || !canCropVideo || !canCropEffects || m.group ||
                 !routes.Empty() || viewport.aspectRatio.width <= 0 || viewport.aspectRatio.height <= 0 ||
@@ -3306,7 +3318,8 @@ namespace kiln::media {
                 // A second encoding uses the app's quality. The sensor's first encode
                 // uses the capture mode default when the saved file needs a real crop.
                 const int cameraJpegQuality = cropSavedJpeg ? (maxQuality ? 100 : 95) : jpegQuality;
-                auto deliver = [weak, output = std::move(picture.output), shot, progress, precapture, afTrigger, orientation, crop, jpegSize, rawCrop,
+                auto deliver = [weak, output = std::move(picture.output), shot, progress, precapture, afTrigger,
+                                orientation = uprightSnapshot ? 0 : orientation, crop, jpegSize, rawCrop,
                                 snapshotAspect, postProcessing = cropSavedJpeg || bool(metadata)]
                     (std::vector<std::uint8_t> dng, std::vector<std::uint8_t> jpeg, std::string error,
                      ImageCaptureResult::Error failure = ImageCaptureResult::Error::CaptureFailed) mutable {
@@ -3415,6 +3428,8 @@ namespace kiln::media {
                             if (uprightSnapshot) {
                                 const auto raster = detail::CameraJpegRasterSize(bytes);
                                 if (!raster) throw std::runtime_error("The processed JPEG geometry could not be read.");
+                                if (!region.Empty() && jpegSize != *raster)
+                                    throw std::runtime_error("The processed JPEG geometry did not match the viewport.");
                                 source = *raster;
                                 rotation = 0;
                                 if (snapshotAspect.width > 0) region = detail::CenteredStillCrop(*raster, snapshotAspect);
@@ -3626,6 +3641,12 @@ namespace kiln::media {
         Impl::Picture picture{ .output = std::move(output), .callbacks = std::move(callbacks), .orientation = orientation,
             .jpegSize = m.outputs.jpegSize, .jpegCrop = m.viewPortStillCrop, .rawCrop = m.viewPortRawCrop,
             .gainMap = m.outputs.stillBufferFormat == StillBufferFormat::JpegR };
+        if (m.options.viewPort && m.TakesSnapshots()) {
+            // Snapshots encode the whole upright effect raster. In-memory JPEG retains
+            // those pixels; report its crop in those already-rotated coordinates.
+            picture.jpegSize = orientation % 180 == 0 ? m.sharedSize : ui::IntSize{m.sharedSize.height, m.sharedSize.width};
+            picture.jpegCrop = detail::RotateAnalysisCrop(m.viewPortStillCrop, m.sharedSize, orientation);
+        }
         if (!m.options.viewPort && m.stillCropAspect.width > 0) {
             const auto upright = detail::RotateStillCropAspect(m.stillCropAspect, detail::AnalysisQuarterTurn(target) - m.stillCropReference);
             if (m.TakesSnapshots()) picture.snapshotAspect = upright;
@@ -3812,7 +3833,7 @@ namespace kiln::media {
             : amr ? (format.audioMimeType == "audio/3gpp" ? 12'200 : 23'850)
                   : DefaultAudioBitrate(config.channels, config.sampleRate);
         if (m.RecordsSharedStream()) config.compositor = m.outputs.streamSharing; // Single input stays in sensor coordinates.
-        if (m.hlgShared) config.encoderTransforms[0].sensorCrop = config.sensorCrop;
+        if (config.compositor) config.encoderTransforms[0].sensorCrop = config.sensorCrop;
         if (m.group && m.group->compositor) {
             config.compositor = m.group->compositor;
             // The compositor rotates pixels for the encoder. Applying an MP4 hint as well
@@ -3845,7 +3866,7 @@ namespace kiln::media {
                 .sensorToBuffer = detail::AnalysisSensorToBuffer(m.info.activeArray, inputSize, 0),
                 .dynamicRange = selection.encoder.range,
                 .cameraProfile = selection.camera.id }, m.NewProcessorRetirement());
-        } else if (ownEffect || (!m.hdrVideo && (config.pixelRotation || !config.sensorCrop.Empty()))) {
+        } else if (ownEffect || (!config.compositor && !m.hdrVideo && (config.pixelRotation || !config.sensorCrop.Empty()))) {
             const auto inputSize = config.sensorInputSize.width > 0 ? config.sensorInputSize : config.size;
             config.processor = m.CreateStage(inputSize, ownEffect ? m.videoEffect : nullptr, m.outputs.physicalCameras.videoCapture,
                 [weak = std::weak_ptr(state)] {
