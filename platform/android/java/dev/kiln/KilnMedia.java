@@ -50,7 +50,6 @@ final class KilnMedia {
     static final int PLAY_PAUSE = 1;      // media::PlayerCommand::PlayPause
     static final int ICON_PLAY = 0xe037;  // CommandButton.ICON_PLAY
 
-    private static Context sContext;
     private static final Handler sMain = new Handler(Looper.getMainLooper());
 
     static native void focusChanged(int id, int change);
@@ -63,17 +62,11 @@ final class KilnMedia {
 
     private KilnMedia() {}
 
-    static void attach(Context context) {
-        if (sContext == null) sContext = context.getApplicationContext();
-    }
-
-    static Context context() { return sContext; }
-
-    private static AudioManager audio() { return sContext.getSystemService(AudioManager.class); }
+    private static AudioManager audio() { return KilnApp.context().getSystemService(AudioManager.class); }
 
     // --- the system's caption settings (CaptioningManager) ------------------------------------
     private static android.view.accessibility.CaptioningManager captioning() {
-        return sContext == null ? null : sContext.getSystemService(android.view.accessibility.CaptioningManager.class);
+        return KilnApp.context() == null ? null : KilnApp.context().getSystemService(android.view.accessibility.CaptioningManager.class);
     }
     static boolean captioningEnabled() {
         android.view.accessibility.CaptioningManager c = captioning();
@@ -104,8 +97,8 @@ final class KilnMedia {
     }
     /** The caption typeface's family name, as the setting stores it ("sans-serif-condensed" ...). */
     static String captioningTypeface() {
-        if (sContext == null) return null;
-        return android.provider.Settings.Secure.getString(sContext.getContentResolver(), "accessibility_captioning_typeface");
+        if (KilnApp.context() == null) return null;
+        return android.provider.Settings.Secure.getString(KilnApp.context().getContentResolver(), "accessibility_captioning_typeface");
     }
 
     // --- audio focus -------------------------------------------------------------------------
@@ -113,7 +106,7 @@ final class KilnMedia {
     private static final SparseArray<AudioFocusRequest> sFocus = new SparseArray<>();
 
     static int requestFocus(int id, int gain, int usage, int contentType, boolean pauseWhenDucked) {
-        if (sContext == null) return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        if (KilnApp.context() == null) return AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
         AudioFocusRequest r = sFocus.get(id);
         if (r == null) {
             AudioAttributes a = new AudioAttributes.Builder().setUsage(usage).setContentType(contentType).build();
@@ -130,7 +123,7 @@ final class KilnMedia {
 
     static void abandonFocus(int id) {
         AudioFocusRequest r = sFocus.get(id);
-        if (r == null || sContext == null) return;
+        if (r == null || KilnApp.context() == null) return;
         audio().abandonAudioFocusRequest(r);
         sFocus.remove(id);
     }
@@ -140,7 +133,7 @@ final class KilnMedia {
     private static final SparseArray<BroadcastReceiver> sNoisy = new SparseArray<>();
 
     static void setNoisyReceiver(int id, boolean enabled) {
-        if (sContext == null) return;
+        if (KilnApp.context() == null) return;
         BroadcastReceiver r = sNoisy.get(id);
         if (enabled && r == null) {
             r = new BroadcastReceiver() {
@@ -151,9 +144,9 @@ final class KilnMedia {
             };
             sNoisy.put(id, r);
             // A protected system broadcast: no export flag.
-            sContext.registerReceiver(r, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
+            KilnApp.context().registerReceiver(r, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         } else if (!enabled && r != null) {
-            sContext.unregisterReceiver(r);
+            KilnApp.context().unregisterReceiver(r);
             sNoisy.remove(id);
         }
     }
@@ -161,7 +154,7 @@ final class KilnMedia {
     // --- device volume (StreamVolumeManager) ---------------------------------------------------
     /** {volume, muted, min, max} of an AudioManager stream (AudioManagerCompat). */
     static int[] streamVolume(int stream) {
-        AudioManager a = sContext == null ? null : audio();
+        AudioManager a = KilnApp.context() == null ? null : audio();
         if (a == null) return new int[] { 0, 0, 0, 0 };
         int volume, max = a.getStreamMaxVolume(stream), min = a.getStreamMinVolume(stream);
         try {
@@ -172,14 +165,14 @@ final class KilnMedia {
         return new int[] { volume, a.isStreamMute(stream) ? 1 : 0, min, max };
     }
     static void setStreamVolume(int stream, int volume, int flags) {
-        if (sContext != null) audio().setStreamVolume(stream, volume, flags);
+        if (KilnApp.context() != null) audio().setStreamVolume(stream, volume, flags);
     }
     static void adjustStreamVolume(int stream, int direction, int flags) {
-        if (sContext != null) audio().adjustStreamVolume(stream, direction, flags);
+        if (KilnApp.context() != null) audio().adjustStreamVolume(stream, direction, flags);
     }
     private static final SparseArray<BroadcastReceiver> sVolume = new SparseArray<>();
     static void setVolumeReceiver(int id, boolean enabled) {
-        if (sContext == null) return;
+        if (KilnApp.context() == null) return;
         BroadcastReceiver r = sVolume.get(id);
         if (enabled && r == null) {
             r = new BroadcastReceiver() {
@@ -187,9 +180,9 @@ final class KilnMedia {
             };
             sVolume.put(id, r);
             // AudioManager.VOLUME_CHANGED_ACTION (hidden; media3 uses it too): a system broadcast.
-            sContext.registerReceiver(r, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
+            KilnApp.context().registerReceiver(r, new IntentFilter("android.media.VOLUME_CHANGED_ACTION"));
         } else if (!enabled && r != null) {
-            sContext.unregisterReceiver(r);
+            KilnApp.context().unregisterReceiver(r);
             sVolume.remove(id);
         }
     }
@@ -199,14 +192,14 @@ final class KilnMedia {
     private static final SparseArray<android.net.wifi.WifiManager.WifiLock> sWifi = new SparseArray<>();
     @SuppressWarnings("deprecation")
     static void setLocks(int id, boolean wake, boolean wifi) {
-        if (sContext == null) return;
-        if (sContext.checkSelfPermission(android.Manifest.permission.WAKE_LOCK) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (KilnApp.context() == null) return;
+        if (KilnApp.context().checkSelfPermission(android.Manifest.permission.WAKE_LOCK) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             if (wake || wifi) android.util.Log.w("kiln", "media: WAKE_LOCK permission not granted, can't keep playback awake");
             return;
         }
         android.os.PowerManager.WakeLock w = sWake.get(id);
         if (wake && w == null) {
-            w = sContext.getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "ExoPlayer:WakeLockManager");
+            w = KilnApp.context().getSystemService(android.os.PowerManager.class).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "ExoPlayer:WakeLockManager");
             w.setReferenceCounted(false);
             sWake.put(id, w);
         }
@@ -216,7 +209,7 @@ final class KilnMedia {
         }
         android.net.wifi.WifiManager.WifiLock l = sWifi.get(id);
         if (wifi && l == null) {
-            android.net.wifi.WifiManager m = sContext.getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
+            android.net.wifi.WifiManager m = KilnApp.context().getApplicationContext().getSystemService(android.net.wifi.WifiManager.class);
             if (m != null) {
                 l = m.createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "ExoPlayer:WifiLockManager");
                 l.setReferenceCounted(false);
@@ -249,7 +242,7 @@ final class KilnMedia {
 
         Session(int id) {
             this.id = id;
-            session = new MediaSession(sContext, "kiln-" + id);
+            session = new MediaSession(KilnApp.context(), "kiln-" + id);
             session.setCallback(new MediaSession.Callback() {
                 @Override public void onPlay() { sessionCommand(id, PLAY, 0, 0); }
                 @Override public void onPause() { sessionCommand(id, PAUSE, 0, 0); }
@@ -305,7 +298,7 @@ final class KilnMedia {
      */
     static void layout(int id, String[] buttons, int[] buttonIcons, int[] compact, String[] custom, int[] customIcons,
                        String[] queue, String queueTitle, int ratingType, float[] rating, String[] extras, long actions) {
-        if (sContext == null) return;
+        if (KilnApp.context() == null) return;
         Session x = session(id);
         x.buttons = buttons;
         x.buttonIcons = buttonIcons;
@@ -360,7 +353,7 @@ final class KilnMedia {
     static void update(int id, String[] s, int state, boolean playWhenReady, boolean isPlaying, long positionMs,
                        long durationMs, long bufferedMs, float speed, int queueItemId, boolean canPrevious,
                        boolean canNext, boolean canSeek, boolean show, boolean foreground) {
-        if (sContext == null) return;
+        if (KilnApp.context() == null) return;
         Session x = session(id);
         if (!s[3].equals(x.artworkUri)) {
             x.artworkUri = s[3];
@@ -418,7 +411,7 @@ final class KilnMedia {
         sSessions.remove(id);
         x.session.setActive(false);
         x.session.release();
-        NotificationManager nm = sContext.getSystemService(NotificationManager.class);
+        NotificationManager nm = KilnApp.context().getSystemService(NotificationManager.class);
         if (nm != null) nm.cancel(NOTIFICATION_ID + id);
         KilnMediaService.sync();
     }
@@ -430,18 +423,18 @@ final class KilnMedia {
     static boolean foreground(int i) { return sSessions.valueAt(i).foreground; }
 
     private static PendingIntent command(int id, int command) {
-        Intent i = new Intent(sContext, KilnMediaService.class).setAction(ACTION_COMMAND)
+        Intent i = new Intent(KilnApp.context(), KilnMediaService.class).setAction(ACTION_COMMAND)
                 .putExtra("id", id).putExtra("command", command);
         int code = id * 16 + command;
         return command == PLAY
-                ? PendingIntent.getForegroundService(sContext, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)
-                : PendingIntent.getService(sContext, code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                ? PendingIntent.getForegroundService(KilnApp.context(), code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)
+                : PendingIntent.getService(KilnApp.context(), code, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     /** A notification button's intent: its player command, or its custom action
      *  (DefaultActionFactory); play starts the service in the foreground. */
     private static PendingIntent button(int id, int index, String customAction, int playerCommand, boolean play) {
-        Intent i = new Intent(sContext, KilnMediaService.class).setAction(ACTION_COMMAND).putExtra("id", id);
+        Intent i = new Intent(KilnApp.context(), KilnMediaService.class).setAction(ACTION_COMMAND).putExtra("id", id);
         if (!customAction.isEmpty()) {
             i.putExtra("custom", customAction);
             i.setData(Uri.parse("kiln-media:" + id + "/" + Uri.encode(customAction)));   // one PendingIntent an action
@@ -450,25 +443,25 @@ final class KilnMedia {
         }
         int code = 65536 + id * 64 + index;
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
-        return play ? PendingIntent.getForegroundService(sContext, code, i, flags) : PendingIntent.getService(sContext, code, i, flags);
+        return play ? PendingIntent.getForegroundService(KilnApp.context(), code, i, flags) : PendingIntent.getService(KilnApp.context(), code, i, flags);
     }
 
     /** A media3_icon_* drawable (kiln's res) or the app's own, by name. */
     private static int drawable(String name) {
-        int id = name.isEmpty() ? 0 : sContext.getResources().getIdentifier(name, "drawable", sContext.getPackageName());
+        int id = name.isEmpty() ? 0 : KilnApp.context().getResources().getIdentifier(name, "drawable", KilnApp.context().getPackageName());
         return id != 0 ? id : android.R.drawable.ic_menu_more;
     }
 
     /** DefaultMediaNotificationProvider: getMediaButtons' buttons, the compact view from their slots. */
     private static Notification buildNotification(Session x, String[] s) {
-        NotificationManager nm = sContext.getSystemService(NotificationManager.class);
+        NotificationManager nm = KilnApp.context().getSystemService(NotificationManager.class);
         if (nm != null && nm.getNotificationChannel(CHANNEL) == null)
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Now playing", NotificationManager.IMPORTANCE_LOW));
-        Notification.Builder b = new Notification.Builder(sContext, CHANNEL);
+        Notification.Builder b = new Notification.Builder(KilnApp.context(), CHANNEL);
         for (int i = 0, j = 0; i + 3 < x.buttons.length; i += 4, j++) {
             int command = Integer.parseInt(x.buttons[i + 3]);
             boolean play = command == PLAY_PAUSE && j < x.buttonIcons.length && x.buttonIcons[j] == ICON_PLAY;
-            b.addAction(new Notification.Action.Builder(Icon.createWithResource(sContext, drawable(x.buttons[i])), x.buttons[i + 1],
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(KilnApp.context(), drawable(x.buttons[i])), x.buttons[i + 1],
                     button(x.id, j, x.buttons[i + 2], command, play)).build());
         }
         Notification.MediaStyle style = new Notification.MediaStyle().setMediaSession(x.session.getSessionToken()).setShowActionsInCompactView(x.compact);
@@ -488,19 +481,19 @@ final class KilnMedia {
 
     /** media3's small icon for media notifications: a note (kiln's res), whatever the app's icon. */
     private static int smallIcon() {
-        int id = sContext.getResources().getIdentifier("kiln_ic_media", "drawable", sContext.getPackageName());
+        int id = KilnApp.context().getResources().getIdentifier("kiln_ic_media", "drawable", KilnApp.context().getPackageName());
         return id != 0 ? id : android.R.drawable.ic_media_play;
     }
 
     /** The app's launcher activity, at `data` (KilnNotifications.open). */
     private static PendingIntent open(String data) {
-        Intent launch = sContext.getPackageManager().getLaunchIntentForPackage(sContext.getPackageName());
+        Intent launch = KilnApp.context().getPackageManager().getLaunchIntentForPackage(KilnApp.context().getPackageName());
         Intent i = new Intent(data.isEmpty() ? Intent.ACTION_MAIN : Intent.ACTION_VIEW);
         if (launch != null && launch.getComponent() != null) i.setComponent(launch.getComponent());
         if (!data.isEmpty()) i.setData(Uri.parse(data));
         else i.addCategory(Intent.CATEGORY_LAUNCHER);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        return PendingIntent.getActivity(sContext, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return PendingIntent.getActivity(KilnApp.context(), 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     /** asset:///, file:///, an absolute path or content://, scaled down to at most 512 px (the
@@ -508,10 +501,10 @@ final class KilnMedia {
     private static Bitmap loadBitmap(String uri) {
         try {
             InputStream in;
-            if (uri.startsWith("asset:///")) in = sContext.getAssets().open(uri.substring(9));
+            if (uri.startsWith("asset:///")) in = KilnApp.context().getAssets().open(uri.substring(9));
             else if (uri.startsWith("/")) in = new java.io.FileInputStream(uri);
             else if (uri.startsWith("file://")) in = new java.io.FileInputStream(Uri.parse(uri).getPath());
-            else in = sContext.getContentResolver().openInputStream(Uri.parse(uri));
+            else in = KilnApp.context().getContentResolver().openInputStream(Uri.parse(uri));
             if (in == null) return null;
             Bitmap b;
             try (InputStream s = in) {
@@ -555,7 +548,7 @@ final class KilnMedia {
 
     // Util.getCurrentDisplayModeSize: the default display's mode in physical pixels.
     static int[] displayModeSize() {
-        android.hardware.display.DisplayManager manager = sContext.getSystemService(android.hardware.display.DisplayManager.class);
+        android.hardware.display.DisplayManager manager = KilnApp.context().getSystemService(android.hardware.display.DisplayManager.class);
         android.view.Display display = manager != null ? manager.getDisplay(android.view.Display.DEFAULT_DISPLAY) : null;
         if (display == null) return new int[] { 0, 0 };
         android.view.Display.Mode mode = display.getMode();

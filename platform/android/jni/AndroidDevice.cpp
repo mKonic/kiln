@@ -1,4 +1,6 @@
 #include "AndroidDevice.h"
+#include "kiln/jvm/Jvm.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/ui/ActivityResult.h"
 #include "kiln/ui/Location.h"
@@ -19,22 +21,20 @@
 namespace kiln::android {
 
     namespace {
-        JavaVM* g_Vm = nullptr;
-        jclass g_Device = nullptr;
         kiln::Function<void()> g_RequestFrame;
         int g_NextId = 1;
         // Main thread only.
         std::map<int, kiln::Function<void(std::optional<ui::Location>)>> g_Current;
         std::map<int, kiln::Function<void(const ui::Location&)>> g_Updates;
 
-        JNIEnv* Env() {
-            JNIEnv* env = nullptr;
-            g_Vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6);
-            return env;
+        JNIEnv* Env() { return jvm::Env(); }
+        jclass Device() {
+            static const auto c = jvm::FindClass("dev/kiln/KilnDevice");
+            return c.get();
         }
         // A missing method (a kiln build mismatch) is logged, not left as a pending exception.
         jmethodID Static(JNIEnv* env, const char* name, const char* sig) {
-            jmethodID m = env->GetStaticMethodID(g_Device, name, sig);
+            jmethodID m = env->GetStaticMethodID(Device(), name, sig);
             if (!m) {
                 env->ExceptionClear();
                 __android_log_print(ANDROID_LOG_ERROR, "kiln", "KilnDevice.%s%s is missing", name, sig);
@@ -133,28 +133,20 @@ namespace kiln::android {
     }
 
     void InstallDevice(JNIEnv* env, kiln::Function<void()> requestFrame) {
-        env->GetJavaVM(&g_Vm);
         g_RequestFrame = std::move(requestFrame);
-        jclass c = env->FindClass("dev/kiln/KilnDevice");
-        if (!c) { env->ExceptionClear(); return; }
-        g_Device = static_cast<jclass>(env->NewGlobalRef(c));
-        env->DeleteLocalRef(c);
-        static const JNINativeMethod natives[] = {
-            { "locationResult", "(IZ[DLjava/lang/String;Z)V", reinterpret_cast<void*>(&LocationResult) },
-        };
-        env->RegisterNatives(g_Device, natives, 1);
-
+        g_Looper = ALooper_forThread();
         static jmethodID check = Static(env, "checkSelfPermission", "(Ljava/lang/String;)Z");
         ui::SetPermissionCheck([](const std::string& permission) {
             JNIEnv* env = Env();
             jstring p = env->NewStringUTF(permission.c_str());
-            const bool granted = env->CallStaticBooleanMethod(g_Device, check, p);
+            const bool granted = env->CallStaticBooleanMethod(Device(), check, p);
             Clear(env);
             env->DeleteLocalRef(p);
             return granted;
         });
+    }
 
-        // Vibration.
+    void InstallVibration(JNIEnv* env) {
         static jmethodID vibrate = Static(env, "vibrate", "(I[J[III[I[F[I)Z");
         static jmethodID cancelVibration = Static(env, "cancelVibration", "()V");
         static jmethodID hasVibrator = Static(env, "hasVibrator", "()Z");
@@ -175,17 +167,22 @@ namespace kiln::android {
                 env->SetIntArrayRegion(jp, 0, np, prims.data());
                 env->SetIntArrayRegion(jd, 0, np, delays.data());
                 env->SetFloatArrayRegion(js, 0, np, scales.data());
-                const bool ok = env->CallStaticBooleanMethod(g_Device, vibrate, jint(e.kind), timings, amps, jint(e.repeat), jint(e.effect), jp, js, jd);
+                const bool ok = env->CallStaticBooleanMethod(Device(), vibrate, jint(e.kind), timings, amps, jint(e.repeat), jint(e.effect), jp, js, jd);
                 Clear(env);
                 for (jobject o : { (jobject)timings, (jobject)amps, (jobject)jp, (jobject)jd, (jobject)js }) env->DeleteLocalRef(o);
                 return ok;
             },
-            .cancel = [] { JNIEnv* env = Env(); env->CallStaticVoidMethod(g_Device, cancelVibration); Clear(env); },
-            .hasVibrator = [] { JNIEnv* env = Env(); const bool r = env->CallStaticBooleanMethod(g_Device, hasVibrator); Clear(env); return r; },
-            .hasAmplitudeControl = [] { JNIEnv* env = Env(); const bool r = env->CallStaticBooleanMethod(g_Device, hasAmplitude); Clear(env); return r; },
+            .cancel = [] { JNIEnv* env = Env(); env->CallStaticVoidMethod(Device(), cancelVibration); Clear(env); },
+            .hasVibrator = [] { JNIEnv* env = Env(); const bool r = env->CallStaticBooleanMethod(Device(), hasVibrator); Clear(env); return r; },
+            .hasAmplitudeControl = [] { JNIEnv* env = Env(); const bool r = env->CallStaticBooleanMethod(Device(), hasAmplitude); Clear(env); return r; },
         });
+    }
 
-        // Location.
+    void InstallLocation(JNIEnv* env) {
+        static const JNINativeMethod natives[] = {
+            { "locationResult", "(IZ[DLjava/lang/String;Z)V", reinterpret_cast<void*>(&LocationResult) },
+        };
+        env->RegisterNatives(Device(), natives, 1);
         static jmethodID lastKnown = Static(env, "lastKnown", "()[Ljava/lang/Object;");
         static jmethodID current = Static(env, "current", "(ILjava/lang/String;)Z");
         static jmethodID updates = Static(env, "updates", "(ILjava/lang/String;JF)Z");
@@ -194,7 +191,7 @@ namespace kiln::android {
         ui::SetLocationHost({
             .lastKnown = []() -> std::optional<ui::Location> {
                 JNIEnv* env = Env();
-                auto r = static_cast<jobjectArray>(env->CallStaticObjectMethod(g_Device, lastKnown));
+                auto r = static_cast<jobjectArray>(env->CallStaticObjectMethod(Device(), lastKnown));
                 Clear(env);
                 if (!r) return std::nullopt;
                 auto values = static_cast<jdoubleArray>(env->GetObjectArrayElement(r, 0));
@@ -208,7 +205,7 @@ namespace kiln::android {
                 const int id = g_NextId++;
                 g_Current[id] = std::move(done);
                 jstring p = env->NewStringUTF(provider.c_str());
-                const bool ok = env->CallStaticBooleanMethod(g_Device, current, jint(id), p);
+                const bool ok = env->CallStaticBooleanMethod(Device(), current, jint(id), p);
                 Clear(env);
                 env->DeleteLocalRef(p);
                 if (!ok) { g_Current.erase(id); return -1; }
@@ -219,7 +216,7 @@ namespace kiln::android {
                 const int id = g_NextId++;
                 g_Updates[id] = std::move(fix);
                 jstring p = env->NewStringUTF(provider.c_str());
-                const bool ok = env->CallStaticBooleanMethod(g_Device, updates, jint(id), p, jlong(interval), jfloat(minDistance));
+                const bool ok = env->CallStaticBooleanMethod(Device(), updates, jint(id), p, jlong(interval), jfloat(minDistance));
                 Clear(env);
                 env->DeleteLocalRef(p);
                 if (!ok) { g_Updates.erase(id); return -1; }
@@ -229,14 +226,15 @@ namespace kiln::android {
                 g_Current.erase(id);
                 g_Updates.erase(id);
                 JNIEnv* env = Env();
-                env->CallStaticVoidMethod(g_Device, cancel, jint(id));
+                env->CallStaticVoidMethod(Device(), cancel, jint(id));
                 Clear(env);
             },
-            .enabled = [] { JNIEnv* env = Env(); const bool r = env->CallStaticBooleanMethod(g_Device, enabled); Clear(env); return r; },
+            .enabled = [] { JNIEnv* env = Env(); const bool r = env->CallStaticBooleanMethod(Device(), enabled); Clear(env); return r; },
         });
+    }
 
-        // Sensors, on this (the main) thread's looper.
-        g_Looper = ALooper_forThread();
+    // On the main thread's looper.
+    void InstallSensors() {
         g_Sensors = ASensorManager_getInstanceForPackage(PackageName().c_str());
         ui::SetSensorHost({
             .has = [](ui::SensorType t) { return g_Sensors && ASensorManager_getDefaultSensor(g_Sensors, int(t)) != nullptr; },
@@ -268,3 +266,7 @@ namespace kiln::android {
     }
 
 }
+
+extern "C" void kiln_part_vibration() { kiln::android::InstallVibration(kiln::jvm::Env()); }
+extern "C" void kiln_part_location() { kiln::android::InstallLocation(kiln::jvm::Env()); }
+extern "C" void kiln_part_sensors() { kiln::android::InstallSensors(); }

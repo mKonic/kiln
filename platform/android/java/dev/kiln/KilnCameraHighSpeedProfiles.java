@@ -27,7 +27,7 @@ final class KilnCameraHighSpeedProfiles {
 
     // quality index, width, height, minimum fps, maximum fps, profile fps, bitrate
     static int[][] query(String cameraId) {
-        final Context context = KilnContent.context();
+        final Context context = KilnApp.context();
         final CameraManager cameraManager = context == null ? null : context.getSystemService(CameraManager.class);
         if (cameraManager == null) return new int[0][];
         final ArrayList<int[]> output = new ArrayList<>();

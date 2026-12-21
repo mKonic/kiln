@@ -92,6 +92,7 @@ namespace kiln::android {
                 Clear(env);
             },
         });
+        Start(env, "dev/kiln/KilnAlarms");
     }
 
 }

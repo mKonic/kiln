@@ -1,11 +1,16 @@
 #include "kiln/ui/Sensors.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/runtime/Channel.h"
 
 namespace kiln::ui {
 
     namespace {
-        SensorHost& Host() { static auto* h = new SensorHost; return *h; }
+        SensorHost& Host() {
+            KILN_PLATFORM_PART(sensors);
+            static auto* h = new SensorHost;
+            return *h;
+        }
     }
 
     bool HasSensor(SensorType type) { return Host().has && Host().has(type); }

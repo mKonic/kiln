@@ -29,7 +29,6 @@ final class KilnSpeech {
     // speech::RecognitionEvent
     private static final int R_READY = 0, R_BEGIN = 1, R_RMS = 2, R_END = 3, R_PARTIAL = 4, R_RESULTS = 5, R_ERROR = 6;
 
-    private static Context sContext;
     private static final Handler sMain = new Handler(Looper.getMainLooper());
     private static final SparseArray<TextToSpeech> sTts = new SparseArray<>();
     private static final SparseArray<SpeechRecognizer> sRecognizers = new SparseArray<>();
@@ -40,14 +39,10 @@ final class KilnSpeech {
 
     private KilnSpeech() {}
 
-    static void attach(Context context) {
-        if (sContext == null) sContext = context.getApplicationContext();
-    }
-
     // --- text to speech ------------------------------------------------------------------------
 
     static void ttsCreate(int id, String engine) {
-        if (sContext == null) {
+        if (KilnApp.context() == null) {
             ttsStatus(id, false);
             return;
         }
@@ -63,8 +58,8 @@ final class KilnSpeech {
                 ttsStatus(id, false);
             }
         });
-        TextToSpeech t = engine == null || engine.isEmpty() ? new TextToSpeech(sContext, onInit)
-                                                            : new TextToSpeech(sContext, onInit, engine);
+        TextToSpeech t = engine == null || engine.isEmpty() ? new TextToSpeech(KilnApp.context(), onInit)
+                                                            : new TextToSpeech(KilnApp.context(), onInit, engine);
         sTts.put(id, t);
     }
 
@@ -179,15 +174,15 @@ final class KilnSpeech {
     // --- speech recognition --------------------------------------------------------------------
 
     static boolean recognitionAvailable(boolean onDevice) {
-        if (sContext == null) return false;
-        return onDevice ? SpeechRecognizer.isOnDeviceRecognitionAvailable(sContext) : SpeechRecognizer.isRecognitionAvailable(sContext);
+        if (KilnApp.context() == null) return false;
+        return onDevice ? SpeechRecognizer.isOnDeviceRecognitionAvailable(KilnApp.context()) : SpeechRecognizer.isRecognitionAvailable(KilnApp.context());
     }
 
     static boolean recognizerCreate(int id, boolean onDevice) {
         if (!recognitionAvailable(onDevice)) return false;
         try {
-            SpeechRecognizer r = onDevice ? SpeechRecognizer.createOnDeviceSpeechRecognizer(sContext)
-                                          : SpeechRecognizer.createSpeechRecognizer(sContext);
+            SpeechRecognizer r = onDevice ? SpeechRecognizer.createOnDeviceSpeechRecognizer(KilnApp.context())
+                                          : SpeechRecognizer.createSpeechRecognizer(KilnApp.context());
             r.setRecognitionListener(new Listener(id));
             sRecognizers.put(id, r);
             return true;
@@ -232,7 +227,7 @@ final class KilnSpeech {
         intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partial);
         intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, maxResults);
         intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline);
-        intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, sContext.getPackageName());
+        intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, KilnApp.context().getPackageName());
         if (silenceMs > 0) intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, silenceMs);
         r.startListening(intent);
     }

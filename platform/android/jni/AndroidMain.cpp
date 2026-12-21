@@ -138,7 +138,6 @@ namespace {
     void ReleaseExternalSurfaces();
     void InstallOwnerHosts(JNIEnv* env, Win* w);
     jobjectArray JavaIntent(JNIEnv* env, const kiln::ui::Intent& i);
-    void InstallCredentialManager(JNIEnv* env);
     std::optional<kiln::ui::Intent> IntentFromJava(JNIEnv* env, jobjectArray a);
     // A String[] (null entries kept) as UTF-8.
     std::vector<std::optional<std::string>> StringsFromJava(JNIEnv* env, jobjectArray a) {
@@ -155,7 +154,6 @@ namespace {
         return out;
     }
     JNIEnv* MainEnv();
-    void InstallPictureInPicture(JNIEnv* env);
     void SurfaceDestroyed(JNIEnv*, jclass, jint);
 
     jstring JavaString(JNIEnv* env, const std::u16string& s) {
@@ -1459,9 +1457,9 @@ namespace {
     }
 
     void InstallShortcuts(JNIEnv* env) {
-        jclass shc = env->FindClass("dev/kiln/KilnShortcuts");
+        const auto found = kiln::jvm::FindClass("dev/kiln/KilnShortcuts");
+        jclass shc = found.get();
         static jclass cls = static_cast<jclass>(env->NewGlobalRef(shc));
-        env->DeleteLocalRef(shc);
         static jmethodID publish = env->GetStaticMethodID(cls, "publish", "(I[Ljava/lang/Object;)Z");
         static jmethodID change = env->GetStaticMethodID(cls, "change", "(I[Ljava/lang/String;Ljava/lang/String;)V");
         static jmethodID number = env->GetStaticMethodID(cls, "number", "(I)I");
@@ -1550,9 +1548,9 @@ namespace {
     }
 
     void InstallPackageInfo(JNIEnv* env) {
-        jclass pc = env->FindClass("dev/kiln/KilnPackages");
+        const auto found = kiln::jvm::FindClass("dev/kiln/KilnPackages");
+        jclass pc = found.get();
         static jclass cls = static_cast<jclass>(env->NewGlobalRef(pc));
-        env->DeleteLocalRef(pc);
         static jmethodID label = env->GetStaticMethodID(cls, "label", "(Ljava/lang/String;)Ljava/lang/String;");
         static jmethodID appIcon = env->GetStaticMethodID(cls, "appIcon", "(Ljava/lang/String;)[B");
         static jmethodID activityIcon = env->GetStaticMethodID(cls, "activityIcon", "(Ljava/lang/String;)[B");
@@ -1596,8 +1594,6 @@ namespace {
     }
 
     void InstallProcessHosts(JNIEnv* env) {
-        InstallShortcuts(env);
-        InstallPackageInfo(env);
         hearth::SetLogSink(&LogToLogcat);
         // kiln::log: logcat, with Log.isLoggable's per-tag levels (Info by default).
         kiln::log::SetSink([](kiln::log::Level level, std::string_view tag, std::string_view message) {
@@ -1617,15 +1613,10 @@ namespace {
             .asyncBegin = [](const char* name, std::int32_t cookie) { ATrace_beginAsyncSection(name, cookie); },
             .asyncEnd = [](const char* name, std::int32_t cookie) { ATrace_endAsyncSection(name, cookie); },
         });
-        kiln::android::InstallImageDecoder();
-        kiln::android::InstallHttp(env);
-        // What not every app uses comes with its first use: kiln/PlatformPart.h.
-        kiln::android::InstallLocales(env);
+        // Only what every app uses. The rest comes with the code that uses it (kiln/PlatformPart.h):
+        // installed here, it would be in every app.
         kiln::android::InstallProcessLifecycle(env);
-        // Not tied to a window: a process started for a job, a widget or an alarm has them too.
-        kiln::android::InstallDateFormat(env);
         kiln::android::InstallAppResources(env);
-        kiln::android::InstallContentResolver(env);
         kiln::android::InstallDevice(env, [] { if (g_Host && g_Host->app) g_Host->app->RequestFrame(); });
     }
 
@@ -1664,7 +1655,6 @@ namespace {
                 },
             });
         }
-        InstallPictureInPicture(env);
         g_Host = new Host();
         g_Host->text = std::make_unique<kiln::android::AndroidText>(env, text);
         kiln::text::SetCaseMapper([](std::u16string_view t, const std::string& tag, kiln::text::CaseOp op) {
@@ -1696,7 +1686,6 @@ namespace {
             static jmethodID reportDrawn = env->GetMethodID(viewClass, "reportFullyDrawnFromNative", "()V");
             kiln::ui::SetReportFullyDrawnHost([] { if (g_Host && g_Host->view) MainEnv()->CallVoidMethod(g_Host->view, reportDrawn); });
         }
-        InstallCredentialManager(env);   // once: it returns when installed
         env->DeleteLocalRef(viewClass);
         {
             auto main = std::make_unique<Win>();
@@ -1827,10 +1816,9 @@ namespace {
 
     // ui::PictureInPicture through KilnPip, on the main window's view.
     void InstallPictureInPicture(JNIEnv* env) {
-        jclass c = env->FindClass("dev/kiln/KilnPip");
-        if (!c) { env->ExceptionClear(); return; }
+        const auto found = kiln::jvm::FindClass("dev/kiln/KilnPip");
+        jclass c = found.get();
         static jclass pip = static_cast<jclass>(env->NewGlobalRef(c));
-        env->DeleteLocalRef(c);
         static jmethodID apply = env->GetStaticMethodID(
             pip, "apply",
             "(Landroid/view/View;ZII[IZZLjava/lang/String;Ljava/lang/String;II[I[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Ljava/lang/String;[Z[ZLjava/lang/String;Ljava/lang/String;)Z");
@@ -3173,11 +3161,9 @@ namespace {
     }
 
     void InstallCredentialManager(JNIEnv* env) {
-        if (g_CredentialsClass) return;
-        jclass c = env->FindClass("dev/kiln/KilnCredentials");
-        if (!c) { env->ExceptionClear(); return; }
+        const auto found = kiln::jvm::FindClass("dev/kiln/KilnCredentials");
+        jclass c = found.get();
         g_CredentialsClass = static_cast<jclass>(env->NewGlobalRef(c));
-        env->DeleteLocalRef(c);
         static const JNINativeMethod natives[] = {
             { "result", "(IZLjava/lang/String;[Ljava/lang/Object;Ljava/lang/String;)V", reinterpret_cast<void*>(&CredentialsResult) },
         };
@@ -4294,3 +4280,8 @@ extern "C" JNIEXPORT jint kiln_jni_onload(JavaVM* vm) {
 }
 
 extern "C" JNIEXPORT __attribute__((weak)) jint JNI_OnLoad(JavaVM* vm, void*) { return kiln_jni_onload(vm); }
+
+extern "C" void kiln_part_shortcuts() { InstallShortcuts(kiln::jvm::Env()); }
+extern "C" void kiln_part_packages() { InstallPackageInfo(kiln::jvm::Env()); }
+extern "C" void kiln_part_picture_in_picture() { InstallPictureInPicture(kiln::jvm::Env()); }
+extern "C" void kiln_part_credentials() { InstallCredentialManager(kiln::jvm::Env()); }

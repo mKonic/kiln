@@ -26,17 +26,13 @@ final class KilnAlarms {
     // alarm::AlarmKind
     private static final int INEXACT = 0, INEXACT_WHILE_IDLE = 1, WINDOW = 2, EXACT = 3, EXACT_WHILE_IDLE = 4, ALARM_CLOCK = 5;
 
-    private static Context sContext;
 
     static native void fire(byte[] alarm);
 
     private KilnAlarms() {}
 
-    static void attach(Context context) {
-        if (sContext != null) return;
-        sContext = context.getApplicationContext();
-        restoreForceStopped(sContext);
-    }
+    /** The part is in the process (native code). */
+    static void start() { KilnApp.whenAttached(() -> restoreForceStopped(KilnApp.context())); }
 
     /**
      * A force stop cancels the app's alarms and pending intents (WorkManager's
@@ -58,13 +54,13 @@ final class KilnAlarms {
     private static AlarmManager manager(Context c) { return c.getSystemService(AlarmManager.class); }
 
     static boolean canScheduleExact() {
-        Context c = sContext;
+        Context c = KilnApp.context();
         if (c == null) return true;
         return Build.VERSION.SDK_INT < 31 || manager(c).canScheduleExactAlarms();
     }
 
     static void openExactSettings() {
-        Context c = sContext;
+        Context c = KilnApp.context();
         if (c == null || Build.VERSION.SDK_INT < 31) return;
         Intent i = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + c.getPackageName()));
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -89,7 +85,7 @@ final class KilnAlarms {
     }
 
     static boolean schedule(byte[] alarm, String name, long trigger, int kind, long window, String showUri) {
-        Context c = sContext;
+        Context c = KilnApp.context();
         if (c == null) return false;
         if (!set(c, alarm, name, trigger, kind, window, showUri)) return false;
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -119,7 +115,7 @@ final class KilnAlarms {
     }
 
     static void cancel(String name) {
-        Context c = sContext;
+        Context c = KilnApp.context();
         if (c == null) return;
         PendingIntent op = operation(c, name, null, PendingIntent.FLAG_NO_CREATE);
         if (op != null) {
@@ -134,7 +130,7 @@ final class KilnAlarms {
     }
 
     static byte[][] pending() {
-        Context c = sContext;
+        Context c = KilnApp.context();
         if (c == null) return new byte[0][];
         List<byte[]> out = new ArrayList<>();
         for (Object v : c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getAll().values()) {

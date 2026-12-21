@@ -1,4 +1,5 @@
 #include "kiln/image/ImageLoader.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/Uri.h"
 
@@ -308,6 +309,7 @@ namespace kiln::image {
 
     namespace {
         std::size_t DefaultMemoryBytes() {
+            KILN_PLATFORM_PART(image_memory);
             const std::int64_t cls = g_MemoryClass.load();
             if (cls > 0) return std::size_t(double(cls) * (g_LowRam ? 0.15 : 0.2));
             return std::size_t(512.0 * 1024 * 1024 * 0.15);

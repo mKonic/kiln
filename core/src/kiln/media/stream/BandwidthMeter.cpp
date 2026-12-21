@@ -1,4 +1,5 @@
 #include "kiln/media/stream/BandwidthMeter.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/media/stream/BandwidthCountryGroups.h"
 
@@ -73,6 +74,7 @@ namespace kiln::media::stream {
     // --- NetworkTypeObserver -------------------------------------------------------------------
 
     NetworkTypeObserver& NetworkTypeObserver::Instance() {
+        KILN_PLATFORM_PART(network_type);
         static NetworkTypeObserver instance;
         return instance;
     }

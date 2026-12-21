@@ -34,7 +34,6 @@ import java.util.List;
  * {@link KilnNotificationReceiver}.
  */
 final class KilnNotifications {
-    private static Context sContext;
     private static int sRequestCode;
 
     static final String ACTION_HANDLER = "dev.kiln.NOTIFICATION_ACTION";
@@ -46,9 +45,7 @@ final class KilnNotifications {
 
     private KilnNotifications() {}
 
-    static void attach(Context context) { sContext = context.getApplicationContext(); }
-
-    private static NotificationManager manager() { return sContext == null ? null : sContext.getSystemService(NotificationManager.class); }
+    private static NotificationManager manager() { return KilnApp.context() == null ? null : KilnApp.context().getSystemService(NotificationManager.class); }
 
     // --- reading the bytes ---------------------------------------------------------------------
 
@@ -85,7 +82,7 @@ final class KilnNotifications {
 
     private static int resource(String name, String... types) {
         for (String type : types) {
-            int id = sContext.getResources().getIdentifier(name, type, sContext.getPackageName());
+            int id = KilnApp.context().getResources().getIdentifier(name, type, KilnApp.context().getPackageName());
             if (id != 0) return id;
         }
         return 0;
@@ -94,10 +91,10 @@ final class KilnNotifications {
     /** The small icon: a drawable or mipmap by name, else the app's. */
     private static Icon icon(String name) {
         int id = name.isEmpty() ? 0 : resource(name, "drawable", "mipmap");
-        if (id == 0) id = sContext.getApplicationInfo().icon;
+        if (id == 0) id = KilnApp.context().getApplicationInfo().icon;
         // No launcher icon either: a notification without one cannot be posted.
         if (id == 0) id = resource("kiln_ic_notification", "drawable");
-        return Icon.createWithResource(sContext, id);
+        return Icon.createWithResource(KilnApp.context(), id);
     }
 
     /** A picture: a drawable or mipmap by name, a file path, or a URI; null when empty or unknown. */
@@ -107,18 +104,18 @@ final class KilnNotifications {
         if (s.startsWith("content:")) return Icon.createWithContentUri(s);
         if (s.contains(":")) return Icon.createWithContentUri(Uri.parse(s));
         int id = resource(s, "drawable", "mipmap");
-        return id == 0 ? null : Icon.createWithResource(sContext, id);
+        return id == 0 ? null : Icon.createWithResource(KilnApp.context(), id);
     }
 
     /** The app's launcher activity, at `data`; a running app gets it through onNewIntent. */
     private static PendingIntent open(String data) {
-        Intent launch = sContext.getPackageManager().getLaunchIntentForPackage(sContext.getPackageName());
+        Intent launch = KilnApp.context().getPackageManager().getLaunchIntentForPackage(KilnApp.context().getPackageName());
         Intent i = new Intent(data.isEmpty() ? Intent.ACTION_MAIN : Intent.ACTION_VIEW);
         if (launch != null && launch.getComponent() != null) i.setComponent(launch.getComponent());
         if (!data.isEmpty()) i.setData(Uri.parse(data));
         else i.addCategory(Intent.CATEGORY_LAUNCHER);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        return PendingIntent.getActivity(sContext, ++sRequestCode, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return PendingIntent.getActivity(KilnApp.context(), ++sRequestCode, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     /**
@@ -127,12 +124,12 @@ final class KilnNotifications {
      * adds the reply), sent to the receiver by name.
      */
     private static PendingIntent handler(String handler, String data, int id, String tag, String slot, boolean mutable) {
-        Intent i = new Intent(ACTION_HANDLER).setClass(sContext, KilnNotificationReceiver.class);
-        i.setData(new Uri.Builder().scheme("kiln-notification").authority(sContext.getPackageName())
+        Intent i = new Intent(ACTION_HANDLER).setClass(KilnApp.context(), KilnNotificationReceiver.class);
+        i.setData(new Uri.Builder().scheme("kiln-notification").authority(KilnApp.context().getPackageName())
                 .appendPath(Integer.toString(id)).appendPath(slot).appendQueryParameter("tag", tag).build());
         i.putExtra(EXTRA_HANDLER, handler).putExtra(EXTRA_DATA, data).putExtra(EXTRA_ID, id).putExtra(EXTRA_TAG, tag);
         int flags = PendingIntent.FLAG_UPDATE_CURRENT | (mutable ? PendingIntent.FLAG_MUTABLE : PendingIntent.FLAG_IMMUTABLE);
-        return PendingIntent.getBroadcast(sContext, 0, i, flags);
+        return PendingIntent.getBroadcast(KilnApp.context(), 0, i, flags);
     }
 
     /** A NotificationTarget {data, handler}: its handler, or the app at its data. */
@@ -373,7 +370,7 @@ final class KilnNotifications {
         int id = b.getInt();
         String tag = str(b), channel = str(b), title = str(b), text = str(b), subText = str(b), smallIcon = str(b), largeIcon = str(b),
                 data = str(b), tapHandler = str(b), deleteHandler = str(b), deleteData = str(b), fullScreen = str(b);
-        Notification.Builder n = new Notification.Builder(sContext, channel).setSmallIcon(icon(smallIcon));
+        Notification.Builder n = new Notification.Builder(KilnApp.context(), channel).setSmallIcon(icon(smallIcon));
         if (!title.isEmpty()) n.setContentTitle(title);
         if (!text.isEmpty()) n.setContentText(text);
         if (!subText.isEmpty()) n.setSubText(subText);
@@ -514,11 +511,11 @@ final class KilnNotifications {
 
     /** A bubble's activity: the launcher activity at `data`, mutable as bubbles need (API 31). */
     private static PendingIntent bubbleIntent(String data) {
-        Intent launch = sContext.getPackageManager().getLaunchIntentForPackage(sContext.getPackageName());
+        Intent launch = KilnApp.context().getPackageManager().getLaunchIntentForPackage(KilnApp.context().getPackageName());
         Intent i = new Intent(Intent.ACTION_VIEW);
         if (launch != null && launch.getComponent() != null) i.setComponent(launch.getComponent());
         if (!data.isEmpty()) i.setData(Uri.parse(data));
-        return PendingIntent.getActivity(sContext, ++sRequestCode, i, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return PendingIntent.getActivity(KilnApp.context(), ++sRequestCode, i, PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     static boolean notify(byte[] bytes) {
@@ -547,7 +544,7 @@ final class KilnNotifications {
         if (nm == null) return false;
         if (Build.VERSION.SDK_INT >= 34) return nm.canUseFullScreenIntent();
         // Before Android 14 the permission is granted at install.
-        return sContext.checkSelfPermission(android.Manifest.permission.USE_FULL_SCREEN_INTENT) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        return KilnApp.context().checkSelfPermission(android.Manifest.permission.USE_FULL_SCREEN_INTENT) == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
     static boolean canPostPromoted() {
         NotificationManager nm = manager();
@@ -556,7 +553,7 @@ final class KilnNotifications {
 
     /** Notification.hasPromotableCharacteristics (36+) of the notification as it would be built. */
     static boolean promotable(byte[] bytes) {
-        if (sContext == null || Build.VERSION.SDK_INT < 36) return false;
+        if (KilnApp.context() == null || Build.VERSION.SDK_INT < 36) return false;
         try {
             return build(wrap(bytes)).hasPromotableCharacteristics();
         } catch (RuntimeException e) {
@@ -565,8 +562,8 @@ final class KilnNotifications {
     }
 
     static String enabledListeners() {
-        if (sContext == null) return "";
-        String s = android.provider.Settings.Secure.getString(sContext.getContentResolver(), "enabled_notification_listeners");
+        if (KilnApp.context() == null) return "";
+        String s = android.provider.Settings.Secure.getString(KilnApp.context().getContentResolver(), "enabled_notification_listeners");
         return s == null ? "" : s;
     }
 

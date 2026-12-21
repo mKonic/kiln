@@ -26,7 +26,7 @@ public class KilnMediaService extends Service {
     public void onCreate() {
         super.onCreate();
         current = this;
-        KilnMedia.attach(this);
+        KilnApp.attach(this);
     }
 
     @Override
@@ -95,7 +95,7 @@ public class KilnMediaService extends Service {
             postWithoutService();
             return;
         }
-        Context c = KilnMedia.context();
+        Context c = KilnApp.context();
         if (c == null) return;
         try {
             starting = true;
@@ -110,7 +110,7 @@ public class KilnMediaService extends Service {
     }
 
     private static void postWithoutService() {
-        Context c = KilnMedia.context();
+        Context c = KilnApp.context();
         NotificationManager nm = c == null ? null : c.getSystemService(NotificationManager.class);
         if (nm == null) return;
         for (int i = 0; i < KilnMedia.sessionCount(); i++) {

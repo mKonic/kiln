@@ -20,7 +20,7 @@ final class KilnDocuments {
 
     private KilnDocuments() {}
 
-    private static Context context() { return KilnContent.context(); }
+    private static Context context() { return KilnApp.context(); }
 
     static boolean isDocumentUri(String uri) {
         Context c = context();

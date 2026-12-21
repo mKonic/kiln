@@ -1,4 +1,5 @@
 #include "kiln/ui/PictureInPicture.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/runtime/State.h"
 
@@ -7,7 +8,11 @@
 namespace kiln::ui {
 
     namespace {
-        PictureInPictureHost& Host() { static auto* h = new PictureInPictureHost; return *h; }
+        PictureInPictureHost& Host() {
+            KILN_PLATFORM_PART(picture_in_picture);
+            static auto* h = new PictureInPictureHost;
+            return *h;
+        }
         rt::State<bool>& InPip() { static auto* s = new rt::State<bool>(false); return *s; }
         ScreenOrientation& Requested() { static ScreenOrientation o = ScreenOrientation::Unspecified; return o; }
     }

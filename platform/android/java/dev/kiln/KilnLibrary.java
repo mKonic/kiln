@@ -14,6 +14,7 @@ final class KilnLibrary {
      * in the app's cache, which spares installing the APK again when only code changed.
      */
     static void load(Context context, String name) {
+        KilnApp.attach(context);
         if ((context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             File newer = new File(context.getCodeCacheDir(), "kiln/lib" + name + ".so");
             try {

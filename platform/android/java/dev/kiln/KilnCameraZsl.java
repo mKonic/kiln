@@ -53,7 +53,7 @@ final class KilnCameraZsl implements AutoCloseable {
     }
 
     static boolean supported(String id) {
-        var context = KilnContent.context();
+        var context = KilnApp.context();
         var manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return false;
         try { return inputSize(manager.getCameraCharacteristics(id)) != null; }

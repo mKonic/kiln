@@ -49,7 +49,7 @@ final class KilnCameraStillExif {
 
     static byte[] rewrite(byte[] jpeg, int orientation, String provider, boolean hasLocation,
                           double latitude, double longitude, double altitude, double speed, long timeMillis) throws IOException {
-        var context = KilnContent.context();
+        var context = KilnApp.context();
         if (context == null) throw new IOException("No application context for a still.");
         File scratch = File.createTempFile("kiln-still-exif-", ".jpg", context.getCacheDir());
         try {

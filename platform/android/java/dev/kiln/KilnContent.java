@@ -17,26 +17,22 @@ import java.util.List;
  * Uses the application context, so it is safe from any thread.
  */
 final class KilnContent {
-    private static Context sContext;
 
     private KilnContent() {}
 
-    static void attach(Context context) { sContext = context.getApplicationContext(); }
-    static Context context() { return sContext; }
-
     /** The app's memory budget for image caches: { bytes, lowRam } (Coil's totalAvailableMemoryBytes). */
     static long[] memoryClass() {
-        android.app.ActivityManager am = sContext.getSystemService(android.app.ActivityManager.class);
+        android.app.ActivityManager am = KilnApp.context().getSystemService(android.app.ActivityManager.class);
         if (am == null) return new long[] { 0, 0 };
-        boolean large = (sContext.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_LARGE_HEAP) != 0;
+        boolean large = (KilnApp.context().getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_LARGE_HEAP) != 0;
         long mb = large ? am.getLargeMemoryClass() : am.getMemoryClass();
         return new long[] { mb * 1024L * 1024L, am.isLowRamDevice() ? 1 : 0 };
     }
 
-    private static ContentResolver resolver() { return sContext.getContentResolver(); }
+    private static ContentResolver resolver() { return KilnApp.context().getContentResolver(); }
 
     static int openFd(String uri, String mode) {
-        if (sContext == null) return -1;
+        if (KilnApp.context() == null) return -1;
         try {
             Uri u = Uri.parse(uri);
             ParcelFileDescriptor pfd = "file".equals(u.getScheme())
@@ -50,7 +46,7 @@ final class KilnContent {
 
     /** [displayName, size, mimeType]; null when the URI cannot be queried. */
     static String[] query(String uri) {
-        if (sContext == null) return null;
+        if (KilnApp.context() == null) return null;
         Uri u = Uri.parse(uri);
         String name = null, size = null, type = null;
         try {

@@ -19,7 +19,7 @@ final class KilnPackages {
     private KilnPackages() {}
 
     static String label(String packageName) {
-        Context c = KilnContent.context();
+        Context c = KilnApp.context();
         if (c == null) return null;
         try {
             PackageManager pm = c.getPackageManager();
@@ -30,7 +30,7 @@ final class KilnPackages {
     }
 
     static byte[] appIcon(String packageName) {
-        Context c = KilnContent.context();
+        Context c = KilnApp.context();
         if (c == null) return null;
         try {
             return png(c.getPackageManager().getApplicationIcon(packageName));
@@ -41,7 +41,7 @@ final class KilnPackages {
 
     /** component: "package/class" (ComponentName.flattenToString). */
     static byte[] activityIcon(String component) {
-        Context c = KilnContent.context();
+        Context c = KilnApp.context();
         ComponentName name = ComponentName.unflattenFromString(component);
         if (c == null || name == null) return null;
         try {

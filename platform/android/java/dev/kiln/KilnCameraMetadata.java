@@ -14,7 +14,7 @@ final class KilnCameraMetadata {
     static final int NO_NIGHT_INDICATOR = -1;
 
     static int[] resolutionSizes(String id, int format) {
-        var context = KilnContent.context();
+        var context = KilnApp.context();
         var manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return new int[0];
         final int imageFormat;

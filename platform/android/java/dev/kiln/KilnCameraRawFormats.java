@@ -18,7 +18,7 @@ final class KilnCameraRawFormats {
     private KilnCameraRawFormats() {}
 
     static CameraManager manager() {
-        Context context = KilnContent.context();
+        Context context = KilnApp.context();
         return context == null ? null : context.getSystemService(CameraManager.class);
     }
 

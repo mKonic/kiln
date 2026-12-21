@@ -1,4 +1,5 @@
 #include "kiln/ui/DocumentFile.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/Uri.h"
 
@@ -23,6 +24,7 @@ namespace kiln::ui {
             return *h;
         }
         std::shared_ptr<DocumentFile::Host> GetHost() {
+            KILN_PLATFORM_PART(documents);
             std::lock_guard lock(g_HostMutex);
             return HostSlot();
         }
@@ -67,6 +69,7 @@ namespace kiln::ui {
     }
 
     void DocumentFile::SetHost(std::shared_ptr<Host> host) {
+        KILN_PLATFORM_PART(documents);
         std::lock_guard lock(g_HostMutex);
         HostSlot() = std::move(host);
     }

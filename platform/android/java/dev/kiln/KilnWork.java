@@ -35,14 +35,15 @@ final class KilnWork {
     // jobs, and a job not persisted does not outlive a reboot (WorkManager keeps its database
     // and reschedules from it, ForceStopRunnable).
     private static final String PREFS = "kiln_work_jobs";
-    private static Context context;
 
     static native void startJob(int jobId, String id, String[] triggeredUris, String[] triggeredAuthorities);
     static native boolean stopJob(int jobId, int stopReason);
 
-    static void attach(Context c) {
-        if (context != null) return;
-        context = c.getApplicationContext();
+    /** The part is in the process (native code). */
+    static void start() { KilnApp.whenAttached(KilnWork::restore); }
+
+    private static void restore() {
+        Context context = KilnApp.context();
         if (!storageLocked()) { restoreLost(); return; }
         // Direct Boot (a directBootAware component started this process): the jobs are kept where
         // only the user's unlock lets them be read.
@@ -61,15 +62,15 @@ final class KilnWork {
 
     /** Before the first unlock since the phone started. */
     static boolean storageLocked() {
-        UserManager users = context == null ? null : context.getSystemService(UserManager.class);
+        UserManager users = KilnApp.context() == null ? null : KilnApp.context().getSystemService(UserManager.class);
         return users != null && !users.isUserUnlocked();
     }
 
-    private static SharedPreferences prefs() { return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
+    private static SharedPreferences prefs() { return KilnApp.context().getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
     /** Kept jobs the scheduler no longer has, scheduled again (at once when they are due). */
     private static void restoreLost() {
-        JobScheduler s = context.getSystemService(JobScheduler.class);
+        JobScheduler s = KilnApp.context().getSystemService(JobScheduler.class);
         if (s == null) return;
         for (Map.Entry<String, ?> e : prefs().getAll().entrySet()) {
             try {
@@ -88,11 +89,11 @@ final class KilnWork {
     }
 
     private static JobScheduler scheduler() {
-        if (context == null) {
+        if (KilnApp.context() == null) {
             Log.e("kiln", "work: no Context yet (KilnActivity or KilnJobService attaches it)");
             return null;
         }
-        return context.getSystemService(JobScheduler.class);
+        return KilnApp.context().getSystemService(JobScheduler.class);
     }
 
     private static String string(ByteBuffer b) {
@@ -121,7 +122,7 @@ final class KilnWork {
         boolean expedited = bool(b), retry = bool(b), drop = bool(b);
         PersistableBundle extras = new PersistableBundle();
         extras.putString(EXTRA_ID, id);
-        JobInfo.Builder j = new JobInfo.Builder(jobId, new ComponentName(context, KilnJobService.class))
+        JobInfo.Builder j = new JobInfo.Builder(jobId, new ComponentName(KilnApp.context(), KilnJobService.class))
                 .setRequiresCharging(charging)
                 .setRequiresDeviceIdle(idle)
                 .setRequiresBatteryNotLow(batteryNotLow)
@@ -154,7 +155,7 @@ final class KilnWork {
         // Jobs outlive a reboot when the app may hear of it (WorkManager's
         // isJobSchedulerPersistenceEffective), unless content changes trigger them.
         j.setPersisted(triggers == 0
-                && context.checkSelfPermission(Manifest.permission.RECEIVE_BOOT_COMPLETED) == PackageManager.PERMISSION_GRANTED);
+                && KilnApp.context().checkSelfPermission(Manifest.permission.RECEIVE_BOOT_COMPLETED) == PackageManager.PERMISSION_GRANTED);
         // Retries and delayed runs cannot be expedited.
         boolean asExpedited = expedited && !retry && delay <= 0;
         if (asExpedited) j.setExpedited(true);
@@ -183,7 +184,7 @@ final class KilnWork {
 
     static void finished(int jobId, boolean reschedule) {
         // Done, unless the system runs it again; a next run (retry, period) is scheduled after.
-        if (!reschedule && context != null) prefs().edit().remove(Integer.toString(jobId)).apply();
+        if (!reschedule && KilnApp.context() != null) prefs().edit().remove(Integer.toString(jobId)).apply();
         KilnJobService.finished(jobId, reschedule);
     }
 }

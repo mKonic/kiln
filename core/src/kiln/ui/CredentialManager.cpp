@@ -1,4 +1,5 @@
 #include "kiln/ui/CredentialManager.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/runtime/Channel.h"
 
@@ -9,7 +10,11 @@
 namespace kiln::ui {
 
     namespace {
-        CredentialManagerHost& Host() { static auto* h = new CredentialManagerHost; return *h; }
+        CredentialManagerHost& Host() {
+            KILN_PLATFORM_PART(credentials);
+            static auto* h = new CredentialManagerHost;
+            return *h;
+        }
         constexpr const char* kUnsupported = "Your device doesn't support credential manager";
 
         // Enough JSON (RFC 8259) to validate a request and read user.name / user.displayName, as

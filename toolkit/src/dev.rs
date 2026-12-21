@@ -147,15 +147,29 @@ fn android(abis: &[Abi]) -> Result<()> {
 }
 
 /// Runs a test program, keeping what it prints in log. Returns its last line.
+/// Runs a test program as several processes, each with a share of the tests.
 fn run_tests(program: &Path, log: &Path) -> Result<String> {
-    let file = std::fs::File::create(log)?;
-    let status = Command::new(program).stdout(file.try_clone()?).stderr(file).status()?;
-    let text = String::from_utf8_lossy(&std::fs::read(log)?).into_owned();
-    if !status.success() || text.contains("ERROR: AddressSanitizer") || text.contains("runtime error:") {
+    const SHARDS: usize = 6;
+    let shards = (0..SHARDS).map(|i| {
+        let part = log.with_extension(format!("{i}.log"));
+        let file = std::fs::File::create(&part)?;
+        let child = Command::new(program).env("KILN_TEST_SHARD", format!("{i}/{SHARDS}")).stdout(file.try_clone()?).stderr(file).spawn()?;
+        Ok((part, child))
+    }).collect::<Result<Vec<_>>>()?;
+    let (mut text, mut ok, mut ran) = (String::new(), true, 0);
+    for (part, mut child) in shards {
+        ok &= child.wait()?.success();
+        let out = String::from_utf8_lossy(&std::fs::read(&part)?).into_owned();
+        ran += out.lines().last().and_then(|l| l.split_once(" test")?.0.parse::<usize>().ok()).unwrap_or(0);
+        text.push_str(&out);
+        std::fs::remove_file(&part)?;
+    }
+    std::fs::write(log, &text)?;
+    if !ok || text.contains("ERROR: AddressSanitizer") || text.contains("runtime error:") {
         let failed: Vec<_> = text.lines().filter(|l| l.contains("FAIL ") || l.contains("ERROR: ") || l.contains("runtime error:")).take(40).collect();
         bail!("tests failed (all of it: {})\n{}", log.display(), failed.join("\n"));
     }
-    Ok(text.lines().last().unwrap_or_default().into())
+    Ok(format!("{ran} tests, 0 failed"))
 }
 
 fn check() -> Result<()> {
@@ -182,6 +196,7 @@ fn check() -> Result<()> {
         ui::status(format!("Building everything for {}", abi.name()));
         let tree = Tree::open(Target::Android { abi, lto: false }, None)?;
         tree.build(&[])?;
+        crate::shrink::check_core(&tree.dir.join("app/hello/libhello.so"))?;
         tree.build(&["kiln_tests"])
     });
     let results: Vec<_> = tests.into_iter().map(|(name, t)| (name, t.join().expect("test thread"))).collect();

@@ -26,7 +26,7 @@ final class KilnCameraHdrVideoProfiles {
 
     static Object[][] query(String id, int requestedFps, boolean explore) {
         if (Build.VERSION.SDK_INT < 33) return new Object[0][];
-        final Context context = KilnContent.context();
+        final Context context = KilnApp.context();
         final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return new Object[0][];
         try { return Api33.query(manager.getCameraCharacteristics(id), id, requestedFps, explore); }

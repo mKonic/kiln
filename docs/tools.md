@@ -173,7 +173,7 @@ activity-attributes = 'android:launchMode="singleTop"'
 
 | Command | Does |
 |---|---|
-| `kiln dev check` | Everything a change must pass: the generated bindings, the tests, also with the address sanitizer, and the Android builds |
+| `kiln dev check` | Everything a change must pass: the generated bindings, the tests, also with the address sanitizer, the Android builds, and that an app has no part of kiln it does not use |
 | `kiln dev android` | Builds kiln and every sample for Android |
 | `kiln dev aar` | Builds `build/kiln.aar` for [Gradle projects](android.md#build-with-gradle) |
 | `kiln dev lint` | Runs Android lint over kiln's Java and fails on any error, such as a call newer than Android 12 (its minimum) without a guard |
@@ -359,10 +359,11 @@ This includes kiln classes you look up through JNI yourself, as long as the name
 in your code. A debug app has all of kiln, so a hot reload can start using any part of it. In a
 Gradle build, kiln's Java stays whole.
 
-The samples' APKs for arm64, and the libraries in them:
+Release APKs for arm64, and the native library in each:
 
-| Sample | Size |
-|---|---|
-| `hello` | 2.7 MB |
-| `gallery` (every Material 3 component) | 10.0 MB |
-| `catalog` | 12.1 MB |
+| App | APK | Library |
+|---|---|---|
+| `hello` (draws text and shapes itself) | 3.3 MB | 3.1 MB |
+| A new app from `kiln create` | 5.3 MB | 5.1 MB |
+| `catalog` (every Material 3 example) | 14.5 MB | 13.4 MB |
+| `gallery` (every component, media, camera and more) | 16.8 MB | 16.3 MB |

@@ -1,4 +1,5 @@
 #include "kiln/ui/Share.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/text/Html.h"
 #include "kiln/ui/AppDirectories.h"
@@ -125,7 +126,11 @@ namespace kiln::ui {
 
 
     namespace {
-        PackageInfoHost& Packages() { static auto* h = new PackageInfoHost; return *h; }
+        PackageInfoHost& Packages() {
+            KILN_PLATFORM_PART(packages);
+            static auto* h = new PackageInfoHost;
+            return *h;
+        }
     }
     std::optional<std::string> GetApplicationLabel(const std::string& p) { return Packages().label ? Packages().label(p) : std::nullopt; }
     std::optional<std::vector<std::uint8_t>> GetApplicationIcon(const std::string& p) { return Packages().appIcon ? Packages().appIcon(p) : std::nullopt; }

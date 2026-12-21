@@ -151,7 +151,7 @@ final class KilnCameraSurfaceSession {
     @SuppressLint("MissingPermission")
     private void openNow() {
         if (closed) return;
-        Context context = KilnContent.context();
+        Context context = KilnApp.context();
         CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) { fail(6, "Camera service is unavailable.", true); return; }
         try {
@@ -769,7 +769,7 @@ final class KilnCameraSurfaceSession {
 
         static boolean canAssignPreviewRole(String id, int width, int height, int analysisWidth, int analysisHeight,
                                             int jpegWidth, int jpegHeight, int encoderWidth, int encoderHeight) {
-            var context = KilnContent.context();
+            var context = KilnApp.context();
             var manager = context == null ? null : context.getSystemService(CameraManager.class);
             if (manager == null) return false;
             try {

@@ -61,7 +61,7 @@ final class KilnCameraExtensions {
 
     static long[] estimatedLatency(String id, int mode, int width, int height) {
         if (Build.VERSION.SDK_INT < 33 || mode <= 0 || isQuirkDisabled(Build.BRAND, Build.MODEL, id, mode)) return null;
-        final Context context = KilnContent.context();
+        final Context context = KilnApp.context();
         final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return null;
         try {
@@ -94,7 +94,7 @@ final class KilnCameraExtensions {
     static int[] queryPostview(String id, int mode, int width, int height, int stillBufferFormat) {
         if (Build.VERSION.SDK_INT < 34 || mode <= 0 || width <= 0 || height <= 0 ||
                 isQuirkDisabled(Build.BRAND, Build.MODEL, id, mode)) return null;
-        final Context context = KilnContent.context();
+        final Context context = KilnApp.context();
         final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return null;
         try {
@@ -123,7 +123,7 @@ final class KilnCameraExtensions {
     // Rows: PRIVATE preview, JPEG, YUV, JPEG/R, optional feature bits.
     static int[][] query(String id, int mode) {
         if (Build.VERSION.SDK_INT < 33 || mode <= 0 || isQuirkDisabled(Build.BRAND, Build.MODEL, id, mode)) return null;
-        final Context context = KilnContent.context();
+        final Context context = KilnApp.context();
         final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return null;
         final int extension = toCamera2(mode);

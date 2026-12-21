@@ -33,13 +33,10 @@ final class KilnShortcuts {
     /** ShortcutInfoCompat's extras key for the slice URI. */
     private static final String EXTRA_SLICE_URI = "extraSliceUri";
 
-    private static Context sContext;
 
     private KilnShortcuts() {}
 
-    static void attach(Context context) { sContext = context.getApplicationContext(); }
-
-    private static ShortcutManager manager() { return sContext == null ? null : sContext.getSystemService(ShortcutManager.class); }
+    private static ShortcutManager manager() { return KilnApp.context() == null ? null : KilnApp.context().getSystemService(ShortcutManager.class); }
 
     /** 0 set, 1 add, 2 update, 3 push, 4 request pin. */
     static boolean publish(int op, Object[] shortcuts) {
@@ -120,7 +117,7 @@ final class KilnShortcuts {
 
     /** ShortcutInfoCompat.toShortcutInfo, with Builder.build's capability and slice extras. */
     private static ShortcutInfo info(Object[] s) {
-        Context context = sContext;
+        Context context = KilnApp.context();
         ShortcutInfo.Builder b = new ShortcutInfo.Builder(context, (String) s[0]);
         b.setShortLabel((String) s[1]);
         if (!((String) s[2]).isEmpty()) b.setLongLabel((String) s[2]);
@@ -171,17 +168,17 @@ final class KilnShortcuts {
     }
 
     private static android.content.ComponentName launcher() {
-        Intent launch = sContext.getPackageManager().getLaunchIntentForPackage(sContext.getPackageName());
+        Intent launch = KilnApp.context().getPackageManager().getLaunchIntentForPackage(KilnApp.context().getPackageName());
         return launch == null ? null : launch.getComponent();
     }
 
     private static int iconId(String name) {
         int id = 0;
         if (!name.isEmpty()) {
-            id = sContext.getResources().getIdentifier(name, "drawable", sContext.getPackageName());
-            if (id == 0) id = sContext.getResources().getIdentifier(name, "mipmap", sContext.getPackageName());
+            id = KilnApp.context().getResources().getIdentifier(name, "drawable", KilnApp.context().getPackageName());
+            if (id == 0) id = KilnApp.context().getResources().getIdentifier(name, "mipmap", KilnApp.context().getPackageName());
         }
-        return id == 0 ? sContext.getApplicationInfo().icon : id;
+        return id == 0 ? KilnApp.context().getApplicationInfo().icon : id;
     }
 
     // --- reading ------------------------------------------------------------------------------
@@ -246,15 +243,15 @@ final class KilnShortcuts {
             result.putExtra(Intent.EXTRA_SHORTCUT_INTENT, info.getIntent()).putExtra(Intent.EXTRA_SHORTCUT_NAME, (String) s[1]);
             int icon = iconId((String) s[3]);
             if (!"true".equals(s[12])) {
-                result.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource.fromContext(sContext, icon));
+                result.putExtra(Intent.EXTRA_SHORTCUT_ICON_RESOURCE, Intent.ShortcutIconResource.fromContext(KilnApp.context(), icon));
             } else {
                 // IconCompat.addToShortcutIntent with a badge: the icon drawn, the app's icon over
                 // its bottom-right quarter.
-                PackageManager pm = sContext.getPackageManager();
-                Drawable badge = sContext.getApplicationInfo().loadIcon(pm);
-                Drawable dr = sContext.getDrawable(icon);
+                PackageManager pm = KilnApp.context().getPackageManager();
+                Drawable badge = KilnApp.context().getApplicationInfo().loadIcon(pm);
+                Drawable dr = KilnApp.context().getDrawable(icon);
                 int w = dr.getIntrinsicWidth(), h = dr.getIntrinsicHeight();
-                if (w <= 0 || h <= 0) w = h = sContext.getSystemService(ActivityManager.class).getLauncherLargeIconSize();
+                if (w <= 0 || h <= 0) w = h = KilnApp.context().getSystemService(ActivityManager.class).getLauncherLargeIconSize();
                 Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
                 Canvas canvas = new Canvas(bitmap);
                 dr.setBounds(0, 0, w, h);

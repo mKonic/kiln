@@ -11,12 +11,12 @@ final class KilnConcurrentCameras {
     private KilnConcurrentCameras() {}
 
     static boolean hasConcurrentFeature() {
-        Context context = KilnContent.context();
+        Context context = KilnApp.context();
         return context != null && context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_CONCURRENT);
     }
 
     static String[][] query() {
-        Context context = KilnContent.context();
+        Context context = KilnApp.context();
         if (context == null) return null;
         // ConcurrentCameraUnsupportedQuirk: the OPPO Find N3 Flip declares groups it can't run.
         if ("PHT110".equalsIgnoreCase(Build.MODEL) && ("OPPO".equalsIgnoreCase(Build.BRAND) || "OPPO".equalsIgnoreCase(Build.MANUFACTURER)))

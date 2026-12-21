@@ -25,7 +25,6 @@ final class KilnNetworkType {
     private static final int UNKNOWN = 0, OFFLINE = 1, WIFI = 2, CELLULAR_2G = 3, CELLULAR_3G = 4, CELLULAR_4G = 5, CELLULAR_UNKNOWN = 6,
                              ETHERNET = 7, OTHER = 8, CELLULAR_5G_SA = 9, CELLULAR_5G_NSA = 10;
 
-    private static Context sContext;
     private static Handler sBackground;
     private static Executor sExecutor;
 
@@ -33,23 +32,24 @@ final class KilnNetworkType {
 
     static native void networkTypeChanged(int networkType);
 
-    static synchronized void attach(Context context) {
-        if (sContext != null) return;
-        sContext = context.getApplicationContext();
+    /** The part is in the process (native code): watches the network's type. */
+    static void start() { KilnApp.whenAttached(KilnNetworkType::watch); }
+
+    private static void watch() {
         HandlerThread thread = new HandlerThread("KilnNetworkType");
         thread.start();
         sBackground = new Handler(thread.getLooper());
         sExecutor = sBackground::post;
         IntentFilter filter = new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
         // A protected system broadcast: no export flag is needed.
-        sContext.registerReceiver(new BroadcastReceiver() {
+        KilnApp.context().registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent intent) { sBackground.post(KilnNetworkType::handleConnectivityAction); }
         }, filter, null, sBackground);
     }
 
     /** Util.getCountryCode: the network's country, else the locale's, upper case. */
     static String countryCode() {
-        Context context = sContext;
+        Context context = KilnApp.context();
         if (context != null) {
             TelephonyManager telephonyManager = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
             if (telephonyManager != null) {
@@ -61,9 +61,9 @@ final class KilnNetworkType {
     }
 
     private static void handleConnectivityAction() {
-        int networkType = getNetworkTypeFromConnectivityManager(sContext);
+        int networkType = getNetworkTypeFromConnectivityManager(KilnApp.context());
         if (networkType == CELLULAR_4G) {
-            disambiguate4gAnd5gNsa(sContext);
+            disambiguate4gAnd5gNsa(KilnApp.context());
         } else {
             networkTypeChanged(networkType);
         }

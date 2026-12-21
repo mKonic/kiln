@@ -123,7 +123,7 @@ final class KilnCameraExtensionSession {
     @SuppressLint("MissingPermission") // Native camera callers must obtain CAMERA permission.
     private void openCamera(String id) {
         if (closed) return;
-        Context context = KilnContent.context();
+        Context context = KilnApp.context();
         CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) { fail(6, "Camera service is unavailable."); return; }
         // Optional control metadata must not prevent opening the selected session. Its own

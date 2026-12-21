@@ -26,7 +26,7 @@ final class KilnCameraJpegR {
         if (Build.VERSION.SDK_INT < 34 || !KilnJpegRCompatibility.isSupported(Build.BRAND, Build.FINGERPRINT, backportedFix)) {
             return null;
         }
-        Context context = KilnContent.context();
+        Context context = KilnApp.context();
         CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return null;
         try {

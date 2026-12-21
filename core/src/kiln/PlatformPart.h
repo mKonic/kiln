@@ -12,12 +12,28 @@
 extern "C" {
     [[gnu::weak]] void kiln_part_biometric();
     [[gnu::weak]] void kiln_part_camera();
+    [[gnu::weak]] void kiln_part_content();
+    [[gnu::weak]] void kiln_part_credentials();
     [[gnu::weak]] void kiln_part_custom_tabs();
+    [[gnu::weak]] void kiln_part_date_format();
+    [[gnu::weak]] void kiln_part_documents();
+    [[gnu::weak]] void kiln_part_http();
+    [[gnu::weak]] void kiln_part_image_decoder();
+    [[gnu::weak]] void kiln_part_image_memory();
+    [[gnu::weak]] void kiln_part_locales();
+    [[gnu::weak]] void kiln_part_location();
     [[gnu::weak]] void kiln_part_media();
     [[gnu::weak]] void kiln_part_media_session();
+    [[gnu::weak]] void kiln_part_network_type();
+    [[gnu::weak]] void kiln_part_night_mode();
     [[gnu::weak]] void kiln_part_offline_drm();
+    [[gnu::weak]] void kiln_part_packages();
+    [[gnu::weak]] void kiln_part_picture_in_picture();
     [[gnu::weak]] void kiln_part_security();
+    [[gnu::weak]] void kiln_part_sensors();
+    [[gnu::weak]] void kiln_part_shortcuts();
     [[gnu::weak]] void kiln_part_speech();
+    [[gnu::weak]] void kiln_part_vibration();
 
     // Parts the system can call before the app does, in a process it starts for them: installed as
     // the library loads. The names are entries of the list that is read then.

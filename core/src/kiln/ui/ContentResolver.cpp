@@ -1,4 +1,5 @@
 #include "kiln/ui/ContentResolver.h"
+#include "kiln/PlatformPart.h"
 
 #include <cerrno>
 #include <fcntl.h>
@@ -73,6 +74,7 @@ namespace kiln::ui {
             std::shared_ptr<const ContentResolver> host;
         };
         Registry& R() {
+            KILN_PLATFORM_PART(content);
             static Registry* r = new Registry;
             return *r;
         }

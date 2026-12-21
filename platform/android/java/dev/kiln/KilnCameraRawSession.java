@@ -104,7 +104,7 @@ final class KilnCameraRawSession {
 
     private void openNow() {
         if (stopping) return;
-        Context context = KilnContent.context();
+        Context context = KilnApp.context();
         var manager = KilnCameraRawFormats.manager();
         if (context == null || manager == null) { fail(6, "Camera service is unavailable."); return; }
         if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {

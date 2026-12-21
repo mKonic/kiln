@@ -14,7 +14,7 @@ final class KilnCameraDynamicRanges {
 
     // recommended ten-bit ID, then triples of profile ID, companion mask and extra latency
     static long[] query(String cameraId) {
-        final Context context = KilnContent.context();
+        final Context context = KilnApp.context();
         final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return new long[0];
         try {

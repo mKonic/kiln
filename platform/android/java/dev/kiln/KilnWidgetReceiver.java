@@ -37,7 +37,6 @@ import java.util.Map;
  * bounded background session. Standalone callbacks and deletions use short native tasks.
  */
 public class KilnWidgetReceiver extends AppWidgetProvider {
-    private static Context appContext;
 
     private static native void requestSession(String widget, int appWidgetId, boolean resize);
     private static native void runLambda(String widget, int appWidgetId, String lambda);
@@ -49,10 +48,6 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
     static native void runCallback(String widget, int appWidgetId, String key, byte[] params, Completion done);
     static native void deleted(String widget, int appWidgetId, Completion done);
     static native boolean redrawsOnResize(String widget, int sdkInt);
-
-    static void attach(Context context) {
-        if (appContext == null) appContext = context.getApplicationContext();
-    }
 
     private static void ensureLoaded(Context context) {
         KilnProcess.ensureLoaded(context);
@@ -182,7 +177,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
 
     // Current provider data is also read when Android starts the worker in a new process.
     private static Object[] sessionInputs(String name, int id) {
-        Context context = appContext;
+        Context context = KilnApp.context();
         if (context == null) return null;
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         AppWidgetProviderInfo info = manager.getAppWidgetInfo(id);
@@ -202,7 +197,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
     }
 
     private static boolean publishSession(String name, int id, byte[] value) {
-        Context context = appContext;
+        Context context = KilnApp.context();
         if (context == null) return false;
         AppWidgetManager manager = AppWidgetManager.getInstance(context);
         AppWidgetProviderInfo info = manager.getAppWidgetInfo(id);
@@ -223,7 +218,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
     }
 
     private static boolean watchSessionIdle() {
-        Context context = appContext;
+        Context context = KilnApp.context();
         if (context == null) return false;
         if (!watchingIdle) {
             IntentFilter filter = new IntentFilter(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED);
@@ -355,11 +350,11 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
     // --- glance::GlanceHost -----------------------------------------------------------------
 
     static void updateAll(String name) {
-        drawAll(appContext, name, () -> {});
+        drawAll(KilnApp.context(), name, () -> {});
     }
 
     static void update(String name, int id) {
-        Context c = appContext;
+        Context c = KilnApp.context();
         if (c == null || name == null) return;
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         for (ComponentName r : receivers(c, name))
@@ -372,7 +367,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
     }
 
     static int[] appWidgetIds(String name) {
-        Context c = appContext;
+        Context c = KilnApp.context();
         if (c == null) return new int[0];
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         List<Integer> all = new ArrayList<>();
@@ -384,7 +379,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
 
     /** GlanceAppWidgetManager.getAppWidgetSizes: width, height pairs in dp. */
     static float[] appWidgetSizes(int id) {
-        Context c = appContext;
+        Context c = KilnApp.context();
         if (c == null) return new float[0];
         ArrayList<SizeF> sizes = launcherSizes(AppWidgetManager.getInstance(c).getAppWidgetOptions(id));
         float[] out = new float[sizes.size() * 2];
@@ -397,7 +392,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
 
     /** requestPinGlanceAppWidget: a drawing for the dialog, and the app opened once placed. */
     static boolean requestPin(String name, byte[] preview, String successDeepLink) {
-        Context c = appContext;
+        Context c = KilnApp.context();
         if (c == null) return false;
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         List<ComponentName> r = receivers(c, name);
@@ -419,7 +414,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
 
     /** The provider's minimum size in dp (its resize minimum when it resizes), as width, height. */
     static float[] minimumSize(String name) {
-        Context c = appContext;
+        Context c = KilnApp.context();
         if (c == null) return new float[] { 0, 0 };
         AppWidgetManager manager = AppWidgetManager.getInstance(c);
         List<ComponentName> r = receivers(c, name);
@@ -436,7 +431,7 @@ public class KilnWidgetReceiver extends AppWidgetProvider {
 
     /** setWidgetPreview (API 35): the generated preview for a category; false when rate-limited. */
     static boolean setWidgetPreview(String name, int category, float[] sizes, byte[][] contents) {
-        Context c = appContext;
+        Context c = KilnApp.context();
         if (c == null) return false;
         List<ComponentName> r = receivers(c, name);
         if (r.isEmpty()) return false;

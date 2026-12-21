@@ -1,7 +1,12 @@
 #include "AndroidHttp.h"
+#include "kiln/jvm/Jvm.h"
+#include "AndroidServices.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/media/stream/BandwidthMeter.h"
 #include "kiln/net/Http.h"
+
+#include <android/log.h>
 
 #include <array>
 #include <string>
@@ -163,8 +168,8 @@ namespace kiln::android {
     }
 
     void InstallHttp(JNIEnv* env) {
-        jclass c = env->FindClass("dev/kiln/KilnHttp");
-        if (!c) { env->ExceptionClear(); return; }
+        const auto found = jvm::FindClass("dev/kiln/KilnHttp");
+        jclass c = found.get();
         static const JNINativeMethod methods[] = {
             { "progress", "(JJJ)Z", reinterpret_cast<void*>(&Progress) },
             { "deliverBody", "(JIJ[BI)Z", reinterpret_cast<void*>(&DeliverBody) },
@@ -172,16 +177,24 @@ namespace kiln::android {
         };
         env->RegisterNatives(c, methods, 3);
         net::SetHttpEngine(std::make_shared<AndroidHttpEngine>(env, c));
-        env->DeleteLocalRef(c);
-        if (jclass networkType = env->FindClass("dev/kiln/KilnNetworkType")) {
-            static const JNINativeMethod networkTypeMethods[] = {
+        Start(env, "dev/kiln/KilnHttp");   // watches the network
+    }
+
+    void InstallNetworkType(JNIEnv* env) {
+        try {
+            const auto c = jvm::FindClass("dev/kiln/KilnNetworkType");
+            static const JNINativeMethod methods[] = {
                 { "networkTypeChanged", "(I)V", reinterpret_cast<void*>(&NetworkTypeChanged) },
             };
-            env->RegisterNatives(networkType, networkTypeMethods, 1);
-            env->DeleteLocalRef(networkType);
-        } else {
-            env->ExceptionClear();
+            jvm::detail::RegisterNatives(env, c.get(), methods, 1);
+        } catch (const std::exception& e) {
+            __android_log_print(ANDROID_LOG_ERROR, "kiln", "network type: no host: %s", e.what());
+            return;
         }
+        Start(env, "dev/kiln/KilnNetworkType");
     }
 
 }
+
+extern "C" void kiln_part_http() { kiln::android::InstallHttp(kiln::jvm::Env()); }
+extern "C" void kiln_part_network_type() { kiln::android::InstallNetworkType(kiln::jvm::Env()); }

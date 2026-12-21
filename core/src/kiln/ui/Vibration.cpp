@@ -1,9 +1,14 @@
 #include "kiln/ui/Vibration.h"
+#include "kiln/PlatformPart.h"
 
 namespace kiln::ui {
 
     namespace {
-        VibrationHost& Host() { static auto* h = new VibrationHost; return *h; }
+        VibrationHost& Host() {
+            KILN_PLATFORM_PART(vibration);
+            static auto* h = new VibrationHost;
+            return *h;
+        }
     }
     bool Vibrate(const VibrationEffect& e) {
         // VibrationEffect's checks: a waveform's amplitudes match its timings.

@@ -1,11 +1,16 @@
 #include "kiln/ui/Location.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/runtime/Channel.h"
 
 namespace kiln::ui {
 
     namespace {
-        LocationHost& Host() { static auto* h = new LocationHost; return *h; }
+        LocationHost& Host() {
+            KILN_PLATFORM_PART(location);
+            static auto* h = new LocationHost;
+            return *h;
+        }
         // Cancels the host request when the task or flow goes.
         struct Request {
             int id = -1;

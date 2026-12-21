@@ -1,6 +1,7 @@
 // ui::SetApplicationLocales on Android: dev.kiln.KilnLocales (LocaleManager on 13+, AppCompat's
 // stored locales before).
 #include "AndroidServices.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/jvm/Jvm.h"
 #include "kiln/ui/AppLocales.h"
@@ -47,15 +48,17 @@ namespace kiln::android {
         env->DeleteLocalRef(c);
     }
 
-    void InstallLocales(JNIEnv* env) {
+    void Start(JNIEnv* env, const char* javaClass) {
         try {
-            g_Locales = jvm::FindClass("dev/kiln/KilnLocales");
-            g_Get = jvm::detail::StaticMethod(env, g_Locales.get(), "get", "()Ljava/lang/String;");
-            g_Set = jvm::detail::StaticMethod(env, g_Locales.get(), "set", "(Ljava/lang/String;)V");
+            const auto c = jvm::FindClass(javaClass);
+            env->CallStaticVoidMethod(c.get(), jvm::detail::StaticMethod(env, c.get(), "start", "()V"));
+            jvm::Check(env);
         } catch (const std::exception& e) {
-            __android_log_print(ANDROID_LOG_ERROR, "kiln", "locales: no host: %s", e.what());
-            return;
+            __android_log_print(ANDROID_LOG_ERROR, "kiln", "%s did not start: %s", javaClass, e.what());
         }
+    }
+
+    void InstallNightMode(JNIEnv* env) {
         // ui::SetDefaultNightMode: dev.kiln.KilnNightMode (AppCompat's, in the process).
         static jvm::Global<jclass> nightClass;
         static jmethodID nightSet = nullptr;
@@ -72,6 +75,17 @@ namespace kiln::android {
             } });
         } catch (const std::exception& e) {
             __android_log_print(ANDROID_LOG_ERROR, "kiln", "night mode: no host: %s", e.what());
+        }
+    }
+
+    void InstallLocales(JNIEnv* env) {
+        try {
+            g_Locales = jvm::FindClass("dev/kiln/KilnLocales");
+            g_Get = jvm::detail::StaticMethod(env, g_Locales.get(), "get", "()Ljava/lang/String;");
+            g_Set = jvm::detail::StaticMethod(env, g_Locales.get(), "set", "(Ljava/lang/String;)V");
+        } catch (const std::exception& e) {
+            __android_log_print(ANDROID_LOG_ERROR, "kiln", "locales: no host: %s", e.what());
+            return;
         }
         ui::SetAppLocalesHost({
             .set = [](const std::vector<std::string>& tags) {
@@ -99,3 +113,6 @@ namespace kiln::android {
     }
 
 }
+
+extern "C" void kiln_part_locales() { kiln::android::InstallLocales(kiln::jvm::Env()); }
+extern "C" void kiln_part_night_mode() { kiln::android::InstallNightMode(kiln::jvm::Env()); }

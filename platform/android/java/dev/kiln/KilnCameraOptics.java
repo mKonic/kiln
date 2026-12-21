@@ -9,7 +9,7 @@ final class KilnCameraOptics {
     private static final float UNKNOWN = 1f;
 
     static float intrinsicZoomRatio(String id) {
-        Context context = KilnContent.context();
+        Context context = KilnApp.context();
         CameraManager cameras = context == null ? null : context.getSystemService(CameraManager.class);
         if (cameras == null || id == null || id.isEmpty()) return UNKNOWN;
         try {

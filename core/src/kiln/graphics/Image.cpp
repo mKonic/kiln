@@ -1,4 +1,5 @@
 #include "kiln/graphics/Image.h"
+#include "kiln/PlatformPart.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,8 +8,16 @@
 namespace kiln::gfx {
 
     namespace {
-        ImageDecoder& Decoder() { static ImageDecoder d; return d; }
-        SizedImageDecoder& SizedDecoder() { static SizedImageDecoder d; return d; }
+        ImageDecoder& Decoder() {
+            KILN_PLATFORM_PART(image_decoder);
+            static ImageDecoder d;
+            return d;
+        }
+        SizedImageDecoder& SizedDecoder() {
+            KILN_PLATFORM_PART(image_decoder);
+            static SizedImageDecoder d;
+            return d;
+        }
         std::atomic<std::uint64_t> g_NextId{ 1 };
     }
 

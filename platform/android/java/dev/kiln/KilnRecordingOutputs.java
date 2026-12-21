@@ -64,7 +64,7 @@ final class KilnRecordingOutputs {
     }
 
     static String insertPending(String collection, ContentValues options, String defaultMime) {
-        Context context = KilnContent.context();
+        Context context = KilnApp.context();
         if (context == null) return null;
         ContentValues pending = new ContentValues(options);
         pending.put(MediaStore.MediaColumns.IS_PENDING, 1);
@@ -81,7 +81,7 @@ final class KilnRecordingOutputs {
 
     /** Opens the row's writable descriptor. Native code owns the detached descriptor. */
     static int openVideoFd(String item) {
-        Context context = KilnContent.context();
+        Context context = KilnApp.context();
         return context == null ? -1 : openVideoFd(context.getContentResolver(), Uri.parse(item));
     }
 
@@ -128,7 +128,7 @@ final class KilnRecordingOutputs {
     }
 
     static boolean finishPending(String item, boolean keep) {
-        Context context = KilnContent.context();
+        Context context = KilnApp.context();
         if (context == null) return false;
         ContentResolver resolver = context.getContentResolver();
         Uri uri = Uri.parse(item);

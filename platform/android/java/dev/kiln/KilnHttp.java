@@ -37,8 +37,6 @@ import javax.net.ssl.SSLException;
  */
 final class KilnHttp {
     private static final ConcurrentHashMap<Long, HttpURLConnection> sCalls = new ConcurrentHashMap<>();
-    private static Context sContext;
-    private static boolean sWatching;
 
     private KilnHttp() {}
 
@@ -156,14 +154,20 @@ final class KilnHttp {
     }
 
     /** Watches the default network when the app holds ACCESS_NETWORK_STATE. */
-    static void attach(Context context) {
-        sContext = context.getApplicationContext();
-        if (sWatching) return;
-        if (sContext.checkSelfPermission(Manifest.permission.ACCESS_NETWORK_STATE) != PackageManager.PERMISSION_GRANTED) return;
-        ConnectivityManager manager = sContext.getSystemService(ConnectivityManager.class);
-        if (manager == null) return;
-        sWatching = true;
+    /** The part is in the process (native code): watches the network, from the main thread. */
+    static void start() {
         Handler main = new Handler(Looper.getMainLooper());
+        KilnApp.whenAttached(() -> {
+            if (Looper.myLooper() == main.getLooper()) watch(main);
+            else main.post(() -> watch(main));
+        });
+    }
+
+    private static void watch(Handler main) {
+        Context context = KilnApp.context();
+        if (context.checkSelfPermission(Manifest.permission.ACCESS_NETWORK_STATE) != PackageManager.PERMISSION_GRANTED) return;
+        ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
+        if (manager == null) return;
         Network active = manager.getActiveNetwork();
         NetworkCapabilities now = active == null ? null : manager.getNetworkCapabilities(active);
         report(now);

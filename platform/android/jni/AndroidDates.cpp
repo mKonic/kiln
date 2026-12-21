@@ -1,5 +1,7 @@
 #include "AndroidDates.h"
+#include "kiln/PlatformPart.h"
 
+#include "kiln/jvm/Jvm.h"
 #include "kiln/text/DateFormat.h"
 
 #include <string>
@@ -11,9 +13,9 @@ namespace kiln::android {
         public:
             explicit AndroidDates(JNIEnv* env) {
                 env->GetJavaVM(&m_Vm);
-                jclass c = env->FindClass("dev/kiln/KilnDates");
+                const auto found = jvm::FindClass("dev/kiln/KilnDates");
+                jclass c = found.get();
                 m_Class = static_cast<jclass>(env->NewGlobalRef(c));
-                env->DeleteLocalRef(c);
                 m_FormatSkeleton = env->GetStaticMethodID(m_Class, "formatSkeleton", "(JLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
                 m_FormatPattern = env->GetStaticMethodID(m_Class, "formatPattern", "(JLjava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
                 m_Parse = env->GetStaticMethodID(m_Class, "parse", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)[I");
@@ -127,3 +129,5 @@ namespace kiln::android {
     }
 
 }
+
+extern "C" void kiln_part_date_format() { kiln::android::InstallDateFormat(kiln::jvm::Env()); }

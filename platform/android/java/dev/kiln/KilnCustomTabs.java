@@ -70,7 +70,7 @@ final class KilnCustomTabs {
     private static final HashMap<Integer, Session> sSessions = new HashMap<>();
     private static int sNextId = 0;
 
-    private static Context context() { return KilnContent.context(); }
+    private static Context context() { return KilnApp.context(); }
 
     /** bindCustomTabsService (BIND_WAIVE_PRIORITY unless preserving priority): the id, 0 when it fails. */
     static synchronized int bind(String packageName, boolean preservePriority) {

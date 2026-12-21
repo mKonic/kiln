@@ -1,4 +1,5 @@
 #include "kiln/net/Http.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/runtime/TaskDispatchers.h"
 
@@ -55,10 +56,12 @@ namespace kiln::net {
     std::shared_ptr<HttpEngine> PlatformHttpEngine();   // HttpCurl.cpp on the desktop
 
     void SetHttpEngine(std::shared_ptr<HttpEngine> engine) {
+        KILN_PLATFORM_PART(http);
         std::lock_guard lock(g_EngineMutex);
         Engine() = std::move(engine);
     }
     std::shared_ptr<HttpEngine> GetHttpEngine() {
+        KILN_PLATFORM_PART(http);
         std::lock_guard lock(g_EngineMutex);
         if (!Engine()) Engine() = PlatformHttpEngine();
         return Engine();
@@ -307,6 +310,7 @@ namespace kiln::net {
     }
 
     rt::MutableStateFlow<NetworkState>& Connectivity() {
+        KILN_PLATFORM_PART(http);
         static auto* state = new rt::MutableStateFlow<NetworkState>(NetworkState{});
         return *state;
     }

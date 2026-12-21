@@ -17,17 +17,6 @@ final class KilnProcess {
 
     static synchronized void ensureLoaded(Context context) {
         Context app = context.getApplicationContext();
-        KilnWork.attach(app);
-        KilnHttp.attach(app);
-        KilnNetworkType.attach(app);
-        KilnMedia.attach(app);
-        KilnNotifications.attach(app);
-        KilnShortcuts.attach(app);
-        KilnWidgetReceiver.attach(app);
-        KilnAlarms.attach(app);
-        KilnSpeech.attach(app);
-        KilnDevice.attach(app);
-        KilnContent.attach(app);
         if (!KilnResources.attached()) KilnResources.attach(app);
         if (loaded) return;
         KilnLibrary.load(app, libraryName(app));

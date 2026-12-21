@@ -2,6 +2,7 @@
 // frame), the same codecs BitmapFactory uses. Output is premultiplied RGBA8.
 
 #include "kiln/graphics/Image.h"
+#include "kiln/PlatformPart.h"
 
 #include <android/imagedecoder.h>
 
@@ -57,3 +58,5 @@ namespace kiln::android {
     }
 
 }
+
+extern "C" void kiln_part_image_decoder() { kiln::android::InstallImageDecoder(); }

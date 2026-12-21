@@ -17,7 +17,6 @@ import java.util.HashMap;
 
 /** Vibration and location for kiln's ui::Vibration and ui::Location (the biometric prompt is KilnBiometric). */
 final class KilnDevice {
-    private static Context sContext;
     // Requests in progress by native id: LocationListeners.
     private static final HashMap<Integer, Object> sRequests = new HashMap<>();
 
@@ -25,17 +24,15 @@ final class KilnDevice {
 
     static native void locationResult(int id, boolean hasFix, double[] values, String provider, boolean done);
 
-    static void attach(Context context) { sContext = context.getApplicationContext(); }
-
     /** ContextCompat.checkSelfPermission. */
     static boolean checkSelfPermission(String permission) {
-        return sContext != null && sContext.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        return KilnApp.context() != null && KilnApp.context().checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
 
     // --- vibration ---------------------------------------------------------------------------
 
     private static Vibrator vibrator() {
-        VibratorManager vm = sContext.getSystemService(VibratorManager.class);
+        VibratorManager vm = KilnApp.context().getSystemService(VibratorManager.class);
         return vm != null ? vm.getDefaultVibrator() : null;
     }
     static boolean hasVibrator() { Vibrator v = vibrator(); return v != null && v.hasVibrator(); }
@@ -80,11 +77,11 @@ final class KilnDevice {
 
     // --- location ----------------------------------------------------------------------------
 
-    private static LocationManager locations() { return sContext.getSystemService(LocationManager.class); }
+    private static LocationManager locations() { return KilnApp.context().getSystemService(LocationManager.class); }
 
     private static boolean permitted() {
-        return sContext.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                || sContext.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        return KilnApp.context().checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || KilnApp.context().checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
     /**
@@ -94,7 +91,7 @@ final class KilnDevice {
     private static String provider(LocationManager lm, String asked) {
         if (!asked.isEmpty()) return asked;
         if (lm.hasProvider(LocationManager.FUSED_PROVIDER) && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)) return LocationManager.FUSED_PROVIDER;
-        boolean fine = sContext.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
+        boolean fine = KilnApp.context().checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
         if (fine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) return LocationManager.GPS_PROVIDER;
         return LocationManager.NETWORK_PROVIDER;
     }
@@ -131,7 +128,7 @@ final class KilnDevice {
         try {
             String p = provider(lm, asked);
             sRequests.put(id, signal);
-            lm.getCurrentLocation(p, signal, sContext.getMainExecutor(), l -> {
+            lm.getCurrentLocation(p, signal, KilnApp.context().getMainExecutor(), l -> {
                 sRequests.remove(id);
                 locationResult(id, l != null, l != null ? pack(l) : null, l != null ? l.getProvider() : null, true);
             });

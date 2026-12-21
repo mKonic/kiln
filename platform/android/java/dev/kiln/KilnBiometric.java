@@ -47,7 +47,7 @@ final class KilnBiometric {
 
     static native void event(int id, byte[] event);
 
-    private static Context context() { return KilnContent.context(); }
+    private static Context context() { return KilnApp.context(); }
 
     static int canAuthenticate(int authenticators) {
         Context c = context();

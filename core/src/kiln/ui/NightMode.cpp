@@ -1,4 +1,5 @@
 #include "kiln/ui/NightMode.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/ui/Configuration.h"
 
@@ -19,6 +20,7 @@ namespace kiln::ui {
             int next = 1;
         };
         State& S() {
+            KILN_PLATFORM_PART(night_mode);
             static State* s = new State;
             return *s;
         }

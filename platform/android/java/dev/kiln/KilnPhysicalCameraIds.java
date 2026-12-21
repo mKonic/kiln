@@ -49,7 +49,7 @@ final class KilnPhysicalCameraIds {
 
     // A hidden physical ID may not be in getCameraIdList(), but its static metadata is queryable.
     static Object[][] query(String logicalId) {
-        Context context = KilnContent.context();
+        Context context = KilnApp.context();
         CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return null;
         var excluded = excluded(Build.BRAND, Build.MANUFACTURER, Build.MODEL);

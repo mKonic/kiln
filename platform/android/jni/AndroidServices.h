@@ -6,8 +6,11 @@
 
 namespace kiln::android {
 
+    // Calls a part's Java class's start(), once its natives are registered.
+    void Start(JNIEnv* env, const char* javaClass);
     // ui::SetApplicationLocales (dev.kiln.KilnLocales).
     void InstallLocales(JNIEnv* env);
+    void InstallNightMode(JNIEnv* env);
     void InstallProcessLifecycle(JNIEnv* env);
     // security::SecureStore's key store (dev.kiln.KilnSecure, the Android Keystore).
     void InstallSecurity(JNIEnv* env);

@@ -1,4 +1,5 @@
 #include "kiln/text/DateFormat.h"
+#include "kiln/PlatformPart.h"
 
 #include <algorithm>
 #include <array>
@@ -206,8 +207,14 @@ namespace kiln::text {
         return builtIn;
     }
 
-    DateFormatBackend& DateFormat() { return g_Backend ? *g_Backend : BuiltInDateFormat(); }
+    DateFormatBackend& DateFormat() {
+        KILN_PLATFORM_PART(date_format);
+        return g_Backend ? *g_Backend : BuiltInDateFormat();
+    }
 
-    void SetDateFormat(DateFormatBackend* backend) { g_Backend = backend; }
+    void SetDateFormat(DateFormatBackend* backend) {
+        KILN_PLATFORM_PART(date_format);
+        g_Backend = backend;
+    }
 
 }

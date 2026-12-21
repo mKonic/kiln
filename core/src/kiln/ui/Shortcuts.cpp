@@ -1,4 +1,5 @@
 #include "kiln/ui/Shortcuts.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/Log.h"
 
@@ -7,7 +8,11 @@
 namespace kiln::ui {
 
     namespace {
-        ShortcutHost& Host() { static auto* h = new ShortcutHost; return *h; }
+        ShortcutHost& Host() {
+            KILN_PLATFORM_PART(shortcuts);
+            static auto* h = new ShortcutHost;
+            return *h;
+        }
         // ShortcutInfoCompat.Builder.build: a conversation is long-lived, its id its locus id.
         Shortcut Built(Shortcut s) {
             if (s.isConversation) {

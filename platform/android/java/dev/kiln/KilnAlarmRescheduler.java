@@ -14,7 +14,7 @@ public class KilnAlarmRescheduler extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String a = intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(a) || AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(a)) {
-            KilnAlarms.attach(context);
+            KilnApp.attach(context);
             KilnAlarms.rescheduleAll(context);
         }
     }

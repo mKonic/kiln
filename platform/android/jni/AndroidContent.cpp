@@ -1,9 +1,12 @@
 #include "AndroidContent.h"
+#include "kiln/jvm/Jvm.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/image/ImageLoader.h"
 #include "kiln/ui/ContentResolver.h"
 #include "kiln/ui/DocumentFile.h"
 
+#include <android/log.h>
 #include <string>
 
 namespace kiln::android {
@@ -37,9 +40,9 @@ namespace kiln::android {
         public:
             explicit AndroidContentResolver(JNIEnv* env) {
                 env->GetJavaVM(&m_Vm);
-                jclass c = env->FindClass("dev/kiln/KilnContent");
+                const auto found = jvm::FindClass("dev/kiln/KilnContent");
+                jclass c = found.get();
                 m_Class = static_cast<jclass>(env->NewGlobalRef(c));
-                env->DeleteLocalRef(c);
                 m_Open = env->GetStaticMethodID(m_Class, "openFd", "(Ljava/lang/String;Ljava/lang/String;)I");
                 m_Query = env->GetStaticMethodID(m_Class, "query", "(Ljava/lang/String;)[Ljava/lang/String;");
                 m_Take = env->GetStaticMethodID(m_Class, "takePersistable", "(Ljava/lang/String;ZZ)Z");
@@ -107,9 +110,9 @@ namespace kiln::android {
         public:
             explicit AndroidDocuments(JNIEnv* env) {
                 env->GetJavaVM(&m_Vm);
-                jclass c = env->FindClass("dev/kiln/KilnDocuments");
+                const auto found = jvm::FindClass("dev/kiln/KilnDocuments");
+                jclass c = found.get();
                 m_Class = static_cast<jclass>(env->NewGlobalRef(c));
-                env->DeleteLocalRef(c);
                 const char* S = "(Ljava/lang/String;)Ljava/lang/String;";
                 m_IsDoc = env->GetStaticMethodID(m_Class, "isDocumentUri", "(Ljava/lang/String;)Z");
                 m_Tree = env->GetStaticMethodID(m_Class, "treeDocumentUri", S);
@@ -209,24 +212,27 @@ namespace kiln::android {
         };
     }
 
-    void InstallContentResolver(JNIEnv* env) {
-        ui::DocumentFile::SetHost(std::make_shared<AndroidDocuments>(env));
-        ui::SetContentResolver(std::make_shared<AndroidContentResolver>(env));
-        // The image loader's memory cache follows the app's memory class.
-        if (jclass c = env->FindClass("dev/kiln/KilnContent")) {
-            jmethodID m = env->GetStaticMethodID(c, "memoryClass", "()[J");
-            auto* arr = m ? static_cast<jlongArray>(env->CallStaticObjectMethod(c, m)) : nullptr;
-            if (env->ExceptionCheck()) env->ExceptionClear();
-            if (arr) {
-                jlong v[2] = { 0, 0 };
-                env->GetLongArrayRegion(arr, 0, 2, v);
-                if (v[0] > 0) image::SetMemoryClass(v[0], v[1] != 0);
-                env->DeleteLocalRef(arr);
-            }
-            env->DeleteLocalRef(c);
-        } else {
-            env->ExceptionClear();
+    void InstallDocuments(JNIEnv* env) { ui::DocumentFile::SetHost(std::make_shared<AndroidDocuments>(env)); }
+
+    void InstallContentResolver(JNIEnv* env) { ui::SetContentResolver(std::make_shared<AndroidContentResolver>(env)); }
+
+    // The image loader's memory cache follows the app's memory class.
+    void InstallImageMemory(JNIEnv* env) {
+        try {
+            const auto c = jvm::FindClass("dev/kiln/KilnContent");
+            const jmethodID m = jvm::detail::StaticMethod(env, c.get(), "memoryClass", "()[J");
+            const jvm::Local<jlongArray> values(static_cast<jlongArray>(env->CallStaticObjectMethod(c.get(), m)), env);
+            jvm::Check(env);
+            jlong v[2] = { 0, 0 };
+            env->GetLongArrayRegion(values.get(), 0, 2, v);
+            if (v[0] > 0) image::SetMemoryClass(v[0], v[1] != 0);
+        } catch (const std::exception& e) {
+            __android_log_print(ANDROID_LOG_ERROR, "kiln", "image cache: no memory class: %s", e.what());
         }
     }
 
 }
+
+extern "C" void kiln_part_documents() { kiln::android::InstallDocuments(kiln::jvm::Env()); }
+extern "C" void kiln_part_content() { kiln::android::InstallContentResolver(kiln::jvm::Env()); }
+extern "C" void kiln_part_image_memory() { kiln::android::InstallImageMemory(kiln::jvm::Env()); }

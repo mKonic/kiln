@@ -54,7 +54,7 @@ final class KilnBundles {
     static android.graphics.Bitmap bitmap(Object[] v) {
         byte[] bytes = (byte[]) v[0];
         if (bytes != null) return android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-        android.content.Context c = KilnContent.context();
+        android.content.Context c = KilnApp.context();
         String name = (String) v[1];
         if (c == null || name == null || name.isEmpty()) return null;
         int id = c.getResources().getIdentifier(name, "drawable", c.getPackageName());
@@ -76,7 +76,7 @@ final class KilnBundles {
     /** The app's launcher activity at `data` (as notification actions open it); mutable so a
      * browser can fill in the page's URL. */
     static android.app.PendingIntent openApp(String data) {
-        android.content.Context c = KilnContent.context();
+        android.content.Context c = KilnApp.context();
         if (c == null) return null;
         android.content.Intent launch = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
         android.content.Intent i = new android.content.Intent(data.isEmpty() ? android.content.Intent.ACTION_MAIN : android.content.Intent.ACTION_VIEW);
@@ -96,7 +96,7 @@ final class KilnBundles {
 
     /** ActivityOptions.makeCustomAnimation(enter, exit).toBundle(). */
     static Bundle animations(String[] v) {
-        android.content.Context c = KilnContent.context();
+        android.content.Context c = KilnApp.context();
         if (c == null) return null;
         return android.app.ActivityOptions.makeCustomAnimation(c, animId(c, v[0]), animId(c, v[1])).toBundle();
     }

@@ -25,7 +25,7 @@ final class KilnCameraSessionQuery {
     private KilnCameraSessionQuery() {}
 
     static int[] meteringSizes(String id, int fps) {
-        final Context context = KilnContent.context();
+        final Context context = KilnApp.context();
         final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return null;
         try {
@@ -59,7 +59,7 @@ final class KilnCameraSessionQuery {
 
     static int query(String id, long[] streams, String[] physical, boolean highSpeed, int stabilization, int minFps, int maxFps) {
         if (Build.VERSION.SDK_INT < 35) return -1;
-        final Context context = KilnContent.context();
+        final Context context = KilnApp.context();
         final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
         if (manager == null) return -1;
         try {

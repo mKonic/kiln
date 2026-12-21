@@ -1,4 +1,5 @@
 #include "kiln/ui/AppLocales.h"
+#include "kiln/PlatformPart.h"
 
 #include <map>
 #include <memory>
@@ -15,6 +16,7 @@ namespace kiln::ui {
             int next = 1;
         };
         State& S() {
+            KILN_PLATFORM_PART(locales);
             static State* s = new State;
             return *s;
         }

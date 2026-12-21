@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 use crate::cache::{Inputs, files_with, fresh};
 use crate::env::{self, Android};
@@ -144,6 +144,25 @@ pub fn dex(android: &Android, extra: Option<&Path>, manifest: &Path, libraries: 
         ui::output(&mut r8).map(drop)
     })?;
     Ok(dex)
+}
+
+/// The Java side of what every app has.
+const CORE: [&str; 13] = ["KilnContent", "KilnDevice", "KilnDialog", "KilnInteropViews", "KilnLocales", "KilnNative", "KilnNightMode", "KilnPopup",
+    "KilnProcessLifecycle", "KilnResources", "bridge/Completion", "bridge/CppException", "bridge/KilnBridge"];
+
+/// Fails when the library of an app that uses none of kiln's optional parts looks up a Java class
+/// of one: something every app runs has started to refer to it.
+pub fn check_core(library: &Path) -> Result<()> {
+    let java = env::root().join("platform/android/java");
+    let classes: HashSet<Vec<u8>> = files_with(&java, "java").iter()
+        .map(|f| Ok(f.strip_prefix(&java)?.with_extension("").to_string_lossy().into_owned().into_bytes())).collect::<Result<_>>()?;
+    let mut extra: Vec<_> = found(&classes, &[library.to_path_buf()])?.into_iter().map(|c| String::from_utf8_lossy(&c).trim_start_matches("dev/kiln/").to_string())
+        .filter(|c| !CORE.contains(&c.as_str())).collect();
+    extra.sort();
+    if !extra.is_empty() {
+        bail!("every app now contains {}, used or not: install it with KILN_PLATFORM_PART (core/src/kiln/PlatformPart.h), not at startup", extra.join(", "));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
