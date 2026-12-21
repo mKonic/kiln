@@ -78,7 +78,7 @@ namespace kpp::glass {
         IconArg(const char* icon) : m_F([icon](kiln_color c) { kpp::icon(icon).tint(c); }) {}
         template<typename F> requires std::invocable<F&, kiln_color>
         IconArg(F&& f) : m_F(std::forward<F>(f)) {}
-        kiln_glass_fn_color c() const { return m_F ? kpp::fn<kiln_glass_fn_color>(m_F) : kiln_glass_fn_color{}; }
+        kiln_fn_color c() const { return m_F ? kpp::fn<kiln_fn_color>(m_F) : kiln_fn_color{}; }
     private:
         std::function<void(kiln_color)> m_F;
     };

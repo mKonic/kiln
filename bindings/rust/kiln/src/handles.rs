@@ -21,11 +21,14 @@ macro_rules! refcounted { ($($(#[$doc:meta])* $name:ident $c:ident $retain:ident
     impl $name {
         /// For the raw calls; good while this is.
         pub fn raw(&self) -> *const sys::$c { self.0 }
+        /// Keeps one kiln lent for the callback that is running.
+        pub fn keep(p: *const sys::$c) -> Option<Self> { if p.is_null() { None } else { Self::made(unsafe { sys::$retain(p.cast_mut()) }) } }
         #[allow(dead_code)]
         pub(crate) fn made(p: *mut sys::$c) -> Option<Self> { (!p.is_null()).then_some($name(p)) }
     }
     impl Clone for $name { fn clone(&self) -> Self { $name(unsafe { sys::$retain(self.0) }) } }
     impl Drop for $name { fn drop(&mut self) { unsafe { sys::$release(self.0) } } }
+    impl crate::elements::Answer<*const sys::$c> for $name { type Kept = Self; fn answer(self) -> (*const sys::$c, Self) { (self.0, self) } }
     impl Handle<sys::$c> for $name { fn hold(self, keep: &mut Keep) -> *mut sys::$c { let p = self.0; keep.put(self); p } }
     impl Handle<sys::$c> for &$name { fn hold(self, keep: &mut Keep) -> *mut sys::$c { self.clone().hold(keep) } }
 )* } }

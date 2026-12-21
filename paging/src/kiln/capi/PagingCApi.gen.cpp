@@ -14,7 +14,7 @@ struct kiln_paging_load : kiln::capi::Handle<kiln::paging::plain::Load> {};
 namespace {
 
 [[maybe_unused]] kiln::paging::PagingConfig ToCpp(const kiln_paging_config* c);
-[[maybe_unused]] void FromCpp(const kiln::paging::PagingConfig& v, kiln_paging_config* out);
+[[maybe_unused]] void FromCpp(const kiln::paging::PagingConfig& v, kiln_paging_config* out, bool defaults = false);
 [[maybe_unused]] const kiln_paging_config* FromCppTransient(const kiln::paging::PagingConfig& v);
 [[maybe_unused]] kiln::Function<void (kiln::paging::plain::Load &)> ToCpp_kiln_paging_fn_load(kiln_paging_fn_load f);
 
@@ -41,8 +41,8 @@ kiln::paging::PagingConfig ToCpp(const kiln_paging_config* in) {
     v.jumpThreshold = c.jump_threshold;
     return v;
 }
-void FromCpp(const kiln::paging::PagingConfig& v, kiln_paging_config* out) {
-    (void)v;
+void FromCpp(const kiln::paging::PagingConfig& v, kiln_paging_config* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_paging_config c{};
     c.size = sizeof(c);
@@ -67,7 +67,7 @@ const kiln_paging_config* FromCppTransient(const kiln::paging::PagingConfig& v) 
 
 KILN_API void kiln_paging_config_init(kiln_paging_config* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::paging::PagingConfig{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::paging::PagingConfig{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API kiln_paging_items* kiln_paging_remember_items(kiln_key key, const kiln_paging_config* config, kiln_paging_fn_load load, const char* initial_key, kiln_key input) {

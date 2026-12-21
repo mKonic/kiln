@@ -14,32 +14,34 @@ struct kiln_glass_ink : kiln::capi::Handle<kiln::glass::GlassInk> {};
 namespace {
 
 [[maybe_unused]] kiln::glass::GlassLook ToCpp(const kiln_glass_look* c);
-[[maybe_unused]] void FromCpp(const kiln::glass::GlassLook& v, kiln_glass_look* out);
+[[maybe_unused]] void FromCpp(const kiln::glass::GlassLook& v, kiln_glass_look* out, bool defaults = false);
 [[maybe_unused]] const kiln_glass_look* FromCppTransient(const kiln::glass::GlassLook& v);
 [[maybe_unused]] kiln::glass::GlassStyle ToCpp(const kiln_glass_style* c);
-[[maybe_unused]] void FromCpp(const kiln::glass::GlassStyle& v, kiln_glass_style* out);
+[[maybe_unused]] void FromCpp(const kiln::glass::GlassStyle& v, kiln_glass_style* out, bool defaults = false);
 [[maybe_unused]] const kiln_glass_style* FromCppTransient(const kiln::glass::GlassStyle& v);
 [[maybe_unused]] kiln::foundation::CornerShape ToCpp(const kiln_corner_shape* c);
-[[maybe_unused]] void FromCpp(const kiln::foundation::CornerShape& v, kiln_corner_shape* out);
+[[maybe_unused]] void FromCpp(const kiln::foundation::CornerShape& v, kiln_corner_shape* out, bool defaults = false);
 [[maybe_unused]] const kiln_corner_shape* FromCppTransient(const kiln::foundation::CornerShape& v);
 [[maybe_unused]] kiln::glass::GlassButtonOptions ToCpp(const kiln_glass_button_options* c);
-[[maybe_unused]] void FromCpp(const kiln::glass::GlassButtonOptions& v, kiln_glass_button_options* out);
+[[maybe_unused]] void FromCpp(const kiln::glass::GlassButtonOptions& v, kiln_glass_button_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_glass_button_options* FromCppTransient(const kiln::glass::GlassButtonOptions& v);
 [[maybe_unused]] kiln::glass::GlassSliderOptions ToCpp(const kiln_glass_slider_options* c);
-[[maybe_unused]] void FromCpp(const kiln::glass::GlassSliderOptions& v, kiln_glass_slider_options* out);
+[[maybe_unused]] void FromCpp(const kiln::glass::GlassSliderOptions& v, kiln_glass_slider_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_glass_slider_options* FromCppTransient(const kiln::glass::GlassSliderOptions& v);
 [[maybe_unused]] kiln::glass::GlassMenuOptions ToCpp(const kiln_glass_menu_options* c);
-[[maybe_unused]] void FromCpp(const kiln::glass::GlassMenuOptions& v, kiln_glass_menu_options* out);
+[[maybe_unused]] void FromCpp(const kiln::glass::GlassMenuOptions& v, kiln_glass_menu_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_glass_menu_options* FromCppTransient(const kiln::glass::GlassMenuOptions& v);
 [[maybe_unused]] kiln::glass::GlassSheetOptions ToCpp(const kiln_glass_sheet_options* c);
-[[maybe_unused]] void FromCpp(const kiln::glass::GlassSheetOptions& v, kiln_glass_sheet_options* out);
+[[maybe_unused]] void FromCpp(const kiln::glass::GlassSheetOptions& v, kiln_glass_sheet_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_glass_sheet_options* FromCppTransient(const kiln::glass::GlassSheetOptions& v);
 [[maybe_unused]] kiln::glass::GlassTab ToCpp(const kiln_glass_tab* c);
-[[maybe_unused]] void FromCpp(const kiln::glass::GlassTab& v, kiln_glass_tab* out);
+[[maybe_unused]] void FromCpp(const kiln::glass::GlassTab& v, kiln_glass_tab* out, bool defaults = false);
 [[maybe_unused]] const kiln_glass_tab* FromCppTransient(const kiln::glass::GlassTab& v);
-[[maybe_unused]] kiln::Function<void (kiln::ui::Color)> ToCpp_kiln_glass_fn_color(kiln_glass_fn_color f);
+[[maybe_unused]] kiln::Function<void (kiln::ui::Color)> ToCpp_kiln_fn_color(kiln_fn_color f);
+void CallCpp_kiln_fn_color(void*, kiln_color);
 
-kiln::Function<void (kiln::ui::Color)> ToCpp_kiln_glass_fn_color(kiln_glass_fn_color f) {
+kiln::Function<void (kiln::ui::Color)> ToCpp_kiln_fn_color(kiln_fn_color f) {
+    if (f.call == CallCpp_kiln_fn_color && !f.drop) return *static_cast<kiln::Function<void (kiln::ui::Color)>*>(f.user);
     auto o = kiln::capi::Own(f);
     if (!o) return {};
     return [o](kiln::ui::Color x0) -> void {
@@ -47,13 +49,26 @@ kiln::Function<void (kiln::ui::Color)> ToCpp_kiln_glass_fn_color(kiln_glass_fn_c
         o->f.call(o->f.user, kiln::capi::FromColor(x0));
     };
 }
-[[maybe_unused]] kiln_glass_fn_color FromCpp_kiln_glass_fn_color(kiln::Function<void (kiln::ui::Color)> fn) {
+void CallCpp_kiln_fn_color(void* u, kiln_color a0) {
     using F = kiln::Function<void (kiln::ui::Color)>;
-    kiln_glass_fn_color c{};
+    (*static_cast<F*>(u))(kiln::capi::ToColor(a0));
+}
+[[maybe_unused]] kiln_fn_color FromCpp_kiln_fn_color(kiln::Function<void (kiln::ui::Color)> fn) {
+    using F = kiln::Function<void (kiln::ui::Color)>;
+    kiln_fn_color c{};
     if (!fn) return c;
     c.user = new F(std::move(fn));
-    c.call = [](void* u, kiln_color a0) { (*static_cast<F*>(u))(kiln::capi::ToColor(a0)); };
+    c.call = CallCpp_kiln_fn_color;
     c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_fn_color Lend_kiln_fn_color(kiln::Function<void (kiln::ui::Color)> fn) {
+    kiln_fn_color c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<void (kiln::ui::Color)>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_fn_color;
+    kiln::capi::KeepTransient(std::move(kept));
     return c;
 }
 kiln::glass::GlassLook ToCpp(const kiln_glass_look* in) {
@@ -78,8 +93,8 @@ kiln::glass::GlassLook ToCpp(const kiln_glass_look* in) {
     v.solid = kiln::capi::ToColor(c.solid);
     return v;
 }
-void FromCpp(const kiln::glass::GlassLook& v, kiln_glass_look* out) {
-    (void)v;
+void FromCpp(const kiln::glass::GlassLook& v, kiln_glass_look* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_glass_look c{};
     c.size = sizeof(c);
@@ -119,8 +134,8 @@ kiln::glass::GlassStyle ToCpp(const kiln_glass_style* in) {
     v.visible = c.visible;
     return v;
 }
-void FromCpp(const kiln::glass::GlassStyle& v, kiln_glass_style* out) {
-    (void)v;
+void FromCpp(const kiln::glass::GlassStyle& v, kiln_glass_style* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_glass_style c{};
     c.size = sizeof(c);
@@ -151,8 +166,8 @@ kiln::foundation::CornerShape ToCpp(const kiln_corner_shape* in) {
     v.percent = c.percent;
     return v;
 }
-void FromCpp(const kiln::foundation::CornerShape& v, kiln_corner_shape* out) {
-    (void)v;
+void FromCpp(const kiln::foundation::CornerShape& v, kiln_corner_shape* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_corner_shape c{};
     c.size = sizeof(c);
@@ -183,8 +198,8 @@ kiln::glass::GlassButtonOptions ToCpp(const kiln_glass_button_options* in) {
     if (c.label) v.label = kiln::capi::ToString(c.label);
     return v;
 }
-void FromCpp(const kiln::glass::GlassButtonOptions& v, kiln_glass_button_options* out) {
-    (void)v;
+void FromCpp(const kiln::glass::GlassButtonOptions& v, kiln_glass_button_options* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_glass_button_options c{};
     c.size = sizeof(c);
@@ -214,8 +229,8 @@ kiln::glass::GlassSliderOptions ToCpp(const kiln_glass_slider_options* in) {
     if (c.on_value_change_finished.call) v.onValueChangeFinished = kiln::capi::Fn(c.on_value_change_finished);
     return v;
 }
-void FromCpp(const kiln::glass::GlassSliderOptions& v, kiln_glass_slider_options* out) {
-    (void)v;
+void FromCpp(const kiln::glass::GlassSliderOptions& v, kiln_glass_slider_options* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_glass_slider_options c{};
     c.size = sizeof(c);
@@ -243,8 +258,8 @@ kiln::glass::GlassMenuOptions ToCpp(const kiln_glass_menu_options* in) {
     v.corner = kiln::capi::ToDp(c.corner);
     return v;
 }
-void FromCpp(const kiln::glass::GlassMenuOptions& v, kiln_glass_menu_options* out) {
-    (void)v;
+void FromCpp(const kiln::glass::GlassMenuOptions& v, kiln_glass_menu_options* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_glass_menu_options c{};
     c.size = sizeof(c);
@@ -272,8 +287,8 @@ kiln::glass::GlassSheetOptions ToCpp(const kiln_glass_sheet_options* in) {
     v.scrim = c.scrim;
     return v;
 }
-void FromCpp(const kiln::glass::GlassSheetOptions& v, kiln_glass_sheet_options* out) {
-    (void)v;
+void FromCpp(const kiln::glass::GlassSheetOptions& v, kiln_glass_sheet_options* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_glass_sheet_options c{};
     c.size = sizeof(c);
@@ -297,15 +312,16 @@ kiln::glass::GlassTab ToCpp(const kiln_glass_tab* in) {
     kiln_glass_tab_init(&c);
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
     if (c.label) v.label = kiln::capi::ToString(c.label);
-    if (c.icon.call) v.icon = ToCpp_kiln_glass_fn_color(c.icon);
+    if (c.icon.call) v.icon = ToCpp_kiln_fn_color(c.icon);
     return v;
 }
-void FromCpp(const kiln::glass::GlassTab& v, kiln_glass_tab* out) {
-    (void)v;
+void FromCpp(const kiln::glass::GlassTab& v, kiln_glass_tab* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_glass_tab c{};
     c.size = sizeof(c);
     c.label = kiln::capi::TransientString(std::string(v.label));
+    if (!defaults) c.icon = Lend_kiln_fn_color(v.icon);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -321,31 +337,31 @@ const kiln_glass_tab* FromCppTransient(const kiln::glass::GlassTab& v) {
 
 KILN_API void kiln_glass_look_init(kiln_glass_look* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassLook{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassLook{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_glass_style_init(kiln_glass_style* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassStyle{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassStyle{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_glass_button_options_init(kiln_glass_button_options* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassButtonOptions{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassButtonOptions{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_glass_slider_options_init(kiln_glass_slider_options* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassSliderOptions{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassSliderOptions{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_glass_menu_options_init(kiln_glass_menu_options* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassMenuOptions{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassMenuOptions{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_glass_sheet_options_init(kiln_glass_sheet_options* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassSheetOptions{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassSheetOptions{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_glass_tab_init(kiln_glass_tab* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassTab{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassTab{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API void kiln_glass_look_clear(kiln_key key, kiln_glass_look* out) {
@@ -532,11 +548,11 @@ KILN_API void kiln_glass_menu(kiln_key key, bool expanded, kiln_fn on_dismiss_re
         kiln::capi::InGroup(key, [&] { kiln::glass::GlassMenu(a0, a1, a2, a3, a4, a5); });
     } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_glass_menu_item(kiln_key key, const char* text, kiln_fn on_click, kiln_glass_fn_color icon, bool destructive, bool enabled) {
+KILN_API void kiln_glass_menu_item(kiln_key key, const char* text, kiln_fn on_click, kiln_fn_color icon, bool destructive, bool enabled) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToString(text);
         auto&& a1 = kiln::capi::Fn(on_click);
-        auto&& a2 = ToCpp_kiln_glass_fn_color(icon);
+        auto&& a2 = ToCpp_kiln_fn_color(icon);
         auto&& a3 = destructive;
         auto&& a4 = enabled;
         kiln::capi::InGroup(key, [&] { kiln::glass::GlassMenuItem(a0, a1, a2, a3, a4); });

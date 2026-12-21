@@ -17,25 +17,25 @@ struct kiln_constraint_set : kiln::capi::Handle<kiln::constraintlayout::plain::S
 namespace {
 
 [[maybe_unused]] kiln::constraintlayout::plain::LayoutOptions ToCpp(const kiln_constraint_layout_options* c);
-[[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::LayoutOptions& v, kiln_constraint_layout_options* out);
+[[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::LayoutOptions& v, kiln_constraint_layout_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_constraint_layout_options* FromCppTransient(const kiln::constraintlayout::plain::LayoutOptions& v);
 [[maybe_unused]] kiln::constraintlayout::MotionCarouselOptions ToCpp(const kiln_motion_carousel_options* c);
-[[maybe_unused]] void FromCpp(const kiln::constraintlayout::MotionCarouselOptions& v, kiln_motion_carousel_options* out);
+[[maybe_unused]] void FromCpp(const kiln::constraintlayout::MotionCarouselOptions& v, kiln_motion_carousel_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_motion_carousel_options* FromCppTransient(const kiln::constraintlayout::MotionCarouselOptions& v);
 [[maybe_unused]] kiln::constraintlayout::plain::ChainItem ToCpp(const kiln_constraint_chain_item* c);
-[[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::ChainItem& v, kiln_constraint_chain_item* out);
+[[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::ChainItem& v, kiln_constraint_chain_item* out, bool defaults = false);
 [[maybe_unused]] const kiln_constraint_chain_item* FromCppTransient(const kiln::constraintlayout::plain::ChainItem& v);
 [[maybe_unused]] kiln::constraintlayout::plain::FlowOptions ToCpp(const kiln_constraint_flow_options* c);
-[[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::FlowOptions& v, kiln_constraint_flow_options* out);
+[[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::FlowOptions& v, kiln_constraint_flow_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_constraint_flow_options* FromCppTransient(const kiln::constraintlayout::plain::FlowOptions& v);
 [[maybe_unused]] kiln::constraintlayout::plain::GridCells ToCpp(const kiln_constraint_grid_cells* c);
-[[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::GridCells& v, kiln_constraint_grid_cells* out);
+[[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::GridCells& v, kiln_constraint_grid_cells* out, bool defaults = false);
 [[maybe_unused]] const kiln_constraint_grid_cells* FromCppTransient(const kiln::constraintlayout::plain::GridCells& v);
 [[maybe_unused]] kiln::constraintlayout::plain::GridOptions ToCpp(const kiln_constraint_grid_options* c);
-[[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::GridOptions& v, kiln_constraint_grid_options* out);
+[[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::GridOptions& v, kiln_constraint_grid_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_constraint_grid_options* FromCppTransient(const kiln::constraintlayout::plain::GridOptions& v);
 [[maybe_unused]] kiln::constraintlayout::plain::Size ToCpp(const kiln_constraint_size* c);
-[[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::Size& v, kiln_constraint_size* out);
+[[maybe_unused]] void FromCpp(const kiln::constraintlayout::plain::Size& v, kiln_constraint_size* out, bool defaults = false);
 [[maybe_unused]] const kiln_constraint_size* FromCppTransient(const kiln::constraintlayout::plain::Size& v);
 [[maybe_unused]] kiln::Function<void (kiln::constraintlayout::plain::Constraints &)> ToCpp_kiln_constraint_fn_scope(kiln_constraint_fn_scope f);
 [[maybe_unused]] kiln::Function<void (const kiln::constraintlayout::plain::Motion &)> ToCpp_kiln_constraint_fn_motion(kiln_constraint_fn_motion f);
@@ -78,8 +78,8 @@ kiln::constraintlayout::plain::LayoutOptions ToCpp(const kiln_constraint_layout_
     if (c.on_animation_end.call) v.onAnimationEnd = kiln::capi::Fn(c.on_animation_end);
     return v;
 }
-void FromCpp(const kiln::constraintlayout::plain::LayoutOptions& v, kiln_constraint_layout_options* out) {
-    (void)v;
+void FromCpp(const kiln::constraintlayout::plain::LayoutOptions& v, kiln_constraint_layout_options* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_constraint_layout_options c{};
     c.size = sizeof(c);
@@ -106,8 +106,8 @@ kiln::constraintlayout::MotionCarouselOptions ToCpp(const kiln_motion_carousel_o
     v.showSlots = c.show_slots;
     return v;
 }
-void FromCpp(const kiln::constraintlayout::MotionCarouselOptions& v, kiln_motion_carousel_options* out) {
-    (void)v;
+void FromCpp(const kiln::constraintlayout::MotionCarouselOptions& v, kiln_motion_carousel_options* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_motion_carousel_options c{};
     c.size = sizeof(c);
@@ -139,8 +139,8 @@ kiln::constraintlayout::plain::ChainItem ToCpp(const kiln_constraint_chain_item*
     v.weight = c.weight;
     return v;
 }
-void FromCpp(const kiln::constraintlayout::plain::ChainItem& v, kiln_constraint_chain_item* out) {
-    (void)v;
+void FromCpp(const kiln::constraintlayout::plain::ChainItem& v, kiln_constraint_chain_item* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_constraint_chain_item c{};
     c.size = sizeof(c);
@@ -184,8 +184,8 @@ kiln::constraintlayout::plain::FlowOptions ToCpp(const kiln_constraint_flow_opti
     v.alignBaselines = c.align_baselines;
     return v;
 }
-void FromCpp(const kiln::constraintlayout::plain::FlowOptions& v, kiln_constraint_flow_options* out) {
-    (void)v;
+void FromCpp(const kiln::constraintlayout::plain::FlowOptions& v, kiln_constraint_flow_options* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_constraint_flow_options c{};
     c.size = sizeof(c);
@@ -226,8 +226,8 @@ kiln::constraintlayout::plain::GridCells ToCpp(const kiln_constraint_grid_cells*
     v.columns = c.columns;
     return v;
 }
-void FromCpp(const kiln::constraintlayout::plain::GridCells& v, kiln_constraint_grid_cells* out) {
-    (void)v;
+void FromCpp(const kiln::constraintlayout::plain::GridCells& v, kiln_constraint_grid_cells* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_constraint_grid_cells c{};
     c.size = sizeof(c);
@@ -261,8 +261,8 @@ kiln::constraintlayout::plain::GridOptions ToCpp(const kiln_constraint_grid_opti
     v.subGridByColumnRow = c.sub_grid_by_column_row;
     return v;
 }
-void FromCpp(const kiln::constraintlayout::plain::GridOptions& v, kiln_constraint_grid_options* out) {
-    (void)v;
+void FromCpp(const kiln::constraintlayout::plain::GridOptions& v, kiln_constraint_grid_options* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_constraint_grid_options c{};
     c.size = sizeof(c);
@@ -293,8 +293,8 @@ kiln::constraintlayout::plain::Size ToCpp(const kiln_constraint_size* in) {
     v.max = kiln::capi::ToDp(c.max);
     return v;
 }
-void FromCpp(const kiln::constraintlayout::plain::Size& v, kiln_constraint_size* out) {
-    (void)v;
+void FromCpp(const kiln::constraintlayout::plain::Size& v, kiln_constraint_size* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_constraint_size c{};
     c.size = sizeof(c);
@@ -317,31 +317,31 @@ const kiln_constraint_size* FromCppTransient(const kiln::constraintlayout::plain
 
 KILN_API void kiln_constraint_layout_options_init(kiln_constraint_layout_options* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::LayoutOptions{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::LayoutOptions{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_motion_carousel_options_init(kiln_motion_carousel_options* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::MotionCarouselOptions{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::MotionCarouselOptions{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_constraint_chain_item_init(kiln_constraint_chain_item* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::ChainItem{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::ChainItem{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_constraint_flow_options_init(kiln_constraint_flow_options* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::FlowOptions{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::FlowOptions{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_constraint_grid_cells_init(kiln_constraint_grid_cells* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::GridCells{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::GridCells{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_constraint_grid_options_init(kiln_constraint_grid_options* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::GridOptions{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::GridOptions{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_constraint_size_init(kiln_constraint_size* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::Size{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::constraintlayout::plain::Size{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API kiln_constraint_set* kiln_constraint_remember_set(kiln_key key, kiln_constraint_fn_scope describe, kiln_key input) {

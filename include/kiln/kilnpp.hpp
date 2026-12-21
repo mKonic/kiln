@@ -27,11 +27,13 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -44,7 +46,40 @@ namespace kpp {
         template<typename Call, typename H> struct Trampoline;
         template<typename R, typename... A, typename H>
         struct Trampoline<R (*)(void*, A...), H> {
-            static R call(void* user, A... a) { return (*static_cast<H*>(user))(a...); }
+            // A result that owns what kiln takes a pointer to (an AnimSpec, a string) stays until the next call.
+            static constexpr bool Owns = [] {
+                if constexpr (std::is_pointer_v<R> && std::is_invocable_v<H&, A...>) {
+                    using T = std::invoke_result_t<H&, A...>;
+                    return !std::is_reference_v<T> && std::is_class_v<T>;
+                }
+                return false;
+            }();
+            static R call(void* user, A... a) {
+                auto& h = *static_cast<Held*>(user);
+                if constexpr (Owns) {
+                    h.last.emplace(h.f(a...));
+                    if constexpr (requires { h.last->c_str(); }) return h.last->c_str();
+                    else return static_cast<R>(*h.last);
+                } else if constexpr (std::is_void_v<R> && !std::is_invocable_v<H&, A...>) {
+                    Give(h, std::tuple<A...>(a...), std::make_index_sequence<sizeof...(A) - 1>{});
+                } else {
+                    return h.f(a...);
+                }
+            }
+            // The struct kiln wants written to its last parameter, given back instead.
+            template<typename Hd, typename Args, size_t... I>
+            static void Give(Hd& h, const Args& a, std::index_sequence<I...>) {
+                auto r = h.f(std::get<I>(a)...);
+                if constexpr (requires { r.kept(); }) {
+                    *std::get<sizeof...(I)>(a) = r.c();
+                    h.keep = r.kept();
+                } else {
+                    *std::get<sizeof...(I)>(a) = r;
+                }
+            }
+            template<bool O, typename Dummy = void> struct HeldOf { H f; std::shared_ptr<void> keep; };
+            template<typename Dummy> struct HeldOf<true, Dummy> { H f; std::optional<std::invoke_result_t<H&, A...>> last; };
+            using Held = HeldOf<Owns>;
         };
         inline const char* Nz(const char* s) { return s ? s : ""; }
         inline std::optional<std::string> Opt(const char* s) { return s ? std::optional<std::string>(s) : std::nullopt; }
@@ -55,9 +90,10 @@ namespace kpp {
     CFn fn(F&& f) {
         using H = std::decay_t<F>;
         CFn out{};
-        out.user = new H(std::forward<F>(f));
-        out.call = &detail::Trampoline<decltype(out.call), H>::call;
-        out.drop = [](void* u) { delete static_cast<H*>(u); };
+        using T = detail::Trampoline<decltype(out.call), H>;
+        out.user = new typename T::Held{ std::forward<F>(f), {} };
+        out.call = &T::call;
+        out.drop = [](void* u) { delete static_cast<typename T::Held*>(u); };
         return out;
     }
 
@@ -245,9 +281,13 @@ namespace kpp {
         kiln_state_str* m_S;
     };
 
-    // remember { mutableStateOf(initial) } for int64_t, double, bool and std::string.
+    // Any integer is kept as an int64_t, float as a double.
     template<typename T>
-    State<T> remember_state(const T& initial, Key key = {}) {
+    using StateOf = State<std::conditional_t<std::is_same_v<T, bool>, bool, std::conditional_t<std::is_integral_v<T>, int64_t,
+                                             std::conditional_t<std::is_floating_point_v<T>, double, std::string>>>>;
+    // remember { mutableStateOf(initial) } for numbers, bool and std::string.
+    template<typename T>
+    StateOf<T> remember_state(const T& initial, Key key = {}) {
         if constexpr (std::is_same_v<T, bool>) return State<bool>(kiln_remember_state_i64(key, initial ? 1 : 0));
         else if constexpr (std::is_integral_v<T>) return State<int64_t>(kiln_remember_state_i64(key, int64_t(initial)));
         else if constexpr (std::is_floating_point_v<T>) return State<double>(kiln_remember_state_f64(key, double(initial)));
@@ -256,7 +296,7 @@ namespace kpp {
     inline State<std::string> remember_state(const char* initial, Key key = {}) { return State<std::string>(kiln_remember_state_str(key, initial)); }
     // rememberSaveable: survives the activity being recreated.
     template<typename T>
-    State<T> remember_saveable(const T& initial, Key key = {}) {
+    StateOf<T> remember_saveable(const T& initial, Key key = {}) {
         if constexpr (std::is_same_v<T, bool>) return State<bool>(kiln_remember_saveable_i64(key, initial ? 1 : 0));
         else if constexpr (std::is_integral_v<T>) return State<int64_t>(kiln_remember_saveable_i64(key, int64_t(initial)));
         else if constexpr (std::is_floating_point_v<T>) return State<double>(kiln_remember_saveable_f64(key, double(initial)));

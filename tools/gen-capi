@@ -66,6 +66,7 @@ class Library:
     pre: str = ''   # the C prefix; the libraries that say one are made in the newer style: structs and defaults as chained settings
     headers: dict = None    # the headers to take: {name: None for all of one, or the functions and classes}
     statics: tuple = ()     # classes of other modules whose static functions make their values
+    handles: tuple = ()     # classes that look like plain structs but are not to be copied
     skip: tuple = ()        # functions kiln.h has already, or that apps have no use for
     rename: dict = field(default_factory=dict)      # C++ name (Class::Method) -> C name after the prefix, one for each overload; None: not taken
     defaults: dict = field(default_factory=dict)    # C function -> {parameter: a default, as C++ would write it}
@@ -107,8 +108,9 @@ BASE = Library(
     'The base layer', 'kiln_base', 'kiln::foundation', 'kiln/foundation', 'foundation/src', 'foundation/src/kiln/capi/BaseCApi', 'base_api', pre='kiln_', elements=True,
     headers={
         'AnimateBounds.h': None, 'AnimatedVisibility.h': None, 'Border.h': {'Border'}, 'BringIntoView.h': None, 'Dialog.h': {'DialogProperties', 'Dialog'},
-        'Animate.h': {'AnimateOffsetAsState', 'AnimateSizeAsState', 'AnimateRectAsState', 'AnimateIntAsState', 'AnimateIntOffsetAsState', 'AnimateIntSizeAsState'},
-        'CallbackGestures.h': None, 'CallbackLifecycle.h': None, 'Gestures.h': {'Clickable', 'Toggleable', 'TriStateToggleable', 'Selectable', 'SelectableGroup', 'SoundEffectOnInteraction'},
+        'Animate.h': {'AnimateFloatAsState', 'AnimateDpAsState', 'AnimateColorAsState', 'AnimateOffsetAsState', 'AnimateSizeAsState', 'AnimateRectAsState', 'AnimateIntAsState', 'AnimateIntOffsetAsState', 'AnimateIntSizeAsState'},
+        'CallbackGestures.h': None, 'CallbackLifecycle.h': None, 'CallbackTransition.h': None,
+        'Gestures.h': {'Clickable', 'Toggleable', 'TriStateToggleable', 'Selectable', 'SelectableGroup', 'SoundEffectOnInteraction'},
         'Insets.h': None, 'Scroll.h': {'Scrollable', 'ScrollableArea'}, 'Scrollable2D.h': {'RememberScrollable2DState', 'Scrollable2D'},
         'Image.h': {'Paint'}, 'text/BasicText.h': {'BasicText'}, 'Lighting.h': None,
         'Draggable.h': {'RememberDraggableState', 'Draggable', 'RememberDraggable2DState', 'Draggable2D'},
@@ -122,10 +124,11 @@ BASE = Library(
         'text/BasicSecureTextField.h': None, 'text/TextAutoSize.h': {'TextAutoSize'},
     },
     statics=('kiln::gfx::Brush',),
+    handles=('AnimatedContentTransitionScope',),   # its methods need the sizes it shares with the layout
     skip=('Painter::Equals', 'Painter::Draw', 'LightAnchorState::Coordinates', 'LightAnchorState::SetCoordinates', 'LightAnchorState::PeekCoordinates',
           'Scrollable2DState::SetConsume', 'Scrollable2DState::BeginScroll', 'Scrollable2DState::EndScroll', 'Scrollable2DState::IsCurrentScroll',
           'Scrollable2DState::CanStartScroll', 'IlluminationScope::MaxLightsAllowed', 'WindowInsetsPadding', 'SafeDrawingPadding', 'SystemBarsPadding', 'ImePadding',
-          'CapturedAnimatedVisibility', 'DeferredAnimatedContent', 'MakeMutableContentTransform', 'FocusRequesterModifier', 'OnFocusChanged', 'GridConfigurationScope::MinMax',
+          'DeferredAnimatedContent', 'MakeMutableContentTransform', 'FocusRequesterModifier', 'OnFocusChanged', 'GridConfigurationScope::MinMax',
           'DraggableState::SetDragging', 'DraggableState::SetDensity', 'DraggableState::LastDensity', 'Draggable2DState::SetDragging',
           'TransformableState::BeginTransform', 'TransformableState::IsCurrent', 'TransformableState::EndTransform',
           'OverscrollEffect::Advance', 'OverscrollEffect::UpdateSize', 'OverscrollEffect::RedrawSignal', 'OverscrollEffect::Invalidate',
@@ -135,6 +138,9 @@ BASE = Library(
         # Types.
         'FlexBoxConfigScope': 'flex_box_scope', 'FlexConfigScope': 'flex_scope', 'GridConfigurationScope': 'grid_scope', 'Draggable2DState': 'draggable_2d_state', 'Draggable2DOptions': 'draggable_2d_options',
         'ContentScale': 'content_scaling', 'Scrollable2DState': 'scrollable_2d_state', 'Scrollable2DOptions': 'scrollable_2d_options', 'AnchoredDrag': 'anchored_drag_state',
+        'StateTransition': 'transition', 'RepeatingTransition': 'infinite_transition',
+        'RememberStateTransition': 'remember_transition', 'RememberRepeatingTransition': 'remember_infinite_transition',
+        'RememberDeferredStateTransition': 'remember_deferred_transition', 'AnimateBoundsIn': 'animate_bounds',
         # Settings: kiln_mod_<name>.
         'WrapContent': 'wrap_content_along', 'OffsetMod': [None, 'offset_by'], 'SemanticsOf': 'semantics', 'Background': [None, None, None, 'background_brush'],
         'GraphicsLayer': ['graphics_layer', 'graphics_layer_scoped', None], 'ShadowMod': 'shadow_with', 'Clickable': ['combined_clickable', None],
@@ -148,6 +154,7 @@ BASE = Library(
         'DropShadow': ['drop_shadow', 'drop_shadow_scoped'], 'InnerShadow': ['inner_shadow', 'inner_shadow_scoped'],
         # What is shown.
         'AnimatedVisibility': ['animated_visibility_with', 'animated_visibility_with_state'],
+        'CapturedAnimatedVisibility': ['captured_animated_visibility', 'captured_animated_visibility_with_state'],
         'AnimatedVisibilityInRow': ['animated_visibility_in_row', 'animated_visibility_in_row_with_state'],
         'AnimatedVisibilityInColumn': ['animated_visibility_in_column', 'animated_visibility_in_column_with_state'],
         'AnimatedContent': ['animated_content_scoped', 'animated_content'], 'FlexBox': ['flex_box', None], 'Popup': ['popup_at', 'popup', None],
@@ -166,7 +173,7 @@ BASE = Library(
         'GridConfigurationScope::Column': ['column', 'column_fr', 'column_part', 'column_of'], 'GridConfigurationScope::Gap': ['gap', 'gaps'],
         'GridConfigurationScope::Row': ['row', 'row_fr', 'row_part', 'row_of'],
         # Callbacks.
-        'fn_int_size': 'fn_size', 'fn_size': 'fn_float_size', 'fn_unsigned_long_to_unsigned_long': 'fn_content_key',
+        'fn_long_long_to_animation_spec': 'fn_state_spec', 'fn_int_size': 'fn_size', 'fn_size': 'fn_float_size', 'fn_unsigned_long_to_unsigned_long': 'fn_content_key',
         'fn_animated_content_transition_scope_to_content_transform': 'fn_content_transition',
         'fn_pointer_event_type_pointer_sample_list_to_bool': 'fn_pointer_events', 'fn_offset_offset_float_float': 'fn_transform_gesture',
         'fn_offset_float_offset_float': 'fn_transformation', 'fn_int_int_int_int_int_int_to_int': 'fn_snap_position',
@@ -178,7 +185,7 @@ BASE = Library(
               'kiln_flow_column': {'horizontal': 'Arrangement::Start()', 'vertical': 'Arrangement::Start()', 'item_alignment': '-1.f'},
               'kiln_mod_background_brush': {'shape': '{}'},
               'kiln_popup': {'alignment': 'Alignment::TopStart()', 'offset': '{}'}},
-    remembers=('Draggable', 'Draggable2D', 'Transformable', 'DetectTaps', 'DetectDrags', 'DetectTransforms', 'OnPointerEvents', 'DropsInto', 'DragsOut',
+    remembers=('SharedElement', 'SharedBounds', 'Draggable', 'Draggable2D', 'Transformable', 'DetectTaps', 'DetectDrags', 'DetectTransforms', 'OnPointerEvents', 'DropsInto', 'DragsOut',
                'PredictiveBack', 'Scrollable', 'ScrollableArea', 'Scrollable2D', 'Clickable', 'Toggleable', 'TriStateToggleable', 'Selectable'),
 )
 LIBRARIES = [
@@ -223,8 +230,8 @@ def snake(name):
 
 
 def shown(generics):
-    """The generics of a Rust function whose closures show something."""
-    return '<' + ', '.join(f'{g}: crate::elements::Shown' for g in generics) + '>' if generics else ''
+    """The generics of a Rust function: what its closures give."""
+    return '<' + ', '.join(generics) + '>' if generics else ''
 
 
 def qualname(cursor):
@@ -459,7 +466,7 @@ class Generator:
         for q, cur in self.records.items():
             if not self.public_fields(cur) or self.non_copyable(cur) or self.private_fields(cur):
                 self.handle_quals.add(q)
-            else:
+            elif q.removeprefix(LIB.space + '::') not in LIB.handles:
                 self.handle_quals.discard(q)
 
     def public_fields(self, cur):
@@ -1583,9 +1590,15 @@ class Generator:
             out += ['use crate::elements::{init, put, Keep, Num, TextStyle};' + (' use crate::__kiln_built as built;' if LIB.pre else ''), 'use crate::{Chain, Shape, __kiln_element as element};', 'use std::ptr::{null, null_mut};']
         out.append('')
         for cb in sorted(self.callback_types.values(), key=lambda c: c.c):
-            args = ', '.join([f'a{i}: {rty(m.c)}' for i, (m, _) in enumerate(cb.args)]
-                             + ([f'out: *mut sys::{cb.ret_struct.c}'] if getattr(cb, 'ret_struct', None) else []))
+            # A struct that is always there is given as a reference.
+            given = [f'&sys::{m.struct.c}' if m.struct and m.c == f'const {m.struct.c}*' and not re.match('std::(optional|shared_ptr)', canon(strip_ref(t)[0]) if not isinstance(t, str) else t)
+                     else rty(m.c) for m, t in cb.args]
+            args = ', '.join(f'a{i}: {t}' for i, t in enumerate(given))
             r = rty(cb.ret.c) if cb.ret else '()'
+            if getattr(cb, 'ret_struct', None):
+                r = f'built sys::{cb.ret_struct.c}, {self.rust_path(cb.ret_struct.c)}'
+            elif r.startswith('*') and r.removeprefix('*const ').removeprefix('*mut ') != 'sys::kiln_measure_result':
+                r = 'kept ' + r
             out.append(f'crate::__kiln_callback!(sys::{cb.c}, ({args}) -> {r});')
         core = (Path(ROOT) / 'bindings/rust/kiln/src/lib.rs').read_text()
         self.closures = {'kiln_fn_str': ('&str', '()')} | Shared.closures
@@ -1655,7 +1668,8 @@ class Generator:
                     given.append((f'{rn}: Option<&str>', [f'{rn}.map_or(null(), |s| keep.str(s))'], self.default_value(name, n, t)))
                 else:
                     rt, e = value(t)
-                    given.append((f'{rn}: {rt}', [e.replace('{x}', rn).replace('{keep}', 'keep')], self.default_value(name, n, t)))
+                    given.append((f'{rn}: {rt}', [e.replace('{x}', rn).replace('{keep}', 'keep')],
+                                  ('Default::default()', '{}') if LIB.pre and n == 'done' and kind == 'method' else self.default_value(name, n, t)))
             first = len(given)
             while first and given[first - 1][2] is not None:
                 first -= 1
@@ -1892,11 +1906,14 @@ class Generator:
         generics = []
         def closure(m):
             args, ret = self.closures.get(m.group(1), ('', ''))
-            if not args or not LIB.pre:
+            # A reference among them must be good for any life of it: only an Fn bound says so.
+            if not args or not LIB.pre and '&' not in args:
                 return m.group(0)
-            if ret == '()':
-                generics.append(f'R{len(generics)}' if generics else 'R')
-                ret = generics[-1]
+            bound = 'crate::elements::Shown' if ret == '()' else f'crate::elements::Answer<{ret[5:]}>' if ret.startswith('kept ') \
+                else f"Into<{ret.split(', ')[1]}>" if ret.startswith('built ') else None
+            if bound:
+                ret = f'R{len(generics)}' if generics else 'R'
+                generics.append(f'{ret}: {bound}')
             return f"impl FnMut({args}) -> {ret} + 'static"
         decls = [re.sub(r'impl IntoCallback<sys::(\w+)>', closure, d) for d in decls]
         return generics, decls
@@ -2015,7 +2032,7 @@ class Generator:
                     taken.add(n)
                 call.append(f's.{rn}')
             gs, args = self.as_closures(args)
-            text = [f'element! {{ {type_name} {rname}{f"<{chr(44).join(gs)}>" if gs else ""}({", ".join(args)}) |keep| {{ {", ".join(fields)} }}',
+            text = [f'element! {{ {type_name} {rname}{shown(gs)}({", ".join(args)}) |keep| {{ {", ".join(fields)} }}',
                     f'    |s| sys::{name}(s.key, {", ".join(call)}) }}']
             if methods:
                 text += [f'impl {type_name} {{', *methods, '}']
@@ -2223,10 +2240,13 @@ class Generator:
                     ct, e = t, ident(n)
                     if t in cbs:
                         ct, e = f'Callback<{t}>', f'{e}.release()'
+                        d = d or ('', '{}') if n == 'done' else d
                     elif t == 'const char*':
                         ct, e = 'Words', f'{e}.c_str()'
                     elif t == 'const kiln_modifier*':
                         ct = 'Modifier'
+                    elif t == 'kiln_key':
+                        ct = 'kpp::Key'
                     elif t == 'const kiln_shape*':
                         ct, e = 'ShapeArg', f'{e}.get()'
                         d = d and (d[0], 'nullptr')
@@ -2296,6 +2316,8 @@ class Generator:
             ret, name, params = f
             key = params[0] == ('kiln_key', 'key')
             decl, args, _ = base_params(name, params[1 + key:])
+            # Modifier is declared after the settings it has.
+            decl = [re.sub(r'^Modifier (\w+)( = \{\})?$', lambda m: f'const kiln_modifier* {m[1]}' + (' = nullptr' if m[2] else ''), d) for d in decl]
             self.cpp_settings.append(f'        R {ident(name[9:])}({", ".join(decl + ["Key key = {}"] * key)}) const {{ return on({name}({", ".join(["key"] * key + ["m()"] + args)})); }}')
         def ret_wrap(r, expr):
             """The C++ return type and expression for a C result."""
@@ -2392,16 +2414,21 @@ class Generator:
         for q in self.struct_order:
             s = self.structs[q]
             out.append(f'[[maybe_unused]] {q} ToCpp(const {s.c}* c);')
-            out.append(f'[[maybe_unused]] void FromCpp(const {q}& v, {s.c}* out);')
+            out.append(f'[[maybe_unused]] void FromCpp(const {q}& v, {s.c}* out, bool defaults = false);')
             out.append(f'[[maybe_unused]] const {s.c}* FromCppTransient(const {q}& v);')
         for cb in self.callbacks.values():
             out.append(f'[[maybe_unused]] {cb.cpp_sig} ToCpp_{cb.adapter}({cb.c} f);')
+            if cb.adapter in self.returned_callbacks:
+                cparams = ''.join(f', {m.c}' for m, _ in cb.args)
+                out.append(f'{cb.ret.c if cb.ret else "void"} CallCpp_{cb.adapter}(void*{cparams});')
         out.append('')
         for cb in self.callbacks.values():
             params = ', '.join(f'{t} x{i}' for i, (_, t) in enumerate(cb.args))
             lines = []
             cargs = ''.join(', ' + m.from_cpp(f'x{i}', lines) for i, (m, _) in enumerate(cb.args))
             out.append(f'{cb.cpp_sig} ToCpp_{cb.adapter}({cb.c} f) {{')
+            if cb.adapter in self.returned_callbacks:   # kiln's own (Lend_), coming back
+                out.append(f'    if (f.call == CallCpp_{cb.adapter} && !f.drop) return *static_cast<{cb.cpp_sig}*>(f.user);')
             out.append('    auto o = kiln::capi::Own(f);')
             out.append('    if (!o) return {};')
             out.append(f'    return [o]({params}) -> {cb.ret_cpp} {{')
@@ -2437,18 +2464,35 @@ class Generator:
             cparams = ''.join(f', {m.c} a{i}' for i, (m, _) in enumerate(cb.args))
             cpp_args = ', '.join(m.to_cpp(f'a{i}') for i, (m, _) in enumerate(cb.args))
             r = cb.ret.c if cb.ret else 'void'
+            out.append(f'{r} CallCpp_{cb.adapter}(void* u{cparams}) {{')
+            out.append(f'    using F = {cb.cpp_sig};')
+            if cb.ret:
+                lines = []
+                expr = cb.ret.from_cpp('r', lines)
+                out.append(f'    const auto r = (*static_cast<F*>(u))({cpp_args});')
+                out += ['    ' + l for l in lines]
+                out.append(f'    return {expr};')
+            else:
+                out.append(f'    (*static_cast<F*>(u))({cpp_args});')
+            out.append('}')
             out.append(f'[[maybe_unused]] {cb.c} FromCpp_{cb.adapter}({cb.cpp_sig} fn) {{')
             out.append(f'    using F = {cb.cpp_sig};')
             out.append(f'    {cb.c} c{{}};')
             out.append('    if (!fn) return c;')
             out.append('    c.user = new F(std::move(fn));')
-            if cb.ret:
-                lines = []
-                expr = cb.ret.from_cpp(f'(*static_cast<F*>(u))({cpp_args})', lines)
-                out.append(f'    c.call = [](void* u{cparams}) -> {r} {{ {" ".join(lines)} return {expr}; }};')
-            else:
-                out.append(f'    c.call = [](void* u{cparams}) {{ (*static_cast<F*>(u))({cpp_args}); }};')
+            out.append(f'    c.call = CallCpp_{cb.adapter};')
             out.append('    c.drop = [](void* u) { delete static_cast<F*>(u); };')
+            out.append('    return c;')
+            out.append('}')
+            # In a struct, which may be copied and given back more than once: nothing to drop. It is good
+            # as long as the struct's pointers are; ToCpp_ takes the C++ function itself out of it.
+            out.append(f'[[maybe_unused]] {cb.c} Lend_{cb.adapter}({cb.cpp_sig} fn) {{')
+            out.append(f'    {cb.c} c{{}};')
+            out.append('    if (!fn) return c;')
+            out.append(f'    auto kept = std::make_shared<{cb.cpp_sig}>(std::move(fn));')
+            out.append('    c.user = kept.get();')
+            out.append(f'    c.call = CallCpp_{cb.adapter};')
+            out.append('    kiln::capi::KeepTransient(std::move(kept));')
             out.append('    return c;')
             out.append('}')
         for q in self.struct_order:
@@ -2479,17 +2523,22 @@ class Generator:
                     out.append(f'    v.{n} = {m.to_cpp("c." + f)};')
             out.append('    return v;')
             out.append('}')
-            out.append(f'void FromCpp(const {q}& v, {s.c}* out) {{')
-            out.append('    (void)v;')
+            out.append(f'void FromCpp(const {q}& v, {s.c}* out, bool defaults) {{')
+            out.append('    (void)v; (void)defaults;')
             out.append('    if (!out) return;')
             out.append(f'    {s.c} c{{}};')
             out.append('    c.size = sizeof(c);')
             for n, m, _ in s.fields:
                 f = field_name(n)
-                if m.from_cpp is None or m.c.startswith('kiln_fn') or m.c.startswith(LIB.prefix + 'fn'):
+                if m.from_cpp is None:
                     continue
                 lines = []
                 expr = m.from_cpp(f'v.{n}', lines)
+                if m.c.startswith('kiln_fn') or m.c.startswith(LIB.prefix + 'fn'):
+                    # Defaults say nothing about callbacks: ToCpp keeps the C++ ones.
+                    if expr.startswith('FromCpp_'):
+                        out.append(f'    if (!defaults) c.{f} = Lend_{expr[8:]};')
+                    continue
                 for l in lines:
                     out.append('    ' + l)
                 out.append(f'    c.{f} = {expr};')
@@ -2510,7 +2559,7 @@ class Generator:
                 continue        # the base layer's
             out.append(f'KILN_API void {s.c}_init({s.c}* s) {{')
             out.append('    if (!s) return;')
-            out.append(f'    KILN_CAPI_TRY {{ s->size = sizeof(*s); FromCpp({q}{{}}, s); }} KILN_CAPI_CATCH()')
+            out.append(f'    KILN_CAPI_TRY {{ s->size = sizeof(*s); FromCpp({q}{{}}, s, true); }} KILN_CAPI_CATCH()')
             out.append('}')
         out.append('')
         for cname, c_ret, sig, body in self.glue_funcs:

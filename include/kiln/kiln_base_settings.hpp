@@ -54,6 +54,12 @@ namespace kpp {
         R drags_out(Callback<kiln_fn_to_drag_source> data, Key key = {}) const { return on(kiln_mod_drags_out(key, m(), data.release())); }
         R semantics(Built<kiln_semantics_properties> properties) const { return on(kiln_mod_semantics(m(), properties.get())); }
         R anchored_draggable(kiln_anchored_drag_state* state, kiln_orientation orientation, bool enabled = true, bool reverse_direction = false) const { return on(kiln_mod_anchored_draggable(m(), state, orientation, enabled, reverse_direction)); }
+        R shared_element(kiln_shared_area* area, kpp::Key shared, Built<kiln_shared_element_options> options = {}, Key key = {}) const { return on(kiln_mod_shared_element(key, m(), area, shared, options.get())); }
+        R shared_bounds(kiln_shared_area* area, kpp::Key shared, Built<kiln_enter_transition> enter = {}, Built<kiln_exit_transition> exit = {}, Built<kiln_resize_mode> resize_mode = {}, Built<kiln_shared_element_options> options = {}, Key key = {}) const { return on(kiln_mod_shared_bounds(key, m(), area, shared, enter.get(), exit.get(), resize_mode.get(), options.get())); }
+        R skip_to_lookahead_size(kiln_shared_area* area, Callback<kiln_fn_to_bool> enabled = {}) const { return on(kiln_mod_skip_to_lookahead_size(m(), area, enabled.release())); }
+        R skip_to_lookahead_position(kiln_shared_area* area, Callback<kiln_fn_to_bool> enabled = {}) const { return on(kiln_mod_skip_to_lookahead_position(m(), area, enabled.release())); }
+        R render_in_shared_overlay(kiln_shared_area* area, float z_index = 0.0f, Callback<kiln_fn_to_bool> enabled = {}) const { return on(kiln_mod_render_in_shared_overlay(m(), area, z_index, enabled.release())); }
+        R animate_bounds(kiln_shared_area* area, const kiln_modifier* inner = nullptr, Callback<kiln_fn_rect_rect_to_animation_spec> bounds_transform = {}, bool animate_motion_frame_of_reference = false) const { return on(kiln_mod_animate_bounds(m(), area, inner, bounds_transform.release(), animate_motion_frame_of_reference)); }
         R consume_window_insets(const kiln_window_insets* insets) const { return on(kiln_mod_consume_window_insets(m(), insets)); }
         R consume_window_insets_padding(kiln_padding padding) const { return on(kiln_mod_consume_window_insets_padding(m(), padding)); }
         R recalculate_window_insets() const { return on(kiln_mod_recalculate_window_insets(m())); }

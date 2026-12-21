@@ -115,6 +115,7 @@ fn guard<R>(f: impl FnOnce() -> R) -> R {
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __kiln_callback {
+    // `$t` may be a reference where C has a pointer that is never NULL: the same to the caller.
     // Returning nothing: the closure may end with an element, which shows as it is dropped.
     ($c:ty, ($($a:ident: $t:ty),*) -> ()) => {
         impl<F: FnMut($($t),*) -> R + 'static, R: $crate::elements::Shown> $crate::IntoCallback<$c> for F {
@@ -126,7 +127,7 @@ macro_rules! __kiln_callback {
                     drop(unsafe { Box::from_raw(u as *mut F) })
                 }
                 let mut c: $c = Default::default();
-                c.call = Some(call::<F, R>);
+                c.call = Some(unsafe { ::std::mem::transmute(call::<F, R> as unsafe extern "C" fn(*mut ::std::ffi::c_void, $($t),*)) });
                 c.user = Box::into_raw(Box::new(self)) as *mut ::std::ffi::c_void;
                 c.drop = Some(drop_it::<F>);
                 c
@@ -142,6 +143,51 @@ macro_rules! __kiln_callback {
             }
         }
     };
+    // Returning what kiln takes a pointer to: the closure may give its owner, which stays until the next call.
+    ($c:ty, ($($a:ident: $t:ty),*) -> kept $r:ty) => {
+        impl<F: FnMut($($t),*) -> R + 'static, R: $crate::elements::Answer<$r>> $crate::IntoCallback<$c> for F {
+            fn into_callback(self) -> $c {
+                unsafe extern "C" fn call<F: FnMut($($t),*) -> R, R: $crate::elements::Answer<$r>>(u: *mut ::std::ffi::c_void, $($a: $t),*) -> $r {
+                    $crate::__guard(|| {
+                        let (f, last) = unsafe { &mut *(u as *mut (F, Option<R::Kept>)) };
+                        let (c, kept) = f($($a),*).answer();
+                        *last = Some(kept);
+                        c
+                    })
+                }
+                $crate::__kiln_callback!(@make $c, self, call::<F, R> as unsafe extern "C" fn(*mut ::std::ffi::c_void, $($t),*) -> $r, (F, Option<R::Kept>))
+            }
+        }
+        $crate::__kiln_callback!(@release $c);
+    };
+    // Returning a struct: the closure gives it with its settings.
+    ($c:ty, ($($a:ident: $t:ty),*) -> built $s:ty, $r:ty) => {
+        impl<F: FnMut($($t),*) -> R + 'static, R: Into<$r>> $crate::IntoCallback<$c> for F {
+            fn into_callback(self) -> $c {
+                unsafe extern "C" fn call<F: FnMut($($t),*) -> R, R: Into<$r>>(u: *mut ::std::ffi::c_void, $($a: $t,)* out: *mut $s) {
+                    $crate::__guard(|| {
+                        let (f, last) = unsafe { &mut *(u as *mut (F, Option<$crate::elements::Keep>)) };
+                        let (c, kept) = $crate::elements::Built::parts(f($($a),*).into());
+                        unsafe { out.write(c) };
+                        *last = Some(kept);
+                    })
+                }
+                $crate::__kiln_callback!(@make $c, self, call::<F, R> as unsafe extern "C" fn(*mut ::std::ffi::c_void, $($t,)* *mut $s), (F, Option<$crate::elements::Keep>))
+            }
+        }
+        $crate::__kiln_callback!(@release $c);
+    };
+    (@make $c:ty, $f:expr, $call:expr, $state:ty) => { {
+        unsafe extern "C" fn drop_it<S>(u: *mut ::std::ffi::c_void) {
+            drop(unsafe { Box::from_raw(u as *mut S) })
+        }
+        let mut c: $c = Default::default();
+        let state: $state = ($f, None);
+        c.call = Some(unsafe { ::std::mem::transmute($call) });
+        c.user = Box::into_raw(Box::new(state)) as *mut ::std::ffi::c_void;
+        c.drop = Some(drop_it::<$state>);
+        c
+    } };
     ($c:ty, ($($a:ident: $t:ty),*) -> $r:ty) => {
         impl<F: FnMut($($t),*) -> $r + 'static> $crate::IntoCallback<$c> for F {
             fn into_callback(self) -> $c {
@@ -152,7 +198,7 @@ macro_rules! __kiln_callback {
                     drop(unsafe { Box::from_raw(u as *mut F) })
                 }
                 let mut c: $c = Default::default();
-                c.call = Some(call::<F>);
+                c.call = Some(unsafe { ::std::mem::transmute(call::<F> as unsafe extern "C" fn(*mut ::std::ffi::c_void, $($t),*) -> $r) });
                 c.user = Box::into_raw(Box::new(self)) as *mut ::std::ffi::c_void;
                 c.drop = Some(drop_it::<F>);
                 c

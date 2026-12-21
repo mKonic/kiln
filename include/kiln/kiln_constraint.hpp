@@ -268,7 +268,7 @@ namespace kpp::constraint {
     template<int = 0> elements::SceneLayout<> scene_layout(kiln_constraint_scene* scene, float progress, kpp::Key key = {}) { return elements::SceneLayout<>(scene, progress, key); }
     template<int = 0> elements::SceneLayoutTo<> scene_layout_to(kiln_constraint_scene* scene, kpp::Words set, kpp::Key key = {}) { return elements::SceneLayoutTo<>(scene, std::move(set), key); }
 
-    inline Set remember_set(Callback<kiln_constraint_fn_scope> describe, kiln_key input, kpp::Key key = {}) { return Set(kiln_constraint_remember_set(key, describe.release(), input)); }
+    inline Set remember_set(Callback<kiln_constraint_fn_scope> describe, kpp::Key input, kpp::Key key = {}) { return Set(kiln_constraint_remember_set(key, describe.release(), input)); }
     inline Set remember_json_set(Words json, kpp::Key key = {}) { return Set(kiln_constraint_remember_json_set(key, json.c_str())); }
     inline Scene remember_scene(Words json, kpp::Key key = {}) { return Scene(kiln_constraint_remember_scene(key, json.c_str())); }
     inline void carousel(kiln_constraint_scene* scene, int32_t count, int32_t slots, int32_t initial_slot, Callback<kiln_fn_int> item, Built<kiln_motion_carousel_options> options = {}, kpp::Key key = {}) { kiln_constraint_carousel(key, scene, count, slots, initial_slot, item.release(), options.get()); }

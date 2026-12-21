@@ -19,17 +19,16 @@ crate::__kiln_callback!(sys::kiln_m3_fn_drawer_value_to_bool, (a0: sys::kiln_m3_
 crate::__kiln_callback!(sys::kiln_m3_fn_exposed_dropdown_menu_box_scope, (a0: *mut sys::kiln_m3_exposed_dropdown_menu_box_scope) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_float_to_color, (a0: f32) -> sys::kiln_color);
 crate::__kiln_callback!(sys::kiln_m3_fn_float_to_dp, (a0: f32) -> f32);
-crate::__kiln_callback!(sys::kiln_m3_fn_floating_action_button_menu_scope, (a0: *const sys::kiln_m3_floating_action_button_menu_scope) -> ());
+crate::__kiln_callback!(sys::kiln_m3_fn_floating_action_button_menu_scope, (a0: &sys::kiln_m3_floating_action_button_menu_scope) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_int_bool_bool, (a0: i32, a1: bool, a2: bool) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_int_int_to_int, (a0: i32, a1: i32) -> i32);
 crate::__kiln_callback!(sys::kiln_m3_fn_int_to_bool, (a0: i32) -> bool);
-crate::__kiln_callback!(sys::kiln_m3_fn_int_to_string, (a0: i32) -> *const std::ffi::c_char);
-crate::__kiln_callback!(sys::kiln_m3_fn_long_to_bool, (a0: i64) -> bool);
+crate::__kiln_callback!(sys::kiln_m3_fn_int_to_string, (a0: i32) -> kept *const std::ffi::c_char);
 crate::__kiln_callback!(sys::kiln_m3_fn_measure_scope_measurable_constraints_tab_position_list_to_measure_result, (a0: *mut sys::kiln_measure_scope, a1: *mut sys::kiln_measurable, a2: sys::kiln_int_constraints, a3: *const sys::kiln_m3_tab_position_list) -> *mut sys::kiln_measure_result);
 crate::__kiln_callback!(sys::kiln_m3_fn_padding_values, (a0: sys::kiln_padding) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_range_slider_state, (a0: *mut sys::kiln_m3_range_slider_state) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_sheet_value_to_bool, (a0: sys::kiln_m3_sheet_value) -> bool);
-crate::__kiln_callback!(sys::kiln_m3_fn_slider_range, (a0: *const sys::kiln_m3_slider_range) -> ());
+crate::__kiln_callback!(sys::kiln_m3_fn_slider_range, (a0: &sys::kiln_m3_slider_range) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_slider_state, (a0: *mut sys::kiln_m3_slider_state) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_snackbar_data, (a0: *mut sys::kiln_m3_snackbar_data) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_snackbar_host_state, (a0: *mut sys::kiln_m3_snackbar_host_state) -> ());
@@ -37,11 +36,11 @@ crate::__kiln_callback!(sys::kiln_m3_fn_snackbar_result, (a0: sys::kiln_m3_snack
 crate::__kiln_callback!(sys::kiln_m3_fn_swipe_to_dismiss_box_value, (a0: sys::kiln_m3_swipe_to_dismiss_box_value) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_swipe_to_dismiss_box_value_to_bool, (a0: sys::kiln_m3_swipe_to_dismiss_box_value) -> bool);
 crate::__kiln_callback!(sys::kiln_m3_fn_tab_indicator_scope, (a0: *mut sys::kiln_m3_tab_indicator_scope) -> ());
-crate::__kiln_callback!(sys::kiln_m3_fn_text_field_label_scope, (a0: *const sys::kiln_m3_text_field_label_scope) -> ());
-crate::__kiln_callback!(sys::kiln_m3_fn_to_back_event, (out: *mut sys::kiln_back_event) -> ());
+crate::__kiln_callback!(sys::kiln_m3_fn_text_field_label_scope, (a0: &sys::kiln_m3_text_field_label_scope) -> ());
+crate::__kiln_callback!(sys::kiln_m3_fn_to_back_event, () -> built sys::kiln_back_event, crate::BackEvent);
 crate::__kiln_callback!(sys::kiln_m3_fn_to_int, () -> i32);
-crate::__kiln_callback!(sys::kiln_m3_fn_to_window_insets, () -> *const sys::kiln_window_insets);
-crate::__kiln_callback!(sys::kiln_m3_fn_toggle_floating_action_button_scope, (a0: *const sys::kiln_m3_toggle_floating_action_button_scope) -> ());
+crate::__kiln_callback!(sys::kiln_m3_fn_to_window_insets, () -> kept *const sys::kiln_window_insets);
+crate::__kiln_callback!(sys::kiln_m3_fn_toggle_floating_action_button_scope, (a0: &sys::kiln_m3_toggle_floating_action_button_scope) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_tooltip_scope, (a0: *mut sys::kiln_m3_tooltip_scope) -> ());
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3022,7 +3021,7 @@ impl TextField {
     pub fn read_only(mut self, v: bool) -> Self { self.options.read_only = v; self }
     pub fn text_style(mut self, v: TextStyle) -> Self { self.options.text_style = self.keep.style(v); self }
     pub fn label_position(mut self, v: sys::kiln_m3_text_field_label_position) -> Self { self.options.label_position = self.keep.put(v); self }
-    pub fn label(mut self, v: impl IntoCallback<sys::kiln_m3_fn_text_field_label_scope>) -> Self { put(&mut self.options.label, v.into_callback()); self }
+    pub fn label<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_m3_text_field_label_scope) -> R + 'static) -> Self { put(&mut self.options.label, v.into_callback()); self }
     pub fn placeholder(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.placeholder, v.into_callback()); self }
     pub fn leading_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.leading_icon, v.into_callback()); self }
     pub fn trailing_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.trailing_icon, v.into_callback()); self }
@@ -3050,7 +3049,7 @@ impl OutlinedTextField {
     pub fn read_only(mut self, v: bool) -> Self { self.options.read_only = v; self }
     pub fn text_style(mut self, v: TextStyle) -> Self { self.options.text_style = self.keep.style(v); self }
     pub fn label_position(mut self, v: sys::kiln_m3_text_field_label_position) -> Self { self.options.label_position = self.keep.put(v); self }
-    pub fn label(mut self, v: impl IntoCallback<sys::kiln_m3_fn_text_field_label_scope>) -> Self { put(&mut self.options.label, v.into_callback()); self }
+    pub fn label<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_m3_text_field_label_scope) -> R + 'static) -> Self { put(&mut self.options.label, v.into_callback()); self }
     pub fn placeholder(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.placeholder, v.into_callback()); self }
     pub fn leading_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.leading_icon, v.into_callback()); self }
     pub fn trailing_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.trailing_icon, v.into_callback()); self }
@@ -3077,7 +3076,7 @@ impl SecureTextField {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn text_style(mut self, v: TextStyle) -> Self { self.options.text_style = self.keep.style(v); self }
     pub fn label_position(mut self, v: sys::kiln_m3_text_field_label_position) -> Self { self.options.label_position = self.keep.put(v); self }
-    pub fn label(mut self, v: impl IntoCallback<sys::kiln_m3_fn_text_field_label_scope>) -> Self { put(&mut self.options.label, v.into_callback()); self }
+    pub fn label<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_m3_text_field_label_scope) -> R + 'static) -> Self { put(&mut self.options.label, v.into_callback()); self }
     pub fn placeholder(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.placeholder, v.into_callback()); self }
     pub fn leading_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.leading_icon, v.into_callback()); self }
     pub fn trailing_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.trailing_icon, v.into_callback()); self }
@@ -3102,7 +3101,7 @@ impl OutlinedSecureTextField {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn text_style(mut self, v: TextStyle) -> Self { self.options.text_style = self.keep.style(v); self }
     pub fn label_position(mut self, v: sys::kiln_m3_text_field_label_position) -> Self { self.options.label_position = self.keep.put(v); self }
-    pub fn label(mut self, v: impl IntoCallback<sys::kiln_m3_fn_text_field_label_scope>) -> Self { put(&mut self.options.label, v.into_callback()); self }
+    pub fn label<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_m3_text_field_label_scope) -> R + 'static) -> Self { put(&mut self.options.label, v.into_callback()); self }
     pub fn placeholder(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.placeholder, v.into_callback()); self }
     pub fn leading_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.leading_icon, v.into_callback()); self }
     pub fn trailing_icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.trailing_icon, v.into_callback()); self }
@@ -3122,7 +3121,7 @@ impl OutlinedSecureTextField {
     pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
-pub fn make_selectable_dates(is_selectable_date: impl IntoCallback<sys::kiln_m3_fn_long_to_bool>, is_selectable_year: impl IntoCallback<sys::kiln_m3_fn_int_to_bool>) -> *mut sys::kiln_m3_selectable_dates {
+pub fn make_selectable_dates(is_selectable_date: impl IntoCallback<sys::kiln_fn_long_to_bool>, is_selectable_year: impl IntoCallback<sys::kiln_m3_fn_int_to_bool>) -> *mut sys::kiln_m3_selectable_dates {
     unsafe { sys::kiln_m3_make_selectable_dates(here(), is_selectable_date.into_callback(), is_selectable_year.into_callback()) }
 }
 #[track_caller]
@@ -3552,7 +3551,7 @@ pub fn animate_floating_action_button(modifier: Modifier, visible: bool, alignme
 element! { FloatingActionButtonMenu floating_action_button_menu(expanded: bool, button: impl IntoCallback<sys::kiln_fn>, horizontal_alignment: impl Num) |keep| { expanded: bool = expanded, button: sys::kiln_fn = button.into_callback(), horizontal_alignment: f32 = horizontal_alignment.num(), content: sys::kiln_m3_fn_floating_action_button_menu_scope = Default::default() }
     |s| sys::kiln_m3_floating_action_button_menu(s.key, s.expanded, s.button, s.modifier.raw(), s.horizontal_alignment, s.content) }
 impl FloatingActionButtonMenu {
-    pub fn content(mut self, v: impl IntoCallback<sys::kiln_m3_fn_floating_action_button_menu_scope>) -> Self { put(&mut self.content, v.into_callback()); self }
+    pub fn content<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_m3_floating_action_button_menu_scope) -> R + 'static) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { FloatingActionButtonMenuItem floating_action_button_menu_item(text: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn>) |keep| { scope_: *const sys::kiln_m3_floating_action_button_menu_scope = null(), on_click: sys::kiln_fn = Default::default(), text: sys::kiln_fn = text.into_callback(), icon: sys::kiln_fn = icon.into_callback(), options: sys::kiln_m3_floating_action_button_menu_item_options = init(sys::kiln_m3_floating_action_button_menu_item_options_init) }
     |s| sys::kiln_m3_floating_action_button_menu_item(s.key, s.scope_, s.on_click, s.text, s.icon, s.modifier.raw(), &s.options) }
@@ -3570,7 +3569,7 @@ impl ToggleFloatingActionButton {
     pub fn content_alignment(mut self, v: crate::Alignment) -> Self { self.options.content_alignment = v.c(); self }
     pub fn container_size(mut self, v: impl IntoCallback<sys::kiln_m3_fn_float_to_dp>) -> Self { put(&mut self.options.container_size, v.into_callback()); self }
     pub fn container_corner_radius(mut self, v: impl IntoCallback<sys::kiln_m3_fn_float_to_dp>) -> Self { put(&mut self.options.container_corner_radius, v.into_callback()); self }
-    pub fn content(mut self, v: impl IntoCallback<sys::kiln_m3_fn_toggle_floating_action_button_scope>) -> Self { put(&mut self.content, v.into_callback()); self }
+    pub fn content<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_m3_toggle_floating_action_button_scope) -> R + 'static) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
 pub fn toggle_floating_action_button_defaults_container_color() -> sys::kiln_m3_fn_float_to_color {
@@ -5336,7 +5335,7 @@ pub fn search_bar_defaults_input_field_colors() -> sys::kiln_m3_text_field_color
 element! { SearchBarDefaultsInputField search_bar_defaults_input_field(text_field_state: crate::TextFieldState, search_bar_state: *mut sys::kiln_m3_search_bar_state) |keep| { text_field_state: *mut sys::kiln_text_field_state = text_field_state.0, search_bar_state: *mut sys::kiln_m3_search_bar_state = search_bar_state, on_search: sys::kiln_fn_str = Default::default(), options: sys::kiln_m3_search_bar_input_field_options = init(sys::kiln_m3_search_bar_input_field_options_init) }
     |s| sys::kiln_m3_search_bar_defaults_input_field(s.key, s.text_field_state, s.search_bar_state, s.on_search, s.modifier.raw(), &s.options) }
 impl SearchBarDefaultsInputField {
-    pub fn on_search(mut self, v: impl IntoCallback<sys::kiln_fn_str>) -> Self { put(&mut self.on_search, v.into_callback()); self }
+    pub fn on_search<R: crate::elements::Shown>(mut self, v: impl FnMut(&str) -> R + 'static) -> Self { put(&mut self.on_search, v.into_callback()); self }
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn read_only(mut self, v: bool) -> Self { self.options.read_only = v; self }
     pub fn text_style(mut self, v: TextStyle) -> Self { self.options.text_style = self.keep.style(v); self }
@@ -5357,7 +5356,7 @@ impl SearchBarDefaultsInputField {
 element! { SearchBarDefaultsInputFieldState search_bar_defaults_input_field_state(state: crate::TextFieldState, expanded: bool) |keep| { state: *mut sys::kiln_text_field_state = state.0, on_search: sys::kiln_fn_str = Default::default(), expanded: bool = expanded, on_expanded_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_search_bar_input_field_options = init(sys::kiln_m3_search_bar_input_field_options_init) }
     |s| sys::kiln_m3_search_bar_defaults_input_field_state(s.key, s.state, s.on_search, s.expanded, s.on_expanded_change, s.modifier.raw(), &s.options) }
 impl SearchBarDefaultsInputFieldState {
-    pub fn on_search(mut self, v: impl IntoCallback<sys::kiln_fn_str>) -> Self { put(&mut self.on_search, v.into_callback()); self }
+    pub fn on_search<R: crate::elements::Shown>(mut self, v: impl FnMut(&str) -> R + 'static) -> Self { put(&mut self.on_search, v.into_callback()); self }
     pub fn on_expanded_change(mut self, v: impl IntoCallback<sys::kiln_fn_bool>) -> Self { put(&mut self.on_expanded_change, v.into_callback()); self }
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn read_only(mut self, v: bool) -> Self { self.options.read_only = v; self }
@@ -5622,7 +5621,7 @@ impl VerticalSlider {
 element! { RangeSlider range_slider(arg0: *mut sys::kiln_m3_range_slider_state) |keep| { arg0: *mut sys::kiln_m3_range_slider_state = arg0, on_value_change: sys::kiln_m3_fn_slider_range = Default::default(), arg3: sys::kiln_m3_range_slider_options = init(sys::kiln_m3_range_slider_options_init) }
     |s| sys::kiln_m3_range_slider(s.key, s.arg0, s.on_value_change, s.modifier.raw(), &s.arg3) }
 impl RangeSlider {
-    pub fn on_value_change(mut self, v: impl IntoCallback<sys::kiln_m3_fn_slider_range>) -> Self { put(&mut self.on_value_change, v.into_callback()); self }
+    pub fn on_value_change<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_m3_slider_range) -> R + 'static) -> Self { put(&mut self.on_value_change, v.into_callback()); self }
     pub fn enabled(mut self, v: bool) -> Self { self.arg3.enabled = v; self }
     pub fn on_value_change_finished(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.arg3.on_value_change_finished, v.into_callback()); self }
     pub fn colors(mut self, v: sys::kiln_m3_slider_colors) -> Self { self.arg3.colors = self.keep.put(v); self }

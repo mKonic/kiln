@@ -357,6 +357,65 @@ callback: `kpp::canvas([](kpp::DrawScope d) { d.draw_circle(red, 50, 50, 20); })
 insets and animation specs are `ImageBitmap`, `ImageVector`, `WindowInsets` and `AnimSpec` in both;
 a copy shares what it was made from.
 
+## Animation
+
+A transition moves values and content together from one state to the next. Its states are numbers: a
+page, 0 and 1, an enum's values. Here the back gesture moves it by hand, and the picture named `cover`
+is one element that goes from its place in the list to its place on the page:
+
+```rust
+use kiln::*;
+
+fn album() {
+    let open = remember_seekable_states(0);
+    let page = remember_seekable_transition(open);
+    predictive_back_with(open.current_state() == 1,
+        move |e| open.seek_to(e.progress, 0), move || open.animate_to(0), move || open.animate_to(1));
+    let dim = transition_float_with(page, |s| if s == 1 { 0.6 } else { 0.0 }, |_, _| tween(200));
+    shared_transition_area().background(argb(((dim * 255.0) as u32) << 24)).content(move |area| {
+        transition_content(page).content(move |s| {
+            let size = if s == 1 { 240 } else { 48 };
+            stack().shared_element(area, "cover").size(size, size).background(argb(0xFF3366CC))
+                .on_click(move || open.animate_to(1))
+        })
+    });
+}
+```
+
+```cpp
+#include <kiln/kilnpp.hpp>
+
+void album() {
+    const auto open = kpp::remember_seekable_states(0);
+    const auto page = kpp::remember_seekable_transition(open);
+    kpp::predictive_back(open.current_state() == 1, [=](const kiln_back_event* e) { open.seek_to(e->progress, 0); },
+                         [=] { open.animate_to(0); }, [=] { open.animate_to(1); });
+    kpp::shared_transition_area().content([=](kpp::SharedArea area) {
+        kpp::transition_content(page).content([=](int64_t s) {
+            const float size = s == 1 ? 240 : 48;
+            kpp::stack().shared_element(area, "cover").size(size, size).background(0x1FF3366CC).on_click([=] { open.animate_to(1); });
+        });
+    });
+}
+```
+
+`remember_transition(state)` follows a state without being moved by hand. On either kind,
+`transition_float`, `transition_dp`, `transition_color` and the like give a value for each state;
+`transition_visibility`, `transition_content` and `transition_crossfade` show content.
+
+| For | Function |
+|---|---|
+| A value told where to go, thrown, or stopped | `remember_float_animatable`, `remember_offset_animatable`, `remember_color_animatable` |
+| A value that goes on without end | `remember_infinite_transition`, with `anim_repeated(0, spec)` |
+| Several points on the way | `anim_keyframes`, `anim_smooth_keyframes` |
+| A curve of your own | `easing_cubic_bezier`, `easing_by`, `easing_of` |
+| Moving to a new place in the layout | `animate_bounds`, inside a `shared_transition_area` |
+| A value read only where it draws | `remember_animated_number`, `remember_transition_number` |
+
+What the `anim_` functions return is lent for the callback that is running. To keep one, use
+`AnimSpec::keep` in Rust and `kpp::AnimSpec::retain` in kiln++. `spring` and `tween` return one that
+is yours. In C all of these have the prefix `kiln_`.
+
 ## Screens, data, pages and constraints
 
 What an app adds with a library of its own is there from C, kiln++ and Rust as well:

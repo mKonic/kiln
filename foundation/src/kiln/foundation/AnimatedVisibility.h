@@ -291,6 +291,9 @@ namespace kiln::foundation {
     public:
         enum class SlideDirection : std::uint8_t { Left, Right, Up, Down, Start, End };
         rt::Key initialState, targetState;
+        // The keys; on a transition over numbers, `value` is the number.
+        rt::Key InitialState() const { return initialState; }
+        rt::Key TargetState() const { return targetState; }
         Alignment contentAlignment = Alignment::TopStart();
         ui::LayoutDirection layoutDirection = ui::LayoutDirection::Ltr;
         // slideIntoContainer: the new content slides in from the container's edge towards

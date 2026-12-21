@@ -15,47 +15,49 @@ struct kiln_nav_graph : kiln::capi::Handle<kiln::navigation::plain::Graph> {};
 namespace {
 
 [[maybe_unused]] kiln::foundation::FadeConfig ToCpp(const kiln_fade_config* c);
-[[maybe_unused]] void FromCpp(const kiln::foundation::FadeConfig& v, kiln_fade_config* out);
+[[maybe_unused]] void FromCpp(const kiln::foundation::FadeConfig& v, kiln_fade_config* out, bool defaults = false);
 [[maybe_unused]] const kiln_fade_config* FromCppTransient(const kiln::foundation::FadeConfig& v);
 [[maybe_unused]] kiln::foundation::ScaleConfig ToCpp(const kiln_scale_config* c);
-[[maybe_unused]] void FromCpp(const kiln::foundation::ScaleConfig& v, kiln_scale_config* out);
+[[maybe_unused]] void FromCpp(const kiln::foundation::ScaleConfig& v, kiln_scale_config* out, bool defaults = false);
 [[maybe_unused]] const kiln_scale_config* FromCppTransient(const kiln::foundation::ScaleConfig& v);
 [[maybe_unused]] kiln::foundation::SlideConfig ToCpp(const kiln_slide_config* c);
-[[maybe_unused]] void FromCpp(const kiln::foundation::SlideConfig& v, kiln_slide_config* out);
+[[maybe_unused]] void FromCpp(const kiln::foundation::SlideConfig& v, kiln_slide_config* out, bool defaults = false);
 [[maybe_unused]] const kiln_slide_config* FromCppTransient(const kiln::foundation::SlideConfig& v);
 [[maybe_unused]] kiln::foundation::ChangeSizeConfig ToCpp(const kiln_change_size_config* c);
-[[maybe_unused]] void FromCpp(const kiln::foundation::ChangeSizeConfig& v, kiln_change_size_config* out);
+[[maybe_unused]] void FromCpp(const kiln::foundation::ChangeSizeConfig& v, kiln_change_size_config* out, bool defaults = false);
 [[maybe_unused]] const kiln_change_size_config* FromCppTransient(const kiln::foundation::ChangeSizeConfig& v);
 [[maybe_unused]] kiln::foundation::VeilConfig ToCpp(const kiln_veil_config* c);
-[[maybe_unused]] void FromCpp(const kiln::foundation::VeilConfig& v, kiln_veil_config* out);
+[[maybe_unused]] void FromCpp(const kiln::foundation::VeilConfig& v, kiln_veil_config* out, bool defaults = false);
 [[maybe_unused]] const kiln_veil_config* FromCppTransient(const kiln::foundation::VeilConfig& v);
 [[maybe_unused]] kiln::foundation::EnterExitTransitionConfig ToCpp(const kiln_enter_exit_transition_config* c);
-[[maybe_unused]] void FromCpp(const kiln::foundation::EnterExitTransitionConfig& v, kiln_enter_exit_transition_config* out);
+[[maybe_unused]] void FromCpp(const kiln::foundation::EnterExitTransitionConfig& v, kiln_enter_exit_transition_config* out, bool defaults = false);
 [[maybe_unused]] const kiln_enter_exit_transition_config* FromCppTransient(const kiln::foundation::EnterExitTransitionConfig& v);
 [[maybe_unused]] kiln::foundation::EnterTransition ToCpp(const kiln_enter_transition* c);
-[[maybe_unused]] void FromCpp(const kiln::foundation::EnterTransition& v, kiln_enter_transition* out);
+[[maybe_unused]] void FromCpp(const kiln::foundation::EnterTransition& v, kiln_enter_transition* out, bool defaults = false);
 [[maybe_unused]] const kiln_enter_transition* FromCppTransient(const kiln::foundation::EnterTransition& v);
 [[maybe_unused]] kiln::foundation::ExitTransition ToCpp(const kiln_exit_transition* c);
-[[maybe_unused]] void FromCpp(const kiln::foundation::ExitTransition& v, kiln_exit_transition* out);
+[[maybe_unused]] void FromCpp(const kiln::foundation::ExitTransition& v, kiln_exit_transition* out, bool defaults = false);
 [[maybe_unused]] const kiln_exit_transition* FromCppTransient(const kiln::foundation::ExitTransition& v);
 [[maybe_unused]] kiln::navigation::plain::HostOptions ToCpp(const kiln_nav_host_options* c);
-[[maybe_unused]] void FromCpp(const kiln::navigation::plain::HostOptions& v, kiln_nav_host_options* out);
+[[maybe_unused]] void FromCpp(const kiln::navigation::plain::HostOptions& v, kiln_nav_host_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_nav_host_options* FromCppTransient(const kiln::navigation::plain::HostOptions& v);
 [[maybe_unused]] kiln::navigation::plain::NavigateOptions ToCpp(const kiln_nav_navigate_options* c);
-[[maybe_unused]] void FromCpp(const kiln::navigation::plain::NavigateOptions& v, kiln_nav_navigate_options* out);
+[[maybe_unused]] void FromCpp(const kiln::navigation::plain::NavigateOptions& v, kiln_nav_navigate_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_nav_navigate_options* FromCppTransient(const kiln::navigation::plain::NavigateOptions& v);
 [[maybe_unused]] kiln::navigation::plain::Argument ToCpp(const kiln_nav_argument* c);
-[[maybe_unused]] void FromCpp(const kiln::navigation::plain::Argument& v, kiln_nav_argument* out);
+[[maybe_unused]] void FromCpp(const kiln::navigation::plain::Argument& v, kiln_nav_argument* out, bool defaults = false);
 [[maybe_unused]] const kiln_nav_argument* FromCppTransient(const kiln::navigation::plain::Argument& v);
 [[maybe_unused]] kiln::navigation::plain::DestinationOptions ToCpp(const kiln_nav_destination_options* c);
-[[maybe_unused]] void FromCpp(const kiln::navigation::plain::DestinationOptions& v, kiln_nav_destination_options* out);
+[[maybe_unused]] void FromCpp(const kiln::navigation::plain::DestinationOptions& v, kiln_nav_destination_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_nav_destination_options* FromCppTransient(const kiln::navigation::plain::DestinationOptions& v);
 [[maybe_unused]] kiln::foundation::DialogProperties ToCpp(const kiln_dialog_properties* c);
-[[maybe_unused]] void FromCpp(const kiln::foundation::DialogProperties& v, kiln_dialog_properties* out);
+[[maybe_unused]] void FromCpp(const kiln::foundation::DialogProperties& v, kiln_dialog_properties* out, bool defaults = false);
 [[maybe_unused]] const kiln_dialog_properties* FromCppTransient(const kiln::foundation::DialogProperties& v);
 [[maybe_unused]] kiln::Function<void (kiln::navigation::plain::Graph &)> ToCpp_kiln_nav_fn_graph(kiln_nav_fn_graph f);
 [[maybe_unused]] kiln::Function<kiln::ui::IntOffset (kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_to_int_offset(kiln_fn_int_size_to_int_offset f);
+kiln_int_offset CallCpp_kiln_fn_int_size_to_int_offset(void*, kiln_int_size);
 [[maybe_unused]] kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_to_int_size(kiln_fn_int_size_to_int_size f);
+kiln_int_size CallCpp_kiln_fn_int_size_to_int_size(void*, kiln_int_size);
 [[maybe_unused]] kiln::Function<void (const kiln::navigation::plain::Entry &)> ToCpp_kiln_nav_fn_entry(kiln_nav_fn_entry f);
 
 kiln::Function<void (kiln::navigation::plain::Graph &)> ToCpp_kiln_nav_fn_graph(kiln_nav_fn_graph f) {
@@ -68,6 +70,7 @@ kiln::Function<void (kiln::navigation::plain::Graph &)> ToCpp_kiln_nav_fn_graph(
     };
 }
 kiln::Function<kiln::ui::IntOffset (kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_to_int_offset(kiln_fn_int_size_to_int_offset f) {
+    if (f.call == CallCpp_kiln_fn_int_size_to_int_offset && !f.drop) return *static_cast<kiln::Function<kiln::ui::IntOffset (kiln::ui::IntSize)>*>(f.user);
     auto o = kiln::capi::Own(f);
     if (!o) return {};
     return [o](kiln::ui::IntSize x0) -> kiln::ui::IntOffset {
@@ -77,6 +80,7 @@ kiln::Function<kiln::ui::IntOffset (kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_t
     };
 }
 kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_to_int_size(kiln_fn_int_size_to_int_size f) {
+    if (f.call == CallCpp_kiln_fn_int_size_to_int_size && !f.drop) return *static_cast<kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)>*>(f.user);
     auto o = kiln::capi::Own(f);
     if (!o) return {};
     return [o](kiln::ui::IntSize x0) -> kiln::ui::IntSize {
@@ -94,22 +98,50 @@ kiln::Function<void (const kiln::navigation::plain::Entry &)> ToCpp_kiln_nav_fn_
         o->f.call(o->f.user, h1);
     };
 }
+kiln_int_offset CallCpp_kiln_fn_int_size_to_int_offset(void* u, kiln_int_size a0) {
+    using F = kiln::Function<kiln::ui::IntOffset (kiln::ui::IntSize)>;
+    const auto r = (*static_cast<F*>(u))(kiln::ui::IntSize{ a0.width, a0.height });
+    return kiln_int_offset{ (r).x, (r).y };
+}
 [[maybe_unused]] kiln_fn_int_size_to_int_offset FromCpp_kiln_fn_int_size_to_int_offset(kiln::Function<kiln::ui::IntOffset (kiln::ui::IntSize)> fn) {
     using F = kiln::Function<kiln::ui::IntOffset (kiln::ui::IntSize)>;
     kiln_fn_int_size_to_int_offset c{};
     if (!fn) return c;
     c.user = new F(std::move(fn));
-    c.call = [](void* u, kiln_int_size a0) -> kiln_int_offset {  return kiln_int_offset{ ((*static_cast<F*>(u))(kiln::ui::IntSize{ a0.width, a0.height })).x, ((*static_cast<F*>(u))(kiln::ui::IntSize{ a0.width, a0.height })).y }; };
+    c.call = CallCpp_kiln_fn_int_size_to_int_offset;
     c.drop = [](void* u) { delete static_cast<F*>(u); };
     return c;
+}
+[[maybe_unused]] kiln_fn_int_size_to_int_offset Lend_kiln_fn_int_size_to_int_offset(kiln::Function<kiln::ui::IntOffset (kiln::ui::IntSize)> fn) {
+    kiln_fn_int_size_to_int_offset c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<kiln::ui::IntOffset (kiln::ui::IntSize)>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_fn_int_size_to_int_offset;
+    kiln::capi::KeepTransient(std::move(kept));
+    return c;
+}
+kiln_int_size CallCpp_kiln_fn_int_size_to_int_size(void* u, kiln_int_size a0) {
+    using F = kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)>;
+    const auto r = (*static_cast<F*>(u))(kiln::ui::IntSize{ a0.width, a0.height });
+    return kiln_int_size{ (r).width, (r).height };
 }
 [[maybe_unused]] kiln_fn_int_size_to_int_size FromCpp_kiln_fn_int_size_to_int_size(kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)> fn) {
     using F = kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)>;
     kiln_fn_int_size_to_int_size c{};
     if (!fn) return c;
     c.user = new F(std::move(fn));
-    c.call = [](void* u, kiln_int_size a0) -> kiln_int_size {  return kiln_int_size{ ((*static_cast<F*>(u))(kiln::ui::IntSize{ a0.width, a0.height })).width, ((*static_cast<F*>(u))(kiln::ui::IntSize{ a0.width, a0.height })).height }; };
+    c.call = CallCpp_kiln_fn_int_size_to_int_size;
     c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_fn_int_size_to_int_size Lend_kiln_fn_int_size_to_int_size(kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)> fn) {
+    kiln_fn_int_size_to_int_size c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_fn_int_size_to_int_size;
+    kiln::capi::KeepTransient(std::move(kept));
     return c;
 }
 kiln::foundation::FadeConfig ToCpp(const kiln_fade_config* in) {
@@ -122,8 +154,8 @@ kiln::foundation::FadeConfig ToCpp(const kiln_fade_config* in) {
     if (c.spec) v.spec = (c.spec ? c.spec->spec : nullptr);
     return v;
 }
-void FromCpp(const kiln::foundation::FadeConfig& v, kiln_fade_config* out) {
-    (void)v;
+void FromCpp(const kiln::foundation::FadeConfig& v, kiln_fade_config* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_fade_config c{};
     c.size = sizeof(c);
@@ -151,8 +183,8 @@ kiln::foundation::ScaleConfig ToCpp(const kiln_scale_config* in) {
     if (c.spec) v.spec = (c.spec ? c.spec->spec : nullptr);
     return v;
 }
-void FromCpp(const kiln::foundation::ScaleConfig& v, kiln_scale_config* out) {
-    (void)v;
+void FromCpp(const kiln::foundation::ScaleConfig& v, kiln_scale_config* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_scale_config c{};
     c.size = sizeof(c);
@@ -180,11 +212,12 @@ kiln::foundation::SlideConfig ToCpp(const kiln_slide_config* in) {
     if (c.spec) v.spec = (c.spec ? c.spec->spec : nullptr);
     return v;
 }
-void FromCpp(const kiln::foundation::SlideConfig& v, kiln_slide_config* out) {
-    (void)v;
+void FromCpp(const kiln::foundation::SlideConfig& v, kiln_slide_config* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_slide_config c{};
     c.size = sizeof(c);
+    if (!defaults) c.offset = Lend_kiln_fn_int_size_to_int_offset(v.offset);
     c.spec = kiln::capi::TransientSpec(v.spec);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -208,12 +241,13 @@ kiln::foundation::ChangeSizeConfig ToCpp(const kiln_change_size_config* in) {
     if (c.spec) v.spec = (c.spec ? c.spec->spec : nullptr);
     return v;
 }
-void FromCpp(const kiln::foundation::ChangeSizeConfig& v, kiln_change_size_config* out) {
-    (void)v;
+void FromCpp(const kiln::foundation::ChangeSizeConfig& v, kiln_change_size_config* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_change_size_config c{};
     c.size = sizeof(c);
     c.alignment = kiln_alignment{ (v.alignment).horizontal, (v.alignment).vertical };
+    if (!defaults) c.size_value = Lend_kiln_fn_int_size_to_int_size(v.size);
     c.clip = bool(v.clip);
     c.spec = kiln::capi::TransientSpec(v.spec);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
@@ -238,8 +272,8 @@ kiln::foundation::VeilConfig ToCpp(const kiln_veil_config* in) {
     v.matchParentSize = c.match_parent_size;
     return v;
 }
-void FromCpp(const kiln::foundation::VeilConfig& v, kiln_veil_config* out) {
-    (void)v;
+void FromCpp(const kiln::foundation::VeilConfig& v, kiln_veil_config* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_veil_config c{};
     c.size = sizeof(c);
@@ -271,8 +305,8 @@ kiln::foundation::EnterExitTransitionConfig ToCpp(const kiln_enter_exit_transiti
     v.hold = c.hold;
     return v;
 }
-void FromCpp(const kiln::foundation::EnterExitTransitionConfig& v, kiln_enter_exit_transition_config* out) {
-    (void)v;
+void FromCpp(const kiln::foundation::EnterExitTransitionConfig& v, kiln_enter_exit_transition_config* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_enter_exit_transition_config c{};
     c.size = sizeof(c);
@@ -301,8 +335,8 @@ kiln::foundation::EnterTransition ToCpp(const kiln_enter_transition* in) {
     if (c.config) v.config = ToCpp(c.config);
     return v;
 }
-void FromCpp(const kiln::foundation::EnterTransition& v, kiln_enter_transition* out) {
-    (void)v;
+void FromCpp(const kiln::foundation::EnterTransition& v, kiln_enter_transition* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_enter_transition c{};
     c.size = sizeof(c);
@@ -326,8 +360,8 @@ kiln::foundation::ExitTransition ToCpp(const kiln_exit_transition* in) {
     if (c.config) v.config = ToCpp(c.config);
     return v;
 }
-void FromCpp(const kiln::foundation::ExitTransition& v, kiln_exit_transition* out) {
-    (void)v;
+void FromCpp(const kiln::foundation::ExitTransition& v, kiln_exit_transition* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_exit_transition c{};
     c.size = sizeof(c);
@@ -356,8 +390,8 @@ kiln::navigation::plain::HostOptions ToCpp(const kiln_nav_host_options* in) {
     if (c.pop_exit) v.popExit = (c.pop_exit ? std::optional<kiln::foundation::ExitTransition>(ToCpp(c.pop_exit)) : std::nullopt);
     return v;
 }
-void FromCpp(const kiln::navigation::plain::HostOptions& v, kiln_nav_host_options* out) {
-    (void)v;
+void FromCpp(const kiln::navigation::plain::HostOptions& v, kiln_nav_host_options* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_nav_host_options c{};
     c.size = sizeof(c);
@@ -390,8 +424,8 @@ kiln::navigation::plain::NavigateOptions ToCpp(const kiln_nav_navigate_options* 
     v.popUpToSaveState = c.pop_up_to_save_state;
     return v;
 }
-void FromCpp(const kiln::navigation::plain::NavigateOptions& v, kiln_nav_navigate_options* out) {
-    (void)v;
+void FromCpp(const kiln::navigation::plain::NavigateOptions& v, kiln_nav_navigate_options* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_nav_navigate_options c{};
     c.size = sizeof(c);
@@ -422,8 +456,8 @@ kiln::navigation::plain::Argument ToCpp(const kiln_nav_argument* in) {
     if (c.default_value) v.defaultValue = kiln::capi::ToOptString(c.default_value);
     return v;
 }
-void FromCpp(const kiln::navigation::plain::Argument& v, kiln_nav_argument* out) {
-    (void)v;
+void FromCpp(const kiln::navigation::plain::Argument& v, kiln_nav_argument* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_nav_argument c{};
     c.size = sizeof(c);
@@ -455,8 +489,8 @@ kiln::navigation::plain::DestinationOptions ToCpp(const kiln_nav_destination_opt
     if (c.pop_exit) v.popExit = (c.pop_exit ? std::optional<kiln::foundation::ExitTransition>(ToCpp(c.pop_exit)) : std::nullopt);
     return v;
 }
-void FromCpp(const kiln::navigation::plain::DestinationOptions& v, kiln_nav_destination_options* out) {
-    (void)v;
+void FromCpp(const kiln::navigation::plain::DestinationOptions& v, kiln_nav_destination_options* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_nav_destination_options c{};
     c.size = sizeof(c);
@@ -492,8 +526,8 @@ kiln::foundation::DialogProperties ToCpp(const kiln_dialog_properties* in) {
     v.windowAnimations = c.window_animations;
     return v;
 }
-void FromCpp(const kiln::foundation::DialogProperties& v, kiln_dialog_properties* out) {
-    (void)v;
+void FromCpp(const kiln::foundation::DialogProperties& v, kiln_dialog_properties* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_dialog_properties c{};
     c.size = sizeof(c);
@@ -522,19 +556,19 @@ const kiln_dialog_properties* FromCppTransient(const kiln::foundation::DialogPro
 
 KILN_API void kiln_nav_host_options_init(kiln_nav_host_options* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::HostOptions{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::HostOptions{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_nav_navigate_options_init(kiln_nav_navigate_options* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::NavigateOptions{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::NavigateOptions{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_nav_argument_init(kiln_nav_argument* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::Argument{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::Argument{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_nav_destination_options_init(kiln_nav_destination_options* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::DestinationOptions{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::DestinationOptions{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API kiln_nav_controller* kiln_nav_remember_controller(kiln_key key) {

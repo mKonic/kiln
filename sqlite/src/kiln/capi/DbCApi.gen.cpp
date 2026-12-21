@@ -15,10 +15,10 @@ struct kiln_db_statement : kiln::capi::Handle<kiln::sqlite::plain::Statement> {}
 namespace {
 
 [[maybe_unused]] kiln::sqlite::plain::Migration ToCpp(const kiln_db_migration* c);
-[[maybe_unused]] void FromCpp(const kiln::sqlite::plain::Migration& v, kiln_db_migration* out);
+[[maybe_unused]] void FromCpp(const kiln::sqlite::plain::Migration& v, kiln_db_migration* out, bool defaults = false);
 [[maybe_unused]] const kiln_db_migration* FromCppTransient(const kiln::sqlite::plain::Migration& v);
 [[maybe_unused]] kiln::sqlite::plain::Options ToCpp(const kiln_db_options* c);
-[[maybe_unused]] void FromCpp(const kiln::sqlite::plain::Options& v, kiln_db_options* out);
+[[maybe_unused]] void FromCpp(const kiln::sqlite::plain::Options& v, kiln_db_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_db_options* FromCppTransient(const kiln::sqlite::plain::Options& v);
 [[maybe_unused]] kiln::Function<void (kiln::sqlite::plain::Connection &)> ToCpp_kiln_db_fn_connection(kiln_db_fn_connection f);
 
@@ -42,8 +42,8 @@ kiln::sqlite::plain::Migration ToCpp(const kiln_db_migration* in) {
     if (c.migrate.call) v.migrate = ToCpp_kiln_db_fn_connection(c.migrate);
     return v;
 }
-void FromCpp(const kiln::sqlite::plain::Migration& v, kiln_db_migration* out) {
-    (void)v;
+void FromCpp(const kiln::sqlite::plain::Migration& v, kiln_db_migration* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_db_migration c{};
     c.size = sizeof(c);
@@ -83,8 +83,8 @@ kiln::sqlite::plain::Options ToCpp(const kiln_db_options* in) {
     v.autoCloseTimeoutMs = c.auto_close_timeout_ms;
     return v;
 }
-void FromCpp(const kiln::sqlite::plain::Options& v, kiln_db_options* out) {
-    (void)v;
+void FromCpp(const kiln::sqlite::plain::Options& v, kiln_db_options* out, bool defaults) {
+    (void)v; (void)defaults;
     if (!out) return;
     kiln_db_options c{};
     c.size = sizeof(c);
@@ -116,11 +116,11 @@ const kiln_db_options* FromCppTransient(const kiln::sqlite::plain::Options& v) {
 
 KILN_API void kiln_db_migration_init(kiln_db_migration* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::sqlite::plain::Migration{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::sqlite::plain::Migration{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_db_options_init(kiln_db_options* s) {
     if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::sqlite::plain::Options{}, s); } KILN_CAPI_CATCH()
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::sqlite::plain::Options{}, s, true); } KILN_CAPI_CATCH()
 }
 
 KILN_API kiln_db_database* kiln_db_open(const kiln_db_options* options) {

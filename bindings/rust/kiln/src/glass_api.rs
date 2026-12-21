@@ -4,7 +4,6 @@
 #![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]
 use crate::{here, sys, CStrBuf, IntoCallback, Modifier};
 
-crate::__kiln_callback!(sys::kiln_glass_fn_color, (a0: sys::kiln_color) -> ());
 
 /// What a `*mut sys::kiln_glass_ink` can do.
 pub trait InkMethods: Copy {
@@ -105,7 +104,7 @@ pub fn menu(expanded: bool, on_dismiss_request: impl IntoCallback<sys::kiln_fn>,
     unsafe { sys::kiln_glass_menu(here(), expanded, on_dismiss_request.into_callback(), anchor.into_callback(), content.into_callback(), m.raw(), options) }
 }
 #[track_caller]
-pub fn menu_item(text: &str, on_click: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_glass_fn_color>, destructive: bool, enabled: bool) {
+pub fn menu_item(text: &str, on_click: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn_color>, destructive: bool, enabled: bool) {
     let text_c = CStrBuf::new(text);
     unsafe { sys::kiln_glass_menu_item(here(), text_c.ptr(), on_click.into_callback(), icon.into_callback(), destructive, enabled) }
 }

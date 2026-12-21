@@ -23,7 +23,6 @@ kiln::foundation::WindowInsets::FromState: parameter state: type std::shared_ptr
 kiln::foundation::BlurRadiusSpec::shader: field left at its default: type std::shared_ptr<const kiln::Function<kiln::gfx::Brush (const kiln::ui::Density &, kiln::ui::Size)>>
 kiln::gfx::ColorFilter::matrix: field left at its default: type std::array<float, 20>
 kiln::foundation::GraphicsLayerParams::outsetsPx: field left at its default: type std::array<int, 4>
-kiln::foundation::AnimatedContentTransitionScope::Sizes::targetSizes: field left at its default: type std::unordered_map<unsigned long, kiln::ui::IntSize>
 kiln::foundation::BasicTextOptions::styleProvider: field left at its default: type kiln::text::TextStyleScope
 kiln::foundation::InsetsContext::holder: field left at its default: pointer const ui::WindowInsetsHolder *
 kiln::foundation::LightPosition::state: field left at its default: pointer LightAnchorState *

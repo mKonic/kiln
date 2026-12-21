@@ -1,4 +1,5 @@
 //! Content written with the kiln crate, which tests/RustTests.cpp shows and touches.
+mod motion;
 mod parts;
 mod screen;
 

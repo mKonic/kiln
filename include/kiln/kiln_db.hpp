@@ -135,6 +135,6 @@ namespace kpp::db {
 
 
     inline Database open(Built<kiln_db_options> options) { return Database(kiln_db_open(options.get())); }
-    inline void observe(kiln_db_database* database, StringList tables, kiln_key input, Callback<kiln_db_fn_connection> work, Callback<kiln_fn_str> done_, kpp::Key key = {}) { kiln_db_observe(key, database, tables.data(), tables.size(), input, work.release(), done_.release()); }
+    inline void observe(kiln_db_database* database, StringList tables, kpp::Key input, Callback<kiln_db_fn_connection> work, Callback<kiln_fn_str> done_, kpp::Key key = {}) { kiln_db_observe(key, database, tables.data(), tables.size(), input, work.release(), done_.release()); }
 
 }

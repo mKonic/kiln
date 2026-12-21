@@ -75,6 +75,6 @@ namespace kpp::paging {
     }
 
 
-    inline Items remember_items(Built<kiln_paging_config> config, Callback<kiln_paging_fn_load> load, Words initial_key, kiln_key input, kpp::Key key = {}) { return Items(kiln_paging_remember_items(key, config.get(), load.release(), initial_key.c_str(), input)); }
+    inline Items remember_items(Built<kiln_paging_config> config, Callback<kiln_paging_fn_load> load, Words initial_key, kpp::Key input, kpp::Key key = {}) { return Items(kiln_paging_remember_items(key, config.get(), load.release(), initial_key.c_str(), input)); }
 
 }

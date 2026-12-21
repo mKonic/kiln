@@ -220,13 +220,13 @@ element! {
 impl Toolbar { pub fn arrange(mut self, a: Arrange) -> Self { self.arrange = a; self } }
 
 /// An icon where glass draws one in its own colour: `Tab::new("Home", icons::HOME)`.
-impl IntoCallback<sys::kiln_glass_fn_color> for Icon {
-    fn into_callback(self) -> sys::kiln_glass_fn_color { (move |c: Color| crate::icon(self).tint(c)).into_callback() }
+impl IntoCallback<sys::kiln_fn_color> for Icon {
+    fn into_callback(self) -> sys::kiln_fn_color { (move |c: Color| crate::icon(self).tint(c)).into_callback() }
 }
 /// The tabs of a [`tab_bar`]: each a label, and its icon or what draws one in the colour given.
-pub struct Tab { label: String, icon: sys::kiln_glass_fn_color }
+pub struct Tab { label: String, icon: sys::kiln_fn_color }
 impl Tab {
-    pub fn new(label: &str, icon: impl IntoCallback<sys::kiln_glass_fn_color>) -> Self { Tab { label: label.into(), icon: icon.into_callback() } }
+    pub fn new(label: &str, icon: impl IntoCallback<sys::kiln_fn_color>) -> Self { Tab { label: label.into(), icon: icon.into_callback() } }
 }
 element! {
     /// The chosen tab's mark lifts into a drop of glass while it moves and can be dragged along.
@@ -282,14 +282,14 @@ impl Menu {
 element! {
     /// Closes the menu once clicked.
     MenuItem menu_item(text: impl Display) |keep| {
-        text: *const std::ffi::c_char = keep.str(text.to_string()), on_click: sys::kiln_fn = Default::default(), icon: sys::kiln_glass_fn_color = Default::default(),
+        text: *const std::ffi::c_char = keep.str(text.to_string()), on_click: sys::kiln_fn = Default::default(), icon: sys::kiln_fn_color = Default::default(),
         destructive: bool = false, enabled: bool = true }
     |s| sys::kiln_glass_menu_item(s.key, s.text, s.on_click, s.icon, s.destructive, s.enabled)
 }
 impl MenuItem {
     pub fn on_click(mut self, f: impl FnMut() + 'static) -> Self { put(&mut self.on_click, f.into_callback()); self }
     /// An icon, or what draws one in the colour given.
-    pub fn icon(mut self, f: impl IntoCallback<sys::kiln_glass_fn_color>) -> Self { put(&mut self.icon, f.into_callback()); self }
+    pub fn icon(mut self, f: impl IntoCallback<sys::kiln_fn_color>) -> Self { put(&mut self.icon, f.into_callback()); self }
     /// Red: it takes something away.
     pub fn destructive(mut self) -> Self { self.destructive = true; self }
     pub fn enabled(mut self, on: bool) -> Self { self.enabled = on; self }

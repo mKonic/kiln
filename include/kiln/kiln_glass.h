@@ -30,7 +30,6 @@ typedef struct kiln_glass_tab kiln_glass_tab;
 /* Lists handed to callbacks (valid during the call) */
 
 /* Callbacks */
-typedef struct kiln_glass_fn_color { void (*call)(void* user, kiln_color a0); void* user; void (*drop)(void* user); } kiln_glass_fn_color;
 
 /* Nested optionals: set false keeps the default; set with value NULL is none. */
 
@@ -94,7 +93,7 @@ KILN_API void kiln_glass_sheet_options_init(kiln_glass_sheet_options* s);
 struct kiln_glass_tab {
     size_t size;
     const char* label;
-    kiln_glass_fn_color icon;
+    kiln_fn_color icon;
 };
 KILN_API void kiln_glass_tab_init(kiln_glass_tab* s);
 
@@ -121,7 +120,7 @@ KILN_API void kiln_glass_tab_bar(kiln_key key, int32_t selected, kiln_fn_int on_
 KILN_API void kiln_glass_switch(kiln_key key, bool checked, kiln_fn_bool on_checked_change, const kiln_modifier* m, bool enabled);
 KILN_API void kiln_glass_slider(kiln_key key, float value, kiln_fn_float on_value_change, const kiln_modifier* m, const kiln_glass_slider_options* options);
 KILN_API void kiln_glass_menu(kiln_key key, bool expanded, kiln_fn on_dismiss_request, kiln_fn anchor, kiln_fn content, const kiln_modifier* m, const kiln_glass_menu_options* options);
-KILN_API void kiln_glass_menu_item(kiln_key key, const char* text, kiln_fn on_click, kiln_glass_fn_color icon, bool destructive, bool enabled);
+KILN_API void kiln_glass_menu_item(kiln_key key, const char* text, kiln_fn on_click, kiln_fn_color icon, bool destructive, bool enabled);
 KILN_API void kiln_glass_sheet(kiln_key key, bool visible, kiln_fn on_dismiss_request, kiln_fn content, const kiln_glass_sheet_options* options);
 /* Glass.h */
 KILN_API void kiln_glass_local_look_current(kiln_key key, kiln_glass_look* out);

@@ -84,6 +84,20 @@ impl Keep {
     }
 }
 
+/// What a closure may give where kiln takes a pointer: the pointer, or what owns it.
+#[doc(hidden)]
+pub trait Answer<T> { type Kept: 'static; fn answer(self) -> (T, Self::Kept); }
+impl<T: 'static> Answer<*const T> for *const T { type Kept = (); fn answer(self) -> (*const T, ()) { (self, ()) } }
+impl<T: 'static> Answer<*mut T> for *mut T { type Kept = (); fn answer(self) -> (*mut T, ()) { (self, ()) } }
+impl Answer<*const std::ffi::c_char> for String {
+    type Kept = std::ffi::CString;
+    fn answer(self) -> (*const std::ffi::c_char, std::ffi::CString) { let s = crate::CStrBuf::new(&self); (s.ptr(), s.0) }
+}
+impl Answer<*const std::ffi::c_char> for &str {
+    type Kept = std::ffi::CString;
+    fn answer(self) -> (*const std::ffi::c_char, std::ffi::CString) { let s = crate::CStrBuf::new(self); (s.ptr(), s.0) }
+}
+
 /// A C struct made with chained settings.
 #[doc(hidden)]
 pub trait Built { type C: 'static; fn parts(self) -> (Self::C, Keep); }
@@ -128,12 +142,12 @@ pub trait CCallback: Copy { fn release(&mut self); }
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __kiln_element {
-    ($(#[$doc:meta])* $name:ident $func:ident $(<$($g:ident),*>)? ($($a:ident: $at:ty),*) |$keep:ident| { $($f:ident: $ft:ty = $fe:expr),* $(,)? } |$s:ident| $show:expr) => {
+    ($(#[$doc:meta])* $name:ident $func:ident $(<$($g:ident: $b:path),*>)? ($($a:ident: $at:ty),*) |$keep:ident| { $($f:ident: $ft:ty = $fe:expr),* $(,)? } |$s:ident| $show:expr) => {
         $(#[$doc])*
         pub struct $name { key: $crate::sys::kiln_key, modifier: $crate::Modifier, #[allow(dead_code)] keep: $crate::elements::Keep, $(pub(crate) $f: $ft),* }
         $(#[$doc])*
         #[track_caller]
-        pub fn $func $(<$($g: $crate::elements::Shown),*>)? ($($a: $at),*) -> $name {
+        pub fn $func $(<$($g: $b),*>)? ($($a: $at),*) -> $name {
             #[allow(unused_mut)]
             let mut $keep = $crate::elements::Keep::default();
             $(let $f: $ft = $fe;)*
