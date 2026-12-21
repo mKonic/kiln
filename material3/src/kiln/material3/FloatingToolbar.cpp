@@ -17,6 +17,7 @@
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
 #include "kiln/material3/tokens/StandardToolbarTokens.h"
 #include "kiln/material3/tokens/VibrantToolbarTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 #include "kiln/runtime/Saveable.h"
 #include "kiln/ui/Locals.h"
 
@@ -224,53 +225,55 @@ namespace kiln::material3 {
 
         // HorizontalFloatingToolbarLayout / VerticalFloatingToolbarLayout.
         void ToolbarLayout(bool vertical, const ui::Modifier& modifier, const LayoutParams& p, kiln::Function<void()> content) {
-            auto& c = *rt::Composition::Current();
-            const Dp shadow = AnimateDpAsState(p.expanded ? p.expandedShadowElevation : p.collapsedShadowElevation,
-                                               FloatingToolbarDefaults::animationSpec(), {}, rt::Key(7104));
-            ui::Modifier m = modifier;
-            if (p.behavior) m = p.behavior->FloatingScrollBehavior(std::move(m));
-            GraphicsLayerParams layer;
-            layer.shadowElevation = c.Read(ui::LocalDensity).ToPx(shadow);
-            layer.clipShape = p.shape;
-            layer.clip = true;
-            m = GraphicsLayer(std::move(m), layer);
-            m = vertical ? SizeIn(std::move(m), FloatingToolbarDefaults::ContainerSize, Dp::Unspecified(), Dp::Unspecified(), Dp::Unspecified())
-                         : SizeIn(std::move(m), Dp::Unspecified(), FloatingToolbarDefaults::ContainerSize, Dp::Unspecified(), Dp::Unspecified());
-            m = Padding(Background(std::move(m), p.colors.toolbarContainerColor, p.shape), p.contentPadding);
-            auto body = [p, vertical, content = std::move(content)] {
-                rt::Composition::Current()->Provide(LocalContentColor, p.colors.toolbarContentColor, [=] {
-                    const auto spec = FloatingToolbarDefaults::animationSpec();
-                    if (p.leading) {
-                        auto leading = p.leading;
-                        if (vertical)
-                            AnimatedVisibilityInColumn(p.expanded, {}, [leading] { Column({}, leading); },
-                                                       FloatingToolbarDefaults::verticalEnterTransition(ui::AlignmentV::Bottom()),
-                                                       FloatingToolbarDefaults::verticalExitTransition(ui::AlignmentV::Bottom()), rt::Key(1));
-                        else
-                            AnimatedVisibilityInRow(p.expanded, {}, [leading] { Row({}, leading); },
-                                                    FloatingToolbarDefaults::horizontalEnterTransition(ui::AlignmentH::Start()),
-                                                    FloatingToolbarDefaults::horizontalExitTransition(ui::AlignmentH::End()), rt::Key(1));
-                    }
-                    ui::Modifier inner = ToolbarActions({}, p.expanded, p.forceCollapse);
-                    inner = MinimumInteractiveBalancedPadding(std::move(inner), p.expanded && p.leading != nullptr, p.expanded && p.trailing != nullptr,
-                                                              Value(MotionSchemeKeyTokens::DefaultEffects));
-                    if (vertical) Column(inner, content, rt::Key(2));
-                    else Row(inner, content, rt::Key(2));
-                    if (p.trailing) {
-                        auto trailing = p.trailing;
-                        if (vertical)
-                            AnimatedVisibilityInColumn(p.expanded, {}, [trailing] { Column({}, trailing); },
-                                                       FloatingToolbarDefaults::verticalEnterTransition(ui::AlignmentV::Top()),
-                                                       FloatingToolbarDefaults::verticalExitTransition(ui::AlignmentV::Top()), rt::Key(3));
-                        else
-                            AnimatedVisibilityInRow(p.expanded, {}, [trailing] { Row({}, trailing); },
-                                                    FloatingToolbarDefaults::horizontalEnterTransition(ui::AlignmentH::End()),
-                                                    FloatingToolbarDefaults::horizontalExitTransition(ui::AlignmentH::Start()), rt::Key(3));
-                    }
-                });
-            };
-            if (vertical) Column(m, Arrangement::Center(), ui::AlignmentH::CenterHorizontally(), body);
-            else Row(m, Arrangement::Center(), ui::AlignmentV::CenterVertically(), body);
+            internal::Restartable([=] {
+                auto& c = *rt::Composition::Current();
+                const Dp shadow = AnimateDpAsState(p.expanded ? p.expandedShadowElevation : p.collapsedShadowElevation,
+                                                   FloatingToolbarDefaults::animationSpec(), {}, rt::Key(7104));
+                ui::Modifier m = modifier;
+                if (p.behavior) m = p.behavior->FloatingScrollBehavior(std::move(m));
+                GraphicsLayerParams layer;
+                layer.shadowElevation = c.Read(ui::LocalDensity).ToPx(shadow);
+                layer.clipShape = p.shape;
+                layer.clip = true;
+                m = GraphicsLayer(std::move(m), layer);
+                m = vertical ? SizeIn(std::move(m), FloatingToolbarDefaults::ContainerSize, Dp::Unspecified(), Dp::Unspecified(), Dp::Unspecified())
+                             : SizeIn(std::move(m), Dp::Unspecified(), FloatingToolbarDefaults::ContainerSize, Dp::Unspecified(), Dp::Unspecified());
+                m = Padding(Background(std::move(m), p.colors.toolbarContainerColor, p.shape), p.contentPadding);
+                auto body = [p, vertical, content = std::move(content)] {
+                    rt::Composition::Current()->Provide(LocalContentColor, p.colors.toolbarContentColor, [=] {
+                        const auto spec = FloatingToolbarDefaults::animationSpec();
+                        if (p.leading) {
+                            auto leading = p.leading;
+                            if (vertical)
+                                AnimatedVisibilityInColumn(p.expanded, {}, [leading] { Column({}, leading); },
+                                                           FloatingToolbarDefaults::verticalEnterTransition(ui::AlignmentV::Bottom()),
+                                                           FloatingToolbarDefaults::verticalExitTransition(ui::AlignmentV::Bottom()), rt::Key(1));
+                            else
+                                AnimatedVisibilityInRow(p.expanded, {}, [leading] { Row({}, leading); },
+                                                        FloatingToolbarDefaults::horizontalEnterTransition(ui::AlignmentH::Start()),
+                                                        FloatingToolbarDefaults::horizontalExitTransition(ui::AlignmentH::End()), rt::Key(1));
+                        }
+                        ui::Modifier inner = ToolbarActions({}, p.expanded, p.forceCollapse);
+                        inner = MinimumInteractiveBalancedPadding(std::move(inner), p.expanded && p.leading != nullptr, p.expanded && p.trailing != nullptr,
+                                                                  Value(MotionSchemeKeyTokens::DefaultEffects));
+                        if (vertical) Column(inner, content, rt::Key(2));
+                        else Row(inner, content, rt::Key(2));
+                        if (p.trailing) {
+                            auto trailing = p.trailing;
+                            if (vertical)
+                                AnimatedVisibilityInColumn(p.expanded, {}, [trailing] { Column({}, trailing); },
+                                                           FloatingToolbarDefaults::verticalEnterTransition(ui::AlignmentV::Top()),
+                                                           FloatingToolbarDefaults::verticalExitTransition(ui::AlignmentV::Top()), rt::Key(3));
+                            else
+                                AnimatedVisibilityInRow(p.expanded, {}, [trailing] { Row({}, trailing); },
+                                                        FloatingToolbarDefaults::horizontalEnterTransition(ui::AlignmentH::End()),
+                                                        FloatingToolbarDefaults::horizontalExitTransition(ui::AlignmentH::Start()), rt::Key(3));
+                        }
+                    });
+                };
+                if (vertical) Column(m, Arrangement::Center(), ui::AlignmentH::CenterHorizontally(), body);
+                else Row(m, Arrangement::Center(), ui::AlignmentV::CenterVertically(), body);
+            });
         }
 
         struct FabLayoutParams {

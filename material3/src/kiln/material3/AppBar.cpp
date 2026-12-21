@@ -22,6 +22,7 @@
 #include "kiln/material3/tokens/BottomAppBarTokens.h"
 #include "kiln/material3/tokens/FabSecondaryContainerTokens.h"
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 #include "kiln/runtime/Saveable.h"
 #include "kiln/ui/ColorSpace.h"
 #include "kiln/ui/Locals.h"
@@ -401,42 +402,44 @@ namespace kiln::material3 {
         };
 
         void SingleRowTopAppBar(const ui::Modifier& modifier, const SingleRowParams& p) {
-            auto& c = *rt::Composition::Current();
-            const auto behavior = p.scrollBehavior;
-            const TopAppBarColors colors = p.colors;
-            // The container colour flips once content scrolls under the bar (derivedStateOf: the
-            // bar recomposes then, not every scroll frame), and animates there.
-            auto& target = c.RememberNew<rt::Derived<Color>>(rt::Keys(behavior.get(), colors.containerColor.argb, colors.scrolledContainerColor.argb), {},
-                                                             [behavior, colors] {
-                                                                 const float overlapping = behavior ? behavior->State().OverlappedFraction() : 0.0f;
-                                                                 return colors.ContainerColor(overlapping > 0.01f ? 1.0f : 0.0f);
-                                                             });
-            const Color containerColor = AnimateColorAsState(target.Get(), Value(MotionSchemeKeyTokens::DefaultEffects));
-            ui::Modifier m = AppBarDrag(modifier, behavior);
-            m = DrawBehind(std::move(m), [containerColor](ui::DrawScope& d) { if (containerColor.Specified()) d.DrawRect(containerColor, {}, d.GetSize()); });
-            m = Semantics(std::move(m), [](ui::SemanticsConfiguration& s) { s.isTraversalGroup = true; });
-            m = PointerInput(std::move(m), rt::Keys(), [](PointerInputScope& s) { return Nothing(s); });
-            LayoutParams lp;
-            lp.scrolledOffset = [behavior] { return behavior ? behavior->State().HeightOffset() : 0.0f; };
-            lp.navigationIconContentColor = colors.navigationIconContentColor;
-            lp.titleContentColor = colors.titleContentColor;
-            lp.actionIconContentColor = colors.actionIconContentColor;
-            lp.subtitleContentColor = colors.subtitleContentColor;
-            lp.title = p.title;
-            lp.titleTextStyle = p.titleTextStyle;
-            lp.subtitle = p.subtitle;
-            lp.subtitleTextStyle = p.subtitleTextStyle;
-            lp.titleAlpha = [] { return 1.0f; };
-            lp.titleArrangement = TopAppBarPolicy::TitleArrangement::Center;
-            lp.titleHorizontalAlignment = p.titleHorizontalAlignment;
-            lp.navigationIcon = p.navigationIcon;
-            lp.actions = ActionsRow(p.actions);
-            lp.height = p.expandedHeight;
-            lp.contentPadding = p.contentPadding;
-            const WindowInsets insets = p.windowInsets;
-            Box(m, Alignment::TopStart(), false, [lp, insets, behavior] {
-                // Clipped after the padding, so the title does not show over the inset.
-                TopAppBarLayout(AdjustHeightOffsetLimit(ClipToBounds(WindowInsetsPadding({}, insets)), behavior), lp);
+            internal::Restartable([=] {
+                auto& c = *rt::Composition::Current();
+                const auto behavior = p.scrollBehavior;
+                const TopAppBarColors colors = p.colors;
+                // The container colour flips once content scrolls under the bar (derivedStateOf: the
+                // bar recomposes then, not every scroll frame), and animates there.
+                auto& target = c.RememberNew<rt::Derived<Color>>(rt::Keys(behavior.get(), colors.containerColor.argb, colors.scrolledContainerColor.argb), {},
+                                                                 [behavior, colors] {
+                                                                     const float overlapping = behavior ? behavior->State().OverlappedFraction() : 0.0f;
+                                                                     return colors.ContainerColor(overlapping > 0.01f ? 1.0f : 0.0f);
+                                                                 });
+                const Color containerColor = AnimateColorAsState(target.Get(), Value(MotionSchemeKeyTokens::DefaultEffects));
+                ui::Modifier m = AppBarDrag(modifier, behavior);
+                m = DrawBehind(std::move(m), [containerColor](ui::DrawScope& d) { if (containerColor.Specified()) d.DrawRect(containerColor, {}, d.GetSize()); });
+                m = Semantics(std::move(m), [](ui::SemanticsConfiguration& s) { s.isTraversalGroup = true; });
+                m = PointerInput(std::move(m), rt::Keys(), [](PointerInputScope& s) { return Nothing(s); });
+                LayoutParams lp;
+                lp.scrolledOffset = [behavior] { return behavior ? behavior->State().HeightOffset() : 0.0f; };
+                lp.navigationIconContentColor = colors.navigationIconContentColor;
+                lp.titleContentColor = colors.titleContentColor;
+                lp.actionIconContentColor = colors.actionIconContentColor;
+                lp.subtitleContentColor = colors.subtitleContentColor;
+                lp.title = p.title;
+                lp.titleTextStyle = p.titleTextStyle;
+                lp.subtitle = p.subtitle;
+                lp.subtitleTextStyle = p.subtitleTextStyle;
+                lp.titleAlpha = [] { return 1.0f; };
+                lp.titleArrangement = TopAppBarPolicy::TitleArrangement::Center;
+                lp.titleHorizontalAlignment = p.titleHorizontalAlignment;
+                lp.navigationIcon = p.navigationIcon;
+                lp.actions = ActionsRow(p.actions);
+                lp.height = p.expandedHeight;
+                lp.contentPadding = p.contentPadding;
+                const WindowInsets insets = p.windowInsets;
+                Box(m, Alignment::TopStart(), false, [lp, insets, behavior] {
+                    // Clipped after the padding, so the title does not show over the inset.
+                    TopAppBarLayout(AdjustHeightOffsetLimit(ClipToBounds(WindowInsetsPadding({}, insets)), behavior), lp);
+                });
             });
         }
 

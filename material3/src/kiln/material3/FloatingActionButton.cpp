@@ -19,6 +19,7 @@
 #include "kiln/material3/tokens/FabSmallTokens.h"
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
 #include "kiln/material3/tokens/TypographyKeyTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 
 namespace kiln::material3 {
     using namespace tokens;
@@ -66,22 +67,24 @@ namespace kiln::material3 {
         }
         void Fab(kiln::Function<void()> click, const ui::Modifier& m, const FloatingActionButtonOptions& o,
                  const Metrics& metrics, kiln::Function<void()> content) {
-            const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
-            const auto elevation = o.elevation.value_or(FloatingActionButtonDefaults::elevation());
-            SurfaceOptions surface;
-            surface.shape = o.shape ? o.shape : metrics.shape;
-            surface.color = o.containerColor.value_or(FloatingActionButtonDefaults::containerColor());
-            surface.contentColor = o.contentColor ? *o.contentColor : ContentColorFor(*surface.color);
-            surface.tonalElevation = elevation.TonalElevation();
-            surface.shadowElevation = ShadowElevation(elevation, source);
-            const auto modifier = Semantics(m, [](ui::SemanticsConfiguration& c) { c.role = ui::Role::Button; });
-            const auto foreground = *surface.contentColor;
-            const auto style = Value(metrics.font);
-            Surface(std::move(click), modifier, surface, [=] {
-                internal::ProvideContentColorTextStyle(foreground, style, [=] {
-                    Box(DefaultMinSize({}, metrics.width, metrics.height), ui::Alignment::Center(), false, content);
-                });
-            }, true, source);
+            internal::Restartable([=] {
+                const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
+                const auto elevation = o.elevation.value_or(FloatingActionButtonDefaults::elevation());
+                SurfaceOptions surface;
+                surface.shape = o.shape ? o.shape : metrics.shape;
+                surface.color = o.containerColor.value_or(FloatingActionButtonDefaults::containerColor());
+                surface.contentColor = o.contentColor ? *o.contentColor : ContentColorFor(*surface.color);
+                surface.tonalElevation = elevation.TonalElevation();
+                surface.shadowElevation = ShadowElevation(elevation, source);
+                const auto modifier = Semantics(m, [](ui::SemanticsConfiguration& c) { c.role = ui::Role::Button; });
+                const auto foreground = *surface.contentColor;
+                const auto style = Value(metrics.font);
+                Surface(std::move(click), modifier, surface, [=] {
+                    internal::ProvideContentColorTextStyle(foreground, style, [=] {
+                        Box(DefaultMinSize({}, metrics.width, metrics.height), ui::Alignment::Center(), false, content);
+                    });
+                }, true, source);
+            });
         }
         void IconFab(kiln::Function<void()> click, const ui::Modifier& m, const FloatingActionButtonOptions& o,
                      kiln::Function<void()> content, FabSize size) {
@@ -121,44 +124,46 @@ namespace kiln::material3 {
         };
         void ExpandableFab(kiln::Function<void()> text, kiln::Function<void()> icon, kiln::Function<void()> click,
                            const ui::Modifier& m, bool expanded, const FloatingActionButtonOptions& o, FabSize size) {
-            const auto metrics = ExtendedMetrics(size);
-            auto outer = metrics;
-            outer.width = size == FabSize::Baseline ? FabBaselineTokens::ContainerWidth : Dp::Unspecified();
-            if (size != FabSize::Baseline) outer.height = Dp::Unspecified();
-            Fab(std::move(click), m, o, outer, [=] {
-                if (size == FabSize::Baseline) {
-                    const auto enter = FadeIn(Value(MotionSchemeKeyTokens::DefaultEffects)) +
-                        ExpandHorizontally(Value(MotionSchemeKeyTokens::FastSpatial), ui::AlignmentH::Start());
-                    const auto exit = FadeOut(Value(MotionSchemeKeyTokens::FastEffects)) +
-                        ShrinkHorizontally(Value(MotionSchemeKeyTokens::DefaultSpatial), ui::AlignmentH::Start());
-                    Row(Padding(SizeIn({}, expanded ? metrics.width : FabBaselineTokens::ContainerWidth, Dp::Unspecified(), Dp::Unspecified(), Dp::Unspecified()),
-                                PaddingValues{ expanded ? metrics.start : Dp(0), Dp(0), expanded ? metrics.end : Dp(0), Dp(0) }),
-                        expanded ? Arrangement::Start() : Arrangement::Center(), ui::AlignmentV::CenterVertically(), [=] {
-                        icon();
-                        AnimatedVisibilityInRow(expanded, {}, [=] {
-                            Row(ClearAndSetSemantics({}, [](ui::SemanticsConfiguration&) {}), [=] {
-                                Spacer(Width({}, metrics.iconGap)); text();
-                            });
-                        }, enter, exit);
-                    });
-                } else {
-                    auto& t = UpdateTransition<float>(expanded ? 1.0f : 0.0f);
-                    const auto spatial = Value(MotionSchemeKeyTokens::FastSpatial), effects = Value(MotionSchemeKeyTokens::FastEffects);
-                    const float progress = AnimateFloat<float>(t, [](float x) { return x; }, [spatial](const auto&) { return spatial; });
-                    const float alpha = AnimateFloat<float>(t, [](float x) { return x; }, [effects](const auto&) { return effects; });
-                    const bool collapsed = t.CurrentState() == 0 && !t.IsRunning();
-                    auto row = ui::Modifier{}.With<WidthNode>(WidthParams{ metrics.width, progress });
-                    row = Padding(SizeIn(row, metrics.width, metrics.height, Dp::Unspecified(), Dp::Unspecified()),
-                                  PaddingValues{ metrics.start, Dp(0), metrics.end, Dp(0) });
-                    Row(row, Arrangement::Start(), ui::AlignmentV::CenterVertically(), [=] {
-                        icon();
-                        if (!collapsed) {
-                            Row(Alpha(ClearAndSetSemantics({}, [](ui::SemanticsConfiguration&) {}), alpha), [=] {
-                                Spacer(Width({}, metrics.iconGap)); text();
-                            });
-                        }
-                    });
-                }
+            internal::Restartable([=] {
+                const auto metrics = ExtendedMetrics(size);
+                auto outer = metrics;
+                outer.width = size == FabSize::Baseline ? FabBaselineTokens::ContainerWidth : Dp::Unspecified();
+                if (size != FabSize::Baseline) outer.height = Dp::Unspecified();
+                Fab(std::move(click), m, o, outer, [=] {
+                    if (size == FabSize::Baseline) {
+                        const auto enter = FadeIn(Value(MotionSchemeKeyTokens::DefaultEffects)) +
+                            ExpandHorizontally(Value(MotionSchemeKeyTokens::FastSpatial), ui::AlignmentH::Start());
+                        const auto exit = FadeOut(Value(MotionSchemeKeyTokens::FastEffects)) +
+                            ShrinkHorizontally(Value(MotionSchemeKeyTokens::DefaultSpatial), ui::AlignmentH::Start());
+                        Row(Padding(SizeIn({}, expanded ? metrics.width : FabBaselineTokens::ContainerWidth, Dp::Unspecified(), Dp::Unspecified(), Dp::Unspecified()),
+                                    PaddingValues{ expanded ? metrics.start : Dp(0), Dp(0), expanded ? metrics.end : Dp(0), Dp(0) }),
+                            expanded ? Arrangement::Start() : Arrangement::Center(), ui::AlignmentV::CenterVertically(), [=] {
+                            icon();
+                            AnimatedVisibilityInRow(expanded, {}, [=] {
+                                Row(ClearAndSetSemantics({}, [](ui::SemanticsConfiguration&) {}), [=] {
+                                    Spacer(Width({}, metrics.iconGap)); text();
+                                });
+                            }, enter, exit);
+                        });
+                    } else {
+                        auto& t = UpdateTransition<float>(expanded ? 1.0f : 0.0f);
+                        const auto spatial = Value(MotionSchemeKeyTokens::FastSpatial), effects = Value(MotionSchemeKeyTokens::FastEffects);
+                        const float progress = AnimateFloat<float>(t, [](float x) { return x; }, [spatial](const auto&) { return spatial; });
+                        const float alpha = AnimateFloat<float>(t, [](float x) { return x; }, [effects](const auto&) { return effects; });
+                        const bool collapsed = t.CurrentState() == 0 && !t.IsRunning();
+                        auto row = ui::Modifier{}.With<WidthNode>(WidthParams{ metrics.width, progress });
+                        row = Padding(SizeIn(row, metrics.width, metrics.height, Dp::Unspecified(), Dp::Unspecified()),
+                                      PaddingValues{ metrics.start, Dp(0), metrics.end, Dp(0) });
+                        Row(row, Arrangement::Start(), ui::AlignmentV::CenterVertically(), [=] {
+                            icon();
+                            if (!collapsed) {
+                                Row(Alpha(ClearAndSetSemantics({}, [](ui::SemanticsConfiguration&) {}), alpha), [=] {
+                                    Spacer(Width({}, metrics.iconGap)); text();
+                                });
+                            }
+                        });
+                    }
+                });
             });
         }
     }

@@ -11,6 +11,7 @@
 #include "kiln/material3/tokens/FilledCardTokens.h"
 #include "kiln/material3/tokens/ElevatedCardTokens.h"
 #include "kiln/material3/tokens/OutlinedCardTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 
 namespace kiln::material3 {
     using namespace foundation;
@@ -40,21 +41,23 @@ namespace kiln::material3 {
             return CardDefaults::cardColors();
         }
         void Impl(Kind kind, bool clickable, kiln::Function<void()> click, const ui::Modifier& modifier, const CardOptions& options, kiln::Function<void()> content) {
-            const bool enabled = !clickable || options.enabled;
-            const auto colors = options.colors.value_or(Colors(kind));
-            const auto elevation = options.elevation.value_or(kind == Kind::Elevated ? CardDefaults::elevatedCardElevation() :
-                                                              kind == Kind::Outlined ? CardDefaults::outlinedCardElevation() : CardDefaults::cardElevation());
-            const auto source = clickable ? (options.interactionSource ? options.interactionSource : RememberInteractionSource()) : nullptr;
-            SurfaceOptions surface;
-            surface.shape = options.shape ? options.shape : kind == Kind::Elevated ? CardDefaults::elevatedShape() :
-                                                           kind == Kind::Outlined ? CardDefaults::outlinedShape() : CardDefaults::shape();
-            surface.color = colors.ContainerColor(enabled);
-            surface.contentColor = colors.ContentColor(enabled);
-            surface.shadowElevation = ShadowElevation(elevation, enabled, source);
-            surface.border = options.border ? *options.border : kind == Kind::Outlined ? std::optional(CardDefaults::outlinedCardBorder(enabled)) : std::nullopt;
-            auto column = [content = std::move(content)] { Column({}, content); };
-            if (clickable) Surface(std::move(click), modifier, surface, column, enabled, source);
-            else Surface(modifier, surface, column);
+            internal::Restartable([=] {
+                const bool enabled = !clickable || options.enabled;
+                const auto colors = options.colors.value_or(Colors(kind));
+                const auto elevation = options.elevation.value_or(kind == Kind::Elevated ? CardDefaults::elevatedCardElevation() :
+                                                                  kind == Kind::Outlined ? CardDefaults::outlinedCardElevation() : CardDefaults::cardElevation());
+                const auto source = clickable ? (options.interactionSource ? options.interactionSource : RememberInteractionSource()) : nullptr;
+                SurfaceOptions surface;
+                surface.shape = options.shape ? options.shape : kind == Kind::Elevated ? CardDefaults::elevatedShape() :
+                                                               kind == Kind::Outlined ? CardDefaults::outlinedShape() : CardDefaults::shape();
+                surface.color = colors.ContainerColor(enabled);
+                surface.contentColor = colors.ContentColor(enabled);
+                surface.shadowElevation = ShadowElevation(elevation, enabled, source);
+                surface.border = options.border ? *options.border : kind == Kind::Outlined ? std::optional(CardDefaults::outlinedCardBorder(enabled)) : std::nullopt;
+                auto column = [content = std::move(content)] { Column({}, content); };
+                if (clickable) Surface(std::move(click), modifier, surface, column, enabled, source);
+                else Surface(modifier, surface, column);
+            });
         }
         CardElevation WithElevations(const CardElevation& defaults, std::optional<Dp> elevation, std::optional<Dp> pressed,
                                       std::optional<Dp> focused, std::optional<Dp> hovered, std::optional<Dp> dragged,

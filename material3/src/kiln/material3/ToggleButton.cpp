@@ -8,6 +8,7 @@
 #include "kiln/material3/Text.h"
 #include "kiln/material3/internal/InteractionShape.h"
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 
 namespace kiln::material3 {
 
@@ -32,39 +33,41 @@ namespace kiln::material3 {
         }
         void ToggleImpl(bool checked, kiln::Function<void(bool)> onCheckedChange, const ui::Modifier& modifier,
                         const ToggleButtonOptions& options, kiln::Function<void()> content, Variant variant) {
-            auto source = options.interactionSource ? options.interactionSource : foundation::RememberInteractionSource();
-            const auto colors = options.colors ? *options.colors : Colors(variant);
-            const auto elevation = options.elevation ? *options.elevation : Elevation(variant);
-            const auto shapes = options.shapes ? *options.shapes : ToggleButtonDefaults::shapesFor(options.buttonSize);
-            auto border = options.border ? *options.border : variant == Variant::Outlined
-                ? OutlinedToggleButtonDefaults::border(options.enabled, checked) : std::nullopt;
-            const auto padding = options.contentPadding ? *options.contentPadding
-                : ToggleButtonDefaults::contentPaddingFor(options.buttonSize, bool(options.icon));
-            const ui::Dp height = options.buttonSize.height;
-            SurfaceOptions surface;
-            surface.color = colors.ContainerColor(options.enabled, checked);
-            surface.contentColor = colors.ContentColor(options.enabled, checked);
-            surface.shadowElevation = elevation ? ShadowElevation(*elevation, options.enabled, source) : ui::Dp(0);
-            surface.shape = internal::ShapeByInteraction(shapes.shape, shapes.pressedShape, shapes.checkedShape,
-                                                         source->IsPressed(), checked, Value(tokens::MotionSchemeKeyTokens::FastSpatial));
-            surface.border = internal::AnimateBorderStrokeAsState(border);
-            const auto label = ButtonDefaults::textStyleFor(height);
-            const auto iconSize = ButtonDefaults::iconSizeFor(height), iconSpacing = ButtonDefaults::iconSpacingFor(height);
-            const ui::Color foreground = *surface.contentColor;
-            const auto m = foundation::Semantics(modifier, [](ui::SemanticsConfiguration& c) { c.role = ui::Role::Checkbox; });
-            Surface(checked, std::move(onCheckedChange), m, surface,
-                    [foreground, label, height, padding, icon = options.icon, iconSize, iconSpacing, content = std::move(content)] {
-                internal::ProvideContentColorTextStyle(foreground, label, [=] {
-                    foundation::Row(foundation::Padding(foundation::DefaultMinSize({}, ui::Dp::Unspecified(), height), padding),
-                                    foundation::Arrangement::Center(), ui::AlignmentV::CenterVertically(), [=] {
-                        if (icon) {
-                            foundation::Box(foundation::SizeMod({}, iconSize, iconSize), ui::Alignment::Center(), true, icon);
-                            foundation::Spacer(foundation::Width({}, iconSpacing));
-                        }
-                        content();
+            internal::Restartable([=] {
+                auto source = options.interactionSource ? options.interactionSource : foundation::RememberInteractionSource();
+                const auto colors = options.colors ? *options.colors : Colors(variant);
+                const auto elevation = options.elevation ? *options.elevation : Elevation(variant);
+                const auto shapes = options.shapes ? *options.shapes : ToggleButtonDefaults::shapesFor(options.buttonSize);
+                auto border = options.border ? *options.border : variant == Variant::Outlined
+                    ? OutlinedToggleButtonDefaults::border(options.enabled, checked) : std::nullopt;
+                const auto padding = options.contentPadding ? *options.contentPadding
+                    : ToggleButtonDefaults::contentPaddingFor(options.buttonSize, bool(options.icon));
+                const ui::Dp height = options.buttonSize.height;
+                SurfaceOptions surface;
+                surface.color = colors.ContainerColor(options.enabled, checked);
+                surface.contentColor = colors.ContentColor(options.enabled, checked);
+                surface.shadowElevation = elevation ? ShadowElevation(*elevation, options.enabled, source) : ui::Dp(0);
+                surface.shape = internal::ShapeByInteraction(shapes.shape, shapes.pressedShape, shapes.checkedShape,
+                                                             source->IsPressed(), checked, Value(tokens::MotionSchemeKeyTokens::FastSpatial));
+                surface.border = internal::AnimateBorderStrokeAsState(border);
+                const auto label = ButtonDefaults::textStyleFor(height);
+                const auto iconSize = ButtonDefaults::iconSizeFor(height), iconSpacing = ButtonDefaults::iconSpacingFor(height);
+                const ui::Color foreground = *surface.contentColor;
+                const auto m = foundation::Semantics(modifier, [](ui::SemanticsConfiguration& c) { c.role = ui::Role::Checkbox; });
+                Surface(checked, std::move(onCheckedChange), m, surface,
+                        [foreground, label, height, padding, icon = options.icon, iconSize, iconSpacing, content = std::move(content)] {
+                    internal::ProvideContentColorTextStyle(foreground, label, [=] {
+                        foundation::Row(foundation::Padding(foundation::DefaultMinSize({}, ui::Dp::Unspecified(), height), padding),
+                                        foundation::Arrangement::Center(), ui::AlignmentV::CenterVertically(), [=] {
+                            if (icon) {
+                                foundation::Box(foundation::SizeMod({}, iconSize, iconSize), ui::Alignment::Center(), true, icon);
+                                foundation::Spacer(foundation::Width({}, iconSpacing));
+                            }
+                            content();
+                        });
                     });
-                });
-            }, options.enabled, source);
+                }, options.enabled, source);
+            });
         }
     }
 

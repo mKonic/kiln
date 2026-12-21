@@ -20,6 +20,7 @@
 #include "kiln/material3/tokens/ShapeTokens.h"
 #include "kiln/material3/tokens/StandardMenuTokens.h"
 #include "kiln/material3/tokens/VibrantMenuTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 
 namespace kiln::material3 {
     using namespace foundation;
@@ -136,68 +137,70 @@ namespace kiln::material3 {
         // The expressive item (Menu.kt's private DropdownMenuItemContent).
         void ExpressiveItemContent(bool selected, kiln::Function<void()> onClick, kiln::Function<void()> text, const Modifier& modifier,
                                    const MenuItemOptions& o, ItemColors colors, const MenuItemShapes& shapes) {
-            auto& c = *rt::Composition::Current();
-            const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
-            const anim::SpecPtr expandAndShrinkSpec = Value(MotionSchemeKeyTokens::FastSpatial), fadeSpec = Value(MotionSchemeKeyTokens::FastEffects),
-                                morphSpec = Value(MotionSchemeKeyTokens::FastSpatial), colorSpec = Value(MotionSchemeKeyTokens::FastEffects);
-            const Color container = AnimateColorAsState(colors.container, colorSpec);
-            const ShapePtr itemShape = ItemShapeByInteraction(shapes, selected, morphSpec);
-            const bool hasLeadingIcon = bool(o.leadingIcon) || bool(o.selectedLeadingIcon);
-            const bool hasTrailingContent = bool(o.trailingContent);
-            Arrangement arrangement = o.horizontalArrangement ? *o.horizontalArrangement : MenuDefaults::DropdownMenuItemHorizontalArrangement();
-            if (dynamic_cast<const MenuArrangementPolicy*>(arrangement.policy.get()))
-                arrangement = ItemHorizontalArrangement(hasLeadingIcon, hasTrailingContent);
-            const PaddingValues contentPadding = o.contentPadding ? *o.contentPadding : MenuDefaults::DropdownMenuSelectableItemContentPadding();
-            (void)c;
+            internal::Restartable([=] {
+                auto& c = *rt::Composition::Current();
+                const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
+                const anim::SpecPtr expandAndShrinkSpec = Value(MotionSchemeKeyTokens::FastSpatial), fadeSpec = Value(MotionSchemeKeyTokens::FastEffects),
+                                    morphSpec = Value(MotionSchemeKeyTokens::FastSpatial), colorSpec = Value(MotionSchemeKeyTokens::FastEffects);
+                const Color container = AnimateColorAsState(colors.container, colorSpec);
+                const ShapePtr itemShape = ItemShapeByInteraction(shapes, selected, morphSpec);
+                const bool hasLeadingIcon = bool(o.leadingIcon) || bool(o.selectedLeadingIcon);
+                const bool hasTrailingContent = bool(o.trailingContent);
+                Arrangement arrangement = o.horizontalArrangement ? *o.horizontalArrangement : MenuDefaults::DropdownMenuItemHorizontalArrangement();
+                if (dynamic_cast<const MenuArrangementPolicy*>(arrangement.policy.get()))
+                    arrangement = ItemHorizontalArrangement(hasLeadingIcon, hasTrailingContent);
+                const PaddingValues contentPadding = o.contentPadding ? *o.contentPadding : MenuDefaults::DropdownMenuSelectableItemContentPadding();
+                (void)c;
 
-            SurfaceOptions surface;
-            surface.shape = itemShape;
-            surface.color = container;
-            const Modifier m = Padding(FillMax(modifier, Axis::Horizontal),
-                                       o.supportingText ? DropdownMenuSelectableItemWithSupportTextPadding : DropdownMenuSelectableItemPadding);
-            auto body = [=] {
-                ProvideTextStyle(MaterialTheme::typography().labelLarge, [=] {
-                    const Modifier row = Padding(SizeIn({}, DropdownMenuItemDefaultMinWidth, SegmentedMenuTokens::Item, DropdownMenuItemDefaultMaxWidth,
-                                                        Dp::Unspecified()),
-                                                 contentPadding);
-                    Row(row, arrangement, AlignmentV::CenterVertically(), [&] {
-                        if (hasLeadingIcon) {
-                            ProvideContentColor(colors.leadingIcon, [&] {
-                                Box({}, Alignment::Center(), false, [&] {
-                                    if (o.selectedLeadingIcon) {
-                                        if (!o.leadingIcon) {
-                                            AnimatedVisibility(selected, {}, [&] { WrappedLeadingIcon(o.selectedLeadingIcon); },
-                                                               ExpandHorizontally(expandAndShrinkSpec) + FadeIn(fadeSpec),
-                                                               ShrinkHorizontally(expandAndShrinkSpec) + FadeOut(fadeSpec));
-                                        } else if (selected) {
-                                            WrappedLeadingIcon(o.selectedLeadingIcon);
+                SurfaceOptions surface;
+                surface.shape = itemShape;
+                surface.color = container;
+                const Modifier m = Padding(FillMax(modifier, Axis::Horizontal),
+                                           o.supportingText ? DropdownMenuSelectableItemWithSupportTextPadding : DropdownMenuSelectableItemPadding);
+                auto body = [=] {
+                    ProvideTextStyle(MaterialTheme::typography().labelLarge, [=] {
+                        const Modifier row = Padding(SizeIn({}, DropdownMenuItemDefaultMinWidth, SegmentedMenuTokens::Item, DropdownMenuItemDefaultMaxWidth,
+                                                            Dp::Unspecified()),
+                                                     contentPadding);
+                        Row(row, arrangement, AlignmentV::CenterVertically(), [&] {
+                            if (hasLeadingIcon) {
+                                ProvideContentColor(colors.leadingIcon, [&] {
+                                    Box({}, Alignment::Center(), false, [&] {
+                                        if (o.selectedLeadingIcon) {
+                                            if (!o.leadingIcon) {
+                                                AnimatedVisibility(selected, {}, [&] { WrappedLeadingIcon(o.selectedLeadingIcon); },
+                                                                   ExpandHorizontally(expandAndShrinkSpec) + FadeIn(fadeSpec),
+                                                                   ShrinkHorizontally(expandAndShrinkSpec) + FadeOut(fadeSpec));
+                                            } else if (selected) {
+                                                WrappedLeadingIcon(o.selectedLeadingIcon);
+                                            } else {
+                                                WrappedLeadingIcon(o.leadingIcon);
+                                            }
                                         } else {
                                             WrappedLeadingIcon(o.leadingIcon);
                                         }
-                                    } else {
-                                        WrappedLeadingIcon(o.leadingIcon);
-                                    }
+                                    });
+                                });
+                            }
+                            // Weighted without filling: measured after the icons, in the space they
+                            // leave, at its own width when it fits.
+                            ProvideContentColor(colors.text, [&] {
+                                Box(Weight({}, 1, false), Alignment::CenterStart(), false, [&] {
+                                    if (o.supportingText) LabelWithSupportingText(o.supportingText, text);
+                                    else text();
                                 });
                             });
-                        }
-                        // Weighted without filling: measured after the icons, in the space they
-                        // leave, at its own width when it fits.
-                        ProvideContentColor(colors.text, [&] {
-                            Box(Weight({}, 1, false), Alignment::CenterStart(), false, [&] {
-                                if (o.supportingText) LabelWithSupportingText(o.supportingText, text);
-                                else text();
-                            });
+                            if (hasTrailingContent) {
+                                ProvideContentColor(colors.trailingContent, [&] {
+                                    Box(DefaultMinSize({}, SegmentedMenuTokens::ItemTrailingIconSize, Dp::Unspecified()), Alignment::Center(), false,
+                                        o.trailingContent);
+                                });
+                            }
                         });
-                        if (hasTrailingContent) {
-                            ProvideContentColor(colors.trailingContent, [&] {
-                                Box(DefaultMinSize({}, SegmentedMenuTokens::ItemTrailingIconSize, Dp::Unspecified()), Alignment::Center(), false,
-                                    o.trailingContent);
-                            });
-                        }
                     });
-                });
-            };
-            Surface(selected, std::move(onClick), m, surface, body, o.enabled, source);
+                };
+                Surface(selected, std::move(onClick), m, surface, body, o.enabled, source);
+            });
         }
 
         Modifier WithRole(const Modifier& modifier, Role role) {

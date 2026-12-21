@@ -169,7 +169,7 @@ namespace kiln::foundation {
         float m_PendingScroll = 0;
         bool m_HasLookaheadOccurred = false;   // measured in a lookahead pass (then the approach pass only follows it)
         float m_LastConsumed = 0;
-        rt::State<bool> m_CanForward{ true }, m_CanBackward{ false };
+        rt::State<bool> m_CanForward{ false }, m_CanBackward{ false };
         void SetCanScroll(bool forward) {
             m_CanForward.Set(forward);
             m_CanBackward.Set(m_Index.Peek() > 0 || m_Offset.Peek() > 0);

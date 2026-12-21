@@ -13,6 +13,7 @@
 #include "kiln/material3/tokens/FabMenuBaselineTokens.h"
 #include "kiln/material3/tokens/FabPrimaryContainerTokens.h"
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 
 #include <cmath>
 
@@ -50,27 +51,29 @@ namespace kiln::material3 {
 
     void ToggleFloatingActionButton(bool checked, kiln::Function<void(bool)> change, const ui::Modifier& modifier,
                                     const ToggleFloatingActionButtonOptions& options, kiln::Function<void(const ToggleFloatingActionButtonScope&)> content) {
-        const float progress = AnimateFloatAsState(checked ? 1.0f : 0.0f, Value(MotionSchemeKeyTokens::FastSpatial));
-        const auto size = options.containerSize ? options.containerSize : ToggleFloatingActionButtonDefaults::containerSize();
-        const auto radius = options.containerCornerRadius ? options.containerCornerRadius : ToggleFloatingActionButtonDefaults::containerCornerRadius();
-        const auto color = options.containerColor ? options.containerColor : ToggleFloatingActionButtonDefaults::containerColor();
-        const Dp initial = size(0);
-        const auto shape = RoundedCorner(radius(progress));
-        Box(SizeMod({}, initial, initial), options.contentAlignment, false, [=] {
-            GraphicsLayerParams layer;
-            layer.shadowElevation = rt::Composition::Current()->Read(ui::LocalDensity).ToPx(FabPrimaryContainerTokens::ContainerElevation);
-            layer.clipShape = shape;
-            layer.clip = true;
-            auto m = Background(GraphicsLayer(modifier, layer), color(progress), shape);
-            ClickableOptions toggle;
-            RippleOptions ripple;
-            ripple.radius = Dp(std::hypot(initial.value / 2, initial.value / 2));
-            ripple.focusRingShape = shape;
-            toggle.indication = Ripple(ripple);
-            toggle.useLocalIndication = false;
-            m = Toggleable(m, checked, change, toggle);
-            m = m.With<SizeNode>(SizeParams{ size(progress) });
-            Box(m, ui::Alignment::TopStart(), false, [=] { content({ progress }); });
+        internal::Restartable([=] {
+            const float progress = AnimateFloatAsState(checked ? 1.0f : 0.0f, Value(MotionSchemeKeyTokens::FastSpatial));
+            const auto size = options.containerSize ? options.containerSize : ToggleFloatingActionButtonDefaults::containerSize();
+            const auto radius = options.containerCornerRadius ? options.containerCornerRadius : ToggleFloatingActionButtonDefaults::containerCornerRadius();
+            const auto color = options.containerColor ? options.containerColor : ToggleFloatingActionButtonDefaults::containerColor();
+            const Dp initial = size(0);
+            const auto shape = RoundedCorner(radius(progress));
+            Box(SizeMod({}, initial, initial), options.contentAlignment, false, [=] {
+                GraphicsLayerParams layer;
+                layer.shadowElevation = rt::Composition::Current()->Read(ui::LocalDensity).ToPx(FabPrimaryContainerTokens::ContainerElevation);
+                layer.clipShape = shape;
+                layer.clip = true;
+                auto m = Background(GraphicsLayer(modifier, layer), color(progress), shape);
+                ClickableOptions toggle;
+                RippleOptions ripple;
+                ripple.radius = Dp(std::hypot(initial.value / 2, initial.value / 2));
+                ripple.focusRingShape = shape;
+                toggle.indication = Ripple(ripple);
+                toggle.useLocalIndication = false;
+                m = Toggleable(m, checked, change, toggle);
+                m = m.With<SizeNode>(SizeParams{ size(progress) });
+                Box(m, ui::Alignment::TopStart(), false, [=] { content({ progress }); });
+            });
         });
     }
 

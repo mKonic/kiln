@@ -22,6 +22,7 @@
 #include "kiln/material3/tokens/OutlinedButtonTokens.h"
 #include "kiln/material3/tokens/TextButtonTokens.h"
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 
 namespace kiln::material3 {
 
@@ -123,40 +124,42 @@ namespace kiln::material3 {
 
         void ButtonImpl(kiln::Function<void()> onClick, const ui::Modifier& modifier, const ButtonOptions& o, const Variant& v,
                         kiln::Function<void()> content) {
-            auto& c = Comp();
-            auto source = o.interactionSource;
-            if (!source) source = c.Remember<std::shared_ptr<foundation::MutableInteractionSource>>(
-                [] { return std::make_shared<foundation::MutableInteractionSource>(); });
-            const ButtonColors colors = o.colors ? *o.colors : v.colors();
-            const std::optional<ButtonElevation> elevation = o.elevation ? *o.elevation : v.elevation();
-            const std::optional<foundation::BorderStroke> border = o.border ? *o.border : (v.border ? v.border(o.enabled) : std::nullopt);
-            const Color containerColor = colors.ContainerColor(o.enabled), contentColor = colors.ContentColor(o.enabled);
-            const Dp shadow = elevation ? ShadowElevation(*elevation, o.enabled, source) : Dp(0);
-            ShapePtr shape;
-            PaddingValues padding;
-            if (o.shapes) {
-                // The Expressive form: the shape follows the press with DefaultEffects.
-                const bool pressed = source->IsPressed();
-                shape = internal::ShapeByInteraction(*o.shapes, pressed, Value(MotionSchemeKeyTokens::DefaultEffects));
-                padding = o.contentPadding ? *o.contentPadding : ButtonDefaults::contentPaddingFor(ButtonDefaults::MinHeight());
-            } else {
-                shape = o.shape ? o.shape : v.shape();
-                padding = o.contentPadding ? *o.contentPadding : v.padding;
-            }
-            SurfaceOptions s;
-            s.shape = shape;
-            s.color = containerColor;
-            s.contentColor = contentColor;
-            s.shadowElevation = shadow;
-            s.border = border;
-            const ui::Modifier m = foundation::Semantics(modifier, [](ui::SemanticsConfiguration& sc) { sc.role = ui::Role::Button; });
-            const text::TextStyle label = MaterialTheme::typography().labelLarge;
-            Surface(std::move(onClick), m, s, [contentColor, label, padding, content = std::move(content)] {
-                internal::ProvideContentColorTextStyle(contentColor, label, [padding, content] {
-                    foundation::Row(foundation::Padding(foundation::DefaultMinSize({}, ButtonDefaults::MinWidth, ButtonDefaults::MinHeight()), padding),
-                                    foundation::Arrangement::Center(), foundation::AlignmentV::CenterVertically(), content);
-                });
-            }, o.enabled, source);
+            internal::Restartable([=] {
+                auto& c = Comp();
+                auto source = o.interactionSource;
+                if (!source) source = c.Remember<std::shared_ptr<foundation::MutableInteractionSource>>(
+                    [] { return std::make_shared<foundation::MutableInteractionSource>(); });
+                const ButtonColors colors = o.colors ? *o.colors : v.colors();
+                const std::optional<ButtonElevation> elevation = o.elevation ? *o.elevation : v.elevation();
+                const std::optional<foundation::BorderStroke> border = o.border ? *o.border : (v.border ? v.border(o.enabled) : std::nullopt);
+                const Color containerColor = colors.ContainerColor(o.enabled), contentColor = colors.ContentColor(o.enabled);
+                const Dp shadow = elevation ? ShadowElevation(*elevation, o.enabled, source) : Dp(0);
+                ShapePtr shape;
+                PaddingValues padding;
+                if (o.shapes) {
+                    // The Expressive form: the shape follows the press with DefaultEffects.
+                    const bool pressed = source->IsPressed();
+                    shape = internal::ShapeByInteraction(*o.shapes, pressed, Value(MotionSchemeKeyTokens::DefaultEffects));
+                    padding = o.contentPadding ? *o.contentPadding : ButtonDefaults::contentPaddingFor(ButtonDefaults::MinHeight());
+                } else {
+                    shape = o.shape ? o.shape : v.shape();
+                    padding = o.contentPadding ? *o.contentPadding : v.padding;
+                }
+                SurfaceOptions s;
+                s.shape = shape;
+                s.color = containerColor;
+                s.contentColor = contentColor;
+                s.shadowElevation = shadow;
+                s.border = border;
+                const ui::Modifier m = foundation::Semantics(modifier, [](ui::SemanticsConfiguration& sc) { sc.role = ui::Role::Button; });
+                const text::TextStyle label = MaterialTheme::typography().labelLarge;
+                Surface(std::move(onClick), m, s, [contentColor, label, padding, content = std::move(content)] {
+                    internal::ProvideContentColorTextStyle(contentColor, label, [padding, content] {
+                        foundation::Row(foundation::Padding(foundation::DefaultMinSize({}, ButtonDefaults::MinWidth, ButtonDefaults::MinHeight()), padding),
+                                        foundation::Arrangement::Center(), foundation::AlignmentV::CenterVertically(), content);
+                    });
+                }, o.enabled, source);
+            });
         }
 
         std::optional<ButtonElevation> FilledElevation() { return ButtonDefaults::buttonElevation(); }

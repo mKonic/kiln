@@ -16,6 +16,7 @@
 #include "kiln/material3/tokens/SplitButtonXLargeTokens.h"
 #include "kiln/material3/tokens/SplitButtonXSmallTokens.h"
 #include "kiln/material3/tokens/StateLayerTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 
 #include <array>
 
@@ -81,51 +82,53 @@ namespace kiln::material3 {
             kiln::Function<void(bool)> onCheckedChange;
         };
         void Impl(bool leading, Action action, const Modifier& modifier, const SplitButtonOptions& o, Content content, Variant variant) {
-            using namespace SplitButtonDefaults;
-            auto& c = *rt::Composition::Current();
-            const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
-            const bool checked = action.checked.value_or(false);
-            const auto shapes = o.shapes ? *o.shapes : leading ? leadingButtonShapesFor(SmallContainerHeight) : trailingButtonShapesFor(SmallContainerHeight);
-            const ShapePtr shape = internal::ShapeByInteraction(shapes.shape, shapes.pressedShape ? shapes.pressedShape : shapes.shape,
-                                                                shapes.checkedShape ? shapes.checkedShape : shapes.shape, source->IsPressed(), checked,
-                                                                Value(MotionSchemeKeyTokens::DefaultEffects));
-            const auto colors = o.colors ? *o.colors : Colors(variant);
-            const auto elevation = o.elevation ? *o.elevation : Elevation(variant);
-            const Color contentColor = colors.ContentColor(o.enabled);
-            SurfaceOptions surface;
-            surface.shape = shape;
-            surface.color = colors.ContainerColor(o.enabled);
-            surface.contentColor = contentColor;
-            surface.shadowElevation = elevation ? ShadowElevation(*elevation, o.enabled, source) : Dp(0);
-            surface.border = o.border ? *o.border : variant == Variant::Outlined ? std::optional(ButtonDefaults::outlinedButtonBorder(o.enabled)) : std::nullopt;
-            const auto padding = o.contentPadding ? *o.contentPadding
-                : leading ? leadingButtonContentPaddingFor(SmallContainerHeight) : trailingButtonContentPaddingFor(SmallContainerHeight);
+            internal::Restartable([=] {
+                using namespace SplitButtonDefaults;
+                auto& c = *rt::Composition::Current();
+                const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
+                const bool checked = action.checked.value_or(false);
+                const auto shapes = o.shapes ? *o.shapes : leading ? leadingButtonShapesFor(SmallContainerHeight) : trailingButtonShapesFor(SmallContainerHeight);
+                const ShapePtr shape = internal::ShapeByInteraction(shapes.shape, shapes.pressedShape ? shapes.pressedShape : shapes.shape,
+                                                                    shapes.checkedShape ? shapes.checkedShape : shapes.shape, source->IsPressed(), checked,
+                                                                    Value(MotionSchemeKeyTokens::DefaultEffects));
+                const auto colors = o.colors ? *o.colors : Colors(variant);
+                const auto elevation = o.elevation ? *o.elevation : Elevation(variant);
+                const Color contentColor = colors.ContentColor(o.enabled);
+                SurfaceOptions surface;
+                surface.shape = shape;
+                surface.color = colors.ContainerColor(o.enabled);
+                surface.contentColor = contentColor;
+                surface.shadowElevation = elevation ? ShadowElevation(*elevation, o.enabled, source) : Dp(0);
+                surface.border = o.border ? *o.border : variant == Variant::Outlined ? std::optional(ButtonDefaults::outlinedButtonBorder(o.enabled)) : std::nullopt;
+                const auto padding = o.contentPadding ? *o.contentPadding
+                    : leading ? leadingButtonContentPaddingFor(SmallContainerHeight) : trailingButtonContentPaddingFor(SmallContainerHeight);
 
-            Modifier row = DefaultMinSize({}, ButtonMinWidth, SmallContainerHeight);
-            if (!leading) {
-                const bool swap = !padding.rtlAware && c.Read(LocalLayoutDirection) == LayoutDirection::Rtl;
-                const Dp start = swap ? padding.end : padding.start, end = swap ? padding.start : padding.end;
-                if (auto optical = std::dynamic_pointer_cast<const internal::ShapeWithHorizontalCenterOptically>(shape))
-                    row = internal::HorizontalCenterOptically(std::move(row), std::move(optical), start, end);
-                else if (auto corners = std::dynamic_pointer_cast<const CornerBasedShape>(shape))
-                    row = internal::HorizontalCenterOptically(std::move(row), std::move(corners), start, end);
-            }
-            row = Padding(std::move(row), padding);
-            const auto body = [contentColor, row, content = std::move(content)] {
-                internal::ProvideContentColorTextStyle(contentColor, MaterialTheme::typography().labelLarge, [row, content] {
-                    Row(row, Arrangement::Center(), AlignmentV::CenterVertically(), content);
+                Modifier row = DefaultMinSize({}, ButtonMinWidth, SmallContainerHeight);
+                if (!leading) {
+                    const bool swap = !padding.rtlAware && c.Read(LocalLayoutDirection) == LayoutDirection::Rtl;
+                    const Dp start = swap ? padding.end : padding.start, end = swap ? padding.start : padding.end;
+                    if (auto optical = std::dynamic_pointer_cast<const internal::ShapeWithHorizontalCenterOptically>(shape))
+                        row = internal::HorizontalCenterOptically(std::move(row), std::move(optical), start, end);
+                    else if (auto corners = std::dynamic_pointer_cast<const CornerBasedShape>(shape))
+                        row = internal::HorizontalCenterOptically(std::move(row), std::move(corners), start, end);
+                }
+                row = Padding(std::move(row), padding);
+                const auto body = [contentColor, row, content = std::move(content)] {
+                    internal::ProvideContentColorTextStyle(contentColor, MaterialTheme::typography().labelLarge, [row, content] {
+                        Row(row, Arrangement::Center(), AlignmentV::CenterVertically(), content);
+                    });
+                };
+                Modifier m = modifier;
+                // A checked trailing button keeps the pressed state layer over its container.
+                if (action.checked) m = DrawWithContent(std::move(m), [checked, shape, contentColor](ContentDrawScope& s) {
+                    s.DrawContent();
+                    if (checked) DrawOutline(s, shape->CreateOutline(s.GetSize(), s.Direction(), s),
+                                             contentColor.WithAlpha(contentColor.Alpha() * StateLayerTokens::PressedOpacity));
                 });
-            };
-            Modifier m = modifier;
-            // A checked trailing button keeps the pressed state layer over its container.
-            if (action.checked) m = DrawWithContent(std::move(m), [checked, shape, contentColor](ContentDrawScope& s) {
-                s.DrawContent();
-                if (checked) DrawOutline(s, shape->CreateOutline(s.GetSize(), s.Direction(), s),
-                                         contentColor.WithAlpha(contentColor.Alpha() * StateLayerTokens::PressedOpacity));
+                m = Semantics(std::move(m), [](SemanticsConfiguration& config) { config.role = Role::Button; });
+                if (action.checked) Surface(checked, std::move(action.onCheckedChange), m, surface, body, o.enabled, source);
+                else Surface(std::move(action.onClick), m, surface, body, o.enabled, source);
             });
-            m = Semantics(std::move(m), [](SemanticsConfiguration& config) { config.role = Role::Button; });
-            if (action.checked) Surface(checked, std::move(action.onCheckedChange), m, surface, body, o.enabled, source);
-            else Surface(std::move(action.onClick), m, surface, body, o.enabled, source);
         }
     }
 

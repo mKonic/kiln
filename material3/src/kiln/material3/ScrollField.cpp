@@ -14,6 +14,7 @@
 #include "kiln/material3/Text.h"
 #include "kiln/material3/internal/CoroutineScope.h"
 #include "kiln/material3/DatePicker.h"
+#include "kiln/material3/internal/Restartable.h"
 #include "kiln/ui/Configuration.h"
 
 #include <algorithm>
@@ -78,19 +79,21 @@ namespace kiln::material3 {
 
         void Item(int index, bool selected, const ui::Modifier& modifier, bool enabled, anim::SpecPtr selectionAnimationSpec,
                   std::optional<ScrollFieldColors> colors) {
-            const ScrollFieldColors c = colors.value_or(ScrollFieldDefaults::colors());
-            const Color target = enabled ? (selected ? c.selectedContentColor : c.contentColor)
-                                         : (selected ? c.disabledSelectedContentColor : c.disabledContentColor);
-            anim::SpecPtr spec = selectionAnimationSpec;
-            if (!spec) spec = rt::Composition::Current()->Read(internal::LocalSelectionAnimationSpec());
-            if (!spec) spec = ScrollFieldDefaults::selectionAnimationSpec();
-            const float fraction = AnimateFloatAsState(selected ? 1.0f : 0.0f, spec);
-            const Color color = AnimateColorAsState(target, spec);
-            const auto& t = MaterialTheme::typography();
-            TextOptions o;
-            o.style = text::Lerp(t.displayMedium, t.displayLargeEmphasized, std::clamp(fraction, 0.0f, 1.0f));
-            o.color = color;
-            Text(internal::ToLocalString(index, ui::PlatformLocale(), 2), modifier, o);
+            internal::Restartable([=] {
+                const ScrollFieldColors c = colors.value_or(ScrollFieldDefaults::colors());
+                const Color target = enabled ? (selected ? c.selectedContentColor : c.contentColor)
+                                             : (selected ? c.disabledSelectedContentColor : c.disabledContentColor);
+                anim::SpecPtr spec = selectionAnimationSpec;
+                if (!spec) spec = rt::Composition::Current()->Read(internal::LocalSelectionAnimationSpec());
+                if (!spec) spec = ScrollFieldDefaults::selectionAnimationSpec();
+                const float fraction = AnimateFloatAsState(selected ? 1.0f : 0.0f, spec);
+                const Color color = AnimateColorAsState(target, spec);
+                const auto& t = MaterialTheme::typography();
+                TextOptions o;
+                o.style = text::Lerp(t.displayMedium, t.displayLargeEmphasized, std::clamp(fraction, 0.0f, 1.0f));
+                o.color = color;
+                Text(internal::ToLocalString(index, ui::PlatformLocale(), 2), modifier, o);
+            });
         }
 
         foundation::TargetedFlingBehavior flingBehavior(ScrollFieldState& state, int maxFlingItems,

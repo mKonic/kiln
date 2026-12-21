@@ -14,6 +14,7 @@
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
 #include "kiln/material3/tokens/ShapeKeyTokens.h"
 #include "kiln/material3/tokens/TypographyKeyTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 
 namespace kiln::material3 {
     using namespace foundation;
@@ -98,53 +99,57 @@ namespace kiln::material3 {
             return internal::RememberAnimatedShape(std::dynamic_pointer_cast<const CornerBasedShape>(target), Value(MotionSchemeKeyTokens::FastSpatial), identity.version);
         }
         void Action(bool assist, bool elevated, Content click, Content label, const ui::Modifier& modifier, const ChipOptions& o) {
-            const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
-            const auto colors = o.colors.value_or(assist ? (elevated ? AssistChipDefaults::elevatedAssistChipColors() : AssistChipDefaults::assistChipColors()) :
-                                                          (elevated ? SuggestionChipDefaults::elevatedSuggestionChipColors() : SuggestionChipDefaults::suggestionChipColors()));
-            const auto elevation = o.elevation ? *o.elevation : std::optional(assist ? (elevated ? AssistChipDefaults::elevatedAssistChipElevation() : AssistChipDefaults::assistChipElevation()) :
-                                                                                      (elevated ? SuggestionChipDefaults::elevatedSuggestionChipElevation() : SuggestionChipDefaults::suggestionChipElevation()));
-            SurfaceOptions surface;
-            surface.shape = o.shape ? o.shape : assist ? AssistChipDefaults::shape() : SuggestionChipDefaults::shape();
-            surface.color = colors.ContainerColor(o.enabled);
-            surface.shadowElevation = elevation ? ShadowElevation(*elevation, o.enabled, source) : Dp(0);
-            surface.border = o.border ? *o.border : elevated ? std::nullopt : std::optional(assist ? AssistChipDefaults::assistChipBorder(o.enabled) : SuggestionChipDefaults::suggestionChipBorder(o.enabled));
-            ContentParams p{ std::move(label), WithColor(o.leadingIcon, colors.LeadingIconContentColor(o.enabled)), assist ? WithColor(o.trailingIcon, colors.TrailingIconContentColor(o.enabled)) : Content{},
-                             Value(assist ? AssistChipTokens::LabelTextFont : SuggestionChipTokens::LabelTextFont), colors.LabelColor(o.enabled),
-                             o.horizontalArrangement.value_or(assist ? AssistChipDefaults::horizontalArrangement() : SuggestionChipDefaults::horizontalArrangement()),
-                             o.contentPadding.value_or(assist ? AssistChipDefaults::ContentPadding : SuggestionChipDefaults::ContentPadding), assist ? AssistChipDefaults::Height : SuggestionChipDefaults::Height };
-            Surface(std::move(click), Semantics(modifier, [](ui::SemanticsConfiguration& config) { config.role = ui::Role::Button; }), surface, [p] { ChipContent(p); }, o.enabled, source);
+            internal::Restartable([=] {
+                const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
+                const auto colors = o.colors.value_or(assist ? (elevated ? AssistChipDefaults::elevatedAssistChipColors() : AssistChipDefaults::assistChipColors()) :
+                                                              (elevated ? SuggestionChipDefaults::elevatedSuggestionChipColors() : SuggestionChipDefaults::suggestionChipColors()));
+                const auto elevation = o.elevation ? *o.elevation : std::optional(assist ? (elevated ? AssistChipDefaults::elevatedAssistChipElevation() : AssistChipDefaults::assistChipElevation()) :
+                                                                                          (elevated ? SuggestionChipDefaults::elevatedSuggestionChipElevation() : SuggestionChipDefaults::suggestionChipElevation()));
+                SurfaceOptions surface;
+                surface.shape = o.shape ? o.shape : assist ? AssistChipDefaults::shape() : SuggestionChipDefaults::shape();
+                surface.color = colors.ContainerColor(o.enabled);
+                surface.shadowElevation = elevation ? ShadowElevation(*elevation, o.enabled, source) : Dp(0);
+                surface.border = o.border ? *o.border : elevated ? std::nullopt : std::optional(assist ? AssistChipDefaults::assistChipBorder(o.enabled) : SuggestionChipDefaults::suggestionChipBorder(o.enabled));
+                ContentParams p{ std::move(label), WithColor(o.leadingIcon, colors.LeadingIconContentColor(o.enabled)), assist ? WithColor(o.trailingIcon, colors.TrailingIconContentColor(o.enabled)) : Content{},
+                                 Value(assist ? AssistChipTokens::LabelTextFont : SuggestionChipTokens::LabelTextFont), colors.LabelColor(o.enabled),
+                                 o.horizontalArrangement.value_or(assist ? AssistChipDefaults::horizontalArrangement() : SuggestionChipDefaults::horizontalArrangement()),
+                                 o.contentPadding.value_or(assist ? AssistChipDefaults::ContentPadding : SuggestionChipDefaults::ContentPadding), assist ? AssistChipDefaults::Height : SuggestionChipDefaults::Height };
+                Surface(std::move(click), Semantics(modifier, [](ui::SemanticsConfiguration& config) { config.role = ui::Role::Button; }), surface, [p] { ChipContent(p); }, o.enabled, source);
+            });
         }
         void Selectable(bool input, bool elevated, bool selected, Content click, Content label, const ui::Modifier& modifier, const SelectableChipOptions& o) {
-            const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
-            const auto colors = o.colors.value_or(input ? (o.shapes ? InputChipDefaults::tonalInputChipColors() : InputChipDefaults::inputChipColors()) :
-                elevated ? (o.shapes ? FilterChipDefaults::tonalElevatedFilterChipColors() : FilterChipDefaults::elevatedFilterChipColors()) :
-                           (o.shapes ? FilterChipDefaults::tonalFilterChipColors() : FilterChipDefaults::filterChipColors()));
-            const auto elevation = o.elevation ? *o.elevation : std::optional(input ? InputChipDefaults::inputChipElevation() :
-                elevated ? FilterChipDefaults::elevatedFilterChipElevation() : FilterChipDefaults::filterChipElevation());
-            SurfaceOptions surface;
-            surface.shape = o.shapes ? ShapeByInteraction(*o.shapes, selected, source->IsPressed()) : o.shape ? o.shape : input ? InputChipDefaults::shape() : FilterChipDefaults::shape();
-            surface.color = colors.ContainerColor(o.enabled, selected);
-            surface.shadowElevation = elevation ? ShadowElevation(*elevation, o.enabled, source) : Dp(0);
-            surface.border = o.border ? *o.border : input ? std::optional(InputChipDefaults::inputChipBorder(o.enabled, selected)) :
-                elevated ? std::nullopt : std::optional(FilterChipDefaults::filterChipBorder(o.enabled, selected));
-            Content leading;
-            if (input && o.avatar) {
-                leading = [=] {
-                    GraphicsLayerParams layer;
-                    layer.alpha = o.enabled ? 1 : InputChipTokens::DisabledAvatarOpacity;
-                    layer.clip = true;
-                    layer.clipShape = Value(InputChipTokens::AvatarShape);
-                    Box(GraphicsLayer({}, layer), ui::Alignment::Center(), false, o.avatar);
-                };
-            } else leading = WithColor(o.leadingIcon, colors.LeadingIconContentColor(o.enabled, selected));
-            const bool avatar = input && bool(o.avatar), hasLeading = bool(o.leadingIcon), hasTrailing = bool(o.trailingIcon);
-            const auto arrangement = o.horizontalArrangement.value_or(input ? (o.shapes ? InputChipDefaults::horizontalArrangement(avatar, hasLeading, hasTrailing) : InputChipDefaults::horizontalArrangement()) :
-                o.shapes ? FilterChipDefaults::horizontalArrangement(hasLeading, hasTrailing) : FilterChipDefaults::horizontalArrangement());
-            ContentParams p{ std::move(label), leading, WithColor(o.trailingIcon, colors.TrailingIconContentColor(o.enabled, selected)),
-                             Value(input ? InputChipTokens::LabelTextFont : FilterChipTokens::LabelTextFont), colors.LabelColor(o.enabled, selected), arrangement,
-                             o.contentPadding.value_or(input ? InputChipDefaults::contentPadding(avatar, hasLeading, hasTrailing) : FilterChipDefaults::ContentPadding),
-                             input ? InputChipDefaults::Height : FilterChipDefaults::Height, true, bool(o.shapes) };
-            Surface(selected, std::move(click), Semantics(modifier, [](ui::SemanticsConfiguration& config) { config.role = ui::Role::Checkbox; }), surface, [p] { ChipContent(p); }, o.enabled, source);
+            internal::Restartable([=] {
+                const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
+                const auto colors = o.colors.value_or(input ? (o.shapes ? InputChipDefaults::tonalInputChipColors() : InputChipDefaults::inputChipColors()) :
+                    elevated ? (o.shapes ? FilterChipDefaults::tonalElevatedFilterChipColors() : FilterChipDefaults::elevatedFilterChipColors()) :
+                               (o.shapes ? FilterChipDefaults::tonalFilterChipColors() : FilterChipDefaults::filterChipColors()));
+                const auto elevation = o.elevation ? *o.elevation : std::optional(input ? InputChipDefaults::inputChipElevation() :
+                    elevated ? FilterChipDefaults::elevatedFilterChipElevation() : FilterChipDefaults::filterChipElevation());
+                SurfaceOptions surface;
+                surface.shape = o.shapes ? ShapeByInteraction(*o.shapes, selected, source->IsPressed()) : o.shape ? o.shape : input ? InputChipDefaults::shape() : FilterChipDefaults::shape();
+                surface.color = colors.ContainerColor(o.enabled, selected);
+                surface.shadowElevation = elevation ? ShadowElevation(*elevation, o.enabled, source) : Dp(0);
+                surface.border = o.border ? *o.border : input ? std::optional(InputChipDefaults::inputChipBorder(o.enabled, selected)) :
+                    elevated ? std::nullopt : std::optional(FilterChipDefaults::filterChipBorder(o.enabled, selected));
+                Content leading;
+                if (input && o.avatar) {
+                    leading = [=] {
+                        GraphicsLayerParams layer;
+                        layer.alpha = o.enabled ? 1 : InputChipTokens::DisabledAvatarOpacity;
+                        layer.clip = true;
+                        layer.clipShape = Value(InputChipTokens::AvatarShape);
+                        Box(GraphicsLayer({}, layer), ui::Alignment::Center(), false, o.avatar);
+                    };
+                } else leading = WithColor(o.leadingIcon, colors.LeadingIconContentColor(o.enabled, selected));
+                const bool avatar = input && bool(o.avatar), hasLeading = bool(o.leadingIcon), hasTrailing = bool(o.trailingIcon);
+                const auto arrangement = o.horizontalArrangement.value_or(input ? (o.shapes ? InputChipDefaults::horizontalArrangement(avatar, hasLeading, hasTrailing) : InputChipDefaults::horizontalArrangement()) :
+                    o.shapes ? FilterChipDefaults::horizontalArrangement(hasLeading, hasTrailing) : FilterChipDefaults::horizontalArrangement());
+                ContentParams p{ std::move(label), leading, WithColor(o.trailingIcon, colors.TrailingIconContentColor(o.enabled, selected)),
+                                 Value(input ? InputChipTokens::LabelTextFont : FilterChipTokens::LabelTextFont), colors.LabelColor(o.enabled, selected), arrangement,
+                                 o.contentPadding.value_or(input ? InputChipDefaults::contentPadding(avatar, hasLeading, hasTrailing) : FilterChipDefaults::ContentPadding),
+                                 input ? InputChipDefaults::Height : FilterChipDefaults::Height, true, bool(o.shapes) };
+                Surface(selected, std::move(click), Semantics(modifier, [](ui::SemanticsConfiguration& config) { config.role = ui::Role::Checkbox; }), surface, [p] { ChipContent(p); }, o.enabled, source);
+            });
         }
     }
 

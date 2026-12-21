@@ -12,6 +12,7 @@
 #include "kiln/material3/internal/ListItemLayout.h"
 #include "kiln/material3/tokens/ListTokens.h"
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 
 namespace kiln::material3 {
     using namespace foundation;
@@ -49,60 +50,62 @@ namespace kiln::material3 {
             return internal::RememberAnimatedShape(std::dynamic_pointer_cast<const CornerBasedShape>(target), Value(MotionSchemeKeyTokens::FastSpatial), identity.version);
         }
         void Interactive(bool segmented, Selection selection, bool selected, Content click, const ui::Modifier& modifier, const ListItemOptions& o, Content content) {
-            auto& c = *rt::Composition::Current();
-            const auto source = click ? (o.interactionSource ? o.interactionSource : RememberInteractionSource()) : nullptr;
-            const auto colors = o.colors.value_or(segmented ? ListItemDefaults::segmentedColors() : ListItemDefaults::colors());
-            const auto shapes = o.shapes.value_or(ListItemDefaults::shapes());
-            const auto shape = AnimatedShape(shapes, selected, source);
-            const bool dragged = source && source->IsDragged();
-            auto& transition = UpdateTransition(ColorState{ o.enabled, selected, dragged });
-            const auto effects = Value(MotionSchemeKeyTokens::DefaultEffects);
-            const auto spec = [effects](const Transition<ColorState>::Segment&) { return effects; };
-            const auto container = AnimateColor<ColorState>(transition, [colors](const ColorState& s) { return colors.ContainerColor(s.enabled, s.selected, s.dragged); }, spec);
-            const auto label = AnimateColor<ColorState>(transition, [colors](const ColorState& s) { return colors.ContentColor(s.enabled, s.selected, s.dragged); }, spec);
-            const auto leading = AnimateColor<ColorState>(transition, [colors](const ColorState& s) { return colors.LeadingContentColor(s.enabled, s.selected, s.dragged); }, spec);
-            const auto trailing = AnimateColor<ColorState>(transition, [colors](const ColorState& s) { return colors.TrailingContentColor(s.enabled, s.selected, s.dragged); }, spec);
-            const auto overline = AnimateColor<ColorState>(transition, [colors](const ColorState& s) { return colors.OverlineContentColor(s.enabled, s.selected, s.dragged); }, spec);
-            const auto supporting = AnimateColor<ColorState>(transition, [colors](const ColorState& s) { return colors.SupportingContentColor(s.enabled, s.selected, s.dragged); }, spec);
-            const auto elevation = o.elevation.value_or(ListItemDefaults::elevation());
-            const auto shadow = AnimateDpAsState(dragged ? elevation.draggedElevation : elevation.elevation, Value(MotionSchemeKeyTokens::FastSpatial));
-            const auto padding = o.contentPadding.value_or(ListItemDefaults::contentPadding());
-            const auto alignment = o.verticalAlignment ? o.verticalAlignment : ListItemDefaults::verticalAlignment();
-            const auto density = c.Read(ui::LocalDensity);
-            auto m = Semantics(modifier, [=](ui::SemanticsConfiguration& config) {
-                if (!click && !o.enabled) config.disabled = true;
-                if (selection == Selection::Radio) { config.selected = selected; config.role = ui::Role::RadioButton; }
-                if (selection == Selection::Checkbox) { config.toggleableState = selected ? 1 : 0; config.role = ui::Role::Checkbox; }
-            }, true);
-            if (click) m = MinimumInteractiveComponentSize(m);
-            m = ZIndex(m, shadow.value > 0 ? 1 : 0);
-            GraphicsLayerParams layer;
-            layer.shadowElevation = density.ToPx(shadow);
-            layer.clipShape = shape;
-            m = Clip(Background(GraphicsLayer(m, layer), container, shape), shape);
-            if (click) {
-                ClickableOptions clickable;
-                clickable.enabled = o.enabled;
-                clickable.interactionSource = source;
-                clickable.indication = Ripple({ .focusRingShape = shape });
-                clickable.useLocalIndication = false;
-                clickable.onLongClick = o.onLongClick;
-                if (!o.onLongClickLabel.empty()) clickable.onLongClickLabel = o.onLongClickLabel;
-                m = Clickable(m, click, clickable);
-            }
-            const auto minimum = c.Read(LocalMinimumInteractiveComponentSize);
-            const float min = minimum.Specified() ? minimum.value : 0;
-            const bool swapPadding = !padding.rtlAware && c.Read(ui::LocalLayoutDirection) == ui::LayoutDirection::Rtl;
-            const Dp leadingMin(std::max(0.0f, min - (swapPadding ? padding.end : padding.start).value - ListTokens::ItemBetweenSpace.value));
-            const Dp trailingMin(std::max(0.0f, min - (swapPadding ? padding.start : padding.end).value - ListTokens::ItemBetweenSpace.value));
-            std::array<Content, 5> slots{
-                Decorate(content, label, Value(ListTokens::ItemLabelTextFont), true),
-                Decorate(o.overlineContent, overline, Value(ListTokens::ItemOverlineFont), true),
-                Decorate(o.supportingContent, supporting, Value(ListTokens::ItemSupportingTextFont), true),
-                Decorate(o.leadingContent, leading, Value(ListTokens::ItemLeadingAvatarLabelFont), true, { Dp(0), Dp(0), ListTokens::ItemBetweenSpace, Dp(0) }, leadingMin),
-                Decorate(o.trailingContent, trailing, Value(ListTokens::ItemTrailingSupportingTextFont), true, { ListTokens::ItemBetweenSpace, Dp(0), Dp(0), Dp(0) }, trailingMin)
-            };
-            c.Provide(LocalContentColor, label, [=] { internal::ListItemLayout(Padding(m, padding), false, padding.top + padding.bottom, alignment, slots); });
+            internal::Restartable([=] {
+                auto& c = *rt::Composition::Current();
+                const auto source = click ? (o.interactionSource ? o.interactionSource : RememberInteractionSource()) : nullptr;
+                const auto colors = o.colors.value_or(segmented ? ListItemDefaults::segmentedColors() : ListItemDefaults::colors());
+                const auto shapes = o.shapes.value_or(ListItemDefaults::shapes());
+                const auto shape = AnimatedShape(shapes, selected, source);
+                const bool dragged = source && source->IsDragged();
+                auto& transition = UpdateTransition(ColorState{ o.enabled, selected, dragged });
+                const auto effects = Value(MotionSchemeKeyTokens::DefaultEffects);
+                const auto spec = [effects](const Transition<ColorState>::Segment&) { return effects; };
+                const auto container = AnimateColor<ColorState>(transition, [colors](const ColorState& s) { return colors.ContainerColor(s.enabled, s.selected, s.dragged); }, spec);
+                const auto label = AnimateColor<ColorState>(transition, [colors](const ColorState& s) { return colors.ContentColor(s.enabled, s.selected, s.dragged); }, spec);
+                const auto leading = AnimateColor<ColorState>(transition, [colors](const ColorState& s) { return colors.LeadingContentColor(s.enabled, s.selected, s.dragged); }, spec);
+                const auto trailing = AnimateColor<ColorState>(transition, [colors](const ColorState& s) { return colors.TrailingContentColor(s.enabled, s.selected, s.dragged); }, spec);
+                const auto overline = AnimateColor<ColorState>(transition, [colors](const ColorState& s) { return colors.OverlineContentColor(s.enabled, s.selected, s.dragged); }, spec);
+                const auto supporting = AnimateColor<ColorState>(transition, [colors](const ColorState& s) { return colors.SupportingContentColor(s.enabled, s.selected, s.dragged); }, spec);
+                const auto elevation = o.elevation.value_or(ListItemDefaults::elevation());
+                const auto shadow = AnimateDpAsState(dragged ? elevation.draggedElevation : elevation.elevation, Value(MotionSchemeKeyTokens::FastSpatial));
+                const auto padding = o.contentPadding.value_or(ListItemDefaults::contentPadding());
+                const auto alignment = o.verticalAlignment ? o.verticalAlignment : ListItemDefaults::verticalAlignment();
+                const auto density = c.Read(ui::LocalDensity);
+                auto m = Semantics(modifier, [=](ui::SemanticsConfiguration& config) {
+                    if (!click && !o.enabled) config.disabled = true;
+                    if (selection == Selection::Radio) { config.selected = selected; config.role = ui::Role::RadioButton; }
+                    if (selection == Selection::Checkbox) { config.toggleableState = selected ? 1 : 0; config.role = ui::Role::Checkbox; }
+                }, true);
+                if (click) m = MinimumInteractiveComponentSize(m);
+                m = ZIndex(m, shadow.value > 0 ? 1 : 0);
+                GraphicsLayerParams layer;
+                layer.shadowElevation = density.ToPx(shadow);
+                layer.clipShape = shape;
+                m = Clip(Background(GraphicsLayer(m, layer), container, shape), shape);
+                if (click) {
+                    ClickableOptions clickable;
+                    clickable.enabled = o.enabled;
+                    clickable.interactionSource = source;
+                    clickable.indication = Ripple({ .focusRingShape = shape });
+                    clickable.useLocalIndication = false;
+                    clickable.onLongClick = o.onLongClick;
+                    if (!o.onLongClickLabel.empty()) clickable.onLongClickLabel = o.onLongClickLabel;
+                    m = Clickable(m, click, clickable);
+                }
+                const auto minimum = c.Read(LocalMinimumInteractiveComponentSize);
+                const float min = minimum.Specified() ? minimum.value : 0;
+                const bool swapPadding = !padding.rtlAware && c.Read(ui::LocalLayoutDirection) == ui::LayoutDirection::Rtl;
+                const Dp leadingMin(std::max(0.0f, min - (swapPadding ? padding.end : padding.start).value - ListTokens::ItemBetweenSpace.value));
+                const Dp trailingMin(std::max(0.0f, min - (swapPadding ? padding.start : padding.end).value - ListTokens::ItemBetweenSpace.value));
+                std::array<Content, 5> slots{
+                    Decorate(content, label, Value(ListTokens::ItemLabelTextFont), true),
+                    Decorate(o.overlineContent, overline, Value(ListTokens::ItemOverlineFont), true),
+                    Decorate(o.supportingContent, supporting, Value(ListTokens::ItemSupportingTextFont), true),
+                    Decorate(o.leadingContent, leading, Value(ListTokens::ItemLeadingAvatarLabelFont), true, { Dp(0), Dp(0), ListTokens::ItemBetweenSpace, Dp(0) }, leadingMin),
+                    Decorate(o.trailingContent, trailing, Value(ListTokens::ItemTrailingSupportingTextFont), true, { ListTokens::ItemBetweenSpace, Dp(0), Dp(0), Dp(0) }, trailingMin)
+                };
+                c.Provide(LocalContentColor, label, [=] { internal::ListItemLayout(Padding(m, padding), false, padding.top + padding.bottom, alignment, slots); });
+            });
         }
         ListItemOptions SegmentedOptions(const ListItemShapes& shapes, const ListItemOptions& o) { auto result = o; result.shapes = shapes; return result; }
     }

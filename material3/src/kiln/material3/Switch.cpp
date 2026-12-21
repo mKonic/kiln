@@ -11,6 +11,7 @@
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
 #include "kiln/material3/tokens/ShapeKeyTokens.h"
 #include "kiln/material3/tokens/SwitchTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 
 #include <cmath>
 #include <limits>
@@ -132,69 +133,71 @@ namespace kiln::material3 {
     }
 
     void Switch(bool checked, kiln::Function<void(bool)> change, const ui::Modifier& modifier, const SwitchOptions& options) {
-        const auto source = options.interactionSource ? options.interactionSource : RememberInteractionSource();
-        const auto colors = options.colors.value_or(SwitchDefaults::colors());
-        const auto thumbShape = Value(SwitchTokens::HandleShape), trackShape = Value(SwitchTokens::TrackShape);
-        const auto iconColor = colors.IconColor(options.enabled, checked);
-        const bool inset = bool(rt::Composition::Current()->Read(LocalRippleThemeConfiguration).focus);
-        auto& c = *rt::Composition::Current();
-        // Dragging the thumb (AnchoredDraggableState between unchecked at 0 and checked at the
-        // track's travel); the settled value reports a change, and a new `checked` animates there.
-        const anim::SpecPtr spec = Value(MotionSchemeKeyTokens::FastSpatial);
-        const float travel = c.Read(ui::LocalDensity).ToPx(Dp(SwitchTokens::TrackWidth.value - SwitchTokens::TrackHeight.value));
-        auto drag = c.Remember<std::shared_ptr<AnchoredDraggableState<bool>>>(
-            [&] { return std::make_shared<AnchoredDraggableState<bool>>(checked, DraggableAnchors<bool>{ { false, 0.0f }, { true, travel } }); },
-            rt::Keys(travel));
-        auto latest = c.Remember<std::shared_ptr<SwitchLatest>>([] { return std::make_shared<SwitchLatest>(); });
-        latest->checked = checked;
-        latest->change = change;
-        const bool settled = drag->SettledValue();
-        c.LaunchedEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(drag.get()), settled), [latest, settled]() -> rt::Task<> {
-            if (latest->checked != settled && latest->change) {
-                latest->change(settled);
-                latest->forceAnimationCheck.Set(!latest->forceAnimationCheck.Peek());
+        internal::Restartable([=] {
+            const auto source = options.interactionSource ? options.interactionSource : RememberInteractionSource();
+            const auto colors = options.colors.value_or(SwitchDefaults::colors());
+            const auto thumbShape = Value(SwitchTokens::HandleShape), trackShape = Value(SwitchTokens::TrackShape);
+            const auto iconColor = colors.IconColor(options.enabled, checked);
+            const bool inset = bool(rt::Composition::Current()->Read(LocalRippleThemeConfiguration).focus);
+            auto& c = *rt::Composition::Current();
+            // Dragging the thumb (AnchoredDraggableState between unchecked at 0 and checked at the
+            // track's travel); the settled value reports a change, and a new `checked` animates there.
+            const anim::SpecPtr spec = Value(MotionSchemeKeyTokens::FastSpatial);
+            const float travel = c.Read(ui::LocalDensity).ToPx(Dp(SwitchTokens::TrackWidth.value - SwitchTokens::TrackHeight.value));
+            auto drag = c.Remember<std::shared_ptr<AnchoredDraggableState<bool>>>(
+                [&] { return std::make_shared<AnchoredDraggableState<bool>>(checked, DraggableAnchors<bool>{ { false, 0.0f }, { true, travel } }); },
+                rt::Keys(travel));
+            auto latest = c.Remember<std::shared_ptr<SwitchLatest>>([] { return std::make_shared<SwitchLatest>(); });
+            latest->checked = checked;
+            latest->change = change;
+            const bool settled = drag->SettledValue();
+            c.LaunchedEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(drag.get()), settled), [latest, settled]() -> rt::Task<> {
+                if (latest->checked != settled && latest->change) {
+                    latest->change(settled);
+                    latest->forceAnimationCheck.Set(!latest->forceAnimationCheck.Peek());
+                }
+                co_return;
+            });
+            const bool force = latest->forceAnimationCheck.Get();
+            c.LaunchedEffect(rt::Keys(checked, force), [drag, checked, spec]() -> rt::Task<> {
+                // Also when the thumb is off its anchor: checked flipped back before an animation settled.
+                const float target = drag->Anchors().PositionOf(checked);
+                if (checked != drag->SettledValue() || (!std::isnan(target) && drag->Offset() != target))
+                    co_await drag->AnimateTo(checked, spec);
+            });
+            auto m = modifier;
+            if (change) {
+                ClickableOptions toggle;
+                toggle.enabled = options.enabled;
+                toggle.role = ui::Role::Switch;
+                toggle.interactionSource = source;
+                toggle.useLocalIndication = false;
+                m = Toggleable(MinimumInteractiveComponentSize(m), checked, std::move(change), toggle);
+                AnchoredDraggableOptions dragOptions;
+                dragOptions.enabled = options.enabled;
+                dragOptions.interactionSource = source;
+                dragOptions.snapAnimationSpec = spec;   // AnchoredDraggableDefaults.flingBehavior(state, animationSpec)
+                dragOptions.startDragImmediately = false;   // a click while the thumb animates still toggles
+                m = AnchoredDraggable(std::move(m), *drag, Orientation::Horizontal, dragOptions);
             }
-            co_return;
-        });
-        const bool force = latest->forceAnimationCheck.Get();
-        c.LaunchedEffect(rt::Keys(checked, force), [drag, checked, spec]() -> rt::Task<> {
-            // Also when the thumb is off its anchor: checked flipped back before an animation settled.
-            const float target = drag->Anchors().PositionOf(checked);
-            if (checked != drag->SettledValue() || (!std::isnan(target) && drag->Offset() != target))
-                co_await drag->AnimateTo(checked, spec);
-        });
-        auto m = modifier;
-        if (change) {
-            ClickableOptions toggle;
-            toggle.enabled = options.enabled;
-            toggle.role = ui::Role::Switch;
-            toggle.interactionSource = source;
-            toggle.useLocalIndication = false;
-            m = Toggleable(MinimumInteractiveComponentSize(m), checked, std::move(change), toggle);
-            AnchoredDraggableOptions dragOptions;
-            dragOptions.enabled = options.enabled;
-            dragOptions.interactionSource = source;
-            dragOptions.snapAnimationSpec = spec;   // AnchoredDraggableDefaults.flingBehavior(state, animationSpec)
-            dragOptions.startDragImmediately = false;   // a click while the thumb animates still toggles
-            m = AnchoredDraggable(std::move(m), *drag, Orientation::Horizontal, dragOptions);
-        }
-        m = RequiredSize(WrapContent(m, Axis::Both), SwitchTokens::TrackWidth, SwitchTokens::TrackHeight);
-        m = Background(Border(m, SwitchTokens::TrackOutlineWidth, colors.BorderColor(options.enabled, checked), trackShape), colors.TrackColor(options.enabled, checked), trackShape);
-        if (inset) {
-            RippleOptions focus;
-            focus.focusRingShape = trackShape;
-            focus.enablePressIndication = focus.enableDragIndication = focus.enableHoverIndication = false;
-            m = Ripple(focus)->Create(m, source);
-        }
-        Box(m, ui::Alignment::TopStart(), false, [=] {
-            auto thumb = AlignInBox({}, ui::Alignment::CenterStart()).With<ThumbNode>(ThumbParams{ source, checked, drag, spec });
-            RippleOptions ripple;
-            ripple.bounded = false;
-            ripple.radius = Dp(SwitchTokens::StateLayerSize.value / 2);
-            ripple.enableFocusIndication = !inset;
-            thumb = Background(Ripple(ripple)->Create(thumb, source), colors.ThumbColor(options.enabled, checked), thumbShape);
-            Box(thumb, ui::Alignment::Center(), false, [=] {
-                if (options.thumbContent) rt::Composition::Current()->Provide(LocalContentColor, iconColor, options.thumbContent);
+            m = RequiredSize(WrapContent(m, Axis::Both), SwitchTokens::TrackWidth, SwitchTokens::TrackHeight);
+            m = Background(Border(m, SwitchTokens::TrackOutlineWidth, colors.BorderColor(options.enabled, checked), trackShape), colors.TrackColor(options.enabled, checked), trackShape);
+            if (inset) {
+                RippleOptions focus;
+                focus.focusRingShape = trackShape;
+                focus.enablePressIndication = focus.enableDragIndication = focus.enableHoverIndication = false;
+                m = Ripple(focus)->Create(m, source);
+            }
+            Box(m, ui::Alignment::TopStart(), false, [=] {
+                auto thumb = AlignInBox({}, ui::Alignment::CenterStart()).With<ThumbNode>(ThumbParams{ source, checked, drag, spec });
+                RippleOptions ripple;
+                ripple.bounded = false;
+                ripple.radius = Dp(SwitchTokens::StateLayerSize.value / 2);
+                ripple.enableFocusIndication = !inset;
+                thumb = Background(Ripple(ripple)->Create(thumb, source), colors.ThumbColor(options.enabled, checked), thumbShape);
+                Box(thumb, ui::Alignment::Center(), false, [=] {
+                    if (options.thumbContent) rt::Composition::Current()->Provide(LocalContentColor, iconColor, options.thumbContent);
+                });
             });
         });
     }

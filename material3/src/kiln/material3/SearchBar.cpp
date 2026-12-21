@@ -28,6 +28,7 @@
 #include "kiln/material3/tokens/ScrimTokens.h"
 #include "kiln/material3/tokens/SearchBarTokens.h"
 #include "kiln/material3/tokens/SearchViewTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 #include "kiln/runtime/Saveable.h"
 #include "kiln/ui/Configuration.h"
 #include "kiln/ui/Locals.h"
@@ -453,58 +454,60 @@ namespace kiln::material3 {
         };
 
         void SearchInputField(TextFieldState& state, const FieldParams& p, const SearchBarInputFieldOptions& o) {
-            auto& c = *rt::Composition::Current();
-            const bool focused = p.source->IsFocused();
-            const std::string searchSemantics = GetString(Strings::SearchBarSearch);
-            const std::string suggestionsAvailable = GetString(Strings::SuggestionsAvailable);
-            const text::TextStyle style = o.textStyle.value_or(c.Read(LocalTextStyle()));
-            text::TextStyle merged = style;
-            merged.span.color = style.span.color.Specified() ? style.span.color : p.colors.TextColor(o.enabled, false, focused);
-            const bool expanded = p.expanded;
-            ui::Modifier m = SizeIn(p.modifier, internal::SearchBarMinWidth, SearchBarDefaults::InputFieldHeight, internal::SearchBarMaxWidth, Dp::Unspecified());
-            m = Semantics(std::move(m), [searchSemantics, suggestionsAvailable, expanded](ui::SemanticsConfiguration& s) {
-                s.contentDescription = { searchSemantics };
-                if (expanded) s.stateDescription = suggestionsAvailable;
-            });
-            const ShapePtr shape = o.shape ? o.shape : SearchBarDefaults::inputFieldShape();
-            const TextFieldColors colors = p.colors;
-            ScrollState* scroll = o.scrollState ? o.scrollState : &RememberScrollState();
-            c.Provide(LocalTextSelectionColors, colors.textSelectionColors, [=, &state] {
-                BasicTextFieldOptions b;
-                b.enabled = o.enabled;
-                b.readOnly = o.readOnly;
-                b.textStyle = merged;
-                b.cursorBrush = gfx::Brush::SolidColor(colors.CursorColor(false));
-                b.keyboardOptions = o.keyboardOptions;
-                b.keyboardOptions.imeAction = ui::ImeAction::Search;
-                TextFieldState* st = &state;
-                const auto onSearch = p.onSearch;
-                b.onKeyboardAction = [st, onSearch](kiln::Function<void()>) { if (onSearch) onSearch(st->TextUtf8()); };
-                b.lineLimits = o.lineLimits;
-                b.interactionSource = p.source;
-                b.inputTransformation = o.inputTransformation;
-                b.outputTransformation = o.outputTransformation;
-                b.scrollState = scroll;
-                const auto source = p.source;
-                const bool enabled = o.enabled, singleLine = o.lineLimits == TextFieldLineLimits::SingleLine();
-                const auto output = o.outputTransformation;
-                internal::DecorationBoxSlots slots;
-                slots.placeholder = o.placeholder;
-                // The bar has 16 dp between its icons and its ends; a text field 12 dp.
-                if (o.leadingIcon) slots.leadingIcon = [icon = o.leadingIcon] { Box(OffsetMod({}, internal::SearchBarIconOffsetX, Dp(0)), Alignment::TopStart(), false, icon); };
-                if (o.trailingIcon)
-                    slots.trailingIcon = [icon = o.trailingIcon] { Box(OffsetMod({}, Dp(-internal::SearchBarIconOffsetX.value), Dp(0)), Alignment::TopStart(), false, icon); };
-                slots.prefix = o.prefix;
-                slots.suffix = o.suffix;
-                b.decorator = [=](const kiln::Function<void()>& inner) {
-                    internal::CommonDecorationBox(VisualText(*st, output), inner, TextFieldLabelPosition::Inside(), slots, singleLine, enabled, false, source,
-                                                  TextFieldDefaults::contentPaddingWithoutLabel(), colors, [=] {
-                                                      const Color container = AnimateColorAsState(colors.ContainerColor(enabled, false, source->IsFocused()),
-                                                                                                  Value(MotionSchemeKeyTokens::FastEffects));
-                                                      Box(internal::TextFieldBackground({}, [container] { return container; }, shape));
-                                                  });
-                };
-                BasicTextField(state, m, std::move(b));
+            internal::Restartable([=, &state] {
+                auto& c = *rt::Composition::Current();
+                const bool focused = p.source->IsFocused();
+                const std::string searchSemantics = GetString(Strings::SearchBarSearch);
+                const std::string suggestionsAvailable = GetString(Strings::SuggestionsAvailable);
+                const text::TextStyle style = o.textStyle.value_or(c.Read(LocalTextStyle()));
+                text::TextStyle merged = style;
+                merged.span.color = style.span.color.Specified() ? style.span.color : p.colors.TextColor(o.enabled, false, focused);
+                const bool expanded = p.expanded;
+                ui::Modifier m = SizeIn(p.modifier, internal::SearchBarMinWidth, SearchBarDefaults::InputFieldHeight, internal::SearchBarMaxWidth, Dp::Unspecified());
+                m = Semantics(std::move(m), [searchSemantics, suggestionsAvailable, expanded](ui::SemanticsConfiguration& s) {
+                    s.contentDescription = { searchSemantics };
+                    if (expanded) s.stateDescription = suggestionsAvailable;
+                });
+                const ShapePtr shape = o.shape ? o.shape : SearchBarDefaults::inputFieldShape();
+                const TextFieldColors colors = p.colors;
+                ScrollState* scroll = o.scrollState ? o.scrollState : &RememberScrollState();
+                c.Provide(LocalTextSelectionColors, colors.textSelectionColors, [=, &state] {
+                    BasicTextFieldOptions b;
+                    b.enabled = o.enabled;
+                    b.readOnly = o.readOnly;
+                    b.textStyle = merged;
+                    b.cursorBrush = gfx::Brush::SolidColor(colors.CursorColor(false));
+                    b.keyboardOptions = o.keyboardOptions;
+                    b.keyboardOptions.imeAction = ui::ImeAction::Search;
+                    TextFieldState* st = &state;
+                    const auto onSearch = p.onSearch;
+                    b.onKeyboardAction = [st, onSearch](kiln::Function<void()>) { if (onSearch) onSearch(st->TextUtf8()); };
+                    b.lineLimits = o.lineLimits;
+                    b.interactionSource = p.source;
+                    b.inputTransformation = o.inputTransformation;
+                    b.outputTransformation = o.outputTransformation;
+                    b.scrollState = scroll;
+                    const auto source = p.source;
+                    const bool enabled = o.enabled, singleLine = o.lineLimits == TextFieldLineLimits::SingleLine();
+                    const auto output = o.outputTransformation;
+                    internal::DecorationBoxSlots slots;
+                    slots.placeholder = o.placeholder;
+                    // The bar has 16 dp between its icons and its ends; a text field 12 dp.
+                    if (o.leadingIcon) slots.leadingIcon = [icon = o.leadingIcon] { Box(OffsetMod({}, internal::SearchBarIconOffsetX, Dp(0)), Alignment::TopStart(), false, icon); };
+                    if (o.trailingIcon)
+                        slots.trailingIcon = [icon = o.trailingIcon] { Box(OffsetMod({}, Dp(-internal::SearchBarIconOffsetX.value), Dp(0)), Alignment::TopStart(), false, icon); };
+                    slots.prefix = o.prefix;
+                    slots.suffix = o.suffix;
+                    b.decorator = [=](const kiln::Function<void()>& inner) {
+                        internal::CommonDecorationBox(VisualText(*st, output), inner, TextFieldLabelPosition::Inside(), slots, singleLine, enabled, false, source,
+                                                      TextFieldDefaults::contentPaddingWithoutLabel(), colors, [=] {
+                                                          const Color container = AnimateColorAsState(colors.ContainerColor(enabled, false, source->IsFocused()),
+                                                                                                      Value(MotionSchemeKeyTokens::FastEffects));
+                                                          Box(internal::TextFieldBackground({}, [container] { return container; }, shape));
+                                                      });
+                    };
+                    BasicTextField(state, m, std::move(b));
+                });
             });
         }
     }
@@ -512,89 +515,93 @@ namespace kiln::material3 {
     namespace SearchBarDefaults {
         void InputField(TextFieldState& textFieldState, std::shared_ptr<SearchBarState> bar, kiln::Function<void(std::string)> onSearch, const ui::Modifier& modifier,
                         const SearchBarInputFieldOptions& o) {
-            auto& c = *rt::Composition::Current();
-            const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
-            const bool focused = source->IsFocused();
-            ui::Owner* owner = c.Read(ui::LocalOwner);
-            const bool touchMode = !owner || owner->GetInputMode() == ui::InputMode::Touch;
-            const auto scope = internal::RememberCoroutineScope();
-            const bool expanded = bar->IsExpanded();
+            internal::Restartable([=, &textFieldState] {
+                auto& c = *rt::Composition::Current();
+                const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
+                const bool focused = source->IsFocused();
+                ui::Owner* owner = c.Read(ui::LocalOwner);
+                const bool touchMode = !owner || owner->GetInputMode() == ui::InputMode::Touch;
+                const auto scope = internal::RememberCoroutineScope();
+                const bool expanded = bar->IsExpanded();
 
-            ui::Modifier m = OnKeyEvent(modifier, {}, [bar, scope, owner](const ui::KeyEvent& e) {
-                // (Compose's NumPadDirectionDown has no Android key code.)
-                if (e.keyCode != ui::keys::DpadDown) return false;
-                const bool touch = !owner || owner->GetInputMode() == ui::InputMode::Touch;
-                // From a keyboard, Down expands the bar; in an expanded bar it moves to the results.
-                if (!touch && !bar->IsExpanded()) {
-                    scope->Launch(ExpandBar(bar));
-                    return true;
-                }
-                if (bar->IsExpanded()) {
-                    if (owner) owner->MoveFocus(ui::FocusDirection::Down);
-                    return true;
-                }
-                return false;
-            });
-            m = OnFocusChanged(std::move(m), [bar, scope, owner](ui::FocusState f) {
-                const bool touch = !owner || owner->GetInputMode() == ui::InputMode::Touch;
-                if (ui::IsFocused(f) && touch) scope->Launch(ExpandBar(bar));
-            });
-
-            FieldParams p;
-            p.source = source;
-            p.colors = o.colors.value_or(inputFieldColors());
-            p.expanded = expanded;
-            p.onSearch = std::move(onSearch);
-            p.modifier = std::move(m);
-            SearchInputField(textFieldState, p, o);
-
-            // Most touch expansions come from the focus change; after focusing by keyboard, a
-            // later tap does not change focus, so a press released on the field expands too.
-            c.DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(source.get())), [source, bar, scope]() -> kiln::Function<void()> {
-                const std::uint64_t token = source->Subscribe([bar, scope](const Interaction& i) {
-                    if (i.kind == Interaction::Kind::Press && i.phase == Interaction::Phase::End && !bar->IsExpanded()) scope->Launch(ExpandBar(bar));
+                ui::Modifier m = OnKeyEvent(modifier, {}, [bar, scope, owner](const ui::KeyEvent& e) {
+                    // (Compose's NumPadDirectionDown has no Android key code.)
+                    if (e.keyCode != ui::keys::DpadDown) return false;
+                    const bool touch = !owner || owner->GetInputMode() == ui::InputMode::Touch;
+                    // From a keyboard, Down expands the bar; in an expanded bar it moves to the results.
+                    if (!touch && !bar->IsExpanded()) {
+                        scope->Launch(ExpandBar(bar));
+                        return true;
+                    }
+                    if (bar->IsExpanded()) {
+                        if (owner) owner->MoveFocus(ui::FocusDirection::Down);
+                        return true;
+                    }
+                    return false;
                 });
-                return [source, token] { source->Unsubscribe(token); };
-            });
+                m = OnFocusChanged(std::move(m), [bar, scope, owner](ui::FocusState f) {
+                    const bool touch = !owner || owner->GetInputMode() == ui::InputMode::Touch;
+                    if (ui::IsFocused(f) && touch) scope->Launch(ExpandBar(bar));
+                });
 
-            // Typing in the collapsed bar expands it.
-            const std::size_t length = textFieldState.Text().size();
-            auto& prevLength = c.Remember<std::shared_ptr<std::size_t>>([length] { return std::make_shared<std::size_t>(length); });
-            if (length > *prevLength && focused && !expanded) scope->Launch(ExpandBar(bar));
-            *prevLength = length;
+                FieldParams p;
+                p.source = source;
+                p.colors = o.colors.value_or(inputFieldColors());
+                p.expanded = expanded;
+                p.onSearch = std::move(onSearch);
+                p.modifier = std::move(m);
+                SearchInputField(textFieldState, p, o);
 
-            const bool shouldClearFocusOnCollapse = !expanded && focused && touchMode;
-            c.LaunchedEffect(rt::Keys(expanded), [shouldClearFocusOnCollapse, owner]() -> rt::Task<> {
-                if (shouldClearFocusOnCollapse) return ClearFocusLater(owner);
-                return NoTask();
+                // Most touch expansions come from the focus change; after focusing by keyboard, a
+                // later tap does not change focus, so a press released on the field expands too.
+                c.DisposableEffect(rt::Keys(reinterpret_cast<std::uintptr_t>(source.get())), [source, bar, scope]() -> kiln::Function<void()> {
+                    const std::uint64_t token = source->Subscribe([bar, scope](const Interaction& i) {
+                        if (i.kind == Interaction::Kind::Press && i.phase == Interaction::Phase::End && !bar->IsExpanded()) scope->Launch(ExpandBar(bar));
+                    });
+                    return [source, token] { source->Unsubscribe(token); };
+                });
+
+                // Typing in the collapsed bar expands it.
+                const std::size_t length = textFieldState.Text().size();
+                auto& prevLength = c.Remember<std::shared_ptr<std::size_t>>([length] { return std::make_shared<std::size_t>(length); });
+                if (length > *prevLength && focused && !expanded) scope->Launch(ExpandBar(bar));
+                *prevLength = length;
+
+                const bool shouldClearFocusOnCollapse = !expanded && focused && touchMode;
+                c.LaunchedEffect(rt::Keys(expanded), [shouldClearFocusOnCollapse, owner]() -> rt::Task<> {
+                    if (shouldClearFocusOnCollapse) return ClearFocusLater(owner);
+                    return NoTask();
+                });
             });
         }
 
         void InputField(TextFieldState& state, kiln::Function<void(std::string)> onSearch, bool expanded, kiln::Function<void(bool)> onExpandedChange,
                         const ui::Modifier& modifier, const SearchBarInputFieldOptions& o) {
-            auto& c = *rt::Composition::Current();
-            const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
-            const bool focused = source->IsFocused();
-            ui::Owner* owner = c.Read(ui::LocalOwner);
-            auto& focus = c.Remember<std::shared_ptr<ui::FocusRequester>>([] { return std::make_shared<ui::FocusRequester>(); });
-            ui::Modifier m = FocusRequesterModifier(modifier, *focus);
-            m = OnFocusChanged(std::move(m), [onExpandedChange](ui::FocusState f) {
-                if (ui::IsFocused(f) && onExpandedChange) onExpandedChange(true);
-            });
-            FieldParams p;
-            p.source = source;
-            p.colors = o.colors.value_or(inputFieldColors());
-            p.expanded = expanded;
-            p.onSearch = std::move(onSearch);
-            p.modifier = std::move(m);
-            SearchBarInputFieldOptions single = o;
-            single.lineLimits = TextFieldLineLimits::SingleLine();
-            SearchInputField(state, p, single);
+            internal::Restartable([=, &state] {
+                auto& c = *rt::Composition::Current();
+                const auto source = o.interactionSource ? o.interactionSource : RememberInteractionSource();
+                const bool focused = source->IsFocused();
+                ui::Owner* owner = c.Read(ui::LocalOwner);
+                auto& focus = c.Remember<std::shared_ptr<ui::FocusRequester>>([] { return std::make_shared<ui::FocusRequester>(); });
+                ui::Modifier m = FocusRequesterModifier(modifier, *focus);
+                m = OnFocusChanged(std::move(m), [onExpandedChange](ui::FocusState f) {
+                    if (ui::IsFocused(f) && onExpandedChange) onExpandedChange(true);
+                });
+                FieldParams p;
+                p.source = source;
+                p.colors = o.colors.value_or(inputFieldColors());
+                p.expanded = expanded;
+                p.onSearch = std::move(onSearch);
+                p.modifier = std::move(m);
+                SearchBarInputFieldOptions single = o;
+                single.lineLimits = TextFieldLineLimits::SingleLine();
+                SearchInputField(state, p, single);
 
-            const bool shouldClearFocus = !expanded && focused;
-            c.LaunchedEffect(rt::Keys(expanded), [shouldClearFocus, owner]() -> rt::Task<> {
-                if (shouldClearFocus) return ClearFocusLater(owner);
-                return NoTask();
+                const bool shouldClearFocus = !expanded && focused;
+                c.LaunchedEffect(rt::Keys(expanded), [shouldClearFocus, owner]() -> rt::Task<> {
+                    if (shouldClearFocus) return ClearFocusLater(owner);
+                    return NoTask();
+                });
             });
         }
     }

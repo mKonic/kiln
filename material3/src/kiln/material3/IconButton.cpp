@@ -10,6 +10,7 @@
 #include "kiln/material3/internal/ChildParentSemantics.h"
 #include "kiln/material3/internal/InteractionShape.h"
 #include "kiln/material3/tokens/MotionSchemeKeyTokens.h"
+#include "kiln/material3/internal/Restartable.h"
 
 namespace kiln::material3 {
 
@@ -55,71 +56,75 @@ namespace kiln::material3 {
 
         void ButtonImpl(kiln::Function<void()> onClick, const ui::Modifier& modifier, const IconButtonOptions& options,
                         kiln::Function<void()> content, Variant variant) {
-            auto source = Source(options.interactionSource);
-            const auto colors = options.colors ? *options.colors : Colors(variant);
-            foundation::ShapePtr shape = options.shape ? options.shape : IconButtonDefaults::standardShape();
-            if (options.shapes) {
-                const auto& s = *options.shapes;
-                shape = ShapeFor({ s.shape, s.pressedShape, s.shape }, source->IsPressed(), false);
-            }
-            const ui::Color container = colors.ContainerColor(options.enabled), foreground = colors.ContentColor(options.enabled);
-            if (variant == Variant::Standard) {
-                const ui::DpSize size = IconButtonDefaults::smallContainerSize();
-                auto m = foundation::SizeMod(MinimumInteractiveComponentSize(modifier), size.width, size.height);
-                m = foundation::Background(foundation::Clip(std::move(m), shape), container, shape);
-                foundation::ClickableOptions click;
-                click.enabled = options.enabled;
-                click.role = ui::Role::Button;
-                click.interactionSource = source;
-                click.indication = Ripple({ .focusRingShape = shape });
-                m = internal::ChildSemantics(foundation::Clickable(std::move(m), std::move(onClick), click));
-                foundation::Box(m, ui::Alignment::Center(), false, [foreground, content = std::move(content)] {
-                    Comp().Provide(LocalContentColor, foreground, content);
-                });
-                return;
-            }
-            SurfaceOptions surface;
-            surface.shape = shape;
-            surface.color = container;
-            surface.contentColor = foreground;
-            if (options.border) surface.border = *options.border;
-            else if (variant == Variant::Outlined) surface.border = IconButtonDefaults::outlinedIconButtonBorder(options.enabled);
-            Surface(std::move(onClick), Role(modifier, ui::Role::Button), surface,
-                    [content = std::move(content)] { ContentBox(content); }, options.enabled, source);
+            internal::Restartable([=] {
+                auto source = Source(options.interactionSource);
+                const auto colors = options.colors ? *options.colors : Colors(variant);
+                foundation::ShapePtr shape = options.shape ? options.shape : IconButtonDefaults::standardShape();
+                if (options.shapes) {
+                    const auto& s = *options.shapes;
+                    shape = ShapeFor({ s.shape, s.pressedShape, s.shape }, source->IsPressed(), false);
+                }
+                const ui::Color container = colors.ContainerColor(options.enabled), foreground = colors.ContentColor(options.enabled);
+                if (variant == Variant::Standard) {
+                    const ui::DpSize size = IconButtonDefaults::smallContainerSize();
+                    auto m = foundation::SizeMod(MinimumInteractiveComponentSize(modifier), size.width, size.height);
+                    m = foundation::Background(foundation::Clip(std::move(m), shape), container, shape);
+                    foundation::ClickableOptions click;
+                    click.enabled = options.enabled;
+                    click.role = ui::Role::Button;
+                    click.interactionSource = source;
+                    click.indication = Ripple({ .focusRingShape = shape });
+                    m = internal::ChildSemantics(foundation::Clickable(std::move(m), std::move(onClick), click));
+                    foundation::Box(m, ui::Alignment::Center(), false, [foreground, content = std::move(content)] {
+                        Comp().Provide(LocalContentColor, foreground, content);
+                    });
+                    return;
+                }
+                SurfaceOptions surface;
+                surface.shape = shape;
+                surface.color = container;
+                surface.contentColor = foreground;
+                if (options.border) surface.border = *options.border;
+                else if (variant == Variant::Outlined) surface.border = IconButtonDefaults::outlinedIconButtonBorder(options.enabled);
+                Surface(std::move(onClick), Role(modifier, ui::Role::Button), surface,
+                        [content = std::move(content)] { ContentBox(content); }, options.enabled, source);
+            });
         }
 
         void ToggleImpl(bool checked, kiln::Function<void(bool)> onCheckedChange, const ui::Modifier& modifier,
                         const IconToggleButtonOptions& options, kiln::Function<void()> content, Variant variant) {
-            auto source = Source(options.interactionSource);
-            const auto colors = options.colors ? *options.colors : ToggleColors(variant, options.shapes.has_value());
-            foundation::ShapePtr shape = options.shape ? options.shape : IconButtonDefaults::standardShape();
-            if (options.shapes) shape = ShapeFor(*options.shapes, source->IsPressed(), checked);
-            const ui::Color container = colors.ContainerColor(options.enabled, checked), foreground = colors.ContentColor(options.enabled, checked);
-            if (variant == Variant::Standard) {
-                const ui::DpSize size = IconButtonDefaults::smallContainerSize();
-                auto m = foundation::SizeMod(MinimumInteractiveComponentSize(modifier), size.width, size.height);
-                m = foundation::Background(foundation::Clip(std::move(m), shape), container);
-                foundation::ClickableOptions toggle;
-                toggle.enabled = options.enabled;
-                toggle.role = ui::Role::Checkbox;
-                toggle.interactionSource = source;
-                toggle.indication = Ripple({ .focusRingShape = shape });
-                m = foundation::Toggleable(std::move(m), checked, std::move(onCheckedChange), toggle);
-                foundation::Box(m, ui::Alignment::Center(), false, [foreground, content = std::move(content)] {
-                    Comp().Provide(LocalContentColor, foreground, content);
-                });
-                return;
-            }
-            SurfaceOptions surface;
-            surface.shape = shape;
-            surface.color = container;
-            surface.contentColor = foreground;
-            if (options.border) surface.border = *options.border;
-            else if (variant == Variant::Outlined) surface.border = options.shapes
-                ? IconButtonDefaults::outlinedIconToggleButtonVibrantBorder(options.enabled, checked)
-                : IconButtonDefaults::outlinedIconToggleButtonBorder(options.enabled, checked);
-            Surface(checked, std::move(onCheckedChange), Role(modifier, ui::Role::Checkbox), surface,
-                    [content = std::move(content)] { ContentBox(content); }, options.enabled, source);
+            internal::Restartable([=] {
+                auto source = Source(options.interactionSource);
+                const auto colors = options.colors ? *options.colors : ToggleColors(variant, options.shapes.has_value());
+                foundation::ShapePtr shape = options.shape ? options.shape : IconButtonDefaults::standardShape();
+                if (options.shapes) shape = ShapeFor(*options.shapes, source->IsPressed(), checked);
+                const ui::Color container = colors.ContainerColor(options.enabled, checked), foreground = colors.ContentColor(options.enabled, checked);
+                if (variant == Variant::Standard) {
+                    const ui::DpSize size = IconButtonDefaults::smallContainerSize();
+                    auto m = foundation::SizeMod(MinimumInteractiveComponentSize(modifier), size.width, size.height);
+                    m = foundation::Background(foundation::Clip(std::move(m), shape), container);
+                    foundation::ClickableOptions toggle;
+                    toggle.enabled = options.enabled;
+                    toggle.role = ui::Role::Checkbox;
+                    toggle.interactionSource = source;
+                    toggle.indication = Ripple({ .focusRingShape = shape });
+                    m = foundation::Toggleable(std::move(m), checked, std::move(onCheckedChange), toggle);
+                    foundation::Box(m, ui::Alignment::Center(), false, [foreground, content = std::move(content)] {
+                        Comp().Provide(LocalContentColor, foreground, content);
+                    });
+                    return;
+                }
+                SurfaceOptions surface;
+                surface.shape = shape;
+                surface.color = container;
+                surface.contentColor = foreground;
+                if (options.border) surface.border = *options.border;
+                else if (variant == Variant::Outlined) surface.border = options.shapes
+                    ? IconButtonDefaults::outlinedIconToggleButtonVibrantBorder(options.enabled, checked)
+                    : IconButtonDefaults::outlinedIconToggleButtonBorder(options.enabled, checked);
+                Surface(checked, std::move(onCheckedChange), Role(modifier, ui::Role::Checkbox), surface,
+                        [content = std::move(content)] { ContentBox(content); }, options.enabled, source);
+            });
         }
     }
 
