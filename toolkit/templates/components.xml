@@ -1,0 +1,28 @@
+        <!-- The OEM window extensions (folds and hinges), where the device has them. -->
+        <uses-library android:name="androidx.window.extensions" android:required="false" />
+        <uses-library android:name="androidx.window.sidecar" android:required="false" />
+        <!-- kiln::glance: a widget list item's tap (Glance's InvisibleActionTrampolineActivity). -->
+        <activity android:name="dev.kiln.KilnWidgetTrampoline" android:exported="false"
+                  android:taskAffinity="dev.kiln.widget.ListAdapterCallbackTrampoline" android:theme="@style/KilnWidgetTrampoline"
+                  android:launchMode="singleInstance" android:noHistory="true" android:excludeFromRecents="true" />
+        <!-- kiln::work's jobs (JobScheduler). -->
+        <service android:name="dev.kiln.KilnJobService" android:exported="false"
+                 android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- kiln::media's sessions: playback in a media foreground service (the app declares
+             FOREGROUND_SERVICE and FOREGROUND_SERVICE_MEDIA_PLAYBACK to use it). -->
+        <service android:name="dev.kiln.KilnMediaService" android:exported="false"
+                 android:foregroundServiceType="mediaPlayback" />
+        <!-- ui::GetUriForFile: the app's files, shared by content:// URI (FileProvider). -->
+        <provider android:name="dev.kiln.KilnFileProvider" android:authorities="{{package}}.kiln.fileprovider"
+                  android:exported="false" android:grantUriPermissions="true" />
+        <!-- kiln::alarm: alarms going off, and set again after a reboot (with the app's
+             RECEIVE_BOOT_COMPLETED) or when exact alarms are allowed again. -->
+        <receiver android:name="dev.kiln.KilnAlarmReceiver" android:exported="false" />
+        <!-- ui::Notifications' handlers (taps, actions, replies, dismissals). -->
+        <receiver android:name="dev.kiln.KilnNotificationReceiver" android:exported="false" />
+        <receiver android:name="dev.kiln.KilnAlarmRescheduler" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>

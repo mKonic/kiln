@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+          package="{{package}}" android:versionCode="{{build}}" android:versionName="{{version}}">
+{{permissions}}{{manifest}}
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x00401000"
+                  android:required="true" />
+{{queries}}
+    <application android:label="{{label}}" {{icon}} android:supportsRtl="true" android:hasCode="true" android:extractNativeLibs="false"
+                 android:enableOnBackInvokedCallback="true" {{locales}} {{debuggable}} {{application_attributes}}
+                 android:theme="@style/KilnTheme">
+        <activity android:name="dev.kiln.KilnActivity" android:exported="true"
+                  android:windowSoftInputMode="adjustResize" {{activity_attributes}}
+                  android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density|fontScale|fontWeightAdjustment|keyboard|keyboardHidden|navigation|locale|layoutDirection|colorMode|touchscreen|grammaticalGender">
+            <meta-data android:name="dev.kiln.lib_name" android:value="{{name}}" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+{{activity}}
+        </activity>
+{{components}}{{debug}}{{widgets}}{{application}}
+    </application>
+</manifest>

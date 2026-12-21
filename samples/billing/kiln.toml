@@ -1,0 +1,4 @@
+[app]
+name = "billing"
+label = "kiln billing"
+package = "dev.kiln.billingsample"

@@ -14,7 +14,7 @@
 //       }
 //   }
 //
-// An Android app declares android.permission.INTERNET (PERMISSIONS in kiln_add_app).
+// An Android app declares android.permission.INTERNET (permissions in kiln.toml).
 
 #include "kiln/runtime/Flow.h"
 #include "kiln/runtime/Task.h"

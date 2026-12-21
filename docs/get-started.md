@@ -21,30 +21,39 @@ The Android Emulator works too, with an x86_64 system image.
 * JDK 17 or newer
 * `glslc`, from the Vulkan SDK or the `shaderc` package
 * Python 3
+* Rust, for the `kiln` program
 
 For the desktop window, also install the development packages for GLFW, HarfBuzz,
 FreeType, libpng, libjpeg, libcurl and the Vulkan loader.
 
 ## Get the source
 
-kiln has no prebuilt packages: an app lives in kiln's folder and is built together with
-kiln from source. kiln has no releases yet, so clone `master` (it uses Git submodules):
+kiln has no prebuilt packages: apps are built together with kiln from source. kiln has no releases yet, so clone `master` (it uses Git submodules):
 
 ```sh
 git clone --recurse-submodules https://github.com/mKonic/kiln.git
 cd kiln
 ```
 
-To update, pull and bring the submodules along. The next build rebuilds kiln with your apps:
+Put the `kiln` program on your `PATH`, for example in your shell's startup file. It is
+written in [Rust](https://rustup.rs) and builds itself the first time it runs:
 
 ```sh
-git pull --recurse-submodules
+export PATH="$PWD/bin:$PATH"
 ```
 
-## Point kiln at the SDK and NDK
+`kiln upgrade` brings the folder to the newest version later. The next build then rebuilds
+kiln with your apps.
 
-The tools look for the NDK in `/opt/android-ndk` and the SDK in `~/Android/Sdk`. If yours
-are elsewhere, set these variables:
+## Check the setup
+
+```sh
+kiln doctor
+```
+
+This checks each thing kiln needs, and says how to get what is missing. kiln looks for the
+NDK in `/opt/android-ndk` and the SDK in `~/Android/Sdk`. If yours are elsewhere, set these
+variables:
 
 | Variable | Default |
 |---|---|
@@ -56,42 +65,28 @@ are elsewhere, set these variables:
 Connect a device with USB debugging on, then:
 
 ```sh
-tools/kiln run gallery
+kiln run gallery
 ```
 
-This builds the gallery for the device's CPU, packs an APK, installs it and starts it.
-With more than one device attached, choose one with `ANDROID_SERIAL`:
+This builds the gallery for the device's CPU, packs an APK, installs it, starts it and shows
+its log. `kiln samples` lists the other samples. With more than one device attached, choose
+one that `kiln devices` lists:
 
 ```sh
-ANDROID_SERIAL=emulator-5554 tools/kiln run gallery
+kiln run gallery -d emulator-5554
 ```
-
-`tools/kiln list` prints every app the tree builds.
 
 ## Run a sample on the desktop
 
-The samples also build for Linux, where they open in a desktop window:
+The samples also run on Linux, in a desktop window:
 
 ```sh
-cmake -S . -B build/host -G Ninja
-cmake --build build/host -j8
-build/host/gallery
+kiln run gallery -d desktop
 ```
 
 On the desktop, text is shaped with HarfBuzz and FreeType, so it is close to Android's
 but not identical. Platform services such as the keyboard, accessibility and autofill
 exist only on Android.
-
-## Run the tests
-
-The same host build has the test suite:
-
-```sh
-cmake --build build/host --target kiln_tests -j8
-build/host/kiln_tests
-```
-
-Pass a name to run only matching tests, for example `build/host/kiln_tests Lazy`.
 
 ## Next
 

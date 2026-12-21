@@ -1,5 +1,5 @@
 // The JVM bridge's byte format (kiln/jvm/Codec.h): the bytes dev.kiln.bridge.Codec writes and
-// reads, and how a generated struct goes through it. tools/bridge-test checks both halves together.
+// reads, and how a generated struct goes through it. kiln dev bridge-test checks both halves together.
 #include "Check.h"
 
 #include "kiln/jvm/Codec.h"

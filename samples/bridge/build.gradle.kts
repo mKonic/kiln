@@ -38,7 +38,7 @@ android {
             res.directories.add("res")
             assets.directories.add("assets")
         }
-        // tools/java-lint: every permission kiln's optional features use.
+        // kiln dev lint: every permission kiln's optional features use.
         if (providers.gradleProperty("kilnLint").isPresent)
             getByName("debug").manifest.srcFile(kilnRoot.resolve("platform/android/lint/AndroidManifest.xml"))
     }
@@ -57,7 +57,7 @@ android {
 }
 
 // The JVM bridge's Kotlin half (tools/gen-jvm), from the @ImplementedInCpp, @CalledFromCpp and
-// @CppStruct declarations in src/main/kotlin; JVM_BRIDGE in CMakeLists.txt writes the C++ half.
+// @CppStruct declarations in src/main/kotlin; kiln_add_app writes the C++ half.
 abstract class KilnBridge : DefaultTask() {
     @get:InputFiles abstract val sources: ConfigurableFileCollection
     @get:InputFile abstract val generator: RegularFileProperty

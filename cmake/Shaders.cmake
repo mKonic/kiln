@@ -1,17 +1,32 @@
 find_program(GLSLC glslc REQUIRED)
-# kiln_embed_shaders(target dir): every *.vert/*.frag/*.comp in dir becomes kiln::shaders::kName[]
-# in <build>/gen/kiln/Shaders.h, regenerated when a shader changes.
+# kiln_embed_shaders(target dir): every *.vert, *.frag and *.comp in dir becomes SPIR-V in
+# kiln/Shaders.h: quad.vert is kiln::shaders::kQuadVert, compiled again when a shader changes.
 function(kiln_embed_shaders target dir)
     file(GLOB shaders CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/*.vert
          ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/*.frag ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/*.comp)
     file(GLOB includes CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${dir}/*.glsl)
-    set(out ${CMAKE_BINARY_DIR}/gen/kiln/Shaders.h)
-    add_custom_command(OUTPUT ${out}
-        COMMAND ${CMAKE_COMMAND} -E env GLSLC=${GLSLC}
-                ${CMAKE_CURRENT_SOURCE_DIR}/tools/embed-shaders.sh ${out} ${shaders}
-        DEPENDS ${shaders} ${includes} ${CMAKE_CURRENT_SOURCE_DIR}/tools/embed-shaders.sh
-        COMMENT "Embedding kiln shaders")
-    add_custom_target(${target}_shaders DEPENDS ${out})
+    set(gen ${CMAKE_BINARY_DIR}/gen)
+    set(header "#pragma once\n// Written by cmake/Shaders.cmake.\n#include <cstdint>\nnamespace kiln::shaders {\n")
+    set(spirv "")
+    foreach(shader ${shaders})
+        get_filename_component(file ${shader} NAME)
+        string(REGEX REPLACE "[._]" ";" words ${file})
+        set(name k)
+        foreach(word ${words})
+            string(SUBSTRING ${word} 0 1 first)
+            string(SUBSTRING ${word} 1 -1 rest)
+            string(TOUPPER ${first} first)
+            string(APPEND name ${first}${rest})
+        endforeach()
+        add_custom_command(OUTPUT ${gen}/kiln/shaders/${file}.inc
+            COMMAND ${GLSLC} -O --target-env=vulkan1.1 -mfmt=num ${shader} -o ${gen}/kiln/shaders/${file}.inc
+            DEPENDS ${shader} ${includes} COMMENT "Compiling ${file}" VERBATIM)
+        list(APPEND spirv ${gen}/kiln/shaders/${file}.inc)
+        string(APPEND header "inline constexpr std::uint32_t ${name}[] = {\n#include \"shaders/${file}.inc\"\n};\n")
+    endforeach()
+    file(MAKE_DIRECTORY ${gen}/kiln/shaders)
+    file(CONFIGURE OUTPUT ${gen}/kiln/Shaders.h CONTENT "${header}}\n" @ONLY)
+    add_custom_target(${target}_shaders DEPENDS ${spirv})
     add_dependencies(${target} ${target}_shaders)
-    target_include_directories(${target} PUBLIC ${CMAKE_BINARY_DIR}/gen)
+    target_include_directories(${target} PUBLIC ${gen})
 endfunction()

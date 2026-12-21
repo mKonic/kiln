@@ -11,7 +11,7 @@
 //   session.SetMetadata({ .title = "Song", .artist = "Band", .artworkUri = "asset:///cover.jpg" });
 //
 // The app declares android.permission.FOREGROUND_SERVICE and FOREGROUND_SERVICE_MEDIA_PLAYBACK
-// (kiln-pack and kiln's manifests declare dev.kiln.KilnMediaService).
+// (the kiln program and kiln's manifests declare dev.kiln.KilnMediaService).
 
 #include "kiln/media/Player.h"
 #include "kiln/runtime/Task.h"

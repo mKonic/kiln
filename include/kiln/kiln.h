@@ -611,7 +611,7 @@ KILN_API void kiln_alarm_open_exact_settings(void);
 /* Home-screen widgets (kiln::glance): a widget's content callback calls the element functions
  * below to build what the launcher shows, for each size it draws (size_mode 0 single, 1 exact).
  * Register widgets and actions as the library loads, like background workers; declare the
- * widget with WIDGETS in kiln_add_app and res/xml/<name>_widget.xml. A zeroed modifier changes
+ * widget with widgets in kiln.toml and res/xml/<name>_widget.xml. A zeroed modifier changes
  * nothing; dimension kinds: 0 wrap, 1 fill, 2 expand (share a Row's or Column's space), 3 dp. */
 typedef struct kiln_glance_action {
     int32_t kind;                 /* 0 none, 1 open the app at uri, 2 run the callback key with params */
@@ -666,7 +666,7 @@ typedef struct kiln_fn_biometric { void (*call)(void* user, bool succeeded, int3
 KILN_API int32_t kiln_can_authenticate(int32_t authenticators);
 KILN_API void kiln_authenticate(const char* title, const char* subtitle, const char* negative_button, int32_t authenticators, kiln_fn_biometric done);
 
-/* The launch splash screen (kiln_add_app's SPLASH_* options) stays until the first frame is on
+/* The launch splash screen (kiln.toml's [splash]) stays until the first frame is on
  * screen, and while this is set (core-splashscreen's setKeepOnScreenCondition). */
 KILN_API void kiln_keep_splash_screen(bool keep);
 
@@ -691,7 +691,7 @@ KILN_API bool kiln_set_picture_in_picture_params(int32_t aspect_width, int32_t a
 KILN_API bool kiln_is_in_picture_in_picture(void);
 KILN_API void kiln_set_requested_orientation(int32_t orientation);
 
-/* App resources (kiln_add_app RES: the app's Android res/ folder) by name: on Android the app's
+/* App resources (the app's Android res/ folder) by name: on Android the app's
  * Resources, on the desktop the tables built from the same folder. Read inside content they
  * follow the configuration (locale, night mode). Strings are valid until the next call on this
  * thread that returns a string; NULL / false when the app has no such resource. */

@@ -1,0 +1,11 @@
+[app]
+name = "{{name}}"
+label = "{{label}}"
+package = "{{package}}"
+version = "1.0"
+build = 1               # a higher number for each version you publish
+icon = "icon.png"       # or { foreground = "a.png", background = "#FFFFFF" }
+permissions = []        # "android.permission.CAMERA"
+
+# [splash]
+# background = "#FFFFFF"

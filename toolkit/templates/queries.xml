@@ -1,0 +1,18 @@
+    <!-- The text toolbar's PROCESS_TEXT activities and Look Up; speech engines. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.LOOK_UP_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+        <!-- kiln::speech: the text-to-speech engines and speech recognition services. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>

@@ -14,7 +14,7 @@ import kotlinx.coroutines.withTimeout
 
 /**
  * The bridge's checks, both ways, in a process with no activity (kiln's main dispatcher runs
- * without one): `adb shell am broadcast -n dev.kiln.bridgesample/.SelfTest` (tools/bridge-test).
+ * without one): `adb shell am broadcast -n dev.kiln.bridgesample/.SelfTest` (kiln dev bridge-test).
  */
 class SelfTest : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

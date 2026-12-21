@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gen-app-res RES_DIR OUT_DIR: an app's resources for kiln (kiln_add_app RES runs it).
+"""gen-app-res RES_DIR OUT_DIR: an app's resources for kiln (kiln_add_app runs it).
 
 Writes OUT_DIR/kiln_res.h (and kiln_res_c.h, the same names as C macros: R_string_app_name), the names of the app's resources by type (R::string::app_name is a
 kiln::ui::StringRes, R::plurals::..., R::array::..., R::color::..., R::dimen::...,

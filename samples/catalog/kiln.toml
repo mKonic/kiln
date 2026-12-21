@@ -1,0 +1,4 @@
+[app]
+name = "catalog"
+label = "kiln catalog"
+package = "dev.kiln.catalog"

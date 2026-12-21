@@ -1,0 +1,18 @@
+[package]
+name = "kiln"
+version = "0.1.0"
+edition = "2024"
+description = "The kiln program: creates, builds, runs, tests and inspects kiln apps."
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+toml = "1.2.3"
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
+
+[profile.release]
+opt-level = 1        # the program waits on compilers; build it quickly
+strip = true

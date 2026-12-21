@@ -1,0 +1,4 @@
+[app]
+name = "notes-cpp"
+label = "kiln notes-cpp"
+package = "dev.kiln.notescpp"

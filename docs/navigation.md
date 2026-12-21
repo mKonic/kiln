@@ -47,11 +47,11 @@ the arguments taken from the URI.
 Links from outside the app arrive as intents. Declare which ones the app opens in its
 activity, then hand new intents to the controller:
 
-```cmake
-kiln_add_app(shop ...
-    ACTIVITY_XML android/activity.xml
-    ACTIVITY_ATTRIBUTES "android:launchMode=\"singleTop\""
-)
+```toml
+# kiln.toml
+[android]
+activity = "android/activity.xml"
+activity-attributes = 'android:launchMode="singleTop"'
 ```
 
 ```xml

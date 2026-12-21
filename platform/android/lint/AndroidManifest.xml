@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- tools/java-lint only, never in an APK. Apps declare the permissions for the features they use,
+<!-- `kiln dev lint` only, never in an APK. Apps declare the permissions for the features they use,
      so lint sees them all here and can check kiln's runtime handling of each one. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

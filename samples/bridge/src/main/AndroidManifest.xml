@@ -20,7 +20,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- tools/bridge-test: the bridge's checks, run with no activity. -->
+        <!-- kiln dev bridge-test: the bridge's checks, run with no activity. -->
         <receiver android:name=".SelfTest" android:exported="true" />
         <!-- kiln::work's jobs (JobScheduler). -->
         <service android:name="dev.kiln.KilnJobService" android:exported="false"

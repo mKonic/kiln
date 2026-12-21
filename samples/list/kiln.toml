@@ -1,0 +1,4 @@
+[app]
+name = "list"
+label = "kiln list"
+package = "dev.kiln.list"

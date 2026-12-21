@@ -33,13 +33,13 @@ def render(out, build):
     for f in os.listdir(out):
         if f.endswith(".pam"):
             os.remove(os.path.join(out, f))
-    binary = os.path.join(os.path.abspath(build), "catalog")
+    binary = os.path.join(os.path.abspath(build), "app/catalog/catalog")
     done = os.path.join(out, ".done")
     if os.path.exists(done):
         os.remove(done)
     box = "kiln-golden"
     subprocess.run(["vc", "box", "kill", box], capture_output=True)
-    subprocess.run(["vc", "box", "start", box, "--size", "1100x2450", "--hide", "4"], check=True, capture_output=True)
+    subprocess.run(["vc", "box", "start", box, "--size", "1100x2450"], check=True, capture_output=True)
     env = {"KILN_CATALOG_GOLDEN": out, "KILN_FIXED_FRAME_MS": "16", "KILN_WINDOW": "1080x2400", "KILN_DENSITY": "2.625",
            "KILN_ASSETS": os.path.join(os.path.dirname(binary), "assets")}
     if os.environ.get("KILN_CATALOG_GOLDEN_FROM"):

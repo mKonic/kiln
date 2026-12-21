@@ -28,11 +28,11 @@ void Feed(kiln::rt::State<bool>& loaded) {
 Each call holds the report back until its condition holds or its block finishes. The
 activity reports once all of them are done, after the next frame.
 
-## Build with tools/kiln
+## Build with kiln
 
-`tools/kiln` builds, packs and installs the apps in `apps/` (see
-[Write your first app](first-app.md)). It writes the manifest from the app's
-`CMakeLists.txt`: permissions, icon, version, and any extra manifest elements.
+The [kiln program](tools.md) builds, packs and installs apps (see
+[Write your first app](first-app.md)). It writes the manifest from the app's `kiln.toml`:
+permissions, icon, version, and any extra manifest elements.
 
 ## Kotlin, Java and Maven dependencies
 
@@ -40,13 +40,13 @@ An app that needs JVM code of its own, such as a Kotlin class or a library from 
 created with `--jvm`:
 
 ```sh
-tools/kiln new notes --jvm
+kiln create notes --jvm
 ```
 
 Besides `CMakeLists.txt` and `src/main.cpp`, it gets a Gradle build: `settings.gradle.kts`,
 `build.gradle.kts`, the Gradle wrapper, `src/main/AndroidManifest.xml` and
-`src/main/kotlin/.../App.kt`. `tools/kiln build|apk|bundle|run notes` then runs Gradle, and so
-can Android Studio or `./gradlew assembleRelease` in `apps/notes`.
+`src/main/kotlin/.../App.kt`. `kiln run` and `kiln build` then run Gradle. So can Android Studio
+or `./gradlew assembleRelease`, with `KILN_ROOT` set to kiln's folder if it has moved.
 
 * The C++ is still built by kiln's CMake, with the app's `CMakeLists.txt`. Gradle builds
   only the app's library.
@@ -54,7 +54,7 @@ can Android Studio or `./gradlew assembleRelease` in `apps/notes`.
   sources.
 * Maven dependencies go in `dependencies { }` in `build.gradle.kts`.
 * The manifest is `src/main/AndroidManifest.xml`. Permissions, services and other elements
-  go there instead of `kiln_add_app`'s `PERMISSIONS` and `*_XML` options.
+  go there instead of `kiln.toml`.
 * Release builds are signed with the key that `KILN_KEYSTORE`, `KILN_KEY_ALIAS`,
   `KILN_KEYSTORE_PASSWORD` and `KILN_KEY_PASSWORD` name, else with kiln's debug key.
 * kiln needs CMake 3.24 or newer, which is newer than the SDK's 3.22. The build uses the
@@ -65,8 +65,8 @@ can Android Studio or `./gradlew assembleRelease` in `apps/notes`.
 
 In an app made with `--jvm`, C++ and Kotlin call each other through interfaces declared in
 Kotlin. `tools/gen-jvm` writes both sides when the app builds: the Kotlin half through
-Gradle, the C++ half through `JVM_BRIDGE src/main/kotlin` in `CMakeLists.txt`.
-[samples/bridge](../samples/bridge) has the whole example; `tools/bridge-test` runs its checks
+Gradle, the C++ half through `kiln_add_app`, from `src/main/kotlin`.
+[samples/bridge](../samples/bridge) has the whole example; `kiln dev bridge-test` runs its checks
 on a device.
 
 ```kotlin
@@ -192,7 +192,7 @@ For an existing Gradle project, use kiln as an Android library (AAR).
 ### 1. Build the AAR
 
 ```sh
-tools/build-aar
+kiln dev aar
 ```
 
 This writes `build/kiln.aar`, which holds the Java host, the manifest entry for
@@ -258,8 +258,8 @@ In `src/main/AndroidManifest.xml`, point `KilnActivity` at the library:
 
 A debug build can answer [Volition](https://github.com/mKonic/volition), which lets you
 or an agent read the screen and drive the app by name from a terminal: list what is on
-screen, click a button by its label, fill a field, check where the app is. With
-`tools/kiln`, pass `--debug`. With Gradle, link the `kiln_volition` library in debug builds:
+screen, click a button by its label, fill a field, check where the app is. `kiln run`
+starts a debug build. With Gradle, link the `kiln_volition` library in debug builds:
 
 ```cmake
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -314,7 +314,7 @@ void SetShortcuts() {
 ```
 
 `icon` names a drawable or mipmap in the app's `res/`. Shortcuts that never change can be
-declared in `res/xml/shortcuts.xml` and named in `ACTIVITY_XML` with
+declared in `res/xml/shortcuts.xml` and named in [`kiln.toml`'s `activity` file](tools.md#kilntoml) with
 `<meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />`.
 
 * The rest follows ShortcutManagerCompat: `AddDynamicShortcuts`, `UpdateShortcuts`,
@@ -331,7 +331,7 @@ declared in `res/xml/shortcuts.xml` and named in `ACTIVITY_XML` with
   `excludedFromSurfaces = kShortcutSurfaceLauncher` keeps one off the launcher, for sharing
   and notifications only. Before Android 13, such a shortcut is not published.
 * For the launcher's shortcut picker, add an `ACTION_CREATE_SHORTCUT` intent filter in
-  `ACTIVITY_XML`. When `ActivityIntent()->action == ui::kActionCreateShortcut`, let the user
+  the `activity` file. When `ActivityIntent()->action == ui::kActionCreateShortcut`, let the user
   choose, then call `FinishWithShortcutResult(shortcut)`.
 
 ### Sharing and conversation shortcuts
@@ -358,7 +358,7 @@ void PublishChat(const std::string& userId, const std::string& name) {
   `RemoveLongLivedShortcuts` removes it for good, for example when the chat is deleted.
 * For direct share, `res/xml/shortcuts.xml` declares a `<share-target>` with
   `targetClass="dev.kiln.KilnActivity"`, the MIME types it takes, and the category the
-  shortcuts carry. The activity needs an `ACTION_SEND` intent filter in `ACTIVITY_XML`.
+  shortcuts carry. The activity needs an `ACTION_SEND` intent filter in the `activity` file.
   When the user picks a conversation, the `ACTION_SEND` intent carries `ui::kExtraShortcutId`.
 
 ## Notifications
@@ -391,7 +391,7 @@ void NotifySynced(int count) {
   `groupSummary`, which is what shows when the group is collapsed.
 * `smallIcon` names a white-on-transparent drawable in the app's `res/` for the status bar;
   without one the launcher icon is used.
-* With `ACTIVITY_ATTRIBUTES "android:launchMode=\"singleTop\""` a tap reaches the running
+* With `activity-attributes = 'android:launchMode="singleTop"'` a tap reaches the running
   activity rather than starting another.
 
 ### Actions that run in the background
@@ -468,7 +468,7 @@ void NotifyMessage(const std::string& userId, const std::string& name, const std
 * A message with no `person` is the user's own. `MessagingStyle::user` needs a name, or
   `Notify` returns false.
 * The bubble opens the shortcut's intent in a small window, so the activity needs
-  `ACTIVITY_ATTRIBUTES "android:resizeableActivity=\"true\" android:allowEmbedded=\"true\""`.
+  `activity-attributes = 'android:resizeableActivity="true" android:allowEmbedded="true"'`.
   Without a `shortcutId`, it opens the app at `data` with `icon`. Bubbles show only when the
   user allows them for the app or the conversation.
 
@@ -481,7 +481,7 @@ it:
 
 <!-- prelude: std::string url; -->
 ```cpp
-kiln::work::WorkerRegistration sync("sync", [](kiln::work::WorkContext c) -> kiln::rt::Task<kiln::work::Result> {
+kiln::work::WorkerRegistration syncWork("sync", [](kiln::work::WorkContext c) -> kiln::rt::Task<kiln::work::Result> {
     try {
         kiln::net::HttpResponse r = co_await kiln::net::Fetch({ .url = c.input.GetString("url").value_or("") });
         co_return r.Ok() ? kiln::work::Result::Success() : kiln::work::Result::Retry();
@@ -618,7 +618,7 @@ g::ActionCallbackRegistration tap("tap", [](const g::ActionContext&) { ++taps; }
 * Register widgets and callbacks at namespace scope. The system starts the app's process to
   draw a widget or run a callback, without an activity, and the registrations must exist
   there.
-* Declare each widget with `WIDGETS counter` in `kiln_add_app`, and give its
+* Declare each widget with `widgets = ["counter"]` in `kiln.toml`, and give its
   appwidget-provider info in `res/xml/counter_widget.xml` (its size, resize modes and
   category). A Gradle app declares a receiver class extending `dev.kiln.KilnWidgetReceiver`
   instead, with `<meta-data android:name="dev.kiln.widget" android:value="counter" />` and the
@@ -864,13 +864,10 @@ From C, `kiln_remember_tts` and `kiln_remember_speech_recognizer` do the same. k
 
 An activity that declares picture-in-picture can enter it and show less while it is small:
 
-```cmake
-kiln_add_app(player
-    SOURCES src/main.cpp
-    LIBS kiln_material3
-    PACKAGE com.example.player
-    ACTIVITY_ATTRIBUTES "android:supportsPictureInPicture=\"true\""
-)
+```toml
+# kiln.toml
+[android]
+activity-attributes = 'android:supportsPictureInPicture="true"'
 ```
 
 ```cpp
@@ -938,8 +935,8 @@ auto openDocument = RememberLauncherForActivityResult<std::vector<std::string>, 
 Button([openDocument] { openDocument.Launch({ "*/*" }); }, {}, {}, [] { Text("Open a document"); });
 ```
 
-A permission must also be declared in the manifest: `PERMISSIONS` in the app's
-`CMakeLists.txt`, or the Gradle project's manifest. When the user has turned a permission
+A permission must also be declared in the manifest: `permissions` in the app's
+`kiln.toml`, or the Gradle project's manifest. When the user has turned a permission
 down before, `ui::ShouldShowRequestPermissionRationale(permission)` (`kiln/ui/ActivityIntent.h`)
 is true: explain why the app needs it before asking again.
 `ui::CheckSelfPermission(permission)` (`kiln/ui/ActivityResult.h`, ContextCompat's) tells
@@ -965,7 +962,7 @@ void SharePhoto(const std::string& contentUri) {
 * `streams` are `content://` URIs; the app that receives them may read them.
 * `emailTo`, `emailCc` and `emailBcc` fill in an email app's recipients. `htmlText` is sent
   alongside its plain text, for apps that keep formatting.
-* An app that receives shares (an `ACTION_SEND` intent filter in `ACTIVITY_XML`) reads them
+* An app that receives shares (an `ACTION_SEND` intent filter in the `activity` file) reads them
   with `ui::ReadShare(*ui::ActivityIntent())`: the text, HTML, subject, streams and
   recipients, and the sharing app when its intent names it (`callingPackage`).
   `GetApplicationLabel` and `GetApplicationIcon` show that app.
@@ -1330,7 +1327,7 @@ void StartPlaying() {
   buttons reach the player.
 * **Background playback.** While the user listens, and for ten minutes after a pause, a media
   foreground service keeps the app running. Declare `android.permission.FOREGROUND_SERVICE`
-  and `android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK` in `PERMISSIONS`. A player
+  and `android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK` in `permissions`. A player
   remembered in content stops when its screen goes, so keep it at process scope to play on.
 
 #### Extra buttons, the queue and requests from other devices

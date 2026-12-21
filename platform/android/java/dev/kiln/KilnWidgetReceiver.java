@@ -31,7 +31,7 @@ import java.util.Map;
 
 /**
  * A kiln::glance widget's receiver (GlanceAppWidgetReceiver). Each widget has its own subclass
- * (kiln-pack generates them for WIDGETS; a Gradle app writes {@code class X : KilnWidgetReceiver()})
+ * (the kiln program generates them for kiln.toml's widgets; a Gradle app writes {@code class X : KilnWidgetReceiver()})
  * declared with the appwidget-provider info and {@code <meta-data android:name="dev.kiln.widget"
  * android:value="name">}, the name the C++ side registered. Drawing belongs to the widget's
  * bounded background session. Standalone callbacks and deletions use short native tasks.

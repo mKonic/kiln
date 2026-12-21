@@ -170,10 +170,12 @@ cd bindings/rust
 cargo run --example notes
 ```
 
-For Android, build the library form and pack it with `tools/kiln-pack`:
+For Android, build the library form, then pack it with `kiln pack`, in a folder with the app's
+`kiln.toml`:
 
 ```sh
 cargo build --example notes-lib --target aarch64-linux-android
+kiln pack --lib arm64-v8a=target/aarch64-linux-android/debug/examples/libnotes_lib.so
 ```
 
 `.cargo/config.toml` points Cargo at the NDK's linker for both Android targets.

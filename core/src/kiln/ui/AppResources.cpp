@@ -35,7 +35,7 @@ namespace kiln::ui {
         }
         const AppResources& Require() {
             auto r = GetAppResources();
-            if (!r) throw std::logic_error("kiln: the app has no resources (no res/ in kiln_add_app)");
+            if (!r) throw std::logic_error("kiln: the app has no resources (no res/ folder beside its CMakeLists.txt)");
             // The registry keeps it alive for the process.
             return *r;
         }

@@ -7,7 +7,7 @@
 //   ... in the app, the deep link arrives as the activity's intent (ui::ActivityIntent,
 //   OnNewIntent, or navigation's deep links).
 //
-// Static shortcuts (res/xml/shortcuts.xml) need no code: name them in ACTIVITY_XML with
+// Static shortcuts (res/xml/shortcuts.xml) need no code: name them in kiln.toml's android.activity file with
 // <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />.
 //
 // Sharing shortcuts (direct share) are dynamic shortcuts whose categories match a

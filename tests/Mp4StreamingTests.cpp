@@ -43,7 +43,7 @@ namespace {
     Bytes Moof(std::uint32_t trackId, const std::vector<std::uint32_t>& sizes) {
         auto make = [&](std::uint32_t dataOffset) {
             Bytes trun = Join({ Be(0x201, 4), Be(sizes.size(), 4), Be(dataOffset, 4) });
-            for (auto size : sizes) trun = Join({ trun, Be(size, 4) });
+            for (auto size : sizes) for (const std::uint8_t b : Be(size, 4)) trun.push_back(b);
             return Box("moof", Join({ Box("mfhd", Bytes(8)), Box("traf", Join({ Box("tfhd", Join({ Be(0x20000, 4), Be(trackId, 4) })), Box("tfdt", Bytes(8)), Box("trun", trun) })) }));
         };
         return make(std::uint32_t(make(0).size() + 8));

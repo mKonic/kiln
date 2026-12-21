@@ -18,7 +18,7 @@
 //   });
 //   kiln::glance::ActionCallbackRegistration add("add", [](const kiln::glance::ActionContext&) { ... });
 //
-// The app declares each widget: WIDGETS in kiln_add_app (or a receiver extending
+// The app declares each widget: widgets in kiln.toml (or a receiver extending
 // dev.kiln.KilnWidgetReceiver in a Gradle app) and res/xml/<name>_widget.xml, its
 // appwidget-provider info.
 

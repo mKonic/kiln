@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">{{label}}</string>
+    <plurals name="pressed">
+        <item quantity="one">Pressed %d time</item>
+        <item quantity="other">Pressed %d times</item>
+    </plurals>
+    <string name="count_by_ten">Count by ten</string>
+    <string name="add">Add</string>
+    <string name="row">Row %d</string>
+</resources>

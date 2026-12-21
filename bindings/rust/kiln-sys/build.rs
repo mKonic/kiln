@@ -27,10 +27,10 @@ fn main() {
 
     let mut clang_args = vec![format!("-I{}", root.join("include").display())];
     if let Some(abi) = android_abi(&target) {
-        // Android: kiln's NDK build for the ABI (tools/build-android.sh configures it).
+        // Android: kiln's NDK build for the ABI (the kiln program configures it).
         let build = std::env::var("KILN_BUILD_DIR").map(PathBuf::from).unwrap_or_else(|_| root.join("build/android").join(abi));
         if !build.join("build.ninja").exists() {
-            run(Command::new(root.join("tools/build-android.sh")).arg(abi));
+            run(Command::new(root.join("bin/kiln")).args(["build", "lib", "hello", "--abi", abi]));
         }
         run(Command::new("cmake").arg("--build").arg(&build)
             .args(["--target", "kiln_android", "kiln_material3", "-j", "8"]));
@@ -67,7 +67,7 @@ fn run(cmd: &mut Command) {
     assert!(status.success(), "{cmd:?} failed");
 }
 
-/// Android: the archives a kiln app links (as tools/build-aar merges them), whole where only
+/// Android: the archives a kiln app links (as `kiln dev aar` merges them), whole where only
 /// Java reaches them, then libc++ and the platform libraries.
 fn link_android(build: &Path) {
     println!("cargo:rustc-link-search=native={}", build.display());
@@ -94,7 +94,7 @@ fn link(build: &Path) {
     let mut after_output = false;
     println!("cargo:rustc-link-search=native={}", build.display());
     for tok in line.split_whitespace() {
-        if tok == "notes-c" {
+        if tok.ends_with("/notes-c") {
             after_output = true;
             continue;
         }

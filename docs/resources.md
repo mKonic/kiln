@@ -1,17 +1,8 @@
 # App resources
 
 An app's strings, plurals, colours, dimensions and drawables live in an Android `res/`
-folder, as in any Android app. `tools/kiln new` makes one and names it in the app's
-`CMakeLists.txt`:
-
-```cmake
-kiln_add_app(shelf
-    SOURCES src/main.cpp
-    LIBS kiln_material3
-    PACKAGE com.example.shelf
-    RES res
-)
-```
+folder, as in any Android app. `kiln create` makes one, and the build uses it when it
+is there:
 
 ```xml
 <!-- res/values/strings.xml -->
@@ -77,8 +68,8 @@ void UseSystemLanguage() { kiln::ui::SetApplicationLocales({}); }
   The choice is kept across restarts.
 * On Android 13 and later the system keeps it. The app also shows up in the system's per-app
   language settings: with translations in `values-<language>`, the build lists those languages
-  for it. If the app's unqualified `values` are not English, set `DEFAULT_LOCALE` in
-  `kiln_add_app`.
+  for it. If the app's unqualified `values` are not English, set `default-locale` in
+  `kiln.toml`.
 * `ui::GetApplicationLocales()` returns the choice, empty when the app follows the system.
 * Choose only languages the app has strings for. Android treats the unqualified `values` as
   English. For a language with no `values-<language>`, it moves English or the closest

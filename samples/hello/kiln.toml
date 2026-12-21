@@ -1,0 +1,4 @@
+[app]
+name = "hello"
+label = "kiln hello"
+package = "dev.kiln.hello"

@@ -220,8 +220,6 @@ constraintlayout-compose and its solver. Add `kiln_constraintlayout` to the app'
 kiln_add_app(contacts
     SOURCES src/main.cpp
     LIBS kiln_material3 kiln_constraintlayout
-    PACKAGE com.example.contacts
-    LABEL "Contacts"
 )
 ```
 

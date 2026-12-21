@@ -6,7 +6,7 @@ usage: tools/gen-java-strings <androidx-compose checkout> <res dir in it> <Class
 Writes platform/android/java/dev/kiln/<Class>.java: for each FIELD, the string's value per locale
 tag ("" the default), and pick(), which chooses the value for the launcher's or app's locales.
 kiln keeps these out of its res/ (values-<language> folders would read as the app's own
-languages in kiln-pack).
+languages when an app is packed).
 
   tools/gen-java-strings ~/androidx glance/glance-appwidget/src/main/res KilnGlanceStrings ERROR_TEXT=glance_error_layout_text_v2
   tools/gen-java-strings ~/androidx biometric/biometric/src/main/res KilnBiometricStrings \\

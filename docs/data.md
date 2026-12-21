@@ -130,8 +130,6 @@ style of Room's runtime. Add `kiln_sqlite` to the app's `LIBS`:
 kiln_add_app(shelf
     SOURCES src/main.cpp
     LIBS kiln_material3 kiln_sqlite
-    PACKAGE com.example.shelf
-    LABEL "Shelf"
 )
 ```
 
@@ -348,14 +346,9 @@ goes through `HttpURLConnection`, so it uses the system's TLS and certificates, 
 the app's network security config; on the desktop it uses libcurl. The app declares the
 permission:
 
-```cmake
-kiln_add_app(shelf
-    SOURCES src/main.cpp
-    LIBS kiln_material3
-    PACKAGE com.example.shelf
-    LABEL "Shelf"
-    PERMISSIONS android.permission.INTERNET android.permission.ACCESS_NETWORK_STATE
-)
+```toml
+# kiln.toml, under [app]
+permissions = ["android.permission.INTERNET", "android.permission.ACCESS_NETWORK_STATE"]
 ```
 
 ```cpp
@@ -407,8 +400,8 @@ rt::Task<> FetchCover(std::string file, rt::State<float>& progress) {
   retried once. More than 20 follow-ups is a `TooManyRedirects` error.
 * Android refuses `http://` URLs unless the app allows them. Put a
   [network security config](https://developer.android.com/privacy-and-security/security-config)
-  in `res/xml/` and name it with
-  `APPLICATION_ATTRIBUTES "android:networkSecurityConfig=\"@xml/network\""`.
+  in `res/xml/` and name it in `kiln.toml`, under `[android]`:
+  `application-attributes = 'android:networkSecurityConfig="@xml/network"'`.
 * `net::Connectivity()` is a state flow of the default network: `connected`, `validated`
   (the system reached the internet through it), `metered` and `transport`. In content,
   `rt::CollectAsState(net::Connectivity())`. It needs `ACCESS_NETWORK_STATE`; without the

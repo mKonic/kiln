@@ -17,12 +17,15 @@ import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / 'build' / 'host'
-CXX = 'c++'
-CC = 'cc'
+# Clang reads only the parts of a precompiled header a file uses; GCC loads all of it (850 MB)
+# for every block.
+CXX = 'clang++'
+CC = 'clang'
 
 USINGS = '''using namespace kiln;
 using namespace kiln::foundation;
@@ -112,39 +115,47 @@ def main():
     # The C++ prelude, precompiled once.
     pch = Path(tmpdir) / 'prelude.hpp'
     pch.write_text(''.join(f'#include <{h}>\n' for h in prelude_headers()) + '#include <kiln/kiln.hpp>\n#include <string>\n#include <vector>\n' + USINGS)
-    r = subprocess.run([CXX, '-std=gnu++23', '-w', '-x', 'c++-header', *flags, str(pch), '-o', str(pch) + '.gch'], capture_output=True, text=True)
+    r = subprocess.run([CXX, '-std=gnu++23', '-w', '-fpch-instantiate-templates', '-x', 'c++-header', *flags, str(pch), '-o', str(pch) + '.pch'], capture_output=True, text=True)
     if r.returncode != 0:
         print('prelude does not compile:\n' + r.stderr[:4000])
         return 1
-    failures, checked = 0, 0
-    for md in files:
-        for lang, code, directives, line in blocks(md):
-            if lang not in ('cpp', 'c') or 'check: skip' in directives:
-                continue
-            checked += 1
-            context = '\n'.join(d[len('prelude:'):].strip() for d in directives if d.startswith('prelude:'))
-            if '#include' in code:
-                ok, err = compile_ok(code, lang, flags)
-            elif lang == 'c':
-                ok, err = compile_ok('#include <kiln/kiln.h>\n#include <kiln/kiln_m3.h>\n' + context + '\n' + code, lang, flags)
-                if not ok:
-                    ok, err = compile_ok('#include <kiln/kiln.h>\n#include <kiln/kiln_m3.h>\nstatic void snippet(void) {\n' + context + '\n' + code + '\n}\n', lang, flags)
-            else:
-                use = ['-include', str(pch)]
-                ok, err = compile_ok(context + '\n' + code + '\n', lang, flags, use)
-                if not ok:
-                    ok, err2 = compile_ok('[[maybe_unused]] static void kiln_doc_snippet() {\n' + context + '\n' + code + '\n}\n', lang, flags, use)
-                    if not ok:   # an expression shown on its own, without its semicolon
-                        ok, _ = compile_ok('[[maybe_unused]] static void kiln_doc_snippet() {\n' + context + '\n' + code + ';\n}\n', lang, flags, use)
-                    # Report the attempt that came closer (both with DOCS_CHECK_VERBOSE=1).
-                    if not ok and os.environ.get('DOCS_CHECK_VERBOSE'):
-                        err = err + err2
-                    elif not ok and err2.count('error') < err.count('error'):
-                        err = err2
+    def check(block):
+        """What is wrong with a block, or None."""
+        md, lang, code, directives, line = block
+        context = '\n'.join(d[len('prelude:'):].strip() for d in directives if d.startswith('prelude:'))
+        if '#include' in code:
+            ok, err = compile_ok(code, lang, flags)
+        elif lang == 'c':
+            includes = '#include <kiln/kiln.h>\n#include <kiln/kiln_m3.h>\n'
+            ok, err = compile_ok(includes + context + '\n' + code, lang, flags)
             if not ok:
+                ok, err = compile_ok(includes + 'static void snippet(void) {\n' + context + '\n' + code + '\n}\n', lang, flags)
+        else:
+            use = ['-include-pch', str(pch) + '.pch']
+            ok, err = compile_ok(context + '\n' + code + '\n', lang, flags, use)
+            if not ok:
+                function = '[[maybe_unused]] static void kiln_doc_snippet() {\n' + context + '\n' + code
+                ok, err2 = compile_ok(function + '\n}\n', lang, flags, use)
+                if not ok:   # an expression shown on its own, without its semicolon
+                    ok, _ = compile_ok(function + ';\n}\n', lang, flags, use)
+                # Report the attempt that came closer (both with DOCS_CHECK_VERBOSE=1).
+                if not ok and os.environ.get('DOCS_CHECK_VERBOSE'):
+                    err = err + err2
+                elif not ok and err2.count('error') < err.count('error'):
+                    err = err2
+        if ok:
+            return None
+        first = '\n'.join(l for l in err.splitlines() if 'error' in l)[:1500]
+        return f'{md.relative_to(ROOT)}:{line}: {lang} block does not compile\n{first}\n'
+
+    todo = [(md, lang, code, directives, line) for md in files for lang, code, directives, line in blocks(md)
+            if lang in ('cpp', 'c') and 'check: skip' not in directives]
+    failures, checked = 0, len(todo)
+    with ThreadPoolExecutor(int(os.environ.get('CMAKE_BUILD_PARALLEL_LEVEL', 8))) as pool:
+        for wrong in pool.map(check, todo):
+            if wrong:
                 failures += 1
-                first = '\n'.join(l for l in err.splitlines() if 'error' in l)[:1500]
-                print(f'{md.relative_to(ROOT)}:{line}: {lang} block does not compile\n{first}\n')
+                print(wrong)
     print(f'{checked - failures} of {checked} blocks compile')
     return 1 if failures else 0
 

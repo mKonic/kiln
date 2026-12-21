@@ -1,77 +1,125 @@
-# Command line tools and testing
+# The kiln program and testing
 
-The tools are in the [tools](https://github.com/mKonic/kiln/tree/master/tools) folder. They read the SDK and NDK locations from
-`KILN_SDK` and `KILN_NDK` (see [Get started](get-started.md)) and use the device in
-`ANDROID_SERIAL` when more than one is attached.
-
-## tools/kiln
-
-Creates apps, and builds, packs, installs and starts them.
+`kiln` creates, builds, runs, tests and packs apps. [Get started](get-started.md) sets it up.
 
 | Command | Does |
 |---|---|
-| `tools/kiln new <name>` | Creates an app in `apps/<name>` (`--package id`, `--label text`, `--jvm` for [JVM code of its own](android.md#kotlin-java-and-maven-dependencies)) |
-| `tools/kiln list` | Lists the apps |
-| `tools/kiln build <app>` | Builds the app's library for each ABI |
-| `tools/kiln apk <app>` | Builds and packs `build/apk/<app>.apk` |
-| `tools/kiln bundle <app>` | Builds an Android App Bundle for Google Play, `build/apk/<app>.aab` |
-| `tools/kiln run <app>` | Builds, packs, installs and starts the app |
-| `tools/kiln version` | Prints the kiln version the tree is at |
-| `tools/kiln update [version]` | Moves the tree to the newest release, or the one named |
+| `kiln create <folder>` | Creates an app (`--package id`, `--label text`, `--jvm` for [Kotlin or Java of its own](android.md#kotlin-java-and-maven-dependencies)) |
+| `kiln run` | Builds the app, installs and starts it, and shows its log |
+| `kiln test [name...]` | Runs the app's tests, all of them or those whose names contain one of these |
+| `kiln build apk` | Builds an APK |
+| `kiln build bundle` | Builds an Android App Bundle for Google Play |
+| `kiln build desktop` | Builds the app's program for this computer |
+| `kiln build lib` | Builds the app's native library |
+| `kiln devices` | Lists the devices an app can run on |
+| `kiln logs` | Shows the log of an app that is running |
+| `kiln doctor` | Checks that everything kiln needs is installed |
+| `kiln clean` | Deletes what was built for the app (`--all`: every build of kiln too) |
+| `kiln samples` | Lists kiln's samples |
+| `kiln pack --lib arm64-v8a=<file>` | Packs a library built another way, for example [in Rust](c-api.md), into an APK |
+| `kiln upgrade` | Moves kiln to its newest version |
+| `kiln version` | Shows kiln's version |
+
+They work on the app the current folder is in. `kiln run <folder>` names another one, or one
+of kiln's samples.
 
 | Option | Effect |
 |---|---|
-| `--abi arm64-v8a,x86_64` | The ABIs to build. `run` defaults to the device's, the others to both |
-| `--debug` | A debuggable APK that answers [Volition](android.md#debug-builds-and-volition) |
-| `--release` | An APK for publishing (the default) |
-| `--keystore file --key-alias name` | Signs with your key; passwords from `KILN_KEYSTORE_PASSWORD` and `KILN_KEY_PASSWORD` |
-| `--lto` | Link-time optimization: a 4-5% smaller library and a slower build, at the same speed |
-| `--out file` | Where `apk` or `bundle` writes its file |
+| `-d <device>` | Runs on that device, or on the `desktop`. Without it, `ANDROID_SERIAL` or the only one attached |
+| `--debug` | `build`: a debuggable app that answers kiln's tools and [Volition](android.md#debug-builds-and-volition). `run` builds this one |
+| `--release` | `run`: the build people get |
+| `--detach` | `run`: returns once the app has started |
+| `--abi arm64-v8a,x86_64` | `build`: the ABIs, both by default |
+| `--keystore file --key-alias name` | `build`: signs with your key; passwords from `KILN_KEYSTORE_PASSWORD` and `KILN_KEY_PASSWORD` |
+| `--lto` | `build`: link-time optimization: a 4-5% smaller library and a slower build, at the same speed |
+| `--out file` | `build`: where to write it, instead of the app's `build` folder |
+| `--json` | Prints JSON, one value a line, for scripts and editors |
+| `--verbose` | Prints each command that runs and its output |
 
-An app made with `--jvm` is built by its own Gradle build, which `build`, `apk`, `bundle`
-and `run` call. `--debug`, `--keystore`, `--key-alias` and `--out` apply to it as well;
-its ABIs are set in its `build.gradle.kts`.
+An app made with `--jvm` is built by its own Gradle build, which `run` and `build` call. Its
+ABIs are set in its `build.gradle.kts`.
 
-`KILN_CONFIG` chooses the CMake build type, `RelWithDebInfo` by default. `bundle` uses
+`KILN_CONFIG` chooses the CMake build type, `RelWithDebInfo` by default. `build bundle` uses
 bundletool, downloaded once to `~/.cache/kiln` and checked against its checksum, or the jar
 `KILN_BUNDLETOOL` names.
 
-## Other tools
+## kiln.toml
 
-| Tool | Does |
+```toml
+[app]
+name = "counter"                  # the target in CMakeLists.txt
+label = "Counter"                 # the name people see
+package = "com.example.counter"   # the Android application ID
+version = "1.0"
+build = 1                         # raise it each time you publish
+icon = "icon.png"                 # 192 px
+permissions = ["android.permission.CAMERA"]
+widgets = ["counter"]             # home-screen widgets
+default-locale = "en"             # the language of res/values
+
+[splash]
+background = "#1E88E5"
+icon = "splash.png"
+icon-background = "#FFFFFF"
+
+[android]
+manifest = "android/manifest.xml"
+application = "android/application.xml"
+activity = "android/activity.xml"
+application-attributes = 'android:networkSecurityConfig="@xml/network"'
+activity-attributes = 'android:launchMode="singleTop"'
+```
+
+* Only `name` and `package` are required. A misspelt setting is an error.
+* `icon = { foreground = "front.png", background = "#1E88E5", monochrome = "mono.png" }` makes an
+  adaptive icon: 432 px layers whose middle 288 px is always visible. The background is an image
+  or a color. The monochrome layer is for themed icons.
+* `[splash]` styles the splash screen Android shows while the app starts. Its icon is the
+  launcher icon unless `icon` is set. kiln keeps it up until the first frame is drawn, and while
+  the app calls `ui::KeepSplashScreenOnScreen(true)` (`kiln/ui/SplashScreen.h`) until its first
+  data is in.
+* `[android]` adds to the manifest kiln writes. `manifest`, `application` and `activity` are
+  files with elements for `<manifest>`, `<application>` (services, receivers) and the app's
+  `<activity>` (the intent filters of [deep links](navigation.md#deep-links)).
+
+## Working on kiln
+
+`kiln dev` is for kiln's own code:
+
+| Command | Does |
 |---|---|
-| `tools/build-android.sh [abi...]` | Builds kiln and every sample into `build/android/<abi>` |
-| `tools/build-aar` | Builds `build/kiln.aar` for [Gradle projects](android.md#build-with-gradle) |
-| `tools/kiln-pack` | Packs a native library into an APK without Gradle |
-| `tools/device-test [filter...]` | Runs the test suite on a device |
-| `tools/java-lint` | Runs Android lint over kiln's Java and fails on any error, such as a call newer than Android 12 (its minimum) without a guard |
-| `tools/gen-jvm` | Writes the [JVM bridge](android.md#calling-kotlin-and-java)'s Kotlin and C++ from annotated Kotlin (Gradle and CMake run it) |
-| `tools/gen-capi --build build/host [--check]` | Regenerates Material 3's C, kiln++ and Rust bindings from the host compilation database. `--check` reports drift without writing files |
-| `tools/bridge-test` | Runs the JVM bridge's checks on a device: no activity, with one, and after it |
-| `tools/vtouchpad/run [script]` | Plays trackpad gestures on a rooted device that has no trackpad |
-| `tools/docs-check [file.md...]` | Compiles the C++ and C code blocks in `docs/` against the host build |
-| `tools/api-audit --scoped [module...]` | Checks API names at the revisions in `tools/upstreams.toml` against each module's native headers. Use `--androidx DIR` or `--media3 DIR` to review API dumps from a working tree instead. Qualify names in `tools/api-audit.toml` by file (`IntOffset.kt.minus`) or module (`glance/glance:Alignment.Horizontal`) to map one name only |
+| `kiln dev check` | Everything a change must pass: the generated bindings, the tests, also with the address sanitizer, and the Android builds |
+| `kiln dev android` | Builds kiln and every sample for Android |
+| `kiln dev aar` | Builds `build/kiln.aar` for [Gradle projects](android.md#build-with-gradle) |
+| `kiln dev lint` | Runs Android lint over kiln's Java and fails on any error, such as a call newer than Android 12 (its minimum) without a guard |
+| `kiln dev bridge-test` | Runs the JVM bridge's checks on a device: no activity, with one, and after it |
+| `kiln dev probe "<steps>"` | Reads and drives the app in front through Android's accessibility |
+| `kiln dev scripts` | Lists the scripts in [tools](https://github.com/mKonic/kiln/tree/master/tools), which `kiln dev <name>` runs |
+
+Among the scripts:
+
+| Script | Does |
+|---|---|
+| `gen-jvm` | Writes the [JVM bridge](android.md#calling-kotlin-and-java)'s Kotlin and C++ from annotated Kotlin (Gradle and CMake run it) |
+| `gen-capi --build build/host [--check]` | Regenerates Material 3's C, kiln++ and Rust bindings from the host compilation database. `--check` reports drift without writing files |
+| `docs-check [file.md...]` | Compiles the C++ and C code blocks in `docs/` against the host build |
+| `api-audit --scoped [module...]` | Checks API names at the revisions in `tools/upstreams.toml` against each module's native headers. Use `--androidx DIR` or `--media3 DIR` to review API dumps from a working tree instead. Qualify names in `tools/api-audit.toml` by file (`IntOffset.kt.minus`) or module (`glance/glance:Alignment.Horizontal`) to map one name only |
 
 ## Testing
 
-The test suite runs on the desktop and on devices. On the desktop:
+In an app's folder, `kiln test` runs the app's own tests, `tests/*.cpp`. In kiln's folder it
+runs kiln's:
 
 ```sh
-cmake --build build/host --target kiln_tests -j8
-build/host/kiln_tests            # every test
-build/host/kiln_tests Lazy Text  # tests whose names contain Lazy or Text
-```
-
-On a device, with the platform's text, images and services:
-
-```sh
-ANDROID_SERIAL=<serial> tools/device-test
+kiln test                        # every test
+kiln test Lazy Text              # tests whose names contain Lazy or Text
+kiln test -d emulator-5554       # on a device, with its text, images and services
 ```
 
 ### Writing a test
 
-A test is a `TEST(Name) { ... }` block with `CHECK` and `CHECK_EQ`, in a file in
-[tests](https://github.com/mKonic/kiln/tree/master/tests). Tests compose content without a window, then check layout, semantics
+A test is a `TEST(Name) { ... }` block with `CHECK` and `CHECK_EQ` (`kiln/test/Check.h`), in a
+file in `tests/`. Tests compose content without a window, then check layout, semantics
 or state. The existing tests show how to compose content, send input, advance frames and
 read the semantics tree.
 
@@ -79,8 +127,8 @@ read the semantics tree.
 
 `kiln_ui_test` is a port of Compose's ui-test, for an app's own tests. A test composes content
 into a window of its own. It finds nodes the way accessibility sees them, acts on them, then
-checks the result. It runs on the desktop and on devices. Link it into a test executable with
-`target_link_libraries(my_tests PRIVATE kiln_ui_test kiln_material3)`.
+checks the result. It runs on the desktop and on devices. `kiln_add_app` links it into the
+app's tests; another test executable names `kiln_ui_test` in `target_link_libraries`.
 
 <!-- prelude: void CounterScreen(); -->
 ```cpp

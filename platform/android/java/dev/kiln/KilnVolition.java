@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit;
  *
  * <pre>adb shell content call --uri content://&lt;package&gt;.volition --method ui</pre>
  *
- * kiln-pack --debug declares it; it refuses to answer when the app is not debuggable. The
+ * Debug builds declare it; it refuses to answer when the app is not debuggable. The
  * answers come from each window's semantics (KilnNative.volition), read on the main thread.
  */
 public final class KilnVolition extends ContentProvider {

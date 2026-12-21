@@ -3,7 +3,7 @@
 // Picture-in-picture and the requested screen orientation of the activity (Activity's
 // enterPictureInPictureMode, setPictureInPictureParams, isInPictureInPictureMode,
 // setRequestedOrientation). The app's activity declares android:supportsPictureInPicture="true"
-// (ACTIVITY_ATTRIBUTES in kiln_add_app); without it, or off Android, entering fails.
+// (activity-attributes in kiln.toml); without it, or off Android, entering fails.
 //
 //   if (ui::IsInPictureInPictureMode()) VideoOnly(); else VideoWithControls();
 //   ui::SetPictureInPictureParams({ .aspectWidth = 16, .aspectHeight = 9, .autoEnter = true });

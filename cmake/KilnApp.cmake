@@ -1,0 +1,129 @@
+# kiln_add_app(name SOURCES src... [LIBS lib...] [WHOLE lib...])
+#
+# An app: a shared library on Android (<name>, and <name>_debug with the debug connection linked
+# in), an executable with a desktop window elsewhere. What the app is called, its icon and its
+# permissions are in kiln.toml beside the app's CMakeLists.txt, which the kiln program reads when
+# it packs the app. Folders beside it are used when they are there:
+#   assets/           files the app opens by name
+#   res/              Android resources: their names in kiln_res.h (R::), their values from
+#                     Android on a device and from generated tables on the desktop
+#   src/main/kotlin/  an app Gradle builds: the C++ half of the JVM bridge (tools/gen-jvm)
+# WHOLE links a library's every object: the C ABI's (kiln_material3), reached only through kiln.h.
+#
+# <build>/app/<name>/ holds what is built, and app.txt, which tells the kiln program where.
+
+# Set here, read when the functions run: from another project they still find kiln's files.
+set(KILN_APP_MAP ${CMAKE_CURRENT_SOURCE_DIR}/platform/android/app.map CACHE INTERNAL "")
+set(KILN_GEN_JVM ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen-jvm CACHE INTERNAL "")
+set(KILN_GEN_APP_RES ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen-app-res CACHE INTERNAL "")
+set(KILN_ANDROID_RES_PY ${CMAKE_CURRENT_SOURCE_DIR}/tools/android_res.py CACHE INTERNAL "")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+
+# kiln_app_resources(target dir [TABLE]): the app's res/ folder as R:: names (kiln_res.h) and,
+# with TABLE (desktop builds), the values the generated tables serve.
+function(kiln_app_resources target dir)
+    cmake_parse_arguments(RES "TABLE" "" "" ${ARGN})
+    set(out ${CMAKE_CURRENT_BINARY_DIR}/kiln_res/${target})
+    file(GLOB_RECURSE files CONFIGURE_DEPENDS ${dir}/*)
+    add_custom_command(OUTPUT ${out}/kiln_res.h ${out}/kiln_res_c.h ${out}/kiln_res_table.cpp
+                       COMMAND ${Python3_EXECUTABLE} ${KILN_GEN_APP_RES} ${dir} ${out}
+                       DEPENDS ${files} ${KILN_GEN_APP_RES} ${KILN_ANDROID_RES_PY}
+                       COMMENT "App resources for ${target}" VERBATIM)
+    target_include_directories(${target} PRIVATE ${out})
+    if(RES_TABLE)
+        target_sources(${target} PRIVATE ${out}/kiln_res_table.cpp)
+    else()
+        target_sources(${target} PRIVATE ${out}/kiln_res.h)
+    endif()
+endfunction()
+
+function(kiln_add_app name)
+    cmake_parse_arguments(APP "" "" "SOURCES;LIBS;WHOLE" ${ARGN})
+    if(APP_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR "kiln_add_app(${name}): unknown ${APP_UNPARSED_ARGUMENTS} (an app's name, icon and permissions are in kiln.toml)")
+    endif()
+    set(dir ${CMAKE_CURRENT_SOURCE_DIR})
+    set(out ${CMAKE_BINARY_DIR}/app/${name})
+    if(ANDROID)
+        set(targets ${name} ${name}_debug)
+        add_library(${name} SHARED ${APP_SOURCES})
+        add_library(${name}_debug SHARED EXCLUDE_FROM_ALL ${APP_SOURCES})
+    else()
+        set(targets ${name})
+        add_executable(${name} ${APP_SOURCES})
+    endif()
+    foreach(target ${targets})
+        set_target_properties(${target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${out} RUNTIME_OUTPUT_DIRECTORY ${out})
+        set(whole_libs ${APP_WHOLE})
+        if(ANDROID)
+            # JNI_OnLoad and the natives it registers are reached only from the VM.
+            list(PREPEND whole_libs kiln_android)
+            if(target STREQUAL "${name}_debug")
+                list(APPEND whole_libs kiln_volition)
+            endif()
+            # The library exports JNI_OnLoad alone, so the linker drops the code nothing reaches,
+            # and folds identical functions whose address is never taken.
+            target_link_options(${target} PRIVATE -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,--icf=safe
+                                -Wl,--version-script=${KILN_APP_MAP})
+            set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${KILN_APP_MAP})
+        else()
+            target_link_libraries(${target} PRIVATE kiln_hostdev)
+        endif()
+        if(whole_libs)
+            string(REPLACE ";" "," whole "${whole_libs}")
+            target_link_libraries(${target} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${whole}>")
+        endif()
+        target_link_libraries(${target} PRIVATE ${APP_LIBS})
+        if(IS_DIRECTORY ${dir}/res)
+            if(ANDROID)
+                kiln_app_resources(${target} ${dir}/res)
+            else()
+                kiln_app_resources(${target} ${dir}/res TABLE)
+            endif()
+        endif()
+    endforeach()
+    if(ANDROID AND IS_DIRECTORY ${dir}/src/main/kotlin)
+        file(GLOB_RECURSE kotlin CONFIGURE_DEPENDS ${dir}/src/main/kotlin/*.kt)
+        set(bridge ${CMAKE_CURRENT_BINARY_DIR}/kiln_bridge_${name})
+        add_custom_command(OUTPUT ${bridge}/kiln_bridge.h ${bridge}/kiln_bridge.cpp
+                           COMMAND ${Python3_EXECUTABLE} ${KILN_GEN_JVM} --lib ${name} --cpp ${bridge} ${kotlin}
+                           DEPENDS ${kotlin} ${KILN_GEN_JVM}
+                           COMMENT "JVM bridge for ${name}" VERBATIM)
+        foreach(target ${targets})
+            target_sources(${target} PRIVATE ${bridge}/kiln_bridge.cpp)
+            target_include_directories(${target} PRIVATE ${bridge})
+        endforeach()
+    endif()
+    if(NOT ANDROID AND IS_DIRECTORY ${dir}/assets)
+        file(GLOB_RECURSE assets CONFIGURE_DEPENDS ${dir}/assets/*)
+        add_custom_command(OUTPUT ${out}/assets.stamp
+                           COMMAND ${CMAKE_COMMAND} -E copy_directory ${dir}/assets ${out}/assets
+                           COMMAND ${CMAKE_COMMAND} -E touch ${out}/assets.stamp
+                           DEPENDS ${assets} VERBATIM)
+        target_sources(${name} PRIVATE ${out}/assets.stamp)
+    endif()
+    # The app's own tests (tests/*.cpp, kiln_ui_test): <name>_tests, which kiln test runs.
+    file(GLOB tests CONFIGURE_DEPENDS ${dir}/tests/*.cpp)
+    set(test_line "")
+    if(tests)
+        set(sources ${APP_SOURCES})
+        list(FILTER sources EXCLUDE REGEX "(^|/)main\\.(c|cpp|cc)$")
+        add_executable(${name}_tests EXCLUDE_FROM_ALL ${tests} ${sources})
+        set_target_properties(${name}_tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${out})
+        target_include_directories(${name}_tests PRIVATE ${dir}/src)
+        target_link_libraries(${name}_tests PRIVATE kiln_test_main kiln_ui_test ${APP_LIBS})
+        if(IS_DIRECTORY ${dir}/res)
+            kiln_app_resources(${name}_tests ${dir}/res TABLE)   # no Android Resources in a test process
+        endif()
+        if(ANDROID)
+            target_sources(${name}_tests PRIVATE ${CMAKE_SOURCE_DIR}/platform/android/jni/Jvm.cpp)
+            target_link_options(${name}_tests PRIVATE -Wl,-z,max-page-size=16384)
+        endif()
+        set(test_line "tests=$<TARGET_FILE:${name}_tests>\n")
+    endif()
+    set(debug_line "")
+    if(ANDROID)
+        set(debug_line "debug=$<TARGET_FILE:${name}_debug>\n")
+    endif()
+    file(GENERATE OUTPUT ${out}/app.txt CONTENT "dir=${dir}\nbuilt=$<TARGET_FILE:${name}>\n${debug_line}${test_line}")
+endfunction()

@@ -29,7 +29,7 @@ to set it up, build a UI and ship it in an app.
 
 ## Tools
 
-* [Command line tools and testing](tools.md)
+* [The kiln program and testing](tools.md)
 
 ## Samples
 

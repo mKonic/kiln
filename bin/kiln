@@ -1,0 +1,14 @@
+#!/bin/sh
+# Starts the kiln program (toolkit/), building it first when its sources changed.
+self=$(readlink -f "$0")
+KILN_ROOT=$(dirname "$(dirname "$self")")
+export KILN_ROOT
+out=$KILN_ROOT/build/toolkit
+program=$out/release/kiln
+if [ ! -x "$program" ] || [ -n "$(find "$KILN_ROOT/toolkit" -newer "$program" -type f -not -path '*/vscode/*' -print -quit)" ]; then
+    command -v cargo >/dev/null || { echo "kiln: install Rust (https://rustup.rs) to build the kiln program" >&2; exit 1; }
+    [ -x "$program" ] || echo "kiln: building the kiln program (first run)" >&2
+    cargo build --quiet --release --locked --manifest-path "$KILN_ROOT/toolkit/Cargo.toml" --target-dir "$out" || exit 1
+    touch "$program"
+fi
+exec "$program" "$@"
