@@ -1539,6 +1539,18 @@ typedef enum kiln_camera_group_quality {
 } kiln_camera_group_quality;
 /* value is stabilization, quality, still format, or minimum FPS. maximum_fps is for FPS only. */
 typedef struct kiln_camera_group_feature { int32_t kind, value, maximum_fps; } kiln_camera_group_feature;
+/* On UI. True after a successful feature-group binding, including an empty selection.
+ * Writes the total to count and copies up to capacity entries when features is non-NULL. */
+KILN_API bool kiln_camera_get_selected_features(kiln_camera* camera, kiln_camera_group_feature* features,
+    size_t capacity, size_t* count);
+typedef struct kiln_fn_camera_selected_features {
+    void (*call)(void* user, const kiln_camera_group_feature* features, size_t count);
+    void* user;
+    void (*drop)(void* user);
+} kiln_fn_camera_selected_features;
+/* Register on UI once per observer. Calls once on main after successful binding, or not at
+ * all if the binding fails or is disposed. Always consumes the callback. Items are borrowed. */
+KILN_API bool kiln_camera_observe_selected_features(kiln_camera* camera, kiln_fn_camera_selected_features observer);
 typedef struct kiln_camera_session_constraints {
     size_t size;
     kiln_camera_frame_rate_range frame_rate;

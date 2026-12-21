@@ -110,6 +110,7 @@ __kiln_callback!(sys::kiln_fn_camera_still_write, (bytes: *const u8, size: usize
 __kiln_callback!(sys::kiln_fn_camera_presence_change, (change: *const sys::kiln_camera_presence_change) -> ());
 __kiln_callback!(sys::kiln_fn_camera_capabilities, (caps: *const sys::kiln_camera_extension_capabilities) -> ());
 __kiln_callback!(sys::kiln_fn_camera_raw_capabilities, (caps: *const sys::kiln_camera_raw_capabilities) -> ());
+__kiln_callback!(sys::kiln_fn_camera_selected_features, (features: *const sys::kiln_camera_group_feature, count: usize) -> ());
 __kiln_callback!(sys::kiln_fn_camera_picture_event, (event: *const sys::kiln_camera_picture_event) -> ());
 __kiln_callback!(sys::kiln_fn_camera_picture_event_with_dng, (event: *const sys::kiln_camera_picture_event_with_dng) -> ());
 __kiln_callback!(sys::kiln_fn_camera_picture_event_with_metadata, (event: *const sys::kiln_camera_picture_event_with_dng, flash: i32) -> ());

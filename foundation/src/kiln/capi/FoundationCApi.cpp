@@ -2519,6 +2519,44 @@ static kiln_camera* RememberConstrainedCamera(kiln_key key, const char* id, cons
         return result;
     } CATCH(nullptr)
 }
+namespace {
+    kiln_camera_group_feature ToCSelectedFeature(const media::OrdinaryCameraFeature& feature) {
+        return std::visit([](auto value) -> kiln_camera_group_feature {
+            using T = decltype(value);
+            if constexpr (std::is_same_v<T, media::StabilizationMode>) return {KILN_CAMERA_GROUP_STABILIZATION, int(value), 0};
+            else if constexpr (std::is_same_v<T, std::pair<int,int>>) return {KILN_CAMERA_GROUP_FRAME_RATE, value.first, value.second};
+            else if constexpr (std::is_same_v<T, media::Quality>) return {KILN_CAMERA_GROUP_QUALITY, int(value) - int(media::Quality::Sd), 0};
+            else if constexpr (std::is_same_v<T, media::ImageCaptureFormat>) return {KILN_CAMERA_GROUP_STILL_FORMAT, int(value), 0};
+            else return {KILN_CAMERA_GROUP_HLG10, 0, 0};
+        }, feature);
+    }
+}
+KILN_API bool kiln_camera_get_selected_features(kiln_camera* camera, kiln_camera_group_feature* features,
+                                               size_t capacity, size_t* count) {
+    TRY {
+        if (count) *count = 0;
+        if (!camera || !camera->camera) return false;
+        const auto selection = camera->camera->SelectedFeatures();
+        if (!selection) return false;
+        if (count) *count = selection->size();
+        if (features) for (size_t i = 0; i < std::min(capacity, selection->size()); ++i)
+            features[i] = ToCSelectedFeature((*selection)[i]);
+        return true;
+    } CATCH(false)
+}
+KILN_API bool kiln_camera_observe_selected_features(kiln_camera* camera, kiln_fn_camera_selected_features observer) {
+    TRY {
+        auto callback = Own(observer);
+        if (!camera || !camera->camera || !callback) return false;
+        return camera->camera->ObserveSelectedFeatures([callback = std::move(callback)](std::span<const media::OrdinaryCameraFeature> selection) {
+            std::vector<kiln_camera_group_feature> features;
+            features.reserve(selection.size());
+            for (const auto& feature : selection) features.push_back(ToCSelectedFeature(feature));
+            kiln::capi::CallbackScope scope;
+            callback->f.call(callback->f.user, features.data(), features.size());
+        });
+    } CATCH(false)
+}
 KILN_API kiln_camera* kiln_remember_camera_with_constraints(kiln_key key, const char* id, const kiln_camera_options* in,
     const kiln_camera_analysis_options* analysis, const kiln_camera_session_features* features,
     const kiln_camera_session_constraints* constraints) {

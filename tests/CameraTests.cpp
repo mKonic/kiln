@@ -686,7 +686,21 @@ TEST(CameraOrdinaryFeatureGroupBacktracksWithoutDroppingRequiredFeatures) {
     {
         Camera resolved("0", options);
         CHECK(fake.opens == 1 && calls == 2);
+        auto& dispatcher = rt::Dispatcher::Main();
+        int observed = 0;
+        CHECK(!resolved.SelectedFeatures());
+        CHECK(resolved.ObserveSelectedFeatures([&](std::span<const OrdinaryCameraFeature> accepted) {
+            ++observed;
+            CHECK(accepted.size() == 2);
+            CHECK(std::ranges::contains(accepted, OrdinaryCameraFeature{StabilizationMode::Preview}));
+            CHECK(std::ranges::contains(accepted, OrdinaryCameraFeature{std::pair{15,15}}));
+        }));
+        dispatcher.RunPending();
+        CHECK(observed == 0);
         fake.callbacks.onOpened();
+        CHECK(observed == 0);
+        dispatcher.RunPending();
+        CHECK(observed == 1 && calls == 2);
         CHECK((fake.request.stabilization == StabilizationMode::Preview && fake.request.targetFrameRate == std::pair{15, 15}));
     }
     options.featureGroup->required = {std::pair{30, 30}};
@@ -696,6 +710,7 @@ TEST(CameraOrdinaryFeatureGroupBacktracksWithoutDroppingRequiredFeatures) {
         CHECK(fake.opens == 2 && calls == 4);
         fake.callbacks.onOpened();
         CHECK((!fake.request.stabilization && fake.request.targetFrameRate == std::pair{30, 30}));
+        CHECK((required.SelectedFeatures() == std::vector<OrdinaryCameraFeature>{std::pair{30,30}}));
     }
     options.featureGroup->required.push_back(std::pair{15, 15});
     {
@@ -714,6 +729,43 @@ TEST(CameraOrdinaryFeatureGroupBacktracksWithoutDroppingRequiredFeatures) {
         Camera unconfirmed("0", options);
         CHECK(fake.opens == 2 && calls == 6 && unconfirmed.State().error == CameraState::Error::StreamConfig);
     }
+}
+
+TEST(CameraFeatureSelectionDistinguishesEmptyResultsAndCancelsOnUnbind) {
+    struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
+    FakeCamera fake;
+    fake.info.targetFrameRateRanges = {{30,30}};
+    fake.Install();
+    kiln::media::detail::SetCameraSessionQuery([](std::string_view, auto, const auto& parameters) {
+        CHECK((parameters.targetFps == std::pair{30,30}));
+        return CameraSessionSupport::Supported;
+    });
+    CameraOptions options{.videoCapture=VideoCaptureOptions{},
+        .featureGroup=OrdinaryCameraFeatureGroup{.preferred={StabilizationMode::Preview},.videoOnly=true}};
+    auto& dispatcher = rt::Dispatcher::Main();
+    int delivered = 0;
+    {
+        Camera camera("0", options);
+        CHECK(camera.ObserveSelectedFeatures([&](std::span<const OrdinaryCameraFeature> features) {
+            CHECK(features.empty());
+            ++delivered;
+        }));
+        fake.callbacks.onOpened();
+        dispatcher.RunPending();
+        CHECK((camera.SelectedFeatures() == std::vector<OrdinaryCameraFeature>{} && delivered == 1));
+        // Already bound: the next observer still runs asynchronously and is canceled on unbind.
+        CHECK(camera.ObserveSelectedFeatures([&](std::span<const OrdinaryCameraFeature>) { ++delivered; }));
+    }
+    dispatcher.RunPending();
+    CHECK(delivered == 1);
+    {
+        Camera camera("0", options);
+        CHECK(camera.ObserveSelectedFeatures([&](std::span<const OrdinaryCameraFeature>) { ++delivered; }));
+        fake.callbacks.onError(CameraState::Error::CameraDisabled, "denied");
+        CHECK(!camera.SelectedFeatures());
+    }
+    dispatcher.RunPending();
+    CHECK(delivered == 1);
 }
 
 TEST(CameraOrdinaryFeatureGroupRejectsAmbiguousInputsBeforeQuery) {

@@ -1707,6 +1707,12 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   a removal is reported, the affected binding closes with `CameraRemoved` (C error `8`). To use
   this from C, call `kiln_camera_listen_for_presence` and release it with
   `kiln_camera_presence_unsubscribe`; kiln++ and Rust provide scoped subscription handles.
+* **Selected feature groups.** `Camera::SelectedFeatures()` reports all required and accepted
+  preferred entries after a successful bind, not driver defaults. An empty set is distinct
+  from a failed or not-yet-bound group. Register each `ObserveSelectedFeatures` observer once;
+  it is called at most once on the main dispatcher and won't run after unbinding. C exposes
+  `kiln_camera_get_selected_features` and `kiln_camera_observe_selected_features`, with
+  equivalent kiln++ and Rust methods.
 * **Resolution.** Set `CameraOptions::previewResolutionSelector` or a still/analysis use case's
   `resolutionSelector` to order advertised sizes by aspect and then by a size bound. An explicit
   filter receives the ordered sensor sizes and relative rotation and can return a reordered subset.

@@ -524,6 +524,9 @@ namespace kiln::media {
         std::size_t groupSlot = 0;
         CameraInfo info;
         CameraOptions options;
+        std::optional<std::vector<OrdinaryCameraFeature>> selectedFeatures;
+        std::vector<FeatureSelectionObserver> featureObservers;
+        bool selectionPublished = false;
         std::uint64_t handle = 0;
         bool open = false, cameraRemoved = false, disposed = false;
         std::atomic<std::uint64_t> openEpoch = 0;
@@ -1138,6 +1141,7 @@ namespace kiln::media {
             // SessionConfig treats required features as a set and preferred features as a
             // priority list. Validate before filtering choices with missing use cases.
             std::set<OrdinaryCameraFeature> seen(features.required.begin(), features.required.end());
+            std::vector<OrdinaryCameraFeature> accepted(seen.begin(), seen.end());
             for (const auto& feature : features.preferred) if (!seen.insert(feature).second) return false;
             if (options.imageCapture && options.imageCapture->outputFormat != ImageCaptureFormat::Jpeg) return false;
             if (options.videoCapture) {
@@ -1305,12 +1309,16 @@ namespace kiln::media {
                 for (; start < features.preferred.size(); ++start) {
                     auto next = choice;
                     if (!add(next, features.preferred[start])) continue;
+                    accepted.push_back(features.preferred[start]);
                     if (auto result = self(self, start + 1, next)) return result;
+                    accepted.pop_back();
                 }
                 return query(choice);
             };
+            accepted.reserve(seen.size());
             auto resolved = resolve(resolve, 0, required);
             if (!resolved) return false;
+            selectedFeatures = std::move(accepted);
             stabilization = resolved->features.stab;
             options.targetFrameRate = resolved->features.fps;
             if (options.targetFrameRate && options.targetFrameRate->second > 30) info.lowLightBoostAvailable = false;
@@ -1427,6 +1435,7 @@ namespace kiln::media {
         void Configure() {
             auto screenShot = inflight && inflight->screenLighting ? std::exchange(inflight, {}) : nullptr;
             const bool configured = ConfigureOutputs();
+            if (configured && open) PublishFeatureSelection();
             const bool missing = !configured || !HasTorchRequestOutput();
             if (!configured || !HasRepeatingMetadataOutput()) ResetRepeatingMetadata();
             auto strengthOp = missing ? std::exchange(torchStrengthDone, {}) : CameraDone{};
@@ -1538,6 +1547,7 @@ namespace kiln::media {
                     if (auto camera = pending.lock(); camera && camera->handle && camera->previewSetupLeases > 0 &&
                         !camera->InitialPreviewSurfaceReady() && camera->state.Value().type == CameraState::Type::Opening) {
                         camera->previewSetupTimedOut = true;
+                        camera->featureObservers.clear();
                         camera->deviceReadyForPreview = false;
                         const auto handle = std::exchange(camera->handle, 0);
                         if (Host().close) Host().close(handle);
@@ -1629,7 +1639,19 @@ namespace kiln::media {
                                      viewPortPreviewCrop.Value());
         }
 
+        void PostFeatureSelection(FeatureSelectionObserver observer) {
+            rt::Dispatcher::Main().Post([weak = weak_from_this(), observer = std::move(observer)] {
+                if (auto camera = weak.lock(); camera && !camera->disposed && camera->selectionPublished)
+                    observer(*camera->selectedFeatures);
+            });
+        }
+        void PublishFeatureSelection() {
+            if (selectionPublished || !selectedFeatures || disposed) return;
+            selectionPublished = true;
+            for (auto& observer : std::exchange(featureObservers, {})) PostFeatureSelection(std::move(observer));
+        }
         void PublishOpen(bool configured) {
+            if (configured) PublishFeatureSelection();
             StartAutoRotation();
             SetState([&](CameraState& s) {
                 s.type = CameraState::Type::Open;
@@ -1825,6 +1847,8 @@ namespace kiln::media {
             if (group && fatal) { group->Stop(e, message); return; }
             if (group && group->stopped) return;
             if (fatal) {
+                selectionPublished = false;
+                featureObservers.clear();
                 retryJob.Cancel();
                 ++openEpoch;
             }
@@ -2723,6 +2747,7 @@ namespace kiln::media {
     Camera::~Camera() {
         Impl& m = *m_Impl;
         m.disposed = true;
+        m.featureObservers.clear();
         ++m.openEpoch;
         m.retryJob.Cancel();
         m.presence.reset();
@@ -3819,6 +3844,23 @@ namespace kiln::media {
         if (size.width <= 0 || size.height <= 0) return std::nullopt;
         if (crop.Empty()) crop = {0,0,size.width,size.height};
         return CameraResolutionInfo{size, crop, rotation};
+    }
+
+    std::optional<std::vector<OrdinaryCameraFeature>> Camera::SelectedFeatures() const {
+        return m_Impl->selectionPublished && !m_Impl->disposed ? m_Impl->selectedFeatures : std::nullopt;
+    }
+
+    bool Camera::ObserveSelectedFeatures(FeatureSelectionObserver observer) const {
+        auto& camera = *m_Impl;
+        if (!observer || camera.disposed || !camera.selectedFeatures) return false;
+        if (camera.selectionPublished) camera.PostFeatureSelection(std::move(observer));
+        else {
+            const auto state = camera.state.Value().type;
+            if (camera.previewSetupTimedOut || (state != CameraState::Type::Opening && state != CameraState::Type::PendingOpen &&
+                state != CameraState::Type::Open)) return false;
+            camera.featureObservers.push_back(std::move(observer));
+        }
+        return true;
     }
 
     Recording Camera::StartRecording(FileOutputOptions output, bool withAudio, kiln::Function<void(const VideoRecordEvent&)> listener,

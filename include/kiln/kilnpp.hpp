@@ -724,6 +724,16 @@ namespace kpp {
         static bool supportsStabilization(const char* id, kiln_camera_stabilization_mode mode) {
             return kiln_camera_supports_stabilization(id, mode);
         }
+        std::optional<std::vector<kiln_camera_group_feature>> selectedFeatures() const {
+            std::size_t count = 0;
+            if (!kiln_camera_get_selected_features(m_C, nullptr, 0, &count)) return std::nullopt;
+            std::vector<kiln_camera_group_feature> features(count);
+            if (count && !kiln_camera_get_selected_features(m_C, features.data(), count, nullptr)) return std::nullopt;
+            return features;
+        }
+        bool observeSelectedFeatures(Callback<kiln_fn_camera_selected_features> observer) const {
+            return kiln_camera_observe_selected_features(m_C, observer.release());
+        }
         std::optional<kiln_camera_resolution_info> resolutionInfo(kiln_camera_resolution_output output, int displayRotation = 0) const {
             kiln_camera_resolution_info info{};
             if (!kiln_camera_get_resolution_info(m_C, output, displayRotation, &info)) return std::nullopt;

@@ -1345,6 +1345,23 @@ TEST(CApiCameraConstraintsCopyChoicesAndKeepTheLegacyCameraLayout) {
     h.composition.SetContent(content);
     h.Pump();
     CHECK((camera && opens == 1 && request.targetFrameRate == std::pair{15,15}));
+    size_t count = 0;
+    kiln_camera_group_feature first{};
+    CHECK(kiln_camera_get_selected_features(camera, &first, 1, &count) && count == 2);
+    CHECK(first.kind == KILN_CAMERA_GROUP_FRAME_RATE && first.value == 15 && first.maximum_fps == 15);
+    struct Counts { int calls = 0, drops = 0; } observed;
+    const kiln_fn_camera_selected_features observer{
+        .call = [](void* p, const kiln_camera_group_feature* features, size_t n) {
+            ++static_cast<Counts*>(p)->calls;
+            CHECK(n == 2 && features[1].kind == KILN_CAMERA_GROUP_STABILIZATION && features[1].value == KILN_CAMERA_STABILIZATION_PREVIEW);
+        },
+        .user = &observed,
+        .drop = [](void* p) { ++static_cast<Counts*>(p)->drops; },
+    };
+    CHECK(kiln_camera_observe_selected_features(camera, observer) && !observed.calls && !observed.drops);
+    h.Pump();
+    CHECK(observed.calls == 1 && observed.drops == 1);
+    CHECK(!kiln_camera_observe_selected_features(nullptr, observer) && observed.calls == 1 && observed.drops == 2);
     h.composition.SetContent(content);
     h.Pump();
     CHECK(opens == 1);

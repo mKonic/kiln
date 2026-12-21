@@ -935,6 +935,11 @@ namespace kiln::media {
         // Preview and still use the supplied display target (still prefers auto-rotation).
         // Analysis uses its current target; an active recording reports its source target.
         std::optional<CameraResolutionInfo> ResolutionInfo(CameraResolutionOutput output, int displayRotation = 0) const;
+        // No result until a feature group is bound; an empty set is a successful selection.
+        std::optional<std::vector<OrdinaryCameraFeature>> SelectedFeatures() const;
+        // Call once per observer on UI. Delivery is asynchronous on main, and canceled at unbind.
+        using FeatureSelectionObserver = kiln::Function<void(std::span<const OrdinaryCameraFeature>)>;
+        bool ObserveSelectedFeatures(FeatureSelectionObserver observer) const;
 
         // The preview's surface (CameraPreview sets it); an empty surface stops the preview.
         void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size);

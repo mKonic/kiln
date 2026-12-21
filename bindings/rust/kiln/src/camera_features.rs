@@ -1,4 +1,4 @@
-use crate::{here, sys, AnalysisOptions, Camera, CameraOptions, CStrBuf};
+use crate::{here, sys, AnalysisOptions, Camera, CameraOptions, CStrBuf, IntoCallback};
 
 /// Optional per-use-case settings. `None` keeps the camera template or device quirk.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -136,6 +136,28 @@ fn constrained_camera(id: &str, camera: CameraOptions, analysis: Option<Analysis
 pub enum CameraResolutionOutput { Preview, SecondaryPreview, Analysis, Jpeg, Raw, Video }
 
 impl Camera {
+    /// The required and accepted preferred features of a successfully bound group.
+    pub fn selected_features(&self) -> Option<Vec<sys::kiln_camera_group_feature>> {
+        let mut count = 0;
+        if !unsafe { sys::kiln_camera_get_selected_features(self.0, std::ptr::null_mut(), 0, &mut count) } {
+            return None;
+        }
+        let mut features = vec![sys::kiln_camera_group_feature { kind: 0, value: 0, maximum_fps: 0 }; count];
+        if count > 0 && !unsafe { sys::kiln_camera_get_selected_features(self.0, features.as_mut_ptr(), count, std::ptr::null_mut()) } {
+            return None;
+        }
+        Some(features)
+    }
+
+    /// Observe the result once on the UI thread after a successful bind.
+    pub fn observe_selected_features(&self, mut listener: impl FnMut(&[sys::kiln_camera_group_feature]) + 'static) -> bool {
+        let callback = move |ptr: *const sys::kiln_camera_group_feature, count: usize| {
+            let features = if count == 0 { &[] } else { unsafe { std::slice::from_raw_parts(ptr, count) } };
+            listener(features);
+        };
+        unsafe { sys::kiln_camera_observe_selected_features(self.0, callback.into_callback()) }
+    }
+
     /// Negotiated camera buffer metadata, independent of the final display or codec size.
     pub fn resolution_info(&self, output: CameraResolutionOutput, display_rotation: i32) -> Option<sys::kiln_camera_resolution_info> {
         use sys::kiln_camera_resolution_output::*;
