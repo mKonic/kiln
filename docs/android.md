@@ -1707,6 +1707,12 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   a removal is reported, the affected binding closes with `CameraRemoved` (C error `8`). To use
   this from C, call `kiln_camera_listen_for_presence` and release it with
   `kiln_camera_presence_unsubscribe`; kiln++ and Rust provide scoped subscription handles.
+* **Internal metering stream.** A supported ordinary still session with no repeating output
+  can use a hidden PRIVATE Camera2 reader for focus/metering and exposure results. The reader
+  is not a viewfinder or an analysis stream and does not change the ViewPort aperture.
+  `CameraOptions::forceRepeatingStream` or `kiln_camera_set_default_force_repeating_stream(false)`
+  (for future bindings) can disable the extra stream. Explicit outputs still repeat, and
+  extension sessions retain any vendor-required preview target.
 * **Device reopen budget.** `CameraOptions::openRetryCeilingMs` caps automatic retries for a binding.
   `SetDefaultCameraOpenRetryCeiling` (`kiln_camera_set_default_open_retry_ceiling`) sets the default
   for future bindings. `-1` preserves the normal policy (10 s, or 30 min for supported active-resume

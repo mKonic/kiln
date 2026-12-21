@@ -3036,6 +3036,9 @@ KILN_API bool kiln_camera_get_resolution_info(kiln_camera* cam, kiln_camera_reso
         return true;
     } CATCH(false)
 }
+KILN_API void kiln_camera_set_default_force_repeating_stream(bool enabled) {
+    media::SetDefaultCameraForceRepeatingStream(enabled);
+}
 KILN_API bool kiln_camera_set_default_open_retry_ceiling(int64_t milliseconds) {
     return media::SetDefaultCameraOpenRetryCeiling(milliseconds);
 }

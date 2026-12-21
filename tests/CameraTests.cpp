@@ -1076,6 +1076,52 @@ TEST(CameraRecordingQueriesOrderedEncoderSizesWithoutChangingExistingOutputs) {
     test(false, fhd, Quality::Fhd, {fhd, hdSize, sdSize});
 }
 
+TEST(CameraHiddenMeteringUsesARealOutputWithoutFakingPreviewOrAnalysis) {
+    struct Restore { ~Restore() { kiln::media::detail::SetCameraSessionQuery({}); SetDefaultCameraForceRepeatingStream(true); } } restore;
+    FakeCamera fake;
+    fake.Install();
+    auto host = GetCameraHost();
+    int choices = 0;
+    host.meteringSizes = [&](const std::string& id, int fps) {
+        ++choices;
+        CHECK(id == "0" && fps == 0);
+        return std::vector<ui::IntSize>{{640,480},{320,240}};
+    };
+    SetCameraHost(std::move(host));
+    kiln::media::detail::SetCameraSessionQuery([](auto, std::span<const CameraSessionStream> graph, const auto&) {
+        CHECK(graph.size() == 2 && graph[0].kind == CameraSessionStreamKind::Jpeg && graph[1].kind == CameraSessionStreamKind::PrivateAnalysis);
+        return graph[1].size.width == 320 ? CameraSessionSupport::Supported : CameraSessionSupport::Unsupported;
+    });
+    const auto meter = FocusMeteringAction::Of({0.5f,0.5f}, kMeteringAe);
+    {
+        Camera camera("0", {.imageCapture=ImageCaptureOptions{}});
+        fake.callbacks.onOpened();
+        CHECK((fake.outputs.meteringSize == ui::IntSize{320,240} && !fake.outputs.preview.nativeWindow && !fake.outputs.analysisSize.width));
+        auto info = camera.ResolutionInfo(CameraResolutionOutput::Jpeg);
+        CHECK((info && info->size == ui::IntSize{4000,3000} && info->crop == ui::IntRect{0,0,4000,3000}));
+        int acknowledgements = 0;
+        camera.StartFocusAndMetering(meter,[&](auto result, auto error) { CHECK(result && !error); ++acknowledgements; });
+        CHECK(acknowledgements == 0);
+        fake.Frame();
+        CHECK(acknowledgements == 1);
+        int surface;
+        camera.SetPreviewSurface({&surface}, {640,480});
+        CHECK(choices == 1 && !fake.outputs.meteringSize.width && fake.outputs.preview.nativeWindow == &surface);
+    }
+    kiln_camera_set_default_force_repeating_stream(false);
+    {
+        Camera camera("0", {.imageCapture=ImageCaptureOptions{}});
+        fake.callbacks.onOpened();
+        CHECK(choices == 1 && !fake.outputs.meteringSize.width);
+        int rejected = 0;
+        camera.StartFocusAndMetering(meter,[&](auto result, auto error) {
+            CHECK(!result && error && error->kind == CameraError::Kind::IllegalState);
+            ++rejected;
+        });
+        CHECK(rejected == 1);
+    }
+}
+
 TEST(CameraAnalysisFallbackPreservesPreviewAndStills) {
     struct Reset { ~Reset() { kiln::media::detail::SetCameraSessionQuery({}); } } reset;
     using Support = CameraSessionSupport;

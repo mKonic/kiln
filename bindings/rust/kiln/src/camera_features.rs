@@ -35,6 +35,11 @@ pub struct CameraSessionConstraints<'a> {
     pub preferred: &'a [CameraGroupFeature],
 }
 
+/// Set whether future bindings may add an internal repeating stream for metering.
+pub fn set_default_camera_force_repeating_stream(enabled: bool) {
+    unsafe { sys::kiln_camera_set_default_force_repeating_stream(enabled) }
+}
+
 /// Cap Camera2 reopen attempts for future bindings. `None` restores the platform defaults.
 pub fn set_default_camera_open_retry_ceiling(milliseconds: Option<u64>) -> bool {
     let cap = milliseconds.map_or(-1, |ms| ms.min(i64::MAX as u64) as i64);

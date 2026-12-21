@@ -1860,6 +1860,9 @@ KILN_API void kiln_recording_free(kiln_recording* recording);
 /* Set the Camera2 reopen ceiling for future bindings: -1 restores defaults, 0 disables
  * retries. A ceiling can shorten but cannot extend a standard or active-resume deadline. */
 KILN_API bool kiln_camera_set_default_open_retry_ceiling(int64_t milliseconds);
+/* For future bindings. The default is true: add a hidden repeating stream when required
+ * and supported. False does not disable explicit preview, analysis, or recording. */
+KILN_API void kiln_camera_set_default_force_repeating_stream(bool enabled);
 KILN_API void kiln_camera_get_state(kiln_camera* camera, kiln_camera_state* out);
 KILN_API void kiln_camera_set_zoom_ratio(kiln_camera* camera, float ratio, kiln_fn_camera_done done);
 KILN_API void kiln_camera_set_linear_zoom(kiln_camera* camera, float linear_zoom, kiln_fn_camera_done done);

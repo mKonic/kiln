@@ -162,13 +162,14 @@ namespace kiln::android {
         if (!d || !d->open) return false;
         try {
             auto* env = jvm::Env();
-            static const auto configure = jvm::detail::Method(env, Bridge(env), "configure", "(Landroid/view/Surface;IIIIJF[I)Z");
+            static const auto configure = jvm::detail::Method(env, Bridge(env), "configure", "(Landroid/view/Surface;IIIIIIJF[I)Z");
             auto* window = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
             const jvm::Local<jobject> preview(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             if (window && !preview) return false;
             auto packed = PackAndroidCameraRequest(env, request);
             const bool ok = env->CallBooleanMethod(d->peer.get(), configure, preview.get(), outputs.rawSize.width, outputs.rawSize.height,
-                outputs.jpegSize.width, outputs.jpegSize.height, jlong(request.revision), jfloat(request.zoomRatio), packed.get());
+                outputs.jpegSize.width, outputs.jpegSize.height, outputs.meteringSize.width, outputs.meteringSize.height,
+                jlong(request.revision), jfloat(request.zoomRatio), packed.get());
             jvm::Check(env);
             return ok;
         } catch (const std::exception&) { return false; }

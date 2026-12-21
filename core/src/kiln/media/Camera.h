@@ -660,6 +660,7 @@ namespace kiln::media {
         ui::IntSize previewSize, jpegSize, analysisSize;
         bool postviewEnabled = false;
         std::optional<CameraPostviewOutput> selectedPostview;
+        ui::IntSize meteringSize; // Hidden repeating stream; not part of the use case aperture.
         ui::IntSize extensionPreviewFallbackSize; // detached Preview target when no window is mounted
         StillBufferFormat stillBufferFormat = StillBufferFormat::Jpeg;
         PhysicalCameraOutputs physicalCameras;
@@ -790,10 +791,13 @@ namespace kiln::media {
         struct PostviewSizes { StillBufferFormat format; std::vector<ui::IntSize> sizes; };
         kiln::Function<std::optional<PostviewSizes>(const std::string&, ExtensionMode, ui::IntSize stillSize,
                                                    StillBufferFormat stillFormat)> queryPostviewSizes;
+        // Ordered PRIVATE candidates for an extra repeating target; omit sizes not usable on this owner.
+        kiln::Function<std::vector<ui::IntSize>(const std::string&, int targetFps)> meteringSizes;
     };
     // Applied to future bindings. -1 uses the default, 0 never retries; other
     // nonnegative values cap both ordinary and foreground-resume Camera2 deadlines.
     bool SetDefaultCameraOpenRetryCeiling(std::int64_t milliseconds);
+    void SetDefaultCameraForceRepeatingStream(bool enabled);
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
 
@@ -842,6 +846,7 @@ namespace kiln::media {
         MirrorMode previewMirrorMode = MirrorMode::OnFrontOnly;
         // Optional per-binding ceiling; otherwise capture the process default at binding.
         std::optional<std::int64_t> openRetryCeilingMs;
+        std::optional<bool> forceRepeatingStream; // Defaults to the process policy (enabled).
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when

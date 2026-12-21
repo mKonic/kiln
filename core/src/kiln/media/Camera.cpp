@@ -37,6 +37,7 @@ namespace kiln::media {
 
     namespace {
         std::atomic<std::int64_t> g_DefaultRetryCeiling{-1};
+        std::atomic<bool> g_ForceRepeatingStream{true};
 
         std::chrono::milliseconds CameraRetryLimit(bool activeResume, std::int64_t ceiling) {
             const std::int64_t policy = activeResume ? 30 * 60 * 1000 : 10 * 1000;
@@ -52,6 +53,9 @@ namespace kiln::media {
         if (milliseconds < -1) return false;
         g_DefaultRetryCeiling.store(milliseconds, std::memory_order_relaxed);
         return true;
+    }
+    void SetDefaultCameraForceRepeatingStream(bool enabled) {
+        g_ForceRepeatingStream.store(enabled, std::memory_order_relaxed);
     }
     void SetCameraHost(CameraHost host) { Host() = std::move(host); }
     const CameraHost& GetCameraHost() { return Host(); }
@@ -547,6 +551,7 @@ namespace kiln::media {
         std::vector<FeatureSelectionObserver> featureObservers;
         bool selectionPublished = false;
         std::int64_t openRetryCeilingMs = -1;
+        bool forceRepeatingStream = true, meteringConfigured = false;
         std::uint64_t handle = 0;
         bool open = false, cameraRemoved = false, disposed = false;
         std::atomic<std::uint64_t> openEpoch = 0;
@@ -885,7 +890,7 @@ namespace kiln::media {
         bool HasExtensionRequestOutput() const { return HasSessionPreview() || outputs.jpegSize.width > 0; }
         bool HasTorchRequestOutput() const {
             const auto activeRecording = recording.lock();
-            return HasPreview() || outputs.analysisSize.width > 0 || (activeRecording && !activeRecording->finished);
+            return HasPreview() || outputs.analysisSize.width > 0 || meteringConfigured || (activeRecording && !activeRecording->finished);
         }
         bool HasRepeatingMetadataOutput() const {
             return HasTorchRequestOutput() || (Extended() && HasSessionPreview());
@@ -1441,6 +1446,31 @@ namespace kiln::media {
             viewPortSecondaryCrop.SetValue(mapped[5]);
         }
 
+        ui::IntSize ResolveMeteringSize(const CameraOutputs& graph) const {
+            if (!forceRepeatingStream || !Host().meteringSizes || HasPreview() || graph.analysisSize.width > 0 ||
+                graph.zeroShutterLag || Extended() || hdrVideo || hlgPreview || highSpeedProfile || group) return {};
+            if (graph.jpegSize.width <= 0 && graph.rawSize.width <= 0 && !options.videoCapture) return {};
+            using Type = CameraSessionStreamKind;
+            using Support = CameraSessionSupport;
+            std::vector<CameraSessionStream> streams;
+            if (graph.jpegSize.width > 0)
+                streams.push_back({graph.stillBufferFormat == StillBufferFormat::JpegR ? Type::JpegUltraHdr : Type::Jpeg,
+                                   graph.jpegSize, graph.physicalCameras.imageCapture});
+            if (graph.rawSize.width > 0) streams.push_back({Type::Raw, graph.rawSize});
+            if (options.videoCapture && videoSize.width > 0)
+                streams.push_back({ CanUseRegularOwner(graph.stillBufferFormat) ? Type::Recorder : Type::Encoder, videoSize,
+                                    graph.physicalCameras.videoCapture });
+            streams.push_back({Type::PrivateAnalysis}); // Same PRIVATE ImageReader allocation, no app analysis.
+            const CameraSessionParameters parameters{.stabilization=stabilization, .targetFps=options.targetFrameRate};
+            for (auto candidate : Host().meteringSizes(info.id, options.targetFrameRate ? options.targetFrameRate->second : 0)) {
+                if (candidate.width <= 0 || candidate.height <= 0) continue;
+                streams.back().size = candidate;
+                const auto support = QueryCameraSessionSupport(info.id, streams, parameters);
+                if (support == Support::Supported || (support == Support::Unknown && !options.videoCapture)) return candidate;
+            }
+            return {};
+        }
+
         bool ConfigureOutputs() {
             if (!open || !Host().configure) return true;
             if (Extended() || torchAck.done || focusCancelAck.done || torchStrengthDone || lowLightBoost || lowLightBoostDone)
@@ -1449,12 +1479,11 @@ namespace kiln::media {
             configuredPreview = false;
             UpdateAnalysisView();
             const auto analysisSize = NegotiateAnalysisSize();
-            const bool configured = [&] {
-                if (!analysisSize) return Host().configure(handle, outputs, applied);
-                auto negotiated = outputs;
-                negotiated.analysisSize = *analysisSize;
-                return Host().configure(handle, negotiated, applied);
-            }();
+            auto negotiated = outputs;
+            negotiated.analysisSize = analysisSize.value_or(outputs.analysisSize);
+            negotiated.meteringSize = ResolveMeteringSize(negotiated);
+            const bool configured = Host().configure(handle, negotiated, applied);
+            meteringConfigured = configured && negotiated.meteringSize.width > 0;
             configuredPreview = configured;
             configuredAnalysisSize = configured ? analysisSize.value_or(outputs.analysisSize) : ui::IntSize{};
             if (configured) UpdateViewPort(outputs.previewSize, configuredAnalysisSize, outputs.secondaryPreviewSize);
@@ -1910,6 +1939,7 @@ namespace kiln::media {
             open = false;
             configuredPreview = false;
             configuredAnalysisSize = {};
+            meteringConfigured = false;
             deviceReadyForPreview = false;
             previewSetupTimer.Cancel();
             ResetRepeatingMetadata();
@@ -2339,6 +2369,7 @@ namespace kiln::media {
             return;
         }
         m.options = options;
+        m.forceRepeatingStream = options.forceRepeatingStream.value_or(g_ForceRepeatingStream.load(std::memory_order_relaxed));
         m.openRetryCeilingMs = options.openRetryCeilingMs.value_or(g_DefaultRetryCeiling.load(std::memory_order_relaxed));
         if (m.openRetryCeilingMs < -1) {
             m.OnError(CameraState::Error::StreamConfig, "The camera reopen ceiling must not be negative.");
@@ -3203,6 +3234,11 @@ namespace kiln::media {
             if (done) done(std::nullopt, Canceled("Camera is not active."));
             return;
         }
+        if (!m.Extended() && (Host().meteringSizes || m.options.forceRepeatingStream == false) &&
+            !m.HasRepeatingMetadataOutput() && !m.outputs.zeroShutterLag) {
+            if (done) done(std::nullopt, {CameraError{CameraError::Kind::IllegalState, "Focus needs a repeating camera stream."}});
+            return;
+        }
         const ui::IntRect crop = m.CropRegion();
         const float aspect = m.DefaultAspectRatio();
         auto ae = MeteringRegionsFromMeteringPoints(action.aePoints, m.info.maxAeRegions, crop, aspect);
@@ -3854,12 +3890,14 @@ namespace kiln::media {
         int rotation = 0;
         switch (output) {
             case CameraResolutionOutput::Preview:
+                if (!m.outputs.preview.nativeWindow && !m.hlgPreview) return std::nullopt;
                 size = PreviewSize();
                 if (m.outputs.previewSize.width > 0) size = m.outputs.previewSize;
                 crop = m.viewPortPreviewCrop.Value();
                 rotation = PreviewRotationDegrees(displayRotation);
                 break;
             case CameraResolutionOutput::SecondaryPreview:
+                if (!m.outputs.secondaryPreview.nativeWindow) return std::nullopt;
                 size = m.outputs.secondaryPreviewSize.width > 0 ? m.outputs.secondaryPreviewSize : PreviewSize(CameraPreviewStream::Secondary);
                 crop = m.viewPortSecondaryCrop.Value();
                 rotation = PreviewRotationDegrees(displayRotation, CameraPreviewStream::Secondary);

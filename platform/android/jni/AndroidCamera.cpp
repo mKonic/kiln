@@ -2661,9 +2661,48 @@ namespace kiln::android {
         h.open = Open;
         h.configure = [](std::uint64_t handle, const media::CameraOutputs& o, const media::CameraRequest& r) {
             if (IsExtensionCamera(handle)) return ConfigureExtensionCamera(handle, o, r);
-            if (IsDirectVideoCamera(handle)) return ConfigureDirectVideoCamera(handle, o, r);
             if (IsRawCamera(handle)) return ConfigureRawCamera(handle, o, r);
-            return Configure(handle, o, r);
+            const auto configure = [&](const media::CameraOutputs& outputs) {
+                return IsDirectVideoCamera(handle) ? ConfigureDirectVideoCamera(handle, outputs, r) : Configure(handle, outputs, r);
+            };
+            if (o.meteringSize.width <= 0) return configure(o);
+            AImageReader* raw = nullptr;
+            const auto status = AImageReader_newWithUsage(o.meteringSize.width, o.meteringSize.height, AIMAGE_FORMAT_PRIVATE,
+                AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE, 2, &raw);
+            const std::shared_ptr<AImageReader> reader(raw, [](auto* r) { if (r) AImageReader_delete(r); });
+            ANativeWindow* window = nullptr;
+            AImageReader_ImageListener drain{nullptr, [](void*, AImageReader* r) {
+                AImage* image = nullptr;
+                if (AImageReader_acquireLatestImage(r, &image) == AMEDIA_OK && image) AImage_delete(image);
+            }};
+            if (status != AMEDIA_OK || !reader || AImageReader_getWindow(raw, &window) != AMEDIA_OK || !window ||
+                AImageReader_setImageListener(raw, &drain) != AMEDIA_OK) return false;
+            auto outputs = o;
+            outputs.preview = {window};
+            outputs.previewSize = o.meteringSize;
+            outputs.physicalCameras.preview.clear();
+            outputs.previewLease = reader;
+            outputs.embeddedPreview = false;
+            return configure(outputs);
+        };
+        h.meteringSizes = [](const std::string& id, int rate) -> std::vector<ui::IntSize> {
+            try {
+                auto* env = jvm::Env();
+                static const auto cls = jvm::FindClass("dev/kiln/KilnCameraSessionQuery");
+                const auto fn = jvm::detail::StaticMethod(env, cls.get(), "meteringSizes", "(Ljava/lang/String;I)[I");
+                const auto camera = jvm::ToJava(env, id);
+                jvm::Local<jintArray> row(static_cast<jintArray>(env->CallStaticObjectMethod(cls.get(), fn, camera.get(), jint(rate))), env);
+                jvm::Check(env);
+                if (!row) return {};
+                const auto count = env->GetArrayLength(row.get());
+                if (count != 2 && count != 4) return {};
+                std::array<jint, 4> values{};
+                env->GetIntArrayRegion(row.get(), 0, count, values.data());
+                jvm::Check(env);
+                std::vector<ui::IntSize> sizes;
+                for (int i = 0; i < count; i += 2) sizes.push_back({values[i],values[i+1]});
+                return sizes;
+            } catch (const std::exception&) { return {}; }
         };
         h.setRequest = [](std::uint64_t handle, const media::CameraRequest& r) {
             if (IsExtensionCamera(handle)) UpdateExtensionRequest(handle, r);

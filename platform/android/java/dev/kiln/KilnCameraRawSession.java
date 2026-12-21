@@ -49,12 +49,20 @@ final class KilnCameraRawSession {
 
     private static final class Outputs {
         final Surface preview;
-        ImageReader raw, jpeg;
+        ImageReader raw, jpeg, metering;
         CameraCaptureSession session;
+        boolean configuredPending;
+        Surface repeating() { return preview != null ? preview : metering != null ? metering.getSurface() : null; }
+        void releaseMetering() {
+            if (metering == null) return;
+            metering.close();
+            metering = null;
+        }
         Shot shot;
         Outputs(Surface preview) { this.preview = preview; }
         void close() {
             if (session != null) session.close();
+            else if (!configuredPending) releaseMetering();
             if (raw != null) raw.close();
             if (jpeg != null) jpeg.close();
             if (preview != null) preview.release();
@@ -139,14 +147,14 @@ final class KilnCameraRawSession {
     }
 
     boolean configure(Surface preview, int rawWidth, int rawHeight, int jpegWidth, int jpegHeight,
-                      long revision, float zoom, int[] values) {
+                      int meteringWidth, int meteringHeight, long revision, float zoom, int[] values) {
         if (!stopping && work.post(() -> configureNow(preview, new Size(rawWidth, rawHeight), new Size(jpegWidth, jpegHeight),
-                new KilnCameraExtensionRequest(revision, zoom, values)))) return true;
+                new Size(meteringWidth, meteringHeight), new KilnCameraExtensionRequest(revision, zoom, values)))) return true;
         if (preview != null) preview.release();
         return false;
     }
 
-    private void configureNow(Surface preview, Size raw, Size jpeg, KilnCameraExtensionRequest request) {
+    private void configureNow(Surface preview, Size raw, Size jpeg, Size metering, KilnCameraExtensionRequest request) {
         retire();
         var out = new Outputs(preview);
         if (stopping || camera == null) { out.close(); return; }
@@ -164,7 +172,15 @@ final class KilnCameraRawSession {
             out.raw.setOnImageAvailableListener(reader -> receive(out, reader, true), work);
             var targets = new ArrayList<OutputConfiguration>();
             targets.add(new OutputConfiguration(out.raw.getSurface()));
-            if (out.preview != null) targets.add(new OutputConfiguration(out.preview));
+            if (out.preview == null && metering.getWidth() > 0) {
+                out.metering = ImageReader.newInstance(metering.getWidth(), metering.getHeight(), ImageFormat.PRIVATE,
+                    2, android.hardware.HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE);
+                out.metering.setOnImageAvailableListener(reader -> {
+                    try (Image image = reader.acquireLatestImage()) { /* Drain the PRIVATE queue. */ }
+                    catch (IllegalStateException retired) { /* Reader already closed. */ }
+                }, work);
+            }
+            if (out.repeating() != null) targets.add(new OutputConfiguration(out.repeating()));
             if (jpeg.getWidth() > 0) {
                 out.jpeg = ImageReader.newInstance(jpeg.getWidth(), jpeg.getHeight(), ImageFormat.JPEG, 3);
                 out.jpeg.setOnImageAvailableListener(reader -> receive(out, reader, false), work);
@@ -174,15 +190,19 @@ final class KilnCameraRawSession {
             var config = new SessionConfiguration(SessionConfiguration.SESSION_REGULAR, targets, executor,
                 new CameraCaptureSession.StateCallback() {
                     @Override public void onConfigured(CameraCaptureSession session) {
-                        if (!active(out)) { session.close(); return; }
                         out.session = session;
+                        out.configuredPending = false;
+                        if (!active(out)) { session.close(); return; }
                         repeat(out, controls, -1);
                         if (out.shot != null) submit(out, out.shot);
                     }
                     @Override public void onConfigureFailed(CameraCaptureSession session) {
+                        out.session = session;
+                        out.configuredPending = false;
                         session.close();
                         if (active(out)) fail(4, "The RAW camera rejected the stream combination.");
                     }
+                    @Override public void onClosed(CameraCaptureSession session) { out.releaseMetering(); }
                 });
             if (request.stabilization() >= 0) {
                 var parameters = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
@@ -190,6 +210,7 @@ final class KilnCameraRawSession {
                 config.setSessionParameters(parameters.build());
             }
             camera.createCaptureSession(config);
+            out.configuredPending = true;
         } catch (CameraAccessException | RuntimeException e) {
             if (outputs != out) out.close();
             fail(4, "Cannot configure RAW streams: " + e.getMessage());
@@ -201,7 +222,7 @@ final class KilnCameraRawSession {
     boolean update(long revision, float zoom, int[] values, int trigger) {
         return !stopping && work.post(() -> {
             var snapshot = new KilnCameraExtensionRequest(revision, zoom, values);
-            if (stopping || outputs == null || outputs.preview == null) {
+            if (stopping || outputs == null || outputs.repeating() == null) {
                 if (trigger < 0 && snapshot.revision != 0)
                     nativeRequestError(handle, revision, "The RAW camera has no repeating output.");
                 // Still capture has its own request; a detached preview does not need controls.
@@ -213,11 +234,11 @@ final class KilnCameraRawSession {
     }
 
     private void repeat(Outputs out, KilnCameraExtensionRequest snapshot, int trigger) {
-        if (!active(out) || out.session == null || out.preview == null) return;
+        if (!active(out) || out.session == null || out.repeating() == null) return;
         final boolean trackedRepeat = trigger < 0 && snapshot.revision != 0;
         try {
             var request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-            request.addTarget(out.preview);
+            request.addTarget(out.repeating());
             snapshot.applyOrdinary(request, keys, trigger);
             var callback = new CameraCaptureSession.CaptureCallback() {
                 @Override public void onCaptureCompleted(CameraCaptureSession session, CaptureRequest request, TotalCaptureResult result) {

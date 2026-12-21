@@ -24,6 +24,39 @@ import java.util.ArrayList;
 final class KilnCameraSessionQuery {
     private KilnCameraSessionQuery() {}
 
+    static int[] meteringSizes(String id, int fps) {
+        final Context context = KilnContent.context();
+        final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
+        if (manager == null) return null;
+        try {
+            var camera = manager.getCameraCharacteristics(id);
+            var map = camera.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            var sizes = map == null ? null : map.getOutputSizes(ImageFormat.PRIVATE);
+            if (sizes == null || sizes.length == 0) return null;
+            var dm = context.getResources().getDisplayMetrics();
+            long cap = Math.min(640L * 480L, (long) dm.widthPixels * dm.heightPixels);
+            Size preferred = null, fallback = null;
+            for (Size size : sizes) {
+                if (size.getWidth() <= 0 || size.getHeight() <= 0) continue;
+                if (moreSuitable(size, fallback, cap)) fallback = size;
+                if (fps <= 0) continue;
+                long duration = map.getOutputMinFrameDuration(ImageFormat.PRIVATE, size);
+                if (duration > 0 && duration <= (1_000_000_000L + fps - 1) / fps && moreSuitable(size, preferred, cap))
+                    preferred = size;
+            }
+            if (fallback == null) return null;
+            if (preferred == null || preferred.equals(fallback)) return new int[] { fallback.getWidth(), fallback.getHeight() };
+            return new int[] { preferred.getWidth(), preferred.getHeight(), fallback.getWidth(), fallback.getHeight() };
+        } catch (CameraAccessException | RuntimeException unavailable) { return null; }
+    }
+
+    private static boolean moreSuitable(Size size, Size current, long cap) {
+        if (current == null) return true;
+        final long next = (long) size.getWidth() * size.getHeight();
+        final long old = (long) current.getWidth() * current.getHeight();
+        return next <= cap ? old > cap || next > old : old > cap && next < old;
+    }
+
     static int query(String id, long[] streams, String[] physical, boolean highSpeed, int stabilization, int minFps, int maxFps) {
         if (Build.VERSION.SDK_INT < 35) return -1;
         final Context context = KilnContent.context();
