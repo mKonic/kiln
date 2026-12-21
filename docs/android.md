@@ -1731,6 +1731,8 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   reports geometry before optional output rotation; video follows the source aperture when a
   persistent recording rebinds, not the retained codec size. Composed video reports its
   virtual input raster; query each camera's preview for the underlying camera raster.
+  `SelectedVideoQuality` (`kiln_camera_get_selected_video_quality`) reports the bound recorder
+  quality before crop, with the selected named profile for HDR or high speed.
 * **Preview mirroring.** Preview mirrors front-facing cameras by default. On Android API 33 and
   newer, set `CameraOptions::previewMirrorMode` or call `SetPreviewMirrorMode` to mirror either
   all cameras or none. The same transform is used for taps and view-referenced analysis.

@@ -2535,6 +2535,15 @@ namespace {
         }, feature);
     }
 }
+KILN_API bool kiln_camera_get_selected_video_quality(kiln_camera* camera, kiln_camera_group_quality* quality) {
+    TRY {
+        if (!camera || !camera->camera) return false;
+        const auto selected = camera->camera->SelectedVideoQuality();
+        if (!selected) return false;
+        if (quality) *quality = kiln_camera_group_quality(int(*selected) - int(media::Quality::Sd));
+        return true;
+    } CATCH(false)
+}
 KILN_API bool kiln_camera_get_selected_features(kiln_camera* camera, kiln_camera_group_feature* features,
                                                size_t capacity, size_t* count) {
     TRY {

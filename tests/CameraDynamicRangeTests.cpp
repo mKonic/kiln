@@ -227,8 +227,10 @@ TEST(CameraHdrVideoViewPortKeepsTheNamedCodecAndSensorInput) {
         CHECK(!refusal && queries == 1 && starts == 0);
         kiln::rt::Dispatcher::Main().RunPending();
         CHECK(!rejected.Active() && refusal == VideoRecordEvent::Error::RecorderError);
+        CHECK(camera.SelectedVideoQuality() == encoder.quality);
         replaceCodec = false;
         auto take = camera.StartRecording({.file="hdr.mp4"}, false, {});
+        CHECK(camera.SelectedVideoQuality() == encoder.quality);
         CHECK(take.Active() && starts == 1 && queries == 2 && config);
         if (!config) return;
         const int left = companion ? 161 : 1;

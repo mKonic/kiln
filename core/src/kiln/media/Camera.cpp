@@ -461,6 +461,7 @@ namespace kiln::media {
         ui::IntSize size;
         std::string videoMimeType;
         std::optional<CameraResolutionInfo> videoInput;
+        std::optional<Quality> videoQuality;
         int frameRate = 0, orientationHint = 0, displayRotation = 0;
         bool croppedSource = false, appEffect = false;
         bool persistent = false;
@@ -762,6 +763,7 @@ namespace kiln::media {
         // VideoCapture: the recorder's size, and the recording in progress.
         ui::IntSize videoSize, sharedSize;
         std::vector<ui::IntSize> recordingSizes; // QualitySelector order for ordinary recording.
+        std::vector<std::pair<Quality, ui::IntSize>> videoQualities;
         std::optional<HighSpeedVideoProfile> highSpeedProfile;
         std::optional<HdrVideoSelection> hdrVideo;
         std::optional<ui::IntSize> preferredPreview, preferredSecondaryPreview;
@@ -1104,6 +1106,20 @@ namespace kiln::media {
                         !videoEffect->surfaceProcessor->SupportsDynamicRange(profile.range)));
             });
             return out;
+        }
+
+        std::optional<Quality> QualityForInput(ui::IntSize size) const {
+            if (hdrVideo) return hdrVideo->encoder.quality;
+            if (highSpeedProfile) return highSpeedProfile->quality;
+            auto closest = videoQualities.end();
+            auto distance = std::numeric_limits<std::int64_t>::max();
+            const auto area = [](ui::IntSize s) { return std::int64_t(s.width) * s.height; };
+            for (auto i = videoQualities.begin(); i != videoQualities.end(); ++i) {
+                if (i->second == size) return i->first;
+                const auto areaDiff = std::abs(area(size) - area(i->second));
+                if (areaDiff < distance) { distance = areaDiff; closest = i; }
+            }
+            return closest != videoQualities.end() ? std::optional(closest->first) : std::nullopt;
         }
 
         ui::IntSize ChooseRecordingSize(bool persistent) const {
@@ -2268,6 +2284,7 @@ namespace kiln::media {
         m_State->videoInput = CameraResolutionInfo{raster,
             target.options.viewPort ? target.viewPortVideoCrop : ui::IntRect{0,0,raster.width,raster.height},
             target.Rotation(target.outputs.physicalCameras.videoCapture, target.sensorRotation.value_or(m_State->displayRotation))};
+        m_State->videoQuality = target.QualityForInput(raster);
         m_State->source = camera.m_Impl;
         target.recording = m_State;
         return {};
@@ -2658,7 +2675,9 @@ namespace kiln::media {
             CameraInfo videoInfo;
             const auto* sensor = m.Physical(routes.videoCapture);
             videoInfo.previewSizes = extended ? regularPreviewSizes : sensor ? sensor->previewSizes : m.info.previewSizes;
-            const auto prioritized = options.videoCapture->qualitySelector.PrioritizedQualities(m.RecordingQualities(videoInfo));
+            const auto supported = m.RecordingQualities(videoInfo);
+            for (const auto quality : supported) m.videoQualities.emplace_back(quality, QualitySize(videoInfo, quality));
+            const auto prioritized = options.videoCapture->qualitySelector.PrioritizedQualities(supported);
             for (const auto quality : prioritized) m.recordingSizes.push_back(QualitySize(videoInfo, quality));
             if (!m.recordingSizes.empty()) m.videoSize = m.recordingSizes.front();
             else if (sensor || extended || !options.videoCapture->videoMimeType.empty()) {
@@ -3887,6 +3906,14 @@ namespace kiln::media {
         return CameraResolutionInfo{size, crop, rotation};
     }
 
+    std::optional<Quality> Camera::SelectedVideoQuality() const {
+        const auto& camera = *m_Impl;
+        if (!camera.open || (Host().configure && !camera.configuredPreview) || !camera.options.videoCapture ||
+            camera.videoSize.width <= 0) return std::nullopt;
+        if (const auto recording = camera.recording.lock(); recording && !recording->finished) return recording->videoQuality;
+        return camera.QualityForInput(camera.videoSize);
+    }
+
     std::optional<std::vector<OrdinaryCameraFeature>> Camera::SelectedFeatures() const {
         return m_Impl->selectionPublished && !m_Impl->disposed ? m_Impl->selectedFeatures : std::nullopt;
     }
@@ -3972,7 +3999,8 @@ namespace kiln::media {
             return fail(VideoRecordEvent::Error::RecorderError, "The host cannot retain a detached recording.");
 
         const auto epoch = m.openEpoch.load();
-        config.size = m.ChooseRecordingSize(options.persistent);
+        const auto configuredVideo = m.ChooseRecordingSize(options.persistent);
+        config.size = configuredVideo;
         config.persistent = options.persistent;
         config.frameRate = m.highSpeedProfile ? m.highSpeedProfile->framesPerSecond.maximum
                          : m.options.targetFrameRate ? m.options.targetFrameRate->second : 30;
@@ -4137,7 +4165,15 @@ namespace kiln::media {
         state->size = config.size;
         if (!config.sensorCrop.Empty()) state->videoInput = CameraResolutionInfo{config.sensorInputSize, config.sensorCrop,
             m.Rotation(m.outputs.physicalCameras.videoCapture, rotation)};
-        else state->videoInput = ResolutionInfo(CameraResolutionOutput::Video, rotation);
+        else if (auto input = ResolutionInfo(CameraResolutionOutput::Video, rotation)) {
+            if (configuredVideo != m.videoSize) {
+                // A session-combination fallback can change the recorder raster when it starts.
+                input->size = configuredVideo;
+                input->crop = {0,0,configuredVideo.width,configuredVideo.height};
+            }
+            state->videoInput = input;
+        }
+        state->videoQuality = m.QualityForInput(configuredVideo);
         state->videoMimeType = format.videoMimeType;
         state->frameRate = config.frameRate;
         state->orientationHint = config.orientationHint;

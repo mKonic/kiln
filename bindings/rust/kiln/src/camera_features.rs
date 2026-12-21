@@ -156,6 +156,21 @@ fn constrained_camera(id: &str, camera: CameraOptions, analysis: Option<Analysis
 pub enum CameraResolutionOutput { Preview, SecondaryPreview, Analysis, Jpeg, Raw, Video }
 
 impl Camera {
+    /// The original configured recorder quality, independent of any viewport crop.
+    pub fn selected_video_quality(&self) -> Option<CameraRecordingQuality> {
+        use sys::kiln_camera_group_quality::*;
+        let mut quality = KILN_CAMERA_GROUP_QUALITY_SD;
+        if !unsafe { sys::kiln_camera_get_selected_video_quality(self.0, &mut quality) } { return None; }
+        Some(match quality {
+            KILN_CAMERA_GROUP_QUALITY_SD => CameraRecordingQuality::Sd,
+            KILN_CAMERA_GROUP_QUALITY_HD => CameraRecordingQuality::Hd,
+            KILN_CAMERA_GROUP_QUALITY_FHD => CameraRecordingQuality::Fhd,
+            KILN_CAMERA_GROUP_QUALITY_QHD => CameraRecordingQuality::Qhd,
+            KILN_CAMERA_GROUP_QUALITY_UHD => CameraRecordingQuality::Uhd,
+            _ => return None,
+        })
+    }
+
     /// The required and accepted preferred features of a successfully bound group.
     pub fn selected_features(&self) -> Option<Vec<sys::kiln_camera_group_feature>> {
         let mut count = 0;

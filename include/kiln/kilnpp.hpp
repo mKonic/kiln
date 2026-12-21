@@ -733,6 +733,11 @@ namespace kpp {
         static bool supportsStabilization(const char* id, kiln_camera_stabilization_mode mode) {
             return kiln_camera_supports_stabilization(id, mode);
         }
+        std::optional<kiln_camera_group_quality> selectedVideoQuality() const {
+            kiln_camera_group_quality quality{};
+            if (!kiln_camera_get_selected_video_quality(m_C, &quality)) return std::nullopt;
+            return quality;
+        }
         std::optional<std::vector<kiln_camera_group_feature>> selectedFeatures() const {
             std::size_t count = 0;
             if (!kiln_camera_get_selected_features(m_C, nullptr, 0, &count)) return std::nullopt;

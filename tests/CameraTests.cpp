@@ -254,11 +254,12 @@ TEST(CameraHighSpeedSessionUsesOnlyConstrainedTargetsAndRecordingRate) {
         Camera camera("0", options);
         CHECK(opens == 1 && normal == 0 && configured == 0);
         CHECK(camera.VideoSize() == profile.size && camera.PreviewSize() == profile.size);
-        CHECK(!camera.VideoViewPortInfo());
+        CHECK(!camera.VideoViewPortInfo() && !camera.SelectedVideoQuality());
         if (!cameraEvents.onOpened) return;
         camera.SetPreviewSurface({ &window }, profile.size);
         cameraEvents.onOpened();
         CHECK(configured == 1 && camera.State().type == CameraState::Type::Open);
+        CHECK(camera.SelectedVideoQuality() == profile.quality);
         CHECK((camera.PreviewCropFlow().Value() == ui::IntRect{280,0,1000,720}));
         auto info = camera.VideoViewPortInfo();
         CHECK((info && info->size == profile.size && info->crop == ui::IntRect{281,0,999,720} && info->rotationDegrees == 90));
@@ -1050,25 +1051,29 @@ TEST(CameraRecordingQueriesOrderedEncoderSizesWithoutChangingExistingOutputs) {
     int surface = 0;
     camera.PreviewBinding(CameraPreviewStream::Primary).update({ &surface }, {1440, 1080}, true);
     const auto fixed = fake.outputs;
-    const auto test = [&](bool persistent, ui::IntSize size, const std::vector<ui::IntSize>& expected) {
+    CHECK(camera.SelectedVideoQuality() == Quality::Fhd);
+    const auto test = [&](bool persistent, ui::IntSize size, Quality quality, const std::vector<ui::IntSize>& expected) {
         attempts.clear();
         auto recording = camera.StartRecordingWithOptions(FileOutputOptions{ .file = "/tmp/encoder-selection.mp4" }, { .persistent = persistent }, {});
         CHECK(recording.Active() && received.size == size && camera.VideoSize() == size);
+        const auto input = camera.ResolutionInfo(CameraResolutionOutput::Video);
+        CHECK((input && input->size == size && input->crop == ui::IntRect{0,0,size.width,size.height}));
+        CHECK(camera.SelectedVideoQuality() == quality);
         CHECK(received.videoBitrate == DefaultVideoBitrate(size));
         CHECK(attempts == expected && fake.outputs == fixed);
         callbacks.onFinished(VideoRecordEvent::Error::None, {}, {});
         CHECK((camera.VideoSize() == ui::IntSize{1920, 1080}));
     };
     const ui::IntSize fhd{1920, 1080}, hdSize{1280, 720}, sdSize{640, 480};
-    test(false, sdSize, {fhd, hdSize, sdSize});
+    test(false, sdSize, Quality::Sd, {fhd, hdSize, sdSize});
     hd = Support::Supported;
-    test(false, hdSize, {fhd, hdSize});
-    test(true, fhd, {});
+    test(false, hdSize, Quality::Hd, {fhd, hdSize});
+    test(true, fhd, Quality::Fhd, {});
     initial = Support::Unknown;
-    test(false, fhd, {fhd});
+    test(false, fhd, Quality::Fhd, {fhd});
     initial = hd = Support::Unsupported;
     sd = Support::Unknown;
-    test(false, fhd, {fhd, hdSize, sdSize});
+    test(false, fhd, Quality::Fhd, {fhd, hdSize, sdSize});
 }
 
 TEST(CameraAnalysisFallbackPreservesPreviewAndStills) {
@@ -5712,6 +5717,7 @@ TEST(CameraVideoViewPortUsesSensorSizeForTheProducerAndAlignedCropForTheEncoder)
     CHECK((config->sensorCrop == ui::IntRect{1,0,719,720} && config->processor == compositor));
     CHECK(config->viewportEncoder == "viewport.encoder" && config->orientationHint == 90);
     CHECK((camera.ResolutionInfo(CameraResolutionOutput::Video,90) == CameraResolutionInfo{{1280,720},{1,0,719,720},90}));
+    CHECK(camera.SelectedVideoQuality() == Quality::Hd);
     binding.update({&window}, {}, false);
     binding.update({&window}, camera.PreviewSize(), true);
     CHECK(camera.PreviewCropFlow().Value() == previewCrop && codecQueries == 1);

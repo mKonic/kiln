@@ -1537,6 +1537,8 @@ typedef enum kiln_camera_group_quality {
     KILN_CAMERA_GROUP_QUALITY_SD, KILN_CAMERA_GROUP_QUALITY_HD, KILN_CAMERA_GROUP_QUALITY_FHD,
     KILN_CAMERA_GROUP_QUALITY_QHD, KILN_CAMERA_GROUP_QUALITY_UHD
 } kiln_camera_group_quality;
+/* True when a bound recorder has a selected quality. Ignores any output crop or rotation. */
+KILN_API bool kiln_camera_get_selected_video_quality(kiln_camera* camera, kiln_camera_group_quality* quality);
 /* value is stabilization, quality, still format, or minimum FPS. maximum_fps is for FPS only. */
 typedef struct kiln_camera_group_feature { int32_t kind, value, maximum_fps; } kiln_camera_group_feature;
 /* On UI. True after a successful feature-group binding, including an empty selection.

@@ -1486,6 +1486,7 @@ TEST(CApiCameraViewPortReportsCropThroughTheOwnedPictureCallback) {
     if (!handle || !events.onOpened) return;
     kiln_camera_resolution_info info{};
     CHECK(!kiln_camera_get_resolution_info(handle, KILN_CAMERA_RESOLUTION_OUTPUT_JPEG, 0, &info));
+    CHECK(!kiln_camera_get_selected_video_quality(handle, nullptr));
     events.onOpened();
     CHECK(kiln_camera_get_resolution_info(handle, KILN_CAMERA_RESOLUTION_OUTPUT_JPEG, 0, &info));
     CHECK(info.size.width == 640 && info.size.height == 480 && info.crop.left == 80 && info.crop.top == 0 &&
