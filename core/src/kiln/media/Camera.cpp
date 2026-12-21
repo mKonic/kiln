@@ -430,6 +430,9 @@ namespace kiln::media {
         RecordingStats stats;
         std::weak_ptr<Camera::Impl> source;
         ui::IntSize size;
+        std::string videoMimeType;
+        int frameRate = 0, orientationHint = 0, displayRotation = 0;
+        bool croppedSource = false, appEffect = false;
         bool persistent = false;
         bool audio = false, paused = false, muted = false, finished = false, stopping = false;
         VideoRecordEvent::Error stopReason = VideoRecordEvent::Error::None;   // source loss when the host has no error
@@ -2164,13 +2167,32 @@ namespace kiln::media {
             return CameraError{ CameraError::Kind::IllegalState, "This camera cannot accept a persistent recording." };
         if (auto existing = target.recording.lock(); existing && !existing->finished)
             return CameraError{ CameraError::Kind::IllegalState, "The camera already has a recording." };
-        if (m_State->size != target.videoSize) {
-            m_State->stopReason = VideoRecordEvent::Error::SourceInactive;
-            m_State->RequestStop();
-            return Argument("The recording resolution changed.");
+        const bool transform = m_State->croppedSource || target.options.viewPort;
+        bool attached = false;
+        if (transform) {
+            if (!Host().bindRecordingSourceWithGeometry || m_State->appEffect || target.videoEffect || !target.outputs.physicalCameras.Empty())
+                return CameraError{ CameraError::Kind::IllegalState, "This recording source cannot change its viewport geometry." };
+            if ((!target.options.videoCapture->videoMimeType.empty() && target.options.videoCapture->videoMimeType != m_State->videoMimeType) ||
+                (target.options.targetFrameRate && target.options.targetFrameRate->second != m_State->frameRate))
+                return Argument("The camera requests a different codec format or frame rate.");
+            const auto raster = target.videoSize;
+            const auto aperture = target.options.viewPort ? target.viewPortVideoCrop : ui::IntRect{0,0,raster.width,raster.height};
+            const auto rotation = target.Rotation(target.outputs.physicalCameras.videoCapture,
+                target.sensorRotation.value_or(m_State->displayRotation));
+            if (aperture.Empty()) return Argument("The camera does not supply a video aperture.");
+            const RecordingSourceGeometry source{raster, aperture, (rotation - m_State->orientationHint + 360) % 360,
+                target.VideoMirrored(target.options.videoCapture->mirrorMode)};
+            attached = Host().bindRecordingSourceWithGeometry(m_State->handle, target.handle, source);
+        } else {
+            if (m_State->size != target.videoSize) {
+                m_State->stopReason = VideoRecordEvent::Error::SourceInactive;
+                m_State->RequestStop();
+                return Argument("The recording resolution changed.");
+            }
+            attached = Host().bindRecordingSource(m_State->handle, target.handle);
         }
-        if (!Host().bindRecordingSource(m_State->handle, target.handle))
-            return CameraError{ CameraError::Kind::IllegalState, "The camera cannot bind the recording stream." };
+        if (!attached) return CameraError{ CameraError::Kind::IllegalState, "The camera cannot bind the recording stream." };
+        m_State->croppedSource = transform;
         m_State->source = camera.m_Impl;
         target.recording = m_State;
         return {};
@@ -3748,7 +3770,9 @@ namespace kiln::media {
             return fail(VideoRecordEvent::Error::SourceInactive, "The camera is not active.");
         if (auto active = m.recording.lock(); active && !active->finished)
             return fail(VideoRecordEvent::Error::RecorderError, "A recording is already in progress.");
-        if (options.persistent && (m.options.featureGroup || m.options.viewPort || m.highSpeedProfile || m.hdrVideo || m.RecordsSharedStream() || (m.group && m.group->compositor)))
+        if (options.persistent && (m.options.featureGroup || m.highSpeedProfile || m.hdrVideo || m.RecordsSharedStream() ||
+            (m.group && m.group->compositor) || (m.options.viewPort && (m.videoEffect || !m.outputs.physicalCameras.Empty() ||
+                !Host().bindRecordingSourceWithGeometry))))
             return fail(VideoRecordEvent::Error::InvalidOutputOptions, "This recording cannot detach its source.");
         if (options.persistent && !Host().bindRecordingSource)
             return fail(VideoRecordEvent::Error::RecorderError, "The host cannot retain a detached recording.");
@@ -3904,6 +3928,12 @@ namespace kiln::media {
         if (!state->handle) return sameSource ? fail(VideoRecordEvent::Error::RecorderError, "The recorder cannot start.")
                                               : fail(VideoRecordEvent::Error::SourceInactive, "The camera closed during recording setup.");
         state->size = config.size;
+        state->videoMimeType = format.videoMimeType;
+        state->frameRate = config.frameRate;
+        state->orientationHint = config.orientationHint;
+        state->displayRotation = rotation;
+        state->croppedSource = !config.sensorCrop.Empty();
+        state->appEffect = bool(m.videoEffect);
         if (sameSource) {
             state->source = camera;
             m.recording = state;

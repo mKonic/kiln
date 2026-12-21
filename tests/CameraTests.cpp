@@ -4601,6 +4601,79 @@ TEST(PersistentRecordingRebindsAndFinalizesLikeCameraX) {
     dispatcher.RunPending();
 }
 
+TEST(CameraViewportPersistentRecordingKeepsCodecGeometryAcrossARebind) {
+    struct Reset { ~Reset() { SetCameraHost({}); } } reset;
+    const ui::IntSize hd{1280,720}, fhd{1920,1080};
+    std::vector<CameraHost::Callbacks> owners;
+    RecordingCallbacks events;
+    int attempts = 0, starts = 0, stops = 0;
+    bool producerRetired = false;
+    RecordingSourceGeometry applied;
+    std::vector<VideoRecordEvent::Type> notifications;
+    SetCameraHost({
+        .cameras = [&] { return std::vector<CameraInfo>{
+            {.id="rear", .sensorOrientation=90, .previewSizes={hd}, .activeArray={0,0,4000,3000}},
+            {.id="front", .facing=LensFacing::Front, .sensorOrientation=270, .previewSizes={fhd},
+             .activeArray={0,0,4000,3000}, .targetFrameRateRanges={{60,60}}},
+        }; },
+        .open = [&](auto, auto cb) { owners.push_back(std::move(cb)); return std::uint64_t(owners.size()); },
+        .configure = [](auto, const auto&, const auto&) { return true; },
+        .close = [](auto) {},
+        .startRecording = [&](auto camera, const RecordingConfig& config, RecordingCallbacks cb) {
+            CHECK((camera == 1 && config.persistent && config.audio && config.sensorInputSize == hd && config.size == ui::IntSize{720,720} &&
+                config.sensorCrop == ui::IntRect{0,0,720,720} && config.orientationHint == 90));
+            ++starts;
+            events = std::move(cb);
+            return std::uint64_t(7);
+        },
+        .stopRecording = [&](auto id) { CHECK(id == 7); ++stops; },
+        .bindRecordingSource = [](auto id, auto camera) { CHECK(id == 7 && !camera); return true; },
+        .createCompositor = [](auto, auto) { return std::make_shared<FakeStage>(); },
+        .selectRecordingCrop = [](auto, auto desired, auto, int) { return CameraHost::RecordingCropEncoder{"crop", desired}; },
+        .bindRecordingSourceWithGeometry = [&](auto id, auto camera, const RecordingSourceGeometry& geometry) {
+            CHECK(id == 7 && (camera == 2 || camera == 4));
+            ++attempts;
+            if (!producerRetired) return false;
+            applied = geometry;
+            return true;
+        },
+    });
+    const CameraViewPort viewport{.aspectRatio={1,1},.targetRotationDegrees=90,.scale=ViewPortScale::FillStart};
+    CameraOptions options{.videoCapture=VideoCaptureOptions{},.viewPort=viewport};
+    Camera rear("rear", options);
+    owners.back().onOpened();
+    auto clip = rear.StartRecordingWithOptions(FileOutputOptions{.file="persistent-crop.mp4"}, {.withAudio=true,.persistent=true},
+        [&](const VideoRecordEvent& e) { notifications.push_back(e.type); });
+    CHECK(clip.Active() && clip.IsPersistent() && starts == 1 && events.onStarted);
+    if (!events.onStarted) return;
+    events.onStarted();
+    CHECK(!clip.DetachSource());
+    options.videoCapture->mirrorMode = MirrorMode::OnFrontOnly;
+    Camera front("front", options);
+    owners.back().onOpened();
+    CHECK(clip.BindSource(front) && attempts == 1 && clip.Active() && !stops);
+    producerRetired = true;
+    CHECK(!clip.BindSource(front) && attempts == 2 && clip.Active() && starts == 1);
+    CHECK((front.VideoSize() == ui::IntSize{720,720} && applied.size == fhd && !applied.crop.Empty() &&
+        applied.crop.GetSize() == ui::IntSize{1080,1080} && applied.pixelRotation == 180 && applied.displayMirrored));
+    CHECK(!clip.BindSource(front) && attempts == 2);
+    CHECK(!clip.DetachSource());
+    options.targetFrameRate = std::pair{60,60};
+    Camera wrongRate("front", options);
+    owners.back().onOpened();
+    CHECK(clip.BindSource(wrongRate) && attempts == 2 && clip.Active() && !stops);
+    options.targetFrameRate.reset();
+    options.viewPort.reset();
+    Camera ordinary("front", options);
+    owners.back().onOpened();
+    CHECK(!clip.BindSource(ordinary) && attempts == 3 && applied.crop.GetSize() == fhd && clip.Active());
+    CHECK(!clip.DetachSource());
+    clip.Stop();
+    CHECK(stops == 1 && starts == 1);
+    events.onFinished(VideoRecordEvent::Error::None, {}, "persistent-crop.mp4");
+    CHECK((!clip.Active() && notifications == std::vector{VideoRecordEvent::Type::Start, VideoRecordEvent::Type::Finalize}));
+}
+
 TEST(CameraVideoCaptureAsCameraX) {
     // QualitySelector.getPrioritizedQualities.
     const std::vector<Quality> supported{ Quality::Uhd, Quality::Fhd, Quality::Hd, Quality::Sd };

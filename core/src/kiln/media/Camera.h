@@ -583,6 +583,14 @@ namespace kiln::media {
 
     // What the host records (Recorder's resolved encoder settings), with sound from the microphone
     // when audio is on.
+    // Sensor-side geometry for a source attached to an existing codec and muxer.
+    struct RecordingSourceGeometry {
+        ui::IntSize size;
+        ui::IntRect crop;
+        int pixelRotation = 0;
+        bool displayMirrored = false;
+    };
+
     struct RecordingConfig {
         std::string file;
         ui::IntSize size;
@@ -770,6 +778,7 @@ namespace kiln::media {
                                                          ui::IntSize maximum, int frameRate)> selectNamedRecordingCrop;
         kiln::Function<std::shared_ptr<detail::CameraCompositor>(ui::IntSize, std::uint64_t profile,
                                                                kiln::Function<void()>)> createHdrPreviewCompositor;
+        kiln::Function<bool(std::uint64_t recording, std::uint64_t camera, const RecordingSourceGeometry&)> bindRecordingSourceWithGeometry;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();

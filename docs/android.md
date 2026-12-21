@@ -1747,8 +1747,11 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   accept live mirror changes through `Session::UpdateOutputTransform` without losing its sink.
   Ordinary SDR effects keep their full input; ViewPort is applied to the preview, recording or
   still output after processing. In-memory effect snapshots report their crop in upright JPEG
-  coordinates. Persistent recording, extensions and physically routed streams do not accept
-  this option.
+  coordinates. A persistent ordinary SDR clip can rebind to another ViewPort source of a different
+  size without changing the codec dimensions, orientation metadata, or audio. Rebind after the old
+  producer releases its input; an incompatible request leaves the clip detached. Extensions and
+  physically routed streams do not yet accept ViewPort. Persistent ViewPort rebind does not use
+  camera effects.
   C exposes `kiln_remember_camera_with_view_port` and `kiln_remember_video_camera_with_view_port`
   (including video-only HLG10 feature groups). Use `kiln_camera_take_picture_with_crop` for JPEG,
   and `kiln_camera_take_picture_with_crops` for both in-memory rectangles. kiln++ and Rust have

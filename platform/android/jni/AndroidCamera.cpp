@@ -2265,6 +2265,11 @@ namespace kiln::android {
             return safe;
         }
 
+        void RetireRecordingProducer(Recorder& recorder, const std::shared_ptr<void>& lease) {
+            if (!lease) return;
+            recorder.sourceReleased = [producer = std::weak_ptr(lease)](std::uint64_t) { return producer.expired(); };
+        }
+
         bool BindRecordingSource(std::uint64_t id, std::uint64_t camera) {
             auto it = g_Recorders.find(id);
             if (it == g_Recorders.end() || !it->second->config.persistent || it->second->stopping) return false;
@@ -2275,6 +2280,7 @@ namespace kiln::android {
                 r.SetVideoSource(false);
                 if (auto old = Find(r.camera); old && old->recordWindow == r.CameraTarget()) {
                     old->recordWindow = nullptr;
+                    RetireRecordingProducer(r, old->recordingLease);
                     old->recordingLease.reset();
                     SetRecordingStamp(*old, {});
                     if (old->session && AbortCapturesIsSafe()) ACameraCaptureSession_abortCaptures(old->session);
@@ -2310,6 +2316,57 @@ namespace kiln::android {
             r.SetVideoSource(true, std::move(stamp));
             r.RequestKeyFrame();
             return true;
+        }
+
+        bool BindRecordingSourceWithGeometry(std::uint64_t id, std::uint64_t camera, const media::RecordingSourceGeometry& geometry) {
+            const auto it = g_Recorders.find(id);
+            if (it == g_Recorders.end() || !camera) return false;
+            const auto r = it->second;
+            if (!r->config.persistent || r->config.hdrEncoder || r->config.compositor || r->camera || r->stopping ||
+                (r->sourceReleased && !r->sourceReleased(0))) return false;
+            if (geometry.crop.Empty() || geometry.crop.left < 0 || geometry.crop.top < 0 ||
+                geometry.crop.right > geometry.size.width || geometry.crop.bottom > geometry.size.height) return false;
+            const auto oldProcessor = r->processor;
+            const media::RecordingSourceGeometry old{r->config.sensorInputSize, r->config.sensorCrop,
+                r->config.pixelRotation, r->config.displayMirrored};
+            const auto oldSize = old.size.width > 0 ? old.size : r->config.size;
+            auto stage = oldProcessor;
+            if (!stage || oldSize != geometry.size) {
+                stage = CreateCameraCompositor(std::span(&geometry.size, 1), [id] {
+                    StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
+                });
+                const std::array layers{media::CameraCompositionSettings{}};
+                if (!stage || !stage->Input(0).nativeWindow || !stage->SetComposition(layers)) return false;
+            }
+            const ui::PlatformSurface sink{ .nativeWindow = r->input };
+            const auto transforms = [&](const media::RecordingSourceGeometry& g) {
+                media::detail::CameraLayerTransforms out{};
+                out[0] = media::detail::RecordingBufferTransform(g.pixelRotation, r->config.orientationHint, g.crop, g.displayMirrored);
+                return out;
+            };
+            const bool replace = stage != oldProcessor;
+            if (replace && oldProcessor && !oldProcessor->SetEncoder({}, {})) return false;
+            auto configure = [&](const media::RecordingSourceGeometry& g) {
+                r->config.sensorInputSize = g.size;
+                r->config.sensorCrop = g.crop;
+                r->config.pixelRotation = g.pixelRotation;
+                r->config.displayMirrored = g.displayMirrored;
+            };
+            if (stage->SetEncoder(sink, transforms(geometry))) {
+                r->processor = stage;
+                configure(geometry);
+                if (BindRecordingSource(id, camera)) {
+                    r->config.processor = stage;
+                    if (replace && oldProcessor) oldProcessor->Close();
+                    return true;
+                }
+            }
+            if (replace) stage->Close();
+            r->processor = oldProcessor;
+            configure(old);
+            if (oldProcessor && !oldProcessor->SetEncoder(sink, transforms(old)))
+                StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
+            return false;
         }
 
         bool SetRecordingMirror(std::uint64_t id, bool mirrored) {
@@ -2551,6 +2608,7 @@ namespace kiln::android {
             for (auto& [id, r] : g_Recorders) {
                 if (r->camera != handle) continue;
                 if (r->config.persistent) {
+                    RetireRecordingProducer(*r, d->recordingLease);
                     r->SetVideoSource(false);
                     r->camera = 0;
                 } else end.push_back(id);
@@ -2659,6 +2717,7 @@ namespace kiln::android {
         h.muteRecording = MuteRecording;
         h.stopRecording = [](std::uint64_t id) { StopRecording(id); };
         h.bindRecordingSource = BindRecordingSource;
+        h.bindRecordingSourceWithGeometry = BindRecordingSourceWithGeometry;
         h.setRecordingMirror = SetRecordingMirror;
         h.createCompositor = CreateCameraCompositor;
         h.createHdrPreviewCompositor = CreateHdrPreviewCompositor;
