@@ -1708,6 +1708,21 @@ typedef struct kiln_fn_camera_picture_event_with_metadata {
 KILN_API void kiln_camera_take_picture_with_metadata(kiln_camera* camera, const char* file, const char* raw_file,
     int32_t display_rotation, kiln_fn_camera_picture_event_with_metadata callback);
 typedef struct kiln_camera_crop_rect { int32_t left, top, right, bottom; } kiln_camera_crop_rect;
+typedef enum kiln_camera_resolution_output {
+    KILN_CAMERA_RESOLUTION_OUTPUT_PREVIEW, KILN_CAMERA_RESOLUTION_OUTPUT_SECONDARY_PREVIEW,
+    KILN_CAMERA_RESOLUTION_OUTPUT_ANALYSIS, KILN_CAMERA_RESOLUTION_OUTPUT_JPEG,
+    KILN_CAMERA_RESOLUTION_OUTPUT_RAW, KILN_CAMERA_RESOLUTION_OUTPUT_VIDEO,
+} kiln_camera_resolution_output;
+typedef struct kiln_camera_resolution_info {
+    kiln_int_size size;
+    kiln_camera_crop_rect crop;
+    int32_t rotation_degrees;
+} kiln_camera_resolution_info;
+/* Camera input and aperture before processing (virtual input for composed video).
+ * False for an unavailable or unconfigured output. Supply the display target in degrees;
+ * analysis and active recording report the rotation from their current source. */
+KILN_API bool kiln_camera_get_resolution_info(kiln_camera* camera, kiln_camera_resolution_output output,
+    int32_t display_rotation, kiln_camera_resolution_info* info);
 typedef struct kiln_fn_camera_picture_event_with_crop {
     void (*call)(void* user, const kiln_camera_picture_event_with_dng* event, int32_t flash_state, kiln_camera_crop_rect crop);
     void* user;

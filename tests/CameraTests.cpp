@@ -1048,6 +1048,8 @@ TEST(CameraAnalysisFallbackPreservesPreviewAndStills) {
     preview.update({ &surface }, { 1440, 1080 }, true);
     CHECK(queries == 3 && fake.outputs.preview.nativeWindow == &surface && fake.outputs.jpegSize.width == 4000);
     CHECK((fake.outputs.analysisSize == kiln::ui::IntSize{ 1280, 720 } && fake.request.stabilization == StabilizationMode::Preview));
+    camera.SetTargetRotation(90);
+    CHECK((camera.ResolutionInfo(CameraResolutionOutput::Analysis) == CameraResolutionInfo{{1280,720},{0,0,1280,720},0}));
     preview.update({ &surface }, {}, false);
     CHECK(queries == 4 && fake.outputs.analysisSize.width == 1920);
     // A caller-supplied window has no known consumer; don't guess its descriptor.
@@ -1060,6 +1062,7 @@ TEST(CameraAnalysisFallbackPreservesPreviewAndStills) {
     preview.update({ &replacement }, { 1440, 1080 }, true);
     CHECK(queries == 8 && fake.outputs.preview.nativeWindow == &replacement && fake.outputs.analysisSize.width == 1920);
     CHECK(camera.State().error == CameraState::Error::StreamConfig);
+    CHECK(!camera.ResolutionInfo(CameraResolutionOutput::Analysis));
 }
 
 TEST(CameraAnalysisPixelShiftMatchesOemAndDoesNotMutateBorrowedPlanes) {
@@ -4439,6 +4442,7 @@ TEST(CameraViewPortProjectsDualPhysicalPreviewIntoSeparateRasters) {
     CHECK((fake.outputs.previewSize == ui::IntSize{640,480} && fake.outputs.secondaryPreviewSize == ui::IntSize{1280,720}));
     CHECK((camera.PreviewCropFlow().Value() == ui::IntRect{280,60,640,420} &&
         camera.PreviewCropFlow(CameraPreviewStream::Secondary).Value() == ui::IntRect{560,0,1280,720}));
+    CHECK((camera.ResolutionInfo(CameraResolutionOutput::SecondaryPreview,90) == CameraResolutionInfo{{1280,720},{560,0,1280,720},0}));
     secondary.update({&alternate},{},false);
     CHECK((camera.PreviewCropFlow().Value() == ui::IntRect{160,0,640,480} &&
         camera.PreviewCropFlow(CameraPreviewStream::Secondary).Value().Empty()));
@@ -4779,6 +4783,8 @@ TEST(CameraViewportPersistentRecordingKeepsCodecGeometryAcrossARebind) {
     CHECK(!clip.BindSource(front) && attempts == 2 && clip.Active() && starts == 1);
     CHECK((front.VideoSize() == ui::IntSize{720,720} && applied.size == fhd && !applied.crop.Empty() &&
         applied.crop.GetSize() == ui::IntSize{1080,1080} && applied.pixelRotation == 180 && applied.displayMirrored));
+    const auto input = front.ResolutionInfo(CameraResolutionOutput::Video);
+    CHECK(input && input->size == applied.size && input->crop == applied.crop && input->rotationDegrees == 270);
     CHECK(!clip.BindSource(front) && attempts == 2);
     CHECK(!clip.DetachSource());
     options.targetFrameRate = std::pair{60,60};
@@ -5349,10 +5355,18 @@ TEST(CameraViewPortMapsTheLivePreviewAnalysisAndInMemoryJpegToTheSameCrop) {
         .viewPort = CameraViewPort{.aspectRatio={1,1}, .targetRotationDegrees=90}});
     CHECK(fake.callbacks.onOpened);
     if (!fake.callbacks.onOpened) return;
+    using Output = CameraResolutionOutput;
+    CHECK(!camera.ResolutionInfo(Output::Preview) && !camera.ResolutionInfo(Output::Jpeg));
     int window = 0;
     camera.PreviewBinding(CameraPreviewStream::Primary).update({&window}, camera.PreviewSize(), true);
     fake.callbacks.onOpened();
     const ui::IntRect preview{140,60,500,420};
+    CHECK((camera.ResolutionInfo(Output::Preview, 90) == CameraResolutionInfo{{640,480},preview,0}));
+    CHECK((camera.ResolutionInfo(Output::Analysis) == CameraResolutionInfo{{640,480},preview,90}));
+    CHECK((camera.ResolutionInfo(Output::Jpeg) == CameraResolutionInfo{{1920,1080},{420,0,1500,1080},90}));
+    CHECK(!camera.ResolutionInfo(Output::Raw) && !camera.ResolutionInfo(Output::Video) && !camera.ResolutionInfo(Output::SecondaryPreview));
+    kiln_camera_resolution_info absent{{7,8},{1,2,3,4},90};
+    CHECK(!kiln_camera_get_resolution_info(nullptr,KILN_CAMERA_RESOLUTION_OUTPUT_JPEG,0,&absent) && !absent.size.width);
     CHECK(camera.PreviewCropFlow().Value() == preview);
     auto transform = CroppedPreviewTransform(0, false, {100,100}, {640,480}, preview);
     CHECK(std::abs(transform[0] * (140.f / 640 * 100) + transform[2]) < 1e-4f);
@@ -5564,12 +5578,14 @@ TEST(CameraVideoViewPortUsesSensorSizeForTheProducerAndAlignedCropForTheEncoder)
     fake.callbacks.onOpened();
     const ui::IntRect previewCrop{0,60,360,420};
     CHECK(camera.PreviewCropFlow().Value() == previewCrop);
+    CHECK((camera.ResolutionInfo(CameraResolutionOutput::Video,90) == CameraResolutionInfo{{1280,720},{0,0,720,720},0}));
     auto recording = camera.StartRecording({.file="view.mp4"}, false, {});
     CHECK(codecQueries == 1 && config);
     if (!config) return;
     CHECK((config->sensorInputSize == ui::IntSize{1280,720} && config->size == ui::IntSize{718,720}));
     CHECK((config->sensorCrop == ui::IntRect{1,0,719,720} && config->processor == compositor));
     CHECK(config->viewportEncoder == "viewport.encoder" && config->orientationHint == 90);
+    CHECK((camera.ResolutionInfo(CameraResolutionOutput::Video,90) == CameraResolutionInfo{{1280,720},{1,0,719,720},90}));
     binding.update({&window}, {}, false);
     binding.update({&window}, camera.PreviewSize(), true);
     CHECK(camera.PreviewCropFlow().Value() == previewCrop && codecQueries == 1);
@@ -5598,6 +5614,7 @@ TEST(CameraRawViewPortReturnsIndependentCropsWithoutRewritingTheBayerData) {
     camera.PreviewBinding(CameraPreviewStream::Primary).update({&view}, camera.PreviewSize(), true);
     session.onOpened();
     CHECK((outputs.rawSize == ui::IntSize{800,600} && outputs.jpegSize == ui::IntSize{1920,1080}));
+    CHECK((camera.ResolutionInfo(CameraResolutionOutput::Raw) == CameraResolutionInfo{{800,600},{175,75,625,525},90}));
     int returned = 0;
     camera.TakePicture({}, [&](ImageCaptureResult result) {
         CHECK(result.error == ImageCaptureResult::Error::None && result.dng == dng && result.jpeg == jpeg);

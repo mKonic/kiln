@@ -724,6 +724,11 @@ namespace kpp {
         static bool supportsStabilization(const char* id, kiln_camera_stabilization_mode mode) {
             return kiln_camera_supports_stabilization(id, mode);
         }
+        std::optional<kiln_camera_resolution_info> resolutionInfo(kiln_camera_resolution_output output, int displayRotation = 0) const {
+            kiln_camera_resolution_info info{};
+            if (!kiln_camera_get_resolution_info(m_C, output, displayRotation, &info)) return std::nullopt;
+            return info;
+        }
         std::optional<kiln_camera_stabilization_mode> stabilization() const {
             int32_t mode;
             if (!kiln_camera_get_stabilization(m_C, &mode)) return std::nullopt;

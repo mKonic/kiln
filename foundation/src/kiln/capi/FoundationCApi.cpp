@@ -2967,6 +2967,19 @@ KILN_API void kiln_recording_resume(kiln_recording* r) { TRY { if (r) r->recordi
 KILN_API void kiln_recording_mute(kiln_recording* r, bool m) { TRY { if (r) r->recording.Mute(m); } CATCH_VOID }
 KILN_API void kiln_recording_stop(kiln_recording* r) { TRY { if (r) r->recording.Stop(); } CATCH_VOID }
 KILN_API void kiln_recording_free(kiln_recording* r) { TRY { delete r; } CATCH_VOID }
+KILN_API bool kiln_camera_get_resolution_info(kiln_camera* cam, kiln_camera_resolution_output output, int32_t rotation,
+                                             kiln_camera_resolution_info* out) {
+    TRY {
+        if (!out) return false;
+        *out = {};
+        if (!cam || !cam->camera || rotation % 90 != 0 || output < KILN_CAMERA_RESOLUTION_OUTPUT_PREVIEW ||
+             output > KILN_CAMERA_RESOLUTION_OUTPUT_VIDEO) return false;
+        const auto info = cam->camera->ResolutionInfo(media::CameraResolutionOutput(output), rotation);
+        if (!info) return false;
+        *out = {{info->size.width, info->size.height}, {info->crop.left, info->crop.top, info->crop.right, info->crop.bottom}, info->rotationDegrees};
+        return true;
+    } CATCH(false)
+}
 KILN_API void kiln_camera_get_state(kiln_camera* cam, kiln_camera_state* out) {
     TRY {
         if (!out) return;

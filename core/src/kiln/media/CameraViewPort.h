@@ -15,6 +15,14 @@ namespace kiln::media {
         bool rightToLeft = false;
     };
 
+    enum class CameraResolutionOutput { Preview, SecondaryPreview, Analysis, Jpeg, Raw, Video };
+
+    struct CameraResolutionInfo {
+        ui::IntSize size;       // original camera raster, not the encoded dimensions
+        ui::IntRect crop;       // aperture in that raster, before orientation and mirror
+        int rotationDegrees;   // clockwise to the use case's target orientation
+        bool operator==(const CameraResolutionInfo&) const = default;
+    };
     struct CameraVideoViewPortInfo {
         ui::IntSize size;       // original camera raster, not the encoded dimensions
         ui::IntRect crop;       // aperture in that raster, before orientation and mirror

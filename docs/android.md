@@ -1713,6 +1713,13 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   `preferHigherResolution` also admits slower sizes Android reports separately; it does not enable
   the ultra-high-resolution sensor mode. With no selector, existing defaults are unchanged.
   C uses `kiln_remember_camera_with_resolutions` without changing any older options layout.
+  Once the binding is open, `Camera::ResolutionInfo` (`kiln_camera_get_resolution_info`,
+  kiln++ `resolutionInfo`, Rust `resolution_info`) reports the negotiated input raster, crop
+  in that raster, and relative rotation for preview, secondary preview, analysis, JPEG, RAW,
+  or video. It returns no value for an unavailable output or failed configuration. Analysis
+  reports geometry before optional output rotation; video follows the source aperture when a
+  persistent recording rebinds, not the retained codec size. Composed video reports its
+  virtual input raster; query each camera's preview for the underlying camera raster.
 * **Preview mirroring.** Preview mirrors front-facing cameras by default. On Android API 33 and
   newer, set `CameraOptions::previewMirrorMode` or call `SetPreviewMirrorMode` to mirror either
   all cameras or none. The same transform is used for taps and view-referenced analysis.

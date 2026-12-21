@@ -1467,7 +1467,13 @@ TEST(CApiCameraViewPortReportsCropThroughTheOwnedPictureCallback) {
     harness.Pump();
     CHECK(handle && events.onOpened);
     if (!handle || !events.onOpened) return;
+    kiln_camera_resolution_info info{};
+    CHECK(!kiln_camera_get_resolution_info(handle, KILN_CAMERA_RESOLUTION_OUTPUT_JPEG, 0, &info));
     events.onOpened();
+    CHECK(kiln_camera_get_resolution_info(handle, KILN_CAMERA_RESOLUTION_OUTPUT_JPEG, 0, &info));
+    CHECK(info.size.width == 640 && info.size.height == 480 && info.crop.left == 80 && info.crop.top == 0 &&
+          info.crop.right == 560 && info.crop.bottom == 480 && info.rotation_degrees == 0);
+    CHECK(!kiln_camera_get_resolution_info(handle, KILN_CAMERA_RESOLUTION_OUTPUT_JPEG, 45, &info) && !info.crop.right);
     CHECK(!kiln_camera_set_still_crop_aspect_ratio(nullptr, 4, 5, 0));
     CHECK(!kiln_camera_set_still_crop_aspect_ratio(handle, 4, 0, 0));
     CHECK(kiln_camera_set_still_crop_aspect_ratio(handle, 4, 5, 0)); // the bound ViewPort still wins

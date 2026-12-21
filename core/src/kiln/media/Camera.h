@@ -930,6 +930,11 @@ namespace kiln::media {
         // For an open video binding with ViewPort. In constrained high speed the crop is
         // metadata only, aligned where possible; the codec still receives the full raster.
         std::optional<CameraVideoViewPortInfo> VideoViewPortInfo() const;
+        // Negotiated input raster before display/encoder processing, or the virtual
+        // video raster for two-camera composition. No result before successful binding.
+        // Preview and still use the supplied display target (still prefers auto-rotation).
+        // Analysis uses its current target; an active recording reports its source target.
+        std::optional<CameraResolutionInfo> ResolutionInfo(CameraResolutionOutput output, int displayRotation = 0) const;
 
         // The preview's surface (CameraPreview sets it); an empty surface stops the preview.
         void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size);

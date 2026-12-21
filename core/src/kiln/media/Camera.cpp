@@ -442,6 +442,7 @@ namespace kiln::media {
         std::weak_ptr<Camera::Impl> source;
         ui::IntSize size;
         std::string videoMimeType;
+        std::optional<CameraResolutionInfo> videoInput;
         int frameRate = 0, orientationHint = 0, displayRotation = 0;
         bool croppedSource = false, appEffect = false;
         bool persistent = false;
@@ -685,6 +686,7 @@ namespace kiln::media {
         ui::IntSize viewfinderSize;
         int viewfinderRotation = 0;
         bool configuredPreview = false;
+        ui::IntSize configuredAnalysisSize;
 
         bool PreviewMirrored(CameraPreviewStream stream = CameraPreviewStream::Primary) const {
             const auto* sensor = Physical(PreviewPhysicalId(stream));
@@ -1411,7 +1413,8 @@ namespace kiln::media {
                 return Host().configure(handle, negotiated, applied);
             }();
             configuredPreview = configured;
-            if (configured) UpdateViewPort(outputs.previewSize, analysisSize.value_or(outputs.analysisSize), outputs.secondaryPreviewSize);
+            configuredAnalysisSize = configured ? analysisSize.value_or(outputs.analysisSize) : ui::IntSize{};
+            if (configured) UpdateViewPort(outputs.previewSize, configuredAnalysisSize, outputs.secondaryPreviewSize);
             UpdateAnalysisView();
             return configured;
         }
@@ -1844,6 +1847,8 @@ namespace kiln::media {
         // The camera is gone: pending operations fail as CameraX's do when it closes.
         void Lost(bool keepSharedPreview = false) {
             open = false;
+            configuredPreview = false;
+            configuredAnalysisSize = {};
             deviceReadyForPreview = false;
             previewSetupTimer.Cancel();
             ResetRepeatingMetadata();
@@ -2214,6 +2219,10 @@ namespace kiln::media {
         }
         if (!attached) return CameraError{ CameraError::Kind::IllegalState, "The camera cannot bind the recording stream." };
         m_State->croppedSource = transform;
+        const auto raster = target.videoSize;
+        m_State->videoInput = CameraResolutionInfo{raster,
+            target.options.viewPort ? target.viewPortVideoCrop : ui::IntRect{0,0,raster.width,raster.height},
+            target.Rotation(target.outputs.physicalCameras.videoCapture, target.sensorRotation.value_or(m_State->displayRotation))};
         m_State->source = camera.m_Impl;
         target.recording = m_State;
         return {};
@@ -3751,6 +3760,67 @@ namespace kiln::media {
             m.Rotation(m.outputs.physicalCameras.videoCapture, m.sensorRotation.value_or(m.targetRotation))};
     }
 
+    std::optional<CameraResolutionInfo> Camera::ResolutionInfo(CameraResolutionOutput output, int displayRotation) const {
+        const auto& m = *m_Impl;
+        if (!m.open || (Host().configure && !m.configuredPreview)) return std::nullopt;
+        ui::IntSize size{};
+        ui::IntRect crop{};
+        const int captureTarget = m.sensorRotation.value_or(displayRotation);
+        int rotation = 0;
+        switch (output) {
+            case CameraResolutionOutput::Preview:
+                size = PreviewSize();
+                if (m.outputs.previewSize.width > 0) size = m.outputs.previewSize;
+                crop = m.viewPortPreviewCrop.Value();
+                rotation = PreviewRotationDegrees(displayRotation);
+                break;
+            case CameraResolutionOutput::SecondaryPreview:
+                size = m.outputs.secondaryPreviewSize.width > 0 ? m.outputs.secondaryPreviewSize : PreviewSize(CameraPreviewStream::Secondary);
+                crop = m.viewPortSecondaryCrop.Value();
+                rotation = PreviewRotationDegrees(displayRotation, CameraPreviewStream::Secondary);
+                break;
+            case CameraResolutionOutput::Analysis:
+                if (!m.options.imageAnalysis) return std::nullopt;
+                size = m.configuredPreview ? m.configuredAnalysisSize : m.outputs.analysisSize;
+                {
+                    std::lock_guard lock(m.analysis->viewMutex);
+                    if (size == m.analysis->cropBasis) crop = m.analysis->viewPortCrop;
+                }
+                rotation = m.analysis->rotation.load();
+                break;
+            case CameraResolutionOutput::Jpeg:
+            case CameraResolutionOutput::Raw: {
+                if (!m.options.imageCapture) return std::nullopt;
+                const bool jpeg = output == CameraResolutionOutput::Jpeg;
+                size = jpeg ? (m.TakesSnapshots() ? m.sharedSize : m.outputs.jpegSize) : m.outputs.rawSize;
+                crop = jpeg ? m.viewPortStillCrop : m.viewPortRawCrop;
+                rotation = m.Rotation(jpeg ? m.outputs.physicalCameras.imageCapture : std::string{}, captureTarget);
+                if (!m.options.viewPort && m.stillCropAspect.width > 0) {
+                    const auto upright = detail::RotateStillCropAspect(m.stillCropAspect,
+                        detail::AnalysisQuarterTurn(captureTarget) - m.stillCropReference);
+                    crop = detail::CenteredStillCrop(size, detail::RotateStillCropAspect(upright, rotation));
+                }
+                break;
+            }
+            case CameraResolutionOutput::Video:
+                if (!m.options.videoCapture) return std::nullopt;
+                if (const auto recording = m.recording.lock(); recording && !recording->finished && recording->videoInput)
+                    return recording->videoInput;
+                size = m.videoSize;
+                crop = m.group && m.group->compositor ? m.group->compositionVideoCrop : m.viewPortVideoCrop;
+                if (m.Extended() && m.RecordsSharedStream()) {
+                    size = m.sharedSize;
+                    crop = m.viewPortPreviewCrop.Value();
+                }
+                rotation = m.Rotation(m.outputs.physicalCameras.videoCapture, captureTarget);
+                break;
+            default: return std::nullopt;
+        }
+        if (size.width <= 0 || size.height <= 0) return std::nullopt;
+        if (crop.Empty()) crop = {0,0,size.width,size.height};
+        return CameraResolutionInfo{size, crop, rotation};
+    }
+
     Recording Camera::StartRecording(FileOutputOptions output, bool withAudio, kiln::Function<void(const VideoRecordEvent&)> listener,
                                      int displayRotation, bool initialMuted) {
         return StartRecordingWithOptions(std::move(output), { withAudio, displayRotation, initialMuted }, std::move(listener));
@@ -3982,6 +4052,9 @@ namespace kiln::media {
         if (!state->handle) return sameSource ? fail(VideoRecordEvent::Error::RecorderError, "The recorder cannot start.")
                                               : fail(VideoRecordEvent::Error::SourceInactive, "The camera closed during recording setup.");
         state->size = config.size;
+        if (!config.sensorCrop.Empty()) state->videoInput = CameraResolutionInfo{config.sensorInputSize, config.sensorCrop,
+            m.Rotation(m.outputs.physicalCameras.videoCapture, rotation)};
+        else state->videoInput = ResolutionInfo(CameraResolutionOutput::Video, rotation);
         state->videoMimeType = format.videoMimeType;
         state->frameRate = config.frameRate;
         state->orientationHint = config.orientationHint;

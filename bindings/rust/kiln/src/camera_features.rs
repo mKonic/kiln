@@ -133,6 +133,27 @@ fn constrained_camera(id: &str, camera: CameraOptions, analysis: Option<Analysis
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(i32)]
+pub enum CameraResolutionOutput { Preview, SecondaryPreview, Analysis, Jpeg, Raw, Video }
+
+impl Camera {
+    /// Negotiated camera buffer metadata, independent of the final display or codec size.
+    pub fn resolution_info(&self, output: CameraResolutionOutput, display_rotation: i32) -> Option<sys::kiln_camera_resolution_info> {
+        use sys::kiln_camera_resolution_output::*;
+        let output = match output {
+            CameraResolutionOutput::Preview => KILN_CAMERA_RESOLUTION_OUTPUT_PREVIEW,
+            CameraResolutionOutput::SecondaryPreview => KILN_CAMERA_RESOLUTION_OUTPUT_SECONDARY_PREVIEW,
+            CameraResolutionOutput::Analysis => KILN_CAMERA_RESOLUTION_OUTPUT_ANALYSIS,
+            CameraResolutionOutput::Jpeg => KILN_CAMERA_RESOLUTION_OUTPUT_JPEG,
+            CameraResolutionOutput::Raw => KILN_CAMERA_RESOLUTION_OUTPUT_RAW,
+            CameraResolutionOutput::Video => KILN_CAMERA_RESOLUTION_OUTPUT_VIDEO,
+        };
+        let mut info = std::mem::MaybeUninit::uninit();
+        unsafe { sys::kiln_camera_get_resolution_info(self.0, output, display_rotation, info.as_mut_ptr()).then(|| info.assume_init()) }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(i32)]
 pub enum StabilizationMode { Off = 0, Video = 1, Preview = 2 }
 
 /// Checks a declared capability for ordinary Camera2, not the feasibility of a stream combination.
