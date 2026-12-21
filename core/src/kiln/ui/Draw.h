@@ -358,6 +358,9 @@ namespace kiln::ui {
         void PathCoverage(const gfx::Path& path, const gfx::Stroke* stroke, kiln::Rgba tint, const void* paint, int filterRow = -1);
         int FilterRow(const gfx::ColorFilter* f);
         // The cached coverage mask of a path under the current transform; device origin in ox/oy.
+        // SkCanvas::quickReject: nothing in these local bounds, with `outset` device pixels around
+        // them, can show through the clip and the surface.
+        bool QuickReject(Rect local, float outset) const;
         const void* PathMask(const gfx::Path& path, const gfx::Stroke* stroke, float& ox, float& oy, const Rect* deviceVisible = nullptr);
         void DrawBlurredShadowPath(const gfx::Path& outline, float sigma, Offset shift, Color color);
         LayoutDirection m_Dir;

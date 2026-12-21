@@ -341,6 +341,11 @@ namespace kiln::ui {
             if (auto* probe = detail::DrawInspection::current) probe->Paragraph(m_State.m, { p.x, p.y, p.x + para.width, p.y + para.height });
             return;
         }
+        // The glyphs' own bounds: ink can leave the paragraph's box.
+        Rect ink{ 1e30f, 1e30f, -1e30f, -1e30f };
+        for (const GlyphQuad& g : para.glyphs)
+            ink = { std::min(ink.left, g.rect.x), std::min(ink.top, g.rect.y), std::max(ink.right, g.rect.x + g.rect.w), std::max(ink.bottom, g.rect.y + g.rect.h) };
+        if (para.glyphs.empty() || QuickReject(ink.Translate(p), 8)) return;   // 8: whole-pixel placement and high-contrast outlines
         ApplyTransform();
         // TextMotion.Static (no subpixel positioning): Skia puts each glyph on a whole device
         // pixel. Under a translation that is a whole-pixel shift of the glyph's quad; scaled or
@@ -407,6 +412,28 @@ namespace kiln::ui {
         }
         if (color.Alpha() * m_State.alpha <= 0) return;
         PathCoverage(path, stroke, Scaled(ToRgba(color), m_State.alpha), nullptr);
+    }
+
+    bool DrawScope::QuickReject(Rect local, float outset) const {
+        if (!m_Target.quads || m_Target.quads->Measuring()) return false;
+        Rect device{ 1e30f, 1e30f, -1e30f, -1e30f };
+        for (const Offset q : { Offset{ local.left, local.top }, Offset{ local.right, local.top }, Offset{ local.left, local.bottom },
+                                Offset{ local.right, local.bottom } }) {
+            const Offset d = m_State.m.Map(q);
+            if (!std::isfinite(d.x) || !std::isfinite(d.y)) return false;
+            device = { std::min(device.left, d.x), std::min(device.top, d.y), std::max(device.right, d.x), std::max(device.bottom, d.y) };
+        }
+        Rect visible = FlatViewport();
+        // A layer's effect can bring in what is past the edge (a blur).
+        for (const auto& l : m_Layers)
+            if (l.active) visible = { std::min(visible.left, l.device.left), std::min(visible.top, l.device.top),
+                                      std::max(visible.right, l.device.right), std::max(visible.bottom, l.device.bottom) };
+        if (m_State.clip) {
+            const gfx::Matrix& i = m_State.clipInverse;
+            if (i.a == 1 && i.b == 0 && i.c == 0 && i.d == 1) visible = visible.Intersect(m_State.clipRect.Translate({ -i.e, -i.f }));
+            visible = visible.Intersect(m_State.clipOuter);
+        }
+        return visible.Empty() || device.Inflate(outset).Intersect(visible).Empty();
     }
 
     const void* DrawScope::PathMask(const gfx::Path& path, const gfx::Stroke* stroke, float& outX, float& outY, const Rect* deviceVisible) {
@@ -479,6 +506,12 @@ namespace kiln::ui {
 
     void DrawScope::PathCoverage(const gfx::Path& path, const gfx::Stroke* stroke, Rgba tint, const void* paint, int filterRow) {
         if (!m_Target.quads) return;   // a headless draw (tests): nothing to record
+        float outset = 1;
+        if (stroke) {
+            outset += std::max(stroke->width, 1.0f) * std::max(stroke->miter, 1.0f) * std::max(1.0f, m_State.m.MaxScale());
+            if (stroke->pathEffect) outset += stroke->pathEffect->Outset() * std::max(1.0f, m_State.m.MaxScale());
+        }
+        if (path.IsEmpty() || QuickReject(path.Bounds(), outset)) return;   // before it is rasterized
         float ox = 0, oy = 0;
         const auto* e = static_cast<const PathCache::Entry*>(PathMask(path, stroke, ox, oy));
         if (!e) return;
@@ -1022,7 +1055,11 @@ namespace kiln::ui {
             return;
         }
         const float a = alpha * m_State.alpha;
-        if (a <= 0) return;
+        if (a <= 0 || v.positions.empty()) return;
+        Rect bounds{ 1e30f, 1e30f, -1e30f, -1e30f };
+        for (const Offset q : v.positions)
+            bounds = { std::min(bounds.left, q.x), std::min(bounds.top, q.y), std::max(bounds.right, q.x), std::max(bounds.bottom, q.y) };
+        if (QuickReject(bounds, 1)) return;
         gfx::Brush shader = brush;
         if (shader.kind == gfx::Brush::Kind::Shader) {
             if (!shader.shader || !*shader.shader) return;
