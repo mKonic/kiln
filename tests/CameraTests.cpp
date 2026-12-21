@@ -1108,11 +1108,25 @@ TEST(CameraHiddenMeteringUsesARealOutputWithoutFakingPreviewOrAnalysis) {
         camera.SetPreviewSurface({&surface}, {640,480});
         CHECK(choices == 1 && !fake.outputs.meteringSize.width && fake.outputs.preview.nativeWindow == &surface);
     }
+    fake.info.zeroShutterLagAvailable = true;
+    auto zsl = GetCameraHost();
+    zsl.openRegularPreview = [&](const auto& id, auto, const CameraOutputs& outputs, auto, auto cb) {
+        CHECK(outputs.zeroShutterLag);
+        return zsl.open(id, std::move(cb));
+    };
+    SetCameraHost(zsl);
+    {
+        Camera camera("0", {.imageCapture=ImageCaptureOptions{.captureMode=CaptureMode::ZeroShutterLag}});
+        fake.callbacks.onOpened();
+        CHECK(fake.outputs.zeroShutterLag && fake.outputs.meteringSize.width == 320 && !fake.outputs.preview.nativeWindow);
+    }
+    zsl.openRegularPreview = {};
+    SetCameraHost(std::move(zsl));
     kiln_camera_set_default_force_repeating_stream(false);
     {
         Camera camera("0", {.imageCapture=ImageCaptureOptions{}});
         fake.callbacks.onOpened();
-        CHECK(choices == 1 && !fake.outputs.meteringSize.width);
+        CHECK(choices == 2 && !fake.outputs.meteringSize.width);
         int rejected = 0;
         camera.StartFocusAndMetering(meter,[&](auto result, auto error) {
             CHECK(!result && error && error->kind == CameraError::Kind::IllegalState);

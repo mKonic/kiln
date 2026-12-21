@@ -1448,7 +1448,7 @@ namespace kiln::media {
 
         ui::IntSize ResolveMeteringSize(const CameraOutputs& graph) const {
             if (!forceRepeatingStream || !Host().meteringSizes || HasPreview() || graph.analysisSize.width > 0 ||
-                graph.zeroShutterLag || Extended() || hdrVideo || hlgPreview || highSpeedProfile || group) return {};
+                Extended() || hlgPreview || highSpeedProfile || group) return {};
             if (graph.jpegSize.width <= 0 && graph.rawSize.width <= 0 && !options.videoCapture) return {};
             using Type = CameraSessionStreamKind;
             using Support = CameraSessionSupport;
@@ -1457,12 +1457,17 @@ namespace kiln::media {
                 streams.push_back({graph.stillBufferFormat == StillBufferFormat::JpegR ? Type::JpegUltraHdr : Type::Jpeg,
                                    graph.jpegSize, graph.physicalCameras.imageCapture});
             if (graph.rawSize.width > 0) streams.push_back({Type::Raw, graph.rawSize});
-            if (options.videoCapture && videoSize.width > 0)
-                streams.push_back({ CanUseRegularOwner(graph.stillBufferFormat) ? Type::Recorder : Type::Encoder, videoSize,
-                                    graph.physicalCameras.videoCapture });
-            streams.push_back({Type::PrivateAnalysis}); // Same PRIVATE ImageReader allocation, no app analysis.
-            const CameraSessionParameters parameters{.stabilization=stabilization, .targetFps=options.targetFrameRate};
-            for (auto candidate : Host().meteringSizes(info.id, options.targetFrameRate ? options.targetFrameRate->second : 0)) {
+            auto rate = options.targetFrameRate;
+            if (hdrVideo && !rate) rate = std::pair{hdrVideo->encoder.frameRate, hdrVideo->encoder.frameRate};
+            if (options.videoCapture && videoSize.width > 0) {
+                const auto type = hdrVideo ? (videoEffect || options.viewPort ? Type::ProcessedVideo : Type::Recorder)
+                                          : CanUseRegularOwner(graph.stillBufferFormat) ? Type::Recorder : Type::Encoder;
+                streams.push_back({type, videoSize, graph.physicalCameras.videoCapture, std::int64_t(graph.meteringProfile)});
+            }
+            // The descriptor uses the same PRIVATE allocation as analysis, but has no app consumer.
+            streams.push_back({.kind=Type::PrivateAnalysis, .dynamicRangeProfile=std::int64_t(graph.meteringProfile)});
+            const CameraSessionParameters parameters{.stabilization=stabilization, .targetFps=rate};
+            for (auto candidate : Host().meteringSizes(info.id, rate ? rate->second : 0)) {
                 if (candidate.width <= 0 || candidate.height <= 0) continue;
                 streams.back().size = candidate;
                 const auto support = QueryCameraSessionSupport(info.id, streams, parameters);
@@ -1481,6 +1486,7 @@ namespace kiln::media {
             const auto analysisSize = NegotiateAnalysisSize();
             auto negotiated = outputs;
             negotiated.analysisSize = analysisSize.value_or(outputs.analysisSize);
+            if (hdrVideo) negotiated.meteringProfile = hdrVideo->camera.id;
             negotiated.meteringSize = ResolveMeteringSize(negotiated);
             const bool configured = Host().configure(handle, negotiated, applied);
             meteringConfigured = configured && negotiated.meteringSize.width > 0;

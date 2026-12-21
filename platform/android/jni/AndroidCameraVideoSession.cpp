@@ -309,7 +309,7 @@ namespace kiln::android {
                 d->analysisDepth = outputs.analysisFifoDepth;
             }
             auto* env = jvm::Env();
-            const auto method = jvm::detail::Method(env, Bridge(env), "setOutputs", "(Landroid/view/Surface;IIZZJLandroid/view/Surface;JIIJF[I)Z");
+            const auto method = jvm::detail::Method(env, Bridge(env), "setOutputs", "(Landroid/view/Surface;IIZZJJLandroid/view/Surface;JIIJF[I)Z");
             auto packed = PackAndroidCameraRequest(env, request);
             auto* window = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
             const jvm::Local<jobject> surface(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
@@ -333,7 +333,7 @@ namespace kiln::android {
             const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(),
                 jint(outputs.previewSize.width), jint(outputs.previewSize.height), jboolean(outputs.embeddedPreview),
                 jboolean(outputs.hlgDisplayMirrored.value_or(false)), jlong(previewLease),
-                analysis.get(), jlong(lease), jint(outputs.analysisSize.width), jint(outputs.analysisSize.height),
+                outputs.meteringSize.width > 0 ? jlong(outputs.meteringProfile) : jlong(0), analysis.get(), jlong(lease), jint(outputs.analysisSize.width), jint(outputs.analysisSize.height),
                 jlong(request.revision), jfloat(request.zoomRatio), packed.get());
             jvm::Check(env);
             return success;

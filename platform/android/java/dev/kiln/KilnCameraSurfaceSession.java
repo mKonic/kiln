@@ -54,6 +54,7 @@ final class KilnCameraSurfaceSession {
     private boolean preferPreview;
     private long previewAreaLimit;
     private long previewRole, recordRole, encoderToken, sensorRecording, recordAreaLimit;
+    private long meteringProfile; // Nonzero only for a hidden PRIVATE reader.
     private boolean realtimeSensor, awaitingFrame, withinRecordBound;
     private Range<Integer> boostRate;
     private Range<Integer> hdrRate;
@@ -256,11 +257,13 @@ final class KilnCameraSurfaceSession {
     }
 
     /** All JNI control calls run on the camera's dispatcher, Android's main looper. */
-    boolean setOutputs(Surface next, int width, int height, boolean embedded, boolean mirror, long previewLease, Surface analysisSurface, long lease,
+    boolean setOutputs(Surface next, int width, int height, boolean embedded, boolean mirror, long previewLease, long hiddenProfile, Surface analysisSurface, long lease,
                        int analysisWidth, int analysisHeight, long revision, float zoom, int[] values) {
         var nextAnalysis = analysisSurface == null ? null : new AnalysisTarget(analysisSurface, lease);
         var snapshot = new KilnCameraExtensionRequest(revision, zoom, values);
-        if (!active() || (!withPreview && next != null) || (encoder != null && rejectsStabilizedHdr(snapshot)) ||
+        if (!active() || (!withPreview && next != null && hiddenProfile == 0) ||
+            (hiddenProfile != 0 && (kind == Kind.HIGH_SPEED || (kind == Kind.HDR && hiddenProfile != hdrProfile))) ||
+            (encoder != null && rejectsStabilizedHdr(snapshot)) ||
             (nextAnalysis != null && kind != Kind.REGULAR_PREVIEW)) {
             if (next != null) next.release();
             if (previewLease != 0) nativeReleasePreview(previewLease);
@@ -270,11 +273,13 @@ final class KilnCameraSurfaceSession {
         Surface old = preview;
         AnalysisTarget oldAnalysis = analysis;
         preview = next;
+        meteringProfile = next == null ? 0 : hiddenProfile;
         displayMirrored = mirror;
         if (next != null && previewLease != 0) inputLeases.put(next, previewLease);
         previewSize = next != null ? new Size(width, height) : null;
         analysis = nextAnalysis;
-        if (jpeg != null) previewRole = KilnCameraPreviewRole.still(streamUseCases, previewAreaLimit, next != null, embedded,
+        if (meteringProfile != 0) previewRole = 0;
+        else if (jpeg != null) previewRole = KilnCameraPreviewRole.still(streamUseCases, previewAreaLimit, next != null, embedded,
             width, height, analysisWidth, analysisHeight);
         else if (kind == Kind.REGULAR_PREVIEW && next != null && embedded)
             previewRole = KilnCameraPreviewRole.select(streamUseCases, preferPreview, previewAreaLimit, width, height, analysisWidth, analysisHeight);
@@ -420,7 +425,9 @@ final class KilnCameraSurfaceSession {
         List<OutputConfiguration> surfaces = new ArrayList<>(3);
         if (p != null) {
             var previewConfig = new OutputConfiguration(p);
-            if (hlgPreview && Build.VERSION.SDK_INT >= 33) {
+            if (meteringProfile > 1 && Build.VERSION.SDK_INT >= 33) {
+                Api33.setProfile(previewConfig, streamProfile, false);
+            } else if (hlgPreview && Build.VERSION.SDK_INT >= 33) {
                 previewConfig.setDynamicRangeProfile(DynamicRangeProfiles.HLG10);
                 if (sharedHlg) previewConfig.setTimestampBase(OutputConfiguration.TIMESTAMP_BASE_SENSOR);
                 // Only the direct display target may be mirrored by Camera2. A processor
@@ -499,7 +506,10 @@ final class KilnCameraSurfaceSession {
             try { reprocess = new KilnCameraZsl(zslSize, main); }
             catch (RuntimeException unavailable) { zslSize = null; }
         }
-        final Outputs out = new Outputs(preview, encoder, analysis, reprocess != null ? 0 : role, sensorRecording, reprocess);
+        // Keep the fallback Surface owned but do not attach it beside the ZSL reader.
+        // If ZSL fails, configure(0) uses this same still graph and PRIVATE fallback.
+        Surface repeatingPreview = reprocess != null && meteringProfile != 0 ? null : preview;
+        final Outputs out = new Outputs(repeatingPreview, encoder, analysis, reprocess != null ? 0 : role, sensorRecording, reprocess);
         try {
             current = out;
             allocated.add(out);

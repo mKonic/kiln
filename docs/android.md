@@ -1712,7 +1712,9 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   is not a viewfinder or an analysis stream and does not change the ViewPort aperture.
   `CameraOptions::forceRepeatingStream` or `kiln_camera_set_default_force_repeating_stream(false)`
   (for future bindings) can disable the extra stream. Explicit outputs still repeat, and
-  extension sessions retain any vendor-required preview target.
+  extension sessions retain any vendor-required preview target. A ZSL reader takes precedence
+  over the fallback, while dedicated HDR only adds a hidden stream after a positive combination
+  query at the recorder's profile. Constrained high speed does not add a metering reader.
 * **Device reopen budget.** `CameraOptions::openRetryCeilingMs` caps automatic retries for a binding.
   `SetDefaultCameraOpenRetryCeiling` (`kiln_camera_set_default_open_retry_ceiling`) sets the default
   for future bindings. `-1` preserves the normal policy (10 s, or 30 min for supported active-resume

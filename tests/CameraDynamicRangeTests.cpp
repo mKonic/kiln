@@ -248,6 +248,51 @@ TEST(CameraHdrVideoViewPortKeepsTheNamedCodecAndSensorInput) {
     CHECK(graphQueries == 1);
 }
 
+TEST(CameraHdrMeteringUsesTheNegotiatedProfileAndRequiresAValidatedPair) {
+    namespace ui = kiln::ui;
+    struct Reset {
+        ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); }
+    } reset;
+    const HdrVideoProfile encoder{Quality::Hd, {1280,720}, hlg, "hevc", "video/hevc", 2, 30, 6'000'000, 1, 30'000'000};
+    detail::SetCameraDynamicRangeQuery([](auto) { return CameraDynamicRangeCapabilities{{{sdr,kSdr}, {hlg,kHlg}}, kHlg}; });
+    detail::SetHdrVideoQuery([&](auto, int, auto) { return std::vector{encoder}; });
+    CameraHost::Callbacks events;
+    CameraOutputs configured;
+    int queries = 0;
+    bool admit = true;
+    detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> streams, const auto& params) {
+        ++queries;
+        CHECK((params.targetFps == std::pair{30,30} && streams.size() == 2));
+        if (streams.size() != 2) return CameraSessionSupport::Unknown;
+        CHECK(streams[0].kind == CameraSessionStreamKind::Recorder && streams[0].size == encoder.size && streams[0].dynamicRangeProfile == kHlg);
+        CHECK((streams[1].kind == CameraSessionStreamKind::PrivateAnalysis && streams[1].size == ui::IntSize{640,480} && streams[1].dynamicRangeProfile == kHlg));
+        return admit ? CameraSessionSupport::Supported : CameraSessionSupport::Unknown;
+    });
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{.id="0", .previewSizes={{640,480}}}}; },
+        .configure = [&](auto, const CameraOutputs& out, const auto&) { configured = out; return true; },
+        .close = [](auto) {},
+        .openHdrVideo = [&](auto, auto const& selected, bool companion, CameraHost::Callbacks callbacks) {
+            CHECK(selected.camera.id == kHlg && selected.encoder == encoder && !companion);
+            events = std::move(callbacks);
+            return std::uint64_t(42);
+        },
+        .meteringSizes = [](const auto&, int fps) { CHECK(fps == 30); return std::vector<ui::IntSize>{{640,480}}; },
+    });
+    CameraOptions opts{.videoCapture=VideoCaptureOptions{}, .hdrVideo=HdrVideoOptions{.range=hlg}};
+    for (const bool supported : {true,false}) {
+        admit = supported;
+        Camera camera("0", opts);
+        CHECK(events.onOpened);
+        if (!events.onOpened) return;
+        events.onOpened();
+        CHECK(camera.State().type == CameraState::Type::Open && !configured.preview.nativeWindow);
+        CHECK(configured.meteringProfile == kHlg && configured.meteringSize.width == (supported ? 640 : 0));
+        CHECK(!camera.ResolutionInfo(CameraResolutionOutput::Preview));
+    }
+    CHECK(queries == 2);
+}
+
 TEST(CameraHdrVideoRequiresAnExplicitlyCompatibleSurfaceEffect) {
     namespace ui = kiln::ui;
     struct Reset { ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); } } reset;

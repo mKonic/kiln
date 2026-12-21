@@ -661,6 +661,7 @@ namespace kiln::media {
         bool postviewEnabled = false;
         std::optional<CameraPostviewOutput> selectedPostview;
         ui::IntSize meteringSize; // Hidden repeating stream; not part of the use case aperture.
+        std::uint64_t meteringProfile = 1; // Camera2 dynamic range of that stream.
         ui::IntSize extensionPreviewFallbackSize; // detached Preview target when no window is mounted
         StillBufferFormat stillBufferFormat = StillBufferFormat::Jpeg;
         PhysicalCameraOutputs physicalCameras;
