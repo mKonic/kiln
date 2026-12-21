@@ -727,6 +727,9 @@ namespace kpp {
                                             const kiln_camera_view_port& viewPort, Key key = {}) {
             return Camera(kiln_remember_video_camera_with_view_port(key, id, &options, &constraints, &viewPort));
         }
+        static bool setDefaultOpenRetryCeiling(std::int64_t milliseconds) {
+            return kiln_camera_set_default_open_retry_ceiling(milliseconds);
+        }
         static bool supportsStabilization(const char* id, kiln_camera_stabilization_mode mode) {
             return kiln_camera_supports_stabilization(id, mode);
         }

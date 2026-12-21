@@ -35,6 +35,12 @@ pub struct CameraSessionConstraints<'a> {
     pub preferred: &'a [CameraGroupFeature],
 }
 
+/// Cap Camera2 reopen attempts for future bindings. `None` restores the platform defaults.
+pub fn set_default_camera_open_retry_ceiling(milliseconds: Option<u64>) -> bool {
+    let cap = milliseconds.map_or(-1, |ms| ms.min(i64::MAX as u64) as i64);
+    unsafe { sys::kiln_camera_set_default_open_retry_ceiling(cap) }
+}
+
 pub fn camera_frame_rate_ranges(id: &str) -> Vec<CameraFrameRateRange> {
     let id = CStrBuf::new(id);
     let count = unsafe { sys::kiln_camera_frame_rate_ranges(id.ptr(), std::ptr::null_mut(), 0) };

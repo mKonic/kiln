@@ -791,6 +791,9 @@ namespace kiln::media {
         kiln::Function<std::optional<PostviewSizes>(const std::string&, ExtensionMode, ui::IntSize stillSize,
                                                    StillBufferFormat stillFormat)> queryPostviewSizes;
     };
+    // Applied to future bindings. -1 uses the default, 0 never retries; other
+    // nonnegative values cap both ordinary and foreground-resume Camera2 deadlines.
+    bool SetDefaultCameraOpenRetryCeiling(std::int64_t milliseconds);
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
 
@@ -837,6 +840,8 @@ namespace kiln::media {
         int resolutionTargetRotationDegrees = 0; // Display rotation used in the selectors' relative-rotation calculation.
         std::optional<CameraViewPort> viewPort;
         MirrorMode previewMirrorMode = MirrorMode::OnFrontOnly;
+        // Optional per-binding ceiling; otherwise capture the process default at binding.
+        std::optional<std::int64_t> openRetryCeilingMs;
     };
 
     // A camera with its use cases (ProcessCameraProvider.bindToLifecycle's Camera): it opens when

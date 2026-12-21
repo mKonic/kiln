@@ -4445,14 +4445,16 @@ TEST(CameraConcurrentRetryRetiresBothGenerationsBeforeConfiguringEitherReplaceme
     advance();
     CHECK(opens == 4 && configures == 4 && closed.size() == 4);
 
-    group = ConcurrentCamera::Open({{{"0", options}, {"1", options}}});
+    auto shorter = options;
+    shorter.openRetryCeilingMs = 750;
+    group = ConcurrentCamera::Open({{{"0", options}, {"1", shorter}}});
     CHECK(group && opens == 6);
     if (!group) return;
     for (int i = 0; i < 2; ++i) group->At(i).SetPreviewSurface({&windows[i]}, {640,480});
     callbacks[0].onOpened(); callbacks[1].onOpened();
     callbacks[0].onDeviceFailure("unreleased pair input");
     advance();
-    clock.AdvanceTimeBy(std::chrono::milliseconds(9499)); clock.RunPending();
+    clock.AdvanceTimeBy(std::chrono::milliseconds(249)); clock.RunPending();
     CHECK(opens == 6 && group->At(1).State().type == CameraState::Type::PendingOpen);
     clock.AdvanceTimeBy(std::chrono::milliseconds(1)); clock.RunPending();
     CHECK(group->At(0).State().type == CameraState::Type::Closed && group->At(1).State().error == CameraState::Error::CameraFatal);
@@ -5982,11 +5984,9 @@ TEST(CameraReopenIsBoundedAndRemovalDoesNotRetryADeviceThatDisappeared) {
         Camera camera("0");
         snapshot({"0"});
         fake.callbacks.onError(CameraState::Error::CameraInUse, "taken");
+        // A stalled dispatcher must not use the elapsed budget for one more open.
         advance(10001);
-        CHECK(fake.opens == 2);
-        fake.callbacks.onError(CameraState::Error::CameraInUse, "still taken");
-        advance(500);
-        CHECK(fake.opens == 2 && fake.closes == 2 && camera.State().type == CameraState::Type::Closed);
+        CHECK(fake.opens == 1 && fake.closes == 1 && camera.State().type == CameraState::Type::Closed);
     }
     {
         Camera camera("0");
@@ -5994,8 +5994,73 @@ TEST(CameraReopenIsBoundedAndRemovalDoesNotRetryADeviceThatDisappeared) {
         fake.callbacks.onError(CameraState::Error::CameraInUse, "taken");
         snapshot({});
         advance(500);
-        CHECK(fake.opens == 3 && fake.closes == 3 && camera.State().type == CameraState::Type::Closed);
+        CHECK(fake.opens == 2 && fake.closes == 2 && camera.State().type == CameraState::Type::Closed);
         CHECK(camera.State().error == CameraState::Error::CameraRemoved);
+    }
+}
+
+TEST(CameraReopenCeilingClampsBothPoliciesAndAppliesOnlyToNewBindings) {
+    auto& clock = rt::Dispatcher::Main();
+    struct Restore {
+        rt::Dispatcher& clock;
+        bool wasVirtual;
+        ~Restore() { clock.SetVirtualTime(wasVirtual); SetDefaultCameraOpenRetryCeiling(-1); }
+    } restore{clock, clock.VirtualTime()};
+    clock.SetVirtualTime(true);
+    auto advance = [&](int ms) { clock.AdvanceTimeBy(std::chrono::milliseconds(ms)); clock.RunPending(); };
+    FakeCamera fake;
+    fake.Install();
+    bool activeResume = false;
+    auto host = GetCameraHost();
+    host.activeCameraResume = [&] { return activeResume; };
+    SetCameraHost(std::move(host));
+    CHECK(!kiln_camera_set_default_open_retry_ceiling(-2));
+    CHECK(kiln_camera_set_default_open_retry_ceiling(750));
+    {
+        Camera camera("0");
+        CHECK(kiln_camera_set_default_open_retry_ceiling(0)); // Existing binding keeps 750 ms.
+        fake.callbacks.onError(CameraState::Error::CameraInUse, "taken");
+        advance(499);
+        CHECK(fake.opens == 1 && camera.State().type == CameraState::Type::PendingOpen);
+        advance(1);
+        CHECK(fake.opens == 2 && camera.State().type == CameraState::Type::Opening);
+        fake.callbacks.onError(CameraState::Error::CameraInUse, "still taken");
+        advance(249);
+        CHECK(fake.opens == 2 && camera.State().type == CameraState::Type::PendingOpen);
+        advance(1);
+        CHECK(fake.opens == 2 && fake.closes == 2 && camera.State().type == CameraState::Type::Closed);
+    }
+    {
+        Camera camera("0");
+        fake.callbacks.onError(CameraState::Error::CameraInUse, "taken");
+        CHECK(fake.opens == 3 && fake.closes == 3 && camera.State().type == CameraState::Type::Closed);
+    }
+    activeResume = true;
+    {
+        Camera camera("0", {.openRetryCeilingMs=200});
+        fake.callbacks.onError(CameraState::Error::CameraInUse, "taken while resumed");
+        advance(199);
+        CHECK(fake.opens == 4 && camera.State().type == CameraState::Type::PendingOpen);
+        advance(1);
+        CHECK(fake.opens == 4 && fake.closes == 4 && camera.State().type == CameraState::Type::Closed);
+    }
+    {
+        Camera camera("0", {.openRetryCeilingMs=std::numeric_limits<std::int64_t>::max()});
+        fake.callbacks.onError(CameraState::Error::CameraInUse, "taken while resumed");
+        advance(12000); // Valid within the stock active-resume budget, unlike the ordinary budget.
+        CHECK(fake.opens == 6 && camera.State().type == CameraState::Type::Opening);
+    }
+    auto slowClose = GetCameraHost();
+    slowClose.close = [close = slowClose.close, &clock](auto handle) {
+        close(handle);
+        clock.AdvanceTimeBy(std::chrono::milliseconds(200));
+    };
+    SetCameraHost(std::move(slowClose));
+    {
+        Camera camera("0", {.openRetryCeilingMs=125});
+        fake.callbacks.onError(CameraState::Error::CameraInUse, "taken and slow to release");
+        CHECK(fake.opens == 7 && camera.State().type == CameraState::Type::Closed);
+        CHECK(camera.State().error == CameraState::Error::CameraInUse);
     }
 }
 

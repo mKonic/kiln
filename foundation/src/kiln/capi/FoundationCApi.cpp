@@ -3027,6 +3027,9 @@ KILN_API bool kiln_camera_get_resolution_info(kiln_camera* cam, kiln_camera_reso
         return true;
     } CATCH(false)
 }
+KILN_API bool kiln_camera_set_default_open_retry_ceiling(int64_t milliseconds) {
+    return media::SetDefaultCameraOpenRetryCeiling(milliseconds);
+}
 KILN_API void kiln_camera_get_state(kiln_camera* cam, kiln_camera_state* out) {
     TRY {
         if (!out) return;

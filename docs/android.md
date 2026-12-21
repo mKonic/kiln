@@ -1707,6 +1707,11 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   a removal is reported, the affected binding closes with `CameraRemoved` (C error `8`). To use
   this from C, call `kiln_camera_listen_for_presence` and release it with
   `kiln_camera_presence_unsubscribe`; kiln++ and Rust provide scoped subscription handles.
+* **Device reopen budget.** `CameraOptions::openRetryCeilingMs` caps automatic retries for a binding.
+  `SetDefaultCameraOpenRetryCeiling` (`kiln_camera_set_default_open_retry_ceiling`) sets the default
+  for future bindings. `-1` preserves the normal policy (10 s, or 30 min for supported active-resume
+  contention); `0` disables retries. The ceiling can only shorten that budget. A concurrent pair
+  uses its shorter member's deadline and waits for both previous producers to release their surfaces.
 * **Selected feature groups.** `Camera::SelectedFeatures()` reports all required and accepted
   preferred entries after a successful bind, not driver defaults. An empty set is distinct
   from a failed or not-yet-bound group. Register each `ObserveSelectedFeatures` observer once;

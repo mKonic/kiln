@@ -35,6 +35,24 @@ namespace kiln::media {
         }
     }
 
+    namespace {
+        std::atomic<std::int64_t> g_DefaultRetryCeiling{-1};
+
+        std::chrono::milliseconds CameraRetryLimit(bool activeResume, std::int64_t ceiling) {
+            const std::int64_t policy = activeResume ? 30 * 60 * 1000 : 10 * 1000;
+            return std::chrono::milliseconds(ceiling < 0 ? policy : std::min(policy, ceiling));
+        }
+
+        std::int64_t CameraRetryDelay(bool activeResume, rt::Dispatcher::Clock::duration elapsed) {
+            if (!activeResume || elapsed < std::chrono::minutes(2)) return 500;
+            return elapsed < std::chrono::minutes(5) ? 2000 : 4000;
+        }
+    }
+    bool SetDefaultCameraOpenRetryCeiling(std::int64_t milliseconds) {
+        if (milliseconds < -1) return false;
+        g_DefaultRetryCeiling.store(milliseconds, std::memory_order_relaxed);
+        return true;
+    }
     void SetCameraHost(CameraHost host) { Host() = std::move(host); }
     const CameraHost& GetCameraHost() { return Host(); }
 
@@ -527,6 +545,7 @@ namespace kiln::media {
         std::optional<std::vector<OrdinaryCameraFeature>> selectedFeatures;
         std::vector<FeatureSelectionObserver> featureObservers;
         bool selectionPublished = false;
+        std::int64_t openRetryCeilingMs = -1;
         std::uint64_t handle = 0;
         bool open = false, cameraRemoved = false, disposed = false;
         std::atomic<std::uint64_t> openEpoch = 0;
@@ -1789,10 +1808,9 @@ namespace kiln::media {
             if (!retrySince) retrySince = now;
             const auto elapsed = now - *retrySince;
             const bool activeResume = contention && Host().activeCameraResume && Host().activeCameraResume();
-            const auto limit = activeResume ? std::chrono::minutes(30) : std::chrono::seconds(10);
-            if (elapsed > limit) return false;
-            const std::int64_t delay = !activeResume || elapsed < std::chrono::minutes(2) ? 500
-                                     : elapsed < std::chrono::minutes(5) ? 2000 : 4000;
+            const auto limit = CameraRetryLimit(activeResume, openRetryCeilingMs);
+            if (elapsed >= limit) return false;
+            const auto delay = CameraRetryDelay(activeResume, elapsed);
             // Invalidate before closing: a queued result from the old device cannot
             // open the replacement or complete its controls.
             const auto epoch = ++openEpoch;
@@ -1806,29 +1824,32 @@ namespace kiln::media {
             Lost(/*keepSharedPreview=*/true);
             if (disposed || cameraRemoved || openEpoch != epoch) return true;
             retryJob = rt::Launch(rt::Dispatcher::Main(), [](std::weak_ptr<Impl> weak, std::uint64_t epoch,
-                    std::int64_t delay, decltype(now) deadline) -> rt::Task<> {
-                co_await rt::Delay(delay);
-                bool waitedForProcessor = false;
+                    std::int64_t delay, decltype(now) deadline, Error failure) -> rt::Task<> {
                 for (;;) {
                     auto i = weak.lock();
                     if (!i || i->openEpoch != epoch || i->disposed) co_return;
                     const auto now = rt::Dispatcher::Main().Now();
-                    const bool retiring = i->ProcessorRetiring();
-                    if ((retiring || waitedForProcessor) && now >= deadline) {
-                        i->OnError(Error::CameraFatal, "The retiring camera processor did not release its input.");
+                    if (now >= deadline) {
+                        const bool retiring = i->ProcessorRetiring();
+                        i->OnError(retiring ? Error::CameraFatal : failure,
+                            retiring ? "The retiring camera processor did not release its input."
+                                     : "The camera could not reopen within its retry budget.");
                         co_return;
                     }
-                    if (!retiring) {
-                        i->OpenDevice();
-                        if (!i->handle && !i->disposed) i->OnError(Error::CameraFatal, "the camera cannot be reopened");
-                        co_return;
-                    }
-                    waitedForProcessor = true;
                     i.reset(); // The wait never owns the camera or an input lease.
                     const auto remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - now).count();
                     co_await rt::Delay(std::min<std::int64_t>(delay, remaining));
+                    i = weak.lock();
+                    if (!i || i->openEpoch != epoch || i->disposed) co_return;
+                    if (rt::Dispatcher::Main().Now() >= deadline || i->ProcessorRetiring()) continue;
+                    i->OpenDevice();
+                    if (!i->handle && !i->disposed) i->OnError(Error::CameraFatal, "the camera cannot be reopened");
+                    co_return;
                 }
-            }(weak_from_this(), epoch, delay, now - elapsed + limit));
+            }(weak_from_this(), epoch, delay, *retrySince + limit, e));
+            // Closing the previous owner can consume the budget. Launch then fails
+            // synchronously, and its terminal state must win over PendingOpen.
+            if (disposed || openEpoch != epoch) return true;
             SetState([&](CameraState& s) {
                 s.type = CameraState::Type::PendingOpen;
                 s.error = deviceFailure ? Error::OtherRecoverable : e;
@@ -2106,10 +2127,10 @@ namespace kiln::media {
         if (!retrySince) retrySince = now;
         const auto elapsed = now - *retrySince;
         const bool activeResume = contention && Host().activeCameraResume && Host().activeCameraResume();
-        const auto limit = activeResume ? std::chrono::minutes(30) : std::chrono::seconds(10);
+        const auto limit = std::min(CameraRetryLimit(activeResume, cameras[0]->openRetryCeilingMs),
+                                    CameraRetryLimit(activeResume, cameras[1]->openRetryCeilingMs));
         if (elapsed >= limit) return false;
-        const std::int64_t delay = !activeResume || elapsed < std::chrono::minutes(2) ? 500
-                                 : elapsed < std::chrono::minutes(5) ? 2000 : 4000;
+        const auto delay = CameraRetryDelay(activeResume, elapsed);
         auto keep = shared_from_this();
         const auto attempt = ++generation;
         ready = {};
@@ -2301,6 +2322,11 @@ namespace kiln::media {
             return;
         }
         m.options = options;
+        m.openRetryCeilingMs = options.openRetryCeilingMs.value_or(g_DefaultRetryCeiling.load(std::memory_order_relaxed));
+        if (m.openRetryCeilingMs < -1) {
+            m.OnError(CameraState::Error::StreamConfig, "The camera reopen ceiling must not be negative.");
+            return;
+        }
         if (!IsMirrorMode(m.options.previewMirrorMode) || !Host().supportsPreviewMirrorMode || !Host().supportsPreviewMirrorMode())
             m.options.previewMirrorMode = MirrorMode::OnFrontOnly;
         m.previewMirrorMode.SetValue(m.options.previewMirrorMode);
