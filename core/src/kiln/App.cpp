@@ -19,6 +19,7 @@
 #include <hearth/Log.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 namespace kiln {
@@ -435,6 +436,7 @@ namespace kiln {
             desc.appName = "kiln";
             desc.engineName = "kiln";
             desc.pipelineCachePath = m_PipelineCachePath;
+            desc.vsync = !std::getenv("KILN_FIXED_FRAME_MS");   // a simulated frame clock needs no display to wait for
 #ifdef __ANDROID__
             // External surfaces below kiln's frame show through where content clears it; the
             // view marks its surface opaque while there are none, which makes alpha moot.

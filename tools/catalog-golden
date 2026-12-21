@@ -15,7 +15,7 @@ phone's size and density with a fixed frame clock, so each example settles on th
 every run, as several processes with a share of the examples each; it writes OUT_DIR/<route>.pam. compare lists the examples whose pixels differ (any
 channel by more than 1) and writes side-by-side images of them.
 """
-import argparse, os, shutil, subprocess, sys, time
+import argparse, filecmp, os, shutil, subprocess, sys, time
 
 import numpy
 from PIL import Image
@@ -80,6 +80,8 @@ def compare(before, after, diffs):
         b_path, a_path = os.path.join(before, name), os.path.join(after, name)
         if not os.path.exists(a_path):
             changed.append((name, "missing"))
+            continue
+        if filecmp.cmp(a_path, b_path, shallow=False):
             continue
         a, b = read_pam(a_path), read_pam(b_path)
         if a.shape != b.shape:
