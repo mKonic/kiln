@@ -1736,8 +1736,11 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   Hiding the preview does not resize a running encoder. An in-memory DNG reports
   `ImageCaptureResult::rawCropRect` in its own sensor pixels. Saving a DNG preserves the full Bayer
   image; in a RAW+JPEG shot only the saved JPEG is cropped.
-  Persistent or constrained high-speed recording, HLG viewfinders, ultra-high-resolution sensor
-  mode, extensions, physically routed streams and surface effects do not accept this option.
+  Maximum-resolution JPEG uses the same logical sensor aperture without changing the sensor
+  pixel mode. Constrained high-speed Preview uses the crop; `VideoViewPortInfo()` reports the
+  video aperture and rotation separately, and the high-speed encoder still receives the full
+  camera raster. Persistent recording, HLG viewfinders, extensions, physically routed streams
+  and surface effects do not accept this option.
   C exposes `kiln_remember_camera_with_view_port` and `kiln_remember_video_camera_with_view_port`
   (including video-only HLG10 feature groups). Use `kiln_camera_take_picture_with_crop` for JPEG,
   and `kiln_camera_take_picture_with_crops` for both in-memory rectangles. kiln++ and Rust have

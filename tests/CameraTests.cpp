@@ -210,9 +210,9 @@ TEST(CameraHighSpeedSessionUsesOnlyConstrainedTargetsAndRecordingRate) {
     CameraHost::Callbacks cameraEvents;
     RecordingCallbacks videoEvents;
     std::optional<RecordingConfig> config;
-    int opens = 0, normal = 0, closed = 0, stopped = 0, configured = 0;
+    int opens = 0, normal = 0, closed = 0, stopped = 0, configured = 0, apertureQueries = 0;
     SetCameraHost({
-        .cameras = [] { return std::vector<CameraInfo>{{ .id = "0", .sensorOrientation = 90 }}; },
+        .cameras = [] { return std::vector<CameraInfo>{{ .id = "0", .sensorOrientation = 90, .activeArray = {0,0,4000,3000} }}; },
         .open = [&](const std::string&, CameraHost::Callbacks) { ++normal; return std::uint64_t(1); },
         .configure = [&](std::uint64_t handle, const CameraOutputs& outputs, const CameraRequest&) {
             CHECK((handle == 2 && outputs.preview.nativeWindow && outputs.previewSize == profile.size));
@@ -233,8 +233,16 @@ TEST(CameraHighSpeedSessionUsesOnlyConstrainedTargetsAndRecordingRate) {
             cameraEvents = std::move(events);
             return std::uint64_t(2);
         },
+        .selectRecordingCrop = [&](std::string_view mime, ui::IntSize desired, ui::IntSize maximum, int rate) {
+            ++apertureQueries;
+            CHECK((mime == (apertureQueries == 1 ? "video/avc" : "video/x-vnd.on2.vp9") && desired == ui::IntSize{720,720} && maximum == profile.size && rate == 120));
+            return CameraHost::RecordingCropEncoder{"metadata-only", {718,720}};
+        },
+        .recordingEncoders = [] { return media::detail::RecordingEncoders{.video={"video/avc", "video/x-vnd.on2.vp9"},
+            .hardwareVideo={"video/avc", "video/x-vnd.on2.vp9"}, .audio={"audio/mp4a-latm", "audio/opus"}, .apiLevel=37}; },
     });
-    CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .highSpeed = HighSpeedVideoOptions{ .withPreview = true } };
+    CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .highSpeed = HighSpeedVideoOptions{ .withPreview = true },
+        .viewPort = CameraViewPort{ .aspectRatio={1,1}, .targetRotationDegrees=90 } };
     Camera unsupported("absent", options);
     CHECK(unsupported.State().error == CameraState::Error::StreamConfig && opens == 0 && normal == 0);
     auto incompatible = options;
@@ -246,29 +254,41 @@ TEST(CameraHighSpeedSessionUsesOnlyConstrainedTargetsAndRecordingRate) {
         Camera camera("0", options);
         CHECK(opens == 1 && normal == 0 && configured == 0);
         CHECK(camera.VideoSize() == profile.size && camera.PreviewSize() == profile.size);
+        CHECK(!camera.VideoViewPortInfo());
         if (!cameraEvents.onOpened) return;
         camera.SetPreviewSurface({ &window }, profile.size);
         cameraEvents.onOpened();
         CHECK(configured == 1 && camera.State().type == CameraState::Type::Open);
+        CHECK((camera.PreviewCropFlow().Value() == ui::IntRect{280,0,1000,720}));
+        auto info = camera.VideoViewPortInfo();
+        CHECK((info && info->size == profile.size && info->crop == ui::IntRect{281,0,999,720} && info->rotationDegrees == 90));
+        camera.SetTargetRotation(90);
+        info = camera.VideoViewPortInfo();
+        CHECK((info && info->crop == ui::IntRect{281,0,999,720} && info->rotationDegrees == 0));
         auto recording = camera.StartRecording({ .file = "high.mp4" }, false, {});
         CHECK(recording.Active() && config && config->frameRate == 120 && config->videoBitrate == 16'000'000);
+        CHECK(config && config->size == profile.size && config->sensorCrop.Empty() && config->viewportEncoder.empty() && !config->processor);
         camera.SetPreviewSurface({ &window }, { 640, 480 });
+        CHECK(!camera.VideoViewPortInfo());
         CHECK(camera.State().type == CameraState::Type::Closed && camera.State().error == CameraState::Error::StreamConfig && closed == 1 && stopped == 1);
         if (videoEvents.onFinished) videoEvents.onFinished(VideoRecordEvent::Error::SourceInactive, "closed", {});
     }
     CHECK(closed == 1);
     options.highSpeed->slowMotion = true;
+    options.videoCapture->videoMimeType = "video/x-vnd.on2.vp9";
     {
         int window = 0;
         Camera camera("0", options);
         camera.SetPreviewSurface({ &window }, profile.size);
         cameraEvents.onOpened();
-        auto recording = camera.StartRecording({ .file = "slow.mp4" }, false, {});
+        auto recording = camera.StartRecording({ .file = "slow.webm" }, false, {});
         CHECK(recording.Active() && config && config->captureFrameRate == 120 && config->frameRate == 30 && config->videoBitrate == 4'000'000);
+        CHECK(config && config->format.container == RecordingContainer::WebM && config->orientationHint == 0 &&
+            config->pixelRotation == 0 && config->sensorCrop.Empty() && config->size == profile.size && !config->processor);
         recording.Stop();
-        if (videoEvents.onFinished) videoEvents.onFinished(VideoRecordEvent::Error::None, {}, "slow.mp4");
+        if (videoEvents.onFinished) videoEvents.onFinished(VideoRecordEvent::Error::None, {}, "slow.webm");
     }
-    CHECK(closed == 2 && stopped == 2 && configured == 2);
+    CHECK(closed == 2 && stopped == 2 && configured == 2 && apertureQueries == 2);
 }
 
 TEST(CameraPreviewBindingsIgnoreReplacedWindowsAndCameraInstances) {
@@ -5088,6 +5108,34 @@ TEST(CameraViewPortMapsTheLivePreviewAnalysisAndInMemoryJpegToTheSameCrop) {
     if (!fake.captures.empty()) fake.captures.front().done(
         {0xff,0xd8, 0xff,0xc0, 0,8, 8, 4,56, 7,128, 0, 0xff,0xd9}, {});
     CHECK((still && still->error == ImageCaptureResult::Error::None && still->cropRect == ui::IntRect{420,0,1500,1080}));
+}
+
+TEST(CameraViewPortProjectsMaximumResolutionJpegFromTheLogicalSensor) {
+    FakeCamera fake;
+    fake.info.previewSizes = {{640,480}};
+    fake.info.activeArray = {0,0,4000,3000};
+    fake.info.maximumResolutionActiveArray = {0,0,8000,4500};
+    fake.info.maximumResolutionJpegSizes = {{8000,4500}};
+    fake.Install();
+    auto host = GetCameraHost();
+    host.encodeJpeg = [](const gfx::ImageBitmap&, int) { return std::vector<std::uint8_t>{}; };
+    SetCameraHost(std::move(host));
+    Camera camera("0", {.imageCapture = ImageCaptureOptions{.ultraHighResolutionSensorEnabled=true},
+        .viewPort = CameraViewPort{.aspectRatio={1,1}, .targetRotationDegrees=90}});
+    CHECK(fake.callbacks.onOpened);
+    if (!fake.callbacks.onOpened) return;
+    int window = 0;
+    camera.PreviewBinding(CameraPreviewStream::Primary).update({&window}, camera.PreviewSize(), true);
+    fake.callbacks.onOpened();
+    CHECK((camera.PreviewCropFlow().Value() == ui::IntRect{140,60,500,420}));
+    CHECK((fake.outputs.jpegSize == ui::IntSize{8000,4500} && !fake.request.maximumResolution));
+    std::optional<ImageCaptureResult> still;
+    camera.TakePicture({}, [&](ImageCaptureResult r) { still = std::move(r); }, 90);
+    CHECK(fake.captures.size() == 1);
+    if (fake.captures.empty()) return;
+    CHECK(fake.captures.front().request.maximumResolution);
+    fake.captures.front().done({0xff,0xd8, 0xff,0xc0, 0,8, 8,17,148,31,64,0, 0xff,0xd9}, {});
+    CHECK((still && still->error == ImageCaptureResult::Error::None && still->cropRect == ui::IntRect{1750,0,6250,4500}));
 }
 
 TEST(CameraViewPortOnlyIntersectsOutputsThatAreAttached) {

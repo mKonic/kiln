@@ -913,6 +913,9 @@ namespace kiln::media {
                                             kiln::Function<void(const VideoRecordEvent&)> listener);
         // Active recording size, otherwise the preferred size (empty without VideoCapture).
         ui::IntSize VideoSize() const;
+        // For an open video binding with ViewPort. In constrained high speed the crop is
+        // metadata only, aligned where possible; the codec still receives the full raster.
+        std::optional<CameraVideoViewPortInfo> VideoViewPortInfo() const;
 
         // The preview's surface (CameraPreview sets it); an empty surface stops the preview.
         void SetPreviewSurface(ui::PlatformSurface surface, ui::IntSize size);

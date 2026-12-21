@@ -401,6 +401,14 @@ namespace kiln::media {
         }
     }
 
+    static ui::IntRect ResizeRecordingCrop(ui::IntRect crop, ui::IntSize bounds, ui::IntSize dimensions) {
+        if (crop.Empty() || dimensions.width <= 0 || dimensions.height <= 0 ||
+            dimensions.width > bounds.width || dimensions.height > bounds.height) return {};
+        const int left = std::clamp(crop.left + crop.Width() / 2 - dimensions.width / 2, 0, bounds.width - dimensions.width);
+        const int top = std::clamp(crop.top + crop.Height() / 2 - dimensions.height / 2, 0, bounds.height - dimensions.height);
+        return {left, top, left + dimensions.width, top + dimensions.height};
+    }
+
     struct Recording::State {
         std::uint64_t handle = 0;                 // the host's; 0 once finished
         kiln::Function<void(const VideoRecordEvent&)> listener;
@@ -971,7 +979,8 @@ namespace kiln::media {
 
         bool ResolveOrdinaryResolutionGraph(ui::IntSize plannedPreview) {
             const bool videoViewPort = options.viewPort && options.videoCapture && !hdrVideo && !highSpeedProfile && !videoEffect;
-            if (options.featureGroup || (options.videoCapture && !videoViewPort) || Extended() || group || highSpeedProfile || outputs.rawSize.width > 0 ||
+            if (options.featureGroup || (options.videoCapture && !videoViewPort) || Extended() || group || highSpeedProfile ||
+                (options.imageCapture && options.imageCapture->ultraHighResolutionSensorEnabled) || outputs.rawSize.width > 0 ||
                 !outputs.physicalCameras.Empty() || sharedSize.width > 0 ||
                 (!videoViewPort && previewCandidates.empty() && stillCandidates.empty() && analysisCandidates.empty())) return true;
             // Keep the higher-priority still choice as long as a compatible preview/analysis can
@@ -1280,6 +1289,28 @@ namespace kiln::media {
             return true;
         }
 
+        detail::RecordingFormat RecordingFormatFor(ui::IntSize size) const {
+            auto profile = Host().recordingProfile ? Host().recordingProfile(info.id, size) : std::nullopt;
+            const auto& wanted = *options.videoCapture;
+            const auto encoders = Host().recordingEncoders ? Host().recordingEncoders() : detail::RecordingEncoders{};
+            // The HDR encoder is already selected with the camera; use the normal audio negotiation.
+            if (profile && hdrVideo) profile->video.clear();
+            return detail::ResolveRecordingFormat(profile ? &*profile : nullptr,
+                hdrVideo ? hdrVideo->encoder.mimeType : wanted.videoMimeType, wanted.audioMimeType, encoders);
+        }
+
+        void AlignHighSpeedViewPort() {
+            // This is metadata only. Constrained high-speed video has no processing node:
+            // the original BufferQueue and resolution still lead directly into the encoder.
+            if (!highSpeedProfile || viewPortVideoCrop.Empty() || !Host().selectRecordingCrop) return;
+            const auto format = RecordingFormatFor(videoSize);
+            const auto selected = Host().selectRecordingCrop(format.videoMimeType, viewPortVideoCrop.GetSize(),
+                videoSize, highSpeedProfile->framesPerSecond.maximum);
+            if (!selected) return;
+            const auto aligned = ResizeRecordingCrop(viewPortVideoCrop, videoSize, selected->size);
+            if (!aligned.Empty()) viewPortVideoCrop = aligned;
+        }
+
         void UpdateViewPort(ui::IntSize previewSize, ui::IntSize analysisSize) {
             if (!options.viewPort) return;
             const auto& viewport = *options.viewPort;
@@ -1296,7 +1327,11 @@ namespace kiln::media {
             for (std::size_t i = 0, index = 0; i < sizes.size(); ++i)
                 if (sizes[i].width > 0 && sizes[i].height > 0) mapped[i] = crops[index++];
             viewPortStillCrop = mapped[1];
-            viewPortVideoCrop = mapped[3];
+            // A high-speed binding aligns this once; preview remounts cannot change it.
+            if (!highSpeedProfile || viewPortVideoCrop.Empty()) {
+                viewPortVideoCrop = mapped[3];
+                AlignHighSpeedViewPort();
+            }
             viewPortRawCrop = mapped[4];
             {
                 std::lock_guard lock(analysis->viewMutex);
@@ -2531,9 +2566,9 @@ namespace kiln::media {
             const auto& viewport = *options.viewPort;
             const bool canCropJpeg = m.outputs.jpegSize.width <= 0 || (m.outputs.stillBufferFormat == StillBufferFormat::JpegR
                 ? bool(Host().cropUltraHdrJpeg) : bool(Host().encodeJpeg));
-            const bool canCropVideo = !options.videoCapture || (m.hdrVideo
+            const bool canCropVideo = !options.videoCapture || m.highSpeedProfile || (m.hdrVideo
                 ? bool(Host().selectNamedRecordingCrop) : bool(Host().selectRecordingCrop && Host().createCompositor));
-            if (extended || maximumResolution || !canCropJpeg || m.highSpeedProfile || !canCropVideo ||
+            if (extended || !canCropJpeg || !canCropVideo ||
                 m.group || m.hlgPreview || surfaceEffects ||
                 !routes.Empty() || viewport.aspectRatio.width <= 0 || viewport.aspectRatio.height <= 0 ||
                 viewport.targetRotationDegrees % 90 != 0 || m.info.activeArray.right <= m.info.activeArray.left ||
@@ -3570,6 +3605,13 @@ namespace kiln::media {
         return m_Impl->videoSize;
     }
 
+    std::optional<CameraVideoViewPortInfo> Camera::VideoViewPortInfo() const {
+        const auto& m = *m_Impl;
+        if (!m.open || m.viewPortVideoCrop.Empty()) return std::nullopt;
+        return CameraVideoViewPortInfo{m.videoSize, m.viewPortVideoCrop,
+            m.Rotation(m.outputs.physicalCameras.videoCapture, m.sensorRotation.value_or(m.targetRotation))};
+    }
+
     Recording Camera::StartRecording(FileOutputOptions output, bool withAudio, kiln::Function<void(const VideoRecordEvent&)> listener,
                                      int displayRotation, bool initialMuted) {
         return StartRecordingWithOptions(std::move(output), { withAudio, displayRotation, initialMuted }, std::move(listener));
@@ -3644,18 +3686,13 @@ namespace kiln::media {
             config.captureFrameRate = config.frameRate;
             config.frameRate = 30;
         }
-        auto profile = Host().recordingProfile ? Host().recordingProfile(m.info.id, config.size) : std::nullopt;
         const auto& wanted = *m.options.videoCapture;
         config.displayMirrored = m.VideoMirrored(wanted.mirrorMode) && !(m.group && m.group->compositor);
-        const auto encoders = Host().recordingEncoders ? Host().recordingEncoders() : detail::RecordingEncoders{};
-        // An HDR encoder is selected with the camera; its sound goes by the same rules.
-        if (profile && m.hdrVideo) profile->video.clear();
-        config.format = detail::ResolveRecordingFormat(profile ? &*profile : nullptr,
-            m.hdrVideo ? m.hdrVideo->encoder.mimeType : wanted.videoMimeType, wanted.audioMimeType, encoders);
+        config.format = m.RecordingFormatFor(config.size);
         const auto& format = config.format;
         const auto rotation = m.sensorRotation.value_or(options.displayRotation);
         config.orientationHint = m.Rotation(m.outputs.physicalCameras.videoCapture, rotation);
-        if (m.options.viewPort) {
+        if (m.options.viewPort && !m.highSpeedProfile) {
             const auto crop = m.viewPortVideoCrop;
             const bool sideways = format.container == RecordingContainer::WebM && config.orientationHint % 180 != 0;
             const auto toCodec = [sideways](ui::IntSize size) { return sideways ? ui::IntSize{size.height, size.width} : size; };
@@ -3666,14 +3703,11 @@ namespace kiln::media {
                     desired, maximum, m.hdrVideo->encoder.frameRate)
                 : Host().selectRecordingCrop(format.videoMimeType, desired, maximum, config.frameRate);
             const auto actual = selected ? toCodec(selected->size) : ui::IntSize{};
-            if (crop.Empty() || !selected || selected->name.empty() || (m.hdrVideo && selected->name != m.hdrVideo->encoder.codecName) ||
-                actual.width <= 0 || actual.height <= 0 ||
-                actual.width > config.size.width || actual.height > config.size.height)
+            const auto aligned = ResizeRecordingCrop(crop, config.size, actual);
+            if (aligned.Empty() || !selected || selected->name.empty() || (m.hdrVideo && selected->name != m.hdrVideo->encoder.codecName))
                 return fail(VideoRecordEvent::Error::RecorderError, "No encoder can record the camera viewport at this size and frame rate.");
-            const auto left = std::clamp(crop.left + crop.Width() / 2 - actual.width / 2, 0, config.size.width - actual.width);
-            const auto top = std::clamp(crop.top + crop.Height() / 2 - actual.height / 2, 0, config.size.height - actual.height);
             config.sensorInputSize = config.size;
-            config.sensorCrop = {left, top, left + actual.width, top + actual.height};
+            config.sensorCrop = aligned;
             config.viewportEncoder = selected->name;
             config.size = actual;
         }
@@ -3736,12 +3770,15 @@ namespace kiln::media {
         }
         const bool ownEffect = m.videoEffect && m.videoEffect->surfaceProcessor && m.videoEffect != m.previewEffect;
         if (format.container == RecordingContainer::WebM && config.orientationHint) {
-            // MediaConfigUtil.canWriteOrientationMetadata: the frames have to be upright themselves.
             const int hint = std::exchange(config.orientationHint, 0);
-            if (config.compositor && !ownEffect) {
-                config.encoderTransforms[0] = { hint, false };
-                config.size = RotatedSize(config.size, hint);
-            } else config.pixelRotation = hint;
+            // WebM cannot carry the rotation. Only regular sessions can rotate the
+            // pixels; high speed must keep its direct codec input in sensor orientation.
+            if (!m.highSpeedProfile) {
+                if (config.compositor && !ownEffect) {
+                    config.encoderTransforms[0] = { hint, false };
+                    config.size = RotatedSize(config.size, hint);
+                } else config.pixelRotation = hint;
+            }
         }
         if (ownEffect && m.hdrVideo) {
             const auto& selection = *m.hdrVideo;

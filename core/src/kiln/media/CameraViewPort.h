@@ -15,6 +15,12 @@ namespace kiln::media {
         bool rightToLeft = false;
     };
 
+    struct CameraVideoViewPortInfo {
+        ui::IntSize size;       // original camera raster, not the encoded dimensions
+        ui::IntRect crop;       // aperture in that raster, before orientation and mirror
+        int rotationDegrees;   // clockwise to the video use case's target orientation
+    };
+
     namespace detail {
         // Sensor-coordinate intersection of each stream, projected back into the individual buffers.
         std::vector<ui::IntRect> CameraViewPortCrops(ui::IntRect activeArray, bool frontFacing, int rotationDegrees,
