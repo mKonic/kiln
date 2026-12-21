@@ -57,6 +57,9 @@ fn times(dir: &Path) -> HashMap<PathBuf, SystemTime> {
             }
             let Ok(about) = entry.metadata() else { continue };
             if about.is_dir() {
+                if entry.path().join("CACHEDIR.TAG").exists() {
+                    continue; // Cargo's target
+                }
                 todo.push(entry.path());
             } else if let Ok(time) = about.modified() {
                 out.insert(entry.path(), time);
@@ -266,7 +269,7 @@ impl Live {
 
     fn changed(&mut self, files: &[PathBuf]) -> Result<()> {
         // What is packed or generated beside the code. (A new CMakeLists.txt may only add a file.)
-        let packed = files.iter().find(|p| !hot::is_source(p) && p.file_name().is_none_or(|n| n != "CMakeLists.txt"));
+        let packed = files.iter().find(|p| !hot::is_source(p) && p.file_name().is_none_or(|n| n != "CMakeLists.txt" && n != "Cargo.toml" && n != "Cargo.lock"));
         if files.iter().all(|p| p.starts_with(self.app.dir.join("tests"))) {
             return Ok(());
         }

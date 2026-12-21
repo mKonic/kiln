@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, bail};
 use serde_json::json;
 
-use crate::project::{samples, valid_name, valid_package};
+use crate::project::{valid_name, valid_package};
 use crate::template::{self, fill, xml};
 use crate::{env, ui};
 
@@ -21,6 +21,9 @@ pub struct Create {
     /// Add a Gradle build, for Kotlin or Java code of the app's own and Maven dependencies
     #[arg(long)]
     jvm: bool,
+    /// Write the app in Rust instead of C++
+    #[arg(long, conflicts_with = "jvm")]
+    rust: bool,
 }
 
 fn write(dir: &Path, name: &str, contents: impl AsRef<[u8]>) -> Result<()> {
@@ -35,7 +38,7 @@ impl Create {
         if !valid_name(&name) {
             bail!("an app's name is lower case letters, digits, - and _, like my-app");
         }
-        if name.starts_with("kiln") || samples().iter().any(|s| s.app.name == name) || matches!(&*name, "test" | "all" | "clean" | "install" | "hearth" | "mcu") {
+        if name.starts_with("kiln") || matches!(&*name, "test" | "all" | "clean" | "install" | "hearth" | "mcu") {
             bail!("\"{name}\" is a name kiln's own build uses; choose another");
         }
         if self.dir.read_dir().is_ok_and(|mut d| d.next().is_some()) || self.dir.is_file() {
@@ -58,6 +61,16 @@ impl Create {
         let with = |label: &str, text: &str| fill(text, &[&base[..], &[("label", label)]].concat());
 
         write(&dir, "kiln.toml", with(&toml_label, include_str!("../templates/app/kiln.toml")))?;
+        if self.rust {
+            let crate_name = name.replace('-', "_");
+            write(&dir, "CMakeLists.txt", with("", include_str!("../templates/rust/CMakeLists.txt")))?;
+            write(&dir, "Cargo.toml", with("", include_str!("../templates/rust/Cargo.toml.in")))?;
+            write(&dir, "src/lib.rs", with(&toml_label, include_str!("../templates/rust/src/lib.rs")))?;
+            write(&dir, "tests/count.rs", fill(include_str!("../templates/rust/tests/count.rs"), &[("crate", &crate_name)]))?;
+            write(&dir, "icon.png", include_bytes!("../templates/app/icon.png"))?;
+            write(&dir, ".gitignore", format!("{}/target/\n", include_str!("../templates/app/gitignore")))?;
+            return created(&dir, &self.dir, &name, &package);
+        }
         write(&dir, "CMakeLists.txt", with("", include_str!("../templates/app/CMakeLists.txt")))?;
         write(&dir, "src/main.cpp", include_str!("../templates/app/src/main.cpp"))?;
         write(&dir, "src/Counter.h", include_str!("../templates/app/src/Counter.h"))?;
@@ -84,8 +97,12 @@ impl Create {
                 std::fs::copy(wrapper.join(file), dir.join(file))?;
             }
         }
-        ui::result(json!({ "event": "created", "dir": dir, "name": name, "package": package }),
-            format!("Created {name} in {}.\n\n  cd {}\n  kiln run              on the attached device\n  kiln run -d desktop   in a window\n  kiln test", dir.display(), self.dir.display()));
-        Ok(())
+        created(&dir, &self.dir, &name, &package)
     }
+}
+
+fn created(dir: &Path, given: &Path, name: &str, package: &str) -> Result<()> {
+    ui::result(json!({ "event": "created", "dir": dir, "name": name, "package": package }),
+        format!("Created {name} in {}.\n\n  cd {}\n  kiln run              on the attached device\n  kiln run -d desktop   in a window\n  kiln test", dir.display(), given.display()));
+    Ok(())
 }

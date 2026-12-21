@@ -163,19 +163,24 @@ capture by value. State and handles are small and cheap to copy.
   CMake.
 * `kiln`: a safe layer with closures for callbacks and keys from the call site.
 
-The notes example runs on the desktop:
+`kiln create --rust` makes an app that uses them:
 
 ```sh
-cd bindings/rust
-cargo run --example notes
+kiln create counter --rust
+cd counter
+kiln run
 ```
 
-For Android, build the library form, then pack it with `kiln pack`, in a folder with the app's
-`kiln.toml`:
+Cargo builds the package, and the `kiln` program links it with kiln, for Android and the
+desktop. `CMakeLists.txt` says so with `kiln_add_app(counter RUST)`; add `SOURCES` there for C or
+C++ files of the app's own. For Android, install Rust's targets once:
 
 ```sh
-cargo build --example notes-lib --target aarch64-linux-android
-kiln pack --lib arm64-v8a=target/aarch64-linux-android/debug/examples/libnotes_lib.so
+rustup target add aarch64-linux-android x86_64-linux-android
 ```
 
-`.cargo/config.toml` points Cargo at the NDK's linker for both Android targets.
+While `kiln run` is running, a saved change builds the app and starts it again with its
+[saveable state](composables.md) (`remember_saveable`). `kiln test` runs `cargo test`.
+
+[A larger example](https://github.com/mKonic/kiln/tree/master/bindings/rust/kiln/examples), a notes
+app, runs on the desktop with `cargo run --example notes` in `bindings/rust`.

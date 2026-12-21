@@ -1,0 +1,11 @@
+[package]
+name = "{{name}}"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "lib"]   # kiln links the first; tests use the second
+
+[dependencies]
+kiln = { path = "{{root}}/bindings/rust/kiln" }

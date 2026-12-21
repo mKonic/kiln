@@ -121,7 +121,7 @@ impl Image {
 }
 
 pub fn is_source(path: &Path) -> bool {
-    path.extension().is_some_and(|e| ["c", "cc", "cpp", "cxx", "h", "hh", "hpp", "inc"].iter().any(|x| e == *x))
+    path.extension().is_some_and(|e| ["c", "cc", "cpp", "cxx", "h", "hh", "hpp", "inc", "rs"].iter().any(|x| e == *x))
 }
 
 /// An app's source files, to see how an edit moved their lines.
@@ -140,6 +140,8 @@ pub struct Session {
     program: PathBuf,
     linker: PathBuf,
     archives: Vec<PathBuf>,
+    /// Cargo's library, for an app in Rust, and its content's hash.
+    rust: Option<(PathBuf, u64)>,
     connection: Connection,
     symbols: HashMap<Name, Known>,
     /// Where each function's code is, oldest first: every copy must jump to the newest.
@@ -167,11 +169,13 @@ impl Session {
         })?;
         let copies = image.symbols.iter().filter(|(_, k)| k.open).map(|(n, k)| (n.clone(), vec![k.address])).collect();
         let objects: Vec<PathBuf> = inputs.iter().filter(|p| p.extension().is_some_and(|e| e == "o")).cloned().collect();
+        let cargo = tree.dir.join("cargo");
+        let rust = inputs.iter().find(|p| p.starts_with(&cargo)).map(|p| Ok::<_, std::io::Error>((p.clone(), unit::hash(&std::fs::read(p)?)))).transpose()?;
         let mut session = Session {
             app: app.to_path_buf(), dir, program: program.into(), linker: tools.linker, connection,
             archives: inputs.into_iter().filter(|p| p.extension().is_some_and(|e| e == "a")).chain(tools.archives).collect(),
             symbols: image.symbols, copies, imports: HashMap::new(), units: HashMap::new(), sources: sources(app),
-            next, end, round: 0, objects,
+            next, end, round: 0, objects, rust,
         };
         session.resolve(image.imports)?;
         for object in &session.objects {
@@ -212,6 +216,12 @@ impl Session {
 
     /// Compiles what changed and puts it in the running app.
     pub fn reload(&mut self, tree: &Tree) -> Result<Outcome> {
+        if let Some((library, before)) = &self.rust {
+            tree.build(&[&library.strip_prefix(&tree.dir).unwrap_or(library).display().to_string()])?;
+            if unit::hash(&std::fs::read(library)?) != *before {
+                return Ok(Outcome::Restart("the Rust code changed".into()));
+            }
+        }
         let objects: Vec<String> = self.objects.iter().map(|o| o.strip_prefix(&tree.dir).unwrap_or(o).display().to_string()).collect();
         tree.build(&objects.iter().map(String::as_str).collect::<Vec<_>>())?;
         let now: Vec<PathBuf> = tree.inputs(&self.program)?.into_iter().filter(|p| p.extension().is_some_and(|e| e == "o")).collect();
@@ -279,7 +289,9 @@ impl Session {
     fn moved(&self, sources: &HashMap<PathBuf, String>) -> HashMap<PathBuf, Vec<Moved>> {
         self.sources.iter().filter_map(|(path, old)| {
             let m = lines::moved(old, sources.get(path).map_or("", String::as_str));
-            (!m.is_empty()).then(|| (path.clone(), m))
+            // Rust's file names start at the package.
+            let name = if path.extension().is_some_and(|e| e == "rs") { path.strip_prefix(&self.app).unwrap_or(path) } else { path };
+            (!m.is_empty()).then(|| (name.to_path_buf(), m))
         }).collect()
     }
 

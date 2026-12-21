@@ -152,6 +152,10 @@ impl Project {
     pub fn is_gradle(&self) -> bool {
         self.dir.join("build.gradle.kts").exists()
     }
+    /// Cargo builds apps in Rust.
+    pub fn is_cargo(&self) -> bool {
+        self.dir.join("Cargo.toml").exists()
+    }
     /// Where the app's APK or bundle goes.
     pub fn output(&self, extension: &str) -> PathBuf {
         let dir = if self.is_sample() { env::root().join("build/apk") } else { self.dir.join("build") };

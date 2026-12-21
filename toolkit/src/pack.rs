@@ -252,7 +252,7 @@ impl Package<'_> {
     }
 
     /// The code: each dex file and library, stripped, with its name in the APK.
-    fn code(&self, android: &Android, dexes: &[PathBuf]) -> Result<Vec<(String, PathBuf)>> {
+    fn code(&self, dexes: &[PathBuf]) -> Result<Vec<(String, PathBuf)>> {
         let mut code = Vec::new();
         for (i, dex) in dexes.iter().enumerate() {
             code.push((if i == 0 { "classes.dex".into() } else { format!("classes{}.dex", i + 1) }, dex.clone()));
@@ -282,7 +282,7 @@ impl Package<'_> {
             xml
         });
         let resources = self.link_resources(&android, proto, &xml.unwrap_or_default())?;
-        let code = self.code(&android, &dexes)?;
+        let code = self.code(&dexes)?;
         Ok((android, resources, code))
     }
 

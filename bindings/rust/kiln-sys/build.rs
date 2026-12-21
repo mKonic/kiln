@@ -18,27 +18,32 @@ fn main() {
     let target = std::env::var("TARGET").unwrap();
     println!("cargo:rerun-if-env-changed=KILN_BUILD_DIR");
     println!("cargo:rerun-if-env-changed=KILN_NDK");
+    // The kiln program links the app itself, and needs only the bindings.
+    println!("cargo:rerun-if-env-changed=KILN_LINKED");
+    let linked = std::env::var_os("KILN_LINKED").is_some();
     println!("cargo:rerun-if-changed={}", root.join("include/kiln/kiln.h").display());
     println!("cargo:rerun-if-changed={}", root.join("include/kiln/kiln_m3.h").display());
     // kiln's sources: CMake rebuilds what changed.
-    for dir in ["core/src", "render", "foundation/src", "material3/src", "platform", "samples/notes-c"] {
+    for dir in if linked { &[][..] } else { &["core/src", "render", "foundation/src", "material3/src", "platform", "samples/notes-c"] } {
         println!("cargo:rerun-if-changed={}", root.join(dir).display());
     }
 
     let mut clang_args = vec![format!("-I{}", root.join("include").display())];
     if let Some(abi) = android_abi(&target) {
-        // Android: kiln's NDK build for the ABI (the kiln program configures it).
-        let build = std::env::var("KILN_BUILD_DIR").map(PathBuf::from).unwrap_or_else(|_| root.join("build/android").join(abi));
-        if !build.join("build.ninja").exists() {
-            run(Command::new(root.join("bin/kiln")).args(["build", "lib", "hello", "--abi", abi]));
+        if !linked {
+            // Android: kiln's NDK build for the ABI (the kiln program configures it).
+            let build = std::env::var("KILN_BUILD_DIR").map(PathBuf::from).unwrap_or_else(|_| root.join("build/android").join(abi));
+            if !build.join("build.ninja").exists() {
+                run(Command::new(root.join("bin/kiln")).args(["build", "lib", "hello", "--abi", abi]));
+            }
+            run(Command::new("cmake").arg("--build").arg(&build)
+                .args(["--target", "kiln_android", "kiln_material3", "-j", "8"]));
+            link_android(&build);
         }
-        run(Command::new("cmake").arg("--build").arg(&build)
-            .args(["--target", "kiln_android", "kiln_material3", "-j", "8"]));
-        link_android(&build);
         let ndk = std::env::var("KILN_NDK").unwrap_or_else(|_| "/opt/android-ndk".into());
         clang_args.push(format!("--target={target}31"));   // minSdk 31
         clang_args.push(format!("--sysroot={ndk}/toolchains/llvm/prebuilt/linux-x86_64/sysroot"));
-    } else {
+    } else if !linked {
         let build = match std::env::var("KILN_BUILD_DIR") {
             Ok(dir) => {
                 let build = PathBuf::from(dir);

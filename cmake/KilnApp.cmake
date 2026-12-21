@@ -9,6 +9,8 @@
 #   res/              Android resources: their names in kiln_res.h (R::), their values from
 #                     Android on a device and from generated tables on the desktop
 #   src/main/kotlin/  an app Gradle builds: the C++ half of the JVM bridge (tools/gen-jvm)
+# RUST adds the Rust package beside it (Cargo.toml, a staticlib that uses bindings/rust/kiln);
+# SOURCES are then C and C++ to go with it, if any.
 # WHOLE links a library's every object: the C ABI's (kiln_material3), reached only through kiln.h.
 #
 # <build>/app/<name>/ holds what is built, and app.txt, which tells the kiln program where.
@@ -38,8 +40,54 @@ function(kiln_app_resources target dir)
     endif()
 endfunction()
 
+# kiln_rust_library(target dir profile): the package in dir, linked into target.
+function(kiln_rust_library target dir profile)
+    file(READ ${dir}/Cargo.toml manifest)
+    if(NOT manifest MATCHES "name *= *\"([^\"]+)\"")
+        message(FATAL_ERROR "${dir}/Cargo.toml has no package name")
+    endif()
+    string(REPLACE "-" "_" crate ${CMAKE_MATCH_1})
+    string(SHA1 id ${dir})
+    string(SUBSTRING ${id} 0 8 id)
+    set(cargo_dir ${CMAKE_BINARY_DIR}/cargo/${id})
+    # kiln is linked here, so its crate only makes the bindings.
+    set(environment KILN_LINKED=1 CARGO_TARGET_DIR=${cargo_dir})
+    set(arguments build --lib)
+    if(ANDROID)
+        if(ANDROID_ABI STREQUAL "arm64-v8a")
+            set(triple aarch64-linux-android)
+        else()
+            set(triple x86_64-linux-android)
+        endif()
+        # For crates with C code of their own.
+        string(REPLACE "-" "_" name ${triple})
+        string(TOUPPER ${name} upper)
+        set(clang ${ANDROID_TOOLCHAIN_ROOT}/bin/${triple}${ANDROID_NATIVE_API_LEVEL}-clang)
+        list(APPEND environment CC_${name}=${clang} CXX_${name}=${clang}++ AR_${name}=${CMAKE_AR}
+             CARGO_TARGET_${upper}_LINKER=${clang} KILN_NDK=${CMAKE_ANDROID_NDK})
+        list(APPEND arguments --target ${triple})
+        set(cargo_dir ${cargo_dir}/${triple})
+    endif()
+    if(profile STREQUAL "release")
+        list(APPEND arguments --release)
+    endif()
+    set(library ${cargo_dir}/${profile}/lib${crate}.a)
+    file(GLOB manifests CONFIGURE_DEPENDS ${dir}/Cargo.toml ${dir}/Cargo.lock ${dir}/build.rs)
+    add_custom_command(OUTPUT ${library}
+                       COMMAND ${CMAKE_COMMAND} -E env ${environment} cargo ${arguments}
+                       COMMAND ${CMAKE_COMMAND} -E touch ${library}
+                       DEPENDS ${manifests}
+                       DEPFILE ${cargo_dir}/${profile}/lib${crate}.d
+                       WORKING_DIRECTORY ${dir} COMMENT "Rust code of ${target}" VERBATIM)
+    set(empty ${CMAKE_CURRENT_BINARY_DIR}/kiln_rust.cpp)
+    file(CONFIGURE OUTPUT ${empty} CONTENT "// CMake wants a source file; the app is in Rust.\n")
+    target_sources(${target} PRIVATE ${empty} ${library})
+    set_source_files_properties(${library} PROPERTIES EXTERNAL_OBJECT ON GENERATED ON)
+    target_link_libraries(${target} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${library}>")
+endfunction()
+
 function(kiln_add_app name)
-    cmake_parse_arguments(APP "" "" "SOURCES;LIBS;WHOLE" ${ARGN})
+    cmake_parse_arguments(APP "RUST" "" "SOURCES;LIBS;WHOLE" ${ARGN})
     if(APP_UNPARSED_ARGUMENTS)
         message(FATAL_ERROR "kiln_add_app(${name}): unknown ${APP_UNPARSED_ARGUMENTS} (an app's name, icon and permissions are in kiln.toml)")
     endif()
@@ -56,6 +104,14 @@ function(kiln_add_app name)
     foreach(target ${targets})
         set_target_properties(${target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${out} RUNTIME_OUTPUT_DIRECTORY ${out})
         set(whole_libs ${APP_WHOLE})
+        if(APP_RUST)
+            if(target STREQUAL "${name}_debug")
+                kiln_rust_library(${target} ${dir} debug)
+            else()
+                kiln_rust_library(${target} ${dir} release)
+            endif()
+            list(APPEND whole_libs kiln_material3)
+        endif()
         if(ANDROID)
             # JNI_OnLoad and the natives it registers are reached only from the VM.
             list(PREPEND whole_libs kiln_android)

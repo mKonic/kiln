@@ -144,6 +144,9 @@ impl Test {
             Place::Desktop => Target::Desktop,
             Place::Device(d) => Target::Android { abi: d.abi()?, lto: false },
         };
+        if let Some(app) = app.as_ref().filter(|a| a.is_cargo() && matches!(place, Place::Desktop)) {
+            return passed(Command::new("cargo").args(["test", "--"]).args(&self.filters).current_dir(&app.dir));
+        }
         ui::status("Building the tests");
         let tree = Tree::open(target, app.as_ref())?;
         let program = match &app {

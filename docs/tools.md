@@ -4,7 +4,7 @@
 
 | Command | Does |
 |---|---|
-| `kiln create <folder>` | Creates an app (`--package id`, `--label text`, `--jvm` for [Kotlin or Java of its own](android.md#kotlin-java-and-maven-dependencies)) |
+| `kiln create <folder>` | Creates an app (`--package id`, `--label text`, `--jvm` for [Kotlin or Java of its own](android.md#kotlin-java-and-maven-dependencies), `--rust` for [an app in Rust](c-api.md#rust)) |
 | `kiln run` | Builds the app, installs and starts it, and puts your changes into it [as you save them](#hot-reload) |
 | `kiln test [name...]` | Runs the app's tests, all of them or those whose names contain one of these |
 | `kiln build apk` | Builds an APK |
@@ -16,7 +16,7 @@
 | `kiln doctor` | Checks that everything kiln needs is installed |
 | `kiln clean` | Deletes what was built for the app (`--all`: every build of kiln too) |
 | `kiln samples` | Lists kiln's samples |
-| `kiln pack --lib arm64-v8a=<file>` | Packs a library built another way, for example [in Rust](c-api.md), into an APK |
+| `kiln pack --lib arm64-v8a=<file>` | Packs a library built another way into an APK |
 | `kiln upgrade` | Moves kiln to its newest version |
 | `kiln version` | Shows kiln's version |
 
@@ -66,6 +66,7 @@ with its [saveable state](composables.md):
 * `kiln.toml`, resources and assets
 * files with `thread_local` variables
 * the Kotlin or Java of an app with a Gradle build (`--jvm`)
+* [Rust](c-api.md#rust)
 
 What has run already does not run again: a value given to `RememberState` is its first value, so
 a new one shows after `R`. The same goes for `LaunchedEffect`, unless its keys change.
