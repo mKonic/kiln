@@ -1,5 +1,6 @@
 // Content written in Rust with the kiln crate (tests/rust), shown and touched here.
 #include "Check.h"
+#include "capi/LanguageScreen.h"
 
 #include "kiln/test/ComposeUiTest.h"
 
@@ -24,6 +25,7 @@ extern "C" {
     void rust_close_database();
     void rust_paging();
     void rust_constraint();
+    void rust_language_screen();
 }
 
 TEST(RustElementsShowInOrderWithTheirSettings) {
@@ -196,3 +198,5 @@ TEST(RustPlacesByConstraints) {
     CHECK_EQ(bounds("body").left, 70 * px);
     CHECK_EQ(bounds("body").top, 30 * px);
 }
+
+TEST(RustTextPicturesStatesAndDrawing) { CheckLanguageScreen([] { rust_language_screen(); }); }

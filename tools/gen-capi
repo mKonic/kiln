@@ -247,6 +247,10 @@ CPP_M3_EXTRAS = [('label', 'kpp::Words text', CPP_LABELLED), ('icon', 'const cha
 RUST_POINTER_METHODS = {'is_null', 'offset', 'add', 'sub', 'read', 'write', 'replace', 'swap', 'cast', 'addr', 'as_ref'}
 # Names the crate has for these itself.
 RUST_OWN = {'Alignment', 'Arrangement', 'Modifier', 'Shape', 'TextFieldState', 'ScrollState', 'FocusRequester', 'TransitionState', 'TextStyle'}
+# Taken as the Rust types of handles.rs and scrolling.rs, or as raw pointers.
+RUST_HANDLES = {'kiln_anim_spec', 'kiln_window_insets', 'kiln_image_bitmap', 'kiln_image_vector', 'kiln_rounded_polygon', 'kiln_annotated_string',
+                'kiln_interaction_source', 'kiln_lazy_list_state', 'kiln_lazy_grid_state', 'kiln_lazy_staggered_grid_state', 'kiln_pager_state',
+                'kiln_scrollable_state', 'kiln_scroll_indicator_state', 'kiln_nested_scroll_connection'}
 RUST_RESERVED = {'as', 'break', 'const', 'continue', 'crate', 'else', 'enum', 'extern', 'false', 'fn', 'for', 'if', 'impl', 'in',
                  'let', 'loop', 'match', 'mod', 'move', 'mut', 'pub', 'ref', 'return', 'self', 'Self', 'static', 'struct', 'super',
                  'trait', 'true', 'type', 'unsafe', 'use', 'where', 'while', 'async', 'await', 'dyn', 'abstract', 'become', 'box',
@@ -1667,7 +1671,7 @@ class Generator:
                 call_args = (['crate::here()'] if has_key and kind != 'setting' else ['key'] if has_key else []) + self_c + (['m'] if kind == 'setting' else []) + args
                 pub = 'pub ' if kind == '' else ''
                 lets = [p for p in pre if any(f'let {d.split(":")[0]} =' in p for d in decls)]
-                body = ['let mut keep = Keep::default();'] if lets or any('keep.' in a for a in args) else []
+                body = ['let mut keep = Keep::default();'] if lets or any('keep.' in a or '(&mut keep)' in a for a in args) else []
                 body += lets
                 rt = ''
                 if kind == 'setting':
@@ -1929,6 +1933,8 @@ class Generator:
                 return 'impl crate::ToKey', '{x}.to_key()'
             if t in handles:
                 return handles[t], '{x}.0'
+            if base in RUST_HANDLES and t.endswith('*'):
+                return f'impl crate::Handle<sys::{base}>', '{x}.hold(&mut {keep})'
             if t in constants:
                 return f'impl Into<sys::{t}>', '{x}.into()'
             opt = structs.get(t)
@@ -2577,6 +2583,33 @@ def generate(library, db):
                      f'{len(g.enums)} enums, {len(g.callback_types)} callback types; {len(set(g.skipped))} skipped')
 
 
+# Functions a binding has no use for: another call it has does the same and more.
+COVERED_BY = {
+    'Rust': {
+        'kiln_player_set_media_items': 'kiln_player_set_media_items_with_drm', 'kiln_player_add_media_items': 'kiln_player_add_media_items_with_drm',
+        'kiln_remember_configured_camera': 'kiln_remember_camera_with_view_port', 'kiln_remember_camera_with_constraints': 'kiln_remember_camera_with_view_port',
+        'kiln_remember_camera_with_resolutions': 'kiln_remember_camera_with_view_port',
+        'kiln_remember_video_camera_with_constraints': 'kiln_remember_video_camera_with_view_port',
+        'kiln_camera_take_picture_to': 'kiln_camera_take_picture_to_with_metadata',
+    },
+    'kiln++': {},
+}
+
+
+def missing_languages():
+    """The C functions that Rust or kiln++ do not reach: what one language can do, all can."""
+    def names(pattern, regex=r'\bkiln_\w+'):
+        return {n for f in glob.glob(os.path.join(ROOT, pattern))
+                for n in re.findall(regex, re.sub(r'/\*.*?\*/|//[^\n]*', '', open(f, encoding='utf-8').read(), flags=re.S))}
+    functions = {n for n in names('include/kiln/*.h', r'KILN_API[^;(]*?\b(kiln_\w+)\s*\(') if not n.endswith('_init')}
+    out = []
+    for language, pattern in (('Rust', 'bindings/rust/kiln/src/*.rs'), ('kiln++', 'include/kiln/*.hpp')):
+        used, covered = names(pattern), COVERED_BY[language]
+        out += [f'{n} has no {language} form' for n in sorted(functions - used) if covered.get(n) not in used]
+        out += [f'{n} is listed in COVERED_BY for {language}, which has it' for n in sorted(covered.keys() & used)]
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--build', default=os.path.join(ROOT, 'build/host'))
@@ -2597,6 +2630,10 @@ def main():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
         print(line)
+    if args.check:
+        missing = missing_languages()
+        if missing:
+            sys.exit('Every feature must be there in C, kiln++ and Rust:\n' + '\n'.join(missing))
     if stale:
         sys.exit('Generated bindings are stale; rerun tools/gen-capi:\n' + '\n'.join(stale))
 

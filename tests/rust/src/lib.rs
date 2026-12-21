@@ -1,5 +1,6 @@
 //! Content written with the kiln crate, which tests/RustTests.cpp shows and touches.
 mod parts;
+mod screen;
 
 use kiln::glass::{self, Look};
 use kiln::*;

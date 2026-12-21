@@ -23,6 +23,8 @@
 
 #include <kiln/kiln.h>
 
+#include <algorithm>
+
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -161,6 +163,9 @@ namespace kpp {
             return Shape::adopt(kiln_shape_rounded_corners(topStart, topEnd, bottomEnd, bottomStart));
         }
         inline Shape cut(float dp) { return Shape::adopt(kiln_shape_cut(dp)); }
+        inline Shape cut(float topStart, float topEnd, float bottomEnd, float bottomStart) {
+            return Shape::adopt(kiln_shape_cut_corners(topStart, topEnd, bottomEnd, bottomStart));
+        }
         inline Shape from_polygon(const kiln_rounded_polygon* p, int32_t startAngle = 0) { return Shape::adopt(kiln_shape_from_polygon(p, startAngle)); }
     }
 
@@ -173,6 +178,11 @@ namespace kpp {
         inline ImageBitmap from_asset(const char* path) { return ImageBitmap::adopt(kiln_image_bitmap_from_asset(path)); }
         inline ImageBitmap decode(const uint8_t* bytes, size_t length) { return ImageBitmap::adopt(kiln_image_bitmap_decode(bytes, length)); }
         inline ImageBitmap from_pixels(int32_t w, int32_t h, const uint32_t* argb) { return ImageBitmap::adopt(kiln_image_bitmap_from_pixels(w, h, argb)); }
+        // Pixels.
+        inline kiln_int_size size(const kiln_image_bitmap* b) { return { kiln_image_bitmap_width(b), kiln_image_bitmap_height(b) }; }
+        // One of the app's drawables; empty when there is no such one.
+        inline ImageBitmap from_resource(const char* name) { return ImageBitmap::adopt(kiln_image_resource(name)); }
+        inline ImageVector vector_from_resource(const char* name) { return ImageVector::adopt(kiln_vector_resource(name)); }
         // A vector icon from SVG path data (24 dp, viewport 24 by default).
         inline ImageVector vector(std::initializer_list<const char*> paths, float size = 24, float viewport = 24, bool autoMirror = false) {
             std::vector<const char*> p(paths);
@@ -186,6 +196,11 @@ namespace kpp {
         inline WindowInsets of(kiln_window_insets_type t) { return WindowInsets::adopt(kiln_window_insets_of(t)); }
         inline WindowInsets fixed(float l, float t, float r, float b) { return WindowInsets::adopt(kiln_window_insets_fixed(l, t, r, b)); }
         inline WindowInsets only(const kiln_window_insets* i, uint32_t sides) { return WindowInsets::adopt(kiln_window_insets_only(i, sides)); }
+        // The two together on each side.
+        inline WindowInsets add(const kiln_window_insets* a, const kiln_window_insets* b) { return WindowInsets::adopt(kiln_window_insets_add(a, b)); }
+        // What is left of `a` after `b`.
+        inline WindowInsets exclude(const kiln_window_insets* a, const kiln_window_insets* b) { return WindowInsets::adopt(kiln_window_insets_exclude(a, b)); }
+        // The larger of the two on each side.
         inline WindowInsets union_of(const kiln_window_insets* a, const kiln_window_insets* b) { return WindowInsets::adopt(kiln_window_insets_union(a, b)); }
     }
 
@@ -487,6 +502,15 @@ namespace kpp {
     };
     inline bool check_self_permission(const char* permission) { return kiln_check_self_permission(permission); }
     // A camera with its use cases, remembered at the call; see kiln_remember_camera.
+    // The id of the first camera facing that way (0 front, 1 back, 2 external).
+    inline std::optional<std::string> find_camera(int32_t facing) { return detail::Opt(kiln_find_camera(facing)); }
+    // The frame rates a camera can be asked to keep to.
+    inline std::vector<kiln_camera_frame_rate_range> camera_frame_rate_ranges(const char* camera_id) {
+        std::vector<kiln_camera_frame_rate_range> out(kiln_camera_frame_rate_ranges(camera_id, nullptr, 0));
+        out.resize(std::min(out.size(), kiln_camera_frame_rate_ranges(camera_id, out.data(), out.size())));
+        return out;
+    }
+
     // Main-thread camera topology subscription. Destruction stops future notifications.
     class CameraPresenceSubscription {
     public:
@@ -871,6 +895,15 @@ namespace kpp {
     inline bool write_content(const char* uri, const std::vector<uint8_t>& bytes, const char* mode = "wt") {
         return kiln_content_write(uri, bytes.data(), bytes.size(), mode);
     }
+    // Bytes; nothing when its owner does not say.
+    inline std::optional<int64_t> content_size(const char* uri) { const int64_t n = kiln_content_size(uri); return n >= 0 ? std::optional(n) : std::nullopt; }
+    // Its MIME type.
+    inline std::optional<std::string> content_type(const char* uri) { return detail::Opt(kiln_content_type(uri)); }
+    // A file descriptor that is yours to close; negative when it cannot be opened. mode: "r", "w", "rw".
+    inline int open_content(const char* uri, const char* mode = "r") { return kiln_content_open_fd(uri, mode); }
+    // Keeps the access a picker gave, through restarts.
+    inline bool take_persistable_content(const char* uri, bool read = true, bool write = false) { return kiln_content_take_persistable(uri, read, write); }
+    inline bool release_persistable_content(const char* uri, bool read = true, bool write = false) { return kiln_content_release_persistable(uri, read, write); }
     inline std::string content_display_name(const char* uri) { const char* s = kiln_content_display_name(uri); return s ? s : ""; }
 
     // The activity's launch intent (NULL off Android) and OnNewIntent; see kiln_activity_intent.
@@ -1021,6 +1054,8 @@ namespace kpp {
     inline bool notify(int32_t id, const char* channel, const std::string& title, const std::string& text, const std::string& data = {}) {
         return kiln_notify(id, channel, title.c_str(), text.c_str(), data.c_str());
     }
+    // Whether the user lets the app show notifications.
+    inline bool notifications_enabled() { return kiln_notifications_enabled(); }
     inline void cancel_notification(int32_t id) { kiln_cancel_notification(id); }
 
     // Device; see kiln_vibrate_waveform and the calls after it.
@@ -1028,20 +1063,41 @@ namespace kpp {
         return kiln_vibrate_waveform(timingsMs.data(), amplitudes.empty() ? nullptr : amplitudes.data(), timingsMs.size(), repeat);
     }
     template<typename F> uint64_t sensor_listen(int32_t type, int32_t periodUs, F&& f) { return kiln_sensor_listen(type, periodUs, fn<kiln_fn_sensor>(std::forward<F>(f))); }
+    inline bool has_sensor(int32_t type) { return kiln_has_sensor(type); }
+    // One of VibrationEffect's: 0 click, 1 double click, 2 tick, 5 heavy click.
+    inline bool vibrate_predefined(int32_t effect) { return kiln_vibrate_predefined(effect); }
+    inline void cancel_vibration() { kiln_cancel_vibration(); }
+    // Latitude and longitude, when one is known.
+    inline std::optional<std::pair<double, double>> last_known_location() {
+        std::pair<double, double> at;
+        return kiln_last_known_location(&at.first, &at.second) ? std::optional(at) : std::nullopt;
+    }
+    // BiometricManager.canAuthenticate: 0 when it can. authenticators: 15 strong, 255 strong or weak.
+    inline int32_t can_authenticate(int32_t authenticators = 255) { return kiln_can_authenticate(authenticators); }
     inline void sensor_stop(uint64_t id) { kiln_sensor_stop(id); }
     template<typename F> void current_location(F&& f) { kiln_current_location(fn<kiln_fn_location>(std::forward<F>(f))); }
     template<typename F> void authenticate(const char* title, F&& f, int32_t authenticators = 0) {
         kiln_authenticate(title, nullptr, nullptr, authenticators, fn<kiln_fn_biometric>(std::forward<F>(f)));
     }
 
-    // Background work; see kiln_work_enqueue. f(name, input, attempt, done) answers with
-    // kiln_work_complete(done, ...).
+    // A worker's answer: complete() it once, from any thread.
+    class WorkDone {
+    public:
+        WorkDone(kiln_work_done* d) : m_D(d) {}
+        operator kiln_work_done*() const { return m_D; }
+        void complete(kiln_work_result result = KILN_WORK_SUCCESS) const { kiln_work_complete(m_D, result); }
+    private:
+        kiln_work_done* m_D;
+    };
+    // Background work; see kiln_work_enqueue. f(name, input, attempt, WorkDone).
     template<typename F> void register_worker(const char* name, F&& f) {
         kiln_work_register_worker(name, fn<kiln_fn_worker>(std::forward<F>(f)));
     }
     inline void enqueue_work(const char* name, const kiln_work_request& request, bool keepExisting = false) {
         kiln_work_enqueue(name, &request, keepExisting);
     }
+    inline void cancel_all_work() { kiln_work_cancel_all(); }
+    inline bool work_is_scheduled(const char* name) { return kiln_work_is_scheduled(name); }
     inline void cancel_work(const char* name) { kiln_work_cancel(name); }
 
     // Alarms at a time; see kiln_alarm_schedule. f(name, payload, triggerAtMs) runs when it goes off.
@@ -1057,6 +1113,8 @@ namespace kpp {
         a.payload = payload;
         return kiln_alarm_schedule(&a);
     }
+    inline bool can_schedule_exact_alarms() { return kiln_alarm_can_schedule_exact(); }
+    inline void open_exact_alarm_settings() { kiln_alarm_open_exact_settings(); }
     inline void cancel_alarm(const char* name) { kiln_alarm_cancel(name); }
     inline bool alarm_pending(const char* name) { return kiln_alarm_is_pending(name); }
 
@@ -1080,6 +1138,14 @@ namespace kpp {
         template<typename F> void register_action(const char* key, F&& action) {
             kiln_glance_register_action(key, fn<kiln_fn_glance_action>(std::forward<F>(action)));
         }
+        // One of the app's drawables; the description is what a screen reader says.
+        inline void image(const char* drawable, const char* description = nullptr, const kiln_glance_modifier& m = {}) { kiln_glance_image(drawable, description, &m); }
+        inline void spacer(const kiln_glance_modifier& m) { kiln_glance_spacer(&m); }
+        inline void check_box(bool checked, const std::string& text, kiln_glance_action onChange, const kiln_glance_modifier& m = {}) {
+            kiln_glance_check_box(checked, onChange, text.c_str(), &m);
+        }
+        // Asks the launcher to offer the widget to the user; false when it cannot.
+        inline bool request_pin(const char* name) { return kiln_glance_request_pin(name); }
         inline void update_all(const char* name) { kiln_glance_update_all(name); }
     }
 
@@ -1095,6 +1161,8 @@ namespace kpp {
     inline void log_error(const char* tag, const std::string& message) { log(KILN_LOG_ERROR, tag, message); }
     inline void log_debug(const char* tag, const std::string& message) { log(KILN_LOG_DEBUG, tag, message); }
 
+    // A number over time in a system trace.
+    inline void trace_counter(const char* name, int64_t value) { kiln_trace_counter(name, value); }
     // A trace section for the scope (kiln_trace_begin / kiln_trace_end).
     class TraceSection {
     public:
@@ -1137,6 +1205,11 @@ namespace kpp {
         Path& add_rect(kiln_rect r) { kiln_path_add_rect(m_P, r); return *this; }
         Path& add_oval(kiln_rect r) { kiln_path_add_oval(m_P, r); return *this; }
         Path& add_round_rect(kiln_rect r, float radius) { kiln_path_add_round_rect(m_P, r, radius); return *this; }
+        // Part of an oval: degrees, clockwise from the right. move_there starts a new part of the
+        // path; without it a line leads there.
+        Path& arc_to(kiln_rect oval, float start, float sweep, bool move_there = false) { kiln_path_arc_to(m_P, oval, start, sweep, move_there); return *this; }
+        // Empty again.
+        Path& reset() { kiln_path_reset(m_P); return *this; }
         Path& close() { kiln_path_close(m_P); return *this; }
         operator const kiln_path*() const { return m_P; }
     private:
@@ -1243,6 +1316,7 @@ namespace kpp {
 
 }
 
+#include <kiln/kilnpp_scopes.hpp>
 #include <kiln/kilnpp_elements.hpp>
 #include <kiln/kiln_base.hpp>
 

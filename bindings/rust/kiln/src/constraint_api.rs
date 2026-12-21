@@ -60,7 +60,7 @@ built! { GridOptions kiln_constraint_grid_options kiln_constraint_grid_options_i
     pub fn sub_grid_by_column_row(mut self, v: bool) -> Self { self.0.sub_grid_by_column_row = v; self }
 }
 built! { LayoutOptions kiln_constraint_layout_options kiln_constraint_layout_options_init
-    pub fn animation(mut self, v: *const sys::kiln_anim_spec) -> Self { self.0.animation = v; self }
+    pub fn animation(mut self, v: impl crate::Handle<sys::kiln_anim_spec>) -> Self { self.0.animation = v.hold(&mut self.1); self }
     pub fn on_animation_end(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.0.on_animation_end, v.into_callback()); self }
 }
 built! { Size kiln_constraint_size kiln_constraint_size_init
@@ -216,7 +216,7 @@ element! { Layout layout(constraints: *mut sys::kiln_constraint_set) |keep| { co
     |s| sys::kiln_constraint_layout(s.key, s.constraints, s.modifier.raw(), s.content, &s.options) }
 impl Layout {
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
-    pub fn animation(mut self, v: *const sys::kiln_anim_spec) -> Self { self.options.animation = v; self }
+    pub fn animation(mut self, v: impl crate::Handle<sys::kiln_anim_spec>) -> Self { self.options.animation = v.hold(&mut self.keep); self }
     pub fn on_animation_end(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.on_animation_end, v.into_callback()); self }
 }
 element! { MotionLayout motion_layout(start: *mut sys::kiln_constraint_set, end: *mut sys::kiln_constraint_set, progress: impl Num) |keep| { start: *mut sys::kiln_constraint_set = start, end: *mut sys::kiln_constraint_set = end, progress: f32 = progress.num(), content: sys::kiln_constraint_fn_motion = Default::default(), transition: *const std::ffi::c_char = null() }
@@ -236,7 +236,7 @@ element! { SceneLayoutTo scene_layout_to(scene: *mut sys::kiln_constraint_scene,
     |s| sys::kiln_constraint_scene_layout_to(s.key, s.scene, s.set, s.modifier.raw(), s.content, &s.options) }
 impl SceneLayoutTo {
     pub fn content<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_constraint_motion) -> R + 'static) -> Self { put(&mut self.content, v.into_callback()); self }
-    pub fn animation(mut self, v: *const sys::kiln_anim_spec) -> Self { self.options.animation = v; self }
+    pub fn animation(mut self, v: impl crate::Handle<sys::kiln_anim_spec>) -> Self { self.options.animation = v.hold(&mut self.keep); self }
     pub fn on_animation_end(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.on_animation_end, v.into_callback()); self }
 }
 #[track_caller] pub fn carousel_with<R: crate::elements::Shown>(scene: *mut sys::kiln_constraint_scene, count: i32, slots: i32, initial_slot: i32, item: impl FnMut(i32) -> R + 'static, options: impl Into<crate::constraint_api::MotionCarouselOptions>) { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_carousel(crate::here(), scene, count, slots, initial_slot, item.into_callback(), keep.built(options)) } }

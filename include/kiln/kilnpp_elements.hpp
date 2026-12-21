@@ -278,7 +278,7 @@ namespace kpp {
         R scale(float s) const { return scale(s, s); }
         R scale(float x, float y) const { return on(kiln_mod_scale(m(), x, y)); }
         R z_index(float z) const { return on(kiln_mod_z_index(m(), z)); }
-        // on_draw(kiln_draw_scope*) draws below the content.
+        // on_draw(DrawScope) draws below the content.
         R draw_behind(Callback<kiln_fn_draw> on_draw) const { return on(kiln_mod_draw_behind(m(), on_draw.release())); }
         // on_draw draws the content itself with kiln_draw_content.
         R draw_with_content(Callback<kiln_fn_draw> on_draw) const { return on(kiln_mod_draw_with_content(m(), on_draw.release())); }
@@ -308,12 +308,12 @@ namespace kpp {
         // on_change(focused) for the first focus target after it.
         R on_focus_changed(Callback<kiln_fn_bool> on_change) const { return on(kiln_mod_on_focus_changed(m(), on_change.release())); }
 
-        // f(const kiln_layout_coordinates*), valid during the call: where it is, after any move in the window.
+        // f(LayoutCoordinates), valid during the call: where it is, after any move in the window.
         R on_globally_positioned(Callback<kiln_fn_layout_coordinates> f) const { return on(kiln_mod_on_globally_positioned(m(), f.release())); }
         R on_placed(Callback<kiln_fn_layout_coordinates> f) const { return on(kiln_mod_on_placed(m(), f.release())); }
         // f(kiln_int_size) in px.
         R on_size_changed(Callback<kiln_fn_size> f) const { return on(kiln_mod_on_size_changed(m(), f.release())); }
-        // f(kiln_measure_scope*, kiln_measurable*, kiln_int_constraints) -> kiln_measure_result* measures and places what it wraps.
+        // f(MeasureScope, Measurable, kiln_int_constraints) -> MeasureScope::layout(..) measures and places what it wraps.
         R measured_by(Callback<kiln_fn_layout_modifier> f) const { return on(kiln_mod_layout(m(), f.release())); }
         R layout_id(Str id) const { return on(kiln_mod_layout_id(m(), id.c_str())); }
         R test_tag(Str tag) const { return on(kiln_mod_test_tag(m(), tag.c_str())); }
@@ -452,6 +452,7 @@ namespace kpp {
             kiln_lazy_grid_items(m_S, int32_t(count), content.release(), LazyScope::key_of(std::forward<K>(key)), span.release());
         }
         void sticky_header(Callback<kiln_fn_int> content) const { kiln_lazy_grid_sticky_header(m_S, nullptr, content.release()); }
+        void sticky_header(Key key, Callback<kiln_fn_int> content) const { kiln_lazy_grid_sticky_header(m_S, &key.k, content.release()); }
     private:
         kiln_lazy_grid_scope* m_S;
     };
@@ -564,13 +565,15 @@ namespace kpp {
 
         class Text : public Element<Text>, public Styled<Text> {
         public:
-            Text(Words text, const Key& key) : Element(key), m_Text(std::move(text)) {
-                kiln_text_style_options_init(&m_Style);
-                kiln_text_options_init(&m_O);
-            }
+            Text(Words text, const Key& key) : Text(key) { m_Text = std::move(text); }
+            Text(AnnotatedString text, const Key& key) : Text(key) { m_Annotated = std::move(text); }
             ~Text() {
                 const TextStyleRef own = m_Ready ? TextStyleRef() : TextStyleRef::adopt(kiln_text_style_new(&m_Style));
-                kiln_basic_text(m_Key, m_Text.c_str(), m_M, m_Ready ? m_Ready : own.get(), &m_O);
+                const kiln_text_style* style = m_Ready ? m_Ready : own.get();
+                m_O.inline_content = m_Inline.data();
+                m_O.inline_content_count = m_Inline.size();
+                if (m_Annotated) kiln_basic_text_annotated(m_Key, m_Annotated, m_M, style, &m_O);
+                else kiln_basic_text(m_Key, m_Text.c_str(), m_M, style, &m_O);
             }
             // All of a style's settings, in place of those so far.
             Text& style(const TextStyle& s) { m_Style = s.options(); m_Ready = nullptr; return *this; }
@@ -578,15 +581,31 @@ namespace kpp {
             Text& style(const kiln_text_style* s) { m_Ready = s; return *this; }
             // At most `n` lines, the last ending in … when there is more.
             Text& max_lines(int32_t n) { m_O.max_lines = n; m_O.overflow = KILN_TEXT_OVERFLOW_ELLIPSIS; return *this; }
+            Text& single_line() { return max_lines(1); }
             Text& min_lines(int32_t n) { m_O.min_lines = n; return *this; }
             Text& no_wrap() { m_O.soft_wrap = false; return *this; }
             Text& overflow(kiln_text_overflow o) { m_O.overflow = o; return *this; }
+            // f(TextLayout), after each layout.
+            Text& on_text_layout(Callback<kiln_fn_text_layout> f) { detail::put(m_O.on_text_layout, std::move(f)); return *this; }
+            // The element at the place TextBuilder::inline_content(id) made, width x height sp.
+            // content(text) is given the text that stands for it.
+            Text& inline_content(Words id, float width, float height, Callback<kiln_fn_str> content,
+                                 kiln_placeholder_vertical_align align = KILN_PLACEHOLDER_TEXT_CENTER) {
+                m_Inline.push_back({ m_Keep.str(std::move(id)), { width, KILN_TEXT_UNIT_SP }, { height, KILN_TEXT_UNIT_SP }, align, content.release() });
+                return *this;
+            }
         private:
             template<typename> friend class kpp::Styled;
+            explicit Text(const Key& key) : Element(key), m_Text("") {
+                kiln_text_style_options_init(&m_Style);
+                kiln_text_options_init(&m_O);
+            }
             Words m_Text;
+            AnnotatedString m_Annotated;
             kiln_text_style_options m_Style;
             const kiln_text_style* m_Ready = nullptr;
             kiln_text_options m_O;
+            std::vector<kiln_inline_content> m_Inline;
         };
 
         class TextField : public Element<TextField>, public Styled<TextField> {
@@ -655,6 +674,9 @@ namespace kpp {
             AsyncImage& error(const kiln_image_bitmap* b) { m_O.error = b; return *this; }
             // Fades in over `millis` when it was not in memory.
             AsyncImage& crossfade(int32_t millis) { m_O.crossfade_millis = millis; return *this; }
+            // Round corners in the picture itself, px of it.
+            AsyncImage& corner_radius(float px) { m_O.corner_radius = px; return *this; }
+            // The largest circle in its middle.
             AsyncImage& circle_crop() { m_O.circle_crop = true; return *this; }
             // 0: loading, 1: loaded, 2: failed.
             AsyncImage& on_state(Callback<kiln_fn_int> f) { detail::put(m_O.on_state, std::move(f)); return *this; }
@@ -832,14 +854,16 @@ namespace kpp {
     inline elements::StackWithConstraints stack_with_constraints(Callback<kiln_fn_constraints> content, Key key = {}) { return elements::StackWithConstraints(std::move(content), key); }
     // Empty space.
     inline elements::Spacer spacer(Key key = {}) { return elements::Spacer(key); }
-    // A layout of your own: measure(kiln_measure_scope*, kiln_measurable* const*, size_t, kiln_int_constraints)
-    // -> kiln_measure_result* measures and places the content's elements (measure_layout).
+    // A layout of your own: measure(MeasureScope, kiln_measurable* const*, size_t, kiln_int_constraints)
+    // -> MeasureScope::layout(..) measures and places the content's elements (each a Measurable).
     inline elements::Layout layout(Callback<kiln_fn_measure> measure, Key key = {}) { return elements::Layout(std::move(measure), key); }
-    // A drawing: on_draw(kiln_draw_scope*).
+    // A drawing: on_draw(DrawScope).
     inline elements::Canvas canvas(Callback<kiln_fn_draw> on_draw, Key key = {}) { return elements::Canvas(std::move(on_draw), key); }
 
     // Text with a style of its own; m3::text takes the theme's.
     inline elements::Text text(Words text, Key key = {}) { return elements::Text(std::move(text), key); }
+    // The same with styled parts and links (TextBuilder).
+    inline elements::Text text(AnnotatedString text, Key key = {}) { return elements::Text(std::move(text), key); }
     // A place to write, with nothing drawn around it.
     inline elements::TextField text_field(kiln_text_field_state* state, Key key = {}) { return elements::TextField(state, key); }
 

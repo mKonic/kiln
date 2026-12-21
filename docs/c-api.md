@@ -304,6 +304,59 @@ fn content() {
   `fade_in_with(..)` with all of them.
 * Settings that remember something (gestures, drag and drop) take a key in C.
 
+## Text, pictures and lists
+
+Text with bold parts, links or elements in it is made with a builder, and `on_text_layout` tells
+where it went:
+
+```rust
+use kiln::*;
+
+fn welcome() {
+    let t = TextBuilder::new().text("Read the ").link("https://example.com", "guide")
+        .styled(TextStyle::new().bold(), |b| b.text(" first")).build();
+    annotated_text(t).on_text_layout(|l| log!(Info, "Text", "{} lines", l.line_count()));
+}
+```
+
+```cpp
+#include <kiln/kilnpp.hpp>
+
+void welcome() {
+    const auto t = kpp::TextBuilder().text("Read the ").link("https://example.com", "guide")
+        .styled(kpp::TextStyle().bold(), [](kpp::TextBuilder& b) { b.text(" first"); }).build();
+    kpp::text(t).on_text_layout([](kpp::TextLayout l) { kpp::log_info("Text", std::to_string(l.line_count()) + " lines"); });
+}
+```
+
+A list, grid or pager is moved by the state it is given:
+
+```rust
+use kiln::*;
+
+fn rows() {
+    let list = remember_lazy_list_state();
+    lazy_column(|s| s.items(1000, |i| i as i64, |i| text(format!("Row {i}")))).state(list).height(300);
+    text("To the top").on_click(move || list.animate_scroll_to_item(0, 0));
+}
+```
+
+```cpp
+#include <kiln/kilnpp.hpp>
+
+void rows() {
+    const auto list = kpp::remember_lazy_list_state();
+    kpp::lazy_column([](kpp::LazyScope s) { s.items(1000, [](int32_t i) { kpp::text(i); }); }).state(list).height(300);
+    kpp::text("To the top").on_click([=] { list.animate_scroll_to_item(0); });
+}
+```
+
+Drawings and layouts of your own are given a scope with methods. In kiln++, name its type in the
+callback: `kpp::canvas([](kpp::DrawScope d) { d.draw_circle(red, 50, 50, 20); })`, and
+`kpp::MeasureScope`, `kpp::Measurable` and `kpp::LayoutCoordinates` for the others. Pictures, icons,
+insets and animation specs are `ImageBitmap`, `ImageVector`, `WindowInsets` and `AnimSpec` in both;
+a copy shares what it was made from.
+
 ## Screens, data, pages and constraints
 
 What an app adds with a library of its own is there from C, kiln++ and Rust as well:

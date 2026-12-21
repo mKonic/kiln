@@ -1,6 +1,7 @@
 // Navigation, the database, paging, constraint layouts and view models from C (capi/CApiParts.c)
 // and kiln++ (capi/KilnppParts.cpp).
 #include "Check.h"
+#include "capi/LanguageScreen.h"
 
 #include <kiln/kiln_db.h>
 #include <kiln/kiln_nav.h>
@@ -42,6 +43,7 @@ void kpp_parts_insert(const std::string& title, bool fail);
 void kpp_parts_query();
 void kpp_parts_paging();
 void kpp_parts_constraint();
+void kpp_language_screen();
 
 namespace {
     struct Screen {
@@ -212,3 +214,5 @@ TEST(KilnppDatabasePagingAndConstraints) {
     if (a) CHECK_EQ(a->PositionInRoot().x, 40.0f);
     if (a) CHECK_EQ(a->PositionInRoot().y, 40.0f);
 }
+
+TEST(KilnppTextPicturesStatesAndDrawing) { CheckLanguageScreen(kpp_language_screen); }

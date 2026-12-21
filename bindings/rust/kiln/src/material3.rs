@@ -269,7 +269,7 @@ pub trait SheetStateMethods: Copy {
     fn skip_partially_expanded(self) -> bool;
     fn skip_hidden_state(self) -> bool;
     fn confirm(self, v: impl Into<sys::kiln_m3_sheet_value>) -> bool;
-    fn animate_to(self, target: impl Into<sys::kiln_m3_sheet_value>, spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>);
+    fn animate_to(self, target: impl Into<sys::kiln_m3_sheet_value>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>);
     fn positional_threshold_px(self) -> f32;
     fn velocity_threshold_px(self) -> f32;
     fn partially_expanded_deterministic(self) -> bool;
@@ -292,7 +292,7 @@ impl SheetStateMethods for *mut sys::kiln_m3_sheet_state {
     fn skip_partially_expanded(self) -> bool { unsafe { sys::kiln_m3_sheet_state_skip_partially_expanded(self) } }
     fn skip_hidden_state(self) -> bool { unsafe { sys::kiln_m3_sheet_state_skip_hidden_state(self) } }
     fn confirm(self, v: impl Into<sys::kiln_m3_sheet_value>) -> bool { unsafe { sys::kiln_m3_sheet_state_confirm(self, v.into()) } }
-    fn animate_to(self, target: impl Into<sys::kiln_m3_sheet_value>, spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_sheet_state_animate_to(self, target.into(), spec, done.into_callback()) } }
+    fn animate_to(self, target: impl Into<sys::kiln_m3_sheet_value>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_sheet_state_animate_to(self, target.into(), spec.hold(&mut keep), done.into_callback()) } }
     fn positional_threshold_px(self) -> f32 { unsafe { sys::kiln_m3_sheet_state_positional_threshold_px(self) } }
     fn velocity_threshold_px(self) -> f32 { unsafe { sys::kiln_m3_sheet_state_velocity_threshold_px(self) } }
     fn partially_expanded_deterministic(self) -> bool { unsafe { sys::kiln_m3_sheet_state_partially_expanded_deterministic(self) } }
@@ -337,8 +337,8 @@ impl ButtonGroupMenuStateMethods for *mut sys::kiln_m3_button_group_menu_state {
 /// What a `*mut sys::kiln_m3_button_group_scope` can do.
 pub trait ButtonGroupScopeMethods: Copy {
     fn weight(self, m: Modifier, weight: impl Num) -> *const sys::kiln_modifier;
-    fn animate_width_with(self, m: Modifier, interaction_source: *mut sys::kiln_interaction_source, compression_limit: impl Num) -> *const sys::kiln_modifier;
-    fn animate_width(self, m: Modifier, interaction_source: *mut sys::kiln_interaction_source) -> *const sys::kiln_modifier;
+    fn animate_width_with(self, m: Modifier, interaction_source: impl crate::Handle<sys::kiln_interaction_source>, compression_limit: impl Num) -> *const sys::kiln_modifier;
+    fn animate_width(self, m: Modifier, interaction_source: impl crate::Handle<sys::kiln_interaction_source>) -> *const sys::kiln_modifier;
     fn align(self, m: Modifier, alignment: impl Num) -> *const sys::kiln_modifier;
     fn clickable_item_with(self, on_click: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display, icon: impl IntoCallback<sys::kiln_fn>, weight: impl Num, enabled: bool);
     fn clickable_item(self, on_click: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display);
@@ -348,8 +348,8 @@ pub trait ButtonGroupScopeMethods: Copy {
 }
 impl ButtonGroupScopeMethods for *mut sys::kiln_m3_button_group_scope {
     fn weight(self, m: Modifier, weight: impl Num) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_button_group_scope_weight(self, m.0, weight.num()) } }
-    fn animate_width_with(self, m: Modifier, interaction_source: *mut sys::kiln_interaction_source, compression_limit: impl Num) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_button_group_scope_animate_width(self, m.0, interaction_source, sys::kiln_opt_float { set: true, value: compression_limit.num() }) } }
-    fn animate_width(self, m: Modifier, interaction_source: *mut sys::kiln_interaction_source) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_button_group_scope_animate_width(self, m.0, interaction_source, Default::default()) } }
+    fn animate_width_with(self, m: Modifier, interaction_source: impl crate::Handle<sys::kiln_interaction_source>, compression_limit: impl Num) -> *const sys::kiln_modifier { let mut keep = Keep::default(); unsafe { sys::kiln_m3_button_group_scope_animate_width(self, m.0, interaction_source.hold(&mut keep), sys::kiln_opt_float { set: true, value: compression_limit.num() }) } }
+    fn animate_width(self, m: Modifier, interaction_source: impl crate::Handle<sys::kiln_interaction_source>) -> *const sys::kiln_modifier { let mut keep = Keep::default(); unsafe { sys::kiln_m3_button_group_scope_animate_width(self, m.0, interaction_source.hold(&mut keep), Default::default()) } }
     fn align(self, m: Modifier, alignment: impl Num) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_button_group_scope_align(self, m.0, alignment.num()) } }
     fn clickable_item_with(self, on_click: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display, icon: impl IntoCallback<sys::kiln_fn>, weight: impl Num, enabled: bool) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_button_group_scope_clickable_item(self, on_click.into_callback(), keep.str(label.to_string()), icon.into_callback(), weight.num(), enabled) } }
     fn clickable_item(self, on_click: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_button_group_scope_clickable_item(self, on_click.into_callback(), keep.str(label.to_string()), Default::default(), f32::NAN, true) } }
@@ -364,7 +364,7 @@ pub trait CarouselStateMethods: Copy {
     fn scroll_to_item(self, item: i32);
     fn dispatch_raw_delta(self, delta: impl Num) -> f32;
     fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>);
-    fn animate_scroll_to_item(self, item: i32, animation_spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>);
+    fn animate_scroll_to_item(self, item: i32, animation_spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>);
     fn pager_state(self) -> *mut sys::kiln_pager_state;
     fn pager_state_2(self) -> *mut sys::kiln_pager_state;
 }
@@ -374,7 +374,7 @@ impl CarouselStateMethods for *mut sys::kiln_m3_carousel_state {
     fn scroll_to_item(self, item: i32) { unsafe { sys::kiln_m3_carousel_state_scroll_to_item(self, item) } }
     fn dispatch_raw_delta(self, delta: impl Num) -> f32 { unsafe { sys::kiln_m3_carousel_state_dispatch_raw_delta(self, delta.num()) } }
     fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_carousel_state_scroll(self, block.into_callback(), priority, done.into_callback()) } }
-    fn animate_scroll_to_item(self, item: i32, animation_spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_carousel_state_animate_scroll_to_item(self, item, animation_spec, done.into_callback()) } }
+    fn animate_scroll_to_item(self, item: i32, animation_spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_carousel_state_animate_scroll_to_item(self, item, animation_spec.hold(&mut keep), done.into_callback()) } }
     fn pager_state(self) -> *mut sys::kiln_pager_state { unsafe { sys::kiln_m3_carousel_state_pager_state(self) } }
     fn pager_state_2(self) -> *mut sys::kiln_pager_state { unsafe { sys::kiln_m3_carousel_state_pager_state_2(self) } }
 }
@@ -576,7 +576,7 @@ pub trait DrawerStateMethods: Copy {
     fn current_offset(self) -> f32;
     fn open(self, done: impl IntoCallback<sys::kiln_fn>);
     fn close(self, done: impl IntoCallback<sys::kiln_fn>);
-    fn animate_to(self, target: impl Into<sys::kiln_m3_drawer_value>, spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>);
+    fn animate_to(self, target: impl Into<sys::kiln_m3_drawer_value>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>);
     fn snap_to(self, target: impl Into<sys::kiln_m3_drawer_value>, done: impl IntoCallback<sys::kiln_fn>);
     fn confirm(self, v: impl Into<sys::kiln_m3_drawer_value>) -> bool;
 }
@@ -589,7 +589,7 @@ impl DrawerStateMethods for *mut sys::kiln_m3_drawer_state {
     fn current_offset(self) -> f32 { unsafe { sys::kiln_m3_drawer_state_current_offset(self) } }
     fn open(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_drawer_state_open(self, done.into_callback()) } }
     fn close(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_drawer_state_close(self, done.into_callback()) } }
-    fn animate_to(self, target: impl Into<sys::kiln_m3_drawer_value>, spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_drawer_state_animate_to(self, target.into(), spec, done.into_callback()) } }
+    fn animate_to(self, target: impl Into<sys::kiln_m3_drawer_value>, spec: impl crate::Handle<sys::kiln_anim_spec>, done: impl IntoCallback<sys::kiln_fn>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_drawer_state_animate_to(self, target.into(), spec.hold(&mut keep), done.into_callback()) } }
     fn snap_to(self, target: impl Into<sys::kiln_m3_drawer_value>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_drawer_state_snap_to(self, target.into(), done.into_callback()) } }
     fn confirm(self, v: impl Into<sys::kiln_m3_drawer_value>) -> bool { unsafe { sys::kiln_m3_drawer_state_confirm(self, v.into()) } }
 }
@@ -1003,7 +1003,7 @@ impl TopAppBar {
     pub fn subtitle(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.subtitle, v.into_callback()); self }
     pub fn title_horizontal_alignment(mut self, v: impl Num) -> Self { self.options.title_horizontal_alignment = v.num(); self }
     pub fn expanded_height(mut self, v: impl Num) -> Self { self.options.expanded_height = v.num(); self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_top_app_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_top_app_bar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
@@ -1016,7 +1016,7 @@ impl CenterAlignedTopAppBar {
     pub fn subtitle(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.subtitle, v.into_callback()); self }
     pub fn title_horizontal_alignment(mut self, v: impl Num) -> Self { self.options.title_horizontal_alignment = v.num(); self }
     pub fn expanded_height(mut self, v: impl Num) -> Self { self.options.expanded_height = v.num(); self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_top_app_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_top_app_bar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
@@ -1030,7 +1030,7 @@ impl MediumTopAppBar {
     pub fn title_horizontal_alignment(mut self, v: impl Num) -> Self { self.options.title_horizontal_alignment = v.num(); self }
     pub fn collapsed_height(mut self, v: impl Num) -> Self { self.options.collapsed_height = v.num(); self }
     pub fn expanded_height(mut self, v: impl Num) -> Self { self.options.expanded_height = v.num(); self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_top_app_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_top_app_bar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
 }
@@ -1043,7 +1043,7 @@ impl MediumFlexibleTopAppBar {
     pub fn title_horizontal_alignment(mut self, v: impl Num) -> Self { self.options.title_horizontal_alignment = v.num(); self }
     pub fn collapsed_height(mut self, v: impl Num) -> Self { self.options.collapsed_height = v.num(); self }
     pub fn expanded_height(mut self, v: impl Num) -> Self { self.options.expanded_height = v.num(); self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_top_app_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_top_app_bar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
 }
@@ -1056,7 +1056,7 @@ impl LargeTopAppBar {
     pub fn title_horizontal_alignment(mut self, v: impl Num) -> Self { self.options.title_horizontal_alignment = v.num(); self }
     pub fn collapsed_height(mut self, v: impl Num) -> Self { self.options.collapsed_height = v.num(); self }
     pub fn expanded_height(mut self, v: impl Num) -> Self { self.options.expanded_height = v.num(); self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_top_app_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_top_app_bar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
 }
@@ -1069,7 +1069,7 @@ impl LargeFlexibleTopAppBar {
     pub fn title_horizontal_alignment(mut self, v: impl Num) -> Self { self.options.title_horizontal_alignment = v.num(); self }
     pub fn collapsed_height(mut self, v: impl Num) -> Self { self.options.collapsed_height = v.num(); self }
     pub fn expanded_height(mut self, v: impl Num) -> Self { self.options.expanded_height = v.num(); self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_top_app_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_top_app_bar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
 }
@@ -1082,7 +1082,7 @@ impl TwoRowsTopAppBar {
     pub fn title_horizontal_alignment(mut self, v: impl Num) -> Self { self.options.title_horizontal_alignment = v.num(); self }
     pub fn collapsed_height(mut self, v: impl Num) -> Self { self.options.collapsed_height = v.num(); self }
     pub fn expanded_height(mut self, v: impl Num) -> Self { self.options.expanded_height = v.num(); self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_top_app_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_top_app_bar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
 }
@@ -1129,7 +1129,7 @@ impl BottomAppBar {
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = v.num(); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_bottom_app_bar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
 }
 element! { BottomAppBarContent bottom_app_bar_content() |keep| { options: sys::kiln_m3_bottom_app_bar_options = init(sys::kiln_m3_bottom_app_bar_options_init), content: sys::kiln_fn = Default::default() }
@@ -1139,7 +1139,7 @@ impl BottomAppBarContent {
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = v.num(); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_bottom_app_bar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
@@ -1151,7 +1151,7 @@ impl FlexibleBottomAppBar {
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
     pub fn horizontal_arrangement(mut self, v: crate::Arrange) -> Self { self.options.horizontal_arrangement = v.c(); self }
     pub fn expanded_height(mut self, v: impl Num) -> Self { self.options.expanded_height = v.num(); self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_bottom_app_bar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
@@ -1164,7 +1164,7 @@ impl IconButton {
     pub fn shapes(mut self, v: sys::kiln_m3_icon_button_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_icon_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { FilledIconButton filled_icon_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_icon_button_options = init(sys::kiln_m3_icon_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -1176,7 +1176,7 @@ impl FilledIconButton {
     pub fn shapes(mut self, v: sys::kiln_m3_icon_button_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_icon_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { FilledTonalIconButton filled_tonal_icon_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_icon_button_options = init(sys::kiln_m3_icon_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -1188,7 +1188,7 @@ impl FilledTonalIconButton {
     pub fn shapes(mut self, v: sys::kiln_m3_icon_button_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_icon_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { OutlinedIconButton outlined_icon_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_icon_button_options = init(sys::kiln_m3_icon_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -1200,7 +1200,7 @@ impl OutlinedIconButton {
     pub fn shapes(mut self, v: sys::kiln_m3_icon_button_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_icon_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { IconToggleButton icon_toggle_button(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_icon_toggle_button_options = init(sys::kiln_m3_icon_toggle_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -1212,7 +1212,7 @@ impl IconToggleButton {
     pub fn shapes(mut self, v: sys::kiln_m3_icon_toggle_button_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_icon_toggle_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { FilledIconToggleButton filled_icon_toggle_button(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_icon_toggle_button_options = init(sys::kiln_m3_icon_toggle_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -1224,7 +1224,7 @@ impl FilledIconToggleButton {
     pub fn shapes(mut self, v: sys::kiln_m3_icon_toggle_button_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_icon_toggle_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { FilledTonalIconToggleButton filled_tonal_icon_toggle_button(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_icon_toggle_button_options = init(sys::kiln_m3_icon_toggle_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -1236,7 +1236,7 @@ impl FilledTonalIconToggleButton {
     pub fn shapes(mut self, v: sys::kiln_m3_icon_toggle_button_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_icon_toggle_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { OutlinedIconToggleButton outlined_icon_toggle_button(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_icon_toggle_button_options = init(sys::kiln_m3_icon_toggle_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -1248,7 +1248,7 @@ impl OutlinedIconToggleButton {
     pub fn shapes(mut self, v: sys::kiln_m3_icon_toggle_button_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_icon_toggle_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
@@ -1581,7 +1581,7 @@ impl AppBarOverflowIndicator {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_icon_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn badge_defaults_container_color() -> sys::kiln_color {
@@ -1748,7 +1748,7 @@ impl Button {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { ElevatedButton elevated_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_button_options = init(sys::kiln_m3_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -1762,7 +1762,7 @@ impl ElevatedButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { FilledTonalButton filled_tonal_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_button_options = init(sys::kiln_m3_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -1776,7 +1776,7 @@ impl FilledTonalButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { OutlinedButton outlined_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_button_options = init(sys::kiln_m3_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -1790,7 +1790,7 @@ impl OutlinedButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { TextButton text_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_button_options = init(sys::kiln_m3_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -1804,7 +1804,7 @@ impl TextButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
@@ -2015,7 +2015,7 @@ impl ToggleButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { ElevatedToggleButton elevated_toggle_button(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_toggle_button_options = init(sys::kiln_m3_toggle_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -2030,7 +2030,7 @@ impl ElevatedToggleButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { FilledTonalToggleButton filled_tonal_toggle_button(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_toggle_button_options = init(sys::kiln_m3_toggle_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -2045,7 +2045,7 @@ impl FilledTonalToggleButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { OutlinedToggleButton outlined_toggle_button(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_toggle_button_options = init(sys::kiln_m3_toggle_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -2060,7 +2060,7 @@ impl OutlinedToggleButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
@@ -2235,7 +2235,7 @@ impl ButtonGroupDefaultsOverflowIndicator {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_icon_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { ButtonGroup button_group(overflow_indicator: impl IntoCallback<sys::kiln_m3_fn_button_group_menu_state>) |keep| { overflow_indicator: sys::kiln_m3_fn_button_group_menu_state = overflow_indicator.into_callback(), content: sys::kiln_m3_fn_button_group_scope = Default::default(), options: sys::kiln_m3_button_group_options = init(sys::kiln_m3_button_group_options_init) }
     |s| sys::kiln_m3_button_group(s.key, s.overflow_indicator, s.modifier.raw(), s.content, &s.options) }
@@ -2257,7 +2257,7 @@ impl Card {
     pub fn colors(mut self, v: sys::kiln_m3_card_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn elevation(mut self, v: sys::kiln_m3_card_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { CardOnClick card_on_click() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_card_options = init(sys::kiln_m3_card_options_init), content: sys::kiln_fn = Default::default() }
@@ -2269,7 +2269,7 @@ impl CardOnClick {
     pub fn colors(mut self, v: sys::kiln_m3_card_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn elevation(mut self, v: sys::kiln_m3_card_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { ElevatedCard elevated_card() |keep| { options: sys::kiln_m3_card_options = init(sys::kiln_m3_card_options_init), content: sys::kiln_fn = Default::default() }
@@ -2280,7 +2280,7 @@ impl ElevatedCard {
     pub fn colors(mut self, v: sys::kiln_m3_card_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn elevation(mut self, v: sys::kiln_m3_card_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { ElevatedCardOnClick elevated_card_on_click() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_card_options = init(sys::kiln_m3_card_options_init), content: sys::kiln_fn = Default::default() }
@@ -2292,7 +2292,7 @@ impl ElevatedCardOnClick {
     pub fn colors(mut self, v: sys::kiln_m3_card_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn elevation(mut self, v: sys::kiln_m3_card_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { OutlinedCard outlined_card() |keep| { options: sys::kiln_m3_card_options = init(sys::kiln_m3_card_options_init), content: sys::kiln_fn = Default::default() }
@@ -2303,7 +2303,7 @@ impl OutlinedCard {
     pub fn colors(mut self, v: sys::kiln_m3_card_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn elevation(mut self, v: sys::kiln_m3_card_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { OutlinedCardOnClick outlined_card_on_click() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_card_options = init(sys::kiln_m3_card_options_init), content: sys::kiln_fn = Default::default() }
@@ -2315,7 +2315,7 @@ impl OutlinedCardOnClick {
     pub fn colors(mut self, v: sys::kiln_m3_card_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn elevation(mut self, v: sys::kiln_m3_card_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
@@ -2486,7 +2486,7 @@ impl Checkbox {
     pub fn colors(mut self, v: sys::kiln_m3_checkbox_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn checkmark_stroke(mut self, v: sys::kiln_stroke) -> Self { self.options.checkmark_stroke = self.keep.put(v); self }
     pub fn outline_stroke(mut self, v: sys::kiln_stroke) -> Self { self.options.outline_stroke = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { TriStateCheckbox tri_state_checkbox(state: impl Into<sys::kiln_toggleable_state>) |keep| { state: sys::kiln_toggleable_state = state.into(), on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_checkbox_options = init(sys::kiln_m3_checkbox_options_init) }
     |s| sys::kiln_m3_tri_state_checkbox(s.key, s.state, s.on_click, s.modifier.raw(), &s.options) }
@@ -2496,7 +2496,7 @@ impl TriStateCheckbox {
     pub fn colors(mut self, v: sys::kiln_m3_checkbox_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn checkmark_stroke(mut self, v: sys::kiln_stroke) -> Self { self.options.checkmark_stroke = self.keep.put(v); self }
     pub fn outline_stroke(mut self, v: sys::kiln_stroke) -> Self { self.options.outline_stroke = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn checkbox_defaults_colors() -> sys::kiln_m3_checkbox_colors {
@@ -2533,7 +2533,7 @@ impl AssistChip {
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn horizontal_arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.horizontal_arrangement = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { ElevatedAssistChip elevated_assist_chip(label: impl IntoCallback<sys::kiln_fn>) |keep| { on_click: sys::kiln_fn = Default::default(), label: sys::kiln_fn = label.into_callback(), options: sys::kiln_m3_chip_options = init(sys::kiln_m3_chip_options_init) }
     |s| sys::kiln_m3_elevated_assist_chip(s.key, s.on_click, s.label, s.modifier.raw(), &s.options) }
@@ -2548,7 +2548,7 @@ impl ElevatedAssistChip {
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn horizontal_arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.horizontal_arrangement = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { SuggestionChip suggestion_chip(label: impl IntoCallback<sys::kiln_fn>) |keep| { on_click: sys::kiln_fn = Default::default(), label: sys::kiln_fn = label.into_callback(), options: sys::kiln_m3_chip_options = init(sys::kiln_m3_chip_options_init) }
     |s| sys::kiln_m3_suggestion_chip(s.key, s.on_click, s.label, s.modifier.raw(), &s.options) }
@@ -2563,7 +2563,7 @@ impl SuggestionChip {
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn horizontal_arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.horizontal_arrangement = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { ElevatedSuggestionChip elevated_suggestion_chip(label: impl IntoCallback<sys::kiln_fn>) |keep| { on_click: sys::kiln_fn = Default::default(), label: sys::kiln_fn = label.into_callback(), options: sys::kiln_m3_chip_options = init(sys::kiln_m3_chip_options_init) }
     |s| sys::kiln_m3_elevated_suggestion_chip(s.key, s.on_click, s.label, s.modifier.raw(), &s.options) }
@@ -2578,7 +2578,7 @@ impl ElevatedSuggestionChip {
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn horizontal_arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.horizontal_arrangement = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { FilterChip filter_chip(selected: bool, label: impl IntoCallback<sys::kiln_fn>) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), label: sys::kiln_fn = label.into_callback(), options: sys::kiln_m3_selectable_chip_options = init(sys::kiln_m3_selectable_chip_options_init) }
     |s| sys::kiln_m3_filter_chip(s.key, s.selected, s.on_click, s.label, s.modifier.raw(), &s.options) }
@@ -2595,7 +2595,7 @@ impl FilterChip {
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn horizontal_arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.horizontal_arrangement = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { ElevatedFilterChip elevated_filter_chip(selected: bool, label: impl IntoCallback<sys::kiln_fn>) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), label: sys::kiln_fn = label.into_callback(), options: sys::kiln_m3_selectable_chip_options = init(sys::kiln_m3_selectable_chip_options_init) }
     |s| sys::kiln_m3_elevated_filter_chip(s.key, s.selected, s.on_click, s.label, s.modifier.raw(), &s.options) }
@@ -2612,7 +2612,7 @@ impl ElevatedFilterChip {
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn horizontal_arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.horizontal_arrangement = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { InputChip input_chip(selected: bool, label: impl IntoCallback<sys::kiln_fn>) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), label: sys::kiln_fn = label.into_callback(), options: sys::kiln_m3_selectable_chip_options = init(sys::kiln_m3_selectable_chip_options_init) }
     |s| sys::kiln_m3_input_chip(s.key, s.selected, s.on_click, s.label, s.modifier.raw(), &s.options) }
@@ -2629,7 +2629,7 @@ impl InputChip {
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn horizontal_arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.horizontal_arrangement = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn assist_chip_defaults_horizontal_arrangement(spacing: f32) -> sys::kiln_arrangement {
@@ -2964,7 +2964,7 @@ pub fn text_field_defaults_tonal_colors() -> sys::kiln_m3_text_field_colors {
 element! { TextFieldDefaultsContainer text_field_defaults_container(enabled: bool, is_error: bool, focused_indicator_line_thickness: impl Num, unfocused_indicator_line_thickness: impl Num) |keep| { enabled: bool = enabled, is_error: bool = is_error, interaction_source: *mut sys::kiln_interaction_source = null_mut(), colors: *const sys::kiln_m3_text_field_colors = null(), shape: *const sys::kiln_shape = null(), focused_indicator_line_thickness: f32 = focused_indicator_line_thickness.num(), unfocused_indicator_line_thickness: f32 = unfocused_indicator_line_thickness.num() }
     |s| sys::kiln_m3_text_field_defaults_container(s.key, s.enabled, s.is_error, s.interaction_source, s.modifier.raw(), s.colors, s.shape, s.focused_indicator_line_thickness, s.unfocused_indicator_line_thickness) }
 impl TextFieldDefaultsContainer {
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.interaction_source = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_text_field_colors) -> Self { self.colors = self.keep.put(v); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.shape = self.keep.shape(v); self }
 }
@@ -3003,7 +3003,7 @@ pub fn outlined_text_field_defaults_tonal_colors() -> sys::kiln_m3_text_field_co
 element! { OutlinedTextFieldDefaultsContainer outlined_text_field_defaults_container(enabled: bool, is_error: bool, focused_border_thickness: impl Num, unfocused_border_thickness: impl Num) |keep| { enabled: bool = enabled, is_error: bool = is_error, interaction_source: *mut sys::kiln_interaction_source = null_mut(), colors: *const sys::kiln_m3_text_field_colors = null(), shape: *const sys::kiln_shape = null(), focused_border_thickness: f32 = focused_border_thickness.num(), unfocused_border_thickness: f32 = unfocused_border_thickness.num() }
     |s| sys::kiln_m3_outlined_text_field_defaults_container(s.key, s.enabled, s.is_error, s.interaction_source, s.modifier.raw(), s.colors, s.shape, s.focused_border_thickness, s.unfocused_border_thickness) }
 impl OutlinedTextFieldDefaultsContainer {
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.interaction_source = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_text_field_colors) -> Self { self.colors = self.keep.put(v); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.shape = self.keep.shape(v); self }
 }
@@ -3041,7 +3041,7 @@ impl TextField {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_text_field_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { OutlinedTextField outlined_text_field(state: crate::TextFieldState) |keep| { state: *mut sys::kiln_text_field_state = state.0, options: sys::kiln_m3_text_field_options = init(sys::kiln_m3_text_field_options_init) }
     |s| sys::kiln_m3_outlined_text_field(s.key, s.state, s.modifier.raw(), &s.options) }
@@ -3069,7 +3069,7 @@ impl OutlinedTextField {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_text_field_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { SecureTextField secure_text_field(state: crate::TextFieldState) |keep| { state: *mut sys::kiln_text_field_state = state.0, options: sys::kiln_m3_secure_text_field_options = init(sys::kiln_m3_secure_text_field_options_init) }
     |s| sys::kiln_m3_secure_text_field(s.key, s.state, s.modifier.raw(), &s.options) }
@@ -3094,7 +3094,7 @@ impl SecureTextField {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_text_field_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { OutlinedSecureTextField outlined_secure_text_field(state: crate::TextFieldState) |keep| { state: *mut sys::kiln_text_field_state = state.0, options: sys::kiln_m3_secure_text_field_options = init(sys::kiln_m3_secure_text_field_options_init) }
     |s| sys::kiln_m3_outlined_secure_text_field(s.key, s.state, s.modifier.raw(), &s.options) }
@@ -3119,7 +3119,7 @@ impl OutlinedSecureTextField {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_text_field_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn make_selectable_dates(is_selectable_date: impl IntoCallback<sys::kiln_m3_fn_long_to_bool>, is_selectable_year: impl IntoCallback<sys::kiln_m3_fn_int_to_bool>) -> *mut sys::kiln_m3_selectable_dates {
@@ -3264,7 +3264,7 @@ impl VerticalDragHandle {
     pub fn sizes(mut self, v: sys::kiln_m3_drag_handle_sizes) -> Self { self.options.sizes = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_drag_handle_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn shapes(mut self, v: sys::kiln_m3_drag_handle_shapes) -> Self { self.options.shapes = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn baseline_tonal_palette() -> sys::kiln_m3_tonal_palette {
@@ -3353,7 +3353,7 @@ impl FloatingActionButton {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SmallFloatingActionButton small_floating_action_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_floating_action_button_options = init(sys::kiln_m3_floating_action_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -3364,7 +3364,7 @@ impl SmallFloatingActionButton {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { MediumFloatingActionButton medium_floating_action_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_floating_action_button_options = init(sys::kiln_m3_floating_action_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -3375,7 +3375,7 @@ impl MediumFloatingActionButton {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { LargeFloatingActionButton large_floating_action_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_floating_action_button_options = init(sys::kiln_m3_floating_action_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -3386,7 +3386,7 @@ impl LargeFloatingActionButton {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { ExtendedFloatingActionButton extended_floating_action_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_floating_action_button_options = init(sys::kiln_m3_floating_action_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -3397,7 +3397,7 @@ impl ExtendedFloatingActionButton {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SmallExtendedFloatingActionButton small_extended_floating_action_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_floating_action_button_options = init(sys::kiln_m3_floating_action_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -3408,7 +3408,7 @@ impl SmallExtendedFloatingActionButton {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { MediumExtendedFloatingActionButton medium_extended_floating_action_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_floating_action_button_options = init(sys::kiln_m3_floating_action_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -3419,7 +3419,7 @@ impl MediumExtendedFloatingActionButton {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { LargeExtendedFloatingActionButton large_extended_floating_action_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_floating_action_button_options = init(sys::kiln_m3_floating_action_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -3430,7 +3430,7 @@ impl LargeExtendedFloatingActionButton {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { ExtendedFloatingActionButtonText extended_floating_action_button_text(text: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn>, expanded: bool) |keep| { text: sys::kiln_fn = text.into_callback(), icon: sys::kiln_fn = icon.into_callback(), on_click: sys::kiln_fn = Default::default(), expanded: bool = expanded, options: sys::kiln_m3_floating_action_button_options = init(sys::kiln_m3_floating_action_button_options_init) }
@@ -3441,7 +3441,7 @@ impl ExtendedFloatingActionButtonText {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { SmallExtendedFloatingActionButtonText small_extended_floating_action_button_text(text: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn>, expanded: bool) |keep| { text: sys::kiln_fn = text.into_callback(), icon: sys::kiln_fn = icon.into_callback(), on_click: sys::kiln_fn = Default::default(), expanded: bool = expanded, options: sys::kiln_m3_floating_action_button_options = init(sys::kiln_m3_floating_action_button_options_init) }
     |s| sys::kiln_m3_small_extended_floating_action_button_text(s.key, s.text, s.icon, s.on_click, s.modifier.raw(), s.expanded, &s.options) }
@@ -3451,7 +3451,7 @@ impl SmallExtendedFloatingActionButtonText {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { MediumExtendedFloatingActionButtonText medium_extended_floating_action_button_text(text: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn>, expanded: bool) |keep| { text: sys::kiln_fn = text.into_callback(), icon: sys::kiln_fn = icon.into_callback(), on_click: sys::kiln_fn = Default::default(), expanded: bool = expanded, options: sys::kiln_m3_floating_action_button_options = init(sys::kiln_m3_floating_action_button_options_init) }
     |s| sys::kiln_m3_medium_extended_floating_action_button_text(s.key, s.text, s.icon, s.on_click, s.modifier.raw(), s.expanded, &s.options) }
@@ -3461,7 +3461,7 @@ impl MediumExtendedFloatingActionButtonText {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { LargeExtendedFloatingActionButtonText large_extended_floating_action_button_text(text: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn>, expanded: bool) |keep| { text: sys::kiln_fn = text.into_callback(), icon: sys::kiln_fn = icon.into_callback(), on_click: sys::kiln_fn = Default::default(), expanded: bool = expanded, options: sys::kiln_m3_floating_action_button_options = init(sys::kiln_m3_floating_action_button_options_init) }
     |s| sys::kiln_m3_large_extended_floating_action_button_text(s.key, s.text, s.icon, s.on_click, s.modifier.raw(), s.expanded, &s.options) }
@@ -3471,7 +3471,7 @@ impl LargeExtendedFloatingActionButtonText {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn floating_action_button_defaults_shape() -> *const sys::kiln_shape {
@@ -3716,7 +3716,7 @@ impl FloatingToolbarDefaultsVibrantFloatingActionButton {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { FloatingToolbarDefaultsStandardFloatingActionButton floating_toolbar_defaults_standard_floating_action_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_floating_action_button_options = init(sys::kiln_m3_floating_action_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -3727,7 +3727,7 @@ impl FloatingToolbarDefaultsStandardFloatingActionButton {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn elevation(mut self, v: sys::kiln_m3_floating_action_button_elevation) -> Self { self.options.elevation = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
@@ -3769,7 +3769,7 @@ impl HorizontalFloatingToolbarFloatingActionButton {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn horizontal_fab_position(mut self, v: impl Into<sys::kiln_m3_floating_toolbar_horizontal_fab_position>) -> Self { self.options.horizontal_fab_position = v.into(); self }
     pub fn vertical_fab_position(mut self, v: impl Into<sys::kiln_m3_floating_toolbar_vertical_fab_position>) -> Self { self.options.vertical_fab_position = v.into(); self }
-    pub fn animation_spec(mut self, v: *const sys::kiln_anim_spec) -> Self { self.options.animation_spec = v; self }
+    pub fn animation_spec(mut self, v: impl crate::Handle<sys::kiln_anim_spec>) -> Self { self.options.animation_spec = v.hold(&mut self.keep); self }
     pub fn expanded_shadow_elevation(mut self, v: impl Num) -> Self { self.options.expanded_shadow_elevation = v.num(); self }
     pub fn collapsed_shadow_elevation(mut self, v: impl Num) -> Self { self.options.collapsed_shadow_elevation = v.num(); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
@@ -3783,7 +3783,7 @@ impl VerticalFloatingToolbarFloatingActionButton {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn horizontal_fab_position(mut self, v: impl Into<sys::kiln_m3_floating_toolbar_horizontal_fab_position>) -> Self { self.options.horizontal_fab_position = v.into(); self }
     pub fn vertical_fab_position(mut self, v: impl Into<sys::kiln_m3_floating_toolbar_vertical_fab_position>) -> Self { self.options.vertical_fab_position = v.into(); self }
-    pub fn animation_spec(mut self, v: *const sys::kiln_anim_spec) -> Self { self.options.animation_spec = v; self }
+    pub fn animation_spec(mut self, v: impl crate::Handle<sys::kiln_anim_spec>) -> Self { self.options.animation_spec = v.hold(&mut self.keep); self }
     pub fn expanded_shadow_elevation(mut self, v: impl Num) -> Self { self.options.expanded_shadow_elevation = v.num(); self }
     pub fn collapsed_shadow_elevation(mut self, v: impl Num) -> Self { self.options.collapsed_shadow_elevation = v.num(); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
@@ -3884,7 +3884,7 @@ impl RichTooltip {
 element! { Label label(label: impl IntoCallback<sys::kiln_m3_fn_tooltip_scope>) |keep| { label: sys::kiln_m3_fn_tooltip_scope = label.into_callback(), options: sys::kiln_m3_label_options = init(sys::kiln_m3_label_options_init), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_m3_label(s.key, s.label, s.modifier.raw(), &s.options, s.content) }
 impl Label {
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn is_persistent(mut self, v: bool) -> Self { self.options.is_persistent = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
@@ -3914,7 +3914,7 @@ impl ListItemContent {
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
     pub fn on_long_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.on_long_click, v.into_callback()); self }
     pub fn on_long_click_label(mut self, v: impl std::fmt::Display) -> Self { self.options.on_long_click_label = self.keep.str(v.to_string()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { ListItemOnClick list_item_on_click() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_list_item_options = init(sys::kiln_m3_list_item_options_init), content: sys::kiln_fn = Default::default() }
@@ -3933,7 +3933,7 @@ impl ListItemOnClick {
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
     pub fn on_long_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.on_long_click, v.into_callback()); self }
     pub fn on_long_click_label(mut self, v: impl std::fmt::Display) -> Self { self.options.on_long_click_label = self.keep.str(v.to_string()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { ListItemSelected list_item_selected(selected: bool) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_list_item_options = init(sys::kiln_m3_list_item_options_init), content: sys::kiln_fn = Default::default() }
@@ -3952,7 +3952,7 @@ impl ListItemSelected {
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
     pub fn on_long_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.on_long_click, v.into_callback()); self }
     pub fn on_long_click_label(mut self, v: impl std::fmt::Display) -> Self { self.options.on_long_click_label = self.keep.str(v.to_string()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { ListItemChecked list_item_checked(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_list_item_options = init(sys::kiln_m3_list_item_options_init), content: sys::kiln_fn = Default::default() }
@@ -3971,7 +3971,7 @@ impl ListItemChecked {
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
     pub fn on_long_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.on_long_click, v.into_callback()); self }
     pub fn on_long_click_label(mut self, v: impl std::fmt::Display) -> Self { self.options.on_long_click_label = self.keep.str(v.to_string()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SegmentedListItem segmented_list_item() |keep| { shapes: *const sys::kiln_m3_list_item_shapes = null(), options: sys::kiln_m3_list_item_options = init(sys::kiln_m3_list_item_options_init), content: sys::kiln_fn = Default::default() }
@@ -3990,7 +3990,7 @@ impl SegmentedListItem {
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
     pub fn on_long_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.on_long_click, v.into_callback()); self }
     pub fn on_long_click_label(mut self, v: impl std::fmt::Display) -> Self { self.options.on_long_click_label = self.keep.str(v.to_string()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SegmentedListItemOnClick segmented_list_item_on_click() |keep| { on_click: sys::kiln_fn = Default::default(), shapes: *const sys::kiln_m3_list_item_shapes = null(), options: sys::kiln_m3_list_item_options = init(sys::kiln_m3_list_item_options_init), content: sys::kiln_fn = Default::default() }
@@ -4010,7 +4010,7 @@ impl SegmentedListItemOnClick {
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
     pub fn on_long_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.on_long_click, v.into_callback()); self }
     pub fn on_long_click_label(mut self, v: impl std::fmt::Display) -> Self { self.options.on_long_click_label = self.keep.str(v.to_string()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SegmentedListItemSelected segmented_list_item_selected(selected: bool) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), shapes: *const sys::kiln_m3_list_item_shapes = null(), options: sys::kiln_m3_list_item_options = init(sys::kiln_m3_list_item_options_init), content: sys::kiln_fn = Default::default() }
@@ -4030,7 +4030,7 @@ impl SegmentedListItemSelected {
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
     pub fn on_long_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.on_long_click, v.into_callback()); self }
     pub fn on_long_click_label(mut self, v: impl std::fmt::Display) -> Self { self.options.on_long_click_label = self.keep.str(v.to_string()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SegmentedListItemChecked segmented_list_item_checked(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), shapes: *const sys::kiln_m3_list_item_shapes = null(), options: sys::kiln_m3_list_item_options = init(sys::kiln_m3_list_item_options_init), content: sys::kiln_fn = Default::default() }
@@ -4050,7 +4050,7 @@ impl SegmentedListItemChecked {
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
     pub fn on_long_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.on_long_click, v.into_callback()); self }
     pub fn on_long_click_label(mut self, v: impl std::fmt::Display) -> Self { self.options.on_long_click_label = self.keep.str(v.to_string()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
@@ -4680,7 +4680,7 @@ impl DropdownMenuGroup {
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { DropdownMenuItem dropdown_menu_item(text: impl IntoCallback<sys::kiln_fn>) |keep| { text: sys::kiln_fn = text.into_callback(), on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_dropdown_menu_item_options = init(sys::kiln_m3_dropdown_menu_item_options_init) }
@@ -4692,7 +4692,7 @@ impl DropdownMenuItem {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn colors(mut self, v: sys::kiln_m3_menu_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { DropdownMenuItemShape dropdown_menu_item_shape(text: impl IntoCallback<sys::kiln_fn>) |keep| { on_click: sys::kiln_fn = Default::default(), text: sys::kiln_fn = text.into_callback(), shape: *const sys::kiln_shape = null(), options: sys::kiln_m3_menu_item_options = init(sys::kiln_m3_menu_item_options_init), colors: *const sys::kiln_m3_menu_item_colors = null() }
     |s| sys::kiln_m3_dropdown_menu_item_shape(s.key, s.on_click, s.text, s.shape, s.modifier.raw(), &s.options, s.colors) }
@@ -4706,7 +4706,7 @@ impl DropdownMenuItemShape {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn horizontal_arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.horizontal_arrangement = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_menu_item_colors) -> Self { self.colors = self.keep.put(v); self }
 }
 element! { CheckableDropdownMenuItem checkable_dropdown_menu_item(checked: bool, text: impl IntoCallback<sys::kiln_fn>) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), text: sys::kiln_fn = text.into_callback(), shapes: *const sys::kiln_m3_menu_item_shapes = null(), options: sys::kiln_m3_menu_item_options = init(sys::kiln_m3_menu_item_options_init), colors: *const sys::kiln_m3_selectable_menu_item_colors = null() }
@@ -4721,7 +4721,7 @@ impl CheckableDropdownMenuItem {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn horizontal_arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.horizontal_arrangement = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_selectable_menu_item_colors) -> Self { self.colors = self.keep.put(v); self }
 }
 element! { SelectableDropdownMenuItem selectable_dropdown_menu_item(selected: bool, text: impl IntoCallback<sys::kiln_fn>) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), text: sys::kiln_fn = text.into_callback(), shapes: *const sys::kiln_m3_menu_item_shapes = null(), options: sys::kiln_m3_menu_item_options = init(sys::kiln_m3_menu_item_options_init), colors: *const sys::kiln_m3_selectable_menu_item_colors = null() }
@@ -4736,7 +4736,7 @@ impl SelectableDropdownMenuItem {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn horizontal_arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.horizontal_arrangement = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn colors(mut self, v: sys::kiln_m3_selectable_menu_item_colors) -> Self { self.colors = self.keep.put(v); self }
 }
 element! { ModalBottomSheet modal_bottom_sheet() |keep| { on_dismiss_request: sys::kiln_fn = Default::default(), options: sys::kiln_m3_modal_bottom_sheet_options = init(sys::kiln_m3_modal_bottom_sheet_options_init), content: sys::kiln_fn = Default::default() }
@@ -4786,7 +4786,7 @@ impl NavigationBar {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = v.num(); self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { NavigationBarItem navigation_bar_item(selected: bool, icon: impl IntoCallback<sys::kiln_fn>) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), icon: sys::kiln_fn = icon.into_callback(), options: sys::kiln_m3_navigation_bar_item_options = init(sys::kiln_m3_navigation_bar_item_options_init) }
@@ -4797,7 +4797,7 @@ impl NavigationBarItem {
     pub fn label(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.label, v.into_callback()); self }
     pub fn always_show_label(mut self, v: bool) -> Self { self.options.always_show_label = v; self }
     pub fn colors(mut self, v: sys::kiln_m3_navigation_bar_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn remember_drawer_state(initial_value: sys::kiln_m3_drawer_value, confirm_state_change: impl IntoCallback<sys::kiln_m3_fn_drawer_value_to_bool>) -> *mut sys::kiln_m3_drawer_state {
@@ -4850,7 +4850,7 @@ impl ModalDrawerSheet {
     pub fn drawer_container_color(mut self, v: sys::kiln_color) -> Self { self.options.drawer_container_color = v; self }
     pub fn drawer_content_color(mut self, v: sys::kiln_color) -> Self { self.options.drawer_content_color = v; self }
     pub fn drawer_tonal_elevation(mut self, v: impl Num) -> Self { self.options.drawer_tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { DismissibleDrawerSheet dismissible_drawer_sheet(drawer_state: *mut sys::kiln_m3_drawer_state) |keep| { options: sys::kiln_m3_drawer_sheet_options = init(sys::kiln_m3_drawer_sheet_options_init), content: sys::kiln_fn = Default::default(), drawer_state: *mut sys::kiln_m3_drawer_state = drawer_state }
@@ -4860,7 +4860,7 @@ impl DismissibleDrawerSheet {
     pub fn drawer_container_color(mut self, v: sys::kiln_color) -> Self { self.options.drawer_container_color = v; self }
     pub fn drawer_content_color(mut self, v: sys::kiln_color) -> Self { self.options.drawer_content_color = v; self }
     pub fn drawer_tonal_elevation(mut self, v: impl Num) -> Self { self.options.drawer_tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { PermanentDrawerSheet permanent_drawer_sheet() |keep| { options: sys::kiln_m3_drawer_sheet_options = init(sys::kiln_m3_drawer_sheet_options_init), content: sys::kiln_fn = Default::default() }
@@ -4870,7 +4870,7 @@ impl PermanentDrawerSheet {
     pub fn drawer_container_color(mut self, v: sys::kiln_color) -> Self { self.options.drawer_container_color = v; self }
     pub fn drawer_content_color(mut self, v: sys::kiln_color) -> Self { self.options.drawer_content_color = v; self }
     pub fn drawer_tonal_elevation(mut self, v: impl Num) -> Self { self.options.drawer_tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
@@ -4893,7 +4893,7 @@ impl NavigationDrawerItem {
     pub fn badge(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.badge, v.into_callback()); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_navigation_drawer_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn navigation_rail_defaults_container_color() -> sys::kiln_color {
@@ -4921,7 +4921,7 @@ impl NavigationRail {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn header(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.header, v.into_callback()); self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { NavigationRailItem navigation_rail_item(selected: bool, icon: impl IntoCallback<sys::kiln_fn>) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), icon: sys::kiln_fn = icon.into_callback(), options: sys::kiln_m3_navigation_rail_item_options = init(sys::kiln_m3_navigation_rail_item_options_init) }
@@ -4932,7 +4932,7 @@ impl NavigationRailItem {
     pub fn label(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.label, v.into_callback()); self }
     pub fn always_show_label(mut self, v: bool) -> Self { self.options.always_show_label = v; self }
     pub fn colors(mut self, v: sys::kiln_m3_navigation_rail_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn horizontal_shared_axis_navigation_transitions_scrim_color() -> sys::kiln_color {
@@ -5102,7 +5102,7 @@ impl RadioButton {
     pub fn on_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_click, v.into_callback()); self }
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn colors(mut self, v: sys::kiln_m3_radio_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn radio_button_defaults_colors() -> sys::kiln_m3_radio_button_colors {
@@ -5158,7 +5158,7 @@ impl Scaffold {
     pub fn floating_action_button_position(mut self, v: impl Into<sys::kiln_m3_fab_position>) -> Self { self.options.floating_action_button_position = v.into(); self }
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
-    pub fn content_window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.content_window_insets = v; self }
+    pub fn content_window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.content_window_insets = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_m3_fn_padding_values>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
@@ -5187,7 +5187,7 @@ pub fn scroll_field_defaults_colors() -> sys::kiln_m3_scroll_field_colors {
     unsafe { sys::kiln_m3_scroll_field_colors_init(&mut out); sys::kiln_m3_scroll_field_defaults_colors(here(), &mut out); }
     out
 }
-element! { ScrollFieldDefaultsItem scroll_field_defaults_item(index: i32, selected: bool, enabled: bool, selection_animation_spec: *const sys::kiln_anim_spec) |keep| { index: i32 = index, selected: bool = selected, enabled: bool = enabled, selection_animation_spec: *const sys::kiln_anim_spec = selection_animation_spec, colors: *const sys::kiln_m3_scroll_field_colors = null() }
+element! { ScrollFieldDefaultsItem scroll_field_defaults_item(index: i32, selected: bool, enabled: bool, selection_animation_spec: impl crate::Handle<sys::kiln_anim_spec>) |keep| { index: i32 = index, selected: bool = selected, enabled: bool = enabled, selection_animation_spec: *const sys::kiln_anim_spec = selection_animation_spec.hold(&mut keep), colors: *const sys::kiln_m3_scroll_field_colors = null() }
     |s| sys::kiln_m3_scroll_field_defaults_item(s.key, s.index, s.selected, s.modifier.raw(), s.enabled, s.selection_animation_spec, s.colors) }
 impl ScrollFieldDefaultsItem {
     pub fn colors(mut self, v: sys::kiln_m3_scroll_field_colors) -> Self { self.colors = self.keep.put(v); self }
@@ -5211,10 +5211,10 @@ impl ScrollField {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn colors(mut self, v: sys::kiln_m3_scroll_field_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn field_accessibility_description(mut self, v: impl IntoCallback<sys::kiln_m3_fn_int_to_string>) -> Self { put(&mut self.options.field_accessibility_description, v.into_callback()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn field(mut self, v: impl IntoCallback<sys::kiln_m3_fn_int_bool_bool>) -> Self { put(&mut self.options.field, v.into_callback()); self }
     pub fn fling_behavior(mut self, v: *const sys::kiln_fling_behavior) -> Self { self.options.fling_behavior = v; self }
-    pub fn selection_animation_spec(mut self, v: *const sys::kiln_anim_spec) -> Self { self.options.selection_animation_spec = v; self }
+    pub fn selection_animation_spec(mut self, v: impl crate::Handle<sys::kiln_anim_spec>) -> Self { self.options.selection_animation_spec = v.hold(&mut self.keep); self }
     pub fn item_height(mut self, v: impl Num) -> Self { self.options.item_height = v.num(); self }
 }
 #[track_caller]
@@ -5350,7 +5350,7 @@ impl SearchBarDefaultsInputField {
     pub fn scroll_state(mut self, v: crate::ScrollState) -> Self { self.options.scroll_state = v.0; self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_text_field_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn keyboard_options(mut self, v: impl Into<crate::KeyboardOptions>) -> Self { self.options.keyboard_options = self.keep.built(v); self }
     pub fn line_limits(mut self, v: sys::kiln_text_field_line_limits) -> Self { self.options.line_limits = self.keep.put(v); self }
 }
@@ -5372,7 +5372,7 @@ impl SearchBarDefaultsInputFieldState {
     pub fn scroll_state(mut self, v: crate::ScrollState) -> Self { self.options.scroll_state = v.0; self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_text_field_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn keyboard_options(mut self, v: impl Into<crate::KeyboardOptions>) -> Self { self.options.keyboard_options = self.keep.built(v); self }
     pub fn line_limits(mut self, v: sys::kiln_text_field_line_limits) -> Self { self.options.line_limits = self.keep.put(v); self }
 }
@@ -5394,10 +5394,10 @@ impl AppBarWithSearch {
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_search_bar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
 }
-element! { TopSearchBar top_search_bar(state: *mut sys::kiln_m3_search_bar_state, input_field: impl IntoCallback<sys::kiln_fn>, window_insets: *const sys::kiln_window_insets, scroll_behavior: *mut sys::kiln_m3_search_bar_scroll_behavior) |keep| { state: *mut sys::kiln_m3_search_bar_state = state, input_field: sys::kiln_fn = input_field.into_callback(), options: sys::kiln_m3_search_bar_options = init(sys::kiln_m3_search_bar_options_init), window_insets: *const sys::kiln_window_insets = window_insets, scroll_behavior: *mut sys::kiln_m3_search_bar_scroll_behavior = scroll_behavior }
+element! { TopSearchBar top_search_bar(state: *mut sys::kiln_m3_search_bar_state, input_field: impl IntoCallback<sys::kiln_fn>, window_insets: impl crate::Handle<sys::kiln_window_insets>, scroll_behavior: *mut sys::kiln_m3_search_bar_scroll_behavior) |keep| { state: *mut sys::kiln_m3_search_bar_state = state, input_field: sys::kiln_fn = input_field.into_callback(), options: sys::kiln_m3_search_bar_options = init(sys::kiln_m3_search_bar_options_init), window_insets: *const sys::kiln_window_insets = window_insets.hold(&mut keep), scroll_behavior: *mut sys::kiln_m3_search_bar_scroll_behavior = scroll_behavior }
     |s| sys::kiln_m3_top_search_bar(s.key, s.state, s.input_field, s.modifier.raw(), &s.options, s.window_insets, s.scroll_behavior) }
 impl TopSearchBar {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
@@ -5461,7 +5461,7 @@ impl SearchBarExpanded {
     pub fn colors(mut self, v: sys::kiln_m3_search_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { DockedSearchBar docked_search_bar(input_field: impl IntoCallback<sys::kiln_fn>, expanded: bool) |keep| { input_field: sys::kiln_fn = input_field.into_callback(), expanded: bool = expanded, on_expanded_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_expandable_search_bar_options = init(sys::kiln_m3_expandable_search_bar_options_init), content: sys::kiln_fn = Default::default() }
@@ -5472,7 +5472,7 @@ impl DockedSearchBar {
     pub fn colors(mut self, v: sys::kiln_m3_search_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
@@ -5500,7 +5500,7 @@ impl SegmentedButton {
     pub fn colors(mut self, v: sys::kiln_m3_segmented_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { self.options.icon = sys::kiln_m3_opt_fn { set: true, value: v.into_callback() }; self }
 }
 element! { SegmentedButtonChecked segmented_button_checked(checked: bool, label: impl IntoCallback<sys::kiln_fn>) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), shape: *const sys::kiln_shape = null(), label: sys::kiln_fn = label.into_callback(), options: sys::kiln_m3_segmented_button_options = init(sys::kiln_m3_segmented_button_options_init) }
@@ -5512,7 +5512,7 @@ impl SegmentedButtonChecked {
     pub fn colors(mut self, v: sys::kiln_m3_segmented_button_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn icon(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { self.options.icon = sys::kiln_m3_opt_fn { set: true, value: v.into_callback() }; self }
 }
 #[track_caller]
@@ -5576,7 +5576,7 @@ element! { ShortNavigationBar short_navigation_bar() |keep| { options: sys::kiln
 impl ShortNavigationBar {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn arrangement(mut self, v: impl Into<sys::kiln_m3_short_navigation_bar_arrangement>) -> Self { self.options.arrangement = v.into(); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
@@ -5587,7 +5587,7 @@ impl ShortNavigationBarItem {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn icon_position(mut self, v: impl Into<sys::kiln_m3_navigation_item_icon_position>) -> Self { self.options.icon_position = v.into(); self }
     pub fn colors(mut self, v: sys::kiln_m3_navigation_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn remember_slider_state(value: f32, steps: i32, track_range: *const sys::kiln_m3_slider_range) -> *mut sys::kiln_m3_slider_state {
@@ -5604,7 +5604,7 @@ impl Slider {
     pub fn enabled(mut self, v: bool) -> Self { self.arg3.enabled = v; self }
     pub fn on_value_change_finished(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.arg3.on_value_change_finished, v.into_callback()); self }
     pub fn colors(mut self, v: sys::kiln_m3_slider_colors) -> Self { self.arg3.colors = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.arg3.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.arg3.interaction_source = v.hold(&mut self.keep); self }
     pub fn thumb(mut self, v: impl IntoCallback<sys::kiln_m3_fn_slider_state>) -> Self { put(&mut self.arg3.thumb, v.into_callback()); self }
     pub fn track(mut self, v: impl IntoCallback<sys::kiln_m3_fn_slider_state>) -> Self { put(&mut self.arg3.track, v.into_callback()); self }
 }
@@ -5615,7 +5615,7 @@ impl VerticalSlider {
     pub fn enabled(mut self, v: bool) -> Self { self.arg3.enabled = v; self }
     pub fn on_value_change_finished(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.arg3.on_value_change_finished, v.into_callback()); self }
     pub fn colors(mut self, v: sys::kiln_m3_slider_colors) -> Self { self.arg3.colors = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.arg3.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.arg3.interaction_source = v.hold(&mut self.keep); self }
     pub fn thumb(mut self, v: impl IntoCallback<sys::kiln_m3_fn_slider_state>) -> Self { put(&mut self.arg3.thumb, v.into_callback()); self }
     pub fn track(mut self, v: impl IntoCallback<sys::kiln_m3_fn_slider_state>) -> Self { put(&mut self.arg3.track, v.into_callback()); self }
 }
@@ -5626,8 +5626,8 @@ impl RangeSlider {
     pub fn enabled(mut self, v: bool) -> Self { self.arg3.enabled = v; self }
     pub fn on_value_change_finished(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.arg3.on_value_change_finished, v.into_callback()); self }
     pub fn colors(mut self, v: sys::kiln_m3_slider_colors) -> Self { self.arg3.colors = self.keep.put(v); self }
-    pub fn start_thumb_interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.arg3.start_thumb_interaction_source = v; self }
-    pub fn end_thumb_interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.arg3.end_thumb_interaction_source = v; self }
+    pub fn start_thumb_interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.arg3.start_thumb_interaction_source = v.hold(&mut self.keep); self }
+    pub fn end_thumb_interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.arg3.end_thumb_interaction_source = v.hold(&mut self.keep); self }
     pub fn start_thumb(mut self, v: impl IntoCallback<sys::kiln_m3_fn_range_slider_state>) -> Self { put(&mut self.arg3.start_thumb, v.into_callback()); self }
     pub fn end_thumb(mut self, v: impl IntoCallback<sys::kiln_m3_fn_range_slider_state>) -> Self { put(&mut self.arg3.end_thumb, v.into_callback()); self }
     pub fn track(mut self, v: impl IntoCallback<sys::kiln_m3_fn_range_slider_state>) -> Self { put(&mut self.arg3.track, v.into_callback()); self }
@@ -5647,7 +5647,7 @@ pub fn slider_defaults_colors_overrides(overrides: *const sys::kiln_m3_slider_co
 element! { SliderDefaultsThumb slider_defaults_thumb() |keep| { arg0: *mut sys::kiln_interaction_source = null_mut(), arg2: sys::kiln_m3_slider_thumb_options = init(sys::kiln_m3_slider_thumb_options_init) }
     |s| sys::kiln_m3_slider_defaults_thumb(s.key, s.arg0, s.modifier.raw(), &s.arg2) }
 impl SliderDefaultsThumb {
-    pub fn arg0(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.arg0 = v; self }
+    pub fn arg0(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.arg0 = v.hold(&mut self.keep); self }
     pub fn enabled(mut self, v: bool) -> Self { self.arg2.enabled = v; self }
     pub fn is_vertical(mut self, v: bool) -> Self { self.arg2.is_vertical = v; self }
     pub fn colors(mut self, v: sys::kiln_m3_slider_colors) -> Self { self.arg2.colors = self.keep.put(v); self }
@@ -5735,7 +5735,7 @@ impl SplitButtonDefaultsLeadingButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SplitButtonDefaultsTrailingButton split_button_defaults_trailing_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_split_button_options = init(sys::kiln_m3_split_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -5748,7 +5748,7 @@ impl SplitButtonDefaultsTrailingButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SplitButtonDefaultsTrailingButtonChecked split_button_defaults_trailing_button_checked(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_split_button_options = init(sys::kiln_m3_split_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -5761,7 +5761,7 @@ impl SplitButtonDefaultsTrailingButtonChecked {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SplitButtonDefaultsTonalLeadingButton split_button_defaults_tonal_leading_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_split_button_options = init(sys::kiln_m3_split_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -5774,7 +5774,7 @@ impl SplitButtonDefaultsTonalLeadingButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SplitButtonDefaultsTonalTrailingButton split_button_defaults_tonal_trailing_button(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_split_button_options = init(sys::kiln_m3_split_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -5787,7 +5787,7 @@ impl SplitButtonDefaultsTonalTrailingButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SplitButtonDefaultsOutlinedLeadingButton split_button_defaults_outlined_leading_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_split_button_options = init(sys::kiln_m3_split_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -5800,7 +5800,7 @@ impl SplitButtonDefaultsOutlinedLeadingButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SplitButtonDefaultsOutlinedTrailingButton split_button_defaults_outlined_trailing_button(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_split_button_options = init(sys::kiln_m3_split_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -5813,7 +5813,7 @@ impl SplitButtonDefaultsOutlinedTrailingButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SplitButtonDefaultsElevatedLeadingButton split_button_defaults_elevated_leading_button() |keep| { on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_split_button_options = init(sys::kiln_m3_split_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -5826,7 +5826,7 @@ impl SplitButtonDefaultsElevatedLeadingButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SplitButtonDefaultsElevatedTrailingButton split_button_defaults_elevated_trailing_button(checked: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_split_button_options = init(sys::kiln_m3_split_button_options_init), content: sys::kiln_fn = Default::default() }
@@ -5839,7 +5839,7 @@ impl SplitButtonDefaultsElevatedTrailingButton {
     pub fn elevation(mut self, v: sys::kiln_m3_button_elevation) -> Self { self.options.elevation = sys::kiln_m3_opt_button_elevation { set: true, value: self.keep.put(v) }; self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = sys::kiln_m3_opt_border_stroke { set: true, value: self.keep.put(v) }; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { SplitButtonLayout split_button_layout(leading_button: impl IntoCallback<sys::kiln_fn>, trailing_button: impl IntoCallback<sys::kiln_fn>, spacing: impl Num) |keep| { leading_button: sys::kiln_fn = leading_button.into_callback(), trailing_button: sys::kiln_fn = trailing_button.into_callback(), spacing: f32 = spacing.num() }
@@ -5866,7 +5866,7 @@ impl SurfaceOnClick {
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = v.num(); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = self.keep.put(v); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { SurfaceSelected surface_selected(selected: bool, enabled: bool) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_surface_options = init(sys::kiln_m3_surface_options_init), content: sys::kiln_fn = Default::default(), enabled: bool = enabled, interaction_source: *mut sys::kiln_interaction_source = null_mut() }
     |s| sys::kiln_m3_surface_selected(s.key, s.selected, s.on_click, s.modifier.raw(), &s.options, s.content, s.enabled, s.interaction_source) }
@@ -5879,7 +5879,7 @@ impl SurfaceSelected {
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = v.num(); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = self.keep.put(v); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { SurfaceChecked surface_checked(checked: bool, enabled: bool) |keep| { checked: bool = checked, on_checked_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_surface_options = init(sys::kiln_m3_surface_options_init), content: sys::kiln_fn = Default::default(), enabled: bool = enabled, interaction_source: *mut sys::kiln_interaction_source = null_mut() }
     |s| sys::kiln_m3_surface_checked(s.key, s.checked, s.on_checked_change, s.modifier.raw(), &s.options, s.content, s.enabled, s.interaction_source) }
@@ -5892,7 +5892,7 @@ impl SurfaceChecked {
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = v.num(); self }
     pub fn border(mut self, v: sys::kiln_border_stroke) -> Self { self.options.border = self.keep.put(v); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn swipe_to_dismiss_box_defaults_positional_threshold() -> sys::kiln_fn_float_to_float {
@@ -5918,7 +5918,7 @@ impl Switch {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn colors(mut self, v: sys::kiln_m3_switch_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn thumb_content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.thumb_content, v.into_callback()); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn switch_defaults_colors() -> sys::kiln_m3_switch_colors {
@@ -5939,7 +5939,7 @@ impl Tab {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn selected_content_color(mut self, v: sys::kiln_color) -> Self { self.options.selected_content_color = v; self }
     pub fn unselected_content_color(mut self, v: sys::kiln_color) -> Self { self.options.unselected_content_color = v; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { LeadingIconTab leading_icon_tab(selected: bool, text: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn>) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), text: sys::kiln_fn = text.into_callback(), icon: sys::kiln_fn = icon.into_callback(), options: sys::kiln_m3_tab_options = init(sys::kiln_m3_tab_options_init) }
     |s| sys::kiln_m3_leading_icon_tab(s.key, s.selected, s.on_click, s.text, s.icon, s.modifier.raw(), &s.options) }
@@ -5948,7 +5948,7 @@ impl LeadingIconTab {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn selected_content_color(mut self, v: sys::kiln_color) -> Self { self.options.selected_content_color = v; self }
     pub fn unselected_content_color(mut self, v: sys::kiln_color) -> Self { self.options.unselected_content_color = v; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 element! { TabContent tab_content(selected: bool) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_tab_options = init(sys::kiln_m3_tab_options_init), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_m3_tab_content(s.key, s.selected, s.on_click, s.modifier.raw(), &s.options, s.content) }
@@ -5957,7 +5957,7 @@ impl TabContent {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn selected_content_color(mut self, v: sys::kiln_color) -> Self { self.options.selected_content_color = v; self }
     pub fn unselected_content_color(mut self, v: sys::kiln_color) -> Self { self.options.unselected_content_color = v; self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
@@ -6039,7 +6039,7 @@ impl Text {
     pub fn on_text_layout(mut self, v: impl IntoCallback<sys::kiln_fn_text_layout>) -> Self { put(&mut self.options.on_text_layout, v.into_callback()); self }
     pub fn style(mut self, v: TextStyle) -> Self { self.options.style = self.keep.style(v); self }
 }
-element! { TextAnnotatedString text_annotated_string(text: *const sys::kiln_annotated_string) |keep| { text: *const sys::kiln_annotated_string = text, options: sys::kiln_m3_text_options = init(sys::kiln_m3_text_options_init) }
+element! { TextAnnotatedString text_annotated_string(text: impl crate::Handle<sys::kiln_annotated_string>) |keep| { text: *const sys::kiln_annotated_string = text.hold(&mut keep), options: sys::kiln_m3_text_options = init(sys::kiln_m3_text_options_init) }
     |s| sys::kiln_m3_text_annotated_string(s.key, s.text, s.modifier.raw(), &s.options) }
 impl TextAnnotatedString {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
@@ -6083,13 +6083,13 @@ impl TextText {
     pub fn on_text_layout(mut self, v: impl IntoCallback<sys::kiln_fn_text_layout>) -> Self { put(&mut self.options.on_text_layout, v.into_callback()); self }
     pub fn style(mut self, v: TextStyle) -> Self { self.options.style = self.keep.style(v); self }
 }
-element! { Icon icon(image_vector: *const sys::kiln_image_vector) |keep| { image_vector: *const sys::kiln_image_vector = image_vector, content_description: *const std::ffi::c_char = null(), tint: sys::kiln_color = Default::default() }
+element! { Icon icon(image_vector: impl crate::Handle<sys::kiln_image_vector>) |keep| { image_vector: *const sys::kiln_image_vector = image_vector.hold(&mut keep), content_description: *const std::ffi::c_char = null(), tint: sys::kiln_color = Default::default() }
     |s| sys::kiln_m3_icon(s.key, s.image_vector, s.content_description, s.modifier.raw(), s.tint) }
 impl Icon {
     pub fn content_description(mut self, v: impl std::fmt::Display) -> Self { self.content_description = self.keep.str(v.to_string()); self }
     pub fn tint(mut self, v: sys::kiln_color) -> Self { self.tint = v; self }
 }
-element! { IconBitmap icon_bitmap(bitmap: *const sys::kiln_image_bitmap) |keep| { bitmap: *const sys::kiln_image_bitmap = bitmap, content_description: *const std::ffi::c_char = null(), tint: sys::kiln_color = Default::default() }
+element! { IconBitmap icon_bitmap(bitmap: impl crate::Handle<sys::kiln_image_bitmap>) |keep| { bitmap: *const sys::kiln_image_bitmap = bitmap.hold(&mut keep), content_description: *const std::ffi::c_char = null(), tint: sys::kiln_color = Default::default() }
     |s| sys::kiln_m3_icon_bitmap(s.key, s.bitmap, s.content_description, s.modifier.raw(), s.tint) }
 impl IconBitmap {
     pub fn content_description(mut self, v: impl std::fmt::Display) -> Self { self.content_description = self.keep.str(v.to_string()); self }
@@ -6390,7 +6390,7 @@ impl WideNavigationRail {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_wide_navigation_rail_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn header(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.header, v.into_callback()); self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn arrangement(mut self, v: crate::Arrange) -> Self { self.options.arrangement = v.c(); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
@@ -6411,7 +6411,7 @@ impl ModalWideNavigationRail {
     pub fn colors(mut self, v: sys::kiln_m3_wide_navigation_rail_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn header(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.header, v.into_callback()); self }
     pub fn expanded_header_top_padding(mut self, v: impl Num) -> Self { self.options.expanded_header_top_padding = v.num(); self }
-    pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
+    pub fn window_insets(mut self, v: impl crate::Handle<sys::kiln_window_insets>) -> Self { self.options.window_insets = v.hold(&mut self.keep); self }
     pub fn arrangement(mut self, v: crate::Arrange) -> Self { self.options.arrangement = v.c(); self }
     pub fn expanded_properties(mut self, v: sys::kiln_m3_modal_wide_navigation_rail_properties) -> Self { self.options.expanded_properties = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
@@ -6424,7 +6424,7 @@ impl WideNavigationRailItem {
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn icon_position(mut self, v: sys::kiln_m3_navigation_item_icon_position) -> Self { self.options.icon_position = self.keep.put(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_navigation_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
+    pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
 pub fn local_material_theme_current() -> sys::kiln_m3_material_theme_values {

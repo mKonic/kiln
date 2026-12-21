@@ -28,6 +28,17 @@ pub use elements::*;
 pub mod base_api;
 pub use base_api::*;
 pub mod icons;
+mod handles;
+pub use handles::{sides, spring, tween, tween_with, AnimSpec, AnnotatedString, Easing, Handle, ImageBitmap, ImageVector, Insets, RoundedPolygon, WindowInsets};
+mod text;
+pub use text::{annotated_text, bool_resource, integer_resource, string_array_resource, AnnotatedText, TextBuilder, TextLayout};
+mod scrolling;
+pub use scrolling::{horizontal_pager, remember_interaction_source, remember_lazy_grid_state, remember_lazy_grid_state_at, remember_lazy_list_state,
+                    remember_lazy_list_state_at, remember_lazy_staggered_grid_state, remember_lazy_staggered_grid_state_at,
+                    remember_nested_scroll_interop_connection, remember_pager_state, vertical_pager, HorizontalPager, InteractionSource, LazyGridState,
+                    LazyListState, LazyStaggeredGridState, NestedScrollConnection, PagerState, ScrollIndicator, Scrollable, VerticalPager};
+mod frame;
+pub use frame::{abi_version, App, Frame, Paragraph};
 pub mod m3;
 pub mod material3;
 #[cfg(feature = "glass")]
@@ -441,6 +452,10 @@ impl Task {
         let c = move |t: *mut sys::kiln_task, time: i64| next(&Task(t), time);
         unsafe { sys::kiln_task_next_frame(self.0, c.into_callback()) }
     }
+    /// In a scroll of your own: moves so many px and gives how many it could.
+    pub fn scroll_by(&self, pixels: f32) -> f32 { unsafe { sys::kiln_task_scroll_by(self.0, pixels) } }
+    /// In a drag of your own.
+    pub fn drag_by(&self, pixels: f32) { unsafe { sys::kiln_task_drag_by(self.0, pixels) } }
 }
 /// `LaunchedEffect(keys)`: a task tied to the call, cancelled when the call leaves or the keys
 /// change. It goes on as long as each step asks for a next one.
@@ -487,10 +502,29 @@ pub fn remember_scroll_state() -> ScrollState { ScrollState(unsafe { sys::kiln_r
 
 // --- Animation ------------------------------------------------------------------------------
 
+/// `target`, or on the way to it since it changed.
 #[track_caller]
 pub fn animate_float(target: f32) -> f32 { unsafe { sys::kiln_animate_float(here(), target, std::ptr::null()) } }
 #[track_caller]
+pub fn animate_float_with(target: f32, spec: impl Handle<sys::kiln_anim_spec>) -> f32 {
+    let mut keep = Keep::default();
+    unsafe { sys::kiln_animate_float(here(), target, spec.hold(&mut keep)) }
+}
+/// dp.
+#[track_caller]
+pub fn animate_dp(target: f32) -> f32 { unsafe { sys::kiln_animate_dp(here(), target, std::ptr::null()) } }
+#[track_caller]
+pub fn animate_dp_with(target: f32, spec: impl Handle<sys::kiln_anim_spec>) -> f32 {
+    let mut keep = Keep::default();
+    unsafe { sys::kiln_animate_dp(here(), target, spec.hold(&mut keep)) }
+}
+#[track_caller]
 pub fn animate_color(target: sys::kiln_color) -> sys::kiln_color { unsafe { sys::kiln_animate_color(here(), target, std::ptr::null()) } }
+#[track_caller]
+pub fn animate_color_with(target: sys::kiln_color, spec: impl Handle<sys::kiln_anim_spec>) -> sys::kiln_color {
+    let mut keep = Keep::default();
+    unsafe { sys::kiln_animate_color(here(), target, spec.hold(&mut keep)) }
+}
 /// A measure pass (px); only valid inside the measure callback.
 pub struct MeasureScope(*mut sys::kiln_measure_scope);
 /// What a measure callback returns.
@@ -516,13 +550,45 @@ impl Measurable {
         if p.is_null() { None } else { Some(crate::from_c(p)) }
     }
 }
+/// The size it wants when the other side is so long, px.
+impl Measurable {
+    pub fn min_intrinsic_width(&self, height: i32) -> i32 { unsafe { sys::kiln_measurable_min_intrinsic_width(self.0, height) } }
+    pub fn max_intrinsic_width(&self, height: i32) -> i32 { unsafe { sys::kiln_measurable_max_intrinsic_width(self.0, height) } }
+    pub fn min_intrinsic_height(&self, width: i32) -> i32 { unsafe { sys::kiln_measurable_min_intrinsic_height(self.0, width) } }
+    pub fn max_intrinsic_height(&self, width: i32) -> i32 { unsafe { sys::kiln_measurable_max_intrinsic_height(self.0, width) } }
+}
 impl Placeable {
+    /// Where `line` is in it, px; `i32::MIN` when it has none.
+    pub fn line(&self, line: AlignmentLine) -> i32 { unsafe { sys::kiln_placeable_get(self.0, line.0) } }
     pub fn width(&self) -> i32 { unsafe { sys::kiln_placeable_width(self.0) } }
     pub fn height(&self) -> i32 { unsafe { sys::kiln_placeable_height(self.0) } }
 }
 impl PlacementScope {
     pub fn place(&self, p: Placeable, x: i32, y: i32) { unsafe { sys::kiln_place(self.0, p.0, x, y) } }
     pub fn place_relative(&self, p: Placeable, x: i32, y: i32) { unsafe { sys::kiln_place_relative(self.0, p.0, x, y) } }
+}
+/// Opens it and gives a file descriptor that is yours to close, or `None`. `mode`: "r", "w", "rw".
+pub fn open_content(uri: &str, mode: &str) -> Option<i32> {
+    let (u, m) = (CStrBuf::new(uri), CStrBuf::new(mode));
+    let fd = unsafe { sys::kiln_content_open_fd(u.ptr(), m.ptr()) };
+    (fd >= 0).then_some(fd)
+}
+/// Bytes; `None` when its owner does not say.
+pub fn content_size(uri: &str) -> Option<i64> {
+    let u = CStrBuf::new(uri);
+    let n = unsafe { sys::kiln_content_size(u.ptr()) };
+    (n >= 0).then_some(n)
+}
+/// Its MIME type.
+pub fn content_type(uri: &str) -> Option<String> { let u = CStrBuf::new(uri); from_c_opt(unsafe { sys::kiln_content_type(u.ptr()) }) }
+/// Keeps the access a picker gave, through restarts (`takePersistableUriPermission`).
+pub fn take_persistable_content(uri: &str, read: bool, write: bool) -> bool {
+    let u = CStrBuf::new(uri);
+    unsafe { sys::kiln_content_take_persistable(u.ptr(), read, write) }
+}
+pub fn release_persistable_content(uri: &str, read: bool, write: bool) -> bool {
+    let u = CStrBuf::new(uri);
+    unsafe { sys::kiln_content_release_persistable(u.ptr(), read, write) }
 }
 /// Content from pickers and shares (content:// URIs; files on the desktop): the bytes.
 pub fn read_content(uri: &str) -> Option<Vec<u8>> {
@@ -1173,6 +1239,11 @@ pub fn set_dynamic_shortcuts(shortcuts: &[Shortcut]) -> bool {
 }
 
 /// Creates a notification channel (importance: NotificationManager.IMPORTANCE_*).
+pub fn remove_all_dynamic_shortcuts() { unsafe { sys::kiln_remove_all_dynamic_shortcuts() } }
+/// Says a shortcut's action was used from inside the app, which ranks it higher.
+pub fn report_shortcut_used(id: &str) { let i = CStrBuf::new(id); unsafe { sys::kiln_report_shortcut_used(i.ptr()) } }
+/// Whether the user lets the app show notifications.
+pub fn notifications_enabled() -> bool { unsafe { sys::kiln_notifications_enabled() } }
 pub fn create_notification_channel(id: &str, name: &str, importance: i32) -> bool {
     let (i, n) = (CStrBuf::new(id), CStrBuf::new(name));
     unsafe { sys::kiln_create_notification_channel(i.ptr(), n.ptr(), importance) }
@@ -1184,6 +1255,16 @@ pub fn notify(id: i32, channel: &str, title: &str, text: &str, data: &str) -> bo
 }
 pub fn cancel_notification(id: i32) { unsafe { sys::kiln_cancel_notification(id) } }
 
+/// One of `VibrationEffect`'s effects: 0 click, 1 double click, 2 tick, 5 heavy click.
+pub fn vibrate_predefined(effect: i32) -> bool { unsafe { sys::kiln_vibrate_predefined(effect) } }
+pub fn cancel_vibration() { unsafe { sys::kiln_cancel_vibration() } }
+/// Latitude and longitude, when one is known.
+pub fn last_known_location() -> Option<(f64, f64)> {
+    let (mut lat, mut lon) = (0.0, 0.0);
+    unsafe { sys::kiln_last_known_location(&mut lat, &mut lon) }.then_some((lat, lon))
+}
+/// `BiometricManager.canAuthenticate`: 0 when it can. `authenticators`: 15 strong, 255 strong or weak.
+pub fn can_authenticate(authenticators: i32) -> i32 { unsafe { sys::kiln_can_authenticate(authenticators) } }
 /// Plays a vibration waveform (off/on durations in ms, amplitudes 0-255 or empty for the default).
 pub fn vibrate(timings_ms: &[i64], amplitudes: &[i32], repeat: i32) -> bool {
     unsafe { sys::kiln_vibrate_waveform(timings_ms.as_ptr(), if amplitudes.is_empty() { std::ptr::null() } else { amplitudes.as_ptr() }, timings_ms.len(), repeat) }
@@ -1193,6 +1274,7 @@ pub fn sensor_listen(sensor_type: i32, period_us: i32, mut f: impl FnMut(&[f32],
     let cb = move |v: *const f32, n: i32, t: i64| f(unsafe { std::slice::from_raw_parts(v, n.max(0) as usize) }, t);
     unsafe { sys::kiln_sensor_listen(sensor_type, period_us, IntoCallback::<sys::kiln_fn_sensor>::into_callback(cb)) }
 }
+pub fn has_sensor(sensor_type: i32) -> bool { unsafe { sys::kiln_has_sensor(sensor_type) } }
 pub fn sensor_stop(id: u64) { unsafe { sys::kiln_sensor_stop(id) } }
 /// A fresh location fix, once: `None` without a fix or permission.
 pub fn current_location(mut f: impl FnMut(Option<(f64, f64, f32)>) + 'static) {
@@ -1240,9 +1322,28 @@ pub fn glance_text(text: &str, modifier: &sys::kiln_glance_modifier, font_size: 
 /// A button running the callback `key` with `params`.
 pub fn glance_button(text: &str, key: &str, params: &str, modifier: &sys::kiln_glance_modifier) {
     let (t, k, p) = (CStrBuf::new(text), CStrBuf::new(key), CStrBuf::new(params));
-    let action = sys::kiln_glance_action { kind: 2, uri: std::ptr::null(), key: k.ptr(), params: p.ptr() };
+    let action = glance_action(&k, &p);
     unsafe { sys::kiln_glance_button(t.ptr(), action, modifier) }
 }
+fn glance_action(key: &CStrBuf, params: &CStrBuf) -> sys::kiln_glance_action {
+    sys::kiln_glance_action { kind: 2, uri: std::ptr::null(), key: key.ptr(), params: params.ptr() }
+}
+pub fn glance_box(modifier: &sys::kiln_glance_modifier, alignment: sys::kiln_alignment, content: impl FnMut() + 'static) {
+    unsafe { sys::kiln_glance_box(modifier, alignment, IntoCallback::<sys::kiln_fn>::into_callback(content)) }
+}
+/// One of the app's drawables; `description` is what a screen reader says.
+pub fn glance_image(drawable: &str, description: Option<&str>, modifier: &sys::kiln_glance_modifier) {
+    let (d, t) = (CStrBuf::new(drawable), description.map(CStrBuf::new));
+    unsafe { sys::kiln_glance_image(d.ptr(), t.as_ref().map_or(std::ptr::null(), |t| t.ptr()), modifier) }
+}
+pub fn glance_spacer(modifier: &sys::kiln_glance_modifier) { unsafe { sys::kiln_glance_spacer(modifier) } }
+/// Runs the action `key` with `params` when it is changed.
+pub fn glance_check_box(checked: bool, text: &str, key: &str, params: &str, modifier: &sys::kiln_glance_modifier) {
+    let (t, k, p) = (CStrBuf::new(text), CStrBuf::new(key), CStrBuf::new(params));
+    unsafe { sys::kiln_glance_check_box(checked, glance_action(&k, &p), t.ptr(), modifier) }
+}
+/// Asks the launcher to offer the widget to the user; false when it cannot.
+pub fn glance_request_pin(name: &str) -> bool { let n = CStrBuf::new(name); unsafe { sys::kiln_glance_request_pin(n.ptr()) } }
 pub fn glance_update_all(name: &str) { let n = CStrBuf::new(name); unsafe { sys::kiln_glance_update_all(n.ptr()) } }
 
 /// A background worker's answer: call [`WorkDone::complete`] once, from any thread.
@@ -1268,6 +1369,8 @@ pub fn enqueue_work(name: &str, worker: &str, input: &str, request: sys::kiln_wo
     r.input = i.ptr();
     unsafe { sys::kiln_work_enqueue(n.ptr(), &r, keep_existing) }
 }
+pub fn cancel_all_work() { unsafe { sys::kiln_work_cancel_all() } }
+pub fn work_is_scheduled(name: &str) -> bool { let n = CStrBuf::new(name); unsafe { sys::kiln_work_is_scheduled(n.ptr()) } }
 pub fn cancel_work(name: &str) { let n = CStrBuf::new(name); unsafe { sys::kiln_work_cancel(n.ptr()) } }
 
 /// Registers an alarm's handler: `f(name, payload, trigger_at_ms)`, run when the alarm goes off.
@@ -1487,6 +1590,10 @@ impl DrawScope {
     pub fn draw_path(&mut self, path: &Path, color: sys::kiln_color, style: Option<&sys::kiln_draw_style>) {
         unsafe { sys::kiln_draw_path(self.0, path.0, color, style_ptr(style)) }
     }
+    /// A picture with its top left corner there, in its own size.
+    pub fn draw_image(&mut self, image: &ImageBitmap, x: f32, y: f32, alpha: f32) {
+        unsafe { sys::kiln_draw_image(self.0, image.0, off(x, y), alpha) }
+    }
     pub fn save(&mut self) { unsafe { sys::kiln_draw_save(self.0) } }
     pub fn restore(&mut self) { unsafe { sys::kiln_draw_restore(self.0) } }
     pub fn translate(&mut self, dx: f32, dy: f32) { unsafe { sys::kiln_draw_translate(self.0, dx, dy) } }
@@ -1504,6 +1611,16 @@ impl DrawScope {
 /// A path (freed on drop).
 pub struct Path(*mut sys::kiln_path);
 impl Path {
+    /// Part of an oval: degrees, clockwise from the right. `move_there` starts a new part of the
+    /// path; without it a line leads there.
+    pub fn arc_to(&mut self, left: f32, top: f32, right: f32, bottom: f32, start: f32, sweep: f32, move_there: bool) -> &mut Self {
+        unsafe { sys::kiln_path_arc_to(self.0, sys::kiln_rect { left, top, right, bottom }, start, sweep, move_there) }; self
+    }
+    pub fn add_round_rect(&mut self, left: f32, top: f32, right: f32, bottom: f32, radius: f32) -> &mut Self {
+        unsafe { sys::kiln_path_add_round_rect(self.0, sys::kiln_rect { left, top, right, bottom }, radius) }; self
+    }
+    /// Empty again.
+    pub fn reset(&mut self) -> &mut Self { unsafe { sys::kiln_path_reset(self.0) }; self }
     pub fn new() -> Self { Path(unsafe { sys::kiln_path_new() }) }
     pub fn move_to(&mut self, x: f32, y: f32) -> &mut Self { unsafe { sys::kiln_path_move_to(self.0, x, y) }; self }
     pub fn line_to(&mut self, x: f32, y: f32) -> &mut Self { unsafe { sys::kiln_path_line_to(self.0, x, y) }; self }

@@ -83,3 +83,69 @@ void kpp_parts_constraint() {
 void kpp_parts_navigate(const char* route) { kpp_nav.navigate(route); }
 void kpp_parts_back(const char* result) { kpp_nav.set_result("picked", result); kpp_nav.pop_back_stack(); }
 void kpp_parts_close() { kpp_db.close(); }
+
+// The screen of LanguageScreen.h.
+void kpp_language_screen() {
+    kpp::column().size(300, 700).content([] {
+        kpp::spacer().size(10, 1).test_tag("ten");
+        auto layout = kpp::remember_state("");
+        const auto rich = kpp::TextBuilder().text("Read the ").link("https://example.com", "guide").text(", ")
+            .styled(kpp::TextStyle().bold().text_background(0x1FFFFFF00), [](kpp::TextBuilder& b) { b.text("now"); })
+            .text(" ").inline_content("star", "*").build();
+        kpp::text(rich).font_size(12).single_line().test_tag("rich")
+            .inline_content("star", 12, 12, [](const char*) { kpp::spacer().size(12, 12).test_tag("star"); })
+            .on_text_layout([=](kpp::TextLayout l) { layout.set(std::to_string(l.line_count()) + " line, " + std::to_string(l.line_end(0)) + " long"); });
+        kpp::text(layout.get()).test_tag("lines");
+
+        const uint32_t pixels[] = { 0xFFFF0000, 0xFF00FF00 };
+        const auto picture = kpp::images::from_pixels(2, 1, pixels);
+        kpp::image(picture).size(30, 15).scale_to(KILN_CONTENT_SCALE_FILL_BOUNDS).test_tag("picture");
+        const kiln_int_size size = kpp::images::size(picture);
+        kpp::text(std::to_string(size.width) + "x" + std::to_string(size.height)).test_tag("picture size");
+
+        const auto insets = kpp::insets::fixed(10, 0, 5, 0);
+        kpp::spacer().test_tag("inset").window_insets_padding(insets);
+        kpp::spacer().test_tag("cut").window_insets_padding(kpp::insets::exclude(insets, kpp::insets::only(insets, KILN_SIDES_LEFT)));
+
+        auto drawn = kpp::remember_state("");
+        kpp::canvas([=](kpp::DrawScope d) {
+            const kiln_size s = d.size();
+            drawn.set(std::to_string(int(s.width / d.density())) + "x" + std::to_string(int(s.height / d.density())));
+            d.draw_image(picture, 1, 1, 0.5f);
+            kpp::Path p;
+            p.arc_to({ 0, 0, 10, 10 }, 0, 90, true).add_round_rect({ 0, 0, 9, 9 }, 2);
+            d.draw_path(p, 0x1FF0000FF, kpp::stroke(2));
+        }).size(40, 20).clip(kpp::shapes::cut(1, 2, 3, 4));
+        kpp::text(drawn.get()).test_tag("drawn");
+
+        // Twice as wide as what is in it.
+        auto asked = kpp::remember_state("");
+        kpp::layout([=](kpp::MeasureScope s, kiln_measurable* const* children, size_t, kiln_int_constraints c) {
+            const kpp::Measurable child = children[0];
+            asked.set("asked " + std::to_string(int(float(child.max_intrinsic_width(c.max_height)) / s.density())));
+            const kpp::Placeable p = child.measure(c);
+            return s.layout(p.width() * 2, p.height(), [=](kpp::PlacementScope at) { at.place_relative(p, 0, 0); });
+        }).test_tag("own layout").content([] { kpp::spacer().size(10, 4).test_tag("in it"); });
+        kpp::text(asked.get()).test_tag("intrinsic");
+
+        const auto list = kpp::remember_lazy_list_state(50);
+        const auto pages = kpp::remember_pager_state(1, [] { return 3; });
+        kpp::lazy_column([](kpp::LazyScope s) { s.items(1000, [](int32_t i) { kpp::text("Row " + std::to_string(i)).height(20); }); }).state(list).size(100, 60);
+        const auto bar = kpp::Scrollable(list).indicator();
+        kpp::text(bar && bar->scroll_offset() > 0 && bar->viewport_size() > 0 ? "scrolled" : "not").test_tag("bar");
+        kpp::horizontal_pager(pages, [](int32_t i) { kpp::text("Page " + std::to_string(i)); }).size(100, 20).gap(4);
+        kpp::lazy_grid(kpp::Cells::fixed(2), [](kpp::LazyGridScope s) {
+            s.sticky_header("top", [](int32_t) { kpp::text("Stays"); });
+            s.item("one", [] { kpp::text("One"); });
+        }).state(kpp::remember_lazy_grid_state()).size(100, 40);
+        kpp::text("list " + std::to_string(list.first_visible_item_index()) + ", page " + std::to_string(pages.current_page())).test_tag("at");
+
+        auto wide = kpp::remember_state(false);
+        kpp::spacer().size(kpp::animate_dp(wide.get() ? 40.f : 20.f, kpp::tween(100)), 5).test_tag("grows");
+        kpp::text("Go").test_tag("go").on_click([=] {
+            list.scroll_to_item(500);
+            pages.animate_scroll_to_page(2);
+            wide.set(true);
+        });
+    });
+}
