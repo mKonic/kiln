@@ -32,6 +32,8 @@ namespace kiln::android { void InstallImageDecoder(); void InstallAssetReader(JN
 #include "kiln/Trace.h"
 #include "kiln/Log.h"
 
+#include <android/performance_hint.h>
+#include <dlfcn.h>
 #include <android/trace.h>
 #include "kiln/ui/Back.h"
 #include "kiln/ui/Accessibility.h"
@@ -434,12 +436,44 @@ namespace {
         ANativeWindow_setFrameRate(g_Host->window, rate, ANATIVEWINDOW_FRAME_RATE_COMPATIBILITY_DEFAULT);
     }
 
+    // Android's performance hints (API 33, as its own renderer uses them): told how long each
+    // frame's work took against the time there was, the system raises clocks when frames run
+    // late and not only when the average load is high. The work includes waiting for the GPU.
+    struct PerformanceHints {
+        APerformanceHintSession* session = nullptr;
+        bool tried = false;
+        int64_t target = 0;
+        int (*update)(APerformanceHintSession*, int64_t) = nullptr;
+        int (*report)(APerformanceHintSession*, int64_t) = nullptr;
+        void Frame(int64_t workNanos) {
+            const int64_t interval = g_Host->maxRefreshRate > 0 ? int64_t(1e9 / g_Host->maxRefreshRate) : 16666666;
+            if (!tried) {
+                tried = true;
+                void* lib = dlopen("libandroid.so", RTLD_NOW);
+                const auto manager = reinterpret_cast<APerformanceHintManager* (*)()>(dlsym(lib, "APerformanceHint_getManager"));
+                const auto create = reinterpret_cast<APerformanceHintSession* (*)(APerformanceHintManager*, const int32_t*, size_t, int64_t)>(
+                    dlsym(lib, "APerformanceHint_createSession"));
+                update = reinterpret_cast<decltype(update)>(dlsym(lib, "APerformanceHint_updateTargetWorkDuration"));
+                report = reinterpret_cast<decltype(report)>(dlsym(lib, "APerformanceHint_reportActualWorkDuration"));
+                APerformanceHintManager* m = manager && create && update && report ? manager() : nullptr;
+                const int32_t thread = gettid();
+                target = interval * 7 / 10;   // the rest of the interval is the compositor's
+                if (m) session = create(m, &thread, 1, target);
+            }
+            if (!session || workNanos <= 0) return;
+            if (target != interval * 7 / 10) update(session, target = interval * 7 / 10);
+            report(session, workNanos);
+        }
+    };
+    PerformanceHints g_PerformanceHints;
+
     void OnVsync(int64_t frameTimeNanos, void*) {
         if (!g_Host) return;
         g_Host->callbackPosted = false;
         if (g_Host->visible && g_Host->window) {
             const auto t0 = std::chrono::steady_clock::now();
             g_Host->app->Frame(double(frameTimeNanos) * 1e-9);
+            g_PerformanceHints.Frame(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count());
             ApplyFrameRate();
             // surfaceRedrawNeededAsync: a window shows once a frame is on its surface.
             static jmethodID presented = nullptr;

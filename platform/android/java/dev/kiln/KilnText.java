@@ -9,6 +9,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.fonts.Font;
+import android.graphics.fonts.FontVariationAxis;
 import android.graphics.text.LineBreakConfig;
 import android.graphics.text.LineBreaker;
 import android.graphics.text.PositionedGlyphs;
@@ -689,9 +690,17 @@ final class KilnText {
                 final Run run = runs.length > 0 ? runs[p.run] : null;
                 final TextPaint paint = run != null ? run.paint : b.basePaint;
                 final float shift = paint.baselineShift;
-                for (int i = 0; i < p.glyphs.glyphCount(); i++)
-                    addGlyph(glyphs, p.glyphs.getFont(i), p.glyphs.getGlyphId(i), x + p.glyphs.getGlyphX(i),
-                            baseline + shift + p.glyphs.getGlyphY(i), paint, run, p.run);
+                for (int i = 0; i < p.glyphs.glyphCount(); i++) {
+                    boolean bold = run != null && run.fakeBold, italic = run != null && run.fakeItalic;
+                    Font font = p.glyphs.getFont(i);
+                    if (Build.VERSION.SDK_INT >= 35) {
+                        font = varied(font, p.glyphs.getWeightOverride(i), p.glyphs.getItalicOverride(i));
+                        bold |= p.glyphs.getFakeBold(i);
+                        italic |= p.glyphs.getFakeItalic(i);
+                    }
+                    addGlyph(glyphs, font, p.glyphs.getGlyphId(i), x + p.glyphs.getGlyphX(i),
+                            baseline + shift + p.glyphs.getGlyphY(i), paint, bold, italic, p.run);
+                }
                 final float w = p.advance + (p.space ? extra : 0);
                 segments.add(new float[] { p.run, line, x, x + w, shift });
                 x += w;
@@ -727,8 +736,33 @@ final class KilnText {
         return dir == Layout.DIR_LEFT_TO_RIGHT ? x : x - extent;
     }
 
-    private void addGlyph(ArrayList<float[]> out, Font font, int glyph, float gx, float gy, TextPaint paint, Run run, int runIndex) {
-        final boolean fakeBold = run != null && run.fakeBold, fakeItalic = run != null && run.fakeItalic;
+    private final HashMap<java.util.List<Object>, Font> varied = new HashMap<>();
+
+    /**
+     * The font a glyph is drawn with. From Android 15 on, one variable font stands for all weights
+     * of a family, and shaping reports the weight and slant beside it.
+     */
+    @android.annotation.TargetApi(35)
+    private Font varied(Font font, float weight, float italic) {
+        final boolean noWeight = weight == PositionedGlyphs.NO_OVERRIDE, noItalic = italic == PositionedGlyphs.NO_OVERRIDE;
+        if (noWeight && noItalic) return font;
+        return varied.computeIfAbsent(java.util.Arrays.<Object>asList(font, weight, italic), v -> {
+            ArrayList<FontVariationAxis> axes = new ArrayList<>();
+            if (font.getAxes() != null)
+                for (FontVariationAxis a : font.getAxes())
+                    if (!(a.getTag().equals("wght") && !noWeight) && !(a.getTag().equals("ital") && !noItalic)) axes.add(a);
+            if (!noWeight) axes.add(new FontVariationAxis("wght", weight));
+            if (!noItalic) axes.add(new FontVariationAxis("ital", italic));
+            try {
+                return new Font.Builder(font).setFontVariationSettings(axes.toArray(new FontVariationAxis[0])).build();
+            } catch (java.io.IOException e) {
+                return font;
+            }
+        });
+    }
+
+    private void addGlyph(ArrayList<float[]> out, Font font, int glyph, float gx, float gy, TextPaint paint,
+                          boolean fakeBold, boolean fakeItalic, int runIndex) {
         if (outline) {
             // High-contrast text: the stroked glyph first (kind 2), drawn under the fill.
             float[] o = rasterize(font, glyph, paint, fakeBold, fakeItalic, true);

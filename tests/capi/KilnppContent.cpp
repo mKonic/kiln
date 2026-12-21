@@ -1,5 +1,6 @@
 // Content written with kiln++ (kilnpp.hpp, kiln_m3.hpp) over the C ABI only: CApiTests.cpp
 // composes and checks it.
+#include <kiln/kiln_glass.hpp>
 #include <kiln/kiln_m3.hpp>
 
 #include <string>
@@ -33,6 +34,15 @@ void kpp_content() {
             kpp::m3::outlined_text_field(field, kpp::Modifier().test_tag("kpp-field"));
         }, { kpp::spaced_by(4) });
     });
+}
+
+// Glass through kiln++: a tab bar from a list, and text in the colour its glass wants.
+int kpp_glass_selected = -1;
+void kpp_glass_content() {
+    kiln_glass_tab tabs[3];
+    for (auto& t : tabs) kiln_glass_tab_init(&t);
+    tabs[0].label = "One", tabs[1].label = "Two", tabs[2].label = "Three";
+    kpp::glass::tab_bar(1, [](int32_t i) { kpp_glass_selected = i; }, tabs, kpp::Modifier().test_tag("kpp-tabs"));
 }
 
 // A Volition registration through kiln++ (CApiTests.cpp checks `where` and `go`).

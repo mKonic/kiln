@@ -6,6 +6,7 @@
 // Drawing during the draw pass (spec 03 §ui-graphics, DrawScope). M2 draws straight into the
 // frame's QuadRenderer with an accumulated translation; retained layers come with GraphicsLayer.
 
+#include "kiln/BrightnessProbe.h"
 #include "kiln/graphics/Brush.h"
 #include "kiln/graphics/ColorFilter.h"
 #include "kiln/graphics/Image.h"
@@ -40,6 +41,41 @@ namespace kiln::ui {
         // and with a background behind its lines where the platform draws one (API 36+).
         bool highContrastText = false, highContrastTextBackground = false;
     };
+
+    // A piece of glass (DrawScope::DrawGlass): a rounded rect, in local pixels.
+    struct GlassOptics;
+    // Told each time glass drew over new pixels: how bright they are is in Value() soon after.
+    struct GlassProbe : BrightnessProbe {
+        virtual void Asked(const GlassOptics& optics) = 0;
+    };
+    struct GlassPiece {
+        Rect rect;
+        std::array<float, 4> radii{};         // top-left, top-right, bottom-right, bottom-left
+        Color tint = Color(0);                // its alpha: how much of the glass's own colour it replaces
+        Offset press;                         // the centre of a light under the finger
+        float glow = 0, glowRadius = 1;       // the light's strength (0: none) and reach
+        float presence = 1;                   // 0: not there, 1: there
+        std::shared_ptr<GlassProbe> probe;    // wants to know how bright it is behind the piece
+        bool operator==(const GlassPiece&) const = default;
+    };
+    // How glass bends, colours and lights what is behind it. Lengths are local pixels.
+    struct GlassOptics {
+        float blurSigma = 0;
+        float lensDepth = 0, lensBend = 0;    // how far in from the edge it bends, and by how much at the edge
+        float dispersion = 0;                 // how much further red bends than blue, as a fraction
+        float saturation = 1;
+        float darkest = 0, lightest = 1;      // what black and white behind it become
+        float solidity = 0;                   // 1: only `solid` (or the tint) shows
+        Color solid = Color(0xFFFFFFFFu);
+        float rimWidth = 1, rimLight = 0, lightX = -0.5f, lightY = -0.866f;   // the light's direction, a unit vector
+        float edgeShade = 0;                  // a thin dark line around the edge
+        float shadowAlpha = 0, shadowRadius = 0, shadowOffset = 0;
+        float merge = 0;                      // pieces closer than half of this flow together
+        bool operator==(const GlassOptics&) const = default;
+    };
+    inline constexpr std::size_t kMaxGlassPieces = 16;   // that merge into one
+    // The pieces that touch or bend each other, together.
+    std::vector<std::vector<GlassPiece>> GlassClusters(std::vector<GlassPiece> pieces, float merge);
 
     // Corner radii of a clip: top-left, top-right, bottom-right, bottom-left.
     using ClipRadii = std::array<float, 4>;
@@ -281,8 +317,11 @@ namespace kiln::ui {
         // far over `bounds` (local), in the window and the layers open now; DrawBackdrop draws it
         // through the effects, under the current transform, clip and alpha. Every capture is drawn
         // once, the last one first.
-        void CaptureBackdrop(Rect bounds, const std::array<float, 9>* projection = nullptr);
+        void CaptureBackdrop(Rect bounds, const std::array<float, 9>* projection = nullptr, int shrink = 1);
         void DrawBackdrop(const std::vector<LayerBlur>& blurs, Offset offset = {});
+        // Glass over what has been drawn so far, as CaptureBackdrop sees it. Pieces do not see
+        // each other: they share what is behind them, and merge within optics.merge.
+        void DrawGlass(std::vector<GlassPiece> pieces, const GlassOptics& optics);
         void Save() {
             auto cmd = RecordDrawCommand([&] { return [](DrawScope& d) { d.Save(); }; });
             m_Stack.push_back(m_State);
@@ -375,6 +414,7 @@ namespace kiln::ui {
         struct Backdrop {
             Rect bounds, device, source;
             const AtlasPage* page = nullptr;
+            int shrink = 1;   // device pixels across each of the page's
             std::optional<detail::LayerProjection> inverse;
             Offset anchor;
         };
@@ -422,6 +462,10 @@ namespace kiln::ui {
         Rect LayerDeviceRect(Rect bounds, const detail::LayerProjection* projection = nullptr) const;
         void CompositeLayer(const Layer& l, const kiln::RectF& rect, const kiln::RectF& uv, const kiln::AtlasPage& page);
         void MaskLayer(const Layer& l);
+        void DrawGlassBackdrop(const std::vector<std::vector<GlassPiece>>& clusters, const GlassOptics& optics);
+        // Blurs an image of cw x ch texels over device pixels from (x, y), sigmas in texels; one
+        // above maxSigma leaves it with fewer texels. False: out of memory.
+        bool GaussianBlur(const AtlasPage*& image, int x, int y, int& cw, int& ch, float sigmaX, float sigmaY, bool decal, float maxSigma = 4);
         const AtlasPage* ProgressiveBlur(const AtlasPage* image, Rect device, const LayerBlur& blur, float grain);
         Size m_Size;
         DisplayList* m_Recording = nullptr;

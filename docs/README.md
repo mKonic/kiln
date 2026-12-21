@@ -20,6 +20,7 @@ to set it up, build a UI and ship it in an app.
 * [Animation](animation.md)
 * [Navigation](navigation.md)
 * [Material 3 components and theming](material3.md)
+* [Glass controls](glass.md)
 
 ## Platform integration
 

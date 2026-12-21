@@ -92,7 +92,7 @@ impl Sources {
         let root = env::root().canonicalize()?;
         let mut files: Vec<Source> = Vec::new();
         let mut names = Vec::new();
-        let kiln = ["core/src", "foundation/src", "material3/src", "navigation/src", "navigation3/src", "constraintlayout/src", "paging/src", "bindings/rust/kiln/src"].map(|d| root.join(d));
+        let kiln = ["core/src", "foundation/src", "material3/src", "glass/src", "navigation/src", "navigation3/src", "constraintlayout/src", "paging/src", "bindings/rust/kiln/src"].map(|d| root.join(d));
         for (dir, own) in std::iter::once((app.dir.clone(), true)).chain(kiln.into_iter().map(|d| (d, false))) {
             for path in crate::cache::files(&dir) {
                 if !hot::is_source(&path) || path.strip_prefix(&dir).is_ok_and(|p| p.starts_with("build") || p.starts_with("target")) {

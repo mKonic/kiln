@@ -1,5 +1,7 @@
 #pragma once
 
+#include "kiln/BrightnessProbe.h"
+
 #include <array>
 
 #include <unordered_map>
@@ -57,7 +59,7 @@ namespace kiln {
         enum class Mode : std::uint8_t { Solid = 0, TintedCoverage = 1, Color = 2, Stretch = 3, Blur = 4, ProgressiveBlur = 5, MaskShader = 6, Ripple = 7,
                                           TextCoverage = 8,
                                           Flat = 9,     // Flat: set by Push for pixel-aligned unclipped solid rects
-                                          Lighting = 10 };   // Flat: set by Push for pixel-aligned unclipped solid rects
+                                          Lighting = 10, Glass = 11 };
 
         // A gradient paint instead of the flat colour: geometry in framebuffer pixels (linear
         // x0,y0,x1,y1; radial cx,cy,r; sweep cx,cy), the ramp row in the ramp texture.
@@ -144,6 +146,11 @@ namespace kiln {
         // from dataRow (see quad_body.glsl lightColor).
         struct Lighting { float x = 0, y = 0, width = 0, height = 0; int dataRow = -1; };
         void DrawLighting(const Lighting& lighting);
+        // Pieces of glass over a rect (local), described by consecutive filter-table rows from
+        // dataRow (see glass.glsl). `page` holds what is behind them, blurred: `source` is the
+        // device rect it covers, in its first width x height texels.
+        struct Glass { RectF rect, source; float width = 0, height = 0; int dataRow = -1; };
+        void DrawGlass(const Glass& glass, const AtlasPage& page);
         // Triangles (a list, three vertices each) with per-vertex colour: positions in device
         // pixels, colours premultiplied. Clipped like quads.
         // shadow: GrRRectShadowGeoProc's (offset x, y, distance correction) with mode 1, which
@@ -182,8 +189,9 @@ namespace kiln {
         std::size_t OpenTargets() const { return m_Stack.size(); }
         using RunPrefix = std::pair<std::size_t, std::uint32_t>;
         RunPrefix MarkTargetPrefix() const;
+        // `shrink`: how many device pixels across each of the page's covers (a cheap start for a blur).
         const AtlasPage* CopyTarget(std::size_t level, int x, int y, int width, int height,
-                                    std::optional<RunPrefix> prefix = {});
+                                    std::optional<RunPrefix> prefix = {}, int shrink = 1);
 
         // Ink measurement: between BeginMeasure and EndMeasure nothing is drawn; each quad and
         // triangle adds its device bounds (after transform and clip), and a layer the bounds it
@@ -195,6 +203,8 @@ namespace kiln {
 
         // Records the offscreen layers' passes; call before the main render pass.
         void RenderLayers(hearth::CommandList& cmd);
+        // Has the GPU note how bright `uv` (left, top, right, bottom) of a page of this frame is.
+        void AskBrightness(const AtlasPage& page, const std::array<float, 4>& uv, BrightnessProbe& probe);
         // Draws the main batch inside the open (swapchain) render pass.
         void Flush(hearth::CommandList& cmd);
 
@@ -218,7 +228,7 @@ namespace kiln {
         struct Run { const AtlasPage* page; std::uint32_t first, count; bool mask = false; bool filtered = false; const AtlasPage* dst = nullptr;
                      bool triangles = false; Clip clip{}; std::uint8_t lite = 0;
                      const AtlasPage* aux = nullptr;
-                     float dstOrigin[2] = {}; };   // the device origin of `dst` (a destination copy)   // aux: a second texture in the destination slot (progressive blur masks)   // lite: 1 solid, 2 coverage, 3 flat, 4 stretch, 5 external   // triangles: first/count into m_TriVerts
+                     float dstOrigin[2] = {}; };   // the device origin of `dst` (a destination copy)   // aux: a second texture in the destination slot (progressive blur masks)   // lite: 1 solid, 2 coverage, 3 flat, 4 stretch, 5 external, 6 glass   // triangles: first/count into m_TriVerts
 
         void Push(const Instance& instance, const AtlasPage* page, const Paint* paint, bool mask = false);
         struct Target {
@@ -233,6 +243,7 @@ namespace kiln {
             std::size_t alias = 0;
             std::uint32_t scissor[4] = { 0, 0, 0, 0 };
             float clear[4] = { 0, 0, 0, 0 };
+            float pixel = 1;                      // device pixels across one of the target's
         };
         // The current target's content so far, rendered into a layer within the device bounds
         // of `instance` (for a blend mode's destination reads).
@@ -240,7 +251,7 @@ namespace kiln {
         // The same within target pixels [x0, x1) x [y0, y1).
         const AtlasPage* DestinationCopy(float x0, float y0, float x1, float y1);
         const AtlasPage* DestinationCopy(float x0, float y0, float x1, float y1, std::size_t level,
-                                         std::optional<RunPrefix> prefix = {});
+                                         std::optional<RunPrefix> prefix = {}, int shrink = 1);
         struct PooledLayer;
         PooledLayer& AcquireLayer(int width, int height);
         struct PooledLayer {
@@ -260,7 +271,8 @@ namespace kiln {
         const hearth::Ref<hearth::Pipeline>& ExternalPipeline(const AtlasPage* page);
         hearth::PipelineDesc m_ExternalDesc;
         std::unordered_map<std::uint64_t, hearth::Ref<hearth::Pipeline>> m_ExternalPipelines;
-        bool m_PushExternal = false;
+        bool m_PushExternal = false, m_PushGlass = false;
+        hearth::Ref<hearth::Pipeline> m_GlassPipeline;   // made by the first DrawGlass, so apps without glass leave it out
         const AtlasPage* m_PushAux = nullptr;
 
         hearth::Device& m_Device;
@@ -285,6 +297,10 @@ namespace kiln {
         hearth::Ref<hearth::Texture> m_Filters;
         std::vector<Target> m_Targets;            // [0] is the main batch
         std::vector<std::size_t> m_Stack;         // open targets
+        struct Question { const AtlasPage* page; std::array<float, 4> uv; std::uint32_t slot; };
+        std::vector<Question> m_Questions;
+        std::shared_ptr<BrightnessProbe::Slots> m_ProbeSlots;
+        hearth::Ref<hearth::Pipeline> m_BrightnessPipeline;   // made when first asked
         std::vector<std::size_t> m_LayerOrder;    // finished layers, inner ones first
         std::vector<std::vector<PooledLayer>> m_Pool;   // per frame in flight
         static constexpr int kLayerIdleFrames = 120;    // per slot: about 6 s at 60 Hz with 3 slots

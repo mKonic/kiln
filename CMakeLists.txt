@@ -58,6 +58,13 @@ target_include_directories(kiln_foundation PUBLIC foundation/src)
 target_link_libraries(kiln_foundation PUBLIC kiln_core)
 target_compile_options(kiln_foundation PRIVATE -Wall -Wextra -Wno-missing-field-initializers -ffp-contract=off)
 
+# glass: glass controls (LIBS kiln_glass).
+file(GLOB_RECURSE KILN_GLASS_SOURCES CONFIGURE_DEPENDS glass/src/*.cpp)
+add_library(kiln_glass STATIC ${KILN_GLASS_SOURCES})
+target_include_directories(kiln_glass PUBLIC glass/src)
+target_link_libraries(kiln_glass PUBLIC kiln_foundation)
+target_compile_options(kiln_glass PRIVATE -Wall -Wextra -Wno-missing-field-initializers -ffp-contract=off)
+
 # navigation3: header-only (templates over the key type).
 add_library(kiln_navigation3 INTERFACE)
 target_include_directories(kiln_navigation3 INTERFACE navigation3/src)
@@ -193,7 +200,7 @@ add_executable(kiln_tests ${KILN_TEST_SOURCES} ${KILN_CAPI_TEST_SOURCES})
 # App resources as an app has them: R:: names and, everywhere (no Android Resources in the test
 # process), the generated tables.
 kiln_app_resources(kiln_tests ${CMAKE_SOURCE_DIR}/tests/res TABLE)
-target_link_libraries(kiln_tests PRIVATE kiln_material3 kiln_navigation kiln_constraintlayout kiln_sqlite kiln_paging kiln_test_main "$<LINK_LIBRARY:WHOLE_ARCHIVE,kiln_volition>")
+target_link_libraries(kiln_tests PRIVATE kiln_material3 kiln_glass kiln_navigation kiln_constraintlayout kiln_sqlite kiln_paging kiln_test_main "$<LINK_LIBRARY:WHOLE_ARCHIVE,kiln_volition>")
 if(ANDROID)
     # Run on a device with `kiln test -d <device>`, which builds it and pushes it to /data/local/tmp.
     set_target_properties(kiln_tests PROPERTIES EXCLUDE_FROM_ALL ON)

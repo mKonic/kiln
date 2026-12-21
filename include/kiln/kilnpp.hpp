@@ -25,6 +25,7 @@
 #include <functional>
 #include <optional>
 #include <source_location>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -342,6 +343,10 @@ namespace kpp {
 
     template<typename F>
     void side_effect(F&& effect, Key key = {}) { kiln_side_effect(key, fn<kiln_fn>(std::forward<F>(effect))); }
+
+    // See kiln_back_handler.
+    template<typename F>
+    void back_handler(bool enabled, F&& onBack, Key key = {}) { kiln_back_handler(key, enabled, fn<kiln_fn>(std::forward<F>(onBack))); }
 
     // effect returns the disposer: disposable_effect({ id }, [=] { start(); return [=] { stop(); }; });
     template<typename F>
@@ -1393,6 +1398,8 @@ namespace kpp {
     // See kiln_set_default_night_mode.
     inline void set_default_night_mode(kiln_night_mode mode) { kiln_set_default_night_mode(mode); }
     inline kiln_night_mode get_default_night_mode() { return kiln_get_default_night_mode(); }
+    // Whether the app shows in dark colours now; observes.
+    inline bool is_system_in_dark_theme() { return kiln_is_system_in_dark_theme(); }
     // See kiln_get_uri_for_file; empty for a file outside the app's folders.
     inline std::string get_uri_for_file(const std::string& path, const std::string& displayName = {}) {
         const char* u = kiln_get_uri_for_file(path.c_str(), displayName.c_str());

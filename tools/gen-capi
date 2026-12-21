@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Generates the material3 C ABI from the material3 headers with libclang.
+"""Makes a kiln library usable from C, kiln++ and Rust, from its C++ headers with libclang.
 
-Writes include/kiln/kiln_m3.h, material3/src/kiln/capi/M3CApi.gen.cpp (the glue) and
-material3/src/kiln/capi/M3CApi.skipped.txt (what could not be mapped, and why).
+For each library in LIBRARIES (material3 as kiln_m3, glass as kiln_glass) it writes
+include/kiln/<name>.h (C), include/kiln/<name>.hpp (kiln++), a Rust module of the kiln crate, the
+glue, and a list of what could not be mapped, and why.
 
   tools/gen-capi [--build build/host]
 
 Mapping (design/capi.md):
-- Functions become kiln_m3_<namespace>_<name>(kiln_key key, ...). Each runs in its own keyed group
+- Functions become <library>_<namespace>_<name>(kiln_key key, ...). Each runs in its own keyed group
   inside content (directly outside it). Parameters the C side cannot express are left out when
   they have a default; otherwise the function is skipped.
-- material3 structs with public fields become C structs starting with `size_t size`, with
-  kiln_m3_<name>_init(). They pass by pointer (NULL: the default) and come back through an `out`
+- The library's structs with public fields become C structs starting with `size_t size`, with
+  <library>_<name>_init(). They pass by pointer (NULL: the default) and come back through an `out`
   pointer whose size the caller set, so they can grow.
 - Classes (states, scopes) become opaque handles with their public methods. A function that
   returns one (rememberX) remembers the handle at its call; suspending methods take a `done`
@@ -22,6 +23,7 @@ Mapping (design/capi.md):
 
 import argparse
 import glob
+import itertools
 import json
 import os
 import re
@@ -35,7 +37,41 @@ import clang.cindex as ci
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_NAMES = set(re.findall(r'\bkiln_\w+', open(os.path.join(ROOT, 'include/kiln/kiln.h')).read()))
-M3_DIR = os.path.join(ROOT, 'material3/src/kiln/material3')
+
+
+@dataclass
+class Library:
+    title: str      # in the generated files' comments
+    name: str       # of the headers and the C prefix: kiln_m3
+    space: str      # the C++ namespace
+    include: str    # the folder of its headers, below source
+    source: str
+    glue: str       # path of the glue; <glue>.skipped.txt beside it
+    rust: str       # the Rust module
+    word: str = ''  # what its C++ names repeat (GlassButton) and the C prefix already says
+
+    @property
+    def prefix(self):
+        return self.name + '_'
+
+    @property
+    def dir(self):
+        return os.path.join(ROOT, self.source, self.include)
+
+    def join(self, names):
+        """The C name (after the prefix) of nested C++ names."""
+        joined = '_'.join(snake(n) for n in names)
+        if self.word:
+            parts = joined.split('_')
+            joined = '_'.join(p for p in parts if p != self.word) or self.word
+        return joined
+
+
+LIBRARIES = [
+    Library('Material 3', 'kiln_m3', 'kiln::material3', 'kiln/material3', 'material3/src', 'material3/src/kiln/capi/M3CApi', 'material3'),
+    Library('Glass', 'kiln_glass', 'kiln::glass', 'kiln/glass', 'glass/src', 'glass/src/kiln/capi/GlassCApi', 'glass_api', word='glass'),
+]
+LIB = LIBRARIES[0]      # the one being generated
 SKIP_NAMESPACES = {'internal', 'detail', 'tokens', 'impl'}
 CORE_CALLBACKS = {'kiln_fn', 'kiln_fn_bool', 'kiln_fn_int', 'kiln_fn_float', 'kiln_fn_str', 'kiln_fn_text_layout', 'kiln_fn_draw', 'kiln_fn_task'}
 # Existing _init functions write the full original C struct, and kiln_font is also
@@ -82,7 +118,7 @@ C_RESERVED = {'auto', 'break', 'case', 'char', 'const', 'continue', 'default', '
               'key', 'self', 'out', 'done', 'r', 'h', 'c', 'cp', 'scope', 'out_handle', 'obj'}
 
 
-VAR_IDS = __import__('itertools').count()
+VAR_IDS = itertools.count()
 
 
 def field_name(n):
@@ -116,6 +152,12 @@ def template_args(t):
 def is_internal(c):
     """KILN_INTERNAL (kiln/Internal.h): public for kiln's own components, internal in Compose."""
     return any(ch.kind == ci.CursorKind.ANNOTATE_ATTR and ch.spelling == 'kiln_internal' for ch in c.get_children())
+
+
+def list_params(params):
+    """The (type, name) parameters that are lists: `const T* xs, size_t xs_count`."""
+    return {n for (t, n), (t2, n2) in zip(params, params[1:]) if t.endswith('*') and t2 == 'size_t' and n2 == n + '_count'}
+
 
 class Unmappable(Exception):
     pass
@@ -181,7 +223,7 @@ class Generator:
         self.enums = {}         # qual -> EnumDecl
         self.callbacks = {}     # cpp signature or result key -> Callback adapter
         self.callback_types = {}  # C name -> representative Callback for the public type
-        self.records = {}       # qual -> cursor (material3 records)
+        self.records = {}       # qual -> cursor (the library's records)
         self.handle_quals = set()
         self.skipped = []
         self.header_funcs = []
@@ -197,9 +239,9 @@ class Generator:
 
     # --- discovery ---------------------------------------------------------------------------
 
-    def in_m3(self, cursor):
+    def in_library(self, cursor):
         f = cursor.location.file
-        return f is not None and os.path.dirname(os.path.abspath(f.name)) == M3_DIR
+        return f is not None and os.path.dirname(os.path.abspath(f.name)) == LIB.dir
 
     def collect(self):
         def walk(c, ns):
@@ -208,7 +250,7 @@ class Generator:
                     walk(ch, ns + [ch.spelling])
                 elif ch.kind in (ci.CursorKind.STRUCT_DECL, ci.CursorKind.CLASS_DECL) and ch.is_definition():
                     q = qualname(ch)
-                    if q.startswith('kiln::material3::'):
+                    if q.startswith(LIB.space + '::'):
                         self.records[q] = ch
                         walk(ch, ns + [ch.spelling])
         walk(self.tu.cursor, [])
@@ -222,7 +264,7 @@ class Generator:
                         if d.kind != ci.CursorKind.NO_DECL_FOUND:
                             self.handle_quals.add(qualname(d))
                     s = canon(strip_ref(t)[0])
-                    m = re.match(r'std::shared_ptr<(?:const )?(kiln::material3::[\w:]+)>$', s)
+                    m = re.match(rf'std::shared_ptr<(?:const )?({LIB.space}::[\w:]+)>$', s)
                     if m:
                         self.handle_quals.add(m.group(1))
         scan_types(self.tu.cursor)
@@ -274,11 +316,10 @@ class Generator:
 
     # --- names -------------------------------------------------------------------------------
 
-    def c_name_for(self, qual, prefix='kiln_m3_'):
+    def c_name_for(self, qual):
         parts = qual.split('::')
-        if parts[:2] == ['kiln', 'material3']:
-            parts = parts[2:]
-            return prefix + '_'.join(snake(p) for p in parts)
+        if '::'.join(parts[:2]) == LIB.space:
+            return LIB.prefix + LIB.join(parts[2:])
         # Other modules' types: kiln_<name>, or with the namespace where kiln.h has that name. A
         # type nested in a class keeps the class's name (FontFamily::Kind: kiln_font_family_kind).
         types = [p for p in parts[1:] if p[:1].isupper()]
@@ -416,7 +457,7 @@ class Generator:
                 if retm.by_out:
                     # A struct result: the callback writes it through a last `out` argument.
                     ret_struct, retm = retm.struct, None
-            c = 'kiln_m3_fn_' + ('_'.join(names) if names else 'void')
+            c = LIB.prefix + 'fn_' + ('_'.join(names) if names else 'void')
             self.register_callback(sig, Callback(c, args, retm, ret.spelling, sig, ret_struct))
         cb = self.callbacks[sig]
         # Returned (a C++ default to call or pass back): a callback struct kiln made.
@@ -434,7 +475,7 @@ class Generator:
             m = self.map(t, '')
             if m.from_cpp is None:
                 raise Unmappable(f'result {t.spelling}')
-            c = 'kiln_m3_fn_' + self.type_word(t)
+            c = LIB.prefix + 'fn_' + self.type_word(t)
             cpp = t.get_canonical().spelling
             self.register_callback(key, Callback(c, [(m, cpp)], None, 'void', f'kiln::Function<void ({cpp})>'))
         return self.callbacks[key]
@@ -454,8 +495,8 @@ class Generator:
             return Mapping(f'{c}*', lambda e, cpp=cpp, q=q: f'({e} ? std::const_pointer_cast<{"const " if const else ""}{q}>(std::static_pointer_cast<const {q}>({e}->p)) : {cpp}{{}})',
                            lambda e, o, c=c: f'kiln::capi::TransientOpaque<{c}>({e})')
         c = 'kiln_' + snake(q.split('::')[-1])
-        if c in CORE_NAMES or q.startswith('kiln::material3::'):
-            c = self.c_name_for(q).replace('kiln_m3_', 'kiln_m3_') if q.startswith('kiln::material3::') else 'kiln_' + '_'.join(snake(p) for p in q.split('::')[1:])
+        if c in CORE_NAMES or q.startswith(LIB.space + '::'):
+            c = self.c_name_for(q) if q.startswith(LIB.space + '::') else 'kiln_' + '_'.join(snake(p) for p in q.split('::')[1:])
         self.opaques[c] = q
         cpp = f'std::shared_ptr<{"const " if const else ""}{q}>'
         return Mapping(f'{c}*', lambda e, cpp=cpp, q=q: f'({e} ? std::const_pointer_cast<{"const " if const else ""}{q}>(std::static_pointer_cast<const {q}>({e}->p)) : {cpp}{{}})',
@@ -477,7 +518,7 @@ class Generator:
             conv = lambda e, xm=xm: xm.to_cpp(f'(*{e})')
         else:
             raise Unmappable(f'nested optional of {cpp_x}')
-        c = 'kiln_m3_opt_' + self.type_word(x)
+        c = LIB.prefix + 'opt_' + self.type_word(x)
         self.opt_structs[c] = ptr
         self.names.add(c)
         return Mapping(c, lambda e, conv=conv, cpp=cpp_x: f'({e}.set ? std::optional<std::optional<{cpp}>>({e}.value ? std::optional<{cpp}>({conv(e + ".value")}) : std::nullopt) : std::nullopt)', None)
@@ -506,7 +547,7 @@ class Generator:
                 # Structs: an array of them (each with its size set by its _init).
                 st = item.struct
                 return Mapping(f'const {st.c}*', None, None, list_item=Mapping(st.c, lambda e: f'ToCpp(&{e})'))
-            if item.c.startswith('kiln_fn') or item.c.startswith('kiln_m3_fn') or item.c.startswith('kiln_m3_opt'):
+            if item.c.startswith('kiln_fn') or item.c.startswith(LIB.prefix + 'fn') or item.c.startswith(LIB.prefix + 'opt'):
                 raise Unmappable(f'list of {k}')
             ptr = f'{item.c} const*' if item.c.endswith('*') else f'const {item.c}*'
             return Mapping(ptr, None, None, list_item=item)
@@ -690,8 +731,8 @@ class Generator:
                 return self.nested_optional(inner, name)
             if ik == 'kiln::Function<void ()>':
                 # unset (the default) / none (a NULL call) / a callback
-                self.opt_structs['kiln_m3_opt_fn'] = 'kiln_fn'
-                return Mapping('kiln_m3_opt_fn', lambda e: f'({e}.set ? std::optional<kiln::Function<void()>>(kiln::capi::Fn({e}.value)) : std::nullopt)', None)
+                self.opt_structs[LIB.prefix + 'opt_fn'] = 'kiln_fn'
+                return Mapping(LIB.prefix + 'opt_fn', lambda e: f'({e}.set ? std::optional<kiln::Function<void()>>(kiln::capi::Fn({e}.value)) : std::nullopt)', None)
             im = self.map(inner, name, field_=field_)
             if im.list_item is not None:
                 return Mapping(im.c, None, None, list_item=im.list_item, list_optional=True)
@@ -713,7 +754,7 @@ class Generator:
                 return Mapping(f'const {im.c}*', lambda e, im=im, cpp=cpp_inner: f'({e} ? std::optional<{cpp}>({im.to_cpp("(*" + e + ")")}) : std::nullopt)',
                                from_opt if im.from_cpp else None)
             raise Unmappable(f'optional {k}')
-        m = re.match(r'std::shared_ptr<(const )?(kiln::material3::[\w:]+)>$', k)
+        m = re.match(rf'std::shared_ptr<(const )?({LIB.space}::[\w:]+)>$', k)
         if m and m.group(2) in self.records and m.group(2) in self.handle_quals:
             return self.handle_mapping(m.group(2), 'shared_const' if m.group(1) else 'shared')
         # A shared value struct: passed as the struct, shared on the C++ side.
@@ -762,8 +803,8 @@ class Generator:
         for i, (p, t) in enumerate(zip(params, ctypes)):
             if i >= len(base) or base[i][1] != t:
                 # A kiln struct or handle names an overload well; callbacks and numbers do not.
-                if 'kiln_' in t and 'kiln_fn' not in t and 'kiln_m3_fn' not in t:
-                    cands.append(re.sub(r'^(const )?kiln_(m3_)?', '', t).replace('*', '').strip())
+                if 'kiln_' in t and 'kiln_fn' not in t and LIB.prefix + 'fn' not in t:
+                    cands.append(re.sub(r'^(const )?kiln_(?:' + LIB.name[5:] + '_)?', '', t).replace('*', '').strip())
                 break
         cands += [snake(p) for p in params]
         for c in cands:
@@ -794,8 +835,9 @@ class Generator:
                 key_param = i
                 cpp_args.append('kiln::capi::ToKey(key)')
                 continue
+            listed = canon(strip_ref(p.type)[0]).startswith('std::vector<')
             try:
-                m = self.map(p.type, pname)
+                m = self.map(p.type, pname, field_=listed)
             except Unmappable as e:
                 if has_default(p):
                     break   # the rest take their defaults
@@ -811,6 +853,14 @@ class Generator:
             c_params.append(f'{m.c} {cname}')
             names.append(pname)
             var = f'a{i}'
+            if m.list_item is not None:
+                # Items and their count.
+                c_params.append(f'size_t {cname}_count')
+                names.append(pname + '_count')
+                prelude.append(f'std::remove_cvref_t<{canon(strip_ref(p.type)[0])}> {var};')
+                prelude.append(f'for (size_t i = 0; {cname} && i < {cname}_count; ++i) {var}.push_back({m.list_item.to_cpp(cname + "[i]")});')
+                cpp_args.append(f'std::move({var})')
+                continue
             prelude.append(f'auto&& {var} = {m.to_cpp(cname)};')
             cpp_args.append(f'std::forward<decltype({var})>({var})' if False else var)
         ret = cur.result_type
@@ -850,7 +900,7 @@ class Generator:
         # Names.
         if owner is None:
             ns = [p for p in qual.split('::')[2:-1]]
-            base = 'kiln_m3_' + '_'.join(snake(x) for x in ns + [cur.spelling])
+            base = LIB.prefix + LIB.join(ns + [cur.spelling])
         else:
             base = f'{owner.c}_{snake(cur.spelling)}'
         cname = self.unique(base, names, [c.rsplit(' ', 1)[0] for c in c_params])
@@ -863,7 +913,7 @@ class Generator:
             sig_params.append(f'{"const " if const else ""}{owner.c}* self')
         sig_params += c_params
         # rememberX: the handle is remembered at the call (other functions return a transient one).
-        handle_ret = retm is not None and retm.c.endswith('*') and retm.c.startswith('kiln_m3_') and not retm.c.startswith('const ') \
+        handle_ret = retm is not None and retm.c.endswith('*') and retm.c.startswith(LIB.prefix) and not retm.c.startswith('const ') \
             and cur.spelling.startswith('Remember') and owner is None
         c_ret = 'void'
         if retm is not None:
@@ -986,7 +1036,7 @@ class Generator:
             self.skipped.append(f'{qual}: local of {e}')
             return
         ns = qual.split('::')[2:-1]
-        base = 'kiln_m3_' + '_'.join(snake(x) for x in ns + [cur.spelling])
+        base = LIB.prefix + LIB.join(ns + [cur.spelling])
         group = self.group_of(cur)
         if m.from_cpp is not None:
             name = self.unique(base + '_current', [])
@@ -1022,7 +1072,7 @@ class Generator:
             self.skipped.append(f'{qual}: constant cannot be returned')
             return
         ns = qual.split('::')[2:-1]
-        name = self.unique('kiln_m3_' + '_'.join(snake(x) for x in ns + [cur.spelling]), [])
+        name = self.unique(LIB.prefix + LIB.join(ns + [cur.spelling]), [])
         if m.by_out:
             sig, ret, body = [f'{m.struct.c}* out'], 'void', [f'FromCpp({qual}, out);']
         else:
@@ -1066,20 +1116,20 @@ class Generator:
                     if ch.spelling in SKIP_NAMESPACES:
                         continue
                     walk(ch, ns + [ch.spelling])
-                elif ch.kind == ci.CursorKind.FUNCTION_DECL and ns[:2] == ['kiln', 'material3'] and self.in_m3(ch):
+                elif ch.kind == ci.CursorKind.FUNCTION_DECL and '::'.join(ns[:2]) == LIB.space and self.in_library(ch):
                     if ch.spelling.startswith('operator') or is_internal(ch):
                         continue
                     if canon(strip_ref(ch.result_type)[0]).startswith('kiln::rt::Local<'):
                         locals_.append((ch, qualname(ch) + '()', strip_ref(ch.result_type)[0]))
                         continue
                     funcs.append(ch)
-                elif ch.kind == ci.CursorKind.VAR_DECL and ns[:2] == ['kiln', 'material3'] and self.in_m3(ch) and not is_internal(ch):
+                elif ch.kind == ci.CursorKind.VAR_DECL and '::'.join(ns[:2]) == LIB.space and self.in_library(ch) and not is_internal(ch):
                     if canon(ch.type).startswith('kiln::rt::Local<'):
                         locals_.append((ch, qualname(ch), ch.type))
                     else:
                         constants.append(ch)
-                elif ch.kind in (ci.CursorKind.STRUCT_DECL, ci.CursorKind.CLASS_DECL) and ch.is_definition() and ns[:2] == ['kiln', 'material3'] \
-                        and self.in_m3(ch):
+                elif ch.kind in (ci.CursorKind.STRUCT_DECL, ci.CursorKind.CLASS_DECL) and ch.is_definition() and '::'.join(ns[:2]) == LIB.space \
+                        and self.in_library(ch):
                     # Static methods (MaterialTheme::colorScheme()) are free functions.
                     for m in ch.get_children():
                         if m.kind == ci.CursorKind.CXX_METHOD and m.is_static_method() and m.access_specifier == ci.AccessSpecifier.PUBLIC \
@@ -1117,12 +1167,13 @@ class Generator:
     # --- output ------------------------------------------------------------------------------
 
     def header(self):
-        out = ['/* Material 3 over the kiln C ABI. Generated by tools/gen-capi from the material3 headers: do not',
+        guard = LIB.name.upper() + '_H'
+        out = [f'/* {LIB.title} over the kiln C ABI. Generated by tools/gen-capi from the {LIB.space.split("::")[-1]} headers: do not',
                ' * edit. See kiln.h for the rules; in short, every function takes a kiln_key first and runs in',
                ' * its own group, structs pass by pointer (NULL: the defaults) and come back through `out`',
                ' * pointers whose `size` the caller set (use the _init functions), and handles returned by',
-               ' * kiln_m3_remember_* live as long as their call stays in the composition. */',
-               '#ifndef KILN_M3_H', '#define KILN_M3_H', '', '#include <kiln/kiln.h>', '',
+               f' * {LIB.prefix}remember_* live as long as their call stays in the composition. */',
+               f'#ifndef {guard}', f'#define {guard}', '', '#include <kiln/kiln.h>', '',
                '#ifdef __cplusplus', 'extern "C" {', '#endif', '']
         out.append('/* Handles */')
         for h in sorted(self.handles.values(), key=lambda h: h.c):
@@ -1169,7 +1220,7 @@ class Generator:
                     out.append(f'    {m.c} {field_name(n)};   /* NULL: the default */')
                     out.append(f'    size_t {field_name(n)}_count;')
                     continue
-                if m.c.startswith('const kiln_m3_') and m.by_out:
+                if m.c.startswith('const ' + LIB.prefix) and m.by_out:
                     out.append(f'    {m.c} {field_name(n)};   /* NULL: the default */')
                 else:
                     out.append(f'    {m.c} {field_name(n)};')
@@ -1187,7 +1238,7 @@ class Generator:
         return '\n'.join(out)
 
     def rust_module(self):
-        """bindings/rust/kiln/src/material3.rs: every kiln_m3 function with closures, &str,
+        """The library's Rust module: every function with closures, &str,
         Modifier and the call site's key; structs come back by value."""
         cbs = self.callback_types.keys() | CORE_CALLBACKS
         structs = {self.structs[q].c for q in self.struct_order}
@@ -1229,9 +1280,9 @@ class Generator:
                 out.append((t.strip(), n))
             return ret, name, out
 
-        out = ['//! Material 3: every function of kiln_m3.h. Generated by tools/gen-capi: do not edit.',
+        out = [f'//! {LIB.title}: every function of {LIB.name}.h. Generated by tools/gen-capi: do not edit.',
                '//! Callbacks take closures, strings `&str`, the key is the call site; struct results come',
-               '//! back by value; handles are the raw `sys` pointers (see kiln_m3.h for each one\'s life).',
+               f'//! back by value; handles are the raw `sys` pointers (see {LIB.name}.h for each one\'s life).',
                '#![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]',
                'use crate::{here, sys, CStrBuf, IntoCallback, Modifier};', '']
         for cb in sorted(self.callback_types.values(), key=lambda c: c.c):
@@ -1242,15 +1293,22 @@ class Generator:
         out.append('')
         for group, decl, cur in self.header_funcs:
             ret, name, params = parse(decl)
-            if not name.startswith('kiln_m3_'):
+            if not name.startswith(LIB.prefix):
                 continue
-            rname = ident(name[len('kiln_m3_'):])
+            rname = ident(name[len(LIB.prefix):])
             decls, pre, args, generics = [], [], [], []
             out_struct = None
             has_key = False
+            lists = list_params(params)
             for t, n in params:
                 bare = t.replace('const ', '').replace('*', '').strip()
                 rn = ident(n)
+                if n in lists:
+                    decls.append(f'{rn}: &[{rty(t.removeprefix("const ").removesuffix("*").removesuffix(" const"))}]')
+                    args += [f'{rn}.as_ptr()', f'{rn}.len()']
+                    continue
+                if n.removesuffix('_count') in lists:
+                    continue
                 if n == 'key' and t == 'kiln_key':
                     has_key = True
                     args.append('here()')
@@ -1304,13 +1362,13 @@ class Generator:
         return '\n'.join(out)
 
     def cpp_header(self):
-        """kiln_m3.hpp: kiln++ wrappers (callables for callbacks, Key last, structs returned)."""
+        """<library>.hpp: kiln++ wrappers (callables for callbacks, Key last, structs returned)."""
         cbs = self.callback_types.keys() | CORE_CALLBACKS
         structs = {self.structs[q].c for q in self.struct_order}
         handles = {h.c: h for h in self.handles.values()}
 
         def cls(h):
-            return ''.join(p for p in h.qual.split('::')[2:])
+            return ''.join(p.removeprefix(LIB.word.capitalize()) or p for p in h.qual.split('::')[2:])
 
         def ident(n):
             return n + '_' if n in CPP_RESERVED else n
@@ -1332,8 +1390,15 @@ class Generator:
             """C++ parameters, the C arguments, and whether a struct comes back through `out`."""
             decl, args = [], []
             out_struct = None
+            lists = list_params(params)
             for t, n in params:
                 bare = t.replace('const ', '').replace('*', '').strip()
+                if n in lists:
+                    decl.append([f'std::span<{t.removesuffix("*")}> {ident(n)}', False])
+                    args += [f'{ident(n)}.data()', f'{ident(n)}.size()']
+                    continue
+                if n.removesuffix('_count') in lists:
+                    continue
                 if n == 'out' and bare in structs:
                     out_struct = bare
                     continue
@@ -1353,7 +1418,7 @@ class Generator:
                     args.append(ident(n))
                 else:
                     # Pointers, colours and optionals: zero is "unset".
-                    zero_ok = t.endswith('*') or t == 'kiln_color' or t.startswith('kiln_opt_') or t.startswith('kiln_m3_opt_')
+                    zero_ok = t.endswith('*') or t == 'kiln_color' or t.startswith('kiln_opt_') or t.startswith(LIB.prefix + 'opt_')
                     decl.append([f'{t} {ident(n)}', zero_ok])
                     args.append(ident(n))
             # Defaults for the trailing pointers, modifiers and callbacks.
@@ -1363,10 +1428,10 @@ class Generator:
                 d[0] += ' = {}'
             return [d[0] for d in decl], args, out_struct
 
-        out = ['// kiln++ for Material 3: wrappers over kiln_m3.h. Generated by tools/gen-capi: do not edit.',
+        out = [f'// kiln++ for {LIB.title}: wrappers over {LIB.name}.h. Generated by tools/gen-capi: do not edit.',
                '// Callbacks take callables, the key comes last (the call site by default), structs come back',
                '// by value, handles are small classes with their methods.',
-               '#pragma once', '', '#include <kiln/kiln_m3.h>', '#include <kiln/kilnpp.hpp>', '', 'namespace kpp::m3 {', '']
+               '#pragma once', '', f'#include <kiln/{LIB.name}.h>', '#include <kiln/kilnpp.hpp>', '', f'namespace kpp::{LIB.name[5:]} {{', '']
         # Handle classes first (declared, then defined after the functions they use).
         for h in sorted(handles.values(), key=lambda h: h.c):
             out.append(f'    class {cls(h)};')
@@ -1397,7 +1462,8 @@ class Generator:
             out.append('    public:')
             out.append(f'        {c}({h.c}* h = nullptr) : m_H(h) {{}}')
             out.append(f'        operator {h.c}*() const {{ return m_H; }}')
-            out.append(f'        {h.c}* get() const {{ return m_H; }}')
+            if not any(name == h.c + '_get' for _, name, _ in methods.get(h.c, [])):   # its own get() wins
+                out.append(f'        {h.c}* get() const {{ return m_H; }}')
             out.append('        explicit operator bool() const { return m_H != nullptr; }')
             for ret, name, params in methods.get(h.c, []):
                 decl, args, out_struct = wrap_params(params[1:])
@@ -1421,7 +1487,7 @@ class Generator:
         out += defs
         out.append('')
         for ret, name, params in free:
-            short = ident(name[len('kiln_m3_'):])
+            short = ident(name[len(LIB.prefix):])
             has_key = bool(params) and params[0] == ('kiln_key', 'key')
             decl, args, out_struct = wrap_params(params)
             if has_key:
@@ -1438,9 +1504,9 @@ class Generator:
         return '\n'.join(out)
 
     def glue(self, includes):
-        out = ['// Generated by tools/gen-capi from the material3 headers: do not edit.', '',
-               '#include "kiln/capi/CApiSupport.h"', '#include <kiln/kiln_m3.h>', '']
-        out += [f'#include "kiln/material3/{os.path.basename(h)}"' for h in includes]
+        out = [f'// Generated by tools/gen-capi from the {LIB.space.split("::")[-1]} headers: do not edit.', '',
+               '#include "kiln/capi/CApiSupport.h"', f'#include <kiln/{LIB.name}.h>', '']
+        out += [f'#include "{LIB.include}/{os.path.basename(h)}"' for h in includes]
         out += ['', '#include <optional>', '#include <type_traits>', '']
         for h in sorted(self.handles.values(), key=lambda h: h.c):
             out.append(f'struct {h.c} : kiln::capi::Handle<{h.qual}> {{}};')
@@ -1529,9 +1595,9 @@ class Generator:
                     else:
                         out.append(f'    if (c.{f}) {{ v.{n}.clear(); for (size_t i = 0; i < c.{f}_count; ++i) v.{n}.push_back({m.list_item.to_cpp(f"c.{f}[i]")}); }}')
                     continue
-                if m.c.startswith('kiln_m3_opt_'):
+                if m.c.startswith(LIB.prefix + 'opt_'):
                     out.append(f'    if (c.{f}.set) v.{n} = {m.to_cpp("c." + f)};')
-                elif m.c.endswith('*') or m.c.startswith('kiln_fn') or m.c.startswith('kiln_m3_fn'):
+                elif m.c.endswith('*') or m.c.startswith('kiln_fn') or m.c.startswith(LIB.prefix + 'fn'):
                     cond = f'c.{f}' if m.c.endswith('*') else f'c.{f}.call'
                     out.append(f'    if ({cond}) v.{n} = {m.to_cpp("c." + f)};')
                 else:
@@ -1545,7 +1611,7 @@ class Generator:
             out.append('    c.size = sizeof(c);')
             for n, m, _ in s.fields:
                 f = field_name(n)
-                if m.from_cpp is None or m.c.startswith('kiln_fn') or m.c.startswith('kiln_m3_fn'):
+                if m.from_cpp is None or m.c.startswith('kiln_fn') or m.c.startswith(LIB.prefix + 'fn'):
                     continue
                 lines = []
                 expr = m.from_cpp(f'v.{n}', lines)
@@ -1582,13 +1648,9 @@ class Generator:
         return '\n'.join(out)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--build', default=os.path.join(ROOT, 'build/host'))
-    ap.add_argument('--check', action='store_true', help='fail if checked-in output differs; do not write files')
-    args = ap.parse_args()
-    db = json.load(open(os.path.join(args.build, 'compile_commands.json')))
-    entry = next(e for e in db if '/material3/src/' in e['file'])
+def compile_flags(db):
+    """How kiln compiles the library, for libclang."""
+    entry = next(e for e in db if f'/{LIB.source}/' in e['file'])
     argv = shlex.split(entry['command'])[1:]
     flags = []
     skip = False
@@ -1603,11 +1665,18 @@ def main():
             continue
         flags.append(a)
     resource = subprocess.run(['clang', '-print-resource-dir'], capture_output=True, text=True).stdout.strip()
-    flags += ['-x', 'c++', '-std=c++23', '-resource-dir', resource, '-I', os.path.join(ROOT, 'material3/src')]
-    headers = sorted(glob.glob(os.path.join(M3_DIR, '*.h')))
+    return flags + ['-x', 'c++', '-std=c++23', '-resource-dir', resource, '-I', os.path.join(ROOT, LIB.source)]
+
+
+def generate(library, db):
+    """The library's files as {path: text}, and a line about them."""
+    global LIB, VAR_IDS
+    LIB = library
+    VAR_IDS = itertools.count()
+    headers = sorted(glob.glob(os.path.join(LIB.dir, '*.h')))
     umbrella = '\n'.join(f'#include "{h}"' for h in headers) + '\n'
-    idx = ci.Index.create()
-    tu = idx.parse('kiln_m3_umbrella.cpp', args=flags, unsaved_files=[('kiln_m3_umbrella.cpp', umbrella)])
+    file = f'{LIB.name}_umbrella.cpp'
+    tu = ci.Index.create().parse(file, args=compile_flags(db), unsaved_files=[(file, umbrella)])
     errors = [d for d in tu.diagnostics if d.severity >= ci.Diagnostic.Error]
     if errors:
         for d in errors[:10]:
@@ -1619,26 +1688,37 @@ def main():
     for q in g.struct_order:
         skipped.extend(f'{q}::{n}: field left at its default: {why}' for n, why in g.structs[q].omitted)
     outputs = {
-        'include/kiln/kiln_m3.h': g.header(),
-        'include/kiln/kiln_m3.hpp': g.cpp_header(),
-        'bindings/rust/kiln/src/material3.rs': g.rust_module(),
-        'material3/src/kiln/capi/M3CApi.gen.cpp': g.glue(headers),
-        'material3/src/kiln/capi/M3CApi.skipped.txt': '\n'.join(skipped) + '\n',
+        f'include/kiln/{LIB.name}.h': g.header(),
+        f'include/kiln/{LIB.name}.hpp': g.cpp_header(),
+        f'bindings/rust/kiln/src/{LIB.rust}.rs': g.rust_module(),
+        f'{LIB.glue}.gen.cpp': g.glue(headers),
+        f'{LIB.glue}.skipped.txt': '\n'.join(skipped) + '\n',
     }
+    return outputs, (f'{LIB.title}: {len(g.glue_funcs)} functions, {len(g.structs)} structs, {len(g.handles)} handles, '
+                     f'{len(g.enums)} enums, {len(g.callback_types)} callback types; {len(set(g.skipped))} skipped')
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--build', default=os.path.join(ROOT, 'build/host'))
+    ap.add_argument('--check', action='store_true', help='fail if checked-in output differs; do not write files')
+    args = ap.parse_args()
+    db = json.load(open(os.path.join(args.build, 'compile_commands.json')))
     stale = []
-    for name, text in outputs.items():
-        path = Path(ROOT) / name
-        data = text.encode('utf-8')
-        if args.check:
-            if not path.is_file() or path.read_bytes() != data:
-                stale.append(name)
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
+    for library in LIBRARIES:
+        outputs, line = generate(library, db)
+        for name, text in outputs.items():
+            path = Path(ROOT) / name
+            data = text.encode('utf-8')
+            if args.check:
+                if not path.is_file() or path.read_bytes() != data:
+                    stale.append(name)
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+        print(line)
     if stale:
         sys.exit('Generated bindings are stale; rerun tools/gen-capi:\n' + '\n'.join(stale))
-    print(f'{len(g.glue_funcs)} functions, {len(g.structs)} structs, {len(g.handles)} handles, {len(g.enums)} enums, '
-          f'{len(g.callback_types)} callback types; {len(set(g.skipped))} skipped')
 
 
 if __name__ == '__main__':

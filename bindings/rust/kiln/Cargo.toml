@@ -7,6 +7,10 @@ description = "Safe Rust over the kiln C ABI: closures for callbacks, keys from 
 [dependencies]
 kiln-sys = { path = "../kiln-sys" }
 
+[features]
+# Glass controls (the glass module). An app that turns this on is linked with kiln_glass.
+glass = ["kiln-sys/glass"]
+
 [[example]]
 name = "notes"
 

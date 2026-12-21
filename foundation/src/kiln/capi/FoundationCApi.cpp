@@ -6,6 +6,7 @@
 #include "kiln/App.h"
 #include "kiln/Assets.h"
 #include "kiln/foundation/Draw.h"
+#include "kiln/foundation/Back.h"
 #include "kiln/foundation/Focus.h"
 #include "kiln/foundation/PainterResource.h"
 #include "kiln/foundation/activity/NewIntent.h"
@@ -530,6 +531,12 @@ KILN_API void kiln_side_effect(kiln_key, kiln_fn effect) {
     } CATCH_VOID
 }
 
+KILN_API void kiln_back_handler(kiln_key key, bool enabled, kiln_fn on_back) {
+    TRY {
+        auto fn = Fn(on_back);
+        InGroup(key, [&] { fd::BackHandler(enabled && fn, fn ? fn : [] {}); });
+    } CATCH_VOID
+}
 KILN_API void kiln_disposable_effect(kiln_key key, const uint64_t* keys, size_t keyCount, kiln_fn_effect effect) {
     TRY {
         auto o = Own(effect);
@@ -3966,6 +3973,9 @@ KILN_API void kiln_set_default_night_mode(kiln_night_mode mode) {
 }
 KILN_API kiln_night_mode kiln_get_default_night_mode(void) {
     TRY { return kiln_night_mode(int(kiln::ui::GetDefaultNightMode())); } CATCH(KILN_NIGHT_MODE_FOLLOW_SYSTEM)
+}
+KILN_API bool kiln_is_system_in_dark_theme(void) {
+    TRY { return ui::IsSystemInDarkTheme(); } CATCH(false)
 }
 KILN_API const char* kiln_get_application_locales(void) {
     TRY {

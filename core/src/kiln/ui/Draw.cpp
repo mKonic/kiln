@@ -1583,6 +1583,38 @@ namespace kiln::ui {
         }
     }
 
+    bool DrawScope::GaussianBlur(const AtlasPage*& page, int x, int y, int& cw, int& ch, float sx, float sy, bool decal, float maxSigma) {
+        QuadRenderer& q = *m_Target.quads;
+        auto uvNow = [&] { return kiln::RectF{ 0, 0, float(cw) / float(page->Width()), float(ch) / float(page->Height()) }; };
+        if (sx > maxSigma || sy > maxSigma) {
+            const int tw = sx > maxSigma ? std::max(int(std::floor(float(cw) * maxSigma / sx)), 1) : cw;
+            const int th = sy > maxSigma ? std::max(int(std::floor(float(ch) * maxSigma / sy)), 1) : ch;
+            sx *= float(tw) / float(cw);
+            sy *= float(th) / float(ch);
+            // One bilinear step at a time, never below half, as RescaleMode::kRepeatedLinear.
+            while (cw != tw || ch != th) {
+                const int nw = std::max(tw, (cw + 1) / 2), nh = std::max(th, (ch + 1) / 2);
+                const kiln::RectF uv = uvNow();
+                q.BeginLayer(x, y, nw, nh);
+                q.DrawAtlas({ float(x), float(y), float(nw), float(nh) }, uv, *page, { 1, 1, 1, 1 }, QuadRenderer::Mode::Color);
+                page = q.EndLayer().page;
+                cw = nw; ch = nh;
+                if (!page) return false;
+            }
+        }
+        for (int pass = 0; pass < 2; ++pass) {
+            const float sigma = pass == 0 ? sx : sy;
+            if (sigma <= 0) continue;
+            const kiln::RectF uv = uvNow();
+            q.BeginLayer(x, y, cw, ch);
+            const float su = pass == 0 ? 1.0f / float(page->Width()) : 0, sv = pass == 0 ? 0 : 1.0f / float(page->Height());
+            q.DrawBlur({ float(x), float(y), float(cw), float(ch) }, uv, *page, 1, su, sv, sigma, decal);
+            page = q.EndLayer().page;
+            if (!page) return false;
+        }
+        return true;
+    }
+
     void DrawScope::EndLayerEffects(const std::vector<LayerBlur>& blurs, Offset offset) {
         auto cmd = RecordDrawCommand([&] { return [blurs, offset](DrawScope& d) { d.EndLayerEffects(blurs, offset); }; });
         if (cmd) return;
@@ -1604,26 +1636,12 @@ namespace kiln::ui {
         // kMaxLinearBlurSigma (4 texels) the image is first scaled down (repeated bilinear
         // halving) so the sigma fits, blurred there, and scaled back up when composited
         // (GrBlurUtils GaussianBlur's rescale). cw x ch: the image's texels now.
-        constexpr float kMaxSigma = 4.0f;
         int cw = w, ch = h;
         auto uvNow = [&](const QuadRenderer::LayerResult& lr) {
             return kiln::RectF{ 0, 0, float(cw) / float(lr.page->Width()), float(ch) / float(lr.page->Height()) };
         };
         q.SetTransform({});
         q.SetClip({});
-        auto rescale = [&](int tw, int th) {
-            // One bilinear step at a time, never below half, as RescaleMode::kRepeatedLinear.
-            while (cw != tw || ch != th) {
-                const int nw = std::max(tw, (cw + 1) / 2), nh = std::max(th, (ch + 1) / 2);
-                const kiln::RectF uv = uvNow(r);
-                q.BeginLayer(x, y, nw, nh);
-                q.DrawAtlas({ float(x), float(y), float(nw), float(nh) }, uv, *r.page, { 1, 1, 1, 1 }, QuadRenderer::Mode::Color);
-                r = q.EndLayer();
-                cw = nw; ch = nh;
-                if (!r.page) return false;
-            }
-            return true;
-        };
         // Back to the layer's own pixels, for what is measured in them.
         auto fullSize = [&] {
             if (cw == w && ch == h) return true;
@@ -1644,23 +1662,7 @@ namespace kiln::ui {
             }
             // Sigmas in the image's current texels.
             float sx = b.sigmaX * std::hypot(m.a, m.b) * float(cw) / float(w), sy = b.sigmaY * std::hypot(m.c, m.d) * float(ch) / float(h);
-            if (sx > kMaxSigma || sy > kMaxSigma) {
-                const int tw = sx > kMaxSigma ? std::max(int(std::floor(float(cw) * kMaxSigma / sx)), 1) : cw;
-                const int th = sy > kMaxSigma ? std::max(int(std::floor(float(ch) * kMaxSigma / sy)), 1) : ch;
-                sx *= float(tw) / float(cw);
-                sy *= float(th) / float(ch);
-                if (!rescale(tw, th)) { ApplyClip(); return; }
-            }
-            for (int pass = 0; pass < 2; ++pass) {
-                const float sigma = pass == 0 ? sx : sy;
-                if (sigma <= 0) continue;
-                const kiln::RectF uv = uvNow(r);
-                q.BeginLayer(x, y, cw, ch);
-                const float su = pass == 0 ? 1.0f / float(r.page->Width()) : 0, sv = pass == 0 ? 0 : 1.0f / float(r.page->Height());
-                q.DrawBlur({ float(x), float(y), float(cw), float(ch) }, uv, *r.page, 1, su, sv, sigma, b.decal);
-                r = q.EndLayer();
-                if (!r.page) { ApplyClip(); return; }
-            }
+            if (!GaussianBlur(r.page, x, y, cw, ch, sx, sy, b.decal)) { ApplyClip(); return; }
             if (grain > 0 && (sx > 0 || sy > 0)) {
                 const kiln::RectF uv = uvNow(r);
                 q.BeginLayer(x, y, w, h);
@@ -1820,13 +1822,14 @@ namespace kiln::ui {
         ApplyBlend(m_State.blend);
     }
 
-    void DrawScope::CaptureBackdrop(Rect bounds, const std::array<float, 9>* projection) {
+    void DrawScope::CaptureBackdrop(Rect bounds, const std::array<float, 9>* projection, int shrink) {
         if (m_Recording) {
-            m_Recording->push_back([bounds, h = Opt(projection)](DrawScope& d) { d.CaptureBackdrop(bounds, h ? &*h : nullptr); });
+            m_Recording->push_back([bounds, h = Opt(projection), shrink](DrawScope& d) { d.CaptureBackdrop(bounds, h ? &*h : nullptr, shrink); });
             return;
         }
         Backdrop& b = m_Backdrops.emplace_back();
         b.bounds = bounds;
+        b.shrink = shrink;
         if (TraceDraws() && m_State.alpha > 0) {
             if (m_AlphaTrace) CaptureModulatedBackdrop(b, projection);
             else CaptureBackdropSource(b, projection, 0, 0);
@@ -1883,6 +1886,7 @@ namespace kiln::ui {
                 needsProjection = true;
             }
         }
+        if (levels.size() > 1 || needsProjection || m_ReplayAlphaTrace) b.shrink = 1;   // levels meet at full size
         const auto inverse = detail::InvertProjection(*map);
         if (!inverse) return;
         if (needsProjection) b.inverse = *inverse;
@@ -1892,7 +1896,7 @@ namespace kiln::ui {
             const bool prefix = m_ReplayAlphaTrace && i == splitLevel;
             const auto index = i < splitLevel || prefix ? i : i - splitLevel + scratchBase;
             if (!r.Empty()) level.page = q.CopyTarget(index, int(r.left), int(r.top), int(r.Width()), int(r.Height()),
-                                                       prefix ? std::optional{m_ReplayAlphaTrace->prefix} : std::nullopt);
+                                                       prefix ? std::optional{m_ReplayAlphaTrace->prefix} : std::nullopt, b.shrink);
         }
 
         // Inline the ancestor spine. Keep bounds and clips, and the capture-only ModulateAlpha
@@ -1962,6 +1966,156 @@ namespace kiln::ui {
             DrawBackdropPage(*m_Target.quads, *b.page, b.source, b.inverse ? &*b.inverse : nullptr, b.anchor);
         }
         EndLayerEffects(blurs, offset);
+    }
+
+    namespace {
+        Rect Join(Rect a, Rect b) { return { std::min(a.left, b.left), std::min(a.top, b.top), std::max(a.right, b.right), std::max(a.bottom, b.bottom) }; }
+        float Area(Rect r) { return std::max(r.Width(), 0.0f) * std::max(r.Height(), 0.0f); }
+        // How far from a piece's edge its shadow (exp(-3 d^2)) can be seen, and its rim.
+        float GlassReach(const GlassOptics& o) { return 1.25f * std::max(o.shadowRadius, 0.0f) + std::abs(o.shadowOffset) + o.rimWidth + 1; }
+    }
+
+    std::vector<std::vector<GlassPiece>> GlassClusters(std::vector<GlassPiece> pieces, float merge) {
+        // The smooth minimum joins two outlines closer than half its distance, and bends them a
+        // little up to all of it.
+        std::vector<std::vector<GlassPiece>> out;
+        while (!pieces.empty()) {
+            auto& cluster = out.emplace_back();
+            cluster.push_back(std::move(pieces.front()));
+            pieces.erase(pieces.begin());
+            for (std::size_t i = 0; i < cluster.size(); ++i)
+                for (auto it = pieces.begin(); it != pieces.end() && cluster.size() < kMaxGlassPieces;) {
+                    const Rect a = cluster[i].rect, b = it->rect;
+                    const float dx = std::max({ a.left - b.right, b.left - a.right, 0.0f }), dy = std::max({ a.top - b.bottom, b.top - a.bottom, 0.0f });
+                    if (std::hypot(dx, dy) < merge) { cluster.push_back(std::move(*it)); it = pieces.erase(it); }
+                    else ++it;
+                }
+        }
+        return out;
+    }
+
+    void DrawScope::DrawGlass(std::vector<GlassPiece> pieces, const GlassOptics& optics) {
+        std::erase_if(pieces, [](const GlassPiece& p) { return p.presence <= 0 || p.rect.Empty() || !p.rect.IsFinite(); });
+        if (pieces.empty()) return;
+        // One image of what is behind serves pieces near each other, while it is not too much
+        // larger than theirs together.
+        struct Group { Rect bounds; std::vector<std::vector<GlassPiece>> clusters; };
+        std::vector<Group> groups;
+        // Each image costs a few render passes whatever its size, which phones feel: about as
+        // much as a quarter of the window.
+        const float passes = 0.25f * m_Target.viewportWidth * m_Target.viewportHeight;
+        for (auto& cluster : GlassClusters(std::move(pieces), optics.merge)) {
+            Rect bounds = cluster[0].rect;
+            for (const auto& p : cluster) bounds = Join(bounds, p.rect);
+            bounds = bounds.Inflate(2 * optics.blurSigma + 1);
+            groups.push_back({ bounds, {} });
+            groups.back().clusters.push_back(std::move(cluster));
+        }
+        for (bool joined = true; joined;) {
+            joined = false;
+            for (std::size_t i = 0; i < groups.size() && !joined; ++i)
+                for (std::size_t j = i + 1; j < groups.size() && !joined; ++j) {
+                    const Rect both = Join(groups[i].bounds, groups[j].bounds);
+                    if (Area(both) > Area(groups[i].bounds) + Area(groups[j].bounds) + passes) continue;
+                    groups[i].bounds = both;
+                    for (auto& c : groups[j].clusters) groups[i].clusters.push_back(std::move(c));
+                    groups.erase(groups.begin() + std::ptrdiff_t(j));
+                    joined = true;
+                }
+        }
+        const float sigma = optics.blurSigma * std::min(std::hypot(m_State.m.a, m_State.m.b), std::hypot(m_State.m.c, m_State.m.d));
+        const int shrink = sigma >= 12 ? 4 : sigma >= 5 ? 2 : 1;   // leaves a blur wide enough to hide it
+        for (const Group& g : groups) CaptureBackdrop(g.bounds, nullptr, shrink);   // all before any piece draws
+        for (auto it = groups.rbegin(); it != groups.rend(); ++it) DrawGlassBackdrop(it->clusters, optics);
+    }
+
+    void DrawScope::DrawGlassBackdrop(const std::vector<std::vector<GlassPiece>>& clusters, const GlassOptics& o) {
+        auto cmd = RecordDrawCommand([&] { return [clusters, o](DrawScope& d) { d.DrawGlassBackdrop(clusters, o); }; });
+        if (cmd) return;
+        if (m_Backdrops.empty()) return;
+        const Backdrop b = std::move(m_Backdrops.back());
+        m_Backdrops.pop_back();
+        const float reach = GlassReach(o);
+        const auto boundsOf = [&](const std::vector<GlassPiece>& c) {
+            Rect r = c[0].rect;
+            for (const auto& p : c) r = Join(r, p.rect);
+            return r.Inflate(reach);
+        };
+        if (!m_Target.quads) {
+            if (auto* probe = detail::DrawInspection::current)
+                for (const auto& c : clusters) probe->Glass(m_State.m, c, o);
+            return;
+        }
+        if (m_Target.quads->Measuring()) {
+            for (const auto& c : clusters) { const Rect r = boundsOf(c); DrawRect(Color::Black(), { r.left, r.top }, { r.Width(), r.Height() }); }
+            return;
+        }
+        if (!b.page || !m_Target.filters || m_State.alpha <= 0) return;
+        QuadRenderer& q = *m_Target.quads;
+        const gfx::Matrix& m = m_State.m;
+        const AtlasPage* image = b.page;
+        Rect source = b.source;
+        q.SetTransform({});
+        q.SetClip({});
+        ApplyBlend(gfx::BlendMode::SrcOver);
+        if (b.inverse) {
+            // Behind a perspective layer: back to the layer's own flat pixels first.
+            source = RoundOut(b.device).Intersect(FlatViewport());
+            if (source.Empty() || !q.CanAllocateLayer(source.Width(), source.Height())) { ApplyClip(); ApplyBlend(m_State.blend); return; }
+            q.BeginLayer(int(source.left), int(source.top), int(source.Width()), int(source.Height()));
+            DrawBackdropPage(q, *b.page, b.source, &*b.inverse, b.anchor);
+            image = q.EndLayer().page;
+        }
+        // The page's last column and row may reach past the source by less than a texel.
+        const int shrink = b.shrink;
+        int cw = (int(source.Width()) + shrink - 1) / shrink, ch = (int(source.Height()) + shrink - 1) / shrink;
+        source.right = source.left + float(cw * shrink);
+        source.bottom = source.top + float(ch * shrink);
+        const bool blurred = o.blurSigma * std::hypot(m.a, m.b) >= 0.5f || o.blurSigma * std::hypot(m.c, m.d) >= 0.5f;   // less cannot be seen
+        if (!image) return;
+        if (blurred && !GaussianBlur(image, int(source.left), int(source.top), cw, ch, o.blurSigma * std::hypot(m.a, m.b) / float(shrink),
+                                         o.blurSigma * std::hypot(m.c, m.d) / float(shrink), false, 3)) { ApplyClip(); ApplyBlend(m_State.blend); return; }
+        ApplyClip();
+        ApplyBlend(m_State.blend);
+        ApplyTransform();
+        constexpr std::size_t kRow = FilterTable::kCols * 4;
+        const auto channel = [](Color c, int shift) { return float((c.argb >> shift) & 0xff) / 255.0f; };
+        for (const auto& c : clusters) {
+            std::vector<float> u((1 + c.size()) * kRow, 0.0f);
+            const float head[] = { float(c.size()), std::max(o.merge, 0.0f), std::max(o.rimWidth, 1e-3f), m_State.alpha,
+                                   o.lensDepth, o.lensBend, o.dispersion, o.saturation,
+                                   o.darkest, o.lightest, o.rimLight, o.edgeShade,
+                                   o.lightX, o.lightY, o.shadowAlpha, o.shadowRadius,
+                                   o.shadowOffset, o.solidity, 0, 0,
+                                   channel(o.solid, 16), channel(o.solid, 8), channel(o.solid, 0), 1 };
+            std::copy(std::begin(head), std::end(head), u.begin());
+            for (std::size_t i = 0; i < c.size(); ++i) {
+                const GlassPiece& p = c[i];
+                const float row[] = { p.rect.left, p.rect.top, p.rect.right, p.rect.bottom,
+                                      p.radii[0], p.radii[1], p.radii[2], p.radii[3],
+                                      channel(p.tint, 16), channel(p.tint, 8), channel(p.tint, 0), p.tint.Alpha(),
+                                      p.press.x, p.press.y, p.glow, std::max(p.glowRadius, 1.0f), p.presence };
+                std::copy(std::begin(row), std::end(row), u.begin() + std::ptrdiff_t((1 + i) * kRow));
+            }
+            const int row = m_Target.filters->RowsForData(u.data(), int(1 + c.size()));
+            if (row < 0) return;   // more glass than a frame's table holds
+            for (const GlassPiece& p : c) {
+                if (!p.probe) continue;
+                Rect on{ INFINITY, INFINITY, -INFINITY, -INFINITY };
+                for (const Offset at : { Offset{ p.rect.left, p.rect.top }, { p.rect.right, p.rect.top }, { p.rect.left, p.rect.bottom }, { p.rect.right, p.rect.bottom } }) {
+                    const float x = m.a * at.x + m.c * at.y + m.e, y = m.b * at.x + m.d * at.y + m.f;
+                    on = { std::min(on.left, x), std::min(on.top, y), std::max(on.right, x), std::max(on.bottom, y) };
+                }
+                on = on.Intersect(source);
+                if (on.Empty()) continue;
+                const float u = float(cw) / source.Width() / float(image->Width()), v = float(ch) / source.Height() / float(image->Height());
+                q.AskBrightness(*image, { (on.left - source.left) * u, (on.top - source.top) * v, (on.right - source.left) * u, (on.bottom - source.top) * v }, *p.probe);
+                p.probe->Asked(o);
+            }
+            const Rect r = boundsOf(c);
+            q.DrawGlass({ .rect = { r.left, r.top, r.Width(), r.Height() }, .source = { source.left, source.top, source.Width(), source.Height() },
+                          .width = float(cw), .height = float(ch), .dataRow = row }, *image);
+        }
     }
 
     void DrawScope::EndLayer(float stretchX, float stretchY) {

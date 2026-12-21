@@ -255,6 +255,10 @@ KILN_API void kiln_side_effect(kiln_key key, kiln_fn effect);
 typedef struct kiln_fn_effect { kiln_fn (*call)(void* user); void* user; void (*drop)(void* user); } kiln_fn_effect;
 KILN_API void kiln_disposable_effect(kiln_key key, const uint64_t* keys, size_t key_count, kiln_fn_effect effect);
 
+/* BackHandler: on_back runs for the back gesture, button or key while enabled, instead of what is
+ * outside this call. The last composed enabled handler wins. */
+KILN_API void kiln_back_handler(kiln_key key, bool enabled, kiln_fn on_back);
+
 /* LaunchedEffect(keys): an asynchronous task tied to the call, cancelled when the call leaves
  * or keys change. `start` runs first; a step continues the task by asking for its next step
  * with kiln_task_delay / kiln_task_next_frame before it returns. The task ends after a step
@@ -524,6 +528,9 @@ typedef enum kiln_night_mode {
 } kiln_night_mode;
 KILN_API void kiln_set_default_night_mode(kiln_night_mode mode);
 KILN_API kiln_night_mode kiln_get_default_night_mode(void);
+/* isSystemInDarkTheme: whether the app shows in dark colours now; content that asks runs again
+ * when it changes. */
+KILN_API bool kiln_is_system_in_dark_theme(void);
 KILN_API bool kiln_should_show_permission_rationale(const char* permission);
 
 /* A Custom Tab: the URL in the user's browser inside the app, with the toolbar colour

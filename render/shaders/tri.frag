@@ -20,6 +20,7 @@ layout(push_constant) uniform Push {
     vec4 clipInv2;
     vec4 clipOuter;
     vec2 dstOrigin;                  // device origin of uDst (blend modes)
+    float pixel;       // device pixels across one of the target's
 } pc;
 
 // Coverage of a plain, pixel-aligned clip rect (framebuffer px) at a fragment centre.
@@ -51,7 +52,7 @@ float clipSdf(vec2 p, vec4 rect, vec4 radii) {
 // The same rounded-rect clip as the quads (quad_body.glsl clipCoverage).
 float clipCoverage() {
     if (pc.clipInv2.z < 0.5) return 1.0;
-    vec2 device = gl_FragCoord.xy + pc.origin;
+    vec2 device = gl_FragCoord.xy * pc.pixel + pc.origin;
     vec2 p = mat2(pc.clipInv.x, pc.clipInv.y, pc.clipInv.z, pc.clipInv.w) * device + pc.clipInv2.xy;
     float d = clipSdf(p, pc.clip, pc.clipRadii);
     float px = max(length(fwidth(p)) * 0.70710678, 1e-5);
@@ -119,7 +120,7 @@ void main() {
     int blendMode = int(vPaint3.y + 0.5) - 1;
     if (blendMode >= 0) {
         // The result replaces the pixel, lerped to the destination by coverage (as the quads).
-        vec4 dst = texture(uDst, (gl_FragCoord.xy + pc.origin - pc.dstOrigin) / vec2(textureSize(uDst, 0)));
+        vec4 dst = texture(uDst, (gl_FragCoord.xy * pc.pixel + pc.origin - pc.dstOrigin) / vec2(textureSize(uDst, 0)));
         outColor = mix(dst, blend(blendMode, color, dst), coverage);
         return;
     }

@@ -14,6 +14,7 @@
 #include "kiln/ui/InteropView.h"
 #include "kiln/material3/MaterialTheme.h"
 #include "kiln/ui/ActivityIntent.h"
+#include "kiln/ui/Back.h"
 #include "kiln/ui/Semantics.h"
 #include "kiln/ui/Volition.h"
 #include "kiln/media/Camera.h"
@@ -33,6 +34,10 @@
 using namespace kiln;
 
 extern "C" {
+    extern int capi_glass_tab, capi_glass_backs, capi_glass_icons;
+    extern bool capi_glass_dark;
+    extern float capi_glass_edge;
+    void capi_glass(void*);
     extern int capi_media_next;
     extern char capi_media_log[128];
     extern char capi_camera_log[256];
@@ -70,6 +75,7 @@ extern "C" {
 extern int kpp_effect_runs, kpp_disposals;
 extern std::string kpp_field_text;
 void kpp_content();
+void kpp_glass_content();
 
 namespace {
     struct WithFakeText { test::FakeText text; };
@@ -529,6 +535,32 @@ TEST(KilnppLambdasStateEffectsAndMaterial3) {
     CHECK(h.Click("kpp-button"));
     h.Pump();
     CHECK_EQ(kpp_disposals, 1);
+}
+
+TEST(CApiGlassControlsAndBackHandling) {
+    Harness h;
+    capi_glass_backs = capi_glass_icons = 0;
+    capi_glass_tab = -1;
+    h.Run(capi_glass);
+    CHECK_EQ(capi_glass_edge, 21.0f);   // the theme's number reaches the glass inside it
+    CHECK(!capi_glass_dark);
+    CHECK_EQ(capi_glass_icons, 2);
+    CHECK_EQ(h.SubtreeText("glass-button"), std::string("Pressed 0"));
+    CHECK(!ui::BackDispatcher::Main().HasEnabledCallbacks());
+    CHECK(h.Click("glass-button"));
+    h.Pump();
+    CHECK_EQ(h.SubtreeText("glass-button"), std::string("Pressed 1"));
+    ui::BackDispatcher::Main().Completed();
+    h.Pump();
+    CHECK_EQ(capi_glass_backs, 1);
+    CHECK_EQ(h.SubtreeText("glass-tabs"), std::string("FirstSecond"));
+}
+
+TEST(KilnppGlassTabs) {
+    Harness h;
+    h.composition.SetContent([] { kpp_glass_content(); });
+    h.Pump();
+    CHECK_EQ(h.SubtreeText("kpp-tabs"), std::string("OneTwoThree"));
 }
 
 TEST(CApiMaterial3TopAppBarFollowsTheListThroughNestedScroll) {

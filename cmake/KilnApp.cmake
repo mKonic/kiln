@@ -10,7 +10,8 @@
 #                     Android on a device and from generated tables on the desktop
 #   src/main/kotlin/  an app Gradle builds: the C++ half of the JVM bridge (tools/gen-jvm)
 # RUST adds the Rust package beside it (Cargo.toml, a staticlib that uses bindings/rust/kiln);
-# SOURCES are then C and C++ to go with it, if any.
+# SOURCES are then C and C++ to go with it, if any. The kiln crate's features link what they need
+# (glass: kiln_glass).
 # WHOLE links a library's every object: the C ABI's (kiln_material3), reached only through kiln.h.
 #
 # <build>/app/<name>/ holds what is built, and app.txt, which tells the kiln program where.
@@ -94,6 +95,14 @@ function(kiln_add_app name)
     set(dir ${CMAKE_CURRENT_SOURCE_DIR})
     set(out ${CMAKE_BINARY_DIR}/app/${name})
     set(targets ${name} ${name}_debug)
+    set(rust_libs "")
+    if(APP_RUST)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${dir}/Cargo.toml)
+        file(READ ${dir}/Cargo.toml manifest)
+        if(manifest MATCHES "features *= *\\[[^]]*\"glass\"")
+            set(rust_libs kiln_glass)
+        endif()
+    endif()
     if(ANDROID)
         add_library(${name} SHARED ${APP_SOURCES})
         add_library(${name}_debug SHARED EXCLUDE_FROM_ALL ${APP_SOURCES})
@@ -123,7 +132,7 @@ function(kiln_add_app name)
             list(APPEND whole_libs kiln_volition kiln_connect)
             # All of kiln, so that an edit can use any part of it.
             set_target_properties(${target} PROPERTIES LINK_LIBRARY_OVERRIDE
-                "WHOLE_ARCHIVE,kiln_core,kiln_foundation,kiln_material3,kiln_navigation,kiln_constraintlayout,kiln_sqlite")
+                "WHOLE_ARCHIVE,kiln_core,kiln_foundation,kiln_material3,kiln_glass,kiln_navigation,kiln_constraintlayout,kiln_sqlite")
             # For hot reload: room for a jump where each function starts, nothing inlined, a
             # section for each variable, and every function kept.
             if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
@@ -149,7 +158,7 @@ function(kiln_add_app name)
             string(REPLACE ";" "," whole "${whole_libs}")
             target_link_libraries(${target} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${whole}>")
         endif()
-        target_link_libraries(${target} PRIVATE ${APP_LIBS})
+        target_link_libraries(${target} PRIVATE ${APP_LIBS} ${rust_libs})
         if(IS_DIRECTORY ${dir}/res)
             if(ANDROID)
                 kiln_app_resources(${target} ${dir}/res)

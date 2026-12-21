@@ -179,6 +179,12 @@ C++ files of the app's own. For Android, install Rust's targets once:
 rustup target add aarch64-linux-android x86_64-linux-android
 ```
 
+[Glass controls](glass.md) are a feature of the crate, which also links their library:
+
+```toml
+kiln = { path = "...", features = ["glass"] }
+```
+
 While `kiln run` is running, a saved change builds the app and starts it again with its
 [saveable state](composables.md) (`remember_saveable`). `kiln test` runs `cargo test`.
 

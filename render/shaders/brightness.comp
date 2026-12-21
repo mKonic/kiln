@@ -1,0 +1,17 @@
+#version 450
+// How bright an area of a page is on average, into one word of a buffer the CPU reads later:
+// 1 + 65535 * brightness (0: nothing written yet).
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0) uniform sampler2D uPage;
+layout(set = 0, binding = 1) writeonly buffer Out { uint word[]; } result;
+layout(push_constant) uniform Push { vec4 uv; uint slot; } pc;   // left, top, right, bottom
+
+void main() {
+    float sum = 0.0;
+    for (int y = 0; y < 4; y++)
+        for (int x = 0; x < 8; x++) {
+            vec4 t = textureLod(uPage, mix(pc.uv.xy, pc.uv.zw, (vec2(x, y) + 0.5) / vec2(8.0, 4.0)), 0.0);
+            sum += dot(t.rgb + (1.0 - t.a) * 0.5, vec3(0.2126, 0.7152, 0.0722));
+        }
+    result.word[pc.slot] = 1u + uint(clamp(sum / 32.0, 0.0, 1.0) * 65535.0 + 0.5);
+}

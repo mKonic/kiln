@@ -65,7 +65,7 @@ namespace kiln {
         desc.bindings.push_back({ 1, BindingType::SampledTexture, 1, StageBit(ShaderStage::Fragment) });
         desc.bindings.push_back({ 2, BindingType::SampledTexture, 1, StageBit(ShaderStage::Fragment) });
         desc.bindings.push_back({ 3, BindingType::SampledTexture, 1, StageBit(ShaderStage::Fragment) });   // blend destination
-        desc.pushConstantSize = 24;   // viewport size, device origin of the target, of the blend destination copy
+        desc.pushConstantSize = 28;   // viewport size, device origin of the target, of the blend destination copy, pixel size
         desc.topology = PrimitiveTopology::TriangleStrip;
         desc.blend = BlendMode::AlphaPremultiplied;
         desc.colorFormats = { device.SwapchainFormat() };
@@ -122,7 +122,7 @@ namespace kiln {
             vl.attributes.push_back({ 5, Format::RGBA32_SFLOAT, 72 });
             tri.vertexBuffers.push_back(vl);
             tri.bindings = desc.bindings;   // the quads' textures: image, ramp, filters, destination
-            tri.pushConstantSize = 104;   // viewport, origin, clip (rect, radii, inverse, enabled, outer rect)
+            tri.pushConstantSize = 108;   // viewport, origin, clip (rect, radii, inverse, enabled, outer rect), blend origin, pixel size
             tri.topology = PrimitiveTopology::TriangleList;
             tri.blend = BlendMode::AlphaPremultiplied;
             tri.colorFormats = { device.SwapchainFormat() };
@@ -147,6 +147,7 @@ namespace kiln {
         m_Targets[0].size[1] = float(h);
         m_Stack = { 0 };
         m_LayerOrder.clear();
+        m_Questions.clear();
         m_LayerPages.clear();
         m_Uploaded = false;
         // Layers this slot has not used for a while go (an animated size leaves one per 64 px
@@ -243,6 +244,8 @@ namespace kiln {
         std::uint8_t lite = 0;
         if (m_PushExternal) {
             lite = 5;
+        } else if (m_PushGlass) {
+            lite = 6;
         } else if (!filtered && !dst && !mask && instance.paint2[0] == 0) {
             const float m = instance.params[1];
             if (m == float(Mode::Solid)) {
@@ -335,6 +338,28 @@ namespace kiln {
         Instance in{ { l.x, l.y, l.width, l.height }, { l.x, l.y, 0, 0 }, { 1, 1, 1, 1 }, { float(l.dataRow), float(Mode::Lighting), -1, 0 }, {}, {},
                      {}, {}, {}, {}, {}, {} };
         Push(in, page, nullptr);
+    }
+
+    void QuadRenderer::DrawGlass(const Glass& g, const AtlasPage& page) {
+        if (g.dataRow < 0 || !(g.rect.w > 0) || !(g.rect.h > 0) || !(g.source.w > 0) || !(g.source.h > 0)) return;
+        if (!m_GlassPipeline) {
+            PipelineDesc desc = m_ExternalDesc;
+            desc.fragment = m_Device.CreateShader({ { std::begin(shaders::kQuadGlassFrag), std::end(shaders::kQuadGlassFrag) },
+                                                    ShaderStage::Fragment, "main", "kiln.quad_glass.frag" });
+            desc.debugName = "kiln.quad.glass";
+            m_GlassPipeline = m_Device.CreatePipeline(desc);
+        }
+        const float w = float(page.Width()), h = float(page.Height());
+        Instance in{ { g.rect.x, g.rect.y, g.rect.w, g.rect.h }, { g.rect.x, g.rect.y, (g.width - 0.5f) / w, (g.height - 0.5f) / h }, { 1, 1, 1, 1 },
+                     { float(g.dataRow), float(Mode::Glass), -1, 0 }, {}, {}, {}, {}, {}, {}, {}, {} };
+        m_PushGlass = true;
+        Push(in, &page, nullptr);
+        m_PushGlass = false;
+        if (Measuring()) return;   // nothing pushed
+        Instance& last = Current().instances.back();
+        last.paint[0] = m_Transform.a; last.paint[1] = m_Transform.b; last.paint[2] = m_Transform.c; last.paint[3] = m_Transform.d;
+        last.paint2[0] = g.source.x; last.paint2[1] = g.source.y;
+        last.paint2[2] = g.width / (g.source.w * w); last.paint2[3] = g.height / (g.source.h * h);
     }
 
     Ref<BindGroup> QuadRenderer::GroupFor(const AtlasPage* page, const AtlasPage* dst, const Ref<Pipeline>& pipeline) {
@@ -533,24 +558,25 @@ namespace kiln {
         return {runs.size(), runs.empty() ? 0 : runs.back().count};
     }
 
-    const AtlasPage* QuadRenderer::CopyTarget(std::size_t level, int x, int y, int w, int h, std::optional<RunPrefix> prefix) {
+    const AtlasPage* QuadRenderer::CopyTarget(std::size_t level, int x, int y, int w, int h, std::optional<RunPrefix> prefix, int shrink) {
         if (Measuring() || level >= m_Stack.size()) return nullptr;
         const Target& t = m_Targets[m_Stack[level]];
         const float x0 = float(x) - t.origin[0], y0 = float(y) - t.origin[1];
-        return DestinationCopy(x0, y0, x0 + float(w), y0 + float(h), level, prefix);
+        return DestinationCopy(x0, y0, x0 + float(w), y0 + float(h), level, prefix, shrink);
     }
 
     const AtlasPage* QuadRenderer::DestinationCopy(float x0, float y0, float x1, float y1) { return DestinationCopy(x0, y0, x1, y1, m_Stack.size() - 1); }
 
     const AtlasPage* QuadRenderer::DestinationCopy(float x0, float y0, float x1, float y1, std::size_t level,
-                                                    std::optional<RunPrefix> prefix) {
+                                                    std::optional<RunPrefix> prefix, int shrink) {
         const std::size_t index = m_Stack[level];
         const Target& cur = m_Targets[index];
         const float ox = cur.origin[0], oy = cur.origin[1], tw = cur.size[0], th = cur.size[1];
         // A copy of just the pixels the draw covers, at their device position: the blend reads
         // it at the fragment's device position less this origin.
-        const int w = std::max(1, int(x1 - x0)), h = std::max(1, int(y1 - y0));
+        const int w = (std::max(1, int(x1 - x0)) + shrink - 1) / shrink, h = (std::max(1, int(y1 - y0)) + shrink - 1) / shrink;
         Target copy;
+        copy.pixel = float(shrink);
         copy.origin[0] = ox + x0;
         copy.origin[1] = oy + y0;
         m_CopyOrigin[0] = copy.origin[0];
@@ -630,7 +656,7 @@ namespace kiln {
         if (t.runs.empty()) return;
         const std::uint32_t base = t.aliased ? m_Targets[t.alias].base : t.base;
         auto& buffer = m_Buffers[m_Device.FrameIndex() % m_Buffers.size()];
-        float push[6] = { t.size[0], t.size[1], t.origin[0], t.origin[1], 0, 0 };
+        float push[7] = { t.size[0] * t.pixel, t.size[1] * t.pixel, t.origin[0], t.origin[1], 0, 0, t.pixel };
         const ScissorRect scissor = t.aliased ? ScissorRect{ i32(t.scissor[0]), i32(t.scissor[1]), t.scissor[2], t.scissor[3] }
                                               : ScissorRect{ 0, 0, u32(t.size[0]), u32(t.size[1]) };
         if (scissor.width == 0 || scissor.height == 0) return;
@@ -638,12 +664,12 @@ namespace kiln {
         for (const Run& run : t.runs) {
             if (run.triangles) {
                 const Clip& c = run.clip;
-                const float tp[26] = { t.size[0], t.size[1], t.origin[0], t.origin[1],
+                const float tp[27] = { t.size[0] * t.pixel, t.size[1] * t.pixel, t.origin[0], t.origin[1],
                                        c.x0, c.y0, c.x1, c.y1,
                                        c.radii[0], c.radii[1], c.radii[2], c.radii[3],
                                        c.inverse.a, c.inverse.b, c.inverse.c, c.inverse.d,
                                        c.inverse.e, c.inverse.f, c.enabled ? 1.0f : 0.0f, 0,
-                                       c.outer[0], c.outer[1], c.outer[2], c.outer[3], run.dstOrigin[0], run.dstOrigin[1] };
+                                       c.outer[0], c.outer[1], c.outer[2], c.outer[3], run.dstOrigin[0], run.dstOrigin[1], t.pixel };
                 const Ref<Pipeline>& tri = run.dst ? m_TriBlendPipeline : m_TriPipeline;
                 cmd.BindPipeline(tri);
                 cmd.SetViewport({ 0, 0, t.size[0], t.size[1], 0, 1 });
@@ -658,7 +684,7 @@ namespace kiln {
             const Ref<Pipeline>& want = run.mask ? m_MaskPipeline : run.dst ? m_BlendPipeline : run.filtered ? m_FilteredPipeline
                                       : run.lite == 1 ? m_SolidPipeline : run.lite == 2 ? m_CoveragePipeline
                                       : run.lite == 3 ? m_FlatPipeline : run.lite == 4 ? m_StretchPipeline
-                                      : run.lite == 5 ? ExternalPipeline(run.page) : m_Pipeline;
+                                      : run.lite == 5 ? ExternalPipeline(run.page) : run.lite == 6 ? m_GlassPipeline : m_Pipeline;
             if (boundPipeline != want.get()) {
                 cmd.BindPipeline(want);
                 cmd.SetViewport({ 0, 0, t.size[0], t.size[1], 0, 1 });
@@ -677,6 +703,12 @@ namespace kiln {
         }
     }
 
+    struct BrightnessProbe::Slots {
+        static constexpr std::uint32_t kCount = 256;
+        Ref<Buffer> buffer;
+        std::vector<std::uint32_t> free;
+    };
+
     void QuadRenderer::RenderLayers(CommandList& cmd) {
         Upload();
         for (std::size_t index : m_LayerOrder) {
@@ -688,6 +720,67 @@ namespace kiln {
             DrawTarget(cmd, t);
             cmd.EndRenderPass();
         }
+        if (m_Questions.empty()) return;
+        cmd.FullBarrier();
+        cmd.BindPipeline(m_BrightnessPipeline);
+        for (const Question& q : m_Questions) {
+            // Kept with the drawing's own groups: the GPU reads them after this returns.
+            auto known = std::find_if(m_Groups.begin(), m_Groups.end(), [&](const Group& g) { return g.page == q.page && g.pipeline == m_BrightnessPipeline.get(); });
+            if (known == m_Groups.end()) {
+                BindGroupEntry page, out;
+                page.binding = 0;
+                page.type = BindingType::SampledTexture;
+                page.textures = { q.page->Texture() };
+                out.binding = 1;
+                out.type = BindingType::StorageBuffer;
+                out.buffer = m_ProbeSlots->buffer;
+                auto group = m_Device.CreateBindGroup(m_BrightnessPipeline, { page, out });
+                known = m_Groups.insert(m_Groups.end(), { q.page, nullptr, group, m_BrightnessPipeline.get() });
+            }
+            cmd.BindBindGroup(known->group);
+            const struct { float uv[4]; std::uint32_t slot; } push{ { q.uv[0], q.uv[1], q.uv[2], q.uv[3] }, q.slot };
+            cmd.SetPushConstants(&push, sizeof push);
+            cmd.Dispatch(1);
+        }
+        cmd.FullBarrier();
+    }
+
+    BrightnessProbe::~BrightnessProbe() {
+        if (const auto s = m_Slots.lock()) s->free.push_back(m_Slot);
+    }
+
+    std::optional<float> BrightnessProbe::Value() const {
+        const auto s = m_Slots.lock();
+        if (!s) return std::nullopt;
+        const std::uint32_t word = static_cast<const volatile std::uint32_t*>(s->buffer->Map())[m_Slot];
+        if (word == 0) return std::nullopt;
+        return float(word - 1) / 65535.0f;
+    }
+
+    void QuadRenderer::AskBrightness(const AtlasPage& page, const std::array<float, 4>& uv, BrightnessProbe& probe) {
+        if (Measuring()) return;
+        if (!m_ProbeSlots) {
+            ComputePipelineDesc desc;
+            desc.compute = m_Device.CreateShader({ { std::begin(shaders::kBrightnessComp), std::end(shaders::kBrightnessComp) },
+                                                   ShaderStage::Compute, "main", "kiln.brightness.comp" });
+            desc.bindings = { { 0, BindingType::SampledTexture, 1, StageBit(ShaderStage::Compute), {} },
+                              { 1, BindingType::StorageBuffer, 1, StageBit(ShaderStage::Compute), {} } };
+            desc.pushConstantSize = 20;
+            desc.debugName = "kiln.brightness";
+            m_BrightnessPipeline = m_Device.CreateComputePipeline(desc);
+            m_ProbeSlots = std::make_shared<BrightnessProbe::Slots>();
+            m_ProbeSlots->buffer = m_Device.CreateBuffer({ BrightnessProbe::Slots::kCount * 4, BufferUsage::Storage, MemoryKind::HostVisible, "kiln.brightness" });
+            for (std::uint32_t i = BrightnessProbe::Slots::kCount; i-- > 0;) m_ProbeSlots->free.push_back(i);
+        }
+        if (probe.m_Slots.lock() != m_ProbeSlots) {   // its first question, or the first to this renderer
+            if (m_ProbeSlots->free.empty()) return;
+            if (const auto s = probe.m_Slots.lock()) s->free.push_back(probe.m_Slot);
+            probe.m_Slot = m_ProbeSlots->free.back();
+            m_ProbeSlots->free.pop_back();
+            probe.m_Slots = m_ProbeSlots;
+            static_cast<volatile std::uint32_t*>(m_ProbeSlots->buffer->Map())[probe.m_Slot] = 0;
+        }
+        m_Questions.push_back({ &page, uv, probe.m_Slot });
     }
 
     QuadRenderer::Stats QuadRenderer::ComputeStats() const {

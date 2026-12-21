@@ -21,9 +21,9 @@ layout(set = 0, binding = 3) uniform sampler2D uDst;   // blend modes: the targe
 
 layout(location = 0) out vec4 outColor;
 
-layout(push_constant) uniform Push { vec2 viewport; vec2 origin; vec2 dstOrigin; } pc;   // dstOrigin: device origin of uDst
+layout(push_constant) uniform Push { vec2 viewport; vec2 origin; vec2 dstOrigin; float pixel; } pc;   // dstOrigin: device origin of uDst; pixel: device pixels across one of the target's
 // Device-space position of this fragment (layers render a window of device space).
-vec2 fragDevice() { return gl_FragCoord.xy + pc.origin; }
+vec2 fragDevice() { return gl_FragCoord.xy * pc.pixel + pc.origin; }
 
 const float kTwoPi = 6.28318530718;
 
@@ -427,6 +427,9 @@ vec4 stretchComposite() {
 
 #ifdef KILN_FLAT
 void main() { outColor = vColor; }
+#elif defined(KILN_GLASS)
+#include "glass.glsl"
+void main() { outColor = glassColor(vUvMin + vHalf + vLocal) * clipCoverage(); }
 #elif defined(KILN_STRETCH)
 void main() { outColor = stretchComposite(); }
 #elif defined(KILN_EXTERNAL)

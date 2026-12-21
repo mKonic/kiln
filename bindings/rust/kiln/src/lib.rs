@@ -24,6 +24,10 @@ pub use kiln_sys as sys;
 
 pub mod m3;
 pub mod material3;
+#[cfg(feature = "glass")]
+pub mod glass;
+#[cfg(feature = "glass")]
+pub mod glass_api;
 mod camera_analysis;
 pub use camera_analysis::{camera_supports_private_analysis, remember_camera_with_analysis, AnalysisBackpressure,
                          AnalysisCoordinates, AnalysisFormat, AnalysisFrame, AnalysisOptions, AnalysisPlane};
@@ -131,6 +135,8 @@ __kiln_callback!(sys::kiln_fn_measure, (s: *mut sys::kiln_measure_scope, m: *con
 __kiln_callback!(sys::kiln_fn_layout_modifier, (s: *mut sys::kiln_measure_scope, m: *mut sys::kiln_measurable, c: sys::kiln_int_constraints) -> *mut sys::kiln_measure_result);
 __kiln_callback!(sys::kiln_fn_intent, (i: *const sys::kiln_intent) -> ());
 __kiln_callback!(sys::kiln_fn_lazy_grid, (s: *mut sys::kiln_lazy_grid_scope) -> ());
+__kiln_callback!(sys::kiln_fn_lazy_staggered_grid, (s: *mut sys::kiln_lazy_staggered_grid_scope) -> ());
+__kiln_callback!(sys::kiln_fn_item_full_line, (i: i32) -> bool);
 __kiln_callback!(sys::kiln_fn_grid_span, (i: i32, max_current_line_span: i32, max_line_span: i32) -> i32);
 __kiln_callback!(sys::kiln_fn_count, () -> i32);
 __kiln_callback!(sys::kiln_fn_effect, () -> sys::kiln_fn);
@@ -230,6 +236,8 @@ impl Modifier {
         offset(x: f32, y: f32) => kiln_mod_offset;
         weight(weight: f32, fill: bool) => kiln_mod_weight;
         align(a: sys::kiln_alignment) => kiln_mod_align_in_box;
+        align_in_row(vertical_bias: f32) => kiln_mod_align_in_row;
+        align_in_column(horizontal_bias: f32) => kiln_mod_align_in_column;
         alpha(a: f32) => kiln_mod_alpha;
         rotate(degrees: f32) => kiln_mod_rotate;
         scale(sx: f32, sy: f32) => kiln_mod_scale;
@@ -432,11 +440,41 @@ pub fn remember<T: 'static, I: FnOnce() -> T>(init: I) -> &'static mut T {
 #[track_caller]
 pub fn side_effect(effect: impl FnMut() + 'static) { unsafe { sys::kiln_side_effect(here(), effect.into_callback()) } }
 
+/// `on_back` runs for the back gesture, button or key while `enabled`, instead of what is outside
+/// this call. The last composed enabled handler wins.
+#[track_caller]
+pub fn back_handler(enabled: bool, on_back: impl FnMut() + 'static) { unsafe { sys::kiln_back_handler(here(), enabled, on_back.into_callback()) } }
+
+/// Whether the app shows in dark colours now; content that asks runs again when it changes.
+pub fn is_system_in_dark_theme() -> bool { unsafe { sys::kiln_is_system_in_dark_theme() } }
+
 /// `DisposableEffect(keys)`: `effect` returns the closure run when the call leaves.
 #[track_caller]
 pub fn disposable_effect<D: FnMut() + 'static>(keys: &[u64], mut effect: impl FnMut() -> D + 'static) {
     let wrapped = move || -> sys::kiln_fn { effect().into_callback() };
     unsafe { sys::kiln_disposable_effect(here(), keys.as_ptr(), keys.len(), wrapped.into_callback()) }
+}
+
+/// A launched effect's handle, valid during the step it is given to.
+pub struct Task(*mut sys::kiln_task);
+impl Task {
+    /// `next` runs after `millis`, unless the effect is cancelled before.
+    pub fn delay(&self, millis: i64, mut next: impl FnMut(&Task) + 'static) {
+        let c = move |t: *mut sys::kiln_task| next(&Task(t));
+        unsafe { sys::kiln_task_delay(self.0, millis, c.into_callback()) }
+    }
+    /// `next(task, time)` runs before the next frame, with its time in nanoseconds.
+    pub fn next_frame(&self, mut next: impl FnMut(&Task, i64) + 'static) {
+        let c = move |t: *mut sys::kiln_task, time: i64| next(&Task(t), time);
+        unsafe { sys::kiln_task_next_frame(self.0, c.into_callback()) }
+    }
+}
+/// `LaunchedEffect(keys)`: a task tied to the call, cancelled when the call leaves or the keys
+/// change. It goes on as long as each step asks for a next one.
+#[track_caller]
+pub fn launched_effect(keys: &[u64], mut start: impl FnMut(&Task) + 'static) {
+    let c = move |t: *mut sys::kiln_task| start(&Task(t));
+    unsafe { sys::kiln_launched_effect(here(), keys.as_ptr(), keys.len(), c.into_callback()) }
 }
 
 // --- Layouts --------------------------------------------------------------------------------
@@ -497,6 +535,17 @@ pub fn basic_text_styled(text: &str, modifier: Modifier, style: Option<&TextStyl
     unsafe { sys::kiln_basic_text(here(), t.ptr(), modifier.0, style.map_or(std::ptr::null(), |s| s.0), std::ptr::null()) }
 }
 
+/// At most `max_lines` lines, the last ending in … when there is more.
+#[track_caller]
+pub fn basic_text_lines(text: &str, modifier: Modifier, style: Option<&TextStyle>, max_lines: i32) {
+    let t = CStrBuf::new(text);
+    let mut o: sys::kiln_text_options = Default::default();
+    unsafe { sys::kiln_text_options_init(&mut o) };
+    o.max_lines = max_lines;
+    o.overflow = sys::kiln_text_overflow::KILN_TEXT_OVERFLOW_ELLIPSIS;
+    unsafe { sys::kiln_basic_text(here(), t.ptr(), modifier.0, style.map_or(std::ptr::null(), |s| s.0), &o) }
+}
+
 /// A remembered text field state.
 #[derive(Clone, Copy)]
 pub struct TextFieldState(pub(crate) *mut sys::kiln_text_field_state);
@@ -512,6 +561,31 @@ impl TextFieldState {
 pub fn remember_text_field_state(initial: &str) -> TextFieldState {
     let c = CStrBuf::new(initial);
     TextFieldState(unsafe { sys::kiln_remember_text_field_state(here(), c.ptr()) })
+}
+
+/// How [`basic_text_field`] behaves and looks.
+pub struct TextFieldOptions {
+    pub enabled: bool,
+    pub read_only: bool,
+    pub single_line: bool,
+    pub style: Option<TextStyle>,
+    /// 0: black.
+    pub cursor_color: sys::kiln_color,
+}
+impl Default for TextFieldOptions {
+    fn default() -> Self { TextFieldOptions { enabled: true, read_only: false, single_line: false, style: None, cursor_color: 0 } }
+}
+/// A text editor with nothing drawn around it.
+#[track_caller]
+pub fn basic_text_field(state: TextFieldState, modifier: Modifier, options: &TextFieldOptions) {
+    let mut o: sys::kiln_text_field_options = Default::default();
+    unsafe { sys::kiln_text_field_options_init(&mut o) };
+    o.enabled = options.enabled;
+    o.read_only = options.read_only;
+    o.single_line = options.single_line;
+    o.text_style = options.style.as_ref().map_or(std::ptr::null(), |s| s.0);
+    if options.cursor_color != 0 { o.cursor_color = options.cursor_color; }
+    unsafe { sys::kiln_basic_text_field(here(), state.0, modifier.0, &o) }
 }
 
 // --- Scrolling and lazy lists ---------------------------------------------------------------
@@ -582,6 +656,34 @@ pub fn lazy_horizontal_grid(modifier: Modifier, rows: sys::kiln_grid_cells, mut 
     unsafe { sys::kiln_lazy_horizontal_grid(here(), modifier.0, rows, std::ptr::null_mut(), std::ptr::null(), c.into_callback()) }
 }
 
+/// The items of a lazy staggered grid: each goes to the shortest lane.
+pub struct LazyStaggeredGridScope(*mut sys::kiln_lazy_staggered_grid_scope);
+impl LazyStaggeredGridScope {
+    pub fn item(&self, content: impl FnMut() + 'static) {
+        unsafe { sys::kiln_lazy_staggered_grid_item(self.0, std::ptr::null(), false, content.into_callback()) }
+    }
+    /// An item across every lane (a header).
+    pub fn full_line_item(&self, content: impl FnMut() + 'static) {
+        unsafe { sys::kiln_lazy_staggered_grid_item(self.0, std::ptr::null(), true, content.into_callback()) }
+    }
+    /// `count` items; `key(index)` gives each one's identity.
+    pub fn items(&self, count: usize, content: impl FnMut(i32) + 'static, mut key: impl FnMut(i32) -> i64 + 'static) {
+        let k = move |i: i32| key_int(key(i));
+        unsafe { sys::kiln_lazy_staggered_grid_items(self.0, count as i32, content.into_callback(), k.into_callback(), Default::default()) }
+    }
+}
+/// `spacing` dp between items both ways, `padding` around them (it scrolls with them).
+#[track_caller]
+pub fn lazy_vertical_staggered_grid(modifier: Modifier, columns: sys::kiln_grid_cells, spacing: f32, padding: sys::kiln_padding,
+                                    mut content: impl FnMut(&LazyStaggeredGridScope) + 'static) {
+    let mut o: sys::kiln_lazy_staggered_grid_options = Default::default();
+    unsafe { sys::kiln_lazy_staggered_grid_options_init(&mut o) };
+    o.content_padding = padding;
+    o.main_axis_item_spacing = spacing;
+    o.cross_axis_arrangement = spaced_by(spacing);
+    let c = move |s: *mut sys::kiln_lazy_staggered_grid_scope| content(&LazyStaggeredGridScope(s));
+    unsafe { sys::kiln_lazy_vertical_staggered_grid(here(), modifier.0, columns, std::ptr::null_mut(), &o, c.into_callback()) }
+}
 #[track_caller]
 pub fn lazy_column(modifier: Modifier, mut content: impl FnMut(&LazyScope) + 'static) {
     let c = move |s: *mut sys::kiln_lazy_scope| content(&LazyScope(s));

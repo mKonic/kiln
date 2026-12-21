@@ -2,6 +2,7 @@
 // backgrounds and wrapped text, plus a counter driven by a coroutine to show recomposition.
 #include "kiln/foundation/Transformable.h"
 #include <kiln/kiln.hpp>
+#include "GlassDemo.h"
 #include "MaterialComponents.h"
 
 #include <cmath>
@@ -981,6 +982,18 @@ namespace {
         }
         if (section == "biometric") {
             BiometricDemo();
+            return;
+        }
+        if (section == "glass-parts") {
+            kiln::gallery::GlassParts();
+            return;
+        }
+        if (section == "glass-looks") {
+            kiln::gallery::GlassLooks();
+            return;
+        }
+        if (section == "glass" || section == "glass-off") {
+            kiln::gallery::GlassDemo(section == "glass-off");
             return;
         }
         if (section == "language") {
