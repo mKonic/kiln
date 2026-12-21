@@ -2918,9 +2918,10 @@ TEST(CameraExtensionVideoSharesOneStableProcessedPreview) {
     RecordingCallbacks recorder;
     kiln::Function<void()> compositorError;
     int opens = 0, normalOpens = 0, configurations = 0, closed = 0, stopped = 0;
+    bool cropped = false;
     SetCameraHost({
         .cameras = [] { return std::vector<CameraInfo>{{ .id = "back", .facing = LensFacing::Back, .sensorOrientation = 90,
-                                                        .previewSizes = { { 1920, 1080 }, { 640, 480 } } }}; },
+                                                        .previewSizes = { { 1920, 1080 }, { 640, 480 } }, .activeArray={0,0,4000,3000} }}; },
         .open = [&](const std::string&, CameraHost::Callbacks) { ++normalOpens; return std::uint64_t(1); },
         .configure = [&](std::uint64_t id, const CameraOutputs& outputs, const CameraRequest&) {
             CHECK(id == 7 && outputs.preview == processor->Input(0) && outputs.streamSharing == processor);
@@ -2930,7 +2931,10 @@ TEST(CameraExtensionVideoSharesOneStableProcessedPreview) {
         },
         .close = [&](std::uint64_t id) { CHECK(id == 7); ++closed; },
         .startRecording = [&](std::uint64_t id, const RecordingConfig& config, RecordingCallbacks cb) {
-            CHECK((id == 7 && config.compositor == processor && config.size == ui::IntSize{ 1920, 1080 } && config.orientationHint == 90));
+            const ui::IntSize expected = cropped ? ui::IntSize{1078,1080} : ui::IntSize{1920,1080};
+            CHECK(id == 7 && config.compositor == processor && config.size == expected && config.orientationHint == 90);
+            if (cropped) CHECK((config.sensorInputSize == ui::IntSize{1280,720} &&
+                config.encoderTransforms[0].sensorCrop == ui::IntRect{1,0,719,720} && !config.processor));
             recorder = std::move(cb);
             return std::uint64_t(8);
         },
@@ -2945,6 +2949,11 @@ TEST(CameraExtensionVideoSharesOneStableProcessedPreview) {
             CHECK((sizes.size() == 1 && sizes[0] == ui::IntSize{ 1280, 720 }));
             compositorError = std::move(error);
             return processor;
+        },
+        .encodeJpeg = [](const gfx::ImageBitmap&, int) { return std::vector<std::uint8_t>{}; },
+        .selectRecordingCrop = [](auto type, ui::IntSize desired, ui::IntSize maximum, int fps) {
+            CHECK((type == "video/avc" && desired == ui::IntSize{1080,1080} && maximum == ui::IntSize{1920,1080} && fps == 30));
+            return CameraHost::RecordingCropEncoder{"named.avc", {1078,1080}};
         },
     });
     const CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .extensionMode = ExtensionMode::Hdr };
@@ -2970,9 +2979,23 @@ TEST(CameraExtensionVideoSharesOneStableProcessedPreview) {
         if (recorder.onFinished) recorder.onFinished(VideoRecordEvent::Error::SourceInactive, "effect lost", {});
     }
     CHECK(closed == 1 && normalOpens == 0);
+    cropped = true;
+    {
+        auto withView = options;
+        withView.viewPort = CameraViewPort{.aspectRatio={1,1},.targetRotationDegrees=90,.scale=ViewPortScale::FillStart};
+        Camera camera("back",withView);
+        CHECK(opens == 2 && callbacks.onOpened);
+        callbacks.onOpened();
+        CHECK((camera.PreviewCropFlow().Value() == ui::IntRect{0,0,720,720}));
+        auto clip = camera.StartRecording({.file="vendor-view.mp4"}, false, {});
+        CHECK(clip.Active() && configurations == 2);
+        clip.Stop();
+        if (recorder.onFinished) recorder.onFinished(VideoRecordEvent::Error::None, {}, "vendor-view.mp4");
+    }
+    CHECK(closed == 2 && stopped == 2 && normalOpens == 0);
     caps.previewSizes.clear();
     Camera unsupported("back", options);
-    CHECK(unsupported.State().error == CameraState::Error::StreamConfig && opens == 1 && normalOpens == 0);
+    CHECK(unsupported.State().error == CameraState::Error::StreamConfig && opens == 2 && normalOpens == 0);
 }
 
 TEST(CameraExtensionCaptureProgressIsOrderedAndScopedToTheShot) {
@@ -3814,6 +3837,51 @@ TEST(CameraExtensionStillFormatUsesDeclaredBuffersWithoutDowngradingHdr) {
     CHECK(opens == 3 && ordinary == 0);
 }
 
+TEST(CameraExtensionViewPortKeepsDeclaredStillRasterAndHiddenPreview) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
+    SetCameraExtensionQuery([](auto, ExtensionMode mode) {
+        return CameraExtensionCapabilities{
+            .previewSizes={{640,480}},
+            .jpegSizes=mode == ExtensionMode::Night ? std::vector<ui::IntSize>{} : std::vector<ui::IntSize>{{640,480}},
+            .yuvSizes={{1280,960}},
+            .jpegRSizes={{1920,1440}},
+        };
+    });
+    CameraHost::Callbacks device;
+    CameraOutputs requested;
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{.id="0",.sensorOrientation=90,.activeArray={0,0,4000,3000}}}; },
+        .configure = [&](auto,const CameraOutputs& output,const auto&) { requested=output;return true; },
+        .close = [](auto) {},
+        .openExtension = [&](auto, auto, auto callbacks) { device=std::move(callbacks);return std::uint64_t(5); },
+        .captureExtension = [&](auto, const CameraRequest&, int, int rotation, CameraHost::StillCallbacks shot) {
+            CHECK(rotation == 0);
+            const auto [w,h]=requested.jpegSize;
+            shot.onJpeg({0xff,0xd8, 0xff,0xc0, 0,8, 8,std::uint8_t(h>>8),std::uint8_t(h),
+                std::uint8_t(w>>8),std::uint8_t(w),0, 0xff,0xd9},{});
+        },
+        .encodeJpeg = [](const gfx::ImageBitmap&,int) { return std::vector<std::uint8_t>{}; },
+        .cropUltraHdrJpeg = [](auto,auto,int) { return std::vector<std::uint8_t>{}; },
+    });
+    for (const auto source : {StillBufferFormat::Jpeg,StillBufferFormat::Yuv420,StillBufferFormat::JpegR}) {
+        const auto mode=source == StillBufferFormat::Yuv420 ? ExtensionMode::Night : ExtensionMode::Hdr;
+        const auto format=source == StillBufferFormat::JpegR ? ImageCaptureFormat::JpegUltraHdr : ImageCaptureFormat::Jpeg;
+        Camera camera("0",{.imageCapture=ImageCaptureOptions{.outputFormat=format}, .extensionMode=mode,
+            .viewPort=CameraViewPort{.aspectRatio={1,1},.targetRotationDegrees=90}});
+        CHECK(device.onOpened);
+        if (!device.onOpened) return;
+        device.onOpened();
+        CHECK((!requested.preview.nativeWindow && requested.extensionPreviewFallbackSize == ui::IntSize{640,480} &&
+            requested.stillBufferFormat == source));
+        std::optional<ImageCaptureResult> image;
+        camera.TakePicture({},[&](auto result){image=std::move(result);},90);
+        const auto [w,h]=requested.jpegSize;
+        CHECK((image && image->error==ImageCaptureResult::Error::None && image->format==format && image->rotationDegrees==0 &&
+            image->cropRect==ui::IntRect{(w-h)/2,0,(w+h)/2,h} && image->jpeg.size()==14));
+        device={};
+    }
+}
+
 TEST(CameraExtensionPairsStandaloneUseCasesWithDeclaredOutputs) {
     struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
     CameraExtensionCapabilities caps{ .previewSizes = { { 640, 480 }, { 1280, 960 } }, .yuvSizes = { { 1600, 1200 } } };
@@ -4097,8 +4165,8 @@ TEST(CameraConcurrentGroupWaitsForBothDevicesAndClosesTogether) {
     std::vector<int> opens, configures, closes;
     bool rejectSecond = false;
     SetCameraHost({
-        .cameras = [] { return std::vector<CameraInfo>{ { .id = "0", .jpegSizes = { { 640, 480 } } },
-                                                      { .id = "1", .jpegSizes = { { 1280, 960 } } } }; },
+        .cameras = [] { return std::vector<CameraInfo>{{.id="0",.jpegSizes={{640,480}},.activeArray={0,0,640,480}},
+                                                      {.id="1",.jpegSizes={{1280,960}},.activeArray={0,0,1280,960}}}; },
         .open = [&](const std::string& id, CameraHost::Callbacks c) {
             const int i = id == "0" ? 0 : 1;
             callbacks[i] = std::move(c);
@@ -4110,10 +4178,18 @@ TEST(CameraConcurrentGroupWaitsForBothDevicesAndClosesTogether) {
             CHECK(outputs.jpegSize.width == (id == 1 ? 640 : 1280));
             return !(rejectSecond && id == 1);
         },
+        .capture = [](auto id, const CameraRequest&, int, int, auto done) {
+            const int w=id==1?640:1280, h=id==1?480:960;
+            done({0xff,0xd8, 0xff,0xc0, 0,8, 8,std::uint8_t(h>>8),std::uint8_t(h),
+                  std::uint8_t(w>>8),std::uint8_t(w),0, 0xff,0xd9},{});
+        },
         .close = [&](std::uint64_t id) { closes.push_back(int(id - 1)); },
+        .encodeJpeg = [](const gfx::ImageBitmap&,int) { return std::vector<std::uint8_t>{}; },
     });
-    const CameraOptions still{ .imageCapture = ImageCaptureOptions{} };
-    const std::array pair{ ConcurrentCameraConfig{ "1", still }, ConcurrentCameraConfig{ "0", still } };
+    const CameraOptions still{.imageCapture=ImageCaptureOptions{}, .viewPort=CameraViewPort{.aspectRatio={1,1}}};
+    auto wide = still;
+    wide.viewPort->aspectRatio = {2,1};
+    const std::array pair{ ConcurrentCameraConfig{ "1", still }, ConcurrentCameraConfig{ "0", wide } };
     CameraError e;
     CHECK(!ConcurrentCamera::Open({ pair[0], pair[0] }, &e) && e.kind == CameraError::Kind::IllegalArgument && opens.empty());
     {
@@ -4134,6 +4210,10 @@ TEST(CameraConcurrentGroupWaitsForBothDevicesAndClosesTogether) {
     callbacks[1].onOpened();
     CHECK((configures == std::vector{ 1, 0 }));
     CHECK(group->At(0).Info().id == "1" && group->At(0).State().type == CameraState::Type::Open && group->At(1).State().type == CameraState::Type::Open);
+    const std::array expected{ui::IntRect{160,0,1120,960},ui::IntRect{0,80,640,400}};
+    for (int i=0; i<2; ++i) group->At(i).TakePicture({},[&](const ImageCaptureResult& result) {
+        CHECK(result.error==ImageCaptureResult::Error::None && result.cropRect==expected[i]);
+    });
     callbacks[0].onError(CameraState::Error::CameraDisabled, "camera disabled");
     CHECK((closes == std::vector{ 1, 0 }));
     CHECK(group->At(0).State().errorMessage == "camera disabled" && group->At(1).State().type == CameraState::Type::Closed);
@@ -4319,6 +4399,38 @@ TEST(CameraPhysicalOutputsUseDeclaredSensorsOnTheLogicalDevice) {
         CHECK(camera.State().type == CameraState::Type::Closed && configureCount == 1);
     }
     CHECK(closes == 1);
+}
+
+TEST(CameraViewPortProjectsDualPhysicalPreviewIntoSeparateRasters) {
+    FakeCamera fake;
+    fake.info.activeArray = {0,0,4000,3000};
+    fake.Install();
+    auto host = GetCameraHost();
+    host.physicalCameras = [](const auto&) {
+        return std::vector<PhysicalCameraInfo>{
+            {.id="front",.facing=LensFacing::Front,.sensorOrientation=270,.previewSizes={{640,480}},.activeArray={0,0,2000,1500}},
+            {.id="wide",.sensorOrientation=90,.previewSizes={{1280,720}},.yuvSizes={{320,240}},.activeArray={0,0,3840,2160}},
+        };
+    };
+    SetCameraHost(std::move(host));
+    Camera camera("0", {.physicalCameras={.preview="front",.secondaryPreview="wide"},
+        .viewPort=CameraViewPort{.aspectRatio={1,1},.targetRotationDegrees=90,.scale=ViewPortScale::FillStart}});
+    CHECK(fake.callbacks.onOpened);
+    if (!fake.callbacks.onOpened) return;
+    const auto primary = camera.PreviewBinding(CameraPreviewStream::Primary);
+    const auto secondary = camera.PreviewBinding(CameraPreviewStream::Secondary);
+    int preview = 0, alternate = 0;
+    primary.update({&preview},camera.PreviewSize(CameraPreviewStream::Primary),true);
+    secondary.update({&alternate},camera.PreviewSize(CameraPreviewStream::Secondary),true);
+    fake.callbacks.onOpened();
+    CHECK((fake.outputs.physicalCameras.preview == "front" && fake.outputs.physicalCameras.secondaryPreview == "wide" &&
+        fake.outputs.preview.nativeWindow == &preview && fake.outputs.secondaryPreview.nativeWindow == &alternate));
+    CHECK((fake.outputs.previewSize == ui::IntSize{640,480} && fake.outputs.secondaryPreviewSize == ui::IntSize{1280,720}));
+    CHECK((camera.PreviewCropFlow().Value() == ui::IntRect{280,60,640,420} &&
+        camera.PreviewCropFlow(CameraPreviewStream::Secondary).Value() == ui::IntRect{560,0,1280,720}));
+    secondary.update({&alternate},{},false);
+    CHECK((camera.PreviewCropFlow().Value() == ui::IntRect{160,0,640,480} &&
+        camera.PreviewCropFlow(CameraPreviewStream::Secondary).Value().Empty()));
 }
 
 TEST(CameraDualPhysicalPreviewUsesOneDeviceAndIndependentSurfaces) {

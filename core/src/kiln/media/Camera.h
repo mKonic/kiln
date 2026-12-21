@@ -861,8 +861,9 @@ namespace kiln::media {
         const CameraInfo& Info() const;
         const CameraState& State() const;
         rt::MutableStateFlow<CameraState>& StateFlow();
-        // An empty rect is the normal full-buffer preview. Only the bound primary viewport uses this flow.
+        // An empty rect is the normal full-buffer preview; coordinates are specific to each stream.
         rt::MutableStateFlow<ui::IntRect>& PreviewCropFlow();
+        rt::MutableStateFlow<ui::IntRect>& PreviewCropFlow(CameraPreviewStream stream);
         const rt::MutableStateFlow<MirrorMode>& PreviewMirrorModeFlow() const;
         // Older Android versions retain OnFrontOnly. Only preview/tap/analysis coordinates change.
         bool SetPreviewMirrorMode(MirrorMode mode);

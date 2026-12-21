@@ -114,7 +114,7 @@ namespace kiln::foundation {
         const auto& mirrorFlow = camera.PreviewMirrorModeFlow();
         const auto mirrorMode = rt::CollectAsState(mirrorFlow, rt::Key(std::int64_t(reinterpret_cast<std::uintptr_t>(mirrorFlow.Identity())))).Get();
         const bool mirror = media::MirrorsLens(mirrorMode, camera.PreviewLensFacing(stream));
-        const auto crop = rt::CollectAsState(camera.PreviewCropFlow()).Get();
+        const auto crop = rt::CollectAsState(camera.PreviewCropFlow(stream)).Get();
         const auto displaySize = crop.right > crop.left && crop.bottom > crop.top
             ? ui::IntSize{crop.right - crop.left, crop.bottom - crop.top} : size;
         // The frames come in the sensor's orientation (an image reader takes no transform from
