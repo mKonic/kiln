@@ -15,6 +15,8 @@ namespace kiln::rt {
     namespace {
         thread_local Composition* t_Current = nullptr;
         thread_local std::vector<Composition*> t_All;
+        thread_local std::uint64_t t_Runs = 0;
+        thread_local Composition::Tracer t_Tracer = nullptr;
         thread_local std::uint64_t t_PassCounter = 0;
         // RecomposeAll's batch: movable content dropped by one composition stays parked until
         // every composition has recomposed, so another can adopt it (the Recomposer's
@@ -158,6 +160,53 @@ namespace kiln::rt {
             if (c->m_RootScope && c->m_Stack.empty()) c->Reload(*c->m_RootScope, moved);
     }
 
+    void Composition::SetTracer(Tracer tracer) {
+        if (std::exchange(t_Tracer, tracer) == tracer || !tracer) return;
+        for (Composition* c : t_All)
+            if (c->m_RootScope) c->ComposeAgain(*c->m_RootScope);
+    }
+    void Composition::ComposeAgain(Scope& scope) {
+        for (Group& g : scope.m_Groups)
+            if (g.scope) ComposeAgain(*g.scope);
+        scope.m_HasMemo = false;
+        Invalidate(scope);
+    }
+
+    std::uint64_t Composition::TotalRuns() { return t_Runs; }
+
+    void Composition::Inspect(const kiln::Function<void(const Inspected&)>& visit) {
+        // A composition made during measure belongs in the node that measures.
+        std::unordered_set<const Scope*> known;
+        const auto note = [&](const auto& self, const Scope& scope) -> void {
+            known.insert(&scope);
+            for (const Group& g : scope.m_Groups)
+                if (g.scope) self(self, *g.scope);
+        };
+        for (const Composition* c : t_All)
+            if (c->m_RootScope) note(note, *c->m_RootScope);
+        std::unordered_map<const Scope*, std::vector<const Composition*>> within;
+        for (const Composition* c : t_All) {
+            const Scope* parent = c->m_ParentContext;
+            if (parent)
+                for (const TreeNode* n = &c->m_Root; n; n = n->ParentNode())
+                    if (n->m_ContentScope && n->m_ContentScope->m_Composition != c && known.contains(n->m_ContentScope)) { parent = n->m_ContentScope; break; }
+            within[parent].push_back(c);
+        }
+        std::unordered_set<const Composition*> seen;
+        const auto walk = [&](const auto& self, const Scope& scope, int depth) -> void {
+            for (const Group& g : scope.m_Groups) {
+                if (!g.scope) continue;
+                visit({ depth, g.scope.get(), g.key, g.type.name(), g.node.get() });
+                self(self, *g.scope, depth + 1);
+            }
+            if (const auto it = within.find(&scope); it != within.end())
+                for (const Composition* c : it->second)
+                    if (c->m_RootScope && seen.insert(c).second) self(self, *c->m_RootScope, depth);
+        };
+        for (const Composition* c : within[nullptr])
+            if (c->m_RootScope && seen.insert(c).second) walk(walk, *c->m_RootScope, 0);
+    }
+
     std::unordered_map<std::uint64_t, std::uint64_t> Composition::MovedKeys(const kiln::Function<std::uint64_t(std::uint64_t)>& moved) {
         std::unordered_map<std::uint64_t, std::uint64_t> all;
         const auto visit = [&](const auto& self, const Scope& scope, std::uint64_t now) -> void {
@@ -186,7 +235,9 @@ namespace kiln::rt {
             Reload(*g.scope, moved);
         }
         scope.m_HasMemo = false;
-        Invalidate(scope);
+        // A composition made during measure gets its content from the one around it: by itself it
+        // would run the code from before the edit, and lose what the moved calls remember.
+        if (!m_ParentContext) Invalidate(scope);
     }
 
     bool Composition::RecomposeAll() {
@@ -325,7 +376,9 @@ namespace kiln::rt {
     }
 
     void Composition::RunScope(Scope& scope) {
+        if (t_Tracer && !m_Stack.empty()) t_Tracer(scope, m_Stack.back().stack);
         Frame frame;
+        frame.stack = &frame;
         frame.scope = &scope;
         frame.old = std::move(scope.m_Groups);
         scope.m_Groups.clear();
@@ -343,6 +396,8 @@ namespace kiln::rt {
         } restore{ *this, outer, outerComposition };
 
         scope.m_Invalid = false;
+        ++scope.m_Runs;
+        ++t_Runs;
         m_Pending.erase(&scope);
         if (scope.m_Content) Observation::Track(scope, scope.m_Content);
 

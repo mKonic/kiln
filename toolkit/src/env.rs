@@ -20,6 +20,10 @@ fn var(names: &[&str]) -> Option<PathBuf> {
 pub fn home() -> PathBuf {
     var(&["HOME"]).unwrap_or_else(|| "/".into())
 }
+/// Whether a program can be started by its name.
+pub fn on_path(name: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
+}
 pub fn ndk_dir() -> PathBuf {
     var(&["KILN_NDK", "ANDROID_NDK_ROOT"]).unwrap_or_else(|| "/opt/android-ndk".into())
 }

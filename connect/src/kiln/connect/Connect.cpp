@@ -4,6 +4,7 @@
 //
 // Each message is its length (4 bytes, little-endian) and its bytes. A request is a method, a
 // newline and its argument; the answer is one message: "ok" or "error", a newline and the answer.
+#include <kiln/connect/Inspect.h>
 #include <kiln/connect/Patch.h>
 
 #include <kiln/App.h>
@@ -133,6 +134,20 @@ namespace kiln::connect {
                 return WriteFile(file, argument.substr(std::min(end + 1, argument.size()))) ? "ok\n" : "error\nthe library could not be written";
             }
 #endif
+            if (method == "tree") return OnMain([](App& app) { return "ok\n" + Tree(app); });
+            if (method == "hashes") return "ok\n" + Hashes(argument);
+            if (method == "frames") return "ok\n" + Frames(argument);
+            if (method == "log") return "ok\n" + Log(argument);
+            if (method == "trace") {
+                return OnMain([on = argument == "on"](App& app) {
+                    Trace(on);
+                    app.RequestFrame();
+                    return std::string("ok\n");
+                });
+            }
+            if (method == "select") return OnMain([id = std::string(argument)](App& app) { return Select(app, id), std::string("ok\n"); });
+            if (method == "pick") return OnMain([on = argument == "on"](App&) { return Pick(on), std::string("ok\n"); });
+            if (method == "picked") return OnMain([](App&) { return "ok\n" + Picked(); });
             return "error\nno method " + std::string(method);
         }
 
@@ -221,6 +236,7 @@ namespace kiln::connect {
                 g_App = &app;
 #ifndef __ANDROID__
                 if (!Socket()) return;
+                KeepLog();
 #endif
                 RestoreState(app);
             },
@@ -228,6 +244,9 @@ namespace kiln::connect {
                 std::lock_guard lock(g_Mutex);
                 if (g_App == &app) g_App = nullptr;
             },
+            .frame = FrameEnded,
+            .draw = DrawOver,
+            .pointer = Pointer,
         };
         const bool g_Installed = (debug::SetHooks(&kHooks), true);
     }

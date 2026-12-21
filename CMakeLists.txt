@@ -178,6 +178,10 @@ foreach(sample ${samples})
     endif()
 endforeach()
 
+if(NOT ANDROID)
+    add_subdirectory(devtools)
+endif()
+
 enable_testing()
 file(GLOB KILN_TEST_SOURCES CONFIGURE_DEPENDS tests/*.cpp)
 # tests/capi: content written in C against include/kiln (the header must stay valid C).

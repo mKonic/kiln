@@ -74,6 +74,7 @@ namespace kiln {
     void App::ProcessPointer(const ui::RawPointerEvent& event) {
         rt::Composition::RecomposeAll();
         if (m_Width && m_Height) m_Owner.MeasureAndLayout({ int(m_Width), int(m_Height) });
+        if (const auto* hooks = debug::Hooks(); hooks && hooks->pointer(*this, event)) return;
         // Touch input switches to touch mode (focus rings and SystemDefined focusability off).
         for (const auto& p : event.pointers)
             if (p.type == ui::PointerType::Touch && p.down) { m_Owner.SetInputMode(ui::InputMode::Touch); break; }
@@ -685,9 +686,11 @@ namespace kiln {
                 trace::Section s("kiln:prefetch");
                 app.RunPrefetch(start);
                 app.m_Phases.prefetch = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+                if (const auto* hooks = debug::Hooks()) hooks->frame(app);
             }
         } afterFrame{ *this, frameStart };
         m_Phases = {};
+        m_SubmitMs = 0;
         auto phaseStart = frameStart;
         const auto phase = [&phaseStart](double& out) {
             const auto now = std::chrono::steady_clock::now();
@@ -729,6 +732,8 @@ namespace kiln {
         m_Filters->BeginFrame();
         if (m_Services.text) m_Services.text->SyncAtlas(*this);
         m_Owner.Draw({ m_Quads.get(), [this](std::uint32_t i) { return Page(i); }, m_Paths.get(), m_Gradients.get(), m_Images.get(), m_Filters.get(), float(m_Width), float(m_Height) });
+        if (const auto* hooks = debug::Hooks())
+            hooks->draw(*this, { m_Quads.get(), [this](std::uint32_t i) { return Page(i); }, m_Paths.get(), m_Gradients.get(), m_Images.get(), m_Filters.get(), float(m_Width), float(m_Height) });
         // The extra windows into their own batches (transparent where they draw nothing).
         for (auto& w : m_Windows) {
             w->drawn = false;
@@ -760,7 +765,9 @@ namespace kiln {
         CommandList* cmd = nullptr;
         {
             trace::Section s("kiln:acquire");
+            const auto t = std::chrono::steady_clock::now();
             cmd = m_Device->BeginFrame();
+            m_Phases.wait = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
         }
         if (!cmd) {
             // The swapchain was out of date (hearth rebuilds it): draw again next vsync. Nothing

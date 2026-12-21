@@ -57,7 +57,8 @@ int main() {
     // KILN_WINDOW=WxH: the window size (default 412x915).
     int winW = 412, winH = 915;
     if (const char* ws = std::getenv("KILN_WINDOW")) std::sscanf(ws, "%dx%d", &winW, &winH);
-    GLFWwindow* window = glfwCreateWindow(winW, winH, "kiln", nullptr, nullptr);
+    const char* title = std::getenv("KILN_TITLE");
+    GLFWwindow* window = glfwCreateWindow(winW, winH, title ? title : "kiln", nullptr, nullptr);
 
     float sx = 1, sy = 1;
     glfwGetWindowContentScale(window, &sx, &sy);

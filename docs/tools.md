@@ -6,6 +6,8 @@
 |---|---|
 | `kiln create <folder>` | Creates an app (`--package id`, `--label text`, `--jvm` for [Kotlin or Java of its own](android.md#kotlin-java-and-maven-dependencies), `--rust` for [an app in Rust](c-api.md#rust)) |
 | `kiln run` | Builds the app, installs and starts it, and puts your changes into it [as you save them](#hot-reload) |
+| `kiln devtools` | Opens [the tools](#devtools) for a running app: its parts, its frames and its log |
+| `kiln vscode` | Installs the [VS Code extension](#vs-code) |
 | `kiln test [name...]` | Runs the app's tests, all of them or those whose names contain one of these |
 | `kiln build apk` | Builds an APK |
 | `kiln build bundle` | Builds an Android App Bundle for Google Play |
@@ -73,6 +75,59 @@ a new one shows after `R`. The same goes for `LaunchedEffect`, unless its keys c
 
 This is a debug build, whose own code is not optimized. Judge speed with `kiln run --release`.
 
+## DevTools
+
+Press `d` in `kiln run`, or run `kiln devtools`, to open a window beside your app. It works with
+the app on your computer, an emulator or a phone, and stays open while the app starts again.
+
+* **Inspector** shows what is on the screen as your code made it: each component with its text and
+  the line that calls it. Click one to see its size and to mark it in the app, or use
+  **Select in app** and tap something there. **Open in editor** goes to the line.
+* **Performance** shows what each frame spent its time on, and how often each of your components
+  was composed. A high count for something that didn't change is work you can save: see
+  [recomposition](composables.md).
+* **Logs** shows what the app logs, by level and by text.
+
+`kiln inspect` prints the same tree in the terminal, as JSON with `--json`.
+
+**Open in editor** uses the first of VS Code, VSCodium, Cursor, Zed and Sublime Text it finds. Set
+`KILN_EDITOR` for another one:
+
+```bash
+export KILN_EDITOR="nvim-qt +{line} {file}"
+```
+
+## VS Code
+
+```sh
+kiln vscode
+```
+
+This installs Kiln's extension. Open your app's folder and choose **Kiln: Run App**, or the
+button at the top right of the editor. Saved changes appear in the app, mistakes in the code are
+listed under Problems, and the app's log is in the Kiln output. DevTools, the device to run on,
+tests and new apps are under **Kiln** in the Command Palette.
+
+For VSCodium or Cursor, name its command: `kiln vscode codium`.
+
+### Other editors
+
+`kiln --json run` is made for editors. It prints one JSON object a line; `event` says what it is:
+
+| `event` | Says |
+|---|---|
+| `status` | `text`: what is being done |
+| `progress` | `done` of `total` build steps |
+| `started` | The app runs |
+| `reloaded` | A change is in the app: `files`, `milliseconds` |
+| `error` | `text`: what the compiler said. The app runs on, and the next save tries again |
+| `log` | `text`: a line of the app's log |
+| `ended` | The app has closed |
+
+It takes `reload`, `restart`, `devtools` and `quit`, one a line, and ends when its input closes.
+The other commands take `--json` too: `kiln --json devices` lists where the app can run. C++
+completion comes from clangd, which finds `build/compile_commands.json` in the app's folder.
+
 ## kiln.toml
 
 ```toml
@@ -132,6 +187,7 @@ Among the scripts:
 |---|---|
 | `gen-jvm` | Writes the [JVM bridge](android.md#calling-kotlin-and-java)'s Kotlin and C++ from annotated Kotlin (Gradle and CMake run it) |
 | `gen-capi --build build/host [--check]` | Regenerates Material 3's C, kiln++ and Rust bindings from the host compilation database. `--check` reports drift without writing files |
+| `vscode-test` | Tests the VS Code extension in the VS Code installed here, with an app on the desktop |
 | `docs-check [file.md...]` | Compiles the C++ and C code blocks in `docs/` against the host build |
 | `api-audit --scoped [module...]` | Checks API names at the revisions in `tools/upstreams.toml` against each module's native headers. Use `--androidx DIR` or `--media3 DIR` to review API dumps from a working tree instead. Qualify names in `tools/api-audit.toml` by file (`IntOffset.kt.minus`) or module (`glance/glance:Alignment.Horizontal`) to map one name only |
 

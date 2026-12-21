@@ -46,6 +46,7 @@ namespace kiln::rt {
         // CompositionLocals there (CompositionLocalConsumerModifierNode). Null outside a composition.
         class Scope* ContentScope() const { return m_ContentScope; }
         class Scope* m_ContentScope = nullptr;
+        virtual const TreeNode* ParentNode() const { return nullptr; }
         // Reuse (ComposeNodeLifecycleCallback): the composition that emitted the node was
         // deactivated and keeps it for other content (OnDeactivate), then that content took it
         // over (OnReuse, before its update runs).
@@ -156,6 +157,8 @@ namespace kiln::rt {
 
         bool Invalid() const { return m_Invalid; }
         int Depth() const { return m_Depth; }
+        // How often its content has run, for tools.
+        std::uint32_t Runs() const { return m_Runs; }
 
     private:
         friend class Composition;
@@ -175,6 +178,7 @@ namespace kiln::rt {
         std::uint64_t m_CompositeKey = 0;
         bool m_Invalid = true;
         bool m_Disposed = false;
+        std::uint32_t m_Runs = 0;
         bool m_AwaitingInsert = false;   // movable content waiting for the end of the batch
         std::unordered_map<const void*, std::shared_ptr<StateObject>> m_Provided; // Local* -> LocalCell<T>
         // Values of computed locals in this scope (Local* -> T), recalculated on each read.
@@ -241,6 +245,23 @@ namespace kiln::rt {
         // gives a call site's key after the edit (0: the call is gone), so what is remembered there
         // stays with it.
         static void Reload(const kiln::Function<std::uint64_t(std::uint64_t)>& moved);
+        // How often content has run, over all scopes.
+        static std::uint64_t TotalRuns();
+        // What every live composition consists of, for tools: each scope and node, parents first, a
+        // composition made during measure under the content it is part of.
+        struct Inspected {
+            int depth;
+            const Scope* scope;
+            Key key;
+            const char* type;
+            const TreeNode* node;   // null: no node of its own
+        };
+        static void Inspect(const kiln::Function<void(const Inspected&)>& visit);
+        // Called when a scope's content is about to run inside another's, for tools that want to know
+        // where the call is: it lies on the stack between here and `outer`. Null: none. Everything
+        // composes once more to be told of.
+        using Tracer = void (*)(const Scope& scope, const void* outer);
+        static void SetTracer(Tracer tracer);
         // The composite keys that call sites give now and after such an edit, for what is saved
         // under them.
         static std::unordered_map<std::uint64_t, std::uint64_t> MovedKeys(const kiln::Function<std::uint64_t(std::uint64_t)>& moved);
@@ -434,6 +455,7 @@ namespace kiln::rt {
         void Retarget(Scope& scope);
         void InsertAwaiting(const std::shared_ptr<MovableHandle>& handle, Scope& placeholder);
         void Invalidate(Scope& scope);
+        void ComposeAgain(Scope& scope);
         void Reload(Scope& scope, const kiln::Function<std::uint64_t(std::uint64_t)>& moved);
         void ApplyNodeChanges();
         void RunEffects();
@@ -451,6 +473,7 @@ namespace kiln::rt {
             std::vector<Group> old;
             std::vector<bool> used;
             std::size_t cursor = 0;
+            const void* stack = nullptr;   // an address in the call that runs it
         };
         std::vector<Frame> m_Stack;
         Scope* m_Current = nullptr;

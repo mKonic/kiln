@@ -1,0 +1,14 @@
+#!/bin/sh
+# Tests the VS Code extension (toolkit/vscode) in the VS Code installed here, with an app of its
+# own on the desktop. Both open windows: run it in a session of its own (vc box, Xvfb).
+set -e
+root=$(dirname "$(dirname "$(readlink -f "$0")")")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+PATH=$root/bin:$PATH
+export KILN_TEST_RESULT="$work/result"
+kiln create "$work/app" --package com.example.vscode_test
+env -u ELECTRON_RUN_AS_NODE "${CODE:-code}" --user-data-dir "$work/data" --extensions-dir "$work/extensions" --skip-welcome --skip-release-notes --disable-workspace-trust \
+    --disable-gpu --password-store=basic --extensionDevelopmentPath="$root/toolkit/vscode" --extensionTestsPath="$root/toolkit/vscode/test/run.js" --wait "$work/app" || true
+[ "$(cat "$work/result" 2>/dev/null)" = passed ] || { cat "$work/result" >&2 || echo "The test did not run." >&2; exit 1; }
+echo "The extension works."

@@ -1,0 +1,54 @@
+{
+  "name": "kiln",
+  "displayName": "Kiln",
+  "description": "Run Kiln apps, put saved changes into them, and open their tools",
+  "version": "0.1.0",
+  "publisher": "kiln",
+  "license": "Apache-2.0",
+  "repository": { "type": "git", "url": "https://github.com/mKonic/kiln.git" },
+  "engines": { "vscode": "^1.85.0" },
+  "categories": ["Other"],
+  "main": "./extension.js",
+  "activationEvents": ["workspaceContains:kiln.toml", "workspaceContains:*/kiln.toml", "workspaceContains:*/*/kiln.toml"],
+  "contributes": {
+    "commands": [
+      { "command": "kiln.run", "title": "Run App", "category": "Kiln", "icon": "$(play)" },
+      { "command": "kiln.stop", "title": "Stop App", "category": "Kiln", "icon": "$(debug-stop)" },
+      { "command": "kiln.reload", "title": "Reload", "category": "Kiln", "icon": "$(zap)" },
+      { "command": "kiln.restart", "title": "Restart App", "category": "Kiln", "icon": "$(debug-restart)" },
+      { "command": "kiln.devtools", "title": "Open DevTools", "category": "Kiln", "icon": "$(inspect)" },
+      { "command": "kiln.device", "title": "Select Device", "category": "Kiln" },
+      { "command": "kiln.test", "title": "Run Tests", "category": "Kiln" },
+      { "command": "kiln.create", "title": "New App", "category": "Kiln" },
+      { "command": "kiln.doctor", "title": "Check the Setup", "category": "Kiln" }
+    ],
+    "menus": {
+      "editor/title/run": [
+        { "command": "kiln.run", "when": "kiln.app && !kiln.running", "group": "navigation@1" }
+      ],
+      "editor/title": [
+        { "command": "kiln.restart", "when": "kiln.running", "group": "navigation@1" },
+        { "command": "kiln.devtools", "when": "kiln.running", "group": "navigation@2" },
+        { "command": "kiln.stop", "when": "kiln.running", "group": "navigation@3" }
+      ],
+      "commandPalette": [
+        { "command": "kiln.run", "when": "!kiln.running" },
+        { "command": "kiln.stop", "when": "kiln.running" },
+        { "command": "kiln.reload", "when": "kiln.running" },
+        { "command": "kiln.restart", "when": "kiln.running" },
+        { "command": "kiln.devtools", "when": "kiln.running" }
+      ]
+    },
+    "configuration": {
+      "title": "Kiln",
+      "properties": {
+        "kiln.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The `kiln` program. Empty: the one on your `PATH`."
+        }
+      }
+    }
+  }
+}

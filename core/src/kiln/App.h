@@ -139,7 +139,10 @@ namespace kiln {
         // present), in ms: what a render thread would take off the main thread.
         double LastSubmitMs() const { return m_SubmitMs; }
         // The last frame's CPU time by phase, in ms (debug.kiln.frametimes logs them).
-        struct FramePhases { double animate = 0, compose = 0, layout = 0, draw = 0, prefetch = 0; };
+        struct FramePhases {
+            double animate = 0, compose = 0, layout = 0, draw = 0, prefetch = 0;
+            double wait = 0;   // of LastSubmitMs: for an image of the display's
+        };
         const FramePhases& LastFramePhases() const { return m_Phases; }
 
         // Extra windows (dialogs): an owner shown in its own platform window, laid out at that

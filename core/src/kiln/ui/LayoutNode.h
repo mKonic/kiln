@@ -123,6 +123,7 @@ namespace kiln::ui {
         LayoutCoordinates CoordinatesOf(const ModifierNode* at) const;
 
         LayoutNode* Parent() const { return m_Parent; }
+        const rt::TreeNode* ParentNode() const override { return FoldedParent(); }
         const std::vector<LayoutNode*>& Children() const { return m_Children; }
         Owner* GetOwner() const { return m_Owner; }
         int Depth() const { return m_Depth; }

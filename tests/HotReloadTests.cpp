@@ -2,6 +2,7 @@
 // call to the call's new line.
 #include "Check.h"
 
+#include "kiln/foundation/Subcompose.h"
 #include "kiln/runtime/Composition.h"
 #include "kiln/runtime/Saveable.h"
 
@@ -70,4 +71,46 @@ TEST(HotReloadTellsWhereSavedKeysWent) {
     c.Recompose();
     CHECK(before != after);
     CHECK_EQ(keys.at(before), after);
+}
+
+// Content composed during measure waits for the code around it: run by itself first, its old code
+// would drop what the moved calls remember.
+TEST(HotReloadKeepsWhatContentInMeasureRemembers) {
+    kiln::ui::Owner owner;
+    Composition c(owner.Root());
+    int made = 0;
+    std::vector<int> ran;
+    int edition = 0;
+    const auto frame = [&] {
+        Composition::RecomposeAll();
+        owner.MeasureAndLayout({ 100, 100 });
+    };
+    c.SetContent([&] {
+        kiln::foundation::BoxWithConstraints({}, [&, now = edition](const auto&) {
+            Composition::Current()->Remember<int>([&] { return ++made; }, {}, At(now ? 21 : 20));
+            ran.push_back(now);
+        });
+    });
+    frame();
+    edition = 1;
+    Composition::Reload(Moved);
+    frame();
+    CHECK(ran == std::vector({ 0, 1 }));
+    CHECK_EQ(made, 1);
+}
+
+TEST(InspectionPutsContentInMeasureInItsNode) {
+    kiln::ui::Owner owner;
+    Composition c(owner.Root());
+    c.SetContent([&] {
+        kiln::foundation::BoxWithConstraints({}, [&](const auto&) { Composition::Current()->Child([] {}, At(50)); });
+    });
+    Composition::RecomposeAll();
+    owner.MeasureAndLayout({ 100, 100 });
+    int node = -1, inside = -1;
+    Composition::Inspect([&](const Composition::Inspected& i) {
+        if (i.node && node < 0) node = i.depth;
+        if (i.key == At(50)) inside = i.depth;
+    });
+    CHECK(node >= 0 && inside > node);
 }

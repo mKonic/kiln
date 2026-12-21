@@ -1,4 +1,5 @@
 //! kiln: creates, builds, runs, tests and inspects kiln apps.
+mod addresses;
 mod build;
 mod cache;
 mod cmake;
@@ -6,10 +7,13 @@ mod compile;
 mod create;
 mod dev;
 mod device;
+mod devtools;
 mod doctor;
+mod editor;
 mod env;
 mod hot;
 mod java;
+mod inspect;
 mod live;
 mod pack;
 mod probe;
@@ -60,6 +64,26 @@ enum Commands {
         app: Option<String>,
         #[arg(short, long, value_name = "ID")]
         device: Option<String>,
+    },
+    /// Open the tools for a running app: its parts, its frames and its log
+    Devtools {
+        app: Option<String>,
+        #[arg(short, long, value_name = "ID")]
+        device: Option<String>,
+    },
+    /// Show what is on a running app's screen, and the code each part comes from
+    Inspect {
+        app: Option<String>,
+        #[arg(short, long, value_name = "ID")]
+        device: Option<String>,
+        /// The parts inside kiln's own components too
+        #[arg(long)]
+        all: bool,
+    },
+    /// Install Kiln's extension in VS Code
+    Vscode {
+        /// The editor's command: code, codium, cursor...
+        editor: Option<String>,
     },
     /// Check that everything kiln needs is installed
     Doctor,
@@ -226,6 +250,9 @@ fn run(command: Commands) -> Result<bool> {
         Commands::Test(t) => return t.run(),
         Commands::Devices => device::list()?,
         Commands::Logs { app, device } => run::logs(&Project::find(app.as_deref())?, &device::choose_device(device.as_deref())?)?,
+        Commands::Vscode { editor } => editor::install(editor.as_deref())?,
+        Commands::Devtools { app, device } => devtools::run(app.as_deref(), device.as_deref())?,
+        Commands::Inspect { app, device, all } => inspect::run(app.as_deref(), device.as_deref(), all)?,
         Commands::Doctor => return doctor::run(),
         Commands::Clean { app, all } => clean(app.as_deref(), all)?,
         Commands::Samples => {

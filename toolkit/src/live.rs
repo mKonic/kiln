@@ -23,9 +23,13 @@ enum Event {
     Changed(Vec<PathBuf>),
     Reload,
     Restart,
+    DevTools,
     Help,
     Quit,
 }
+
+/// How long an app may take to open its window.
+const PATIENCE: Duration = Duration::from_secs(10);
 
 /// What a start puts in place.
 enum Built {
@@ -42,6 +46,7 @@ pub struct Live {
     session: Option<Session>,
     /// The desktop app, or the device's log.
     child: Option<Child>,
+    devtools: Option<Child>,
 }
 
 /// Each file's time, to see what was saved.
@@ -102,6 +107,7 @@ fn commands(events: Sender<Event>) {
             let event = match line.trim() {
                 "reload" => Event::Reload,
                 "restart" => Event::Restart,
+                "devtools" => Event::DevTools,
                 "quit" => Event::Quit,
                 _ => continue,
             };
@@ -117,6 +123,7 @@ fn commands(events: Sender<Event>) {
         let event = match key[0] {
             b'r' => Event::Reload,
             b'R' => Event::Restart,
+            b'd' => Event::DevTools,
             b'h' | b'?' => Event::Help,
             b'q' | 3 | 4 => Event::Quit,
             _ => continue,
@@ -155,14 +162,14 @@ impl Live {
         };
         let (events, inbox) = channel();
         let dir = app.dir.canonicalize()?;
-        let mut live = Live { app, place, target, session: None, child: None };
+        let mut live = Live { app, place, target, session: None, child: None, devtools: None };
         // Watching starts before the build, so an edit made during it is not missed.
         let changes = events.clone();
         std::thread::spawn(move || watch(dir, changes));
         live.start(false)?;
         let keys = Keys::new();
         std::thread::spawn(move || commands(events));
-        ui::status("Saved changes appear in the app. r: reload  R: start again  q: quit");
+        ui::status("Saved changes appear in the app. r: reload  R: start again  d: open the tools  q: quit");
         let result = live.follow(inbox);
         drop(keys);
         result
@@ -173,10 +180,11 @@ impl Live {
             let result = match inbox.recv_timeout(Duration::from_millis(250)) {
                 Ok(Event::Quit) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
                 Ok(Event::Help) => {
-                    ui::status("r: put changes into the app\nR: start it again\nq: quit");
+                    ui::status("r: put changes into the app\nR: start it again\nd: open the tools: its parts, frames and log\nq: quit");
                     Ok(())
                 }
                 Ok(Event::Restart) => self.again("as asked", true),
+                Ok(Event::DevTools) => self.devtools(),
                 Ok(Event::Reload) => self.reload(),
                 Ok(Event::Changed(files)) => self.changed(&files),
                 Err(RecvTimeoutError::Timeout) => {
@@ -195,6 +203,19 @@ impl Live {
                 if ui::json() { ui::event(json!({ "event": "error", "text": text })) } else { eprintln!("{text}") }
             }
         }
+    }
+
+    /// The tools outlive a restart of the app, but not this program.
+    fn devtools(&mut self) -> Result<()> {
+        if let Some(open) = &mut self.devtools && open.try_wait()?.is_none() {
+            return Ok(());
+        }
+        let place = match &self.place {
+            Place::Desktop => "desktop",
+            Place::Device(device) => &device.serial,
+        };
+        self.devtools = Some(Command::new(std::env::current_exe()?).arg("devtools").arg(&self.app.dir).args(["-d", place]).stdin(Stdio::null()).stdout(Stdio::null()).spawn()?);
+        Ok(())
     }
 
     /// code_only: nothing but the app's code changed since it last started.
@@ -226,8 +247,8 @@ impl Live {
             Built::Desktop(program) => {
                 let socket = program.with_file_name("kiln.socket");
                 let _ = std::fs::remove_file(&socket);
-                self.child = Some(Command::new(&program).env("KILN_CONNECT", &socket).stdin(Stdio::null()).spawn()?);
-                let connection = Connection::desktop(&socket);
+                self.child = Some(Command::new(&program).env("KILN_CONNECT", &socket).env("KILN_TITLE", &self.app.app.label).stdin(Stdio::null()).spawn()?);
+                let connection = Connection::desktop(&socket, PATIENCE);
                 ui::result(json!({ "event": "started", "device": "desktop" }), format!("{} started", self.app.app.label));
                 (program, connection)
             }
@@ -255,7 +276,7 @@ impl Live {
 
     fn connect_device(&mut self, device: &Device) -> Result<(PathBuf, Result<Connection>)> {
         self.child = Some(follow_log(&self.app, device)?);
-        let connection = Connection::device(device, &self.app.app.package);
+        let connection = Connection::device(device, &self.app.app.package, PATIENCE);
         let program = Tree::open(self.target, Some(&self.app))?.app_file(&self.app, "debug")?.context("no debug build")?;
         Ok((program, connection))
     }
@@ -313,6 +334,10 @@ impl Live {
 impl Drop for Live {
     fn drop(&mut self) {
         self.stop();
+        if let Some(mut tools) = self.devtools.take() {
+            let _ = tools.kill();
+            let _ = tools.wait();
+        }
     }
 }
 

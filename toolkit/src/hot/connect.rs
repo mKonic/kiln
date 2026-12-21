@@ -21,8 +21,8 @@ pub struct Connection {
 
 impl Connection {
     /// Waits for the app to listen, as it does once its window exists.
-    fn wait(mut open: impl FnMut() -> Result<Box<dyn Stream>>, forward: Option<(Device, u16)>) -> Result<Connection> {
-        let until = Instant::now() + Duration::from_secs(10);
+    fn wait(patience: Duration, mut open: impl FnMut() -> Result<Box<dyn Stream>>, forward: Option<(Device, u16)>) -> Result<Connection> {
+        let until = Instant::now() + patience;
         loop {
             let error = match open() {
                 Ok(stream) => {
@@ -45,17 +45,21 @@ impl Connection {
         }
     }
 
-    pub fn desktop(socket: &Path) -> Result<Connection> {
-        Connection::wait(|| Ok(Box::new(UnixStream::connect(socket)?)), None)
+    pub fn desktop(socket: &Path, patience: Duration) -> Result<Connection> {
+        Connection::wait(patience, || Ok(Box::new(UnixStream::connect(socket)?)), None)
     }
 
-    pub fn device(device: &Device, package: &str) -> Result<Connection> {
+    pub fn device(device: &Device, package: &str, patience: Duration) -> Result<Connection> {
         let port: u16 = ui::output(device.adb().args(["forward", "tcp:0", &format!("localabstract:kiln.{package}")]))?.trim().parse()?;
-        Connection::wait(|| {
+        let connection = Connection::wait(patience, || {
             let stream = TcpStream::connect(("127.0.0.1", port))?;
             stream.set_nodelay(true)?;
             Ok(Box::new(stream))
-        }, Some((device.clone(), port)))
+        }, Some((device.clone(), port)));
+        if connection.is_err() {
+            let _ = device.adb().args(["forward", "--remove", &format!("tcp:{port}")]).output();
+        }
+        connection
     }
 
     pub fn call(&mut self, method: &str, argument: &[u8]) -> Result<String> {
