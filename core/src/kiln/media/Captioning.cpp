@@ -1,9 +1,11 @@
 #include "kiln/media/Captioning.h"
+#include "kiln/PlatformPart.h"
 
 namespace kiln::media {
 
     namespace {
         CaptioningHost& Host() {
+            KILN_PLATFORM_PART(media_session);
             static CaptioningHost host;
             return host;
         }

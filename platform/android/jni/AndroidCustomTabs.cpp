@@ -1,6 +1,7 @@
 // ui::CustomTabsClient's host on Android: dev.kiln.KilnCustomTabs (the browser's
 // ICustomTabsService through its binder; callbacks come back through the natives below).
 #include "AndroidServices.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/jvm/Jvm.h"
 #include "kiln/ui/CustomTabsClient.h"
@@ -124,3 +125,5 @@ namespace kiln::android {
     }
 
 }
+
+extern "C" void kiln_part_custom_tabs() { kiln::android::InstallCustomTabs(kiln::jvm::Env()); }

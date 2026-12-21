@@ -1,4 +1,5 @@
 #include "kiln/speech/SpeechRecognizer.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/Log.h"
 
@@ -13,6 +14,7 @@ namespace kiln::speech {
             std::map<int, SpeechRecognizer*> live;
         };
         Registry& R() {
+            KILN_PLATFORM_PART(speech);
             static Registry* r = new Registry;
             return *r;
         }

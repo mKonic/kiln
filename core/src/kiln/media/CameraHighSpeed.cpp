@@ -1,4 +1,5 @@
 #include "kiln/media/CameraHighSpeed.h"
+#include "kiln/PlatformPart.h"
 
 #include <algorithm>
 #include <array>
@@ -8,7 +9,11 @@ namespace kiln::media {
     namespace {
         constexpr std::array highSpeedQualities{ Quality::Uhd, Quality::Fhd, Quality::Hd, Quality::Sd };
 
-        CameraHighSpeedQuery& Query() { static CameraHighSpeedQuery query; return query; }
+        CameraHighSpeedQuery& Query() {
+            KILN_PLATFORM_PART(camera);
+            static CameraHighSpeedQuery query;
+            return query;
+        }
         bool Valid(const HighSpeedVideoProfile& p) {
             return std::ranges::find(highSpeedQualities, p.quality) != highSpeedQualities.end() &&
                    p.size.width > 0 && p.size.height > 0 && p.profileFps > 0 && p.profileBitRate > 0 &&

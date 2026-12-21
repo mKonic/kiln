@@ -5,6 +5,7 @@
 // media::stream's loaders: each track reads their pieces (runs of one rendition's segments)
 // through an extractor per piece, switching renditions at segment boundaries.
 #include "AndroidMedia.h"
+#include "kiln/PlatformPart.h"
 #include "AndroidDrmSession.h"
 #include "AndroidTsCaptions.h"
 
@@ -4025,8 +4026,9 @@ namespace kiln::android {
         catch (const std::exception& e) {
             __android_log_print(ANDROID_LOG_ERROR, "kiln", "protected video view unavailable: %s", e.what());
         }
-        InstallOfflineDrmLicenses();
         media::SetPlayerEngineFactory([] { return std::unique_ptr<media::PlayerEngine>(std::make_unique<Engine>()); });
     }
 
 }
+
+extern "C" void kiln_part_media() { kiln::android::InstallMedia(); }

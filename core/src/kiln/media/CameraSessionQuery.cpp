@@ -1,4 +1,5 @@
 #include "CameraSessionQuery.h"
+#include "kiln/PlatformPart.h"
 
 #include <algorithm>
 
@@ -11,6 +12,7 @@ namespace kiln::media {
         }
 
         detail::CameraSessionQuery& Query() {
+            KILN_PLATFORM_PART(camera);
             static detail::CameraSessionQuery query;
             return query;
         }

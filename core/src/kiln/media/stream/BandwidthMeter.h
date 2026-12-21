@@ -7,6 +7,7 @@
 #include "kiln/Function.h"
 #include "kiln/media/MediaItem.h"
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -95,9 +96,12 @@ namespace kiln::media::stream {
     public:
         static constexpr std::int64_t DEFAULT_INITIAL_BITRATE_ESTIMATE = 1'000'000;
         static constexpr int DEFAULT_SLIDING_WINDOW_MAX_WEIGHT = 2000;
-        static const std::vector<std::int64_t> DEFAULT_INITIAL_BITRATE_ESTIMATES_WIFI, DEFAULT_INITIAL_BITRATE_ESTIMATES_2G,
-            DEFAULT_INITIAL_BITRATE_ESTIMATES_3G, DEFAULT_INITIAL_BITRATE_ESTIMATES_4G, DEFAULT_INITIAL_BITRATE_ESTIMATES_5G_NSA,
-            DEFAULT_INITIAL_BITRATE_ESTIMATES_5G_SA;
+        static constexpr std::array<std::int64_t, 5> DEFAULT_INITIAL_BITRATE_ESTIMATES_WIFI = { 4'300'000, 3'200'000, 2'400'000, 1'700'000, 860'000 };
+        static constexpr std::array<std::int64_t, 5> DEFAULT_INITIAL_BITRATE_ESTIMATES_2G = { 1'500'000, 980'000, 750'000, 520'000, 290'000 };
+        static constexpr std::array<std::int64_t, 5> DEFAULT_INITIAL_BITRATE_ESTIMATES_3G = { 2'000'000, 1'300'000, 1'000'000, 860'000, 610'000 };
+        static constexpr std::array<std::int64_t, 5> DEFAULT_INITIAL_BITRATE_ESTIMATES_4G = { 2'500'000, 1'700'000, 1'200'000, 970'000, 680'000 };
+        static constexpr std::array<std::int64_t, 5> DEFAULT_INITIAL_BITRATE_ESTIMATES_5G_NSA = { 4'700'000, 2'800'000, 2'100'000, 1'700'000, 980'000 };
+        static constexpr std::array<std::int64_t, 5> DEFAULT_INITIAL_BITRATE_ESTIMATES_5G_SA = { 2'700'000, 2'000'000, 1'600'000, 1'300'000, 1'000'000 };
 
         using InitialBitrateSupplier = kiln::Function<std::int64_t(NetworkType)>;
         // elapsedRealtime in milliseconds.

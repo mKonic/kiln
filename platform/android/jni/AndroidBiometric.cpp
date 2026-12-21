@@ -1,6 +1,7 @@
 // ui::Biometric on Android: dev.kiln.KilnBiometric shows the prompt from an encoded request and
 // reports its events; the key store's keys come from dev.kiln.KilnSecure.
 #include "AndroidServices.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/jvm/Codec.h"
 #include "kiln/jvm/Jvm.h"
@@ -224,3 +225,5 @@ namespace kiln::android {
     }
 
 }
+
+extern "C" void kiln_part_biometric() { kiln::android::InstallBiometric(kiln::jvm::Env()); }

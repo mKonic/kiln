@@ -12,7 +12,7 @@ use crate::cmake::Abi;
 use crate::env::{self, Android};
 use crate::project::{Icon, Project};
 use crate::template::{self, fill, xml};
-use crate::{java, ui};
+use crate::{java, shrink, ui};
 
 /// What an APK is signed with: the app's key, or kiln's debug key.
 #[derive(clap::Args, Clone, Default, Debug)]
@@ -189,7 +189,7 @@ impl Package<'_> {
         Ok((icon, locales))
     }
 
-    fn manifest(&self, icon: &str, locales: &str, widgets: &str) -> Result<String> {
+    fn manifest(&self, icon: &str, locales: &str, components: &str, widgets: &str) -> Result<String> {
         let p = self.project;
         let read = |name: &Option<String>| -> Result<String> {
             name.as_ref().map(|n| Ok(std::fs::read_to_string(p.file(n)?)?)).unwrap_or(Ok(String::new()))
@@ -215,7 +215,7 @@ impl Package<'_> {
             ("application_attributes", &p.android.application_attributes),
             ("activity_attributes", &p.android.activity_attributes),
             ("activity", &read(&p.android.activity)?),
-            ("components", &fill(template::COMPONENTS, &[("package", &p.app.package)])),
+            ("components", &fill(components, &[("package", &p.app.package)])),
             ("debug", &debug),
             ("widgets", widgets),
             ("application", &read(&p.android.application)?),
@@ -223,25 +223,25 @@ impl Package<'_> {
     }
 
     /// The manifest, resources and assets as aapt2 links them: an APK without code.
-    fn link_resources(&self, android: &Android, proto: bool, widgets: &str) -> Result<PathBuf> {
+    fn link_resources(&self, android: &Android, proto: bool, components: &str, widgets: &str) -> Result<PathBuf> {
         let p = self.project;
         let staging = self.staging();
         let out = staging.join(if proto { "resources.pb.apk" } else { "resources.apk" });
-        let mut inputs = Inputs::default().text(widgets).path(&p.dir.join("kiln.toml")).paths(&self.named_files()?)
-            .path(&env::root().join("platform/android/res")).path(&android.android_jar).path(&android.tool("aapt2")).text(include_str!("../templates/manifest.xml")).text(template::COMPONENTS);
+        let mut inputs = Inputs::default().text(widgets).text(components).path(&p.dir.join("kiln.toml")).paths(&self.named_files()?)
+            .path(&env::root().join("platform/android/res")).path(&android.android_jar).path(&android.tool("aapt2")).text(include_str!("../templates/manifest.xml"));
         for folder in ["res", "assets"] {
             inputs = inputs.path(&p.dir.join(folder));
         }
         inputs.make(&out, || {
             let (icon, locales) = self.write_resources(&staging.join("res"))?;
-            std::fs::write(staging.join("AndroidManifest.xml"), self.manifest(&icon, &locales, widgets)?)?;
+            std::fs::write(staging.join("AndroidManifest.xml"), self.manifest(&icon, &locales, components, widgets)?)?;
             ui::output(Command::new(android.tool("aapt2")).args(["compile", "--dir"]).arg(staging.join("res")).arg("-o").arg(staging.join("res.zip")))?;
             let mut link = Command::new(android.tool("aapt2"));
             link.arg("link");
             if proto {
                 link.arg("--proto-format");
             }
-            link.arg("-o").arg(&out).arg("-I").arg(&android.android_jar).arg("--manifest").arg(staging.join("AndroidManifest.xml"));
+            link.arg("--proguard").arg(out.with_extension("rules")).arg("-o").arg(&out).arg("-I").arg(&android.android_jar).arg("--manifest").arg(staging.join("AndroidManifest.xml"));
             if let Some(assets) = p.folder("assets") {
                 link.arg("-A").arg(assets);
             }
@@ -251,12 +251,9 @@ impl Package<'_> {
         Ok(out)
     }
 
-    /// The code: each dex file and library, stripped, with its name in the APK.
-    fn code(&self, dexes: &[PathBuf]) -> Result<Vec<(String, PathBuf)>> {
+    /// The libraries, stripped, each with its name in the APK.
+    fn libraries(&self) -> Result<Vec<(String, PathBuf)>> {
         let mut code = Vec::new();
-        for (i, dex) in dexes.iter().enumerate() {
-            code.push((if i == 0 { "classes.dex".into() } else { format!("classes{}.dex", i + 1) }, dex.clone()));
-        }
         for (abi, library) in &self.libraries {
             if !library.exists() {
                 bail!("no library {}", library.display());
@@ -275,14 +272,20 @@ impl Package<'_> {
         let android = Android::find()?;
         let staging = self.staging();
         std::fs::create_dir_all(&staging)?;
-        let mut dexes = vec![java::dex(&android)?];
+        let mut code = self.libraries()?;
         let widgets = java::widgets(&android, &self.project.app.widgets, &staging)?;
-        let xml = widgets.map(|(dex, xml)| {
-            dexes.push(dex);
-            xml
-        });
-        let resources = self.link_resources(&android, proto, &xml.unwrap_or_default())?;
-        let code = self.code(&dexes)?;
+        let xml = widgets.as_ref().map(|w| w.xml.as_str()).unwrap_or_default();
+        if self.debug {
+            // All of kiln: hot reload may add a use of any part.
+            let resources = self.link_resources(&android, proto, template::COMPONENTS, xml)?;
+            code.push(("classes.dex".into(), java::dex(&android)?));
+            code.extend(widgets.map(|w| ("classes2.dex".into(), w.dex)));
+            return Ok((android, resources, code));
+        }
+        let libraries: Vec<PathBuf> = code.iter().map(|(_, file)| file.clone()).collect();
+        let resources = self.link_resources(&android, proto, &shrink::components(template::COMPONENTS, &libraries)?, xml)?;
+        let dex = shrink::dex(&android, widgets.as_ref().map(|w| w.classes.as_path()), &resources.with_extension("rules"), &libraries, &staging)?;
+        code.push(("classes.dex".into(), dex));
         Ok((android, resources, code))
     }
 

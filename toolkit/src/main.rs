@@ -19,6 +19,7 @@ mod pack;
 mod probe;
 mod project;
 mod run;
+mod shrink;
 mod template;
 mod ui;
 

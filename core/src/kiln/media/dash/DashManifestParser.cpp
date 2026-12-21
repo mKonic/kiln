@@ -17,9 +17,9 @@ namespace kiln::media::dash {
 
     namespace {
 
-        const std::regex FRAME_RATE_PATTERN("(\\d+)(?:/(\\d+))?");
-        const std::regex CEA_608_ACCESSIBILITY_PATTERN("CC([1-4])=.*");
-        const std::regex CEA_708_ACCESSIBILITY_PATTERN("([1-9]|[1-5][0-9]|6[0-3])=.*");
+        const std::regex& FRAME_RATE_PATTERN() { static const std::regex r("(\\d+)(?:/(\\d+))?"); return r; }
+        const std::regex& CEA_608_ACCESSIBILITY_PATTERN() { static const std::regex r("CC([1-4])=.*"); return r; }
+        const std::regex& CEA_708_ACCESSIBILITY_PATTERN() { static const std::regex r("([1-9]|[1-5][0-9]|6[0-3])=.*"); return r; }
         constexpr int DOLBY_AC4_CHANNEL_CONFIGURATION_MAPPING[] = { 2, 1, 2, 2, 2, 2, 1, 2, 2, 1, 1, 1, 1, 2, 1, 1, 2, 2, 2 };
         constexpr int MPEG_CHANNEL_CONFIGURATION_MAPPING[] = { -1, 1, 2, 3, 4, 5, 6, 8, 2, 3, 4, 7, 8, 24, 8, 12, 10, 12, 14, 12, 14 };
 
@@ -109,7 +109,7 @@ namespace kiln::media::dash {
             float frameRate = defaultValue;
             if (const std::optional<std::string> attribute = xpp.GetAttributeValue("frameRate")) {
                 std::smatch m;
-                if (std::regex_match(*attribute, m, FRAME_RATE_PATTERN)) {
+                if (std::regex_match(*attribute, m, FRAME_RATE_PATTERN())) {
                     const int numerator = ParseJavaInt(m[1].str());
                     if (m[2].matched && m[2].length() > 0) frameRate = float(numerator) / float(ParseJavaInt(m[2].str()));
                     else frameRate = float(numerator);
@@ -1140,7 +1140,7 @@ namespace kiln::media::dash {
         for (const Descriptor& d : accessibilityDescriptors) {
             if (d.schemeIdUri == "urn:scte:dash:cc:cea-608:2015" && !d.value.empty()) {
                 std::smatch m;
-                if (std::regex_match(d.value, m, CEA_608_ACCESSIBILITY_PATTERN)) return ParseJavaInt(m[1].str());
+                if (std::regex_match(d.value, m, CEA_608_ACCESSIBILITY_PATTERN())) return ParseJavaInt(m[1].str());
                 log::Warn("MpdParser", "Unable to parse CEA-608 channel number from: {}", d.value);
             }
         }
@@ -1151,7 +1151,7 @@ namespace kiln::media::dash {
         for (const Descriptor& d : accessibilityDescriptors) {
             if (d.schemeIdUri == "urn:scte:dash:cc:cea-708:2015" && !d.value.empty()) {
                 std::smatch m;
-                if (std::regex_match(d.value, m, CEA_708_ACCESSIBILITY_PATTERN)) return ParseJavaInt(m[1].str());
+                if (std::regex_match(d.value, m, CEA_708_ACCESSIBILITY_PATTERN())) return ParseJavaInt(m[1].str());
                 log::Warn("MpdParser", "Unable to parse CEA-708 service block number from: {}", d.value);
             }
         }

@@ -1,4 +1,5 @@
 #include "kiln/media/MediaSession.h"
+#include "kiln/PlatformPart.h"
 
 #include <algorithm>
 
@@ -15,6 +16,7 @@ namespace kiln::media {
             std::map<int, MediaSession*> sessions;
         };
         Registry& R() {
+            KILN_PLATFORM_PART(media_session);
             static Registry* r = new Registry;
             return *r;
         }

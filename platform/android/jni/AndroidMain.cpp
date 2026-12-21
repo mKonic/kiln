@@ -6,6 +6,7 @@
 #include "AndroidHttp.h"
 #include "AndroidDevice.h"
 #include "AndroidResources.h"
+#include "kiln/PlatformPart.h"
 #include "kiln/jvm/Jvm.h"
 #include "AndroidGlance.h"
 #include "AndroidMedia.h"
@@ -1618,16 +1619,9 @@ namespace {
         });
         kiln::android::InstallImageDecoder();
         kiln::android::InstallHttp(env);
-        kiln::android::InstallMedia();
-        kiln::android::InstallCamera();
-        kiln::android::InstallMediaSession(env);
+        // What not every app uses comes with its first use: kiln/PlatformPart.h.
         kiln::android::InstallLocales(env);
         kiln::android::InstallProcessLifecycle(env);
-        kiln::android::InstallSecurity(env);
-        kiln::android::InstallBiometric(env);
-        kiln::android::InstallAlarms(env);
-        kiln::android::InstallCustomTabs(env);
-        kiln::android::InstallSpeech(env);
         // Not tied to a window: a process started for a job, a widget or an alarm has them too.
         kiln::android::InstallDateFormat(env);
         kiln::android::InstallAppResources(env);
@@ -4147,6 +4141,13 @@ namespace kiln::android {
     kiln::ui::Bundle BundleFromJavaArrays(JNIEnv* env, jobjectArray b) { return BundleFromJava(env, b); }
 }
 
+// The parts this app has of those installed as it loads (kiln/PlatformPart.h). The linker makes the
+// list from the entries that are left, and its ends; without entries both are null.
+extern "C" {
+    [[gnu::weak, gnu::visibility("hidden")]] extern const KilnStartPart __start_kiln_start_parts[];
+    [[gnu::weak, gnu::visibility("hidden")]] extern const KilnStartPart __stop_kiln_start_parts[];
+}
+
 // kiln's registration of its natives. JNI_OnLoad below calls it; an app whose linker hides C
 // symbols (a Rust cdylib) defines its own exported JNI_OnLoad that calls this, which replaces
 // the weak one.
@@ -4288,8 +4289,7 @@ extern "C" JNIEXPORT jint kiln_jni_onload(JavaVM* vm) {
     if (env->RegisterNatives(cls, methods, sizeof(methods) / sizeof(methods[0])) != JNI_OK) return JNI_ERR;
     kiln::jvm::Install(vm, env);
     InstallProcessHosts(env);
-    kiln::android::InstallWork(env);
-    kiln::android::InstallGlance(env);
+    for (const auto* part = __start_kiln_start_parts; part != __stop_kiln_start_parts; ++part) (*part)();
     return JNI_VERSION_1_6;
 }
 

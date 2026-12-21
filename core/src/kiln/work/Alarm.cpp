@@ -1,4 +1,5 @@
 #include "kiln/work/Alarm.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/Log.h"
 #include "kiln/jvm/Codec.h"
@@ -20,6 +21,7 @@ namespace kiln::alarm {
             std::map<std::string, std::pair<Alarm, rt::Job>> local;
         };
         Registry& R() {
+            KILN_PLATFORM_PART_AT_START(alarms);
             static Registry* r = new Registry;
             return *r;
         }

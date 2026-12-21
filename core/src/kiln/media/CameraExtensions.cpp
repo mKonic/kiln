@@ -1,4 +1,5 @@
 #include "kiln/media/CameraExtensions.h"
+#include "kiln/PlatformPart.h"
 
 #include <algorithm>
 #include <utility>
@@ -6,10 +7,12 @@
 namespace kiln::media {
     namespace {
         CameraExtensionQuery& Query() {
+            KILN_PLATFORM_PART(camera);
             static CameraExtensionQuery query;
             return query;
         }
         CameraExtensionLatencyQuery& LatencyQuery() {
+            KILN_PLATFORM_PART(camera);
             static CameraExtensionLatencyQuery query;
             return query;
         }

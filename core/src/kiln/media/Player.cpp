@@ -1,4 +1,5 @@
 #include "kiln/media/Player.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/Assets.h"
 #include "kiln/Uri.h"
@@ -25,6 +26,7 @@ namespace kiln::media {
 
     namespace {
         kiln::Function<std::unique_ptr<PlayerEngine>()>& Factory() {
+            KILN_PLATFORM_PART(media);
             static kiln::Function<std::unique_ptr<PlayerEngine>()> f;
             return f;
         }

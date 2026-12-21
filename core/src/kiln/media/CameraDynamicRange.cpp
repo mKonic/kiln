@@ -1,4 +1,5 @@
 #include "kiln/media/CameraDynamicRange.h"
+#include "kiln/PlatformPart.h"
 
 #include <algorithm>
 #include <array>
@@ -19,7 +20,11 @@ namespace kiln::media {
             Mapping{ 0x100, { E::DolbyVision, 8 } }, Mapping{ 0x200, { E::DolbyVision, 8 } },
         };
 
-        detail::CameraDynamicRangeQuery& Query() { static detail::CameraDynamicRangeQuery query; return query; }
+        detail::CameraDynamicRangeQuery& Query() {
+            KILN_PLATFORM_PART(camera);
+            static detail::CameraDynamicRangeQuery query;
+            return query;
+        }
 
         bool Matches(DynamicRange request, DynamicRange range) {
             if (request.bitDepth && request.bitDepth != range.bitDepth) return false;

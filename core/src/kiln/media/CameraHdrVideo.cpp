@@ -1,11 +1,16 @@
 #include "kiln/media/CameraHdrVideo.h"
+#include "kiln/PlatformPart.h"
 
 #include <algorithm>
 #include <array>
 
 namespace kiln::media {
     namespace {
-        detail::HdrVideoQuery& Query() { static detail::HdrVideoQuery query; return query; }
+        detail::HdrVideoQuery& Query() {
+            KILN_PLATFORM_PART(camera);
+            static detail::HdrVideoQuery query;
+            return query;
+        }
         using E = DynamicRangeEncoding;
 
         bool Valid(const HdrVideoProfile& p) {

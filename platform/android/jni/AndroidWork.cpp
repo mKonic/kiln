@@ -2,6 +2,7 @@
 // dev.kiln.KilnJobService (installed as the library loads, so a process started for a job has it).
 // The works themselves are kept in <data>/databases/kiln_work, as WorkManager keeps its database.
 #include "AndroidWork.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/jvm/Codec.h"
 #include "kiln/jvm/Jvm.h"
@@ -119,3 +120,5 @@ namespace kiln::android {
     }
 
 }
+
+KILN_START_PART(work, [] { kiln::android::InstallWork(kiln::jvm::Env()); });

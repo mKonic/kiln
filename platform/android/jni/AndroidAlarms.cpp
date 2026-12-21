@@ -1,6 +1,7 @@
 // kiln::alarm's host on Android: dev.kiln.KilnAlarms (AlarmManager), alarms going off through
 // dev.kiln.KilnAlarmReceiver (a process may start for one).
 #include "AndroidServices.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/jvm/Jvm.h"
 #include "kiln/work/Alarm.h"
@@ -94,3 +95,5 @@ namespace kiln::android {
     }
 
 }
+
+KILN_START_PART(alarms, [] { kiln::android::InstallAlarms(kiln::jvm::Env()); });

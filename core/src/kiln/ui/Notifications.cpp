@@ -1,4 +1,5 @@
 #include "kiln/ui/Notifications.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/jvm/Codec.h"
 #include "kiln/Log.h"
@@ -11,7 +12,11 @@
 namespace kiln::ui {
 
     namespace {
-        NotificationHost& Host() { static auto* h = new NotificationHost; return *h; }
+        NotificationHost& Host() {
+            KILN_PLATFORM_PART_AT_START(notifications);
+            static auto* h = new NotificationHost;
+            return *h;
+        }
 
         std::mutex& RegistryMutex() { static auto* m = new std::mutex; return *m; }
         std::map<std::string, NotificationActionHandler, std::less<>>& Registry() {

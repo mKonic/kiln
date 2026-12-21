@@ -2,6 +2,7 @@
 // callbacks and reports deletions, each a native task on the main dispatcher; the host updates,
 // lists, measures and pins widgets through it.
 #include "AndroidGlance.h"
+#include "kiln/PlatformPart.h"
 #include "AndroidServices.h"
 #include "AndroidWidgetSession.h"
 
@@ -267,3 +268,5 @@ namespace kiln::android {
     }
 
 }
+
+KILN_START_PART(widgets, [] { kiln::android::InstallGlance(kiln::jvm::Env()); });

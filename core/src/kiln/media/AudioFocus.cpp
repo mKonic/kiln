@@ -1,4 +1,5 @@
 #include "kiln/media/AudioFocus.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/Log.h"
 #include "kiln/media/Player.h"
@@ -17,6 +18,7 @@ namespace kiln::media {
             std::map<int, StreamVolumeManager*> volume;
         };
         Registry& R() {
+            KILN_PLATFORM_PART(media_session);
             static Registry* r = new Registry;
             return *r;
         }

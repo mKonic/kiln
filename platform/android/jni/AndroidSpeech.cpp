@@ -1,5 +1,6 @@
 // kiln::speech's hosts on Android: dev.kiln.KilnSpeech (TextToSpeech, SpeechRecognizer).
 #include "AndroidServices.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/jvm/Jvm.h"
 #include "kiln/speech/SpeechRecognizer.h"
@@ -175,3 +176,5 @@ namespace kiln::android {
     }
 
 }
+
+extern "C" void kiln_part_speech() { kiln::android::InstallSpeech(kiln::jvm::Env()); }

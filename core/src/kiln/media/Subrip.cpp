@@ -14,9 +14,9 @@ namespace kiln::media {
         constexpr float kMidFraction = 0.5f;
 
         // Some SRT files don't include hours or milliseconds in the timecode: optional groups.
-        const std::string kTimecode = R"((?:(\d+):)?(\d+):(\d+)(?:,(\d{3}))?)";
+        constexpr const char* kTimecode = R"((?:(\d+):)?(\d+):(\d+)(?:,(\d{3}))?)";
         const std::regex& TimingLine() {
-            static const std::regex r(R"(\s*()" + kTimecode + R"()\s*-->\s*()" + kTimecode + R"()\s*)");
+            static const std::regex r(std::string(R"(\s*()") + kTimecode + R"()\s*-->\s*()" + kTimecode + R"()\s*)");
             return r;
         }
         const std::regex& TagPattern() {

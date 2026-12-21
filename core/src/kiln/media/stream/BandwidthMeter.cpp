@@ -152,13 +152,6 @@ namespace kiln::media::stream {
 
     // --- DefaultBandwidthMeter -----------------------------------------------------------------
 
-    const std::vector<std::int64_t> DefaultBandwidthMeter::DEFAULT_INITIAL_BITRATE_ESTIMATES_WIFI = { 4'300'000, 3'200'000, 2'400'000, 1'700'000, 860'000 };
-    const std::vector<std::int64_t> DefaultBandwidthMeter::DEFAULT_INITIAL_BITRATE_ESTIMATES_2G = { 1'500'000, 980'000, 750'000, 520'000, 290'000 };
-    const std::vector<std::int64_t> DefaultBandwidthMeter::DEFAULT_INITIAL_BITRATE_ESTIMATES_3G = { 2'000'000, 1'300'000, 1'000'000, 860'000, 610'000 };
-    const std::vector<std::int64_t> DefaultBandwidthMeter::DEFAULT_INITIAL_BITRATE_ESTIMATES_4G = { 2'500'000, 1'700'000, 1'200'000, 970'000, 680'000 };
-    const std::vector<std::int64_t> DefaultBandwidthMeter::DEFAULT_INITIAL_BITRATE_ESTIMATES_5G_NSA = { 4'700'000, 2'800'000, 2'100'000, 1'700'000, 980'000 };
-    const std::vector<std::int64_t> DefaultBandwidthMeter::DEFAULT_INITIAL_BITRATE_ESTIMATES_5G_SA = { 2'700'000, 2'000'000, 1'600'000, 1'300'000, 1'000'000 };
-
     std::int64_t GetInitialBitrateEstimateForCountry(const std::string& countryCode, NetworkType networkType) {
         const detail::CountryGroups* groups = &detail::kDefaultCountryGroups;
         const auto it = std::lower_bound(detail::kCountryGroups.begin(), detail::kCountryGroups.end(), countryCode,

@@ -1,4 +1,5 @@
 #include "kiln/security/SecureStore.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/Log.h"
 #include "kiln/ui/AppDirectories.h"
@@ -17,6 +18,7 @@ namespace kiln::security {
             std::map<std::string, std::weak_ptr<SecureStore>> stores;
         };
         Registry& R() {
+            KILN_PLATFORM_PART(security);
             static Registry* r = new Registry;
             return *r;
         }

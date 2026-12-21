@@ -1,5 +1,6 @@
 // security::SecureStore's key store on Android: dev.kiln.KilnSecure (the Android Keystore).
 #include "AndroidServices.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/jvm/Jvm.h"
 #include "kiln/security/SecureStore.h"
@@ -49,3 +50,5 @@ namespace kiln::android {
     }
 
 }
+
+extern "C" void kiln_part_security() { kiln::android::InstallSecurity(kiln::jvm::Env()); }

@@ -1,4 +1,5 @@
 #include "AndroidDrmSession.h"
+#include "kiln/PlatformPart.h"
 #include "AndroidMedia.h"
 #include "kiln/media/OfflineDrmLicenses.h"
 #include "kiln/media/internal/DrmExceptionWorkaround.h"
@@ -494,3 +495,5 @@ namespace kiln::android {
         }
     }
 }
+
+extern "C" void kiln_part_offline_drm() { kiln::android::InstallOfflineDrmLicenses(); }

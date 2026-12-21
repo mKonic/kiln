@@ -1,10 +1,12 @@
 #include "OfflineDrmLicenses.h"
+#include "kiln/PlatformPart.h"
 
 #include <algorithm>
 
 namespace kiln::media {
     namespace {
         detail::OfflineDrmFactory& Factory() {
+            KILN_PLATFORM_PART(offline_drm);
             static detail::OfflineDrmFactory factory;
             return factory;
         }

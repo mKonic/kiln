@@ -1,4 +1,5 @@
 #include "kiln/work/Work.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/Log.h"
 #include "kiln/datastore/DataStore.h"
@@ -84,6 +85,7 @@ namespace kiln::work {
             return h;
         }
         WorkHost& Host() {
+            KILN_PLATFORM_PART_AT_START(work);
             static WorkHost h = InProcessHost();
             return h;
         }

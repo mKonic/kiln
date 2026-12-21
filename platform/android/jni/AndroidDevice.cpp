@@ -235,8 +235,6 @@ namespace kiln::android {
             .enabled = [] { JNIEnv* env = Env(); const bool r = env->CallStaticBooleanMethod(g_Device, enabled); Clear(env); return r; },
         });
 
-        InstallNotifications(env);
-
         // Sensors, on this (the main) thread's looper.
         g_Looper = ALooper_forThread();
         g_Sensors = ASensorManager_getInstanceForPackage(PackageName().c_str());

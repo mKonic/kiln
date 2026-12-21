@@ -1,4 +1,5 @@
 #include "kiln/ui/Biometric.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/Log.h"
 #include "kiln/lifecycle/Lifecycle.h"
@@ -11,7 +12,11 @@
 namespace kiln::ui {
 
     namespace {
-        BiometricHost& Host() { static auto* h = new BiometricHost; return *h; }
+        BiometricHost& Host() {
+            KILN_PLATFORM_PART(biometric);
+            static auto* h = new BiometricHost;
+            return *h;
+        }
     }
 
     // --- crypto objects ---------------------------------------------------------------------------

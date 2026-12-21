@@ -346,9 +346,20 @@ can arrive on either thread. `Dispatcher::RemoveTracer()` stops tracing process-
 
 ## App size
 
-An app links kiln statically and exports only the entry points Android calls, so the
-linker drops the parts of kiln the app does not reach and merges identical code. The
-samples' stripped arm64 libraries:
+A release app has only the parts of kiln it uses, with nothing to set up. Its C++, Rust or C
+decides what that is:
+
+- The linker drops the native code the app does not reach. The parts that Android has a side of,
+  such as the media player, the camera, speech, biometrics, widgets and background work, come
+  with the code that uses them.
+- `kiln build` then drops the Java that nothing left in the library looks up by name, and leaves
+  the services and receivers of missing parts out of the manifest.
+
+This includes kiln classes you look up through JNI yourself, as long as the name is written out
+in your code. A debug app has all of kiln, so a hot reload can start using any part of it. In a
+Gradle build, kiln's Java stays whole.
+
+The samples' APKs for arm64, and the libraries in them:
 
 | Sample | Size |
 |---|---|

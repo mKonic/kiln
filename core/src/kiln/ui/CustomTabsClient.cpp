@@ -1,4 +1,5 @@
 #include "kiln/ui/CustomTabsClient.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/runtime/Task.h"
 
@@ -25,6 +26,7 @@ namespace kiln::ui {
             rt::Dispatcher* home = nullptr;
         };
         State& S() {
+            KILN_PLATFORM_PART(custom_tabs);
             static State s;
             return s;
         }

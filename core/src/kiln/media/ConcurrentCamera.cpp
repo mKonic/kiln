@@ -1,4 +1,5 @@
 #include "kiln/media/ConcurrentCamera.h"
+#include "kiln/PlatformPart.h"
 
 #include <algorithm>
 #include <set>
@@ -8,10 +9,12 @@
 namespace kiln::media {
     namespace {
         ConcurrentCameraQuery& Query() {
+            KILN_PLATFORM_PART(camera);
             static ConcurrentCameraQuery query;
             return query;
         }
         kiln::Function<bool()>& Feature() {
+            KILN_PLATFORM_PART(camera);
             static kiln::Function<bool()> feature;
             return feature;
         }

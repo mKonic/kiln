@@ -1,4 +1,5 @@
 #include "kiln/media/Camera.h"
+#include "kiln/PlatformPart.h"
 #include "kiln/media/CameraHighSpeed.h"
 #include "kiln/media/CameraHdrVideo.h"
 #include "kiln/media/CameraJpeg.h"
@@ -30,6 +31,7 @@ namespace kiln::media {
 
     namespace {
         CameraHost& Host() {
+            KILN_PLATFORM_PART(camera);
             static CameraHost h;
             return h;
         }

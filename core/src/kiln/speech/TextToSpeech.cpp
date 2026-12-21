@@ -1,4 +1,5 @@
 #include "kiln/speech/TextToSpeech.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/Log.h"
 
@@ -14,6 +15,7 @@ namespace kiln::speech {
             std::map<int, TextToSpeech*> live;
         };
         Registry& R() {
+            KILN_PLATFORM_PART(speech);
             static Registry* r = new Registry;
             return *r;
         }

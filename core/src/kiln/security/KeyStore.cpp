@@ -1,9 +1,11 @@
 #include "kiln/security/KeyStore.h"
+#include "kiln/PlatformPart.h"
 
 namespace kiln::security {
 
     namespace {
         KeyStoreHost& Host() {
+            KILN_PLATFORM_PART(biometric);
             static auto* h = new KeyStoreHost;
             return *h;
         }

@@ -1,4 +1,5 @@
 #include "kiln/media/OverlayEffect.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/media/Camera.h"
 #include "kiln/ui/LayoutNode.h"
@@ -8,9 +9,13 @@
 
 namespace kiln::media {
     namespace {
-        detail::OverlayStreamFactory g_Factory;
+        detail::OverlayStreamFactory& Factory() {
+            KILN_PLATFORM_PART(camera);
+            static detail::OverlayStreamFactory factory;
+            return factory;
+        }
     }
-    void detail::SetOverlayStreamFactory(OverlayStreamFactory factory) { g_Factory = std::move(factory); }
+    void detail::SetOverlayStreamFactory(OverlayStreamFactory factory) { Factory() = std::move(factory); }
 
     int OverlayFrame::RotationDegrees(int displayRotation) const {
         CameraInfo camera;
@@ -37,10 +42,10 @@ namespace kiln::media {
         std::map<int, kiln::Function<void(DrawResult)>> calls;
 
         ui::PlatformSurface Start(const Stream& stream) override {
-            if (closed || !g_Factory) return {};
+            if (closed || !Factory()) return {};
             auto active = std::make_shared<Active>();
             active->stream = stream;
-            active->frames = g_Factory(stream, queueDepth, [weak = weak_from_this(), a = std::weak_ptr(active)](std::int64_t timestamp, int ask, int call) {
+            active->frames = Factory()(stream, queueDepth, [weak = weak_from_this(), a = std::weak_ptr(active)](std::int64_t timestamp, int ask, int call) {
                 if (const auto self = weak.lock()) if (const auto from = a.lock()) self->OnFrame(*from, timestamp, ask, call);
             });
             if (!active->frames) return {};

@@ -2,6 +2,7 @@
 // notifications, channels and groups passed as bytes (ui::detail's encoders), and handlers
 // reached through dev.kiln.KilnNotificationReceiver (a process may start for one).
 #include "AndroidServices.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/jvm/Codec.h"
 #include "kiln/jvm/Jvm.h"
@@ -168,3 +169,5 @@ namespace kiln::android {
     }
 
 }
+
+KILN_START_PART(notifications, [] { kiln::android::InstallNotifications(kiln::jvm::Env()); });

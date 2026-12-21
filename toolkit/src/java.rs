@@ -53,9 +53,15 @@ pub fn dex(android: &Android) -> Result<PathBuf> {
     Ok(dex)
 }
 
+pub struct Widgets {
+    pub classes: PathBuf,
+    pub dex: PathBuf,
+    pub xml: String,
+}
+
 /// A receiver class for each kiln::glance widget, as the manifest needs one per provider: a
-/// second dex file. Returns it with the receivers' manifest entries.
-pub fn widgets(android: &Android, names: &[String], staging: &Path) -> Result<Option<(PathBuf, String)>> {
+/// second dex file.
+pub fn widgets(android: &Android, names: &[String], staging: &Path) -> Result<Option<Widgets>> {
     if names.is_empty() {
         return Ok(None);
     }
@@ -86,7 +92,7 @@ pub fn widgets(android: &Android, names: &[String], staging: &Path) -> Result<Op
         javac(&format!("{}:{}", android.android_jar.display(), classes.display()), &out, &sources)?;
         d8(android, Some(&classes), &dir.join("dex"), &files_with(&out, "class"))
     })?;
-    Ok(Some((dex, xml)))
+    Ok(Some(Widgets { classes: dir.join("classes"), dex, xml }))
 }
 
 fn class_name(widget: &str) -> String {

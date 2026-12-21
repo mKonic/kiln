@@ -1,4 +1,5 @@
 #include "kiln/glance/Glance.h"
+#include "kiln/PlatformPart.h"
 #include "kiln/glance/GlanceComponents.h"
 #include "kiln/glance/internal/WidgetComposition.h"
 #include "kiln/runtime/Composition.h"
@@ -530,6 +531,7 @@ namespace kiln::glance {
             return d;
         }
         GlanceHost& Host() {
+            KILN_PLATFORM_PART_AT_START(widgets);
             static GlanceHost h;
             return h;
         }
@@ -1014,6 +1016,7 @@ namespace kiln::glance {
     // --- widgets ----------------------------------------------------------------------------------
 
     void RegisterWidget(std::string name, GlanceAppWidget widget) {
+        KILN_PLATFORM_PART_AT_START(widgets);
         std::lock_guard lock(Mutex());
         Widgets()[std::move(name)] = std::move(widget);
     }

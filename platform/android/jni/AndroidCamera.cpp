@@ -4,6 +4,7 @@
 // settings. Callbacks come on camera2's threads and find their camera by handle, so a closed
 // camera's late callbacks find nothing.
 #include "AndroidMedia.h"
+#include "kiln/PlatformPart.h"
 #include "AndroidCameraAnalysis.h"
 #include "AndroidCameraCompositor.h"
 #include "AndroidCameraExtensionSession.h"
@@ -2790,3 +2791,5 @@ namespace kiln::android {
     }
 
 }
+
+extern "C" void kiln_part_camera() { kiln::android::InstallCamera(); }

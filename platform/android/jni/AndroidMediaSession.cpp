@@ -2,6 +2,7 @@
 // dev.kiln.KilnMedia (AudioManager, android.media.session, the MediaStyle notification) and
 // dev.kiln.KilnMediaService (the media foreground service).
 #include "AndroidMedia.h"
+#include "kiln/PlatformPart.h"
 
 #include "kiln/jvm/Jvm.h"
 #include "kiln/media/AudioFocus.h"
@@ -255,3 +256,5 @@ namespace kiln::android {
     }
 
 }
+
+extern "C" void kiln_part_media_session() { kiln::android::InstallMediaSession(kiln::jvm::Env()); }
