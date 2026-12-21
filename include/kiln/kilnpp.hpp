@@ -712,6 +712,12 @@ namespace kpp {
                                  Key key = {}) {
             return Camera(kiln_remember_camera_with_view_port(key, id, &options, analysis, features, constraints, resolutions, &viewPort));
         }
+        static Camera withPostviewResolution(const char* id, const kiln_camera_options& options,
+                                            const kiln_camera_resolution_selector& postview,
+                                            const kiln_camera_resolution_options* resolutions = nullptr,
+                                            const kiln_camera_view_port* viewPort = nullptr, Key key = {}) {
+            return Camera(kiln_remember_camera_with_postview_resolution(key, id, &options, resolutions, viewPort, &postview));
+        }
         static Camera videoOnly(const char* id, const kiln_camera_options& options,
                                 const kiln_camera_session_constraints& constraints, Key key = {}) {
             return Camera(kiln_remember_video_camera_with_constraints(key, id, &options, &constraints));

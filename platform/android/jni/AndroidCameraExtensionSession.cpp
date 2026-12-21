@@ -255,17 +255,18 @@ namespace kiln::android {
         if (outputs.streamSharing) d->compositor = outputs.streamSharing;
         try {
             auto* env = jvm::Env();
-            const auto configure = jvm::detail::Method(env, Bridge(env), "configure", "(Landroid/view/Surface;IIIIIZJF[I)Z");
+            const auto configure = jvm::detail::Method(env, Bridge(env), "configure", "(Landroid/view/Surface;IIIIIZIIIJF[I)Z");
             auto data = PackAndroidCameraRequest(env, request);
             if (!data) return false;
             auto* window = static_cast<ANativeWindow*>(outputs.preview.nativeWindow);
             jvm::Local<jobject> preview(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             jvm::Check(env);
             if (window && !preview) return false;
+            const auto postview = outputs.selectedPostview.value_or(media::CameraPostviewOutput{});
             const bool result = env->CallBooleanMethod(d->java.get(), configure, preview.get(),
                 outputs.extensionPreviewFallbackSize.width, outputs.extensionPreviewFallbackSize.height, outputs.jpegSize.width,
                 outputs.jpegSize.height, jint(outputs.stillBufferFormat), jboolean(outputs.postviewEnabled),
-                std::bit_cast<jlong>(request.revision), jfloat(request.zoomRatio), data.get());
+                jint(postview.size.width), jint(postview.size.height), jint(postview.format), std::bit_cast<jlong>(request.revision), jfloat(request.zoomRatio), data.get());
             jvm::Check(env);
             return result;
         } catch (const std::exception&) { return false; }

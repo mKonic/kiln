@@ -2890,9 +2890,11 @@ TEST(CameraExtensionCEventsPreserveDeclaredSizesAndShotPayloads) {
     CHECK(invalid.observed == 1 && invalid.dropped == 1);
     CameraHost::Callbacks device;
     CameraHost::StillCallbacks shot;
+    struct FilterCounts { int call = 0, drop = 0; } filter;
     SetCameraHost({
         .configure = [](std::uint64_t, const CameraOutputs& out, const CameraRequest&) {
-            CHECK(out.postviewEnabled && out.stillBufferFormat == StillBufferFormat::JpegR);
+            CHECK((out.postviewEnabled && out.stillBufferFormat == StillBufferFormat::JpegR &&
+                out.selectedPostview == CameraPostviewOutput{{200,150},StillBufferFormat::JpegR}));
             return true;
         },
         .openExtension = [&](const std::string&, ExtensionMode, CameraHost::Callbacks cb) {
@@ -2901,6 +2903,10 @@ TEST(CameraExtensionCEventsPreserveDeclaredSizesAndShotPayloads) {
         },
         .captureExtension = [&](std::uint64_t, const CameraRequest&, int, int, CameraHost::StillCallbacks cb) {
             shot = std::move(cb);
+        },
+        .queryPostviewSizes = [](const auto&, auto, ui::IntSize size, auto format) -> std::optional<CameraHost::PostviewSizes> {
+            CHECK((size == ui::IntSize{1600,1200} && format == StillBufferFormat::JpegR));
+            return CameraHost::PostviewSizes{format,{{400,300},{200,150}}};
         },
     });
     struct Root : rt::TreeNode { void SetChildren(std::vector<rt::TreeNode*>) override {} } root;
@@ -2913,10 +2919,19 @@ TEST(CameraExtensionCEventsPreserveDeclaredSizesAndShotPayloads) {
         options.image_capture = true;
         options.image_capture_format = KILN_CAMERA_CAPTURE_JPEG_ULTRA_HDR;
         options.still_options = KILN_CAMERA_STILL_POSTVIEW;
-        camera = kiln_remember_camera_with_options(kiln_key_int(91), "0", &options);
+        const kiln_camera_resolution_selector selector{.aspect=KILN_CAMERA_RESOLUTION_4_3, .filter={
+            .call=[](void* user, kiln_int_size* sizes, size_t count, int32_t) -> size_t {
+                ++static_cast<FilterCounts*>(user)->call;
+                CHECK(count == 2 && sizes[1].width == 200);
+                if (count < 2) return 0;
+                sizes[0] = sizes[1];
+                return 1;
+            }, .user=&filter, .drop=[](void* user) { ++static_cast<FilterCounts*>(user)->drop; },
+        }};
+        camera = kiln_remember_camera_with_postview_resolution(kiln_key_int(91), "0", &options, nullptr, nullptr, &selector);
     });
     c.Recompose();
-    CHECK(camera && bool(device.onOpened));
+    CHECK(camera && bool(device.onOpened) && filter.call == 1 && filter.drop == 0);
     if (!camera || !device.onOpened) return;
     device.onOpened();
     struct ShotResult {
@@ -3193,6 +3208,63 @@ TEST(CameraExtensionPostviewNeedsOptInAndArrivesBeforeTheJpeg) {
         }
         shot = {};
         observer.Cancel();
+    }
+}
+
+TEST(CameraExtensionPostviewSelectorUsesTheAdvertisedFormatAndSelectedStillSize) {
+    struct Reset { ~Reset() { SetCameraHost({}); SetCameraExtensionQuery({}); } } reset;
+    using Sizes = CameraHost::PostviewSizes;
+    CameraHost::Callbacks session;
+    CameraOutputs configured;
+    int queries = 0, filters = 0, opens = 0;
+    bool available = true, reject = false;
+    SetCameraExtensionQuery([](auto, auto) {
+        return CameraExtensionCapabilities{.previewSizes={{640,480}}, .jpegRSizes={{960,720},{640,480}}, .postviewAvailable=true};
+    });
+    SetCameraHost({
+        .cameras = [] { return std::vector<CameraInfo>{{.id="0",.sensorOrientation=90,.activeArray={0,0,4000,3000}}}; },
+        .configure = [&](auto, const auto& outputs, const auto&) { configured = outputs; return true; },
+        .close = [](auto) {},
+        .openExtension = [&](auto, auto, auto callbacks) { ++opens; session = std::move(callbacks); return std::uint64_t(9); },
+        .queryPostviewSizes = [&](const std::string& id, ExtensionMode mode, ui::IntSize still, StillBufferFormat format) -> std::optional<Sizes> {
+            ++queries;
+            CHECK((id == "0" && mode == ExtensionMode::Hdr && still == ui::IntSize{640,480} && format == StillBufferFormat::JpegR));
+            if (!available) return {};
+            return Sizes{StillBufferFormat::Yuv420,{{160,120},{320,240}}};
+        },
+    });
+    CameraOptions options{.imageCapture=ImageCaptureOptions{.postviewEnabled=true,.outputFormat=ImageCaptureFormat::JpegUltraHdr,
+        .resolutionSelector=ResolutionSelector{.strategy=ResolutionStrategy{{640,480},ResolutionFallback::None}},
+        .postviewResolutionSelector=ResolutionSelector{.filter=[&](std::span<const ui::IntSize> sizes, int rotation) {
+            ++filters;
+            CHECK((sizes.size() == 2 && sizes[0] == ui::IntSize{320,240} && sizes[1] == ui::IntSize{160,120} && rotation == 0));
+            return reject ? std::vector<ui::IntSize>{} : std::vector<ui::IntSize>{{160,120}};
+        }}}, .extensionMode=ExtensionMode::Hdr,.resolutionTargetRotationDegrees=90};
+    {
+        Camera camera("0", options);
+        CHECK(queries == 1 && filters == 1 && opens == 1 && session.onOpened);
+        if (!session.onOpened) return;
+        session.onOpened();
+        CHECK((configured.postviewEnabled && configured.selectedPostview == CameraPostviewOutput{{160,120},StillBufferFormat::Yuv420}));
+    }
+    reject = true;
+    {
+        Camera camera("0", options);
+        CHECK(queries == 2 && filters == 2 && opens == 1 && camera.State().error == CameraState::Error::StreamConfig);
+    }
+    available = false;
+    {
+        Camera camera("0", options);
+        CHECK(queries == 3 && filters == 2 && opens == 2);
+        session.onOpened();
+        CHECK(!configured.postviewEnabled && !configured.selectedPostview);
+    }
+    options.imageCapture->postviewEnabled = false;
+    {
+        Camera camera("0", options);
+        CHECK(queries == 3 && filters == 2 && opens == 3);
+        session.onOpened();
+        CHECK(!configured.postviewEnabled && !configured.selectedPostview);
     }
 }
 

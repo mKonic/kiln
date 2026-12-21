@@ -2694,6 +2694,28 @@ namespace kiln::android {
             else Close(handle);
         };
         h.openExtension = OpenExtensionCamera;
+        h.queryPostviewSizes = [](const std::string& id, media::ExtensionMode mode, ui::IntSize still, media::StillBufferFormat format)
+                -> std::optional<media::CameraHost::PostviewSizes> {
+            try {
+                auto* env = jvm::Env();
+                static const auto cls = jvm::FindClass("dev/kiln/KilnCameraExtensions");
+                const auto get = jvm::detail::StaticMethod(env, cls.get(), "queryPostview", "(Ljava/lang/String;IIII)[I");
+                const auto camera = jvm::ToJava(env,id);
+                jvm::Local<jintArray> data(static_cast<jintArray>(env->CallStaticObjectMethod(cls.get(), get, camera.get(),
+                    jint(mode), jint(still.width), jint(still.height), jint(format))), env);
+                jvm::Check(env);
+                if (!data) return {};
+                std::vector<jint> values(static_cast<std::size_t>(env->GetArrayLength(data.get())));
+                if (values.size() < 3 || values.size() % 2 == 0) return {};
+                env->GetIntArrayRegion(data.get(),0,jsize(values.size()),values.data());
+                jvm::Check(env);
+                if (values[0] < 0 || values[0] > 2) return {};
+                media::CameraHost::PostviewSizes out{media::StillBufferFormat(values[0]),{}};
+                for (std::size_t i=1; i+1<values.size(); i+=2) if (values[i] > 0 && values[i+1] > 0)
+                    out.sizes.push_back({values[i],values[i+1]});
+                return out;
+            } catch (const std::exception&) { return {}; }
+        };
         h.openHighSpeed = OpenHighSpeedCamera;
         h.openHdrVideo = OpenHdrVideoCamera;
         h.openRegularPreview = OpenRegularPreviewCamera;

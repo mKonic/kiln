@@ -273,6 +273,7 @@ namespace kiln::media {
         // outputs, feature groups or preview stabilization.
         bool ultraHighResolutionSensorEnabled = false;
         std::optional<ResolutionSelector> resolutionSelector;
+        std::optional<ResolutionSelector> postviewResolutionSelector;
     };
     using MediaStoreValue = std::variant<std::monostate, bool, std::int64_t, double, std::string, std::vector<std::uint8_t>>;
     struct MediaStoreStillOutput {
@@ -648,10 +649,17 @@ namespace kiln::media {
     // The session's outputs: the preview surface (none: no preview yet), a JPEG stream for still
     // capture and a YUV_420_888 stream for analysis (an empty size: none).
     enum class StillBufferFormat { Jpeg = 0, JpegR = 1, Yuv420 = 2 };
+    struct CameraPostviewOutput {
+        ui::IntSize size;
+        StillBufferFormat format;
+        bool operator==(const CameraPostviewOutput&) const = default;
+    };
+
     struct CameraOutputs {
         ui::PlatformSurface preview;
         ui::IntSize previewSize, jpegSize, analysisSize;
         bool postviewEnabled = false;
+        std::optional<CameraPostviewOutput> selectedPostview;
         ui::IntSize extensionPreviewFallbackSize; // detached Preview target when no window is mounted
         StillBufferFormat stillBufferFormat = StillBufferFormat::Jpeg;
         PhysicalCameraOutputs physicalCameras;
@@ -779,6 +787,9 @@ namespace kiln::media {
         kiln::Function<std::shared_ptr<detail::CameraCompositor>(ui::IntSize, std::uint64_t profile,
                                                                kiln::Function<void()>)> createHdrPreviewCompositor;
         kiln::Function<bool(std::uint64_t recording, std::uint64_t camera, const RecordingSourceGeometry&)> bindRecordingSourceWithGeometry;
+        struct PostviewSizes { StillBufferFormat format; std::vector<ui::IntSize> sizes; };
+        kiln::Function<std::optional<PostviewSizes>(const std::string&, ExtensionMode, ui::IntSize stillSize,
+                                                   StillBufferFormat stillFormat)> queryPostviewSizes;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();

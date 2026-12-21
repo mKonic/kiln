@@ -1610,6 +1610,11 @@ KILN_API kiln_camera* kiln_remember_camera_with_view_port(kiln_key key, const ch
     const kiln_camera_options* options, const kiln_camera_analysis_options* analysis,
     const kiln_camera_session_features* features, const kiln_camera_session_constraints* constraints,
     const kiln_camera_resolution_options* resolutions, const kiln_camera_view_port* view_port);
+/* Configures the selector for an extension's optional postview. Set KILN_CAMERA_STILL_POSTVIEW
+ * to enable delivery. Copies the selectors and consumes all supplied filter callbacks. */
+KILN_API kiln_camera* kiln_remember_camera_with_postview_resolution(kiln_key key, const char* camera_id,
+    const kiln_camera_options* options, const kiln_camera_resolution_options* resolutions,
+    const kiln_camera_view_port* view_port, const kiln_camera_resolution_selector* postview);
 /* Video-only feature group: video_capture must be enabled. No preview or still output.
  * Required HLG10 never falls back to SDR. Layout of the constraints struct is unchanged. */
 KILN_API kiln_camera* kiln_remember_video_camera_with_constraints(kiln_key key, const char* camera_id,

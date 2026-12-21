@@ -1773,6 +1773,11 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   (including video-only HLG10 feature groups). Use `kiln_camera_take_picture_with_crop` for JPEG,
   and `kiln_camera_take_picture_with_crops` for both in-memory rectangles. kiln++ and Rust have
   equivalent camera and picture callbacks.
+* **Extension postview.** When postview is enabled, `ImageCaptureOptions::postviewResolutionSelector`
+  orders the vendor-advertised sizes for the selected still size and postview format. Omitting
+  the selector keeps the largest postview. No supported format leaves postview unavailable;
+  rejecting every size in a supported format fails the binding instead of selecting another
+  size. C uses `kiln_remember_camera_with_postview_resolution`, with kiln++ and Rust equivalents.
 * **Still-only crop.** `SetStillCropAspectRatio(width, height, referenceDisplayRotation)` defines an
   output aspect in upright coordinates at that rotation, without selecting a different camera
   stream or affecting the viewfinder, analysis, or recording. Capture snapshots the aspect and

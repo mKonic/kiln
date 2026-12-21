@@ -2613,6 +2613,21 @@ namespace kiln::media {
             m.OnError(CameraState::Error::StreamConfig, "The extension does not expose the required still output.");
             return;
         }
+        if (m.outputs.postviewEnabled && ic && ic->postviewResolutionSelector) {
+            const auto view = Host().queryPostviewSizes ? Host().queryPostviewSizes(cameraId, options.extensionMode,
+                m.outputs.jpegSize, m.outputs.stillBufferFormat) : std::nullopt;
+            if (!view || view->sizes.empty()) m.outputs.postviewEnabled = false;
+            else {
+                const auto format = view->format == StillBufferFormat::JpegR ? ResolutionOutput::JpegR
+                                  : view->format == StillBufferFormat::Yuv420 ? ResolutionOutput::Yuv : ResolutionOutput::Jpeg;
+                const auto selected = m.Resolutions(*ic->postviewResolutionSelector, view->sizes, format, {}, {}, false);
+                if (selected.empty()) {
+                    m.OnError(CameraState::Error::StreamConfig, "The postview resolution selector left no supported size.");
+                    return;
+                }
+                m.outputs.selectedPostview = CameraPostviewOutput{selected.front(), view->format};
+            }
+        }
         if (options.videoCapture && !m.highSpeedProfile && !m.hdrVideo) {
             CameraInfo videoInfo;
             const auto* sensor = m.Physical(routes.videoCapture);

@@ -74,6 +74,20 @@ pub unsafe fn remember_camera_with_resolutions(id: &str, camera: CameraOptions, 
     constrained_camera(id, camera, analysis, features, constraints, false, resolutions, std::ptr::null())
 }
 
+/// Select the extension's postview size. Delivery requires `camera.postview_enabled`.
+///
+/// # Safety
+/// All selectors and callbacks must be valid for this call. The C ABI consumes the callbacks.
+#[track_caller]
+pub unsafe fn remember_camera_with_postview_resolution(id: &str, camera: CameraOptions,
+    postview: &sys::kiln_camera_resolution_selector, resolutions: Option<&sys::kiln_camera_resolution_options>,
+    viewport: Option<&sys::kiln_camera_view_port>) -> Option<Camera> {
+    let id = CStrBuf::new(id);
+    let p = unsafe { sys::kiln_remember_camera_with_postview_resolution(here(), id.ptr(), &camera.to_ffi(),
+        resolutions.map_or(std::ptr::null(), std::ptr::from_ref), viewport.map_or(std::ptr::null(), std::ptr::from_ref), postview) };
+    (!p.is_null()).then_some(Camera(p))
+}
+
 /// Remember an ordinary camera with a common preview, JPEG and analysis viewport.
 #[track_caller]
 pub fn remember_camera_with_view_port(id: &str, camera: CameraOptions, analysis: Option<AnalysisOptions>,

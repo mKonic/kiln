@@ -193,19 +193,26 @@ final class KilnCameraExtensionSession {
     }
 
     boolean configure(Surface preview, int fallbackWidth, int fallbackHeight, int width, int height, int bufferFormat,
-                      boolean postviewEnabled, long revision, float zoom, int[] values) {
+                      boolean postviewEnabled, int postviewWidth, int postviewHeight, int postviewFormat,
+                      long revision, float zoom, int[] values) {
         var controls = new KilnCameraExtensionRequest(revision, zoom, values);
-        boolean queued = main.post(() -> configureNow(preview, fallbackWidth, fallbackHeight, width, height, bufferFormat, postviewEnabled, controls));
+        boolean queued = main.post(() -> configureNow(preview, fallbackWidth, fallbackHeight, width, height, bufferFormat,
+                postviewEnabled, postviewWidth, postviewHeight, postviewFormat, controls));
         if (!queued && preview != null) preview.release();
         return queued;
     }
 
-    private ImageReader createPostview(Size stillSize, int stillFormat) {
+    private ImageReader createPostview(Size stillSize, int stillFormat, int selectedWidth, int selectedHeight, int selectedFormat) {
         if (Build.VERSION.SDK_INT < 34 || characteristics == null) return null;
         // Postview must match the still format on API 34. CameraX prefers YUV thereafter.
-        int[] formats = Build.VERSION.SDK_INT >= 35
-                ? new int[] { ImageFormat.YUV_420_888, ImageFormat.JPEG, ImageFormat.JPEG_R }
-                : new int[] { stillFormat };
+        int[] formats = KilnCameraExtensions.postviewFormats(stillFormat);
+        if (selectedWidth > 0 && selectedHeight > 0) {
+            final int format = KilnCameraExtensions.imageFormat(selectedFormat);
+            final Size requested = new Size(selectedWidth, selectedHeight);
+            for (int f : formats) if (f == format && characteristics.getPostviewSupportedSizes(mode, stillSize, format).contains(requested))
+                return ImageReader.newInstance(selectedWidth, selectedHeight, format, 2);
+            throw new IllegalArgumentException("The selected extension postview size is unavailable");
+        }
         for (int format : formats) {
             try {
                 Size best = null;
@@ -224,7 +231,8 @@ final class KilnCameraExtensionSession {
     }
 
     private void configureNow(Surface preview, int fallbackWidth, int fallbackHeight, int width, int height,
-                              int bufferFormat, boolean postviewEnabled, KilnCameraExtensionRequest controls) {
+                              int bufferFormat, boolean postviewEnabled, int postviewWidth, int postviewHeight,
+                              int postviewFormat, KilnCameraExtensionRequest controls) {
         if (closed || camera == null) { if (preview != null) preview.release(); return; }
         retire();
         Outputs next = null;
@@ -250,7 +258,7 @@ final class KilnCameraExtensionSession {
                 default: throw new IllegalArgumentException("Unknown extension still format.");
             }
             reader = ImageReader.newInstance(width, height, stillFormat, 2);
-            postviews = postviewEnabled ? createPostview(new Size(width, height), stillFormat) : null;
+            postviews = postviewEnabled ? createPostview(new Size(width, height), stillFormat, postviewWidth, postviewHeight, postviewFormat) : null;
             final Outputs out = new Outputs(preview, fallback, reader, postviews, controls);
             next = out;
             allocated.add(out);

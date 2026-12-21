@@ -72,6 +72,54 @@ final class KilnCameraExtensions {
         } catch (CameraAccessException | RuntimeException e) { return null; }
     }
 
+    static int bufferFormat(int imageFormat) {
+        if (imageFormat == ImageFormat.JPEG) return 0;
+        if (imageFormat == ImageFormat.JPEG_R) return 1;
+        if (imageFormat == ImageFormat.YUV_420_888) return 2;
+        throw new IllegalArgumentException("Unknown extension capture format");
+    }
+
+    static int imageFormat(int bufferFormat) {
+        if (bufferFormat == 0) return ImageFormat.JPEG;
+        if (bufferFormat == 1) return ImageFormat.JPEG_R;
+        if (bufferFormat == 2) return ImageFormat.YUV_420_888;
+        throw new IllegalArgumentException("Unknown extension capture buffer format");
+    }
+
+    static int[] postviewFormats(int stillFormat) {
+        return Build.VERSION.SDK_INT >= 35 ? new int[]{ImageFormat.YUV_420_888, ImageFormat.JPEG, ImageFormat.JPEG_R}
+            : new int[]{stillFormat};
+    }
+
+    static int[] queryPostview(String id, int mode, int width, int height, int stillBufferFormat) {
+        if (Build.VERSION.SDK_INT < 34 || mode <= 0 || width <= 0 || height <= 0 ||
+                isQuirkDisabled(Build.BRAND, Build.MODEL, id, mode)) return null;
+        final Context context = KilnContent.context();
+        final CameraManager manager = context == null ? null : context.getSystemService(CameraManager.class);
+        if (manager == null) return null;
+        try {
+            final var c = manager.getCameraExtensionCharacteristics(id);
+            final int extension = toCamera2(mode);
+            if (!c.isPostviewAvailable(extension)) return null;
+            final Size stillSize = new Size(width, height);
+            for (int format : postviewFormats(imageFormat(stillBufferFormat))) {
+                try {
+                    var candidates = c.getPostviewSupportedSizes(extension, stillSize, format);
+                    var valid = new java.util.ArrayList<Size>(candidates.size());
+                    for (Size candidate : candidates) if (candidate.getWidth() > 0 && candidate.getHeight() > 0 &&
+                            candidate.getWidth() <= width && candidate.getHeight() <= height) valid.add(candidate);
+                    if (valid.isEmpty()) continue;
+                    var sizes = flatten(valid);
+                    var out = new int[1 + sizes.length];
+                    out[0] = bufferFormat(format);
+                    System.arraycopy(sizes, 0, out, 1, sizes.length);
+                    return out;
+                } catch (RuntimeException notSupported) { /* Try another postview format. */ }
+            }
+        } catch (CameraAccessException | RuntimeException e) { return null; }
+        return null;
+    }
+
     // Rows: PRIVATE preview, JPEG, YUV, JPEG/R, optional feature bits.
     static int[][] query(String id, int mode) {
         if (Build.VERSION.SDK_INT < 33 || mode <= 0 || isQuirkDisabled(Build.BRAND, Build.MODEL, id, mode)) return null;
