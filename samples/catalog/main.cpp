@@ -559,7 +559,12 @@ namespace catalog {
                     auto it = std::find(all.begin(), all.end(), std::string(from));
                     if (it != all.end()) all.erase(all.begin(), it);
                 }
-                return all;
+                // KILN_CATALOG_GOLDEN_SHARD=i/n: every nth example from the ith.
+                std::size_t shard = 0, shards = 1;
+                if (const char* s = std::getenv("KILN_CATALOG_GOLDEN_SHARD")) std::sscanf(s, "%zu/%zu", &shard, &shards);
+                std::vector<std::string> mine;
+                for (std::size_t i = shard; i < all.size(); i += shards) mine.push_back(all[i]);
+                return mine;
             }();
             auto& c = *kiln::rt::Composition::Current();
             auto& index = RememberState(0);

@@ -2,20 +2,29 @@
 """Renders every catalog example on the host and compares runs: a fast regression check for
 changes that must not alter pixels (renderer work). The Compose parity check is catalog-compare.
 
-usage: tools/catalog-golden render OUT_DIR [--build build/host]
+usage: tools/catalog-golden check [--accept]
+       tools/catalog-golden render OUT_DIR [--build build/host]
        tools/catalog-golden compare BEFORE_DIR AFTER_DIR [--diffs DIR]
+
+check renders the catalog and compares it with the reference images kept in build/golden;
+--accept makes what it renders the new reference (after looking at the differences, or the
+first time).
 
 render runs the host catalog in golden mode (KILN_CATALOG_GOLDEN) inside a hidden vc box, at a
 phone's size and density with a fixed frame clock, so each example settles on the same frame
-every run; it writes OUT_DIR/<route>.pam. compare lists the examples whose pixels differ (any
+every run, as several processes with a share of the examples each; it writes OUT_DIR/<route>.pam. compare lists the examples whose pixels differ (any
 channel by more than 1) and writes side-by-side images of them.
 """
-import argparse, os, subprocess, sys, time
+import argparse, os, shutil, subprocess, sys, time
 
 import numpy
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+GOLDEN = os.path.join(ROOT, "build", "golden")
+SHARDS = 8
 
 
 def read_pam(path):
@@ -34,9 +43,10 @@ def render(out, build):
         if f.endswith(".pam"):
             os.remove(os.path.join(out, f))
     binary = os.path.join(os.path.abspath(build), "app/catalog/catalog")
-    done = os.path.join(out, ".done")
-    if os.path.exists(done):
-        os.remove(done)
+    done = [os.path.join(out, f".done{i}") for i in range(SHARDS)]
+    for d in done:
+        if os.path.exists(d):
+            os.remove(d)
     box = "kiln-golden"
     subprocess.run(["vc", "box", "kill", box], capture_output=True)
     subprocess.run(["vc", "box", "start", box, "--size", "1100x2450"], check=True, capture_output=True)
@@ -44,16 +54,21 @@ def render(out, build):
            "KILN_ASSETS": os.path.join(os.path.dirname(binary), "assets")}
     if os.environ.get("KILN_CATALOG_GOLDEN_FROM"):
         env["KILN_CATALOG_GOLDEN_FROM"] = os.environ["KILN_CATALOG_GOLDEN_FROM"]
-    cmd = " ".join(f"{k}={v}" for k, v in env.items()) + f" {binary} > {out}/.log 2>&1; echo exit=$? >> {out}/.log; touch {done}"
+    vars = " ".join(f"{k}={v}" for k, v in env.items())
+    cmd = " ".join(f"(KILN_CATALOG_GOLDEN_SHARD={i}/{SHARDS} {vars} {binary} > {out}/.log{i} 2>&1; echo exit=$? >> {out}/.log{i}; touch {d}) &" for i, d in enumerate(done))
     t0 = time.time()
-    subprocess.run(["vc", "box", "exec", box, "--", "sh", "-c", cmd + " &"], check=True, capture_output=True)
+    subprocess.run(["vc", "box", "exec", box, "--", "sh", "-c", cmd], check=True, capture_output=True)
     try:
-        while not os.path.exists(done):
+        while not all(map(os.path.exists, done)):
             time.sleep(1)
             if time.time() - t0 > 1800:
                 sys.exit("catalog-golden: timed out")
     finally:
         subprocess.run(["vc", "box", "kill", box], capture_output=True)
+    for i in range(SHARDS):
+        with open(f"{out}/.log{i}") as log:
+            if log.read().splitlines()[-1] != "exit=0":
+                sys.exit(f"catalog-golden: the catalog failed, see {out}/.log{i}")
     n = len([f for f in os.listdir(out) if f.endswith(".pam")])
     print(f"{n} examples rendered in {time.time() - t0:.0f} s into {out}")
 
@@ -89,6 +104,8 @@ def compare(before, after, diffs):
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
+    k = sub.add_parser("check")
+    k.add_argument("--accept", action="store_true")
     r = sub.add_parser("render")
     r.add_argument("out")
     r.add_argument("--build", default=os.path.join(ROOT, "build", "host"))
@@ -97,7 +114,19 @@ def main():
     c.add_argument("after")
     c.add_argument("--diffs")
     a = ap.parse_args()
-    if a.cmd == "render":
+    if a.cmd == "check":
+        reference, new, diffs = (os.path.join(GOLDEN, d) for d in ("reference", "new", "diffs"))
+        if not a.accept and not os.path.isdir(reference):
+            sys.exit("catalog-golden: no reference images yet: run check --accept on a version known to be good")
+        render(new, os.path.join(ROOT, "build", "host"))
+        shutil.rmtree(diffs, ignore_errors=True)
+        same = not os.path.isdir(reference) or compare(reference, new, diffs)
+        if a.accept:
+            shutil.rmtree(reference, ignore_errors=True)
+            os.rename(new, reference)
+        elif not same:
+            sys.exit(f"side by side: {diffs}")
+    elif a.cmd == "render":
         render(a.out, a.build)
     else:
         sys.exit(0 if compare(a.before, a.after, a.diffs) else 1)
