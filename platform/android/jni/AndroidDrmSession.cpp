@@ -113,11 +113,17 @@ namespace kiln::android {
                 FailedConstructor(error) == ConstructorFailure::NotProvisioned;
         }
 
+        // What the plugin said; Android appends its whole log to some messages.
+        std::string Reason(const jvm::JavaException& error) {
+            const std::string_view text = error.what();
+            return std::string(text.substr(0, text.find('\n')));
+        }
+
         [[noreturn]] void KeyError(JNIEnv* env, const jvm::JavaException& error) {
             if (NeedsProvisioning(env, error)) throw DrmNotProvisioned();
             if (IsException(env, error, "android/media/DeniedByServerException"))
-                throw DrmPlaybackError(Error::DrmLicenseAcquisitionFailed, "The Android DRM plugin rejected the license.");
-            throw DrmPlaybackError(Error::DrmSystemError, "The Android DRM plugin failed.");
+                throw DrmPlaybackError(Error::DrmLicenseAcquisitionFailed, "The Android DRM plugin rejected the license: " + Reason(error));
+            throw DrmPlaybackError(Error::DrmSystemError, "The Android DRM plugin failed: " + Reason(error));
         }
     }
 
@@ -137,8 +143,8 @@ namespace kiln::android {
             body.append(reinterpret_cast<const char*>(request.data.data()), request.data.size());
             body += "\"}";
             return { .url = std::move(request.url), .headers = {{"Content-Type", "application/json; charset=utf-8"}}, .body = std::move(body) };
-        } catch (const jvm::JavaException&) {
-            throw DrmPlaybackError(Error::DrmProvisioningFailed, "Android DRM could not request provisioning.");
+        } catch (const jvm::JavaException& error) {
+            throw DrmPlaybackError(Error::DrmProvisioningFailed, "Android DRM could not request provisioning: " + Reason(error));
         }
     }
 
@@ -151,8 +157,8 @@ namespace kiln::android {
             jvm::Check(env);
         } catch (const jvm::JavaException& error) {
             if (IsException(env, error, "android/media/DeniedByServerException"))
-                throw DrmPlaybackError(Error::DrmDeviceRevoked, "DRM provisioning was denied.");
-            throw DrmPlaybackError(Error::DrmProvisioningFailed, "Android DRM provisioning failed.");
+                throw DrmPlaybackError(Error::DrmDeviceRevoked, "DRM provisioning was denied: " + Reason(error));
+            throw DrmPlaybackError(Error::DrmProvisioningFailed, "Android DRM provisioning failed: " + Reason(error));
         }
     }
 
@@ -300,6 +306,18 @@ namespace kiln::android {
         }
         env->CallVoidMethod(m_Peer.get(), listen, jlong(m_Listener));
         jvm::Check(env);
+    }
+
+    media::PlaybackException::Code AndroidDrmSession::DecryptionError() noexcept {
+        try {
+            auto* env = jvm::Env();
+            const auto query = jvm::detail::Method(env, Bridge(), "keyFailure", "()I");
+            const auto failure = env->CallIntMethod(m_Peer.get(), query);
+            jvm::Check(env);
+            if (failure == 1) return Error::DrmLicenseExpired;
+            if (failure == 2) return Error::DrmDisallowedOperation;
+        } catch (const std::exception&) {}
+        return Error::DrmSystemError;
     }
 
     AndroidDrmSession::~AndroidDrmSession() {

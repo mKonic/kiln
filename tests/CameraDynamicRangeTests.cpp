@@ -593,7 +593,7 @@ TEST(CameraVideoOnlyGroupMatchesTheExactHlgEncoderAndBacktracks) {
 
 TEST(CameraSamsungPrefersWidescreenOnlyWithTenBitHdrVideo) {
     struct Reset { ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); } } reset;
-    constexpr DynamicRange dv8{E::DolbyVision, 8};
+    static constexpr DynamicRange dv8{E::DolbyVision, 8};
     constexpr std::uint64_t kDv8 = 0x100;
     constexpr auto companions = kSdr | kHlg | kDv8;
     detail::SetCameraDynamicRangeQuery([](std::string_view) {

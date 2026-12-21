@@ -1992,7 +1992,7 @@ namespace {
                 auto build = [this, vertical, n, sizes, fullSpan](LazyStaggeredGridScope& s) {
                     s.Items(n, [this, vertical, sizes](int i) {
                         built.insert(i);
-                        const Dp size(float(sizes[std::size_t(i) % sizes.size()]));
+                        const Dp size{float(sizes[std::size_t(i) % sizes.size()])};
                         auto m = vertical ? Height(FillMax({}, Axis::Horizontal), size) : Width(FillMax({}, Axis::Vertical), size);
                         Box(Sink(m, nodes, i));
                     }, {}, [fullSpan](int i) { return i == fullSpan; });

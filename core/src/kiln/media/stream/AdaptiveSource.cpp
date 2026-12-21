@@ -678,6 +678,11 @@ namespace kiln::media::stream {
                         lock.unlock();
                         chunks = LoadChunkIndex(*rep, baseUrl);
                         lock.lock();
+                        if (const auto it = m_IndexedInits.find(rep->format.id + "|" + baseUrl); init && it != m_IndexedInits.end()) {
+                            MediaSegment loaded = *init;
+                            loaded.data = it->second;
+                            init = std::make_shared<const MediaSegment>(std::move(loaded));
+                        }
                     }
                     const auto protection = rep->format.drmInitData
                         ? std::shared_ptr<const DrmInitData>(rep, &*rep->format.drmInitData) : nullptr;
@@ -852,11 +857,24 @@ namespace kiln::media::stream {
                 if (const auto& init = rep.GetInitializationUri())
                     if (auto merged = init->AttemptMerge(indexUri, baseUrl)) request = merged;
                 const std::vector<std::uint8_t> bytes = m_Fetcher->Get(request->ResolveUriString(baseUrl), request->start, request->length);
-                std::optional<ChunkIndex> parsed = ParseSidx(bytes, request->start);
-                if (!parsed) throw ParserException("no segment index (sidx) in " + request->ResolveUriString(baseUrl));
+                std::optional<ChunkIndex> parsed;
+                std::shared_ptr<const std::vector<std::uint8_t>> initData;
+                if (MimeTypes::IsMatroska(rep.format.containerMimeType)) {
+                    // Cues count from the Segment element, in the time scale of its Info.
+                    const auto& init = rep.GetInitializationUri();
+                    const bool apart = init && request->start != init->start;
+                    auto header = apart ? m_Fetcher->Get(init->ResolveUriString(baseUrl), init->start, init->length) : std::vector<std::uint8_t>();
+                    parsed = ParseCues(apart ? header : bytes, bytes);
+                    if (apart) initData = std::make_shared<const std::vector<std::uint8_t>>(std::move(header));
+                } else parsed = ParseSidx(bytes, request->start);
+                if (!parsed) throw ParserException("no segment index in " + request->ResolveUriString(baseUrl));
+                // The initialization range came along: segments need not ask for it again.
+                if (const auto& init = rep.GetInitializationUri(); !initData && init && init->start == request->start && init->length > 0 && std::size_t(init->length) <= bytes.size())
+                    initData = std::make_shared<const std::vector<std::uint8_t>>(bytes.begin(), bytes.begin() + std::ptrdiff_t(init->length));
                 auto index = std::make_shared<const ChunkIndex>(std::move(*parsed));
                 std::lock_guard lock(m_Mutex);
                 m_ChunkIndices[key] = index;
+                if (initData) m_IndexedInits[key] = std::move(initData);
                 return index;
             }
 
@@ -999,6 +1017,7 @@ namespace kiln::media::stream {
             std::shared_ptr<const DashManifest> m_Manifest;
             std::vector<std::vector<int>> m_GroupSets;
             std::map<std::string, std::shared_ptr<const ChunkIndex>> m_ChunkIndices;
+            std::map<std::string, std::shared_ptr<const std::vector<std::uint8_t>>> m_IndexedInits;   // by the same keys
             std::int64_t m_LoadedAtMs = 0;
             std::int64_t m_ServerOffsetMs = 0;
         };

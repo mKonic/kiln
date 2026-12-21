@@ -107,14 +107,19 @@ TEST(ParagraphPathAndBoxesForRange) {
 }
 
 TEST(LocaleListMatchesByLanguageAndScript) {
-    // LocaleList.matchesLanguageAndScript / computeFirstMatchIndex, with explicit scripts (the
-    // host has no likely-subtags data, so unscripted locales compare regions).
+    // LocaleList.matchesLanguageAndScript / computeFirstMatchIndex. Android has likely-subtags data
+    // (both French locales are Latn); the host does not, so unscripted locales compare regions.
+#if defined(__ANDROID__)
+    constexpr bool likelyScripts = true;
+#else
+    constexpr bool likelyScripts = false;
+#endif
     using text::Locale;
     using text::LocaleList;
     CHECK(LocaleList::MatchesLanguageAndScript(Locale("zh-Hant"), Locale("zh-Hant-TW")));
     CHECK(!LocaleList::MatchesLanguageAndScript(Locale("zh-Hant"), Locale("zh-Hans-CN")));
     CHECK(LocaleList::MatchesLanguageAndScript(Locale("fr"), Locale("fr-CA")));
-    CHECK(!LocaleList::MatchesLanguageAndScript(Locale("fr-FR"), Locale("fr-CA")));
+    CHECK_EQ(LocaleList::MatchesLanguageAndScript(Locale("fr-FR"), Locale("fr-CA")), likelyScripts);
     CHECK(!LocaleList::MatchesLanguageAndScript(Locale("en"), Locale("en-XA")));
     CHECK(!LocaleList::MatchesLanguageAndScript(Locale("en"), Locale("de")));
     const LocaleList list("ja-JP,fr-CA,de");

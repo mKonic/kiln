@@ -682,9 +682,104 @@ TEST(AdaptiveStream_dash_segmentBase_loadsTheSidx) {
     SegmentStream stream(source, {});
     stream.Start(0);
     CHECK(WaitFor([&] { return stream.IsEnded(); }));
+    CHECK_EQ(f.http->Count("https://d/audio.mp4"), 3);   // then the two segments, and not the init again
     const Bytes bytes = ReadAll(*stream.FirstPiece());
     CHECK_EQ(bytes.size(), std::size_t(17));   // the initialization range and the two fragments
     CHECK_EQ(std::string(bytes.begin() + 8, bytes.end()), std::string("AAAABBBBB"));
+}
+
+TEST(AdaptiveStream_dash_segmentBase_loadsWebmCues) {
+    const auto element = [](std::uint32_t id, const Bytes& body) {
+        Bytes out;
+        for (int shift = 24; shift >= 0; shift -= 8)
+            if (id >> shift) out.push_back(std::uint8_t(id >> shift));
+        out.push_back(0x40);   // a two-byte size
+        out.push_back(std::uint8_t(body.size()));
+        out.insert(out.end(), body.begin(), body.end());
+        return out;
+    };
+    const auto join = [](std::initializer_list<Bytes> parts) {
+        Bytes out;
+        for (const auto& part : parts) out.insert(out.end(), part.begin(), part.end());
+        return out;
+    };
+    const auto track = [&](std::uint8_t number, std::uint8_t type) { return element(0xae, join({ element(0xd7, { number }), element(0x83, { type }) })); };
+    const auto cue = [&](std::uint8_t time, std::uint8_t onTrack, std::uint8_t cluster) {
+        return element(0xbb, join({ element(0xb3, { time }), element(0xb7, join({ element(0xf7, { onTrack }), element(0xf1, { cluster }) })) }));
+    };
+    // 10 ms timecodes and 500 of them; the video is track 2. Clusters of four and five bytes.
+    const Bytes info = element(0x1549a966, join({ element(0x2ad7b1, { 0x98, 0x96, 0x80 }), element(0x4489, { 0x43, 0xfa, 0, 0 }) }));
+    const Bytes tracks = element(0x1654ae6b, join({ track(1, 2), track(2, 1) }));
+    const std::size_t before = info.size() + tracks.size();
+    const auto cuesAt = [&](std::uint8_t first) {
+        // Out of order, with another track's cue and one past the end.
+        return element(0x1c53bb6b, join({ cue(200, 2, std::uint8_t(first + 4)), cue(0, 1, first), cue(0, 2, first), element(0xbb, join({ element(0xb3, { 1, 0xf5 }),
+                                           element(0xb7, join({ element(0xf7, { 2 }), element(0xf1, { std::uint8_t(first + 8) }) })) })) }));
+    };
+    const Bytes cues = cuesAt(std::uint8_t(before + cuesAt(0).size()));
+    const Bytes head = element(0x1a45dfa3, {});
+    Bytes file = join({ head, element(0x18538067, join({ info, tracks, cues, { 'A', 'A', 'A', 'A', 'B', 'B', 'B', 'B', 'B' } })) });
+    const std::size_t indexAt = file.size() - 9 - cues.size();
+
+    const Bytes header(file.begin(), file.begin() + std::ptrdiff_t(indexAt));
+    CHECK(!ParseCues(header, {}));
+    CHECK(!ParseCues({}, cues));
+    CHECK(!ParseSidx(file, 0));
+
+    // The ranges adjoining, as packagers write them, and apart.
+    for (const bool apart : { false, true }) {
+        HlsFixture f;
+        f.http->Set("https://d/s.mpd", std::format(R"(<?xml version="1.0"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT5S">
+  <Period>
+    <AdaptationSet mimeType="video/webm">
+      <Representation id="v" bandwidth="64000" codecs="vp9">
+        <BaseURL>video.webm</BaseURL>
+        <SegmentBase indexRange="{}-{}"><Initialization range="0-{}"/></SegmentBase>
+      </Representation>
+    </AdaptationSet>
+  </Period>
+</MPD>
+)", indexAt, indexAt + cues.size() - 1, indexAt - 1));
+        Bytes served = file;
+        if (apart) {
+            // Cues after the clusters.
+            served = join({ head, element(0x18538067, join({ info, tracks, { 'A', 'A', 'A', 'A', 'B', 'B', 'B', 'B', 'B' }, cuesAt(std::uint8_t(before)) })) });
+            f.http->Set("https://d/s.mpd", std::format(R"(<?xml version="1.0"?>
+<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT5S">
+  <Period><AdaptationSet mimeType="video/webm"><Representation id="v" bandwidth="64000" codecs="vp9"><BaseURL>video.webm</BaseURL>
+    <SegmentBase indexRange="{}-{}"><Initialization range="0-{}"/></SegmentBase>
+  </Representation></AdaptationSet></Period>
+</MPD>
+)", indexAt + 9, served.size() - 1, indexAt - 1));
+        }
+        f.http->Set("https://d/video.webm", served);
+        auto source = AdaptiveSource::Open("https://d/s.mpd", "", f.fetcher, [&] { return f.nowMs.load(); });
+        const SegmentTimeline t = source->Segments(0, 0);
+        CHECK(t.container == SegmentContainer::WebM);
+        CHECK_EQ(t.segments.size(), std::size_t(2));
+        if (t.segments.size() != 2) continue;
+        CHECK_EQ(t.segments[0].startUs, std::int64_t(0));
+        CHECK_EQ(t.segments[0].durationUs, std::int64_t(2'000'000));
+        CHECK_EQ(t.segments[1].startUs, std::int64_t(2'000'000));
+        CHECK_EQ(t.segments[1].durationUs, std::int64_t(3'000'000));
+        SegmentStream stream(source, {});
+        stream.Start(0);
+        CHECK(WaitFor([&] { return stream.IsEnded(); }));
+        // A piece per segment, each with the initialization in front.
+        std::shared_ptr<StreamPiece> piece = stream.FirstPiece();
+        for (const std::string_view cluster : { "AAAA", "BBBBB" }) {
+            CHECK(piece && piece->IsComplete());
+            if (!piece) break;
+            const Bytes bytes = ReadAll(*piece);
+            CHECK_EQ(std::string(bytes.begin(), bytes.begin() + std::ptrdiff_t(indexAt)), std::string(header.begin(), header.end()));
+            CHECK(std::string(bytes.begin() + std::ptrdiff_t(indexAt), bytes.end()).starts_with(cluster));   // the last one runs to the end of the file
+            piece = piece->Next();
+        }
+        CHECK(!piece);
+        // The initialization once (with the index, or for it), the index when it is apart, and two segments.
+        CHECK_EQ(f.http->Count("https://d/video.webm"), apart ? 4 : 3);
+    }
 }
 
 TEST(AdaptiveStream_dash_live_window) {

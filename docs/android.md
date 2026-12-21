@@ -1234,8 +1234,9 @@ void Live(kiln::media::Player& player) {
 * Protected fragmented MP4, including DASH and HLS, can play with a compatible Android DRM
   scheme. Set `MediaItem::drmConfiguration` to the scheme UUID and the app's license URL
   and headers. Android passes its stock MediaCrypto binding and the extractor's encrypted
-  subsample metadata to the decoder. If a protected period or piece changes keys, the player
-  requests the new license before submitting its samples. An Android key-required event for the
+  subsample metadata to the decoder. A protected track can start with clear samples (a clear
+  lead). One license serves every key the item uses, as in ExoPlayer; with ClearKey, the player
+  requests a new license when a period or piece changes keys. An Android key-required event for the
   active streaming session renews its license without blocking playback that still has usable
   keys. Replacing the item or rotating to new protection cancels obsolete renewal requests.
   Set C++ `DrmConfiguration::multiSession` for streaming tracks that need simultaneous sessions.

@@ -9,7 +9,7 @@ namespace kiln::media { struct OfflineDrmStatus; }
 
 namespace kiln::android {
     struct DrmPlaybackError : std::runtime_error {
-        DrmPlaybackError(media::PlaybackException::Code code, const char* message) : std::runtime_error(message), code(code) {}
+        DrmPlaybackError(media::PlaybackException::Code code, const std::string& message) : std::runtime_error(message), code(code) {}
         const media::PlaybackException::Code code;
     };
 
@@ -51,6 +51,8 @@ namespace kiln::android {
         void AcceptKeyResponse(std::string_view);
         void AcceptProvisionResponse(std::string_view);
         static std::string FetchResponse(net::HttpRequest, net::HttpCall&, bool provisioning);
+        // The error for a sample that the codec could not decrypt.
+        media::PlaybackException::Code DecryptionError() noexcept;
         void ListenForKeys(kiln::Function<void()> callback);
 
     private:

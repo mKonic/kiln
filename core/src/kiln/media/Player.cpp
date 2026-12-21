@@ -437,12 +437,19 @@ namespace kiln::media {
                 [](const Tracks::Group& a, const Tracks::Group& b) {
                     return a.id == b.id && a.formats == b.formats && a.trackSupported == b.trackSupported;
                 });
-            engineState = s;
+            if (s.playerError || !s.error.empty()) {
+                // ExoPlayer stops where it was: the position, duration and tracks stay, and
+                // preparing again goes on from there.
+                engineState.state = PlaybackState::Idle;
+                engineState.isPlaying = engineState.isLoading = false;
+                engineState.playWhenReady = s.playWhenReady;
+                engineState.bufferedPositionMs = engineState.positionMs;
+            } else engineState = s;
             // DefaultTrackSelector picks audio and text together (forced subtitles follow language).
             if (SelectedAudioLanguage() != audioLanguage || textChanged) LoadText();
             const MediaItem& m = items[std::size_t(current)];
             const auto& clip = m.clippingConfiguration;
-            positionMs = std::max<std::int64_t>(s.positionMs - clip.startPositionMs, 0);
+            if (!s.playerError && s.error.empty()) positionMs = std::max<std::int64_t>(s.positionMs - clip.startPositionMs, 0);
             reportedPositionMs = positionMs;
             reportedAt = rt::Dispatcher::Main().Now();
             if (s.playerError || !s.error.empty()) {

@@ -7,6 +7,7 @@
 // that a platform extractor reads as a single byte stream. A rendition switch, a discontinuity
 // or a new initialization segment starts the next piece.
 
+#include "kiln/media/stream/SegmentProbe.h"
 #include "kiln/media/stream/AdaptiveSource.h"
 #include "kiln/media/stream/AdaptiveTrackSelection.h"
 #include "kiln/media/stream/Mp4CaptionReader.h"
@@ -79,6 +80,9 @@ namespace kiln::media::stream {
         const std::vector<Format>& TsCaptionFormats() const { return m_TsCaptionFormats; }
         const std::vector<Format>& Mp4CaptionFormats() const { return m_Mp4CaptionFormats; }
         std::vector<Mp4CaptionPacket> TakeMp4Captions(std::int64_t throughUs);
+        // WebM: the encrypted tracks, whose frames come out of the platform's extractor with their
+        // encryption prefix (the header it reads does not say that they have one).
+        const std::vector<MatroskaProtectedTrack>& WebmProtectedTracks() const { return m_WebmProtectedTracks; }
         SegmentContainer Container() const { return m_Container; }
         std::int64_t StartUs() const { return m_StartUs; }
         // The end of the last loaded segment on the period timeline.
@@ -110,6 +114,7 @@ namespace kiln::media::stream {
         std::vector<Format> m_TsCaptionFormats;   // written only before publication
         std::vector<Format> m_Mp4CaptionFormats;  // written only before publication
         std::unique_ptr<Mp4CaptionSegmentReader> m_Mp4Captions;  // loader thread
+        std::vector<MatroskaProtectedTrack> m_WebmProtectedTracks;   // written only before publication
         const SegmentContainer m_Container;
         const std::int64_t m_StartUs, m_MediaSourceOffset;
         const int m_Discontinuity;
@@ -206,6 +211,9 @@ namespace kiln::media::stream {
         MediaChunkQueue m_Queue;
         int m_ErrorCount = 0;
         std::shared_ptr<net::HttpCall> m_Call;
+        // The last initialization segment, which several pieces may start with (loader thread).
+        std::shared_ptr<const MediaSegment> m_InitSegment;
+        std::vector<std::uint8_t> m_InitBytes;
         std::thread m_Thread;   // last
     };
 

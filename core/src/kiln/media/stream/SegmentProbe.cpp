@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <climits>
 #include <cstring>
 #include <map>
 #include <string_view>
@@ -260,6 +262,209 @@ namespace kiln::media::stream {
                 at += std::size_t(size);
             }
         }
+    }
+
+    namespace {
+        struct EbmlElement {
+            std::uint32_t id = 0;
+            std::size_t begin = 0;
+            std::uint64_t size = 0;
+            bool unknownSize = false;
+        };
+        // The element at data[at], whose content may run past the data; nullopt when its header does.
+        std::optional<EbmlElement> ReadEbml(std::span<const std::uint8_t> data, std::size_t at) {
+            const auto length = [&](std::size_t from, int max) -> std::size_t {
+                if (from >= data.size() || !data[from]) return 0;
+                const auto n = std::size_t(std::countl_zero(data[from])) + 1;
+                return n <= std::size_t(max) && n <= data.size() - from ? n : 0;
+            };
+            EbmlElement e;
+            const std::size_t idLength = length(at, 4);
+            const std::size_t sizeLength = idLength ? length(at + idLength, 8) : 0;
+            if (!sizeLength) return std::nullopt;
+            for (std::size_t i = 0; i < idLength; ++i) e.id = (e.id << 8) | data[at + i];
+            e.size = data[at + idLength] & (0xffu >> sizeLength);
+            for (std::size_t i = 1; i < sizeLength; ++i) e.size = (e.size << 8) | data[at + idLength + i];
+            e.unknownSize = e.size == (std::uint64_t(1) << (7 * sizeLength)) - 1;
+            e.begin = at + idLength + sizeLength;
+            return e;
+        }
+        // Each whole element of data, until each returns false.
+        template<class F> void ForEachEbml(std::span<const std::uint8_t> data, F&& each) {
+            for (std::size_t at = 0; at < data.size();) {
+                const auto e = ReadEbml(data, at);
+                if (!e || e->unknownSize || e->size > data.size() - e->begin) return;
+                if (!each(e->id, data.subspan(e->begin, std::size_t(e->size)))) return;
+                at = e->begin + std::size_t(e->size);
+            }
+        }
+        std::uint64_t EbmlUInt(std::span<const std::uint8_t> data) {
+            std::uint64_t value = 0;
+            for (const auto b : data.first(std::min<std::size_t>(data.size(), 8))) value = (value << 8) | b;
+            return value;
+        }
+    }
+
+    std::optional<std::vector<MatroskaProtectedTrack>> ReadMatroskaProtectedTracks(std::span<const std::uint8_t> header) {
+        const auto ebml = ReadEbml(header, 0);
+        if (!ebml || ebml->id != 0x1a45dfa3 || ebml->unknownSize || ebml->size > header.size() - ebml->begin) return std::nullopt;
+        const auto segment = ReadEbml(header, ebml->begin + std::size_t(ebml->size));
+        if (!segment || segment->id != 0x18538067) return std::nullopt;
+        std::optional<std::vector<MatroskaProtectedTrack>> tracks;
+        ForEachEbml(header.subspan(segment->begin), [&](std::uint32_t id, std::span<const std::uint8_t> body) {
+            if (id != 0x1654ae6b) return true;   // Tracks
+            tracks.emplace();
+            ForEachEbml(body, [&](std::uint32_t entry, std::span<const std::uint8_t> fields) {
+                if (entry != 0xae) return true;
+                MatroskaProtectedTrack track;
+                std::uint64_t type = 0;
+                bool encrypted = false, compressed = false;
+                for (std::size_t at = 0; at < fields.size();) {
+                    const auto e = ReadEbml(fields, at);
+                    if (!e || e->unknownSize || e->size > fields.size() - e->begin) break;
+                    const auto value = fields.subspan(e->begin, std::size_t(e->size));
+                    if (e->id == 0xd7) track.number = EbmlUInt(value);
+                    if (e->id == 0x83) type = EbmlUInt(value);
+                    if (e->id == 0x6d80) {   // ContentEncodings / ContentEncoding / ContentEncryption / ContentEncKeyID
+                        track.encodingsOffset = std::size_t(fields.data() - header.data()) + at;
+                        ForEachEbml(value, [&](std::uint32_t, std::span<const std::uint8_t> encoding) {
+                            ForEachEbml(encoding, [&](std::uint32_t field, std::span<const std::uint8_t> content) {
+                                if (field == 0x5034) compressed = true;
+                                if (field != 0x5035) return true;
+                                encrypted = true;
+                                ForEachEbml(content, [&](std::uint32_t f, std::span<const std::uint8_t> key) {
+                                    if (f == 0x47e2) std::copy_n(key.begin(), std::min(key.size(), track.keyId.size()), track.keyId.begin());
+                                    return true;
+                                });
+                                return true;
+                            });
+                            return true;
+                        });
+                    }
+                    at = e->begin + std::size_t(e->size);
+                }
+                track.video = type == 1;
+                if (encrypted && !compressed && (type == 1 || type == 2)) tracks->push_back(track);
+                return true;
+            });
+            return false;
+        });
+        return tracks;
+    }
+
+    std::optional<WebmFrame> ParseWebmFrame(std::span<const std::uint8_t> frame) {
+        if (frame.empty()) return std::nullopt;
+        WebmFrame out;
+        out.encrypted = frame[0] & 1;
+        out.dataOffset = 1;
+        if (!out.encrypted) {
+            out.clearSizes = { frame.size() - 1 };
+            out.encryptedSizes = { 0 };
+            return out;
+        }
+        if (frame.size() < 9) return std::nullopt;
+        std::copy_n(frame.begin() + 1, 8, out.iv.begin());
+        out.dataOffset = 9;
+        if (!(frame[0] & 2)) {
+            out.clearSizes = { 0 };
+            out.encryptedSizes = { frame.size() - 9 };
+            return out;
+        }
+        if (frame.size() < 10) return std::nullopt;
+        const std::size_t partitions = frame[9];
+        out.dataOffset = 10 + partitions * 4;
+        if (frame.size() < out.dataOffset) return std::nullopt;
+        // The partitions' offsets into the data: clear and encrypted parts in turn, clear first.
+        std::size_t from = 0;
+        for (std::size_t i = 0; i <= partitions; ++i) {
+            const std::size_t to = i < partitions ? std::size_t(EbmlUInt(frame.subspan(10 + i * 4, 4))) : frame.size() - out.dataOffset;
+            if (to < from) return std::nullopt;
+            (i % 2 ? out.encryptedSizes : out.clearSizes).push_back(to - from);
+            from = to;
+        }
+        if (out.encryptedSizes.size() < out.clearSizes.size()) out.encryptedSizes.push_back(0);
+        return out;
+    }
+
+    std::optional<ChunkIndex> ParseCues(std::span<const std::uint8_t> header, std::span<const std::uint8_t> index) {
+        constexpr std::uint32_t kEbml = 0x1a45dfa3, kSegment = 0x18538067, kInfo = 0x1549a966, kTracks = 0x1654ae6b, kCues = 0x1c53bb6b;
+        const auto ebml = ReadEbml(header, 0);
+        if (!ebml || ebml->id != kEbml || ebml->unknownSize || ebml->size > header.size() - ebml->begin) return std::nullopt;
+        const auto segment = ReadEbml(header, ebml->begin + std::size_t(ebml->size));
+        if (!segment || segment->id != kSegment || segment->unknownSize) return std::nullopt;
+
+        std::uint64_t timecodeScale = 1'000'000, videoTrack = 0, firstTrack = 0;
+        double duration = -1;
+        std::span<const std::uint8_t> cues;
+        const auto content = header.subspan(segment->begin);
+        ForEachEbml(content, [&](std::uint32_t id, std::span<const std::uint8_t> body) {
+            if (id == kInfo) {
+                ForEachEbml(body, [&](std::uint32_t field, std::span<const std::uint8_t> value) {
+                    if (field == 0x2ad7b1) timecodeScale = EbmlUInt(value);
+                    if (field == 0x4489 && value.size() == 4) duration = std::bit_cast<float>(std::uint32_t(EbmlUInt(value)));
+                    if (field == 0x4489 && value.size() == 8) duration = std::bit_cast<double>(EbmlUInt(value));
+                    return true;
+                });
+            } else if (id == kTracks) {
+                ForEachEbml(body, [&](std::uint32_t entry, std::span<const std::uint8_t> track) {
+                    if (entry != 0xae) return true;
+                    std::uint64_t number = 0, type = 0;
+                    ForEachEbml(track, [&](std::uint32_t field, std::span<const std::uint8_t> value) {
+                        if (field == 0xd7) number = EbmlUInt(value);
+                        if (field == 0x83) type = EbmlUInt(value);
+                        return true;
+                    });
+                    if (!firstTrack) firstTrack = number;
+                    if (type == 1 && !videoTrack) videoTrack = number;
+                    return true;
+                });
+            } else if (id == kCues) cues = body;
+            return cues.empty();
+        });
+        if (cues.empty())
+            ForEachEbml(index, [&](std::uint32_t id, std::span<const std::uint8_t> body) {
+                if (id == kCues) cues = body;
+                return cues.empty();
+            });
+        if (cues.empty() || !firstTrack || !timecodeScale || !(duration > 0)) return std::nullopt;
+
+        const auto scale = [&](std::uint64_t timecode) { return ScaleLargeTimestamp(std::int64_t(timecode), std::int64_t(timecodeScale), 1000); };
+        const std::int64_t durationUs = scale(std::uint64_t(duration));
+        struct CuePoint { std::int64_t timeUs, offset; };
+        std::vector<CuePoint> points;
+        ForEachEbml(cues, [&](std::uint32_t id, std::span<const std::uint8_t> point) {
+            if (id != 0xbb) return true;
+            std::optional<std::uint64_t> time;
+            ForEachEbml(point, [&](std::uint32_t field, std::span<const std::uint8_t> value) {
+                if (field == 0xb3) time = EbmlUInt(value);
+                if (field != 0xb7 || !time) return true;
+                std::optional<std::uint64_t> track, cluster;
+                ForEachEbml(value, [&](std::uint32_t f, std::span<const std::uint8_t> v) {
+                    if (f == 0xf7) track = EbmlUInt(v);
+                    if (f == 0xf1) cluster = EbmlUInt(v);
+                    return true;
+                });
+                if (cluster && *cluster < segment->size && track == (videoTrack ? videoTrack : firstTrack))
+                    points.push_back({ scale(*time), std::int64_t(segment->begin + *cluster) });
+                return true;
+            });
+            return true;
+        });
+        std::ranges::stable_sort(points, {}, &CuePoint::timeUs);
+        // Cues at or past the end are dropped; the last one left runs to the end of the segment.
+        while (points.size() > 1 && points.back().timeUs >= durationUs) points.pop_back();
+        if (points.empty()) return std::nullopt;
+        ChunkIndex result;
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            const bool last = i + 1 == points.size();
+            const std::int64_t size = (last ? std::int64_t(segment->begin + segment->size) : points[i + 1].offset) - points[i].offset;
+            if (size <= 0 || size > INT_MAX) throw ParserException("invalid WebM cue positions");
+            result.sizes.push_back(int(size));
+            result.offsets.push_back(points[i].offset);
+            result.timesUs.push_back(points[i].timeUs);
+            result.durationsUs.push_back((last ? durationUs : points[i + 1].timeUs) - points[i].timeUs);
+        }
+        return result;
     }
 
     std::optional<std::int64_t> FirstFragmentDecodeTimeUs(std::span<const std::uint8_t> init, std::span<const std::uint8_t> segment) {

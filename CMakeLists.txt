@@ -26,7 +26,7 @@ target_compile_definitions(skia_shadow PRIVATE SK_GANESH)
 add_library(kiln_core STATIC ${KILN_CORE_SOURCES})
 target_include_directories(kiln_core PUBLIC include core/src render)
 target_link_libraries(kiln_core PUBLIC hearth PRIVATE clipper2 skia_shadow)
-target_compile_options(kiln_core PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_options(kiln_core PRIVATE -Wall -Wextra -Wno-missing-field-initializers -ffp-contract=off)
 kiln_embed_shaders(kiln_core render/shaders)
 if(ANDROID)
     # Locale matching uses the NDK's ICU API even without the JNI platform layer.
@@ -43,13 +43,13 @@ endif()
 file(GLOB_RECURSE KILN_VOLITION_SOURCES CONFIGURE_DEPENDS volition/src/*.cpp)
 add_library(kiln_volition STATIC ${KILN_VOLITION_SOURCES})
 target_link_libraries(kiln_volition PUBLIC kiln_core)
-target_compile_options(kiln_volition PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_options(kiln_volition PRIVATE -Wall -Wextra -Wno-missing-field-initializers -ffp-contract=off)
 
 file(GLOB_RECURSE KILN_FOUNDATION_SOURCES CONFIGURE_DEPENDS foundation/src/*.cpp)
 add_library(kiln_foundation STATIC ${KILN_FOUNDATION_SOURCES})
 target_include_directories(kiln_foundation PUBLIC foundation/src)
 target_link_libraries(kiln_foundation PUBLIC kiln_core)
-target_compile_options(kiln_foundation PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_options(kiln_foundation PRIVATE -Wall -Wextra -Wno-missing-field-initializers -ffp-contract=off)
 
 # navigation3: header-only (templates over the key type).
 add_library(kiln_navigation3 INTERFACE)
@@ -61,7 +61,7 @@ file(GLOB_RECURSE KILN_NAVIGATION_SOURCES CONFIGURE_DEPENDS navigation/src/*.cpp
 add_library(kiln_navigation STATIC ${KILN_NAVIGATION_SOURCES})
 target_include_directories(kiln_navigation PUBLIC navigation/src)
 target_link_libraries(kiln_navigation PUBLIC kiln_foundation)
-target_compile_options(kiln_navigation PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_options(kiln_navigation PRIVATE -Wall -Wextra -Wno-missing-field-initializers -ffp-contract=off)
 
 # constraintlayout: constraintlayout-core's solver and widgets, and constraintlayout-compose's
 # ConstraintLayout. No FMA contraction, so float results match the Java solver's.
@@ -77,7 +77,7 @@ file(GLOB_RECURSE KILN_UI_TEST_SOURCES CONFIGURE_DEPENDS testing/src/*.cpp)
 add_library(kiln_ui_test STATIC ${KILN_UI_TEST_SOURCES})
 target_include_directories(kiln_ui_test PUBLIC testing/src)
 target_link_libraries(kiln_ui_test PUBLIC kiln_foundation)
-target_compile_options(kiln_ui_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_options(kiln_ui_test PRIVATE -Wall -Wextra -Wno-missing-field-initializers -ffp-contract=off)
 # Optional write-site diagnostics for UI test assertions. libstdc++ ships
 # std::stacktrace in a separate archive on hosts that support it.
 if(NOT ANDROID)
@@ -127,7 +127,7 @@ file(GLOB_RECURSE KILN_MATERIAL3_SOURCES CONFIGURE_DEPENDS material3/src/*.cpp)
 add_library(kiln_material3 STATIC ${KILN_MATERIAL3_SOURCES})
 target_include_directories(kiln_material3 PUBLIC material3/src)
 target_link_libraries(kiln_material3 PUBLIC kiln_foundation kiln_navigation3 PRIVATE mcu)
-target_compile_options(kiln_material3 PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+target_compile_options(kiln_material3 PRIVATE -Wall -Wextra -Wno-missing-field-initializers -ffp-contract=off)
 
 # kiln_app_resources(target dir [TABLE]): the app's res/ folder as R:: names (kiln_res.h, from
 # tools/gen-app-res) and, with TABLE (desktop builds), the values the generated tables serve.
@@ -153,7 +153,7 @@ if(ANDROID)
     file(GLOB KILN_ANDROID_SOURCES CONFIGURE_DEPENDS platform/android/jni/*.cpp)
     add_library(kiln_android STATIC ${KILN_ANDROID_SOURCES})
     target_link_libraries(kiln_android PUBLIC kiln_foundation jnigraphics android nativewindow log mediandk aaudio camera2ndk)
-    target_compile_options(kiln_android PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+    target_compile_options(kiln_android PRIVATE -Wall -Wextra -Wno-missing-field-initializers -ffp-contract=off)
 
     # An app is one shared library linking kiln statically; KilnActivity loads it by the
     # <meta-data android:name="dev.kiln.lib_name"> in the manifest.
@@ -358,6 +358,9 @@ target_link_libraries(kiln_tests PRIVATE kiln_material3 kiln_navigation kiln_con
 if(ANDROID)
     # Run on a device with tools/device-test (pushed to /data/local/tmp), which builds it.
     set_target_properties(kiln_tests PROPERTIES EXCLUDE_FROM_ALL ON)
+    # The JNI helpers that foundation's Android views use; an app gets them with kiln's platform layer.
+    target_sources(kiln_tests PRIVATE platform/android/jni/Jvm.cpp)
+    target_compile_options(kiln_tests PRIVATE -ffp-contract=off)   # as the code whose results they work out
     target_link_options(kiln_tests PRIVATE -Wl,-z,max-page-size=16384)
 else()
     add_test(NAME kiln_tests COMMAND kiln_tests)

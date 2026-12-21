@@ -62,9 +62,9 @@ TEST(FullyDrawnReporterWaitsForEveryReporter) {
 }
 
 TEST(ReportDrawnWhenReportsOnceThePredicateHolds) {
+    Activity a; // outlives the composition, whose disposal removes its reports
     Root root;
     rt::Composition c(root);
-    Activity a;
     rt::State<bool> ready(false);
     int checks = 0;
     Content(c, a, [&] { ui::ReportDrawnWhen([&] { ++checks; return ready.Get(); }); });
@@ -82,9 +82,9 @@ TEST(ReportDrawnWhenReportsOnceThePredicateHolds) {
 }
 
 TEST(ReportDrawnAfterReportsWhenTheBlockFinishes) {
+    Activity a; // outlives the composition, whose disposal removes its reports
     Root root;
     rt::Composition c(root);
-    Activity a;
     auto gate = std::make_shared<rt::Channel<bool>>(1);
     int runs = 0;
     rt::State<int> recompose(0);
@@ -103,9 +103,9 @@ TEST(ReportDrawnAfterReportsWhenTheBlockFinishes) {
 }
 
 TEST(ReportDrawnWaitsForEveryConditionAndDroppedOnes) {
+    Activity a; // outlives the composition, whose disposal removes its reports
     Root root;
     rt::Composition c(root);
-    Activity a;
     rt::State<bool> one(false), two(false), useTwo(true);
     auto gate = std::make_shared<rt::Channel<bool>>(1);
     Content(c, a, [&] {

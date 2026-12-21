@@ -5,6 +5,7 @@
 
 #include "kiln/media/stream/SegmentProbe.h"
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -177,6 +178,69 @@ TEST(SegmentProbe_aes128CbcDecrypt) {
     Bytes tampered = cipher;
     tampered.back() ^= 0x55;   // the padding no longer checks out
     CHECK_THROWS(Aes128CbcDecrypt(key, iv, tampered));
+}
+
+TEST(SegmentProbe_matroskaProtectedTracks) {
+    using Bytes = std::vector<std::uint8_t>;
+    const auto element = [](Bytes id, const Bytes& content) {
+        id.push_back(std::uint8_t(0x80 | content.size()));
+        id.insert(id.end(), content.begin(), content.end());
+        return id;
+    };
+    const auto join = [](std::initializer_list<Bytes> parts) {
+        Bytes out;
+        for (const auto& p : parts) out.insert(out.end(), p.begin(), p.end());
+        return out;
+    };
+    const Bytes key(16, 0x31);
+    const Bytes encryption = element({ 0x6d, 0x80 }, element({ 0x62, 0x40 }, element({ 0x50, 0x35 }, element({ 0x47, 0xe2 }, key))));
+    const Bytes compression = element({ 0x6d, 0x80 }, element({ 0x62, 0x40 }, element({ 0x50, 0x34 }, element({ 0x42, 0x54 }, { 3 }))));
+    const auto track = [&](std::uint8_t number, std::uint8_t type, const Bytes& encodings) {
+        return element({ 0xae }, join({ element({ 0xd7 }, { number }), element({ 0x83 }, { type }), encodings }));
+    };
+    const Bytes tracks = element({ 0x16, 0x54, 0xae, 0x6b }, join({ track(1, 2, compression), track(2, 1, encryption), track(3, 17, encryption) }));
+    const Bytes file = join({ element({ 0x1a, 0x45, 0xdf, 0xa3 }, {}), { 0x18, 0x53, 0x80, 0x67, 0xff }, element({ 0x15, 0x49, 0xa9, 0x66 }, {}), tracks });
+
+    const auto found = ReadMatroskaProtectedTracks(file);
+    CHECK(found && found->size() == 1);
+    if (found && found->size() == 1) {
+        CHECK_EQ(found->front().number, std::uint64_t(2));
+        CHECK(found->front().video);
+        CHECK(std::ranges::equal(found->front().keyId, key));
+        const std::size_t at = found->front().encodingsOffset;
+        CHECK(at + 2 < file.size() && file[at] == 0x6d && file[at + 1] == 0x80);
+        // Masked, it is a clear track.
+        Bytes masked = file;
+        std::ranges::copy(kMatroskaMaskedEncodings, masked.begin() + std::ptrdiff_t(at));
+        CHECK(ReadMatroskaProtectedTracks(masked)->empty());
+    }
+    CHECK(!ReadMatroskaProtectedTracks(std::span(file).first(file.size() - 1)));   // Tracks is not all there
+    CHECK(!ReadMatroskaProtectedTracks(Bytes{ 0, 0, 0, 8, 'f', 't', 'y', 'p' }));
+}
+
+TEST(SegmentProbe_webmFrame) {
+    using Bytes = std::vector<std::uint8_t>;
+    using Sizes = std::vector<std::size_t>;
+    const auto clear = ParseWebmFrame(Bytes{ 0, 7, 8, 9 });
+    CHECK(clear && !clear->encrypted && clear->dataOffset == 1);
+    CHECK(clear && clear->clearSizes == Sizes{ 3 } && clear->encryptedSizes == Sizes{ 0 });
+
+    const auto whole = ParseWebmFrame(Bytes{ 1, 1, 2, 3, 4, 5, 6, 7, 8, 0xaa, 0xbb });
+    CHECK(whole && whole->encrypted && whole->dataOffset == 9);
+    CHECK((whole && whole->iv == std::array<std::uint8_t, 16>{ 1, 2, 3, 4, 5, 6, 7, 8 }));
+    CHECK(whole && whole->clearSizes == Sizes{ 0 } && whole->encryptedSizes == Sizes{ 2 });
+
+    // Two offsets: 1 clear, 2 encrypted, 3 clear to the end.
+    Bytes frame{ 3, 1, 2, 3, 4, 5, 6, 7, 8, 2, 0, 0, 0, 1, 0, 0, 0, 3 };
+    frame.resize(frame.size() + 6);
+    const auto parts = ParseWebmFrame(frame);
+    CHECK(parts && parts->dataOffset == 18);
+    CHECK(parts && parts->clearSizes == Sizes({ 1, 3 }) && parts->encryptedSizes == Sizes({ 2, 0 }));
+    frame[13] = 4;   // offsets that go back
+    CHECK(!ParseWebmFrame(frame));
+    CHECK(!ParseWebmFrame({}));
+    CHECK(!ParseWebmFrame(Bytes{ 1, 0, 0 }));
+    CHECK(!ParseWebmFrame(Bytes{ 3, 1, 2, 3, 4, 5, 6, 7, 8, 1, 0, 0 }));
 }
 
 TEST(SegmentProbe_hlsEncryptionIv) {

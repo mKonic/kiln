@@ -21,6 +21,7 @@ final class KilnMediaDrmSession {
     private final MediaDrm drm;
     private final UUID scheme;
     private byte[] session;
+    private volatile int keyFailure;
 
     private KilnMediaDrmSession(MediaDrm drm, UUID scheme) { this.drm = drm; this.scheme = scheme; }
 
@@ -33,7 +34,25 @@ final class KilnMediaDrmSession {
 
     byte[] open() throws NotProvisionedException, ResourceBusyException {
         session = drm.openSession();
+        final byte[] opened = session;
+        drm.setOnKeyStatusChangeListener((owner, id, keys, usable) -> {
+            if (!Arrays.equals(opened, id)) return;
+            int failure = 0;
+            for (final var key : keys) {
+                if (key.getStatusCode() == MediaDrm.KeyStatus.STATUS_EXPIRED) failure = 1;
+                else if (key.getStatusCode() == MediaDrm.KeyStatus.STATUS_OUTPUT_NOT_ALLOWED && failure == 0) failure = 2;
+            }
+            keyFailure = failure;
+        }, new Handler(Looper.getMainLooper()));
         return session;
+    }
+
+    // Why a sample could not be decrypted, which the NDK's codec does not say: 1 a license ran
+    // out, 2 the output is not protected enough, 0 something else.
+    int keyFailure() {
+        if (keyFailure != 0) return keyFailure;
+        final var left = offlineDurations();
+        return left != null && (left[0] == 0 || left[1] == 0) ? 1 : 0;
     }
 
     Object[] keyRequest(byte[] initData, String mime) throws NotProvisionedException {

@@ -301,6 +301,7 @@ TEST(PlayerPrepareStopClippingAndSpeed) {
     // Errors: reported once, idle; prepare again clears them.
     int errors = 0;
     p.AddListener({ .onPlayerError = [&](const PlaybackException& e) { errors += e.errorCode == PlaybackException::IoFileNotFound; } });
+    f.engine->Report(PlaybackState::Ready, 7'200, 60'000);
     PlayerState failed;
     failed.error = "gone";
     failed.playerError = PlaybackException{ .errorCode = PlaybackException::IoFileNotFound, .message = "gone" };
@@ -308,7 +309,10 @@ TEST(PlayerPrepareStopClippingAndSpeed) {
     f.engine->onState(failed, f.engine->load.loadId);
     rt::Dispatcher::Main().RunPending();
     CHECK(errors == 1 && p.State().state == PlaybackState::Idle && p.State().playerError->errorCode == PlaybackException::IoFileNotFound);
+    // It stopped where it was, and goes on from there.
+    CHECK(p.State().positionMs == 2'200 && p.State().durationMs == 3'000);
     p.Prepare();
+    CHECK(f.engine->load.startPositionMs == 7'200);
     CHECK(!p.State().playerError && p.State().state == PlaybackState::Buffering);
     CHECK(PlaybackException::ErrorCodeName(2005) == "ERROR_CODE_IO_FILE_NOT_FOUND" && PlaybackException::ErrorCodeName(7) == "invalid error code");
     // Mute remembers the volume.

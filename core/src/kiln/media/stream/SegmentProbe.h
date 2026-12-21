@@ -3,10 +3,11 @@
 // What the segment loader reads from segment bytes itself: the PTS Android's MPEG-TS extractor
 // counts its timestamps from, a packed audio segment's ID3 PRIV timestamp (HlsMediaChunk), the
 // ID3 tags to drop before such a segment reaches the platform's ADTS / MP3 extractor, and an MP4
-// segment index (FragmentedMp4Extractor.parseSidx, ChunkIndex).
+// segment index (FragmentedMp4Extractor.parseSidx, ChunkIndex) or a WebM file's Cues.
 
 #include "kiln/media/stream/StreamUtil.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -39,6 +40,37 @@ namespace kiln::media::stream {
     // The first sidx box among the top-level boxes of the data, which begins at inputPosition in
     // its file. nullopt when there is none; throws ParserException for an indirect reference.
     std::optional<ChunkIndex> ParseSidx(std::span<const std::uint8_t> data, std::int64_t inputPosition);
+
+    // A WebM file's clusters, from its Cues (MatroskaExtractor's MatroskaSeekMap): the cue points of
+    // its first video track, or else its first track. header is the file from its start through
+    // Tracks; index holds the Cues element, and may be the same bytes. nullopt when there are none.
+    std::optional<ChunkIndex> ParseCues(std::span<const std::uint8_t> header, std::span<const std::uint8_t> index);
+
+    // An audio or video track of a Matroska file whose frames are encrypted (a ContentEncryption),
+    // each starting with a prefix that ParseWebmFrame reads.
+    struct MatroskaProtectedTrack {
+        std::uint64_t number = 0;
+        bool video = false;
+        std::array<std::uint8_t, 16> keyId{};
+        std::size_t encodingsOffset = 0;   // of the ContentEncodings element's id in the file
+    };
+    // From the file's start; nullopt when that is not Matroska, or ends before the end of Tracks.
+    std::optional<std::vector<MatroskaProtectedTrack>> ReadMatroskaProtectedTracks(std::span<const std::uint8_t> header);
+    // ContentEncodings' id, and one without a meaning, of the same length: a reader that is given
+    // it takes the track for a clear one and returns its frames as they are in the file. Android's
+    // extractor reads the prefix itself otherwise, and AMediaExtractor_getSampleCryptoInfo crashes
+    // on the clear frames of such a track, for which there is no IV.
+    inline constexpr std::array<std::uint8_t, 2> kMatroskaMaskedEncodings{ 0x6d, 0x81 };
+
+    // A frame of an encrypted WebM track: the signal byte, IV and partitions in front of its data.
+    struct WebmFrame {
+        bool encrypted = false;
+        std::array<std::uint8_t, 16> iv{};
+        std::size_t dataOffset = 0;
+        std::vector<std::size_t> clearSizes, encryptedSizes;   // of the data, in turn
+    };
+    // nullopt when the frame is malformed.
+    std::optional<WebmFrame> ParseWebmFrame(std::span<const std::uint8_t> frame);
 
     // The first fragment's decode time in microseconds (its traf's tfdt, in the timescale of that
     // track's mdhd in the initialization segment), or nullopt. What media3's fragmented MP4

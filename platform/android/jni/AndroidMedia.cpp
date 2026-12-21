@@ -119,6 +119,9 @@ namespace kiln::android {
             std::string url;
             std::shared_ptr<std::vector<std::uint8_t>> bytes;
             std::vector<std::uint64_t> captionBoxTypes; // separate c608 tracks read by kiln
+            // Encrypted WebM tracks, which the platform's extractor takes for clear ones: kiln reads
+            // what is in front of their frames.
+            std::vector<media::stream::MatroskaProtectedTrack> webmProtected;
             std::unique_ptr<media::stream::HttpMediaSource> httpAv;
             std::optional<std::uint64_t> httpAvSize;
             std::mutex httpAvMutex; // Its platform extractors may read on different Binder threads.
@@ -184,12 +187,12 @@ namespace kiln::android {
                 if (!n) return -1;
             }
             const auto end = start + n;
-            auto* dest = static_cast<char*>(buffer);
-            constexpr char kPadding[] = "free";
-            for (auto type : source.captionBoxTypes) {
-                const auto from = std::max(start, type), to = std::min(end, type + 4);
-                if (from < to) std::memcpy(dest + (from - start), kPadding + (from - type), to - from);
-            }
+            const auto mask = [&](std::uint64_t at, const auto& with, std::size_t length) {
+                const auto from = std::max<std::uint64_t>(start, at), to = std::min<std::uint64_t>(end, at + length);
+                if (from < to) std::memcpy(static_cast<char*>(buffer) + (from - start), std::data(with) + (from - at), to - from);
+            };
+            for (auto type : source.captionBoxTypes) mask(type, "free", 4);
+            for (const auto& track : source.webmProtected) mask(track.encodingsOffset, media::stream::kMatroskaMaskedEncodings, 2);
             return ssize_t(n);
         }
         ssize_t CaptionMaskedAvSize(void* user) {
@@ -212,6 +215,42 @@ namespace kiln::android {
                 source.httpAv = std::move(reader);
                 return true;
             } catch (const std::exception&) { return false; }
+        }
+        // Finds the encrypted tracks of a WebM file and has them read as ones that are not.
+        void OpenProtectedWebm(Source& source) {
+            try {
+                std::unique_ptr<media::stream::HttpMediaSource> reader;
+                std::optional<std::uint64_t> length;
+                if (source.url.empty()) length = LocalSourceSize(source);
+                else {
+                    reader = std::make_unique<media::stream::HttpMediaSource>(net::GetHttpEngine(), source.url);
+                    if (!reader->Open()) return;
+                    length = reader->Length();
+                    if (length && *length > std::uint64_t(std::numeric_limits<ssize_t>::max())) return;
+                }
+                std::vector<std::uint8_t> header;
+                for (const std::size_t limit : { std::size_t(16) << 10, std::size_t(256) << 10, std::size_t(4) << 20 }) {
+                    const auto wanted = std::size_t(std::min<std::uint64_t>(limit, length.value_or(limit)));
+                    std::size_t have = header.size();
+                    header.resize(wanted);
+                    while (have < wanted) {
+                        const auto n = reader ? reader->ReadAt(have, std::span(header).subspan(have)) : ReadLocalSource(source, have, header.data() + have, wanted - have);
+                        if (!n) break;
+                        have += n;
+                    }
+                    header.resize(have);
+                    if (auto tracks = media::stream::ReadMatroskaProtectedTracks(header)) {
+                        if (tracks->empty()) return;
+                        source.webmProtected = std::move(*tracks);
+                        if (reader) {
+                            source.httpAvSize = length;
+                            source.httpAv = std::move(reader);
+                        }
+                        return;
+                    }
+                    if (have < limit) return;
+                }
+            } catch (const std::exception&) {}
         }
         void MemoryClose(void*) {}
 
@@ -372,9 +411,44 @@ namespace kiln::android {
         }
 
 
+        // The encryption of an MP4 track's samples that AMediaExtractor_getSampleCryptoInfo leaves
+        // out: it drops the pattern (cbcs), and hands on the extractor's number for AES-CBC, which
+        // is another mode to the codec (MediaCodec's JNI layer translates it, the NDK does not).
+        struct SampleCipher {
+            bool cbc = false;
+            cryptoinfo_pattern_t pattern{};
+            explicit SampleCipher(AMediaFormat* format) {
+                std::int32_t mode = 0;
+                cbc = format && AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_CRYPTO_MODE, &mode) && mode == 2;
+                if (!cbc) return;
+                AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_CRYPTO_ENCRYPTED_BYTE_BLOCK, &pattern.encryptBlocks);
+                AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_CRYPTO_SKIP_BYTE_BLOCK, &pattern.skipBlocks);
+            }
+        };
+        CryptoInfo SampleCrypto(AMediaExtractor* extractor, const SampleCipher& cipher) {
+            CryptoInfo info(AMediaExtractor_getSampleCryptoInfo(extractor));
+            if (!info || !cipher.cbc) return info;
+            std::uint8_t key[16], iv[16];
+            const auto n = AMediaCodecCryptoInfo_getNumSubSamples(info.get());
+            std::vector<std::size_t> clear(n), encrypted(n);
+            if (AMediaCodecCryptoInfo_getKey(info.get(), key) != AMEDIA_OK || AMediaCodecCryptoInfo_getIV(info.get(), iv) != AMEDIA_OK ||
+                AMediaCodecCryptoInfo_getClearBytes(info.get(), clear.data()) != AMEDIA_OK ||
+                AMediaCodecCryptoInfo_getEncryptedBytes(info.get(), encrypted.data()) != AMEDIA_OK) return nullptr;
+            info.reset(AMediaCodecCryptoInfo_new(int(n), key, iv, AMEDIACODECRYPTOINFO_MODE_AES_CBC, clear.data(), encrypted.data()));
+            auto pattern = cipher.pattern;
+            if (info) AMediaCodecCryptoInfo_setPattern(info.get(), &pattern);
+            return info;
+        }
+
         bool ProtectedFormat(AMediaFormat* format) {
             std::int32_t mode = 0;
             return format && AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_CRYPTO_MODE, &mode) && mode != 0;
+        }
+
+        CryptoInfo WebmCryptoInfo(const media::stream::MatroskaProtectedTrack& track, media::stream::WebmFrame& frame) {
+            auto key = track.keyId;
+            return CryptoInfo(AMediaCodecCryptoInfo_new(int(frame.clearSizes.size()), key.data(), frame.iv.data(), AMEDIACODECRYPTOINFO_MODE_AES_CTR,
+                                                        frame.clearSizes.data(), frame.encryptedSizes.data()));
         }
 
         bool EncryptedSample(AMediaExtractor* extractor) {
@@ -573,10 +647,19 @@ namespace kiln::android {
                     }
                     first = false;
                     const bool protectedPiece = piece->Protection() || ProtectedFormat(format.get());
+                    // Fragmented MP4 and WebM say of each sample whether it is encrypted, and a
+                    // protected track may start with clear ones (a clear lead). Elsewhere an
+                    // unmarked sample of a protected track is not known to be clear.
+                    const bool samplesMarked = piece->Container() == media::stream::SegmentContainer::Mp4 ||
+                                               piece->Container() == media::stream::SegmentContainer::WebM;
+                    const media::stream::MatroskaProtectedTrack* webm = nullptr;
+                    for (const auto& track : piece->WebmProtectedTracks())
+                        if (!webm && track.video == m_Video) webm = &track;
                     const bool firstEncrypted = EncryptedSample(e.extractor);
+                    const SampleCipher cipher(format.get());
                     CryptoInfo firstCrypto(firstEncrypted ? AMediaExtractor_getSampleCryptoInfo(e.extractor) : nullptr);
                     Push({ .kind = Item::Kind::Format, .format = std::move(format), .protection = piece->Protection(),
-                           .firstKey = SampleKeyId(firstCrypto.get()), .protectedFormat = protectedPiece || firstEncrypted,
+                           .firstKey = webm ? std::optional(webm->keyId) : SampleKeyId(firstCrypto.get()), .protectedFormat = protectedPiece || firstEncrypted || webm,
                            .minPresentationUs = piece->MinPresentationUs(),
                            .pieceBoundary = std::pair(piece->Discontinuity(), piece->StartUs()) });
                     // Known once the piece can open (CanOpen waits for TS and packed audio's).
@@ -599,8 +682,17 @@ namespace kiln::android {
                         sample.timeUs = sampleUs + offsetUs;
                         sample.minPresentationUs = piece->MinPresentationUs();
                         const bool encrypted = EncryptedSample(e.extractor);
-                        sample.encrypted = protectedPiece || encrypted;
-                        if (encrypted) sample.crypto.reset(AMediaExtractor_getSampleCryptoInfo(e.extractor));
+                        sample.encrypted = encrypted || (protectedPiece && !samplesMarked);
+                        if (encrypted) sample.crypto = SampleCrypto(e.extractor, cipher);
+                        if (webm) {
+                            // Malformed: queued without crypto data, which playback reports.
+                            auto frame = media::stream::ParseWebmFrame(sample.data);
+                            sample.encrypted = !frame || frame->encrypted;
+                            if (frame) {
+                                if (frame->encrypted) sample.crypto = WebmCryptoInfo(*webm, *frame);
+                                sample.data.erase(sample.data.begin(), sample.data.begin() + std::ptrdiff_t(frame->dataOffset));
+                            }
+                        }
                         Push(std::move(sample));
                         AMediaExtractor_advance(e.extractor);
                     }
@@ -758,6 +850,10 @@ namespace kiln::android {
             std::optional<media::stream::Uuid> firstStreamKey;
             std::optional<DrmRequestInfo> rotatedKeyRequest;
             bool protectedStreamFormat = false;
+            // A single file's extractor marks this track's encrypted samples, so the others are clear.
+            bool samplesMarked = false;
+            // A single WebM file's encrypted track.
+            std::optional<media::stream::MatroskaProtectedTrack> webm;
             std::vector<std::size_t> clearSizes, encryptedSizes; // reused for validated subsamples
             std::optional<TrackReader::Item> pending;   // taken from the reader, waiting for an input buffer
             bool fed = false;                            // samples went to a decoder since the start or a seek
@@ -794,7 +890,7 @@ namespace kiln::android {
         AMediaExtractor* NewExtractor(Source& s, AMediaDataSource** dataSource) {
             AMediaExtractor* ex = AMediaExtractor_new();
             media_status_t r;
-            if (!s.captionBoxTypes.empty()) {
+            if (!s.captionBoxTypes.empty() || !s.webmProtected.empty()) {
                 *dataSource = AMediaDataSource_new();
                 AMediaDataSource_setUserdata(*dataSource, &s);
                 AMediaDataSource_setReadAt(*dataSource, &ReadCaptionMaskedAv);
@@ -1122,6 +1218,21 @@ namespace kiln::android {
                     probeSource = nullptr;
                     probe = NewExtractor(*m_Source, &probeSource);
                 }
+                // The extractor flags every frame of an encrypted WebM track, the clear ones too.
+                if (FormatPtr container(probe ? AMediaExtractor_getFileFormat(probe) : nullptr); container) {
+                    const char* mime = nullptr;
+                    AMediaFormat_getString(container.get(), AMEDIAFORMAT_KEY_MIME, &mime);
+                    const std::string_view type(mime ? mime : "");
+                    if (type.find("matroska") != std::string_view::npos || type.ends_with("/webm")) {
+                        bool encrypted = false;
+                        for (size_t i = 0, n = AMediaExtractor_getTrackCount(probe); i < n && !encrypted; ++i) {
+                            if (AMediaExtractor_selectTrack(probe, i) != AMEDIA_OK) continue;
+                            encrypted = EncryptedSample(probe);
+                            AMediaExtractor_unselectTrack(probe, i);
+                        }
+                        if (encrypted) OpenProtectedWebm(*m_Source);
+                    }
+                }
                 if (!probe) {
                     if (probeSource) AMediaDataSource_delete(probeSource);
                     return Fail("cannot read " + uri, media::PlaybackException::ParsingContainerUnsupported);
@@ -1232,8 +1343,7 @@ namespace kiln::android {
                     std::vector<Uuid> keys;
                     for (const auto* track : { m_Video.get(), m_Audio.get() }) {
                         if (!track || (only && track != only) || !track->drmProtected) continue;
-                        const CryptoInfo info(track->extractor ? AMediaExtractor_getSampleCryptoInfo(track->extractor) : nullptr);
-                        const auto kid = track->streamed ? track->firstStreamKey : SampleKeyId(info.get());
+                        const auto& kid = track->firstStreamKey;
                         if (!kid) return {};
                         if (std::ranges::find(keys, *kid) == keys.end()) keys.push_back(*kid);
                     }
@@ -1243,6 +1353,11 @@ namespace kiln::android {
                 }
                 for (const auto* track : { m_Video.get(), m_Audio.get() }) {
                     if (!track || (only && track != only) || !track->drmProtected || !track->extractor) continue;
+                    if (track->webm) {   // MatroskaExtractor: the key id is the initialization data
+                        request.init.assign(track->webm->keyId.begin(), track->webm->keyId.end());
+                        request.containerMime = "video/webm";
+                        return request;
+                    }
                     if (auto* info = AMediaExtractor_getPsshInfo(track->extractor)) {
                         for (std::size_t i = 0; i < info->numentries; ++i) {
                             const auto& entry = info->entries[i];
@@ -1260,10 +1375,32 @@ namespace kiln::android {
                 bool protectedContent = false;
                 for (auto* track : { m_Video.get(), m_Audio.get() }) {
                     if (!track) continue;
+                    if (track->webm) {
+                        track->drmProtected = track->samplesMarked = protectedContent = true;
+                        track->firstStreamKey = track->webm->keyId;
+                        continue;
+                    }
                     track->drmProtected = track->protectedStreamFormat || ProtectedFormat(track->format) || (track->extractor && EncryptedSample(track->extractor));
                     protectedContent |= track->drmProtected;
+                    if (track->drmProtected && track->extractor) FindEncryptedSample(*track);
                 }
                 return !protectedContent || OpenSelectedDrm();
+            }
+
+            // Android's extractor marks the encrypted samples of a fragmented file and none in a
+            // file with one sample table, which may be encrypted all the same. When the first
+            // sample is not marked, a marked one further on tells the two apart.
+            void FindEncryptedSample(Track& t) {
+                const auto check = [&](AMediaExtractor* extractor) {
+                    if (!EncryptedSample(extractor)) return false;
+                    const CryptoInfo info(AMediaExtractor_getSampleCryptoInfo(extractor));
+                    t.firstStreamKey = SampleKeyId(info.get());
+                    return t.samplesMarked = true;
+                };
+                if (check(t.extractor) || m_DurationUs <= 0) return;
+                if (const auto probe = OpenTrack(t.index))
+                    for (const std::int64_t at : { m_DurationUs / 2, m_DurationUs })
+                        if (AMediaExtractor_seekTo(probe->extractor, at, AMEDIAEXTRACTOR_SEEK_PREVIOUS_SYNC) == AMEDIA_OK && check(probe->extractor)) return;
             }
 
             bool MultiSessionDrm() const {
@@ -1376,10 +1513,6 @@ namespace kiln::android {
                 if (MultiSessionDrm()) {
                     for (auto* track : { m_Video.get(), m_Audio.get() }) {
                         if (!track || !track->drmProtected) continue;
-                        if (track->extractor) {
-                            const CryptoInfo info(AMediaExtractor_getSampleCryptoInfo(track->extractor));
-                            track->firstStreamKey = SampleKeyId(info.get());
-                        }
                         if (!BindTrackDrm(*track)) return false;
                     }
                     return true;
@@ -1573,9 +1706,12 @@ namespace kiln::android {
                     Fail("The new segment's protection does not match the configured DRM scheme.", media::PlaybackException::DrmSchemeUnsupported);
                     return false;
                 }
-                if (m_DrmOptions->offlineLicenseKeySetId) {
-                    // A restored license can contain several keys. Let the official secure
-                    // queue check the new key; never fall back to an online streaming request.
+                if (m_DrmOptions->offlineLicenseKeySetId || m_DrmOptions->scheme != kClearkeyUuid) {
+                    // A license can contain several keys (each rendition's, the audio's), and a second
+                    // request on a licensed session is a renewal, which its policy may refuse. As in
+                    // DefaultDrmSessionManager, the shared session keeps its license and the secure
+                    // queue checks the new key; separately licensed keys need multiSession. A
+                    // restored offline license never falls back to a streaming request either.
                     track.streamProtection = protection;
                     track.firstStreamKey = key;
                     return true;
@@ -1641,6 +1777,14 @@ namespace kiln::android {
                 const char* mime = nullptr;
                 AMediaFormat_getString(t->format, AMEDIAFORMAT_KEY_MIME, &mime);
                 t->mime = mime ? mime : "";
+                // The nth encrypted track of its type, when the file has several.
+                std::size_t nth = 0;
+                for (int i = 0; i < index; ++i) nth += m_Types[std::size_t(i)] == m_Types[std::size_t(index)];
+                for (const auto& track : m_Source->webmProtected)
+                    if (track.video == t->video) {
+                        t->webm = track;
+                        if (!nth--) break;
+                    }
                 return t;
             }
 
@@ -2473,7 +2617,7 @@ namespace kiln::android {
                     const size_t n = buffer ? std::min(capacity, item.data.size()) : 0;
                     if (n) std::memcpy(buffer, item.data.data(), n);
                     const auto pts = std::uint64_t(std::max<std::int64_t>(item.timeUs, 0));
-                    if (t.drmProtected) {
+                    if (item.encrypted) {
                         if (n != item.data.size()) return Fail("The protected sample exceeds its decoder buffer.", media::PlaybackException::DrmContentError);
                         if (!FeedProtected(t, size_t(idx), n, item.crypto.get(), pts)) return;
                     } else AMediaCodec_queueInputBuffer(t.codec, size_t(idx), 0, n, pts, 0);
@@ -3139,6 +3283,7 @@ namespace kiln::android {
                 m_ClockBaseUs = us;
                 m_ClockRealUs = NowUs();
                 m_AudioBaseFrame = -1;
+                m_AudioPlayedOut = false;
                 m_FirstFrameRendered = false;
                 m_AudioReady = !m_Audio;
                 m_PendingPcm.clear();
@@ -3229,9 +3374,14 @@ namespace kiln::android {
                 if (wasEnded) m_Playing = false;
             }
 
+            // Everything there is to hear was decoded and handed to the output.
+            bool AudioDone() const {
+                return !m_Audio || (m_Audio->outputDone && m_PendingPcmOffset >= m_PendingPcm.size() && (!Stretching() || m_SonicEnded));
+            }
+
             // The media time: the audio's while it plays, else the standalone clock.
             std::int64_t ClockUs() {
-                if (m_Playing && m_Stream && m_StreamStarted && m_AudioBaseFrame >= 0) {
+                if (m_Playing && m_Stream && m_StreamStarted && m_AudioBaseFrame >= 0 && !m_AudioPlayedOut) {
                     std::int64_t frame = 0, time = 0, played = 0;   // played: the output's frame now
                     // Only a timestamp taken since the stream (re)started: after a pause or flush
                     // AAudio still reports the last one, from before.
@@ -3267,6 +3417,9 @@ namespace kiln::android {
                     // The standalone clock follows, to take over without a jump.
                     m_ClockBaseUs = us;
                     m_ClockRealUs = NowUs();
+                    // DefaultMediaClock.shouldUseStandaloneClock: the sound ended before the
+                    // picture. The output's position stays at its last frame.
+                    if (AudioDone() && played >= AAudioStream_getFramesWritten(m_Stream)) m_AudioPlayedOut = true;
                     return us;
                 }
                 // StandaloneMediaClock: real time at the playback speed.
@@ -3316,8 +3469,10 @@ namespace kiln::android {
                 }
                 const auto result = AMediaCodec_queueSecureInputBuffer(t.codec, slot, 0, info, pts, 0);
                 if (result == AMEDIA_OK) return true;
-                const auto code = result == AMEDIA_DRM_LICENSE_EXPIRED ? media::PlaybackException::DrmLicenseExpired : media::PlaybackException::DrmSystemError;
-                Fail("Android could not queue the protected sample.", code);
+                const auto code = result == AMEDIA_DRM_LICENSE_EXPIRED ? media::PlaybackException::DrmLicenseExpired : SessionFor(t)->DecryptionError();
+                Fail(code == media::PlaybackException::DrmLicenseExpired        ? "The DRM license has expired."
+                     : code == media::PlaybackException::DrmDisallowedOperation ? "The DRM license does not allow this output."
+                                                                                : "Android could not decrypt the protected sample.", code);
                 return false;
             }
 
@@ -3325,7 +3480,7 @@ namespace kiln::android {
                 if (!t.codec) return FeedCaptionVideoWithoutSurface(t);
                 if (t.streamed) return FeedStreamInput(t);
                 for (int i = 0; i < 4 && !t.inputDone; ++i) {
-                    const bool encrypted = EncryptedSample(t.extractor);
+                    bool encrypted = t.webm || EncryptedSample(t.extractor) || (t.drmProtected && !t.samplesMarked);
                     if (encrypted && (!SessionFor(t) || !t.drmProtected)) return ProtectionError();
                     ssize_t idx = AMediaCodec_dequeueInputBuffer(t.codec, 0);
                     if (idx < 0) return;
@@ -3341,8 +3496,17 @@ namespace kiln::android {
                     // buffer's time: it decodes at 0.
                     const auto pts = std::uint64_t(std::max<std::int64_t>(AMediaExtractor_getSampleTime(t.extractor), 0));
                     media_status_t queued;
-                    if (t.drmProtected) {
-                        CryptoInfo info(encrypted ? AMediaExtractor_getSampleCryptoInfo(t.extractor) : nullptr);
+                    CryptoInfo info;
+                    if (t.webm && std::size_t(size) <= capacity) {
+                        if (auto frame = media::stream::ParseWebmFrame({ buffer, std::size_t(size) })) {
+                            encrypted = frame->encrypted;
+                            if (encrypted) info = WebmCryptoInfo(*t.webm, *frame);
+                            size -= ssize_t(frame->dataOffset);
+                            std::memmove(buffer, buffer + frame->dataOffset, std::size_t(size));
+                        }
+                    }
+                    if (encrypted) {
+                        if (!t.webm) info = SampleCrypto(t.extractor, SampleCipher(t.format));
                         if (std::size_t(size) > capacity)
                             return Fail("The protected sample exceeds its decoder buffer.", media::PlaybackException::DrmContentError);
                         if (!FeedProtected(t, size_t(idx), std::size_t(size), info.get(), pts)) return;
@@ -3647,7 +3811,7 @@ namespace kiln::android {
                 }
                 bool videoDone = !m_Video || !m_Video->codec || m_Video->outputDone;
                 if (m_StreamMp4Captions && m_VideoStream && !m_VideoStream->IsEnded()) videoDone = false;
-                bool audioDone = !m_Audio || (m_Audio->outputDone && m_PendingPcmOffset >= m_PendingPcm.size() && (!Stretching() || m_SonicEnded));
+                const bool audioDone = AudioDone();
                 // The media's end, or the item's clipped end (ClippingMediaSource).
                 const std::int64_t clipEndUs = m_EndUs >= 0 ? m_WindowStartUs + m_EndUs : -1;
                 const std::int64_t endUs = clipEndUs >= 0 && (m_DurationUs < 0 || clipEndUs < m_DurationUs) ? clipEndUs : m_DurationUs;
@@ -3761,6 +3925,7 @@ namespace kiln::android {
             std::vector<std::int16_t> m_PendingPcm;
             std::size_t m_PendingPcmOffset = 0;
             std::int64_t m_PendingPts = 0, m_AudioBaseFrame = -1, m_AudioBasePtsUs = 0;
+            bool m_AudioPlayedOut = false;   // the sound ended: the standalone clock goes on
             media::PlayerState m_State, m_Reported;
             std::int64_t m_ReportedUs = 0;
             std::uint64_t m_LoadId = 0, m_ReportedLoad = 0;

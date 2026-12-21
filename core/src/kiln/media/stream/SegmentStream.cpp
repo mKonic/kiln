@@ -498,8 +498,9 @@ namespace kiln::media::stream {
 
         const MediaSegment& segment = segments[next];
         // Text extraction needs one document or fragment range at a time, with its own
-        // initialization bytes and source offset. Packed audio is also one extractor per chunk.
-        const bool oneSegment = timeline.container == SegmentContainer::PackedAudio || timeline.container == SegmentContainer::WebVtt ||
+        // initialization bytes and source offset. Packed audio is also one extractor per chunk, and
+        // so is WebM: the platform's extractor loads the whole of its source before the first sample.
+        const bool oneSegment = timeline.container == SegmentContainer::PackedAudio || timeline.container == SegmentContainer::WebM || timeline.container == SegmentContainer::WebVtt ||
                                 timeline.container == SegmentContainer::Ttml ||
                                 (m_Group.type == TrackType::Text && timeline.container == SegmentContainer::Mp4);
         const bool newPiece = !piece || track != piece->Track() || segment.discontinuity != piece->m_Discontinuity || !SameInit(segment.init, piece->m_Init)
@@ -518,7 +519,13 @@ namespace kiln::media::stream {
         try {
             if (!segment.gap) {
                 std::vector<std::uint8_t> init;
-                if (newPiece && segment.init) init = Fetch(*segment.init);
+                if (newPiece && segment.init) {
+                    if (!SameInit(segment.init, m_InitSegment)) {
+                        m_InitBytes = Fetch(*segment.init);
+                        m_InitSegment = segment.init;
+                    }
+                    init = m_InitBytes;
+                }
                 std::vector<std::uint8_t> bytes = Fetch(segment);
                 // fMP4 in HLS: the primary's first fragment starts the discontinuity's timestamps
                 // (its tfdt at the segment's start), which WebVTT's X-TIMESTAMP-MAP refers to. The
@@ -572,6 +579,13 @@ namespace kiln::media::stream {
                         std::erase_if(captions, [&](const auto& cue) { return cue.timeUs < target->m_MinPresentationUs; });
                     }
                     NeutralizeSegmentIndices(bytes);
+                }
+                if (newPiece && timeline.container == SegmentContainer::WebM) {
+                    auto& header = init.empty() ? bytes : init;
+                    if (auto tracks = ReadMatroskaProtectedTracks(header)) {
+                        for (const auto& track : *tracks) std::ranges::copy(kMatroskaMaskedEncodings, header.begin() + std::ptrdiff_t(track.encodingsOffset));
+                        target->m_WebmProtectedTracks = std::move(*tracks);
+                    }
                 }
                 if (newPiece && segment.init) target->Append(std::move(init), segment.startUs, true);
                 if (segment.fragmentTrackId) ss::SetFragmentTrackIds(bytes, segment.fragmentTrackId);
