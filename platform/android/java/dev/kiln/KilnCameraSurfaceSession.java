@@ -312,7 +312,8 @@ final class KilnCameraSurfaceSession {
         return true;
     }
 
-    boolean setEncoder(Surface next, long token, long recording, int width, int height, boolean processedTarget, long inputLease, int transform) {
+    boolean setEncoder(Surface next, long token, long recording, int width, int height, boolean processedTarget, long inputLease,
+                       int transform, int left, int top, int right, int bottom) {
         if (!active() || (next != null && ((kind == Kind.REGULAR_PREVIEW && !regularRecording) || encoder != null || rejectsStabilizedHdr(controls)))) {
             if (next != null) next.release();
             if (inputLease != 0) nativeReleasePreview(inputLease);
@@ -321,9 +322,11 @@ final class KilnCameraSurfaceSession {
         Surface old = encoder;
         if (next == null && old == null) return true;
         final Size nextSize = next != null ? new Size(width, height) : null;
-        if (next != null && !processedTarget && (transform != 0 || alwaysProcessRecording || needsHdrCopy(nextSize))) {
+        boolean crop = right > left && bottom > top;
+        if (next != null && !processedTarget && (crop || transform != 0 || alwaysProcessRecording || needsHdrCopy(nextSize))) {
             try {
-                next = processedEncoder(next, nextSize, token, transform);
+                var transforms = crop ? new int[]{transform, left, top, right, bottom} : new int[]{transform};
+                next = processedEncoder(next, nextSize, token, transforms);
             } catch (RuntimeException failure) {
                 next.release();
                 if (inputLease != 0) nativeReleasePreview(inputLease);
@@ -382,8 +385,8 @@ final class KilnCameraSurfaceSession {
         return video != null && KilnCameraProcessingQuirk.hdrNeedsCopy(hdrProfile, video, previewSize);
     }
 
-    private Surface processedEncoder(Surface codec, Size video, long token, int transform) {
-        final var processor = new KilnCameraRecordingProcessor(codec, video.getWidth(), video.getHeight(), hdrProfile, transform,
+    private Surface processedEncoder(Surface codec, Size video, long token, int[] transforms) {
+        final var processor = new KilnCameraRecordingProcessor(codec, video.getWidth(), video.getHeight(), hdrProfile, transforms,
             () -> main.post(() -> {
                 if (!closed && encoderToken == token && encoder != null) rejectEncoder(encoder);
             }));
@@ -480,7 +483,7 @@ final class KilnCameraSurfaceSession {
                 return true;
             }
             try {
-                encoder = processedEncoder(encoder, recordingSize, encoderToken, encoderTransform);
+                encoder = processedEncoder(encoder, recordingSize, encoderToken, new int[]{encoderTransform});
             } catch (RuntimeException failure) {
                 rejectEncoder(encoder);
                 return true; // the recording failed, not the newly attached preview

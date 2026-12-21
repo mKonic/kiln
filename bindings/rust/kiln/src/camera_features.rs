@@ -57,6 +57,13 @@ pub fn remember_video_camera_with_constraints(id: &str, camera: CameraOptions,
     constrained_camera(id, camera, None, CameraSessionFeatures::default(), constraints, true, std::ptr::null(), std::ptr::null())
 }
 
+/// Remember a video-only feature group with a sensor viewport. Required HLG10 stays HDR.
+#[track_caller]
+pub fn remember_video_camera_with_view_port(id: &str, camera: CameraOptions,
+    constraints: CameraSessionConstraints<'_>, viewport: &sys::kiln_camera_view_port) -> Option<Camera> {
+    constrained_camera(id, camera, None, CameraSessionFeatures::default(), constraints, true, std::ptr::null(), viewport)
+}
+
 /// Remember a camera with per-use-case resolution selectors. See `kiln_camera_resolution_options`.
 ///
 /// # Safety
@@ -115,7 +122,7 @@ fn constrained_camera(id: &str, camera: CameraOptions, analysis: Option<Analysis
     };
     let p = unsafe {
         if video_only {
-            sys::kiln_remember_video_camera_with_constraints(here(), id.ptr(), &camera.to_ffi(), &config)
+            sys::kiln_remember_video_camera_with_view_port(here(), id.ptr(), &camera.to_ffi(), &config, viewport)
         } else {
             sys::kiln_remember_camera_with_view_port(here(), id.ptr(), &camera.to_ffi(),
                 a.as_ref().map_or(std::ptr::null(), |a| a), &f, &config, resolutions, viewport)

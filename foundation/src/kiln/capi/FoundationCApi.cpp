@@ -2537,7 +2537,11 @@ KILN_API kiln_camera* kiln_remember_camera_with_view_port(kiln_key key, const ch
 }
 KILN_API kiln_camera* kiln_remember_video_camera_with_constraints(kiln_key key, const char* id, const kiln_camera_options* in,
     const kiln_camera_session_constraints* constraints) {
-    return RememberConstrainedCamera(key, id, in, nullptr, nullptr, constraints, true);
+    return kiln_remember_video_camera_with_view_port(key, id, in, constraints, nullptr);
+}
+KILN_API kiln_camera* kiln_remember_video_camera_with_view_port(kiln_key key, const char* id, const kiln_camera_options* in,
+    const kiln_camera_session_constraints* constraints, const kiln_camera_view_port* viewPort) {
+    return RememberConstrainedCamera(key, id, in, nullptr, nullptr, constraints, true, nullptr, viewPort);
 }
 KILN_API kiln_camera* kiln_remember_camera_with_options(kiln_key key, const char* id, const kiln_camera_options* in) {
     return kiln_remember_configured_camera(key, id, in, nullptr, nullptr);

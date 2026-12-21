@@ -364,10 +364,11 @@ namespace kiln::android {
     }
     bool SetDirectVideoEncoder(std::uint64_t handle, ui::PlatformSurface output, ui::IntSize size,
                                kiln::Function<void()> failed, SensorVideoSource* source, bool processedTarget,
-                               const std::shared_ptr<void>& inputLease, int outputTransform) {
+                               const std::shared_ptr<void>& inputLease, int outputTransform, ui::IntRect sensorCrop) {
         auto d = Find(handle);
         if (!d || !d->java || d->closed || !d->open) return !output.nativeWindow;
-        if (source && ((!d->regularPreview && !processedTarget && outputTransform == 0) ||
+        const bool usesProcessor = processedTarget || outputTransform != 0 || !sensorCrop.Empty();
+        if (source && ((!d->regularPreview && !usesProcessor) ||
             (source->persistent && (!d->regularPreview || size != d->encoderSize)))) return false;
         if (output.nativeWindow && (d->encoderToken || (d->regularPreview && d->encoderSize.width <= 0))) return false;
         const auto token = output.nativeWindow ? d->nextEncoder++ : 0;
@@ -378,7 +379,7 @@ namespace kiln::android {
         try {
             auto* env = jvm::Env();
             auto* window = static_cast<ANativeWindow*>(output.nativeWindow);
-            const auto method = jvm::detail::Method(env, Bridge(env), "setEncoder", "(Landroid/view/Surface;JJIIZJI)Z");
+            const auto method = jvm::detail::Method(env, Bridge(env), "setEncoder", "(Landroid/view/Surface;JJIIZJIIIII)Z");
             const jvm::Local<jobject> surface(window ? ANativeWindow_toSurface(env, window) : nullptr, env);
             jvm::Check(env);
             if (!window || surface) {
@@ -389,7 +390,8 @@ namespace kiln::android {
                 }
                 // Java releases the input on immediate refusal or on the last onClosed.
                 const bool success = env->CallBooleanMethod(d->java.get(), method, surface.get(), jlong(token),
-                    jlong(source ? source->recording : 0), jint(size.width), jint(size.height), jboolean(processedTarget), jlong(lease), jint(outputTransform));
+                    jlong(source ? source->recording : 0), jint(size.width), jint(size.height), jboolean(processedTarget), jlong(lease),
+                    jint(outputTransform), jint(sensorCrop.left), jint(sensorCrop.top), jint(sensorCrop.right), jint(sensorCrop.bottom));
                 jvm::Check(env);
                 if (success && source && (source->persistent || processedTarget)) {
                     source->released = [peer = d->java, handle, recording = source->recording](std::uint64_t next) {

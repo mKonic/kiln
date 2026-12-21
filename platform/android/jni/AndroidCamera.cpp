@@ -1928,7 +1928,8 @@ namespace kiln::android {
             // producer releases the input, even if the file has already finalized.
             if (!SetDirectVideoEncoder(camera, { .nativeWindow = r->CameraTarget() }, sensorSize, [id = r->id] {
                     StopRecording(id, media::VideoRecordEvent::Error::RecorderError);
-                }, sensorClock || processedTarget ? &source : nullptr, processedTarget, r->processor ? r : nullptr, transform)) return false;
+                }, sensorClock || processedTarget ? &source : nullptr, processedTarget, r->processor ? r : nullptr,
+                transform, processedTarget ? ui::IntRect{} : r->config.sensorCrop)) return false;
             r->sourceReleased = std::move(source.released);
             if (sensorClock) {
                 std::lock_guard lock(r->muxMutex);
@@ -2040,14 +2041,14 @@ namespace kiln::android {
             } catch (const std::exception&) { return false; }
         }
 
-        std::optional<media::CameraHost::RecordingCropEncoder> SelectRecordingCrop(std::string_view mime, ui::IntSize desired,
-                ui::IntSize maximum, int frameRate) {
+        std::optional<media::CameraHost::RecordingCropEncoder> SelectNamedRecordingCrop(std::string_view mime, std::string_view codec,
+                ui::IntSize desired, ui::IntSize maximum, int frameRate) {
             try {
                 auto* env = jvm::Env();
                 static const auto cls = jvm::FindClass("dev/kiln/KilnCameraRecordingCrop");
                 const auto query = jvm::detail::StaticMethod(env, cls.get(), "select", "(Ljava/lang/String;Ljava/lang/String;IIIII)[Ljava/lang/String;");
-                const auto type = jvm::ToJava(env, mime), any = jvm::ToJava(env, "");
-                const jvm::Local<jobject> data(env->CallStaticObjectMethod(cls.get(), query, type.get(), any.get(),
+                const auto type = jvm::ToJava(env, mime), encoder = jvm::ToJava(env, codec);
+                const jvm::Local<jobject> data(env->CallStaticObjectMethod(cls.get(), query, type.get(), encoder.get(),
                     jint(desired.width), jint(desired.height), jint(maximum.width), jint(maximum.height), jint(frameRate)), env);
                 jvm::Check(env);
                 const auto parts = RecordingStrings(env, data.get());
@@ -2650,7 +2651,10 @@ namespace kiln::android {
         if (android_get_device_api_level() >= 34) h.cropUltraHdrJpeg = CropUltraHdrJpeg;
         h.recordingEncoders = [] { return Encoders(); };
         h.encodesVideoSize = EncodesVideoSize;
-        h.selectRecordingCrop = SelectRecordingCrop;
+        h.selectRecordingCrop = [](auto mime, auto desired, auto maximum, int frameRate) {
+            return SelectNamedRecordingCrop(mime, {}, desired, maximum, frameRate);
+        };
+        h.selectNamedRecordingCrop = SelectNamedRecordingCrop;
         h.pauseRecording = PauseRecording;
         h.muteRecording = MuteRecording;
         h.stopRecording = [](std::uint64_t id) { StopRecording(id); };

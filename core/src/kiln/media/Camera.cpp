@@ -1110,7 +1110,8 @@ namespace kiln::media {
                     } else if constexpr (std::is_same_v<T, CameraGroupDynamicRange>) {
                         // GroupableFeature.HDR_HLG10 applies to *all* bound preview/video
                         // streams. An SDR companion cannot satisfy a grouped HDR preview.
-                        if (value != CameraGroupDynamicRange::Hlg10 || options.viewPort || options.imageAnalysis || options.imageCapture ||
+                        if (value != CameraGroupDynamicRange::Hlg10 || options.imageAnalysis || options.imageCapture ||
+                            (options.viewPort && (!features.videoOnly || !Host().selectNamedRecordingCrop)) ||
                             !Host().configure || !Host().close) return false;
                         if (previewEffect && (!previewEffect->inputIsSurfaceTexture ||
                             !previewEffect->surfaceProcessor->SupportsDynamicRange({DynamicRangeEncoding::Hlg, 10}))) return false;
@@ -1168,7 +1169,7 @@ namespace kiln::media {
                     if (!options.videoCapture) return supportedWithPreview() ? std::optional(resolved) : std::nullopt;
                     auto [profiles, inserted] = hdrProfiles.try_emplace(fps);
                     if (inserted) profiles->second = HdrProfiles(fps);
-                    targets.push_back({videoEffect ? Kind::ProcessedVideo : Kind::Recorder});
+                    targets.push_back({videoEffect || options.viewPort ? Kind::ProcessedVideo : Kind::Recorder});
                     const QualitySelector selector = choice.quality ? QualitySelector{{*choice.quality}, FallbackRule::None}
                                                                    : options.videoCapture->qualitySelector;
                     auto remaining = profiles->second;
@@ -2530,8 +2531,9 @@ namespace kiln::media {
             const auto& viewport = *options.viewPort;
             const bool canCropJpeg = m.outputs.jpegSize.width <= 0 || (m.outputs.stillBufferFormat == StillBufferFormat::JpegR
                 ? bool(Host().cropUltraHdrJpeg) : bool(Host().encodeJpeg));
-            if (extended || maximumResolution || !canCropJpeg || m.highSpeedProfile || m.hdrVideo ||
-                (options.videoCapture && (!Host().selectRecordingCrop || !Host().createCompositor)) ||
+            const bool canCropVideo = !options.videoCapture || (m.hdrVideo
+                ? bool(Host().selectNamedRecordingCrop) : bool(Host().selectRecordingCrop && Host().createCompositor));
+            if (extended || maximumResolution || !canCropJpeg || m.highSpeedProfile || !canCropVideo ||
                 m.group || m.hlgPreview || surfaceEffects ||
                 !routes.Empty() || viewport.aspectRatio.width <= 0 || viewport.aspectRatio.height <= 0 ||
                 viewport.targetRotationDegrees % 90 != 0 || m.info.activeArray.right <= m.info.activeArray.left ||
@@ -3657,10 +3659,15 @@ namespace kiln::media {
             const auto crop = m.viewPortVideoCrop;
             const bool sideways = format.container == RecordingContainer::WebM && config.orientationHint % 180 != 0;
             const auto toCodec = [sideways](ui::IntSize size) { return sideways ? ui::IntSize{size.height, size.width} : size; };
-            const auto selected = Host().selectRecordingCrop(format.videoMimeType, toCodec(crop.GetSize()),
-                toCodec(config.size), config.frameRate);
+            const auto maximum = toCodec(config.size);
+            const auto desired = toCodec(crop.GetSize());
+            const auto selected = m.hdrVideo
+                ? Host().selectNamedRecordingCrop(m.hdrVideo->encoder.mimeType, m.hdrVideo->encoder.codecName,
+                    desired, maximum, m.hdrVideo->encoder.frameRate)
+                : Host().selectRecordingCrop(format.videoMimeType, desired, maximum, config.frameRate);
             const auto actual = selected ? toCodec(selected->size) : ui::IntSize{};
-            if (crop.Empty() || !selected || selected->name.empty() || actual.width <= 0 || actual.height <= 0 ||
+            if (crop.Empty() || !selected || selected->name.empty() || (m.hdrVideo && selected->name != m.hdrVideo->encoder.codecName) ||
+                actual.width <= 0 || actual.height <= 0 ||
                 actual.width > config.size.width || actual.height > config.size.height)
                 return fail(VideoRecordEvent::Error::RecorderError, "No encoder can record the camera viewport at this size and frame rate.");
             const auto left = std::clamp(crop.left + crop.Width() / 2 - actual.width / 2, 0, config.size.width - actual.width);
@@ -3744,7 +3751,7 @@ namespace kiln::media {
                 .sensorToBuffer = detail::AnalysisSensorToBuffer(m.info.activeArray, config.size, 0),
                 .dynamicRange = selection.encoder.range,
                 .cameraProfile = selection.camera.id }, m.NewProcessorRetirement());
-        } else if (ownEffect || config.pixelRotation || !config.sensorCrop.Empty()) {
+        } else if (ownEffect || (!m.hdrVideo && (config.pixelRotation || !config.sensorCrop.Empty()))) {
             const auto inputSize = config.sensorInputSize.width > 0 ? config.sensorInputSize : config.size;
             config.processor = m.CreateStage(inputSize, ownEffect ? m.videoEffect : nullptr, m.outputs.physicalCameras.videoCapture,
                 [weak = std::weak_ptr(state)] {

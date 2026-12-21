@@ -1730,15 +1730,18 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   common field of view or crop it with center, start or end alignment. The preview displays that
   crop, analysis reports it in `ImageFrame::cropRect`, and an in-memory JPEG reports the crop in
   encoded pixel coordinates without changing its bytes. Saving crops the JPEG and keeps its EXIF
-  orientation and, for Ultra HDR, its gain map. Ordinary SDR recording uses this same crop, sized
-  to the encoder's supported pixel alignment. Hiding the preview does not resize a running
-  encoder. An in-memory DNG reports `ImageCaptureResult::rawCropRect` in its own sensor pixels.
-  Saving a DNG preserves the full Bayer image; in a RAW+JPEG shot only the saved JPEG is cropped.
-  Persistent or constrained high-speed recording, HDR video and HLG viewfinders, ultra-high-
-  resolution sensor mode, extensions, physically routed streams and surface effects do not accept
-  this option. C exposes `kiln_remember_camera_with_view_port`, `kiln_camera_take_picture_with_crop`
-  for JPEG, and `kiln_camera_take_picture_with_crops` for both in-memory rectangles. kiln++ and Rust
-  have the corresponding configured camera and picture callbacks.
+  orientation and, for Ultra HDR, its gain map. Ordinary SDR recording and dedicated HDR recording
+  use this same crop, sized to the selected encoder's pixel alignment. Dedicated HDR can be video
+  only or have a separate SDR companion; the encoder profile and camera stream size do not change.
+  Hiding the preview does not resize a running encoder. An in-memory DNG reports
+  `ImageCaptureResult::rawCropRect` in its own sensor pixels. Saving a DNG preserves the full Bayer
+  image; in a RAW+JPEG shot only the saved JPEG is cropped.
+  Persistent or constrained high-speed recording, HLG viewfinders, ultra-high-resolution sensor
+  mode, extensions, physically routed streams and surface effects do not accept this option.
+  C exposes `kiln_remember_camera_with_view_port` and `kiln_remember_video_camera_with_view_port`
+  (including video-only HLG10 feature groups). Use `kiln_camera_take_picture_with_crop` for JPEG,
+  and `kiln_camera_take_picture_with_crops` for both in-memory rectangles. kiln++ and Rust have
+  equivalent camera and picture callbacks.
 * **Still-only crop.** `SetStillCropAspectRatio(width, height, referenceDisplayRotation)` defines an
   output aspect in upright coordinates at that rotation, without selecting a different camera
   stream or affecting the viewfinder, analysis, or recording. Capture snapshots the aspect and

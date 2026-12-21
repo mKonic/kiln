@@ -1602,6 +1602,10 @@ KILN_API kiln_camera* kiln_remember_camera_with_view_port(kiln_key key, const ch
  * Required HLG10 never falls back to SDR. Layout of the constraints struct is unchanged. */
 KILN_API kiln_camera* kiln_remember_video_camera_with_constraints(kiln_key key, const char* camera_id,
     const kiln_camera_options* options, const kiln_camera_session_constraints* constraints);
+/* Video-only feature group with a sensor aperture applied to the recording. */
+KILN_API kiln_camera* kiln_remember_video_camera_with_view_port(kiln_key key, const char* camera_id,
+    const kiln_camera_options* options, const kiln_camera_session_constraints* constraints,
+    const kiln_camera_view_port* view_port);
 /* Called from UI. The callback runs on an analysis worker; never wait on or call UI here.
  * A null callback clears it. Replacing/clearing waits for any active callback to return. */
 KILN_API void kiln_camera_set_analyzer(kiln_camera* camera, kiln_fn_camera_analyzer analyzer);

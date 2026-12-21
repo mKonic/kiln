@@ -765,6 +765,9 @@ namespace kiln::media {
         // Change the encoder source without advancing the clip, replacing its output geometry,
         // or detaching the muxer/audio. False leaves the existing source unchanged.
         kiln::Function<bool(std::uint64_t recording, bool mirrored)> setRecordingMirror;
+        // A negotiated HDR encoder must not be replaced with a different codec by MIME alone.
+        kiln::Function<std::optional<RecordingCropEncoder>(std::string_view mime, std::string_view name, ui::IntSize desired,
+                                                         ui::IntSize maximum, int frameRate)> selectNamedRecordingCrop;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
