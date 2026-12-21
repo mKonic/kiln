@@ -115,7 +115,8 @@ namespace catalog {
                 { "HorizontalMultiBrowseCarouselSample", "Carousel examples", false, samples::HorizontalMultiBrowseCarouselSample },
                 { "HorizontalUncontainedCarouselSample", "Carousel examples", false, samples::HorizontalUncontainedCarouselSample },
                 { "HorizontalCenteredHeroCarouselSample", "Carousel examples", false, samples::HorizontalCenteredHeroCarouselSample },
-                { "MultiAspectCarouselRowSample", "Carousel examples", false, samples::MultiAspectCarouselRowSample },
+                { "CarouselParallaxScrollEffectRowSample", "Carousel examples", false, samples::CarouselParallaxScrollEffectRowSample },
+                { "CarouselParallaxScrollEffectHorizontalGridSample", "Carousel examples", false, samples::CarouselParallaxScrollEffectHorizontalGridSample },
                 { "FadingHorizontalMultiBrowseCarouselSample", "Carousel examples", false, samples::FadingHorizontalMultiBrowseCarouselSample },
                 { "CarouselWithShowAllButtonSample", "Carousel examples", false, samples::CarouselWithShowAllButtonSample },
             } },
@@ -290,6 +291,8 @@ namespace catalog {
                 { "ScrollFieldSample", "Scroll field examples", true, samples::ScrollFieldSample },
                 { "TimeScrollFieldSample", "Scroll field examples", true, samples::TimeScrollFieldSample },
                 { "UnitScrollFieldSample", "Scroll field examples", true, samples::UnitScrollFieldSample },
+                { "OvershootScrollFieldSample", "Scroll field examples", true, samples::OvershootScrollFieldSample },
+                { "FlingScrollFieldSample", "Scroll field examples", true, samples::FlingScrollFieldSample },
             } },
             { 29, "Search bars", "Search bars allow users to enter a keyword or phrase and get relevant information.", true, 0, {
                 { "SimpleSearchBarSample", "Search bar examples", false, samples::SimpleSearchBarSample },
@@ -438,6 +441,10 @@ namespace catalog {
                 { "ExitUntilCollapsedLargeFlexibleTopAppBar", "Top app bar examples", true, samples::ExitUntilCollapsedLargeFlexibleTopAppBar },
                 { "LargeFlexibleTopAppBarWithSubtitleAndCenterAligned", "Top app bar examples", true, samples::LargeFlexibleTopAppBarWithSubtitleAndCenterAligned },
                 { "CustomTwoRowsTopAppBar", "Top app bar examples", true, samples::CustomTwoRowsTopAppBar },
+            } },
+            { 41, "Transitions", "Transitions guide users between screens and navigation states, maintaining spatial context through expressive motion, including gesture-driven predictive back.", true, 0, {
+                { "HorizontalSharedAxisTransitionSample", "Transitions examples", false, samples::HorizontalSharedAxisTransitionSample },
+                { "FadeThroughTransitionSample", "Transitions examples", false, samples::FadeThroughTransitionSample },
             } },
             { 42, "Typography", "The Material Design type scale includes a range of contrasting styles that support the needs of your product and its content.", true, 0, {
                 { "TypographySample", "Typography examples", false, samples::TypographySample },
