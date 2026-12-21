@@ -5,7 +5,7 @@
 | Command | Does |
 |---|---|
 | `kiln create <folder>` | Creates an app (`--package id`, `--label text`, `--jvm` for [Kotlin or Java of its own](android.md#kotlin-java-and-maven-dependencies)) |
-| `kiln run` | Builds the app, installs and starts it, and shows its log |
+| `kiln run` | Builds the app, installs and starts it, and puts your changes into it [as you save them](#hot-reload) |
 | `kiln test [name...]` | Runs the app's tests, all of them or those whose names contain one of these |
 | `kiln build apk` | Builds an APK |
 | `kiln build bundle` | Builds an Android App Bundle for Google Play |
@@ -42,6 +42,35 @@ ABIs are set in its `build.gradle.kts`.
 `KILN_CONFIG` chooses the CMake build type, `RelWithDebInfo` by default. `build bundle` uses
 bundletool, downloaded once to `~/.cache/kiln` and checked against its checksum, or the jar
 `KILN_BUNDLETOOL` names.
+
+## Hot reload
+
+While `kiln run` is running, save a file and the change is in the app about half a second later.
+The app keeps running, with everything it remembers: a half-filled form stays half filled. It
+works on a device and on the desktop, for code in C++ and in C. An app with its own Gradle
+build (`--jvm`) is built and started once: run it again after a change.
+
+| Key | Does |
+|---|---|
+| `r` | Puts changes into the app now |
+| `R` | Starts the app again |
+| `q` | Stops. On a device the app keeps running |
+
+A mistake in the code is shown, and the app runs on until you fix it.
+
+Some changes need a new start. `kiln run` says why and does it for you, and the app comes back
+with its [saveable state](composables.md):
+
+* the members of a class or its virtual functions
+* a global variable's first value
+* `kiln_main` itself (what it composes can change)
+* `kiln.toml`, resources and assets
+* files with `thread_local` variables
+
+What has run already does not run again: a value given to `RememberState` is its first value, so
+a new one shows after `R`. The same goes for `LaunchedEffect`, unless its keys change.
+
+This is a debug build, whose own code is not optimized. Judge speed with `kiln run --release`.
 
 ## kiln.toml
 

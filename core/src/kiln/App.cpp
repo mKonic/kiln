@@ -1,5 +1,6 @@
 #include <chrono>
 #include "kiln/App.h"
+#include "kiln/Debug.h"
 #include <kiln/Function.h>
 #include "kiln/ui/Locals.h"
 #include "kiln/ui/AppLocales.h"
@@ -35,6 +36,12 @@ namespace kiln {
 
     using namespace hearth;
 
+    namespace debug {
+        namespace { const AppHooks* g_Hooks = nullptr; }
+        const AppHooks* Hooks() { return g_Hooks; }
+        void SetHooks(const AppHooks* hooks) { g_Hooks = hooks; }
+    }
+
     App::App(HostServices services) : m_Services(services) {
         m_Dispatcher.requestFrame = [this] { RequestFrame(); };
         m_LocalesListener = ui::AddApplicationLocalesListener([this] { SetConfiguration(m_SystemConfiguration); });
@@ -54,6 +61,7 @@ namespace kiln {
         lifecycle::SetHostLifecycleOwner(m_Owner, m_Lifecycle);
         lifecycle::SetHostViewModelStoreOwner(m_Owner, m_Lifecycle);
         lifecycle::SetHostSavedStateRegistryOwner(m_Owner, m_Lifecycle);
+        if (const auto* hooks = debug::Hooks()) hooks->created(*this);
     }
 
     void App::RunIdle() { m_Dispatcher.RunPending(); }
@@ -341,6 +349,7 @@ namespace kiln {
         return bytes;
     }
     App::~App() {
+        if (const auto* hooks = debug::Hooks()) hooks->destroyed(*this);
         ui::RemoveApplicationLocalesListener(m_LocalesListener);
         ui::RemoveNightModeListener(m_NightModeListener);
         if (m_Device) m_Device->WaitIdle();

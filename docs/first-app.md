@@ -103,6 +103,10 @@ kiln run
 This builds the app for the attached device, installs and starts it, and shows its log. With
 `-d desktop`, it runs in a window on this computer.
 
+Leave it running, press the button a few times, then add `Text("Hello");` under the button in
+`src/Counter.cpp` and save. The text appears in the running app, and the count stays. [Hot reload](tools.md#hot-reload)
+says what else it can do.
+
 ## Test it
 
 `kiln test` runs the tests in `tests/`, on this computer or on a device with `-d`. The app

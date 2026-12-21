@@ -85,7 +85,7 @@ namespace kiln::rt {
         static void SetChangeListener(kiln::Function<void()> listener);
 
     private:
-        inline static thread_local bool s_ReadOnly = false;
+        static bool ReadOnly();
         friend class StateObject;
         friend class Subscriber;
         friend class DerivedBase;
@@ -104,7 +104,7 @@ namespace kiln::rt {
     };
 
     inline void StateObject::RequireWritable() {
-        if (Observation::s_ReadOnly) [[unlikely]] throw std::logic_error("Cannot mutate state in a snapshotFlow read block");
+        if (Observation::ReadOnly()) [[unlikely]] throw std::logic_error("Cannot mutate state in a snapshotFlow read block");
     }
 
     template<typename T, typename Policy = StructuralEquality>

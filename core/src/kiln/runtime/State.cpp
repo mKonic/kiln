@@ -21,6 +21,7 @@ namespace kiln::rt {
         // A thread's registry goes with the thread's other thread_locals, before static objects
         // on the main thread; a static holding a state (a lifecycle registry) forgets itself
         // later. Past that point the thread gets a registry that is never destroyed.
+        thread_local bool t_ReadOnly = false;
         thread_local bool t_RegistryGone = false;   // trivially destructible: readable to the end
         struct RegistryHolder {
             Registry registry;
@@ -103,9 +104,11 @@ namespace kiln::rt {
         fn();
     }
 
+    bool Observation::ReadOnly() { return t_ReadOnly; }
+
     void Observation::TrackReadOnly(Subscriber& subscriber, const kiln::Function<void()>& fn) {
-        struct Restore { bool previous; ~Restore() { s_ReadOnly = previous; } } restore{ s_ReadOnly };
-        s_ReadOnly = true;
+        struct Restore { bool previous; ~Restore() { t_ReadOnly = previous; } } restore{ t_ReadOnly };
+        t_ReadOnly = true;
         Track(subscriber, fn);
     }
 

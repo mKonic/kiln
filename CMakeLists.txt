@@ -45,6 +45,13 @@ add_library(kiln_volition STATIC ${KILN_VOLITION_SOURCES})
 target_link_libraries(kiln_volition PUBLIC kiln_core)
 target_compile_options(kiln_volition PRIVATE -Wall -Wextra -Wno-missing-field-initializers -ffp-contract=off)
 
+# The debug connection (hot reload): linked whole into debug apps only.
+file(GLOB_RECURSE KILN_CONNECT_SOURCES CONFIGURE_DEPENDS connect/src/*.cpp)
+add_library(kiln_connect STATIC ${KILN_CONNECT_SOURCES})
+target_include_directories(kiln_connect PUBLIC connect/src)
+target_link_libraries(kiln_connect PUBLIC kiln_core)
+target_compile_options(kiln_connect PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
+
 file(GLOB_RECURSE KILN_FOUNDATION_SOURCES CONFIGURE_DEPENDS foundation/src/*.cpp)
 add_library(kiln_foundation STATIC ${KILN_FOUNDATION_SOURCES})
 target_include_directories(kiln_foundation PUBLIC foundation/src)
@@ -125,6 +132,9 @@ target_link_libraries(kiln_paging INTERFACE kiln_core)
 file(GLOB_RECURSE MCU_SOURCES CONFIGURE_DEPENDS vendor/material-color-utilities/cpp/*.cc)
 add_library(mcu STATIC ${MCU_SOURCES})
 target_include_directories(mcu PUBLIC vendor/material-color-utilities PRIVATE vendor/material-color-utilities/compat)
+# It calls abs() on doubles without std::. Only the C++ math.h makes that the floating-point one
+# everywhere; without it some compilers take C's, for whole numbers.
+target_compile_options(mcu PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-include math.h>)
 
 file(GLOB_RECURSE KILN_MATERIAL3_SOURCES CONFIGURE_DEPENDS material3/src/*.cpp)
 add_library(kiln_material3 STATIC ${KILN_MATERIAL3_SOURCES})
@@ -147,23 +157,25 @@ else()
 endif()
 
 include(cmake/KilnApp.cmake)
-file(GLOB samples RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/samples CONFIGURE_DEPENDS samples/*/kiln.toml)
-foreach(sample ${samples})
-    get_filename_component(sample ${sample} DIRECTORY)
-    # Gradle builds the JVM bridge's samples, for Android only.
-    if(ANDROID OR NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/samples/${sample}/build.gradle.kts)
-        add_subdirectory(samples/${sample})
-    endif()
-endforeach()
-# Apps elsewhere (the kiln program sets this to the app it builds): kiln's libraries are built
-# once for all of them.
-set(KILN_APPS "" CACHE STRING "Folders of apps to build with kiln")
+# An app elsewhere (the kiln program sets this to the one it builds) takes the samples' place, whose
+# names it may use. kiln's libraries are built once for all of them.
+set(KILN_APPS "" CACHE STRING "Folders of apps to build with kiln, instead of its samples")
 foreach(dir ${KILN_APPS})
     file(TO_CMAKE_PATH ${dir} dir)
     string(SHA1 id ${dir})
     string(SUBSTRING ${id} 0 8 id)
     get_filename_component(app ${dir} NAME)
     add_subdirectory(${dir} ${CMAKE_BINARY_DIR}/external/${app}-${id})
+endforeach()
+if(NOT KILN_APPS)
+    file(GLOB samples RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/samples CONFIGURE_DEPENDS samples/*/kiln.toml)
+endif()
+foreach(sample ${samples})
+    get_filename_component(sample ${sample} DIRECTORY)
+    # Gradle builds the JVM bridge's samples, for Android only.
+    if(ANDROID OR NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/samples/${sample}/build.gradle.kts)
+        add_subdirectory(samples/${sample})
+    endif()
 endforeach()
 
 enable_testing()

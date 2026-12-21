@@ -11,6 +11,7 @@ use crate::build::{self, Options};
 use crate::cmake::{Target, Tree};
 use crate::device::{self, Device, Place, quote};
 use crate::env::Android;
+use crate::live::Live;
 use crate::project::Project;
 use crate::ui;
 
@@ -33,8 +34,9 @@ impl Run {
     pub fn run(self) -> Result<()> {
         let app = Project::find(self.app.as_deref())?;
         let device = match device::choose(self.device.as_deref())? {
+            place if !self.release && !self.detach && !app.is_gradle() => return Live::run(app, place),
             Place::Desktop => {
-                let program = build::desktop(&app)?;
+                let program = build::desktop(&app, !self.release)?;
                 ui::status(format!("Running {}", app.app.name));
                 let mut child = Command::new(program).spawn()?;
                 if self.detach {
@@ -50,17 +52,27 @@ impl Run {
         };
         let options = Options { debug: !self.release, ..Default::default() };
         let apk = build::apk(&app, &options, &[device.abi()?], None)?;
-        ui::status(format!("Installing on {}", device.serial));
-        install(&device, &apk, &app.app.package)?;
-        let started = device.shell(&format!("am start -S -W -n {}", app.activity()))?;
-        if !started.contains("Status: ok") {
-            bail!("{} did not start\n{}", app.app.name, started.trim());
-        }
-        let time = started.lines().find_map(|l| l.trim().strip_prefix("TotalTime: ")?.parse::<u32>().ok());
-        ui::result(json!({ "event": "started", "package": app.app.package, "device": device.serial, "milliseconds": time }),
-            format!("{} started{}", app.app.label, time.map(|t| format!(" in {t} ms")).unwrap_or_default()));
+        launch(&app, &device, &apk)?;
         if self.detach { Ok(()) } else { logs(&app, &device) }
     }
+}
+
+/// Installs the app and starts it.
+pub fn launch(app: &Project, device: &Device, apk: &Path) -> Result<()> {
+    ui::status(format!("Installing on {}", device.serial));
+    install(device, apk, &app.app.package)?;
+    start(app, device)
+}
+
+pub fn start(app: &Project, device: &Device) -> Result<()> {
+    let started = device.shell(&format!("am start -S -W -n {}", app.activity()))?;
+    if !started.contains("Status: ok") {
+        bail!("{} did not start\n{}", app.app.name, started.trim());
+    }
+    let time = started.lines().find_map(|l| l.trim().strip_prefix("TotalTime: ")?.parse::<u32>().ok());
+    ui::result(json!({ "event": "started", "package": app.app.package, "device": device.serial, "milliseconds": time }),
+        format!("{} started{}", app.app.label, time.map(|t| format!(" in {t} ms")).unwrap_or_default()));
+    Ok(())
 }
 
 pub fn install(device: &Device, apk: &Path, package: &str) -> Result<()> {

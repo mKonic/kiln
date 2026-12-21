@@ -23,7 +23,7 @@ The Android Emulator works too, with an x86_64 system image.
 * Python 3
 * Rust, for the `kiln` program
 
-For the desktop window, also install the development packages for GLFW, HarfBuzz,
+For the desktop window and tests, also install Clang and LLD 19 or newer, and the development packages for GLFW, HarfBuzz,
 FreeType, libpng, libjpeg, libcurl and the Vulkan loader.
 
 ## Get the source

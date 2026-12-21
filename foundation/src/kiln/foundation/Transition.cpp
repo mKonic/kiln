@@ -8,6 +8,13 @@
 #include <limits>
 
 namespace kiln::foundation {
+    namespace detail {
+        const TransitionBase*& AnimationOwnerOverride() {
+            thread_local const TransitionBase* owner = nullptr;
+            return owner;
+        }
+    }
+
 
     TransitionCore::Child::Child(anim::Vec v, int d, std::uint64_t seg) : value(v), targetValue(v), spec(anim::Spring()), dims(d), segment(seg) {
         animation = { spec, v, v, {}, d };

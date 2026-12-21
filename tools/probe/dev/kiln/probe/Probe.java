@@ -254,7 +254,8 @@ public final class Probe extends Instrumentation {
                     }
                     android.os.SystemClock.sleep(200);
                     touch(ua, down, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_UP, x, to);
-                    try { ua.waitForIdle(100, 300); } catch (Exception ignored) {}
+                    // At its end the content springs back, and a touch would only stop that.
+                    android.os.SystemClock.sleep(400);
                 }
                 break;
             }

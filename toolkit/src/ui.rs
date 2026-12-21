@@ -99,7 +99,18 @@ pub fn build(command: &mut Command) -> Result<()> {
     let status = child.wait()?;
     let errors = errors.join().unwrap_or_default();
     if !status.success() {
-        bail!("the build failed\n{}{}", log, errors.trim_end());
+        // Ninja repeats the compiler's whole command line; the errors say enough (-v shows it).
+        let mut lines = log.lines();
+        let mut kept = String::new();
+        while let Some(line) = lines.next() {
+            if line.starts_with("FAILED: ") {
+                lines.next();
+            } else if !line.starts_with("ninja: ") {
+                kept.push_str(line);
+                kept.push('\n');
+            }
+        }
+        bail!("the build failed\n{}{}", kept, errors.trim_end());
     }
     Ok(())
 }

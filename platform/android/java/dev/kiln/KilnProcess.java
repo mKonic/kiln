@@ -30,7 +30,7 @@ final class KilnProcess {
         KilnContent.attach(app);
         if (!KilnResources.attached()) KilnResources.attach(app);
         if (loaded) return;
-        System.loadLibrary(libraryName(app));
+        KilnLibrary.load(app, libraryName(app));
         loaded = true;
         KilnNative.setProcessAssets(app.getAssets());
         KilnNative.setDirectories(app.getFilesDir().getPath(), app.getCacheDir().getPath(), app.getNoBackupFilesDir().getPath(), app.getPackageName());

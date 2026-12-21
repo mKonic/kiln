@@ -21,7 +21,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", root.join("include/kiln/kiln.h").display());
     println!("cargo:rerun-if-changed={}", root.join("include/kiln/kiln_m3.h").display());
     // kiln's sources: CMake rebuilds what changed.
-    for dir in ["core/src", "render", "foundation/src", "material3/src", "platform"] {
+    for dir in ["core/src", "render", "foundation/src", "material3/src", "platform", "samples/notes-c"] {
         println!("cargo:rerun-if-changed={}", root.join(dir).display());
     }
 
@@ -39,11 +39,21 @@ fn main() {
         clang_args.push(format!("--target={target}31"));   // minSdk 31
         clang_args.push(format!("--sysroot={ndk}/toolchains/llvm/prebuilt/linux-x86_64/sysroot"));
     } else {
-        let build = std::env::var("KILN_BUILD_DIR").map(PathBuf::from).unwrap_or_else(|_| root.join("build/host"));
-        if !build.join("build.ninja").exists() {
-            run(Command::new("cmake").args(["-S"]).arg(&root).arg("-B").arg(&build).args(["-G", "Ninja"]));
-        }
-        run(Command::new("cmake").arg("--build").arg(&build).args(["--target", "notes-c", "-j", "8"]));
+        let build = match std::env::var("KILN_BUILD_DIR") {
+            Ok(dir) => {
+                let build = PathBuf::from(dir);
+                if !build.join("build.ninja").exists() {
+                    run(Command::new("cmake").args(["-S"]).arg(&root).arg("-B").arg(&build).args(["-G", "Ninja"]));
+                }
+                run(Command::new("cmake").arg("--build").arg(&build).args(["--target", "notes-c", "-j", "8"]));
+                build
+            }
+            // The kiln program's own tree, which may be set up for another app.
+            Err(_) => {
+                run(Command::new(root.join("bin/kiln")).args(["build", "desktop"]).current_dir(root.join("samples/notes-c")));
+                root.join("build/host")
+            }
+        };
         link(&build);
     }
 

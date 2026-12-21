@@ -181,7 +181,7 @@ fn fnv(s: &str) -> u64 {
 #[track_caller]
 pub fn here() -> sys::kiln_key {
     let l = Location::caller();
-    sys::kiln_key { value: (fnv(l.file()) ^ ((l.line() as u64) << 20) ^ l.column() as u64) | 1, explicit_key: false }
+    sys::kiln_key { value: (fnv(l.file()) ^ ((l.line() as u64) << 20) ^ ((l.column() as u64) << 1)) | 1, explicit_key: false }
 }
 pub fn key_int(v: i64) -> sys::kiln_key { sys::kiln_key { value: (v as u64).wrapping_mul(0x9E3779B97F4A7C15).wrapping_add(1), explicit_key: true } }
 pub fn key_str(s: &str) -> sys::kiln_key { sys::kiln_key { value: fnv(s) | 1, explicit_key: true } }

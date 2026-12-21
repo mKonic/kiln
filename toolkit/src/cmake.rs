@@ -53,9 +53,9 @@ impl Tree {
         let config = std::env::var("KILN_CONFIG").unwrap_or_else(|_| "RelWithDebInfo".into());
         let dir = match target {
             Target::Desktop => {
-                if std::env::var_os("KILN_CONFIG").is_some() {
-                    args.push(format!("-DCMAKE_BUILD_TYPE={config}"));
-                }
+                // Clang, as on Android: hot reload reads what it makes.
+                args.extend(["-DCMAKE_C_COMPILER=clang".into(), "-DCMAKE_CXX_COMPILER=clang++".into(), "-DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld".into()]);
+                args.push(format!("-DCMAKE_BUILD_TYPE={config}"));
                 root.join("build/host")
             }
             Target::Android { abi, lto } => {
@@ -73,6 +73,7 @@ impl Tree {
         };
         let external = app.filter(|a| !a.is_sample()).map(|a| a.dir.display().to_string()).unwrap_or_default();
         args.push(format!("-DKILN_APPS={external}"));
+        args.push(format!("-DKILN_COMPILE={}", std::env::current_exe()?.display()));
 
         std::fs::create_dir_all(&dir)?;
         let lock = std::fs::File::create(dir.join("kiln.lock"))?;
@@ -85,6 +86,11 @@ impl Tree {
         let wanted = args.join("\n");
         if !dir.join("build.ninja").exists() || std::fs::read_to_string(&stamp).ok().as_deref() != Some(&wanted) {
             let _ = std::fs::remove_file(&stamp);
+            // CMake cannot change a tree's compiler.
+            if target == Target::Desktop && std::fs::read_to_string(dir.join("CMakeCache.txt")).is_ok_and(|c| !c.contains("clang++")) {
+                let _ = std::fs::remove_file(dir.join("CMakeCache.txt"));
+                let _ = std::fs::remove_dir_all(dir.join("CMakeFiles"));
+            }
             ui::output(Command::new("cmake").arg("-S").arg(&root).arg("-B").arg(&dir).args(&args))?;
             std::fs::write(&stamp, wanted)?;
         }
@@ -99,6 +105,13 @@ impl Tree {
             command.arg("--target").args(targets);
         }
         ui::build(&mut command)
+    }
+
+    /// The files a target's link reads: objects and libraries.
+    pub fn inputs(&self, file: &Path) -> Result<Vec<PathBuf>> {
+        let text = ui::output(Command::new("ninja").arg("-C").arg(&self.dir).args(["-t", "query"]).arg(file.strip_prefix(&self.dir).unwrap_or(file)))?;
+        Ok(text.lines().skip_while(|l| !l.starts_with("  input:")).skip(1).take_while(|l| l.starts_with("    ")).map(str::trim)
+            .filter(|l| !l.starts_with("||")).map(|l| self.dir.join(l.trim_start_matches("| "))).collect())
     }
 
     /// What app.txt says about an app: "built", "debug" or "tests".

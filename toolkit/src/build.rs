@@ -33,12 +33,12 @@ pub fn libraries(app: &Project, options: &Options, abis: &[Abi]) -> Result<Vec<(
     }).collect()
 }
 
-pub fn desktop(app: &Project) -> Result<PathBuf> {
+pub fn desktop(app: &Project, debug: bool) -> Result<PathBuf> {
     if app.is_sample() && app.is_gradle() {
         bail!("{} runs on Android only", app.app.name);
     }
     ui::status(format!("Building {} for the desktop", app.app.name));
-    Tree::open(Target::Desktop, Some(app))?.build_app(app, "built")
+    Tree::open(Target::Desktop, Some(app))?.build_app(app, if debug { "debug" } else { "built" })
 }
 
 fn copy_out(from: &Path, to: &Path) -> Result<()> {

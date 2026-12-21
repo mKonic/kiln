@@ -1785,7 +1785,7 @@ namespace {
         auto item = ToMediaItem(c.item);
         const auto* drm = c.drm;
         if (!drm || drm->size < sizeof(kiln_media_drm_configuration)) return item;
-        auto& config = item.drmConfiguration.emplace();
+        auto& config = item.drmConfiguration.emplace(kiln::media::MediaItem::DrmConfiguration{});
         std::copy_n(drm->scheme_uuid, config.scheme.size(), config.scheme.begin());
         config.licenseUri = ToString(drm->license_uri);
         config.forceDefaultLicenseUri = drm->force_default_license_uri;

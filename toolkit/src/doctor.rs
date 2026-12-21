@@ -77,6 +77,15 @@ fn checks() -> Vec<Check> {
     } else {
         Check { name: "Desktop libraries", state: State::Optional, found: format!("missing {}", absent.join(", ")), fix: "install their development packages to run apps on this computer".into() }
     });
+    for mut check in [
+        program("Clang", "clang++", "--version", &[19], "install Clang 19 or newer to run apps and tests on this computer"),
+        program("LLD", "ld.lld", "--version", &[19], "install LLVM's linker (lld) to run apps and tests on this computer"),
+    ] {
+        if check.state == State::Missing {
+            check.state = State::Optional;
+        }
+        all.push(check);
+    }
     let submodule = env::root().join("vendor/hearth/.git").exists();
     all.push(if submodule { good("kiln", crate::dev::version().unwrap_or_default()) } else { missing("kiln", "its submodules are missing", format!("git -C {} submodule update --init --recursive", env::root().display())) });
     all

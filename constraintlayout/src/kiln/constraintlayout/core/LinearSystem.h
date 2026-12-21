@@ -208,7 +208,7 @@ namespace kiln::constraintlayout::core {
     // PriorityGoalRow: the goal, minimized strength by strength.
     class PriorityGoalRow : public ArrayRow {
     public:
-        explicit PriorityGoalRow(Cache* cache) : ArrayRow(cache), mCache(cache) {}
+        explicit PriorityGoalRow(Cache* cache) : ArrayRow(cache) {}
         void clear() override { mNumGoals = 0; mConstantValue = 0; }
         bool isEmpty() const override { return mNumGoals == 0; }
         SolverVariable* getPivotCandidate(LinearSystem& system, const std::vector<bool>* avoid) override;
@@ -225,7 +225,6 @@ namespace kiln::constraintlayout::core {
         static bool accessorIsSmallerThan(const SolverVariable* v, const SolverVariable* other);
         void addToGoal(SolverVariable* variable);
         void removeGoal(SolverVariable* variable);
-        Cache* mCache;
         std::vector<SolverVariable*> mArrayGoals = std::vector<SolverVariable*>(128);
         std::vector<SolverVariable*> mSortArray = std::vector<SolverVariable*>(128);
         int mNumGoals = 0;

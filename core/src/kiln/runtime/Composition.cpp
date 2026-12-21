@@ -77,6 +77,11 @@ namespace kiln::rt {
         }
     }
 
+    std::unordered_map<const void*, std::shared_ptr<void>>& Composition::LocalsOutside() {
+        thread_local std::unordered_map<const void*, std::shared_ptr<void>> outside;
+        return outside;
+    }
+
     const std::shared_ptr<StateObject>* Composition::FindProvided(Scope* start, const void* local) {
         // Walk out of this composition, then through its inherited measure-time context.
         while (start) {
@@ -146,6 +151,42 @@ namespace kiln::rt {
         : m_Root(root), m_Dispatcher(dispatcher), m_Mode(mode) {
         m_EffectContext = EffectContext::Current();
         if (m_Mode == RecompositionMode::Incremental) t_All.push_back(this);
+    }
+
+    void Composition::Reload(const kiln::Function<std::uint64_t(std::uint64_t)>& moved) {
+        for (Composition* c : t_All)
+            if (c->m_RootScope && c->m_Stack.empty()) c->Reload(*c->m_RootScope, moved);
+    }
+
+    std::unordered_map<std::uint64_t, std::uint64_t> Composition::MovedKeys(const kiln::Function<std::uint64_t(std::uint64_t)>& moved) {
+        std::unordered_map<std::uint64_t, std::uint64_t> all;
+        const auto visit = [&](const auto& self, const Scope& scope, std::uint64_t now) -> void {
+            for (const Group& g : scope.m_Groups) {
+                const std::uint64_t key = Compound(now, g.key.explicitKey ? g.key.value : moved(g.key.value));
+                all.emplace(Compound(scope.m_CompositeKey, g.key.value), key);
+                if (g.scope) self(self, *g.scope, key);
+            }
+        };
+        for (const Composition* c : t_All)
+            if (c->m_RootScope) visit(visit, *c->m_RootScope, c->m_RootScope->m_CompositeKey);
+        return all;
+    }
+
+    void Composition::Reload(Scope& scope, const kiln::Function<std::uint64_t(std::uint64_t)>& moved) {
+        // A lambda's type has a new meaning after an edit: what is remembered by one starts over.
+        const auto ofLambda = [](std::type_index type) {
+            const std::string_view name = type.name();
+            return name.contains("$_") || name.contains("Ul");
+        };
+        for (Group& g : scope.m_Groups) {
+            if (!g.key.explicitKey) g.key.value = moved(g.key.value);
+            if (ofLambda(g.type)) g.key.value = 2;   // no call's key: call sites are odd, positional is 0
+            if (!g.scope) continue;
+            g.scope->m_CompositeKey = Compound(scope.m_CompositeKey, g.key.value);
+            Reload(*g.scope, moved);
+        }
+        scope.m_HasMemo = false;
+        Invalidate(scope);
     }
 
     bool Composition::RecomposeAll() {

@@ -1,7 +1,8 @@
 # kiln_add_app(name SOURCES src... [LIBS lib...] [WHOLE lib...])
 #
-# An app: a shared library on Android (<name>, and <name>_debug with the debug connection linked
-# in), an executable with a desktop window elsewhere. What the app is called, its icon and its
+# An app: a shared library on Android, an executable with a desktop window elsewhere; and
+# <name>_debug, which the kiln program runs: with the debug connection, and built so that hot
+# reload can replace its functions. What the app is called, its icon and its
 # permissions are in kiln.toml beside the app's CMakeLists.txt, which the kiln program reads when
 # it packs the app. Folders beside it are used when they are there:
 #   assets/           files the app opens by name
@@ -44,13 +45,13 @@ function(kiln_add_app name)
     endif()
     set(dir ${CMAKE_CURRENT_SOURCE_DIR})
     set(out ${CMAKE_BINARY_DIR}/app/${name})
+    set(targets ${name} ${name}_debug)
     if(ANDROID)
-        set(targets ${name} ${name}_debug)
         add_library(${name} SHARED ${APP_SOURCES})
         add_library(${name}_debug SHARED EXCLUDE_FROM_ALL ${APP_SOURCES})
     else()
-        set(targets ${name})
         add_executable(${name} ${APP_SOURCES})
+        add_executable(${name}_debug EXCLUDE_FROM_ALL ${APP_SOURCES})
     endif()
     foreach(target ${targets})
         set_target_properties(${target} PROPERTIES LIBRARY_OUTPUT_DIRECTORY ${out} RUNTIME_OUTPUT_DIRECTORY ${out})
@@ -58,16 +59,35 @@ function(kiln_add_app name)
         if(ANDROID)
             # JNI_OnLoad and the natives it registers are reached only from the VM.
             list(PREPEND whole_libs kiln_android)
-            if(target STREQUAL "${name}_debug")
-                list(APPEND whole_libs kiln_volition)
-            endif()
-            # The library exports JNI_OnLoad alone, so the linker drops the code nothing reaches,
-            # and folds identical functions whose address is never taken.
-            target_link_options(${target} PRIVATE -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,--icf=safe
-                                -Wl,--version-script=${KILN_APP_MAP})
-            set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${KILN_APP_MAP})
+            target_link_options(${target} PRIVATE -Wl,--no-undefined -Wl,-z,max-page-size=16384)
         else()
             target_link_libraries(${target} PRIVATE kiln_hostdev)
+        endif()
+        if(target STREQUAL "${name}_debug")
+            list(APPEND whole_libs kiln_volition kiln_connect)
+            # All of kiln, so that an edit can use any part of it.
+            set_target_properties(${target} PROPERTIES LINK_LIBRARY_OVERRIDE
+                "WHOLE_ARCHIVE,kiln_core,kiln_foundation,kiln_material3,kiln_navigation,kiln_constraintlayout,kiln_sqlite")
+            # For hot reload: room for a jump where each function starts, nothing inlined, a
+            # section for each variable, and every function kept.
+            if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+                set(entry 1)
+            else()
+                set(entry 5)
+            endif()
+            target_compile_options(${target} PRIVATE -O0 -fpatchable-function-entry=${entry} -ffunction-sections -fdata-sections)
+            if(KILN_COMPILE)
+                set_target_properties(${target} PROPERTIES CXX_COMPILER_LAUNCHER "${KILN_COMPILE};compile;--")
+            endif()
+            target_link_options(${target} PRIVATE -Wl,--no-gc-sections -Wl,--build-id=sha1)
+            if(ANDROID)
+                target_link_options(${target} PRIVATE -Wl,-Bsymbolic)
+            endif()
+        elseif(ANDROID)
+            # The library exports JNI_OnLoad alone, so the linker drops the code nothing reaches,
+            # and folds identical functions whose address is never taken.
+            target_link_options(${target} PRIVATE -Wl,--icf=safe -Wl,--version-script=${KILN_APP_MAP})
+            set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS ${KILN_APP_MAP})
         endif()
         if(whole_libs)
             string(REPLACE ";" "," whole "${whole_libs}")
@@ -100,7 +120,9 @@ function(kiln_add_app name)
                            COMMAND ${CMAKE_COMMAND} -E copy_directory ${dir}/assets ${out}/assets
                            COMMAND ${CMAKE_COMMAND} -E touch ${out}/assets.stamp
                            DEPENDS ${assets} VERBATIM)
-        target_sources(${name} PRIVATE ${out}/assets.stamp)
+        add_custom_target(${name}_assets DEPENDS ${out}/assets.stamp)
+        add_dependencies(${name} ${name}_assets)
+        add_dependencies(${name}_debug ${name}_assets)
     endif()
     # The app's own tests (tests/*.cpp, kiln_ui_test): <name>_tests, which kiln test runs.
     file(GLOB tests CONFIGURE_DEPENDS ${dir}/tests/*.cpp)
@@ -121,9 +143,5 @@ function(kiln_add_app name)
         endif()
         set(test_line "tests=$<TARGET_FILE:${name}_tests>\n")
     endif()
-    set(debug_line "")
-    if(ANDROID)
-        set(debug_line "debug=$<TARGET_FILE:${name}_debug>\n")
-    endif()
-    file(GENERATE OUTPUT ${out}/app.txt CONTENT "dir=${dir}\nbuilt=$<TARGET_FILE:${name}>\n${debug_line}${test_line}")
+    file(GENERATE OUTPUT ${out}/app.txt CONTENT "dir=${dir}\nbuilt=$<TARGET_FILE:${name}>\ndebug=$<TARGET_FILE:${name}_debug>\n${test_line}")
 endfunction()

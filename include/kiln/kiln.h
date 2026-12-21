@@ -176,9 +176,10 @@ static inline uint64_t kiln_hash_str_(const char* s) {
     while (s && *s) { h ^= (unsigned char)*s++; h *= 0x100000001b3ull; }
     return h;
 }
-/* The call site: file, line and column (0 where the language has none). */
+/* The call site: file, line and column (0 where the language has none). Hot reload takes the parts
+ * apart again, so other languages must make their keys the same way. */
 static inline kiln_key kiln_key_at(const char* file, uint32_t line, uint32_t column) {
-    kiln_key k = { (kiln_hash_str_(file) ^ ((uint64_t)line << 20) ^ column) | 1u, false };
+    kiln_key k = { (kiln_hash_str_(file) ^ ((uint64_t)line << 20) ^ ((uint64_t)column << 1)) | 1u, false };
     return k;
 }
 static inline kiln_key kiln_key_int(int64_t v) {

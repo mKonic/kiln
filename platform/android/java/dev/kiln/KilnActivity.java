@@ -45,7 +45,7 @@ public class KilnActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         KilnLocales.attach(this);
-        System.loadLibrary(libraryName());
+        KilnLibrary.load(this, libraryName());
 
         // Edge to edge: kiln draws behind the system bars and reads insets itself.
         KilnEdgeToEdge.enable(this, statusBarStyle, navigationBarStyle);

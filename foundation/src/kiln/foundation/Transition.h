@@ -475,10 +475,7 @@ namespace kiln::foundation {
         // The transition that lists the animations made while set (AnimatedEnterExit's are its
         // EnterExitTransition child's, as upstream creates them on that child, while running on
         // the parent's clock).
-        inline const TransitionBase*& AnimationOwnerOverride() {
-            thread_local const TransitionBase* owner = nullptr;
-            return owner;
-        }
+        const TransitionBase*& AnimationOwnerOverride();
         struct ScopedAnimationOwner {
             const TransitionBase* previous;
             explicit ScopedAnimationOwner(const TransitionBase* owner) : previous(AnimationOwnerOverride()) { AnimationOwnerOverride() = owner; }

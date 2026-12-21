@@ -18,19 +18,18 @@ namespace kiln::rt {
             auto it = m_Elements.find(typeid(T));
             return it == m_Elements.end() ? nullptr : std::static_pointer_cast<const T>(it->second);
         }
-        static const std::shared_ptr<const EffectContext>& Current() { return s_Current; }
+        static const std::shared_ptr<const EffectContext>& Current();
 
         class Scope {
         public:
-            explicit Scope(std::shared_ptr<const EffectContext> context) : m_Old(std::exchange(s_Current, std::move(context))) {}
-            ~Scope() { s_Current = std::move(m_Old); }
+            explicit Scope(std::shared_ptr<const EffectContext> context);
+            ~Scope();
             Scope(const Scope&) = delete;
             Scope& operator=(const Scope&) = delete;
         private:
             std::shared_ptr<const EffectContext> m_Old;
         };
     private:
-        inline static thread_local std::shared_ptr<const EffectContext> s_Current;
         std::unordered_map<std::type_index, std::shared_ptr<const void>> m_Elements;
     };
 }

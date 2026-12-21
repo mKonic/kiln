@@ -2,12 +2,15 @@
 mod build;
 mod cache;
 mod cmake;
+mod compile;
 mod create;
 mod dev;
 mod device;
 mod doctor;
 mod env;
+mod hot;
 mod java;
+mod live;
 mod pack;
 mod probe;
 mod project;
@@ -85,6 +88,11 @@ enum Commands {
     },
     /// Move kiln to its newest version
     Upgrade { version: Option<String> },
+    #[command(hide = true)]
+    Compile {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        words: Vec<String>,
+    },
     /// Show kiln's version
     Version,
     /// Work on kiln itself
@@ -160,7 +168,7 @@ impl Build {
                 build::built(&build::bundle(&common.open()?, &common.options(signing), &common.abis(), out.as_deref())?)
             }
             Build::Lib { common } => build::libraries(&common.open()?, &common.options(Signing::default()), &common.abis())?.iter().try_for_each(|(_, f)| build::built(f)),
-            Build::Desktop { app } => build::built(&build::desktop(&Project::find(app.as_deref())?)?),
+            Build::Desktop { app } => build::built(&build::desktop(&Project::find(app.as_deref())?, false)?),
         }
     }
 }
@@ -227,6 +235,7 @@ fn run(command: Commands) -> Result<bool> {
         }
         Commands::Pack { app, libs, debug, signing, out } => pack(app.as_deref(), &libs, debug, signing, out)?,
         Commands::Upgrade { version } => dev::upgrade(version.as_deref())?,
+        Commands::Compile { words } => std::process::exit(compile::run(&words)?),
         Commands::Version => dev::show_version()?,
         Commands::Dev(d) => d.run()?,
     }

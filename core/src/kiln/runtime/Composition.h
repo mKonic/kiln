@@ -62,8 +62,12 @@ namespace kiln::rt {
         std::uint64_t value = 0;
         bool explicitKey = false;
         Key(std::source_location loc = std::source_location::current())
-            : value((std::hash<std::string_view>{}(loc.file_name()) ^ (std::uint64_t(loc.line()) << 20)
-                     ^ std::uint64_t(loc.column())) | 1) {}
+            : value(CallSite(std::hash<std::string_view>{}(loc.file_name()), loc.line(), loc.column())) {}
+        // Unlike the other bits, the file's hash can be taken out again: hot reload follows a call
+        // whose line moved (Composition::Reload).
+        static std::uint64_t CallSite(std::uint64_t file, std::uint32_t line, std::uint32_t column) {
+            return (file ^ (std::uint64_t(line) << 20) ^ (std::uint64_t(column) << 1)) | 1;
+        }
         static Key Positional() { Key k; k.value = 0; return k; }
         Key(std::int64_t v) : value(std::uint64_t(v) * 0x9E3779B97F4A7C15ull + 1), explicitKey(true) {}
         Key(int v) : Key(std::int64_t(v)) {}
@@ -233,6 +237,13 @@ namespace kiln::rt {
         // Every live composition (the main content and measure-time ones such as lazy items);
         // the host recomposes all of them each frame.
         static bool RecomposeAll();
+        // Hot reload: composes everything again, skipping nothing, because functions changed. moved
+        // gives a call site's key after the edit (0: the call is gone), so what is remembered there
+        // stays with it.
+        static void Reload(const kiln::Function<std::uint64_t(std::uint64_t)>& moved);
+        // The composite keys that call sites give now and after such an edit, for what is saved
+        // under them.
+        static std::unordered_map<std::uint64_t, std::uint64_t> MovedKeys(const kiln::Function<std::uint64_t(std::uint64_t)>& moved);
 
         // --- calls made from inside content -------------------------------------------------
 
@@ -378,6 +389,8 @@ namespace kiln::rt {
         void ForgetSlot(Group& g);
         template<typename T> using LocalValue = std::variant<T, kiln::Function<T(const LocalAccessorScope&)>>;
         template<typename T> using LocalCell = State<LocalValue<T>, NeverEqual>;
+        // Computed locals read outside any scope.
+        static std::unordered_map<const void*, std::shared_ptr<void>>& LocalsOutside();
         static const std::shared_ptr<StateObject>* FindProvided(Scope* scope, const void* local);
         template<typename T> static const T& ReadProvided(Scope* scope, const Local<T>& local, const StateObject& cell);
         template<typename T> static const T& StoreComputedLocal(Scope* scope, const Local<T>& local, T value);
@@ -421,6 +434,7 @@ namespace kiln::rt {
         void Retarget(Scope& scope);
         void InsertAwaiting(const std::shared_ptr<MovableHandle>& handle, Scope& placeholder);
         void Invalidate(Scope& scope);
+        void Reload(Scope& scope, const kiln::Function<std::uint64_t(std::uint64_t)>& moved);
         void ApplyNodeChanges();
         void RunEffects();
         void ClearComposition();
@@ -494,8 +508,7 @@ namespace kiln::rt {
 
     template<typename T>
     const T& Composition::StoreComputedLocal(Scope* scope, const Local<T>& local, T value) {
-        static thread_local std::unordered_map<const void*, std::shared_ptr<void>> outside;
-        auto& cell = scope ? scope->m_ComputedLocals[&local] : outside[&local];
+        auto& cell = scope ? scope->m_ComputedLocals[&local] : LocalsOutside()[&local];
         if (!cell) cell = std::make_shared<T>(std::move(value));
         else *static_cast<T*>(cell.get()) = std::move(value);
         return *static_cast<const T*>(cell.get());
