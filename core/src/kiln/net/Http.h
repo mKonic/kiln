@@ -1,8 +1,8 @@
 #pragma once
 
-// HTTP requests as tasks. On Android they go through HttpURLConnection (the platform's TLS and
-// trust store, proxies, the network security config and its cleartext rules); on the desktop
-// through libcurl. A request runs on the IO pool and the task resumes on its own dispatcher;
+// HTTP requests as tasks. On Android they go through the system's HttpEngine (HTTP/2, HTTP/3;
+// HttpURLConnection where the system has none), with the platform's TLS and trust store, proxies,
+// the network security config and its cleartext rules; on the desktop through libcurl. A request runs on the IO pool and the task resumes on its own dispatcher;
 // cancelling the task (leaving the composition, a scope ending) aborts the transfer.
 //
 //   rt::Task<> Load(rt::State<std::string>& text) {

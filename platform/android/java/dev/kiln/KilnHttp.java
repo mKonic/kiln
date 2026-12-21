@@ -31,7 +31,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import javax.net.ssl.SSLException;
 
 /**
- * kiln's net::Fetch on Android: HttpURLConnection, so requests use the platform's TLS and trust
+ * kiln's net::Fetch on Android: the platform's HttpEngine (KilnHttpEngine), or HttpURLConnection on
+ * a system without it, so requests use the platform's TLS and trust
  * store, proxies and the app's network security config. Called on kiln's IO threads. Also the
  * default network's state for net::Connectivity.
  */
@@ -41,8 +42,8 @@ final class KilnHttp {
     private KilnHttp() {}
 
     /** Body bytes received so far; false when the call was cancelled. */
-    private static native boolean progress(long call, long received, long total);
-    private static native boolean deliverBody(long call, int status, long total, byte[] bytes, int count);
+    static native boolean progress(long call, long received, long total);
+    static native boolean deliverBody(long call, int status, long total, byte[] bytes, int count);
     private static native void networkChanged(boolean connected, boolean validated, boolean metered, int transport);
 
     /**
@@ -57,6 +58,9 @@ final class KilnHttp {
             URL target = new URL(url);
             String protocol = target.getProtocol();
             if (!"http".equals(protocol) && !"https".equals(protocol)) return error("InvalidUrl", "unsupported scheme: " + protocol);
+            if (KilnHttpEngine.available()) {
+                return KilnHttpEngine.execute(call, method, url, headers, body, bodyFile, responseFile, connectTimeoutMs, readTimeoutMs, streamResponse);
+            }
             connection = (HttpURLConnection) target.openConnection();
             sCalls.put(call, connection);
             connection.setConnectTimeout(connectTimeoutMs);
@@ -139,6 +143,7 @@ final class KilnHttp {
 
     /** Interrupts the call's connection (from any thread). */
     static void cancel(long call) {
+        if (KilnHttpEngine.available() && KilnHttpEngine.cancel(call)) return;
         HttpURLConnection connection = sCalls.get(call);
         if (connection != null) {
             // Closing a socket is network work to StrictMode: not on the caller's (main) thread.
@@ -153,7 +158,6 @@ final class KilnHttp {
         return message == null || message.isEmpty() ? e.getClass().getSimpleName() : message;
     }
 
-    /** Watches the default network when the app holds ACCESS_NETWORK_STATE. */
     /** The part is in the process (native code): watches the network, from the main thread. */
     static void start() {
         Handler main = new Handler(Looper.getMainLooper());

@@ -461,7 +461,7 @@ KILN_API void kiln_secure_store_set(kiln_secure_store* store, const char* key, c
 KILN_API void kiln_secure_store_remove(kiln_secure_store* store, const char* key);
 KILN_API void kiln_secure_store_clear(kiln_secure_store* store);
 
-/* HTTP: a request on a background thread through the platform (HttpURLConnection on Android, so
+/* HTTP: a request on a background thread through the platform (HttpEngine on Android, so
  * the system's TLS, proxies and network security config; libcurl on the desktop). `done` runs
  * once on the main thread, unless the request was cancelled. An Android app declares
  * android.permission.INTERNET. */
