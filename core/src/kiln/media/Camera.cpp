@@ -1142,7 +1142,7 @@ namespace kiln::media {
                         // GroupableFeature.HDR_HLG10 applies to *all* bound preview/video
                         // streams. An SDR companion cannot satisfy a grouped HDR preview.
                         if (value != CameraGroupDynamicRange::Hlg10 || options.imageAnalysis || options.imageCapture ||
-                            (options.viewPort && ((!features.videoOnly && !Host().createHdrPreviewCompositor) ||
+                            (options.viewPort && ((!features.videoOnly && !previewEffect && !Host().createHdrPreviewCompositor) ||
                                 (options.videoCapture && !Host().selectNamedRecordingCrop))) ||
                             !Host().configure || !Host().close) return false;
                         if (previewEffect && (!previewEffect->inputIsSurfaceTexture ||
@@ -1590,7 +1590,8 @@ namespace kiln::media {
                 TryOpenAfterPreviewSetup();
                 return true;
             }
-            return stage->SetDisplay(display.surface, display.size, display.rotation, PreviewMirrored(), std::move(display.owner));
+            return stage->SetDisplay(display.surface, display.size, display.rotation, PreviewMirrored(), std::move(display.owner),
+                                     viewPortPreviewCrop.Value());
         }
 
         void PublishOpen(bool configured) {
@@ -1690,6 +1691,7 @@ namespace kiln::media {
                     stream.outputSize = size;
                     stream.outputRotationDegrees = rotation;
                     stream.outputMirrored = i->PreviewMirrored();
+                    stream.outputCrop = crop;
                     auto stage = detail::StartHlgDisplayEffect(i->previewEffect, std::move(stream), std::move(owner),
                                                                i->NewProcessorRetirement());
                     if (i->handle != handle) return;
@@ -2617,8 +2619,12 @@ namespace kiln::media {
                 ? bool(Host().cropUltraHdrJpeg) : bool(Host().encodeJpeg));
             const bool canCropVideo = !options.videoCapture || m.highSpeedProfile || (m.hdrVideo
                 ? bool(Host().selectNamedRecordingCrop) : bool(Host().selectRecordingCrop && Host().createCompositor));
-            if (extended || !canCropJpeg || !canCropVideo ||
-                m.group || surfaceEffects ||
+            const auto canCropEffect = [](const auto& effect) {
+                return !effect || effect->surfaceProcessor->SupportsOutputCrop();
+            };
+            const bool canCropEffects = !surfaceEffects || ((m.hdrVideo || m.hlgPreview) && !m.stillEffect &&
+                (!m.previewEffect || (m.hlgPreview && canCropEffect(m.previewEffect))) && canCropEffect(m.videoEffect));
+            if (extended || !canCropJpeg || !canCropVideo || !canCropEffects || m.group ||
                 !routes.Empty() || viewport.aspectRatio.width <= 0 || viewport.aspectRatio.height <= 0 ||
                 viewport.targetRotationDegrees % 90 != 0 || m.info.activeArray.right <= m.info.activeArray.left ||
                 m.info.activeArray.bottom <= m.info.activeArray.top) {
@@ -3805,7 +3811,8 @@ namespace kiln::media {
             : sound ? int(double(sound->bitrate) * config.channels / sound->channels * config.sampleRate / sound->sampleRate)
             : amr ? (format.audioMimeType == "audio/3gpp" ? 12'200 : 23'850)
                   : DefaultAudioBitrate(config.channels, config.sampleRate);
-        if (m.RecordsSharedStream()) config.compositor = m.outputs.streamSharing; // Single extension input stays in sensor coordinates.
+        if (m.RecordsSharedStream()) config.compositor = m.outputs.streamSharing; // Single input stays in sensor coordinates.
+        if (m.hlgShared) config.encoderTransforms[0].sensorCrop = config.sensorCrop;
         if (m.group && m.group->compositor) {
             config.compositor = m.group->compositor;
             // The compositor rotates pixels for the encoder. Applying an MP4 hint as well
@@ -3824,17 +3831,18 @@ namespace kiln::media {
             // pixels; high speed must keep its direct codec input in sensor orientation.
             if (!m.highSpeedProfile) {
                 if (config.compositor && !ownEffect) {
-                    config.encoderTransforms[0] = { hint, false };
+                    config.encoderTransforms[0].rotation = hint;
                     config.size = RotatedSize(config.size, hint);
                 } else config.pixelRotation = hint;
             }
         }
         if (ownEffect && m.hdrVideo) {
             const auto& selection = *m.hdrVideo;
+            const auto inputSize = config.sensorInputSize.width > 0 ? config.sensorInputSize : config.size;
             config.processor = detail::DirectVideoEffect(m.videoEffect, {
-                .size = config.size, .targets = CameraEffectTargets::VideoCapture,
+                .size = inputSize, .targets = CameraEffectTargets::VideoCapture,
                 .sensorOrientation = m.info.sensorOrientation, .frontFacing = m.info.facing == LensFacing::Front,
-                .sensorToBuffer = detail::AnalysisSensorToBuffer(m.info.activeArray, config.size, 0),
+                .sensorToBuffer = detail::AnalysisSensorToBuffer(m.info.activeArray, inputSize, 0),
                 .dynamicRange = selection.encoder.range,
                 .cameraProfile = selection.camera.id }, m.NewProcessorRetirement());
         } else if (ownEffect || (!m.hdrVideo && (config.pixelRotation || !config.sensorCrop.Empty()))) {

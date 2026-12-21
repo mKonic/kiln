@@ -35,7 +35,7 @@ namespace kiln::media {
     class SurfaceProcessor {
     public:
         struct Stream {
-            ui::IntSize size;              // of the frames in and out
+            ui::IntSize size;              // input raster, also the output size unless otherwise specified
             ui::PlatformSurface output;    // draw every frame here, with the time of the one it came from
             CameraEffectTargets targets = CameraEffectTargets::None;
             int sensorOrientation = 0;     // frames come and go as the sensor sees them; Kiln turns them upright
@@ -50,6 +50,7 @@ namespace kiln::media {
             int outputRotationDegrees = 0; // clockwise from camera buffer to the display buffer
             bool outputMirrored = false;   // horizontal after rotation
             bool outputMirroredVertically = false; // encoder with a later quarter-turn orientation hint
+            ui::IntRect outputCrop;        // sensor-oriented aperture, applied before rotation and mirror
         };
         virtual ~SurfaceProcessor() = default;
         // Opt in only for formats the processor preserves end-to-end. For HDR video the output
@@ -58,6 +59,9 @@ namespace kiln::media {
         virtual bool SupportsDynamicRange(DynamicRange range) const {
             return range == DynamicRange{DynamicRangeEncoding::Sdr, 8};
         }
+        // Direct HDR targets have no stock post-effect crop stage. Opt in to handling
+        // outputCrop while retaining the full input size and its dynamic range.
+        virtual bool SupportsOutputCrop() const { return false; }
         // The surface the camera is to draw into, of the stream's size; none refuses it. One processor
         // can have several streams at once, told apart by their output.
         virtual ui::PlatformSurface Start(const Stream& stream) = 0;
@@ -79,6 +83,9 @@ namespace kiln::media {
             // Each target gets its own size and transform. Returning false refuses only that
             // output. Preserve stream timestamps; never send either output back into the input.
             virtual bool AddOutput(const Stream& output) = 0;
+            // For a cropped output, update its transform without replacing its surface. A
+            // refusal leaves the prior transform in use (for example, during live mirroring).
+            virtual bool UpdateOutputTransform(const Stream&) { return false; }
             // Finish the last draw before returning. Safe even if AddOutput failed or threw.
             virtual void RemoveOutput(CameraEffectTargets target) noexcept = 0;
         };
@@ -110,7 +117,7 @@ namespace kiln::media {
         class SharedHlgEffect : public CameraCompositor {
         public:
             virtual bool SetDisplay(ui::PlatformSurface surface, ui::IntSize size, int rotation, bool mirrored,
-                                    std::shared_ptr<void> owner) = 0;
+                                    std::shared_ptr<void> owner, ui::IntRect crop = {}) = 0;
         };
         std::shared_ptr<SharedHlgEffect> StartSharedHlgEffect(std::shared_ptr<CameraEffect> effect, SurfaceProcessor::Stream input,
                                                             std::shared_ptr<void> retirement);

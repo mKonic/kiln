@@ -1741,8 +1741,12 @@ camera.TakePicture({ .file = kiln::ui::CacheDir() + "/photo.jpg" }, [&](kiln::me
   video aperture and rotation separately, and the high-speed encoder still receives the full
   camera raster. A stock HLG viewfinder uses its cropped aperture on a native ten-bit display
   surface. Its grouped recorder crops independently at the selected encoder's alignment.
-  Persistent recording, extensions, physically routed streams and app surface effects do not
-  accept this option.
+  A direct or shared HDR app effect can opt in via `SurfaceProcessor::SupportsOutputCrop()`.
+  It receives its original camera raster and each target's `outputCrop`, output size, rotation
+  and mirror. Apply the crop before the output transform. A cropped shared encoder effect can
+  accept live mirror changes through `Session::UpdateOutputTransform` without losing its sink.
+  Persistent recording, extensions, physically routed streams and ordinary SDR surface effects
+  do not accept this option.
   C exposes `kiln_remember_camera_with_view_port` and `kiln_remember_video_camera_with_view_port`
   (including video-only HLG10 feature groups). Use `kiln_camera_take_picture_with_crop` for JPEG,
   and `kiln_camera_take_picture_with_crops` for both in-memory rectangles. kiln++ and Rust have

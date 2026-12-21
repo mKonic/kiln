@@ -247,9 +247,11 @@ TEST(CameraHdrVideoViewPortKeepsTheNamedCodecAndSensorInput) {
 }
 
 TEST(CameraHdrVideoRequiresAnExplicitlyCompatibleSurfaceEffect) {
+    namespace ui = kiln::ui;
     struct Reset { ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); } } reset;
     struct Effect final : SurfaceProcessor {
-        bool supportsHlg = false;
+        bool supportsHlg = false, supportsCrop = false;
+        bool SupportsOutputCrop() const override { return supportsCrop; }
         int window = 0, starts = 0, stops = 0, updates = 0;
         std::optional<Stream> stream;
         bool SupportsDynamicRange(DynamicRange range) const override { return supportsHlg && range == hlg; }
@@ -279,9 +281,10 @@ TEST(CameraHdrVideoRequiresAnExplicitlyCompatibleSurfaceEffect) {
     CameraHost::Callbacks events;
     RecordingCallbacks recordEvents;
     int opened = 0, codec = 0, hint = 0;
+    ui::IntRect inputCrop;
     std::shared_ptr<detail::CameraCompositor> processor;
     SetCameraHost({
-        .cameras = [] { return std::vector<CameraInfo>{{.id="0", .sensorOrientation=90, .targetFrameRateRanges={{30,30}}}}; },
+        .cameras = [] { return std::vector<CameraInfo>{{.id="0", .sensorOrientation=90, .activeArray={0,0,4000,3000}, .targetFrameRateRanges={{30,30}}}}; },
         .open = [](const auto&, auto) { CHECK(false); return std::uint64_t(0); },
         .configure = [](auto, const auto&, const auto&) { return true; },
         .close = [](auto) {},
@@ -289,7 +292,10 @@ TEST(CameraHdrVideoRequiresAnExplicitlyCompatibleSurfaceEffect) {
             CHECK(c.hdrEncoder && c.hdrEncoder->range == hlg && c.processor && !c.compositor);
             processor = c.processor;
             hint = c.orientationHint;
-            CHECK(processor && processor->SetEncoder({&codec}, {}));
+            inputCrop = c.sensorCrop;
+            detail::CameraLayerTransforms transforms{};
+            transforms[0] = detail::RecordingBufferTransform(c.pixelRotation, c.orientationHint, c.sensorCrop, c.displayMirrored);
+            CHECK(processor && processor->SetEncoder({&codec}, transforms));
             CHECK(processor && processor->Input(0).nativeWindow == &effect->window);
             recordEvents = std::move(callbacks);
             return std::uint64_t(3);
@@ -304,8 +310,13 @@ TEST(CameraHdrVideoRequiresAnExplicitlyCompatibleSurfaceEffect) {
         .setRecordingMirror = [&](auto id, bool mirror) {
             CHECK(id == 3);
             detail::CameraLayerTransforms transforms{};
-            transforms[0] = detail::RecordingBufferTransform(0, hint, {}, mirror);
+            transforms[0] = detail::RecordingBufferTransform(0, hint, inputCrop, mirror);
             return processor && processor->SetEncoder({&codec}, transforms);
+        },
+        .selectNamedRecordingCrop = [&](auto mime, auto name, ui::IntSize desired, ui::IntSize maximum, int fps) {
+            CHECK((mime == encoder.mimeType && name == encoder.codecName && desired == ui::IntSize{1080,1080} &&
+                maximum == encoder.size && fps == encoder.frameRate));
+            return CameraHost::RecordingCropEncoder{encoder.codecName, {1078,1080}};
         },
     });
     CameraOptions options{.videoCapture = VideoCaptureOptions{}, .effects = {configEffect}, .hdrVideo = HdrVideoOptions{}};
@@ -337,6 +348,21 @@ TEST(CameraHdrVideoRequiresAnExplicitlyCompatibleSurfaceEffect) {
     options.featureGroup = OrdinaryCameraFeatureGroup{ .required = {CameraGroupDynamicRange::Hlg10}, .videoOnly = true };
     const Camera grouped("0", options);
     CHECK(queried == 1 && opened == 2 && grouped.VideoSize() == encoder.size);
+    options.featureGroup.reset();
+    options.hdrVideo = HdrVideoOptions{.range=hlg};
+    options.viewPort = CameraViewPort{.aspectRatio={1,1}};
+    { const Camera denied("0", options); CHECK(denied.State().error == CameraState::Error::StreamConfig && opened == 2); }
+    effect->supportsCrop = true;
+    Camera cropped("0", options);
+    CHECK(opened == 3 && events.onOpened);
+    if (!events.onOpened) return;
+    events.onOpened();
+    auto clip = cropped.StartRecording({.file="hdr-effect-crop.mp4"}, false, {});
+    CHECK((clip.Active() && effect->stream && effect->stream->size == encoder.size &&
+        effect->stream->outputSize == ui::IntSize{1078,1080} && effect->stream->outputCrop == ui::IntRect{421,0,1499,1080}));
+    CHECK(cropped.SetVideoMirrorMode(MirrorMode::On));
+    CHECK((effect->stream && effect->stream->outputCrop == ui::IntRect{421,0,1499,1080} && effect->stream->outputMirroredVertically));
+    clip.Stop();
 }
 
 TEST(CameraHdrVideoCanOptInToCodecDiscoveredQualities) {
@@ -680,7 +706,8 @@ TEST(CameraHlgPreviewEffectIsQueriedAtSensorSizeAndSurvivesRetiringSessions) {
     clock.SetVirtualTime(true);
     auto advance = [&](int ms) { clock.AdvanceTimeBy(std::chrono::milliseconds(ms)); clock.RunPending(); };
     struct Effect final : SurfaceProcessor {
-        bool supportsHlg = false;
+        bool supportsHlg = false, supportsCrop = false;
+        bool SupportsOutputCrop() const override { return supportsCrop; }
         int firstInput = 0, secondInput = 0;
         std::vector<Stream> streams, stopped;
         bool SupportsDynamicRange(DynamicRange range) const override { return supportsHlg && range == hlg; }
@@ -786,6 +813,22 @@ TEST(CameraHlgPreviewEffectIsQueriedAtSensorSizeAndSurvivesRetiringSessions) {
     retiring.clear();
     advance(500);
     CHECK(opened == 2 && processor->stopped.size() == 3);
+    options.viewPort = CameraViewPort{.aspectRatio={1,1}, .targetRotationDegrees=90};
+    processor->supportsCrop = true;
+    {
+        Camera cropped("0", options);
+        CHECK(opened == 3 && events.onOpened && events.onProcessedDisplayPreview);
+        if (!events.onOpened || !events.onProcessedDisplayPreview) return;
+        events.onOpened();
+        auto window = std::make_shared<int>(4);
+        auto* surface = window.get();
+        events.onProcessedDisplayPreview({surface}, {480,480}, 90, std::move(window));
+        CHECK((processor->streams.size() == 4 && processor->streams.back().size == input &&
+            processor->streams.back().outputCrop == kiln::ui::IntRect{80,0,560,480} &&
+            processor->streams.back().outputSize == kiln::ui::IntSize{480,480} && current.previewSize == input));
+    }
+    retiring.clear();
+    CHECK(processor->stopped.size() == 4);
 }
 
 
@@ -944,7 +987,9 @@ TEST(CameraSharedHlgUsesOneRetainedSensorInputForDisplayAndRecording) {
         int inputWindow = 0;
         std::optional<Stream> input, display, encoder;
         int sessions = 0, retired = 0, displays = 0, encoders = 0;
-        bool refuseInput = false;
+        bool refuseInput = false, supportsCrop = false, refuseTransform = false;
+        int updates = 0;
+        bool SupportsOutputCrop() const override { return supportsCrop; }
         struct Shared final : Session {
             Effect& parent;
             explicit Shared(Effect& effect) : parent(effect) {}
@@ -959,6 +1004,14 @@ TEST(CameraSharedHlgUsesOneRetainedSensorInputForDisplayAndRecording) {
                 slot = stream;
                 if (stream.targets == Target::Preview) ++parent.displays;
                 else ++parent.encoders;
+                return true;
+            }
+            bool UpdateOutputTransform(const Stream& stream) override {
+                auto& slot = stream.targets == Target::Preview ? parent.display : parent.encoder;
+                CHECK(slot && slot->size == stream.size && slot->output == stream.output && slot->outputCrop == stream.outputCrop);
+                if (parent.refuseTransform) return false;
+                slot = stream;
+                ++parent.updates;
                 return true;
             }
             void RemoveOutput(Target target) noexcept override {
@@ -991,6 +1044,7 @@ TEST(CameraSharedHlgUsesOneRetainedSensorInputForDisplayAndRecording) {
     bool delayEncoderRelease = false;
     CameraHost::Callbacks event;
     RecordingCallbacks recordEvent;
+    detail::CameraLayerTransforms recordTransforms{};
     detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> streams, const auto&) {
         ++queries;
         CHECK(streams.size() == 1 && streams[0].kind == CameraSessionStreamKind::ProcessedVideo &&
@@ -1009,9 +1063,10 @@ TEST(CameraSharedHlgUsesOneRetainedSensorInputForDisplayAndRecording) {
         },
         .close = [&](auto) { ++shuts; retiring = std::exchange(activeLease, {}); },
         .startRecording = [&](auto, const RecordingConfig& c, RecordingCallbacks cb) {
-            CHECK(c.hdrEncoder && c.hdrEncoder->range == hlg && c.compositor && !c.processor && c.size == sensor && c.orientationHint == 90);
+            CHECK(c.hdrEncoder && c.hdrEncoder->range == hlg && c.compositor && !c.processor && c.size == (processor->supportsCrop ? Size{718,720} : sensor) && c.orientationHint == 90);
             recordingStage = c.compositor;
-            if (!recordingStage || !recordingStage->SetEncoder({&codec}, c.encoderTransforms)) return std::uint64_t(0);
+            recordTransforms = c.encoderTransforms;
+            if (!recordingStage || !recordingStage->SetEncoder({&codec}, recordTransforms)) return std::uint64_t(0);
             recordEvent = std::move(cb);
             return std::uint64_t(3);
         },
@@ -1029,6 +1084,15 @@ TEST(CameraSharedHlgUsesOneRetainedSensorInputForDisplayAndRecording) {
             ++opens;
             event = std::move(callbacks);
             return std::uint64_t(1 + opens);
+        },
+        .setRecordingMirror = [&](auto, bool mirror) {
+            auto next = recordTransforms;
+            next[0].mirrorVertically = mirror;  // MP4 carries a quarter turn
+            return recordingStage && recordingStage->SetEncoder({&codec}, next);
+        },
+        .selectNamedRecordingCrop = [&](auto mime, auto name, Size desired, Size maximum, int fps) {
+            CHECK((mime == hd.mimeType && name == hd.codecName && desired == Size{720,720} && maximum == sensor && fps == 30));
+            return CameraHost::RecordingCropEncoder{hd.codecName,{718,720}};
         },
     });
     CameraOptions options{ .videoCapture = VideoCaptureOptions{}, .effects = {effect},
@@ -1098,4 +1162,28 @@ TEST(CameraSharedHlgUsesOneRetainedSensorInputForDisplayAndRecording) {
     const Camera refused("0", options);
     event.onOpened();
     CHECK(refused.State().error == CameraState::Error::StreamConfig && failure == 1 && shuts == 3 && configures == 2);
+    processor->refuseInput = false;
+    options.viewPort = CameraViewPort{.aspectRatio={1,1}};
+    { const Camera unsupported("0", options); CHECK(unsupported.State().error == CameraState::Error::StreamConfig && opens == 3); }
+    processor->supportsCrop = true;
+    delayEncoderRelease = false;
+    {
+        Camera cropped("0", options);
+        CHECK(opens == 4 && event.onOpened && event.onProcessedDisplayPreview);
+        if (!event.onOpened || !event.onProcessedDisplayPreview) return;
+        event.onOpened();
+        event.onProcessedDisplayPreview({&rotatedWindow}, {720,720}, 90, {});
+        auto clip = cropped.StartRecording({.file="shared-hlg-crop.mp4"}, false, {});
+        CHECK((clip.Active() && processor->display && processor->display->size == sensor && processor->display->outputSize == Size{720,720} &&
+            processor->display->outputCrop == kiln::ui::IntRect{280,0,1000,720} && processor->encoder &&
+            processor->encoder->size == sensor && processor->encoder->outputSize == Size{718,720} &&
+            processor->encoder->outputCrop == kiln::ui::IntRect{281,0,999,720}));
+        const int attachments = processor->encoders;
+        CHECK(cropped.SetVideoMirrorMode(MirrorMode::On) && processor->updates == 1 && processor->encoders == attachments);
+        processor->refuseTransform = true;
+        CHECK(!cropped.SetVideoMirrorMode(MirrorMode::Off) && cropped.VideoMirrorMode() == MirrorMode::On &&
+            processor->encoder && processor->encoder->outputMirroredVertically && clip.Active());
+        clip.Stop();
+    }
+    retiring.reset();
 }

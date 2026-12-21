@@ -45,12 +45,13 @@ namespace kiln::media::detail {
                 next.outputRotationDegrees = t[0].rotation;
                 next.outputMirrored = t[0].mirror;
                 next.outputMirroredVertically = t[0].mirrorVertically;
-                next.outputSize = next.size;
+                next.outputCrop = t[0].sensorCrop;
+                next.outputSize = next.outputCrop.Empty() ? next.size : next.outputCrop.GetSize();
                 if (t[0].rotation % 180 != 0) std::swap(next.outputSize.width, next.outputSize.height);
                 if (stream.output == output) {
                     if (!input.nativeWindow) return false;
                     if (stream.outputRotationDegrees == next.outputRotationDegrees && stream.outputMirrored == next.outputMirrored &&
-                            stream.outputMirroredVertically == next.outputMirroredVertically) return true;
+                            stream.outputMirroredVertically == next.outputMirroredVertically && stream.outputCrop == next.outputCrop) return true;
                     try { if (!effect->surfaceProcessor->UpdateOutputTransform(next)) return false; }
                     catch (...) { return false; }
                     stream = std::move(next);
@@ -97,15 +98,16 @@ namespace kiln::media::detail {
             ui::PlatformSurface Input(int slot) const override { return slot == 0 ? input : ui::PlatformSurface{}; }
             bool SetComposition(std::span<const CameraCompositionSettings>) override { return false; }
             bool SetPreview(ui::PlatformSurface s, const CameraLayerTransforms&) override {
-                return !s.nativeWindow && SetDisplay({}, {}, 0, false, {});
+                return !s.nativeWindow && SetDisplay({}, {}, 0, false, {}, {});
             }
-            bool SetDisplay(ui::PlatformSurface s, ui::IntSize size, int rotation, bool mirrored, std::shared_ptr<void> owner) override {
-                return Connect(0, s, size, rotation, mirrored, false, std::move(owner));
+            bool SetDisplay(ui::PlatformSurface s, ui::IntSize size, int rotation, bool mirrored,
+                            std::shared_ptr<void> owner, ui::IntRect crop) override {
+                return Connect(0, s, size, rotation, mirrored, false, std::move(owner), crop);
             }
             bool SetEncoder(ui::PlatformSurface s, const CameraLayerTransforms& t) override {
-                auto size = inputStream.size;
+                auto size = t[0].sensorCrop.Empty() ? inputStream.size : t[0].sensorCrop.GetSize();
                 if (t[0].rotation % 180 != 0) std::swap(size.width, size.height);
-                return Connect(1, s, size, t[0].rotation, t[0].mirror, t[0].mirrorVertically, {});
+                return Connect(1, s, size, t[0].rotation, t[0].mirror, t[0].mirrorVertically, {}, t[0].sensorCrop);
             }
 
             static CameraEffectTargets Target(std::size_t slot) {
@@ -119,12 +121,10 @@ namespace kiln::media::detail {
                 session->RemoveOutput(Target(slot));
             }
             bool Connect(std::size_t slot, ui::PlatformSurface s, ui::IntSize size, int rotation, bool mirror,
-                         bool mirrorVertically, std::shared_ptr<void> owner) {
+                         bool mirrorVertically, std::shared_ptr<void> owner, ui::IntRect crop) {
                 if (!s.nativeWindow) { Disconnect(slot); return true; }
                 auto& route = outputs[slot];
                 if (closed || route.attaching || s == input || s == outputs[1 - slot].output) return false;
-                Disconnect(slot);
-                if (closed) return false;
                 auto description = inputStream;
                 description.output = s;
                 description.targets = Target(slot);
@@ -132,6 +132,19 @@ namespace kiln::media::detail {
                 description.outputRotationDegrees = rotation;
                 description.outputMirrored = mirror;
                 description.outputMirroredVertically = mirrorVertically;
+                description.outputCrop = crop;
+                if (route.output == s && !crop.Empty()) {
+                    route.attaching = true;
+                    bool accepted = false;
+                    try { accepted = session->UpdateOutputTransform(description); }
+                    catch (...) {}
+                    route.attaching = false;
+                    const bool retired = std::exchange(route.discard, false) || closed;
+                    if (retired) Disconnect(slot);
+                    return accepted && !retired;
+                }
+                Disconnect(slot);
+                if (closed) return false;
                 route.output = s;
                 route.owner = std::move(owner);
                 route.attaching = true;
