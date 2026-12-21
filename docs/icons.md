@@ -35,6 +35,7 @@ void icons() {
 }
 ```
 
+<!-- prelude: fn search() {} -->
 ```rust
 m3::icon_button().icon(icons::SEARCH).describe("Search").on_click(|| search());
 m3::icon(icons::FAVORITE_FILLED).tint(argb(0xFFD02020)).size(32, 32);
@@ -68,6 +69,7 @@ static void logo(void* user) {
 
 In Rust, name the file:
 
+<!-- check: skip -->
 ```rust
 const LOGO: Icon = svg!("../icons/logo.svg");
 

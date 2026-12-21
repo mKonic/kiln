@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""docs-check [file.md...]: compiles the C++ and C code blocks in docs/ against the host build's
-headers (-fsyntax-only), so the docs keep up with the API.
+"""docs-check [file.md...]: compiles the C++, C and Rust code blocks in docs/ against the host
+build's headers and the Rust crate (without making code), so the docs keep up with the API.
 
 A block with its own #include lines is a whole file. Any other block is tried as top-level code,
 then as statements inside a function, after a prelude that includes kiln's headers (precompiled
@@ -108,6 +108,30 @@ def compile_ok(source: str, lang: str, flags, extra=()):
     return r.returncode == 0, r.stderr
 
 
+def rust_command():
+    """rustc with the kiln crate, checked first: what a Rust block compiles with."""
+    r = subprocess.run(['cargo', 'check', '--quiet', '--locked', '-p', 'kiln', '--all-features', '--message-format=json', '--manifest-path', str(ROOT / 'bindings/rust/Cargo.toml'),
+                        '--target-dir', str(ROOT / 'build/rust')], capture_output=True, text=True, env={**os.environ, 'KILN_LINKED': '1'})
+    if r.returncode != 0:
+        sys.exit('the Rust crate does not compile:\n' + r.stderr[-4000:])
+    libs = [f for line in r.stdout.splitlines() if (m := json.loads(line)).get('reason') == 'compiler-artifact' and m['target']['name'] == 'kiln'
+            for f in m['filenames'] if f.endswith('.rmeta')]
+    return ['rustc', '--edition=2021', '--crate-type=lib', '--emit=metadata', '-Awarnings', '--extern', f'kiln={libs[-1]}', '-L', str(ROOT / 'build/rust/debug/deps')]
+
+
+def rust_ok(rustc, context, code):
+    # As a file, else as statements. `use` lines work in both.
+    use = '' if 'use kiln::' in code else 'use kiln::*;\n'
+    for source in (use + context + '\n' + code, use + 'fn snippet() {\n' + context + '\n' + code + '\n}\n', use + 'fn snippet() {\n' + context + '\n' + code + ';\n}\n'):
+        d = tempfile.mkdtemp(dir=tmpdir)
+        (Path(d) / 'doc.rs').write_text(source)
+        r = subprocess.run([*rustc, '--out-dir', d, str(Path(d) / 'doc.rs')], capture_output=True, text=True)
+        if r.returncode == 0:
+            return True, ''
+        err = r.stderr
+    return False, err
+
+
 def main():
     global tmpdir
     files = [Path(a).resolve() for a in sys.argv[1:]] or sorted((ROOT / 'docs').glob('*.md'))
@@ -125,7 +149,9 @@ def main():
         """What is wrong with a block, or None."""
         md, lang, code, directives, line = block
         context = '\n'.join(d[len('prelude:'):].strip() for d in directives if d.startswith('prelude:'))
-        if '#include' in code:
+        if lang == 'rust':
+            ok, err = rust_ok(rustc, context, code)
+        elif '#include' in code:
             ok, err = compile_ok(code, lang, flags)
         elif lang == 'c':
             includes = '#include <kiln/kiln.h>\n#include <kiln/kiln_m3.h>\n'
@@ -151,7 +177,8 @@ def main():
         return f'{md.relative_to(ROOT)}:{line}: {lang} block does not compile\n{first}\n'
 
     todo = [(md, lang, code, directives, line) for md in files for lang, code, directives, line in blocks(md)
-            if lang in ('cpp', 'c') and 'check: skip' not in directives]
+            if lang in ('cpp', 'c', 'rust') and 'check: skip' not in directives]
+    rustc = rust_command() if any(b[1] == 'rust' for b in todo) else None
     failures, checked = 0, len(todo)
     with ThreadPoolExecutor(int(os.environ.get('CMAKE_BUILD_PARALLEL_LEVEL', 8))) as pool:
         for wrong in pool.map(check, todo):

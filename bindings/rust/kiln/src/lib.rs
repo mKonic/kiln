@@ -24,6 +24,9 @@ pub use kiln_sys as sys;
 #[macro_use]
 pub mod elements;
 pub use elements::*;
+/// The rest of the base layer: popups, dialogs, grids, gestures, transitions, brushes (generated from kiln_base.h).
+pub mod base_api;
+pub use base_api::*;
 pub mod icons;
 pub mod m3;
 pub mod material3;
@@ -221,6 +224,18 @@ pub fn here() -> sys::kiln_key {
 }
 pub fn key_int(v: i64) -> sys::kiln_key { sys::kiln_key { value: (v as u64).wrapping_mul(0x9E3779B97F4A7C15).wrapping_add(1), explicit_key: true } }
 pub fn key_str(s: &str) -> sys::kiln_key { sys::kiln_key { value: fnv(s) | 1, explicit_key: true } }
+
+/// The number a [`key_int`] key was made of.
+pub fn key_to_int(k: sys::kiln_key) -> i64 { k.value.wrapping_sub(1).wrapping_mul(0xF1DE83E19937733D) as i64 }
+
+/// What says which content is meant: a number, a string, or a key.
+pub trait ToKey { fn to_key(self) -> sys::kiln_key; }
+impl ToKey for sys::kiln_key { fn to_key(self) -> sys::kiln_key { self } }
+impl ToKey for i64 { fn to_key(self) -> sys::kiln_key { key_int(self) } }
+impl ToKey for i32 { fn to_key(self) -> sys::kiln_key { key_int(self as i64) } }
+impl ToKey for usize { fn to_key(self) -> sys::kiln_key { key_int(self as i64) } }
+impl ToKey for bool { fn to_key(self) -> sys::kiln_key { key_int(self as i64) } }
+impl ToKey for &str { fn to_key(self) -> sys::kiln_key { key_str(self) } }
 
 /// `key(k) { content }`: content with its own identity (items in a loop).
 pub fn key(k: sys::kiln_key, content: impl IntoCallback<sys::kiln_fn>) {

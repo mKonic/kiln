@@ -106,13 +106,104 @@ namespace kpp {
         const kiln_shape* m_P;
     };
 
+    namespace detail {
+        // What an element's settings point to, kept until it has shown.
+        class Keep {
+            struct Node { std::unique_ptr<Node> next; virtual ~Node() = default; };
+            template<typename T> struct Of : Node { explicit Of(T&& v) : value(std::move(v)) {} T value; };
+        public:
+            template<typename T> T* put(T v) {
+                auto n = std::make_unique<Of<T>>(std::move(v));
+                T* p = &n->value;
+                n->next = std::move(m_First);
+                m_First = std::move(n);
+                return p;
+            }
+            const char* str(Words w) { return w.c_str() ? put(std::move(w))->c_str() : nullptr; }
+            const kiln_shape* shape(ShapeArg s) { return put(std::move(s))->get(); }
+            template<typename S> const kiln_text_style* style(S s) { return put(std::move(s))->get(); }
+            const char* const* strs(std::vector<std::string> v) {
+                const auto* kept = put(std::move(v));
+                std::vector<const char*> p;
+                for (const auto& s : *kept) p.push_back(s.c_str());
+                return list(std::move(p));
+            }
+            template<typename B> auto all(std::vector<B> v) {
+                const auto* kept = put(std::move(v));
+                std::vector<std::remove_cvref_t<decltype(*kept->front().get())>> p;
+                for (const auto& b : *kept) p.push_back(*b.get());
+                return list(std::move(p));
+            }
+            template<typename T> const T* list(std::vector<T> v) { return put(std::move(v))->data(); }
+        private:
+            std::unique_ptr<Node> m_First;
+        };
+        // Puts a callback in place of the one there.
+        template<typename C> void put(C& slot, Callback<std::type_identity_t<C>> v) {
+            if (slot.drop) slot.drop(slot.user);
+            slot = v.release();
+        }
+        template<typename O> O init(void (*f)(O*)) { O o; f(&o); return o; }
+    }
+
+    // A C struct made with chained settings (MarqueeOptions, TapGestures, ...), and what it points to.
+    template<typename T, void (*Init)(T*)>
+    class Builder {
+    public:
+        using C = T;
+        Builder() : m_Keep(std::make_shared<detail::Keep>()) { Init(&m_C); }
+        // The struct, for C; valid as long as this is.
+        const T& c() const { return m_C; }
+        const std::shared_ptr<detail::Keep>& kept() const { return m_Keep; }
+    protected:
+        detail::Keep& keep() { return *m_Keep; }
+        T m_C;
+    private:
+        std::shared_ptr<detail::Keep> m_Keep;
+    };
+    // A struct setting: from a Builder, a function that returned the struct, or a pointer that
+    // outlives the call. {}: the defaults.
+    template<typename T>
+    class Built {
+    public:
+        Built() = default;
+        Built(const T& v) : m_C(v), m_P(nullptr), m_Own(true) {}
+        Built(const T* p) : m_P(p) {}
+        template<typename B> requires std::same_as<typename B::C, T>
+        Built(const B& b) : m_C(b.c()), m_P(nullptr), m_Keep(b.kept()), m_Own(true) {}
+        const T* get() const { return m_Own ? &m_C : m_P; }
+    private:
+        T m_C;
+        const T* m_P = nullptr;
+        std::shared_ptr<detail::Keep> m_Keep;
+        bool m_Own = false;
+    };
+    template<typename T>
+    class BuiltList {
+    public:
+        BuiltList() = default;
+        BuiltList(std::initializer_list<Built<T>> v) : BuiltList(std::vector<Built<T>>(v)) {}
+        BuiltList(std::vector<Built<T>> v) : m_Own(std::move(v)) { for (const auto& b : m_Own) m_C.push_back(*b.get()); }
+        const T* data() const { return m_C.data(); }
+        size_t size() const { return m_C.size(); }
+    private:
+        std::vector<Built<T>> m_Own;
+        std::vector<T> m_C;
+    };
+
+    template<typename D> class Chain;
+}
+#include <kiln/kiln_base_settings.hpp>
+namespace kpp {
+
     // --- Settings every element has -------------------------------------------------------------
 
     // The settings every element and Modifier shares. Their order matters: each applies inside the
     // one before it, so padding(8).background(c) leaves the padding clear and background(c).padding(8)
     // colours it.
     template<typename D>
-    class Chain {
+    class Chain : public MoreSettings<D> {
+        friend class MoreSettings<D>;
         using R = std::conditional_t<std::same_as<D, Modifier>, Modifier, D&>;
     public:
         // Settings kept apart, after the ones so far.
@@ -303,34 +394,6 @@ namespace kpp {
     };
 
     // --- What an element is made of -------------------------------------------------------------
-
-    namespace detail {
-        // What an element's settings point to, kept until it has shown.
-        class Keep {
-            struct Node { std::unique_ptr<Node> next; virtual ~Node() = default; };
-            template<typename T> struct Of : Node { explicit Of(T&& v) : value(std::move(v)) {} T value; };
-        public:
-            template<typename T> T* put(T v) {
-                auto n = std::make_unique<Of<T>>(std::move(v));
-                T* p = &n->value;
-                n->next = std::move(m_First);
-                m_First = std::move(n);
-                return p;
-            }
-            const char* str(Words w) { return w.c_str() ? put(std::move(w))->c_str() : nullptr; }
-            const kiln_shape* shape(ShapeArg s) { return put(std::move(s))->get(); }
-            const kiln_text_style* style(StyleArg s) { return put(std::move(s))->get(); }
-            template<typename T> const T* list(std::vector<T> v) { return put(std::move(v))->data(); }
-        private:
-            std::unique_ptr<Node> m_First;
-        };
-        // Puts a callback in place of the one there.
-        template<typename C> void put(C& slot, Callback<std::type_identity_t<C>> v) {
-            if (slot.drop) slot.drop(slot.user);
-            slot = v.release();
-        }
-        template<typename O> O init(void (*f)(O*)) { O o; f(&o); return o; }
-    }
 
     template<typename D>
     class Element : public Chain<D> {

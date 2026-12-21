@@ -1,0 +1,157 @@
+#pragma once
+
+// Gestures, drag and drop, semantics and predictive back as callbacks and values, for languages without coroutines: the
+// C API, kiln++ and Rust are generated from these. They remember their callbacks, so the newest ones
+// run without a gesture starting over; call them inside content. In C++ the pointerInput functions
+// (Gestures.h) can do more.
+
+#include <kiln/Function.h>
+
+#include "kiln/Internal.h"
+#include "kiln/foundation/AnchoredDraggable.h"
+#include "kiln/foundation/Gestures.h"
+#include "kiln/foundation/Scroll.h"
+#include "kiln/ui/Back.h"
+#include "kiln/ui/Semantics.h"
+
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace kiln::foundation {
+
+    // detectTapGestures. Positions are px in the element.
+    struct TapGestures {
+        kiln::Function<void(Offset)> onPress;            // down
+        kiln::Function<void(bool released)> onPressEnd;  // up (true), or the press became something else
+        kiln::Function<void(Offset)> onTap;              // with onDoubleTap: once a second tap did not follow
+        kiln::Function<void(Offset)> onDoubleTap;
+        kiln::Function<void(Offset)> onLongPress;
+    };
+    Modifier DetectTaps(Modifier m, TapGestures gestures);
+
+    // detectDragGestures: from the moment the finger has moved far enough to mean it.
+    struct DragGestures {
+        std::optional<Orientation> orientation;   // unset: any direction
+        bool afterLongPress = false;              // only after a long press
+        kiln::Function<void(Offset)> onDragStart;                       // where it started
+        kiln::Function<void(Offset amount, Offset position)> onDrag;    // moved by, and is now at
+        kiln::Function<void()> onDragEnd;
+        kiln::Function<void()> onDragCancel;
+    };
+    Modifier DetectDrags(Modifier m, DragGestures gestures);
+
+    // detectTransformGestures: pan, zoom and turn with one or more fingers. panZoomLock: a gesture that
+    // starts as a pan or zoom does not turn.
+    Modifier DetectTransforms(Modifier m, kiln::Function<void(Offset centroid, Offset pan, float zoom, float rotation)> onGesture, bool panZoomLock = false);
+
+    // One pointer (finger, mouse, pen) of an event.
+    struct PointerSample {
+        std::int64_t id = 0;
+        ui::PointerType type = ui::PointerType::Touch;
+        Offset position;            // px in the element
+        Offset previousPosition;
+        bool pressed = false;
+        bool previousPressed = false;
+        bool consumed = false;      // something else used it already
+        float pressure = 1;
+        std::int64_t uptimeMillis = 0;
+        Offset scrollDelta;         // of a mouse wheel
+    };
+    // Every pointer event the element gets. `onEvent` returns whether it used the event: then nothing
+    // else does.
+    Modifier OnPointerEvents(Modifier m, kiln::Function<bool(ui::PointerEventType type, const std::vector<PointerSample>& pointers)> onEvent);
+
+    // rememberScrollableState: something scrolled by hand; `consume` gets the distance and returns how
+    // much of it was used. `consume` may change from one run to the next.
+    ScrollableState& RememberScrollable(kiln::Function<float(float)> consume, rt::Key key = {});
+
+    // --- Drag and drop ---------------------------------------------------------------------------
+
+    struct DropEvent {
+        Offset position;                     // px in the window
+        std::vector<std::string> mimeTypes;
+        std::string text;                    // what was dropped (onDrop only)
+        std::vector<std::string> uris;       // readable until the app stops, when dropped from another app
+    };
+    struct DropTarget {
+        std::vector<std::string> mimeTypes;  // what it takes ("text/plain", "image/*"); empty: anything
+        kiln::Function<void(const DropEvent&)> onStarted;   // something it takes is being dragged
+        kiln::Function<void(const DropEvent&)> onEntered;
+        kiln::Function<void(const DropEvent&)> onMoved;
+        kiln::Function<void(const DropEvent&)> onExited;
+        kiln::Function<void(const DropEvent&)> onEnded;
+        kiln::Function<bool(const DropEvent&)> onDrop;      // whether it took it
+    };
+    Modifier DropsInto(Modifier m, DropTarget target);
+
+    struct DragSource {
+        std::string text;
+        std::vector<std::string> uris;
+        std::string label;                   // for screen readers
+        bool otherApps = false;              // may be dropped into other apps (which may read `uris`)
+    };
+    // Dragged with a long press; `data` says what, when it starts. The element is its own picture.
+    Modifier DragsOut(Modifier m, kiln::Function<DragSource()> data);
+
+    // --- For screen readers and tests ----------------------------------------------------------------
+
+    struct SemanticsAction {
+        std::string label;
+        kiln::Function<bool()> action;       // whether it did it
+    };
+    // Modifier.semantics as values: what is set here is set on the element.
+    struct SemanticsProperties {
+        std::optional<std::string> contentDescription, stateDescription, paneTitle, error, hint, testTag;
+        ui::Role role = ui::Role::None;
+        bool heading = false;
+        bool disabled = false;
+        bool hidden = false;                 // not there for a screen reader
+        std::optional<bool> selected;
+        std::optional<int> toggleableState;  // 0 off, 1 on, 2 in between
+        std::optional<ui::LiveRegionMode> liveRegion;   // changes are read out
+        std::optional<float> traversalIndex;
+        std::optional<bool> isTraversalGroup;
+        std::optional<std::string> onClickLabel, onLongClickLabel;
+        kiln::Function<bool()> onClick, onLongClick, onDismiss, onExpand, onCollapse;
+        std::vector<SemanticsAction> customActions;
+        bool mergeDescendants = false;       // one thing with all inside it
+        bool clearDescendants = false;       // what is inside is not there (clearAndSetSemantics)
+    };
+    Modifier SemanticsOf(Modifier m, SemanticsProperties properties);
+
+    // --- Back --------------------------------------------------------------------------------------
+
+    // PredictiveBackHandler: `onProgress` follows the finger, then onBack or onCancel ends it. The back
+    // button calls onBack alone.
+    void PredictiveBack(bool enabled, kiln::Function<void(ui::BackEvent)> onProgress, kiln::Function<void()> onBack, kiln::Function<void()> onCancel = {});
+
+    // --- Anchored dragging ---------------------------------------------------------------------------
+
+    // Where a value sits, px.
+    struct DragAnchor {
+        int value = 0;
+        float position = 0;
+    };
+    // AnchoredDraggableState with numbers for values: something dragged between a few places.
+    class AnchoredDrag {
+    public:
+        explicit AnchoredDrag(int initial) : m_State(initial) {}
+        // Unspecified (NaN) before there are anchors.
+        float Offset() const { return m_State.Offset(); }
+        int CurrentValue() const { return m_State.CurrentValue(); }
+        int SettledValue() const { return m_State.SettledValue(); }
+        int TargetValue() const { return m_State.TargetValue(); }
+        bool IsAnimationRunning() const { return m_State.IsAnimationRunning(); }
+        // The places, once their sizes are known (onSizeChanged).
+        void SetAnchors(const std::vector<DragAnchor>& anchors);
+        rt::Task<> SnapTo(int target) { return m_State.SnapTo(target); }
+        rt::Task<> AnimateTo(int target) { return m_State.AnimateTo(target); }
+        KILN_INTERNAL AnchoredDraggableState<int>& State() { return m_State; }
+    private:
+        AnchoredDraggableState<int> m_State;
+    };
+    AnchoredDrag& RememberAnchoredDrag(int initial, rt::Key key = {});
+    Modifier AnchoredDraggableBy(Modifier m, AnchoredDrag& state, Orientation orientation, bool enabled = true, bool reverseDirection = false);
+
+}

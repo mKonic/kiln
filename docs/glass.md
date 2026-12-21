@@ -63,13 +63,21 @@ void more_menu() {
 ```
 
 ```rust
-glass::menu(open.get(), move || glass::button().label("More").on_click(move || open.set(true)))
-    .on_dismiss(move || open.set(false))
-    .content(|| glass::menu_item("Delete").destructive().on_click(|| delete()));
+use kiln::glass::{Corners, Look, Style};
+use kiln::*;
 
-let mut look = Look::clear();
-look.edge = 20.0;
-stack().size(80, 80).glass(Style::new().look(look), Corners::Pill);
+fn remove_note() {}
+
+fn more_menu() {
+    let open = remember_state(false);
+    glass::menu(open.get(), move || glass::button().label("More").on_click(move || open.set(true)))
+        .on_dismiss(move || open.set(false))
+        .content(|| glass::menu_item("Delete").destructive().on_click(remove_note));
+
+    let mut look = Look::clear();
+    look.edge = 20.0;
+    stack().size(80, 80).glass(Style::new().look(look), Corners::Pill);
+}
 ```
 
 ## The look

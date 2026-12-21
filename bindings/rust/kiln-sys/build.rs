@@ -22,6 +22,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=KILN_LINKED");
     let linked = std::env::var_os("KILN_LINKED").is_some();
     println!("cargo:rerun-if-changed={}", root.join("include/kiln/kiln.h").display());
+    println!("cargo:rerun-if-changed={}", root.join("include/kiln/kiln_base.h").display());
     println!("cargo:rerun-if-changed={}", root.join("include/kiln/kiln_m3.h").display());
     println!("cargo:rerun-if-changed={}", root.join("include/kiln/kiln_glass.h").display());
     let glass = std::env::var_os("CARGO_FEATURE_GLASS").is_some();

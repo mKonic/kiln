@@ -6,6 +6,13 @@ use crate::{here, sys, CStrBuf, IntoCallback, Modifier};
 
 crate::__kiln_callback!(sys::kiln_glass_fn_color, (a0: sys::kiln_color) -> ());
 
+/// What a `*mut sys::kiln_glass_ink` can do.
+pub trait InkMethods: Copy {
+    fn get(self) -> sys::kiln_color;
+}
+impl InkMethods for *mut sys::kiln_glass_ink {
+    fn get(self) -> sys::kiln_color { unsafe { sys::kiln_glass_ink_get(self) } }
+}
 #[track_caller]
 pub fn look_clear() -> sys::kiln_glass_look {
     let mut out: sys::kiln_glass_look = Default::default();
@@ -163,7 +170,4 @@ pub fn local_bar_look_current() -> *const sys::kiln_glass_look {
 #[track_caller]
 pub fn local_bar_look_provide(value: *const sys::kiln_glass_look, content: impl IntoCallback<sys::kiln_fn>) {
     unsafe { sys::kiln_glass_local_bar_look_provide(here(), value, content.into_callback()) }
-}
-pub fn ink_get(this: *const sys::kiln_glass_ink) -> sys::kiln_color {
-    unsafe { sys::kiln_glass_ink_get(this) }
 }

@@ -327,10 +327,6 @@ KILN_API void kiln_glass_style_init(kiln_glass_style* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassStyle{}, s); } KILN_CAPI_CATCH()
 }
-KILN_API void kiln_corner_shape_init(kiln_corner_shape* s) {
-    if (!s) return;
-    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::CornerShape{}, s); } KILN_CAPI_CATCH()
-}
 KILN_API void kiln_glass_button_options_init(kiln_glass_button_options* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::glass::GlassButtonOptions{}, s); } KILN_CAPI_CATCH()

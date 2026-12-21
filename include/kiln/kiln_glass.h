@@ -6,7 +6,7 @@
 #ifndef KILN_GLASS_H
 #define KILN_GLASS_H
 
-#include <kiln/kiln.h>
+#include <kiln/kiln_base.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -19,7 +19,6 @@ typedef struct kiln_glass_ink kiln_glass_ink;
 /* Structs */
 typedef struct kiln_glass_look kiln_glass_look;
 typedef struct kiln_glass_style kiln_glass_style;
-typedef struct kiln_corner_shape kiln_corner_shape;
 typedef struct kiln_glass_button_options kiln_glass_button_options;
 typedef struct kiln_glass_slider_options kiln_glass_slider_options;
 typedef struct kiln_glass_menu_options kiln_glass_menu_options;
@@ -62,15 +61,6 @@ struct kiln_glass_style {
     bool visible;
 };
 KILN_API void kiln_glass_style_init(kiln_glass_style* s);
-struct kiln_corner_shape {
-    size_t size;
-    float top_start;
-    float top_end;
-    float bottom_end;
-    float bottom_start;
-    float percent;
-};
-KILN_API void kiln_corner_shape_init(kiln_corner_shape* s);
 struct kiln_glass_button_options {
     size_t size;
     const kiln_glass_style* style;   /* NULL: the default */

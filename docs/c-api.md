@@ -5,7 +5,7 @@ kiln has three ways in:
 | API | Header | For |
 |---|---|---|
 | C++ | `kiln/kiln.hpp` and the module headers | Apps built in the kiln tree, with the whole toolkit |
-| C | `kiln/kiln.h`, `kiln/kiln_m3.h` | C, other languages, and apps built against the AAR |
+| C | `kiln/kiln.h`, `kiln/kiln_base.h`, `kiln/kiln_m3.h` | C, other languages, and apps built against the AAR |
 | kiln++ | `kiln/kilnpp.hpp`, `kiln/kiln_m3.hpp` | C++ apps, in the style of the Rust crate; works against the AAR |
 
 The C API and kiln++ are what the [AAR](android.md#build-with-gradle) ships. They cover
@@ -234,3 +234,70 @@ While `kiln run` is running, a saved change builds the app and starts it again w
 
 [A larger example](https://github.com/mKonic/kiln/tree/master/bindings/rust/kiln/examples), a notes
 app, runs on the desktop with `cargo run --example notes` in `bindings/rust`.
+
+## Popups, gestures and effects
+
+`kiln/kiln_base.h` has what C++ apps get from kiln's foundation: flow, grid and flex layouts,
+popups and dialogs, animated visibility and content, gradients, shadows, blur, lighting, gestures,
+drag and drop, window insets, and what screen readers are told. `kiln/kilnpp.hpp` and the Rust
+crate include it. The same content in each language:
+
+```c
+#include <kiln/kiln_base.h>
+
+#include <math.h>
+
+static void tapped(void* user, kiln_offset at) { (void)user; (void)at; }
+static void chips(void* user) {
+    (void)user;
+    for (int i = 0; i < 5; i++) kiln_spacer(kiln_key_int(i), kiln_mod_size(NULL, 60, 24));
+}
+static void content(void* user) {
+    (void)user;
+    const kiln_arrangement gap = { KILN_ARRANGE_SPACED_BY, 8, NAN };
+    kiln_flow_row(KILN_HERE, NULL, gap, gap, -1, KILN_FN(chips, NULL), NULL);
+
+    const kiln_color colors[] = { KILN_ARGB(0xffd0bcff), KILN_ARGB(0xff6750a4) };
+    const kiln_offset from = { 0, 0 }, to = { 0, 300 };
+    kiln_tap_gestures taps;
+    kiln_tap_gestures_init(&taps);
+    taps.on_double_tap.call = tapped;
+    kiln_modifier* m = kiln_mod_size(NULL, 100, 100);
+    m = kiln_mod_background_brush(m, kiln_brush_linear_gradient(colors, 2, from, to, KILN_TILE_MODE_CLAMP, NULL, 0), NULL, 1);
+    kiln_spacer(KILN_HERE, kiln_mod_detect_taps(KILN_HERE, m, &taps));
+}
+```
+
+```cpp
+#include <kiln/kilnpp.hpp>
+
+void content() {
+    kpp::flow_row().horizontal(kpp::Arrange::gap(8)).vertical(kpp::Arrange::gap(8)).content([] {
+        for (int i = 0; i < 5; i++) kpp::spacer().size(60, 24);
+    });
+    kpp::spacer().size(100)
+        .background_brush(kpp::brush_linear_gradient({ 0xffd0bcff, 0xff6750a4 }, { 0, 0 }, { 0, 300 }))
+        .detect_taps(kpp::TapGestures().on_double_tap([](kiln_offset) {}));
+}
+```
+
+```rust
+use kiln::*;
+
+fn content() {
+    flow_row().horizontal(Arrange::Gap(8.0)).vertical(Arrange::Gap(8.0)).content(|| {
+        for _ in 0..5 { spacer().size(60, 24); }
+    });
+    let from = sys::kiln_offset { x: 0.0, y: 0.0 };
+    let to = sys::kiln_offset { x: 0.0, y: 300.0 };
+    spacer().size(100, 100)
+        .background_brush(brush_linear_gradient(&[argb(0xffd0bcff), argb(0xff6750a4)], from, to))
+        .detect_taps(TapGestures::new().on_double_tap(|_at| {}));
+}
+```
+
+* Structs with settings are made by chaining in kiln++ and Rust: `MarqueeOptions().iterations(3)`,
+  `MarqueeOptions::new().iterations(3)`.
+* In Rust, a function whose last parameters have defaults comes twice: `fade_in()` and
+  `fade_in_with(..)` with all of them.
+* Settings that remember something (gestures, drag and drop) take a key in C.

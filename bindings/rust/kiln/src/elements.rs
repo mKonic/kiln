@@ -47,6 +47,23 @@ impl Keep {
         self.0.push(Box::new(v));
         p
     }
+    pub fn strs(&mut self, v: &[&str]) -> *const *const std::ffi::c_char {
+        let p: Vec<_> = v.iter().map(|s| self.str(s)).collect();
+        self.list(&p)
+    }
+    /// A struct made with chained settings, and what it points to.
+    pub fn built<B: Built>(&mut self, b: impl Into<B>) -> *const B::C {
+        let (c, keep) = b.into().parts();
+        self.0.push(Box::new(keep));
+        self.put(c)
+    }
+    pub fn all<B: Built>(&mut self, v: impl IntoIterator<Item = B>) -> (*const B::C, usize) {
+        let all: Vec<B::C> = v.into_iter().map(|b| { let (c, keep) = b.parts(); self.0.push(Box::new(keep)); c }).collect();
+        let n = all.len();
+        let p = all.as_ptr();
+        self.0.push(Box::new(all));
+        (p, n)
+    }
     pub fn str(&mut self, s: impl AsRef<str>) -> *const std::ffi::c_char {
         let c = CStrBuf::new(s.as_ref());
         let p = c.ptr();
@@ -65,6 +82,28 @@ impl Keep {
         self.0.push(Box::new(s));
         p
     }
+}
+
+/// A C struct made with chained settings.
+#[doc(hidden)]
+pub trait Built { type C: 'static; fn parts(self) -> (Self::C, Keep); }
+#[macro_export]
+#[doc(hidden)]
+macro_rules! __kiln_built {
+    ($name:ident $c:ident $init:ident $($settings:tt)*) => {
+        #[doc = concat!("`", stringify!($c), "` with its defaults, and settings to change them.")]
+        pub struct $name(pub $crate::sys::$c, $crate::elements::Keep);
+        impl Default for $name { fn default() -> Self { Self::new() } }
+        impl From<$crate::sys::$c> for $name { fn from(c: $crate::sys::$c) -> Self { $name(c, Default::default()) } }
+        impl $crate::elements::Built for $name {
+            type C = $crate::sys::$c;
+            fn parts(self) -> (Self::C, $crate::elements::Keep) { (self.0, self.1) }
+        }
+        impl $name {
+            pub fn new() -> Self { $name($crate::elements::init($crate::sys::$init), Default::default()) }
+            $($settings)*
+        }
+    };
 }
 
 /// A C struct with its defaults.

@@ -79,3 +79,26 @@ kpp::VolitionRegistration kpp_volition_register() {
         },
     });
 }
+
+// The generated base layer: elements, settings, builders and brushes.
+std::string kpp_base_log;
+int kpp_base_page = 1;
+void kpp_base_content() {
+    kpp::column().content([] {
+        kpp::flow_row().horizontal(kpp::Arrange::gap(5)).vertical(kpp::Arrange::gap(2)).content([] {
+            for (int i = 0; i < 3; i++) kpp::spacer().size(40, 10).test_tag("kflow" + std::to_string(i));
+        }).width(100);
+        kpp::flex_box([](kpp::FlexBoxScope s) { s.gap(10); }).width(100).content([] {
+            kpp::spacer().height(10).flex([](kpp::FlexScope s) { s.grow(1); }).test_tag("kflex-wide");
+            kpp::spacer().size(30, 10).test_tag("kflex-fixed");
+        });
+        kpp::spacer().size(40).background_brush(kpp::brush_linear_gradient({ 0xffff0000, 0xff0000ff }, { 0, 0 }, { 40, 0 }), kpp::shapes::rounded(8))
+            .drop_shadow(kpp::shapes::rounded(8), kpp::Shadow().radius(4)).blur(2)
+            .detect_taps(kpp::TapGestures().on_tap([](kiln_offset at) { kpp_base_log += "tap " + std::to_string(int(at.x)) + ";"; })
+                             .on_double_tap([](kiln_offset) { kpp_base_log += "double;"; }))
+            .semantics(kpp::SemanticsProperties().heading(true).state_description("resting")).test_tag("kgesture").basic_marquee(kpp::MarqueeOptions().iterations(3));
+        kpp::animated_content(kpp::Key(kpp_base_page)).content([](kiln_key k) { kpp::spacer().size(10).test_tag("kpage " + std::to_string(kiln_key_to_int(k))); });
+        kpp::popup().alignment(kpp::Alignment::Center).clipping_enabled(true).content([] { kpp::spacer().size(20).test_tag("kpopup"); });
+        kpp::animated_visibility_with(true).enter(kpp::fade_in()).content([] { kpp::spacer().size(10).test_tag("kvisible"); });
+    });
+}

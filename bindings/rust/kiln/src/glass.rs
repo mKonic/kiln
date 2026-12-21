@@ -104,7 +104,7 @@ impl Corners {
 pub struct Ink(*mut sys::kiln_glass_ink);
 impl Ink {
     /// Content that asks runs again when it changes.
-    pub fn get(&self) -> sys::kiln_color { api::ink_get(self.0) }
+    pub fn get(&self) -> sys::kiln_color { api::InkMethods::get(self.0) }
 }
 #[track_caller]
 pub fn remember_ink(style: Style) -> Ink { Ink(api::remember_ink(&style.c())) }

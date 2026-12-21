@@ -177,7 +177,7 @@ fn check() -> Result<()> {
     ui::status("Checking the generated bindings");
     ui::output(Command::new(root.join("tools/gen-capi")).arg("--check").current_dir(&root))?;
     ui::status("Checking the Rust crate with every feature");
-    ui::output(Command::new("cargo").args(["check", "--quiet", "--locked", "-p", "kiln", "--all-features", "--manifest-path"]).arg(root.join("bindings/rust/Cargo.toml"))
+    ui::output(Command::new("cargo").args(["check", "--quiet", "--locked", "-p", "kiln", "--all-features", "--examples", "--manifest-path"]).arg(root.join("bindings/rust/Cargo.toml"))
         .arg("--target-dir").arg(root.join("build/rust")).env("KILN_LINKED", "1").env("RUSTFLAGS", "-Dwarnings"))?;
     ui::status("Testing the kiln program");
     ui::output(Command::new("cargo").args(["test", "--quiet", "--locked", "--manifest-path"]).arg(root.join("toolkit/Cargo.toml")).arg("--target-dir").arg(root.join("build/toolkit")))?;
@@ -321,7 +321,7 @@ fn aar(abis: &[Abi], out: &Path) -> Result<()> {
     let include = modules.join("kiln/include/kiln");
     std::fs::create_dir_all(&include)?;
     // The headers of the C ABI and kiln++ (kiln.hpp is the in-tree C++ API's entry: not shipped).
-    for header in ["kiln.h", "kiln_icons.h", "kiln_m3.h", "kilnpp.hpp", "kilnpp_elements.hpp", "kiln_m3.hpp", "kilnpp_m3.hpp"] {
+    for header in ["kiln.h", "kiln_icons.h", "kiln_base.h", "kiln_m3.h", "kilnpp.hpp", "kilnpp_elements.hpp", "kiln_base_settings.hpp", "kiln_base.hpp", "kiln_m3.hpp", "kilnpp_m3.hpp"] {
         std::fs::copy(root.join("include/kiln").join(header), include.join(header))?;
     }
     // The version script an app's library links with: it exports JNI_OnLoad alone, so the linker

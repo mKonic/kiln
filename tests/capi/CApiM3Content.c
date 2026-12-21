@@ -98,7 +98,7 @@ static void bar_rows(void* user, kiln_lazy_scope* scope) {
 }
 static void bar_body(void* user) {
     (void)user;
-    kiln_m3_fn_to_bool always = { NULL, NULL, NULL };
+    kiln_fn_to_bool always = { NULL, NULL, NULL };
     kiln_m3_top_app_bar_scroll_behavior* behavior =
         kiln_m3_top_app_bar_defaults_enter_always_scroll_behavior(KILN_HERE, NULL, always, NULL, NULL, always);
     capi_bar_offset = kiln_m3_top_app_bar_state_height_offset(kiln_m3_top_app_bar_scroll_behavior_state(behavior));

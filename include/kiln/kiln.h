@@ -142,6 +142,7 @@ typedef struct kiln_border_stroke { float width; kiln_color color; } kiln_border
 typedef struct kiln_dp_size { float width, height; } kiln_dp_size;
 typedef struct kiln_dp_offset { float x, y; } kiln_dp_offset;
 typedef struct kiln_int_size { int32_t width, height; } kiln_int_size;
+typedef struct kiln_int_offset { int32_t x, y; } kiln_int_offset;
 typedef struct kiln_rect { float left, top, right, bottom; } kiln_rect;
 typedef struct kiln_offset { float x, y; } kiln_offset;   /* px */
 typedef struct kiln_size { float width, height; } kiln_size;   /* px */
@@ -187,6 +188,8 @@ static inline kiln_key kiln_key_int(int64_t v) {
     return k;
 }
 static inline kiln_key kiln_key_str(const char* s) { kiln_key k = { kiln_hash_str_(s) | 1u, true }; return k; }
+/* The number a kiln_key_int key was made of: what crossfade's and animated_content's callbacks show. */
+static inline int64_t kiln_key_to_int(kiln_key k) { return (int64_t)((k.value - 1) * 0xF1DE83E19937733Dull); }
 /* The key of a call at this line. Two calls on one line need kiln_key_int / _str. */
 #define KILN_HERE kiln_key_at(__FILE__, __LINE__, 0)
 

@@ -15,6 +15,7 @@
 #include "kiln/material3/MaterialTheme.h"
 #include "kiln/ui/ActivityIntent.h"
 #include "kiln/ui/Back.h"
+#include "kiln/ui/DragAndDrop.h"
 #include "kiln/ui/Semantics.h"
 #include "kiln/ui/Volition.h"
 #include "kiln/media/Camera.h"
@@ -70,6 +71,11 @@ extern "C" {
     float capi_bar_height_offset(void);
     extern int capi_volition_dropped;
     kiln_volition_registration* capi_volition_register(void);
+    extern char capi_base_log[512];
+    extern bool capi_base_popup;
+    extern int64_t capi_base_page;
+    extern kiln_anchored_drag_state* capi_base_sheet;
+    void capi_base(void*);
 }
 
 extern int kpp_effect_runs, kpp_disposals;
@@ -77,6 +83,9 @@ extern std::string kpp_field_text;
 void kpp_content();
 void kpp_glass_content();
 void kpp_settings_content();
+extern std::string kpp_base_log;
+extern int kpp_base_page;
+void kpp_base_content();
 
 namespace {
     struct WithFakeText { test::FakeText text; };
@@ -156,6 +165,22 @@ namespace {
             for (int i = 1; i <= steps; ++i) { t += 16; send(ui::PointerEventType::Move, y0 + (y1 - y0) * float(i) / float(steps), true); }
             t += 16;
             send(ui::PointerEventType::Release, y1, false);
+        }
+        // A press and release in the middle of a tagged node.
+        void Tap(const std::string& tag, int heldFrames = 1) {
+            const ui::LayoutNode* n = Find(owner.Root(), tag);
+            CHECK(n != nullptr);
+            if (!n) return;
+            const ui::Offset at{ n->PositionInRoot().x + float(n->Size().width) / 2, n->PositionInRoot().y + float(n->Size().height) / 2 };
+            for (const bool down : { true, false }) {
+                ui::RawPointerEvent e;
+                e.type = down ? ui::PointerEventType::Press : ui::PointerEventType::Release;
+                e.uptimeMillis = frameNanos / 1'000'000;
+                e.pointers.push_back({ 1, at, down, ui::PointerType::Touch, {} });
+                owner.ProcessPointer(e);
+                Pump();
+                if (down) Frames(heldFrames);
+            }
         }
         bool Click(const std::string& tag) {
             ui::SemanticsConfiguration c;
@@ -580,6 +605,74 @@ TEST(KilnppElementsShowWithTheirSettings) {
     CHECK(find("kpp-fab") != nullptr);
     CHECK(find("kpp-first") && find("kpp-second"));
     CHECK(find("kpp-loop0") && find("kpp-loop2"));
+}
+
+TEST(CApiBaseLayerLaysOutAndTakesGestures) {
+    capi_base_log[0] = 0;
+    capi_base_popup = false;
+    capi_base_page = 1;
+    Harness h;
+    h.Run(capi_base);
+    const auto at = [&](const char* tag) { const auto* n = h.Find(h.owner.Root(), tag); CHECK(n != nullptr); return n ? n->PositionInRoot() : ui::Offset{ -1, -1 }; };
+    CHECK_EQ(at("flow-b").x, 40.0f);
+    CHECK_EQ(at("flow-c").y - at("flow-a").y, 10.0f);   // the third did not fit in 100
+    CHECK_EQ(at("grid-b").x, 35.0f);
+    h.Tap("target");
+    CHECK_EQ(std::string(capi_base_log), std::string("tap 20,20;"));
+    h.Tap("target", 40);
+    CHECK_EQ(std::string(capi_base_log), std::string("tap 20,20;long press;"));
+
+    ui::DragAndDropEvent e;
+    e.mimeTypes = { "image/png" };
+    CHECK(!h.owner.DragAndDrop().OnDrag(e));   // not a text
+    e.mimeTypes = { "text/plain" };
+    e.positionInRoot = { at("target").x + 5, at("target").y + 5 };
+    CHECK(h.owner.DragAndDrop().OnDrag(e));
+    e.action = ui::DragAndDropEvent::Action::Location;
+    h.owner.DragAndDrop().OnDrag(e);
+    e.action = ui::DragAndDropEvent::Action::Drop;
+    e.clip = ui::ClipEntry::WithText("dropped");
+    CHECK(h.owner.DragAndDrop().OnDrag(e));
+    CHECK_EQ(std::string(capi_base_log), std::string("tap 20,20;long press;dropped;"));
+
+    CHECK(h.Has("page 1"));
+    capi_base_page = 2;
+    capi_base_popup = true;
+    h.Run(capi_base);
+    CHECK(h.Has("page 1") && h.Has("page 2"));   // both while it fades
+    h.Frames(40);
+    CHECK(!h.Has("page 1") && h.Has("page 2"));
+    CHECK_EQ(int(h.owner.Popups().size()), 1);
+
+    CHECK_EQ(kiln_anchored_drag_state_current_value(capi_base_sheet), 0);
+    const auto sheet = at("sheet");
+    h.Drag(sheet.x + 5, sheet.y + 5, sheet.y + 55, 10);
+    h.Frames(60);
+    CHECK_EQ(kiln_anchored_drag_state_current_value(capi_base_sheet), 1);
+    CHECK_EQ(kiln_anchored_drag_state_offset(capi_base_sheet), 50.0f);
+}
+
+TEST(KilnppBaseLayer) {
+    kpp_base_log.clear();
+    kpp_base_page = 1;
+    Harness h;
+    h.composition.SetContent([] { kpp_base_content(); });
+    h.Pump();
+    const auto at = [&](const char* tag) { const auto* n = h.Find(h.owner.Root(), tag); CHECK(n != nullptr); return n ? n->PositionInRoot() : ui::Offset{ -1, -1 }; };
+    CHECK_EQ(at("kflow1").x, 45.0f);
+    CHECK_EQ(at("kflow2").y, 12.0f);
+    CHECK_EQ(at("kflex-fixed").x, 70.0f);   // the other took what was left of 100, less the gap
+    CHECK(h.owner.Popups().size() == 1 && h.Has("kvisible") && h.Has("kpage 1"));
+    ui::SemanticsConfiguration c;
+    CHECK(h.Find(h.owner.Root(), "kgesture", &c) && c.heading && c.stateDescription == "resting");
+    h.Tap("kgesture");
+    h.Frames(30);   // a second tap could still follow
+    CHECK_EQ(kpp_base_log, std::string("tap 20;"));
+    h.Tap("kgesture");
+    h.Frames(4);
+    h.Tap("kgesture");
+    h.Frames(30);
+    CHECK_EQ(kpp_base_log, std::string("tap 20;double;"));
 }
 
 TEST(CApiMaterial3TopAppBarFollowsTheListThroughNestedScroll) {
@@ -1090,7 +1183,7 @@ TEST(CApiTextFieldKeyboardActionGetsTheDefaultToCall) {
         kiln_text_field_state* state = kiln_remember_text_field_state(kpp::Key{}, "a");
         kiln_m3_text_field_options o;
         kiln_m3_text_field_options_init(&o);
-        o.on_keyboard_action = kpp::fn<kiln_m3_fn_fn>([](kiln_fn performDefault) {
+        o.on_keyboard_action = kpp::fn<kiln_fn_fn>([](kiln_fn performDefault) {
             ++handled;
             if (performDefault.call) { performDefault.call(performDefault.user); ++defaults; }
         });

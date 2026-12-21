@@ -1228,3 +1228,4 @@ namespace kpp {
 }
 
 #include <kiln/kilnpp_elements.hpp>
+#include <kiln/kiln_base.hpp>

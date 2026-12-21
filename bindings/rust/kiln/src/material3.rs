@@ -3,8 +3,8 @@
 //! back by value; handles are the raw `sys` pointers (see kiln_m3.h for each one's life).
 #![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]
 use crate::{here, sys, CStrBuf, IntoCallback, Modifier};
-use crate::elements::{init, put, Num, TextStyle};
-use crate::{Shape, __kiln_element as element};
+use crate::elements::{init, put, Keep, Num, TextStyle};
+use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 
 crate::__kiln_callback!(sys::kiln_m3_fn_app_bar_menu_state, (a0: *mut sys::kiln_m3_app_bar_menu_state) -> ());
@@ -19,14 +19,9 @@ crate::__kiln_callback!(sys::kiln_m3_fn_drawer_value_to_bool, (a0: sys::kiln_m3_
 crate::__kiln_callback!(sys::kiln_m3_fn_exposed_dropdown_menu_box_scope, (a0: *mut sys::kiln_m3_exposed_dropdown_menu_box_scope) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_float_to_color, (a0: f32) -> sys::kiln_color);
 crate::__kiln_callback!(sys::kiln_m3_fn_float_to_dp, (a0: f32) -> f32);
-crate::__kiln_callback!(sys::kiln_m3_fn_float_to_float, (a0: f32) -> f32);
 crate::__kiln_callback!(sys::kiln_m3_fn_floating_action_button_menu_scope, (a0: *const sys::kiln_m3_floating_action_button_menu_scope) -> ());
-crate::__kiln_callback!(sys::kiln_m3_fn_fn, (a0: sys::kiln_fn) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_int_bool_bool, (a0: i32, a1: bool, a2: bool) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_int_int_to_int, (a0: i32, a1: i32) -> i32);
-crate::__kiln_callback!(sys::kiln_m3_fn_int_size_int_size_to_animation_spec, (a0: sys::kiln_int_size, a1: sys::kiln_int_size) -> *const sys::kiln_anim_spec);
-crate::__kiln_callback!(sys::kiln_m3_fn_int_size_to_int_offset, (a0: sys::kiln_int_size, out: *mut sys::kiln_int_offset) -> ());
-crate::__kiln_callback!(sys::kiln_m3_fn_int_size_to_int_size, (a0: sys::kiln_int_size) -> sys::kiln_int_size);
 crate::__kiln_callback!(sys::kiln_m3_fn_int_to_bool, (a0: i32) -> bool);
 crate::__kiln_callback!(sys::kiln_m3_fn_int_to_string, (a0: i32) -> *const std::ffi::c_char);
 crate::__kiln_callback!(sys::kiln_m3_fn_long_to_bool, (a0: i64) -> bool);
@@ -44,14 +39,834 @@ crate::__kiln_callback!(sys::kiln_m3_fn_swipe_to_dismiss_box_value_to_bool, (a0:
 crate::__kiln_callback!(sys::kiln_m3_fn_tab_indicator_scope, (a0: *mut sys::kiln_m3_tab_indicator_scope) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_text_field_label_scope, (a0: *const sys::kiln_m3_text_field_label_scope) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_to_back_event, (out: *mut sys::kiln_back_event) -> ());
-crate::__kiln_callback!(sys::kiln_m3_fn_to_bool, () -> bool);
-crate::__kiln_callback!(sys::kiln_m3_fn_to_color, () -> sys::kiln_color);
-crate::__kiln_callback!(sys::kiln_m3_fn_to_float, () -> f32);
 crate::__kiln_callback!(sys::kiln_m3_fn_to_int, () -> i32);
 crate::__kiln_callback!(sys::kiln_m3_fn_to_window_insets, () -> *const sys::kiln_window_insets);
 crate::__kiln_callback!(sys::kiln_m3_fn_toggle_floating_action_button_scope, (a0: *const sys::kiln_m3_toggle_floating_action_button_scope) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_tooltip_scope, (a0: *mut sys::kiln_m3_tooltip_scope) -> ());
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontFamilyKind { Default, SansSerif, Serif, Monospace, Cursive, SystemName, Fonts }
+impl From<FontFamilyKind> for sys::kiln_font_family_kind { fn from(v: FontFamilyKind) -> Self { match v { FontFamilyKind::Default => Self::KILN_FONT_FAMILY_KIND_DEFAULT, FontFamilyKind::SansSerif => Self::KILN_FONT_FAMILY_KIND_SANS_SERIF, FontFamilyKind::Serif => Self::KILN_FONT_FAMILY_KIND_SERIF, FontFamilyKind::Monospace => Self::KILN_FONT_FAMILY_KIND_MONOSPACE, FontFamilyKind::Cursive => Self::KILN_FONT_FAMILY_KIND_CURSIVE, FontFamilyKind::SystemName => Self::KILN_FONT_FAMILY_KIND_SYSTEM_NAME, FontFamilyKind::Fonts => Self::KILN_FONT_FAMILY_KIND_FONTS } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontLoadingStrategy { Blocking, OptionalLocal, Async }
+impl From<FontLoadingStrategy> for sys::kiln_font_loading_strategy { fn from(v: FontLoadingStrategy) -> Self { match v { FontLoadingStrategy::Blocking => Self::KILN_FONT_LOADING_STRATEGY_BLOCKING, FontLoadingStrategy::OptionalLocal => Self::KILN_FONT_LOADING_STRATEGY_OPTIONAL_LOCAL, FontLoadingStrategy::Async => Self::KILN_FONT_LOADING_STRATEGY_ASYNC } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontSource { Asset, File, Downloadable, Device }
+impl From<FontSource> for sys::kiln_font_source { fn from(v: FontSource) -> Self { match v { FontSource::Asset => Self::KILN_FONT_SOURCE_ASSET, FontSource::File => Self::KILN_FONT_SOURCE_FILE, FontSource::Downloadable => Self::KILN_FONT_SOURCE_DOWNLOADABLE, FontSource::Device => Self::KILN_FONT_SOURCE_DEVICE } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontStyle { Normal, Italic }
+impl From<FontStyle> for sys::kiln_font_style { fn from(v: FontStyle) -> Self { match v { FontStyle::Normal => Self::KILN_FONT_STYLE_NORMAL, FontStyle::Italic => Self::KILN_FONT_STYLE_ITALIC } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DisplayMode { Picker, Input }
+impl From<DisplayMode> for sys::kiln_m3_display_mode { fn from(v: DisplayMode) -> Self { match v { DisplayMode::Picker => Self::KILN_M3_DISPLAY_MODE_PICKER, DisplayMode::Input => Self::KILN_M3_DISPLAY_MODE_INPUT } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DrawerValue { Closed, Open }
+impl From<DrawerValue> for sys::kiln_m3_drawer_value { fn from(v: DrawerValue) -> Self { match v { DrawerValue::Closed => Self::KILN_M3_DRAWER_VALUE_CLOSED, DrawerValue::Open => Self::KILN_M3_DRAWER_VALUE_OPEN } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExposedDropdownMenuAnchorType { PrimaryNotEditable, PrimaryEditable, SecondaryEditable }
+impl From<ExposedDropdownMenuAnchorType> for sys::kiln_m3_exposed_dropdown_menu_anchor_type { fn from(v: ExposedDropdownMenuAnchorType) -> Self { match v { ExposedDropdownMenuAnchorType::PrimaryNotEditable => Self::KILN_M3_EXPOSED_DROPDOWN_MENU_ANCHOR_TYPE_PRIMARY_NOT_EDITABLE, ExposedDropdownMenuAnchorType::PrimaryEditable => Self::KILN_M3_EXPOSED_DROPDOWN_MENU_ANCHOR_TYPE_PRIMARY_EDITABLE, ExposedDropdownMenuAnchorType::SecondaryEditable => Self::KILN_M3_EXPOSED_DROPDOWN_MENU_ANCHOR_TYPE_SECONDARY_EDITABLE } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FabPosition { Start, Center, End, EndOverlay }
+impl From<FabPosition> for sys::kiln_m3_fab_position { fn from(v: FabPosition) -> Self { match v { FabPosition::Start => Self::KILN_M3_FAB_POSITION_START, FabPosition::Center => Self::KILN_M3_FAB_POSITION_CENTER, FabPosition::End => Self::KILN_M3_FAB_POSITION_END, FabPosition::EndOverlay => Self::KILN_M3_FAB_POSITION_END_OVERLAY } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatingToolbarExitDirection { Bottom, Top, Start, End }
+impl From<FloatingToolbarExitDirection> for sys::kiln_m3_floating_toolbar_exit_direction { fn from(v: FloatingToolbarExitDirection) -> Self { match v { FloatingToolbarExitDirection::Bottom => Self::KILN_M3_FLOATING_TOOLBAR_EXIT_DIRECTION_BOTTOM, FloatingToolbarExitDirection::Top => Self::KILN_M3_FLOATING_TOOLBAR_EXIT_DIRECTION_TOP, FloatingToolbarExitDirection::Start => Self::KILN_M3_FLOATING_TOOLBAR_EXIT_DIRECTION_START, FloatingToolbarExitDirection::End => Self::KILN_M3_FLOATING_TOOLBAR_EXIT_DIRECTION_END } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatingToolbarHorizontalFabPosition { Start, End }
+impl From<FloatingToolbarHorizontalFabPosition> for sys::kiln_m3_floating_toolbar_horizontal_fab_position { fn from(v: FloatingToolbarHorizontalFabPosition) -> Self { match v { FloatingToolbarHorizontalFabPosition::Start => Self::KILN_M3_FLOATING_TOOLBAR_HORIZONTAL_FAB_POSITION_START, FloatingToolbarHorizontalFabPosition::End => Self::KILN_M3_FLOATING_TOOLBAR_HORIZONTAL_FAB_POSITION_END } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FloatingToolbarVerticalFabPosition { Top, Bottom }
+impl From<FloatingToolbarVerticalFabPosition> for sys::kiln_m3_floating_toolbar_vertical_fab_position { fn from(v: FloatingToolbarVerticalFabPosition) -> Self { match v { FloatingToolbarVerticalFabPosition::Top => Self::KILN_M3_FLOATING_TOOLBAR_VERTICAL_FAB_POSITION_TOP, FloatingToolbarVerticalFabPosition::Bottom => Self::KILN_M3_FLOATING_TOOLBAR_VERTICAL_FAB_POSITION_BOTTOM } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IconButtonWidthOption { Narrow, Uniform, Wide }
+impl From<IconButtonWidthOption> for sys::kiln_m3_icon_button_width_option { fn from(v: IconButtonWidthOption) -> Self { match v { IconButtonWidthOption::Narrow => Self::KILN_M3_ICON_BUTTON_WIDTH_OPTION_NARROW, IconButtonWidthOption::Uniform => Self::KILN_M3_ICON_BUTTON_WIDTH_OPTION_UNIFORM, IconButtonWidthOption::Wide => Self::KILN_M3_ICON_BUTTON_WIDTH_OPTION_WIDE } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NavigationItemIconPosition { Top, Start }
+impl From<NavigationItemIconPosition> for sys::kiln_m3_navigation_item_icon_position { fn from(v: NavigationItemIconPosition) -> Self { match v { NavigationItemIconPosition::Top => Self::KILN_M3_NAVIGATION_ITEM_ICON_POSITION_TOP, NavigationItemIconPosition::Start => Self::KILN_M3_NAVIGATION_ITEM_ICON_POSITION_START } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SchemeVariant { Monochrome, Neutral, TonalSpot, Vibrant, Expressive, Fidelity, Content, Rainbow, FruitSalad }
+impl From<SchemeVariant> for sys::kiln_m3_scheme_variant { fn from(v: SchemeVariant) -> Self { match v { SchemeVariant::Monochrome => Self::KILN_M3_SCHEME_VARIANT_MONOCHROME, SchemeVariant::Neutral => Self::KILN_M3_SCHEME_VARIANT_NEUTRAL, SchemeVariant::TonalSpot => Self::KILN_M3_SCHEME_VARIANT_TONAL_SPOT, SchemeVariant::Vibrant => Self::KILN_M3_SCHEME_VARIANT_VIBRANT, SchemeVariant::Expressive => Self::KILN_M3_SCHEME_VARIANT_EXPRESSIVE, SchemeVariant::Fidelity => Self::KILN_M3_SCHEME_VARIANT_FIDELITY, SchemeVariant::Content => Self::KILN_M3_SCHEME_VARIANT_CONTENT, SchemeVariant::Rainbow => Self::KILN_M3_SCHEME_VARIANT_RAINBOW, SchemeVariant::FruitSalad => Self::KILN_M3_SCHEME_VARIANT_FRUIT_SALAD } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SearchBarValue { Collapsed, Expanded }
+impl From<SearchBarValue> for sys::kiln_m3_search_bar_value { fn from(v: SearchBarValue) -> Self { match v { SearchBarValue::Collapsed => Self::KILN_M3_SEARCH_BAR_VALUE_COLLAPSED, SearchBarValue::Expanded => Self::KILN_M3_SEARCH_BAR_VALUE_EXPANDED } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SheetValue { Hidden, Expanded, PartiallyExpanded }
+impl From<SheetValue> for sys::kiln_m3_sheet_value { fn from(v: SheetValue) -> Self { match v { SheetValue::Hidden => Self::KILN_M3_SHEET_VALUE_HIDDEN, SheetValue::Expanded => Self::KILN_M3_SHEET_VALUE_EXPANDED, SheetValue::PartiallyExpanded => Self::KILN_M3_SHEET_VALUE_PARTIALLY_EXPANDED } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ShortNavigationBarArrangement { EqualWeight, Centered }
+impl From<ShortNavigationBarArrangement> for sys::kiln_m3_short_navigation_bar_arrangement { fn from(v: ShortNavigationBarArrangement) -> Self { match v { ShortNavigationBarArrangement::EqualWeight => Self::KILN_M3_SHORT_NAVIGATION_BAR_ARRANGEMENT_EQUAL_WEIGHT, ShortNavigationBarArrangement::Centered => Self::KILN_M3_SHORT_NAVIGATION_BAR_ARRANGEMENT_CENTERED } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnackbarDuration { Short, Long, Indefinite }
+impl From<SnackbarDuration> for sys::kiln_m3_snackbar_duration { fn from(v: SnackbarDuration) -> Self { match v { SnackbarDuration::Short => Self::KILN_M3_SNACKBAR_DURATION_SHORT, SnackbarDuration::Long => Self::KILN_M3_SNACKBAR_DURATION_LONG, SnackbarDuration::Indefinite => Self::KILN_M3_SNACKBAR_DURATION_INDEFINITE } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SnackbarResult { Dismissed, ActionPerformed }
+impl From<SnackbarResult> for sys::kiln_m3_snackbar_result { fn from(v: SnackbarResult) -> Self { match v { SnackbarResult::Dismissed => Self::KILN_M3_SNACKBAR_RESULT_DISMISSED, SnackbarResult::ActionPerformed => Self::KILN_M3_SNACKBAR_RESULT_ACTION_PERFORMED } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SwipeToDismissBoxValue { StartToEnd, EndToStart, Settled }
+impl From<SwipeToDismissBoxValue> for sys::kiln_m3_swipe_to_dismiss_box_value { fn from(v: SwipeToDismissBoxValue) -> Self { match v { SwipeToDismissBoxValue::StartToEnd => Self::KILN_M3_SWIPE_TO_DISMISS_BOX_VALUE_START_TO_END, SwipeToDismissBoxValue::EndToStart => Self::KILN_M3_SWIPE_TO_DISMISS_BOX_VALUE_END_TO_START, SwipeToDismissBoxValue::Settled => Self::KILN_M3_SWIPE_TO_DISMISS_BOX_VALUE_SETTLED } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextFieldLabelPositionKind { Inside, Cutout, Above }
+impl From<TextFieldLabelPositionKind> for sys::kiln_m3_text_field_label_position_kind { fn from(v: TextFieldLabelPositionKind) -> Self { match v { TextFieldLabelPositionKind::Inside => Self::KILN_M3_TEXT_FIELD_LABEL_POSITION_KIND_INSIDE, TextFieldLabelPositionKind::Cutout => Self::KILN_M3_TEXT_FIELD_LABEL_POSITION_KIND_CUTOUT, TextFieldLabelPositionKind::Above => Self::KILN_M3_TEXT_FIELD_LABEL_POSITION_KIND_ABOVE } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimePickerDisplayMode { Picker, Input, Scroll }
+impl From<TimePickerDisplayMode> for sys::kiln_m3_time_picker_display_mode { fn from(v: TimePickerDisplayMode) -> Self { match v { TimePickerDisplayMode::Picker => Self::KILN_M3_TIME_PICKER_DISPLAY_MODE_PICKER, TimePickerDisplayMode::Input => Self::KILN_M3_TIME_PICKER_DISPLAY_MODE_INPUT, TimePickerDisplayMode::Scroll => Self::KILN_M3_TIME_PICKER_DISPLAY_MODE_SCROLL } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimePickerLayoutType { Horizontal, Vertical }
+impl From<TimePickerLayoutType> for sys::kiln_m3_time_picker_layout_type { fn from(v: TimePickerLayoutType) -> Self { match v { TimePickerLayoutType::Horizontal => Self::KILN_M3_TIME_PICKER_LAYOUT_TYPE_HORIZONTAL, TimePickerLayoutType::Vertical => Self::KILN_M3_TIME_PICKER_LAYOUT_TYPE_VERTICAL } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TimePickerSelectionMode { Hour, Minute }
+impl From<TimePickerSelectionMode> for sys::kiln_m3_time_picker_selection_mode { fn from(v: TimePickerSelectionMode) -> Self { match v { TimePickerSelectionMode::Hour => Self::KILN_M3_TIME_PICKER_SELECTION_MODE_HOUR, TimePickerSelectionMode::Minute => Self::KILN_M3_TIME_PICKER_SELECTION_MODE_MINUTE } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TooltipAnchorPosition { Above, Below, Left, Right, Start, End }
+impl From<TooltipAnchorPosition> for sys::kiln_m3_tooltip_anchor_position { fn from(v: TooltipAnchorPosition) -> Self { match v { TooltipAnchorPosition::Above => Self::KILN_M3_TOOLTIP_ANCHOR_POSITION_ABOVE, TooltipAnchorPosition::Below => Self::KILN_M3_TOOLTIP_ANCHOR_POSITION_BELOW, TooltipAnchorPosition::Left => Self::KILN_M3_TOOLTIP_ANCHOR_POSITION_LEFT, TooltipAnchorPosition::Right => Self::KILN_M3_TOOLTIP_ANCHOR_POSITION_RIGHT, TooltipAnchorPosition::Start => Self::KILN_M3_TOOLTIP_ANCHOR_POSITION_START, TooltipAnchorPosition::End => Self::KILN_M3_TOOLTIP_ANCHOR_POSITION_END } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WideNavigationRailValue { Collapsed, Expanded }
+impl From<WideNavigationRailValue> for sys::kiln_m3_wide_navigation_rail_value { fn from(v: WideNavigationRailValue) -> Self { match v { WideNavigationRailValue::Collapsed => Self::KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_COLLAPSED, WideNavigationRailValue::Expanded => Self::KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_EXPANDED } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextTextDecoration { None, Underline, LineThrough, Both }
+impl From<TextTextDecoration> for sys::kiln_text_text_decoration { fn from(v: TextTextDecoration) -> Self { match v { TextTextDecoration::None => Self::KILN_TEXT_TEXT_DECORATION_NONE, TextTextDecoration::Underline => Self::KILN_TEXT_TEXT_DECORATION_UNDERLINE, TextTextDecoration::LineThrough => Self::KILN_TEXT_TEXT_DECORATION_LINE_THROUGH, TextTextDecoration::Both => Self::KILN_TEXT_TEXT_DECORATION_BOTH } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToggleableState { Off, On, Indeterminate }
+impl From<ToggleableState> for sys::kiln_toggleable_state { fn from(v: ToggleableState) -> Self { match v { ToggleableState::Off => Self::KILN_TOGGLEABLE_STATE_OFF, ToggleableState::On => Self::KILN_TOGGLEABLE_STATE_ON, ToggleableState::Indeterminate => Self::KILN_TOGGLEABLE_STATE_INDETERMINATE } } }
+/// What a `*mut sys::kiln_m3_top_app_bar_state` can do.
+pub trait TopAppBarStateMethods: Copy {
+    fn height_offset_limit(self) -> f32;
+    fn set_height_offset_limit(self, limit: impl Num);
+    fn height_offset(self) -> f32;
+    fn set_height_offset(self, offset: impl Num);
+    fn content_offset(self) -> f32;
+    fn set_content_offset(self, offset: impl Num);
+    fn collapsed_fraction(self) -> f32;
+    fn overlapped_fraction(self) -> f32;
+}
+impl TopAppBarStateMethods for *mut sys::kiln_m3_top_app_bar_state {
+    fn height_offset_limit(self) -> f32 { unsafe { sys::kiln_m3_top_app_bar_state_height_offset_limit(self) } }
+    fn set_height_offset_limit(self, limit: impl Num) { unsafe { sys::kiln_m3_top_app_bar_state_set_height_offset_limit(self, limit.num()) } }
+    fn height_offset(self) -> f32 { unsafe { sys::kiln_m3_top_app_bar_state_height_offset(self) } }
+    fn set_height_offset(self, offset: impl Num) { unsafe { sys::kiln_m3_top_app_bar_state_set_height_offset(self, offset.num()) } }
+    fn content_offset(self) -> f32 { unsafe { sys::kiln_m3_top_app_bar_state_content_offset(self) } }
+    fn set_content_offset(self, offset: impl Num) { unsafe { sys::kiln_m3_top_app_bar_state_set_content_offset(self, offset.num()) } }
+    fn collapsed_fraction(self) -> f32 { unsafe { sys::kiln_m3_top_app_bar_state_collapsed_fraction(self) } }
+    fn overlapped_fraction(self) -> f32 { unsafe { sys::kiln_m3_top_app_bar_state_overlapped_fraction(self) } }
+}
+/// What a `*mut sys::kiln_m3_top_app_bar_scroll_behavior` can do.
+pub trait TopAppBarScrollBehaviorMethods: Copy {
+    fn state(self) -> *mut sys::kiln_m3_top_app_bar_state;
+    fn is_pinned(self) -> bool;
+    fn snap_animation_spec(self) -> *const sys::kiln_anim_spec;
+    fn fling_animation_spec(self) -> *mut sys::kiln_decay_spec;
+    fn nested_scroll_connection(self) -> *mut sys::kiln_nested_scroll_connection;
+}
+impl TopAppBarScrollBehaviorMethods for *mut sys::kiln_m3_top_app_bar_scroll_behavior {
+    fn state(self) -> *mut sys::kiln_m3_top_app_bar_state { unsafe { sys::kiln_m3_top_app_bar_scroll_behavior_state(self) } }
+    fn is_pinned(self) -> bool { unsafe { sys::kiln_m3_top_app_bar_scroll_behavior_is_pinned(self) } }
+    fn snap_animation_spec(self) -> *const sys::kiln_anim_spec { unsafe { sys::kiln_m3_top_app_bar_scroll_behavior_snap_animation_spec(self) } }
+    fn fling_animation_spec(self) -> *mut sys::kiln_decay_spec { unsafe { sys::kiln_m3_top_app_bar_scroll_behavior_fling_animation_spec(self) } }
+    fn nested_scroll_connection(self) -> *mut sys::kiln_nested_scroll_connection { unsafe { sys::kiln_m3_top_app_bar_scroll_behavior_nested_scroll_connection(self) } }
+}
+/// What a `*mut sys::kiln_m3_bottom_app_bar_state` can do.
+pub trait BottomAppBarStateMethods: Copy {
+    fn height_offset_limit(self) -> f32;
+    fn set_height_offset_limit(self, limit: impl Num);
+    fn height_offset(self) -> f32;
+    fn set_height_offset(self, offset: impl Num);
+    fn content_offset(self) -> f32;
+    fn set_content_offset(self, offset: impl Num);
+    fn collapsed_fraction(self) -> f32;
+}
+impl BottomAppBarStateMethods for *mut sys::kiln_m3_bottom_app_bar_state {
+    fn height_offset_limit(self) -> f32 { unsafe { sys::kiln_m3_bottom_app_bar_state_height_offset_limit(self) } }
+    fn set_height_offset_limit(self, limit: impl Num) { unsafe { sys::kiln_m3_bottom_app_bar_state_set_height_offset_limit(self, limit.num()) } }
+    fn height_offset(self) -> f32 { unsafe { sys::kiln_m3_bottom_app_bar_state_height_offset(self) } }
+    fn set_height_offset(self, offset: impl Num) { unsafe { sys::kiln_m3_bottom_app_bar_state_set_height_offset(self, offset.num()) } }
+    fn content_offset(self) -> f32 { unsafe { sys::kiln_m3_bottom_app_bar_state_content_offset(self) } }
+    fn set_content_offset(self, offset: impl Num) { unsafe { sys::kiln_m3_bottom_app_bar_state_set_content_offset(self, offset.num()) } }
+    fn collapsed_fraction(self) -> f32 { unsafe { sys::kiln_m3_bottom_app_bar_state_collapsed_fraction(self) } }
+}
+/// What a `*mut sys::kiln_m3_bottom_app_bar_scroll_behavior` can do.
+pub trait BottomAppBarScrollBehaviorMethods: Copy {
+    fn state(self) -> *mut sys::kiln_m3_bottom_app_bar_state;
+    fn is_pinned(self) -> bool;
+    fn snap_animation_spec(self) -> *const sys::kiln_anim_spec;
+    fn fling_animation_spec(self) -> *mut sys::kiln_decay_spec;
+    fn nested_scroll_connection(self) -> *mut sys::kiln_nested_scroll_connection;
+}
+impl BottomAppBarScrollBehaviorMethods for *mut sys::kiln_m3_bottom_app_bar_scroll_behavior {
+    fn state(self) -> *mut sys::kiln_m3_bottom_app_bar_state { unsafe { sys::kiln_m3_bottom_app_bar_scroll_behavior_state(self) } }
+    fn is_pinned(self) -> bool { unsafe { sys::kiln_m3_bottom_app_bar_scroll_behavior_is_pinned(self) } }
+    fn snap_animation_spec(self) -> *const sys::kiln_anim_spec { unsafe { sys::kiln_m3_bottom_app_bar_scroll_behavior_snap_animation_spec(self) } }
+    fn fling_animation_spec(self) -> *mut sys::kiln_decay_spec { unsafe { sys::kiln_m3_bottom_app_bar_scroll_behavior_fling_animation_spec(self) } }
+    fn nested_scroll_connection(self) -> *mut sys::kiln_nested_scroll_connection { unsafe { sys::kiln_m3_bottom_app_bar_scroll_behavior_nested_scroll_connection(self) } }
+}
+/// What a `*mut sys::kiln_m3_app_bar_menu_state` can do.
+pub trait AppBarMenuStateMethods: Copy {
+    fn is_showing(self) -> bool;
+    fn dismiss(self);
+    fn show(self);
+}
+impl AppBarMenuStateMethods for *mut sys::kiln_m3_app_bar_menu_state {
+    fn is_showing(self) -> bool { unsafe { sys::kiln_m3_app_bar_menu_state_is_showing(self) } }
+    fn dismiss(self) { unsafe { sys::kiln_m3_app_bar_menu_state_dismiss(self) } }
+    fn show(self) { unsafe { sys::kiln_m3_app_bar_menu_state_show(self) } }
+}
+/// What a `*mut sys::kiln_m3_app_bar_scope` can do.
+pub trait AppBarScopeMethods: Copy {
+    fn clickable_item_with(self, on_click: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display, enabled: bool);
+    fn clickable_item(self, on_click: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display);
+    fn toggleable_item_with(self, checked: bool, on_checked_change: impl IntoCallback<sys::kiln_fn_bool>, icon: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display, enabled: bool);
+    fn toggleable_item(self, checked: bool, on_checked_change: impl IntoCallback<sys::kiln_fn_bool>, icon: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display);
+    fn custom_item(self, appbar_content: impl IntoCallback<sys::kiln_fn>, menu_content: impl IntoCallback<sys::kiln_m3_fn_app_bar_menu_state>);
+}
+impl AppBarScopeMethods for *mut sys::kiln_m3_app_bar_scope {
+    fn clickable_item_with(self, on_click: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display, enabled: bool) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_app_bar_scope_clickable_item(self, on_click.into_callback(), icon.into_callback(), keep.str(label.to_string()), enabled) } }
+    fn clickable_item(self, on_click: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_app_bar_scope_clickable_item(self, on_click.into_callback(), icon.into_callback(), keep.str(label.to_string()), true) } }
+    fn toggleable_item_with(self, checked: bool, on_checked_change: impl IntoCallback<sys::kiln_fn_bool>, icon: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display, enabled: bool) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_app_bar_scope_toggleable_item(self, checked, on_checked_change.into_callback(), icon.into_callback(), keep.str(label.to_string()), enabled) } }
+    fn toggleable_item(self, checked: bool, on_checked_change: impl IntoCallback<sys::kiln_fn_bool>, icon: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_app_bar_scope_toggleable_item(self, checked, on_checked_change.into_callback(), icon.into_callback(), keep.str(label.to_string()), true) } }
+    fn custom_item(self, appbar_content: impl IntoCallback<sys::kiln_fn>, menu_content: impl IntoCallback<sys::kiln_m3_fn_app_bar_menu_state>) { unsafe { sys::kiln_m3_app_bar_scope_custom_item(self, appbar_content.into_callback(), menu_content.into_callback()) } }
+}
+/// What a `*mut sys::kiln_m3_sheet_state` can do.
+pub trait SheetStateMethods: Copy {
+    fn current_value(self) -> sys::kiln_m3_sheet_value;
+    fn target_value(self) -> sys::kiln_m3_sheet_value;
+    fn is_visible(self) -> bool;
+    fn is_animation_running(self) -> bool;
+    fn require_offset(self) -> f32;
+    fn has_expanded_state(self) -> bool;
+    fn has_partially_expanded_state(self) -> bool;
+    fn expand(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn partial_expand(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn show(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn hide(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn snap_to(self, target: impl Into<sys::kiln_m3_sheet_value>, done: impl IntoCallback<sys::kiln_fn>);
+    fn skip_partially_expanded(self) -> bool;
+    fn skip_hidden_state(self) -> bool;
+    fn confirm(self, v: impl Into<sys::kiln_m3_sheet_value>) -> bool;
+    fn animate_to(self, target: impl Into<sys::kiln_m3_sheet_value>, spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>);
+    fn positional_threshold_px(self) -> f32;
+    fn velocity_threshold_px(self) -> f32;
+    fn partially_expanded_deterministic(self) -> bool;
+    fn enabled_values(self) -> sys::kiln_m3_sheet_values;
+    fn drag_by(self, pixels: impl Num) -> f32;
+}
+impl SheetStateMethods for *mut sys::kiln_m3_sheet_state {
+    fn current_value(self) -> sys::kiln_m3_sheet_value { unsafe { sys::kiln_m3_sheet_state_current_value(self) } }
+    fn target_value(self) -> sys::kiln_m3_sheet_value { unsafe { sys::kiln_m3_sheet_state_target_value(self) } }
+    fn is_visible(self) -> bool { unsafe { sys::kiln_m3_sheet_state_is_visible(self) } }
+    fn is_animation_running(self) -> bool { unsafe { sys::kiln_m3_sheet_state_is_animation_running(self) } }
+    fn require_offset(self) -> f32 { unsafe { sys::kiln_m3_sheet_state_require_offset(self) } }
+    fn has_expanded_state(self) -> bool { unsafe { sys::kiln_m3_sheet_state_has_expanded_state(self) } }
+    fn has_partially_expanded_state(self) -> bool { unsafe { sys::kiln_m3_sheet_state_has_partially_expanded_state(self) } }
+    fn expand(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_sheet_state_expand(self, done.into_callback()) } }
+    fn partial_expand(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_sheet_state_partial_expand(self, done.into_callback()) } }
+    fn show(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_sheet_state_show(self, done.into_callback()) } }
+    fn hide(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_sheet_state_hide(self, done.into_callback()) } }
+    fn snap_to(self, target: impl Into<sys::kiln_m3_sheet_value>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_sheet_state_snap_to(self, target.into(), done.into_callback()) } }
+    fn skip_partially_expanded(self) -> bool { unsafe { sys::kiln_m3_sheet_state_skip_partially_expanded(self) } }
+    fn skip_hidden_state(self) -> bool { unsafe { sys::kiln_m3_sheet_state_skip_hidden_state(self) } }
+    fn confirm(self, v: impl Into<sys::kiln_m3_sheet_value>) -> bool { unsafe { sys::kiln_m3_sheet_state_confirm(self, v.into()) } }
+    fn animate_to(self, target: impl Into<sys::kiln_m3_sheet_value>, spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_sheet_state_animate_to(self, target.into(), spec, done.into_callback()) } }
+    fn positional_threshold_px(self) -> f32 { unsafe { sys::kiln_m3_sheet_state_positional_threshold_px(self) } }
+    fn velocity_threshold_px(self) -> f32 { unsafe { sys::kiln_m3_sheet_state_velocity_threshold_px(self) } }
+    fn partially_expanded_deterministic(self) -> bool { unsafe { sys::kiln_m3_sheet_state_partially_expanded_deterministic(self) } }
+    fn enabled_values(self) -> sys::kiln_m3_sheet_values { let mut out: sys::kiln_m3_sheet_values = init(sys::kiln_m3_sheet_values_init); unsafe { sys::kiln_m3_sheet_state_enabled_values(self, &mut out) }; out }
+    fn drag_by(self, pixels: impl Num) -> f32 { unsafe { sys::kiln_m3_sheet_state_drag_by(self, pixels.num()) } }
+}
+/// What a `*mut sys::kiln_m3_snackbar_data` can do.
+pub trait SnackbarDataMethods: Copy {
+    fn visuals(self) -> sys::kiln_m3_snackbar_visuals;
+    fn perform_action(self);
+    fn dismiss(self);
+}
+impl SnackbarDataMethods for *mut sys::kiln_m3_snackbar_data {
+    fn visuals(self) -> sys::kiln_m3_snackbar_visuals { let mut out: sys::kiln_m3_snackbar_visuals = init(sys::kiln_m3_snackbar_visuals_init); unsafe { sys::kiln_m3_snackbar_data_visuals(self, &mut out) }; out }
+    fn perform_action(self) { unsafe { sys::kiln_m3_snackbar_data_perform_action(self) } }
+    fn dismiss(self) { unsafe { sys::kiln_m3_snackbar_data_dismiss(self) } }
+}
+/// What a `*mut sys::kiln_m3_snackbar_host_state` can do.
+pub trait SnackbarHostStateMethods: Copy {
+    fn current_snackbar_data(self) -> *mut sys::kiln_m3_snackbar_data;
+    fn show_snackbar(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: sys::kiln_m3_snackbar_duration, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>);
+    fn show_snackbar_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>);
+    fn show_snackbar_snackbar_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>);
+}
+impl SnackbarHostStateMethods for *mut sys::kiln_m3_snackbar_host_state {
+    fn current_snackbar_data(self) -> *mut sys::kiln_m3_snackbar_data { unsafe { sys::kiln_m3_snackbar_host_state_current_snackbar_data(self) } }
+    fn show_snackbar(self, message: impl std::fmt::Display, action_label: Option<&str>, with_dismiss_action: bool, duration: sys::kiln_m3_snackbar_duration, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show_snackbar(self, keep.str(message.to_string()), action_label.map_or(null(), |s| keep.str(s)), with_dismiss_action, keep.put(duration), done.into_callback()) } }
+    fn show_snackbar_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show_snackbar_visuals(self, keep.put(visuals), done.into_callback()) } }
+    fn show_snackbar_snackbar_visuals(self, visuals: sys::kiln_m3_snackbar_visuals, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_snackbar_host_state_show_snackbar_snackbar_visuals(self, keep.put(visuals), done.into_callback()) } }
+}
+/// What a `*mut sys::kiln_m3_button_group_menu_state` can do.
+pub trait ButtonGroupMenuStateMethods: Copy {
+    fn is_showing(self) -> bool;
+    fn dismiss(self);
+    fn show(self);
+}
+impl ButtonGroupMenuStateMethods for *mut sys::kiln_m3_button_group_menu_state {
+    fn is_showing(self) -> bool { unsafe { sys::kiln_m3_button_group_menu_state_is_showing(self) } }
+    fn dismiss(self) { unsafe { sys::kiln_m3_button_group_menu_state_dismiss(self) } }
+    fn show(self) { unsafe { sys::kiln_m3_button_group_menu_state_show(self) } }
+}
+/// What a `*mut sys::kiln_m3_button_group_scope` can do.
+pub trait ButtonGroupScopeMethods: Copy {
+    fn weight(self, m: Modifier, weight: impl Num) -> *const sys::kiln_modifier;
+    fn animate_width_with(self, m: Modifier, interaction_source: *mut sys::kiln_interaction_source, compression_limit: impl Num) -> *const sys::kiln_modifier;
+    fn animate_width(self, m: Modifier, interaction_source: *mut sys::kiln_interaction_source) -> *const sys::kiln_modifier;
+    fn align(self, m: Modifier, alignment: impl Num) -> *const sys::kiln_modifier;
+    fn clickable_item_with(self, on_click: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display, icon: impl IntoCallback<sys::kiln_fn>, weight: impl Num, enabled: bool);
+    fn clickable_item(self, on_click: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display);
+    fn toggleable_item_with(self, checked: bool, label: impl std::fmt::Display, on_checked_change: impl IntoCallback<sys::kiln_fn_bool>, icon: impl IntoCallback<sys::kiln_fn>, weight: impl Num, enabled: bool);
+    fn toggleable_item(self, checked: bool, label: impl std::fmt::Display, on_checked_change: impl IntoCallback<sys::kiln_fn_bool>);
+    fn custom_item(self, button_group_content: impl IntoCallback<sys::kiln_fn>, menu_content: impl IntoCallback<sys::kiln_m3_fn_button_group_menu_state>);
+}
+impl ButtonGroupScopeMethods for *mut sys::kiln_m3_button_group_scope {
+    fn weight(self, m: Modifier, weight: impl Num) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_button_group_scope_weight(self, m.0, weight.num()) } }
+    fn animate_width_with(self, m: Modifier, interaction_source: *mut sys::kiln_interaction_source, compression_limit: impl Num) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_button_group_scope_animate_width(self, m.0, interaction_source, sys::kiln_opt_float { set: true, value: compression_limit.num() }) } }
+    fn animate_width(self, m: Modifier, interaction_source: *mut sys::kiln_interaction_source) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_button_group_scope_animate_width(self, m.0, interaction_source, Default::default()) } }
+    fn align(self, m: Modifier, alignment: impl Num) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_button_group_scope_align(self, m.0, alignment.num()) } }
+    fn clickable_item_with(self, on_click: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display, icon: impl IntoCallback<sys::kiln_fn>, weight: impl Num, enabled: bool) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_button_group_scope_clickable_item(self, on_click.into_callback(), keep.str(label.to_string()), icon.into_callback(), weight.num(), enabled) } }
+    fn clickable_item(self, on_click: impl IntoCallback<sys::kiln_fn>, label: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_button_group_scope_clickable_item(self, on_click.into_callback(), keep.str(label.to_string()), Default::default(), f32::NAN, true) } }
+    fn toggleable_item_with(self, checked: bool, label: impl std::fmt::Display, on_checked_change: impl IntoCallback<sys::kiln_fn_bool>, icon: impl IntoCallback<sys::kiln_fn>, weight: impl Num, enabled: bool) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_button_group_scope_toggleable_item(self, checked, keep.str(label.to_string()), on_checked_change.into_callback(), icon.into_callback(), weight.num(), enabled) } }
+    fn toggleable_item(self, checked: bool, label: impl std::fmt::Display, on_checked_change: impl IntoCallback<sys::kiln_fn_bool>) { let mut keep = Keep::default(); unsafe { sys::kiln_m3_button_group_scope_toggleable_item(self, checked, keep.str(label.to_string()), on_checked_change.into_callback(), Default::default(), f32::NAN, true) } }
+    fn custom_item(self, button_group_content: impl IntoCallback<sys::kiln_fn>, menu_content: impl IntoCallback<sys::kiln_m3_fn_button_group_menu_state>) { unsafe { sys::kiln_m3_button_group_scope_custom_item(self, button_group_content.into_callback(), menu_content.into_callback()) } }
+}
+/// What a `*mut sys::kiln_m3_carousel_state` can do.
+pub trait CarouselStateMethods: Copy {
+    fn current_item(self) -> i32;
+    fn is_scroll_in_progress(self) -> bool;
+    fn scroll_to_item(self, item: i32);
+    fn dispatch_raw_delta(self, delta: impl Num) -> f32;
+    fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>);
+    fn animate_scroll_to_item(self, item: i32, animation_spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>);
+    fn pager_state(self) -> *mut sys::kiln_pager_state;
+    fn pager_state_2(self) -> *mut sys::kiln_pager_state;
+}
+impl CarouselStateMethods for *mut sys::kiln_m3_carousel_state {
+    fn current_item(self) -> i32 { unsafe { sys::kiln_m3_carousel_state_current_item(self) } }
+    fn is_scroll_in_progress(self) -> bool { unsafe { sys::kiln_m3_carousel_state_is_scroll_in_progress(self) } }
+    fn scroll_to_item(self, item: i32) { unsafe { sys::kiln_m3_carousel_state_scroll_to_item(self, item) } }
+    fn dispatch_raw_delta(self, delta: impl Num) -> f32 { unsafe { sys::kiln_m3_carousel_state_dispatch_raw_delta(self, delta.num()) } }
+    fn scroll(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_carousel_state_scroll(self, block.into_callback(), priority, done.into_callback()) } }
+    fn animate_scroll_to_item(self, item: i32, animation_spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_carousel_state_animate_scroll_to_item(self, item, animation_spec, done.into_callback()) } }
+    fn pager_state(self) -> *mut sys::kiln_pager_state { unsafe { sys::kiln_m3_carousel_state_pager_state(self) } }
+    fn pager_state_2(self) -> *mut sys::kiln_pager_state { unsafe { sys::kiln_m3_carousel_state_pager_state_2(self) } }
+}
+/// What a `*mut sys::kiln_m3_carousel_item_scope` can do.
+pub trait CarouselItemScopeMethods: Copy {
+    fn draw_info(self) -> *mut sys::kiln_m3_carousel_item_draw_info;
+    fn mask_clip(self, m: Modifier, shape: impl Into<Shape>) -> *const sys::kiln_modifier;
+    fn mask_border(self, m: Modifier, border: sys::kiln_border_stroke, shape: impl Into<Shape>) -> *const sys::kiln_modifier;
+    fn mask_shape(self, shape: impl Into<Shape>) -> *const sys::kiln_shape;
+}
+impl CarouselItemScopeMethods for *mut sys::kiln_m3_carousel_item_scope {
+    fn draw_info(self) -> *mut sys::kiln_m3_carousel_item_draw_info { unsafe { sys::kiln_m3_carousel_item_scope_draw_info(self) } }
+    fn mask_clip(self, m: Modifier, shape: impl Into<Shape>) -> *const sys::kiln_modifier { let mut keep = Keep::default(); unsafe { sys::kiln_m3_carousel_item_scope_mask_clip(self, m.0, keep.shape(shape)) } }
+    fn mask_border(self, m: Modifier, border: sys::kiln_border_stroke, shape: impl Into<Shape>) -> *const sys::kiln_modifier { let mut keep = Keep::default(); unsafe { sys::kiln_m3_carousel_item_scope_mask_border(self, m.0, border, keep.shape(shape)) } }
+    fn mask_shape(self, shape: impl Into<Shape>) -> *const sys::kiln_shape { let mut keep = Keep::default(); unsafe { sys::kiln_m3_carousel_item_scope_mask_shape(self, keep.shape(shape)) } }
+}
+/// What a `*mut sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider` can do.
+pub trait CarouselParallaxScrollEffectLayoutInfoProviderMethods: Copy {
+    fn viewport_size(self) -> sys::kiln_size;
+    fn get_item_offset(self, index: i32) -> *const sys::kiln_offset;
+}
+impl CarouselParallaxScrollEffectLayoutInfoProviderMethods for *mut sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider {
+    fn viewport_size(self) -> sys::kiln_size { unsafe { sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_viewport_size(self) } }
+    fn get_item_offset(self, index: i32) -> *const sys::kiln_offset { unsafe { sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_get_item_offset(self, index) } }
+}
+/// What a `*mut sys::kiln_m3_selectable_dates` can do.
+pub trait SelectableDatesMethods: Copy {
+    fn is_selectable_date(self, utc_time_millis: i64) -> bool;
+    fn is_selectable_year(self, year: i32) -> bool;
+}
+impl SelectableDatesMethods for *mut sys::kiln_m3_selectable_dates {
+    fn is_selectable_date(self, utc_time_millis: i64) -> bool { unsafe { sys::kiln_m3_selectable_dates_is_selectable_date(self, utc_time_millis) } }
+    fn is_selectable_year(self, year: i32) -> bool { unsafe { sys::kiln_m3_selectable_dates_is_selectable_year(self, year) } }
+}
+/// What a `*mut sys::kiln_m3_date_picker_formatter` can do.
+pub trait DatePickerFormatterMethods: Copy {
+    fn format_month_year(self, month_millis: i64, locale: impl std::fmt::Display) -> String;
+    fn format_date_with(self, date_millis: i64, locale: impl std::fmt::Display, for_content_description: bool) -> String;
+    fn format_date(self, date_millis: i64, locale: impl std::fmt::Display) -> String;
+}
+impl DatePickerFormatterMethods for *mut sys::kiln_m3_date_picker_formatter {
+    fn format_month_year(self, month_millis: i64, locale: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_m3_date_picker_formatter_format_month_year(self, sys::kiln_opt_i64 { set: true, value: month_millis }, keep.str(locale.to_string())) }) }
+    fn format_date_with(self, date_millis: i64, locale: impl std::fmt::Display, for_content_description: bool) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_m3_date_picker_formatter_format_date(self, sys::kiln_opt_i64 { set: true, value: date_millis }, keep.str(locale.to_string()), for_content_description) }) }
+    fn format_date(self, date_millis: i64, locale: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_m3_date_picker_formatter_format_date(self, sys::kiln_opt_i64 { set: true, value: date_millis }, keep.str(locale.to_string()), false) }) }
+}
+/// What a `*mut sys::kiln_m3_date_picker_state` can do.
+pub trait DatePickerStateMethods: Copy {
+    fn selected_date_millis(self) -> sys::kiln_opt_i64;
+    fn set_selected_date_millis(self, date_millis: i64);
+    fn displayed_month_millis(self) -> i64;
+    fn set_displayed_month_millis(self, month_millis: i64);
+    fn get_display_mode(self) -> sys::kiln_m3_display_mode;
+    fn set_display_mode(self, mode: impl Into<sys::kiln_m3_display_mode>);
+    fn year_range(self) -> sys::kiln_m3_int_range;
+    fn get_selectable_dates(self) -> *mut sys::kiln_m3_selectable_dates;
+    fn set_selectable_dates(self, s: *mut sys::kiln_m3_selectable_dates);
+    fn locale(self) -> String;
+}
+impl DatePickerStateMethods for *mut sys::kiln_m3_date_picker_state {
+    fn selected_date_millis(self) -> sys::kiln_opt_i64 { unsafe { sys::kiln_m3_date_picker_state_selected_date_millis(self) } }
+    fn set_selected_date_millis(self, date_millis: i64) { unsafe { sys::kiln_m3_date_picker_state_set_selected_date_millis(self, sys::kiln_opt_i64 { set: true, value: date_millis }) } }
+    fn displayed_month_millis(self) -> i64 { unsafe { sys::kiln_m3_date_picker_state_displayed_month_millis(self) } }
+    fn set_displayed_month_millis(self, month_millis: i64) { unsafe { sys::kiln_m3_date_picker_state_set_displayed_month_millis(self, month_millis) } }
+    fn get_display_mode(self) -> sys::kiln_m3_display_mode { unsafe { sys::kiln_m3_date_picker_state_get_display_mode(self) } }
+    fn set_display_mode(self, mode: impl Into<sys::kiln_m3_display_mode>) { unsafe { sys::kiln_m3_date_picker_state_set_display_mode(self, mode.into()) } }
+    fn year_range(self) -> sys::kiln_m3_int_range { let mut out: sys::kiln_m3_int_range = init(sys::kiln_m3_int_range_init); unsafe { sys::kiln_m3_date_picker_state_year_range(self, &mut out) }; out }
+    fn get_selectable_dates(self) -> *mut sys::kiln_m3_selectable_dates { unsafe { sys::kiln_m3_date_picker_state_get_selectable_dates(self) } }
+    fn set_selectable_dates(self, s: *mut sys::kiln_m3_selectable_dates) { unsafe { sys::kiln_m3_date_picker_state_set_selectable_dates(self, s) } }
+    fn locale(self) -> String { crate::from_c(unsafe { sys::kiln_m3_date_picker_state_locale(self) }) }
+}
+/// What a `*mut sys::kiln_m3_date_range_picker_state` can do.
+pub trait DateRangePickerStateMethods: Copy {
+    fn selected_start_date_millis(self) -> sys::kiln_opt_i64;
+    fn selected_end_date_millis(self) -> sys::kiln_opt_i64;
+    fn set_selection(self, start_date_millis: i64, end_date_millis: i64);
+    fn displayed_month_millis(self) -> i64;
+    fn set_displayed_month_millis(self, month_millis: i64);
+    fn get_display_mode(self) -> sys::kiln_m3_display_mode;
+    fn set_display_mode(self, mode: impl Into<sys::kiln_m3_display_mode>);
+    fn year_range(self) -> sys::kiln_m3_int_range;
+    fn get_selectable_dates(self) -> *mut sys::kiln_m3_selectable_dates;
+    fn set_selectable_dates(self, s: *mut sys::kiln_m3_selectable_dates);
+    fn locale(self) -> String;
+}
+impl DateRangePickerStateMethods for *mut sys::kiln_m3_date_range_picker_state {
+    fn selected_start_date_millis(self) -> sys::kiln_opt_i64 { unsafe { sys::kiln_m3_date_range_picker_state_selected_start_date_millis(self) } }
+    fn selected_end_date_millis(self) -> sys::kiln_opt_i64 { unsafe { sys::kiln_m3_date_range_picker_state_selected_end_date_millis(self) } }
+    fn set_selection(self, start_date_millis: i64, end_date_millis: i64) { unsafe { sys::kiln_m3_date_range_picker_state_set_selection(self, sys::kiln_opt_i64 { set: true, value: start_date_millis }, sys::kiln_opt_i64 { set: true, value: end_date_millis }) } }
+    fn displayed_month_millis(self) -> i64 { unsafe { sys::kiln_m3_date_range_picker_state_displayed_month_millis(self) } }
+    fn set_displayed_month_millis(self, month_millis: i64) { unsafe { sys::kiln_m3_date_range_picker_state_set_displayed_month_millis(self, month_millis) } }
+    fn get_display_mode(self) -> sys::kiln_m3_display_mode { unsafe { sys::kiln_m3_date_range_picker_state_get_display_mode(self) } }
+    fn set_display_mode(self, mode: impl Into<sys::kiln_m3_display_mode>) { unsafe { sys::kiln_m3_date_range_picker_state_set_display_mode(self, mode.into()) } }
+    fn year_range(self) -> sys::kiln_m3_int_range { let mut out: sys::kiln_m3_int_range = init(sys::kiln_m3_int_range_init); unsafe { sys::kiln_m3_date_range_picker_state_year_range(self, &mut out) }; out }
+    fn get_selectable_dates(self) -> *mut sys::kiln_m3_selectable_dates { unsafe { sys::kiln_m3_date_range_picker_state_get_selectable_dates(self) } }
+    fn set_selectable_dates(self, s: *mut sys::kiln_m3_selectable_dates) { unsafe { sys::kiln_m3_date_range_picker_state_set_selectable_dates(self, s) } }
+    fn locale(self) -> String { crate::from_c(unsafe { sys::kiln_m3_date_range_picker_state_locale(self) }) }
+}
+/// What a `*mut sys::kiln_m3_exposed_dropdown_menu_box_scope` can do.
+pub trait ExposedDropdownMenuBoxScopeMethods: Copy {
+    fn menu_anchor_with(self, m: Modifier, r#type: impl Into<sys::kiln_m3_exposed_dropdown_menu_anchor_type>, enabled: bool) -> *const sys::kiln_modifier;
+    fn menu_anchor(self, m: Modifier, r#type: impl Into<sys::kiln_m3_exposed_dropdown_menu_anchor_type>) -> *const sys::kiln_modifier;
+    fn exposed_dropdown_size_with(self, m: Modifier, match_anchor_width: bool) -> *const sys::kiln_modifier;
+    fn exposed_dropdown_size(self, m: Modifier) -> *const sys::kiln_modifier;
+    fn get_anchor_type(self) -> sys::kiln_m3_exposed_dropdown_menu_anchor_type;
+    fn always_focusable(self) -> bool;
+}
+impl ExposedDropdownMenuBoxScopeMethods for *mut sys::kiln_m3_exposed_dropdown_menu_box_scope {
+    fn menu_anchor_with(self, m: Modifier, r#type: impl Into<sys::kiln_m3_exposed_dropdown_menu_anchor_type>, enabled: bool) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_exposed_dropdown_menu_box_scope_menu_anchor(self, m.0, r#type.into(), enabled) } }
+    fn menu_anchor(self, m: Modifier, r#type: impl Into<sys::kiln_m3_exposed_dropdown_menu_anchor_type>) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_exposed_dropdown_menu_box_scope_menu_anchor(self, m.0, r#type.into(), true) } }
+    fn exposed_dropdown_size_with(self, m: Modifier, match_anchor_width: bool) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_exposed_dropdown_menu_box_scope_exposed_dropdown_size(self, m.0, match_anchor_width) } }
+    fn exposed_dropdown_size(self, m: Modifier) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_exposed_dropdown_menu_box_scope_exposed_dropdown_size(self, m.0, true) } }
+    fn get_anchor_type(self) -> sys::kiln_m3_exposed_dropdown_menu_anchor_type { unsafe { sys::kiln_m3_exposed_dropdown_menu_box_scope_get_anchor_type(self) } }
+    fn always_focusable(self) -> bool { unsafe { sys::kiln_m3_exposed_dropdown_menu_box_scope_always_focusable(self) } }
+}
+/// What a `*mut sys::kiln_m3_floating_toolbar_state` can do.
+pub trait FloatingToolbarStateMethods: Copy {
+    fn offset_limit(self) -> f32;
+    fn set_offset_limit(self, limit: impl Num);
+    fn get_offset(self) -> f32;
+    fn set_offset(self, offset: impl Num);
+    fn content_offset(self) -> f32;
+    fn set_content_offset(self, offset: impl Num);
+}
+impl FloatingToolbarStateMethods for *mut sys::kiln_m3_floating_toolbar_state {
+    fn offset_limit(self) -> f32 { unsafe { sys::kiln_m3_floating_toolbar_state_offset_limit(self) } }
+    fn set_offset_limit(self, limit: impl Num) { unsafe { sys::kiln_m3_floating_toolbar_state_set_offset_limit(self, limit.num()) } }
+    fn get_offset(self) -> f32 { unsafe { sys::kiln_m3_floating_toolbar_state_offset(self) } }
+    fn set_offset(self, offset: impl Num) { unsafe { sys::kiln_m3_floating_toolbar_state_set_offset(self, offset.num()) } }
+    fn content_offset(self) -> f32 { unsafe { sys::kiln_m3_floating_toolbar_state_content_offset(self) } }
+    fn set_content_offset(self, offset: impl Num) { unsafe { sys::kiln_m3_floating_toolbar_state_set_content_offset(self, offset.num()) } }
+}
+/// What a `*mut sys::kiln_m3_floating_toolbar_scroll_behavior` can do.
+pub trait FloatingToolbarScrollBehaviorMethods: Copy {
+    fn exit_direction(self) -> sys::kiln_m3_floating_toolbar_exit_direction;
+    fn state(self) -> *mut sys::kiln_m3_floating_toolbar_state;
+    fn snap_animation_spec(self) -> *const sys::kiln_anim_spec;
+    fn fling_animation_spec(self) -> *mut sys::kiln_decay_spec;
+    fn nested_scroll_connection(self) -> *mut sys::kiln_nested_scroll_connection;
+    fn floating_scroll_behavior(self, m: Modifier) -> *const sys::kiln_modifier;
+}
+impl FloatingToolbarScrollBehaviorMethods for *mut sys::kiln_m3_floating_toolbar_scroll_behavior {
+    fn exit_direction(self) -> sys::kiln_m3_floating_toolbar_exit_direction { unsafe { sys::kiln_m3_floating_toolbar_scroll_behavior_exit_direction(self) } }
+    fn state(self) -> *mut sys::kiln_m3_floating_toolbar_state { unsafe { sys::kiln_m3_floating_toolbar_scroll_behavior_state(self) } }
+    fn snap_animation_spec(self) -> *const sys::kiln_anim_spec { unsafe { sys::kiln_m3_floating_toolbar_scroll_behavior_snap_animation_spec(self) } }
+    fn fling_animation_spec(self) -> *mut sys::kiln_decay_spec { unsafe { sys::kiln_m3_floating_toolbar_scroll_behavior_fling_animation_spec(self) } }
+    fn nested_scroll_connection(self) -> *mut sys::kiln_nested_scroll_connection { unsafe { sys::kiln_m3_floating_toolbar_scroll_behavior_nested_scroll_connection(self) } }
+    fn floating_scroll_behavior(self, m: Modifier) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_floating_toolbar_scroll_behavior_floating_scroll_behavior(self, m.0) } }
+}
+/// What a `*mut sys::kiln_m3_tooltip_scope` can do.
+pub trait TooltipScopeMethods: Copy {
+    fn obtain_anchor_bounds(self) -> *const sys::kiln_layout_coordinates;
+    fn obtain_position_provider(self) -> *mut sys::kiln_popup_position_provider;
+}
+impl TooltipScopeMethods for *mut sys::kiln_m3_tooltip_scope {
+    fn obtain_anchor_bounds(self) -> *const sys::kiln_layout_coordinates { unsafe { sys::kiln_m3_tooltip_scope_obtain_anchor_bounds(self) } }
+    fn obtain_position_provider(self) -> *mut sys::kiln_popup_position_provider { unsafe { sys::kiln_m3_tooltip_scope_obtain_position_provider(self) } }
+}
+/// What a `*mut sys::kiln_m3_tooltip_state` can do.
+pub trait TooltipStateMethods: Copy {
+    fn transition(self) -> *mut sys::kiln_transition_state;
+    fn is_visible(self) -> bool;
+    fn is_persistent(self) -> bool;
+    fn show(self, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>);
+    fn dismiss(self);
+    fn on_dispose(self);
+}
+impl TooltipStateMethods for *mut sys::kiln_m3_tooltip_state {
+    fn transition(self) -> *mut sys::kiln_transition_state { unsafe { sys::kiln_m3_tooltip_state_transition(self) } }
+    fn is_visible(self) -> bool { unsafe { sys::kiln_m3_tooltip_state_is_visible(self) } }
+    fn is_persistent(self) -> bool { unsafe { sys::kiln_m3_tooltip_state_is_persistent(self) } }
+    fn show(self, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_tooltip_state_show(self, priority, done.into_callback()) } }
+    fn dismiss(self) { unsafe { sys::kiln_m3_tooltip_state_dismiss(self) } }
+    fn on_dispose(self) { unsafe { sys::kiln_m3_tooltip_state_on_dispose(self) } }
+}
+/// What a `*mut sys::kiln_m3_motion_scheme` can do.
+pub trait MotionSchemeMethods: Copy {
+    fn default_spatial_spec(self) -> *const sys::kiln_anim_spec;
+    fn fast_spatial_spec(self) -> *const sys::kiln_anim_spec;
+    fn slow_spatial_spec(self) -> *const sys::kiln_anim_spec;
+    fn default_effects_spec(self) -> *const sys::kiln_anim_spec;
+    fn fast_effects_spec(self) -> *const sys::kiln_anim_spec;
+    fn slow_effects_spec(self) -> *const sys::kiln_anim_spec;
+}
+impl MotionSchemeMethods for *mut sys::kiln_m3_motion_scheme {
+    fn default_spatial_spec(self) -> *const sys::kiln_anim_spec { unsafe { sys::kiln_m3_motion_scheme_default_spatial_spec(self) } }
+    fn fast_spatial_spec(self) -> *const sys::kiln_anim_spec { unsafe { sys::kiln_m3_motion_scheme_fast_spatial_spec(self) } }
+    fn slow_spatial_spec(self) -> *const sys::kiln_anim_spec { unsafe { sys::kiln_m3_motion_scheme_slow_spatial_spec(self) } }
+    fn default_effects_spec(self) -> *const sys::kiln_anim_spec { unsafe { sys::kiln_m3_motion_scheme_default_effects_spec(self) } }
+    fn fast_effects_spec(self) -> *const sys::kiln_anim_spec { unsafe { sys::kiln_m3_motion_scheme_fast_effects_spec(self) } }
+    fn slow_effects_spec(self) -> *const sys::kiln_anim_spec { unsafe { sys::kiln_m3_motion_scheme_slow_effects_spec(self) } }
+}
+/// What a `*mut sys::kiln_m3_drawer_state` can do.
+pub trait DrawerStateMethods: Copy {
+    fn is_open(self) -> bool;
+    fn is_closed(self) -> bool;
+    fn current_value(self) -> sys::kiln_m3_drawer_value;
+    fn target_value(self) -> sys::kiln_m3_drawer_value;
+    fn is_animation_running(self) -> bool;
+    fn current_offset(self) -> f32;
+    fn open(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn close(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn animate_to(self, target: impl Into<sys::kiln_m3_drawer_value>, spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>);
+    fn snap_to(self, target: impl Into<sys::kiln_m3_drawer_value>, done: impl IntoCallback<sys::kiln_fn>);
+    fn confirm(self, v: impl Into<sys::kiln_m3_drawer_value>) -> bool;
+}
+impl DrawerStateMethods for *mut sys::kiln_m3_drawer_state {
+    fn is_open(self) -> bool { unsafe { sys::kiln_m3_drawer_state_is_open(self) } }
+    fn is_closed(self) -> bool { unsafe { sys::kiln_m3_drawer_state_is_closed(self) } }
+    fn current_value(self) -> sys::kiln_m3_drawer_value { unsafe { sys::kiln_m3_drawer_state_current_value(self) } }
+    fn target_value(self) -> sys::kiln_m3_drawer_value { unsafe { sys::kiln_m3_drawer_state_target_value(self) } }
+    fn is_animation_running(self) -> bool { unsafe { sys::kiln_m3_drawer_state_is_animation_running(self) } }
+    fn current_offset(self) -> f32 { unsafe { sys::kiln_m3_drawer_state_current_offset(self) } }
+    fn open(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_drawer_state_open(self, done.into_callback()) } }
+    fn close(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_drawer_state_close(self, done.into_callback()) } }
+    fn animate_to(self, target: impl Into<sys::kiln_m3_drawer_value>, spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_drawer_state_animate_to(self, target.into(), spec, done.into_callback()) } }
+    fn snap_to(self, target: impl Into<sys::kiln_m3_drawer_value>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_drawer_state_snap_to(self, target.into(), done.into_callback()) } }
+    fn confirm(self, v: impl Into<sys::kiln_m3_drawer_value>) -> bool { unsafe { sys::kiln_m3_drawer_state_confirm(self, v.into()) } }
+}
+/// What a `*mut sys::kiln_m3_pull_to_refresh_state` can do.
+pub trait PullToRefreshStateMethods: Copy {
+    fn distance_fraction(self) -> f32;
+    fn is_animating(self) -> bool;
+    fn animate_to_threshold(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn animate_to_hidden(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn snap_to(self, target_value: impl Num, done: impl IntoCallback<sys::kiln_fn>);
+}
+impl PullToRefreshStateMethods for *mut sys::kiln_m3_pull_to_refresh_state {
+    fn distance_fraction(self) -> f32 { unsafe { sys::kiln_m3_pull_to_refresh_state_distance_fraction(self) } }
+    fn is_animating(self) -> bool { unsafe { sys::kiln_m3_pull_to_refresh_state_is_animating(self) } }
+    fn animate_to_threshold(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_pull_to_refresh_state_animate_to_threshold(self, done.into_callback()) } }
+    fn animate_to_hidden(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_pull_to_refresh_state_animate_to_hidden(self, done.into_callback()) } }
+    fn snap_to(self, target_value: impl Num, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_pull_to_refresh_state_snap_to(self, target_value.num(), done.into_callback()) } }
+}
+/// What a `*mut sys::kiln_m3_scroll_field_state` can do.
+pub trait ScrollFieldStateMethods: Copy {
+    fn item_count(self) -> i32;
+    fn selected_option(self) -> i32;
+    fn set_selected_option(self, option: i32);
+    fn scroll_to_option(self, option: i32, done: impl IntoCallback<sys::kiln_fn>);
+    fn animate_scroll_to_option(self, option: i32, done: impl IntoCallback<sys::kiln_fn>);
+    fn target_option(self) -> i32;
+    fn is_scroll_in_progress(self) -> bool;
+    fn pager(self) -> *mut sys::kiln_pager_state;
+}
+impl ScrollFieldStateMethods for *mut sys::kiln_m3_scroll_field_state {
+    fn item_count(self) -> i32 { unsafe { sys::kiln_m3_scroll_field_state_item_count(self) } }
+    fn selected_option(self) -> i32 { unsafe { sys::kiln_m3_scroll_field_state_selected_option(self) } }
+    fn set_selected_option(self, option: i32) { unsafe { sys::kiln_m3_scroll_field_state_set_selected_option(self, option) } }
+    fn scroll_to_option(self, option: i32, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_scroll_field_state_scroll_to_option(self, option, done.into_callback()) } }
+    fn animate_scroll_to_option(self, option: i32, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_scroll_field_state_animate_scroll_to_option(self, option, done.into_callback()) } }
+    fn target_option(self) -> i32 { unsafe { sys::kiln_m3_scroll_field_state_target_option(self) } }
+    fn is_scroll_in_progress(self) -> bool { unsafe { sys::kiln_m3_scroll_field_state_is_scroll_in_progress(self) } }
+    fn pager(self) -> *mut sys::kiln_pager_state { unsafe { sys::kiln_m3_scroll_field_state_pager(self) } }
+}
+/// What a `*mut sys::kiln_m3_search_bar_scroll_state` can do.
+pub trait SearchBarScrollStateMethods: Copy {
+    fn scroll_offset(self) -> f32;
+    fn set_scroll_offset(self, offset: impl Num);
+    fn scroll_offset_limit(self) -> f32;
+    fn set_scroll_offset_limit(self, limit: impl Num);
+    fn content_offset(self) -> f32;
+    fn set_content_offset(self, offset: impl Num);
+}
+impl SearchBarScrollStateMethods for *mut sys::kiln_m3_search_bar_scroll_state {
+    fn scroll_offset(self) -> f32 { unsafe { sys::kiln_m3_search_bar_scroll_state_scroll_offset(self) } }
+    fn set_scroll_offset(self, offset: impl Num) { unsafe { sys::kiln_m3_search_bar_scroll_state_set_scroll_offset(self, offset.num()) } }
+    fn scroll_offset_limit(self) -> f32 { unsafe { sys::kiln_m3_search_bar_scroll_state_scroll_offset_limit(self) } }
+    fn set_scroll_offset_limit(self, limit: impl Num) { unsafe { sys::kiln_m3_search_bar_scroll_state_set_scroll_offset_limit(self, limit.num()) } }
+    fn content_offset(self) -> f32 { unsafe { sys::kiln_m3_search_bar_scroll_state_content_offset(self) } }
+    fn set_content_offset(self, offset: impl Num) { unsafe { sys::kiln_m3_search_bar_scroll_state_set_content_offset(self, offset.num()) } }
+}
+/// What a `*mut sys::kiln_m3_search_bar_state` can do.
+pub trait SearchBarStateMethods: Copy {
+    fn progress(self) -> f32;
+    fn is_animating(self) -> bool;
+    fn target_value(self) -> sys::kiln_m3_search_bar_value;
+    fn current_value(self) -> sys::kiln_m3_search_bar_value;
+    fn animate_to_expanded(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn animate_to_collapsed(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn snap_to(self, fraction: impl Num);
+    fn content_progress(self) -> f32;
+    fn raw_progress(self) -> f32;
+    fn is_expanded(self) -> bool;
+    fn collapsed_width(self) -> sys::kiln_opt_int;
+}
+impl SearchBarStateMethods for *mut sys::kiln_m3_search_bar_state {
+    fn progress(self) -> f32 { unsafe { sys::kiln_m3_search_bar_state_progress(self) } }
+    fn is_animating(self) -> bool { unsafe { sys::kiln_m3_search_bar_state_is_animating(self) } }
+    fn target_value(self) -> sys::kiln_m3_search_bar_value { unsafe { sys::kiln_m3_search_bar_state_target_value(self) } }
+    fn current_value(self) -> sys::kiln_m3_search_bar_value { unsafe { sys::kiln_m3_search_bar_state_current_value(self) } }
+    fn animate_to_expanded(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_search_bar_state_animate_to_expanded(self, done.into_callback()) } }
+    fn animate_to_collapsed(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_search_bar_state_animate_to_collapsed(self, done.into_callback()) } }
+    fn snap_to(self, fraction: impl Num) { unsafe { sys::kiln_m3_search_bar_state_snap_to(self, fraction.num()) } }
+    fn content_progress(self) -> f32 { unsafe { sys::kiln_m3_search_bar_state_content_progress(self) } }
+    fn raw_progress(self) -> f32 { unsafe { sys::kiln_m3_search_bar_state_raw_progress(self) } }
+    fn is_expanded(self) -> bool { unsafe { sys::kiln_m3_search_bar_state_is_expanded(self) } }
+    fn collapsed_width(self) -> sys::kiln_opt_int { unsafe { sys::kiln_m3_search_bar_state_collapsed_width(self) } }
+}
+/// What a `*mut sys::kiln_m3_search_bar_scroll_behavior` can do.
+pub trait SearchBarScrollBehaviorMethods: Copy {
+    fn scroll_state(self) -> *mut sys::kiln_m3_search_bar_scroll_state;
+    fn nested_scroll_connection(self) -> *mut sys::kiln_nested_scroll_connection;
+    fn search_bar_scroll_behavior_modifier(self) -> *const sys::kiln_modifier;
+    fn drag_modifier(self) -> *const sys::kiln_modifier;
+    fn content_scroll_modifier(self) -> *const sys::kiln_modifier;
+    fn overlapped_fraction(self) -> f32;
+}
+impl SearchBarScrollBehaviorMethods for *mut sys::kiln_m3_search_bar_scroll_behavior {
+    fn scroll_state(self) -> *mut sys::kiln_m3_search_bar_scroll_state { unsafe { sys::kiln_m3_search_bar_scroll_behavior_scroll_state(self) } }
+    fn nested_scroll_connection(self) -> *mut sys::kiln_nested_scroll_connection { unsafe { sys::kiln_m3_search_bar_scroll_behavior_nested_scroll_connection(self) } }
+    fn search_bar_scroll_behavior_modifier(self) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_search_bar_scroll_behavior_search_bar_scroll_behavior_modifier(self) } }
+    fn drag_modifier(self) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_search_bar_scroll_behavior_drag_modifier(self) } }
+    fn content_scroll_modifier(self) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_search_bar_scroll_behavior_content_scroll_modifier(self) } }
+    fn overlapped_fraction(self) -> f32 { unsafe { sys::kiln_m3_search_bar_scroll_behavior_overlapped_fraction(self) } }
+}
+/// What a `*mut sys::kiln_m3_slider_state` can do.
+pub trait SliderStateMethods: Copy {
+    fn value(self) -> f32;
+    fn set_value(self, value: impl Num);
+    fn steps(self) -> i32;
+    fn track_range(self) -> sys::kiln_m3_slider_range;
+    fn coerced_value_as_fraction(self) -> f32;
+    fn is_dragging(self) -> bool;
+    fn dispatch_raw_delta_with(self, delta: impl Num, on_change: impl IntoCallback<sys::kiln_fn_float>);
+    fn dispatch_raw_delta(self, delta: impl Num);
+    fn drag(self, block: impl IntoCallback<sys::kiln_fn_task>, done: impl IntoCallback<sys::kiln_fn>);
+    fn drag_priority(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>);
+    fn configure(self, orientation: impl Into<sys::kiln_orientation>, rtl: bool, reverse_vertical: bool);
+    fn update_dimensions(self, width: i32, height: i32, thumb_width: i32, thumb_height: i32);
+    fn on_press(self, position: sys::kiln_offset);
+    fn set_dragging(self, value: bool);
+    fn set_focused(self, value: bool);
+    fn is_focused(self) -> bool;
+    fn thumb_width(self) -> i32;
+    fn thumb_height(self) -> i32;
+    fn orientation(self) -> sys::kiln_orientation;
+    fn is_rtl(self) -> bool;
+    fn reverse_vertical_direction(self) -> bool;
+    fn tick_fractions(self, items: *mut f32, capacity: usize) -> usize;
+}
+impl SliderStateMethods for *mut sys::kiln_m3_slider_state {
+    fn value(self) -> f32 { unsafe { sys::kiln_m3_slider_state_value(self) } }
+    fn set_value(self, value: impl Num) { unsafe { sys::kiln_m3_slider_state_set_value(self, value.num()) } }
+    fn steps(self) -> i32 { unsafe { sys::kiln_m3_slider_state_steps(self) } }
+    fn track_range(self) -> sys::kiln_m3_slider_range { let mut out: sys::kiln_m3_slider_range = init(sys::kiln_m3_slider_range_init); unsafe { sys::kiln_m3_slider_state_track_range(self, &mut out) }; out }
+    fn coerced_value_as_fraction(self) -> f32 { unsafe { sys::kiln_m3_slider_state_coerced_value_as_fraction(self) } }
+    fn is_dragging(self) -> bool { unsafe { sys::kiln_m3_slider_state_is_dragging(self) } }
+    fn dispatch_raw_delta_with(self, delta: impl Num, on_change: impl IntoCallback<sys::kiln_fn_float>) { unsafe { sys::kiln_m3_slider_state_dispatch_raw_delta(self, delta.num(), on_change.into_callback()) } }
+    fn dispatch_raw_delta(self, delta: impl Num) { unsafe { sys::kiln_m3_slider_state_dispatch_raw_delta(self, delta.num(), Default::default()) } }
+    fn drag(self, block: impl IntoCallback<sys::kiln_fn_task>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_slider_state_drag(self, block.into_callback(), done.into_callback()) } }
+    fn drag_priority(self, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_slider_state_drag_priority(self, block.into_callback(), priority, done.into_callback()) } }
+    fn configure(self, orientation: impl Into<sys::kiln_orientation>, rtl: bool, reverse_vertical: bool) { unsafe { sys::kiln_m3_slider_state_configure(self, orientation.into(), rtl, reverse_vertical) } }
+    fn update_dimensions(self, width: i32, height: i32, thumb_width: i32, thumb_height: i32) { unsafe { sys::kiln_m3_slider_state_update_dimensions(self, width, height, thumb_width, thumb_height) } }
+    fn on_press(self, position: sys::kiln_offset) { unsafe { sys::kiln_m3_slider_state_on_press(self, position) } }
+    fn set_dragging(self, value: bool) { unsafe { sys::kiln_m3_slider_state_set_dragging(self, value) } }
+    fn set_focused(self, value: bool) { unsafe { sys::kiln_m3_slider_state_set_focused(self, value) } }
+    fn is_focused(self) -> bool { unsafe { sys::kiln_m3_slider_state_is_focused(self) } }
+    fn thumb_width(self) -> i32 { unsafe { sys::kiln_m3_slider_state_thumb_width(self) } }
+    fn thumb_height(self) -> i32 { unsafe { sys::kiln_m3_slider_state_thumb_height(self) } }
+    fn orientation(self) -> sys::kiln_orientation { unsafe { sys::kiln_m3_slider_state_orientation(self) } }
+    fn is_rtl(self) -> bool { unsafe { sys::kiln_m3_slider_state_is_rtl(self) } }
+    fn reverse_vertical_direction(self) -> bool { unsafe { sys::kiln_m3_slider_state_reverse_vertical_direction(self) } }
+    fn tick_fractions(self, items: *mut f32, capacity: usize) -> usize { unsafe { sys::kiln_m3_slider_state_tick_fractions(self, items, capacity) } }
+}
+/// What a `*mut sys::kiln_m3_range_slider_state` can do.
+pub trait RangeSliderStateMethods: Copy {
+    fn start_value(self) -> f32;
+    fn end_value(self) -> f32;
+    fn set_start_value(self, value: impl Num);
+    fn set_end_value(self, value: impl Num);
+    fn steps(self) -> i32;
+    fn track_range(self) -> sys::kiln_m3_slider_range;
+    fn coerced_start_value_as_fraction(self) -> f32;
+    fn coerced_end_value_as_fraction(self) -> f32;
+    fn start_steps(self) -> i32;
+    fn end_steps(self) -> i32;
+    fn is_dragging(self) -> bool;
+    fn on_drag_with(self, start: bool, delta: impl Num, on_change: impl IntoCallback<sys::kiln_m3_fn_slider_range>);
+    fn on_drag(self, start: bool, delta: impl Num);
+    fn set_dragging(self, value: bool);
+    fn configure(self, rtl: bool);
+    fn is_rtl(self) -> bool;
+    fn update_dimensions(self, width: i32, start_thumb: sys::kiln_int_size, end_thumb: sys::kiln_int_size);
+    fn update_min_max_px(self);
+    fn raw_offset_start(self) -> f32;
+    fn raw_offset_end(self) -> f32;
+    fn total_width(self) -> i32;
+    fn start_thumb_size(self) -> sys::kiln_int_size;
+    fn end_thumb_size(self) -> sys::kiln_int_size;
+    fn set_focused(self, start: bool, value: bool);
+    fn is_focused(self, start: bool) -> bool;
+    fn tick_fractions(self, items: *mut f32, capacity: usize) -> usize;
+}
+impl RangeSliderStateMethods for *mut sys::kiln_m3_range_slider_state {
+    fn start_value(self) -> f32 { unsafe { sys::kiln_m3_range_slider_state_start_value(self) } }
+    fn end_value(self) -> f32 { unsafe { sys::kiln_m3_range_slider_state_end_value(self) } }
+    fn set_start_value(self, value: impl Num) { unsafe { sys::kiln_m3_range_slider_state_set_start_value(self, value.num()) } }
+    fn set_end_value(self, value: impl Num) { unsafe { sys::kiln_m3_range_slider_state_set_end_value(self, value.num()) } }
+    fn steps(self) -> i32 { unsafe { sys::kiln_m3_range_slider_state_steps(self) } }
+    fn track_range(self) -> sys::kiln_m3_slider_range { let mut out: sys::kiln_m3_slider_range = init(sys::kiln_m3_slider_range_init); unsafe { sys::kiln_m3_range_slider_state_track_range(self, &mut out) }; out }
+    fn coerced_start_value_as_fraction(self) -> f32 { unsafe { sys::kiln_m3_range_slider_state_coerced_start_value_as_fraction(self) } }
+    fn coerced_end_value_as_fraction(self) -> f32 { unsafe { sys::kiln_m3_range_slider_state_coerced_end_value_as_fraction(self) } }
+    fn start_steps(self) -> i32 { unsafe { sys::kiln_m3_range_slider_state_start_steps(self) } }
+    fn end_steps(self) -> i32 { unsafe { sys::kiln_m3_range_slider_state_end_steps(self) } }
+    fn is_dragging(self) -> bool { unsafe { sys::kiln_m3_range_slider_state_is_dragging(self) } }
+    fn on_drag_with(self, start: bool, delta: impl Num, on_change: impl IntoCallback<sys::kiln_m3_fn_slider_range>) { unsafe { sys::kiln_m3_range_slider_state_on_drag(self, start, delta.num(), on_change.into_callback()) } }
+    fn on_drag(self, start: bool, delta: impl Num) { unsafe { sys::kiln_m3_range_slider_state_on_drag(self, start, delta.num(), Default::default()) } }
+    fn set_dragging(self, value: bool) { unsafe { sys::kiln_m3_range_slider_state_set_dragging(self, value) } }
+    fn configure(self, rtl: bool) { unsafe { sys::kiln_m3_range_slider_state_configure(self, rtl) } }
+    fn is_rtl(self) -> bool { unsafe { sys::kiln_m3_range_slider_state_is_rtl(self) } }
+    fn update_dimensions(self, width: i32, start_thumb: sys::kiln_int_size, end_thumb: sys::kiln_int_size) { unsafe { sys::kiln_m3_range_slider_state_update_dimensions(self, width, start_thumb, end_thumb) } }
+    fn update_min_max_px(self) { unsafe { sys::kiln_m3_range_slider_state_update_min_max_px(self) } }
+    fn raw_offset_start(self) -> f32 { unsafe { sys::kiln_m3_range_slider_state_raw_offset_start(self) } }
+    fn raw_offset_end(self) -> f32 { unsafe { sys::kiln_m3_range_slider_state_raw_offset_end(self) } }
+    fn total_width(self) -> i32 { unsafe { sys::kiln_m3_range_slider_state_total_width(self) } }
+    fn start_thumb_size(self) -> sys::kiln_int_size { unsafe { sys::kiln_m3_range_slider_state_start_thumb_size(self) } }
+    fn end_thumb_size(self) -> sys::kiln_int_size { unsafe { sys::kiln_m3_range_slider_state_end_thumb_size(self) } }
+    fn set_focused(self, start: bool, value: bool) { unsafe { sys::kiln_m3_range_slider_state_set_focused(self, start, value) } }
+    fn is_focused(self, start: bool) -> bool { unsafe { sys::kiln_m3_range_slider_state_is_focused(self, start) } }
+    fn tick_fractions(self, items: *mut f32, capacity: usize) -> usize { unsafe { sys::kiln_m3_range_slider_state_tick_fractions(self, items, capacity) } }
+}
+/// What a `*mut sys::kiln_m3_swipe_to_dismiss_box_state` can do.
+pub trait SwipeToDismissBoxStateMethods: Copy {
+    fn require_offset(self) -> f32;
+    fn current_value(self) -> sys::kiln_m3_swipe_to_dismiss_box_value;
+    fn target_value(self) -> sys::kiln_m3_swipe_to_dismiss_box_value;
+    fn settled_value(self) -> sys::kiln_m3_swipe_to_dismiss_box_value;
+    fn progress(self) -> f32;
+    fn dismiss_direction(self) -> sys::kiln_m3_swipe_to_dismiss_box_value;
+    fn snap_to(self, target: impl Into<sys::kiln_m3_swipe_to_dismiss_box_value>, done: impl IntoCallback<sys::kiln_fn>);
+    fn reset(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn dismiss(self, direction: impl Into<sys::kiln_m3_swipe_to_dismiss_box_value>, done: impl IntoCallback<sys::kiln_fn>);
+    fn positional_threshold(self) -> sys::kiln_fn_float_to_float;
+}
+impl SwipeToDismissBoxStateMethods for *mut sys::kiln_m3_swipe_to_dismiss_box_state {
+    fn require_offset(self) -> f32 { unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_require_offset(self) } }
+    fn current_value(self) -> sys::kiln_m3_swipe_to_dismiss_box_value { unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_current_value(self) } }
+    fn target_value(self) -> sys::kiln_m3_swipe_to_dismiss_box_value { unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_target_value(self) } }
+    fn settled_value(self) -> sys::kiln_m3_swipe_to_dismiss_box_value { unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_settled_value(self) } }
+    fn progress(self) -> f32 { unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_progress(self) } }
+    fn dismiss_direction(self) -> sys::kiln_m3_swipe_to_dismiss_box_value { unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_dismiss_direction(self) } }
+    fn snap_to(self, target: impl Into<sys::kiln_m3_swipe_to_dismiss_box_value>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_snap_to(self, target.into(), done.into_callback()) } }
+    fn reset(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_reset(self, done.into_callback()) } }
+    fn dismiss(self, direction: impl Into<sys::kiln_m3_swipe_to_dismiss_box_value>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_dismiss(self, direction.into(), done.into_callback()) } }
+    fn positional_threshold(self) -> sys::kiln_fn_float_to_float { unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_positional_threshold(self) } }
+}
+/// What a `*mut sys::kiln_m3_tab_indicator_scope` can do.
+pub trait TabIndicatorScopeMethods: Copy {
+    fn tab_indicator_layout(self, m: Modifier, measure: impl IntoCallback<sys::kiln_m3_fn_measure_scope_measurable_constraints_tab_position_list_to_measure_result>) -> *const sys::kiln_modifier;
+    fn tab_indicator_offset_with(self, m: Modifier, selected_tab_index: i32, match_content_size: bool) -> *const sys::kiln_modifier;
+    fn tab_indicator_offset(self, m: Modifier, selected_tab_index: i32) -> *const sys::kiln_modifier;
+}
+impl TabIndicatorScopeMethods for *mut sys::kiln_m3_tab_indicator_scope {
+    fn tab_indicator_layout(self, m: Modifier, measure: impl IntoCallback<sys::kiln_m3_fn_measure_scope_measurable_constraints_tab_position_list_to_measure_result>) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_tab_indicator_scope_tab_indicator_layout(self, m.0, measure.into_callback()) } }
+    fn tab_indicator_offset_with(self, m: Modifier, selected_tab_index: i32, match_content_size: bool) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_tab_indicator_scope_tab_indicator_offset(self, m.0, selected_tab_index, match_content_size) } }
+    fn tab_indicator_offset(self, m: Modifier, selected_tab_index: i32) -> *const sys::kiln_modifier { unsafe { sys::kiln_m3_tab_indicator_scope_tab_indicator_offset(self, m.0, selected_tab_index, false) } }
+}
+/// What a `*mut sys::kiln_m3_time_picker_state` can do.
+pub trait TimePickerStateMethods: Copy {
+    fn minute(self) -> i32;
+    fn set_minute(self, minute: i32);
+    fn hour(self) -> i32;
+    fn set_hour(self, hour: i32);
+    fn hour_input(self) -> i32;
+    fn set_hour_input(self, hour: i32);
+    fn minute_input(self) -> i32;
+    fn set_minute_input(self, minute: i32);
+    fn is24_hour(self) -> bool;
+    fn set_is24_hour(self, is24_hour: bool);
+    fn selection(self) -> sys::kiln_m3_time_picker_selection_mode;
+    fn set_selection(self, selection: impl Into<sys::kiln_m3_time_picker_selection_mode>);
+}
+impl TimePickerStateMethods for *mut sys::kiln_m3_time_picker_state {
+    fn minute(self) -> i32 { unsafe { sys::kiln_m3_time_picker_state_minute(self) } }
+    fn set_minute(self, minute: i32) { unsafe { sys::kiln_m3_time_picker_state_set_minute(self, minute) } }
+    fn hour(self) -> i32 { unsafe { sys::kiln_m3_time_picker_state_hour(self) } }
+    fn set_hour(self, hour: i32) { unsafe { sys::kiln_m3_time_picker_state_set_hour(self, hour) } }
+    fn hour_input(self) -> i32 { unsafe { sys::kiln_m3_time_picker_state_hour_input(self) } }
+    fn set_hour_input(self, hour: i32) { unsafe { sys::kiln_m3_time_picker_state_set_hour_input(self, hour) } }
+    fn minute_input(self) -> i32 { unsafe { sys::kiln_m3_time_picker_state_minute_input(self) } }
+    fn set_minute_input(self, minute: i32) { unsafe { sys::kiln_m3_time_picker_state_set_minute_input(self, minute) } }
+    fn is24_hour(self) -> bool { unsafe { sys::kiln_m3_time_picker_state_is24_hour(self) } }
+    fn set_is24_hour(self, is24_hour: bool) { unsafe { sys::kiln_m3_time_picker_state_set_is24_hour(self, is24_hour) } }
+    fn selection(self) -> sys::kiln_m3_time_picker_selection_mode { unsafe { sys::kiln_m3_time_picker_state_selection(self) } }
+    fn set_selection(self, selection: impl Into<sys::kiln_m3_time_picker_selection_mode>) { unsafe { sys::kiln_m3_time_picker_state_set_selection(self, selection.into()) } }
+}
+/// What a `*mut sys::kiln_m3_wide_navigation_rail_state` can do.
+pub trait WideNavigationRailStateMethods: Copy {
+    fn is_animating(self) -> bool;
+    fn target_value(self) -> sys::kiln_m3_wide_navigation_rail_value;
+    fn current_value(self) -> sys::kiln_m3_wide_navigation_rail_value;
+    fn expand(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn collapse(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn toggle(self, done: impl IntoCallback<sys::kiln_fn>);
+    fn snap_to(self, value: impl Into<sys::kiln_m3_wide_navigation_rail_value>, done: impl IntoCallback<sys::kiln_fn>);
+}
+impl WideNavigationRailStateMethods for *mut sys::kiln_m3_wide_navigation_rail_state {
+    fn is_animating(self) -> bool { unsafe { sys::kiln_m3_wide_navigation_rail_state_is_animating(self) } }
+    fn target_value(self) -> sys::kiln_m3_wide_navigation_rail_value { unsafe { sys::kiln_m3_wide_navigation_rail_state_target_value(self) } }
+    fn current_value(self) -> sys::kiln_m3_wide_navigation_rail_value { unsafe { sys::kiln_m3_wide_navigation_rail_state_current_value(self) } }
+    fn expand(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_wide_navigation_rail_state_expand(self, done.into_callback()) } }
+    fn collapse(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_wide_navigation_rail_state_collapse(self, done.into_callback()) } }
+    fn toggle(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_wide_navigation_rail_state_toggle(self, done.into_callback()) } }
+    fn snap_to(self, value: impl Into<sys::kiln_m3_wide_navigation_rail_value>, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_m3_wide_navigation_rail_state_snap_to(self, value.into(), done.into_callback()) } }
+}
+/// What a `*mut sys::kiln_m3_carousel_item_draw_info` can do.
+pub trait CarouselItemDrawInfoMethods: Copy {
+    fn size(self) -> f32;
+    fn min_size(self) -> f32;
+    fn max_size(self) -> f32;
+    fn mask_rect(self) -> sys::kiln_rect;
+    fn set(self, size: impl Num, min_size: impl Num, max_size: impl Num, mask: sys::kiln_rect);
+}
+impl CarouselItemDrawInfoMethods for *mut sys::kiln_m3_carousel_item_draw_info {
+    fn size(self) -> f32 { unsafe { sys::kiln_m3_carousel_item_draw_info_size(self) } }
+    fn min_size(self) -> f32 { unsafe { sys::kiln_m3_carousel_item_draw_info_min_size(self) } }
+    fn max_size(self) -> f32 { unsafe { sys::kiln_m3_carousel_item_draw_info_max_size(self) } }
+    fn mask_rect(self) -> sys::kiln_rect { unsafe { sys::kiln_m3_carousel_item_draw_info_mask_rect(self) } }
+    fn set(self, size: impl Num, min_size: impl Num, max_size: impl Num, mask: sys::kiln_rect) { unsafe { sys::kiln_m3_carousel_item_draw_info_set(self, size.num(), min_size.num(), max_size.num(), mask) } }
+}
 #[track_caller]
 pub fn alert_dialog_defaults_shape() -> *const sys::kiln_shape {
     unsafe { sys::kiln_m3_alert_dialog_defaults_shape(here()) }
@@ -72,11 +887,10 @@ pub fn alert_dialog_defaults_title_content_color() -> sys::kiln_color {
 pub fn alert_dialog_defaults_text_content_color() -> sys::kiln_color {
     unsafe { sys::kiln_m3_alert_dialog_defaults_text_content_color(here()) }
 }
-element! { BasicAlertDialog basic_alert_dialog() |keep| { on_dismiss_request: sys::kiln_fn = Default::default(), properties: *const sys::kiln_dialog_properties = null(), content: sys::kiln_fn = Default::default() }
+element! { BasicAlertDialog basic_alert_dialog(properties: impl Into<crate::DialogProperties>) |keep| { on_dismiss_request: sys::kiln_fn = Default::default(), properties: *const sys::kiln_dialog_properties = keep.built(properties), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_m3_basic_alert_dialog(s.key, s.on_dismiss_request, s.modifier.raw(), s.properties, s.content) }
 impl BasicAlertDialog {
     pub fn on_dismiss_request(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_dismiss_request, v.into_callback()); self }
-    pub fn properties(mut self, v: sys::kiln_dialog_properties) -> Self { self.properties = self.keep.put(v); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { AlertDialog alert_dialog(confirm_button: impl IntoCallback<sys::kiln_fn>) |keep| { on_dismiss_request: sys::kiln_fn = Default::default(), confirm_button: sys::kiln_fn = confirm_button.into_callback(), options: sys::kiln_m3_alert_dialog_options = init(sys::kiln_m3_alert_dialog_options_init) }
@@ -93,7 +907,7 @@ impl AlertDialog {
     pub fn title_content_color(mut self, v: sys::kiln_color) -> Self { self.options.title_content_color = v; self }
     pub fn text_content_color(mut self, v: sys::kiln_color) -> Self { self.options.text_content_color = v; self }
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = v.num(); self }
-    pub fn properties(mut self, v: sys::kiln_dialog_properties) -> Self { self.options.properties = self.keep.put(v); self }
+    pub fn properties(mut self, v: impl Into<crate::DialogProperties>) -> Self { self.options.properties = self.keep.built(v); self }
 }
 #[track_caller]
 pub fn remember_top_app_bar_state(initial_height_offset_limit: f32, initial_height_offset: f32, initial_content_offset: f32) -> *mut sys::kiln_m3_top_app_bar_state {
@@ -124,23 +938,23 @@ pub fn top_app_bar_defaults_fling_animation_spec() -> *mut sys::kiln_decay_spec 
     unsafe { sys::kiln_m3_top_app_bar_defaults_fling_animation_spec(here()) }
 }
 #[track_caller]
-pub fn top_app_bar_defaults_pinned_scroll_behavior(state: *mut sys::kiln_m3_top_app_bar_state, can_scroll: impl IntoCallback<sys::kiln_m3_fn_to_bool>, is_scrolling_content_at_start: impl IntoCallback<sys::kiln_m3_fn_to_bool>) -> *mut sys::kiln_m3_top_app_bar_scroll_behavior {
+pub fn top_app_bar_defaults_pinned_scroll_behavior(state: *mut sys::kiln_m3_top_app_bar_state, can_scroll: impl IntoCallback<sys::kiln_fn_to_bool>, is_scrolling_content_at_start: impl IntoCallback<sys::kiln_fn_to_bool>) -> *mut sys::kiln_m3_top_app_bar_scroll_behavior {
     unsafe { sys::kiln_m3_top_app_bar_defaults_pinned_scroll_behavior(here(), state, can_scroll.into_callback(), is_scrolling_content_at_start.into_callback()) }
 }
 #[track_caller]
-pub fn top_app_bar_defaults_enter_always_scroll_behavior(state: *mut sys::kiln_m3_top_app_bar_state, can_scroll: impl IntoCallback<sys::kiln_m3_fn_to_bool>, snap_animation_spec: *const sys::kiln_anim_spec, fling_animation_spec: *mut sys::kiln_decay_spec, is_scrolling_content_at_start: impl IntoCallback<sys::kiln_m3_fn_to_bool>) -> *mut sys::kiln_m3_top_app_bar_scroll_behavior {
+pub fn top_app_bar_defaults_enter_always_scroll_behavior(state: *mut sys::kiln_m3_top_app_bar_state, can_scroll: impl IntoCallback<sys::kiln_fn_to_bool>, snap_animation_spec: *const sys::kiln_anim_spec, fling_animation_spec: *mut sys::kiln_decay_spec, is_scrolling_content_at_start: impl IntoCallback<sys::kiln_fn_to_bool>) -> *mut sys::kiln_m3_top_app_bar_scroll_behavior {
     unsafe { sys::kiln_m3_top_app_bar_defaults_enter_always_scroll_behavior(here(), state, can_scroll.into_callback(), snap_animation_spec, fling_animation_spec, is_scrolling_content_at_start.into_callback()) }
 }
 #[track_caller]
-pub fn top_app_bar_defaults_pinned_scroll_behavior_scrollable_state(scrollable_state: *mut sys::kiln_scrollable_state, state: *mut sys::kiln_m3_top_app_bar_state, can_scroll: impl IntoCallback<sys::kiln_m3_fn_to_bool>) -> *mut sys::kiln_m3_top_app_bar_scroll_behavior {
+pub fn top_app_bar_defaults_pinned_scroll_behavior_scrollable_state(scrollable_state: *mut sys::kiln_scrollable_state, state: *mut sys::kiln_m3_top_app_bar_state, can_scroll: impl IntoCallback<sys::kiln_fn_to_bool>) -> *mut sys::kiln_m3_top_app_bar_scroll_behavior {
     unsafe { sys::kiln_m3_top_app_bar_defaults_pinned_scroll_behavior_scrollable_state(here(), scrollable_state, state, can_scroll.into_callback()) }
 }
 #[track_caller]
-pub fn top_app_bar_defaults_enter_always_scroll_behavior_scrollable_state(scrollable_state: *mut sys::kiln_scrollable_state, state: *mut sys::kiln_m3_top_app_bar_state, can_scroll: impl IntoCallback<sys::kiln_m3_fn_to_bool>, snap_animation_spec: *const sys::kiln_anim_spec, fling_animation_spec: *mut sys::kiln_decay_spec) -> *mut sys::kiln_m3_top_app_bar_scroll_behavior {
+pub fn top_app_bar_defaults_enter_always_scroll_behavior_scrollable_state(scrollable_state: *mut sys::kiln_scrollable_state, state: *mut sys::kiln_m3_top_app_bar_state, can_scroll: impl IntoCallback<sys::kiln_fn_to_bool>, snap_animation_spec: *const sys::kiln_anim_spec, fling_animation_spec: *mut sys::kiln_decay_spec) -> *mut sys::kiln_m3_top_app_bar_scroll_behavior {
     unsafe { sys::kiln_m3_top_app_bar_defaults_enter_always_scroll_behavior_scrollable_state(here(), scrollable_state, state, can_scroll.into_callback(), snap_animation_spec, fling_animation_spec) }
 }
 #[track_caller]
-pub fn top_app_bar_defaults_exit_until_collapsed_scroll_behavior(state: *mut sys::kiln_m3_top_app_bar_state, can_scroll: impl IntoCallback<sys::kiln_m3_fn_to_bool>, snap_animation_spec: *const sys::kiln_anim_spec, fling_animation_spec: *mut sys::kiln_decay_spec) -> *mut sys::kiln_m3_top_app_bar_scroll_behavior {
+pub fn top_app_bar_defaults_exit_until_collapsed_scroll_behavior(state: *mut sys::kiln_m3_top_app_bar_state, can_scroll: impl IntoCallback<sys::kiln_fn_to_bool>, snap_animation_spec: *const sys::kiln_anim_spec, fling_animation_spec: *mut sys::kiln_decay_spec) -> *mut sys::kiln_m3_top_app_bar_scroll_behavior {
     unsafe { sys::kiln_m3_top_app_bar_defaults_exit_until_collapsed_scroll_behavior(here(), state, can_scroll.into_callback(), snap_animation_spec, fling_animation_spec) }
 }
 element! { TopAppBar top_app_bar(title: impl IntoCallback<sys::kiln_fn>) |keep| { title: sys::kiln_fn = title.into_callback(), options: sys::kiln_m3_top_app_bar_options = init(sys::kiln_m3_top_app_bar_options_init) }
@@ -267,7 +1081,7 @@ pub fn bottom_app_bar_defaults_fling_animation_spec() -> *mut sys::kiln_decay_sp
     unsafe { sys::kiln_m3_bottom_app_bar_defaults_fling_animation_spec(here()) }
 }
 #[track_caller]
-pub fn bottom_app_bar_defaults_exit_always_scroll_behavior(state: *mut sys::kiln_m3_bottom_app_bar_state, can_scroll: impl IntoCallback<sys::kiln_m3_fn_to_bool>, snap_animation_spec: *const sys::kiln_anim_spec, fling_animation_spec: *mut sys::kiln_decay_spec) -> *mut sys::kiln_m3_bottom_app_bar_scroll_behavior {
+pub fn bottom_app_bar_defaults_exit_always_scroll_behavior(state: *mut sys::kiln_m3_bottom_app_bar_state, can_scroll: impl IntoCallback<sys::kiln_fn_to_bool>, snap_animation_spec: *const sys::kiln_anim_spec, fling_animation_spec: *mut sys::kiln_decay_spec) -> *mut sys::kiln_m3_bottom_app_bar_scroll_behavior {
     unsafe { sys::kiln_m3_bottom_app_bar_defaults_exit_always_scroll_behavior(here(), state, can_scroll.into_callback(), snap_animation_spec, fling_animation_spec) }
 }
 element! { BottomAppBar bottom_app_bar(actions: impl IntoCallback<sys::kiln_fn>, floating_action_button: impl IntoCallback<sys::kiln_fn>) |keep| { actions: sys::kiln_fn = actions.into_callback(), floating_action_button: sys::kiln_fn = floating_action_button.into_callback(), options: sys::kiln_m3_bottom_app_bar_options = init(sys::kiln_m3_bottom_app_bar_options_init) }
@@ -297,7 +1111,7 @@ impl FlexibleBottomAppBar {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
-    pub fn horizontal_arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.horizontal_arrangement = v; self }
+    pub fn horizontal_arrangement(mut self, v: crate::Arrange) -> Self { self.options.horizontal_arrangement = v.c(); self }
     pub fn expanded_height(mut self, v: impl Num) -> Self { self.options.expanded_height = v.num(); self }
     pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_bottom_app_bar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
@@ -1636,7 +2450,7 @@ impl Checkbox {
     pub fn outline_stroke(mut self, v: sys::kiln_stroke) -> Self { self.options.outline_stroke = self.keep.put(v); self }
     pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
 }
-element! { TriStateCheckbox tri_state_checkbox(state: sys::kiln_toggleable_state) |keep| { state: sys::kiln_toggleable_state = state, on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_checkbox_options = init(sys::kiln_m3_checkbox_options_init) }
+element! { TriStateCheckbox tri_state_checkbox(state: impl Into<sys::kiln_toggleable_state>) |keep| { state: sys::kiln_toggleable_state = state.into(), on_click: sys::kiln_fn = Default::default(), options: sys::kiln_m3_checkbox_options = init(sys::kiln_m3_checkbox_options_init) }
     |s| sys::kiln_m3_tri_state_checkbox(s.key, s.state, s.on_click, s.modifier.raw(), &s.options) }
 impl TriStateCheckbox {
     pub fn on_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_click, v.into_callback()); self }
@@ -2156,11 +2970,11 @@ impl OutlinedTextFieldDefaultsContainer {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.shape = self.keep.shape(v); self }
 }
 #[track_caller]
-pub fn text_field_defaults_decorator(state: *mut sys::kiln_text_field_state, interaction_source: *mut sys::kiln_interaction_source, options: *const sys::kiln_m3_text_field_options, container: impl IntoCallback<sys::kiln_fn>) -> sys::kiln_m3_fn_fn {
+pub fn text_field_defaults_decorator(state: *mut sys::kiln_text_field_state, interaction_source: *mut sys::kiln_interaction_source, options: *const sys::kiln_m3_text_field_options, container: impl IntoCallback<sys::kiln_fn>) -> sys::kiln_fn_fn {
     unsafe { sys::kiln_m3_text_field_defaults_decorator(here(), state, interaction_source, options, container.into_callback()) }
 }
 #[track_caller]
-pub fn outlined_text_field_defaults_decorator(state: *mut sys::kiln_text_field_state, interaction_source: *mut sys::kiln_interaction_source, options: *const sys::kiln_m3_text_field_options, container: impl IntoCallback<sys::kiln_fn>) -> sys::kiln_m3_fn_fn {
+pub fn outlined_text_field_defaults_decorator(state: *mut sys::kiln_text_field_state, interaction_source: *mut sys::kiln_interaction_source, options: *const sys::kiln_m3_text_field_options, container: impl IntoCallback<sys::kiln_fn>) -> sys::kiln_fn_fn {
     unsafe { sys::kiln_m3_outlined_text_field_defaults_decorator(here(), state, interaction_source, options, container.into_callback()) }
 }
 element! { TextField text_field(state: crate::TextFieldState) |keep| { state: *mut sys::kiln_text_field_state = state.0, options: sys::kiln_m3_text_field_options = init(sys::kiln_m3_text_field_options_init) }
@@ -2180,8 +2994,8 @@ impl TextField {
     pub fn is_error(mut self, v: bool) -> Self { self.options.is_error = v; self }
     pub fn input_transformation(mut self, v: *mut sys::kiln_input_transformation) -> Self { self.options.input_transformation = v; self }
     pub fn output_transformation(mut self, v: *mut sys::kiln_output_transformation) -> Self { self.options.output_transformation = v; self }
-    pub fn keyboard_options(mut self, v: sys::kiln_keyboard_options) -> Self { self.options.keyboard_options = self.keep.put(v); self }
-    pub fn on_keyboard_action(mut self, v: impl IntoCallback<sys::kiln_m3_fn_fn>) -> Self { put(&mut self.options.on_keyboard_action, v.into_callback()); self }
+    pub fn keyboard_options(mut self, v: impl Into<crate::KeyboardOptions>) -> Self { self.options.keyboard_options = self.keep.built(v); self }
+    pub fn on_keyboard_action(mut self, v: impl IntoCallback<sys::kiln_fn_fn>) -> Self { put(&mut self.options.on_keyboard_action, v.into_callback()); self }
     pub fn line_limits(mut self, v: sys::kiln_text_field_line_limits) -> Self { self.options.line_limits = self.keep.put(v); self }
     pub fn on_text_layout(mut self, v: impl IntoCallback<sys::kiln_fn_text_layout>) -> Self { put(&mut self.options.on_text_layout, v.into_callback()); self }
     pub fn scroll_state(mut self, v: crate::ScrollState) -> Self { self.options.scroll_state = v.0; self }
@@ -2208,8 +3022,8 @@ impl OutlinedTextField {
     pub fn is_error(mut self, v: bool) -> Self { self.options.is_error = v; self }
     pub fn input_transformation(mut self, v: *mut sys::kiln_input_transformation) -> Self { self.options.input_transformation = v; self }
     pub fn output_transformation(mut self, v: *mut sys::kiln_output_transformation) -> Self { self.options.output_transformation = v; self }
-    pub fn keyboard_options(mut self, v: sys::kiln_keyboard_options) -> Self { self.options.keyboard_options = self.keep.put(v); self }
-    pub fn on_keyboard_action(mut self, v: impl IntoCallback<sys::kiln_m3_fn_fn>) -> Self { put(&mut self.options.on_keyboard_action, v.into_callback()); self }
+    pub fn keyboard_options(mut self, v: impl Into<crate::KeyboardOptions>) -> Self { self.options.keyboard_options = self.keep.built(v); self }
+    pub fn on_keyboard_action(mut self, v: impl IntoCallback<sys::kiln_fn_fn>) -> Self { put(&mut self.options.on_keyboard_action, v.into_callback()); self }
     pub fn line_limits(mut self, v: sys::kiln_text_field_line_limits) -> Self { self.options.line_limits = self.keep.put(v); self }
     pub fn on_text_layout(mut self, v: impl IntoCallback<sys::kiln_fn_text_layout>) -> Self { put(&mut self.options.on_text_layout, v.into_callback()); self }
     pub fn scroll_state(mut self, v: crate::ScrollState) -> Self { self.options.scroll_state = v.0; self }
@@ -2234,10 +3048,10 @@ impl SecureTextField {
     pub fn supporting_text(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.supporting_text, v.into_callback()); self }
     pub fn is_error(mut self, v: bool) -> Self { self.options.is_error = v; self }
     pub fn input_transformation(mut self, v: *mut sys::kiln_input_transformation) -> Self { self.options.input_transformation = v; self }
-    pub fn text_obfuscation_mode(mut self, v: sys::kiln_text_obfuscation_mode) -> Self { self.options.text_obfuscation_mode = v; self }
+    pub fn text_obfuscation_mode(mut self, v: impl Into<sys::kiln_text_obfuscation_mode>) -> Self { self.options.text_obfuscation_mode = v.into(); self }
     pub fn text_obfuscation_character(mut self, v: u32) -> Self { self.options.text_obfuscation_character = v; self }
-    pub fn keyboard_options(mut self, v: sys::kiln_keyboard_options) -> Self { self.options.keyboard_options = self.keep.put(v); self }
-    pub fn on_keyboard_action(mut self, v: impl IntoCallback<sys::kiln_m3_fn_fn>) -> Self { put(&mut self.options.on_keyboard_action, v.into_callback()); self }
+    pub fn keyboard_options(mut self, v: impl Into<crate::KeyboardOptions>) -> Self { self.options.keyboard_options = self.keep.built(v); self }
+    pub fn on_keyboard_action(mut self, v: impl IntoCallback<sys::kiln_fn_fn>) -> Self { put(&mut self.options.on_keyboard_action, v.into_callback()); self }
     pub fn on_text_layout(mut self, v: impl IntoCallback<sys::kiln_fn_text_layout>) -> Self { put(&mut self.options.on_text_layout, v.into_callback()); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_text_field_colors) -> Self { self.options.colors = self.keep.put(v); self }
@@ -2259,10 +3073,10 @@ impl OutlinedSecureTextField {
     pub fn supporting_text(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.supporting_text, v.into_callback()); self }
     pub fn is_error(mut self, v: bool) -> Self { self.options.is_error = v; self }
     pub fn input_transformation(mut self, v: *mut sys::kiln_input_transformation) -> Self { self.options.input_transformation = v; self }
-    pub fn text_obfuscation_mode(mut self, v: sys::kiln_text_obfuscation_mode) -> Self { self.options.text_obfuscation_mode = v; self }
+    pub fn text_obfuscation_mode(mut self, v: impl Into<sys::kiln_text_obfuscation_mode>) -> Self { self.options.text_obfuscation_mode = v.into(); self }
     pub fn text_obfuscation_character(mut self, v: u32) -> Self { self.options.text_obfuscation_character = v; self }
-    pub fn keyboard_options(mut self, v: sys::kiln_keyboard_options) -> Self { self.options.keyboard_options = self.keep.put(v); self }
-    pub fn on_keyboard_action(mut self, v: impl IntoCallback<sys::kiln_m3_fn_fn>) -> Self { put(&mut self.options.on_keyboard_action, v.into_callback()); self }
+    pub fn keyboard_options(mut self, v: impl Into<crate::KeyboardOptions>) -> Self { self.options.keyboard_options = self.keep.built(v); self }
+    pub fn on_keyboard_action(mut self, v: impl IntoCallback<sys::kiln_fn_fn>) -> Self { put(&mut self.options.on_keyboard_action, v.into_callback()); self }
     pub fn on_text_layout(mut self, v: impl IntoCallback<sys::kiln_fn_text_layout>) -> Self { put(&mut self.options.on_text_layout, v.into_callback()); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_text_field_colors) -> Self { self.options.colors = self.keep.put(v); self }
@@ -2298,12 +3112,12 @@ pub fn date_picker_defaults_date_formatter(year_selection_skeleton: &str, select
     let selected_date_description_skeleton_c = CStrBuf::new(selected_date_description_skeleton);
     unsafe { sys::kiln_m3_date_picker_defaults_date_formatter(here(), year_selection_skeleton_c.ptr(), selected_date_skeleton_c.ptr(), selected_date_description_skeleton_c.ptr()) }
 }
-element! { DatePickerDefaultsDatePickerTitle date_picker_defaults_date_picker_title(display_mode: sys::kiln_m3_display_mode) |keep| { display_mode: sys::kiln_m3_display_mode = display_mode, content_color: sys::kiln_color = Default::default() }
+element! { DatePickerDefaultsDatePickerTitle date_picker_defaults_date_picker_title(display_mode: impl Into<sys::kiln_m3_display_mode>) |keep| { display_mode: sys::kiln_m3_display_mode = display_mode.into(), content_color: sys::kiln_color = Default::default() }
     |s| sys::kiln_m3_date_picker_defaults_date_picker_title(s.key, s.display_mode, s.modifier.raw(), s.content_color) }
 impl DatePickerDefaultsDatePickerTitle {
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.content_color = v; self }
 }
-element! { DatePickerDefaultsDatePickerHeadline date_picker_defaults_date_picker_headline(display_mode: sys::kiln_m3_display_mode, date_formatter: *mut sys::kiln_m3_date_picker_formatter) |keep| { selected_date_millis: sys::kiln_opt_i64 = Default::default(), display_mode: sys::kiln_m3_display_mode = display_mode, date_formatter: *mut sys::kiln_m3_date_picker_formatter = date_formatter, content_color: sys::kiln_color = Default::default() }
+element! { DatePickerDefaultsDatePickerHeadline date_picker_defaults_date_picker_headline(display_mode: impl Into<sys::kiln_m3_display_mode>, date_formatter: *mut sys::kiln_m3_date_picker_formatter) |keep| { selected_date_millis: sys::kiln_opt_i64 = Default::default(), display_mode: sys::kiln_m3_display_mode = display_mode.into(), date_formatter: *mut sys::kiln_m3_date_picker_formatter = date_formatter, content_color: sys::kiln_color = Default::default() }
     |s| sys::kiln_m3_date_picker_defaults_date_picker_headline(s.key, s.selected_date_millis, s.display_mode, s.date_formatter, s.modifier.raw(), s.content_color) }
 impl DatePickerDefaultsDatePickerHeadline {
     pub fn selected_date_millis(mut self, v: i64) -> Self { self.selected_date_millis = sys::kiln_opt_i64 { set: true, value: v }; self }
@@ -2317,7 +3131,7 @@ impl DatePicker {
     pub fn title(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { self.options.title = sys::kiln_m3_opt_fn { set: true, value: v.into_callback() }; self }
     pub fn headline(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { self.options.headline = sys::kiln_m3_opt_fn { set: true, value: v.into_callback() }; self }
     pub fn show_mode_toggle(mut self, v: bool) -> Self { self.options.show_mode_toggle = v; self }
-    pub fn focus_requester(mut self, v: *mut sys::kiln_focus_requester) -> Self { self.options.focus_requester = v; self }
+    pub fn focus_requester(mut self, v: crate::FocusRequester) -> Self { self.options.focus_requester = v.0; self }
 }
 element! { DatePickerDialog date_picker_dialog(confirm_button: impl IntoCallback<sys::kiln_fn>) |keep| { on_dismiss_request: sys::kiln_fn = Default::default(), confirm_button: sys::kiln_fn = confirm_button.into_callback(), options: sys::kiln_m3_date_picker_dialog_options = init(sys::kiln_m3_date_picker_dialog_options_init), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_m3_date_picker_dialog(s.key, s.on_dismiss_request, s.confirm_button, s.modifier.raw(), &s.options, s.content) }
@@ -2327,19 +3141,19 @@ impl DatePickerDialog {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = v.num(); self }
     pub fn colors(mut self, v: sys::kiln_m3_date_picker_colors) -> Self { self.options.colors = self.keep.put(v); self }
-    pub fn properties(mut self, v: sys::kiln_dialog_properties) -> Self { self.options.properties = self.keep.put(v); self }
+    pub fn properties(mut self, v: impl Into<crate::DialogProperties>) -> Self { self.options.properties = self.keep.built(v); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 #[track_caller]
 pub fn remember_date_range_picker_state(initial_selected_start_date_millis: sys::kiln_opt_i64, initial_selected_end_date_millis: sys::kiln_opt_i64, initial_displayed_month_millis: sys::kiln_opt_i64, year_range: *const sys::kiln_m3_int_range, initial_display_mode: sys::kiln_m3_display_mode, selectable_dates: *mut sys::kiln_m3_selectable_dates) -> *mut sys::kiln_m3_date_range_picker_state {
     unsafe { sys::kiln_m3_remember_date_range_picker_state(here(), initial_selected_start_date_millis, initial_selected_end_date_millis, initial_displayed_month_millis, year_range, initial_display_mode, selectable_dates) }
 }
-element! { DateRangePickerDefaultsDateRangePickerTitle date_range_picker_defaults_date_range_picker_title(display_mode: sys::kiln_m3_display_mode) |keep| { display_mode: sys::kiln_m3_display_mode = display_mode, content_color: sys::kiln_color = Default::default() }
+element! { DateRangePickerDefaultsDateRangePickerTitle date_range_picker_defaults_date_range_picker_title(display_mode: impl Into<sys::kiln_m3_display_mode>) |keep| { display_mode: sys::kiln_m3_display_mode = display_mode.into(), content_color: sys::kiln_color = Default::default() }
     |s| sys::kiln_m3_date_range_picker_defaults_date_range_picker_title(s.key, s.display_mode, s.modifier.raw(), s.content_color) }
 impl DateRangePickerDefaultsDateRangePickerTitle {
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.content_color = v; self }
 }
-element! { DateRangePickerDefaultsDateRangePickerHeadline date_range_picker_defaults_date_range_picker_headline(display_mode: sys::kiln_m3_display_mode, date_formatter: *mut sys::kiln_m3_date_picker_formatter) |keep| { selected_start_date_millis: sys::kiln_opt_i64 = Default::default(), selected_end_date_millis: sys::kiln_opt_i64 = Default::default(), display_mode: sys::kiln_m3_display_mode = display_mode, date_formatter: *mut sys::kiln_m3_date_picker_formatter = date_formatter, content_color: sys::kiln_color = Default::default() }
+element! { DateRangePickerDefaultsDateRangePickerHeadline date_range_picker_defaults_date_range_picker_headline(display_mode: impl Into<sys::kiln_m3_display_mode>, date_formatter: *mut sys::kiln_m3_date_picker_formatter) |keep| { selected_start_date_millis: sys::kiln_opt_i64 = Default::default(), selected_end_date_millis: sys::kiln_opt_i64 = Default::default(), display_mode: sys::kiln_m3_display_mode = display_mode.into(), date_formatter: *mut sys::kiln_m3_date_picker_formatter = date_formatter, content_color: sys::kiln_color = Default::default() }
     |s| sys::kiln_m3_date_range_picker_defaults_date_range_picker_headline(s.key, s.selected_start_date_millis, s.selected_end_date_millis, s.display_mode, s.date_formatter, s.modifier.raw(), s.content_color) }
 impl DateRangePickerDefaultsDateRangePickerHeadline {
     pub fn selected_start_date_millis(mut self, v: i64) -> Self { self.selected_start_date_millis = sys::kiln_opt_i64 { set: true, value: v }; self }
@@ -2354,7 +3168,7 @@ impl DateRangePicker {
     pub fn title(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { self.options.title = sys::kiln_m3_opt_fn { set: true, value: v.into_callback() }; self }
     pub fn headline(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { self.options.headline = sys::kiln_m3_opt_fn { set: true, value: v.into_callback() }; self }
     pub fn show_mode_toggle(mut self, v: bool) -> Self { self.options.show_mode_toggle = v; self }
-    pub fn focus_requester(mut self, v: *mut sys::kiln_focus_requester) -> Self { self.options.focus_requester = v; self }
+    pub fn focus_requester(mut self, v: crate::FocusRequester) -> Self { self.options.focus_requester = v.0; self }
 }
 #[track_caller]
 pub fn divider_defaults_color() -> sys::kiln_color {
@@ -2715,7 +3529,7 @@ element! { ToggleFloatingActionButton toggle_floating_action_button(checked: boo
 impl ToggleFloatingActionButton {
     pub fn on_checked_change(mut self, v: impl IntoCallback<sys::kiln_fn_bool>) -> Self { put(&mut self.on_checked_change, v.into_callback()); self }
     pub fn container_color(mut self, v: impl IntoCallback<sys::kiln_m3_fn_float_to_color>) -> Self { put(&mut self.options.container_color, v.into_callback()); self }
-    pub fn content_alignment(mut self, v: sys::kiln_alignment) -> Self { self.options.content_alignment = v; self }
+    pub fn content_alignment(mut self, v: crate::Alignment) -> Self { self.options.content_alignment = v.c(); self }
     pub fn container_size(mut self, v: impl IntoCallback<sys::kiln_m3_fn_float_to_dp>) -> Self { put(&mut self.options.container_size, v.into_callback()); self }
     pub fn container_corner_radius(mut self, v: impl IntoCallback<sys::kiln_m3_fn_float_to_dp>) -> Self { put(&mut self.options.container_corner_radius, v.into_callback()); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_m3_fn_toggle_floating_action_button_scope>) -> Self { put(&mut self.content, v.into_callback()); self }
@@ -2789,7 +3603,7 @@ pub fn toggle_floating_action_button_defaults_animate_icon(modifier: Modifier, c
     unsafe { sys::kiln_m3_toggle_floating_action_button_defaults_animate_icon(here(), modifier.raw(), checked_progress, color.into_callback(), size.into_callback()) }
 }
 #[track_caller]
-pub fn toggle_floating_action_button_defaults_animate_icon_progress(modifier: Modifier, progress: impl IntoCallback<sys::kiln_m3_fn_to_float>, color: impl IntoCallback<sys::kiln_m3_fn_float_to_color>, size: impl IntoCallback<sys::kiln_m3_fn_float_to_dp>) -> *const sys::kiln_modifier {
+pub fn toggle_floating_action_button_defaults_animate_icon_progress(modifier: Modifier, progress: impl IntoCallback<sys::kiln_fn_to_float>, color: impl IntoCallback<sys::kiln_m3_fn_float_to_color>, size: impl IntoCallback<sys::kiln_m3_fn_float_to_dp>) -> *const sys::kiln_modifier {
     unsafe { sys::kiln_m3_toggle_floating_action_button_defaults_animate_icon_progress(here(), modifier.raw(), progress.into_callback(), color.into_callback(), size.into_callback()) }
 }
 #[track_caller]
@@ -2915,8 +3729,8 @@ impl HorizontalFloatingToolbarFloatingActionButton {
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_floating_toolbar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
-    pub fn horizontal_fab_position(mut self, v: sys::kiln_m3_floating_toolbar_horizontal_fab_position) -> Self { self.options.horizontal_fab_position = v; self }
-    pub fn vertical_fab_position(mut self, v: sys::kiln_m3_floating_toolbar_vertical_fab_position) -> Self { self.options.vertical_fab_position = v; self }
+    pub fn horizontal_fab_position(mut self, v: impl Into<sys::kiln_m3_floating_toolbar_horizontal_fab_position>) -> Self { self.options.horizontal_fab_position = v.into(); self }
+    pub fn vertical_fab_position(mut self, v: impl Into<sys::kiln_m3_floating_toolbar_vertical_fab_position>) -> Self { self.options.vertical_fab_position = v.into(); self }
     pub fn animation_spec(mut self, v: *const sys::kiln_anim_spec) -> Self { self.options.animation_spec = v; self }
     pub fn expanded_shadow_elevation(mut self, v: impl Num) -> Self { self.options.expanded_shadow_elevation = v.num(); self }
     pub fn collapsed_shadow_elevation(mut self, v: impl Num) -> Self { self.options.collapsed_shadow_elevation = v.num(); self }
@@ -2929,8 +3743,8 @@ impl VerticalFloatingToolbarFloatingActionButton {
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
     pub fn scroll_behavior(mut self, v: *mut sys::kiln_m3_floating_toolbar_scroll_behavior) -> Self { self.options.scroll_behavior = v; self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
-    pub fn horizontal_fab_position(mut self, v: sys::kiln_m3_floating_toolbar_horizontal_fab_position) -> Self { self.options.horizontal_fab_position = v; self }
-    pub fn vertical_fab_position(mut self, v: sys::kiln_m3_floating_toolbar_vertical_fab_position) -> Self { self.options.vertical_fab_position = v; self }
+    pub fn horizontal_fab_position(mut self, v: impl Into<sys::kiln_m3_floating_toolbar_horizontal_fab_position>) -> Self { self.options.horizontal_fab_position = v.into(); self }
+    pub fn vertical_fab_position(mut self, v: impl Into<sys::kiln_m3_floating_toolbar_vertical_fab_position>) -> Self { self.options.vertical_fab_position = v.into(); self }
     pub fn animation_spec(mut self, v: *const sys::kiln_anim_spec) -> Self { self.options.animation_spec = v; self }
     pub fn expanded_shadow_elevation(mut self, v: impl Num) -> Self { self.options.expanded_shadow_elevation = v.num(); self }
     pub fn collapsed_shadow_elevation(mut self, v: impl Num) -> Self { self.options.collapsed_shadow_elevation = v.num(); self }
@@ -3275,7 +4089,7 @@ pub fn list_item_defaults_elevation(elevation: f32, dragged: f32) -> sys::kiln_m
     unsafe { sys::kiln_m3_list_item_elevation_init(&mut out); sys::kiln_m3_list_item_defaults_elevation(here(), elevation, dragged, &mut out); }
     out
 }
-element! { LoadingIndicator loading_indicator(progress: impl IntoCallback<sys::kiln_m3_fn_to_float>) |keep| { progress: sys::kiln_m3_fn_to_float = progress.into_callback(), options: sys::kiln_m3_loading_indicator_options = init(sys::kiln_m3_loading_indicator_options_init) }
+element! { LoadingIndicator loading_indicator(progress: impl IntoCallback<sys::kiln_fn_to_float>) |keep| { progress: sys::kiln_fn_to_float = progress.into_callback(), options: sys::kiln_m3_loading_indicator_options = init(sys::kiln_m3_loading_indicator_options_init) }
     |s| sys::kiln_m3_loading_indicator(s.key, s.progress, s.modifier.raw(), &s.options) }
 impl LoadingIndicator {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
@@ -3287,7 +4101,7 @@ impl LoadingIndicatorModifier {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
     pub fn polygons(mut self, v: &[*const sys::kiln_rounded_polygon]) -> Self { self.options.polygons = self.keep.list(v); self.options.polygons_count = v.len(); self }
 }
-element! { ContainedLoadingIndicator contained_loading_indicator(progress: impl IntoCallback<sys::kiln_m3_fn_to_float>) |keep| { progress: sys::kiln_m3_fn_to_float = progress.into_callback(), options: sys::kiln_m3_contained_loading_indicator_options = init(sys::kiln_m3_contained_loading_indicator_options_init) }
+element! { ContainedLoadingIndicator contained_loading_indicator(progress: impl IntoCallback<sys::kiln_fn_to_float>) |keep| { progress: sys::kiln_fn_to_float = progress.into_callback(), options: sys::kiln_m3_contained_loading_indicator_options = init(sys::kiln_m3_contained_loading_indicator_options_init) }
     |s| sys::kiln_m3_contained_loading_indicator(s.key, s.progress, s.modifier.raw(), &s.options) }
 impl ContainedLoadingIndicator {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
@@ -3790,7 +4604,7 @@ pub fn menu_defaults_selectable_item_vibrant_colors_overrides(overrides: *const 
 pub fn menu_defaults_dropdown_menu_item_horizontal_arrangement() -> sys::kiln_arrangement {
     unsafe { sys::kiln_m3_menu_defaults_dropdown_menu_item_horizontal_arrangement(here()) }
 }
-element! { MenuDefaultsDropdownMenuGroupLabel menu_defaults_dropdown_menu_group_label(content_alignment: sys::kiln_alignment, padding: sys::kiln_padding) |keep| { content: sys::kiln_fn = Default::default(), content_alignment: sys::kiln_alignment = content_alignment, padding: sys::kiln_padding = padding }
+element! { MenuDefaultsDropdownMenuGroupLabel menu_defaults_dropdown_menu_group_label(content_alignment: crate::Alignment, padding: sys::kiln_padding) |keep| { content: sys::kiln_fn = Default::default(), content_alignment: sys::kiln_alignment = content_alignment.c(), padding: sys::kiln_padding = padding }
     |s| sys::kiln_m3_menu_defaults_dropdown_menu_group_label(s.key, s.modifier.raw(), s.content, s.content_alignment, s.padding) }
 impl MenuDefaultsDropdownMenuGroupLabel {
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
@@ -3811,7 +4625,7 @@ impl DropdownMenu {
     pub fn on_dismiss_request(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_dismiss_request, v.into_callback()); self }
     pub fn offset(mut self, v: sys::kiln_dp_offset) -> Self { self.options.offset = v; self }
     pub fn scroll_state(mut self, v: crate::ScrollState) -> Self { self.options.scroll_state = v.0; self }
-    pub fn properties(mut self, v: sys::kiln_popup_properties) -> Self { self.options.properties = self.keep.put(v); self }
+    pub fn properties(mut self, v: impl Into<crate::PopupProperties>) -> Self { self.options.properties = self.keep.built(v); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = v.num(); self }
@@ -4112,7 +4926,7 @@ pub fn fade_through_navigation_transitions_transform() -> sys::kiln_content_tran
 pub fn fade_through_navigation_transitions_predictive_back_transform(back_event: impl IntoCallback<sys::kiln_m3_fn_to_back_event>, density: *const sys::kiln_density) -> *mut sys::kiln_mutable_content_transform {
     unsafe { sys::kiln_m3_fade_through_navigation_transitions_predictive_back_transform(here(), back_event.into_callback(), density) }
 }
-element! { LinearProgressIndicator linear_progress_indicator(progress: impl IntoCallback<sys::kiln_m3_fn_to_float>) |keep| { progress: sys::kiln_m3_fn_to_float = progress.into_callback(), options: sys::kiln_m3_linear_progress_indicator_options = init(sys::kiln_m3_linear_progress_indicator_options_init) }
+element! { LinearProgressIndicator linear_progress_indicator(progress: impl IntoCallback<sys::kiln_fn_to_float>) |keep| { progress: sys::kiln_fn_to_float = progress.into_callback(), options: sys::kiln_m3_linear_progress_indicator_options = init(sys::kiln_m3_linear_progress_indicator_options_init) }
     |s| sys::kiln_m3_linear_progress_indicator(s.key, s.progress, s.modifier.raw(), &s.options) }
 impl LinearProgressIndicator {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
@@ -4130,7 +4944,7 @@ impl LinearProgressIndicatorModifier {
     pub fn gap_size(mut self, v: impl Num) -> Self { self.options.gap_size = v.num(); self }
     pub fn draw_stop_indicator(mut self, v: sys::kiln_fn_draw) -> Self { self.options.draw_stop_indicator = self.keep.put(v); self }
 }
-element! { CircularProgressIndicator circular_progress_indicator(progress: impl IntoCallback<sys::kiln_m3_fn_to_float>) |keep| { progress: sys::kiln_m3_fn_to_float = progress.into_callback(), options: sys::kiln_m3_circular_progress_indicator_options = init(sys::kiln_m3_circular_progress_indicator_options_init) }
+element! { CircularProgressIndicator circular_progress_indicator(progress: impl IntoCallback<sys::kiln_fn_to_float>) |keep| { progress: sys::kiln_fn_to_float = progress.into_callback(), options: sys::kiln_m3_circular_progress_indicator_options = init(sys::kiln_m3_circular_progress_indicator_options_init) }
     |s| sys::kiln_m3_circular_progress_indicator(s.key, s.progress, s.modifier.raw(), &s.options) }
 impl CircularProgressIndicator {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
@@ -4238,7 +5052,7 @@ element! { PullToRefreshBox pull_to_refresh_box(is_refreshing: bool) |keep| { is
 impl PullToRefreshBox {
     pub fn on_refresh(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_refresh, v.into_callback()); self }
     pub fn state(mut self, v: *mut sys::kiln_m3_pull_to_refresh_state) -> Self { self.options.state = v; self }
-    pub fn content_alignment(mut self, v: sys::kiln_alignment) -> Self { self.options.content_alignment = v; self }
+    pub fn content_alignment(mut self, v: crate::Alignment) -> Self { self.options.content_alignment = v.c(); self }
     pub fn indicator(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.indicator, v.into_callback()); self }
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
     pub fn threshold(mut self, v: impl Num) -> Self { self.options.threshold = v.num(); self }
@@ -4303,7 +5117,7 @@ impl Scaffold {
     pub fn bottom_bar(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.bottom_bar, v.into_callback()); self }
     pub fn snackbar_host(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.snackbar_host, v.into_callback()); self }
     pub fn floating_action_button(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.floating_action_button, v.into_callback()); self }
-    pub fn floating_action_button_position(mut self, v: sys::kiln_m3_fab_position) -> Self { self.options.floating_action_button_position = v; self }
+    pub fn floating_action_button_position(mut self, v: impl Into<sys::kiln_m3_fab_position>) -> Self { self.options.floating_action_button_position = v.into(); self }
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn content_window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.content_window_insets = v; self }
@@ -4318,7 +5132,7 @@ element! { Scrim scrim() |keep| { content_description: *const std::ffi::c_char =
 impl Scrim {
     pub fn content_description(mut self, v: impl std::fmt::Display) -> Self { self.content_description = self.keep.str(v.to_string()); self }
     pub fn on_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.on_click, v.into_callback()); self }
-    pub fn alpha(mut self, v: impl IntoCallback<sys::kiln_m3_fn_to_float>) -> Self { put(&mut self.options.alpha, v.into_callback()); self }
+    pub fn alpha(mut self, v: impl IntoCallback<sys::kiln_fn_to_float>) -> Self { put(&mut self.options.alpha, v.into_callback()); self }
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
 }
 #[track_caller]
@@ -4442,7 +5256,7 @@ pub fn search_bar_defaults_full_screen_window_insets() -> *const sys::kiln_windo
     unsafe { sys::kiln_m3_search_bar_defaults_full_screen_window_insets(here()) }
 }
 #[track_caller]
-pub fn search_bar_defaults_enter_always_search_bar_scroll_behavior(scroll_state: *mut sys::kiln_m3_search_bar_scroll_state, can_scroll: impl IntoCallback<sys::kiln_m3_fn_to_bool>, snap_animation_spec: *const sys::kiln_anim_spec, fling_animation_spec: *mut sys::kiln_decay_spec, reverse_layout: bool) -> *mut sys::kiln_m3_search_bar_scroll_behavior {
+pub fn search_bar_defaults_enter_always_search_bar_scroll_behavior(scroll_state: *mut sys::kiln_m3_search_bar_scroll_state, can_scroll: impl IntoCallback<sys::kiln_fn_to_bool>, snap_animation_spec: *const sys::kiln_anim_spec, fling_animation_spec: *mut sys::kiln_decay_spec, reverse_layout: bool) -> *mut sys::kiln_m3_search_bar_scroll_behavior {
     unsafe { sys::kiln_m3_search_bar_defaults_enter_always_search_bar_scroll_behavior(here(), scroll_state, can_scroll.into_callback(), snap_animation_spec, fling_animation_spec, reverse_layout) }
 }
 #[track_caller]
@@ -4499,7 +5313,7 @@ impl SearchBarDefaultsInputField {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_text_field_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
-    pub fn keyboard_options(mut self, v: sys::kiln_keyboard_options) -> Self { self.options.keyboard_options = self.keep.put(v); self }
+    pub fn keyboard_options(mut self, v: impl Into<crate::KeyboardOptions>) -> Self { self.options.keyboard_options = self.keep.built(v); self }
     pub fn line_limits(mut self, v: sys::kiln_text_field_line_limits) -> Self { self.options.line_limits = self.keep.put(v); self }
 }
 element! { SearchBarDefaultsInputFieldState search_bar_defaults_input_field_state(state: crate::TextFieldState, expanded: bool) |keep| { state: *mut sys::kiln_text_field_state = state.0, on_search: sys::kiln_fn_str = Default::default(), expanded: bool = expanded, on_expanded_change: sys::kiln_fn_bool = Default::default(), options: sys::kiln_m3_search_bar_input_field_options = init(sys::kiln_m3_search_bar_input_field_options_init) }
@@ -4521,7 +5335,7 @@ impl SearchBarDefaultsInputFieldState {
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn colors(mut self, v: sys::kiln_m3_text_field_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
-    pub fn keyboard_options(mut self, v: sys::kiln_keyboard_options) -> Self { self.options.keyboard_options = self.keep.put(v); self }
+    pub fn keyboard_options(mut self, v: impl Into<crate::KeyboardOptions>) -> Self { self.options.keyboard_options = self.keep.built(v); self }
     pub fn line_limits(mut self, v: sys::kiln_text_field_line_limits) -> Self { self.options.line_limits = self.keep.put(v); self }
 }
 element! { SearchBar search_bar(state: *mut sys::kiln_m3_search_bar_state, input_field: impl IntoCallback<sys::kiln_fn>) |keep| { state: *mut sys::kiln_m3_search_bar_state = state, input_field: sys::kiln_fn = input_field.into_callback(), options: sys::kiln_m3_search_bar_options = init(sys::kiln_m3_search_bar_options_init) }
@@ -4561,7 +5375,7 @@ impl ExpandedFullScreenSearchBar {
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn window_insets(mut self, v: impl IntoCallback<sys::kiln_m3_fn_to_window_insets>) -> Self { put(&mut self.options.window_insets, v.into_callback()); self }
-    pub fn properties(mut self, v: sys::kiln_dialog_properties) -> Self { self.options.properties = self.keep.put(v); self }
+    pub fn properties(mut self, v: impl Into<crate::DialogProperties>) -> Self { self.options.properties = self.keep.built(v); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { ExpandedFullScreenContainedSearchBar expanded_full_screen_contained_search_bar(state: *mut sys::kiln_m3_search_bar_state, input_field: impl IntoCallback<sys::kiln_fn>) |keep| { state: *mut sys::kiln_m3_search_bar_state = state, input_field: sys::kiln_fn = input_field.into_callback(), options: sys::kiln_m3_expanded_full_screen_search_bar_options = init(sys::kiln_m3_expanded_full_screen_search_bar_options_init), content: sys::kiln_fn = Default::default() }
@@ -4572,7 +5386,7 @@ impl ExpandedFullScreenContainedSearchBar {
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn window_insets(mut self, v: impl IntoCallback<sys::kiln_m3_fn_to_window_insets>) -> Self { put(&mut self.options.window_insets, v.into_callback()); self }
-    pub fn properties(mut self, v: sys::kiln_dialog_properties) -> Self { self.options.properties = self.keep.put(v); self }
+    pub fn properties(mut self, v: impl Into<crate::DialogProperties>) -> Self { self.options.properties = self.keep.built(v); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { ExpandedDockedSearchBar expanded_docked_search_bar(state: *mut sys::kiln_m3_search_bar_state, input_field: impl IntoCallback<sys::kiln_fn>) |keep| { state: *mut sys::kiln_m3_search_bar_state = state, input_field: sys::kiln_fn = input_field.into_callback(), options: sys::kiln_m3_expanded_docked_search_bar_options = init(sys::kiln_m3_expanded_docked_search_bar_options_init), content: sys::kiln_fn = Default::default() }
@@ -4582,7 +5396,7 @@ impl ExpandedDockedSearchBar {
     pub fn colors(mut self, v: sys::kiln_m3_search_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
-    pub fn properties(mut self, v: sys::kiln_popup_properties) -> Self { self.options.properties = self.keep.put(v); self }
+    pub fn properties(mut self, v: impl Into<crate::PopupProperties>) -> Self { self.options.properties = self.keep.built(v); self }
     pub fn dropdown_shape(mut self, v: impl Into<Shape>) -> Self { self.options.dropdown_shape = self.keep.shape(v); self }
     pub fn dropdown_gap_size(mut self, v: impl Num) -> Self { self.options.dropdown_gap_size = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn dropdown_scrim_color(mut self, v: sys::kiln_color) -> Self { self.options.dropdown_scrim_color = v; self }
@@ -4595,7 +5409,7 @@ impl ExpandedDockedSearchBarWithGap {
     pub fn colors(mut self, v: sys::kiln_m3_search_bar_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn tonal_elevation(mut self, v: impl Num) -> Self { self.options.tonal_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn shadow_elevation(mut self, v: impl Num) -> Self { self.options.shadow_elevation = sys::kiln_opt_float { set: true, value: v.num() }; self }
-    pub fn properties(mut self, v: sys::kiln_popup_properties) -> Self { self.options.properties = self.keep.put(v); self }
+    pub fn properties(mut self, v: impl Into<crate::PopupProperties>) -> Self { self.options.properties = self.keep.built(v); self }
     pub fn dropdown_shape(mut self, v: impl Into<Shape>) -> Self { self.options.dropdown_shape = self.keep.shape(v); self }
     pub fn dropdown_gap_size(mut self, v: impl Num) -> Self { self.options.dropdown_gap_size = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn dropdown_scrim_color(mut self, v: sys::kiln_color) -> Self { self.options.dropdown_scrim_color = v; self }
@@ -4725,7 +5539,7 @@ impl ShortNavigationBar {
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content_color(mut self, v: sys::kiln_color) -> Self { self.options.content_color = v; self }
     pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
-    pub fn arrangement(mut self, v: sys::kiln_m3_short_navigation_bar_arrangement) -> Self { self.options.arrangement = v; self }
+    pub fn arrangement(mut self, v: impl Into<sys::kiln_m3_short_navigation_bar_arrangement>) -> Self { self.options.arrangement = v.into(); self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { ShortNavigationBarItem short_navigation_bar_item(selected: bool, icon: impl IntoCallback<sys::kiln_fn>, label: impl IntoCallback<sys::kiln_fn>) |keep| { selected: bool = selected, on_click: sys::kiln_fn = Default::default(), icon: sys::kiln_fn = icon.into_callback(), label: sys::kiln_fn = label.into_callback(), options: sys::kiln_m3_short_navigation_bar_item_options = init(sys::kiln_m3_short_navigation_bar_item_options_init) }
@@ -4733,7 +5547,7 @@ element! { ShortNavigationBarItem short_navigation_bar_item(selected: bool, icon
 impl ShortNavigationBarItem {
     pub fn on_click(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_click, v.into_callback()); self }
     pub fn enabled(mut self, v: bool) -> Self { self.options.enabled = v; self }
-    pub fn icon_position(mut self, v: sys::kiln_m3_navigation_item_icon_position) -> Self { self.options.icon_position = v; self }
+    pub fn icon_position(mut self, v: impl Into<sys::kiln_m3_navigation_item_icon_position>) -> Self { self.options.icon_position = v.into(); self }
     pub fn colors(mut self, v: sys::kiln_m3_navigation_item_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.options.interaction_source = v; self }
 }
@@ -5043,11 +5857,11 @@ impl SurfaceChecked {
     pub fn interaction_source(mut self, v: *mut sys::kiln_interaction_source) -> Self { self.interaction_source = v; self }
 }
 #[track_caller]
-pub fn swipe_to_dismiss_box_defaults_positional_threshold() -> sys::kiln_m3_fn_float_to_float {
+pub fn swipe_to_dismiss_box_defaults_positional_threshold() -> sys::kiln_fn_float_to_float {
     unsafe { sys::kiln_m3_swipe_to_dismiss_box_defaults_positional_threshold(here()) }
 }
 #[track_caller]
-pub fn remember_swipe_to_dismiss_box_state(initial_value: sys::kiln_m3_swipe_to_dismiss_box_value, positional_threshold: impl IntoCallback<sys::kiln_m3_fn_float_to_float>, confirm_value_change: impl IntoCallback<sys::kiln_m3_fn_swipe_to_dismiss_box_value_to_bool>) -> *mut sys::kiln_m3_swipe_to_dismiss_box_state {
+pub fn remember_swipe_to_dismiss_box_state(initial_value: sys::kiln_m3_swipe_to_dismiss_box_value, positional_threshold: impl IntoCallback<sys::kiln_fn_float_to_float>, confirm_value_change: impl IntoCallback<sys::kiln_m3_fn_swipe_to_dismiss_box_value_to_bool>) -> *mut sys::kiln_m3_swipe_to_dismiss_box_state {
     unsafe { sys::kiln_m3_remember_swipe_to_dismiss_box_state(here(), initial_value, positional_threshold.into_callback(), confirm_value_change.into_callback()) }
 }
 element! { SwipeToDismissBox swipe_to_dismiss_box(state: *mut sys::kiln_m3_swipe_to_dismiss_box_state, background_content: impl IntoCallback<sys::kiln_fn>) |keep| { state: *mut sys::kiln_m3_swipe_to_dismiss_box_state = state, background_content: sys::kiln_fn = background_content.into_callback(), options: sys::kiln_m3_swipe_to_dismiss_box_options = init(sys::kiln_m3_swipe_to_dismiss_box_options_init), content: sys::kiln_fn = Default::default() }
@@ -5169,7 +5983,7 @@ element! { Text text(text: impl std::fmt::Display) |keep| { text: *const std::ff
     |s| sys::kiln_m3_text(s.key, s.text, s.modifier.raw(), &s.options) }
 impl Text {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
-    pub fn color_producer(mut self, v: impl IntoCallback<sys::kiln_m3_fn_to_color>) -> Self { put(&mut self.options.color_producer, v.into_callback()); self }
+    pub fn color_producer(mut self, v: impl IntoCallback<sys::kiln_fn_to_color>) -> Self { put(&mut self.options.color_producer, v.into_callback()); self }
     pub fn auto_size(mut self, v: *mut sys::kiln_text_auto_size) -> Self { self.options.auto_size = v; self }
     pub fn font_size(mut self, v: impl Num) -> Self { self.options.font_size = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
     pub fn font_style(mut self, v: sys::kiln_font_style) -> Self { self.options.font_style = self.keep.put(v); self }
@@ -5191,7 +6005,7 @@ element! { TextAnnotatedString text_annotated_string(text: *const sys::kiln_anno
     |s| sys::kiln_m3_text_annotated_string(s.key, s.text, s.modifier.raw(), &s.options) }
 impl TextAnnotatedString {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
-    pub fn color_producer(mut self, v: impl IntoCallback<sys::kiln_m3_fn_to_color>) -> Self { put(&mut self.options.color_producer, v.into_callback()); self }
+    pub fn color_producer(mut self, v: impl IntoCallback<sys::kiln_fn_to_color>) -> Self { put(&mut self.options.color_producer, v.into_callback()); self }
     pub fn auto_size(mut self, v: *mut sys::kiln_text_auto_size) -> Self { self.options.auto_size = v; self }
     pub fn font_size(mut self, v: impl Num) -> Self { self.options.font_size = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
     pub fn font_style(mut self, v: sys::kiln_font_style) -> Self { self.options.font_style = self.keep.put(v); self }
@@ -5213,7 +6027,7 @@ element! { TextText text_text(text: impl std::fmt::Display) |keep| { text: *cons
     |s| sys::kiln_m3_text_text(s.key, s.text, s.modifier.raw(), &s.options) }
 impl TextText {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
-    pub fn color_producer(mut self, v: impl IntoCallback<sys::kiln_m3_fn_to_color>) -> Self { put(&mut self.options.color_producer, v.into_callback()); self }
+    pub fn color_producer(mut self, v: impl IntoCallback<sys::kiln_fn_to_color>) -> Self { put(&mut self.options.color_producer, v.into_callback()); self }
     pub fn auto_size(mut self, v: *mut sys::kiln_text_auto_size) -> Self { self.options.auto_size = v; self }
     pub fn font_size(mut self, v: impl Num) -> Self { self.options.font_size = sys::kiln_text_unit { value: v.num(), type_: sys::kiln_text_unit_type::KILN_TEXT_UNIT_SP }; self }
     pub fn font_style(mut self, v: sys::kiln_font_style) -> Self { self.options.font_style = self.keep.put(v); self }
@@ -5249,7 +6063,7 @@ impl IconPainter {
     pub fn content_description(mut self, v: impl std::fmt::Display) -> Self { self.content_description = self.keep.str(v.to_string()); self }
     pub fn tint(mut self, v: sys::kiln_color) -> Self { self.tint = v; self }
 }
-element! { IconTint icon_tint(painter: *mut sys::kiln_painter, tint: impl IntoCallback<sys::kiln_m3_fn_to_color>) |keep| { painter: *mut sys::kiln_painter = painter, tint: sys::kiln_m3_fn_to_color = tint.into_callback(), content_description: *const std::ffi::c_char = null() }
+element! { IconTint icon_tint(painter: *mut sys::kiln_painter, tint: impl IntoCallback<sys::kiln_fn_to_color>) |keep| { painter: *mut sys::kiln_painter = painter, tint: sys::kiln_fn_to_color = tint.into_callback(), content_description: *const std::ffi::c_char = null() }
     |s| sys::kiln_m3_icon_tint(s.key, s.painter, s.tint, s.content_description, s.modifier.raw()) }
 impl IconTint {
     pub fn content_description(mut self, v: impl std::fmt::Display) -> Self { self.content_description = self.keep.str(v.to_string()); self }
@@ -5355,23 +6169,23 @@ pub fn time_picker_dialog_defaults_vibrant_container_color() -> sys::kiln_color 
 pub fn time_picker_dialog_defaults_vibrant_shape() -> *const sys::kiln_shape {
     unsafe { sys::kiln_m3_time_picker_dialog_defaults_vibrant_shape(here()) }
 }
-element! { TimePickerDialogDefaultsDisplayModeToggle time_picker_dialog_defaults_display_mode_toggle(display_mode: sys::kiln_m3_time_picker_display_mode) |keep| { on_display_mode_change: sys::kiln_fn = Default::default(), display_mode: sys::kiln_m3_time_picker_display_mode = display_mode }
+element! { TimePickerDialogDefaultsDisplayModeToggle time_picker_dialog_defaults_display_mode_toggle(display_mode: impl Into<sys::kiln_m3_time_picker_display_mode>) |keep| { on_display_mode_change: sys::kiln_fn = Default::default(), display_mode: sys::kiln_m3_time_picker_display_mode = display_mode.into() }
     |s| sys::kiln_m3_time_picker_dialog_defaults_display_mode_toggle(s.key, s.on_display_mode_change, s.display_mode, s.modifier.raw()) }
 impl TimePickerDialogDefaultsDisplayModeToggle {
     pub fn on_display_mode_change(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_display_mode_change, v.into_callback()); self }
 }
-element! { TimePickerDialogDefaultsScrollDisplayModeToggle time_picker_dialog_defaults_scroll_display_mode_toggle(display_mode: sys::kiln_m3_time_picker_display_mode) |keep| { on_display_mode_change: sys::kiln_fn = Default::default(), display_mode: sys::kiln_m3_time_picker_display_mode = display_mode }
+element! { TimePickerDialogDefaultsScrollDisplayModeToggle time_picker_dialog_defaults_scroll_display_mode_toggle(display_mode: impl Into<sys::kiln_m3_time_picker_display_mode>) |keep| { on_display_mode_change: sys::kiln_fn = Default::default(), display_mode: sys::kiln_m3_time_picker_display_mode = display_mode.into() }
     |s| sys::kiln_m3_time_picker_dialog_defaults_scroll_display_mode_toggle(s.key, s.on_display_mode_change, s.display_mode, s.modifier.raw()) }
 impl TimePickerDialogDefaultsScrollDisplayModeToggle {
     pub fn on_display_mode_change(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_display_mode_change, v.into_callback()); self }
 }
-element! { TimePickerDialogDefaultsTitle time_picker_dialog_defaults_title(display_mode: sys::kiln_m3_time_picker_display_mode) |keep| { display_mode: sys::kiln_m3_time_picker_display_mode = display_mode }
+element! { TimePickerDialogDefaultsTitle time_picker_dialog_defaults_title(display_mode: impl Into<sys::kiln_m3_time_picker_display_mode>) |keep| { display_mode: sys::kiln_m3_time_picker_display_mode = display_mode.into() }
     |s| sys::kiln_m3_time_picker_dialog_defaults_title(s.key, s.display_mode, s.modifier.raw()) }
 element! { TimePickerDialog time_picker_dialog(confirm_button: impl IntoCallback<sys::kiln_fn>, title: impl IntoCallback<sys::kiln_fn>) |keep| { on_dismiss_request: sys::kiln_fn = Default::default(), confirm_button: sys::kiln_fn = confirm_button.into_callback(), title: sys::kiln_fn = title.into_callback(), options: sys::kiln_m3_time_picker_dialog_options = init(sys::kiln_m3_time_picker_dialog_options_init), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_m3_time_picker_dialog(s.key, s.on_dismiss_request, s.confirm_button, s.title, s.modifier.raw(), &s.options, s.content) }
 impl TimePickerDialog {
     pub fn on_dismiss_request(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_dismiss_request, v.into_callback()); self }
-    pub fn properties(mut self, v: sys::kiln_dialog_properties) -> Self { self.options.properties = self.keep.put(v); self }
+    pub fn properties(mut self, v: impl Into<crate::DialogProperties>) -> Self { self.options.properties = self.keep.built(v); self }
     pub fn mode_toggle_button(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.mode_toggle_button, v.into_callback()); self }
     pub fn dismiss_button(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.dismiss_button, v.into_callback()); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
@@ -5382,14 +6196,14 @@ element! { VibrantTimePickerDialog vibrant_time_picker_dialog(confirm_button: im
     |s| sys::kiln_m3_vibrant_time_picker_dialog(s.key, s.on_dismiss_request, s.confirm_button, s.modifier.raw(), &s.options, s.content) }
 impl VibrantTimePickerDialog {
     pub fn on_dismiss_request(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_dismiss_request, v.into_callback()); self }
-    pub fn properties(mut self, v: sys::kiln_dialog_properties) -> Self { self.options.properties = self.keep.put(v); self }
+    pub fn properties(mut self, v: impl Into<crate::DialogProperties>) -> Self { self.options.properties = self.keep.built(v); self }
     pub fn mode_toggle_button(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.mode_toggle_button, v.into_callback()); self }
     pub fn dismiss_button(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.dismiss_button, v.into_callback()); self }
     pub fn shape(mut self, v: impl Into<Shape>) -> Self { self.options.shape = self.keep.shape(v); self }
     pub fn container_color(mut self, v: sys::kiln_color) -> Self { self.options.container_color = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
-element! { LinearWavyProgressIndicator linear_wavy_progress_indicator(progress: impl IntoCallback<sys::kiln_m3_fn_to_float>) |keep| { progress: sys::kiln_m3_fn_to_float = progress.into_callback(), options: sys::kiln_m3_linear_wavy_progress_indicator_options = init(sys::kiln_m3_linear_wavy_progress_indicator_options_init) }
+element! { LinearWavyProgressIndicator linear_wavy_progress_indicator(progress: impl IntoCallback<sys::kiln_fn_to_float>) |keep| { progress: sys::kiln_fn_to_float = progress.into_callback(), options: sys::kiln_m3_linear_wavy_progress_indicator_options = init(sys::kiln_m3_linear_wavy_progress_indicator_options_init) }
     |s| sys::kiln_m3_linear_wavy_progress_indicator(s.key, s.progress, s.modifier.raw(), &s.options) }
 impl LinearWavyProgressIndicator {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
@@ -5398,7 +6212,7 @@ impl LinearWavyProgressIndicator {
     pub fn track_stroke(mut self, v: sys::kiln_stroke) -> Self { self.options.track_stroke = self.keep.put(v); self }
     pub fn gap_size(mut self, v: impl Num) -> Self { self.options.gap_size = v.num(); self }
     pub fn stop_size(mut self, v: impl Num) -> Self { self.options.stop_size = v.num(); self }
-    pub fn amplitude(mut self, v: impl IntoCallback<sys::kiln_m3_fn_float_to_float>) -> Self { put(&mut self.options.amplitude, v.into_callback()); self }
+    pub fn amplitude(mut self, v: impl IntoCallback<sys::kiln_fn_float_to_float>) -> Self { put(&mut self.options.amplitude, v.into_callback()); self }
     pub fn wavelength(mut self, v: impl Num) -> Self { self.options.wavelength = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn wave_speed(mut self, v: impl Num) -> Self { self.options.wave_speed = sys::kiln_opt_float { set: true, value: v.num() }; self }
 }
@@ -5411,11 +6225,11 @@ impl LinearWavyProgressIndicatorModifier {
     pub fn track_stroke(mut self, v: sys::kiln_stroke) -> Self { self.options.track_stroke = self.keep.put(v); self }
     pub fn gap_size(mut self, v: impl Num) -> Self { self.options.gap_size = v.num(); self }
     pub fn stop_size(mut self, v: impl Num) -> Self { self.options.stop_size = v.num(); self }
-    pub fn amplitude(mut self, v: impl IntoCallback<sys::kiln_m3_fn_float_to_float>) -> Self { put(&mut self.options.amplitude, v.into_callback()); self }
+    pub fn amplitude(mut self, v: impl IntoCallback<sys::kiln_fn_float_to_float>) -> Self { put(&mut self.options.amplitude, v.into_callback()); self }
     pub fn wavelength(mut self, v: impl Num) -> Self { self.options.wavelength = sys::kiln_opt_float { set: true, value: v.num() }; self }
     pub fn wave_speed(mut self, v: impl Num) -> Self { self.options.wave_speed = sys::kiln_opt_float { set: true, value: v.num() }; self }
 }
-element! { CircularWavyProgressIndicator circular_wavy_progress_indicator(progress: impl IntoCallback<sys::kiln_m3_fn_to_float>) |keep| { progress: sys::kiln_m3_fn_to_float = progress.into_callback(), options: sys::kiln_m3_circular_wavy_progress_indicator_options = init(sys::kiln_m3_circular_wavy_progress_indicator_options_init) }
+element! { CircularWavyProgressIndicator circular_wavy_progress_indicator(progress: impl IntoCallback<sys::kiln_fn_to_float>) |keep| { progress: sys::kiln_fn_to_float = progress.into_callback(), options: sys::kiln_m3_circular_wavy_progress_indicator_options = init(sys::kiln_m3_circular_wavy_progress_indicator_options_init) }
     |s| sys::kiln_m3_circular_wavy_progress_indicator(s.key, s.progress, s.modifier.raw(), &s.options) }
 impl CircularWavyProgressIndicator {
     pub fn color(mut self, v: sys::kiln_color) -> Self { self.options.color = v; self }
@@ -5423,7 +6237,7 @@ impl CircularWavyProgressIndicator {
     pub fn stroke(mut self, v: sys::kiln_stroke) -> Self { self.options.stroke = self.keep.put(v); self }
     pub fn track_stroke(mut self, v: sys::kiln_stroke) -> Self { self.options.track_stroke = self.keep.put(v); self }
     pub fn gap_size(mut self, v: impl Num) -> Self { self.options.gap_size = v.num(); self }
-    pub fn amplitude(mut self, v: impl IntoCallback<sys::kiln_m3_fn_float_to_float>) -> Self { put(&mut self.options.amplitude, v.into_callback()); self }
+    pub fn amplitude(mut self, v: impl IntoCallback<sys::kiln_fn_float_to_float>) -> Self { put(&mut self.options.amplitude, v.into_callback()); self }
     pub fn wavelength(mut self, v: impl Num) -> Self { self.options.wavelength = v.num(); self }
     pub fn wave_speed(mut self, v: impl Num) -> Self { self.options.wave_speed = sys::kiln_opt_float { set: true, value: v.num() }; self }
 }
@@ -5435,7 +6249,7 @@ impl CircularWavyProgressIndicatorModifier {
     pub fn stroke(mut self, v: sys::kiln_stroke) -> Self { self.options.stroke = self.keep.put(v); self }
     pub fn track_stroke(mut self, v: sys::kiln_stroke) -> Self { self.options.track_stroke = self.keep.put(v); self }
     pub fn gap_size(mut self, v: impl Num) -> Self { self.options.gap_size = v.num(); self }
-    pub fn amplitude(mut self, v: impl IntoCallback<sys::kiln_m3_fn_float_to_float>) -> Self { put(&mut self.options.amplitude, v.into_callback()); self }
+    pub fn amplitude(mut self, v: impl IntoCallback<sys::kiln_fn_float_to_float>) -> Self { put(&mut self.options.amplitude, v.into_callback()); self }
     pub fn wavelength(mut self, v: impl Num) -> Self { self.options.wavelength = v.num(); self }
     pub fn wave_speed(mut self, v: impl Num) -> Self { self.options.wave_speed = sys::kiln_opt_float { set: true, value: v.num() }; self }
 }
@@ -5539,7 +6353,7 @@ impl WideNavigationRail {
     pub fn colors(mut self, v: sys::kiln_m3_wide_navigation_rail_colors) -> Self { self.options.colors = self.keep.put(v); self }
     pub fn header(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.header, v.into_callback()); self }
     pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
-    pub fn arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.arrangement = v; self }
+    pub fn arrangement(mut self, v: crate::Arrange) -> Self { self.options.arrangement = v.c(); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
@@ -5560,7 +6374,7 @@ impl ModalWideNavigationRail {
     pub fn header(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.options.header, v.into_callback()); self }
     pub fn expanded_header_top_padding(mut self, v: impl Num) -> Self { self.options.expanded_header_top_padding = v.num(); self }
     pub fn window_insets(mut self, v: *const sys::kiln_window_insets) -> Self { self.options.window_insets = v; self }
-    pub fn arrangement(mut self, v: sys::kiln_arrangement) -> Self { self.options.arrangement = v; self }
+    pub fn arrangement(mut self, v: crate::Arrange) -> Self { self.options.arrangement = v.c(); self }
     pub fn expanded_properties(mut self, v: sys::kiln_m3_modal_wide_navigation_rail_properties) -> Self { self.options.expanded_properties = self.keep.put(v); self }
     pub fn content_padding(mut self, v: sys::kiln_padding) -> Self { self.options.content_padding = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
@@ -6366,822 +7180,4 @@ pub fn wide_navigation_rail_item_defaults_indicator_collapsed_padding() -> sys::
 }
 pub fn wide_navigation_rail_item_defaults_indicator_expanded_padding() -> sys::kiln_padding {
     unsafe { sys::kiln_m3_wide_navigation_rail_item_defaults_indicator_expanded_padding() }
-}
-pub fn top_app_bar_state_height_offset_limit(this: *const sys::kiln_m3_top_app_bar_state) -> f32 {
-    unsafe { sys::kiln_m3_top_app_bar_state_height_offset_limit(this) }
-}
-pub fn top_app_bar_state_set_height_offset_limit(this: *mut sys::kiln_m3_top_app_bar_state, limit: f32) {
-    unsafe { sys::kiln_m3_top_app_bar_state_set_height_offset_limit(this, limit) }
-}
-pub fn top_app_bar_state_height_offset(this: *const sys::kiln_m3_top_app_bar_state) -> f32 {
-    unsafe { sys::kiln_m3_top_app_bar_state_height_offset(this) }
-}
-pub fn top_app_bar_state_set_height_offset(this: *mut sys::kiln_m3_top_app_bar_state, offset: f32) {
-    unsafe { sys::kiln_m3_top_app_bar_state_set_height_offset(this, offset) }
-}
-pub fn top_app_bar_state_content_offset(this: *const sys::kiln_m3_top_app_bar_state) -> f32 {
-    unsafe { sys::kiln_m3_top_app_bar_state_content_offset(this) }
-}
-pub fn top_app_bar_state_set_content_offset(this: *mut sys::kiln_m3_top_app_bar_state, offset: f32) {
-    unsafe { sys::kiln_m3_top_app_bar_state_set_content_offset(this, offset) }
-}
-pub fn top_app_bar_state_collapsed_fraction(this: *const sys::kiln_m3_top_app_bar_state) -> f32 {
-    unsafe { sys::kiln_m3_top_app_bar_state_collapsed_fraction(this) }
-}
-pub fn top_app_bar_state_overlapped_fraction(this: *const sys::kiln_m3_top_app_bar_state) -> f32 {
-    unsafe { sys::kiln_m3_top_app_bar_state_overlapped_fraction(this) }
-}
-pub fn top_app_bar_scroll_behavior_state(this: *const sys::kiln_m3_top_app_bar_scroll_behavior) -> *mut sys::kiln_m3_top_app_bar_state {
-    unsafe { sys::kiln_m3_top_app_bar_scroll_behavior_state(this) }
-}
-pub fn top_app_bar_scroll_behavior_is_pinned(this: *const sys::kiln_m3_top_app_bar_scroll_behavior) -> bool {
-    unsafe { sys::kiln_m3_top_app_bar_scroll_behavior_is_pinned(this) }
-}
-pub fn top_app_bar_scroll_behavior_snap_animation_spec(this: *const sys::kiln_m3_top_app_bar_scroll_behavior) -> *const sys::kiln_anim_spec {
-    unsafe { sys::kiln_m3_top_app_bar_scroll_behavior_snap_animation_spec(this) }
-}
-pub fn top_app_bar_scroll_behavior_fling_animation_spec(this: *const sys::kiln_m3_top_app_bar_scroll_behavior) -> *mut sys::kiln_decay_spec {
-    unsafe { sys::kiln_m3_top_app_bar_scroll_behavior_fling_animation_spec(this) }
-}
-pub fn top_app_bar_scroll_behavior_nested_scroll_connection(this: *const sys::kiln_m3_top_app_bar_scroll_behavior) -> *mut sys::kiln_nested_scroll_connection {
-    unsafe { sys::kiln_m3_top_app_bar_scroll_behavior_nested_scroll_connection(this) }
-}
-pub fn bottom_app_bar_state_height_offset_limit(this: *const sys::kiln_m3_bottom_app_bar_state) -> f32 {
-    unsafe { sys::kiln_m3_bottom_app_bar_state_height_offset_limit(this) }
-}
-pub fn bottom_app_bar_state_set_height_offset_limit(this: *mut sys::kiln_m3_bottom_app_bar_state, limit: f32) {
-    unsafe { sys::kiln_m3_bottom_app_bar_state_set_height_offset_limit(this, limit) }
-}
-pub fn bottom_app_bar_state_height_offset(this: *const sys::kiln_m3_bottom_app_bar_state) -> f32 {
-    unsafe { sys::kiln_m3_bottom_app_bar_state_height_offset(this) }
-}
-pub fn bottom_app_bar_state_set_height_offset(this: *mut sys::kiln_m3_bottom_app_bar_state, offset: f32) {
-    unsafe { sys::kiln_m3_bottom_app_bar_state_set_height_offset(this, offset) }
-}
-pub fn bottom_app_bar_state_content_offset(this: *const sys::kiln_m3_bottom_app_bar_state) -> f32 {
-    unsafe { sys::kiln_m3_bottom_app_bar_state_content_offset(this) }
-}
-pub fn bottom_app_bar_state_set_content_offset(this: *mut sys::kiln_m3_bottom_app_bar_state, offset: f32) {
-    unsafe { sys::kiln_m3_bottom_app_bar_state_set_content_offset(this, offset) }
-}
-pub fn bottom_app_bar_state_collapsed_fraction(this: *const sys::kiln_m3_bottom_app_bar_state) -> f32 {
-    unsafe { sys::kiln_m3_bottom_app_bar_state_collapsed_fraction(this) }
-}
-pub fn bottom_app_bar_scroll_behavior_state(this: *const sys::kiln_m3_bottom_app_bar_scroll_behavior) -> *mut sys::kiln_m3_bottom_app_bar_state {
-    unsafe { sys::kiln_m3_bottom_app_bar_scroll_behavior_state(this) }
-}
-pub fn bottom_app_bar_scroll_behavior_is_pinned(this: *const sys::kiln_m3_bottom_app_bar_scroll_behavior) -> bool {
-    unsafe { sys::kiln_m3_bottom_app_bar_scroll_behavior_is_pinned(this) }
-}
-pub fn bottom_app_bar_scroll_behavior_snap_animation_spec(this: *const sys::kiln_m3_bottom_app_bar_scroll_behavior) -> *const sys::kiln_anim_spec {
-    unsafe { sys::kiln_m3_bottom_app_bar_scroll_behavior_snap_animation_spec(this) }
-}
-pub fn bottom_app_bar_scroll_behavior_fling_animation_spec(this: *const sys::kiln_m3_bottom_app_bar_scroll_behavior) -> *mut sys::kiln_decay_spec {
-    unsafe { sys::kiln_m3_bottom_app_bar_scroll_behavior_fling_animation_spec(this) }
-}
-pub fn bottom_app_bar_scroll_behavior_nested_scroll_connection(this: *const sys::kiln_m3_bottom_app_bar_scroll_behavior) -> *mut sys::kiln_nested_scroll_connection {
-    unsafe { sys::kiln_m3_bottom_app_bar_scroll_behavior_nested_scroll_connection(this) }
-}
-pub fn app_bar_menu_state_is_showing(this: *const sys::kiln_m3_app_bar_menu_state) -> bool {
-    unsafe { sys::kiln_m3_app_bar_menu_state_is_showing(this) }
-}
-pub fn app_bar_menu_state_dismiss(this: *mut sys::kiln_m3_app_bar_menu_state) {
-    unsafe { sys::kiln_m3_app_bar_menu_state_dismiss(this) }
-}
-pub fn app_bar_menu_state_show(this: *mut sys::kiln_m3_app_bar_menu_state) {
-    unsafe { sys::kiln_m3_app_bar_menu_state_show(this) }
-}
-pub fn app_bar_scope_clickable_item(this: *mut sys::kiln_m3_app_bar_scope, on_click: impl IntoCallback<sys::kiln_fn>, icon: impl IntoCallback<sys::kiln_fn>, label: &str, enabled: bool) {
-    let label_c = CStrBuf::new(label);
-    unsafe { sys::kiln_m3_app_bar_scope_clickable_item(this, on_click.into_callback(), icon.into_callback(), label_c.ptr(), enabled) }
-}
-pub fn app_bar_scope_toggleable_item(this: *mut sys::kiln_m3_app_bar_scope, checked: bool, on_checked_change: impl IntoCallback<sys::kiln_fn_bool>, icon: impl IntoCallback<sys::kiln_fn>, label: &str, enabled: bool) {
-    let label_c = CStrBuf::new(label);
-    unsafe { sys::kiln_m3_app_bar_scope_toggleable_item(this, checked, on_checked_change.into_callback(), icon.into_callback(), label_c.ptr(), enabled) }
-}
-pub fn app_bar_scope_custom_item(this: *mut sys::kiln_m3_app_bar_scope, appbar_content: impl IntoCallback<sys::kiln_fn>, menu_content: impl IntoCallback<sys::kiln_m3_fn_app_bar_menu_state>) {
-    unsafe { sys::kiln_m3_app_bar_scope_custom_item(this, appbar_content.into_callback(), menu_content.into_callback()) }
-}
-pub fn sheet_state_current_value(this: *const sys::kiln_m3_sheet_state) -> sys::kiln_m3_sheet_value {
-    unsafe { sys::kiln_m3_sheet_state_current_value(this) }
-}
-pub fn sheet_state_target_value(this: *const sys::kiln_m3_sheet_state) -> sys::kiln_m3_sheet_value {
-    unsafe { sys::kiln_m3_sheet_state_target_value(this) }
-}
-pub fn sheet_state_is_visible(this: *const sys::kiln_m3_sheet_state) -> bool {
-    unsafe { sys::kiln_m3_sheet_state_is_visible(this) }
-}
-pub fn sheet_state_is_animation_running(this: *const sys::kiln_m3_sheet_state) -> bool {
-    unsafe { sys::kiln_m3_sheet_state_is_animation_running(this) }
-}
-pub fn sheet_state_require_offset(this: *const sys::kiln_m3_sheet_state) -> f32 {
-    unsafe { sys::kiln_m3_sheet_state_require_offset(this) }
-}
-pub fn sheet_state_has_expanded_state(this: *const sys::kiln_m3_sheet_state) -> bool {
-    unsafe { sys::kiln_m3_sheet_state_has_expanded_state(this) }
-}
-pub fn sheet_state_has_partially_expanded_state(this: *const sys::kiln_m3_sheet_state) -> bool {
-    unsafe { sys::kiln_m3_sheet_state_has_partially_expanded_state(this) }
-}
-pub fn sheet_state_expand(this: *mut sys::kiln_m3_sheet_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_sheet_state_expand(this, done.into_callback()) }
-}
-pub fn sheet_state_partial_expand(this: *mut sys::kiln_m3_sheet_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_sheet_state_partial_expand(this, done.into_callback()) }
-}
-pub fn sheet_state_show(this: *mut sys::kiln_m3_sheet_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_sheet_state_show(this, done.into_callback()) }
-}
-pub fn sheet_state_hide(this: *mut sys::kiln_m3_sheet_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_sheet_state_hide(this, done.into_callback()) }
-}
-pub fn sheet_state_snap_to(this: *mut sys::kiln_m3_sheet_state, target: sys::kiln_m3_sheet_value, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_sheet_state_snap_to(this, target, done.into_callback()) }
-}
-pub fn sheet_state_skip_partially_expanded(this: *const sys::kiln_m3_sheet_state) -> bool {
-    unsafe { sys::kiln_m3_sheet_state_skip_partially_expanded(this) }
-}
-pub fn sheet_state_skip_hidden_state(this: *const sys::kiln_m3_sheet_state) -> bool {
-    unsafe { sys::kiln_m3_sheet_state_skip_hidden_state(this) }
-}
-pub fn sheet_state_confirm(this: *const sys::kiln_m3_sheet_state, v: sys::kiln_m3_sheet_value) -> bool {
-    unsafe { sys::kiln_m3_sheet_state_confirm(this, v) }
-}
-pub fn sheet_state_animate_to(this: *mut sys::kiln_m3_sheet_state, target: sys::kiln_m3_sheet_value, spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_sheet_state_animate_to(this, target, spec, done.into_callback()) }
-}
-pub fn sheet_state_positional_threshold_px(this: *const sys::kiln_m3_sheet_state) -> f32 {
-    unsafe { sys::kiln_m3_sheet_state_positional_threshold_px(this) }
-}
-pub fn sheet_state_velocity_threshold_px(this: *const sys::kiln_m3_sheet_state) -> f32 {
-    unsafe { sys::kiln_m3_sheet_state_velocity_threshold_px(this) }
-}
-pub fn sheet_state_partially_expanded_deterministic(this: *const sys::kiln_m3_sheet_state) -> bool {
-    unsafe { sys::kiln_m3_sheet_state_partially_expanded_deterministic(this) }
-}
-pub fn sheet_state_enabled_values(this: *const sys::kiln_m3_sheet_state) -> sys::kiln_m3_sheet_values {
-    let mut out: sys::kiln_m3_sheet_values = Default::default();
-    unsafe { sys::kiln_m3_sheet_values_init(&mut out); sys::kiln_m3_sheet_state_enabled_values(this, &mut out); }
-    out
-}
-pub fn sheet_state_drag_by(this: *mut sys::kiln_m3_sheet_state, pixels: f32) -> f32 {
-    unsafe { sys::kiln_m3_sheet_state_drag_by(this, pixels) }
-}
-pub fn snackbar_data_visuals(this: *const sys::kiln_m3_snackbar_data) -> sys::kiln_m3_snackbar_visuals {
-    let mut out: sys::kiln_m3_snackbar_visuals = Default::default();
-    unsafe { sys::kiln_m3_snackbar_visuals_init(&mut out); sys::kiln_m3_snackbar_data_visuals(this, &mut out); }
-    out
-}
-pub fn snackbar_data_perform_action(this: *mut sys::kiln_m3_snackbar_data) {
-    unsafe { sys::kiln_m3_snackbar_data_perform_action(this) }
-}
-pub fn snackbar_data_dismiss(this: *mut sys::kiln_m3_snackbar_data) {
-    unsafe { sys::kiln_m3_snackbar_data_dismiss(this) }
-}
-pub fn snackbar_host_state_current_snackbar_data(this: *const sys::kiln_m3_snackbar_host_state) -> *mut sys::kiln_m3_snackbar_data {
-    unsafe { sys::kiln_m3_snackbar_host_state_current_snackbar_data(this) }
-}
-pub fn snackbar_host_state_show_snackbar(this: *mut sys::kiln_m3_snackbar_host_state, message: &str, action_label: Option<&str>, with_dismiss_action: bool, duration: *const sys::kiln_m3_snackbar_duration, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>) {
-    let message_c = CStrBuf::new(message);
-    let action_label_c = action_label.map(CStrBuf::new);
-    unsafe { sys::kiln_m3_snackbar_host_state_show_snackbar(this, message_c.ptr(), action_label_c.as_ref().map_or(std::ptr::null(), |c| c.ptr()), with_dismiss_action, duration, done.into_callback()) }
-}
-pub fn snackbar_host_state_show_snackbar_visuals(this: *mut sys::kiln_m3_snackbar_host_state, visuals: *const sys::kiln_m3_snackbar_visuals, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>) {
-    unsafe { sys::kiln_m3_snackbar_host_state_show_snackbar_visuals(this, visuals, done.into_callback()) }
-}
-pub fn snackbar_host_state_show_snackbar_snackbar_visuals(this: *mut sys::kiln_m3_snackbar_host_state, visuals: *const sys::kiln_m3_snackbar_visuals, done: impl IntoCallback<sys::kiln_m3_fn_snackbar_result>) {
-    unsafe { sys::kiln_m3_snackbar_host_state_show_snackbar_snackbar_visuals(this, visuals, done.into_callback()) }
-}
-pub fn button_group_menu_state_is_showing(this: *const sys::kiln_m3_button_group_menu_state) -> bool {
-    unsafe { sys::kiln_m3_button_group_menu_state_is_showing(this) }
-}
-pub fn button_group_menu_state_dismiss(this: *mut sys::kiln_m3_button_group_menu_state) {
-    unsafe { sys::kiln_m3_button_group_menu_state_dismiss(this) }
-}
-pub fn button_group_menu_state_show(this: *mut sys::kiln_m3_button_group_menu_state) {
-    unsafe { sys::kiln_m3_button_group_menu_state_show(this) }
-}
-pub fn button_group_scope_weight(this: *const sys::kiln_m3_button_group_scope, m: Modifier, weight: f32) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_button_group_scope_weight(this, m.raw(), weight) }
-}
-pub fn button_group_scope_animate_width(this: *const sys::kiln_m3_button_group_scope, m: Modifier, interaction_source: *mut sys::kiln_interaction_source, compression_limit: sys::kiln_opt_float) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_button_group_scope_animate_width(this, m.raw(), interaction_source, compression_limit) }
-}
-pub fn button_group_scope_align(this: *const sys::kiln_m3_button_group_scope, m: Modifier, alignment: f32) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_button_group_scope_align(this, m.raw(), alignment) }
-}
-pub fn button_group_scope_clickable_item(this: *mut sys::kiln_m3_button_group_scope, on_click: impl IntoCallback<sys::kiln_fn>, label: &str, icon: impl IntoCallback<sys::kiln_fn>, weight: f32, enabled: bool) {
-    let label_c = CStrBuf::new(label);
-    unsafe { sys::kiln_m3_button_group_scope_clickable_item(this, on_click.into_callback(), label_c.ptr(), icon.into_callback(), weight, enabled) }
-}
-pub fn button_group_scope_toggleable_item(this: *mut sys::kiln_m3_button_group_scope, checked: bool, label: &str, on_checked_change: impl IntoCallback<sys::kiln_fn_bool>, icon: impl IntoCallback<sys::kiln_fn>, weight: f32, enabled: bool) {
-    let label_c = CStrBuf::new(label);
-    unsafe { sys::kiln_m3_button_group_scope_toggleable_item(this, checked, label_c.ptr(), on_checked_change.into_callback(), icon.into_callback(), weight, enabled) }
-}
-pub fn button_group_scope_custom_item(this: *mut sys::kiln_m3_button_group_scope, button_group_content: impl IntoCallback<sys::kiln_fn>, menu_content: impl IntoCallback<sys::kiln_m3_fn_button_group_menu_state>) {
-    unsafe { sys::kiln_m3_button_group_scope_custom_item(this, button_group_content.into_callback(), menu_content.into_callback()) }
-}
-pub fn carousel_state_current_item(this: *const sys::kiln_m3_carousel_state) -> i32 {
-    unsafe { sys::kiln_m3_carousel_state_current_item(this) }
-}
-pub fn carousel_state_is_scroll_in_progress(this: *const sys::kiln_m3_carousel_state) -> bool {
-    unsafe { sys::kiln_m3_carousel_state_is_scroll_in_progress(this) }
-}
-pub fn carousel_state_scroll_to_item(this: *mut sys::kiln_m3_carousel_state, item: i32) {
-    unsafe { sys::kiln_m3_carousel_state_scroll_to_item(this, item) }
-}
-pub fn carousel_state_dispatch_raw_delta(this: *mut sys::kiln_m3_carousel_state, delta: f32) -> f32 {
-    unsafe { sys::kiln_m3_carousel_state_dispatch_raw_delta(this, delta) }
-}
-pub fn carousel_state_scroll(this: *mut sys::kiln_m3_carousel_state, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_carousel_state_scroll(this, block.into_callback(), priority, done.into_callback()) }
-}
-pub fn carousel_state_animate_scroll_to_item(this: *mut sys::kiln_m3_carousel_state, item: i32, animation_spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_carousel_state_animate_scroll_to_item(this, item, animation_spec, done.into_callback()) }
-}
-pub fn carousel_state_pager_state(this: *mut sys::kiln_m3_carousel_state) -> *mut sys::kiln_pager_state {
-    unsafe { sys::kiln_m3_carousel_state_pager_state(this) }
-}
-pub fn carousel_state_pager_state_2(this: *const sys::kiln_m3_carousel_state) -> *mut sys::kiln_pager_state {
-    unsafe { sys::kiln_m3_carousel_state_pager_state_2(this) }
-}
-pub fn carousel_item_scope_draw_info(this: *const sys::kiln_m3_carousel_item_scope) -> *mut sys::kiln_m3_carousel_item_draw_info {
-    unsafe { sys::kiln_m3_carousel_item_scope_draw_info(this) }
-}
-pub fn carousel_item_scope_mask_clip(this: *const sys::kiln_m3_carousel_item_scope, m: Modifier, shape: *const sys::kiln_shape) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_carousel_item_scope_mask_clip(this, m.raw(), shape) }
-}
-pub fn carousel_item_scope_mask_border(this: *const sys::kiln_m3_carousel_item_scope, m: Modifier, border: sys::kiln_border_stroke, shape: *const sys::kiln_shape) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_carousel_item_scope_mask_border(this, m.raw(), border, shape) }
-}
-pub fn carousel_item_scope_mask_shape(this: *const sys::kiln_m3_carousel_item_scope, shape: *const sys::kiln_shape) -> *const sys::kiln_shape {
-    unsafe { sys::kiln_m3_carousel_item_scope_mask_shape(this, shape) }
-}
-pub fn carousel_parallax_scroll_effect_layout_info_provider_viewport_size(this: *const sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider) -> sys::kiln_size {
-    unsafe { sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_viewport_size(this) }
-}
-pub fn carousel_parallax_scroll_effect_layout_info_provider_get_item_offset(this: *const sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider, index: i32) -> *const sys::kiln_offset {
-    unsafe { sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_get_item_offset(this, index) }
-}
-pub fn selectable_dates_is_selectable_date(this: *const sys::kiln_m3_selectable_dates, utc_time_millis: i64) -> bool {
-    unsafe { sys::kiln_m3_selectable_dates_is_selectable_date(this, utc_time_millis) }
-}
-pub fn selectable_dates_is_selectable_year(this: *const sys::kiln_m3_selectable_dates, year: i32) -> bool {
-    unsafe { sys::kiln_m3_selectable_dates_is_selectable_year(this, year) }
-}
-pub fn date_picker_formatter_format_month_year(this: *const sys::kiln_m3_date_picker_formatter, month_millis: sys::kiln_opt_i64, locale: &str) -> String {
-    let locale_c = CStrBuf::new(locale);
-    crate::from_c(unsafe { sys::kiln_m3_date_picker_formatter_format_month_year(this, month_millis, locale_c.ptr()) })
-}
-pub fn date_picker_formatter_format_date(this: *const sys::kiln_m3_date_picker_formatter, date_millis: sys::kiln_opt_i64, locale: &str, for_content_description: bool) -> String {
-    let locale_c = CStrBuf::new(locale);
-    crate::from_c(unsafe { sys::kiln_m3_date_picker_formatter_format_date(this, date_millis, locale_c.ptr(), for_content_description) })
-}
-pub fn date_picker_state_selected_date_millis(this: *const sys::kiln_m3_date_picker_state) -> sys::kiln_opt_i64 {
-    unsafe { sys::kiln_m3_date_picker_state_selected_date_millis(this) }
-}
-pub fn date_picker_state_set_selected_date_millis(this: *mut sys::kiln_m3_date_picker_state, date_millis: sys::kiln_opt_i64) {
-    unsafe { sys::kiln_m3_date_picker_state_set_selected_date_millis(this, date_millis) }
-}
-pub fn date_picker_state_displayed_month_millis(this: *const sys::kiln_m3_date_picker_state) -> i64 {
-    unsafe { sys::kiln_m3_date_picker_state_displayed_month_millis(this) }
-}
-pub fn date_picker_state_set_displayed_month_millis(this: *mut sys::kiln_m3_date_picker_state, month_millis: i64) {
-    unsafe { sys::kiln_m3_date_picker_state_set_displayed_month_millis(this, month_millis) }
-}
-pub fn date_picker_state_get_display_mode(this: *const sys::kiln_m3_date_picker_state) -> sys::kiln_m3_display_mode {
-    unsafe { sys::kiln_m3_date_picker_state_get_display_mode(this) }
-}
-pub fn date_picker_state_set_display_mode(this: *mut sys::kiln_m3_date_picker_state, mode: sys::kiln_m3_display_mode) {
-    unsafe { sys::kiln_m3_date_picker_state_set_display_mode(this, mode) }
-}
-pub fn date_picker_state_year_range(this: *const sys::kiln_m3_date_picker_state) -> sys::kiln_m3_int_range {
-    let mut out: sys::kiln_m3_int_range = Default::default();
-    unsafe { sys::kiln_m3_int_range_init(&mut out); sys::kiln_m3_date_picker_state_year_range(this, &mut out); }
-    out
-}
-pub fn date_picker_state_get_selectable_dates(this: *const sys::kiln_m3_date_picker_state) -> *mut sys::kiln_m3_selectable_dates {
-    unsafe { sys::kiln_m3_date_picker_state_get_selectable_dates(this) }
-}
-pub fn date_picker_state_set_selectable_dates(this: *mut sys::kiln_m3_date_picker_state, s: *mut sys::kiln_m3_selectable_dates) {
-    unsafe { sys::kiln_m3_date_picker_state_set_selectable_dates(this, s) }
-}
-pub fn date_picker_state_locale(this: *const sys::kiln_m3_date_picker_state) -> String {
-    crate::from_c(unsafe { sys::kiln_m3_date_picker_state_locale(this) })
-}
-pub fn date_range_picker_state_selected_start_date_millis(this: *const sys::kiln_m3_date_range_picker_state) -> sys::kiln_opt_i64 {
-    unsafe { sys::kiln_m3_date_range_picker_state_selected_start_date_millis(this) }
-}
-pub fn date_range_picker_state_selected_end_date_millis(this: *const sys::kiln_m3_date_range_picker_state) -> sys::kiln_opt_i64 {
-    unsafe { sys::kiln_m3_date_range_picker_state_selected_end_date_millis(this) }
-}
-pub fn date_range_picker_state_set_selection(this: *mut sys::kiln_m3_date_range_picker_state, start_date_millis: sys::kiln_opt_i64, end_date_millis: sys::kiln_opt_i64) {
-    unsafe { sys::kiln_m3_date_range_picker_state_set_selection(this, start_date_millis, end_date_millis) }
-}
-pub fn date_range_picker_state_displayed_month_millis(this: *const sys::kiln_m3_date_range_picker_state) -> i64 {
-    unsafe { sys::kiln_m3_date_range_picker_state_displayed_month_millis(this) }
-}
-pub fn date_range_picker_state_set_displayed_month_millis(this: *mut sys::kiln_m3_date_range_picker_state, month_millis: i64) {
-    unsafe { sys::kiln_m3_date_range_picker_state_set_displayed_month_millis(this, month_millis) }
-}
-pub fn date_range_picker_state_get_display_mode(this: *const sys::kiln_m3_date_range_picker_state) -> sys::kiln_m3_display_mode {
-    unsafe { sys::kiln_m3_date_range_picker_state_get_display_mode(this) }
-}
-pub fn date_range_picker_state_set_display_mode(this: *mut sys::kiln_m3_date_range_picker_state, mode: sys::kiln_m3_display_mode) {
-    unsafe { sys::kiln_m3_date_range_picker_state_set_display_mode(this, mode) }
-}
-pub fn date_range_picker_state_year_range(this: *const sys::kiln_m3_date_range_picker_state) -> sys::kiln_m3_int_range {
-    let mut out: sys::kiln_m3_int_range = Default::default();
-    unsafe { sys::kiln_m3_int_range_init(&mut out); sys::kiln_m3_date_range_picker_state_year_range(this, &mut out); }
-    out
-}
-pub fn date_range_picker_state_get_selectable_dates(this: *const sys::kiln_m3_date_range_picker_state) -> *mut sys::kiln_m3_selectable_dates {
-    unsafe { sys::kiln_m3_date_range_picker_state_get_selectable_dates(this) }
-}
-pub fn date_range_picker_state_set_selectable_dates(this: *mut sys::kiln_m3_date_range_picker_state, s: *mut sys::kiln_m3_selectable_dates) {
-    unsafe { sys::kiln_m3_date_range_picker_state_set_selectable_dates(this, s) }
-}
-pub fn date_range_picker_state_locale(this: *const sys::kiln_m3_date_range_picker_state) -> String {
-    crate::from_c(unsafe { sys::kiln_m3_date_range_picker_state_locale(this) })
-}
-pub fn exposed_dropdown_menu_box_scope_menu_anchor(this: *const sys::kiln_m3_exposed_dropdown_menu_box_scope, m: Modifier, r#type: sys::kiln_m3_exposed_dropdown_menu_anchor_type, enabled: bool) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_exposed_dropdown_menu_box_scope_menu_anchor(this, m.raw(), r#type, enabled) }
-}
-pub fn exposed_dropdown_menu_box_scope_exposed_dropdown_size(this: *const sys::kiln_m3_exposed_dropdown_menu_box_scope, m: Modifier, match_anchor_width: bool) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_exposed_dropdown_menu_box_scope_exposed_dropdown_size(this, m.raw(), match_anchor_width) }
-}
-pub fn exposed_dropdown_menu_box_scope_get_anchor_type(this: *const sys::kiln_m3_exposed_dropdown_menu_box_scope) -> sys::kiln_m3_exposed_dropdown_menu_anchor_type {
-    unsafe { sys::kiln_m3_exposed_dropdown_menu_box_scope_get_anchor_type(this) }
-}
-pub fn exposed_dropdown_menu_box_scope_always_focusable(this: *const sys::kiln_m3_exposed_dropdown_menu_box_scope) -> bool {
-    unsafe { sys::kiln_m3_exposed_dropdown_menu_box_scope_always_focusable(this) }
-}
-pub fn floating_toolbar_state_offset_limit(this: *const sys::kiln_m3_floating_toolbar_state) -> f32 {
-    unsafe { sys::kiln_m3_floating_toolbar_state_offset_limit(this) }
-}
-pub fn floating_toolbar_state_set_offset_limit(this: *mut sys::kiln_m3_floating_toolbar_state, limit: f32) {
-    unsafe { sys::kiln_m3_floating_toolbar_state_set_offset_limit(this, limit) }
-}
-pub fn floating_toolbar_state_offset(this: *const sys::kiln_m3_floating_toolbar_state) -> f32 {
-    unsafe { sys::kiln_m3_floating_toolbar_state_offset(this) }
-}
-pub fn floating_toolbar_state_set_offset(this: *mut sys::kiln_m3_floating_toolbar_state, offset: f32) {
-    unsafe { sys::kiln_m3_floating_toolbar_state_set_offset(this, offset) }
-}
-pub fn floating_toolbar_state_content_offset(this: *const sys::kiln_m3_floating_toolbar_state) -> f32 {
-    unsafe { sys::kiln_m3_floating_toolbar_state_content_offset(this) }
-}
-pub fn floating_toolbar_state_set_content_offset(this: *mut sys::kiln_m3_floating_toolbar_state, offset: f32) {
-    unsafe { sys::kiln_m3_floating_toolbar_state_set_content_offset(this, offset) }
-}
-pub fn floating_toolbar_scroll_behavior_exit_direction(this: *const sys::kiln_m3_floating_toolbar_scroll_behavior) -> sys::kiln_m3_floating_toolbar_exit_direction {
-    unsafe { sys::kiln_m3_floating_toolbar_scroll_behavior_exit_direction(this) }
-}
-pub fn floating_toolbar_scroll_behavior_state(this: *const sys::kiln_m3_floating_toolbar_scroll_behavior) -> *mut sys::kiln_m3_floating_toolbar_state {
-    unsafe { sys::kiln_m3_floating_toolbar_scroll_behavior_state(this) }
-}
-pub fn floating_toolbar_scroll_behavior_snap_animation_spec(this: *const sys::kiln_m3_floating_toolbar_scroll_behavior) -> *const sys::kiln_anim_spec {
-    unsafe { sys::kiln_m3_floating_toolbar_scroll_behavior_snap_animation_spec(this) }
-}
-pub fn floating_toolbar_scroll_behavior_fling_animation_spec(this: *const sys::kiln_m3_floating_toolbar_scroll_behavior) -> *mut sys::kiln_decay_spec {
-    unsafe { sys::kiln_m3_floating_toolbar_scroll_behavior_fling_animation_spec(this) }
-}
-pub fn floating_toolbar_scroll_behavior_nested_scroll_connection(this: *const sys::kiln_m3_floating_toolbar_scroll_behavior) -> *mut sys::kiln_nested_scroll_connection {
-    unsafe { sys::kiln_m3_floating_toolbar_scroll_behavior_nested_scroll_connection(this) }
-}
-pub fn floating_toolbar_scroll_behavior_floating_scroll_behavior(this: *const sys::kiln_m3_floating_toolbar_scroll_behavior, m: Modifier) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_floating_toolbar_scroll_behavior_floating_scroll_behavior(this, m.raw()) }
-}
-pub fn tooltip_scope_obtain_anchor_bounds(this: *const sys::kiln_m3_tooltip_scope) -> *const sys::kiln_layout_coordinates {
-    unsafe { sys::kiln_m3_tooltip_scope_obtain_anchor_bounds(this) }
-}
-pub fn tooltip_scope_obtain_position_provider(this: *const sys::kiln_m3_tooltip_scope) -> *mut sys::kiln_popup_position_provider {
-    unsafe { sys::kiln_m3_tooltip_scope_obtain_position_provider(this) }
-}
-pub fn tooltip_state_transition(this: *const sys::kiln_m3_tooltip_state) -> *mut sys::kiln_transition_state {
-    unsafe { sys::kiln_m3_tooltip_state_transition(this) }
-}
-pub fn tooltip_state_is_visible(this: *const sys::kiln_m3_tooltip_state) -> bool {
-    unsafe { sys::kiln_m3_tooltip_state_is_visible(this) }
-}
-pub fn tooltip_state_is_persistent(this: *const sys::kiln_m3_tooltip_state) -> bool {
-    unsafe { sys::kiln_m3_tooltip_state_is_persistent(this) }
-}
-pub fn tooltip_state_show(this: *const sys::kiln_m3_tooltip_state, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_tooltip_state_show(this, priority, done.into_callback()) }
-}
-pub fn tooltip_state_dismiss(this: *const sys::kiln_m3_tooltip_state) {
-    unsafe { sys::kiln_m3_tooltip_state_dismiss(this) }
-}
-pub fn tooltip_state_on_dispose(this: *const sys::kiln_m3_tooltip_state) {
-    unsafe { sys::kiln_m3_tooltip_state_on_dispose(this) }
-}
-pub fn motion_scheme_default_spatial_spec(this: *const sys::kiln_m3_motion_scheme) -> *const sys::kiln_anim_spec {
-    unsafe { sys::kiln_m3_motion_scheme_default_spatial_spec(this) }
-}
-pub fn motion_scheme_fast_spatial_spec(this: *const sys::kiln_m3_motion_scheme) -> *const sys::kiln_anim_spec {
-    unsafe { sys::kiln_m3_motion_scheme_fast_spatial_spec(this) }
-}
-pub fn motion_scheme_slow_spatial_spec(this: *const sys::kiln_m3_motion_scheme) -> *const sys::kiln_anim_spec {
-    unsafe { sys::kiln_m3_motion_scheme_slow_spatial_spec(this) }
-}
-pub fn motion_scheme_default_effects_spec(this: *const sys::kiln_m3_motion_scheme) -> *const sys::kiln_anim_spec {
-    unsafe { sys::kiln_m3_motion_scheme_default_effects_spec(this) }
-}
-pub fn motion_scheme_fast_effects_spec(this: *const sys::kiln_m3_motion_scheme) -> *const sys::kiln_anim_spec {
-    unsafe { sys::kiln_m3_motion_scheme_fast_effects_spec(this) }
-}
-pub fn motion_scheme_slow_effects_spec(this: *const sys::kiln_m3_motion_scheme) -> *const sys::kiln_anim_spec {
-    unsafe { sys::kiln_m3_motion_scheme_slow_effects_spec(this) }
-}
-pub fn drawer_state_is_open(this: *const sys::kiln_m3_drawer_state) -> bool {
-    unsafe { sys::kiln_m3_drawer_state_is_open(this) }
-}
-pub fn drawer_state_is_closed(this: *const sys::kiln_m3_drawer_state) -> bool {
-    unsafe { sys::kiln_m3_drawer_state_is_closed(this) }
-}
-pub fn drawer_state_current_value(this: *const sys::kiln_m3_drawer_state) -> sys::kiln_m3_drawer_value {
-    unsafe { sys::kiln_m3_drawer_state_current_value(this) }
-}
-pub fn drawer_state_target_value(this: *const sys::kiln_m3_drawer_state) -> sys::kiln_m3_drawer_value {
-    unsafe { sys::kiln_m3_drawer_state_target_value(this) }
-}
-pub fn drawer_state_is_animation_running(this: *const sys::kiln_m3_drawer_state) -> bool {
-    unsafe { sys::kiln_m3_drawer_state_is_animation_running(this) }
-}
-pub fn drawer_state_current_offset(this: *const sys::kiln_m3_drawer_state) -> f32 {
-    unsafe { sys::kiln_m3_drawer_state_current_offset(this) }
-}
-pub fn drawer_state_open(this: *mut sys::kiln_m3_drawer_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_drawer_state_open(this, done.into_callback()) }
-}
-pub fn drawer_state_close(this: *mut sys::kiln_m3_drawer_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_drawer_state_close(this, done.into_callback()) }
-}
-pub fn drawer_state_animate_to(this: *mut sys::kiln_m3_drawer_state, target: sys::kiln_m3_drawer_value, spec: *const sys::kiln_anim_spec, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_drawer_state_animate_to(this, target, spec, done.into_callback()) }
-}
-pub fn drawer_state_snap_to(this: *mut sys::kiln_m3_drawer_state, target: sys::kiln_m3_drawer_value, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_drawer_state_snap_to(this, target, done.into_callback()) }
-}
-pub fn drawer_state_confirm(this: *const sys::kiln_m3_drawer_state, v: sys::kiln_m3_drawer_value) -> bool {
-    unsafe { sys::kiln_m3_drawer_state_confirm(this, v) }
-}
-pub fn pull_to_refresh_state_distance_fraction(this: *const sys::kiln_m3_pull_to_refresh_state) -> f32 {
-    unsafe { sys::kiln_m3_pull_to_refresh_state_distance_fraction(this) }
-}
-pub fn pull_to_refresh_state_is_animating(this: *const sys::kiln_m3_pull_to_refresh_state) -> bool {
-    unsafe { sys::kiln_m3_pull_to_refresh_state_is_animating(this) }
-}
-pub fn pull_to_refresh_state_animate_to_threshold(this: *mut sys::kiln_m3_pull_to_refresh_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_pull_to_refresh_state_animate_to_threshold(this, done.into_callback()) }
-}
-pub fn pull_to_refresh_state_animate_to_hidden(this: *mut sys::kiln_m3_pull_to_refresh_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_pull_to_refresh_state_animate_to_hidden(this, done.into_callback()) }
-}
-pub fn pull_to_refresh_state_snap_to(this: *mut sys::kiln_m3_pull_to_refresh_state, target_value: f32, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_pull_to_refresh_state_snap_to(this, target_value, done.into_callback()) }
-}
-pub fn scroll_field_state_item_count(this: *const sys::kiln_m3_scroll_field_state) -> i32 {
-    unsafe { sys::kiln_m3_scroll_field_state_item_count(this) }
-}
-pub fn scroll_field_state_selected_option(this: *const sys::kiln_m3_scroll_field_state) -> i32 {
-    unsafe { sys::kiln_m3_scroll_field_state_selected_option(this) }
-}
-pub fn scroll_field_state_set_selected_option(this: *mut sys::kiln_m3_scroll_field_state, option: i32) {
-    unsafe { sys::kiln_m3_scroll_field_state_set_selected_option(this, option) }
-}
-pub fn scroll_field_state_scroll_to_option(this: *mut sys::kiln_m3_scroll_field_state, option: i32, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_scroll_field_state_scroll_to_option(this, option, done.into_callback()) }
-}
-pub fn scroll_field_state_animate_scroll_to_option(this: *mut sys::kiln_m3_scroll_field_state, option: i32, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_scroll_field_state_animate_scroll_to_option(this, option, done.into_callback()) }
-}
-pub fn scroll_field_state_target_option(this: *const sys::kiln_m3_scroll_field_state) -> i32 {
-    unsafe { sys::kiln_m3_scroll_field_state_target_option(this) }
-}
-pub fn scroll_field_state_is_scroll_in_progress(this: *const sys::kiln_m3_scroll_field_state) -> bool {
-    unsafe { sys::kiln_m3_scroll_field_state_is_scroll_in_progress(this) }
-}
-pub fn scroll_field_state_pager(this: *const sys::kiln_m3_scroll_field_state) -> *mut sys::kiln_pager_state {
-    unsafe { sys::kiln_m3_scroll_field_state_pager(this) }
-}
-pub fn search_bar_scroll_state_scroll_offset(this: *const sys::kiln_m3_search_bar_scroll_state) -> f32 {
-    unsafe { sys::kiln_m3_search_bar_scroll_state_scroll_offset(this) }
-}
-pub fn search_bar_scroll_state_set_scroll_offset(this: *mut sys::kiln_m3_search_bar_scroll_state, offset: f32) {
-    unsafe { sys::kiln_m3_search_bar_scroll_state_set_scroll_offset(this, offset) }
-}
-pub fn search_bar_scroll_state_scroll_offset_limit(this: *const sys::kiln_m3_search_bar_scroll_state) -> f32 {
-    unsafe { sys::kiln_m3_search_bar_scroll_state_scroll_offset_limit(this) }
-}
-pub fn search_bar_scroll_state_set_scroll_offset_limit(this: *mut sys::kiln_m3_search_bar_scroll_state, limit: f32) {
-    unsafe { sys::kiln_m3_search_bar_scroll_state_set_scroll_offset_limit(this, limit) }
-}
-pub fn search_bar_scroll_state_content_offset(this: *const sys::kiln_m3_search_bar_scroll_state) -> f32 {
-    unsafe { sys::kiln_m3_search_bar_scroll_state_content_offset(this) }
-}
-pub fn search_bar_scroll_state_set_content_offset(this: *mut sys::kiln_m3_search_bar_scroll_state, offset: f32) {
-    unsafe { sys::kiln_m3_search_bar_scroll_state_set_content_offset(this, offset) }
-}
-pub fn search_bar_state_progress(this: *const sys::kiln_m3_search_bar_state) -> f32 {
-    unsafe { sys::kiln_m3_search_bar_state_progress(this) }
-}
-pub fn search_bar_state_is_animating(this: *const sys::kiln_m3_search_bar_state) -> bool {
-    unsafe { sys::kiln_m3_search_bar_state_is_animating(this) }
-}
-pub fn search_bar_state_target_value(this: *const sys::kiln_m3_search_bar_state) -> sys::kiln_m3_search_bar_value {
-    unsafe { sys::kiln_m3_search_bar_state_target_value(this) }
-}
-pub fn search_bar_state_current_value(this: *const sys::kiln_m3_search_bar_state) -> sys::kiln_m3_search_bar_value {
-    unsafe { sys::kiln_m3_search_bar_state_current_value(this) }
-}
-pub fn search_bar_state_animate_to_expanded(this: *mut sys::kiln_m3_search_bar_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_search_bar_state_animate_to_expanded(this, done.into_callback()) }
-}
-pub fn search_bar_state_animate_to_collapsed(this: *mut sys::kiln_m3_search_bar_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_search_bar_state_animate_to_collapsed(this, done.into_callback()) }
-}
-pub fn search_bar_state_snap_to(this: *mut sys::kiln_m3_search_bar_state, fraction: f32) {
-    unsafe { sys::kiln_m3_search_bar_state_snap_to(this, fraction) }
-}
-pub fn search_bar_state_content_progress(this: *const sys::kiln_m3_search_bar_state) -> f32 {
-    unsafe { sys::kiln_m3_search_bar_state_content_progress(this) }
-}
-pub fn search_bar_state_raw_progress(this: *const sys::kiln_m3_search_bar_state) -> f32 {
-    unsafe { sys::kiln_m3_search_bar_state_raw_progress(this) }
-}
-pub fn search_bar_state_is_expanded(this: *const sys::kiln_m3_search_bar_state) -> bool {
-    unsafe { sys::kiln_m3_search_bar_state_is_expanded(this) }
-}
-pub fn search_bar_state_collapsed_width(this: *const sys::kiln_m3_search_bar_state) -> sys::kiln_opt_int {
-    unsafe { sys::kiln_m3_search_bar_state_collapsed_width(this) }
-}
-pub fn search_bar_scroll_behavior_scroll_state(this: *const sys::kiln_m3_search_bar_scroll_behavior) -> *mut sys::kiln_m3_search_bar_scroll_state {
-    unsafe { sys::kiln_m3_search_bar_scroll_behavior_scroll_state(this) }
-}
-pub fn search_bar_scroll_behavior_nested_scroll_connection(this: *const sys::kiln_m3_search_bar_scroll_behavior) -> *mut sys::kiln_nested_scroll_connection {
-    unsafe { sys::kiln_m3_search_bar_scroll_behavior_nested_scroll_connection(this) }
-}
-pub fn search_bar_scroll_behavior_search_bar_scroll_behavior_modifier(this: *const sys::kiln_m3_search_bar_scroll_behavior) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_search_bar_scroll_behavior_search_bar_scroll_behavior_modifier(this) }
-}
-pub fn search_bar_scroll_behavior_drag_modifier(this: *const sys::kiln_m3_search_bar_scroll_behavior) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_search_bar_scroll_behavior_drag_modifier(this) }
-}
-pub fn search_bar_scroll_behavior_content_scroll_modifier(this: *const sys::kiln_m3_search_bar_scroll_behavior) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_search_bar_scroll_behavior_content_scroll_modifier(this) }
-}
-pub fn search_bar_scroll_behavior_overlapped_fraction(this: *const sys::kiln_m3_search_bar_scroll_behavior) -> f32 {
-    unsafe { sys::kiln_m3_search_bar_scroll_behavior_overlapped_fraction(this) }
-}
-pub fn slider_state_value(this: *const sys::kiln_m3_slider_state) -> f32 {
-    unsafe { sys::kiln_m3_slider_state_value(this) }
-}
-pub fn slider_state_set_value(this: *mut sys::kiln_m3_slider_state, value: f32) {
-    unsafe { sys::kiln_m3_slider_state_set_value(this, value) }
-}
-pub fn slider_state_steps(this: *const sys::kiln_m3_slider_state) -> i32 {
-    unsafe { sys::kiln_m3_slider_state_steps(this) }
-}
-pub fn slider_state_track_range(this: *const sys::kiln_m3_slider_state) -> sys::kiln_m3_slider_range {
-    let mut out: sys::kiln_m3_slider_range = Default::default();
-    unsafe { sys::kiln_m3_slider_range_init(&mut out); sys::kiln_m3_slider_state_track_range(this, &mut out); }
-    out
-}
-pub fn slider_state_coerced_value_as_fraction(this: *const sys::kiln_m3_slider_state) -> f32 {
-    unsafe { sys::kiln_m3_slider_state_coerced_value_as_fraction(this) }
-}
-pub fn slider_state_is_dragging(this: *const sys::kiln_m3_slider_state) -> bool {
-    unsafe { sys::kiln_m3_slider_state_is_dragging(this) }
-}
-pub fn slider_state_dispatch_raw_delta(this: *mut sys::kiln_m3_slider_state, delta: f32, on_change: impl IntoCallback<sys::kiln_fn_float>) {
-    unsafe { sys::kiln_m3_slider_state_dispatch_raw_delta(this, delta, on_change.into_callback()) }
-}
-pub fn slider_state_drag(this: *mut sys::kiln_m3_slider_state, block: impl IntoCallback<sys::kiln_fn_task>, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_slider_state_drag(this, block.into_callback(), done.into_callback()) }
-}
-pub fn slider_state_drag_priority(this: *mut sys::kiln_m3_slider_state, block: impl IntoCallback<sys::kiln_fn_task>, priority: sys::kiln_mutate_priority, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_slider_state_drag_priority(this, block.into_callback(), priority, done.into_callback()) }
-}
-pub fn slider_state_configure(this: *mut sys::kiln_m3_slider_state, orientation: sys::kiln_orientation, rtl: bool, reverse_vertical: bool) {
-    unsafe { sys::kiln_m3_slider_state_configure(this, orientation, rtl, reverse_vertical) }
-}
-pub fn slider_state_update_dimensions(this: *mut sys::kiln_m3_slider_state, width: i32, height: i32, thumb_width: i32, thumb_height: i32) {
-    unsafe { sys::kiln_m3_slider_state_update_dimensions(this, width, height, thumb_width, thumb_height) }
-}
-pub fn slider_state_on_press(this: *mut sys::kiln_m3_slider_state, position: sys::kiln_offset) {
-    unsafe { sys::kiln_m3_slider_state_on_press(this, position) }
-}
-pub fn slider_state_set_dragging(this: *mut sys::kiln_m3_slider_state, value: bool) {
-    unsafe { sys::kiln_m3_slider_state_set_dragging(this, value) }
-}
-pub fn slider_state_set_focused(this: *mut sys::kiln_m3_slider_state, value: bool) {
-    unsafe { sys::kiln_m3_slider_state_set_focused(this, value) }
-}
-pub fn slider_state_is_focused(this: *const sys::kiln_m3_slider_state) -> bool {
-    unsafe { sys::kiln_m3_slider_state_is_focused(this) }
-}
-pub fn slider_state_thumb_width(this: *const sys::kiln_m3_slider_state) -> i32 {
-    unsafe { sys::kiln_m3_slider_state_thumb_width(this) }
-}
-pub fn slider_state_thumb_height(this: *const sys::kiln_m3_slider_state) -> i32 {
-    unsafe { sys::kiln_m3_slider_state_thumb_height(this) }
-}
-pub fn slider_state_orientation(this: *const sys::kiln_m3_slider_state) -> sys::kiln_orientation {
-    unsafe { sys::kiln_m3_slider_state_orientation(this) }
-}
-pub fn slider_state_is_rtl(this: *const sys::kiln_m3_slider_state) -> bool {
-    unsafe { sys::kiln_m3_slider_state_is_rtl(this) }
-}
-pub fn slider_state_reverse_vertical_direction(this: *const sys::kiln_m3_slider_state) -> bool {
-    unsafe { sys::kiln_m3_slider_state_reverse_vertical_direction(this) }
-}
-pub fn slider_state_tick_fractions(this: *const sys::kiln_m3_slider_state, items: *mut f32, capacity: usize) -> usize {
-    unsafe { sys::kiln_m3_slider_state_tick_fractions(this, items, capacity) }
-}
-pub fn range_slider_state_start_value(this: *const sys::kiln_m3_range_slider_state) -> f32 {
-    unsafe { sys::kiln_m3_range_slider_state_start_value(this) }
-}
-pub fn range_slider_state_end_value(this: *const sys::kiln_m3_range_slider_state) -> f32 {
-    unsafe { sys::kiln_m3_range_slider_state_end_value(this) }
-}
-pub fn range_slider_state_set_start_value(this: *mut sys::kiln_m3_range_slider_state, value: f32) {
-    unsafe { sys::kiln_m3_range_slider_state_set_start_value(this, value) }
-}
-pub fn range_slider_state_set_end_value(this: *mut sys::kiln_m3_range_slider_state, value: f32) {
-    unsafe { sys::kiln_m3_range_slider_state_set_end_value(this, value) }
-}
-pub fn range_slider_state_steps(this: *const sys::kiln_m3_range_slider_state) -> i32 {
-    unsafe { sys::kiln_m3_range_slider_state_steps(this) }
-}
-pub fn range_slider_state_track_range(this: *const sys::kiln_m3_range_slider_state) -> sys::kiln_m3_slider_range {
-    let mut out: sys::kiln_m3_slider_range = Default::default();
-    unsafe { sys::kiln_m3_slider_range_init(&mut out); sys::kiln_m3_range_slider_state_track_range(this, &mut out); }
-    out
-}
-pub fn range_slider_state_coerced_start_value_as_fraction(this: *const sys::kiln_m3_range_slider_state) -> f32 {
-    unsafe { sys::kiln_m3_range_slider_state_coerced_start_value_as_fraction(this) }
-}
-pub fn range_slider_state_coerced_end_value_as_fraction(this: *const sys::kiln_m3_range_slider_state) -> f32 {
-    unsafe { sys::kiln_m3_range_slider_state_coerced_end_value_as_fraction(this) }
-}
-pub fn range_slider_state_start_steps(this: *const sys::kiln_m3_range_slider_state) -> i32 {
-    unsafe { sys::kiln_m3_range_slider_state_start_steps(this) }
-}
-pub fn range_slider_state_end_steps(this: *const sys::kiln_m3_range_slider_state) -> i32 {
-    unsafe { sys::kiln_m3_range_slider_state_end_steps(this) }
-}
-pub fn range_slider_state_is_dragging(this: *const sys::kiln_m3_range_slider_state) -> bool {
-    unsafe { sys::kiln_m3_range_slider_state_is_dragging(this) }
-}
-pub fn range_slider_state_on_drag(this: *mut sys::kiln_m3_range_slider_state, start: bool, delta: f32, on_change: impl IntoCallback<sys::kiln_m3_fn_slider_range>) {
-    unsafe { sys::kiln_m3_range_slider_state_on_drag(this, start, delta, on_change.into_callback()) }
-}
-pub fn range_slider_state_set_dragging(this: *mut sys::kiln_m3_range_slider_state, value: bool) {
-    unsafe { sys::kiln_m3_range_slider_state_set_dragging(this, value) }
-}
-pub fn range_slider_state_configure(this: *mut sys::kiln_m3_range_slider_state, rtl: bool) {
-    unsafe { sys::kiln_m3_range_slider_state_configure(this, rtl) }
-}
-pub fn range_slider_state_is_rtl(this: *const sys::kiln_m3_range_slider_state) -> bool {
-    unsafe { sys::kiln_m3_range_slider_state_is_rtl(this) }
-}
-pub fn range_slider_state_update_dimensions(this: *mut sys::kiln_m3_range_slider_state, width: i32, start_thumb: sys::kiln_int_size, end_thumb: sys::kiln_int_size) {
-    unsafe { sys::kiln_m3_range_slider_state_update_dimensions(this, width, start_thumb, end_thumb) }
-}
-pub fn range_slider_state_update_min_max_px(this: *mut sys::kiln_m3_range_slider_state) {
-    unsafe { sys::kiln_m3_range_slider_state_update_min_max_px(this) }
-}
-pub fn range_slider_state_raw_offset_start(this: *const sys::kiln_m3_range_slider_state) -> f32 {
-    unsafe { sys::kiln_m3_range_slider_state_raw_offset_start(this) }
-}
-pub fn range_slider_state_raw_offset_end(this: *const sys::kiln_m3_range_slider_state) -> f32 {
-    unsafe { sys::kiln_m3_range_slider_state_raw_offset_end(this) }
-}
-pub fn range_slider_state_total_width(this: *const sys::kiln_m3_range_slider_state) -> i32 {
-    unsafe { sys::kiln_m3_range_slider_state_total_width(this) }
-}
-pub fn range_slider_state_start_thumb_size(this: *const sys::kiln_m3_range_slider_state) -> sys::kiln_int_size {
-    unsafe { sys::kiln_m3_range_slider_state_start_thumb_size(this) }
-}
-pub fn range_slider_state_end_thumb_size(this: *const sys::kiln_m3_range_slider_state) -> sys::kiln_int_size {
-    unsafe { sys::kiln_m3_range_slider_state_end_thumb_size(this) }
-}
-pub fn range_slider_state_set_focused(this: *mut sys::kiln_m3_range_slider_state, start: bool, value: bool) {
-    unsafe { sys::kiln_m3_range_slider_state_set_focused(this, start, value) }
-}
-pub fn range_slider_state_is_focused(this: *const sys::kiln_m3_range_slider_state, start: bool) -> bool {
-    unsafe { sys::kiln_m3_range_slider_state_is_focused(this, start) }
-}
-pub fn range_slider_state_tick_fractions(this: *const sys::kiln_m3_range_slider_state, items: *mut f32, capacity: usize) -> usize {
-    unsafe { sys::kiln_m3_range_slider_state_tick_fractions(this, items, capacity) }
-}
-pub fn swipe_to_dismiss_box_state_require_offset(this: *const sys::kiln_m3_swipe_to_dismiss_box_state) -> f32 {
-    unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_require_offset(this) }
-}
-pub fn swipe_to_dismiss_box_state_current_value(this: *const sys::kiln_m3_swipe_to_dismiss_box_state) -> sys::kiln_m3_swipe_to_dismiss_box_value {
-    unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_current_value(this) }
-}
-pub fn swipe_to_dismiss_box_state_target_value(this: *const sys::kiln_m3_swipe_to_dismiss_box_state) -> sys::kiln_m3_swipe_to_dismiss_box_value {
-    unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_target_value(this) }
-}
-pub fn swipe_to_dismiss_box_state_settled_value(this: *const sys::kiln_m3_swipe_to_dismiss_box_state) -> sys::kiln_m3_swipe_to_dismiss_box_value {
-    unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_settled_value(this) }
-}
-pub fn swipe_to_dismiss_box_state_progress(this: *const sys::kiln_m3_swipe_to_dismiss_box_state) -> f32 {
-    unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_progress(this) }
-}
-pub fn swipe_to_dismiss_box_state_dismiss_direction(this: *const sys::kiln_m3_swipe_to_dismiss_box_state) -> sys::kiln_m3_swipe_to_dismiss_box_value {
-    unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_dismiss_direction(this) }
-}
-pub fn swipe_to_dismiss_box_state_snap_to(this: *mut sys::kiln_m3_swipe_to_dismiss_box_state, target: sys::kiln_m3_swipe_to_dismiss_box_value, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_snap_to(this, target, done.into_callback()) }
-}
-pub fn swipe_to_dismiss_box_state_reset(this: *mut sys::kiln_m3_swipe_to_dismiss_box_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_reset(this, done.into_callback()) }
-}
-pub fn swipe_to_dismiss_box_state_dismiss(this: *mut sys::kiln_m3_swipe_to_dismiss_box_state, direction: sys::kiln_m3_swipe_to_dismiss_box_value, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_dismiss(this, direction, done.into_callback()) }
-}
-pub fn swipe_to_dismiss_box_state_positional_threshold(this: *const sys::kiln_m3_swipe_to_dismiss_box_state) -> sys::kiln_m3_fn_float_to_float {
-    unsafe { sys::kiln_m3_swipe_to_dismiss_box_state_positional_threshold(this) }
-}
-pub fn tab_indicator_scope_tab_indicator_layout(this: *mut sys::kiln_m3_tab_indicator_scope, m: Modifier, measure: impl IntoCallback<sys::kiln_m3_fn_measure_scope_measurable_constraints_tab_position_list_to_measure_result>) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_tab_indicator_scope_tab_indicator_layout(this, m.raw(), measure.into_callback()) }
-}
-pub fn tab_indicator_scope_tab_indicator_offset(this: *mut sys::kiln_m3_tab_indicator_scope, m: Modifier, selected_tab_index: i32, match_content_size: bool) -> *const sys::kiln_modifier {
-    unsafe { sys::kiln_m3_tab_indicator_scope_tab_indicator_offset(this, m.raw(), selected_tab_index, match_content_size) }
-}
-pub fn time_picker_state_minute(this: *const sys::kiln_m3_time_picker_state) -> i32 {
-    unsafe { sys::kiln_m3_time_picker_state_minute(this) }
-}
-pub fn time_picker_state_set_minute(this: *mut sys::kiln_m3_time_picker_state, minute: i32) {
-    unsafe { sys::kiln_m3_time_picker_state_set_minute(this, minute) }
-}
-pub fn time_picker_state_hour(this: *const sys::kiln_m3_time_picker_state) -> i32 {
-    unsafe { sys::kiln_m3_time_picker_state_hour(this) }
-}
-pub fn time_picker_state_set_hour(this: *mut sys::kiln_m3_time_picker_state, hour: i32) {
-    unsafe { sys::kiln_m3_time_picker_state_set_hour(this, hour) }
-}
-pub fn time_picker_state_hour_input(this: *const sys::kiln_m3_time_picker_state) -> i32 {
-    unsafe { sys::kiln_m3_time_picker_state_hour_input(this) }
-}
-pub fn time_picker_state_set_hour_input(this: *mut sys::kiln_m3_time_picker_state, hour: i32) {
-    unsafe { sys::kiln_m3_time_picker_state_set_hour_input(this, hour) }
-}
-pub fn time_picker_state_minute_input(this: *const sys::kiln_m3_time_picker_state) -> i32 {
-    unsafe { sys::kiln_m3_time_picker_state_minute_input(this) }
-}
-pub fn time_picker_state_set_minute_input(this: *mut sys::kiln_m3_time_picker_state, minute: i32) {
-    unsafe { sys::kiln_m3_time_picker_state_set_minute_input(this, minute) }
-}
-pub fn time_picker_state_is24_hour(this: *const sys::kiln_m3_time_picker_state) -> bool {
-    unsafe { sys::kiln_m3_time_picker_state_is24_hour(this) }
-}
-pub fn time_picker_state_set_is24_hour(this: *mut sys::kiln_m3_time_picker_state, is24_hour: bool) {
-    unsafe { sys::kiln_m3_time_picker_state_set_is24_hour(this, is24_hour) }
-}
-pub fn time_picker_state_selection(this: *const sys::kiln_m3_time_picker_state) -> sys::kiln_m3_time_picker_selection_mode {
-    unsafe { sys::kiln_m3_time_picker_state_selection(this) }
-}
-pub fn time_picker_state_set_selection(this: *mut sys::kiln_m3_time_picker_state, selection: sys::kiln_m3_time_picker_selection_mode) {
-    unsafe { sys::kiln_m3_time_picker_state_set_selection(this, selection) }
-}
-pub fn wide_navigation_rail_state_is_animating(this: *const sys::kiln_m3_wide_navigation_rail_state) -> bool {
-    unsafe { sys::kiln_m3_wide_navigation_rail_state_is_animating(this) }
-}
-pub fn wide_navigation_rail_state_target_value(this: *const sys::kiln_m3_wide_navigation_rail_state) -> sys::kiln_m3_wide_navigation_rail_value {
-    unsafe { sys::kiln_m3_wide_navigation_rail_state_target_value(this) }
-}
-pub fn wide_navigation_rail_state_current_value(this: *const sys::kiln_m3_wide_navigation_rail_state) -> sys::kiln_m3_wide_navigation_rail_value {
-    unsafe { sys::kiln_m3_wide_navigation_rail_state_current_value(this) }
-}
-pub fn wide_navigation_rail_state_expand(this: *mut sys::kiln_m3_wide_navigation_rail_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_wide_navigation_rail_state_expand(this, done.into_callback()) }
-}
-pub fn wide_navigation_rail_state_collapse(this: *mut sys::kiln_m3_wide_navigation_rail_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_wide_navigation_rail_state_collapse(this, done.into_callback()) }
-}
-pub fn wide_navigation_rail_state_toggle(this: *mut sys::kiln_m3_wide_navigation_rail_state, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_wide_navigation_rail_state_toggle(this, done.into_callback()) }
-}
-pub fn wide_navigation_rail_state_snap_to(this: *mut sys::kiln_m3_wide_navigation_rail_state, value: sys::kiln_m3_wide_navigation_rail_value, done: impl IntoCallback<sys::kiln_fn>) {
-    unsafe { sys::kiln_m3_wide_navigation_rail_state_snap_to(this, value, done.into_callback()) }
-}
-pub fn carousel_item_draw_info_size(this: *const sys::kiln_m3_carousel_item_draw_info) -> f32 {
-    unsafe { sys::kiln_m3_carousel_item_draw_info_size(this) }
-}
-pub fn carousel_item_draw_info_min_size(this: *const sys::kiln_m3_carousel_item_draw_info) -> f32 {
-    unsafe { sys::kiln_m3_carousel_item_draw_info_min_size(this) }
-}
-pub fn carousel_item_draw_info_max_size(this: *const sys::kiln_m3_carousel_item_draw_info) -> f32 {
-    unsafe { sys::kiln_m3_carousel_item_draw_info_max_size(this) }
-}
-pub fn carousel_item_draw_info_mask_rect(this: *const sys::kiln_m3_carousel_item_draw_info) -> sys::kiln_rect {
-    unsafe { sys::kiln_m3_carousel_item_draw_info_mask_rect(this) }
-}
-pub fn carousel_item_draw_info_set(this: *mut sys::kiln_m3_carousel_item_draw_info, size: f32, min_size: f32, max_size: f32, mask: sys::kiln_rect) {
-    unsafe { sys::kiln_m3_carousel_item_draw_info_set(this, size, min_size, max_size, mask) }
 }

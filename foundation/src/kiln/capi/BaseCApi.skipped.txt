@@ -1,0 +1,30 @@
+# Declarations tools/gen-capi could not map (generated).
+kiln::foundation::AnimateBounds: parameter lookaheadScope: type kiln::ui::LookaheadScope
+kiln::foundation::AnimatedContent: parameter transition: type kiln::foundation::Transition<unsigned long>
+kiln::foundation::AnimatedEnterExit: parameter visibility: type kiln::foundation::Transition<bool>
+kiln::foundation::BasicText: parameter styleProvider: type kiln::text::TextStyleScope
+kiln::foundation::BringIntoViewRequester::Add: parameter n: pointer ui::ModifierNode *
+kiln::foundation::BringIntoViewRequester::AliveToken: result: type std::weak_ptr<const char>
+kiln::foundation::BringIntoViewRequester::Remove: parameter n: pointer ui::ModifierNode *
+kiln::foundation::Crossfade: parameter transition: type kiln::foundation::Transition<unsigned long>
+kiln::foundation::Dialog: parameter onBack: type kiln::rt::Task<void>
+kiln::foundation::Draggable2DState::Drag: parameter block: type kiln::rt::Task<void>
+kiln::foundation::FlexBoxConfigScope::AlignItems: parameter block: type kiln::ui::Placeable
+kiln::foundation::FlexConfigScope::AlignSelf: parameter block: type kiln::ui::Placeable
+kiln::foundation::GridConfigurationScope::Columns: parameter specs: type std::initializer_list<kiln::foundation::GridTrackSize>
+kiln::foundation::GridConfigurationScope::Rows: parameter specs: type std::initializer_list<kiln::foundation::GridTrackSize>
+kiln::foundation::GridItem: parameter rows: type std::pair<int, int>
+kiln::foundation::LocalAnimatedVisibilityScope: local of pointer kiln::foundation::AnimatedVisibilityScope *
+kiln::foundation::OverscrollEffect::Visual: result: pointer OverscrollEffect *
+kiln::foundation::Scrollable2DState::AliveToken: result: type std::weak_ptr<const char>
+kiln::foundation::Scrollable2DState::Scroll: parameter block: type kiln::rt::Task<void>
+kiln::foundation::TransformableState::Transform: parameter block: type kiln::rt::Task<void>
+kiln::foundation::WindowInsets::FromState: parameter state: type std::shared_ptr<const kiln::rt::State<kiln::foundation::WindowInsets>>
+kiln::foundation::BlurRadiusSpec::shader: field left at its default: type std::shared_ptr<const kiln::Function<kiln::gfx::Brush (const kiln::ui::Density &, kiln::ui::Size)>>
+kiln::gfx::ColorFilter::matrix: field left at its default: type std::array<float, 20>
+kiln::foundation::GraphicsLayerParams::outsetsPx: field left at its default: type std::array<int, 4>
+kiln::foundation::AnimatedContentTransitionScope::Sizes::targetSizes: field left at its default: type std::unordered_map<unsigned long, kiln::ui::IntSize>
+kiln::foundation::BasicTextOptions::styleProvider: field left at its default: type kiln::text::TextStyleScope
+kiln::foundation::InsetsContext::holder: field left at its default: pointer const ui::WindowInsetsHolder *
+kiln::foundation::LightPosition::state: field left at its default: pointer LightAnchorState *
+kiln::foundation::MarqueeSpacing::calculate: field left at its default: type std::shared_ptr<const kiln::Function<int (const kiln::ui::Density &, int, int)>>
