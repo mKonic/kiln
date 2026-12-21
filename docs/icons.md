@@ -25,6 +25,16 @@ static void search_icon(void* user) {
 }
 ```
 
+```cpp
+#include <kiln/kiln_icons.h>
+#include <kiln/kiln_m3.hpp>
+
+void icons() {
+    kpp::m3::icon_button().icon(KILN_ICON_SEARCH).describe("Search");
+    kpp::m3::icon(KILN_ICON_FAVORITE_FILLED).tint(KILN_ARGB(0xFFD02020)).size(32);
+}
+```
+
 ```rust
 m3::icon_button().icon(icons::SEARCH).describe("Search").on_click(|| search());
 m3::icon(icons::FAVORITE_FILLED).tint(argb(0xFFD02020)).size(32, 32);

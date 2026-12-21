@@ -44,6 +44,24 @@ GlassMenu(open.Get(), [&open] { open.Set(false); },
 | kiln++ | `kiln/kiln_glass.hpp`, `kpp::glass::button(...)` | `LIBS kiln_glass` |
 | Rust | `kiln::glass::button(...)` | `features = ["glass"]` in Cargo.toml |
 
+```cpp
+#include <kiln/kiln_glass.hpp>
+
+void remove_note();
+
+void more_menu() {
+    namespace glass = kpp::glass;
+    auto open = kpp::remember_state<bool>(false);
+    glass::menu(open.get(), [=] { glass::button().label("More").on_click([=] { open.set(true); }); })
+        .on_dismiss([=] { open.set(false); })
+        .content([] { glass::menu_item("Delete").destructive().on_click(remove_note); });
+
+    auto look = glass::Look::clear();
+    look.edge = 20;
+    kpp::stack().size(80).glass({ .look = look }, glass::Corners::pill());
+}
+```
+
 ```rust
 glass::menu(open.get(), move || glass::button().label("More").on_click(move || open.set(true)))
     .on_dismiss(move || open.set(false))

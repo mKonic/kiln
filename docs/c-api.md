@@ -6,7 +6,7 @@ kiln has three ways in:
 |---|---|---|
 | C++ | `kiln/kiln.hpp` and the module headers | Apps built in the kiln tree, with the whole toolkit |
 | C | `kiln/kiln.h`, `kiln/kiln_m3.h` | C, other languages, and apps built against the AAR |
-| kiln++ | `kiln/kilnpp.hpp`, `kiln/kiln_m3.hpp` | C++ apps built against the AAR |
+| kiln++ | `kiln/kilnpp.hpp`, `kiln/kiln_m3.hpp` | C++ apps, in the style of the Rust crate; works against the AAR |
 
 The C API and kiln++ are what the [AAR](android.md#build-with-gradle) ships. They cover
 the runtime, layouts and custom layouts, drawing, text (with layout results and inline
@@ -131,29 +131,41 @@ kiln++ has `kpp::volition_register`, Rust `kiln::volition::register`.
 
 ## kiln++
 
-kiln++ is a header-only C++ layer over the C API, so it works against the AAR. It adds
-lambdas for callbacks, keys from the call site, a chaining modifier builder, and RAII for
-handles:
+kiln++ is a header-only C++20 layer over the C API, so it works against the AAR. It has elements
+whose settings are chained, lambdas for callbacks, keys from the call site, and handles that clean
+up after themselves:
 
 ```cpp
 #include <kiln/kiln_m3.hpp>
-#include <string>
+
+void counter() {
+    auto count = kpp::remember_state<int64_t>(0);
+    kpp::column().padding(16).gap(8).content([=] {
+        kpp::m3::text("Pressed " + std::to_string(count.get()) + " times").font_size(20);
+        kpp::m3::button().label("Add").on_click([=] { count.set(count.get() + 1); });
+    });
+}
 
 extern "C" void kiln_main(kiln_app* app) {
-    kpp::set_content(app, [] {
-        kpp::m3::material_theme(nullptr, [] {
-            auto count = kpp::remember_state<int64_t>(0);
-            kpp::column(kpp::Modifier().padding(16), [=] {
-                kpp::m3::text("Pressed " + std::to_string(count.get()) + " times");
-                kpp::m3::button([=] { count.set(count.get() + 1); }, {}, nullptr, [] { kpp::m3::text("Add"); });
-            });
-        });
-    });
+    kpp::set_content(app, [] { kpp::m3::theme().content(counter); });
 }
 ```
 
-Content lambdas run again on their own after the call that created them returns, so
-capture by value. State and handles are small and cheap to copy.
+* **Elements.** A function makes an element: `kpp::row()`, `kpp::text("Hi")`, `kpp::m3::checkbox(on)`.
+  What it cannot do without goes in the brackets, and every setting is a method after it. The names
+  are the ones Rust has, below.
+* **Order.** Size, padding, background and the like apply in the order written, as Compose's
+  modifiers do: `.padding(8).background(c)` leaves the padding uncoloured,
+  `.background(c).padding(8)` colours it.
+* **When it shows.** An element shows at the end of its statement. One kept in a variable shows
+  when the variable goes away, so do not keep it.
+* **Capture by value** in content. It runs again on its own, after the call that made it returned.
+  State and handles are small and cheap to copy.
+* **Your own.** An element is a function that shows others. To take settings from its caller, let it
+  take a `kpp::Modifier` and give it to its outermost element with `.modifier(m)`.
+* **Keys** come from the line that makes the element. Another goes last in the brackets:
+  `kpp::text(name, id)`.
+* **The rest of C** works between them: `kiln_box(KILN_HERE, kpp::Modifier().size(10), NULL, content)`.
 
 ## Rust
 

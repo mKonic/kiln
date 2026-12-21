@@ -76,6 +76,7 @@ extern int kpp_effect_runs, kpp_disposals;
 extern std::string kpp_field_text;
 void kpp_content();
 void kpp_glass_content();
+void kpp_settings_content();
 
 namespace {
     struct WithFakeText { test::FakeText text; };
@@ -249,7 +250,7 @@ TEST(CApiTextFieldDecoratorsComposeTheInnerFieldAndOwnTheContainer) {
     int containerDrops = 0;
     Harness h;
     h.composition.SetContent([&] {
-        kpp::column(kpp::Modifier(), [&] {
+        kpp::column().content([&] {
             auto* state = kiln_remember_text_field_state(KILN_HERE, "");
             for (bool outlined : { false, true }) {
                 auto factory = outlined ? kiln_m3_outlined_text_field_defaults_decorator : kiln_m3_text_field_defaults_decorator;
@@ -561,6 +562,24 @@ TEST(KilnppGlassTabs) {
     h.composition.SetContent([] { kpp_glass_content(); });
     h.Pump();
     CHECK_EQ(h.SubtreeText("kpp-tabs"), std::string("OneTwoThree"));
+    CHECK_EQ(h.SubtreeText("kpp-glass-button"), std::string("Save 1"));
+    CHECK_EQ(h.SubtreeText("kpp-piece"), std::string("On it"));
+}
+
+TEST(KilnppElementsShowWithTheirSettings) {
+    Harness h;
+    h.composition.SetContent([] { kpp_settings_content(); });
+    h.Pump();
+    const auto find = [&](const char* tag) { return h.Find(h.owner.Root(), tag); };
+    const ui::LayoutNode* stack = find("kpp-stack");
+    CHECK(stack && stack->Size().width == 50 && stack->Size().height == 30);   // the padding came first, so it is around the size
+    CHECK_EQ(h.SubtreeText("kpp-number"), std::string("42"));
+    CHECK_EQ(h.SubtreeText("kpp-half"), std::string("0.5"));
+    CHECK_EQ(h.SubtreeText("kpp-styled"), std::string("a text long enough to be on the heap"));
+    CHECK_EQ(h.SubtreeText("kpp-pager"), std::string("page 1"));
+    CHECK(find("kpp-fab") != nullptr);
+    CHECK(find("kpp-first") && find("kpp-second"));
+    CHECK(find("kpp-loop0") && find("kpp-loop2"));
 }
 
 TEST(CApiMaterial3TopAppBarFollowsTheListThroughNestedScroll) {
@@ -610,7 +629,7 @@ TEST(CApiAlignmentLinesPadFromABaselineAndAreTheComponentsOwn) {
     CHECK(reinterpret_cast<const void*>(kiln_m3_minimum_interactive_left_alignment_line()) == &material3::MinimumInteractiveLeftAlignmentLine);
     Harness h;
     h.Run([](void*) {
-        kpp::column(kpp::Modifier(), [] {
+        kpp::column().content([] {
             kiln_basic_text(KILN_HERE, "Ag", kiln_mod_test_tag(NULL, "plain"), NULL, NULL);
             kiln_basic_text(KILN_HERE, "Ag", kiln_mod_padding_from(kiln_mod_test_tag(NULL, "padded"), kiln_first_baseline(), 30, KILN_DP_UNSPECIFIED),
                             NULL, NULL);
@@ -634,7 +653,7 @@ TEST(CApiScrollIndicatorStateFollowsAScrollAndFeedsTheScrollbar) {
         indicator = kiln_scrollable_state_scroll_indicator(kiln_scroll_state_scrollable(scroll));
         const kiln_modifier* m = kiln_mod_vertical_scroll(NULL, scroll, true);   // the harness root: 200 x 400
         m = kiln_m3_non_interactive_scrollbar(KILN_HERE, m, indicator, KILN_ORIENTATION_VERTICAL, NULL);
-        kpp::column(kpp::Modifier(const_cast<kiln_modifier*>(m)), [] { kiln_box(KILN_HERE, kiln_mod_size(NULL, 100, 1000), NULL, KILN_FN(NULL, NULL)); });
+        kpp::column().modifier(kpp::Modifier(const_cast<kiln_modifier*>(m))).content([] { kiln_box(KILN_HERE, kiln_mod_size(NULL, 100, 1000), NULL, KILN_FN(NULL, NULL)); });
     });
     CHECK(indicator != nullptr);
     CHECK(kiln_scroll_indicator_state_viewport_size(indicator) == 400);
@@ -686,13 +705,13 @@ TEST(CApiLazyVerticalGridPlacesItemsInColumnsWithFullLineSpans) {
     Harness h;
     h.Run([](void*) {
         state = kiln_remember_lazy_grid_state(KILN_HERE, 0, 0);
-        kpp::lazy_vertical_grid(kpp::Modifier(), kpp::grid_cells::fixed(4), [](kpp::LazyGridScope s) {
+        kpp::lazy_grid(kpp::Cells::fixed(4), [](kpp::LazyGridScope s) {
             s.item(kpp::Key(int64_t(-1)), [](int32_t, int32_t, int32_t maxLineSpan) { return maxLineSpan; },
                    [] { kiln_box(KILN_HERE, kiln_mod_test_tag(kiln_mod_height(NULL, 20), "header"), NULL, KILN_FN(NULL, NULL)); });
             s.items(100, [](int32_t i) {
                 kiln_box(KILN_HERE, kiln_mod_test_tag(kiln_mod_height(NULL, 50), ("cell" + std::to_string(i)).c_str()), NULL, KILN_FN(NULL, NULL));
             });
-        }, kpp::LazyGridState(state));
+        }).state(state);
     });
     const ui::LayoutNode* header = h.Find(h.owner.Root(), "header");
     const ui::LayoutNode* c0 = h.Find(h.owner.Root(), "cell0");
@@ -746,7 +765,7 @@ TEST(CApiFocusRequesterFocusesItsFocusable) {
     Harness h;
     h.Run([](void*) {
         second = kiln_remember_focus_requester(KILN_HERE);
-        kpp::column(kpp::Modifier(), [] {
+        kpp::column().content([] {
             kiln_box(KILN_HERE, kpp::Modifier().size(10, 10).on_focus_changed([](bool f) { firstFocused = f; }).focusable(), NULL, KILN_FN(NULL, NULL));
             kiln_box(KILN_HERE, kpp::Modifier().size(10, 10).on_focus_changed([](bool f) { secondFocused = f; }).focus_requester(second).focusable(),
                      NULL, KILN_FN(NULL, NULL));
@@ -768,7 +787,7 @@ TEST(CApiLayoutCoordinatesReportWhereAnElementSits) {
     attached = false;
     Harness h;
     h.Run([](void*) {
-        kpp::column(kpp::Modifier(), [] {
+        kpp::column().content([] {
             kiln_box(KILN_HERE, kiln_mod_size(NULL, 10, 30), NULL, KILN_FN(NULL, NULL));
             kiln_box(KILN_HERE,
                      kpp::Modifier().padding(5).size(40, 20)
@@ -819,7 +838,7 @@ TEST(CApiDrawScopeDrawsCanvasesAndWrapsContent) {
     drawInner = true;
     Harness h;
     h.Run([](void*) {
-        kpp::column(kpp::Modifier(), [] {
+        kpp::column().content([] {
             kiln_canvas(KILN_HERE, kiln_mod_size(NULL, 30, 20), kiln_fn_draw{ [](void*, kiln_draw_scope* d) { canvasSize = kiln_draw_scope_size(d); }, nullptr, nullptr });
             // drawWithContent first: the drawBehind after it is part of its content.
             kiln_modifier* m = kiln_mod_draw_with_content(kiln_mod_size(NULL, 10, 10),
@@ -862,7 +881,7 @@ TEST(CApiTextLayoutResultDescribesTheLinesAndCanBeKept) {
     {
         Harness h;
         h.Run([](void*) {
-            kpp::column(kpp::Modifier(), [] {
+            kpp::column().content([] {
                 kiln_text_options o;
                 kiln_text_options_init(&o);
                 o.on_text_layout = kiln_fn_text_layout{ [](void*, const kiln_text_layout_result* l) {
@@ -917,7 +936,7 @@ TEST(CApiInlineContentComposesInItsPlaceholder) {
         kiln_text_options_init(&o);
         o.inline_content = &icon;
         o.inline_content_count = 1;
-        kpp::column(kpp::Modifier(), [t, &o] {
+        kpp::column().content([t, &o] {
             kiln_basic_text_annotated(KILN_HERE, t, NULL, NULL, &o);
         });
         kiln_annotated_string_release(t);
@@ -933,7 +952,7 @@ TEST(CApiCustomLayoutMeasuresAndPlacesItsChildren) {
     ids.clear();
     Harness h;
     h.Run([](void*) {
-        kpp::column(kpp::Modifier(), [] {
+        kpp::column().content([] {
             // A diagonal layout: each child at the previous one's bottom-right corner.
             kiln_layout(KILN_HERE, kiln_mod_test_tag(NULL, "diagonal"),
                 KILN_FN([](void*) {
@@ -975,7 +994,7 @@ TEST(CApiCustomLayoutMeasuresAndPlacesItsChildren) {
 TEST(CApiLayoutModifierWrapsWhatItModifies) {
     Harness h;
     h.Run([](void*) {
-        kpp::column(kpp::Modifier(), [] {
+        kpp::column().content([] {
             // Modifier.layout: 8 px of space on each side, the content placed inside it.
             kiln_modifier* m = kiln_mod_layout(kiln_mod_test_tag(NULL, "padded"),
                 kiln_fn_layout_modifier{ [](void*, kiln_measure_scope* s, kiln_measurable* meas, kiln_int_constraints c) -> kiln_measure_result* {
@@ -1049,8 +1068,8 @@ TEST(CApiAndroidViewMakesUpdatesAndReleasesItsView) {
         h.Run([](void*) {
             if (!show) return;
             auto guard = std::make_shared<Dropped>();
-            kpp::android_view([guard](void*, void* context) { ++made; return context; }, kpp::Modifier().size(60, 40),
-                              { .update = [](void*, void*) { ++updates; }, .on_release = [](void*, void*) { ++released; } });
+            kpp::android_view([guard](void*, void* context) { ++made; return context; }).size(60, 40)
+                .update([](void*, void*) { ++updates; }).on_release([](void*, void*) { ++released; });
         });
         CHECK(made == 1);
         CHECK(updates >= 1);

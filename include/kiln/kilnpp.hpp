@@ -7,13 +7,15 @@
 //   extern "C" void kiln_main(kiln_app* app) {
 //       kpp::set_content(app, [] {
 //           auto count = kpp::remember_state<int64_t>(0);
-//           kpp::column(kpp::Modifier().padding(16), [=] {
-//               kpp::basic_text("Count " + std::to_string(count.get()));
-//               kpp::box(kpp::Modifier().size(48, 48).background(KILN_ARGB(0xFF6750A4))
-//                            .clickable([=] { count.set(count.get() + 1); }));
+//           kpp::column().padding(16).gap(8).content([=] {
+//               kpp::text("Count " + std::to_string(count.get())).font_size(24).bold();
+//               kpp::text("Add").padding(12).on_click([=] { count.set(count.get() + 1); });
 //           });
 //       });
 //   }
+//
+// An element is a value whose settings follow it; it shows at the end of its statement
+// (kilnpp_elements.hpp).
 //
 // Content lambdas run again on their own when state they read changes, after the call that
 // gave them has returned: capture by value (handles and states are pointers, cheap to copy).
@@ -69,6 +71,8 @@ namespace kpp {
         Callback(Callback&& o) noexcept : m_Fn(o.m_Fn) { o.m_Fn = CFn{}; }
         Callback(const Callback&) = delete;
         Callback& operator=(const Callback&) = delete;
+        Callback& operator=(Callback&& o) noexcept { std::swap(m_Fn, o.m_Fn); return *this; }
+        explicit operator bool() const { return m_Fn.call != nullptr; }
         ~Callback() { if (m_Fn.drop) m_Fn.drop(m_Fn.user); }
         // Hands the callback to kiln (once).
         CFn release() { CFn f = m_Fn; m_Fn = CFn{}; return f; }
@@ -125,7 +129,7 @@ namespace kpp {
         T* m_P = nullptr;
     };
     using Shape = Ref<kiln_shape, kiln_shape_retain, kiln_shape_release>;
-    using TextStyle = Ref<kiln_text_style, kiln_text_style_retain, kiln_text_style_release>;
+    using TextStyleRef = Ref<kiln_text_style, kiln_text_style_retain, kiln_text_style_release>;
     using AnimSpec = Ref<kiln_anim_spec, kiln_anim_spec_retain, kiln_anim_spec_release>;
     using ImageBitmap = Ref<kiln_image_bitmap, kiln_image_bitmap_retain, kiln_image_bitmap_release>;
     using ImageVector = Ref<kiln_image_vector, kiln_image_vector_retain, kiln_image_vector_release>;
@@ -143,26 +147,6 @@ namespace kpp {
         inline Shape cut(float dp) { return Shape::adopt(kiln_shape_cut(dp)); }
         inline Shape from_polygon(const kiln_rounded_polygon* p, int32_t startAngle = 0) { return Shape::adopt(kiln_shape_from_polygon(p, startAngle)); }
     }
-
-    // TextStyle builder: text_style().size(20).color(KILN_ARGB(0xFF000000)).weight(700).build()
-    class TextStyleBuilder {
-    public:
-        TextStyleBuilder() { kiln_text_style_options_init(&m_O); }
-        TextStyleBuilder& color(kiln_color c) { m_O.color = c; return *this; }
-        TextStyleBuilder& size(float sp) { m_O.font_size_sp = sp; return *this; }
-        TextStyleBuilder& weight(int32_t w) { m_O.font_weight = w; return *this; }
-        TextStyleBuilder& italic(bool v = true) { m_O.italic = { true, v }; return *this; }
-        TextStyleBuilder& letter_spacing(float sp) { m_O.letter_spacing_sp = sp; return *this; }
-        TextStyleBuilder& line_height(float sp) { m_O.line_height_sp = sp; return *this; }
-        TextStyleBuilder& align(kiln_text_align a) { m_O.text_align = a; return *this; }
-        TextStyleBuilder& decoration(kiln_text_decoration d) { m_O.decoration = d; return *this; }
-        TextStyleBuilder& background(kiln_color c) { m_O.background = c; return *this; }
-        TextStyle build() const { return TextStyle::adopt(kiln_text_style_new(&m_O)); }
-        operator TextStyle() const { return build(); }
-    private:
-        kiln_text_style_options m_O;
-    };
-    inline TextStyleBuilder text_style() { return {}; }
 
     inline AnimSpec spring(float dampingRatio = NAN, float stiffness = NAN) { return AnimSpec::adopt(kiln_anim_spring(dampingRatio, stiffness)); }
     inline AnimSpec tween(int32_t durationMillis = 300, int32_t delayMillis = 0, kiln_easing e = KILN_EASING_FAST_OUT_SLOW_IN) {
@@ -188,87 +172,6 @@ namespace kpp {
         inline WindowInsets only(const kiln_window_insets* i, uint32_t sides) { return WindowInsets::adopt(kiln_window_insets_only(i, sides)); }
         inline WindowInsets union_of(const kiln_window_insets* a, const kiln_window_insets* b) { return WindowInsets::adopt(kiln_window_insets_union(a, b)); }
     }
-
-    // --- Modifiers ------------------------------------------------------------------------------
-
-    // Modifier().padding(8).fill_max_width().clickable([=] { ... }): valid inside the content
-    // call that built it, like kiln_modifier*.
-    class Modifier {
-    public:
-        Modifier() = default;
-        Modifier(kiln_modifier* m) : m_M(m) {}
-        operator const kiln_modifier*() const { return m_M; }
-        kiln_modifier* get() const { return m_M; }
-
-        Modifier then(const Modifier& o) const { return kiln_mod_then(m_M, o.m_M); }
-        Modifier nested_scroll(const kiln_nested_scroll_connection* c) const { return kiln_mod_nested_scroll(m_M, c); }
-        Modifier padding(float all) const { return kiln_mod_padding_all(m_M, all); }
-        Modifier padding(float horizontal, float vertical) const { return kiln_mod_padding_hv(m_M, horizontal, vertical); }
-        Modifier padding(float start, float top, float end, float bottom) const { return kiln_mod_padding(m_M, start, top, end, bottom); }
-        Modifier size(float w, float h) const { return kiln_mod_size(m_M, w, h); }
-        Modifier size(float s) const { return kiln_mod_size(m_M, s, s); }
-        Modifier width(float w) const { return kiln_mod_width(m_M, w); }
-        Modifier height(float h) const { return kiln_mod_height(m_M, h); }
-        Modifier size_in(float minW, float minH, float maxW, float maxH) const { return kiln_mod_size_in(m_M, minW, minH, maxW, maxH); }
-        Modifier required_size(float w, float h) const { return kiln_mod_required_size(m_M, w, h); }
-        Modifier default_min_size(float w, float h) const { return kiln_mod_default_min_size(m_M, w, h); }
-        Modifier fill_max_width(float f = 1) const { return kiln_mod_fill_max_width(m_M, f); }
-        Modifier fill_max_height(float f = 1) const { return kiln_mod_fill_max_height(m_M, f); }
-        Modifier fill_max_size(float f = 1) const { return kiln_mod_fill_max_size(m_M, f); }
-        Modifier wrap_content_size(kiln_alignment a = KILN_ALIGN_CENTER) const { return kiln_mod_wrap_content_size(m_M, a); }
-        Modifier aspect_ratio(float r) const { return kiln_mod_aspect_ratio(m_M, r); }
-        Modifier offset(float x, float y) const { return kiln_mod_offset(m_M, x, y); }
-        Modifier weight(float w, bool fill = true) const { return kiln_mod_weight(m_M, w, fill); }
-        Modifier align(kiln_alignment a) const { return kiln_mod_align_in_box(m_M, a); }
-        Modifier align_in_row(float verticalBias) const { return kiln_mod_align_in_row(m_M, verticalBias); }
-        Modifier align_in_column(float horizontalBias) const { return kiln_mod_align_in_column(m_M, horizontalBias); }
-        Modifier match_parent_size() const { return kiln_mod_match_parent_size(m_M); }
-        Modifier focus_requester(kiln_focus_requester* r) const { return kiln_mod_focus_requester(m_M, r); }
-        // f(kiln_measure_scope*, kiln_measurable*, kiln_int_constraints) -> kiln_measure_result*: Modifier.layout.
-        template<typename F> Modifier layout(F&& f) const { return kiln_mod_layout(m_M, fn<kiln_fn_layout_modifier>(std::forward<F>(f))); }
-        Modifier layout_id(const char* id) const { return kiln_mod_layout_id(m_M, id); }
-        // f(kiln_draw_scope*): drawBehind / drawWithContent (f calls kiln_draw_content).
-        template<typename F> Modifier draw_behind(F&& f) const { return kiln_mod_draw_behind(m_M, fn<kiln_fn_draw>(std::forward<F>(f))); }
-        template<typename F> Modifier draw_with_content(F&& f) const { return kiln_mod_draw_with_content(m_M, fn<kiln_fn_draw>(std::forward<F>(f))); }
-        // f(const kiln_layout_coordinates*): valid during the call.
-        template<typename F> Modifier on_globally_positioned(F&& f) const {
-            return kiln_mod_on_globally_positioned(m_M, fn<kiln_fn_layout_coordinates>(std::forward<F>(f)));
-        }
-        template<typename F> Modifier on_placed(F&& f) const { return kiln_mod_on_placed(m_M, fn<kiln_fn_layout_coordinates>(std::forward<F>(f))); }
-        template<typename F> Modifier on_size_changed(F&& f) const { return kiln_mod_on_size_changed(m_M, fn<kiln_fn_size>(std::forward<F>(f))); }
-        Modifier focusable(bool enabled = true) const { return kiln_mod_focusable(m_M, enabled); }
-        template<typename F> Modifier on_focus_changed(F&& f) const { return kiln_mod_on_focus_changed(m_M, fn<kiln_fn_bool>(std::forward<F>(f))); }
-        Modifier align_by(const kiln_alignment_line* line) const { return kiln_mod_align_by(m_M, line); }
-        Modifier padding_from(const kiln_alignment_line* line, float before = KILN_DP_UNSPECIFIED, float after = KILN_DP_UNSPECIFIED) const {
-            return kiln_mod_padding_from(m_M, line, before, after);
-        }
-        Modifier safe_drawing_padding() const { return kiln_mod_safe_drawing_padding(m_M); }
-        Modifier system_bars_padding() const { return kiln_mod_system_bars_padding(m_M); }
-        Modifier ime_padding() const { return kiln_mod_ime_padding(m_M); }
-        Modifier window_insets_padding(const kiln_window_insets* i) const { return kiln_mod_window_insets_padding(m_M, i); }
-        Modifier background(kiln_color c, const kiln_shape* shape = nullptr) const { return kiln_mod_background(m_M, c, shape); }
-        Modifier border(float width, kiln_color c, const kiln_shape* shape = nullptr) const { return kiln_mod_border(m_M, width, c, shape); }
-        Modifier clip(const kiln_shape* shape = nullptr) const { return kiln_mod_clip(m_M, shape); }
-        Modifier alpha(float a) const { return kiln_mod_alpha(m_M, a); }
-        Modifier rotate(float degrees) const { return kiln_mod_rotate(m_M, degrees); }
-        Modifier scale(float sx, float sy) const { return kiln_mod_scale(m_M, sx, sy); }
-        Modifier scale(float s) const { return kiln_mod_scale(m_M, s, s); }
-        Modifier shadow(float elevation, const kiln_shape* shape = nullptr) const { return kiln_mod_shadow(m_M, elevation, shape); }
-        Modifier z_index(float z) const { return kiln_mod_z_index(m_M, z); }
-        Modifier clickable(Callback<kiln_fn> onClick, bool enabled = true) const { return kiln_mod_clickable(m_M, enabled, onClick.release()); }
-        Modifier toggleable(bool value, Callback<kiln_fn_bool> onChange, bool enabled = true) const {
-            return kiln_mod_toggleable(m_M, value, enabled, onChange.release());
-        }
-        Modifier selectable(bool selected, Callback<kiln_fn> onClick, bool enabled = true) const {
-            return kiln_mod_selectable(m_M, selected, enabled, onClick.release());
-        }
-        Modifier vertical_scroll(kiln_scroll_state* s, bool enabled = true) const { return kiln_mod_vertical_scroll(m_M, s, enabled); }
-        Modifier horizontal_scroll(kiln_scroll_state* s, bool enabled = true) const { return kiln_mod_horizontal_scroll(m_M, s, enabled); }
-        Modifier test_tag(const char* tag) const { return kiln_mod_test_tag(m_M, tag); }
-        Modifier content_description(const char* d) const { return kiln_mod_content_description(m_M, d); }
-    private:
-        kiln_modifier* m_M = nullptr;
-    };
 
     // --- State ----------------------------------------------------------------------------------
 
@@ -377,109 +280,6 @@ namespace kpp {
     void launched_effect(std::initializer_list<uint64_t> keys, F&& start, Key key = {}) {
         auto a = [s = std::forward<F>(start)](kiln_task* t) mutable { s(Task(t)); };
         kiln_launched_effect(key, keys.begin(), keys.size(), fn<kiln_fn_task>(std::move(a)));
-    }
-
-    // --- Layouts --------------------------------------------------------------------------------
-
-    struct BoxOptions { kiln_alignment contentAlignment = KILN_ALIGN_TOP_START; bool propagateMinConstraints = false; };
-    inline void box(Modifier m = {}, Callback<kiln_fn> content = {}, BoxOptions o = {}, Key key = {}) {
-        kiln_box_options c;
-        kiln_box_options_init(&c);
-        c.content_alignment = o.contentAlignment;
-        c.propagate_min_constraints = o.propagateMinConstraints;
-        kiln_box(key, m, &c, content.release());
-    }
-    inline kiln_arrangement spaced_by(float dp, float alignBias = NAN) { return { KILN_ARRANGE_SPACED_BY, dp, alignBias }; }
-    inline kiln_arrangement arrangement(kiln_arrangement_kind k) { return { k, 0, NAN }; }
-    struct RowOptions { kiln_arrangement horizontalArrangement = { KILN_ARRANGE_START, 0, NAN }; float verticalAlignment = KILN_ALIGN_START; };
-    inline void row(Modifier m, Callback<kiln_fn> content, RowOptions o = {}, Key key = {}) {
-        kiln_row_options c;
-        kiln_row_options_init(&c);
-        c.horizontal_arrangement = o.horizontalArrangement;
-        c.vertical_alignment = o.verticalAlignment;
-        kiln_row(key, m, &c, content.release());
-    }
-    struct ColumnOptions { kiln_arrangement verticalArrangement = { KILN_ARRANGE_START, 0, NAN }; float horizontalAlignment = KILN_ALIGN_START; };
-    inline void column(Modifier m, Callback<kiln_fn> content, ColumnOptions o = {}, Key key = {}) {
-        kiln_column_options c;
-        kiln_column_options_init(&c);
-        c.vertical_arrangement = o.verticalArrangement;
-        c.horizontal_alignment = o.horizontalAlignment;
-        kiln_column(key, m, &c, content.release());
-    }
-    inline void spacer(Modifier m, Key key = {}) { kiln_spacer(key, m); }
-    // AndroidView: an Android View inside kiln content. The callbacks get (JNIEnv*, jobject) as void*.
-    struct AndroidViewOptions {
-        Callback<kiln_fn_view> update, on_reset, on_release;
-    };
-    inline void android_view(Callback<kiln_fn_view_factory> factory, Modifier m = {}, AndroidViewOptions o = {}, Key key = {}) {
-        kiln_android_view_options c{ o.update.release(), o.on_reset.release(), o.on_release.release() };
-        kiln_android_view(key, m, factory.release(), &c);
-    }
-    inline void android_view(const char* class_name, Modifier m = {}, AndroidViewOptions o = {}, Key key = {}) {
-        kiln_android_view_options c{ o.update.release(), o.on_reset.release(), o.on_release.release() };
-        kiln_android_view_class(key, m, class_name, &c);
-    }
-    // content gets the incoming constraints in dp.
-    inline void box_with_constraints(Modifier m, Callback<kiln_fn_constraints> content, BoxOptions o = {}, Key key = {}) {
-        kiln_box_options c;
-        kiln_box_options_init(&c);
-        c.content_alignment = o.contentAlignment;
-        c.propagate_min_constraints = o.propagateMinConstraints;
-        kiln_box_with_constraints(key, m, &c, content.release());
-    }
-
-    // --- Text and images ------------------------------------------------------------------------
-
-    struct TextOptions { kiln_text_overflow overflow = KILN_TEXT_OVERFLOW_CLIP; bool softWrap = true; int32_t maxLines = INT32_MAX; int32_t minLines = 1; };
-    inline void basic_text(std::string_view text, Modifier m = {}, const kiln_text_style* style = nullptr, TextOptions o = {}, Key key = {}) {
-        kiln_text_options c;
-        kiln_text_options_init(&c);
-        c.overflow = o.overflow;
-        c.soft_wrap = o.softWrap;
-        c.max_lines = o.maxLines;
-        c.min_lines = o.minLines;
-        const std::string s(text);
-        kiln_basic_text(key, s.c_str(), m, style, &c);
-    }
-    struct ImageOptions { kiln_alignment alignment = KILN_ALIGN_CENTER; kiln_content_scale contentScale = KILN_CONTENT_SCALE_FIT; float alpha = 1; };
-    inline void image(const kiln_image_bitmap* bitmap, const char* contentDescription, Modifier m = {}, ImageOptions o = {}, Key key = {}) {
-        kiln_image_options c;
-        kiln_image_options_init(&c);
-        c.alignment = o.alignment;
-        c.content_scale = o.contentScale;
-        c.alpha = o.alpha;
-        kiln_image(key, bitmap, contentDescription, m, &c);
-    }
-
-    // An icon of kiln_icons.h (KILN_ICON_SEARCH), of the app's icons/ folder (R::icon::logo) or any
-    // SVG document. Without a tint, in its own colours; m3::icon(kiln_icon_vector(...)) takes the theme's.
-    inline void icon(const char* icon, const char* contentDescription = nullptr, Modifier m = {}, kiln_color tint = KILN_COLOR_UNSPECIFIED, Key key = {}) {
-        kiln_icon(key, icon, contentDescription, m, tint);
-    }
-
-    struct AsyncImageOptions {
-        kiln_alignment alignment = KILN_ALIGN_CENTER;
-        kiln_content_scale contentScale = KILN_CONTENT_SCALE_FIT;
-        float alpha = 1;
-        kiln_color placeholderColor = KILN_COLOR_UNSPECIFIED, errorColor = KILN_COLOR_UNSPECIFIED;
-        const kiln_image_bitmap* placeholder = nullptr;
-        const kiln_image_bitmap* error = nullptr;
-    };
-    // See kiln_async_image; onState gets 0 (loading), 1 (loaded) or 2 (failed).
-    inline void async_image(const std::string& model, const char* contentDescription, Modifier m = {}, AsyncImageOptions o = {},
-                            Callback<kiln_fn_int> onState = {}, Key key = {}) {
-        kiln_async_image_options c;
-        kiln_async_image_options_init(&c);
-        c.alignment = o.alignment;
-        c.content_scale = o.contentScale;
-        c.alpha = o.alpha;
-        c.placeholder_color = o.placeholderColor;
-        c.error_color = o.errorColor;
-        c.placeholder = o.placeholder;
-        c.error = o.error;
-        c.on_state = onState.release();
-        kiln_async_image(key, model.c_str(), contentDescription, m, &c);
     }
 
     // A media player remembered at the call; see kiln_remember_player.
@@ -669,13 +469,6 @@ namespace kpp {
     private:
         kiln_media_session* m_S;
     };
-    inline void video_surface(const Player& player, Modifier m = {}, bool keepAspectRatio = true, Key key = {}) {
-        kiln_video_surface(key, m, player.get(), keepAspectRatio);
-    }
-    inline void protected_video_surface(const Player& player, Modifier m = {}, bool keepAspectRatio = true, Key key = {}) {
-        kiln_protected_video_surface(key, m, player.get(), keepAspectRatio);
-    }
-    inline void camera_preview(const char* cameraId, Modifier m = {}, Key key = {}) { kiln_camera_preview(key, m, cameraId); }
     inline bool check_self_permission(const char* permission) { return kiln_check_self_permission(permission); }
     // A camera with its use cases, remembered at the call; see kiln_remember_camera.
     // Main-thread camera topology subscription. Destruction stops future notifications.
@@ -890,9 +683,6 @@ namespace kpp {
                                  int32_t displayRotation = 0) {
             kiln_camera_take_picture_with_crops(m_C, file, rawFile, displayRotation, listener.release());
         }
-        void preview(Modifier m = {}, bool tapToFocus = true, bool pinchToZoom = true, Key key = {}) {
-            kiln_camera_preview_of(key, m, m_C, tapToFocus, pinchToZoom);
-        }
         // A recording, stopped when this goes; see kiln_camera_start_recording.
         class Recording {
         public:
@@ -952,18 +742,6 @@ namespace kpp {
     inline TextFieldState remember_text_field_state(const char* initial = "", Key key = {}) {
         return TextFieldState(kiln_remember_text_field_state(key, initial));
     }
-    struct TextFieldOptions { bool enabled = true, readOnly = false, singleLine = false; const kiln_text_style* textStyle = nullptr; kiln_color cursorColor = 0; };
-    inline void basic_text_field(TextFieldState state, Modifier m = {}, TextFieldOptions o = {}, Key key = {}) {
-        kiln_text_field_options c;
-        kiln_text_field_options_init(&c);
-        c.enabled = o.enabled;
-        c.read_only = o.readOnly;
-        c.single_line = o.singleLine;
-        c.text_style = o.textStyle;
-        c.cursor_color = o.cursorColor;
-        kiln_basic_text_field(key, state, m, &c);
-    }
-
     // --- Scrolling, lazy lists, pagers ----------------------------------------------------------
 
     class ScrollState {
@@ -1003,61 +781,6 @@ namespace kpp {
         return LazyListState(kiln_remember_lazy_list_state(key, index, offset));
     }
 
-    // The items of a lazy list.
-    class LazyScope {
-    public:
-        explicit LazyScope(kiln_lazy_scope* s) : m_S(s) {}
-        void item(Callback<kiln_fn> content) const { kiln_lazy_item(m_S, nullptr, content.release()); }
-        void item(Key key, Callback<kiln_fn> content) const { kiln_lazy_item(m_S, &key.k, content.release()); }
-        void items(int32_t count, Callback<kiln_fn_int> content) const { kiln_lazy_items(m_S, count, content.release(), kiln_fn_item_key{}); }
-        // key(index) gives each item's identity.
-        template<typename K>
-        void items(int32_t count, Callback<kiln_fn_int> content, K&& key) const {
-            auto k = [f = std::forward<K>(key)](int32_t i) mutable -> kiln_key { return Key(f(i)); };
-            kiln_lazy_items(m_S, count, content.release(), fn<kiln_fn_item_key>(std::move(k)));
-        }
-        void sticky_header(Callback<kiln_fn_int> content) const { kiln_lazy_sticky_header(m_S, nullptr, content.release()); }
-    private:
-        kiln_lazy_scope* m_S;
-    };
-    struct LazyListOptions {
-        kiln_padding contentPadding{};
-        bool hasArrangement = false;
-        kiln_arrangement arrangement{ KILN_ARRANGE_START, 0, NAN };
-        float alignment = KILN_ALIGN_START;
-        bool reverseLayout = false;
-        bool userScrollEnabled = true;
-        const kiln_fling_behavior* flingBehavior = nullptr;
-    };
-    namespace detail {
-        inline kiln_lazy_list_options LazyOptions(const LazyListOptions& o) {
-            kiln_lazy_list_options c;
-            kiln_lazy_list_options_init(&c);
-            c.content_padding = o.contentPadding;
-            c.has_arrangement = o.hasArrangement;
-            c.arrangement = o.arrangement;
-            c.alignment = o.alignment;
-            c.reverse_layout = o.reverseLayout;
-            c.user_scroll_enabled = o.userScrollEnabled;
-            c.fling_behavior = o.flingBehavior;
-            return c;
-        }
-        template<typename F> kiln_fn_lazy LazyContent(F&& f) {
-            return fn<kiln_fn_lazy>([c = std::forward<F>(f)](kiln_lazy_scope* s) mutable { c(LazyScope(s)); });
-        }
-    }
-    // content(LazyScope) declares the items: lazy_column(mod, [](kpp::LazyScope s) { s.items(100, ...); });
-    template<typename F>
-    void lazy_column(Modifier m, F&& content, LazyListState state = LazyListState(), LazyListOptions o = {}, Key key = {}) {
-        const auto c = detail::LazyOptions(o);
-        kiln_lazy_column(key, m, state, &c, detail::LazyContent(std::forward<F>(content)));
-    }
-    template<typename F>
-    void lazy_row(Modifier m, F&& content, LazyListState state = LazyListState(), LazyListOptions o = {}, Key key = {}) {
-        const auto c = detail::LazyOptions(o);
-        kiln_lazy_row(key, m, state, &c, detail::LazyContent(std::forward<F>(content)));
-    }
-
     class LazyGridState {
     public:
         explicit LazyGridState(kiln_lazy_grid_state* s = nullptr) : m_S(s) {}
@@ -1076,75 +799,6 @@ namespace kpp {
     inline LazyGridState remember_lazy_grid_state(int32_t index = 0, int32_t offset = 0, Key key = {}) {
         return LazyGridState(kiln_remember_lazy_grid_state(key, index, offset));
     }
-    namespace grid_cells {
-        inline kiln_grid_cells fixed(int32_t count) { return { KILN_GRID_CELLS_FIXED, count, 0 }; }
-        inline kiln_grid_cells adaptive(float minSize) { return { KILN_GRID_CELLS_ADAPTIVE, 1, minSize }; }
-        inline kiln_grid_cells fixed_size(float size) { return { KILN_GRID_CELLS_FIXED_SIZE, 1, size }; }
-    }
-    // The items of a lazy grid. span(index, maxCurrentLineSpan, maxLineSpan) gives an item's slots.
-    class LazyGridScope {
-    public:
-        explicit LazyGridScope(kiln_lazy_grid_scope* s) : m_S(s) {}
-        void item(Callback<kiln_fn> content) const { kiln_lazy_grid_item(m_S, nullptr, kiln_fn_grid_span{}, content.release()); }
-        void item(Key key, Callback<kiln_fn> content) const { kiln_lazy_grid_item(m_S, &key.k, kiln_fn_grid_span{}, content.release()); }
-        template<typename S>
-        void item(Key key, S&& span, Callback<kiln_fn> content) const {
-            kiln_lazy_grid_item(m_S, &key.k, fn<kiln_fn_grid_span>(std::forward<S>(span)), content.release());
-        }
-        void items(int32_t count, Callback<kiln_fn_int> content) const {
-            kiln_lazy_grid_items(m_S, count, content.release(), kiln_fn_item_key{}, kiln_fn_grid_span{});
-        }
-        template<typename K>
-        void items(int32_t count, Callback<kiln_fn_int> content, K&& key) const {
-            auto k = [f = std::forward<K>(key)](int32_t i) mutable -> kiln_key { return Key(f(i)); };
-            kiln_lazy_grid_items(m_S, count, content.release(), fn<kiln_fn_item_key>(std::move(k)), kiln_fn_grid_span{});
-        }
-        template<typename K, typename S>
-        void items(int32_t count, Callback<kiln_fn_int> content, K&& key, S&& span) const {
-            auto k = [f = std::forward<K>(key)](int32_t i) mutable -> kiln_key { return Key(f(i)); };
-            kiln_lazy_grid_items(m_S, count, content.release(), fn<kiln_fn_item_key>(std::move(k)), fn<kiln_fn_grid_span>(std::forward<S>(span)));
-        }
-        void sticky_header(Callback<kiln_fn_int> content) const { kiln_lazy_grid_sticky_header(m_S, nullptr, content.release()); }
-    private:
-        kiln_lazy_grid_scope* m_S;
-    };
-    struct LazyGridOptions {
-        kiln_padding contentPadding{};
-        kiln_arrangement mainAxisArrangement{ KILN_ARRANGE_AUTO, 0, NAN };
-        kiln_arrangement crossAxisArrangement{ KILN_ARRANGE_START, 0, NAN };
-        bool reverseLayout = false;
-        bool userScrollEnabled = true;
-        const kiln_fling_behavior* flingBehavior = nullptr;
-    };
-    namespace detail {
-        inline kiln_lazy_grid_options GridOptions(const LazyGridOptions& o) {
-            kiln_lazy_grid_options c;
-            kiln_lazy_grid_options_init(&c);
-            c.content_padding = o.contentPadding;
-            c.main_axis_arrangement = o.mainAxisArrangement;
-            c.cross_axis_arrangement = o.crossAxisArrangement;
-            c.reverse_layout = o.reverseLayout;
-            c.user_scroll_enabled = o.userScrollEnabled;
-            c.fling_behavior = o.flingBehavior;
-            return c;
-        }
-        template<typename F> kiln_fn_lazy_grid GridContent(F&& f) {
-            return fn<kiln_fn_lazy_grid>([c = std::forward<F>(f)](kiln_lazy_grid_scope* s) mutable { c(LazyGridScope(s)); });
-        }
-    }
-    template<typename F>
-    void lazy_vertical_grid(Modifier m, kiln_grid_cells columns, F&& content, LazyGridState state = LazyGridState(), LazyGridOptions o = {},
-                            Key key = {}) {
-        const auto c = detail::GridOptions(o);
-        kiln_lazy_vertical_grid(key, m, columns, state, &c, detail::GridContent(std::forward<F>(content)));
-    }
-    template<typename F>
-    void lazy_horizontal_grid(Modifier m, kiln_grid_cells rows, F&& content, LazyGridState state = LazyGridState(), LazyGridOptions o = {},
-                              Key key = {}) {
-        const auto c = detail::GridOptions(o);
-        kiln_lazy_horizontal_grid(key, m, rows, state, &c, detail::GridContent(std::forward<F>(content)));
-    }
-
     class LazyStaggeredGridState {
     public:
         explicit LazyStaggeredGridState(kiln_lazy_staggered_grid_state* s = nullptr) : m_S(s) {}
@@ -1163,68 +817,6 @@ namespace kpp {
     inline LazyStaggeredGridState remember_lazy_staggered_grid_state(int32_t index = 0, int32_t offset = 0, Key key = {}) {
         return LazyStaggeredGridState(kiln_remember_lazy_staggered_grid_state(key, index, offset));
     }
-    // The items of a staggered grid. fullLine(index): the item spans every lane.
-    class LazyStaggeredGridScope {
-    public:
-        explicit LazyStaggeredGridScope(kiln_lazy_staggered_grid_scope* s) : m_S(s) {}
-        void item(Callback<kiln_fn> content, bool fullLine = false) const { kiln_lazy_staggered_grid_item(m_S, nullptr, fullLine, content.release()); }
-        void item(Key key, Callback<kiln_fn> content, bool fullLine = false) const {
-            kiln_lazy_staggered_grid_item(m_S, &key.k, fullLine, content.release());
-        }
-        void items(int32_t count, Callback<kiln_fn_int> content) const {
-            kiln_lazy_staggered_grid_items(m_S, count, content.release(), kiln_fn_item_key{}, kiln_fn_item_full_line{});
-        }
-        template<typename K>
-        void items(int32_t count, Callback<kiln_fn_int> content, K&& key) const {
-            auto k = [f = std::forward<K>(key)](int32_t i) mutable -> kiln_key { return Key(f(i)); };
-            kiln_lazy_staggered_grid_items(m_S, count, content.release(), fn<kiln_fn_item_key>(std::move(k)), kiln_fn_item_full_line{});
-        }
-        template<typename K, typename L>
-        void items(int32_t count, Callback<kiln_fn_int> content, K&& key, L&& fullLine) const {
-            auto k = [f = std::forward<K>(key)](int32_t i) mutable -> kiln_key { return Key(f(i)); };
-            kiln_lazy_staggered_grid_items(m_S, count, content.release(), fn<kiln_fn_item_key>(std::move(k)),
-                                           fn<kiln_fn_item_full_line>(std::forward<L>(fullLine)));
-        }
-    private:
-        kiln_lazy_staggered_grid_scope* m_S;
-    };
-    struct LazyStaggeredGridOptions {
-        kiln_padding contentPadding{};
-        float mainAxisItemSpacing = 0;
-        kiln_arrangement crossAxisArrangement{ KILN_ARRANGE_START, 0, NAN };
-        bool reverseLayout = false;
-        bool userScrollEnabled = true;
-        const kiln_fling_behavior* flingBehavior = nullptr;
-    };
-    namespace detail {
-        inline kiln_lazy_staggered_grid_options StaggeredOptions(const LazyStaggeredGridOptions& o) {
-            kiln_lazy_staggered_grid_options c;
-            kiln_lazy_staggered_grid_options_init(&c);
-            c.content_padding = o.contentPadding;
-            c.main_axis_item_spacing = o.mainAxisItemSpacing;
-            c.cross_axis_arrangement = o.crossAxisArrangement;
-            c.reverse_layout = o.reverseLayout;
-            c.user_scroll_enabled = o.userScrollEnabled;
-            c.fling_behavior = o.flingBehavior;
-            return c;
-        }
-        template<typename F> kiln_fn_lazy_staggered_grid StaggeredContent(F&& f) {
-            return fn<kiln_fn_lazy_staggered_grid>([c = std::forward<F>(f)](kiln_lazy_staggered_grid_scope* s) mutable { c(LazyStaggeredGridScope(s)); });
-        }
-    }
-    template<typename F>
-    void lazy_vertical_staggered_grid(Modifier m, kiln_grid_cells columns, F&& content, LazyStaggeredGridState state = LazyStaggeredGridState(),
-                                      LazyStaggeredGridOptions o = {}, Key key = {}) {
-        const auto c = detail::StaggeredOptions(o);
-        kiln_lazy_vertical_staggered_grid(key, m, columns, state, &c, detail::StaggeredContent(std::forward<F>(content)));
-    }
-    template<typename F>
-    void lazy_horizontal_staggered_grid(Modifier m, kiln_grid_cells rows, F&& content, LazyStaggeredGridState state = LazyStaggeredGridState(),
-                                        LazyStaggeredGridOptions o = {}, Key key = {}) {
-        const auto c = detail::StaggeredOptions(o);
-        kiln_lazy_horizontal_staggered_grid(key, m, rows, state, &c, detail::StaggeredContent(std::forward<F>(content)));
-    }
-
     class PagerState {
     public:
         explicit PagerState(kiln_pager_state* s = nullptr) : m_S(s) {}
@@ -1241,27 +833,12 @@ namespace kpp {
     PagerState remember_pager_state(int32_t initialPage, F&& pageCount, Key key = {}) {
         return PagerState(kiln_remember_pager_state(key, initialPage, fn<kiln_fn_count>(std::forward<F>(pageCount))));
     }
-    inline void horizontal_pager(PagerState state, Modifier m, Callback<kiln_fn_int> page, Key key = {}) {
-        kiln_horizontal_pager(key, m, state, nullptr, page.release());
-    }
-    inline void vertical_pager(PagerState state, Modifier m, Callback<kiln_fn_int> page, Key key = {}) {
-        kiln_vertical_pager(key, m, state, nullptr, page.release());
-    }
-
     // --- Animation ------------------------------------------------------------------------------
 
     inline float animate_float(float target, const kiln_anim_spec* spec = nullptr, Key key = {}) { return kiln_animate_float(key, target, spec); }
     inline float animate_dp(float target, const kiln_anim_spec* spec = nullptr, Key key = {}) { return kiln_animate_dp(key, target, spec); }
     inline kiln_color animate_color(kiln_color target, const kiln_anim_spec* spec = nullptr, Key key = {}) { return kiln_animate_color(key, target, spec); }
-    inline void animated_visibility(bool visible, Modifier m, Callback<kiln_fn> content, Key key = {}) {
-        kiln_animated_visibility(key, visible, m, content.release());
-    }
-
     // MutableTransitionState<Boolean>.
-    // Layout: measure(kiln_measure_scope*, kiln_measurable* const*, size_t, kiln_int_constraints) -> kiln_measure_result*.
-    template<typename M> void layout(Modifier m, Callback<kiln_fn> content, M&& measure, Key key = {}) {
-        kiln_layout(key, m, content.release(), fn<kiln_fn_measure>(std::forward<M>(measure)));
-    }
     // kiln_measure_scope_layout with a callable placement.
     template<typename P> kiln_measure_result* measure_layout(kiln_measure_scope* s, int32_t w, int32_t h, P&& place) {
         return kiln_measure_scope_layout(s, w, h, fn<kiln_fn_place>(std::forward<P>(place)));
@@ -1530,8 +1107,6 @@ namespace kpp {
     inline int32_t integer_resource(const char* name) { int32_t v = 0; kiln_integer_resource(name, &v); return v; }
     inline bool bool_resource(const char* name) { bool v = false; kiln_bool_resource(name, &v); return v; }
 
-    // Canvas: a box that only draws, with on_draw(kiln_draw_scope*).
-    template<typename F> void canvas(Modifier m, F&& onDraw, Key key = {}) { kiln_canvas(key, m, fn<kiln_fn_draw>(std::forward<F>(onDraw))); }
     // A path owned by this object.
     class Path {
     public:
@@ -1576,10 +1151,6 @@ namespace kpp {
         kiln_transition_state* m_S;
     };
     inline TransitionState remember_transition_state(bool initial, Key key = {}) { return TransitionState(kiln_remember_transition_state(key, initial)); }
-    inline void animated_visibility(TransitionState state, Modifier m, Callback<kiln_fn> content, Key key = {}) {
-        kiln_animated_visibility_state(key, state, m, content.release());
-    }
-
     // --- Interaction sources --------------------------------------------------------------------
 
     class InteractionSource {
@@ -1655,3 +1226,5 @@ namespace kpp {
     }
 
 }
+
+#include <kiln/kilnpp_elements.hpp>

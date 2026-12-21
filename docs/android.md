@@ -2055,7 +2055,7 @@ root.addView(kiln, params);
 `KilnHost` follows the activity's lifecycle and saves the content's state with the
 activity's. To let kiln's scrolling move the app bar, give the scrolling content the interop
 connection: `NestedScroll(modifier, RememberNestedScrollInteropConnection())` in C++, or
-`kpp::Modifier().nested_scroll(kpp::remember_nested_scroll_interop_connection())` in kiln++.
+`.nested_scroll(kpp::remember_nested_scroll_interop_connection())` on an element in kiln++.
 [samples/gradle-coordinator](https://github.com/mKonic/kiln/tree/master/samples/gradle-coordinator)
 is a complete app. Activity results and permission requests need `KilnActivity`.
 

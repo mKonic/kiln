@@ -15,11 +15,10 @@ void kpp_content() {
     auto clicks = kpp::remember_state<int64_t>(0);
     auto field = kpp::remember_text_field_state("hello");
     kpp_field_text = field.text();
-    kpp::m3::material_theme(nullptr, [=] {
-        kpp::column(kpp::Modifier().padding(8), [=] {
-            kpp::m3::button([=] { clicks.set(clicks.get() + 1); }, kpp::Modifier().test_tag("kpp-button"), nullptr,
-                            [=] { kpp::m3::text("Taps " + std::to_string(clicks.get())); });
-            kpp::icon(KILN_ICON_SEARCH, "Search", kpp::Modifier().test_tag("kpp-icon"));
+    kpp::m3::theme().content([=] {
+        kpp::column().padding(8).gap(4).content([=] {
+            kpp::m3::button().label("Taps " + std::to_string(clicks.get())).on_click([=] { clicks.set(clicks.get() + 1); }).test_tag("kpp-button");
+            kpp::icon(KILN_ICON_SEARCH).describe("Search").test_tag("kpp-icon");
             kpp::icon(R_icon_logo);
             if (clicks.get() == 1) {
                 kpp::disposable_effect({}, [] {
@@ -27,26 +26,46 @@ void kpp_content() {
                     return [] { ++kpp_disposals; };
                 });
             }
-            kpp::lazy_column(kpp::Modifier().height(100), [](kpp::LazyScope s) {
-                s.items(50, [](int32_t i) { kpp::basic_text("row " + std::to_string(i), kpp::Modifier().height(20).test_tag(("row " + std::to_string(i)).c_str())); },
-                        [](int32_t i) { return i; });
-            });
-            kpp::lazy_vertical_staggered_grid(kpp::Modifier().height(40), kpp::grid_cells::fixed(2), [](kpp::LazyStaggeredGridScope s) {
-                s.items(5, [](int32_t i) { kpp::basic_text("tile " + std::to_string(i), kpp::Modifier().height(20).test_tag(("tile " + std::to_string(i)).c_str())); },
-                        [](int32_t i) { return i; }, [](int32_t i) { return i == 2; });
-            }, kpp::remember_lazy_staggered_grid_state());
-            kpp::m3::outlined_text_field(field, kpp::Modifier().test_tag("kpp-field"));
-        }, { kpp::spaced_by(4) });
+            kpp::lazy_column([](kpp::LazyScope s) {
+                s.items(50, [](int32_t i) { return i; }, [](int32_t i) { kpp::text("row " + std::to_string(i)).height(20).test_tag("row " + std::to_string(i)); });
+            }).height(100);
+            kpp::lazy_staggered_grid(kpp::Cells::fixed(2), [](kpp::LazyStaggeredGridScope s) {
+                s.items(5, [](int32_t i) { return i; }, [](int32_t i) { return i == 2; },
+                        [](int32_t i) { kpp::text("tile " + std::to_string(i)).height(20).test_tag("tile " + std::to_string(i)); });
+            }).height(40);
+            kpp::m3::outlined_text_field(field).test_tag("kpp-field");
+        });
+    });
+}
+
+// Settings made of values that are gone before the element shows, and the order they apply in.
+void kpp_settings_content() {
+    kpp::column().align_items(kpp::Align::Center).content([] {
+        kpp::stack().padding(5).size(40, 20).test_tag(std::string("kpp-") + "stack").center().content([] {
+            kpp::text(42).font_size(12).bold().test_tag("kpp-number");
+        });
+        kpp::text(0.5f).test_tag("kpp-half");
+        kpp::m3::floating_action_button().icon(KILN_ICON_ADD).shape(kpp::shapes::rounded(4)).test_tag("kpp-fab");
+        kpp::m3::text(std::string("a text long enough to be on the heap")).style(kpp::TextStyle().italic()).bold().test_tag("kpp-styled");
+        const auto shared = kpp::Modifier().size(10);
+        kpp::spacer().modifier(shared.padding_start(2)).test_tag("kpp-first");
+        kpp::spacer().modifier(shared).test_tag("kpp-second");   // `shared` is as it was
+        for (int32_t i = 0; i < 3; i++) kpp::spacer().size(1).test_tag("kpp-loop" + std::to_string(i));
+        kpp::horizontal_pager(kpp::remember_pager_state(1, [] { return 3; }), [](int32_t page) { kpp::text("page " + std::to_string(page)); })
+            .height(20).test_tag("kpp-pager");
+        kpp::text("hidden").on_click([] {}).on_click([] {});
     });
 }
 
 // Glass through kiln++: a tab bar from a list, and text in the colour its glass wants.
 int kpp_glass_selected = -1;
 void kpp_glass_content() {
-    kiln_glass_tab tabs[3];
-    for (auto& t : tabs) kiln_glass_tab_init(&t);
-    tabs[0].label = "One", tabs[1].label = "Two", tabs[2].label = "Three";
-    kpp::glass::tab_bar(1, [](int32_t i) { kpp_glass_selected = i; }, tabs, kpp::Modifier().test_tag("kpp-tabs"));
+    kpp::glass::theme(kpp::glass::Look::frosted(false)).content([] {
+        kpp::glass::tab_bar(1, { { "One", KILN_ICON_HOME }, { "Two", [](kiln_color c) { kpp::icon(R_icon_logo).tint(c); } }, { "Three" } })
+            .on_select([](int32_t i) { kpp_glass_selected = i; }).tint(KILN_ARGB(0x400000FF)).test_tag("kpp-tabs");
+        kpp::glass::button().label("Save " + std::to_string(1)).corners(12).test_tag("kpp-glass-button");
+        kpp::stack().size(40).glass({ .interactive = true }, 20).test_tag("kpp-piece").content([] { kpp::glass::text("On it").bold(); });
+    });
 }
 
 // A Volition registration through kiln++ (CApiTests.cpp checks `where` and `go`).

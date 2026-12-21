@@ -321,7 +321,7 @@ fn aar(abis: &[Abi], out: &Path) -> Result<()> {
     let include = modules.join("kiln/include/kiln");
     std::fs::create_dir_all(&include)?;
     // The headers of the C ABI and kiln++ (kiln.hpp is the in-tree C++ API's entry: not shipped).
-    for header in ["kiln.h", "kiln_icons.h", "kiln_m3.h", "kilnpp.hpp", "kiln_m3.hpp"] {
+    for header in ["kiln.h", "kiln_icons.h", "kiln_m3.h", "kilnpp.hpp", "kilnpp_elements.hpp", "kiln_m3.hpp", "kilnpp_m3.hpp"] {
         std::fs::copy(root.join("include/kiln").join(header), include.join(header))?;
     }
     // The version script an app's library links with: it exports JNI_OnLoad alone, so the linker

@@ -2,8 +2,7 @@
 """Makes a kiln library usable from C, kiln++ and Rust, from its C++ headers with libclang.
 
 For each library in LIBRARIES (material3 as kiln_m3, glass as kiln_glass) it writes
-include/kiln/<name>.h (C), include/kiln/<name>.hpp (kiln++), a Rust module of the kiln crate, the
-glue, and a list of what could not be mapped, and why.
+include/kiln/<name>.h (C), a kiln++ header beside it, a Rust module of the kiln crate, the glue, and a list of what could not be mapped, and why.
 
   tools/gen-capi [--build build/host]
 
@@ -48,12 +47,17 @@ class Library:
     source: str
     glue: str       # path of the glue; <glue>.skipped.txt beside it
     rust: str       # the Rust module
-    elements: bool = False   # its composables in Rust: elements with chained settings (elements.rs)
+    cpp: str = ''   # the kiln++ header and namespace, unless <name>.hpp and kpp::<name without kiln_>
+    elements: bool = False   # its composables in Rust and kiln++: elements with chained settings (elements.rs, kilnpp_elements.hpp)
     word: str = ''  # what its C++ names repeat (GlassButton) and the C prefix already says
 
     @property
     def prefix(self):
         return self.name + '_'
+
+    @property
+    def hpp(self):
+        return self.cpp or self.name
 
     @property
     def dir(self):
@@ -70,7 +74,7 @@ class Library:
 
 LIBRARIES = [
     Library('Material 3', 'kiln_m3', 'kiln::material3', 'kiln/material3', 'material3/src', 'material3/src/kiln/capi/M3CApi', 'material3', elements=True),
-    Library('Glass', 'kiln_glass', 'kiln::glass', 'kiln/glass', 'glass/src', 'glass/src/kiln/capi/GlassCApi', 'glass_api', word='glass'),
+    Library('Glass', 'kiln_glass', 'kiln::glass', 'kiln/glass', 'glass/src', 'glass/src/kiln/capi/GlassCApi', 'glass_api', cpp='kiln_glass_api', word='glass'),
 ]
 LIB = LIBRARIES[0]      # the one being generated
 SKIP_NAMESPACES = {'internal', 'detail', 'tokens', 'impl'}
@@ -100,6 +104,12 @@ def qualname(cursor):
     return '::'.join(reversed(parts))
 
 
+# Material's shorter settings, written by hand in kilnpp_m3.hpp: name, parameter, elements.
+CPP_LABELLED = {'Button', 'ElevatedButton', 'FilledTonalButton', 'OutlinedButton', 'TextButton', 'FloatingActionButton', 'SmallFloatingActionButton',
+                'LargeFloatingActionButton'}
+CPP_ICONED = {'IconButton', 'FilledIconButton', 'FilledTonalIconButton', 'OutlinedIconButton', 'FloatingActionButton', 'SmallFloatingActionButton',
+              'LargeFloatingActionButton'}
+CPP_M3_EXTRAS = [('label', 'kpp::Words text', CPP_LABELLED), ('icon', 'const char* icon', CPP_ICONED), ('bold', '', {'Text'})]
 RUST_RESERVED = {'as', 'break', 'const', 'continue', 'crate', 'else', 'enum', 'extern', 'false', 'fn', 'for', 'if', 'impl', 'in',
                  'let', 'loop', 'match', 'mod', 'move', 'mut', 'pub', 'ref', 'return', 'self', 'Self', 'static', 'struct', 'super',
                  'trait', 'true', 'type', 'unsafe', 'use', 'where', 'while', 'async', 'await', 'dyn', 'abstract', 'become', 'box',
@@ -1306,8 +1316,7 @@ class Generator:
             if not name.startswith(LIB.prefix):
                 continue
             rname = ident(name[len(LIB.prefix):])
-            if element and ret == 'void' and params and params[0] == ('kiln_key', 'key') and (
-                    any(t == 'const kiln_modifier*' or (t in cbs and n == 'content') for t, n in params)):
+            if element and self.is_element(ret, params, cbs):
                 out += element(name, rname, params[1:])
                 continue
             decls, pre, args, generics = [], [], [], []
@@ -1375,9 +1384,8 @@ class Generator:
         out.append('')
         return '\n'.join(out)
 
-    def rust_elements(self, rty, ident, cbs):
-        """How to write a composable as an element: what it cannot do without is given to its
-        function, everything else is a method."""
+    def struct_fields(self):
+        """The fields of kiln.h's and the library's C structs, as (type, name)."""
         structs = {}
         for text in (Path(ROOT) / 'include/kiln/kiln.h').read_text(), self.header():
             text = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
@@ -1388,6 +1396,33 @@ class Generator:
                     if m and '(' not in f and ',' not in f:
                         fields.append((m.group(1).strip().replace(' *', '*'), m.group(2)))
                 structs[name] = fields
+        return structs
+
+    @staticmethod
+    def is_element(ret, params, cbs):
+        """Whether a function shows something: void, keyed, with a modifier or content."""
+        return ret == 'void' and params and params[0] == ('kiln_key', 'key') and any(
+            t == 'const kiln_modifier*' or (t in cbs and n == 'content') for t, n in params)
+
+    def is_setting(self, name, t, n, cbs, structs):
+        """Whether an element can do without this parameter, which is then a method."""
+        bare = t.replace('const ', '').replace('*', '').strip()
+        return (t in cbs and (n == 'content' or n.startswith('on_'))) or t.startswith('kiln_opt_') or t.startswith(LIB.prefix + 'opt_') \
+            or t in ('const kiln_shape*', 'const kiln_text_style*', 'kiln_interaction_source*', 'kiln_color') \
+            or n in self.optional_strings.get(name, set()) \
+            or (t.startswith('const ') and t.endswith('*') and t != 'const char*' and bare in structs)
+
+    @staticmethod
+    def option_fields(structs, bare):
+        """An options struct's settings: (type, name, whether it is a list with a <name>_count)."""
+        of = [f for f in structs[bare] if f[1] != 'size']
+        counted = {a[1] for a, b in zip(of, of[1:]) if b == ('size_t', a[1] + '_count')}
+        return [(t, n, n in counted) for t, n in of if n.removesuffix('_count') not in counted or n in counted]
+
+    def rust_elements(self, rty, ident, cbs):
+        """How to write a composable as an element: what it cannot do without is given to its
+        function, everything else is a method."""
+        structs = self.struct_fields()
         handles = {'kiln_text_field_state*': 'crate::TextFieldState', 'kiln_scroll_state*': 'crate::ScrollState',
                    'const kiln_alignment_line*': 'crate::AlignmentLine'}
 
@@ -1441,7 +1476,6 @@ class Generator:
                 item = rty(item_type(t))
                 methods.append(f'    pub fn {ident(n)}(mut self, v: &[{item}]) -> Self {{ self.{slot} = self.keep.list(v); self.{count} = v.len(); self }}')
 
-            optional = self.optional_strings.get(name, set())
             for t, n in params:
                 rn = ident(n)
                 bare = t.replace('const ', '').replace('*', '').strip()
@@ -1460,18 +1494,13 @@ class Generator:
                 if bare in structs and re.search('_(options|args)$', bare):
                     fields.append(f'{rn}: sys::{bare} = init(sys::{bare}_init)')
                     call.append(f'&s.{rn}')
-                    of = [f for f in structs[bare] if f[1] != 'size']
-                    counted = {a[1] for a, b in zip(of, of[1:]) if b == ('size_t', a[1] + '_count')}
-                    for ft, fn in of:
-                        if fn in counted:
+                    for ft, fn, counted in self.option_fields(structs, bare):
+                        if counted:
                             list_method(fn, ft, f'{rn}.{ident(fn)}', f'{rn}.{fn}_count')
-                        elif fn.removesuffix('_count') not in counted:
+                        else:
                             method(fn, ft, f'{rn}.{ident(fn)}')
                     continue
-                chained = (t in cbs and (n == 'content' or n.startswith('on_'))) or t.startswith('kiln_opt_') or t.startswith(LIB.prefix + 'opt_') \
-                    or t in ('const kiln_shape*', 'const kiln_text_style*', 'kiln_interaction_source*', 'kiln_color') or n in optional \
-                    or (t.startswith('const ') and t.endswith('*') and t != 'const char*' and bare in structs)
-                if chained:
+                if self.is_setting(name, t, n, cbs, structs):
                     zero = 'null()' if t.startswith('const ') else 'null_mut()' if t.endswith('*') else 'Default::default()'
                     fields.append(f'{rn}: {rty(t)} = {zero}')
                     method(n, t, rn)
@@ -1486,6 +1515,99 @@ class Generator:
             if methods:
                 text += [f'impl {type_name} {{', *methods, '}']
             return text
+        return element
+
+    def cpp_elements(self, ident, cbs):
+        """rust_elements for kiln++: an element's class, and the function that makes it. Both are
+        templates, so that an app's compiler only makes the ones it uses."""
+        structs = self.struct_fields()
+
+        def value(t):
+            """A setting's C++ type, and the C value made of it ({x}), which m_Keep may hold."""
+            if t in cbs:
+                return f'kpp::Callback<{t}>', '{x}.release()'
+            if t == 'const char*':
+                return 'kpp::Words', 'this->m_Keep.str(std::move({x}))'
+            if t == 'const kiln_shape*':
+                return 'kpp::ShapeArg', 'this->m_Keep.shape(std::move({x}))'
+            if t == 'const kiln_text_style*':
+                return 'kpp::StyleArg', 'this->m_Keep.style(std::move({x}))'
+            if t == 'kiln_text_unit':
+                return 'float', 'kiln_text_unit{ {x}, KILN_TEXT_UNIT_SP }'
+            opt = structs.get(t)
+            if opt and [n for _, n in opt] == ['set', 'value']:
+                vt, e = value(opt[1][0])
+                return vt, f'{t}{{ true, {e} }}'
+            m = re.match(r'^const (\w+)\*$', t)
+            if m and (m.group(1) in structs or m.group(1) in {e.c for e in self.enums.values()} | {'kiln_text_align'}):
+                return m.group(1), 'this->m_Keep.put({x})'
+            return t, '{x}'
+
+        def element(name, fname, params):
+            cls = ''.join(p.capitalize() for p in name[len(LIB.prefix):].split('_'))
+            args, moved, setup, fields, call, methods = [], [], [], [], [], []
+            taken = set()
+            lists = list_params(params)
+
+            def method(n, t, slot):
+                m = f'{n}_option' if n in taken else ident(n)
+                taken.add(n)
+                vt, e = value(t)
+                if t in cbs:
+                    body = f'kpp::detail::put({slot}, std::move(v));'
+                else:
+                    body = f'{slot} = {e.replace("{x}", "v")};'
+                methods.append(f'        {cls}& {m}({vt} v) {{ {body} return *this; }}')
+
+            def arg(vt, n):
+                args.append(f'{vt} {ident(n)}')
+                moved.append(f'std::move({ident(n)})' if '::' in vt or vt in structs else ident(n))
+
+            for t, n in params:
+                bare = t.replace('const ', '').replace('*', '').strip()
+                slot = 'm_' + n
+                if t == 'const kiln_modifier*' and 'this->m_M' not in call:
+                    call.append('this->m_M')
+                elif n in lists:
+                    item = item_type(t)
+                    arg(f'std::vector<{item}>', n)
+                    fields += [f'{t} {slot};', f'size_t {slot}_count;']
+                    setup += [f'{slot}_count = {ident(n)}.size();', f'{slot} = this->m_Keep.list(std::move({ident(n)}));']
+                    call.append(slot)
+                elif n.removesuffix('_count') in lists:
+                    call.append(slot)
+                elif bare in structs and re.search('_(options|args)$', bare):
+                    fields.append(f'{bare} {slot};')
+                    setup.append(f'{bare}_init(&{slot});')
+                    call.append(f'&{slot}')
+                    for ft, fn, counted in self.option_fields(structs, bare):
+                        if counted:
+                            methods.append(f'        {cls}& {ident(fn)}(std::vector<{item_type(ft)}> v) {{ {slot}.{fn}_count = v.size(); '
+                                           f'{slot}.{fn} = this->m_Keep.list(std::move(v)); return *this; }}')
+                        else:
+                            method(fn, ft, f'{slot}.{fn}')
+                else:
+                    if self.is_setting(name, t, n, cbs, structs):
+                        fields.append(f'{t} {slot}{{}};')
+                        method(n, t, slot)
+                    else:
+                        vt, e = value(t)
+                        arg(vt, n)
+                        fields.append(f'{t} {slot};')
+                        setup.append(f'{slot} = {e.replace("{x}", ident(n))};')
+                        taken.add(n)
+                    call.append(slot)
+            if LIB.name == 'kiln_m3':       # defined in kilnpp_m3.hpp
+                methods += [f'        {cls}& {m}({t});' for m, t, of in CPP_M3_EXTRAS if cls in of]
+            decl = ', '.join(args + ['const kpp::Key& key'])
+            makes = ', '.join(args + ['kpp::Key key = {}'])
+            text = [f'    template<int = 0> class {cls} : public kpp::Element<{cls}<>> {{', '    public:',
+                    f'        {"" if args else "explicit "}{cls}({decl}) : kpp::Element<{cls}<>>(key) {{{" " + " ".join(setup) if setup else ""} }}',
+                    f'        ~{cls}() {{ {name}({", ".join(["this->m_Key"] + call)}); }}', *methods]
+            if fields:
+                text += ['    private:', *(f'        {f}' for f in fields)]
+            text.append('    };')
+            return text, f'    template<int = 0> elements::{cls}<> {fname}({makes}) {{ return elements::{cls}<>({", ".join(moved + ["key"])}); }}'
         return element
 
     def cpp_header(self):
@@ -1556,9 +1678,10 @@ class Generator:
             return [d[0] for d in decl], args, out_struct
 
         out = [f'// kiln++ for {LIB.title}: wrappers over {LIB.name}.h. Generated by tools/gen-capi: do not edit.',
+               *(['// What shows something is an element, its settings chained (kilnpp_elements.hpp).'] if LIB.elements else []),
                '// Callbacks take callables, the key comes last (the call site by default), structs come back',
                '// by value, handles are small classes with their methods.',
-               '#pragma once', '', f'#include <kiln/{LIB.name}.h>', '#include <kiln/kilnpp.hpp>', '', f'namespace kpp::{LIB.name[5:]} {{', '']
+               '#pragma once', '', f'#include <kiln/{LIB.name}.h>', '#include <kiln/kilnpp.hpp>', '', f'namespace kpp::{LIB.hpp[5:]} {{', '']
         # Handle classes first (declared, then defined after the functions they use).
         for h in sorted(handles.values(), key=lambda h: h.c):
             out.append(f'    class {cls(h)};')
@@ -1613,6 +1736,14 @@ class Generator:
         out.append('')
         out += defs
         out.append('')
+        if LIB.elements:
+            element = self.cpp_elements(ident, cbs)
+            shown = [element(name, ident(name[len(LIB.prefix):]), params[1:]) for ret, name, params in free if self.is_element(ret, params, cbs)]
+            free = [f for f in free if not self.is_element(f[0], f[2], cbs)]
+            out += ['    // The elements\' types: write the functions after them instead.', '    namespace elements {', '']
+            for text, _ in shown:
+                out += text
+            out += ['', '    }', '', *(make for _, make in shown), '']
         for ret, name, params in free:
             short = ident(name[len(LIB.prefix):])
             has_key = bool(params) and params[0] == ('kiln_key', 'key')
@@ -1628,6 +1759,8 @@ class Generator:
                 r, e = ret_wrap(ret, f'{name}({", ".join(args)})')
                 out.append(f'    inline {r} {short}({", ".join(decl)}) {{ return {e}; }}')
         out += ['', '}', '']
+        if LIB.name == 'kiln_m3':
+            out += ['#include <kiln/kilnpp_m3.hpp>', '']
         return '\n'.join(out)
 
     def glue(self, includes):
@@ -1816,7 +1949,7 @@ def generate(library, db):
         skipped.extend(f'{q}::{n}: field left at its default: {why}' for n, why in g.structs[q].omitted)
     outputs = {
         f'include/kiln/{LIB.name}.h': g.header(),
-        f'include/kiln/{LIB.name}.hpp': g.cpp_header(),
+        f'include/kiln/{LIB.hpp}.hpp': g.cpp_header(),
         f'bindings/rust/kiln/src/{LIB.rust}.rs': g.rust_module(),
         f'{LIB.glue}.gen.cpp': g.glue(headers),
         f'{LIB.glue}.skipped.txt': '\n'.join(skipped) + '\n',
