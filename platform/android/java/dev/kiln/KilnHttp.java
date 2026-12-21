@@ -18,6 +18,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.ConnectException;
 import java.net.HttpURLConnection;
+import java.net.Inet6Address;
+import java.net.InetAddress;
 import java.net.MalformedURLException;
 import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
@@ -61,25 +63,25 @@ final class KilnHttp {
             if (KilnHttpEngine.available()) {
                 return KilnHttpEngine.execute(call, method, url, headers, body, bodyFile, responseFile, connectTimeoutMs, readTimeoutMs, streamResponse);
             }
-            connection = (HttpURLConnection) target.openConnection();
-            sCalls.put(call, connection);
-            connection.setConnectTimeout(connectTimeoutMs);
-            connection.setReadTimeout(readTimeoutMs);
-            // One exchange: net::Fetch follows redirects (HttpURLConnection does not cross http
-            // and https) and retries.
-            connection.setInstanceFollowRedirects(false);
-            connection.setRequestMethod(method);
-            connection.setUseCaches(false);
-            for (int i = 0; i + 1 < headers.length; i += 2) connection.addRequestProperty(headers[i], headers[i + 1]);
+            // HttpURLConnection waits out the connect timeout on each address in turn, IPv6 first:
+            // a short wait on each finds the one that answers when IPv6 does not work. When none
+            // does, the network is slow and gets the whole timeout.
+            boolean quick = (connectTimeoutMs == 0 || connectTimeoutMs > QUICK_CONNECT_MS) && bothFamilies(target.getHost());
+            connection = open(call, target, method, headers, body, bodyFile, quick ? QUICK_CONNECT_MS : connectTimeoutMs, readTimeoutMs);
+            if (quick) {
+                try {
+                    connection.connect();
+                } catch (SocketTimeoutException e) {
+                    if (sCalls.get(call) != connection) return error("Cancelled", "cancelled");
+                    connection.disconnect();
+                    connection = open(call, target, method, headers, body, bodyFile, connectTimeoutMs, readTimeoutMs);
+                }
+            }
             if (body != null || bodyFile != null) {
-                connection.setDoOutput(true);
                 if (body != null) {
-                    connection.setFixedLengthStreamingMode(body.length);
                     try (OutputStream out = connection.getOutputStream()) { out.write(body); }
                 } else {
-                    File file = new File(bodyFile);
-                    connection.setFixedLengthStreamingMode(file.length());
-                    try (InputStream in = new FileInputStream(file); OutputStream out = connection.getOutputStream()) {
+                    try (InputStream in = new FileInputStream(bodyFile); OutputStream out = connection.getOutputStream()) {
                         byte[] buffer = new byte[16384];
                         for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
                     }
@@ -141,10 +143,42 @@ final class KilnHttp {
         }
     }
 
+    private static final int QUICK_CONNECT_MS = 500;
+
+    private static boolean bothFamilies(String host) throws UnknownHostException {
+        boolean four = false, six = false;
+        for (InetAddress address : InetAddress.getAllByName(host)) {
+            if (address instanceof Inet6Address) six = true;
+            else four = true;
+        }
+        return four && six;
+    }
+
+    /** The request, not connected yet. */
+    private static HttpURLConnection open(long call, URL target, String method, String[] headers, byte[] body, String bodyFile,
+                                          int connectTimeoutMs, int readTimeoutMs) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) target.openConnection();
+        sCalls.put(call, connection);
+        connection.setConnectTimeout(connectTimeoutMs);
+        connection.setReadTimeout(readTimeoutMs);
+        // One exchange: net::Fetch follows redirects (HttpURLConnection does not cross http
+        // and https) and retries.
+        connection.setInstanceFollowRedirects(false);
+        connection.setRequestMethod(method);
+        connection.setUseCaches(false);
+        for (int i = 0; i + 1 < headers.length; i += 2) connection.addRequestProperty(headers[i], headers[i + 1]);
+        if (body != null || bodyFile != null) {
+            connection.setDoOutput(true);
+            if (body != null) connection.setFixedLengthStreamingMode(body.length);
+            else connection.setFixedLengthStreamingMode(new File(bodyFile).length());
+        }
+        return connection;
+    }
+
     /** Interrupts the call's connection (from any thread). */
     static void cancel(long call) {
         if (KilnHttpEngine.available() && KilnHttpEngine.cancel(call)) return;
-        HttpURLConnection connection = sCalls.get(call);
+        HttpURLConnection connection = sCalls.remove(call);
         if (connection != null) {
             // Closing a socket is network work to StrictMode: not on the caller's (main) thread.
             new Thread(connection::disconnect, "kiln-http-cancel").start();
