@@ -41,6 +41,10 @@ pub fn desktop(app: &Project, debug: bool) -> Result<PathBuf> {
     Tree::open(Target::Desktop, Some(app))?.build_app(app, if debug { "debug" } else { "built" })
 }
 
+pub fn strip(library: &Path, to: &Path) -> Result<()> {
+    ui::output(Command::new(env::Android::find()?.llvm("llvm-strip")).arg("--strip-unneeded").arg(library).arg("-o").arg(to)).map(drop)
+}
+
 fn copy_out(from: &Path, to: &Path) -> Result<()> {
     if let Some(dir) = to.parent() {
         std::fs::create_dir_all(dir)?;
@@ -49,14 +53,30 @@ fn copy_out(from: &Path, to: &Path) -> Result<()> {
 }
 
 /// Runs the app's own Gradle build and copies the file it makes to out.
-fn gradle(app: &Project, options: &Options, bundle: bool, out: &Path) -> Result<()> {
+fn gradle(app: &Project, options: &Options, abis: &[Abi], bundle: bool, out: &Path) -> Result<()> {
     let variant = if options.debug { "debug" } else { "release" };
     let (task, folder, extension) = if bundle { ("bundle", "bundle", "aab") } else { ("assemble", "apk", "apk") };
+    // A debug library is kiln's own build, whose functions hot reload can replace.
+    let given = if options.debug && std::fs::read_to_string(app.dir.join("build.gradle.kts"))?.contains("KILN_LIBRARIES") {
+        let dir = env::root().join("build/pack").join(&app.app.package).join("gradle");
+        let _ = std::fs::remove_dir_all(&dir); // another device's ABI
+        for (abi, library) in libraries(app, options, abis)? {
+            let to = dir.join(abi.name());
+            std::fs::create_dir_all(&to)?;
+            strip(&library, &to.join(format!("lib{}.so", app.app.name)))?;
+        }
+        Some(dir)
+    } else {
+        None
+    };
     ui::status(format!("Building {} with Gradle", app.app.name));
     pack::debug_keystore()?;
     let mut command = Command::new(app.dir.join("gradlew"));
     command.current_dir(&app.dir).arg("-q").arg(format!("{task}{}", if options.debug { "Debug" } else { "Release" }))
         .env("KILN_ROOT", env::root()).env("KILN_NDK", env::ndk_dir()).env("ANDROID_HOME", env::sdk_dir());
+    if let Some(dir) = given {
+        command.env("KILN_LIBRARIES", dir);
+    }
     if let (Some(store), Some(alias)) = (&options.signing.keystore, &options.signing.key_alias) {
         command.env("KILN_KEYSTORE", store.canonicalize().with_context(|| format!("no keystore {}", store.display()))?).env("KILN_KEY_ALIAS", alias);
     }
@@ -70,7 +90,7 @@ fn gradle(app: &Project, options: &Options, bundle: bool, out: &Path) -> Result<
 pub fn apk(app: &Project, options: &Options, abis: &[Abi], out: Option<&Path>) -> Result<PathBuf> {
     let out = out.map(Path::to_path_buf).unwrap_or_else(|| app.output("apk"));
     if app.is_gradle() {
-        gradle(app, options, false, &out)?;
+        gradle(app, options, abis, false, &out)?;
     } else {
         let libraries = libraries(app, options, abis)?;
         Package { project: app, libraries, debug: options.debug, signing: options.signing.clone() }.apk(&out)?;
@@ -81,7 +101,7 @@ pub fn apk(app: &Project, options: &Options, abis: &[Abi], out: Option<&Path>) -
 pub fn bundle(app: &Project, options: &Options, abis: &[Abi], out: Option<&Path>) -> Result<PathBuf> {
     let out = out.map(Path::to_path_buf).unwrap_or_else(|| app.output("aab"));
     if app.is_gradle() {
-        gradle(app, options, true, &out)?;
+        gradle(app, options, abis, true, &out)?;
     } else {
         let libraries = libraries(app, options, abis)?;
         ui::status("Packing the bundle");

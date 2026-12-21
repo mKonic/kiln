@@ -69,12 +69,14 @@ namespace kiln::connect {
             }
             return name;
         }
-        std::string CacheFolder() {
-            const std::string folder = "/data/user/" + std::to_string(getuid() / 100000) + "/" + ProcessName() + "/code_cache/kiln";
+        std::string DataFolder() { return "/data/user/" + std::to_string(getuid() / 100000) + "/" + ProcessName(); }
+        // Installing an APK empties the code cache, but not the cache.
+        std::string LibraryFile(std::string_view name) {
+            const std::string folder = DataFolder() + "/code_cache/kiln";
             mkdir(folder.c_str(), 0700);
-            return folder;
+            return folder + "/lib" + std::string(name) + ".so";
         }
-        std::string StateFile() { return CacheFolder() + "/state"; }
+        std::string StateFile() { return DataFolder() + "/cache/kiln.state"; }
 #else
         const char* Socket() { return std::getenv("KILN_CONNECT"); }
         std::string StateFile() { return std::string(Socket()) + ".state"; }
@@ -127,7 +129,7 @@ namespace kiln::connect {
             if (method == "library") {
                 // KilnLibrary loads it at the next start.
                 const auto end = std::min(argument.find('\n'), argument.size());
-                const std::string file = CacheFolder() + "/lib" + std::string(argument.substr(0, end)) + ".so";
+                const std::string file = LibraryFile(argument.substr(0, end));
                 return WriteFile(file, argument.substr(std::min(end + 1, argument.size()))) ? "ok\n" : "error\nthe library could not be written";
             }
 #endif

@@ -264,7 +264,7 @@ impl Package<'_> {
             let name = format!("lib/{}/lib{}.so", abi.name(), self.project.app.name);
             let stripped = self.staging().join(&name);
             Inputs::default().path(library).make(&stripped, || {
-                ui::output(Command::new(android.llvm("llvm-strip")).arg("--strip-unneeded").arg(library).arg("-o").arg(&stripped)).map(drop)
+                crate::build::strip(library, &stripped)
             })?;
             code.push((name, stripped));
         }

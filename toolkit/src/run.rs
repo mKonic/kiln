@@ -34,7 +34,7 @@ impl Run {
     pub fn run(self) -> Result<()> {
         let app = Project::find(self.app.as_deref())?;
         let device = match device::choose(self.device.as_deref())? {
-            place if !self.release && !self.detach && !app.is_gradle() => return Live::run(app, place),
+            place if !self.release && !self.detach => return Live::run(app, place),
             Place::Desktop => {
                 let program = build::desktop(&app, !self.release)?;
                 ui::status(format!("Running {}", app.app.name));
@@ -69,7 +69,7 @@ pub fn start(app: &Project, device: &Device) -> Result<()> {
     if !started.contains("Status: ok") {
         bail!("{} did not start\n{}", app.app.name, started.trim());
     }
-    let time = started.lines().find_map(|l| l.trim().strip_prefix("TotalTime: ")?.parse::<u32>().ok());
+    let time = started.lines().find_map(|l| l.trim().strip_prefix("TotalTime: ")?.parse::<u32>().ok()).filter(|t| *t > 0);
     ui::result(json!({ "event": "started", "package": app.app.package, "device": device.serial, "milliseconds": time }),
         format!("{} started{}", app.app.label, time.map(|t| format!(" in {t} ms")).unwrap_or_default()));
     Ok(())

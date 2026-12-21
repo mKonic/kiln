@@ -13,7 +13,6 @@ use serde_json::json;
 use crate::build::{self, Options};
 use crate::cmake::{Target, Tree};
 use crate::device::{Device, Place};
-use crate::env::Android;
 use crate::hot::connect::Connection;
 use crate::hot::{self, Outcome, Session};
 use crate::project::Project;
@@ -53,7 +52,7 @@ fn times(dir: &Path) -> HashMap<PathBuf, SystemTime> {
         for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
             let name = entry.file_name();
             // Hidden files and an editor's own; what builds make.
-            if name.to_string_lossy().starts_with('.') || name.to_string_lossy().ends_with('~') || name == "build" {
+            if name.to_string_lossy().starts_with('.') || name.to_string_lossy().ends_with('~') || name == "build" || name == "local.properties" {
                 continue;
             }
             let Ok(about) = entry.metadata() else { continue };
@@ -207,7 +206,7 @@ impl Live {
                     Some(session) if code_only => {
                         let library = &build::libraries(&self.app, &options, &[abi])?[0].1;
                         let stripped = library.with_extension("stripped");
-                        ui::output(Command::new(Android::find()?.llvm("llvm-strip")).arg("--strip-unneeded").arg(library).arg("-o").arg(&stripped))?;
+                        build::strip(library, &stripped)?;
                         session.library(&self.app.app.name, &stripped).is_ok()
                     }
                     _ => false,

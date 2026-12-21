@@ -4,6 +4,8 @@ plugins { id("com.android.application") version "9.4.1" }
 
 // The kiln checkout this sample builds against (samples/bridge sits inside it).
 val kilnRoot = file(System.getenv("KILN_ROOT") ?: "../..")
+// kiln run builds the library itself, to put changed C++ into the running app.
+val kilnLibraries: String? = System.getenv("KILN_LIBRARIES")
 
 android {
     namespace = "dev.kiln.bridgesample"
@@ -21,13 +23,15 @@ android {
         // kiln's CMake builds this app's library (bridge, from CMakeLists.txt) and nothing else.
         externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static"); targets += listOf("bridge") } }
     }
-    // kiln needs CMake 3.24+, newer than the SDK's: the one on PATH (KILN_CMAKE_VERSION
-    // overrides), which AGP finds there when the SDK has no such version.
-    externalNativeBuild {
-        cmake {
-            path = kilnRoot.resolve("CMakeLists.txt")
-            version = System.getenv("KILN_CMAKE_VERSION") ?: providers.exec { commandLine("cmake", "--version") }
-                .standardOutput.asText.get().lineSequence().first().removePrefix("cmake version ").trim()
+    if (kilnLibraries == null) {
+        // kiln needs CMake 3.24+, newer than the SDK's: the one on PATH (KILN_CMAKE_VERSION
+        // overrides), which AGP finds there when the SDK has no such version.
+        externalNativeBuild {
+            cmake {
+                path = kilnRoot.resolve("CMakeLists.txt")
+                version = System.getenv("KILN_CMAKE_VERSION") ?: providers.exec { commandLine("cmake", "--version") }
+                    .standardOutput.asText.get().lineSequence().first().removePrefix("cmake version ").trim()
+            }
         }
     }
     sourceSets {
@@ -37,6 +41,7 @@ android {
             res.directories.add(kilnRoot.resolve("platform/android/res").path)   // kiln's (widget layouts)
             res.directories.add("res")
             assets.directories.add("assets")
+            kilnLibraries?.let { jniLibs.directories.add(it) }
         }
         // kiln dev lint: every permission kiln's optional features use.
         if (providers.gradleProperty("kilnLint").isPresent)

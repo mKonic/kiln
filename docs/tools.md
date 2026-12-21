@@ -47,8 +47,7 @@ bundletool, downloaded once to `~/.cache/kiln` and checked against its checksum,
 
 While `kiln run` is running, save a file and the change is in the app about half a second later.
 The app keeps running, with everything it remembers: a half-filled form stays half filled. It
-works on a device and on the desktop, for code in C++ and in C. An app with its own Gradle
-build (`--jvm`) is built and started once: run it again after a change.
+works on a device and on the desktop, for code in C++ and in C.
 
 | Key | Does |
 |---|---|
@@ -66,6 +65,7 @@ with its [saveable state](composables.md):
 * `kiln_main` itself (what it composes can change)
 * `kiln.toml`, resources and assets
 * files with `thread_local` variables
+* the Kotlin or Java of an app with a Gradle build (`--jvm`)
 
 What has run already does not run again: a value given to `RememberState` is its first value, so
 a new one shows after `R`. The same goes for `LaunchedEffect`, unless its keys change.
