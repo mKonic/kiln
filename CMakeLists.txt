@@ -127,14 +127,16 @@ target_compile_options(kiln_sqlite3 PRIVATE -w)
 file(GLOB_RECURSE KILN_SQLITE_SOURCES CONFIGURE_DEPENDS sqlite/src/*.cpp)
 add_library(kiln_sqlite STATIC ${KILN_SQLITE_SOURCES})
 target_include_directories(kiln_sqlite PUBLIC sqlite/src)
-target_link_libraries(kiln_sqlite PUBLIC kiln_core kiln_sqlite3)
+target_link_libraries(kiln_sqlite PUBLIC kiln_foundation kiln_sqlite3)
 target_compile_options(kiln_sqlite PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 
-# paging: paging-common and paging-compose (PagingSource, Pager, CachedIn, LazyPagingItems);
-# header-only templates over the item type.
-add_library(kiln_paging INTERFACE)
-target_include_directories(kiln_paging INTERFACE paging/src)
-target_link_libraries(kiln_paging INTERFACE kiln_core)
+# paging: paging-common and paging-compose (PagingSource, Pager, CachedIn, LazyPagingItems):
+# templates over the item type, and the forms other languages use.
+file(GLOB_RECURSE KILN_PAGING_SOURCES CONFIGURE_DEPENDS paging/src/*.cpp)
+add_library(kiln_paging STATIC ${KILN_PAGING_SOURCES})
+target_include_directories(kiln_paging PUBLIC paging/src)
+target_link_libraries(kiln_paging PUBLIC kiln_foundation)
+target_compile_options(kiln_paging PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 
 file(GLOB_RECURSE MCU_SOURCES CONFIGURE_DEPENDS vendor/material-color-utilities/cpp/*.cc)
 add_library(mcu STATIC ${MCU_SOURCES})

@@ -10,6 +10,12 @@ kiln-sys = { path = "../kiln-sys" }
 [features]
 # Glass controls (the glass module). An app that turns this on is linked with kiln_glass.
 glass = ["kiln-sys/glass"]
+# Screens and the way between them (the navigation module), a database, lists that load page by
+# page, and constraint and motion layouts. Each links the part of kiln of its name.
+navigation = ["kiln-sys/navigation"]
+database = ["kiln-sys/database"]
+paging = ["kiln-sys/paging"]
+constraint = ["kiln-sys/constraint"]
 
 [[example]]
 name = "notes"

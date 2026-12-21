@@ -285,7 +285,10 @@ namespace kiln::test {
             m_Composition->Provide(ui::LocalConfiguration, config, [this, density, content] {
                 // The test activity hosts the content WRAP_CONTENT: it measures with loose
                 // constraints (up to the window) and sits at the top start.
-                m_Composition->Provide(ui::LocalDensity, density, [content] { foundation::Box({}, ui::Alignment::TopStart(), false, content); });
+                m_Composition->Provide(ui::LocalDensity, density, [this, content] {
+                    m_Composition->Provide(lifecycle::LocalViewModelStoreOwner, lifecycle::ViewModelStoreOwnerPtr(m_Models),
+                                           [content] { foundation::Box({}, ui::Alignment::TopStart(), false, content); });
+                });
             });
         });
         // setContent composes now (composeInitial), whatever the clock.

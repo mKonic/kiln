@@ -5,7 +5,7 @@ kiln has three ways in:
 | API | Header | For |
 |---|---|---|
 | C++ | `kiln/kiln.hpp` and the module headers | Apps built in the kiln tree, with the whole toolkit |
-| C | `kiln/kiln.h`, `kiln/kiln_base.h`, `kiln/kiln_m3.h` | C, other languages, and apps built against the AAR |
+| C | `kiln/kiln.h`, `kiln/kiln_base.h`, `kiln/kiln_m3.h`, and [one per library](#screens-data-pages-and-constraints) | C, other languages, and apps built against the AAR |
 | kiln++ | `kiln/kilnpp.hpp`, `kiln/kiln_m3.hpp` | C++ apps, in the style of the Rust crate; works against the AAR |
 
 The C API and kiln++ are what the [AAR](android.md#build-with-gradle) ships. They cover
@@ -223,10 +223,12 @@ C++ files of the app's own. For Android, install Rust's targets once:
 rustup target add aarch64-linux-android x86_64-linux-android
 ```
 
-[Glass controls](glass.md) are a feature of the crate, which also links their library:
+[Glass controls](glass.md), [navigation, the database, paging and constraint
+layouts](#screens-data-pages-and-constraints) are features of the crate, which also link their
+libraries:
 
 ```toml
-kiln = { path = "...", features = ["glass"] }
+kiln = { path = "...", features = ["glass", "navigation", "database", "paging", "constraint"] }
 ```
 
 While `kiln run` is running, a saved change builds the app and starts it again with its
@@ -301,3 +303,301 @@ fn content() {
 * In Rust, a function whose last parameters have defaults comes twice: `fade_in()` and
   `fade_in_with(..)` with all of them.
 * Settings that remember something (gestures, drag and drop) take a key in C.
+
+## Screens, data, pages and constraints
+
+What an app adds with a library of its own is there from C, kiln++ and Rust as well:
+
+| For | C++ `LIBS` | C | kiln++ | Rust feature and module |
+|---|---|---|---|---|
+| [Navigation](navigation.md) | `kiln_navigation` | `kiln/kiln_nav.h` | `kiln/kiln_nav.hpp`, `kpp::nav` | `navigation`, `kiln::nav` |
+| [A database](data.md#sqlite) | `kiln_sqlite` | `kiln/kiln_db.h` | `kiln/kilnpp_db.hpp`, `kpp::db` | `database`, `kiln::db` |
+| [Paging](data.md#paging) | `kiln_paging` | `kiln/kiln_paging.h` | `kiln/kilnpp_paging.hpp`, `kpp::paging` | `paging`, `kiln::paging` |
+| [Constraint layouts](layout.md#constraintlayout) | `kiln_constraintlayout` | `kiln/kiln_constraint.h` | `kiln/kiln_constraint.hpp`, `kpp::constraint` | `constraint`, `kiln::constraint` |
+
+In the AAR they are in `kiln`, except the database, which is in `kiln_sqlite3`: add
+`kiln::kiln_sqlite3` to the app's libraries.
+
+### Navigation
+
+```rust
+use kiln::nav::{self, *};
+use kiln::*;
+
+fn app() {
+    let nav = nav::remember_controller();
+    nav::host(nav, "home", move |screens| {
+        screens.composable("home", move |_| text("Open note 42").on_click(move || nav.navigate("note/42")));
+        screens.composable_with("note/{id}", move |note| {
+            text(format!("Note {}", note.get_long("id"))).on_click(move || { nav.pop_back_stack(); })
+        }, DestinationOptions::new().arguments([Argument::new().name("id").type_(nav::Type::Long)]));
+    });
+}
+```
+
+```cpp
+#include <kiln/kiln_nav.hpp>
+
+void app() {
+    namespace nav = kpp::nav;
+    auto controller = nav::remember_controller();
+    nav::host(controller, "home", [=](nav::Graph screens) {
+        screens.composable("home", [=](nav::Entry) {
+            kpp::text("Open note 42").on_click([=] { controller.navigate("note/42"); });
+        });
+        screens.composable("note/{id}", [](nav::Entry note) {
+            kpp::text("Note " + std::to_string(note.get_long("id")));
+        }, nav::DestinationOptions().arguments({ nav::Argument().name("id").type(KILN_NAV_TYPE_LONG) }));
+    });
+}
+```
+
+```c
+#include <kiln/kiln_nav.h>
+
+#include <stdio.h>
+
+static void home(void* nav, kiln_nav_entry* entry) {
+    (void)nav;
+    (void)entry;
+    kiln_basic_text(KILN_HERE, "Home", NULL, NULL, NULL);
+}
+static void note(void* nav, kiln_nav_entry* entry) {
+    (void)nav;
+    char title[32];
+    snprintf(title, sizeof title, "Note %lld", (long long)kiln_nav_entry_get_long(entry, "id", 0));
+    kiln_basic_text(KILN_HERE, title, NULL, NULL, NULL);
+}
+static void screens(void* nav, kiln_nav_graph* graph) {
+    kiln_nav_fn_entry h = { home, nav, NULL }, n = { note, nav, NULL };
+    kiln_nav_graph_composable(graph, "home", h, NULL);
+    kiln_nav_argument id;
+    kiln_nav_argument_init(&id);
+    id.name = "id";
+    id.type = KILN_NAV_TYPE_LONG;
+    kiln_nav_destination_options options;
+    kiln_nav_destination_options_init(&options);
+    options.arguments = &id;
+    options.arguments_count = 1;
+    kiln_nav_graph_composable(graph, "note/{id}", n, &options);
+}
+static void app(void* user) {
+    (void)user;
+    kiln_nav_controller* nav = kiln_nav_remember_controller(KILN_HERE);
+    kiln_nav_fn_graph graph = { screens, nav, NULL };
+    kiln_nav_host(KILN_HERE, nav, "home", graph, NULL, NULL);   /* later: kiln_nav_controller_navigate(nav, "note/42", NULL) */
+}
+```
+
+* A screen gives a value back with `set_result(name, value)` before it is popped. The screen it
+  returns to reads it with `result(name)`.
+* `NavigateOptions`, `HostOptions` and `DestinationOptions` have what the C++ options have: one copy
+  on top, popping up to a route, transitions, deep links.
+
+### A database
+
+Work is given as a function over a connection and runs on another thread. It must not touch content
+or states. Its result comes back on the main thread.
+
+```rust
+use kiln::db::{self, *};
+use kiln::*;
+
+fn open() -> Database {
+    Database::open(db::Options::new().name("notes.db").version(1).on_create(|c| {
+        c.execute("CREATE TABLE note (id INTEGER PRIMARY KEY, title TEXT NOT NULL)", &[])
+    }))
+}
+
+fn notes(db: &Database) {
+    let titles = db::remember_query(db, &["note"], |c| c.query("SELECT title FROM note", &[], |row| row.get::<String>(0)));
+    let count = titles.get().map_or(0, |t| t.len());
+    let db = db.clone();
+    text(format!("{count} notes")).on_click(move || {
+        db.write(|c| c.execute("INSERT INTO note (title) VALUES (?)", &[&"Milk"]), |result| if let Err(e) = result { log!(Error, "Notes", "{e}") })
+    });
+}
+```
+
+```cpp
+#include <kiln/kilnpp_db.hpp>
+
+namespace db = kpp::db;
+
+db::Database open_notes() {
+    return db::open(db::Options().name("notes.db").version(1).on_create([](db::Connection c) {
+        c.execute("CREATE TABLE note (id INTEGER PRIMARY KEY, title TEXT NOT NULL)");
+    }));
+}
+
+void notes(db::Database notes) {
+    auto titles = db::remember_query<std::vector<std::string>>(notes, { "note" }, [](db::Connection c) {
+        return db::rows(db::prepare(c, "SELECT title FROM note"), [](db::Statement row) { return row.get_text(0); });
+    });
+    kpp::text(std::to_string(titles ? titles->size() : 0) + " notes").on_click([=] {
+        notes.write([](db::Connection c) { db::prepare(c, "INSERT INTO note (title) VALUES (?)", "Milk").step(); });
+    });
+}
+```
+
+```c
+#include <kiln/kiln_db.h>
+
+#include <stdlib.h>
+
+static void insert(void* title, kiln_db_connection* c) {
+    kiln_db_statement* s = kiln_db_connection_prepare(c, "INSERT INTO note (title) VALUES (?)");
+    kiln_db_statement_bind_text(s, 1, title);
+    kiln_db_statement_step(s);
+}
+static void inserted(void* user, const char* error) { (void)user; (void)error; /* "" when it worked */ }
+
+void add_note(kiln_db_database* db, char* title /* malloc'd: freed when the work is done */) {
+    kiln_db_fn_connection work = { insert, title, free };
+    kiln_fn_str done = { inserted, NULL, NULL };
+    kiln_db_database_write(db, work, done);
+}
+```
+
+* A write is one transaction. The first error is kept, the calls after it do nothing, and the write
+  is rolled back. In Rust `?` ends the work early.
+* `remember_query` (C: `kiln_db_observe`) reads again after each write that changes one of the
+  tables. Give what else the query uses as its input: it starts again when that changes.
+* Opening is cheap, and the first work makes the file. A Rust `Database` closes when its last clone is
+  gone. In C and kiln++ call `kiln_db_database_close`, `close()`.
+
+### Paging
+
+A function loads one page: it is given the page's key, and gives the items and the keys around it.
+It may finish later, from any thread.
+
+```rust
+use kiln::paging::{self, Load};
+use kiln::*;
+
+fn notes() {
+    let notes = paging::remember_items(paging::Config::new().page_size(30), |load: Load<String>| {
+        let page: usize = load.key().map_or(0, |k| k.parse().unwrap());
+        std::thread::spawn(move || {
+            let items = (0..load.size()).map(|i| format!("Note {i} of page {page}")).collect::<Vec<_>>();
+            load.finish(items, None, Some(&(page + 1).to_string()));
+        });
+    });
+    lazy_column(move |list| list.items(notes.count(), |i| i as i64, move |i| match notes.get(i) {
+        Some(note) => text(note.as_str()),
+        None => text("..."),
+    }));
+}
+```
+
+```cpp
+#include <kiln/kilnpp_paging.hpp>
+
+#include <thread>
+
+void notes() {
+    auto notes = kpp::paging::remember_list<std::string>(kpp::paging::Config().page_size(30), [](kpp::paging::Page<std::string> page) {
+        std::thread([page] {
+            const int n = page.key() ? std::stoi(*page.key()) : 0;
+            page.finish({ "First of page " + std::to_string(n) }, {}, std::to_string(n + 1));
+        }).detach();
+    });
+    kpp::lazy_column([=](kpp::LazyScope list) {
+        list.items(notes.count(), [=](int i) {
+            auto note = notes.get(i);
+            kpp::text(note ? *note : "...");
+        });
+    });
+}
+```
+
+* Items are of any type in kiln++ and Rust. In C each is an `int64_t` (an index, or a pointer cast to
+  one), with a function that is called when it is no longer used. 0 is a placeholder.
+* `status` says whether a side is loading, failed or at its end; `retry` loads again what failed, and
+  `refresh` everything.
+
+### Constraint layouts
+
+The constraints name their elements, and `layout_id` gives an element its name.
+
+```rust
+use kiln::constraint::{self, *};
+use kiln::*;
+
+fn contact() {
+    let places = constraint::remember_set(|c| {
+        c.constrain("photo", |i| {
+            i.link(Edge::Start, "parent", Edge::Start);
+            i.link(Edge::Top, "parent", Edge::Top);
+        });
+        c.constrain("name", |i| {
+            i.link_with(Edge::Start, "photo", Edge::End, 16, 0);
+            i.center_vertically("photo");
+        });
+    }, 0);
+    constraint::layout(places).content(|| {
+        spacer().layout_id("photo").size(48, 48).background(argb(0xff6750a4));
+        text("Ada").layout_id("name");
+    });
+}
+```
+
+```cpp
+#include <kiln/kiln_constraint.hpp>
+
+void contact() {
+    namespace constraint = kpp::constraint;
+    auto places = constraint::remember_set([](constraint::Scope c) {
+        c.constrain("photo", [](constraint::Item i) {
+            i.link(KILN_CONSTRAINT_EDGE_START, "parent", KILN_CONSTRAINT_EDGE_START);
+            i.link(KILN_CONSTRAINT_EDGE_TOP, "parent", KILN_CONSTRAINT_EDGE_TOP);
+        });
+        c.constrain("name", [](constraint::Item i) {
+            i.link(KILN_CONSTRAINT_EDGE_START, "photo", KILN_CONSTRAINT_EDGE_END, 16);
+            i.center_vertically("photo");
+        });
+    }, kpp::Key(0));
+    constraint::layout(places).content([] {
+        kpp::spacer().layout_id("photo").size(48).background(0xff6750a4);
+        kpp::text("Ada").layout_id("name");
+    });
+}
+```
+
+Guidelines, barriers, chains, flows and grids are functions of the same scope. `remember_json_set`
+reads constraints from JSON5, and `motion_layout`, `remember_scene` and `scene_layout` move between
+sets of them.
+
+## View models and the lifecycle
+
+A view model keeps what a screen works with through a change of configuration, and while the screen
+is on the back stack:
+
+```rust
+use kiln::*;
+use std::cell::Cell;
+
+struct Notes { opened: Cell<i32> }
+
+fn screen() {
+    let notes = view_model("notes", |saved| Notes { opened: Cell::new(saved.get("opened").map_or(0, |n| n.parse().unwrap())) });
+    while_started(0, || log!(Info, "Notes", "shows"), || log!(Info, "Notes", "does not show"));
+    text(format!("{}", notes.opened.get()));
+}
+```
+
+```cpp
+#include <kiln/kilnpp.hpp>
+
+struct Notes { int opened = 0; };
+
+void screen() {
+    auto notes = kpp::view_model<Notes>("notes", [](kpp::SavedTexts saved) { return Notes{ std::stoi(saved.get("opened").value_or("0")) }; });
+    kpp::while_started(kpp::Key(0), [] { /* shows */ }, [] { /* does not show */ });
+    kpp::text(std::to_string(notes->opened));
+}
+```
+
+`saved` holds texts by name that also come back when the system ended the app in the background: set
+them as they change. In C, `kiln_remember_view_model` keeps an `int64_t`, a pointer cast to one, and
+calls `clear` with it at the end.

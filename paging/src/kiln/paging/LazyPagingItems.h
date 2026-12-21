@@ -71,7 +71,7 @@ namespace kiln::paging {
     namespace detail {
         // Keeps the items alive for as long as the task runs.
         template<typename T>
-        rt::Task<> HoldTask(std::shared_ptr<LazyPagingItems<T>> held, rt::Task<> task) {
+        rt::Task<> HoldTask([[maybe_unused]] std::shared_ptr<LazyPagingItems<T>> held, rt::Task<> task) {
             co_await std::move(task);
         }
     }

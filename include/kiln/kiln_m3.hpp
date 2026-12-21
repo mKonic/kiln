@@ -189,8 +189,8 @@ namespace kpp::m3 {
         operator kiln_m3_date_picker_formatter*() const { return m_H; }
         kiln_m3_date_picker_formatter* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
-        std::string format_month_year(kiln_opt_i64 month_millis, kpp::Str locale) const;
-        std::string format_date(kiln_opt_i64 date_millis, kpp::Str locale, bool for_content_description) const;
+        std::optional<std::string> format_month_year(kiln_opt_i64 month_millis, kpp::Str locale) const;
+        std::optional<std::string> format_date(kiln_opt_i64 date_millis, kpp::Str locale, bool for_content_description) const;
     private:
         kiln_m3_date_picker_formatter* m_H;
     };
@@ -693,8 +693,8 @@ namespace kpp::m3 {
     inline void CarouselState::animate_scroll_to_item(int32_t item, const kiln_anim_spec* animation_spec, kpp::Callback<kiln_fn> done) const { kiln_m3_carousel_state_animate_scroll_to_item(m_H, item, animation_spec, done.release()); }
     inline kiln_pager_state* CarouselState::pager_state() const { return kiln_m3_carousel_state_pager_state(m_H); }
     inline kiln_pager_state* CarouselState::pager_state_2() const { return kiln_m3_carousel_state_pager_state_2(m_H); }
-    inline std::string DatePickerFormatter::format_month_year(kiln_opt_i64 month_millis, kpp::Str locale) const { return std::string(kpp::detail::Nz(kiln_m3_date_picker_formatter_format_month_year(m_H, month_millis, locale.c_str()))); }
-    inline std::string DatePickerFormatter::format_date(kiln_opt_i64 date_millis, kpp::Str locale, bool for_content_description) const { return std::string(kpp::detail::Nz(kiln_m3_date_picker_formatter_format_date(m_H, date_millis, locale.c_str(), for_content_description))); }
+    inline std::optional<std::string> DatePickerFormatter::format_month_year(kiln_opt_i64 month_millis, kpp::Str locale) const { return kpp::detail::Opt(kiln_m3_date_picker_formatter_format_month_year(m_H, month_millis, locale.c_str())); }
+    inline std::optional<std::string> DatePickerFormatter::format_date(kiln_opt_i64 date_millis, kpp::Str locale, bool for_content_description) const { return kpp::detail::Opt(kiln_m3_date_picker_formatter_format_date(m_H, date_millis, locale.c_str(), for_content_description)); }
     inline kiln_opt_i64 DatePickerState::selected_date_millis() const { return kiln_m3_date_picker_state_selected_date_millis(m_H); }
     inline void DatePickerState::set_selected_date_millis(kiln_opt_i64 date_millis) const { kiln_m3_date_picker_state_set_selected_date_millis(m_H, date_millis); }
     inline int64_t DatePickerState::displayed_month_millis() const { return kiln_m3_date_picker_state_displayed_month_millis(m_H); }
@@ -919,13 +919,23 @@ namespace kpp::m3 {
 
     template<int = 0> class BasicAlertDialog : public kpp::Element<BasicAlertDialog<>> {
     public:
-        BasicAlertDialog(kpp::Built<kiln_dialog_properties> properties, const kpp::Key& key) : kpp::Element<BasicAlertDialog<>>(key) { m_properties = this->m_Keep.put(std::move(properties))->get(); }
-        ~BasicAlertDialog() { kiln_m3_basic_alert_dialog(this->m_Key, m_on_dismiss_request, this->m_M, m_properties, m_content); }
+        explicit BasicAlertDialog(const kpp::Key& key) : kpp::Element<BasicAlertDialog<>>(key) { kiln_dialog_properties_init(&m_properties); }
+        ~BasicAlertDialog() { kiln_m3_basic_alert_dialog(this->m_Key, m_on_dismiss_request, this->m_M, &m_properties, m_content); }
         BasicAlertDialog& on_dismiss_request(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_on_dismiss_request, std::move(v)); return *this; }
+        BasicAlertDialog& dismiss_on_back_press(bool v) { m_properties.dismiss_on_back_press = v; return *this; }
+        BasicAlertDialog& dismiss_on_click_outside(bool v) { m_properties.dismiss_on_click_outside = v; return *this; }
+        BasicAlertDialog& secure_policy(kiln_secure_flag_policy v) { m_properties.secure_policy = v; return *this; }
+        BasicAlertDialog& use_platform_default_width(bool v) { m_properties.use_platform_default_width = v; return *this; }
+        BasicAlertDialog& decor_fits_system_windows(bool v) { m_properties.decor_fits_system_windows = v; return *this; }
+        BasicAlertDialog& window_title(kpp::Words v) { m_properties.window_title = this->m_Keep.str(std::move(v)); return *this; }
+        BasicAlertDialog& blur_behind_radius(float v) { m_properties.blur_behind_radius = v; return *this; }
+        BasicAlertDialog& background_blur_radius(float v) { m_properties.background_blur_radius = v; return *this; }
+        BasicAlertDialog& scrim_alpha(float v) { m_properties.scrim_alpha = v; return *this; }
+        BasicAlertDialog& window_animations(bool v) { m_properties.window_animations = v; return *this; }
         BasicAlertDialog& content(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_fn m_on_dismiss_request{};
-        const kiln_dialog_properties* m_properties;
+        kiln_dialog_properties m_properties;
         kiln_fn m_content{};
     };
     template<int = 0> class AlertDialog : public kpp::Element<AlertDialog<>> {
@@ -4705,7 +4715,7 @@ namespace kpp::m3 {
 
     }
 
-    template<int = 0> elements::BasicAlertDialog<> basic_alert_dialog(kpp::Built<kiln_dialog_properties> properties, kpp::Key key = {}) { return elements::BasicAlertDialog<>(std::move(properties), key); }
+    template<int = 0> elements::BasicAlertDialog<> basic_alert_dialog(kpp::Key key = {}) { return elements::BasicAlertDialog<>(key); }
     template<int = 0> elements::AlertDialog<> alert_dialog(kpp::Callback<kiln_fn> confirm_button, kpp::Key key = {}) { return elements::AlertDialog<>(std::move(confirm_button), key); }
     template<int = 0> elements::TopAppBar<> top_app_bar(kpp::Callback<kiln_fn> title, kpp::Key key = {}) { return elements::TopAppBar<>(std::move(title), key); }
     template<int = 0> elements::CenterAlignedTopAppBar<> center_aligned_top_app_bar(kpp::Callback<kiln_fn> title, kpp::Key key = {}) { return elements::CenterAlignedTopAppBar<>(std::move(title), key); }

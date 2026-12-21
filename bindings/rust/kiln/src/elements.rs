@@ -128,12 +128,12 @@ pub trait CCallback: Copy { fn release(&mut self); }
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __kiln_element {
-    ($(#[$doc:meta])* $name:ident $func:ident($($a:ident: $at:ty),*) |$keep:ident| { $($f:ident: $ft:ty = $fe:expr),* $(,)? } |$s:ident| $show:expr) => {
+    ($(#[$doc:meta])* $name:ident $func:ident $(<$($g:ident),*>)? ($($a:ident: $at:ty),*) |$keep:ident| { $($f:ident: $ft:ty = $fe:expr),* $(,)? } |$s:ident| $show:expr) => {
         $(#[$doc])*
         pub struct $name { key: $crate::sys::kiln_key, modifier: $crate::Modifier, #[allow(dead_code)] keep: $crate::elements::Keep, $($f: $ft),* }
         $(#[$doc])*
         #[track_caller]
-        pub fn $func($($a: $at),*) -> $name {
+        pub fn $func $(<$($g: $crate::elements::Shown),*>)? ($($a: $at),*) -> $name {
             #[allow(unused_mut)]
             let mut $keep = $crate::elements::Keep::default();
             $(let $f: $ft = $fe;)*
@@ -691,7 +691,7 @@ impl LazyStaggeredGridScope {
     }
 }
 
-macro_rules! lazy { ($($(#[$doc:meta])* $name:ident $func:ident($($a:ident: $at:ty),*) $c:ident $opt:ident $init:ident $scope:ident $cb:ident;)*) => { $(
+macro_rules! lazy { ($($(#[$doc:meta])* $name:ident $func:ident $(<$($g:ident),*>)? ($($a:ident: $at:ty),*) $c:ident $opt:ident $init:ident $scope:ident $cb:ident;)*) => { $(
     element! {
         $(#[$doc])*
         $name $func($($a: $at,)* content: impl FnMut(&$scope) + 'static) |keep| {

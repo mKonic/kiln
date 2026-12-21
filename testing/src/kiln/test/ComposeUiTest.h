@@ -13,6 +13,7 @@
 // A failed assertion throws kiln::test::AssertionError, its message saying what was expected
 // and what the matching nodes look like (printToString).
 
+#include "kiln/lifecycle/ViewModelCompose.h"
 #include "kiln/runtime/ApplyObserver.h"
 #include "kiln/runtime/Task.h"
 #include "kiln/test/IdlingResource.h"
@@ -422,6 +423,12 @@ namespace kiln::test {
         ComposeUiTestOptions m_Options;
         MonospaceText m_DefaultText;
         ui::Owner m_Owner;
+        // The content's ViewModels, as the test activity's store has them.
+        struct Models final : lifecycle::ViewModelStoreOwner {
+            lifecycle::ViewModelStore store;
+            lifecycle::ViewModelStore& GetViewModelStore() override { return store; }
+        };
+        std::shared_ptr<Models> m_Models = std::make_shared<Models>();
         std::unique_ptr<rt::Composition> m_Composition;
         MainTestClock m_Clock{ *this };
         std::int64_t m_FrameNanos = 0;

@@ -34,6 +34,30 @@ pub mod material3;
 pub mod glass;
 #[cfg(feature = "glass")]
 pub mod glass_api;
+/// Screens and the way between them: a host shows the destination a controller is at.
+#[cfg(feature = "navigation")]
+pub mod nav { pub use crate::nav_api::*; }
+#[cfg(feature = "navigation")]
+#[doc(hidden)]
+pub mod nav_api;
+#[cfg(feature = "database")]
+pub mod db;
+#[cfg(feature = "database")]
+#[doc(hidden)]
+pub mod db_api;
+#[cfg(feature = "paging")]
+pub mod paging;
+#[cfg(feature = "paging")]
+#[doc(hidden)]
+pub mod paging_api;
+/// Constraint and motion layouts: elements placed by lines between them.
+#[cfg(feature = "constraint")]
+pub mod constraint { pub use crate::constraint_api::*; }
+#[cfg(feature = "constraint")]
+#[doc(hidden)]
+pub mod constraint_api;
+mod view_model;
+pub use view_model::view_model;
 // `use kiln::*` brings the settings glass adds.
 #[cfg(feature = "glass")]
 pub use glass::{Glass as _, Glassy as _};
@@ -142,7 +166,24 @@ __kiln_callback!(sys::kiln_fn_alarm, (name: *const std::ffi::c_char, payload: *c
 __kiln_callback!(sys::kiln_fn_worker, (name: *const std::ffi::c_char, input: *const std::ffi::c_char, attempt: i32, done: *mut sys::kiln_work_done) -> ());
 __kiln_callback!(sys::kiln_fn_biometric, (ok: bool, code: i32, msg: *const std::ffi::c_char) -> ());
 __kiln_callback!(sys::kiln_fn_int, (v: i32) -> ());
-__kiln_callback!(sys::kiln_fn_str, (s: *const ::std::ffi::c_char) -> ());
+// Texts come as `&str`.
+impl<F: FnMut(&str) -> R + 'static, R: elements::Shown> IntoCallback<sys::kiln_fn_str> for F {
+    fn into_callback(self) -> sys::kiln_fn_str {
+        unsafe extern "C" fn call<F: FnMut(&str) -> R, R>(u: *mut std::ffi::c_void, s: *const std::ffi::c_char) {
+            __guard(|| {
+                let s = if s.is_null() { Default::default() } else { unsafe { CStr::from_ptr(s) }.to_string_lossy() };
+                drop(unsafe { (*(u as *mut F))(&s) })
+            })
+        }
+        unsafe extern "C" fn drop_it<F>(u: *mut std::ffi::c_void) { drop(unsafe { Box::from_raw(u as *mut F) }) }
+        let mut c = sys::kiln_fn_str::default();
+        c.call = Some(call::<F, R>);
+        c.user = Box::into_raw(Box::new(self)) as *mut std::ffi::c_void;
+        c.drop = Some(drop_it::<F>);
+        c
+    }
+}
+__kiln_callback!(@release sys::kiln_fn_str);
 __kiln_callback!(sys::kiln_fn_camera_analyzer, (frame: *const sys::kiln_camera_analysis_frame) -> ());
 __kiln_callback!(sys::kiln_fn_camera_analyzer_with_metadata, (frame: *const sys::kiln_camera_analysis_frame, flash: i32) -> ());
 __kiln_callback!(sys::kiln_fn_camera_done, (error: *const ::std::ffi::c_char) -> ());
@@ -204,6 +245,8 @@ impl CStrBuf {
 pub(crate) fn from_c(s: *const std::ffi::c_char) -> String {
     if s.is_null() { String::new() } else { unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned() }
 }
+
+pub(crate) fn from_c_opt(s: *const std::ffi::c_char) -> Option<String> { (!s.is_null()).then(|| from_c(s)) }
 
 // --- Keys -----------------------------------------------------------------------------------
 
@@ -906,7 +949,7 @@ pub fn remember_camera(camera_id: &str, image_capture: bool, capture_mode: i32, 
 }
 fn camera_done(done: Option<impl FnMut(Option<String>) + 'static>) -> sys::kiln_fn_camera_done {
     match done {
-        Some(mut f) => (move |e: *const std::ffi::c_char| f(if e.is_null() { None } else { Some(from_c(e)) })).into_callback(),
+        Some(mut f) => (move |e: *const std::ffi::c_char| f(from_c_opt(e))).into_callback(),
         None => Default::default(),
     }
 }

@@ -47,87 +47,115 @@ crate::__kiln_callback!(sys::kiln_m3_fn_tooltip_scope, (a0: *mut sys::kiln_m3_to
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FontFamilyKind { Default, SansSerif, Serif, Monospace, Cursive, SystemName, Fonts }
 impl From<FontFamilyKind> for sys::kiln_font_family_kind { fn from(v: FontFamilyKind) -> Self { match v { FontFamilyKind::Default => Self::KILN_FONT_FAMILY_KIND_DEFAULT, FontFamilyKind::SansSerif => Self::KILN_FONT_FAMILY_KIND_SANS_SERIF, FontFamilyKind::Serif => Self::KILN_FONT_FAMILY_KIND_SERIF, FontFamilyKind::Monospace => Self::KILN_FONT_FAMILY_KIND_MONOSPACE, FontFamilyKind::Cursive => Self::KILN_FONT_FAMILY_KIND_CURSIVE, FontFamilyKind::SystemName => Self::KILN_FONT_FAMILY_KIND_SYSTEM_NAME, FontFamilyKind::Fonts => Self::KILN_FONT_FAMILY_KIND_FONTS } } }
+impl From<sys::kiln_font_family_kind> for FontFamilyKind { fn from(v: sys::kiln_font_family_kind) -> Self { match v { sys::kiln_font_family_kind::KILN_FONT_FAMILY_KIND_SANS_SERIF => FontFamilyKind::SansSerif, sys::kiln_font_family_kind::KILN_FONT_FAMILY_KIND_SERIF => FontFamilyKind::Serif, sys::kiln_font_family_kind::KILN_FONT_FAMILY_KIND_MONOSPACE => FontFamilyKind::Monospace, sys::kiln_font_family_kind::KILN_FONT_FAMILY_KIND_CURSIVE => FontFamilyKind::Cursive, sys::kiln_font_family_kind::KILN_FONT_FAMILY_KIND_SYSTEM_NAME => FontFamilyKind::SystemName, sys::kiln_font_family_kind::KILN_FONT_FAMILY_KIND_FONTS => FontFamilyKind::Fonts, _ => FontFamilyKind::Default } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FontLoadingStrategy { Blocking, OptionalLocal, Async }
 impl From<FontLoadingStrategy> for sys::kiln_font_loading_strategy { fn from(v: FontLoadingStrategy) -> Self { match v { FontLoadingStrategy::Blocking => Self::KILN_FONT_LOADING_STRATEGY_BLOCKING, FontLoadingStrategy::OptionalLocal => Self::KILN_FONT_LOADING_STRATEGY_OPTIONAL_LOCAL, FontLoadingStrategy::Async => Self::KILN_FONT_LOADING_STRATEGY_ASYNC } } }
+impl From<sys::kiln_font_loading_strategy> for FontLoadingStrategy { fn from(v: sys::kiln_font_loading_strategy) -> Self { match v { sys::kiln_font_loading_strategy::KILN_FONT_LOADING_STRATEGY_OPTIONAL_LOCAL => FontLoadingStrategy::OptionalLocal, sys::kiln_font_loading_strategy::KILN_FONT_LOADING_STRATEGY_ASYNC => FontLoadingStrategy::Async, _ => FontLoadingStrategy::Blocking } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FontSource { Asset, File, Downloadable, Device }
 impl From<FontSource> for sys::kiln_font_source { fn from(v: FontSource) -> Self { match v { FontSource::Asset => Self::KILN_FONT_SOURCE_ASSET, FontSource::File => Self::KILN_FONT_SOURCE_FILE, FontSource::Downloadable => Self::KILN_FONT_SOURCE_DOWNLOADABLE, FontSource::Device => Self::KILN_FONT_SOURCE_DEVICE } } }
+impl From<sys::kiln_font_source> for FontSource { fn from(v: sys::kiln_font_source) -> Self { match v { sys::kiln_font_source::KILN_FONT_SOURCE_FILE => FontSource::File, sys::kiln_font_source::KILN_FONT_SOURCE_DOWNLOADABLE => FontSource::Downloadable, sys::kiln_font_source::KILN_FONT_SOURCE_DEVICE => FontSource::Device, _ => FontSource::Asset } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FontStyle { Normal, Italic }
 impl From<FontStyle> for sys::kiln_font_style { fn from(v: FontStyle) -> Self { match v { FontStyle::Normal => Self::KILN_FONT_STYLE_NORMAL, FontStyle::Italic => Self::KILN_FONT_STYLE_ITALIC } } }
+impl From<sys::kiln_font_style> for FontStyle { fn from(v: sys::kiln_font_style) -> Self { match v { sys::kiln_font_style::KILN_FONT_STYLE_ITALIC => FontStyle::Italic, _ => FontStyle::Normal } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DisplayMode { Picker, Input }
 impl From<DisplayMode> for sys::kiln_m3_display_mode { fn from(v: DisplayMode) -> Self { match v { DisplayMode::Picker => Self::KILN_M3_DISPLAY_MODE_PICKER, DisplayMode::Input => Self::KILN_M3_DISPLAY_MODE_INPUT } } }
+impl From<sys::kiln_m3_display_mode> for DisplayMode { fn from(v: sys::kiln_m3_display_mode) -> Self { match v { sys::kiln_m3_display_mode::KILN_M3_DISPLAY_MODE_INPUT => DisplayMode::Input, _ => DisplayMode::Picker } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrawerValue { Closed, Open }
 impl From<DrawerValue> for sys::kiln_m3_drawer_value { fn from(v: DrawerValue) -> Self { match v { DrawerValue::Closed => Self::KILN_M3_DRAWER_VALUE_CLOSED, DrawerValue::Open => Self::KILN_M3_DRAWER_VALUE_OPEN } } }
+impl From<sys::kiln_m3_drawer_value> for DrawerValue { fn from(v: sys::kiln_m3_drawer_value) -> Self { match v { sys::kiln_m3_drawer_value::KILN_M3_DRAWER_VALUE_OPEN => DrawerValue::Open, _ => DrawerValue::Closed } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExposedDropdownMenuAnchorType { PrimaryNotEditable, PrimaryEditable, SecondaryEditable }
 impl From<ExposedDropdownMenuAnchorType> for sys::kiln_m3_exposed_dropdown_menu_anchor_type { fn from(v: ExposedDropdownMenuAnchorType) -> Self { match v { ExposedDropdownMenuAnchorType::PrimaryNotEditable => Self::KILN_M3_EXPOSED_DROPDOWN_MENU_ANCHOR_TYPE_PRIMARY_NOT_EDITABLE, ExposedDropdownMenuAnchorType::PrimaryEditable => Self::KILN_M3_EXPOSED_DROPDOWN_MENU_ANCHOR_TYPE_PRIMARY_EDITABLE, ExposedDropdownMenuAnchorType::SecondaryEditable => Self::KILN_M3_EXPOSED_DROPDOWN_MENU_ANCHOR_TYPE_SECONDARY_EDITABLE } } }
+impl From<sys::kiln_m3_exposed_dropdown_menu_anchor_type> for ExposedDropdownMenuAnchorType { fn from(v: sys::kiln_m3_exposed_dropdown_menu_anchor_type) -> Self { match v { sys::kiln_m3_exposed_dropdown_menu_anchor_type::KILN_M3_EXPOSED_DROPDOWN_MENU_ANCHOR_TYPE_PRIMARY_EDITABLE => ExposedDropdownMenuAnchorType::PrimaryEditable, sys::kiln_m3_exposed_dropdown_menu_anchor_type::KILN_M3_EXPOSED_DROPDOWN_MENU_ANCHOR_TYPE_SECONDARY_EDITABLE => ExposedDropdownMenuAnchorType::SecondaryEditable, _ => ExposedDropdownMenuAnchorType::PrimaryNotEditable } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FabPosition { Start, Center, End, EndOverlay }
 impl From<FabPosition> for sys::kiln_m3_fab_position { fn from(v: FabPosition) -> Self { match v { FabPosition::Start => Self::KILN_M3_FAB_POSITION_START, FabPosition::Center => Self::KILN_M3_FAB_POSITION_CENTER, FabPosition::End => Self::KILN_M3_FAB_POSITION_END, FabPosition::EndOverlay => Self::KILN_M3_FAB_POSITION_END_OVERLAY } } }
+impl From<sys::kiln_m3_fab_position> for FabPosition { fn from(v: sys::kiln_m3_fab_position) -> Self { match v { sys::kiln_m3_fab_position::KILN_M3_FAB_POSITION_CENTER => FabPosition::Center, sys::kiln_m3_fab_position::KILN_M3_FAB_POSITION_END => FabPosition::End, sys::kiln_m3_fab_position::KILN_M3_FAB_POSITION_END_OVERLAY => FabPosition::EndOverlay, _ => FabPosition::Start } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FloatingToolbarExitDirection { Bottom, Top, Start, End }
 impl From<FloatingToolbarExitDirection> for sys::kiln_m3_floating_toolbar_exit_direction { fn from(v: FloatingToolbarExitDirection) -> Self { match v { FloatingToolbarExitDirection::Bottom => Self::KILN_M3_FLOATING_TOOLBAR_EXIT_DIRECTION_BOTTOM, FloatingToolbarExitDirection::Top => Self::KILN_M3_FLOATING_TOOLBAR_EXIT_DIRECTION_TOP, FloatingToolbarExitDirection::Start => Self::KILN_M3_FLOATING_TOOLBAR_EXIT_DIRECTION_START, FloatingToolbarExitDirection::End => Self::KILN_M3_FLOATING_TOOLBAR_EXIT_DIRECTION_END } } }
+impl From<sys::kiln_m3_floating_toolbar_exit_direction> for FloatingToolbarExitDirection { fn from(v: sys::kiln_m3_floating_toolbar_exit_direction) -> Self { match v { sys::kiln_m3_floating_toolbar_exit_direction::KILN_M3_FLOATING_TOOLBAR_EXIT_DIRECTION_TOP => FloatingToolbarExitDirection::Top, sys::kiln_m3_floating_toolbar_exit_direction::KILN_M3_FLOATING_TOOLBAR_EXIT_DIRECTION_START => FloatingToolbarExitDirection::Start, sys::kiln_m3_floating_toolbar_exit_direction::KILN_M3_FLOATING_TOOLBAR_EXIT_DIRECTION_END => FloatingToolbarExitDirection::End, _ => FloatingToolbarExitDirection::Bottom } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FloatingToolbarHorizontalFabPosition { Start, End }
 impl From<FloatingToolbarHorizontalFabPosition> for sys::kiln_m3_floating_toolbar_horizontal_fab_position { fn from(v: FloatingToolbarHorizontalFabPosition) -> Self { match v { FloatingToolbarHorizontalFabPosition::Start => Self::KILN_M3_FLOATING_TOOLBAR_HORIZONTAL_FAB_POSITION_START, FloatingToolbarHorizontalFabPosition::End => Self::KILN_M3_FLOATING_TOOLBAR_HORIZONTAL_FAB_POSITION_END } } }
+impl From<sys::kiln_m3_floating_toolbar_horizontal_fab_position> for FloatingToolbarHorizontalFabPosition { fn from(v: sys::kiln_m3_floating_toolbar_horizontal_fab_position) -> Self { match v { sys::kiln_m3_floating_toolbar_horizontal_fab_position::KILN_M3_FLOATING_TOOLBAR_HORIZONTAL_FAB_POSITION_END => FloatingToolbarHorizontalFabPosition::End, _ => FloatingToolbarHorizontalFabPosition::Start } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FloatingToolbarVerticalFabPosition { Top, Bottom }
 impl From<FloatingToolbarVerticalFabPosition> for sys::kiln_m3_floating_toolbar_vertical_fab_position { fn from(v: FloatingToolbarVerticalFabPosition) -> Self { match v { FloatingToolbarVerticalFabPosition::Top => Self::KILN_M3_FLOATING_TOOLBAR_VERTICAL_FAB_POSITION_TOP, FloatingToolbarVerticalFabPosition::Bottom => Self::KILN_M3_FLOATING_TOOLBAR_VERTICAL_FAB_POSITION_BOTTOM } } }
+impl From<sys::kiln_m3_floating_toolbar_vertical_fab_position> for FloatingToolbarVerticalFabPosition { fn from(v: sys::kiln_m3_floating_toolbar_vertical_fab_position) -> Self { match v { sys::kiln_m3_floating_toolbar_vertical_fab_position::KILN_M3_FLOATING_TOOLBAR_VERTICAL_FAB_POSITION_BOTTOM => FloatingToolbarVerticalFabPosition::Bottom, _ => FloatingToolbarVerticalFabPosition::Top } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IconButtonWidthOption { Narrow, Uniform, Wide }
 impl From<IconButtonWidthOption> for sys::kiln_m3_icon_button_width_option { fn from(v: IconButtonWidthOption) -> Self { match v { IconButtonWidthOption::Narrow => Self::KILN_M3_ICON_BUTTON_WIDTH_OPTION_NARROW, IconButtonWidthOption::Uniform => Self::KILN_M3_ICON_BUTTON_WIDTH_OPTION_UNIFORM, IconButtonWidthOption::Wide => Self::KILN_M3_ICON_BUTTON_WIDTH_OPTION_WIDE } } }
+impl From<sys::kiln_m3_icon_button_width_option> for IconButtonWidthOption { fn from(v: sys::kiln_m3_icon_button_width_option) -> Self { match v { sys::kiln_m3_icon_button_width_option::KILN_M3_ICON_BUTTON_WIDTH_OPTION_UNIFORM => IconButtonWidthOption::Uniform, sys::kiln_m3_icon_button_width_option::KILN_M3_ICON_BUTTON_WIDTH_OPTION_WIDE => IconButtonWidthOption::Wide, _ => IconButtonWidthOption::Narrow } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NavigationItemIconPosition { Top, Start }
 impl From<NavigationItemIconPosition> for sys::kiln_m3_navigation_item_icon_position { fn from(v: NavigationItemIconPosition) -> Self { match v { NavigationItemIconPosition::Top => Self::KILN_M3_NAVIGATION_ITEM_ICON_POSITION_TOP, NavigationItemIconPosition::Start => Self::KILN_M3_NAVIGATION_ITEM_ICON_POSITION_START } } }
+impl From<sys::kiln_m3_navigation_item_icon_position> for NavigationItemIconPosition { fn from(v: sys::kiln_m3_navigation_item_icon_position) -> Self { match v { sys::kiln_m3_navigation_item_icon_position::KILN_M3_NAVIGATION_ITEM_ICON_POSITION_START => NavigationItemIconPosition::Start, _ => NavigationItemIconPosition::Top } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SchemeVariant { Monochrome, Neutral, TonalSpot, Vibrant, Expressive, Fidelity, Content, Rainbow, FruitSalad }
 impl From<SchemeVariant> for sys::kiln_m3_scheme_variant { fn from(v: SchemeVariant) -> Self { match v { SchemeVariant::Monochrome => Self::KILN_M3_SCHEME_VARIANT_MONOCHROME, SchemeVariant::Neutral => Self::KILN_M3_SCHEME_VARIANT_NEUTRAL, SchemeVariant::TonalSpot => Self::KILN_M3_SCHEME_VARIANT_TONAL_SPOT, SchemeVariant::Vibrant => Self::KILN_M3_SCHEME_VARIANT_VIBRANT, SchemeVariant::Expressive => Self::KILN_M3_SCHEME_VARIANT_EXPRESSIVE, SchemeVariant::Fidelity => Self::KILN_M3_SCHEME_VARIANT_FIDELITY, SchemeVariant::Content => Self::KILN_M3_SCHEME_VARIANT_CONTENT, SchemeVariant::Rainbow => Self::KILN_M3_SCHEME_VARIANT_RAINBOW, SchemeVariant::FruitSalad => Self::KILN_M3_SCHEME_VARIANT_FRUIT_SALAD } } }
+impl From<sys::kiln_m3_scheme_variant> for SchemeVariant { fn from(v: sys::kiln_m3_scheme_variant) -> Self { match v { sys::kiln_m3_scheme_variant::KILN_M3_SCHEME_VARIANT_NEUTRAL => SchemeVariant::Neutral, sys::kiln_m3_scheme_variant::KILN_M3_SCHEME_VARIANT_TONAL_SPOT => SchemeVariant::TonalSpot, sys::kiln_m3_scheme_variant::KILN_M3_SCHEME_VARIANT_VIBRANT => SchemeVariant::Vibrant, sys::kiln_m3_scheme_variant::KILN_M3_SCHEME_VARIANT_EXPRESSIVE => SchemeVariant::Expressive, sys::kiln_m3_scheme_variant::KILN_M3_SCHEME_VARIANT_FIDELITY => SchemeVariant::Fidelity, sys::kiln_m3_scheme_variant::KILN_M3_SCHEME_VARIANT_CONTENT => SchemeVariant::Content, sys::kiln_m3_scheme_variant::KILN_M3_SCHEME_VARIANT_RAINBOW => SchemeVariant::Rainbow, sys::kiln_m3_scheme_variant::KILN_M3_SCHEME_VARIANT_FRUIT_SALAD => SchemeVariant::FruitSalad, _ => SchemeVariant::Monochrome } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchBarValue { Collapsed, Expanded }
 impl From<SearchBarValue> for sys::kiln_m3_search_bar_value { fn from(v: SearchBarValue) -> Self { match v { SearchBarValue::Collapsed => Self::KILN_M3_SEARCH_BAR_VALUE_COLLAPSED, SearchBarValue::Expanded => Self::KILN_M3_SEARCH_BAR_VALUE_EXPANDED } } }
+impl From<sys::kiln_m3_search_bar_value> for SearchBarValue { fn from(v: sys::kiln_m3_search_bar_value) -> Self { match v { sys::kiln_m3_search_bar_value::KILN_M3_SEARCH_BAR_VALUE_EXPANDED => SearchBarValue::Expanded, _ => SearchBarValue::Collapsed } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SheetValue { Hidden, Expanded, PartiallyExpanded }
 impl From<SheetValue> for sys::kiln_m3_sheet_value { fn from(v: SheetValue) -> Self { match v { SheetValue::Hidden => Self::KILN_M3_SHEET_VALUE_HIDDEN, SheetValue::Expanded => Self::KILN_M3_SHEET_VALUE_EXPANDED, SheetValue::PartiallyExpanded => Self::KILN_M3_SHEET_VALUE_PARTIALLY_EXPANDED } } }
+impl From<sys::kiln_m3_sheet_value> for SheetValue { fn from(v: sys::kiln_m3_sheet_value) -> Self { match v { sys::kiln_m3_sheet_value::KILN_M3_SHEET_VALUE_EXPANDED => SheetValue::Expanded, sys::kiln_m3_sheet_value::KILN_M3_SHEET_VALUE_PARTIALLY_EXPANDED => SheetValue::PartiallyExpanded, _ => SheetValue::Hidden } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ShortNavigationBarArrangement { EqualWeight, Centered }
 impl From<ShortNavigationBarArrangement> for sys::kiln_m3_short_navigation_bar_arrangement { fn from(v: ShortNavigationBarArrangement) -> Self { match v { ShortNavigationBarArrangement::EqualWeight => Self::KILN_M3_SHORT_NAVIGATION_BAR_ARRANGEMENT_EQUAL_WEIGHT, ShortNavigationBarArrangement::Centered => Self::KILN_M3_SHORT_NAVIGATION_BAR_ARRANGEMENT_CENTERED } } }
+impl From<sys::kiln_m3_short_navigation_bar_arrangement> for ShortNavigationBarArrangement { fn from(v: sys::kiln_m3_short_navigation_bar_arrangement) -> Self { match v { sys::kiln_m3_short_navigation_bar_arrangement::KILN_M3_SHORT_NAVIGATION_BAR_ARRANGEMENT_CENTERED => ShortNavigationBarArrangement::Centered, _ => ShortNavigationBarArrangement::EqualWeight } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SnackbarDuration { Short, Long, Indefinite }
 impl From<SnackbarDuration> for sys::kiln_m3_snackbar_duration { fn from(v: SnackbarDuration) -> Self { match v { SnackbarDuration::Short => Self::KILN_M3_SNACKBAR_DURATION_SHORT, SnackbarDuration::Long => Self::KILN_M3_SNACKBAR_DURATION_LONG, SnackbarDuration::Indefinite => Self::KILN_M3_SNACKBAR_DURATION_INDEFINITE } } }
+impl From<sys::kiln_m3_snackbar_duration> for SnackbarDuration { fn from(v: sys::kiln_m3_snackbar_duration) -> Self { match v { sys::kiln_m3_snackbar_duration::KILN_M3_SNACKBAR_DURATION_LONG => SnackbarDuration::Long, sys::kiln_m3_snackbar_duration::KILN_M3_SNACKBAR_DURATION_INDEFINITE => SnackbarDuration::Indefinite, _ => SnackbarDuration::Short } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SnackbarResult { Dismissed, ActionPerformed }
 impl From<SnackbarResult> for sys::kiln_m3_snackbar_result { fn from(v: SnackbarResult) -> Self { match v { SnackbarResult::Dismissed => Self::KILN_M3_SNACKBAR_RESULT_DISMISSED, SnackbarResult::ActionPerformed => Self::KILN_M3_SNACKBAR_RESULT_ACTION_PERFORMED } } }
+impl From<sys::kiln_m3_snackbar_result> for SnackbarResult { fn from(v: sys::kiln_m3_snackbar_result) -> Self { match v { sys::kiln_m3_snackbar_result::KILN_M3_SNACKBAR_RESULT_ACTION_PERFORMED => SnackbarResult::ActionPerformed, _ => SnackbarResult::Dismissed } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SwipeToDismissBoxValue { StartToEnd, EndToStart, Settled }
 impl From<SwipeToDismissBoxValue> for sys::kiln_m3_swipe_to_dismiss_box_value { fn from(v: SwipeToDismissBoxValue) -> Self { match v { SwipeToDismissBoxValue::StartToEnd => Self::KILN_M3_SWIPE_TO_DISMISS_BOX_VALUE_START_TO_END, SwipeToDismissBoxValue::EndToStart => Self::KILN_M3_SWIPE_TO_DISMISS_BOX_VALUE_END_TO_START, SwipeToDismissBoxValue::Settled => Self::KILN_M3_SWIPE_TO_DISMISS_BOX_VALUE_SETTLED } } }
+impl From<sys::kiln_m3_swipe_to_dismiss_box_value> for SwipeToDismissBoxValue { fn from(v: sys::kiln_m3_swipe_to_dismiss_box_value) -> Self { match v { sys::kiln_m3_swipe_to_dismiss_box_value::KILN_M3_SWIPE_TO_DISMISS_BOX_VALUE_END_TO_START => SwipeToDismissBoxValue::EndToStart, sys::kiln_m3_swipe_to_dismiss_box_value::KILN_M3_SWIPE_TO_DISMISS_BOX_VALUE_SETTLED => SwipeToDismissBoxValue::Settled, _ => SwipeToDismissBoxValue::StartToEnd } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextFieldLabelPositionKind { Inside, Cutout, Above }
 impl From<TextFieldLabelPositionKind> for sys::kiln_m3_text_field_label_position_kind { fn from(v: TextFieldLabelPositionKind) -> Self { match v { TextFieldLabelPositionKind::Inside => Self::KILN_M3_TEXT_FIELD_LABEL_POSITION_KIND_INSIDE, TextFieldLabelPositionKind::Cutout => Self::KILN_M3_TEXT_FIELD_LABEL_POSITION_KIND_CUTOUT, TextFieldLabelPositionKind::Above => Self::KILN_M3_TEXT_FIELD_LABEL_POSITION_KIND_ABOVE } } }
+impl From<sys::kiln_m3_text_field_label_position_kind> for TextFieldLabelPositionKind { fn from(v: sys::kiln_m3_text_field_label_position_kind) -> Self { match v { sys::kiln_m3_text_field_label_position_kind::KILN_M3_TEXT_FIELD_LABEL_POSITION_KIND_CUTOUT => TextFieldLabelPositionKind::Cutout, sys::kiln_m3_text_field_label_position_kind::KILN_M3_TEXT_FIELD_LABEL_POSITION_KIND_ABOVE => TextFieldLabelPositionKind::Above, _ => TextFieldLabelPositionKind::Inside } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimePickerDisplayMode { Picker, Input, Scroll }
 impl From<TimePickerDisplayMode> for sys::kiln_m3_time_picker_display_mode { fn from(v: TimePickerDisplayMode) -> Self { match v { TimePickerDisplayMode::Picker => Self::KILN_M3_TIME_PICKER_DISPLAY_MODE_PICKER, TimePickerDisplayMode::Input => Self::KILN_M3_TIME_PICKER_DISPLAY_MODE_INPUT, TimePickerDisplayMode::Scroll => Self::KILN_M3_TIME_PICKER_DISPLAY_MODE_SCROLL } } }
+impl From<sys::kiln_m3_time_picker_display_mode> for TimePickerDisplayMode { fn from(v: sys::kiln_m3_time_picker_display_mode) -> Self { match v { sys::kiln_m3_time_picker_display_mode::KILN_M3_TIME_PICKER_DISPLAY_MODE_INPUT => TimePickerDisplayMode::Input, sys::kiln_m3_time_picker_display_mode::KILN_M3_TIME_PICKER_DISPLAY_MODE_SCROLL => TimePickerDisplayMode::Scroll, _ => TimePickerDisplayMode::Picker } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimePickerLayoutType { Horizontal, Vertical }
 impl From<TimePickerLayoutType> for sys::kiln_m3_time_picker_layout_type { fn from(v: TimePickerLayoutType) -> Self { match v { TimePickerLayoutType::Horizontal => Self::KILN_M3_TIME_PICKER_LAYOUT_TYPE_HORIZONTAL, TimePickerLayoutType::Vertical => Self::KILN_M3_TIME_PICKER_LAYOUT_TYPE_VERTICAL } } }
+impl From<sys::kiln_m3_time_picker_layout_type> for TimePickerLayoutType { fn from(v: sys::kiln_m3_time_picker_layout_type) -> Self { match v { sys::kiln_m3_time_picker_layout_type::KILN_M3_TIME_PICKER_LAYOUT_TYPE_VERTICAL => TimePickerLayoutType::Vertical, _ => TimePickerLayoutType::Horizontal } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimePickerSelectionMode { Hour, Minute }
 impl From<TimePickerSelectionMode> for sys::kiln_m3_time_picker_selection_mode { fn from(v: TimePickerSelectionMode) -> Self { match v { TimePickerSelectionMode::Hour => Self::KILN_M3_TIME_PICKER_SELECTION_MODE_HOUR, TimePickerSelectionMode::Minute => Self::KILN_M3_TIME_PICKER_SELECTION_MODE_MINUTE } } }
+impl From<sys::kiln_m3_time_picker_selection_mode> for TimePickerSelectionMode { fn from(v: sys::kiln_m3_time_picker_selection_mode) -> Self { match v { sys::kiln_m3_time_picker_selection_mode::KILN_M3_TIME_PICKER_SELECTION_MODE_MINUTE => TimePickerSelectionMode::Minute, _ => TimePickerSelectionMode::Hour } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TooltipAnchorPosition { Above, Below, Left, Right, Start, End }
 impl From<TooltipAnchorPosition> for sys::kiln_m3_tooltip_anchor_position { fn from(v: TooltipAnchorPosition) -> Self { match v { TooltipAnchorPosition::Above => Self::KILN_M3_TOOLTIP_ANCHOR_POSITION_ABOVE, TooltipAnchorPosition::Below => Self::KILN_M3_TOOLTIP_ANCHOR_POSITION_BELOW, TooltipAnchorPosition::Left => Self::KILN_M3_TOOLTIP_ANCHOR_POSITION_LEFT, TooltipAnchorPosition::Right => Self::KILN_M3_TOOLTIP_ANCHOR_POSITION_RIGHT, TooltipAnchorPosition::Start => Self::KILN_M3_TOOLTIP_ANCHOR_POSITION_START, TooltipAnchorPosition::End => Self::KILN_M3_TOOLTIP_ANCHOR_POSITION_END } } }
+impl From<sys::kiln_m3_tooltip_anchor_position> for TooltipAnchorPosition { fn from(v: sys::kiln_m3_tooltip_anchor_position) -> Self { match v { sys::kiln_m3_tooltip_anchor_position::KILN_M3_TOOLTIP_ANCHOR_POSITION_BELOW => TooltipAnchorPosition::Below, sys::kiln_m3_tooltip_anchor_position::KILN_M3_TOOLTIP_ANCHOR_POSITION_LEFT => TooltipAnchorPosition::Left, sys::kiln_m3_tooltip_anchor_position::KILN_M3_TOOLTIP_ANCHOR_POSITION_RIGHT => TooltipAnchorPosition::Right, sys::kiln_m3_tooltip_anchor_position::KILN_M3_TOOLTIP_ANCHOR_POSITION_START => TooltipAnchorPosition::Start, sys::kiln_m3_tooltip_anchor_position::KILN_M3_TOOLTIP_ANCHOR_POSITION_END => TooltipAnchorPosition::End, _ => TooltipAnchorPosition::Above } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WideNavigationRailValue { Collapsed, Expanded }
 impl From<WideNavigationRailValue> for sys::kiln_m3_wide_navigation_rail_value { fn from(v: WideNavigationRailValue) -> Self { match v { WideNavigationRailValue::Collapsed => Self::KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_COLLAPSED, WideNavigationRailValue::Expanded => Self::KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_EXPANDED } } }
+impl From<sys::kiln_m3_wide_navigation_rail_value> for WideNavigationRailValue { fn from(v: sys::kiln_m3_wide_navigation_rail_value) -> Self { match v { sys::kiln_m3_wide_navigation_rail_value::KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_EXPANDED => WideNavigationRailValue::Expanded, _ => WideNavigationRailValue::Collapsed } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextTextDecoration { None, Underline, LineThrough, Both }
 impl From<TextTextDecoration> for sys::kiln_text_text_decoration { fn from(v: TextTextDecoration) -> Self { match v { TextTextDecoration::None => Self::KILN_TEXT_TEXT_DECORATION_NONE, TextTextDecoration::Underline => Self::KILN_TEXT_TEXT_DECORATION_UNDERLINE, TextTextDecoration::LineThrough => Self::KILN_TEXT_TEXT_DECORATION_LINE_THROUGH, TextTextDecoration::Both => Self::KILN_TEXT_TEXT_DECORATION_BOTH } } }
+impl From<sys::kiln_text_text_decoration> for TextTextDecoration { fn from(v: sys::kiln_text_text_decoration) -> Self { match v { sys::kiln_text_text_decoration::KILN_TEXT_TEXT_DECORATION_UNDERLINE => TextTextDecoration::Underline, sys::kiln_text_text_decoration::KILN_TEXT_TEXT_DECORATION_LINE_THROUGH => TextTextDecoration::LineThrough, sys::kiln_text_text_decoration::KILN_TEXT_TEXT_DECORATION_BOTH => TextTextDecoration::Both, _ => TextTextDecoration::None } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToggleableState { Off, On, Indeterminate }
 impl From<ToggleableState> for sys::kiln_toggleable_state { fn from(v: ToggleableState) -> Self { match v { ToggleableState::Off => Self::KILN_TOGGLEABLE_STATE_OFF, ToggleableState::On => Self::KILN_TOGGLEABLE_STATE_ON, ToggleableState::Indeterminate => Self::KILN_TOGGLEABLE_STATE_INDETERMINATE } } }
+impl From<sys::kiln_toggleable_state> for ToggleableState { fn from(v: sys::kiln_toggleable_state) -> Self { match v { sys::kiln_toggleable_state::KILN_TOGGLEABLE_STATE_ON => ToggleableState::On, sys::kiln_toggleable_state::KILN_TOGGLEABLE_STATE_INDETERMINATE => ToggleableState::Indeterminate, _ => ToggleableState::Off } } }
 /// What a `*mut sys::kiln_m3_top_app_bar_state` can do.
 pub trait TopAppBarStateMethods: Copy {
     fn height_offset_limit(self) -> f32;
@@ -383,14 +411,14 @@ impl SelectableDatesMethods for *mut sys::kiln_m3_selectable_dates {
 }
 /// What a `*mut sys::kiln_m3_date_picker_formatter` can do.
 pub trait DatePickerFormatterMethods: Copy {
-    fn format_month_year(self, month_millis: i64, locale: impl std::fmt::Display) -> String;
-    fn format_date_with(self, date_millis: i64, locale: impl std::fmt::Display, for_content_description: bool) -> String;
-    fn format_date(self, date_millis: i64, locale: impl std::fmt::Display) -> String;
+    fn format_month_year(self, month_millis: i64, locale: impl std::fmt::Display) -> Option<String>;
+    fn format_date_with(self, date_millis: i64, locale: impl std::fmt::Display, for_content_description: bool) -> Option<String>;
+    fn format_date(self, date_millis: i64, locale: impl std::fmt::Display) -> Option<String>;
 }
 impl DatePickerFormatterMethods for *mut sys::kiln_m3_date_picker_formatter {
-    fn format_month_year(self, month_millis: i64, locale: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_m3_date_picker_formatter_format_month_year(self, sys::kiln_opt_i64 { set: true, value: month_millis }, keep.str(locale.to_string())) }) }
-    fn format_date_with(self, date_millis: i64, locale: impl std::fmt::Display, for_content_description: bool) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_m3_date_picker_formatter_format_date(self, sys::kiln_opt_i64 { set: true, value: date_millis }, keep.str(locale.to_string()), for_content_description) }) }
-    fn format_date(self, date_millis: i64, locale: impl std::fmt::Display) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_m3_date_picker_formatter_format_date(self, sys::kiln_opt_i64 { set: true, value: date_millis }, keep.str(locale.to_string()), false) }) }
+    fn format_month_year(self, month_millis: i64, locale: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_m3_date_picker_formatter_format_month_year(self, sys::kiln_opt_i64 { set: true, value: month_millis }, keep.str(locale.to_string())) }) }
+    fn format_date_with(self, date_millis: i64, locale: impl std::fmt::Display, for_content_description: bool) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_m3_date_picker_formatter_format_date(self, sys::kiln_opt_i64 { set: true, value: date_millis }, keep.str(locale.to_string()), for_content_description) }) }
+    fn format_date(self, date_millis: i64, locale: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_m3_date_picker_formatter_format_date(self, sys::kiln_opt_i64 { set: true, value: date_millis }, keep.str(locale.to_string()), false) }) }
 }
 /// What a `*mut sys::kiln_m3_date_picker_state` can do.
 pub trait DatePickerStateMethods: Copy {
@@ -887,10 +915,20 @@ pub fn alert_dialog_defaults_title_content_color() -> sys::kiln_color {
 pub fn alert_dialog_defaults_text_content_color() -> sys::kiln_color {
     unsafe { sys::kiln_m3_alert_dialog_defaults_text_content_color(here()) }
 }
-element! { BasicAlertDialog basic_alert_dialog(properties: impl Into<crate::DialogProperties>) |keep| { on_dismiss_request: sys::kiln_fn = Default::default(), properties: *const sys::kiln_dialog_properties = keep.built(properties), content: sys::kiln_fn = Default::default() }
-    |s| sys::kiln_m3_basic_alert_dialog(s.key, s.on_dismiss_request, s.modifier.raw(), s.properties, s.content) }
+element! { BasicAlertDialog basic_alert_dialog() |keep| { on_dismiss_request: sys::kiln_fn = Default::default(), properties: sys::kiln_dialog_properties = init(sys::kiln_dialog_properties_init), content: sys::kiln_fn = Default::default() }
+    |s| sys::kiln_m3_basic_alert_dialog(s.key, s.on_dismiss_request, s.modifier.raw(), &s.properties, s.content) }
 impl BasicAlertDialog {
     pub fn on_dismiss_request(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.on_dismiss_request, v.into_callback()); self }
+    pub fn dismiss_on_back_press(mut self, v: bool) -> Self { self.properties.dismiss_on_back_press = v; self }
+    pub fn dismiss_on_click_outside(mut self, v: bool) -> Self { self.properties.dismiss_on_click_outside = v; self }
+    pub fn secure_policy(mut self, v: impl Into<sys::kiln_secure_flag_policy>) -> Self { self.properties.secure_policy = v.into(); self }
+    pub fn use_platform_default_width(mut self, v: bool) -> Self { self.properties.use_platform_default_width = v; self }
+    pub fn decor_fits_system_windows(mut self, v: bool) -> Self { self.properties.decor_fits_system_windows = v; self }
+    pub fn window_title(mut self, v: impl std::fmt::Display) -> Self { self.properties.window_title = self.keep.str(v.to_string()); self }
+    pub fn blur_behind_radius(mut self, v: impl Num) -> Self { self.properties.blur_behind_radius = v.num(); self }
+    pub fn background_blur_radius(mut self, v: impl Num) -> Self { self.properties.background_blur_radius = v.num(); self }
+    pub fn scrim_alpha(mut self, v: impl Num) -> Self { self.properties.scrim_alpha = v.num(); self }
+    pub fn window_animations(mut self, v: bool) -> Self { self.properties.window_animations = v; self }
     pub fn content(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.content, v.into_callback()); self }
 }
 element! { AlertDialog alert_dialog(confirm_button: impl IntoCallback<sys::kiln_fn>) |keep| { on_dismiss_request: sys::kiln_fn = Default::default(), confirm_button: sys::kiln_fn = confirm_button.into_callback(), options: sys::kiln_m3_alert_dialog_options = init(sys::kiln_m3_alert_dialog_options_init) }

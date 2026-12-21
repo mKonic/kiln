@@ -28,6 +28,7 @@ typedef struct kiln_light_anchor_state kiln_light_anchor_state;
 typedef struct kiln_overscroll_effect kiln_overscroll_effect;
 typedef struct kiln_overscroll_factory kiln_overscroll_factory;
 typedef struct kiln_painter kiln_painter;
+typedef struct kiln_saved_texts kiln_saved_texts;
 typedef struct kiln_scrollable_2d_state kiln_scrollable_2d_state;
 typedef struct kiln_snap_layout_info_provider kiln_snap_layout_info_provider;
 typedef struct kiln_text_auto_size kiln_text_auto_size;
@@ -298,6 +299,21 @@ typedef enum kiln_layout_direction {
     KILN_LAYOUT_DIRECTION_LTR = 0,
     KILN_LAYOUT_DIRECTION_RTL = 1,
 } kiln_layout_direction;
+typedef enum kiln_lifecycle_event {
+    KILN_LIFECYCLE_EVENT_ON_CREATE = 0,
+    KILN_LIFECYCLE_EVENT_ON_START = 1,
+    KILN_LIFECYCLE_EVENT_ON_RESUME = 2,
+    KILN_LIFECYCLE_EVENT_ON_PAUSE = 3,
+    KILN_LIFECYCLE_EVENT_ON_STOP = 4,
+    KILN_LIFECYCLE_EVENT_ON_ANY = 5,
+} kiln_lifecycle_event;
+typedef enum kiln_lifecycle_state {
+    KILN_LIFECYCLE_STATE_DESTROYED = 0,
+    KILN_LIFECYCLE_STATE_INITIALIZED = 1,
+    KILN_LIFECYCLE_STATE_CREATED = 2,
+    KILN_LIFECYCLE_STATE_STARTED = 3,
+    KILN_LIFECYCLE_STATE_RESUMED = 4,
+} kiln_lifecycle_state;
 typedef enum kiln_light_position_kind {
     KILN_LIGHT_POSITION_KIND_LOCAL = 0,
     KILN_LIGHT_POSITION_KIND_GLOBAL = 1,
@@ -436,6 +452,7 @@ typedef struct kiln_fn_int_size_to_int_size { kiln_int_size (*call)(void* user, 
 typedef struct kiln_fn_int_to_int { int32_t (*call)(void* user, int32_t a0); void* user; void (*drop)(void* user); } kiln_fn_int_to_int;
 typedef struct kiln_fn_key { void (*call)(void* user, kiln_key a0); void* user; void (*drop)(void* user); } kiln_fn_key;
 typedef struct kiln_fn_key_event_to_bool { bool (*call)(void* user, const kiln_key_event* a0); void* user; void (*drop)(void* user); } kiln_fn_key_event_to_bool;
+typedef struct kiln_fn_long { void (*call)(void* user, int64_t a0); void* user; void (*drop)(void* user); } kiln_fn_long;
 typedef struct kiln_fn_offset { void (*call)(void* user, kiln_offset a0); void* user; void (*drop)(void* user); } kiln_fn_offset;
 typedef struct kiln_fn_offset_offset { void (*call)(void* user, kiln_offset a0, kiln_offset a1); void* user; void (*drop)(void* user); } kiln_fn_offset_offset;
 typedef struct kiln_fn_offset_to_bool { bool (*call)(void* user, kiln_offset a0); void* user; void (*drop)(void* user); } kiln_fn_offset_to_bool;
@@ -444,6 +461,7 @@ typedef struct kiln_fn_pointer_events { bool (*call)(void* user, kiln_pointer_ev
 typedef struct kiln_fn_rect { void (*call)(void* user, kiln_rect a0); void* user; void (*drop)(void* user); } kiln_fn_rect;
 typedef struct kiln_fn_rect_rect_to_animation_spec { const kiln_anim_spec* (*call)(void* user, kiln_rect a0, kiln_rect a1); void* user; void (*drop)(void* user); } kiln_fn_rect_rect_to_animation_spec;
 typedef struct kiln_fn_rotary_scroll_event_to_bool { bool (*call)(void* user, const kiln_rotary_scroll_event* a0); void* user; void (*drop)(void* user); } kiln_fn_rotary_scroll_event_to_bool;
+typedef struct kiln_fn_saved_texts_to_long { int64_t (*call)(void* user, kiln_saved_texts* a0); void* user; void (*drop)(void* user); } kiln_fn_saved_texts_to_long;
 typedef struct kiln_fn_shadow_scope { void (*call)(void* user, kiln_shadow_scope* a0); void* user; void (*drop)(void* user); } kiln_fn_shadow_scope;
 typedef struct kiln_fn_size_to_brush { const kiln_brush* (*call)(void* user, kiln_size a0); void* user; void (*drop)(void* user); } kiln_fn_size_to_brush;
 typedef struct kiln_fn_size_to_rect { kiln_rect (*call)(void* user, kiln_size a0); void* user; void (*drop)(void* user); } kiln_fn_size_to_rect;
@@ -1243,6 +1261,12 @@ KILN_API kiln_modifier* kiln_mod_semantics(const kiln_modifier* m, const kiln_se
 KILN_API void kiln_predictive_back(kiln_key key, bool enabled, kiln_fn_back_event on_progress, kiln_fn on_back, kiln_fn on_cancel);
 KILN_API kiln_anchored_drag_state* kiln_remember_anchored_drag_state(kiln_key key, int32_t initial);
 KILN_API kiln_modifier* kiln_mod_anchored_draggable(const kiln_modifier* m, kiln_anchored_drag_state* state, kiln_orientation orientation, bool enabled, bool reverse_direction);
+/* CallbackLifecycle.h */
+KILN_API int64_t kiln_remember_view_model(kiln_key key, const char* name, kiln_fn_saved_texts_to_long make, kiln_fn_long clear);
+KILN_API kiln_lifecycle_state kiln_current_lifecycle_state(void);
+KILN_API void kiln_on_lifecycle_event(kiln_key key, kiln_lifecycle_event event, kiln_fn on_event);
+KILN_API void kiln_while_started(kiln_key key, kiln_key input, kiln_fn start, kiln_fn stop);
+KILN_API void kiln_while_resumed(kiln_key key, kiln_key input, kiln_fn start, kiln_fn stop);
 /* Insets.h */
 KILN_API void kiln_window_insets_sides_start(kiln_window_insets_sides* out);
 KILN_API void kiln_window_insets_sides_end(kiln_window_insets_sides* out);
@@ -1476,6 +1500,10 @@ KILN_API bool kiln_anchored_drag_state_is_animation_running(const kiln_anchored_
 KILN_API void kiln_anchored_drag_state_set_anchors(kiln_anchored_drag_state* self, const kiln_drag_anchor* anchors, size_t anchors_count);
 KILN_API void kiln_anchored_drag_state_snap_to(kiln_anchored_drag_state* self, int32_t target, kiln_fn done);
 KILN_API void kiln_anchored_drag_state_animate_to(kiln_anchored_drag_state* self, int32_t target, kiln_fn done);
+/* kiln_saved_texts */
+KILN_API const char* kiln_saved_texts_get(const kiln_saved_texts* self, const char* name);
+KILN_API void kiln_saved_texts_set(kiln_saved_texts* self, const char* name, const char* value);
+KILN_API void kiln_saved_texts_remove(kiln_saved_texts* self, const char* name);
 /* kiln_scrollable_2d_state */
 KILN_API kiln_offset kiln_scrollable_2d_state_consume_scroll_delta(kiln_scrollable_2d_state* self, kiln_offset delta);
 KILN_API kiln_offset kiln_scrollable_2d_state_dispatch_raw_delta(kiln_scrollable_2d_state* self, kiln_offset delta);

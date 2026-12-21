@@ -45,6 +45,7 @@ namespace kpp {
             static R call(void* user, A... a) { return (*static_cast<H*>(user))(a...); }
         };
         inline const char* Nz(const char* s) { return s ? s : ""; }
+        inline std::optional<std::string> Opt(const char* s) { return s ? std::optional<std::string>(s) : std::nullopt; }
     }
 
     // fn<kiln_fn_bool>([](bool v) { ... }): kiln owns the copy and destroys it when done with it.
@@ -78,6 +79,21 @@ namespace kpp {
         CFn release() { CFn f = m_Fn; m_Fn = CFn{}; return f; }
     private:
         CFn m_Fn{};
+    };
+
+    // Several strings: { "a", "b" } or a std::vector<std::string>.
+    class StringList {
+    public:
+        StringList() = default;
+        StringList(std::initializer_list<std::string_view> all) { m_Own.assign(all.begin(), all.end()); Point(); }
+        StringList(std::vector<std::string> all) : m_Own(std::move(all)) { Point(); }
+        StringList(StringList&& o) noexcept : m_Own(std::move(o.m_Own)), m_C(std::move(o.m_C)) {}   // the texts stay where they are
+        const char* const* data() const { return m_C.data(); }
+        size_t size() const { return m_C.size(); }
+    private:
+        void Point() { for (const auto& s : m_Own) m_C.push_back(s.c_str()); }
+        std::vector<std::string> m_Own;
+        std::vector<const char*> m_C;
     };
 
     // A string parameter: a literal or a std::string.
@@ -1229,3 +1245,19 @@ namespace kpp {
 
 #include <kiln/kilnpp_elements.hpp>
 #include <kiln/kiln_base.hpp>
+
+namespace kpp {
+
+    // What `make(SavedTexts)` gave the first time, kept while the screen is there: through a change of
+    // configuration, and when its content leaves and comes back. `name` is its own within the screen.
+    // The SavedTexts also come back when the system ended the app in the background.
+    template<typename T, typename F>
+    std::shared_ptr<T> view_model(const std::string& name, F make, Key key = {}) {
+        // Two screens may use one name for different types: the type is part of it.
+        const int64_t p = remember_view_model(name + ":" + __PRETTY_FUNCTION__, [make = std::move(make)](SavedTexts saved) mutable -> int64_t {
+            return int64_t(reinterpret_cast<intptr_t>(new std::shared_ptr<T>(std::make_shared<T>(make(saved)))));
+        }, [](int64_t held) { delete reinterpret_cast<std::shared_ptr<T>*>(intptr_t(held)); }, key);
+        return *reinterpret_cast<std::shared_ptr<T>*>(intptr_t(p));
+    }
+
+}

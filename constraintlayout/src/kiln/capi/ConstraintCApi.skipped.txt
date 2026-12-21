@@ -1,0 +1,1 @@
+# Declarations tools/gen-capi could not map (generated).

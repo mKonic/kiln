@@ -10,6 +10,7 @@
 #include "kiln/foundation/Dialog.h"
 #include "kiln/foundation/Animate.h"
 #include "kiln/foundation/CallbackGestures.h"
+#include "kiln/foundation/CallbackLifecycle.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Insets.h"
 #include "kiln/foundation/Scroll.h"
@@ -56,6 +57,7 @@ struct kiln_light_anchor_state : kiln::capi::Handle<kiln::foundation::LightAncho
 struct kiln_overscroll_effect : kiln::capi::Handle<kiln::foundation::OverscrollEffect> {};
 struct kiln_overscroll_factory : kiln::capi::Handle<kiln::foundation::OverscrollFactory> {};
 struct kiln_painter : kiln::capi::Handle<kiln::foundation::Painter> {};
+struct kiln_saved_texts : kiln::capi::Handle<kiln::foundation::SavedTexts> {};
 struct kiln_scrollable_2d_state : kiln::capi::Handle<kiln::foundation::Scrollable2DState> {};
 struct kiln_snap_layout_info_provider : kiln::capi::Handle<kiln::foundation::SnapLayoutInfoProvider> {};
 struct kiln_text_auto_size : kiln::capi::Handle<kiln::foundation::TextAutoSize> {};
@@ -311,6 +313,8 @@ namespace {
 [[maybe_unused]] kiln::Function<kiln::foundation::DragSource ()> ToCpp_kiln_fn_to_drag_source(kiln_fn_to_drag_source f);
 [[maybe_unused]] kiln::Function<bool ()> ToCpp_kiln_fn_to_bool(kiln_fn_to_bool f);
 [[maybe_unused]] kiln::Function<void (kiln::ui::BackEvent)> ToCpp_kiln_fn_back_event(kiln_fn_back_event f);
+[[maybe_unused]] kiln::Function<long (kiln::foundation::SavedTexts &)> ToCpp_kiln_fn_saved_texts_to_long(kiln_fn_saved_texts_to_long f);
+[[maybe_unused]] kiln::Function<void (long)> ToCpp_kiln_fn_long(kiln_fn_long f);
 [[maybe_unused]] kiln::Function<int (const kiln::foundation::InsetsContext &, int)> ToCpp_kiln_fn_insets_context_int_to_int(kiln_fn_insets_context_int_to_int f);
 [[maybe_unused]] kiln::Function<void (const kiln::foundation::WindowInsets &)> ToCpp_kiln_fn_window_insets(kiln_fn_window_insets f);
 [[maybe_unused]] kiln::Function<kiln::ui::Offset (kiln::ui::Offset)> ToCpp_kiln_fn_offset_to_offset(kiln_fn_offset_to_offset f);
@@ -462,8 +466,7 @@ kiln::Function<void (kiln::foundation::TransformScope &, kiln::ui::IntSize)> ToC
     if (!o) return {};
     return [o](kiln::foundation::TransformScope & x0, kiln::ui::IntSize x1) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h14 = kiln::capi::NewTransient<kiln_transform_scope>();
-        h14->ptr = const_cast<kiln::foundation::TransformScope*>(&(x0));
+        auto* h14 = kiln::capi::HandleTo<kiln_transform_scope>(x0);
         o->f.call(o->f.user, h14, kiln_int_size{ (x1).width, (x1).height });
     };
 }
@@ -633,6 +636,24 @@ kiln::Function<void (kiln::ui::BackEvent)> ToCpp_kiln_fn_back_event(kiln_fn_back
         o->f.call(o->f.user, FromCppTransient(x0));
     };
 }
+kiln::Function<long (kiln::foundation::SavedTexts &)> ToCpp_kiln_fn_saved_texts_to_long(kiln_fn_saved_texts_to_long f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::foundation::SavedTexts & x0) -> long {
+        kiln::capi::CallbackScope scope;
+        auto* h17 = kiln::capi::HandleTo<kiln_saved_texts>(x0);
+        auto r = o->f.call(o->f.user, h17);
+        return r;
+    };
+}
+kiln::Function<void (long)> ToCpp_kiln_fn_long(kiln_fn_long f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](long x0) -> void {
+        kiln::capi::CallbackScope scope;
+        o->f.call(o->f.user, int64_t(x0));
+    };
+}
 kiln::Function<int (const kiln::foundation::InsetsContext &, int)> ToCpp_kiln_fn_insets_context_int_to_int(kiln_fn_insets_context_int_to_int f) {
     auto o = kiln::capi::Own(f);
     if (!o) return {};
@@ -664,9 +685,9 @@ kiln::Function<void (kiln::foundation::IlluminationScope &)> ToCpp_kiln_fn_illum
     if (!o) return {};
     return [o](kiln::foundation::IlluminationScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* t17 = kiln::capi::NewTransient<kiln_illumination_scope>(); t17->size = sizeof(*t17); FromCpp(x0, t17);
-        o->f.call(o->f.user, t17);
-        x0 = ToCpp(t17);
+        auto* t18 = kiln::capi::NewTransient<kiln_illumination_scope>(); t18->size = sizeof(*t18); FromCpp(x0, t18);
+        o->f.call(o->f.user, t18);
+        x0 = ToCpp(t18);
     };
 }
 kiln::Function<void (kiln::foundation::FlexBoxConfigScope &)> ToCpp_kiln_fn_flex_box_config_scope(kiln_fn_flex_box_config_scope f) {
@@ -674,9 +695,8 @@ kiln::Function<void (kiln::foundation::FlexBoxConfigScope &)> ToCpp_kiln_fn_flex
     if (!o) return {};
     return [o](kiln::foundation::FlexBoxConfigScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h18 = kiln::capi::NewTransient<kiln_flex_box_scope>();
-        h18->ptr = const_cast<kiln::foundation::FlexBoxConfigScope*>(&(x0));
-        o->f.call(o->f.user, h18);
+        auto* h19 = kiln::capi::HandleTo<kiln_flex_box_scope>(x0);
+        o->f.call(o->f.user, h19);
     };
 }
 kiln::Function<void (kiln::foundation::FlexConfigScope &)> ToCpp_kiln_fn_flex_config_scope(kiln_fn_flex_config_scope f) {
@@ -684,9 +704,8 @@ kiln::Function<void (kiln::foundation::FlexConfigScope &)> ToCpp_kiln_fn_flex_co
     if (!o) return {};
     return [o](kiln::foundation::FlexConfigScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h19 = kiln::capi::NewTransient<kiln_flex_scope>();
-        h19->ptr = const_cast<kiln::foundation::FlexConfigScope*>(&(x0));
-        o->f.call(o->f.user, h19);
+        auto* h20 = kiln::capi::HandleTo<kiln_flex_scope>(x0);
+        o->f.call(o->f.user, h20);
     };
 }
 kiln::Function<void (kiln::ui::FocusState)> ToCpp_kiln_fn_focus_state(kiln_fn_focus_state f) {
@@ -702,9 +721,8 @@ kiln::Function<void (kiln::ui::FocusProperties &)> ToCpp_kiln_fn_focus_propertie
     if (!o) return {};
     return [o](kiln::ui::FocusProperties & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h20 = kiln::capi::NewTransient<kiln_focus_properties>();
-        h20->ptr = const_cast<kiln::ui::FocusProperties*>(&(x0));
-        o->f.call(o->f.user, h20);
+        auto* h21 = kiln::capi::HandleTo<kiln_focus_properties>(x0);
+        o->f.call(o->f.user, h21);
     };
 }
 kiln::Function<bool (const kiln::ui::KeyEvent &)> ToCpp_kiln_fn_key_event_to_bool(kiln_fn_key_event_to_bool f) {
@@ -730,9 +748,8 @@ kiln::Function<void (kiln::foundation::GridConfigurationScope &)> ToCpp_kiln_fn_
     if (!o) return {};
     return [o](kiln::foundation::GridConfigurationScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h21 = kiln::capi::NewTransient<kiln_grid_scope>();
-        h21->ptr = const_cast<kiln::foundation::GridConfigurationScope*>(&(x0));
-        o->f.call(o->f.user, h21);
+        auto* h22 = kiln::capi::HandleTo<kiln_grid_scope>(x0);
+        o->f.call(o->f.user, h22);
     };
 }
 kiln::Function<kiln::ui::Offset (const kiln::ui::Density &)> ToCpp_kiln_fn_density_to_offset(kiln_fn_density_to_offset f) {
@@ -758,9 +775,9 @@ kiln::Function<void (kiln::foundation::ShadowScope &)> ToCpp_kiln_fn_shadow_scop
     if (!o) return {};
     return [o](kiln::foundation::ShadowScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* t22 = kiln::capi::NewTransient<kiln_shadow_scope>(); t22->size = sizeof(*t22); FromCpp(x0, t22);
-        o->f.call(o->f.user, t22);
-        x0 = ToCpp(t22);
+        auto* t23 = kiln::capi::NewTransient<kiln_shadow_scope>(); t23->size = sizeof(*t23); FromCpp(x0, t23);
+        o->f.call(o->f.user, t23);
+        x0 = ToCpp(t23);
     };
 }
 kiln::Function<int (int, int, int, int, int, int)> ToCpp_kiln_fn_snap_position(kiln_fn_snap_position f) {
@@ -1000,6 +1017,15 @@ kiln::Function<kiln::gfx::Brush (kiln::ui::Size)> ToCpp_kiln_fn_size_to_brush(ki
     if (!fn) return c;
     c.user = new F(std::move(fn));
     c.call = [](void* u) -> bool {  return bool((*static_cast<F*>(u))()); };
+    c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_fn_long FromCpp_kiln_fn_long(kiln::Function<void (long)> fn) {
+    using F = kiln::Function<void (long)>;
+    kiln_fn_long c{};
+    if (!fn) return c;
+    c.user = new F(std::move(fn));
+    c.call = [](void* u, int64_t a0) { (*static_cast<F*>(u))(a0); };
     c.drop = [](void* u) { delete static_cast<F*>(u); };
     return c;
 }
@@ -1930,9 +1956,9 @@ void FromCpp(const kiln::foundation::BasicTextOptions& v, kiln_basic_text_option
     c.soft_wrap = bool(v.softWrap);
     c.max_lines = int32_t(v.maxLines);
     c.min_lines = int32_t(v.minLines);
-    auto* h23 = kiln::capi::NewTransient<kiln_text_auto_size>();
-    h23->owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(v.autoSize); h23->ptr = h23->owner.get();
-    c.auto_size = h23;
+    auto* h24 = kiln::capi::NewTransient<kiln_text_auto_size>();
+    h24->owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(v.autoSize); h24->ptr = h24->owner.get();
+    c.auto_size = h24;
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -2013,9 +2039,9 @@ void FromCpp(const kiln::foundation::ClickableOptions& v, kiln_clickable_options
     c.role = ([&]() -> const kiln_role* { if (!(v.role)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_role>(); *p = kiln_role((*(v.role))); return p; }());
     c.on_click_label = ((v.onClickLabel) ? kiln::capi::TransientString(*(v.onClickLabel)) : nullptr);
     c.interaction_source = kiln::capi::TransientSource(v.interactionSource);
-    auto* h24 = kiln::capi::NewTransient<kiln_indication>();
-    h24->owner = std::const_pointer_cast<kiln::foundation::Indication>(v.indication); h24->ptr = h24->owner.get();
-    c.indication = h24;
+    auto* h25 = kiln::capi::NewTransient<kiln_indication>();
+    h25->owner = std::const_pointer_cast<kiln::foundation::Indication>(v.indication); h25->ptr = h25->owner.get();
+    c.indication = h25;
     c.use_local_indication = bool(v.useLocalIndication);
     c.on_long_click_label = ((v.onLongClickLabel) ? kiln::capi::TransientString(*(v.onLongClickLabel)) : nullptr);
     c.haptic_feedback_enabled = bool(v.hapticFeedbackEnabled);
@@ -2116,13 +2142,13 @@ void FromCpp(const kiln::foundation::ScrollableOptions& v, kiln_scrollable_optio
     c.size = sizeof(c);
     c.enabled = bool(v.enabled);
     c.reverse_direction = bool(v.reverseDirection);
-    auto* h25 = kiln::capi::NewTransient<kiln_overscroll_effect>();
-    h25->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); h25->ptr = h25->owner.get();
-    c.overscroll = h25;
+    auto* h26 = kiln::capi::NewTransient<kiln_overscroll_effect>();
+    h26->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); h26->ptr = h26->owner.get();
+    c.overscroll = h26;
     c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior);
-    auto* h26 = kiln::capi::NewTransient<kiln_bring_into_view_spec>();
-    h26->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); h26->ptr = h26->owner.get();
-    c.bring_into_view_spec = h26;
+    auto* h27 = kiln::capi::NewTransient<kiln_bring_into_view_spec>();
+    h27->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); h27->ptr = h27->owner.get();
+    c.bring_into_view_spec = h27;
     c.interaction_source = kiln::capi::TransientSource(v.interactionSource);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -2155,12 +2181,12 @@ void FromCpp(const kiln::foundation::ScrollableAreaOptions& v, kiln_scrollable_a
     c.size = sizeof(c);
     c.enabled = bool(v.enabled);
     c.reverse_scrolling = bool(v.reverseScrolling);
-    c.overscroll = ([&]() -> kiln_overscroll_effect* { if (!(v.overscroll)) return nullptr; auto* h27 = kiln::capi::NewTransient<kiln_overscroll_effect>(); h27->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>((*(v.overscroll))); h27->ptr = h27->owner.get(); return h27; }());
+    c.overscroll = ([&]() -> kiln_overscroll_effect* { if (!(v.overscroll)) return nullptr; auto* h28 = kiln::capi::NewTransient<kiln_overscroll_effect>(); h28->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>((*(v.overscroll))); h28->ptr = h28->owner.get(); return h28; }());
     c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior);
     c.interaction_source = kiln::capi::TransientSource(v.interactionSource);
-    auto* h28 = kiln::capi::NewTransient<kiln_bring_into_view_spec>();
-    h28->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); h28->ptr = h28->owner.get();
-    c.bring_into_view_spec = h28;
+    auto* h29 = kiln::capi::NewTransient<kiln_bring_into_view_spec>();
+    h29->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); h29->ptr = h29->owner.get();
+    c.bring_into_view_spec = h29;
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -2534,9 +2560,9 @@ void FromCpp(const kiln::foundation::Scrollable2DOptions& v, kiln_scrollable_2d_
     kiln_scrollable_2d_options c{};
     c.size = sizeof(c);
     c.enabled = bool(v.enabled);
-    auto* h29 = kiln::capi::NewTransient<kiln_overscroll_effect>();
-    h29->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); h29->ptr = h29->owner.get();
-    c.overscroll = h29;
+    auto* h30 = kiln::capi::NewTransient<kiln_overscroll_effect>();
+    h30->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); h30->ptr = h30->owner.get();
+    c.overscroll = h30;
     c.reverse_direction = bool(v.reverseDirection);
     c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior);
     c.interaction_source = kiln::capi::TransientSource(v.interactionSource);
@@ -3228,9 +3254,9 @@ void FromCpp(const kiln::foundation::BasicSecureTextFieldOptions& v, kiln_basic_
     c.size = sizeof(c);
     c.enabled = bool(v.enabled);
     c.read_only = bool(v.readOnly);
-    auto* h30 = kiln::capi::NewTransient<kiln_input_transformation>();
-    h30->owner = std::const_pointer_cast<kiln::foundation::InputTransformation>(v.inputTransformation); h30->ptr = h30->owner.get();
-    c.input_transformation = h30;
+    auto* h31 = kiln::capi::NewTransient<kiln_input_transformation>();
+    h31->owner = std::const_pointer_cast<kiln::foundation::InputTransformation>(v.inputTransformation); h31->ptr = h31->owner.get();
+    c.input_transformation = h31;
     c.text_style = kiln::capi::TransientTextStyle(v.textStyle);
     c.keyboard_options = FromCppTransient(v.keyboardOptions);
     c.interaction_source = kiln::capi::TransientSource(v.interactionSource);
@@ -3843,7 +3869,7 @@ KILN_API void kiln_blur_radius_spec_radial(float start_radius, float end_radius,
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToDp(start_radius);
         auto&& a1 = kiln::capi::ToDp(end_radius);
-        auto&& a2 = center_dp ? std::remove_cvref_t<std::optional<kiln::ui::Offset>>((center_dp ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*center_dp).x, (*center_dp).y }) : std::nullopt)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<std::optional<kiln::ui::Offset>>(std :: nullopt); }();
+        auto&& a2 = (center_dp ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*center_dp).x, (*center_dp).y }) : std::nullopt);
         auto&& a3 = (fall_off.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(fall_off.value)) : std::nullopt);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::BlurRadiusSpec::RadialGradient(a0, a1, a2, a3))>> r;
         r.emplace(kiln::foundation::BlurRadiusSpec::RadialGradient(a0, a1, a2, a3));
@@ -3854,7 +3880,7 @@ KILN_API void kiln_blur_radius_spec_radial_stops(const kiln_blur_stop* stops, si
     KILN_CAPI_TRY {
         std::remove_cvref_t<std::vector<kiln::foundation::BlurStop>> a0;
         for (size_t i = 0; stops && i < stops_count; ++i) a0.push_back(ToCpp(&stops[i]));
-        auto&& a1 = center_dp ? std::remove_cvref_t<std::optional<kiln::ui::Offset>>((center_dp ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*center_dp).x, (*center_dp).y }) : std::nullopt)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<std::optional<kiln::ui::Offset>>(std :: nullopt); }();
+        auto&& a1 = (center_dp ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*center_dp).x, (*center_dp).y }) : std::nullopt);
         auto&& a2 = (fall_off.set ? std::optional<kiln::ui::Dp>(kiln::ui::Dp(fall_off.value)) : std::nullopt);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::BlurRadiusSpec::RadialGradient(std::move(a0), a1, a2))>> r;
         r.emplace(kiln::foundation::BlurRadiusSpec::RadialGradient(std::move(a0), a1, a2));
@@ -4467,7 +4493,7 @@ KILN_API kiln_modifier* kiln_mod_paint(const kiln_modifier* m, kiln_painter* pai
         auto&& a3 = kiln::capi::ToAlignment(alignment);
         auto&& a4 = content_scale ? std::remove_cvref_t<kiln::foundation::ContentScale>(ToCpp(content_scale)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<kiln::foundation::ContentScale>(ContentScale :: Inside ( )); }();
         auto&& a5 = alpha;
-        auto&& a6 = color_filter ? std::remove_cvref_t<std::optional<kiln::gfx::ColorFilter>>((color_filter ? std::optional<kiln::gfx::ColorFilter>(ToCpp(color_filter)) : std::nullopt)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<std::optional<kiln::gfx::ColorFilter>>(std :: nullopt); }();
+        auto&& a6 = (color_filter ? std::optional<kiln::gfx::ColorFilter>(ToCpp(color_filter)) : std::nullopt);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::Paint(a0, a1, a2, a3, a4, a5, a6))>> r;
         r.emplace(kiln::foundation::Paint(a0, a1, a2, a3, a4, a5, a6));
         return kiln::capi::NewModifier((*r));
@@ -4818,6 +4844,46 @@ KILN_API kiln_modifier* kiln_mod_anchored_draggable(const kiln_modifier* m, kiln
         r.emplace(kiln::foundation::AnchoredDraggableBy(a0, a1, a2, a3, a4));
         return kiln::capi::NewModifier((*r));
     } KILN_CAPI_CATCH({})
+}
+KILN_API int64_t kiln_remember_view_model(kiln_key key, const char* name, kiln_fn_saved_texts_to_long make, kiln_fn_long clear) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = ToCpp_kiln_fn_saved_texts_to_long(make);
+        auto&& a2 = ToCpp_kiln_fn_long(clear);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::RememberViewModel(a0, a1, a2))>> r;
+        kiln::capi::InGroup(key, [&] { r.emplace(kiln::foundation::RememberViewModel(a0, a1, a2)); });
+        return int64_t((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_lifecycle_state kiln_current_lifecycle_state() {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::CurrentLifecycleState())>> r;
+        r.emplace(kiln::foundation::CurrentLifecycleState());
+        return kiln_lifecycle_state((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_on_lifecycle_event(kiln_key key, kiln_lifecycle_event event, kiln_fn on_event) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::foundation::LifecycleEvent(event);
+        auto&& a1 = kiln::capi::Fn(on_event);
+        kiln::foundation::OnLifecycleEvent(a0, a1, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_while_started(kiln_key key, kiln_key input, kiln_fn start, kiln_fn stop) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToKey(input);
+        auto&& a1 = kiln::capi::Fn(start);
+        auto&& a2 = kiln::capi::Fn(stop);
+        kiln::foundation::WhileStarted(a0, a1, a2, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_while_resumed(kiln_key key, kiln_key input, kiln_fn start, kiln_fn stop) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToKey(input);
+        auto&& a1 = kiln::capi::Fn(start);
+        auto&& a2 = kiln::capi::Fn(stop);
+        kiln::foundation::WhileResumed(a0, a1, a2, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_window_insets_sides_start(kiln_window_insets_sides* out) {
     KILN_CAPI_TRY {
@@ -5763,7 +5829,7 @@ KILN_API kiln_modifier* kiln_mod_stylus_hover_icon(const kiln_modifier* m, kiln_
         auto&& a0 = kiln::capi::ToModifier(m);
         auto&& a1 = kiln::foundation::PointerIcon(icon);
         auto&& a2 = override_descendants;
-        auto&& a3 = touch_bounds_expansion ? std::remove_cvref_t<std::optional<kiln::foundation::DpTouchBoundsExpansion>>((touch_bounds_expansion ? std::optional<kiln::foundation::DpTouchBoundsExpansion>(ToCpp(touch_bounds_expansion)) : std::nullopt)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<std::optional<kiln::foundation::DpTouchBoundsExpansion>>(std :: nullopt); }();
+        auto&& a3 = (touch_bounds_expansion ? std::optional<kiln::foundation::DpTouchBoundsExpansion>(ToCpp(touch_bounds_expansion)) : std::nullopt);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::StylusHoverIcon(a0, a1, a2, a3))>> r;
         r.emplace(kiln::foundation::StylusHoverIcon(a0, a1, a2, a3));
         return kiln::capi::NewModifier((*r));
@@ -6234,7 +6300,7 @@ KILN_API const kiln_brush* kiln_brush_radial_gradient(const kiln_color* colors, 
     KILN_CAPI_TRY {
         std::remove_cvref_t<std::vector<kiln::ui::Color>> a0;
         for (size_t i = 0; colors && i < colors_count; ++i) a0.push_back(kiln::capi::ToColor(colors[i]));
-        auto&& a1 = center ? std::remove_cvref_t<std::optional<kiln::ui::Offset>>((center ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*center).x, (*center).y }) : std::nullopt)) : [] { using namespace kiln; using namespace kiln::gfx; return std::remove_cvref_t<std::optional<kiln::ui::Offset>>(std :: nullopt); }();
+        auto&& a1 = (center ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*center).x, (*center).y }) : std::nullopt);
         auto&& a2 = radius;
         auto&& a3 = kiln::gfx::TileMode(tile);
         std::remove_cvref_t<std::vector<float>> a4;
@@ -6248,7 +6314,7 @@ KILN_API const kiln_brush* kiln_brush_sweep_gradient(const kiln_color* colors, s
     KILN_CAPI_TRY {
         std::remove_cvref_t<std::vector<kiln::ui::Color>> a0;
         for (size_t i = 0; colors && i < colors_count; ++i) a0.push_back(kiln::capi::ToColor(colors[i]));
-        auto&& a1 = center ? std::remove_cvref_t<std::optional<kiln::ui::Offset>>((center ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*center).x, (*center).y }) : std::nullopt)) : [] { using namespace kiln; using namespace kiln::gfx; return std::remove_cvref_t<std::optional<kiln::ui::Offset>>(std :: nullopt); }();
+        auto&& a1 = (center ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*center).x, (*center).y }) : std::nullopt);
         std::remove_cvref_t<std::vector<float>> a2;
         for (size_t i = 0; stops && i < stops_count; ++i) a2.push_back(stops[i]);
         std::optional<std::remove_cvref_t<decltype(kiln::gfx::Brush::SweepGradient(std::move(a0), a1, std::move(a2)))>> r;
@@ -6387,7 +6453,7 @@ KILN_API const kiln_size* kiln_painter_intrinsic_size(const kiln_painter* self) 
 KILN_API void kiln_bring_into_view_requester_bring_into_view(kiln_bring_into_view_requester* self, const kiln_rect* rect) {
     KILN_CAPI_TRY {
         if (!self) return;
-        auto&& a0 = rect ? std::remove_cvref_t<std::optional<kiln::ui::Rect>>((rect ? std::optional<kiln::ui::Rect>(kiln::ui::Rect{ (*rect).left, (*rect).top, (*rect).right, (*rect).bottom }) : std::nullopt)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<std::optional<kiln::ui::Rect>>(std :: nullopt); }();
+        auto&& a0 = (rect ? std::optional<kiln::ui::Rect>(kiln::ui::Rect{ (*rect).left, (*rect).top, (*rect).right, (*rect).bottom }) : std::nullopt);
         self->ptr->BringIntoView(a0);
     } KILN_CAPI_CATCH()
 }
@@ -6563,6 +6629,30 @@ KILN_API void kiln_anchored_drag_state_animate_to(kiln_anchored_drag_state* self
         auto a0 = target;
         auto* obj = self->ptr;
         kiln::capi::LaunchIn(self->scope, [obj, a0]() mutable { return obj->AnimateTo(a0); }, done);
+    } KILN_CAPI_CATCH()
+}
+KILN_API const char* kiln_saved_texts_get(const kiln_saved_texts* self, const char* name) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Get(a0))>> r;
+        r.emplace(self->ptr->Get(a0));
+        return (((*r)) ? kiln::capi::TransientString(*((*r))) : nullptr);
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_saved_texts_set(kiln_saved_texts* self, const char* name, const char* value) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = kiln::capi::ToString(value);
+        self->ptr->Set(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_saved_texts_remove(kiln_saved_texts* self, const char* name) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(name);
+        self->ptr->Remove(a0);
     } KILN_CAPI_CATCH()
 }
 KILN_API kiln_offset kiln_scrollable_2d_state_consume_scroll_delta(kiln_scrollable_2d_state* self, kiln_offset delta) {

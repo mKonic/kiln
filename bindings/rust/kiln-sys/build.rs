@@ -13,6 +13,16 @@ fn android_abi(target: &str) -> Option<&'static str> {
     }
 }
 
+/// The parts of kiln behind a feature: its name, the archives it links (before what they use) and
+/// the folder of its sources.
+const PARTS: [(&str, &[&str], &str); 5] = [
+    ("GLASS", &["kiln_glass"], "glass/src"),
+    ("NAVIGATION", &["kiln_navigation"], "navigation/src"),
+    ("DATABASE", &["kiln_sqlite", "kiln_sqlite3"], "sqlite/src"),
+    ("PAGING", &["kiln_paging"], "paging/src"),
+    ("CONSTRAINT", &["kiln_constraintlayout"], "constraintlayout/src"),
+];
+
 fn main() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..").canonicalize().unwrap();
     let target = std::env::var("TARGET").unwrap();
@@ -21,14 +31,14 @@ fn main() {
     // The kiln program links the app itself, and needs only the bindings.
     println!("cargo:rerun-if-env-changed=KILN_LINKED");
     let linked = std::env::var_os("KILN_LINKED").is_some();
-    println!("cargo:rerun-if-changed={}", root.join("include/kiln/kiln.h").display());
-    println!("cargo:rerun-if-changed={}", root.join("include/kiln/kiln_base.h").display());
-    println!("cargo:rerun-if-changed={}", root.join("include/kiln/kiln_m3.h").display());
-    println!("cargo:rerun-if-changed={}", root.join("include/kiln/kiln_glass.h").display());
-    let glass = std::env::var_os("CARGO_FEATURE_GLASS").is_some();
+    println!("cargo:rerun-if-changed={}", root.join("include/kiln").display());
+    let parts: Vec<_> = PARTS.into_iter().filter(|(feature, ..)| std::env::var_os(format!("CARGO_FEATURE_{feature}")).is_some()).collect();
+    let archives: Vec<&str> = parts.iter().flat_map(|(_, archives, _)| archives.iter().copied()).collect();
     // kiln's sources: CMake rebuilds what changed.
-    for dir in if linked { &[][..] } else { &["core/src", "render", "foundation/src", "material3/src", "glass/src", "platform", "samples/notes-c"] } {
-        println!("cargo:rerun-if-changed={}", root.join(dir).display());
+    if !linked {
+        for dir in ["core/src", "render", "foundation/src", "material3/src", "platform", "samples/notes-c"].into_iter().chain(parts.iter().map(|p| p.2)) {
+            println!("cargo:rerun-if-changed={}", root.join(dir).display());
+        }
     }
 
     let mut clang_args = vec![format!("-I{}", root.join("include").display())];
@@ -40,8 +50,8 @@ fn main() {
                 run(Command::new(root.join("bin/kiln")).args(["build", "lib", "hello", "--abi", abi]));
             }
             run(Command::new("cmake").arg("--build").arg(&build)
-                .args(["--target", "kiln_android", "kiln_material3", "kiln_glass", "-j", "8"]));
-            link_android(&build, glass);
+                .args(["--target", "kiln_android", "kiln_material3"]).args(&archives).args(["-j", "8"]));
+            link_android(&build, &archives);
         }
         let ndk = std::env::var("KILN_NDK").unwrap_or_else(|_| "/opt/android-ndk".into());
         clang_args.push(format!("--target={target}31"));   // minSdk 31
@@ -62,10 +72,9 @@ fn main() {
                 root.join("build/host")
             }
         };
-        if glass {
-            run(Command::new("cmake").arg("--build").arg(&build).args(["--target", "kiln_glass", "-j", "8"]));
-            println!("cargo:rerun-if-changed={}", build.join("libkiln_glass.a").display());
-            println!("cargo:rustc-link-lib=static:-bundle=kiln_glass");   // before what it uses
+        if !archives.is_empty() {
+            run(Command::new("cmake").arg("--build").arg(&build).arg("--target").args(&archives).args(["-j", "8"]));
+            link_parts(&build, &archives);
         }
         link(&build);
     }
@@ -90,13 +99,19 @@ fn run(cmd: &mut Command) {
     assert!(status.success(), "{cmd:?} failed");
 }
 
+/// The archives of the features, before what they use.
+fn link_parts(build: &Path, archives: &[&str]) {
+    for name in archives {
+        println!("cargo:rerun-if-changed={}", build.join(format!("lib{name}.a")).display());
+        println!("cargo:rustc-link-lib=static:-bundle={name}");
+    }
+}
+
 /// Android: the archives a kiln app links (as `kiln dev aar` merges them), whole where only
 /// Java reaches them, then libc++ and the platform libraries.
-fn link_android(build: &Path, glass: bool) {
+fn link_android(build: &Path, parts: &[&str]) {
     println!("cargo:rustc-link-search=native={}", build.display());
-    if glass {
-        println!("cargo:rustc-link-lib=static:-bundle=kiln_glass");   // before what it uses
-    }
+    link_parts(build, parts);
     for (name, whole) in [("kiln_android", true), ("kiln_material3", true), ("kiln_foundation", false), ("kiln_core", false),
                           ("mcu", false), ("hearth", false), ("hearth_vulkan_deps", false), ("clipper2", false), ("skia_shadow", false)] {
         println!("cargo:rerun-if-changed={}", build.join(format!("lib{name}.a")).display());

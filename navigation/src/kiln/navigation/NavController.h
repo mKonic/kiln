@@ -158,8 +158,8 @@ namespace kiln::navigation {
         void AddTransition(const EntryPtr& e);
         void RemoveTransition(const EntryPtr& e);
     private:
-        rt::State<std::vector<EntryPtr>, rt::NeverEqual> m_BackStack{ std::vector<EntryPtr>{} };
-        rt::State<std::vector<EntryPtr>, rt::NeverEqual> m_Transitions{ std::vector<EntryPtr>{} };
+        rt::State<std::vector<EntryPtr>> m_BackStack{ std::vector<EntryPtr>{} };
+        rt::State<std::vector<EntryPtr>> m_Transitions{ std::vector<EntryPtr>{} };
     };
 
     // Navigator: navigates to the destinations it creates.
@@ -324,8 +324,8 @@ namespace kiln::navigation {
         NavigatorProvider m_Provider;
         std::shared_ptr<NavGraph> m_Graph;
         std::deque<EntryPtr> m_BackQueue;
-        rt::State<std::vector<EntryPtr>, rt::NeverEqual> m_CurrentBackStack{ std::vector<EntryPtr>{} };
-        rt::State<std::vector<EntryPtr>, rt::NeverEqual> m_VisibleEntries{ std::vector<EntryPtr>{} };
+        rt::State<std::vector<EntryPtr>> m_CurrentBackStack{ std::vector<EntryPtr>{} };
+        rt::State<std::vector<EntryPtr>> m_VisibleEntries{ std::vector<EntryPtr>{} };
         rt::State<EntryPtr> m_CurrentEntry{ nullptr };
         std::map<EntryPtr, EntryPtr> m_ChildToParent;
         std::map<EntryPtr, int> m_ParentToChildCount;

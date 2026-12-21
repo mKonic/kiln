@@ -286,7 +286,7 @@ fn values(text: &str, prefix: &str) -> Vec<String> {
 /// shows the Gradle and CMake side.
 fn aar(abis: &[Abi], out: &Path) -> Result<()> {
     // What a C app links, besides the platform libraries (the C ABI glue is in kiln_material3).
-    const ARCHIVES: [&str; 9] = ["kiln_android", "kiln_material3", "kiln_foundation", "kiln_core", "mcu", "hearth", "hearth_vulkan_deps", "clipper2", "skia_shadow"];
+    const ARCHIVES: [&str; 13] = ["kiln_glass", "kiln_navigation", "kiln_paging", "kiln_constraintlayout", "kiln_android", "kiln_material3", "kiln_foundation", "kiln_core", "mcu", "hearth", "hearth_vulkan_deps", "clipper2", "skia_shadow"];
     let android = Android::find()?;
     let root = env::root();
     let staging = root.join("build/aar");
@@ -300,29 +300,36 @@ fn aar(abis: &[Abi], out: &Path) -> Result<()> {
     for abi in all_or(abis) {
         ui::status(format!("Building kiln for {}", abi.name()));
         let tree = Tree::open(Target::Android { abi, lto: false }, None)?;
-        tree.build(&[&ARCHIVES[..], &["kiln_volition", "kiln_sqlite3"]].concat())?;
+        tree.build(&[&ARCHIVES[..], &["kiln_volition", "kiln_sqlite", "kiln_sqlite3"]].concat())?;
         let library = |name: &str| tree.dir.join(format!("lib{name}.a"));
         let folder = |module: &str| modules.join(module).join("libs").join(format!("android.{}", abi.name()));
         for module in ["kiln", "kiln_volition", "kiln_sqlite3"] {
             write(&folder(module).join("abi.json"), &format!("{{ \"abi\": \"{}\", \"api\": {}, \"ndk\": {ndk}, \"stl\": \"c++_static\", \"static\": true }}\n", abi.name(), env::MIN_SDK))?;
         }
-        // The archives, merged into one.
-        let merged = folder("kiln").join("libkiln.a");
-        let script = staging.join("merge.mri");
-        write(&script, &format!("CREATE {}\n{}SAVE\nEND\n", merged.display(), ARCHIVES.map(|a| format!("ADDLIB {}\n", library(a).display())).concat()))?;
-        ui::output(Command::new("sh").args(["-c", "exec \"$0\" -M < \"$1\""]).arg(android.llvm("llvm-ar")).arg(&script))?;
-        std::fs::remove_file(script)?;
-        let strip = |from: &Path, to: &Path| ui::output(Command::new(android.llvm("llvm-strip")).arg("--strip-debug").arg(from).arg("-o").arg(to)).map(drop);
-        strip(&merged, &merged)?;
-        for name in ["kiln_volition", "kiln_sqlite3"] {
-            strip(&library(name), &folder(name).join(format!("lib{name}.a")))?;
+        // Each module's archives, merged into one.
+        for (module, archives) in [("kiln", &ARCHIVES[..]), ("kiln_volition", &["kiln_volition"]), ("kiln_sqlite3", &["kiln_sqlite", "kiln_sqlite3"])] {
+            let merged = folder(module).join(format!("lib{module}.a"));
+            let script = staging.join("merge.mri");
+            let add: String = archives.iter().map(|a| format!("ADDLIB {}\n", library(a).display())).collect();
+            write(&script, &format!("CREATE {}\n{add}SAVE\nEND\n", merged.display()))?;
+            ui::output(Command::new("sh").args(["-c", "exec \"$0\" -M < \"$1\""]).arg(android.llvm("llvm-ar")).arg(&script))?;
+            std::fs::remove_file(script)?;
+            ui::output(Command::new(android.llvm("llvm-strip")).arg("--strip-debug").arg(&merged).arg("-o").arg(&merged))?;
         }
     }
     let include = modules.join("kiln/include/kiln");
     std::fs::create_dir_all(&include)?;
     // The headers of the C ABI and kiln++ (kiln.hpp is the in-tree C++ API's entry: not shipped).
-    for header in ["kiln.h", "kiln_icons.h", "kiln_base.h", "kiln_m3.h", "kilnpp.hpp", "kilnpp_elements.hpp", "kiln_base_settings.hpp", "kiln_base.hpp", "kiln_m3.hpp", "kilnpp_m3.hpp"] {
-        std::fs::copy(root.join("include/kiln").join(header), include.join(header))?;
+    // The database's go with its library, kiln_sqlite3.
+    let database = modules.join("kiln_sqlite3/include/kiln");
+    std::fs::create_dir_all(&database)?;
+    for file in std::fs::read_dir(root.join("include/kiln"))? {
+        let file = file?;
+        let name = file.file_name();
+        if name != "kiln.hpp" {
+            let to = if name.to_string_lossy().contains("_db.") { &database } else { &include };
+            std::fs::copy(file.path(), to.join(name))?;
+        }
     }
     // The version script an app's library links with: it exports JNI_OnLoad alone, so the linker
     // drops the kiln code the app never reaches.
@@ -332,7 +339,7 @@ fn aar(abis: &[Abi], out: &Path) -> Result<()> {
     let sqlite = modules.join("kiln_sqlite3");
     std::fs::create_dir_all(sqlite.join("include"))?;
     std::fs::copy(root.join("vendor/sqlite/sqlite3.h"), sqlite.join("include/sqlite3.h"))?;
-    write(&sqlite.join("module.json"), "{ \"export_libraries\": [], \"library_name\": \"libkiln_sqlite3\" }\n")?;
+    write(&sqlite.join("module.json"), "{ \"export_libraries\": [\":kiln\"], \"library_name\": \"libkiln_sqlite3\" }\n")?;
     write(&modules.join("kiln_volition/include/kiln/volition.h"), "/* kiln_volition: link this library whole into a debug build's app library, and declare\n * dev.kiln.KilnVolition as a provider in the debug manifest, to answer Volition's commands.\n * Release builds leave it out. It has no API of its own. */\n")?;
     write(&modules.join("kiln_volition/module.json"), "{ \"export_libraries\": [\":kiln\"], \"library_name\": \"libkiln_volition\" }\n")?;
     // Prefab wants numbers: the tag's, 0.0.0 before the first.

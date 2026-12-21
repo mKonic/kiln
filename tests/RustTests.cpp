@@ -3,6 +3,9 @@
 
 #include "kiln/test/ComposeUiTest.h"
 
+#include <chrono>
+#include <thread>
+
 using namespace kiln;
 using namespace kiln::test;
 
@@ -15,6 +18,12 @@ extern "C" {
     void rust_lists();
     void rust_glass();
     void rust_icons();
+    int rust_live();
+    void rust_navigation();
+    void rust_database();
+    void rust_close_database();
+    void rust_paging();
+    void rust_constraint();
 }
 
 TEST(RustElementsShowInOrderWithTheirSettings) {
@@ -103,4 +112,87 @@ TEST(RustIconsOfTheSetAndOfAnSvgFile) {
     rule.OnNodeWithContentDescription("Add").PerformClick();
     rule.WaitForIdle();
     CHECK_EQ(rust_clicks(), 11);
+}
+
+TEST(RustNavigatesBetweenScreensAndKeepsTheirModels) {
+    const int live = rust_live();
+    ComposeUiTest rule;
+    rule.SetContent([] { rust_navigation(); });
+    rule.WaitForIdle();
+    rule.OnNodeWithText("Picked nothing").AssertExists();
+    rule.OnNodeWithTag("open").PerformClick();
+    rule.WaitForIdle();
+    rule.OnNodeWithText("Note 7 of 30").AssertExists();
+    CHECK_EQ(rust_live(), live + 1);
+    rule.OnNodeWithTag("back").PerformClick();
+    rule.WaitForIdle();
+    rule.OnNodeWithText("Picked blue").AssertExists();
+    CHECK_EQ(rust_live(), live);
+}
+
+namespace {
+    // Until the node says `text`: work on another thread takes as long as it takes.
+    bool Says(ComposeUiTest& rule, const char* tag, const char* text) {
+        for (int i = 0; i < 2000; ++i) {
+            rule.WaitForIdle();
+            const auto& c = rule.OnNodeWithTag(tag).FetchSemanticsNode().config;
+            if (!c.text.empty() && c.text.front() == text) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        return false;
+    }
+}
+TEST(RustWritesToADatabaseAndSeesTheChanges) {
+    {
+        ComposeUiTest rule;
+        rule.SetContent([] { rust_database(); });
+        CHECK(Says(rule, "titles", "[]"));
+        rule.OnNodeWithTag("add").PerformClick();
+        CHECK(Says(rule, "titles", "[Milk None]"));
+        CHECK(Says(rule, "said", "Ok(1)"));
+        rule.OnNodeWithTag("fail").PerformClick();
+        CHECK(Says(rule, "said", "Error code: 1, message: no such table: nowhere"));
+        rule.OnNodeWithTag("add").PerformClick();
+        CHECK(Says(rule, "titles", "[Milk None, Milk None]"));   // without what failed
+    }
+    rust_close_database();
+}
+
+TEST(RustLoadsPagesFromAnotherThread) {
+    const int live = rust_live();
+    {
+        ComposeUiTest rule;
+        rule.SetContent([] { rust_paging(); });
+        const auto until = [&](const char* text) {
+            for (int i = 0; i < 2000; ++i) {
+                rule.WaitForIdle();
+                if (!rule.OnAllNodesWithText(text).FetchSemanticsNodes().empty()) return true;
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            return false;
+        };
+        CHECK(until("Word 0"));
+        for (const auto& [last, first] : { std::pair{ 9, "Word 9" }, { 19, "Word 19" }, { 29, "Word 29" }, { 39, "Word 39" } }) {
+            rule.OnNodeWithTag("words").PerformScrollToIndex(last);
+            CHECK(until(first));
+        }
+        rule.OnNodeWithTag("words").PerformScrollToIndex(40);
+        CHECK(until("The end"));
+        CHECK_EQ(rust_live(), live + 40);
+    }
+    ComposeUiTest after;
+    after.SetContent([] {});
+    after.WaitForIdle();
+    CHECK_EQ(rust_live(), live);
+}
+
+TEST(RustPlacesByConstraints) {
+    ComposeUiTest rule;
+    rule.SetContent([] { rust_constraint(); });
+    rule.WaitForIdle();
+    const auto bounds = [&](const char* tag) { return rule.OnNodeWithTag(tag).FetchSemanticsNode().boundsInRoot; };
+    const float px = bounds("body").Width() / 10;
+    CHECK_EQ(bounds("title").left, 20 * px);
+    CHECK_EQ(bounds("body").left, 70 * px);
+    CHECK_EQ(bounds("body").top, 30 * px);
 }

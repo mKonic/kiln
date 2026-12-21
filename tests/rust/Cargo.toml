@@ -9,7 +9,7 @@ description = "Content for tests/RustTests.cpp"
 crate-type = ["staticlib"]
 
 [dependencies]
-kiln = { path = "../../bindings/rust/kiln", features = ["glass"] }
+kiln = { path = "../../bindings/rust/kiln", features = ["glass", "navigation", "database", "paging", "constraint"] }
 
 [profile.dev]
 debug = "line-tables-only"

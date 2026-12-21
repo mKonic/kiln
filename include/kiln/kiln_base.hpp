@@ -595,6 +595,7 @@ namespace kpp {
     class OverscrollEffect;
     class OverscrollFactory;
     class Painter;
+    class SavedTexts;
     class Scrollable2dState;
     class SnapLayoutInfoProvider;
     class TextAutoSize;
@@ -792,6 +793,17 @@ namespace kpp {
     private:
         kiln_painter* m_H;
     };
+    class SavedTexts {
+    public:
+        SavedTexts(kiln_saved_texts* h = nullptr) : m_H(h) {}
+        operator kiln_saved_texts*() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        std::optional<std::string> get(Words name) const;
+        void set(Words name, Words value) const;
+        void remove(Words name) const;
+    private:
+        kiln_saved_texts* m_H;
+    };
     class Scrollable2dState {
     public:
         Scrollable2dState(kiln_scrollable_2d_state* h = nullptr) : m_H(h) {}
@@ -928,6 +940,9 @@ namespace kpp {
     inline bool OverscrollEffect::is_in_progress() const { return kiln_overscroll_effect_is_in_progress(m_H); }
     inline OverscrollEffect OverscrollFactory::create_overscroll_effect() const { return OverscrollEffect(kiln_overscroll_factory_create_overscroll_effect(m_H)); }
     inline const kiln_size* Painter::intrinsic_size() const { return kiln_painter_intrinsic_size(m_H); }
+    inline std::optional<std::string> SavedTexts::get(Words name) const { return kpp::detail::Opt(kiln_saved_texts_get(m_H, name.c_str())); }
+    inline void SavedTexts::set(Words name, Words value) const { kiln_saved_texts_set(m_H, name.c_str(), value.c_str()); }
+    inline void SavedTexts::remove(Words name) const { kiln_saved_texts_remove(m_H, name.c_str()); }
     inline kiln_offset Scrollable2dState::consume_scroll_delta(kiln_offset delta) const { return kiln_scrollable_2d_state_consume_scroll_delta(m_H, delta); }
     inline kiln_offset Scrollable2dState::dispatch_raw_delta(kiln_offset delta) const { return kiln_scrollable_2d_state_dispatch_raw_delta(m_H, delta); }
     inline bool Scrollable2dState::is_scroll_in_progress() const { return kiln_scrollable_2d_state_is_scroll_in_progress(m_H); }
@@ -1383,6 +1398,11 @@ namespace kpp {
     inline kiln_scrollable_state* remember_scrollable(Callback<kiln_fn_float_to_float> consume, kpp::Key key = {}) { return kiln_remember_scrollable(key, consume.release()); }
     inline void predictive_back(bool enabled, Callback<kiln_fn_back_event> on_progress, Callback<kiln_fn> on_back, Callback<kiln_fn> on_cancel = {}, kpp::Key key = {}) { kiln_predictive_back(key, enabled, on_progress.release(), on_back.release(), on_cancel.release()); }
     inline AnchoredDragState remember_anchored_drag_state(int32_t initial, kpp::Key key = {}) { return AnchoredDragState(kiln_remember_anchored_drag_state(key, initial)); }
+    inline int64_t remember_view_model(Words name, Callback<kiln_fn_saved_texts_to_long> make, Callback<kiln_fn_long> clear = {}, kpp::Key key = {}) { return kiln_remember_view_model(key, name.c_str(), make.release(), clear.release()); }
+    inline kiln_lifecycle_state current_lifecycle_state() { return kiln_current_lifecycle_state(); }
+    inline void on_lifecycle_event(kiln_lifecycle_event event, Callback<kiln_fn> on_event, kpp::Key key = {}) { kiln_on_lifecycle_event(key, event, on_event.release()); }
+    inline void while_started(kiln_key input, Callback<kiln_fn> start, Callback<kiln_fn> stop, kpp::Key key = {}) { kiln_while_started(key, input, start.release(), stop.release()); }
+    inline void while_resumed(kiln_key input, Callback<kiln_fn> start, Callback<kiln_fn> stop, kpp::Key key = {}) { kiln_while_resumed(key, input, start.release(), stop.release()); }
     inline kiln_window_insets_sides window_insets_sides_start() { kiln_window_insets_sides o; kiln_window_insets_sides_init(&o); kiln_window_insets_sides_start(&o); return o; }
     inline kiln_window_insets_sides window_insets_sides_end() { kiln_window_insets_sides o; kiln_window_insets_sides_init(&o); kiln_window_insets_sides_end(&o); return o; }
     inline kiln_window_insets_sides window_insets_sides_top() { kiln_window_insets_sides o; kiln_window_insets_sides_init(&o); kiln_window_insets_sides_top(&o); return o; }

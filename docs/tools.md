@@ -186,7 +186,7 @@ Among the scripts:
 | Script | Does |
 |---|---|
 | `gen-jvm` | Writes the [JVM bridge](android.md#calling-kotlin-and-java)'s Kotlin and C++ from annotated Kotlin (Gradle and CMake run it) |
-| `gen-capi --build build/host [--check]` | Regenerates the C, kiln++ and Rust bindings of the base layer, Material 3 and glass from the host compilation database. `--check` reports drift without writing files |
+| `gen-capi --build build/host [--check]` | Regenerates the C, kiln++ and Rust bindings of the base layer, Material 3, glass, navigation, the database, paging and constraint layouts from the host compilation database. `--check` reports drift without writing files |
 | `vscode-test` | Tests the VS Code extension in the VS Code installed here, with an app on the desktop |
 | `docs-check [file.md...]` | Compiles the C++, C and Rust code blocks in `docs/` against the host build |
 | `api-audit --scoped [module...]` | Checks API names at the revisions in `tools/upstreams.toml` against each module's native headers. Use `--androidx DIR` or `--media3 DIR` to review API dumps from a working tree instead. Qualify names in `tools/api-audit.toml` by file (`IntOffset.kt.minus`) or module (`glance/glance:Alignment.Horizontal`) to map one name only |

@@ -194,12 +194,14 @@ rt::Flow<std::vector<std::string>> NoteTitles(std::shared_ptr<sqlite::Database> 
   SQLite's result code.
 * `sqlite3.h` is on the include path for anything else. C apps use it directly, with
   `kiln_database_path` for the file.
+* From C, kiln++ and Rust, see [A database](c-api.md#a-database).
 
 ## Paging
 
 Paging loads a long list a page at a time, as the list is scrolled. It is the Paging
 library's design: a source that loads one page, a pager that decides which page is needed,
-and items for a lazy list. Add `kiln_paging` to the app's `LIBS`.
+and items for a lazy list. Add `kiln_paging` to the app's `LIBS`. From C, kiln++ and
+Rust, see [Paging](c-api.md#paging).
 
 ```cpp
 #include <kiln/foundation/Lazy.h>

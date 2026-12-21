@@ -11,7 +11,7 @@
 #   src/main/kotlin/  an app Gradle builds: the C++ half of the JVM bridge (tools/gen-jvm)
 # RUST adds the Rust package beside it (Cargo.toml, a staticlib that uses bindings/rust/kiln);
 # SOURCES are then C and C++ to go with it, if any. The kiln crate's features link what they need
-# (glass: kiln_glass).
+# (glass, navigation, database, paging, constraint).
 # WHOLE links a library's every object: the C ABI's (kiln_material3), reached only through kiln.h.
 #
 # <build>/app/<name>/ holds what is built, and app.txt, which tells the kiln program where.
@@ -107,9 +107,14 @@ function(kiln_add_app name)
     if(APP_RUST)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${dir}/Cargo.toml)
         file(READ ${dir}/Cargo.toml manifest)
-        if(manifest MATCHES "features *= *\\[[^]]*\"glass\"")
-            set(rust_libs kiln_glass)
-        endif()
+        foreach(part glass=kiln_glass navigation=kiln_navigation database=kiln_sqlite paging=kiln_paging constraint=kiln_constraintlayout)
+            string(REPLACE "=" ";" part ${part})
+            list(GET part 0 feature)
+            list(GET part 1 library)
+            if(manifest MATCHES "features *= *\\[[^]]*\"${feature}\"")
+                list(APPEND rust_libs ${library})
+            endif()
+        endforeach()
     endif()
     if(ANDROID)
         add_library(${name} SHARED ${APP_SOURCES})
@@ -140,7 +145,7 @@ function(kiln_add_app name)
             list(APPEND whole_libs kiln_volition kiln_connect)
             # All of kiln, so that an edit can use any part of it.
             set_target_properties(${target} PROPERTIES LINK_LIBRARY_OVERRIDE
-                "WHOLE_ARCHIVE,kiln_core,kiln_foundation,kiln_material3,kiln_glass,kiln_navigation,kiln_constraintlayout,kiln_sqlite")
+                "WHOLE_ARCHIVE,kiln_core,kiln_foundation,kiln_material3,kiln_glass,kiln_navigation,kiln_constraintlayout,kiln_sqlite,kiln_paging")
             # For hot reload: room for a jump where each function starts, nothing inlined, a
             # section for each variable, and every function kept.
             if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")

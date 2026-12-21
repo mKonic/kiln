@@ -63,7 +63,7 @@ class Library:
     rust: str       # the Rust module
     cpp: str = ''   # the kiln++ header and namespace, unless <name>.hpp and kpp::<name without kiln_>
     elements: bool = False   # its composables in Rust and kiln++: elements with chained settings (elements.rs, kilnpp_elements.hpp)
-    pre: str = ''   # the C prefix, unless <name>_
+    pre: str = ''   # the C prefix; the libraries that say one are made in the newer style: structs and defaults as chained settings
     headers: dict = None    # the headers to take: {name: None for all of one, or the functions and classes}
     statics: tuple = ()     # classes of other modules whose static functions make their values
     skip: tuple = ()        # functions kiln.h has already, or that apps have no use for
@@ -76,6 +76,10 @@ class Library:
     @property
     def prefix(self):
         return self.pre or self.name + '_'
+
+    @property
+    def depth(self):
+        return self.space.count('::') + 1
 
     @property
     def hpp(self):
@@ -104,7 +108,7 @@ BASE = Library(
     headers={
         'AnimateBounds.h': None, 'AnimatedVisibility.h': None, 'Border.h': {'Border'}, 'BringIntoView.h': None, 'Dialog.h': {'DialogProperties', 'Dialog'},
         'Animate.h': {'AnimateOffsetAsState', 'AnimateSizeAsState', 'AnimateRectAsState', 'AnimateIntAsState', 'AnimateIntOffsetAsState', 'AnimateIntSizeAsState'},
-        'CallbackGestures.h': None, 'Gestures.h': {'Clickable', 'Toggleable', 'TriStateToggleable', 'Selectable', 'SelectableGroup', 'SoundEffectOnInteraction'},
+        'CallbackGestures.h': None, 'CallbackLifecycle.h': None, 'Gestures.h': {'Clickable', 'Toggleable', 'TriStateToggleable', 'Selectable', 'SelectableGroup', 'SoundEffectOnInteraction'},
         'Insets.h': None, 'Scroll.h': {'Scrollable', 'ScrollableArea'}, 'Scrollable2D.h': {'RememberScrollable2DState', 'Scrollable2D'},
         'Image.h': {'Paint'}, 'text/BasicText.h': {'BasicText'}, 'Lighting.h': None,
         'Draggable.h': {'RememberDraggableState', 'Draggable', 'RememberDraggable2DState', 'Draggable2D'},
@@ -181,6 +185,12 @@ LIBRARIES = [
     BASE,
     Library('Material 3', 'kiln_m3', 'kiln::material3', 'kiln/material3', 'material3/src', 'material3/src/kiln/capi/M3CApi', 'material3', elements=True),
     Library('Glass', 'kiln_glass', 'kiln::glass', 'kiln/glass', 'glass/src', 'glass/src/kiln/capi/GlassCApi', 'glass_api', cpp='kiln_glass_api', word='glass'),
+    Library('Navigation', 'kiln_nav', 'kiln::navigation::plain', 'kiln/navigation/plain', 'navigation/src', 'navigation/src/kiln/capi/NavCApi', 'nav_api', elements=True, pre='kiln_nav_', skip=('Controller::Get',)),
+    Library('The database', 'kiln_db', 'kiln::sqlite::plain', 'kiln/sqlite/plain', 'sqlite/src', 'sqlite/src/kiln/capi/DbCApi', 'db_api', elements=True, pre='kiln_db_', skip=('Database::Get', 'Connection::Check')),
+    Library('Paging', 'kiln_paging', 'kiln::paging::plain', 'kiln/paging/plain', 'paging/src', 'paging/src/kiln/capi/PagingCApi', 'paging_api', elements=True, pre='kiln_paging_'),
+    Library('Constraint layouts', 'kiln_constraint', 'kiln::constraintlayout::plain', 'kiln/constraintlayout/plain', 'constraintlayout/src',
+            'constraintlayout/src/kiln/capi/ConstraintCApi', 'constraint_api', elements=True, pre='kiln_constraint_', skip=('Set::Get', 'Scene::Get', 'Constraints::Ref', 'Constraints::Vertical', 'Constraints::Horizontal'),
+            rename={'Constraints': 'scope', 'RememberConstraints': 'remember_set', 'RememberJsonConstraints': 'remember_json_set', 'fn_constraints': 'fn_scope'}),
 ]
 LIB = LIBRARIES[0]      # the one being generated
 
@@ -189,6 +199,8 @@ class Shared:
     """What the base layer's header declares, which the later libraries use instead of their own."""
     types = set()           # C types
     structs = set()         # C structs
+    header = ''             # its text
+    closures = {}           # C callback -> (its Rust arguments, result)
     callbacks = {}          # the name without its prefix -> (C name, C signature)
     optionals = {}          # the same, for nested optionals -> (C name, pointer type)
 
@@ -210,6 +222,11 @@ def snake(name):
     return s.lower()
 
 
+def shown(generics):
+    """The generics of a Rust function whose closures show something."""
+    return '<' + ', '.join(f'{g}: crate::elements::Shown' for g in generics) + '>' if generics else ''
+
+
 def qualname(cursor):
     parts = []
     c = cursor
@@ -227,7 +244,7 @@ CPP_ICONED = {'IconButton', 'FilledIconButton', 'FilledTonalIconButton', 'Outlin
               'LargeFloatingActionButton'}
 CPP_M3_EXTRAS = [('label', 'kpp::Words text', CPP_LABELLED), ('icon', 'const char* icon', CPP_ICONED), ('bold', '', {'Text'})]
 # What pointers already have.
-RUST_POINTER_METHODS = {'offset', 'add', 'sub', 'read', 'write', 'replace', 'swap', 'cast', 'addr', 'as_ref'}
+RUST_POINTER_METHODS = {'is_null', 'offset', 'add', 'sub', 'read', 'write', 'replace', 'swap', 'cast', 'addr', 'as_ref'}
 # Names the crate has for these itself.
 RUST_OWN = {'Alignment', 'Arrangement', 'Modifier', 'Shape', 'TextFieldState', 'ScrollState', 'FocusRequester', 'TransitionState', 'TextStyle'}
 RUST_RESERVED = {'as', 'break', 'const', 'continue', 'crate', 'else', 'enum', 'extern', 'false', 'fn', 'for', 'if', 'impl', 'in',
@@ -387,6 +404,7 @@ class Generator:
         self.optional_strings = {}   # C function -> its string parameters that may be NULL
         self.overload = {}      # C++ function with names for its overloads -> how many it had
         self.defaults = {}      # C function -> {parameter: its C++ default}
+        self.optional_results = set()    # C functions whose string result may be NULL
         self.other_callbacks = {}    # callback types another header declares: C name -> Callback
         if LIB.pre:
             self.names |= CORE_NAMES
@@ -482,9 +500,9 @@ class Generator:
 
     def c_name_for(self, qual):
         parts = qual.split('::')
-        if '::'.join(parts[:2]) == LIB.space:
-            named = LIB.rename.get('::'.join(parts[2:]))
-            return LIB.prefix + (named if isinstance(named, str) else LIB.join(parts[2:]))
+        if '::'.join(parts[:LIB.depth]) == LIB.space:
+            named = LIB.rename.get('::'.join(parts[LIB.depth:]))
+            return LIB.prefix + (named if isinstance(named, str) else LIB.join(parts[LIB.depth:]))
         # Other modules' types: kiln_<name>, or with the namespace where kiln.h has that name. A
         # type nested in a class keeps the class's name (FontFamily::Kind: kiln_font_family_kind).
         types = [p for p in parts[1:] if p[:1].isupper()]
@@ -548,11 +566,11 @@ class Generator:
         # from_cpp: a handle for the duration of the callback, on the caller's stack.
         def from_ref(e, out, c=c, kind=kind):
             var = f'h{next(VAR_IDS)}'
-            out.append(f'auto* {var} = kiln::capi::NewTransient<{c}>();')
             if kind in ('shared', 'shared_const'):
+                out.append(f'auto* {var} = kiln::capi::NewTransient<{c}>();')
                 out.append(f'{var}->owner = std::const_pointer_cast<{q}>({e}); {var}->ptr = {var}->owner.get();')
             else:
-                out.append(f'{var}->ptr = const_cast<{q}*>(&({e}));')
+                out.append(f'auto* {var} = kiln::capi::HandleTo<{c}>({e});')
             return var
         if kind in ('shared', 'shared_const'):
             return Mapping(f'{c}*', lambda e: f'({e} ? {e}->Shared() : nullptr)', from_ref)
@@ -1078,7 +1096,7 @@ class Generator:
                 f'{cname} != KILN_COLOR_UNSPECIFIED' if m.c == 'kiln_color' else cname if m.c.endswith('*') else None
             # No shape draws nothing: C's NULL is a rectangle there.
             fallback = default or ('RectangleShape()' if LIB is BASE and m.to_cpp('x') == 'kiln::capi::ToShape(x)' else None)
-            if LIB.pre and fallback and given and fallback.replace(' ', '') not in ('{}', 'nullptr'):
+            if LIB.pre and fallback and given and fallback.replace(' ', '') not in ('{}', 'nullptr', 'std::nullopt'):
                 # Nothing given: the C++ default.
                 t = 'std::string' if m.c == 'const char*' else f'std::remove_cvref_t<{strip_ref(p.type)[0].get_canonical().spelling}>'
                 prelude.append(f'auto&& {var} = {given} ? {t}({m.to_cpp(cname)}) : [] {{ using namespace kiln; using namespace {namespace_of(cur)}; return {t}({fallback}); }}();')
@@ -1125,7 +1143,7 @@ class Generator:
                 return
         # Names.
         if owner is None:
-            ns = [p for p in qual.split('::')[2:-1]]
+            ns = [p for p in qual.split('::')[LIB.depth:-1]]
             base = LIB.prefix + LIB.join(ns + [cur.spelling])
             if ns and '::'.join([*ns, cur.spelling]) in LIB.rename:
                 base = LIB.prefix + LIB.join(ns) + '_'
@@ -1180,6 +1198,8 @@ class Generator:
             c_ret = 'size_t'
         self.header_funcs.append((owner.c if owner else self.group_of(cur), f'KILN_API {c_ret} {cname}({", ".join(sig_params) or "void"});', cur))
         self.optional_strings[cname] = optional_strings
+        if retm is not None and retm.c == 'const char*' and canon(ret_base).startswith('std::optional<'):
+            self.optional_results.add(cname)
         self.defaults[cname] = defaults | LIB.defaults.get(cname, {})
         # Body.
         call = f'{self.call_target(cur, owner)}({", ".join(cpp_args)})'
@@ -1296,7 +1316,7 @@ class Generator:
         except Unmappable as e:
             self.skipped.append(f'{qual}: local of {e}')
             return
-        ns = qual.split('::')[2:-1]
+        ns = qual.split('::')[LIB.depth:-1]
         base = LIB.prefix + LIB.join(ns + [cur.spelling])
         group = self.group_of(cur)
         if m.from_cpp is not None:
@@ -1332,7 +1352,7 @@ class Generator:
         if m.from_cpp is None:
             self.skipped.append(f'{qual}: constant cannot be returned')
             return
-        ns = qual.split('::')[2:-1]
+        ns = qual.split('::')[LIB.depth:-1]
         name = self.unique(LIB.prefix + LIB.rename.get(cur.spelling, LIB.join(ns + [cur.spelling])), [])
         if m.by_out:
             sig, ret, body = [f'{m.struct.c}* out'], 'void', [f'FromCpp({qual}, out);']
@@ -1377,19 +1397,19 @@ class Generator:
                     if ch.spelling in SKIP_NAMESPACES:
                         continue
                     walk(ch, ns + [ch.spelling])
-                elif ch.kind == ci.CursorKind.FUNCTION_DECL and '::'.join(ns[:2]) == LIB.space and self.in_library(ch):
+                elif ch.kind == ci.CursorKind.FUNCTION_DECL and '::'.join(ns[:LIB.depth]) == LIB.space and self.in_library(ch):
                     if ch.spelling.startswith('operator') or is_internal(ch) or LIB.skips(qualname(ch)):
                         continue
                     if canon(strip_ref(ch.result_type)[0]).startswith('kiln::rt::Local<'):
                         locals_.append((ch, qualname(ch) + '()', strip_ref(ch.result_type)[0]))
                         continue
                     funcs.append(ch)
-                elif ch.kind == ci.CursorKind.VAR_DECL and '::'.join(ns[:2]) == LIB.space and self.in_library(ch) and not is_internal(ch):
+                elif ch.kind == ci.CursorKind.VAR_DECL and '::'.join(ns[:LIB.depth]) == LIB.space and self.in_library(ch) and not is_internal(ch):
                     if canon(ch.type).startswith('kiln::rt::Local<'):
                         locals_.append((ch, qualname(ch), ch.type))
                     else:
                         constants.append(ch)
-                elif ch.kind in (ci.CursorKind.STRUCT_DECL, ci.CursorKind.CLASS_DECL) and ch.is_definition() and '::'.join(ns[:2]) == LIB.space \
+                elif ch.kind in (ci.CursorKind.STRUCT_DECL, ci.CursorKind.CLASS_DECL) and ch.is_definition() and '::'.join(ns[:LIB.depth]) == LIB.space \
                         and self.in_library(ch):
                     # Static methods (MaterialTheme::colorScheme()) are free functions.
                     for m in ch.get_children():
@@ -1442,7 +1462,7 @@ class Generator:
                ' * its own group, structs pass by pointer (NULL: the defaults) and come back through `out`',
                ' * pointers whose `size` the caller set (use the _init functions), and handles returned by',
                f' * {LIB.prefix}remember_* live as long as their call stays in the composition. */',
-               f'#ifndef {guard}', f'#define {guard}', '', '#include <kiln/kiln.h>' if LIB.pre else '#include <kiln/kiln_base.h>', '',
+               f'#ifndef {guard}', f'#define {guard}', '', '#include <kiln/kiln.h>' if LIB is BASE else '#include <kiln/kiln_base.h>', '',
                '#ifdef __cplusplus', 'extern "C" {', '#endif', '']
         out.append('/* Handles */')
         for h in sorted((h for h in self.handles.values() if h.c not in Shared.types), key=lambda h: h.c):
@@ -1563,6 +1583,12 @@ class Generator:
                              + ([f'out: *mut sys::{cb.ret_struct.c}'] if getattr(cb, 'ret_struct', None) else []))
             r = rty(cb.ret.c) if cb.ret else '()'
             out.append(f'crate::__kiln_callback!(sys::{cb.c}, ({args}) -> {r});')
+        core = (Path(ROOT) / 'bindings/rust/kiln/src/lib.rs').read_text()
+        self.closures = {'kiln_fn_str': ('&str', '()')} | Shared.closures
+        for name, args, r in re.findall(r'^(?:crate::)?__kiln_callback!\(sys::(\w+), \((.*?)\) -> (.*)\);$', core + '\n'.join(out), re.M):
+            self.closures[name] = (', '.join(a.split(': ', 1)[1] for a in args.split(', ') if a), r)
+        if LIB is BASE:
+            Shared.closures = self.closures
         out.append('')
         element = self.rust_elements(rty, ident, cbs) if LIB.elements else None
         value = self.rust_value(rty, cbs)
@@ -1572,7 +1598,7 @@ class Generator:
                 if self.rust_name(c) not in RUST_OWN:
                     out.append(f'pub type {self.rust_name(c)} = sys::{c};')
             fields = self.struct_fields()
-            for c in sorted(structs):
+            for c in sorted(self.own_structs()):
                 n = self.rust_name(c)
                 out.append(f'built! {{ {n} {c} {c}_init')
                 for t, f, counted in self.option_fields(fields, c):
@@ -1581,7 +1607,7 @@ class Generator:
                     elif counted:
                         item = item_type(t)
                         if item in structs:
-                            out.append(f'    pub fn {ident(f)}(mut self, v: impl IntoIterator<Item = {self.rust_name(item)}>) -> Self {{ '
+                            out.append(f'    pub fn {ident(f)}(mut self, v: impl IntoIterator<Item = {self.rust_path(item)}>) -> Self {{ '
                                        f'let v = self.1.all(v); self.0.{f} = v.0; self.0.{f}_count = v.1; self }}')
                         else:
                             out.append(f'    pub fn {ident(f)}(mut self, v: &[{rty(item)}]) -> Self {{ self.0.{f} = self.1.list(v); self.0.{f}_count = v.len(); self }}')
@@ -1590,13 +1616,16 @@ class Generator:
                         e = e.replace('{x}', 'v').replace('{keep}', 'self.1')
                         slot = f + '_' if f in RUST_RESERVED else f     # as bindgen names it
                         put = f'put(&mut self.0.{slot}, {e});' if t in cbs else f'self.0.{slot} = {e};'
-                        out.append(f'    pub fn {slot}(mut self, v: {rt}) -> Self {{ {put} self }}')
+                        gs, (rt,) = self.as_closures([rt])
+                        out.append(f'    pub fn {slot}{shown(gs)}(mut self, v: {rt}) -> Self {{ {put} self }}')
                 out.append('}')
         for e in sorted((e for e in self.enums.values() if e.c not in Shared.types), key=lambda e: e.c):
             n = self.rust_name(e.c)
             out += ['#[derive(Clone, Copy, Debug, PartialEq, Eq)]', f'pub enum {n} {{ {", ".join(v for v, _ in e.values)} }}',
                     f'impl From<{n}> for sys::{e.c} {{ fn from(v: {n}) -> Self {{ match v {{ '
-                    + ', '.join(f'{n}::{v} => Self::{e.c.upper()}_{snake(v).upper()}' for v, _ in e.values) + ' } } }']
+                    + ', '.join(f'{n}::{v} => Self::{e.c.upper()}_{snake(v).upper()}' for v, _ in e.values) + ' } } }',
+                    f'impl From<sys::{e.c}> for {n} {{ fn from(v: sys::{e.c}) -> Self {{ match v {{ '
+                    + ''.join(f'sys::{e.c}::{e.c.upper()}_{snake(v).upper()} => {n}::{v}, ' for v, _ in e.values[1:]) + f'_ => {n}::{e.values[0][0]} }} }} }}']
 
         def write(name, rname, ret, params, kind):
             """A function (kind ''), setting or method with Rust values. Where C++ has defaults for
@@ -1606,7 +1635,7 @@ class Generator:
             for t, n in params:
                 rn, bare = ident(n), t.replace('const ', '').replace('*', '').strip()
                 if n in lists and item_type(t) in structs and LIB.pre:
-                    given.append((f'{rn}: impl IntoIterator<Item = {self.rust_name(item_type(t))}>', [f'{rn}.0', f'{rn}.1'], self.default_value(name, n, t)))
+                    given.append((f'{rn}: impl IntoIterator<Item = {self.rust_path(item_type(t))}>', [f'{rn}.0', f'{rn}.1'], self.default_value(name, n, t)))
                     pre.append(f'let {rn} = keep.all({rn});')
                 elif n in lists and t == 'const char* const*':
                     given.append((f'{rn}: &[&str]', [f'keep.strs({rn})', f'{rn}.len()'], self.default_value(name, n, t)))
@@ -1651,7 +1680,10 @@ class Generator:
                     rt = f' -> sys::{out_struct}'
                 else:
                     body.append(f'unsafe {{ sys::{name}({", ".join(call_args)}) }}')
-                    if ret == 'const char*':
+                    if ret == 'const char*' and name in self.optional_results:
+                        body[-1] = f'crate::from_c_opt({body[-1]})'
+                        rt = ' -> Option<String>'
+                    elif ret == 'const char*':
                         body[-1] = f'crate::from_c({body[-1]})'
                         rt = ' -> String'
                     elif ret == 'const kiln_alignment_line*':
@@ -1660,7 +1692,10 @@ class Generator:
                     elif ret != 'void':
                         rt = f' -> {rty(ret)}'
                 attr = '#[track_caller] ' if has_key else ''
-                text.append(f'{attr}{pub}fn {fname}({", ".join(decls)}){rt} {{ {" ".join(body)} }}')
+                lead = kind != ''
+                gs, required = self.as_closures(decls[:lead + first])
+                decls = required + decls[lead + first:]
+                text.append(f'{attr}{pub}fn {fname}{shown(gs)}({", ".join(decls)}){rt} {{ {" ".join(body)} }}')
             return text
 
         settings, methods, rest = [], {}, []
@@ -1757,9 +1792,16 @@ class Generator:
         out.append('')
         return '\n'.join(out)
 
+    def own_structs(self):
+        return [self.structs[q].c for q in self.struct_order if self.structs[q].c not in Shared.types]
+
     def builders(self):
         """The base layer's structs, which Rust and kiln++ make with chained settings."""
-        return Shared.structs if not LIB.pre else {self.structs[q].c for q in self.struct_order}
+        own = set(self.own_structs()) if LIB.pre else set()
+        return own | Shared.structs
+
+    def rust_path(self, c):
+        return f'crate::{self.rust_name(c)}' if c in Shared.types or LIB is BASE else f'crate::{LIB.rust}::{self.rust_name(c)}'
 
     @staticmethod
     def rust_name(c):
@@ -1778,6 +1820,7 @@ class Generator:
             return 'Default::default()', '{}'
         if t == 'bool':
             return (d, d) if d in ('true', 'false') else None
+        d = re.sub(r'^(?:ui::)?Dp[({](-?[\d.]+f?)[)}]$', r'\1', d) if t == 'float' else d
         if t == 'float' and re.match(r'-?[\d.]+f?$', d):
             v = repr(float(d.rstrip('f')))
             return v, v + 'f'
@@ -1806,7 +1849,7 @@ class Generator:
     def struct_fields(self):
         """The fields of kiln.h's and the library's C structs, as (type, name)."""
         structs = {}
-        for text in (Path(ROOT) / 'include/kiln/kiln.h').read_text(), self.header():
+        for text in (Path(ROOT) / 'include/kiln/kiln.h').read_text(), Shared.header, self.header():
             text = re.sub(r'/\*.*?\*/', '', text, flags=re.S)
             for name, body in re.findall(r'struct (\w+) \{(.*?)\}', text, flags=re.S):
                 fields = []
@@ -1839,6 +1882,21 @@ class Generator:
         counted = {a[1] for a, b in zip(of, of[1:]) if b == ('size_t', a[1] + '_count')}
         return [(t, n, n in counted) for t, n in of if n.removesuffix('_count') not in counted or n in counted]
 
+    def as_closures(self, decls):
+        """Callbacks with arguments as plain closures, for which Rust knows the arguments' types:
+        (the generics that takes, the declarations)."""
+        generics = []
+        def closure(m):
+            args, ret = self.closures.get(m.group(1), ('', ''))
+            if not args or not LIB.pre:
+                return m.group(0)
+            if ret == '()':
+                generics.append(f'R{len(generics)}' if generics else 'R')
+                ret = generics[-1]
+            return f"impl FnMut({args}) -> {ret} + 'static"
+        decls = [re.sub(r'impl IntoCallback<sys::(\w+)>', closure, d) for d in decls]
+        return generics, decls
+
     def rust_value(self, rty, cbs):
         """(C type) -> how Rust gives such a value: its type, and the C value made of it ({x}), which {keep} may hold."""
         structs = self.struct_fields()
@@ -1850,7 +1908,7 @@ class Generator:
         def value(t):
             base = t.removeprefix('const ').removesuffix('*')
             if base in self.builders() and t == f'const {base}*':
-                return f'impl Into<crate::{self.rust_name(base)}>', '{keep}.built({x})'
+                return f'impl Into<{self.rust_path(base)}>', '{keep}.built({x})'
             if t in cbs:
                 return f'impl IntoCallback<sys::{t}>', '{x}.into_callback()'
             if t == 'float':
@@ -1906,7 +1964,8 @@ class Generator:
                 rt, e = value(t)
                 e = fill(e, 'v', 'self.keep')
                 if t in cbs:
-                    methods.append(f'    pub fn {m}(mut self, v: {rt}) -> Self {{ put(&mut self.{slot}, {e}); self }}')
+                    gs, (rt,) = self.as_closures([rt])
+                    methods.append(f'    pub fn {m}{shown(gs)}(mut self, v: {rt}) -> Self {{ put(&mut self.{slot}, {e}); self }}')
                 else:
                     methods.append(f'    pub fn {m}(mut self, v: {rt}) -> Self {{ self.{slot} = {e}; self }}')
 
@@ -1949,7 +2008,8 @@ class Generator:
                     fields.append(f'{rn}: {rty(t)} = {fill(e, rn, "keep")}')
                     taken.add(n)
                 call.append(f's.{rn}')
-            text = [f'element! {{ {type_name} {rname}({", ".join(args)}) |keep| {{ {", ".join(fields)} }}',
+            gs, args = self.as_closures(args)
+            text = [f'element! {{ {type_name} {rname}{f"<{chr(44).join(gs)}>" if gs else ""}({", ".join(args)}) |keep| {{ {", ".join(fields)} }}',
                     f'    |s| sys::{name}(s.key, {", ".join(call)}) }}']
             if methods:
                 text += [f'impl {type_name} {{', *methods, '}']
@@ -2072,7 +2132,7 @@ class Generator:
         def cls(h):
             if LIB.pre or h.c in Shared.types:
                 return self.rust_name(h.c)
-            return ''.join(p.removeprefix(LIB.word.capitalize()) or p for p in h.qual.split('::')[2:])
+            return ''.join(p.removeprefix(LIB.word.capitalize()) or p for p in h.qual.split('::')[LIB.depth:])
 
         def ident(n):
             return n + '_' if n in CPP_RESERVED else n
@@ -2187,12 +2247,12 @@ class Generator:
                *(['// What shows something is an element, its settings chained (kilnpp_elements.hpp).'] if LIB.elements else []),
                '// Callbacks take callables, the key comes last (the call site by default), structs come back',
                '// by value, handles are small classes with their methods.',
-               '#pragma once', '', f'#include <kiln/{LIB.name}.h>', '#include <kiln/kilnpp.hpp>', '', 'namespace kpp {' if LIB.pre else f'namespace kpp::{LIB.hpp[5:]} {{', '']
+               '#pragma once', '', f'#include <kiln/{LIB.name}.h>', '#include <kiln/kilnpp.hpp>', '', 'namespace kpp {' if LIB is BASE else f'namespace kpp::{LIB.hpp[5:]} {{', '']
         shared = [h for h in handles.values() if h.c in Shared.types]
         if LIB.pre:
             value, fields = self.cpp_value(cbs), self.struct_fields()
             out += ['    // The C structs, made with chained settings: MarqueeOptions().iterations(3).']
-            order = [self.structs[q].c for q in self.struct_order]
+            order = self.own_structs()
             for c in order:
                 n = self.rust_name(c)
                 out.append(f'    class {n} : public Builder<{c}, {c}_init> {{')
@@ -2236,6 +2296,8 @@ class Generator:
             if r.rstrip('*').strip() in handles and r.endswith('*'):
                 c = cls(handles[r.rstrip('*').strip()])
                 return c, f'{c}({expr})'
+            if r == 'const char*' and expr.split('(')[0] in self.optional_results:
+                return 'std::optional<std::string>', f'kpp::detail::Opt({expr})'
             if r == 'const char*':
                 return 'std::string', f'std::string({expr} ? {expr} : "")'.replace(f'{expr} ? {expr}', f'kpp::detail::Nz({expr})').replace(' : "")', ')')
             if r == 'const kiln_modifier*':
@@ -2508,6 +2570,7 @@ def generate(library, db):
         Shared.types = {s.c for s in g.structs.values()} | {e.c for e in g.enums.values()} | {h.c for h in g.handles.values()} \
             | g.opaques.keys() | g.list_structs.keys() | g.opt_structs.keys()
         Shared.structs = {s.c for s in g.structs.values()}
+        Shared.header = outputs[f'include/kiln/{LIB.name}.h']
         Shared.callbacks = {cb.c[len(LIB.prefix):]: (cb.c, cb.c_signature()) for cb in [*g.callback_types.values(), *g.other_callbacks.values()]}
         Shared.optionals = {c[len(LIB.prefix):]: (c, ptr) for c, ptr in g.opt_structs.items()}
     return outputs, (f'{LIB.title}: {len(g.glue_funcs)} functions, {len(g.structs)} structs, {len(g.handles)} handles, '

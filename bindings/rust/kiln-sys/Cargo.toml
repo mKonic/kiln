@@ -2,12 +2,16 @@
 name = "kiln-sys"
 version = "0.1.0"
 edition = "2021"
-description = "Raw bindings to the kiln C ABI (kiln.h, kiln_m3.h, kiln_glass.h)"
+description = "Raw bindings to the kiln C ABI (include/kiln)"
 links = "kiln"
 build = "build.rs"
 
 [features]
-glass = []   # links kiln_glass
+glass = []        # links kiln_glass
+navigation = []   # kiln_navigation
+database = []     # kiln_sqlite
+paging = []       # kiln_paging
+constraint = []   # kiln_constraintlayout
 
 [build-dependencies]
 bindgen = "0.73"

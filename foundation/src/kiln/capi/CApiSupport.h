@@ -6,6 +6,7 @@
 #include <kiln/kiln.h>
 #include <kiln/Function.h>
 
+#include "kiln/LongLived.h"
 #include "kiln/animation/Spec.h"
 #include "kiln/foundation/Arrangement.h"
 #include "kiln/foundation/Border.h"
@@ -236,6 +237,23 @@ namespace kiln::capi {
         T* raw = p.get();
         KeepTransient(std::move(p));
         return raw;
+    }
+
+    // C's handle for an object: transient, or the object's own (LongLived).
+    template<typename C, typename T>
+    C* HandleTo(const T& object) {
+        if constexpr (std::is_base_of_v<LongLived, T>) {
+            if (!object.foreignHandle) {
+                auto p = std::make_shared<C>();
+                p->ptr = const_cast<T*>(&object);
+                object.foreignHandle = std::move(p);
+            }
+            return static_cast<C*>(object.foreignHandle.get());
+        } else {
+            C* c = NewTransient<C>();
+            c->ptr = const_cast<T*>(&object);
+            return c;
+        }
     }
 
     // The composition running content; throws outside content.

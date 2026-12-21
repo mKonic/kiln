@@ -198,6 +198,7 @@ kiln dev aar
 This writes `build/kiln.aar`, which holds the Java host, the manifest entry for
 `KilnActivity`, and a Prefab package with the headers and a static `libkiln.a` for
 arm64-v8a and x86_64. The AAR exposes the [C API and kiln++](c-api.md).
+SQLite and kiln's database are a library of their own in it, `kiln::kiln_sqlite3`.
 
 ### 2. Add it to the app
 

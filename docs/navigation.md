@@ -10,6 +10,8 @@ kiln has both Compose navigation libraries:
 Both animate between screens, follow the predictive back gesture, and keep each screen's
 saved state while it is on the back stack.
 
+From C, kiln++ and Rust, see [Screens, data, pages and constraints](c-api.md#navigation).
+
 ## NavHost
 
 Declare the screens by route, then navigate by route:

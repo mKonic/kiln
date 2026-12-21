@@ -766,8 +766,7 @@ kiln::Function<void (kiln::material3::AppBarMenuState &)> ToCpp_kiln_m3_fn_app_b
     if (!o) return {};
     return [o](kiln::material3::AppBarMenuState & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h27 = kiln::capi::NewTransient<kiln_m3_app_bar_menu_state>();
-        h27->ptr = const_cast<kiln::material3::AppBarMenuState*>(&(x0));
+        auto* h27 = kiln::capi::HandleTo<kiln_m3_app_bar_menu_state>(x0);
         o->f.call(o->f.user, h27);
     };
 }
@@ -776,8 +775,7 @@ kiln::Function<void (kiln::material3::AppBarScope &)> ToCpp_kiln_m3_fn_app_bar_s
     if (!o) return {};
     return [o](kiln::material3::AppBarScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h28 = kiln::capi::NewTransient<kiln_m3_app_bar_scope>();
-        h28->ptr = const_cast<kiln::material3::AppBarScope*>(&(x0));
+        auto* h28 = kiln::capi::HandleTo<kiln_m3_app_bar_scope>(x0);
         o->f.call(o->f.user, h28);
     };
 }
@@ -823,8 +821,7 @@ kiln::Function<void (kiln::material3::SnackbarHostState &)> ToCpp_kiln_m3_fn_sna
     if (!o) return {};
     return [o](kiln::material3::SnackbarHostState & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h30 = kiln::capi::NewTransient<kiln_m3_snackbar_host_state>();
-        h30->ptr = const_cast<kiln::material3::SnackbarHostState*>(&(x0));
+        auto* h30 = kiln::capi::HandleTo<kiln_m3_snackbar_host_state>(x0);
         o->f.call(o->f.user, h30);
     };
 }
@@ -841,8 +838,7 @@ kiln::Function<void (kiln::material3::ButtonGroupMenuState &)> ToCpp_kiln_m3_fn_
     if (!o) return {};
     return [o](kiln::material3::ButtonGroupMenuState & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h31 = kiln::capi::NewTransient<kiln_m3_button_group_menu_state>();
-        h31->ptr = const_cast<kiln::material3::ButtonGroupMenuState*>(&(x0));
+        auto* h31 = kiln::capi::HandleTo<kiln_m3_button_group_menu_state>(x0);
         o->f.call(o->f.user, h31);
     };
 }
@@ -851,8 +847,7 @@ kiln::Function<void (kiln::material3::ButtonGroupScope &)> ToCpp_kiln_m3_fn_butt
     if (!o) return {};
     return [o](kiln::material3::ButtonGroupScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h32 = kiln::capi::NewTransient<kiln_m3_button_group_scope>();
-        h32->ptr = const_cast<kiln::material3::ButtonGroupScope*>(&(x0));
+        auto* h32 = kiln::capi::HandleTo<kiln_m3_button_group_scope>(x0);
         o->f.call(o->f.user, h32);
     };
 }
@@ -870,8 +865,7 @@ kiln::Function<void (const kiln::material3::CarouselItemScope &, int)> ToCpp_kil
     if (!o) return {};
     return [o](const kiln::material3::CarouselItemScope & x0, int x1) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h33 = kiln::capi::NewTransient<kiln_m3_carousel_item_scope>();
-        h33->ptr = const_cast<kiln::material3::CarouselItemScope*>(&(x0));
+        auto* h33 = kiln::capi::HandleTo<kiln_m3_carousel_item_scope>(x0);
         o->f.call(o->f.user, h33, int32_t(x1));
     };
 }
@@ -924,8 +918,7 @@ kiln::Function<void (const kiln::material3::ExposedDropdownMenuBoxScope &)> ToCp
     if (!o) return {};
     return [o](const kiln::material3::ExposedDropdownMenuBoxScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h35 = kiln::capi::NewTransient<kiln_m3_exposed_dropdown_menu_box_scope>();
-        h35->ptr = const_cast<kiln::material3::ExposedDropdownMenuBoxScope*>(&(x0));
+        auto* h35 = kiln::capi::HandleTo<kiln_m3_exposed_dropdown_menu_box_scope>(x0);
         o->f.call(o->f.user, h35);
     };
 }
@@ -968,8 +961,7 @@ kiln::Function<void (const kiln::material3::TooltipScope &)> ToCpp_kiln_m3_fn_to
     if (!o) return {};
     return [o](const kiln::material3::TooltipScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h36 = kiln::capi::NewTransient<kiln_m3_tooltip_scope>();
-        h36->ptr = const_cast<kiln::material3::TooltipScope*>(&(x0));
+        auto* h36 = kiln::capi::HandleTo<kiln_m3_tooltip_scope>(x0);
         o->f.call(o->f.user, h36);
     };
 }
@@ -1033,8 +1025,7 @@ kiln::Function<void (kiln::material3::SliderState &)> ToCpp_kiln_m3_fn_slider_st
     if (!o) return {};
     return [o](kiln::material3::SliderState & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h37 = kiln::capi::NewTransient<kiln_m3_slider_state>();
-        h37->ptr = const_cast<kiln::material3::SliderState*>(&(x0));
+        auto* h37 = kiln::capi::HandleTo<kiln_m3_slider_state>(x0);
         o->f.call(o->f.user, h37);
     };
 }
@@ -1051,8 +1042,7 @@ kiln::Function<void (kiln::material3::RangeSliderState &)> ToCpp_kiln_m3_fn_rang
     if (!o) return {};
     return [o](kiln::material3::RangeSliderState & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h38 = kiln::capi::NewTransient<kiln_m3_range_slider_state>();
-        h38->ptr = const_cast<kiln::material3::RangeSliderState*>(&(x0));
+        auto* h38 = kiln::capi::HandleTo<kiln_m3_range_slider_state>(x0);
         o->f.call(o->f.user, h38);
     };
 }
@@ -1103,8 +1093,7 @@ kiln::Function<void (kiln::material3::TabIndicatorScope &)> ToCpp_kiln_m3_fn_tab
     if (!o) return {};
     return [o](kiln::material3::TabIndicatorScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h39 = kiln::capi::NewTransient<kiln_m3_tab_indicator_scope>();
-        h39->ptr = const_cast<kiln::material3::TabIndicatorScope*>(&(x0));
+        auto* h39 = kiln::capi::HandleTo<kiln_m3_tab_indicator_scope>(x0);
         o->f.call(o->f.user, h39);
     };
 }
@@ -13133,8 +13122,7 @@ KILN_API kiln_m3_tooltip_state* kiln_m3_make_tooltip_state(kiln_key key, bool in
         auto&& a2 = (mutator_mutex ? std::const_pointer_cast<kiln::foundation::MutatorMutex>(std::static_pointer_cast<const kiln::foundation::MutatorMutex>(mutator_mutex->p)) : std::shared_ptr<kiln::foundation::MutatorMutex>{});
         std::optional<std::remove_cvref_t<decltype(kiln::material3::MakeTooltipState(a0, a1, a2))>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::MakeTooltipState(a0, a1, a2)); });
-        auto* h12 = kiln::capi::NewTransient<kiln_m3_tooltip_state>();
-        h12->ptr = const_cast<kiln::material3::TooltipState*>(&((*r)));
+        auto* h12 = kiln::capi::HandleTo<kiln_m3_tooltip_state>((*r));
         return h12;
     } KILN_CAPI_CATCH({})
 }
@@ -17977,8 +17965,7 @@ KILN_API kiln_m3_top_app_bar_state* kiln_m3_top_app_bar_scroll_behavior_state(co
         if (!self) return {};
         std::remove_reference_t<decltype(self->ptr->State())>* r = nullptr;
         r = &self->ptr->State();
-        auto* h19 = kiln::capi::NewTransient<kiln_m3_top_app_bar_state>();
-        h19->ptr = const_cast<kiln::material3::TopAppBarState*>(&((*r)));
+        auto* h19 = kiln::capi::HandleTo<kiln_m3_top_app_bar_state>((*r));
         return h19;
     } KILN_CAPI_CATCH({})
 }
@@ -18072,8 +18059,7 @@ KILN_API kiln_m3_bottom_app_bar_state* kiln_m3_bottom_app_bar_scroll_behavior_st
         if (!self) return {};
         std::remove_reference_t<decltype(self->ptr->State())>* r = nullptr;
         r = &self->ptr->State();
-        auto* h20 = kiln::capi::NewTransient<kiln_m3_bottom_app_bar_state>();
-        h20->ptr = const_cast<kiln::material3::BottomAppBarState*>(&((*r)));
+        auto* h20 = kiln::capi::HandleTo<kiln_m3_bottom_app_bar_state>((*r));
         return h20;
     } KILN_CAPI_CATCH({})
 }
@@ -18538,8 +18524,7 @@ KILN_API kiln_m3_carousel_item_draw_info* kiln_m3_carousel_item_scope_draw_info(
         if (!self) return {};
         std::remove_reference_t<decltype(self->ptr->DrawInfo())>* r = nullptr;
         r = &self->ptr->DrawInfo();
-        auto* h22 = kiln::capi::NewTransient<kiln_m3_carousel_item_draw_info>();
-        h22->ptr = const_cast<kiln::material3::CarouselItemDrawInfo*>(&((*r)));
+        auto* h22 = kiln::capi::HandleTo<kiln_m3_carousel_item_draw_info>((*r));
         return h22;
     } KILN_CAPI_CATCH({})
 }
@@ -18889,8 +18874,7 @@ KILN_API kiln_m3_floating_toolbar_state* kiln_m3_floating_toolbar_scroll_behavio
         if (!self) return {};
         std::remove_reference_t<decltype(self->ptr->State())>* r = nullptr;
         r = &self->ptr->State();
-        auto* h25 = kiln::capi::NewTransient<kiln_m3_floating_toolbar_state>();
-        h25->ptr = const_cast<kiln::material3::FloatingToolbarState*>(&((*r)));
+        auto* h25 = kiln::capi::HandleTo<kiln_m3_floating_toolbar_state>((*r));
         return h25;
     } KILN_CAPI_CATCH({})
 }

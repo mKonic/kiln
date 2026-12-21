@@ -214,7 +214,8 @@ Grid([](GridConfigurationScope& g) {
 
 `ConstraintLayout` places children by constraints between them and to the parent. It suits
 screens where a flat layout reads better than nested rows and columns. It is a port of
-constraintlayout-compose and its solver. Add `kiln_constraintlayout` to the app's `LIBS`:
+constraintlayout-compose and its solver. From C, kiln++ and Rust, see
+[Constraint layouts](c-api.md#constraint-layouts). Add `kiln_constraintlayout` to the app's `LIBS`:
 
 ```cmake
 kiln_add_app(contacts
