@@ -1,5 +1,7 @@
 // Content written with kiln++ (kilnpp.hpp, kiln_m3.hpp) over the C ABI only: CApiTests.cpp
 // composes and checks it.
+#include "kiln_res_c.h"
+#include <kiln/kiln_icons.h>
 #include <kiln/kiln_glass.hpp>
 #include <kiln/kiln_m3.hpp>
 
@@ -17,6 +19,8 @@ void kpp_content() {
         kpp::column(kpp::Modifier().padding(8), [=] {
             kpp::m3::button([=] { clicks.set(clicks.get() + 1); }, kpp::Modifier().test_tag("kpp-button"), nullptr,
                             [=] { kpp::m3::text("Taps " + std::to_string(clicks.get())); });
+            kpp::icon(KILN_ICON_SEARCH, "Search", kpp::Modifier().test_tag("kpp-icon"));
+            kpp::icon(R_icon_logo);
             if (clicks.get() == 1) {
                 kpp::disposable_effect({}, [] {
                     ++kpp_effect_runs;

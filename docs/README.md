@@ -16,6 +16,7 @@ to set it up, build a UI and ship it in an app.
 * [Layout and lists](layout.md)
 * [Text](text.md)
 * [App resources](resources.md)
+* [Icons](icons.md)
 * [Interactivity and text input](interactivity.md)
 * [Animation](animation.md)
 * [Navigation](navigation.md)

@@ -88,3 +88,20 @@ pub extern "C" fn rust_glass() {
         })
     });
 }
+
+const LOGO: Icon = svg!("../../icons/logo.svg");
+#[no_mangle]
+pub extern "C" fn rust_icons() {
+    m3::theme().content(|| {
+        row().content(|| {
+            icon(icons::SEARCH).test_tag("search").describe("Search");
+            icon(icons::_10K_FILLED).tint(argb(0xFF00FF00)).size(48, 48).test_tag("large");
+            icon(LOGO).test_tag("logo");
+            m3::icon_button().icon(icons::CLOSE).on_click(|| { CLICKS.fetch_add(1, Relaxed); }).test_tag("close");
+            m3::icon(icons::ARROW_BACK).describe("Back");
+            glass::button().icon(icons::ADD).describe("Add").on_click(|| { CLICKS.fetch_add(10, Relaxed); });
+            glass::tab_bar(0, vec![glass::Tab::new("Home", icons::HOME_FILLED)]).width(100);
+            text("end").test_tag("end")
+        })
+    });
+}

@@ -389,6 +389,12 @@ typedef struct kiln_image_vector kiln_image_vector;
 KILN_API kiln_image_vector* kiln_image_vector_from_paths(float default_width_dp, float default_height_dp,
                                                          float viewport_width, float viewport_height,
                                                          const char* const* path_data, size_t path_count, bool auto_mirror);
+/* An SVG document, as a design tool exports it. NULL, with the reason logged, for what kiln cannot
+ * draw: text, pictures, masks, filters and patterns. */
+KILN_API kiln_image_vector* kiln_image_vector_from_svg(const char* svg, bool auto_mirror);
+/* An icon of kiln_icons.h (KILN_ICON_SEARCH), of the app's icons/ folder (R_icon_logo, kiln_res_c.h)
+ * or any SVG document. It lasts as long as the app and is not released. */
+KILN_API const kiln_image_vector* kiln_icon_vector(const char* icon);
 KILN_API kiln_image_vector* kiln_image_vector_retain(kiln_image_vector* vector);
 KILN_API void kiln_image_vector_release(kiln_image_vector* vector);
 
@@ -1089,6 +1095,11 @@ KILN_API void kiln_image_options_init(kiln_image_options* options);
 /* content_description NULL: decorative. */
 KILN_API void kiln_image(kiln_key key, const kiln_image_bitmap* bitmap, const char* content_description,
                          const kiln_modifier* modifier, const kiln_image_options* options);
+
+/* An icon, as kiln_icon_vector takes it, 24 dp unless the modifier sizes it. KILN_COLOR_UNSPECIFIED:
+ * in its own colours. kiln_m3_icon takes the theme's instead. */
+KILN_API void kiln_icon(kiln_key key, const char* icon, const char* content_description,
+                        const kiln_modifier* modifier, kiln_color tint);
 
 /* AsyncImage: an image loaded in the background (an https:// URL, content:// or file:// URI,
  * path, asset:///path or data: URI) at the size its layout gives it, through the memory and

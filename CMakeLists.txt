@@ -199,7 +199,7 @@ set_source_files_properties(tests/ColorQuantizerTests.cpp PROPERTIES INCLUDE_DIR
 add_executable(kiln_tests ${KILN_TEST_SOURCES} ${KILN_CAPI_TEST_SOURCES})
 # App resources as an app has them: R:: names and, everywhere (no Android Resources in the test
 # process), the generated tables.
-kiln_app_resources(kiln_tests ${CMAKE_SOURCE_DIR}/tests/res TABLE)
+kiln_app_resources(kiln_tests ${CMAKE_SOURCE_DIR}/tests/res TABLE ICONS ${CMAKE_SOURCE_DIR}/tests/icons)
 target_link_libraries(kiln_tests PRIVATE kiln_material3 kiln_glass kiln_navigation kiln_constraintlayout kiln_sqlite kiln_paging kiln_test_main "$<LINK_LIBRARY:WHOLE_ARCHIVE,kiln_volition>")
 if(ANDROID)
     # Run on a device with `kiln test -d <device>`, which builds it and pushes it to /data/local/tmp.

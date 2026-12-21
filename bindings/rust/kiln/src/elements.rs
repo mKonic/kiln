@@ -18,6 +18,8 @@ use std::ptr::{null, null_mut};
 
 /// A colour; [`crate::argb`] makes one, 0 leaves it unset.
 pub type Color = sys::kiln_color;
+/// KILN_COLOR_UNSPECIFIED: whatever is right there.
+pub const UNSPECIFIED: Color = 0;
 
 /// A length or factor: `12` or `12.5`.
 pub trait Num { fn num(self) -> f32; }
@@ -525,6 +527,33 @@ element! {
 impl CameraView {
     pub fn tap_to_focus(mut self, on: bool) -> Self { self.tap = on; self }
     pub fn pinch_to_zoom(mut self, on: bool) -> Self { self.pinch = on; self }
+}
+/// An icon: one of [`icons`](crate::icons), or an SVG file of the app, [`svg!`](crate::svg).
+#[derive(Clone, Copy)]
+pub struct Icon(&'static str);
+impl Icon {
+    #[doc(hidden)]
+    pub const fn new(zero_ended: &'static str) -> Self {
+        assert!(!zero_ended.is_empty() && zero_ended.as_bytes()[zero_ended.len() - 1] == 0);
+        Icon(zero_ended)
+    }
+    /// For the raw calls that take an image vector. It lasts as long as the app.
+    pub fn vector(self) -> *const sys::kiln_image_vector { unsafe { sys::kiln_icon_vector(self.0.as_ptr().cast()) } }
+}
+/// An SVG file as an [`Icon`], the path as `include_str!` takes it: `const LOGO: Icon = svg!("../icons/logo.svg");`
+#[macro_export]
+macro_rules! svg { ($path:expr) => { $crate::Icon::new(concat!(include_str!($path), "\0")) }; }
+
+element! {
+    /// An icon in its own colours (black for [`icons`](crate::icons)) unless tinted, 24 dp unless
+    /// sized. `m3::icon` takes the theme's colour.
+    IconView icon(icon: Icon) |keep| { icon: Icon = icon, description: *const std::ffi::c_char = std::ptr::null(), tint: Color = UNSPECIFIED }
+    |s| sys::kiln_icon(s.key, s.icon.0.as_ptr().cast(), s.description, s.modifier.0, s.tint)
+}
+impl IconView {
+    pub fn tint(mut self, c: Color) -> Self { self.tint = c; self }
+    /// What a screen reader says.
+    pub fn describe(mut self, d: &str) -> Self { self.description = self.keep.str(d); self }
 }
 element! {
     /// An Android View: `factory(env, context)` returns a local reference to a new one.

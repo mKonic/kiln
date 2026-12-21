@@ -20,6 +20,7 @@ cd counter
 | `tests/` | The app's tests |
 | `assets/` | Images, fonts and other files the app reads |
 | `res/` | Strings and other [app resources](resources.md), in Android's `res/` layout |
+| `icons/` | SVG files as [icons](icons.md#your-own-icons) |
 | `icon.png` | The launcher icon |
 
 A kiln app is a shared library that exports one function, `kiln_main`. kiln calls it

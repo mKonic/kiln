@@ -139,20 +139,12 @@ return handles that can go directly in `kiln_m3_carousel_options::fling_behavior
 
 ## Icons
 
-`Icon` draws an `ImageVector`, tinted with the content color. Build one from SVG path
-data, such as a Material Symbols icon:
+`Icon` draws an icon in the content color. Google's Material Symbols are built in, and SVG files
+of your own work the same way: see [Icons](icons.md).
 
 ```cpp
-const kiln::gfx::vector::ImageVectorPtr& AddIcon() {
-    static const auto icon = kiln::gfx::vector::ImageVector::Builder("Add", 24_dp, 24_dp, 960, 960)
-        .Path(kiln::gfx::vector::ParsePathString("M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z"),
-              kiln::gfx::Brush::SolidColor(Color(0xFF000000u)))
-        .Build();
-    return icon;
-}
-
 void AddButton(kiln::Function<void()> addItem) {
-    IconButton(std::move(addItem), Modifier{}, {}, [] { Icon(AddIcon(), std::string("Add")); });
+    IconButton(std::move(addItem), Modifier{}, {}, [] { Icon(kiln::gfx::vector::IconVector(KILN_ICON_ADD), std::string("Add")); });
 }
 ```
 

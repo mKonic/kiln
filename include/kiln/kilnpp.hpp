@@ -178,6 +178,8 @@ namespace kpp {
             std::vector<const char*> p(paths);
             return ImageVector::adopt(kiln_image_vector_from_paths(size, size, viewport, viewport, p.data(), p.size(), autoMirror));
         }
+        // An SVG document; empty, with the reason logged, for what kiln cannot draw.
+        inline ImageVector svg(const char* document, bool autoMirror = false) { return ImageVector::adopt(kiln_image_vector_from_svg(document, autoMirror)); }
     }
 
     namespace insets {
@@ -448,6 +450,12 @@ namespace kpp {
         c.content_scale = o.contentScale;
         c.alpha = o.alpha;
         kiln_image(key, bitmap, contentDescription, m, &c);
+    }
+
+    // An icon of kiln_icons.h (KILN_ICON_SEARCH), of the app's icons/ folder (R::icon::logo) or any
+    // SVG document. Without a tint, in its own colours; m3::icon(kiln_icon_vector(...)) takes the theme's.
+    inline void icon(const char* icon, const char* contentDescription = nullptr, Modifier m = {}, kiln_color tint = KILN_COLOR_UNSPECIFIED, Key key = {}) {
+        kiln_icon(key, icon, contentDescription, m, tint);
     }
 
     struct AsyncImageOptions {

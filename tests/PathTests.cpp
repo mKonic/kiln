@@ -379,3 +379,17 @@ TEST(PathGeometryDirectionDivideReverseSvgAndHitTesting) {
     PathHitTester evenOdd(ring);
     CHECK(evenOdd.Contains({ 10, 50 }) && !evenOdd.Contains({ 50, 50 }));
 }
+
+TEST(RelativeSegmentsAfterCloseStartAtTheContoursStart) {
+    gfx::Path p;
+    p.MoveTo(10, 20);
+    p.LineTo(30, 20);
+    p.LineTo(30, 40);
+    p.Close();
+    p.RelativeMoveTo(1, 2);
+    CHECK(p.Points().back() == (ui::Offset{ 11, 22 }));
+    p.LineTo(50, 50);
+    p.Close();
+    p.RelativeLineTo(5, 5);
+    CHECK(p.Points().back() == (ui::Offset{ 16, 27 }));
+}

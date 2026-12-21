@@ -10,7 +10,7 @@
 //! ```
 pub use crate::material3::*;
 use crate::elements::{init, put, Styled, TextStyle};
-use crate::{sys, IntoCallback, __kiln_element as element};
+use crate::{sys, Color, IntoCallback, __kiln_element as element};
 use std::fmt::Display;
 
 element! {
@@ -45,6 +45,22 @@ macro_rules! label { ($($t:ident),* $(,)?) => { $(impl $t {
     }
 })* } }
 label!(Button, ElevatedButton, FilledTonalButton, OutlinedButton, TextButton, FloatingActionButton, SmallFloatingActionButton, LargeFloatingActionButton);
+
+element! {
+    /// An icon in the colour of the text around it, 24 dp unless sized: `m3::icon(icons::SEARCH)`.
+    IconView icon(icon: crate::Icon) |keep| { icon: crate::Icon = icon, description: *const std::ffi::c_char = std::ptr::null(), tint: Color = crate::UNSPECIFIED }
+    |s| sys::kiln_m3_icon(s.key, s.icon.vector(), s.description, s.modifier.raw(), s.tint)
+}
+impl IconView {
+    pub fn tint(mut self, c: Color) -> Self { self.tint = c; self }
+    /// What a screen reader says.
+    pub fn describe(mut self, d: &str) -> Self { self.description = self.keep.str(d); self }
+}
+macro_rules! iconed { ($($t:ident),* $(,)?) => { $(impl $t {
+    /// An icon as its content; say what it does with `.describe("Close")`.
+    pub fn icon(self, i: crate::Icon) -> Self { self.content(move || crate::m3::icon(i)) }
+})* } }
+iconed!(IconButton, FilledIconButton, FilledTonalIconButton, OutlinedIconButton, FloatingActionButton, SmallFloatingActionButton, LargeFloatingActionButton);
 
 impl Text {
     pub fn bold(self) -> Self { let mut w = init(sys::kiln_font_weight_init); w.weight = 700; self.font_weight(w) }

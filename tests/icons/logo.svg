@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A design tool's export: a doctype, a class, a clip path, a group moved into place, a gradient. -->
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="40" height="20" viewBox="10 20 40 20">
+  <defs>
+    <style>.a { fill: #f00; /* red */ }</style>
+    <clipPath id="c"><rect x="10" y="20" width="40" height="20"/></clipPath>
+    <linearGradient id="g"><stop offset="0" stop-color="#00f"/><stop offset="100%" stop-color="lime"/></linearGradient>
+  </defs>
+  <g clip-path="url(#c)">
+    <g transform="translate(10 20) scale(2)"><rect class="a" width="5" height="10"/></g>
+    <circle cx="35" cy="30" r="5" fill="url(#g)"/>
+    <path d="M42 22h6v6h-6z" style="fill:none;stroke:#0008;stroke-width:2"/>
+  </g>
+</svg>

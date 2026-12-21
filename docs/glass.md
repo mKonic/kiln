@@ -25,6 +25,7 @@ is better without it.
 | `GlassMenu`, `GlassMenuItem` | A menu that its button turns into |
 | `GlassSheet` | A panel from the bottom, dragged down to dismiss |
 
+<!-- prelude: void Share(); void Delete(); -->
 ```cpp
 auto& open = RememberState(false);
 GlassMenu(open.Get(), [&open] { open.Set(false); },
@@ -57,6 +58,7 @@ stack().size(80, 80).glass(Style::new().look(look), Corners::Pill);
 
 A `GlassLook` is a set of numbers. Start from one and change what you like:
 
+<!-- prelude: void App(); -->
 ```cpp
 GlassLook look = GlassLook::Clear();
 look.edge = 20_dp;     // how wide the rounded edge is

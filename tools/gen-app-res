@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gen-app-res RES_DIR OUT_DIR: an app's resources for kiln (kiln_add_app runs it).
+"""gen-app-res RES_DIR OUT_DIR [ICONS_DIR]: an app's resources for kiln (kiln_add_app runs it).
 
 Writes OUT_DIR/kiln_res.h (and kiln_res_c.h, the same names as C macros: R_string_app_name), the names of the app's resources by type (R::string::app_name is a
 kiln::ui::StringRes, R::plurals::..., R::array::..., R::color::..., R::dimen::...,
@@ -13,6 +13,9 @@ serialized).
 Desktop builds take values-<locale>[-night] and values-night; other qualifiers (v31, sw600dp,
 land) apply on Android only. Theme attributes (?attr/...) cannot be resolved off Android and are
 left out.
+
+ICONS_DIR, the app's icons/ folder: logo.svg becomes R::icon::logo and R_icon_logo, its text for
+kiln_icon.
 """
 import os
 import re
@@ -220,6 +223,13 @@ def main():
     for n in sorted(names["array"]):
         cls = "IntArrayRes" if n in int_arrays else "StringArrayRes"
         h.append(f'        inline constexpr kiln::ui::{cls} {ident(n)}{{ "{n}" }};')
+    icons = {}
+    if len(sys.argv) > 3 and os.path.isdir(sys.argv[3]):
+        for f in sorted(os.listdir(sys.argv[3])):
+            if f.endswith(".svg"):
+                icons[f[:-4]] = re.sub(r"\s+", " ", open(os.path.join(sys.argv[3], f), encoding="utf-8-sig").read()).strip()
+    h += ["    }", "    namespace icon {"]
+    h += [f"        inline constexpr const char* {ident(n)} = {cstr(t)};" for n, t in icons.items()]
     h += ["    }", "}", ""]
     open(os.path.join(out, "kiln_res.h"), "w").write("\n".join(h))
     # kiln_res_c.h: the same names as C string macros, for the C API, kiln++ and Rust.
@@ -229,6 +239,7 @@ def main():
                       ("integer", "integer"), ("bool", "bool"), ("drawable", "drawable")):
         for n in sorted(names[t]):
             hc.append(f'#define R_{prefix}_{re.sub(r"\\W", "_", n)} "{n}"')
+    hc += [f'#define R_icon_{re.sub(r"\W", "_", n)} {cstr(t)}' for n, t in icons.items()]
     open(os.path.join(out, "kiln_res_c.h"), "w").write("\n".join(hc) + "\n")
 
     # kiln_res_table.cpp

@@ -23,15 +23,23 @@ set(KILN_GEN_APP_RES ${CMAKE_CURRENT_SOURCE_DIR}/tools/gen-app-res CACHE INTERNA
 set(KILN_ANDROID_RES_PY ${CMAKE_CURRENT_SOURCE_DIR}/tools/android_res.py CACHE INTERNAL "")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-# kiln_app_resources(target dir [TABLE]): the app's res/ folder as R:: names (kiln_res.h) and,
+# kiln_app_resources(target dir [TABLE] [ICONS dir]): the app's res/ folder, and the SVG files of its
+# icons/ folder, as R:: names (kiln_res.h) and,
 # with TABLE (desktop builds), the values the generated tables serve.
 function(kiln_app_resources target dir)
-    cmake_parse_arguments(RES "TABLE" "" "" ${ARGN})
+    cmake_parse_arguments(RES "TABLE" "ICONS" "" ${ARGN})
     set(out ${CMAKE_CURRENT_BINARY_DIR}/kiln_res/${target})
     file(GLOB_RECURSE files CONFIGURE_DEPENDS ${dir}/*)
+    if(RES_ICONS)
+        file(GLOB icons CONFIGURE_DEPENDS ${RES_ICONS}/*.svg)
+        list(APPEND files ${icons})
+    endif()
+    # A file renamed or removed is not newer than the names: the list of files changes instead.
+    string(REPLACE ";" "\n" list "${files}")
+    file(CONFIGURE OUTPUT ${out}/files.txt CONTENT "${list}\n" @ONLY)
     add_custom_command(OUTPUT ${out}/kiln_res.h ${out}/kiln_res_c.h ${out}/kiln_res_table.cpp
-                       COMMAND ${Python3_EXECUTABLE} ${KILN_GEN_APP_RES} ${dir} ${out}
-                       DEPENDS ${files} ${KILN_GEN_APP_RES} ${KILN_ANDROID_RES_PY}
+                       COMMAND ${Python3_EXECUTABLE} ${KILN_GEN_APP_RES} ${dir} ${out} ${RES_ICONS}
+                       DEPENDS ${files} ${out}/files.txt ${KILN_GEN_APP_RES} ${KILN_ANDROID_RES_PY}
                        COMMENT "App resources for ${target}" VERBATIM)
     target_include_directories(${target} PRIVATE ${out})
     if(RES_TABLE)
@@ -159,11 +167,11 @@ function(kiln_add_app name)
             target_link_libraries(${target} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${whole}>")
         endif()
         target_link_libraries(${target} PRIVATE ${APP_LIBS} ${rust_libs})
-        if(IS_DIRECTORY ${dir}/res)
+        if(IS_DIRECTORY ${dir}/res OR IS_DIRECTORY ${dir}/icons)
             if(ANDROID)
-                kiln_app_resources(${target} ${dir}/res)
+                kiln_app_resources(${target} ${dir}/res ICONS ${dir}/icons)
             else()
-                kiln_app_resources(${target} ${dir}/res TABLE)
+                kiln_app_resources(${target} ${dir}/res TABLE ICONS ${dir}/icons)
             endif()
         endif()
     endforeach()
@@ -200,7 +208,7 @@ function(kiln_add_app name)
         target_include_directories(${name}_tests PRIVATE ${dir}/src)
         target_link_libraries(${name}_tests PRIVATE kiln_test_main kiln_ui_test ${APP_LIBS})
         if(IS_DIRECTORY ${dir}/res)
-            kiln_app_resources(${name}_tests ${dir}/res TABLE)   # no Android Resources in a test process
+            kiln_app_resources(${name}_tests ${dir}/res TABLE ICONS ${dir}/icons)   # no Android Resources in a test process
         endif()
         if(ANDROID)
             target_sources(${name}_tests PRIVATE ${CMAKE_SOURCE_DIR}/platform/android/jni/Jvm.cpp)

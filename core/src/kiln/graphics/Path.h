@@ -132,7 +132,8 @@ namespace kiln::gfx {
         std::vector<Polyline> Flatten(const Matrix& m, float tolerance = 0.05f) const;
 
     private:
-        Offset Last() const { return m_Points.empty() ? Offset{} : m_Points.back(); }
+        // Where the next segment starts: after close, the closed contour's start (Skia).
+        Offset Last() const { return m_Points.empty() ? Offset{} : m_NeedsMove ? m_Points[m_ContourStart] : m_Points.back(); }
         void EnsureMove();
         std::vector<Verb> m_Verbs;
         std::vector<Offset> m_Points;

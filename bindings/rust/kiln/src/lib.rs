@@ -24,6 +24,7 @@ pub use kiln_sys as sys;
 #[macro_use]
 pub mod elements;
 pub use elements::*;
+pub mod icons;
 pub mod m3;
 pub mod material3;
 #[cfg(feature = "glass")]

@@ -14,6 +14,7 @@ extern "C" {
     void rust_material();
     void rust_lists();
     void rust_glass();
+    void rust_icons();
 }
 
 TEST(RustElementsShowInOrderWithTheirSettings) {
@@ -86,4 +87,20 @@ TEST(RustGlassMenuAndTabs) {
     rule.OnNodeWithText("Share").PerformClick();
     rule.WaitForIdle();
     CHECK_EQ(rust_clicks(), 1);
+}
+
+TEST(RustIconsOfTheSetAndOfAnSvgFile) {
+    rust_clicks();
+    ComposeUiTest rule;
+    rule.SetContent([] { rust_icons(); });
+    rule.WaitForIdle();
+    const auto width = [&](const char* tag) { return rule.OnNodeWithTag(tag).FetchSemanticsNode().boundsInRoot.Width(); };
+    const float px = width("search") / 24;
+    CHECK_EQ(width("large"), 48 * px);
+    CHECK_EQ(width("logo"), 40 * px);
+    for (const char* says : { "Search", "Back" }) rule.OnNodeWithContentDescription(says).AssertExists();
+    rule.OnNodeWithTag("close").PerformClick();
+    rule.OnNodeWithContentDescription("Add").PerformClick();
+    rule.WaitForIdle();
+    CHECK_EQ(rust_clicks(), 11);
 }

@@ -1,5 +1,6 @@
 // The C ABI (include/kiln/kiln.h) over the runtime and foundation.
 
+#include "kiln/graphics/vector/Svg.h"
 #include "kiln/capi/CApiSupport.h"
 #include <kiln/Function.h>
 
@@ -1027,6 +1028,25 @@ KILN_API kiln_image_vector* kiln_image_vector_from_paths(float w, float h, float
         return v;
     } CATCH(nullptr)
 }
+KILN_API kiln_image_vector* kiln_image_vector_from_svg(const char* svg, bool autoMirror) {
+    TRY {
+        if (!svg) return nullptr;
+        auto image = gfx::vector::ParseSvg(svg, autoMirror);
+        auto* v = new kiln_image_vector;
+        v->vector = std::move(image);
+        return v;
+    } CATCH(nullptr)
+}
+KILN_API const kiln_image_vector* kiln_icon_vector(const char* icon) {
+    TRY {
+        if (!icon) return nullptr;
+        static auto& vectors = *new std::map<gfx::vector::ImageVectorPtr, kiln_image_vector>();
+        const auto& image = gfx::vector::IconVector(icon);
+        kiln_image_vector& v = vectors[image];
+        v.vector = image;
+        return &v;
+    } CATCH(nullptr)
+}
 KILN_API kiln_image_vector* kiln_image_vector_retain(kiln_image_vector* v) { return Retain(v); }
 KILN_API void kiln_image_vector_release(kiln_image_vector* v) { Release(v); }
 
@@ -1642,6 +1662,18 @@ KILN_API void kiln_image(kiln_key key, const kiln_image_bitmap* bitmap, const ch
         const auto desc = ToOptString(description);
         const ui::Modifier mod = ToModifier(m);
         InGroup(key, [&] { fd::Image(bmp, desc, mod, ToAlignment(o.alignment), scale, o.alpha); });
+    } CATCH_VOID
+}
+
+KILN_API void kiln_icon(kiln_key key, const char* icon, const char* description, const kiln_modifier* m, kiln_color tint) {
+    TRY {
+        if (!icon) return;
+        const auto image = gfx::vector::IconVector(icon);
+        std::optional<gfx::ColorFilter> filter;
+        if (tint != KILN_COLOR_UNSPECIFIED) filter = gfx::ColorFilter::Tint(ToColor(tint));
+        InGroup(key, [&] {
+            fd::Image(fd::RememberVectorPainter(image), ToOptString(description), ToModifier(m), fd::Alignment::Center(), fd::ContentScale::Fit(), 1, filter);
+        });
     } CATCH_VOID
 }
 
