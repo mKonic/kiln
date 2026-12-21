@@ -768,6 +768,8 @@ namespace kiln::media {
         // A negotiated HDR encoder must not be replaced with a different codec by MIME alone.
         kiln::Function<std::optional<RecordingCropEncoder>(std::string_view mime, std::string_view name, ui::IntSize desired,
                                                          ui::IntSize maximum, int frameRate)> selectNamedRecordingCrop;
+        kiln::Function<std::shared_ptr<detail::CameraCompositor>(ui::IntSize, std::uint64_t profile,
+                                                               kiln::Function<void()>)> createHdrPreviewCompositor;
     };
     void SetCameraHost(CameraHost host);
     const CameraHost& GetCameraHost();
@@ -824,6 +826,8 @@ namespace kiln::media {
         struct ConcurrentOpen;
         // Foundation can disconnect exactly the surface it mounted, even if a camera was replaced.
         MeteringPoint DisplayPreviewMeteringPoint(ui::Offset tap, ui::IntSize element, int rotation, bool mirror, ui::IntSize preview);
+        MeteringPoint ViewPortMeteringPoint(ui::Offset tap, ui::IntSize element, int rotation, bool mirror,
+                                            ui::IntSize preview, ui::IntRect crop, bool nativeDisplay);
         struct CameraPreviewBinding {
             std::uintptr_t key = 0;
             kiln::Function<void(ui::PlatformSurface, ui::IntSize, bool attach)> update;

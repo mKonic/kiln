@@ -39,8 +39,8 @@ final class KilnCameraCompositor implements AutoCloseable {
     private static native void nativeError(long handle);
     private static native void nativeSnapshot(long handle, ByteBuffer pixels, int width, int height);
 
-    KilnCameraCompositor(int[] sizes, long handle) {
-        this(sizes, () -> nativeError(handle), 0);
+    KilnCameraCompositor(int[] sizes, long handle, long profile) {
+        this(sizes, () -> nativeError(handle), profile);
         this.handle = handle;
     }
 

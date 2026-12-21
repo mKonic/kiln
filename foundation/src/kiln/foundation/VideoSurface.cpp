@@ -154,21 +154,16 @@ namespace kiln::foundation {
             using FocusCallback = kiln::Function<void(bool)>;
             auto onFocus = c.Remember<std::shared_ptr<FocusCallback>>([] { return std::make_shared<FocusCallback>(); }, {}, key);
             c.SideEffect([onFocus, callback = std::move(options.onTapToFocus)] { *onFocus = callback; });
-            const auto mapTap = binding.hlgDisplayOwner ? media::detail::DisplayPreviewMeteringPoint : media::PreviewMeteringPoint;
+            const bool nativeDisplay = binding.hlgDisplayOwner != nullptr;
             m = PointerInput(m, rt::Keys{ binding.key, rotation, mirror, size.width, size.height, crop.left, crop.top, crop.right, crop.bottom },
-                [cam, rotation, mirror, size, crop, onFocus, mapTap, &elementSize](PointerInputScope& scope) -> rt::Task<> {
+                [cam, rotation, mirror, size, crop, onFocus, nativeDisplay, &elementSize](PointerInputScope& scope) -> rt::Task<> {
                 // Only this gesture's coroutine owns the report function. A camera result may
                 // still arrive after the preview is removed or tap-to-focus is disabled.
                 const auto report = std::make_shared<FocusCallback>([onFocus](bool focused) {
                     if (auto callback = *onFocus) callback(focused);
                 });
-                co_await DetectTapGestures(scope, { .onTap = [cam, rotation, mirror, size, crop, report = std::weak_ptr(report), mapTap, &elementSize](Offset tap) {
-                    const ui::IntSize e = elementSize.Get();
-                    media::MeteringPoint af = mapTap(tap, e, rotation, mirror, size);
-                    if (crop.right > crop.left && crop.bottom > crop.top && size.width > 0 && size.height > 0) {
-                        af.x = (crop.left + af.x * (crop.right - crop.left)) / size.width;
-                        af.y = (crop.top + af.y * (crop.bottom - crop.top)) / size.height;
-                    }
+                co_await DetectTapGestures(scope, { .onTap = [cam, rotation, mirror, size, crop, report = std::weak_ptr(report), nativeDisplay, &elementSize](Offset tap) {
+                    media::MeteringPoint af = media::detail::ViewPortMeteringPoint(tap, elementSize.Get(), rotation, mirror, size, crop, nativeDisplay);
                     media::MeteringPoint ae = af;
                     af.size = 1.0f / 6.0f;
                     ae.size = af.size * 1.5f;
@@ -196,7 +191,7 @@ namespace kiln::foundation {
             // A retiring Camera2 session can still own the old view's BufferQueue. Do not
             // feed that same window to the replacement, or temporarily mount an SDR preview.
             AndroidView(AndroidViewClass("dev.kiln.KilnCameraHlgView"), m, {
-                .update = [handle, processed = binding.hlgDisplayProcessed, size, rotation](void* e, void* v) {
+                .update = [handle, processed = binding.hlgDisplayProcessed, size = displaySize, rotation](void* e, void* v) {
                     auto* env = static_cast<JNIEnv*>(e);
                     auto view = static_cast<jobject>(v);
                     jvm::Local<jclass> cls(env->GetObjectClass(view), env);

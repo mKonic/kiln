@@ -2661,6 +2661,7 @@ namespace kiln::android {
         h.bindRecordingSource = BindRecordingSource;
         h.setRecordingMirror = SetRecordingMirror;
         h.createCompositor = CreateCameraCompositor;
+        h.createHdrPreviewCompositor = CreateHdrPreviewCompositor;
         h.saveStillMediaStore = StoreCameraStill;
         h.writeStillExif = WriteStillExif;
         h.supportsPreviewMirrorMode = [] { return android_get_device_api_level() >= 33; };

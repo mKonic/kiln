@@ -372,6 +372,21 @@ namespace kiln::media {
         return PreviewMeteringPoint(tap, element, rotation, mirror, preview);
     }
 
+    MeteringPoint detail::ViewPortMeteringPoint(ui::Offset tap, ui::IntSize element, int rotation, bool mirror,
+                                              ui::IntSize preview, ui::IntRect crop, bool nativeDisplay) {
+        const bool cropped = !crop.Empty() && preview.width > 0 && preview.height > 0;
+        auto point = nativeDisplay ? DisplayPreviewMeteringPoint(tap, element, rotation, mirror, cropped ? crop.GetSize() : preview)
+                                   : PreviewMeteringPoint(tap, element, rotation, mirror, preview);
+        if (cropped) {
+            // Undo display center-fill in the aperture's aspect, then map from the
+            // aperture back into the full sensor raster for Camera2 metering.
+            point.x = (crop.left + point.x * crop.Width()) / preview.width;
+            point.y = (crop.top + point.y * crop.Height()) / preview.height;
+            point.surfaceAspectRatio = float(preview.width) / preview.height;
+        }
+        return point;
+    }
+
     // --- Camera -----------------------------------------------------------------------------------
 
     namespace {
@@ -740,7 +755,14 @@ namespace kiln::media {
             int rotation;
             std::shared_ptr<void> owner;
         };
+        struct StockHlgDisplayLease {
+            std::shared_ptr<void> retirement;
+            std::shared_ptr<void> output;
+            // Destroy the stage before releasing the display's BufferQueue or the retirement marker.
+            std::shared_ptr<detail::CameraCompositor> stage;
+        };
         std::optional<HlgDisplay> pendingHlgDisplay;
+        bool UsesProcessedHlgDisplay() const { return hlgPreview && (previewEffect || options.viewPort); }
         rt::Job previewSetupTimer;
         int previewSetupLeases = 0;
         bool deviceReadyForPreview = false, previewSetupTimedOut = false;
@@ -1120,7 +1142,8 @@ namespace kiln::media {
                         // GroupableFeature.HDR_HLG10 applies to *all* bound preview/video
                         // streams. An SDR companion cannot satisfy a grouped HDR preview.
                         if (value != CameraGroupDynamicRange::Hlg10 || options.imageAnalysis || options.imageCapture ||
-                            (options.viewPort && (!features.videoOnly || !Host().selectNamedRecordingCrop)) ||
+                            (options.viewPort && ((!features.videoOnly && !Host().createHdrPreviewCompositor) ||
+                                (options.videoCapture && !Host().selectNamedRecordingCrop))) ||
                             !Host().configure || !Host().close) return false;
                         if (previewEffect && (!previewEffect->inputIsSurfaceTexture ||
                             !previewEffect->surfaceProcessor->SupportsDynamicRange({DynamicRangeEncoding::Hlg, 10}))) return false;
@@ -1159,7 +1182,7 @@ namespace kiln::media {
                         resolved.hlgPreviewSize = options.videoCapture && !options.previewResolutionSelector
                             ? ChoosePreviewSize(info.previewSizes, PreviewAspect(true)) : preview;
                         resolved.hlgPreviewProfile = ranges->front().id;
-                        targets.push_back({ .kind = previewEffect ? Kind::ProcessedPreview : Kind::Preview, .size = resolved.hlgPreviewSize,
+                        targets.push_back({ .kind = previewEffect || options.viewPort ? Kind::ProcessedPreview : Kind::Preview, .size = resolved.hlgPreviewSize,
                             .dynamicRangeProfile = std::int64_t(resolved.hlgPreviewProfile) });
                     }
                     auto supportedWithPreview = [&] {
@@ -1318,7 +1341,7 @@ namespace kiln::media {
             // A bound recorder's aperture must not change once its encoder starts. Its
             // preview remains a bound use case even if its UI surface temporarily goes away.
             const bool hasVideo = options.videoCapture && videoSize.width > 0;
-            const std::array sizes{hasVideo ? viewPortPlannedPreview : previewSize, outputs.jpegSize, analysisSize,
+            const std::array sizes{hasVideo || hlgPreview ? viewPortPlannedPreview : previewSize, outputs.jpegSize, analysisSize,
                 hasVideo ? videoSize : ui::IntSize{}, outputs.rawSize};
             std::vector<ui::IntSize> active;
             for (auto size : sizes) if (size.width > 0 && size.height > 0) active.push_back(size);
@@ -1611,12 +1634,12 @@ namespace kiln::media {
                     if (auto i = current()) i->OnRepeatingRequestError(revision, message);
                 },
                 .onDisplayPreview = [current](ui::PlatformSurface surface, ui::IntSize size) {
-                    if (auto i = current(); i && i->hlgPreview && !i->previewEffect && i->handle)
+                    if (auto i = current(); i && i->hlgPreview && !i->UsesProcessedHlgDisplay() && i->handle)
                         i->SetPreviewSurface(surface, size, CameraPreviewStream::Primary, true);
                 },
                 .onProcessedDisplayPreview = [current](ui::PlatformSurface surface, ui::IntSize size, int rotation, std::shared_ptr<void> owner) {
                     auto i = current();
-                    if (!i || !i->hlgPreview || !i->previewEffect || !i->handle) return;
+                    if (!i || !i->UsesProcessedHlgDisplay() || !i->handle) return;
                     auto previous = i->outputs.previewLease;
                     if (!surface.nativeWindow) {
                         if (i->hlgShared) { i->SetSharedHlgDisplay({}); return; }
@@ -1625,7 +1648,9 @@ namespace kiln::media {
                         return;
                     }
                     const auto inputSize = i->hlgPreviewSize;
-                    const auto expected = rotation % 180 == 0 ? inputSize : ui::IntSize{inputSize.height, inputSize.width};
+                    const auto crop = i->viewPortPreviewCrop.Value();
+                    const auto aperture = crop.Empty() ? inputSize : crop.GetSize();
+                    const auto expected = rotation % 180 == 0 ? aperture : ui::IntSize{aperture.height, aperture.width};
                     if (expected != size) {
                         i->OnError(CameraState::Error::StreamConfig, "The HLG display buffer does not match the processed preview geometry.");
                         return;
@@ -1634,6 +1659,30 @@ namespace kiln::media {
                     if (i->hlgShared) {
                         if (!i->SetSharedHlgDisplay({surface, size, rotation, std::move(owner)}) && i->handle == handle)
                             i->OnError(CameraState::Error::StreamConfig, "The shared HLG effect refused the display surface.");
+                        return;
+                    }
+                    if (!i->previewEffect) {
+                        auto lease = std::make_shared<StockHlgDisplayLease>();
+                        lease->retirement = i->NewProcessorRetirement();
+                        lease->output = std::move(owner);
+                        lease->stage = Host().createHdrPreviewCompositor(inputSize, i->hlgPreviewProfile,
+                            [current, source = std::weak_ptr(lease)] {
+                                if (const auto i = current(); i) {
+                                    const auto failed = source.lock();
+                                    if (failed && i->outputs.previewLease == failed)
+                                        i->OnError(CameraState::Error::StreamConfig, "The HLG preview compositor failed.");
+                                }
+                            });
+                        const auto input = lease->stage ? lease->stage->Input(0) : ui::PlatformSurface{};
+                        const std::array layers{CameraCompositionSettings{}};
+                        if (!input.nativeWindow || input == surface || !lease->stage->SetComposition(layers) ||
+                            !lease->stage->SetPreview(surface, {{ {rotation, i->PreviewMirrored(), crop} }})) {
+                            if (i->handle == handle) i->OnError(CameraState::Error::StreamConfig, "The HLG preview compositor refused the display.");
+                            return;
+                        }
+                        if (i->handle != handle) return;
+                        i->outputs.previewLease = std::move(lease);
+                        i->SetPreviewSurface(input, inputSize, CameraPreviewStream::Primary, true);
                         return;
                     }
                     auto stream = i->HlgPreviewStream(CameraEffectTargets::Preview);
@@ -2569,7 +2618,7 @@ namespace kiln::media {
             const bool canCropVideo = !options.videoCapture || m.highSpeedProfile || (m.hdrVideo
                 ? bool(Host().selectNamedRecordingCrop) : bool(Host().selectRecordingCrop && Host().createCompositor));
             if (extended || !canCropJpeg || !canCropVideo ||
-                m.group || m.hlgPreview || surfaceEffects ||
+                m.group || surfaceEffects ||
                 !routes.Empty() || viewport.aspectRatio.width <= 0 || viewport.aspectRatio.height <= 0 ||
                 viewport.targetRotationDegrees % 90 != 0 || m.info.activeArray.right <= m.info.activeArray.left ||
                 m.info.activeArray.bottom <= m.info.activeArray.top) {
@@ -2773,7 +2822,7 @@ namespace kiln::media {
         m->UpdateAnalysisView();
         m->previewMirrorMode.SetValue(mode);
         if (m->disposed || m->options.previewMirrorMode != mode) return true;
-        if (m->hlgPreview && !m->previewEffect && m->outputs.preview.nativeWindow && m->outputs.hlgDisplayMirrored != current) {
+        if (m->hlgPreview && !m->UsesProcessedHlgDisplay() && m->outputs.preview.nativeWindow && m->outputs.hlgDisplayMirrored != current) {
             m->outputs.hlgDisplayMirrored = current;
             m->Configure();
         }
@@ -3854,7 +3903,7 @@ namespace kiln::media {
         if (m_Impl->hlgPreview && stream == CameraPreviewStream::Primary) {
             binding.hlgDisplayHandle = m_Impl->hlgDisplayOwner.Value();
             binding.hlgDisplayOwner = &m_Impl->hlgDisplayOwner;
-            binding.hlgDisplayProcessed = bool(m_Impl->previewEffect);
+            binding.hlgDisplayProcessed = m_Impl->UsesProcessedHlgDisplay();
             binding.update = {};
         }
         if (m_Impl->IsAnalysisViewfinder(stream))
@@ -3936,7 +3985,7 @@ namespace kiln::media {
         dimensions = size;
         if (!secondary) {
             m.outputs.embeddedPreview = embedded;
-            if (m.hlgPreview && !m.previewEffect) m.outputs.hlgDisplayMirrored = m.PreviewMirrored();
+            if (m.hlgPreview && !m.UsesProcessedHlgDisplay()) m.outputs.hlgDisplayMirrored = m.PreviewMirrored();
         }
         if (!m.TryOpenAfterPreviewSetup()) m.Configure();
         if (detach && !m.HasPreview()) {

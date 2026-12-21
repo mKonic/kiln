@@ -209,8 +209,8 @@ namespace kiln::android {
         }
     }
 
-    std::shared_ptr<media::detail::CameraCompositor> CreateCameraCompositor(std::span<const ui::IntSize> sizes,
-                                                                          kiln::Function<void()> failed) {
+    static std::shared_ptr<media::detail::CameraCompositor> NewCameraCompositor(std::span<const ui::IntSize> sizes,
+            std::uint64_t profile, kiln::Function<void()> failed) {
         if (sizes.empty() || sizes.size() > 2) return {};
         try {
             auto* env = jvm::Env();
@@ -230,8 +230,8 @@ namespace kiln::android {
                 packed[2 * i + 1] = sizes[i].height;
             }
             const auto inputSizes = Ints(env, std::span(packed).first(sizes.size() * 2));
-            const auto constructor = jvm::detail::Method(env, cls, "<init>", "([IJ)V");
-            jvm::Local<jobject> peer(env->NewObject(cls, constructor, inputSizes.get(), processor->handle), env);
+            const auto constructor = jvm::detail::Method(env, cls, "<init>", "([IJJ)V");
+            jvm::Local<jobject> peer(env->NewObject(cls, constructor, inputSizes.get(), jlong(processor->handle), jlong(profile)), env);
             jvm::Check(env);
             if (!peer) return {};
             processor->peer = jvm::Global(peer.get(), env);
@@ -250,5 +250,15 @@ namespace kiln::android {
             log::Error("kiln", "Camera compositor creation: {}", e.what());
             return {};
         }
+    }
+
+    std::shared_ptr<media::detail::CameraCompositor> CreateCameraCompositor(std::span<const ui::IntSize> sizes,
+                                                                          kiln::Function<void()> failed) {
+        return NewCameraCompositor(sizes, 0, std::move(failed));
+    }
+    std::shared_ptr<media::detail::CameraCompositor> CreateHdrPreviewCompositor(ui::IntSize size, std::uint64_t profile,
+                                                                                kiln::Function<void()> failed) {
+        if (profile <= 1) return {};
+        return NewCameraCompositor(std::span(&size, 1), profile, std::move(failed));
     }
 }

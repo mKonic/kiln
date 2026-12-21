@@ -555,6 +555,121 @@ TEST(CameraSamsungPrefersWidescreenOnlyWithTenBitHdrVideo) {
 }
 
 
+TEST(CameraStockHlgViewPortKeepsTheSensorRasterAndRetiringDisplayLease) {
+    namespace ui = kiln::ui;
+    struct Reset {
+        ~Reset() { SetCameraHost({}); detail::SetCameraDynamicRangeQuery({}); detail::SetHdrVideoQuery({}); detail::SetCameraSessionQuery({}); }
+    } reset;
+    struct Stage final : detail::CameraCompositor {
+        int window = 0;
+        int& stopped;
+        ui::PlatformSurface& output;
+        detail::CameraLayerTransform& transform;
+        explicit Stage(int& destroyed, ui::PlatformSurface& surface, detail::CameraLayerTransform& t)
+            : stopped(destroyed), output(surface), transform(t) {}
+        ~Stage() override { ++stopped; }
+        ui::PlatformSurface Input(int) const override { return {const_cast<int*>(&window)}; }
+        bool SetPreview(ui::PlatformSurface surface, const detail::CameraLayerTransforms& t) override {
+            output = surface;
+            transform = t[0];
+            return true;
+        }
+        bool SetEncoder(ui::PlatformSurface, const detail::CameraLayerTransforms&) override { CHECK(false); return false; }
+        bool SetComposition(std::span<const CameraCompositionSettings> layers) override { return layers.size() == 1; }
+        void Close() override {}
+    };
+    constexpr ui::IntSize input{1280,720};
+    constexpr ui::IntRect proposed{160,0,1120,720};
+    const HdrVideoProfile codec{Quality::Hd, input, hlg, "hevc", "video/hevc", 2, 30, 6'000'000, 1, 30'000'000};
+    detail::SetCameraDynamicRangeQuery([](auto) { return CameraDynamicRangeCapabilities{{{sdr,kSdr}, {hlg,kHlg}}, kHlg}; });
+    detail::SetHdrVideoQuery([&](auto, int, auto) { return std::vector{codec}; });
+    int queries = 0;
+    detail::SetCameraSessionQuery([&](auto, std::span<const CameraSessionStream> streams, const auto&) {
+        ++queries;
+        CHECK(streams.size() == 2);
+        if (streams.size() == 2) {
+            CHECK(streams[0].kind == CameraSessionStreamKind::ProcessedPreview && streams[1].kind == CameraSessionStreamKind::ProcessedVideo);
+            for (const auto& s : streams) CHECK(s.size == input && s.dynamicRangeProfile == kHlg);
+        }
+        return CameraSessionSupport::Supported;
+    });
+    CameraHost::Callbacks events;
+    CameraOutputs current;
+    std::vector<std::shared_ptr<void>> producers;
+    std::vector<kiln::Function<void()>> errors;
+    ui::PlatformSurface output;
+    detail::CameraLayerTransform transform;
+    int stages = 0, destroyed = 0;
+    RecordingCallbacks recorder;
+    std::optional<RecordingConfig> received;
+    SetCameraHost({
+        .cameras = [&] { return std::vector<CameraInfo>{{.id="0", .facing=LensFacing::Front, .sensorOrientation=90,
+            .previewSizes={input}, .activeArray={0,0,4000,3000}, .targetFrameRateRanges={{30,30}}}}; },
+        .open = [](auto, auto) { CHECK(false); return std::uint64_t(0); },
+        .configure = [&](auto, const CameraOutputs& next, const auto&) {
+            if (current.previewLease && current.previewLease != next.previewLease) producers.push_back(current.previewLease);
+            current = next;
+            return true;
+        },
+        .close = [&](auto) { current.previewLease.reset(); },
+        .startRecording = [&](auto, const RecordingConfig& config, RecordingCallbacks cb) {
+            received = config;
+            recorder = std::move(cb);
+            return std::uint64_t(31);
+        },
+        .stopRecording = [&](auto) { if (recorder.onFinished) recorder.onFinished(VideoRecordEvent::Error::None, {}, "hlg.mp4"); },
+        .supportsHlgDisplay = [] { return true; },
+        .openHlgPreview = [&](auto, ui::IntSize size, const HdrVideoSelection* video, bool shared, auto cb) {
+            CHECK(size == input && video && video->encoder == codec && !shared);
+            events = std::move(cb);
+            return std::uint64_t(17);
+        },
+        .supportsPreviewMirrorMode = [] { return true; },
+        .selectNamedRecordingCrop = [&](std::string_view mime, std::string_view name, ui::IntSize size, ui::IntSize limit, int rate) {
+            CHECK(mime == codec.mimeType && name == codec.codecName && size == proposed.GetSize() && limit == input && rate == 30);
+            return CameraHost::RecordingCropEncoder{codec.codecName, {958,720}};
+        },
+        .createHdrPreviewCompositor = [&](ui::IntSize size, std::uint64_t profile, kiln::Function<void()> error) {
+            CHECK(size == input && profile == kHlg);
+            ++stages;
+            errors.push_back(std::move(error));
+            return std::make_shared<Stage>(destroyed, output, transform);
+        },
+    });
+    {
+        Camera camera("0", {.videoCapture=VideoCaptureOptions{},
+            .featureGroup=OrdinaryCameraFeatureGroup{.required={CameraGroupDynamicRange::Hlg10}},
+            .viewPort=CameraViewPort{.aspectRatio={4,3}, .targetRotationDegrees=90}});
+        const auto binding = camera.PreviewBinding(CameraPreviewStream::Primary);
+        CHECK(queries == 1 && binding.hlgDisplayProcessed && binding.hlgDisplayOwner && camera.PreviewCropFlow().Value() == proposed);
+        if (!events.onOpened || !events.onProcessedDisplayPreview) { CHECK(false); return; }
+        events.onOpened();
+        auto window = std::make_shared<int>(1);
+        auto weak = std::weak_ptr(window);
+        const auto first = ui::PlatformSurface{window.get()};
+        events.onProcessedDisplayPreview(first, {720,960}, 90, std::move(window));
+        CHECK(stages == 1 && output == first && transform.sensorCrop == proposed && transform.rotation == 90 && transform.mirror);
+        const auto corner = detail::ViewPortMeteringPoint({0,0}, {720,960}, transform.rotation, transform.mirror, input, proposed, true);
+        CHECK(corner.surfaceAspectRatio == 1280.f / 720 && std::abs(corner.x - .125f) < 1e-5f && std::abs(corner.y) < 1e-5f);
+        CHECK(current.preview.nativeWindow && current.preview != first && current.previewSize == input && !current.hlgDisplayMirrored);
+        auto recording = camera.StartRecording({.file="hlg.mp4"}, false, {});
+        CHECK((recording.Active() && received && received->sensorInputSize == input && received->sensorCrop == ui::IntRect{161,0,1119,720}));
+        CHECK(camera.SetPreviewMirrorMode(MirrorMode::Off));
+        auto replacement = std::make_shared<int>(2);
+        const auto second = ui::PlatformSurface{replacement.get()};
+        events.onProcessedDisplayPreview(second, {960,720}, 0, std::move(replacement));
+        CHECK(stages == 2 && output == second && transform.sensorCrop == proposed && transform.rotation == 0 && !transform.mirror);
+        CHECK(destroyed == 0 && !weak.expired() && producers.size() == 1 && recording.Active());
+        errors.front()();  // old stage failure must not poison the newly bound display
+        CHECK(camera.State().type == CameraState::Type::Open && recording.Active());
+        producers.clear();
+        CHECK(weak.expired() && destroyed == 1);
+        recording.Stop();
+    }
+    producers.clear();
+    CHECK(destroyed == 2);
+}
+
 TEST(CameraHlgPreviewEffectIsQueriedAtSensorSizeAndSurvivesRetiringSessions) {
     auto& clock = kiln::rt::Dispatcher::Main();
     struct Reset {
