@@ -33,7 +33,7 @@ native code for arm64 and x86_64, and an app links only the parts of kiln it use
 ### Productive development
 
 kiln follows Compose: composable functions, remembered state, modifiers, lazy lists,
-animation and navigation, so what you know from Compose carries over. `tools/kiln run`
+animation and navigation, so what you know from Compose carries over. `kiln run`
 builds, installs and opens an app in one step, and the same code runs in a desktop
 window on Linux. Debug builds answer [Volition], so you or an agent can drive the app by
 name from a terminal.

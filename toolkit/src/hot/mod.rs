@@ -507,8 +507,13 @@ fn moves(moved: &HashMap<PathBuf, Vec<Moved>>) -> Vec<u8> {
 /// What patches are linked with.
 pub struct Tools {
     linker: PathBuf,
-    /// The C++ library, where the app has a copy of its own.
+    /// The C++ library, where the app has a copy of its own, and the compiler's: the functions
+    /// its code calls for atomics and wide numbers, which an app does not export.
     archives: Vec<PathBuf>,
+}
+
+fn compiler_library(compiler: &mut Command) -> Result<PathBuf> {
+    Ok(ui::output(compiler.arg("-print-libgcc-file-name"))?.trim().into())
 }
 
 impl Tools {
@@ -521,11 +526,13 @@ impl Tools {
                     Abi::X86_64 => "x86_64-linux-android",
                 };
                 let libraries = android.ndk.join("toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib").join(triple);
-                Ok(Tools { linker: android.llvm("ld.lld"), archives: ["libc++_static.a", "libc++abi.a"].map(|n| libraries.join(n)).into() })
+                let mut archives = vec![libraries.join("libc++_static.a"), libraries.join("libc++abi.a")];
+                archives.push(compiler_library(Command::new(android.llvm("clang++")).arg(format!("--target={triple}")))?);
+                Ok(Tools { linker: android.llvm("ld.lld"), archives })
             }
             Target::Desktop => {
                 let found = std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join("ld.lld")).find(|p| p.exists()));
-                Ok(Tools { linker: found.context("it needs LLVM's linker, ld.lld")?, archives: Vec::new() })
+                Ok(Tools { linker: found.context("it needs LLVM's linker, ld.lld")?, archives: vec![compiler_library(&mut Command::new("clang++"))?] })
             }
         }
     }
