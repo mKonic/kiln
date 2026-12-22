@@ -10,6 +10,7 @@
 
 struct kiln_paging_items : kiln::capi::Handle<kiln::paging::plain::Items> {};
 struct kiln_paging_load : kiln::capi::Handle<kiln::paging::plain::Load> {};
+struct kiln_paging_remote_load : kiln::capi::Handle<kiln::paging::plain::RemoteLoad> {};
 
 namespace {
 
@@ -17,6 +18,7 @@ namespace {
 [[maybe_unused]] void FromCpp(const kiln::paging::PagingConfig& v, kiln_paging_config* out, bool defaults = false);
 [[maybe_unused]] const kiln_paging_config* FromCppTransient(const kiln::paging::PagingConfig& v);
 [[maybe_unused]] kiln::Function<void (kiln::paging::plain::Load &)> ToCpp_kiln_paging_fn_load(kiln_paging_fn_load f);
+[[maybe_unused]] kiln::Function<void (kiln::paging::plain::RemoteLoad &)> ToCpp_kiln_paging_fn_remote_load(kiln_paging_fn_remote_load f);
 
 kiln::Function<void (kiln::paging::plain::Load &)> ToCpp_kiln_paging_fn_load(kiln_paging_fn_load f) {
     auto o = kiln::capi::Own(f);
@@ -25,6 +27,15 @@ kiln::Function<void (kiln::paging::plain::Load &)> ToCpp_kiln_paging_fn_load(kil
         kiln::capi::CallbackScope scope;
         auto* h0 = kiln::capi::HandleTo<kiln_paging_load>(x0);
         o->f.call(o->f.user, h0);
+    };
+}
+kiln::Function<void (kiln::paging::plain::RemoteLoad &)> ToCpp_kiln_paging_fn_remote_load(kiln_paging_fn_remote_load f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::paging::plain::RemoteLoad & x0) -> void {
+        kiln::capi::CallbackScope scope;
+        auto* h1 = kiln::capi::HandleTo<kiln_paging_remote_load>(x0);
+        o->f.call(o->f.user, h1);
     };
 }
 kiln::paging::PagingConfig ToCpp(const kiln_paging_config* in) {
@@ -92,6 +103,30 @@ KILN_API kiln_paging_items* kiln_paging_remember_items(kiln_key key, const kiln_
         return out_handle;
     } KILN_CAPI_CATCH({})
 }
+KILN_API kiln_paging_items* kiln_paging_remember_remote_items(kiln_key key, const kiln_paging_config* config, kiln_paging_fn_load load, kiln_paging_fn_remote_load remote, bool refresh_first, const char* initial_key, kiln_key input) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp(config);
+        auto&& a1 = ToCpp_kiln_paging_fn_load(load);
+        auto&& a2 = ToCpp_kiln_paging_fn_remote_load(remote);
+        auto&& a3 = refresh_first;
+        auto&& a4 = kiln::capi::ToOptString(initial_key);
+        auto&& a5 = kiln::capi::ToKey(input);
+        std::remove_reference_t<decltype(kiln::paging::plain::RememberRemoteItems(a0, a1, a2, a3, a4, a5, kiln::capi::ToKey(key)))>* r = nullptr;
+        kiln_paging_items* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r = &kiln::paging::plain::RememberRemoteItems(a0, a1, a2, a3, a4, a5, kiln::capi::ToKey(key));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_paging_items>([] { return kiln_paging_items{}; });
+            h.ptr = const_cast<kiln::paging::plain::Items*>(r);
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
 KILN_API const char* kiln_paging_load_key(const kiln_paging_load* self) {
     KILN_CAPI_TRY {
         if (!self) return {};
@@ -135,6 +170,44 @@ KILN_API void kiln_paging_load_finish(kiln_paging_load* self, const char* previo
     } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_paging_load_fail(kiln_paging_load* self, const char* message) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(message);
+        self->ptr->Fail(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_load_type kiln_paging_remote_load_type(const kiln_paging_remote_load* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Type())>> r;
+        r.emplace(self->ptr->Type());
+        return kiln_load_type(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int64_t kiln_paging_remote_load_first(const kiln_paging_remote_load* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->First())>> r;
+        r.emplace(self->ptr->First());
+        return int64_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int64_t kiln_paging_remote_load_last(const kiln_paging_remote_load* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Last())>> r;
+        r.emplace(self->ptr->Last());
+        return int64_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_paging_remote_load_finish(kiln_paging_remote_load* self, bool end_reached) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = end_reached;
+        self->ptr->Finish(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paging_remote_load_fail(kiln_paging_remote_load* self, const char* message) {
     KILN_CAPI_TRY {
         if (!self) return;
         auto&& a0 = kiln::capi::ToString(message);
@@ -195,5 +268,11 @@ KILN_API void kiln_paging_items_refresh(kiln_paging_items* self) {
     KILN_CAPI_TRY {
         if (!self) return;
         self->ptr->Refresh();
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paging_items_reload(kiln_paging_items* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->Reload();
     } KILN_CAPI_CATCH()
 }

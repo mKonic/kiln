@@ -11,7 +11,7 @@
 //! ```
 
 pub use crate::paging_api::{Config, LoadType, Status};
-use crate::paging_api::{ItemsMethods, LoadMethods};
+use crate::paging_api::{ItemsMethods, LoadMethods, RemoteLoadMethods};
 use crate::sys;
 use std::marker::PhantomData;
 use std::sync::Arc;
@@ -53,6 +53,31 @@ impl<T: 'static> Drop for Load<T> {
     fn drop(&mut self) { self.0.fail("the load was dropped"); }
 }
 
+/// What a list that is stored on the device asks the network for: to start over
+/// (`LoadType::Refresh`), or for more before or after what is stored. Store the answer, then call
+/// [`finish`](RemoteLoad::finish), now or later, on any thread. Dropping it without that fails it.
+pub struct RemoteLoad<T: 'static>(*mut sys::kiln_paging_remote_load, PhantomData<T>);
+unsafe impl<T: Send + Sync> Send for RemoteLoad<T> {}
+
+impl<T: 'static> RemoteLoad<T> {
+    pub fn kind(&self) -> LoadType { self.0.r#type().into() }
+    /// The stored items at the ends; `None`: none is stored.
+    pub fn first(&self) -> Option<Arc<T>> { Items::item(self.0.first()) }
+    pub fn last(&self) -> Option<Arc<T>> { Items::item(self.0.last()) }
+    /// `end_reached`: the network has no more in that direction.
+    pub fn finish(self, end_reached: bool) {
+        self.0.finish(end_reached);
+        std::mem::forget(self);
+    }
+    pub fn fail(self, message: &str) {
+        self.0.fail(message);
+        std::mem::forget(self);
+    }
+}
+impl<T: 'static> Drop for RemoteLoad<T> {
+    fn drop(&mut self) { self.0.fail("the load was dropped"); }
+}
+
 /// The loaded items. Content that reads them runs again when they change.
 pub struct Items<T: 'static>(*mut sys::kiln_paging_items, PhantomData<T>);
 impl<T> Clone for Items<T> { fn clone(&self) -> Self { *self } }
@@ -73,6 +98,8 @@ impl<T: 'static> Items<T> {
     pub fn retry(&self) { self.0.retry() }
     /// Loads everything again, around the place that shows.
     pub fn refresh(&self) { self.0.refresh() }
+    /// What the pages are made of changed: loads them again without asking the network.
+    pub fn reload(&self) { self.0.reload() }
     fn item(p: i64) -> Option<Arc<T>> {
         let p = p as *const T;
         (!p.is_null()).then(|| unsafe { Arc::increment_strong_count(p); Arc::from_raw(p) })
@@ -86,4 +113,18 @@ pub fn remember_items<T: 'static>(config: Config, load: impl Fn(Load<T>) + 'stat
 #[track_caller]
 pub fn remember_items_from<T: 'static>(config: Config, initial: Option<&str>, input: impl crate::ToKey, load: impl Fn(Load<T>) + 'static) -> Items<T> {
     Items(crate::paging_api::remember_items(config, move |l: *mut sys::kiln_paging_load| load(Load(l, PhantomData)), initial, input), PhantomData)
+}
+/// The list for something that is stored on the device and comes from the network: `load` gives
+/// pages of what is stored, and `remote` is asked when that ends; with `refresh_first` also when the
+/// list opens, for what is stored may be old.
+#[track_caller]
+pub fn remember_remote_items<T: 'static>(config: Config, refresh_first: bool, load: impl Fn(Load<T>) + 'static, remote: impl Fn(RemoteLoad<T>) + 'static) -> Items<T> {
+    remember_remote_items_from(config, refresh_first, None, 0, load, remote)
+}
+/// The same from the page `initial`; it starts over when `input` changes.
+#[track_caller]
+pub fn remember_remote_items_from<T: 'static>(config: Config, refresh_first: bool, initial: Option<&str>, input: impl crate::ToKey, load: impl Fn(Load<T>) + 'static,
+                                              remote: impl Fn(RemoteLoad<T>) + 'static) -> Items<T> {
+    Items(crate::paging_api::remember_remote_items(config, move |l: *mut sys::kiln_paging_load| load(Load(l, PhantomData)),
+        move |l: *mut sys::kiln_paging_remote_load| remote(RemoteLoad(l, PhantomData)), refresh_first, initial, input), PhantomData)
 }

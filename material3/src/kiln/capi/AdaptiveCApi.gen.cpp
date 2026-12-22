@@ -422,8 +422,8 @@ kiln::material3::adaptive::plain::PanesOptions ToCpp(const kiln_adaptive_panes_o
     if (c.side) v.side = (c.side ? std::optional<kiln::material3::adaptive::plain::Adapt>(ToCpp(c.side)) : std::nullopt);
     if (c.extra) v.extra = (c.extra ? std::optional<kiln::material3::adaptive::plain::Adapt>(ToCpp(c.extra)) : std::nullopt);
     v.historyAware = c.history_aware;
-    if (c.start) { v.start.clear(); for (size_t i = 0; i < c.start_count; ++i) v.start.push_back(ToCpp(&c.start[i])); }
-    if (c.anchors) { v.anchors.clear(); for (size_t i = 0; i < c.anchors_count; ++i) v.anchors.push_back(ToCpp(&c.anchors[i])); }
+    if (c.start) { v.start.clear(); for (size_t i = 0; i < c.start_count; ++i) v.start.insert(v.start.end(), ToCpp(&c.start[i])); }
+    if (c.anchors) { v.anchors.clear(); for (size_t i = 0; i < c.anchors_count; ++i) v.anchors.insert(v.anchors.end(), ToCpp(&c.anchors[i])); }
     v.startAnchor = c.start_anchor;
     return v;
 }
@@ -445,6 +445,8 @@ void FromCpp(const kiln::material3::adaptive::plain::PanesOptions& v, kiln_adapt
     c.side = ([&]() -> const kiln_adaptive_adapt* { if (!(v.side)) return nullptr;  return FromCppTransient((*(v.side))); }());
     c.extra = ([&]() -> const kiln_adaptive_adapt* { if (!(v.extra)) return nullptr;  return FromCppTransient((*(v.extra))); }());
     c.history_aware = bool(v.historyAware);
+    if (!defaults && !v.start.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_adaptive_destination>>(); for (const auto& x : v.start) { kiln_adaptive_destination t5{}; t5.size = sizeof(t5); FromCpp(x, &t5); l->push_back(t5); } c.start = l->data(); c.start_count = l->size(); }
+    if (!defaults && !v.anchors.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_adaptive_anchor>>(); for (const auto& x : v.anchors) { kiln_adaptive_anchor t6{}; t6.size = sizeof(t6); FromCpp(x, &t6); l->push_back(t6); } c.anchors = l->data(); c.anchors_count = l->size(); }
     c.start_anchor = int32_t(v.startAnchor);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));

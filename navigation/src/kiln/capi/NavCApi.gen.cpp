@@ -481,8 +481,8 @@ kiln::navigation::plain::DestinationOptions ToCpp(const kiln_nav_destination_opt
     kiln_nav_destination_options c;
     kiln_nav_destination_options_init(&c);
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
-    if (c.arguments) { v.arguments.clear(); for (size_t i = 0; i < c.arguments_count; ++i) v.arguments.push_back(ToCpp(&c.arguments[i])); }
-    if (c.deep_links) { v.deepLinks.clear(); for (size_t i = 0; i < c.deep_links_count; ++i) v.deepLinks.push_back(kiln::capi::ToString(c.deep_links[i])); }
+    if (c.arguments) { v.arguments.clear(); for (size_t i = 0; i < c.arguments_count; ++i) v.arguments.insert(v.arguments.end(), ToCpp(&c.arguments[i])); }
+    if (c.deep_links) { v.deepLinks.clear(); for (size_t i = 0; i < c.deep_links_count; ++i) v.deepLinks.insert(v.deepLinks.end(), kiln::capi::ToString(c.deep_links[i])); }
     if (c.enter) v.enter = (c.enter ? std::optional<kiln::foundation::EnterTransition>(ToCpp(c.enter)) : std::nullopt);
     if (c.pop_enter) v.popEnter = (c.pop_enter ? std::optional<kiln::foundation::EnterTransition>(ToCpp(c.pop_enter)) : std::nullopt);
     if (c.exit) v.exit = (c.exit ? std::optional<kiln::foundation::ExitTransition>(ToCpp(c.exit)) : std::nullopt);
@@ -494,6 +494,8 @@ void FromCpp(const kiln::navigation::plain::DestinationOptions& v, kiln_nav_dest
     if (!out) return;
     kiln_nav_destination_options c{};
     c.size = sizeof(c);
+    if (!defaults && !v.arguments.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_nav_argument>>(); for (const auto& x : v.arguments) { kiln_nav_argument t2{}; t2.size = sizeof(t2); FromCpp(x, &t2); l->push_back(t2); } c.arguments = l->data(); c.arguments_count = l->size(); }
+    if (!defaults && !v.deepLinks.empty()) { auto* l = kiln::capi::NewTransient<std::vector<const char*>>(); for (const auto& x : v.deepLinks) {  l->push_back(kiln::capi::TransientString(std::string(x))); } c.deep_links = l->data(); c.deep_links_count = l->size(); }
     c.enter = ([&]() -> const kiln_enter_transition* { if (!(v.enter)) return nullptr;  return FromCppTransient((*(v.enter))); }());
     c.pop_enter = ([&]() -> const kiln_enter_transition* { if (!(v.popEnter)) return nullptr;  return FromCppTransient((*(v.popEnter))); }());
     c.exit = ([&]() -> const kiln_exit_transition* { if (!(v.exit)) return nullptr;  return FromCppTransient((*(v.exit))); }());

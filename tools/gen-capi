@@ -111,7 +111,7 @@ BASE = Library(
     headers={
         'AnimateBounds.h': None, 'AnimatedVisibility.h': None, 'Border.h': {'Border'}, 'BringIntoView.h': None, 'Dialog.h': {'DialogProperties', 'Dialog'},
         'Animate.h': {'AnimateFloatAsState', 'AnimateDpAsState', 'AnimateColorAsState', 'AnimateOffsetAsState', 'AnimateSizeAsState', 'AnimateRectAsState', 'AnimateIntAsState', 'AnimateIntOffsetAsState', 'AnimateIntSizeAsState'},
-        'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackInput.h': None, 'CallbackLayout.h': None, 'CallbackLifecycle.h': None, 'CallbackState.h': None, 'CallbackStyle.h': None, 'CallbackText.h': None, 'CallbackTransition.h': None,
+        'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackImages.h': None, 'CallbackInput.h': None, 'CallbackLayout.h': None, 'CallbackLifecycle.h': None, 'CallbackState.h': None, 'CallbackStyle.h': None, 'CallbackSurfaces.h': None, 'CallbackText.h': None, 'CallbackTransition.h': None,
         'MeshGradient.h': {'MeshGradientScope'}, 'PolygonShape.h': {'PolygonCornerRounding', 'PolygonShapeTransformScope'},
         'TextureAtlas.h': {'TextureAtlas', 'TextureAtlasScope'}, 'text/TextMeasurer.h': {'TextMeasurer', 'RememberTextMeasurer', 'DrawText'},
         'Gestures.h': {'Clickable', 'Toggleable', 'TriStateToggleable', 'Selectable', 'SelectableGroup', 'SoundEffectOnInteraction'},
@@ -222,6 +222,8 @@ LIBRARIES = [
     Library('The platform', 'kiln_platform', 'kiln::foundation::platform', 'kiln/foundation/platform', 'foundation/src', 'foundation/src/kiln/capi/PlatformCApi', 'platform_api', elements=True,
             pre='kiln_platform_', rename={'kiln::ui::Shortcut': 'app_shortcut', 'ShareContent': 'share', 'ChannelOf': 'channel', 'Shortcuts': 'shortcuts', 'Document::List': 'files',
                                              'Is24HourFormat': 'is_24_hour_format', 'fn_int_intent': 'fn_activity_result', 'fn_int_opt_string': 'fn_signed_in'}),
+    Library('All of the player', 'kiln_playback', 'kiln::foundation::playback', 'kiln/foundation/playback', 'foundation/src', 'foundation/src/kiln/capi/PlaybackCApi', 'playback_api', elements=True,
+            pre='kiln_playback_', rename={'CaptionStyle': 'caption_style'}),
     Library('Home screen widgets', 'kiln_widget', 'kiln::foundation::widgets', 'kiln/foundation/widgets', 'foundation/src', 'foundation/src/kiln/capi/WidgetCApi', 'widget_api', elements=True,
             all_elements=True, pre='kiln_widget_'),
     Library('Layouts that follow the window', 'kiln_adaptive', 'kiln::material3::adaptive::plain', 'kiln/material3/adaptive/plain', 'material3/src', 'material3/src/kiln/capi/AdaptiveCApi', 'adaptive_api',
@@ -834,14 +836,18 @@ class Generator:
         if k == 'kiln::gfx::Path':
             const = base.is_const_qualified()
             return Mapping('const kiln_path*' if const else 'kiln_path*', lambda e: f'kiln::capi::ToPath({e})', None)
-        if field_ and k.startswith('std::vector<'):
+        if field_ and k.startswith(('std::vector<', 'std::set<')):
             if not template_args(base):
                 raise Unmappable(f'type {k}')
             item = self.map(template_args(base)[0], name)
             if item.by_out:
                 # Structs: an array of them (each with its size set by its _init).
                 st = item.struct
-                return Mapping(f'const {st.c}*', None, None, list_item=Mapping(st.c, lambda e: f'ToCpp(&{e})'))
+                def one(e, o, st=st):
+                    var = f't{next(VAR_IDS)}'
+                    o.append(f'{st.c} {var}{{}}; {var}.size = sizeof({var}); FromCpp({e}, &{var});')
+                    return var
+                return Mapping(f'const {st.c}*', None, None, list_item=Mapping(st.c, lambda e: f'ToCpp(&{e})', one))
             if item.c.startswith('kiln_fn') or item.c.startswith(LIB.prefix + 'fn') or item.c.startswith(LIB.prefix + 'opt'):
                 raise Unmappable(f'list of {k}')
             ptr = f'{item.c} const*' if item.c.endswith('*') else f'const {item.c}*'
@@ -862,6 +868,8 @@ class Generator:
         if m:
             im = self.map(template_args(base)[0], name, field_=field_)
             return Mapping(im.c, lambda e, k=k: f'({e} ? {k}({im.to_cpp(e)}) : {k}{{}})', lambda e, o: f'({e} ? {im.from_cpp("*" + e, o)} : nullptr)', struct=im.struct)
+        if base.get_canonical().spelling == 'void *':
+            return Mapping('void*', lambda e: e, lambda e, o: f'{e}')      # a native window
         if base.get_canonical().kind == ci.TypeKind.POINTER and k != 'const char *':
             raise Unmappable(f'pointer {t.spelling}')
         scalars = {'bool': 'bool', 'int': 'int32_t', 'float': 'float', 'double': 'double', 'long': 'int64_t',
@@ -994,6 +1002,10 @@ class Generator:
             # Lines are compared by address: a C handle is the line's own address.
             return Mapping('const kiln_alignment_line*', lambda e: f'*reinterpret_cast<const kiln::ui::AlignmentLine*>({e})',
                            lambda e, o: f'reinterpret_cast<const kiln_alignment_line*>(&{e})')
+        if k == 'kiln::media::Player':
+            return Mapping('kiln_player*', lambda e: f'*{e}->player', None)
+        if k == 'kiln::media::MediaSession':
+            return Mapping('kiln_media_session*', lambda e: f'*{e}->session', None)
         if k == 'kiln::foundation::TextFieldState':
             return Mapping('kiln_text_field_state*', lambda e: f'*{e}->state', None)
         if k == 'kiln::foundation::ScrollState':
@@ -1652,7 +1664,7 @@ class Generator:
         cbs = self.cbs()
         structs = {self.structs[q].c for q in self.struct_order}
         scalars = {'bool': 'bool', 'int32_t': 'i32', 'uint32_t': 'u32', 'float': 'f32', 'double': 'f64', 'int64_t': 'i64',
-                   'uint64_t': 'u64', 'uint8_t': 'u8', 'size_t': 'usize', 'kiln_color': 'sys::kiln_color'}
+                   'uint64_t': 'u64', 'uint8_t': 'u8', 'size_t': 'usize', 'kiln_color': 'sys::kiln_color', 'void': 'std::ffi::c_void'}
 
         def rty(t):
             t = t.strip()
@@ -2074,7 +2086,7 @@ class Generator:
     def rust_value(self, rty, cbs):
         """(C type) -> how Rust gives such a value: its type, and the C value made of it ({x}), which {keep} may hold."""
         structs = self.struct_fields()
-        handles = {'kiln_text_field_state*': 'crate::TextFieldState', 'kiln_scroll_state*': 'crate::ScrollState',
+        handles = {'kiln_player*': 'crate::Player', 'kiln_media_session*': 'crate::MediaSession', 'kiln_text_field_state*': 'crate::TextFieldState', 'kiln_scroll_state*': 'crate::ScrollState',
                    'kiln_focus_requester*': 'crate::FocusRequester', 'kiln_transition_state*': 'crate::TransitionState',
                    'const kiln_alignment_line*': 'crate::AlignmentLine', 'const kiln_modifier*': 'Modifier', **RUST_GIVEN,
                    'const kiln_path*': '&crate::Path', 'kiln_path*': '&mut crate::Path'}
@@ -2154,6 +2166,10 @@ class Generator:
 
             def list_method(n, t, slot, count):
                 item = rty(item_type(t))
+                if item_type(t) in self.builders():
+                    methods.append(f'    pub fn {ident(n)}(mut self, v: impl IntoIterator<Item = impl Into<{self.rust_path(item_type(t))}>>) -> Self {{ '
+                                   f'(self.{slot}, self.{count}) = self.keep.all(v.into_iter().map(Into::into)); self }}')
+                    return
                 methods.append(f'    pub fn {ident(n)}(mut self, v: &[{item}]) -> Self {{ self.{slot} = self.keep.list(v); self.{count} = v.len(); self }}')
 
             for t, n in params:
@@ -2165,6 +2181,11 @@ class Generator:
                 if n in lists:
                     item = rty(item_type(t))
                     texts = item_type(t) == 'const char*'
+                    if item_type(t) in self.builders():
+                        args.append(f'{rn}: impl IntoIterator<Item = impl Into<{self.rust_path(item_type(t))}>>')
+                        fields += [f'{rn}_list: (*const {item}, usize) = keep.all({rn}.into_iter().map(Into::into))', f'{rn}_count: usize = {rn}_list.1', f'{rn}: *const {item} = {rn}_list.0']
+                        call.append(f's.{rn}')
+                        continue
                     args.append(f'{rn}: &[&str]' if texts else f'{rn}: &[{item}]')
                     fields += [f'{rn}_count: usize = {rn}.len()', f'{rn}: *const {item} = keep.{"strs" if texts else "list"}({rn})']
                     call.append(f's.{rn}')
@@ -2270,6 +2291,12 @@ class Generator:
                 elif n in lists:
                     item = item_type(t)
                     texts = item == 'const char*'
+                    if item in self.builders():
+                        arg(f'kpp::BuiltList<{item}>', n)
+                        fields += [f'{t} {slot};', f'size_t {slot}_count;']
+                        setup += [f'{slot}_count = {ident(n)}.size();', f'{slot} = this->m_Keep.put(std::move({ident(n)}))->data();']
+                        call.append(slot)
+                        continue
                     arg('std::vector<std::string>' if texts else f'std::vector<{item}>', n)
                     fields += [f'{t} {slot};', f'size_t {slot}_count;']
                     setup += [f'{slot}_count = {ident(n)}.size();', f'{slot} = this->m_Keep.{"strs" if texts else "list"}(std::move({ident(n)}));']
@@ -2281,7 +2308,10 @@ class Generator:
                     setup.append(f'{bare}_init(&{slot});')
                     call.append(f'&{slot}')
                     for ft, fn, counted in self.option_fields(structs, bare):
-                        if counted:
+                        if counted and item_type(ft) in self.builders():
+                            methods.append(f'        {cls}& {ident(fn)}(kpp::BuiltList<{item_type(ft)}> v) {{ {slot}.{fn}_count = v.size(); '
+                                           f'{slot}.{fn} = this->m_Keep.put(std::move(v))->data(); return *this; }}')
+                        elif counted:
                             methods.append(f'        {cls}& {ident(fn)}(std::vector<{item_type(ft)}> v) {{ {slot}.{fn}_count = v.size(); '
                                            f'{slot}.{fn} = this->m_Keep.list(std::move(v)); return *this; }}')
                         else:
@@ -2711,7 +2741,7 @@ class Generator:
                         key = m.list_map
                         out.append(f'    if (c.{f}) {{ v.{n}.clear(); for (size_t i = 0; i < c.{f}_count; ++i) if (c.{f}[i].{key}) v.{n}[c.{f}[i].{key}] = {m.list_item.to_cpp(f"c.{f}[i]")}; }}')
                     else:
-                        out.append(f'    if (c.{f}) {{ v.{n}.clear(); for (size_t i = 0; i < c.{f}_count; ++i) v.{n}.push_back({m.list_item.to_cpp(f"c.{f}[i]")}); }}')
+                        out.append(f'    if (c.{f}) {{ v.{n}.clear(); for (size_t i = 0; i < c.{f}_count; ++i) v.{n}.insert(v.{n}.end(), {m.list_item.to_cpp(f"c.{f}[i]")}); }}')
                     continue
                 if m.c.startswith(LIB.prefix + 'opt_'):
                     out.append(f'    if (c.{f}.set) v.{n} = {m.to_cpp("c." + f)};')
@@ -2729,6 +2759,14 @@ class Generator:
             out.append('    c.size = sizeof(c);')
             for n, m, _ in s.fields:
                 f = field_name(n)
+                if m.list_item is not None and m.list_item.from_cpp and not m.list_fixed and not m.list_map:
+                    # Its items, in an array that lives as long as the struct; the defaults leave it out.
+                    lines = []
+                    expr = m.list_item.from_cpp('x', lines)
+                    of = f'(*v.{n})' if m.list_optional else f'v.{n}'
+                    out.append(f'    if (!defaults && {f"v.{n}" if m.list_optional else f"!v.{n}.empty()"}) {{ auto* l = kiln::capi::NewTransient<std::vector<{m.list_item.c}>>(); '
+                               f'for (const auto& x : {of}) {{ {" ".join(lines)} l->push_back({expr}); }} c.{f} = l->data(); c.{f}_count = l->size(); }}')
+                    continue
                 if m.from_cpp is None:
                     continue
                 lines = []

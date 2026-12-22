@@ -3620,7 +3620,7 @@ kiln::foundation::KeyboardOptions ToCpp(const kiln_keyboard_options* in) {
     if (c.keyboard_type) v.keyboardType = (c.keyboard_type ? std::optional<kiln::ui::KeyboardType>(kiln::ui::KeyboardType((*c.keyboard_type))) : std::nullopt);
     if (c.ime_action) v.imeAction = (c.ime_action ? std::optional<kiln::ui::ImeAction>(kiln::ui::ImeAction((*c.ime_action))) : std::nullopt);
     v.showKeyboardOnFocus = (c.show_keyboard_on_focus.set ? std::optional<bool>(c.show_keyboard_on_focus.value) : std::nullopt);
-    if (c.hint_locales) { v.hintLocales.clear(); for (size_t i = 0; i < c.hint_locales_count; ++i) v.hintLocales.push_back(kiln::capi::ToString(c.hint_locales[i])); }
+    if (c.hint_locales) { v.hintLocales.clear(); for (size_t i = 0; i < c.hint_locales_count; ++i) v.hintLocales.insert(v.hintLocales.end(), kiln::capi::ToString(c.hint_locales[i])); }
     if (c.platform_ime_options) v.platformImeOptions = (c.platform_ime_options ? std::optional<kiln::ui::PlatformImeOptions>(ToCpp(c.platform_ime_options)) : std::nullopt);
     return v;
 }
@@ -3634,6 +3634,7 @@ void FromCpp(const kiln::foundation::KeyboardOptions& v, kiln_keyboard_options* 
     c.keyboard_type = ([&]() -> const kiln_keyboard_type* { if (!(v.keyboardType)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_keyboard_type>(); *p = kiln_keyboard_type((*(v.keyboardType))); return p; }());
     c.ime_action = ([&]() -> const kiln_ime_action* { if (!(v.imeAction)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_ime_action>(); *p = kiln_ime_action((*(v.imeAction))); return p; }());
     c.show_keyboard_on_focus = kiln_opt_bool{ (v.showKeyboardOnFocus).has_value(), (v.showKeyboardOnFocus).value_or(bool{}) };
+    if (!defaults && !v.hintLocales.empty()) { auto* l = kiln::capi::NewTransient<std::vector<const char*>>(); for (const auto& x : v.hintLocales) {  l->push_back(kiln::capi::TransientString(std::string(x))); } c.hint_locales = l->data(); c.hint_locales_count = l->size(); }
     c.platform_ime_options = ([&]() -> const kiln_platform_ime_options* { if (!(v.platformImeOptions)) return nullptr;  return FromCppTransient((*(v.platformImeOptions))); }());
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -4088,7 +4089,7 @@ kiln::ui::Configuration ToCpp(const kiln_configuration* in) {
     v.densityDpi = c.density_dpi;
     v.fontWeightAdjustment = c.font_weight_adjustment;
     v.uiMode = c.ui_mode;
-    if (c.locales) { v.locales.clear(); for (size_t i = 0; i < c.locales_count; ++i) v.locales.push_back(kiln::capi::ToString(c.locales[i])); }
+    if (c.locales) { v.locales.clear(); for (size_t i = 0; i < c.locales_count; ++i) v.locales.insert(v.locales.end(), kiln::capi::ToString(c.locales[i])); }
     v.screenWidthDp = c.screen_width_dp;
     v.screenHeightDp = c.screen_height_dp;
     v.smallestScreenWidthDp = c.smallest_screen_width_dp;
@@ -4101,8 +4102,8 @@ kiln::ui::Configuration ToCpp(const kiln_configuration* in) {
     v.navigation = c.navigation;
     v.navigationHidden = c.navigation_hidden;
     v.colorMode = c.color_mode;
-    if (c.system_palette) { v.systemPalette.clear(); for (size_t i = 0; i < c.system_palette_count; ++i) v.systemPalette.push_back(c.system_palette[i]); }
-    if (c.system_roles) { v.systemRoles.clear(); for (size_t i = 0; i < c.system_roles_count; ++i) v.systemRoles.push_back(c.system_roles[i]); }
+    if (c.system_palette) { v.systemPalette.clear(); for (size_t i = 0; i < c.system_palette_count; ++i) v.systemPalette.insert(v.systemPalette.end(), c.system_palette[i]); }
+    if (c.system_roles) { v.systemRoles.clear(); for (size_t i = 0; i < c.system_roles_count; ++i) v.systemRoles.insert(v.systemRoles.end(), c.system_roles[i]); }
     return v;
 }
 void FromCpp(const kiln::ui::Configuration& v, kiln_configuration* out, bool defaults) {
@@ -4114,6 +4115,7 @@ void FromCpp(const kiln::ui::Configuration& v, kiln_configuration* out, bool def
     c.density_dpi = int32_t(v.densityDpi);
     c.font_weight_adjustment = int32_t(v.fontWeightAdjustment);
     c.ui_mode = int32_t(v.uiMode);
+    if (!defaults && !v.locales.empty()) { auto* l = kiln::capi::NewTransient<std::vector<const char*>>(); for (const auto& x : v.locales) {  l->push_back(kiln::capi::TransientString(std::string(x))); } c.locales = l->data(); c.locales_count = l->size(); }
     c.screen_width_dp = int32_t(v.screenWidthDp);
     c.screen_height_dp = int32_t(v.screenHeightDp);
     c.smallest_screen_width_dp = int32_t(v.smallestScreenWidthDp);
@@ -4126,6 +4128,8 @@ void FromCpp(const kiln::ui::Configuration& v, kiln_configuration* out, bool def
     c.navigation = int32_t(v.navigation);
     c.navigation_hidden = int32_t(v.navigationHidden);
     c.color_mode = int32_t(v.colorMode);
+    if (!defaults && !v.systemPalette.empty()) { auto* l = kiln::capi::NewTransient<std::vector<uint32_t>>(); for (const auto& x : v.systemPalette) {  l->push_back(uint32_t(x)); } c.system_palette = l->data(); c.system_palette_count = l->size(); }
+    if (!defaults && !v.systemRoles.empty()) { auto* l = kiln::capi::NewTransient<std::vector<uint32_t>>(); for (const auto& x : v.systemRoles) {  l->push_back(uint32_t(x)); } c.system_roles = l->data(); c.system_roles_count = l->size(); }
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -5042,6 +5046,7 @@ void FromCpp(const kiln::material3::LoadingIndicatorOptions& v, kiln_m3_loading_
     kiln_m3_loading_indicator_options c{};
     c.size = sizeof(c);
     c.color = kiln::capi::FromColor(v.color);
+    if (!defaults && v.polygons) { auto* l = kiln::capi::NewTransient<std::vector<const kiln_rounded_polygon*>>(); for (const auto& x : (*v.polygons)) {  l->push_back(kiln::capi::TransientPolygon(x)); } c.polygons = l->data(); c.polygons_count = l->size(); }
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -5072,6 +5077,7 @@ void FromCpp(const kiln::material3::ContainedLoadingIndicatorOptions& v, kiln_m3
     c.container_color = kiln::capi::FromColor(v.containerColor);
     c.indicator_color = kiln::capi::FromColor(v.indicatorColor);
     c.container_shape = kiln::capi::TransientShape(v.containerShape);
+    if (!defaults && v.polygons) { auto* l = kiln::capi::NewTransient<std::vector<const kiln_rounded_polygon*>>(); for (const auto& x : (*v.polygons)) {  l->push_back(kiln::capi::TransientPolygon(x)); } c.polygons = l->data(); c.polygons_count = l->size(); }
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -7595,7 +7601,7 @@ kiln::text::FontProvider ToCpp(const kiln_font_provider* in) {
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
     if (c.authority) v.authority = kiln::capi::ToString(c.authority);
     if (c.package) v.package = kiln::capi::ToString(c.package);
-    if (c.certificates) { v.certificates.clear(); for (size_t i = 0; i < c.certificates_count; ++i) v.certificates.push_back(kiln::capi::ToString(c.certificates[i])); }
+    if (c.certificates) { v.certificates.clear(); for (size_t i = 0; i < c.certificates_count; ++i) v.certificates.insert(v.certificates.end(), kiln::capi::ToString(c.certificates[i])); }
     return v;
 }
 void FromCpp(const kiln::text::FontProvider& v, kiln_font_provider* out, bool defaults) {
@@ -7605,6 +7611,7 @@ void FromCpp(const kiln::text::FontProvider& v, kiln_font_provider* out, bool de
     c.size = sizeof(c);
     c.authority = kiln::capi::TransientString(std::string(v.authority));
     c.package = kiln::capi::TransientString(std::string(v.package));
+    if (!defaults && !v.certificates.empty()) { auto* l = kiln::capi::NewTransient<std::vector<const char*>>(); for (const auto& x : v.certificates) {  l->push_back(kiln::capi::TransientString(std::string(x))); } c.certificates = l->data(); c.certificates_count = l->size(); }
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -7660,7 +7667,7 @@ kiln::text::FontFamily ToCpp(const kiln_font_family* in) {
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
     v.kind = kiln::text::FontFamily::Kind(c.kind);
     if (c.name) v.name = kiln::capi::ToString(c.name);
-    if (c.fonts) { v.fonts.clear(); for (size_t i = 0; i < c.fonts_count; ++i) v.fonts.push_back(ToCpp(&c.fonts[i])); }
+    if (c.fonts) { v.fonts.clear(); for (size_t i = 0; i < c.fonts_count; ++i) v.fonts.insert(v.fonts.end(), ToCpp(&c.fonts[i])); }
     return v;
 }
 void FromCpp(const kiln::text::FontFamily& v, kiln_font_family* out, bool defaults) {
@@ -7670,6 +7677,7 @@ void FromCpp(const kiln::text::FontFamily& v, kiln_font_family* out, bool defaul
     c.size = sizeof(c);
     c.kind = kiln_font_family_kind(v.kind);
     c.name = kiln::capi::TransientString(std::string(v.name));
+    if (!defaults && !v.fonts.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_font>>(); for (const auto& x : v.fonts) { kiln_font t61{}; t61.size = sizeof(t61); FromCpp(x, &t61); l->push_back(t61); } c.fonts = l->data(); c.fonts_count = l->size(); }
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -7713,9 +7721,9 @@ void FromCpp(const kiln::material3::TextOptions& v, kiln_m3_text_options* out, b
     c.size = sizeof(c);
     c.color = kiln::capi::FromColor(v.color);
     if (!defaults) c.color_producer = Lend_kiln_fn_to_color(v.colorProducer);
-    auto* h61 = kiln::capi::NewTransient<kiln_text_auto_size>();
-    h61->owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(v.autoSize); h61->ptr = h61->owner.get();
-    c.auto_size = h61;
+    auto* h62 = kiln::capi::NewTransient<kiln_text_auto_size>();
+    h62->owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(v.autoSize); h62->ptr = h62->owner.get();
+    c.auto_size = h62;
     c.font_size = kiln::capi::FromTextUnit(v.fontSize);
     c.font_style = ([&]() -> const kiln_font_style* { if (!(v.fontStyle)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_font_style>(); *p = kiln_font_style((*(v.fontStyle))); return p; }());
     c.font_weight = ([&]() -> const kiln_font_weight* { if (!(v.fontWeight)) return nullptr;  return FromCppTransient((*(v.fontWeight))); }());
@@ -8101,9 +8109,9 @@ void FromCpp(const kiln::material3::WideNavigationRailOptions& v, kiln_m3_wide_n
     if (!out) return;
     kiln_m3_wide_navigation_rail_options c{};
     c.size = sizeof(c);
-    auto* h62 = kiln::capi::NewTransient<kiln_m3_wide_navigation_rail_state>();
-    h62->owner = std::const_pointer_cast<kiln::material3::WideNavigationRailState>(v.state); h62->ptr = h62->owner.get();
-    c.state = h62;
+    auto* h63 = kiln::capi::NewTransient<kiln_m3_wide_navigation_rail_state>();
+    h63->owner = std::const_pointer_cast<kiln::material3::WideNavigationRailState>(v.state); h63->ptr = h63->owner.get();
+    c.state = h63;
     c.shape = kiln::capi::TransientShape(v.shape);
     c.colors = ([&]() -> const kiln_m3_wide_navigation_rail_colors* { if (!(v.colors)) return nullptr;  return FromCppTransient((*(v.colors))); }());
     c.window_insets = ([&]() -> const kiln_window_insets* { if (!(v.windowInsets)) return nullptr;  return kiln::capi::TransientInsets((*(v.windowInsets))); }());
@@ -8170,9 +8178,9 @@ void FromCpp(const kiln::material3::ModalWideNavigationRailOptions& v, kiln_m3_m
     if (!out) return;
     kiln_m3_modal_wide_navigation_rail_options c{};
     c.size = sizeof(c);
-    auto* h63 = kiln::capi::NewTransient<kiln_m3_wide_navigation_rail_state>();
-    h63->owner = std::const_pointer_cast<kiln::material3::WideNavigationRailState>(v.state); h63->ptr = h63->owner.get();
-    c.state = h63;
+    auto* h64 = kiln::capi::NewTransient<kiln_m3_wide_navigation_rail_state>();
+    h64->owner = std::const_pointer_cast<kiln::material3::WideNavigationRailState>(v.state); h64->ptr = h64->owner.get();
+    c.state = h64;
     c.hide_on_collapse = bool(v.hideOnCollapse);
     c.collapsed_shape = kiln::capi::TransientShape(v.collapsedShape);
     c.expanded_shape = kiln::capi::TransientShape(v.expandedShape);
@@ -8620,9 +8628,9 @@ void FromCpp(const kiln::material3::MaterialThemeValues& v, kiln_m3_material_the
     c.color_scheme = FromCppTransient(v.colorScheme);
     c.typography = FromCppTransient(v.typography);
     c.shapes = FromCppTransient(v.shapes);
-    auto* h64 = kiln::capi::NewTransient<kiln_m3_motion_scheme>();
-    h64->owner = std::const_pointer_cast<kiln::material3::MotionScheme>(v.motionScheme); h64->ptr = h64->owner.get();
-    c.motion_scheme = h64;
+    auto* h65 = kiln::capi::NewTransient<kiln_m3_motion_scheme>();
+    h65->owner = std::const_pointer_cast<kiln::material3::MotionScheme>(v.motionScheme); h65->ptr = h65->owner.get();
+    c.motion_scheme = h65;
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;

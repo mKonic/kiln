@@ -13,7 +13,6 @@ crate::__kiln_callback!(sys::kiln_platform_fn_color_to_bool, (a0: sys::kiln_colo
 crate::__kiln_callback!(sys::kiln_platform_fn_credential_answer, (a0: *mut sys::kiln_platform_credential_answer) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_grants, (a0: *mut sys::kiln_platform_grants) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_ime_action, (a0: sys::kiln_ime_action) -> ());
-crate::__kiln_callback!(sys::kiln_platform_fn_int_int, (a0: i32, a1: i32) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_int_string, (a0: i32, a1: crate::TextArg<'_>) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_int_string_bool, (a0: i32, a1: crate::TextArg<'_>, a2: bool) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_long_long, (a0: i64, a1: i64) -> ());

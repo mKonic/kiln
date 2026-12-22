@@ -170,6 +170,8 @@ PNG, JPEG, WebP and HEIF decode on Android, and GIF decodes its first frame.
 
 ### Loading images
 
+From C, kiln++ and Rust, see [Pictures from an address](c-api.md#players-pictures-from-an-address-and-surfaces).
+
 `AsyncImage` loads an image in the background and shows it when it is ready, as Coil's
 `AsyncImage` does. The model is an `https://` URL, a `content://` or `file://` URI from a
 picker or another app, a file path, an app asset (`asset:///photos/beach.jpg`) or a `data:`

@@ -2025,10 +2025,6 @@ KILN_API void kiln_async_image(kiln_key key, const char* model, const char* desc
 
 // --- media ----------------------------------------------------------------------------------
 
-struct kiln_player {
-    kiln::media::Player* player;
-};
-
 KILN_API kiln_player* kiln_remember_player(kiln_key key) {
     TRY {
         kiln_player* out = nullptr;
@@ -2450,9 +2446,6 @@ KILN_API void kiln_speech_recognizer_cancel(kiln_speech_recognizer* r) {
 KILN_API bool kiln_speech_recognition_available(bool onDevice) {
     TRY { return onDevice ? kiln::speech::SpeechRecognizer::IsOnDeviceAvailable() : kiln::speech::SpeechRecognizer::IsAvailable(); } CATCH(false)
 }
-struct kiln_media_session {
-    kiln::media::MediaSession* session;
-};
 KILN_API void kiln_media_session_options_init(kiln_media_session_options* o) {
     if (!o) return;
     *o = {};

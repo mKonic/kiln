@@ -916,6 +916,81 @@ Also here:
   touches on a shape.
 - **The network.** `current_network`, `url_encode` and `form_body`.
 
+## Players, pictures from an address and surfaces
+
+`kiln_playback.h`, `kpp::playback` and `kiln::playback` have the rest of the player: playlists with
+details, licences and parts of a file, tracks, subtitles, and what happens while it plays.
+
+```cpp
+#include <kiln/kiln_playback.hpp>
+
+namespace playback = kpp::playback;
+
+void film() {
+    kpp::Player player;
+    const auto problem = kpp::remember_state(std::string());
+    const auto started = kpp::remember_state(false);
+    if (!started.get()) {
+        started.set(true);
+        playback::set_items(player, {
+            playback::Item().uri("https://example.com/film.mpd").metadata(playback::MediaMetadata().title("The film"))
+                .license(playback::License().scheme("widevine").url("https://example.com/keys")),
+            playback::Item().uri("https://example.com/extra.mp4").clip(playback::MediaItemClippingConfiguration().start_position_ms(5000)),
+        });
+        playback::set_track_selection(player, playback::TrackSelectionParameters().preferred_audio_languages({ "ja", "en" }).max_video_height(1080));
+        player.prepare();
+    }
+    playback::while_playing(player, playback::Events().on_error([=](int32_t code, const char*) { problem.set(playback::error_name(code)); }));
+    kpp::stack().content([=] {
+        playback::subtitles(player).fill();
+        kpp::text(problem.get());
+    });
+}
+```
+
+- **The playlist.** `item_at`, `current_item`, `add_items`, `replace_items`, `set_shuffle_order`,
+  `seek_to_next_item`.
+- **Tracks.** `tracks_of` lists them with their languages, sizes and bit rates. `track_selection_of` gives
+  the settings now, to change one and give back.
+- **Subtitles.** `subtitles` shows the player's, `cue_subtitles` the app's own, and `cues_of` gives the words.
+- **Media sessions.** `set_session_details` for what the notification says, and `answer_requests` when a
+  car, watch or assistant asks for something to play.
+
+A picture from an address can show anything while it loads or when it fails:
+
+```rust
+use kiln::*;
+
+fn cover(address: &str) {
+    picture_content().load(ImageLoad::new().model(address)).size(96, 96).content(|scope| match ImageLoadState::from(scope.image().state()) {
+        ImageLoadState::Success => { picture_of(scope).fill(); }
+        ImageLoadState::Failed => { text("No picture"); }
+        _ => { text("Loading"); }
+    });
+}
+```
+
+- `loaded_picture` is the short form, with a painter for each state. `load_picture` loads one without
+  showing it, and `remember_loaded_painter` gives a painter.
+- `ImageLoad` takes request headers, a size, rounded corners, which caches to use, and `change`: a
+  function that makes another picture of the loaded one.
+- `clear_image_memory`, `forget_image` and `set_image_memory_limit` look after the caches.
+
+`external_surface` is a place that something else draws, such as a game or a decoder. Its window is an
+`ANativeWindow*`, valid from `on_created` until `on_destroyed`:
+
+```rust
+use kiln::*;
+
+fn game() {
+    external_surface().size(320, 180).is_opaque(true)
+        .on_created(|window: *mut std::ffi::c_void, width, height| log(LogLevel::Info, "game", &format!("{window:?} {width} x {height}")))
+        .on_destroyed(|_| log(LogLevel::Info, "game", "stop drawing"));
+}
+```
+
+`embedded_external_surface` is drawn with the elements around it, so they can clip, turn and fade it.
+
 ## Home screen widgets
 
 A widget is content that the launcher draws, from elements of its own: `kiln::widget` in Rust,
@@ -1243,7 +1318,42 @@ void notes() {
 * Items are of any type in kiln++ and Rust. In C each is an `int64_t` (an index, or a pointer cast to
   one), with a function that is called when it is no longer used. 0 is a placeholder.
 * `status` says whether a side is loading, failed or at its end; `retry` loads again what failed, and
-  `refresh` everything.
+  `refresh` everything. `reload` is for when what the pages are made of has changed.
+
+A list that is stored on the device and comes from the network has two functions. One gives pages of what
+is stored. The other is asked for more when that ends, and when the list opens; it stores the answer:
+
+```rust
+use kiln::paging::{self, LoadType};
+use kiln::*;
+use std::sync::{Arc, Mutex};
+
+fn stored_notes(store: Arc<Mutex<Vec<String>>>) -> paging::Items<String> {
+    let reading = store.clone();
+    paging::remember_remote_items(paging::Config::new().page_size(30), true, move |load| {
+        let all = reading.lock().unwrap();
+        let last = all.len().saturating_sub(1) / 30;
+        let page = load.key().map_or(0, |k| k.parse().unwrap()).min(last);
+        let (before, after) = (page.checked_sub(1).map(|p| p.to_string()), (page < last).then(|| (page + 1).to_string()));
+        load.finish(all.iter().skip(page * 30).take(30).cloned().collect::<Vec<_>>(), before.as_deref(), after.as_deref());
+    }, move |remote| {
+        let store = store.clone();
+        std::thread::spawn(move || match remote.kind() {
+            LoadType::Prepend => remote.finish(true),
+            kind => {
+                let mut all = store.lock().unwrap();
+                if kind == LoadType::Refresh { all.clear(); }
+                let from = all.len();
+                all.extend((from..from + 60).map(|i| format!("Note {i}")));
+                remote.finish(all.len() >= 600);
+            }
+        });
+    })
+}
+```
+
+In kiln++ it is `kpp::paging::remember_remote_list<T>`. After a refresh the stored list may be shorter
+than the page that is asked for, so give the last page there is, as above.
 
 ### Constraint layouts
 

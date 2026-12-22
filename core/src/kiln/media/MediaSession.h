@@ -234,6 +234,8 @@ namespace kiln::media {
         // setSessionActivity: the deep link the notification opens (empty: the launch screen).
         void SetSessionActivity(std::string uri);
         const std::string& SessionActivity() const { return m_Options.sessionActivityUri; }
+        // MediaSessionOptions::onAddMediaItems, given later.
+        void SetOnAddMediaItems(kiln::Function<std::optional<std::vector<MediaItem>>(std::vector<MediaItem> requested)> f) { m_Options.onAddMediaItems = std::move(f); }
         const MediaMetadata& Metadata() const { return m_Metadata; }
         // What the platform was last given.
         const MediaSessionSnapshot& Snapshot() const { return m_Last; }

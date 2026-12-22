@@ -15,6 +15,7 @@ extern "C" {
 /* Handles */
 typedef struct kiln_paging_items kiln_paging_items;
 typedef struct kiln_paging_load kiln_paging_load;
+typedef struct kiln_paging_remote_load kiln_paging_remote_load;
 /* Opaque objects: from one call, back into another; valid until the outermost callback returns. */
 /* One that is kept for longer: free it when done. */
 
@@ -38,6 +39,7 @@ typedef enum kiln_paging_status {
 
 /* Callbacks */
 typedef struct kiln_paging_fn_load { void (*call)(void* user, kiln_paging_load* a0); void* user; void (*drop)(void* user); } kiln_paging_fn_load;
+typedef struct kiln_paging_fn_remote_load { void (*call)(void* user, kiln_paging_remote_load* a0); void* user; void (*drop)(void* user); } kiln_paging_fn_remote_load;
 
 /* Nested optionals: set false keeps the default; set with value NULL is none. */
 
@@ -56,6 +58,7 @@ KILN_API void kiln_paging_config_init(kiln_paging_config* s);
 /* Functions */
 /* Paging.h */
 KILN_API kiln_paging_items* kiln_paging_remember_items(kiln_key key, const kiln_paging_config* config, kiln_paging_fn_load load, const char* initial_key, kiln_key input);
+KILN_API kiln_paging_items* kiln_paging_remember_remote_items(kiln_key key, const kiln_paging_config* config, kiln_paging_fn_load load, kiln_paging_fn_remote_load remote, bool refresh_first, const char* initial_key, kiln_key input);
 /* kiln_paging_load */
 KILN_API const char* kiln_paging_load_key(const kiln_paging_load* self);
 KILN_API int32_t kiln_paging_load_size(const kiln_paging_load* self);
@@ -63,6 +66,12 @@ KILN_API kiln_load_type kiln_paging_load_type(const kiln_paging_load* self);
 KILN_API void kiln_paging_load_add(kiln_paging_load* self, int64_t item, kiln_fn drop);
 KILN_API void kiln_paging_load_finish(kiln_paging_load* self, const char* previous_key, const char* next_key, int32_t items_before, int32_t items_after);
 KILN_API void kiln_paging_load_fail(kiln_paging_load* self, const char* message);
+/* kiln_paging_remote_load */
+KILN_API kiln_load_type kiln_paging_remote_load_type(const kiln_paging_remote_load* self);
+KILN_API int64_t kiln_paging_remote_load_first(const kiln_paging_remote_load* self);
+KILN_API int64_t kiln_paging_remote_load_last(const kiln_paging_remote_load* self);
+KILN_API void kiln_paging_remote_load_finish(kiln_paging_remote_load* self, bool end_reached);
+KILN_API void kiln_paging_remote_load_fail(kiln_paging_remote_load* self, const char* message);
 /* kiln_paging_items */
 KILN_API int32_t kiln_paging_items_count(const kiln_paging_items* self);
 KILN_API int64_t kiln_paging_items_get(kiln_paging_items* self, int32_t index);
@@ -71,6 +80,7 @@ KILN_API kiln_paging_status kiln_paging_items_status_of(const kiln_paging_items*
 KILN_API const char* kiln_paging_items_error(const kiln_paging_items* self, kiln_load_type type);
 KILN_API void kiln_paging_items_retry(kiln_paging_items* self);
 KILN_API void kiln_paging_items_refresh(kiln_paging_items* self);
+KILN_API void kiln_paging_items_reload(kiln_paging_items* self);
 
 #ifdef __cplusplus
 }

@@ -508,6 +508,52 @@ namespace kpp {
         BackEvent& swipe_edge(kiln_swipe_edge v) { m_C.swipe_edge = v; return *this; }
         BackEvent& frame_time_millis(int64_t v) { m_C.frame_time_millis = v; return *this; }
     };
+    class ImageHeader : public Builder<kiln_image_header, kiln_image_header_init> {
+    public:
+        ImageHeader& name(kpp::Words v) { m_C.name = this->keep().str(std::move(v)); return *this; }
+        ImageHeader& value(kpp::Words v) { m_C.value = this->keep().str(std::move(v)); return *this; }
+    };
+    class ImageCorners : public Builder<kiln_image_corners, kiln_image_corners_init> {
+    public:
+        ImageCorners& top_left(float v) { m_C.top_left = v; return *this; }
+        ImageCorners& top_right(float v) { m_C.top_right = v; return *this; }
+        ImageCorners& bottom_left(float v) { m_C.bottom_left = v; return *this; }
+        ImageCorners& bottom_right(float v) { m_C.bottom_right = v; return *this; }
+    };
+    class ImageLoad : public Builder<kiln_image_load, kiln_image_load_init> {
+    public:
+        ImageLoad& model(kpp::Words v) { m_C.model = this->keep().str(std::move(v)); return *this; }
+        ImageLoad& width(int32_t v) { m_C.width = v; return *this; }
+        ImageLoad& height(int32_t v) { m_C.height = v; return *this; }
+        ImageLoad& scale(kiln_scale v) { m_C.scale = v; return *this; }
+        ImageLoad& allow_other_size(bool v) { m_C.allow_other_size = v; return *this; }
+        ImageLoad& max_width(int32_t v) { m_C.max_width = v; return *this; }
+        ImageLoad& max_height(int32_t v) { m_C.max_height = v; return *this; }
+        ImageLoad& headers(std::vector<Built<kiln_image_header>> v) { m_C.headers_count = v.size(); m_C.headers = this->keep().all(std::move(v)); return *this; }
+        ImageLoad& memory(kiln_image_caching v) { m_C.memory = v; return *this; }
+        ImageLoad& disk(kiln_image_caching v) { m_C.disk = v; return *this; }
+        ImageLoad& network(kiln_image_caching v) { m_C.network = v; return *this; }
+        ImageLoad& memory_key(kpp::Words v) { m_C.memory_key = this->keep().str(std::move(v)); return *this; }
+        ImageLoad& disk_key(kpp::Words v) { m_C.disk_key = this->keep().str(std::move(v)); return *this; }
+        ImageLoad& placeholder_memory_key(kpp::Words v) { m_C.placeholder_memory_key = this->keep().str(std::move(v)); return *this; }
+        ImageLoad& circle_crop(bool v) { m_C.circle_crop = v; return *this; }
+        ImageLoad& corners(kpp::Built<kiln_image_corners> v) { m_C.corners = this->keep().put(std::move(v))->get(); return *this; }
+        ImageLoad& change_key(kpp::Words v) { m_C.change_key = this->keep().str(std::move(v)); return *this; }
+        ImageLoad& change(kpp::Callback<kiln_fn_image_bitmap_int_int_to_image_bitmap> v) { detail::put(m_C.change, std::move(v)); return *this; }
+    };
+    class LoadedImageOptions : public Builder<kiln_loaded_image_options, kiln_loaded_image_options_init> {
+    public:
+        LoadedImageOptions& placeholder(kiln_painter* v) { m_C.placeholder = v; return *this; }
+        LoadedImageOptions& error(kiln_painter* v) { m_C.error = v; return *this; }
+        LoadedImageOptions& fallback(kiln_painter* v) { m_C.fallback = v; return *this; }
+        LoadedImageOptions& on_state(kpp::Callback<kiln_fn_loaded_image> v) { detail::put(m_C.on_state, std::move(v)); return *this; }
+        LoadedImageOptions& alignment(kpp::Alignment v) { m_C.alignment = v; return *this; }
+        LoadedImageOptions& content_scale(kpp::Built<kiln_content_scaling> v) { m_C.content_scale = this->keep().put(std::move(v))->get(); return *this; }
+        LoadedImageOptions& alpha(float v) { m_C.alpha = v; return *this; }
+        LoadedImageOptions& color_filter(kpp::Built<kiln_color_filter> v) { m_C.color_filter = this->keep().put(std::move(v))->get(); return *this; }
+        LoadedImageOptions& filter_quality(kiln_filter_quality v) { m_C.filter_quality = v; return *this; }
+        LoadedImageOptions& crossfade_millis(int32_t v) { m_C.crossfade_millis = v; return *this; }
+    };
     class NestedScrolling : public Builder<kiln_nested_scrolling, kiln_nested_scrolling_init> {
     public:
         NestedScrolling& on_pre_scroll(kpp::Callback<kiln_fn_offset_nested_scroll_source_to_offset> v) { detail::put(m_C.on_pre_scroll, std::move(v)); return *this; }
@@ -586,6 +632,15 @@ namespace kpp {
         Approach& is_measuring(kpp::Callback<kiln_fn_int_size_to_bool> v) { detail::put(m_C.is_measuring, std::move(v)); return *this; }
         Approach& is_placing(kpp::Callback<kiln_fn_offset_to_bool> v) { detail::put(m_C.is_placing, std::move(v)); return *this; }
         Approach& measure(kpp::Callback<kiln_fn_measure_approach> v) { detail::put(m_C.measure, std::move(v)); return *this; }
+    };
+    class SurfaceViewOptions : public Builder<kiln_surface_view_options, kiln_surface_view_options_init> {
+    public:
+        SurfaceViewOptions& on_created(kpp::Callback<kiln_fn_void_int_int> v) { detail::put(m_C.on_created, std::move(v)); return *this; }
+        SurfaceViewOptions& on_changed(kpp::Callback<kiln_fn_void_int_int> v) { detail::put(m_C.on_changed, std::move(v)); return *this; }
+        SurfaceViewOptions& on_destroyed(kpp::Callback<kiln_fn_void> v) { detail::put(m_C.on_destroyed, std::move(v)); return *this; }
+        SurfaceViewOptions& is_opaque(bool v) { m_C.is_opaque = v; return *this; }
+        SurfaceViewOptions& buffer_size(kiln_int_size v) { m_C.buffer_size = v; return *this; }
+        SurfaceViewOptions& transform(std::vector<float> v) { m_C.transform_count = v.size(); m_C.transform = this->keep().list(std::move(v)); return *this; }
     };
     class PlatformImeOptions : public Builder<kiln_platform_ime_options, kiln_platform_ime_options_init> {
     public:
@@ -866,6 +921,13 @@ namespace kpp {
         BasicSecureTextFieldOptions& text_obfuscation_character(uint32_t v) { m_C.text_obfuscation_character = v; return *this; }
         BasicSecureTextFieldOptions& scroll_state(kiln_scroll_state* v) { m_C.scroll_state = v; return *this; }
     };
+    class ImageCacheSizes : public Builder<kiln_image_cache_sizes, kiln_image_cache_sizes_init> {
+    public:
+        ImageCacheSizes& memory_bytes(int64_t v) { m_C.memory_bytes = v; return *this; }
+        ImageCacheSizes& max_memory_bytes(int64_t v) { m_C.max_memory_bytes = v; return *this; }
+        ImageCacheSizes& disk_bytes(int64_t v) { m_C.disk_bytes = v; return *this; }
+        ImageCacheSizes& max_disk_bytes(int64_t v) { m_C.max_disk_bytes = v; return *this; }
+    };
     class AnimKeyframe : public Builder<kiln_anim_keyframe, kiln_anim_keyframe_init> {
     public:
         AnimKeyframe& at_millis(int32_t v) { m_C.at_millis = v; return *this; }
@@ -943,6 +1005,7 @@ namespace kpp {
     class BringIntoViewRequester;
     class BringIntoViewSpec;
     class CachedDrawing;
+    class ChildSurfaceHost;
     class ColorAnimatable;
     class DeferredStates;
     class DerivedNumber;
@@ -958,6 +1021,8 @@ namespace kpp {
     class LazyExtras;
     class LazyMeasure;
     class LightAnchorState;
+    class LoadedImage;
+    class LoadedImageScope;
     class LookaheadArea;
     class Measurables;
     class MeshGradientScope;
@@ -1120,6 +1185,23 @@ namespace kpp {
         void on_draw_with_content(Callback<kiln_fn_draw> draw) const;
     private:
         kiln_cached_drawing* m_H;
+    };
+    class ChildSurfaceHost {
+    public:
+        ChildSurfaceHost(kiln_child_surface_host* h = nullptr) : m_H(h) {}
+        operator kiln_child_surface_host*() const { return m_H; }
+        kiln_child_surface_host* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        void* env() const;
+        void* context() const;
+        void* host_token() const;
+        void* input_transfer_token() const;
+        void* display() const;
+        kiln_int_size size() const;
+        void on_size_changed(Callback<kiln_fn_int_int> on_size_changed) const;
+        void set_package(void* surface_package) const;
+    private:
+        kiln_child_surface_host* m_H;
     };
     class ColorAnimatable {
     public:
@@ -1336,6 +1418,33 @@ namespace kpp {
         explicit operator bool() const { return m_H != nullptr; }
     private:
         kiln_light_anchor_state* m_H;
+    };
+    class LoadedImage {
+    public:
+        LoadedImage(kiln_loaded_image* h = nullptr) : m_H(h) {}
+        operator kiln_loaded_image*() const { return m_H; }
+        kiln_loaded_image* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        kiln_image_load_state state() const;
+        kpp::ImageBitmap picture() const;
+        std::string error() const;
+        kiln_data_source from() const;
+        bool is_sampled() const;
+        std::string memory_key() const;
+        std::string disk_key() const;
+        bool was_placeholder_cached() const;
+    private:
+        kiln_loaded_image* m_H;
+    };
+    class LoadedImageScope {
+    public:
+        LoadedImageScope(kiln_loaded_image_scope* h = nullptr) : m_H(h) {}
+        operator kiln_loaded_image_scope*() const { return m_H; }
+        kiln_loaded_image_scope* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        LoadedImage image() const;
+    private:
+        kiln_loaded_image_scope* m_H;
     };
     class LookaheadArea {
     public:
@@ -1946,6 +2055,14 @@ namespace kpp {
     inline void CachedDrawing::record(kiln_graphics_layer* layer, Callback<kiln_fn_draw> draw, const kiln_int_size* size) const { kiln_cached_drawing_record(m_H, layer, draw.release(), size); }
     inline void CachedDrawing::on_draw_behind(Callback<kiln_fn_draw> draw) const { kiln_cached_drawing_on_draw_behind(m_H, draw.release()); }
     inline void CachedDrawing::on_draw_with_content(Callback<kiln_fn_draw> draw) const { kiln_cached_drawing_on_draw_with_content(m_H, draw.release()); }
+    inline void* ChildSurfaceHost::env() const { return kiln_child_surface_host_env(m_H); }
+    inline void* ChildSurfaceHost::context() const { return kiln_child_surface_host_context(m_H); }
+    inline void* ChildSurfaceHost::host_token() const { return kiln_child_surface_host_host_token(m_H); }
+    inline void* ChildSurfaceHost::input_transfer_token() const { return kiln_child_surface_host_input_transfer_token(m_H); }
+    inline void* ChildSurfaceHost::display() const { return kiln_child_surface_host_display(m_H); }
+    inline kiln_int_size ChildSurfaceHost::size() const { return kiln_child_surface_host_size(m_H); }
+    inline void ChildSurfaceHost::on_size_changed(Callback<kiln_fn_int_int> on_size_changed) const { kiln_child_surface_host_on_size_changed(m_H, on_size_changed.release()); }
+    inline void ChildSurfaceHost::set_package(void* surface_package) const { kiln_child_surface_host_set_package(m_H, surface_package); }
     inline kiln_color ColorAnimatable::value() const { return kiln_color_animatable_value(m_H); }
     inline kiln_color ColorAnimatable::target_value() const { return kiln_color_animatable_target_value(m_H); }
     inline bool ColorAnimatable::is_running() const { return kiln_color_animatable_is_running(m_H); }
@@ -2028,6 +2145,15 @@ namespace kpp {
     inline int32_t LazyExtras::pinned_count() const { return kiln_lazy_extras_pinned_count(m_H); }
     inline int32_t LazyExtras::pinned_index(int32_t which) const { return kiln_lazy_extras_pinned_index(m_H, which); }
     inline Measurables LazyMeasure::compose(int32_t index) const { return Measurables(kiln_lazy_measure_compose(m_H, index)); }
+    inline kiln_image_load_state LoadedImage::state() const { return kiln_loaded_image_state(m_H); }
+    inline kpp::ImageBitmap LoadedImage::picture() const { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_loaded_image_picture(m_H))); }
+    inline std::string LoadedImage::error() const { return std::string(kpp::detail::Nz(kiln_loaded_image_error(m_H))); }
+    inline kiln_data_source LoadedImage::from() const { return kiln_loaded_image_from(m_H); }
+    inline bool LoadedImage::is_sampled() const { return kiln_loaded_image_is_sampled(m_H); }
+    inline std::string LoadedImage::memory_key() const { return std::string(kpp::detail::Nz(kiln_loaded_image_memory_key(m_H))); }
+    inline std::string LoadedImage::disk_key() const { return std::string(kpp::detail::Nz(kiln_loaded_image_disk_key(m_H))); }
+    inline bool LoadedImage::was_placeholder_cached() const { return kiln_loaded_image_was_placeholder_cached(m_H); }
+    inline LoadedImage LoadedImageScope::image() const { return LoadedImage(kiln_loaded_image_scope_image(m_H)); }
     inline std::optional<kiln_offset> LookaheadArea::target_position(kiln_placement_scope* scope_) const { return kpp::detail::Opt(kiln_lookahead_area_target_position(m_H, scope_)); }
     inline std::optional<kiln_offset> LookaheadArea::current_position(kiln_placement_scope* scope_) const { return kpp::detail::Opt(kiln_lookahead_area_current_position(m_H, scope_)); }
     inline int32_t Measurables::count() const { return kiln_measurables_count(m_H); }
@@ -2462,6 +2588,57 @@ namespace kpp {
         bool m_enabled;
         kiln_fn m_content{};
     };
+    template<int = 0> class LoadedPicture : public kpp::Element<LoadedPicture<>> {
+    public:
+        explicit LoadedPicture(const kpp::Key& key) : kpp::Element<LoadedPicture<>>(key) { kiln_loaded_image_options_init(&m_options); }
+        ~LoadedPicture() { kiln_loaded_picture(this->m_Key, m_load, m_content_description, this->m_M, &m_options); }
+        LoadedPicture& load(kpp::Built<kiln_image_load> v) { m_load = this->m_Keep.put(std::move(v))->get(); return *this; }
+        LoadedPicture& content_description(kpp::Words v) { m_content_description = this->m_Keep.str(std::move(v)); return *this; }
+        LoadedPicture& placeholder(kiln_painter* v) { m_options.placeholder = v; return *this; }
+        LoadedPicture& error(kiln_painter* v) { m_options.error = v; return *this; }
+        LoadedPicture& fallback(kiln_painter* v) { m_options.fallback = v; return *this; }
+        LoadedPicture& on_state(kpp::Callback<kiln_fn_loaded_image> v) { kpp::detail::put(m_options.on_state, std::move(v)); return *this; }
+        LoadedPicture& alignment(kpp::Alignment v) { m_options.alignment = v; return *this; }
+        LoadedPicture& content_scale(kpp::Built<kiln_content_scaling> v) { m_options.content_scale = this->m_Keep.put(std::move(v))->get(); return *this; }
+        LoadedPicture& alpha(float v) { m_options.alpha = v; return *this; }
+        LoadedPicture& color_filter(kpp::Built<kiln_color_filter> v) { m_options.color_filter = this->m_Keep.put(std::move(v))->get(); return *this; }
+        LoadedPicture& filter_quality(kiln_filter_quality v) { m_options.filter_quality = v; return *this; }
+        LoadedPicture& crossfade_millis(int32_t v) { m_options.crossfade_millis = v; return *this; }
+    private:
+        const kiln_image_load* m_load{};
+        const char* m_content_description{};
+        kiln_loaded_image_options m_options;
+    };
+    template<int = 0> class PictureContent : public kpp::Element<PictureContent<>> {
+    public:
+        explicit PictureContent(const kpp::Key& key) : kpp::Element<PictureContent<>>(key) { kiln_loaded_image_options_init(&m_options); }
+        ~PictureContent() { kiln_picture_content(this->m_Key, m_load, m_content_description, this->m_M, &m_options, m_content); }
+        PictureContent& load(kpp::Built<kiln_image_load> v) { m_load = this->m_Keep.put(std::move(v))->get(); return *this; }
+        PictureContent& content_description(kpp::Words v) { m_content_description = this->m_Keep.str(std::move(v)); return *this; }
+        PictureContent& placeholder(kiln_painter* v) { m_options.placeholder = v; return *this; }
+        PictureContent& error(kiln_painter* v) { m_options.error = v; return *this; }
+        PictureContent& fallback(kiln_painter* v) { m_options.fallback = v; return *this; }
+        PictureContent& on_state(kpp::Callback<kiln_fn_loaded_image> v) { kpp::detail::put(m_options.on_state, std::move(v)); return *this; }
+        PictureContent& alignment(kpp::Alignment v) { m_options.alignment = v; return *this; }
+        PictureContent& content_scale(kpp::Built<kiln_content_scaling> v) { m_options.content_scale = this->m_Keep.put(std::move(v))->get(); return *this; }
+        PictureContent& alpha(float v) { m_options.alpha = v; return *this; }
+        PictureContent& color_filter(kpp::Built<kiln_color_filter> v) { m_options.color_filter = this->m_Keep.put(std::move(v))->get(); return *this; }
+        PictureContent& filter_quality(kiln_filter_quality v) { m_options.filter_quality = v; return *this; }
+        PictureContent& crossfade_millis(int32_t v) { m_options.crossfade_millis = v; return *this; }
+        PictureContent& content(kpp::Callback<kiln_fn_loaded_image_scope> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
+    private:
+        const kiln_image_load* m_load{};
+        const char* m_content_description{};
+        kiln_loaded_image_options m_options;
+        kiln_fn_loaded_image_scope m_content{};
+    };
+    template<int = 0> class PictureOf : public kpp::Element<PictureOf<>> {
+    public:
+        PictureOf(kiln_loaded_image_scope* scope_, const kpp::Key& key) : kpp::Element<PictureOf<>>(key) { m_scope_ = scope_; }
+        ~PictureOf() { kiln_picture_of(this->m_Key, m_scope_, this->m_M); }
+    private:
+        kiln_loaded_image_scope* m_scope_;
+    };
     template<int = 0> class TransitionVisibility : public kpp::Element<TransitionVisibility<>> {
     public:
         TransitionVisibility(kiln_transition* transition, kpp::Callback<kiln_fn_long_to_bool> visible, const kpp::Key& key) : kpp::Element<TransitionVisibility<>>(key) { m_transition = transition; m_visible = visible.release(); }
@@ -2598,6 +2775,38 @@ namespace kpp {
         LookaheadLayout& content(kpp::Callback<kiln_fn_lookahead_area> v) { kpp::detail::put(m_content, std::move(v)); return *this; }
     private:
         kiln_fn_lookahead_area m_content{};
+    };
+    template<int = 0> class ExternalSurface : public kpp::Element<ExternalSurface<>> {
+    public:
+        explicit ExternalSurface(const kpp::Key& key) : kpp::Element<ExternalSurface<>>(key) { kiln_surface_view_options_init(&m_options); }
+        ~ExternalSurface() { kiln_external_surface(this->m_Key, this->m_M, &m_options, m_z_order, m_is_secure, m_on_child_host); }
+        ExternalSurface& on_created(kpp::Callback<kiln_fn_void_int_int> v) { kpp::detail::put(m_options.on_created, std::move(v)); return *this; }
+        ExternalSurface& on_changed(kpp::Callback<kiln_fn_void_int_int> v) { kpp::detail::put(m_options.on_changed, std::move(v)); return *this; }
+        ExternalSurface& on_destroyed(kpp::Callback<kiln_fn_void> v) { kpp::detail::put(m_options.on_destroyed, std::move(v)); return *this; }
+        ExternalSurface& is_opaque(bool v) { m_options.is_opaque = v; return *this; }
+        ExternalSurface& buffer_size(kiln_int_size v) { m_options.buffer_size = v; return *this; }
+        ExternalSurface& transform(std::vector<float> v) { m_options.transform_count = v.size(); m_options.transform = this->m_Keep.list(std::move(v)); return *this; }
+        ExternalSurface& z_order(kiln_android_external_surface_z_order v) { m_z_order = v; return *this; }
+        ExternalSurface& is_secure(bool v) { m_is_secure = v; return *this; }
+        ExternalSurface& on_child_host(kpp::Callback<kiln_fn_child_surface_host> v) { kpp::detail::put(m_on_child_host, std::move(v)); return *this; }
+    private:
+        kiln_surface_view_options m_options;
+        kiln_android_external_surface_z_order m_z_order = KILN_ANDROID_EXTERNAL_SURFACE_Z_ORDER_BEHIND;
+        bool m_is_secure = false;
+        kiln_fn_child_surface_host m_on_child_host{};
+    };
+    template<int = 0> class EmbeddedExternalSurface : public kpp::Element<EmbeddedExternalSurface<>> {
+    public:
+        explicit EmbeddedExternalSurface(const kpp::Key& key) : kpp::Element<EmbeddedExternalSurface<>>(key) { kiln_surface_view_options_init(&m_options); }
+        ~EmbeddedExternalSurface() { kiln_embedded_external_surface(this->m_Key, this->m_M, &m_options); }
+        EmbeddedExternalSurface& on_created(kpp::Callback<kiln_fn_void_int_int> v) { kpp::detail::put(m_options.on_created, std::move(v)); return *this; }
+        EmbeddedExternalSurface& on_changed(kpp::Callback<kiln_fn_void_int_int> v) { kpp::detail::put(m_options.on_changed, std::move(v)); return *this; }
+        EmbeddedExternalSurface& on_destroyed(kpp::Callback<kiln_fn_void> v) { kpp::detail::put(m_options.on_destroyed, std::move(v)); return *this; }
+        EmbeddedExternalSurface& is_opaque(bool v) { m_options.is_opaque = v; return *this; }
+        EmbeddedExternalSurface& buffer_size(kiln_int_size v) { m_options.buffer_size = v; return *this; }
+        EmbeddedExternalSurface& transform(std::vector<float> v) { m_options.transform_count = v.size(); m_options.transform = this->m_Keep.list(std::move(v)); return *this; }
+    private:
+        kiln_surface_view_options m_options;
     };
     template<int = 0> class BlockPlatformTextInput : public kpp::Element<BlockPlatformTextInput<>> {
     public:
@@ -2814,6 +3023,9 @@ namespace kpp {
     template<int = 0> elements::BasicAutoSizeText<> basic_auto_size_text(kpp::Words text, kpp::Key key = {}) { return elements::BasicAutoSizeText<>(std::move(text), key); }
     template<int = 0> elements::Dialog<> dialog(kpp::Key key = {}) { return elements::Dialog<>(key); }
     template<int = 0> elements::SoundEffectOnInteraction<> sound_effect_on_interaction(bool enabled, kpp::Key key = {}) { return elements::SoundEffectOnInteraction<>(enabled, key); }
+    template<int = 0> elements::LoadedPicture<> loaded_picture(kpp::Key key = {}) { return elements::LoadedPicture<>(key); }
+    template<int = 0> elements::PictureContent<> picture_content(kpp::Key key = {}) { return elements::PictureContent<>(key); }
+    template<int = 0> elements::PictureOf<> picture_of(kiln_loaded_image_scope* scope_, kpp::Key key = {}) { return elements::PictureOf<>(scope_, key); }
     template<int = 0> elements::TransitionVisibility<> transition_visibility(kiln_transition* transition, kpp::Callback<kiln_fn_long_to_bool> visible, kpp::Key key = {}) { return elements::TransitionVisibility<>(transition, std::move(visible), key); }
     template<int = 0> elements::TransitionContent<> transition_content(kiln_transition* transition, kpp::Key key = {}) { return elements::TransitionContent<>(transition, key); }
     template<int = 0> elements::TransitionCrossfade<> transition_crossfade(kiln_transition* transition, kpp::Key key = {}) { return elements::TransitionCrossfade<>(transition, key); }
@@ -2826,6 +3038,8 @@ namespace kpp {
     template<int = 0> elements::LazyLayout<> lazy_layout(kpp::Callback<kiln_fn_measure_items> measure, kpp::Key key = {}) { return elements::LazyLayout<>(std::move(measure), key); }
     template<int = 0> elements::LazyLayoutWithExtras<> lazy_layout_with_extras(kiln_lazy_extras* extras, kpp::Callback<kiln_fn_measure_items> measure, kpp::Key key = {}) { return elements::LazyLayoutWithExtras<>(extras, std::move(measure), key); }
     template<int = 0> elements::LookaheadLayout<> lookahead_layout(kpp::Key key = {}) { return elements::LookaheadLayout<>(key); }
+    template<int = 0> elements::ExternalSurface<> external_surface(kpp::Key key = {}) { return elements::ExternalSurface<>(key); }
+    template<int = 0> elements::EmbeddedExternalSurface<> embedded_external_surface(kpp::Key key = {}) { return elements::EmbeddedExternalSurface<>(key); }
     template<int = 0> elements::BlockPlatformTextInput<> block_platform_text_input(kpp::Key key = {}) { return elements::BlockPlatformTextInput<>(key); }
     template<int = 0> elements::FlexBox<> flex_box(kpp::Callback<kiln_fn_flex_box_config_scope> config, kpp::Key key = {}) { return elements::FlexBox<>(std::move(config), key); }
     template<int = 0> elements::FlowRow<> flow_row(kpp::Key key = {}) { return elements::FlowRow<>(key); }
@@ -2959,6 +3173,15 @@ namespace kpp {
     inline kiln_scrollable_state* remember_scrollable(Callback<kiln_fn_float_to_float> consume, kpp::Key key = {}) { return kiln_remember_scrollable(key, consume.release()); }
     inline void predictive_back(bool enabled, Callback<kiln_fn_back_event> on_progress, Callback<kiln_fn> on_back, Callback<kiln_fn> on_cancel = {}, kpp::Key key = {}) { kiln_predictive_back(key, enabled, on_progress.release(), on_back.release(), on_cancel.release()); }
     inline AnchoredDragState remember_anchored_drag_state(int32_t initial, kpp::Key key = {}) { return AnchoredDragState(kiln_remember_anchored_drag_state(key, initial)); }
+    inline Painter remember_loaded_painter(Built<kiln_image_load> load, Built<kiln_loaded_image_options> options = {}, kpp::Key key = {}) { return Painter(kiln_remember_loaded_painter(key, load.get(), options.get())); }
+    inline int64_t load_picture(Built<kiln_image_load> load, Callback<kiln_fn_loaded_image> done_ = {}) { return kiln_load_picture(load.get(), done_.release()); }
+    inline void stop_loading_picture(int64_t load) { kiln_stop_loading_picture(load); }
+    inline kpp::ImageBitmap picture_in_memory(Built<kiln_image_load> load) { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_picture_in_memory(load.get()))); }
+    inline kiln_image_cache_sizes current_image_cache_sizes() { kiln_image_cache_sizes o; kiln_image_cache_sizes_init(&o); kiln_current_image_cache_sizes(&o); return o; }
+    inline void set_image_memory_limit(int64_t bytes) { kiln_set_image_memory_limit(bytes); }
+    inline void clear_image_memory() { kiln_clear_image_memory(); }
+    inline void clear_image_disk() { kiln_clear_image_disk(); }
+    inline bool forget_image(Words memory_key, Words disk_key = nullptr) { return kiln_forget_image(memory_key.c_str(), disk_key.c_str()); }
     inline NestedScroller remember_nested_scroller(kpp::Key key = {}) { return NestedScroller(kiln_remember_nested_scroller(key)); }
     inline uint64_t interaction_start(kiln_interaction_source* source, kiln_interaction_kind kind, kiln_offset position = {}) { return kiln_interaction_start(source, kind, position); }
     inline void interaction_end(kiln_interaction_source* source, kiln_interaction_kind kind, uint64_t id) { kiln_interaction_end(source, kind, id); }

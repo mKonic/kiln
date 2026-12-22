@@ -8,10 +8,12 @@ use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 
 crate::__kiln_callback!(sys::kiln_paging_fn_load, (a0: *mut sys::kiln_paging_load) -> ());
+crate::__kiln_callback!(sys::kiln_paging_fn_remote_load, (a0: *mut sys::kiln_paging_remote_load) -> ());
 
 /// The C structs and enums under shorter names.
 pub type Items = sys::kiln_paging_items;
 pub type Load = sys::kiln_paging_load;
+pub type RemoteLoad = sys::kiln_paging_remote_load;
 built! { Config kiln_paging_config kiln_paging_config_init
     pub fn page_size(mut self, v: i32) -> Self { self.0.page_size = v; self }
     pub fn prefetch_distance(mut self, v: i32) -> Self { self.0.prefetch_distance = v; self }
@@ -51,6 +53,21 @@ impl LoadMethods for *mut sys::kiln_paging_load {
     fn finish(self, previous_key: Option<&str>, next_key: Option<&str>) { let mut keep = Keep::default(); unsafe { sys::kiln_paging_load_finish(self, previous_key.map_or(null(), |s| keep.str(s)), next_key.map_or(null(), |s| keep.str(s)), -1, -1) } }
     fn fail(self, message: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_paging_load_fail(self, keep.str(message.to_string())) } }
 }
+/// What a `*mut sys::kiln_paging_remote_load` can do.
+pub trait RemoteLoadMethods: Copy {
+    fn r#type(self) -> sys::kiln_load_type;
+    fn first(self) -> i64;
+    fn last(self) -> i64;
+    fn finish(self, end_reached: bool);
+    fn fail(self, message: impl std::fmt::Display);
+}
+impl RemoteLoadMethods for *mut sys::kiln_paging_remote_load {
+    fn r#type(self) -> sys::kiln_load_type { unsafe { sys::kiln_paging_remote_load_type(self) } }
+    fn first(self) -> i64 { unsafe { sys::kiln_paging_remote_load_first(self) } }
+    fn last(self) -> i64 { unsafe { sys::kiln_paging_remote_load_last(self) } }
+    fn finish(self, end_reached: bool) { unsafe { sys::kiln_paging_remote_load_finish(self, end_reached) } }
+    fn fail(self, message: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_paging_remote_load_fail(self, keep.str(message.to_string())) } }
+}
 /// What a `*mut sys::kiln_paging_items` can do.
 pub trait ItemsMethods: Copy {
     fn count(self) -> i32;
@@ -60,6 +77,7 @@ pub trait ItemsMethods: Copy {
     fn error(self, r#type: impl Into<sys::kiln_load_type>) -> String;
     fn retry(self);
     fn refresh(self);
+    fn reload(self);
 }
 impl ItemsMethods for *mut sys::kiln_paging_items {
     fn count(self) -> i32 { unsafe { sys::kiln_paging_items_count(self) } }
@@ -69,5 +87,7 @@ impl ItemsMethods for *mut sys::kiln_paging_items {
     fn error(self, r#type: impl Into<sys::kiln_load_type>) -> String { crate::from_c(unsafe { sys::kiln_paging_items_error(self, r#type.into()) }) }
     fn retry(self) { unsafe { sys::kiln_paging_items_retry(self) } }
     fn refresh(self) { unsafe { sys::kiln_paging_items_refresh(self) } }
+    fn reload(self) { unsafe { sys::kiln_paging_items_reload(self) } }
 }
 #[track_caller] pub fn remember_items<R: crate::elements::Shown>(config: impl Into<crate::paging_api::Config>, load: impl FnMut(*mut sys::kiln_paging_load) -> R + 'static, initial_key: Option<&str>, input: impl crate::ToKey) -> *mut sys::kiln_paging_items { let mut keep = Keep::default(); unsafe { sys::kiln_paging_remember_items(crate::here(), keep.built(config), load.into_callback(), initial_key.map_or(null(), |s| keep.str(s)), input.to_key()) } }
+#[track_caller] pub fn remember_remote_items<R: crate::elements::Shown, R1: crate::elements::Shown>(config: impl Into<crate::paging_api::Config>, load: impl FnMut(*mut sys::kiln_paging_load) -> R + 'static, remote: impl FnMut(*mut sys::kiln_paging_remote_load) -> R1 + 'static, refresh_first: bool, initial_key: Option<&str>, input: impl crate::ToKey) -> *mut sys::kiln_paging_items { let mut keep = Keep::default(); unsafe { sys::kiln_paging_remember_remote_items(crate::here(), keep.built(config), load.into_callback(), remote.into_callback(), refresh_first, initial_key.map_or(null(), |s| keep.str(s)), input.to_key()) } }

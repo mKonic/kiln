@@ -69,7 +69,7 @@ kiln::sqlite::plain::Options ToCpp(const kiln_db_options* in) {
     if (c.path) v.path = kiln::capi::ToString(c.path);
     v.version = c.version;
     if (c.on_create.call) v.onCreate = ToCpp_kiln_db_fn_connection(c.on_create);
-    if (c.migrations) { v.migrations.clear(); for (size_t i = 0; i < c.migrations_count; ++i) v.migrations.push_back(ToCpp(&c.migrations[i])); }
+    if (c.migrations) { v.migrations.clear(); for (size_t i = 0; i < c.migrations_count; ++i) v.migrations.insert(v.migrations.end(), ToCpp(&c.migrations[i])); }
     if (c.on_open.call) v.onOpen = ToCpp_kiln_db_fn_connection(c.on_open);
     v.destructiveMigration = c.destructive_migration;
     v.destructiveMigrationOnDowngrade = c.destructive_migration_on_downgrade;
@@ -91,6 +91,7 @@ void FromCpp(const kiln::sqlite::plain::Options& v, kiln_db_options* out, bool d
     c.name = kiln::capi::TransientString(std::string(v.name));
     c.path = kiln::capi::TransientString(std::string(v.path));
     c.version = int32_t(v.version);
+    if (!defaults && !v.migrations.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_db_migration>>(); for (const auto& x : v.migrations) { kiln_db_migration t3{}; t3.size = sizeof(t3); FromCpp(x, &t3); l->push_back(t3); } c.migrations = l->data(); c.migrations_count = l->size(); }
     c.destructive_migration = bool(v.destructiveMigration);
     c.destructive_migration_on_downgrade = bool(v.destructiveMigrationOnDowngrade);
     c.create_from_asset = kiln::capi::TransientString(std::string(v.createFromAsset));

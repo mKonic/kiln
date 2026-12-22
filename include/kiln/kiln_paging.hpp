@@ -22,6 +22,7 @@ namespace kpp::paging {
 
     class Items;
     class Load;
+    class RemoteLoad;
 
     class Items {
     public:
@@ -35,6 +36,7 @@ namespace kpp::paging {
         std::string error(kiln_load_type type) const;
         void retry() const;
         void refresh() const;
+        void reload() const;
     private:
         kiln_paging_items* m_H;
     };
@@ -53,6 +55,20 @@ namespace kpp::paging {
     private:
         kiln_paging_load* m_H;
     };
+    class RemoteLoad {
+    public:
+        RemoteLoad(kiln_paging_remote_load* h = nullptr) : m_H(h) {}
+        operator kiln_paging_remote_load*() const { return m_H; }
+        kiln_paging_remote_load* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        kiln_load_type type() const;
+        int64_t first() const;
+        int64_t last() const;
+        void finish(bool end_reached) const;
+        void fail(Words message) const;
+    private:
+        kiln_paging_remote_load* m_H;
+    };
 
     inline int32_t Items::count() const { return kiln_paging_items_count(m_H); }
     inline int64_t Items::get(int32_t index) const { return kiln_paging_items_get(m_H, index); }
@@ -61,12 +77,18 @@ namespace kpp::paging {
     inline std::string Items::error(kiln_load_type type) const { return std::string(kpp::detail::Nz(kiln_paging_items_error(m_H, type))); }
     inline void Items::retry() const { kiln_paging_items_retry(m_H); }
     inline void Items::refresh() const { kiln_paging_items_refresh(m_H); }
+    inline void Items::reload() const { kiln_paging_items_reload(m_H); }
     inline std::optional<std::string> Load::key() const { return kpp::detail::Opt(kiln_paging_load_key(m_H)); }
     inline int32_t Load::size() const { return kiln_paging_load_size(m_H); }
     inline kiln_load_type Load::type() const { return kiln_paging_load_type(m_H); }
     inline void Load::add(int64_t item, Callback<kiln_fn> drop) const { kiln_paging_load_add(m_H, item, drop.release()); }
     inline void Load::finish(Words previous_key, Words next_key, int32_t items_before, int32_t items_after) const { kiln_paging_load_finish(m_H, previous_key.c_str(), next_key.c_str(), items_before, items_after); }
     inline void Load::fail(Words message) const { kiln_paging_load_fail(m_H, message.c_str()); }
+    inline kiln_load_type RemoteLoad::type() const { return kiln_paging_remote_load_type(m_H); }
+    inline int64_t RemoteLoad::first() const { return kiln_paging_remote_load_first(m_H); }
+    inline int64_t RemoteLoad::last() const { return kiln_paging_remote_load_last(m_H); }
+    inline void RemoteLoad::finish(bool end_reached) const { kiln_paging_remote_load_finish(m_H, end_reached); }
+    inline void RemoteLoad::fail(Words message) const { kiln_paging_remote_load_fail(m_H, message.c_str()); }
 
     // The elements' types: write the functions after them instead.
     namespace elements {
@@ -76,5 +98,6 @@ namespace kpp::paging {
 
 
     inline Items remember_items(Built<kiln_paging_config> config, Callback<kiln_paging_fn_load> load, Words initial_key, kpp::Key input, kpp::Key key = {}) { return Items(kiln_paging_remember_items(key, config.get(), load.release(), initial_key.c_str(), input)); }
+    inline Items remember_remote_items(Built<kiln_paging_config> config, Callback<kiln_paging_fn_load> load, Callback<kiln_paging_fn_remote_load> remote, bool refresh_first, Words initial_key, kpp::Key input, kpp::Key key = {}) { return Items(kiln_paging_remember_remote_items(key, config.get(), load.release(), remote.release(), refresh_first, initial_key.c_str(), input)); }
 
 }

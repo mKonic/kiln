@@ -45,6 +45,11 @@ pub mod material3;
 pub mod glass;
 #[cfg(feature = "glass")]
 pub mod glass_api;
+/// All of the player: whole items with their details and licences, tracks, what happens while it
+/// plays, subtitles, the device's volume and the session's requests. See [`Player`].
+pub mod playback { pub use crate::playback_api::*; }
+#[doc(hidden)]
+pub mod playback_api;
 /// Layouts that follow the window: a navigation bar or rail, lists beside their details, and
 /// screens over a back stack.
 pub mod adaptive { pub use crate::adaptive_api::*; }

@@ -131,7 +131,7 @@ namespace kpp::platform {
         BrowserEvents& on_navigation(kpp::Callback<kiln_fn_int> v) { detail::put(m_C.on_navigation, std::move(v)); return *this; }
         BrowserEvents& on_minimized(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_minimized, std::move(v)); return *this; }
         BrowserEvents& on_restored(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_restored, std::move(v)); return *this; }
-        BrowserEvents& on_resized(kpp::Callback<kiln_platform_fn_int_int> v) { detail::put(m_C.on_resized, std::move(v)); return *this; }
+        BrowserEvents& on_resized(kpp::Callback<kiln_fn_int_int> v) { detail::put(m_C.on_resized, std::move(v)); return *this; }
         BrowserEvents& on_messages_ready(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_messages_ready, std::move(v)); return *this; }
         BrowserEvents& on_message(kpp::Callback<kiln_fn_str> v) { detail::put(m_C.on_message, std::move(v)); return *this; }
         BrowserEvents& on_relation_checked(kpp::Callback<kiln_platform_fn_int_string_bool> v) { detail::put(m_C.on_relation_checked, std::move(v)); return *this; }
@@ -212,10 +212,10 @@ namespace kpp::platform {
         TypedInputOptions& single_line(bool v) { m_C.single_line = v; return *this; }
         TypedInputOptions& on_text(kpp::Callback<kiln_platform_fn_string_int> v) { detail::put(m_C.on_text, std::move(v)); return *this; }
         TypedInputOptions& on_composing(kpp::Callback<kiln_platform_fn_string_int> v) { detail::put(m_C.on_composing, std::move(v)); return *this; }
-        TypedInputOptions& on_compose_again(kpp::Callback<kiln_platform_fn_int_int> v) { detail::put(m_C.on_compose_again, std::move(v)); return *this; }
+        TypedInputOptions& on_compose_again(kpp::Callback<kiln_fn_int_int> v) { detail::put(m_C.on_compose_again, std::move(v)); return *this; }
         TypedInputOptions& on_composed(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_composed, std::move(v)); return *this; }
-        TypedInputOptions& on_delete(kpp::Callback<kiln_platform_fn_int_int> v) { detail::put(m_C.on_delete, std::move(v)); return *this; }
-        TypedInputOptions& on_select(kpp::Callback<kiln_platform_fn_int_int> v) { detail::put(m_C.on_select, std::move(v)); return *this; }
+        TypedInputOptions& on_delete(kpp::Callback<kiln_fn_int_int> v) { detail::put(m_C.on_delete, std::move(v)); return *this; }
+        TypedInputOptions& on_select(kpp::Callback<kiln_fn_int_int> v) { detail::put(m_C.on_select, std::move(v)); return *this; }
         TypedInputOptions& on_action(kpp::Callback<kiln_platform_fn_ime_action> v) { detail::put(m_C.on_action, std::move(v)); return *this; }
     };
     class Place : public Builder<kiln_platform_place, kiln_platform_place_init> {

@@ -512,6 +512,7 @@ namespace kpp {
     class Player {
     public:
         explicit Player(Key key = {}) : m_P(kiln_remember_player(key)) {}
+        operator kiln_player*() const { return m_P; }
         void setMediaUri(const std::string& uri) { kiln_player_set_media_uri(m_P, uri.c_str()); }
         void play() { kiln_player_play(m_P); }
         void pause() { kiln_player_pause(m_P); }
@@ -687,6 +688,7 @@ namespace kpp {
             }
             kiln_media_session_set_extras(m_S, k.data(), v.data(), k.size());
         }
+        operator kiln_media_session*() const { return m_S; }
         void setMetadata(const std::string& title, const std::string& artist = {}, const std::string& albumTitle = {},
                          const std::string& artworkUri = {}) {
             kiln_media_session_set_metadata(m_S, title.c_str(), artist.c_str(), albumTitle.c_str(), artworkUri.c_str());

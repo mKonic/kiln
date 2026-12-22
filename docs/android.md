@@ -1062,6 +1062,8 @@ void SaveNote(const std::string& treeUri, std::span<const std::uint8_t> text) {
 
 ### Playing media
 
+From C, kiln++ and Rust, see [Players, pictures and surfaces](c-api.md#players-pictures-from-an-address-and-surfaces).
+
 `media::Player` (`kiln/media/Player.h`) plays audio and video files from assets, files,
 `content://` URIs and `http(s)://` URLs, and streams over HLS, DASH, SmoothStreaming and RTSP
 (see [Streaming](#streaming)). It decodes on its own thread and plays sound through

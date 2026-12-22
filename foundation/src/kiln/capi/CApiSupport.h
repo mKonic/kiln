@@ -19,6 +19,8 @@
 #include "kiln/foundation/Scroll.h"
 #include "kiln/foundation/Shapes.h"
 #include "kiln/foundation/text/TextFieldState.h"
+#include "kiln/media/MediaSession.h"
+#include "kiln/media/Player.h"
 #include "kiln/graphics/Image.h"
 #include "kiln/graphics/vector/ImageVector.h"
 #include "kiln/runtime/Composition.h"
@@ -79,6 +81,8 @@ struct kiln_pager_state {
     std::shared_ptr<const void> keep;   // what the pager state is a part of (a carousel's state), kept while a scroll runs
 };
 struct kiln_text_field_state { kiln::foundation::TextFieldState* state; };
+struct kiln_player { kiln::media::Player* player; };
+struct kiln_media_session { kiln::media::MediaSession* session; };
 struct kiln_nested_scroll_connection { std::shared_ptr<const void> p; };   // a ui::NestedScrollConnection
 
 namespace kiln::capi {

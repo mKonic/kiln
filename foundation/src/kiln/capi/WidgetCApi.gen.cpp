@@ -225,7 +225,7 @@ kiln::foundation::widgets::Picture ToCpp(const kiln_widget_picture* in) {
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
     if (c.drawable) v.drawable = kiln::capi::ToString(c.drawable);
     if (c.uri) v.uri = kiln::capi::ToString(c.uri);
-    if (c.bytes) { v.bytes.clear(); for (size_t i = 0; i < c.bytes_count; ++i) v.bytes.push_back(c.bytes[i]); }
+    if (c.bytes) { v.bytes.clear(); for (size_t i = 0; i < c.bytes_count; ++i) v.bytes.insert(v.bytes.end(), c.bytes[i]); }
     return v;
 }
 void FromCpp(const kiln::foundation::widgets::Picture& v, kiln_widget_picture* out, bool defaults) {
@@ -235,6 +235,7 @@ void FromCpp(const kiln::foundation::widgets::Picture& v, kiln_widget_picture* o
     c.size = sizeof(c);
     c.drawable = kiln::capi::TransientString(std::string(v.drawable));
     c.uri = kiln::capi::TransientString(std::string(v.uri));
+    if (!defaults && !v.bytes.empty()) { auto* l = kiln::capi::NewTransient<std::vector<uint8_t>>(); for (const auto& x : v.bytes) {  l->push_back(uint8_t(x)); } c.bytes = l->data(); c.bytes_count = l->size(); }
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -291,7 +292,7 @@ kiln::foundation::widgets::Tap ToCpp(const kiln_widget_tap* in) {
     if (c.receiver) v.receiver = kiln::capi::ToString(c.receiver);
     if (c.service) v.service = kiln::capi::ToString(c.service);
     v.foregroundService = c.foreground_service;
-    if (c.values) { v.values.clear(); for (size_t i = 0; i < c.values_count; ++i) v.values.push_back(ToCpp(&c.values[i])); }
+    if (c.values) { v.values.clear(); for (size_t i = 0; i < c.values_count; ++i) v.values.insert(v.values.end(), ToCpp(&c.values[i])); }
     return v;
 }
 void FromCpp(const kiln::foundation::widgets::Tap& v, kiln_widget_tap* out, bool defaults) {
@@ -306,6 +307,7 @@ void FromCpp(const kiln::foundation::widgets::Tap& v, kiln_widget_tap* out, bool
     c.receiver = kiln::capi::TransientString(std::string(v.receiver));
     c.service = kiln::capi::TransientString(std::string(v.service));
     c.foreground_service = bool(v.foregroundService);
+    if (!defaults && !v.values.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_widget_tap_value>>(); for (const auto& x : v.values) { kiln_widget_tap_value t5{}; t5.size = sizeof(t5); FromCpp(x, &t5); l->push_back(t5); } c.values = l->data(); c.values_count = l->size(); }
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -771,7 +773,7 @@ kiln::foundation::widgets::Definition ToCpp(const kiln_widget_definition* in) {
     kiln_widget_definition_init(&c);
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
     v.sizes = kiln::foundation::widgets::Sizes(c.sizes);
-    if (c.responsive_sizes) { v.responsiveSizes.clear(); for (size_t i = 0; i < c.responsive_sizes_count; ++i) v.responsiveSizes.push_back(kiln::ui::Size{ c.responsive_sizes[i].width, c.responsive_sizes[i].height }); }
+    if (c.responsive_sizes) { v.responsiveSizes.clear(); for (size_t i = 0; i < c.responsive_sizes_count; ++i) v.responsiveSizes.insert(v.responsiveSizes.end(), kiln::ui::Size{ c.responsive_sizes[i].width, c.responsive_sizes[i].height }); }
     v.immediate = c.immediate;
     v.stateless = c.stateless;
     if (c.on_load.call) v.onLoad = ToCpp_kiln_widget_fn_loading(c.on_load);
@@ -780,7 +782,7 @@ kiln::foundation::widgets::Definition ToCpp(const kiln_widget_definition* in) {
     if (c.error_layout) v.errorLayout = kiln::capi::ToString(c.error_layout);
     if (c.preview.call) v.preview = kiln::capi::Fn(c.preview);
     v.previewSizes = kiln::foundation::widgets::Sizes(c.preview_sizes);
-    if (c.preview_responsive_sizes) { v.previewResponsiveSizes.clear(); for (size_t i = 0; i < c.preview_responsive_sizes_count; ++i) v.previewResponsiveSizes.push_back(kiln::ui::Size{ c.preview_responsive_sizes[i].width, c.preview_responsive_sizes[i].height }); }
+    if (c.preview_responsive_sizes) { v.previewResponsiveSizes.clear(); for (size_t i = 0; i < c.preview_responsive_sizes_count; ++i) v.previewResponsiveSizes.insert(v.previewResponsiveSizes.end(), kiln::ui::Size{ c.preview_responsive_sizes[i].width, c.preview_responsive_sizes[i].height }); }
     return v;
 }
 void FromCpp(const kiln::foundation::widgets::Definition& v, kiln_widget_definition* out, bool defaults) {
@@ -789,10 +791,12 @@ void FromCpp(const kiln::foundation::widgets::Definition& v, kiln_widget_definit
     kiln_widget_definition c{};
     c.size = sizeof(c);
     c.sizes = kiln_widget_sizes(v.sizes);
+    if (!defaults && !v.responsiveSizes.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_size>>(); for (const auto& x : v.responsiveSizes) {  l->push_back(kiln_size{ (x).width, (x).height }); } c.responsive_sizes = l->data(); c.responsive_sizes_count = l->size(); }
     c.immediate = bool(v.immediate);
     c.stateless = bool(v.stateless);
     c.error_layout = kiln::capi::TransientString(std::string(v.errorLayout));
     c.preview_sizes = kiln_widget_sizes(v.previewSizes);
+    if (!defaults && !v.previewResponsiveSizes.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_size>>(); for (const auto& x : v.previewResponsiveSizes) {  l->push_back(kiln_size{ (x).width, (x).height }); } c.preview_responsive_sizes = l->data(); c.preview_responsive_sizes_count = l->size(); }
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;

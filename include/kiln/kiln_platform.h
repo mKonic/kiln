@@ -358,7 +358,6 @@ typedef struct kiln_platform_fn_color_to_bool { bool (*call)(void* user, kiln_co
 typedef struct kiln_platform_fn_credential_answer { void (*call)(void* user, kiln_platform_credential_answer* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_credential_answer;
 typedef struct kiln_platform_fn_grants { void (*call)(void* user, kiln_platform_grants* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_grants;
 typedef struct kiln_platform_fn_ime_action { void (*call)(void* user, kiln_ime_action a0); void* user; void (*drop)(void* user); } kiln_platform_fn_ime_action;
-typedef struct kiln_platform_fn_int_int { void (*call)(void* user, int32_t a0, int32_t a1); void* user; void (*drop)(void* user); } kiln_platform_fn_int_int;
 typedef struct kiln_platform_fn_int_string { void (*call)(void* user, int32_t a0, const char* a1); void* user; void (*drop)(void* user); } kiln_platform_fn_int_string;
 typedef struct kiln_platform_fn_int_string_bool { void (*call)(void* user, int32_t a0, const char* a1, bool a2); void* user; void (*drop)(void* user); } kiln_platform_fn_int_string_bool;
 typedef struct kiln_platform_fn_long_long { void (*call)(void* user, int64_t a0, int64_t a1); void* user; void (*drop)(void* user); } kiln_platform_fn_long_long;
@@ -521,7 +520,7 @@ struct kiln_platform_browser_events {
     kiln_fn_int on_navigation;
     kiln_fn on_minimized;
     kiln_fn on_restored;
-    kiln_platform_fn_int_int on_resized;
+    kiln_fn_int_int on_resized;
     kiln_fn on_messages_ready;
     kiln_fn_str on_message;
     kiln_platform_fn_int_string_bool on_relation_checked;
@@ -611,10 +610,10 @@ struct kiln_platform_typed_input_options {
     bool single_line;
     kiln_platform_fn_string_int on_text;
     kiln_platform_fn_string_int on_composing;
-    kiln_platform_fn_int_int on_compose_again;
+    kiln_fn_int_int on_compose_again;
     kiln_fn on_composed;
-    kiln_platform_fn_int_int on_delete;
-    kiln_platform_fn_int_int on_select;
+    kiln_fn_int_int on_delete;
+    kiln_fn_int_int on_select;
     kiln_platform_fn_ime_action on_action;
 };
 KILN_API void kiln_platform_typed_input_options_init(kiln_platform_typed_input_options* s);

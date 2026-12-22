@@ -252,10 +252,10 @@ kiln::constraintlayout::plain::GridOptions ToCpp(const kiln_constraint_grid_opti
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
     v.horizontalGap = kiln::capi::ToDp(c.horizontal_gap);
     v.verticalGap = kiln::capi::ToDp(c.vertical_gap);
-    if (c.row_weights) { v.rowWeights.clear(); for (size_t i = 0; i < c.row_weights_count; ++i) v.rowWeights.push_back(c.row_weights[i]); }
-    if (c.column_weights) { v.columnWeights.clear(); for (size_t i = 0; i < c.column_weights_count; ++i) v.columnWeights.push_back(c.column_weights[i]); }
-    if (c.skips) { v.skips.clear(); for (size_t i = 0; i < c.skips_count; ++i) v.skips.push_back(ToCpp(&c.skips[i])); }
-    if (c.spans) { v.spans.clear(); for (size_t i = 0; i < c.spans_count; ++i) v.spans.push_back(ToCpp(&c.spans[i])); }
+    if (c.row_weights) { v.rowWeights.clear(); for (size_t i = 0; i < c.row_weights_count; ++i) v.rowWeights.insert(v.rowWeights.end(), c.row_weights[i]); }
+    if (c.column_weights) { v.columnWeights.clear(); for (size_t i = 0; i < c.column_weights_count; ++i) v.columnWeights.insert(v.columnWeights.end(), c.column_weights[i]); }
+    if (c.skips) { v.skips.clear(); for (size_t i = 0; i < c.skips_count; ++i) v.skips.insert(v.skips.end(), ToCpp(&c.skips[i])); }
+    if (c.spans) { v.spans.clear(); for (size_t i = 0; i < c.spans_count; ++i) v.spans.insert(v.spans.end(), ToCpp(&c.spans[i])); }
     v.byColumns = c.by_columns;
     v.spansFirst = c.spans_first;
     v.subGridByColumnRow = c.sub_grid_by_column_row;
@@ -268,6 +268,10 @@ void FromCpp(const kiln::constraintlayout::plain::GridOptions& v, kiln_constrain
     c.size = sizeof(c);
     c.horizontal_gap = (v.horizontalGap).value;
     c.vertical_gap = (v.verticalGap).value;
+    if (!defaults && !v.rowWeights.empty()) { auto* l = kiln::capi::NewTransient<std::vector<float>>(); for (const auto& x : v.rowWeights) {  l->push_back(float(x)); } c.row_weights = l->data(); c.row_weights_count = l->size(); }
+    if (!defaults && !v.columnWeights.empty()) { auto* l = kiln::capi::NewTransient<std::vector<float>>(); for (const auto& x : v.columnWeights) {  l->push_back(float(x)); } c.column_weights = l->data(); c.column_weights_count = l->size(); }
+    if (!defaults && !v.skips.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_constraint_grid_cells>>(); for (const auto& x : v.skips) { kiln_constraint_grid_cells t3{}; t3.size = sizeof(t3); FromCpp(x, &t3); l->push_back(t3); } c.skips = l->data(); c.skips_count = l->size(); }
+    if (!defaults && !v.spans.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_constraint_grid_cells>>(); for (const auto& x : v.spans) { kiln_constraint_grid_cells t4{}; t4.size = sizeof(t4); FromCpp(x, &t4); l->push_back(t4); } c.spans = l->data(); c.spans_count = l->size(); }
     c.by_columns = bool(v.byColumns);
     c.spans_first = bool(v.spansFirst);
     c.sub_grid_by_column_row = bool(v.subGridByColumnRow);

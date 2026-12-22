@@ -54,6 +54,33 @@ namespace kpp::paging {
         std::shared_ptr<Shared> m_S;
     };
 
+    // What a list that is stored on the device asks the network for: to start over
+    // (KILN_LOAD_TYPE_REFRESH), or for more before or after what is stored. Store the answer, then call
+    // finish, now or later, on any thread. When every copy is gone without that, it failed.
+    template<typename T>
+    class Remote {
+    public:
+        explicit Remote(RemoteLoad load) : m_S(std::make_shared<Shared>(load)) {}
+        kiln_load_type type() const { return m_S->type; }
+        // The stored items at the ends; null: none is stored.
+        const std::shared_ptr<const T>& first() const { return m_S->first; }
+        const std::shared_ptr<const T>& last() const { return m_S->last; }
+        // end_reached: the network has no more in that direction.
+        void finish(bool end_reached) const { if (!m_S->ended.exchange(true)) m_S->load.finish(end_reached); }
+        void fail(const std::string& message) const { if (!m_S->ended.exchange(true)) m_S->load.fail(message); }
+    private:
+        static std::shared_ptr<const T> Of(int64_t p) { return p ? *reinterpret_cast<const std::shared_ptr<const T>*>(intptr_t(p)) : nullptr; }
+        struct Shared {
+            explicit Shared(RemoteLoad l) : load(l), type(l.type()), first(Of(l.first())), last(Of(l.last())) {}
+            ~Shared() { if (!ended) load.fail("the load was dropped"); }
+            RemoteLoad load;
+            kiln_load_type type;
+            std::shared_ptr<const T> first, last;
+            std::atomic<bool> ended{ false };
+        };
+        std::shared_ptr<Shared> m_S;
+    };
+
     // The loaded items. Content that reads them runs again when they change.
     template<typename T>
     class List {
@@ -72,6 +99,8 @@ namespace kpp::paging {
         void retry() const { m_Items.retry(); }
         // Loads everything again, around the place that shows.
         void refresh() const { m_Items.refresh(); }
+        // What the pages are made of changed: loads them again without asking the network.
+        void reload() const { m_Items.reload(); }
     private:
         static std::shared_ptr<const T> Of(int64_t p) { return p ? *reinterpret_cast<const std::shared_ptr<const T>*>(intptr_t(p)) : nullptr; }
         Items m_Items;
@@ -82,6 +111,14 @@ namespace kpp::paging {
     template<typename T, typename F>
     List<T> remember_list(Built<kiln_paging_config> config, F load, Words initial = nullptr, Key input = kpp::Key(0), Key key = {}) {
         return List<T>(remember_items(std::move(config), [load = std::move(load)](Load l) mutable { load(Page<T>(l)); }, std::move(initial), input, key));
+    }
+    // The same for a list that is stored on the device and comes from the network: `load` gives pages of
+    // what is stored, and `remote(Remote<T>)` is asked when that ends; with refresh_first also when
+    // the list opens, for what is stored may be old.
+    template<typename T, typename F, typename R>
+    List<T> remember_remote_list(Built<kiln_paging_config> config, F load, R remote, bool refresh_first = true, Words initial = nullptr, Key input = kpp::Key(0), Key key = {}) {
+        return List<T>(remember_remote_items(std::move(config), [load = std::move(load)](Load l) mutable { load(Page<T>(l)); },
+                                             [remote = std::move(remote)](RemoteLoad l) mutable { remote(Remote<T>(l)); }, refresh_first, std::move(initial), input, key));
     }
 
 }
