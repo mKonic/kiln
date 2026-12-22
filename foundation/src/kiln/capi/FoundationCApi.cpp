@@ -2343,12 +2343,6 @@ KILN_API void kiln_player_set_handle_audio_becoming_noisy(kiln_player* p, bool h
     TRY { if (p) p->player->SetHandleAudioBecomingNoisy(handle); } CATCH_VOID
 }
 
-struct kiln_tts {
-    kiln::speech::TextToSpeech* tts;
-};
-struct kiln_speech_recognizer {
-    kiln::speech::SpeechRecognizer* recognizer;
-};
 KILN_API kiln_tts* kiln_remember_tts(kiln_key key, const char* engine) {
     TRY {
         kiln_tts* out = nullptr;
@@ -2583,9 +2577,6 @@ KILN_API kiln_camera_presence_subscription* kiln_camera_listen_for_presence(kiln
 }
 KILN_API void kiln_camera_presence_unsubscribe(kiln_camera_presence_subscription* subscription) { delete subscription; }
 
-struct kiln_camera {
-    kiln::media::Camera* camera;
-};
 namespace {
     const media::CameraState& ObservedCameraState(media::Camera& camera, rt::Key site = {}) {
         if (!rt::Composition::Current()) return camera.State();
@@ -2616,7 +2607,7 @@ KILN_API kiln_camera* kiln_remember_camera(kiln_key key, const char* id, bool im
                 options.imageCapture = kiln::media::ImageCaptureOptions{ .captureMode = media::CaptureMode(captureMode == 0 || captureMode == 2 ? captureMode : 1),
                                                                          .flashMode = kiln::media::FlashMode(std::clamp(flashMode, 0, 2)) };
             auto& cam = c.RememberNew<kiln::media::Camera>(rt::Keys{ cameraId, imageCapture }, {}, cameraId, options);
-            auto& handle = c.Remember<kiln_camera>([&] { return kiln_camera{ &cam }; });
+            auto& handle = c.Remember<kiln_camera>([&] { return kiln_camera{ { &cam } }; });
             handle.camera = &cam;
             out = &handle;
         });
@@ -2633,7 +2624,7 @@ KILN_API kiln_camera* kiln_remember_video_camera(kiln_key key, const char* id, b
             if (imageCapture) options.imageCapture = kiln::media::ImageCaptureOptions{};
             if (videoCapture) options.videoCapture = kiln::media::VideoCaptureOptions{};
             auto& cam = c.RememberNew<kiln::media::Camera>(rt::Keys{ cameraId, imageCapture, videoCapture }, {}, cameraId, options);
-            auto& handle = c.Remember<kiln_camera>([&] { return kiln_camera{ &cam }; });
+            auto& handle = c.Remember<kiln_camera>([&] { return kiln_camera{ { &cam } }; });
             handle.camera = &cam;
             out = &handle;
         });
@@ -3187,9 +3178,6 @@ KILN_API void kiln_camera_take_picture_with_crops(kiln_camera* camera, const cha
     } CATCH_VOID
 }
 
-struct kiln_recording {
-    kiln::media::Recording recording;
-};
 namespace {
     auto RecordingEventListener(kiln_fn_record_event listener) {
         return [out = Own(listener)](const media::VideoRecordEvent& e) {
@@ -4258,6 +4246,10 @@ KILN_API void kiln_trace_async_begin(const char* name, int32_t cookie) { if (nam
 KILN_API void kiln_trace_async_end(const char* name, int32_t cookie) { if (name) kiln::trace::AsyncEnd(name, cookie); }
 
 // --- Logging --------------------------------------------------------------------------------
+
+KILN_API void kiln_post(kiln_fn fn) {
+    if (fn.call) kiln::rt::Dispatcher::Ui().PostFromAnyThread([o = Own(fn)] { o->f.call(o->f.user); });
+}
 
 KILN_API void kiln_log(kiln_log_level level, const char* tag, const char* message) {
     TRY { kiln::log::Write(kiln::log::Level(level), tag ? tag : "kiln", message ? message : ""); } CATCH_VOID

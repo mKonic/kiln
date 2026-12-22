@@ -28,6 +28,7 @@ typedef struct kiln_platform_device kiln_platform_device;
 typedef struct kiln_platform_document kiln_platform_document;
 typedef struct kiln_platform_document_list kiln_platform_document_list;
 typedef struct kiln_platform_grants kiln_platform_grants;
+typedef struct kiln_platform_heard kiln_platform_heard;
 typedef struct kiln_platform_language kiln_platform_language;
 typedef struct kiln_platform_notification_answer kiln_platform_notification_answer;
 typedef struct kiln_platform_path_area kiln_platform_path_area;
@@ -44,6 +45,8 @@ typedef struct kiln_platform_shared_with_app kiln_platform_shared_with_app;
 typedef struct kiln_platform_shortcut_list kiln_platform_shortcut_list;
 typedef struct kiln_platform_shown_notifications kiln_platform_shown_notifications;
 typedef struct kiln_platform_sign_in_page kiln_platform_sign_in_page;
+typedef struct kiln_platform_speech_voice kiln_platform_speech_voice;
+typedef struct kiln_platform_speech_voices kiln_platform_speech_voices;
 typedef struct kiln_platform_stored_text kiln_platform_stored_text;
 typedef struct kiln_platform_surroundings kiln_platform_surroundings;
 typedef struct kiln_platform_transfer_answer kiln_platform_transfer_answer;
@@ -98,6 +101,9 @@ typedef struct kiln_app_shortcut kiln_app_shortcut;
 typedef struct kiln_platform_authentication_events kiln_platform_authentication_events;
 typedef struct kiln_picture_in_picture_action kiln_picture_in_picture_action;
 typedef struct kiln_picture_in_picture_params kiln_picture_in_picture_params;
+typedef struct kiln_platform_speech_options kiln_platform_speech_options;
+typedef struct kiln_platform_listen_options kiln_platform_listen_options;
+typedef struct kiln_platform_listen_events kiln_platform_listen_events;
 typedef struct kiln_key_gen_spec kiln_key_gen_spec;
 typedef struct kiln_platform_work kiln_platform_work;
 typedef struct kiln_platform_work_filter kiln_platform_work_filter;
@@ -215,6 +221,13 @@ typedef enum kiln_key_gen_spec_algorithm {
     KILN_KEY_GEN_SPEC_ALGORITHM_RSA = 2,
     KILN_KEY_GEN_SPEC_ALGORITHM_HMAC_SHA256 = 3,
 } kiln_key_gen_spec_algorithm;
+typedef enum kiln_language_availability {
+    KILN_LANGUAGE_AVAILABILITY_COUNTRY_VARIANT = 2,
+    KILN_LANGUAGE_AVAILABILITY_COUNTRY = 1,
+    KILN_LANGUAGE_AVAILABILITY_LANGUAGE = 0,
+    KILN_LANGUAGE_AVAILABILITY_MISSING_DATA = -1,
+    KILN_LANGUAGE_AVAILABILITY_NOT_SUPPORTED = -2,
+} kiln_language_availability;
 typedef enum kiln_network_state_transport {
     KILN_NETWORK_STATE_TRANSPORT_UNKNOWN = 0,
     KILN_NETWORK_STATE_TRANSPORT_WIFI = 1,
@@ -258,6 +271,16 @@ typedef enum kiln_platform_bars_behavior {
     KILN_PLATFORM_BARS_BEHAVIOR_DEFAULT = 1,
     KILN_PLATFORM_BARS_BEHAVIOR_SHOWN_FOR_A_MOMENT_BY_SWIPE = 2,
 } kiln_platform_bars_behavior;
+typedef enum kiln_platform_speech_use {
+    KILN_PLATFORM_SPEECH_USE_MEDIA = 0,
+    KILN_PLATFORM_SPEECH_USE_CALL = 1,
+    KILN_PLATFORM_SPEECH_USE_ALARM = 2,
+    KILN_PLATFORM_SPEECH_USE_NOTIFICATION = 3,
+    KILN_PLATFORM_SPEECH_USE_ACCESSIBILITY = 4,
+    KILN_PLATFORM_SPEECH_USE_NAVIGATION = 5,
+    KILN_PLATFORM_SPEECH_USE_GAME = 6,
+    KILN_PLATFORM_SPEECH_USE_ASSISTANT = 7,
+} kiln_platform_speech_use;
 typedef enum kiln_platform_tone {
     KILN_PLATFORM_TONE_VIBRANT = 0,
     KILN_PLATFORM_TONE_LIGHT_VIBRANT = 1,
@@ -274,6 +297,31 @@ typedef enum kiln_prompt_content_view_kind {
     KILN_PROMPT_CONTENT_VIEW_KIND_VERTICAL_LIST = 0,
     KILN_PROMPT_CONTENT_VIEW_KIND_MORE_OPTIONS_BUTTON = 1,
 } kiln_prompt_content_view_kind;
+typedef enum kiln_recognition_error {
+    KILN_RECOGNITION_ERROR_NETWORK_TIMEOUT = 1,
+    KILN_RECOGNITION_ERROR_NETWORK = 2,
+    KILN_RECOGNITION_ERROR_AUDIO = 3,
+    KILN_RECOGNITION_ERROR_SERVER = 4,
+    KILN_RECOGNITION_ERROR_CLIENT = 5,
+    KILN_RECOGNITION_ERROR_SPEECH_TIMEOUT = 6,
+    KILN_RECOGNITION_ERROR_NO_MATCH = 7,
+    KILN_RECOGNITION_ERROR_RECOGNIZER_BUSY = 8,
+    KILN_RECOGNITION_ERROR_INSUFFICIENT_PERMISSIONS = 9,
+    KILN_RECOGNITION_ERROR_TOO_MANY_REQUESTS = 10,
+    KILN_RECOGNITION_ERROR_SERVER_DISCONNECTED = 11,
+    KILN_RECOGNITION_ERROR_LANGUAGE_NOT_SUPPORTED = 12,
+    KILN_RECOGNITION_ERROR_LANGUAGE_UNAVAILABLE = 13,
+    KILN_RECOGNITION_ERROR_CANNOT_CHECK_SUPPORT = 14,
+    KILN_RECOGNITION_ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS = 15,
+    KILN_RECOGNITION_ERROR_NOT_AVAILABLE = 100,
+} kiln_recognition_error;
+typedef enum kiln_recognizer_state {
+    KILN_RECOGNIZER_STATE_IDLE = 0,
+    KILN_RECOGNIZER_STATE_STARTING = 1,
+    KILN_RECOGNIZER_STATE_LISTENING = 2,
+    KILN_RECOGNIZER_STATE_HEARING = 3,
+    KILN_RECOGNIZER_STATE_PROCESSING = 4,
+} kiln_recognizer_state;
 typedef enum kiln_remote_input_edit_choices {
     KILN_REMOTE_INPUT_EDIT_CHOICES_AUTO = 0,
     KILN_REMOTE_INPUT_EDIT_CHOICES_DISABLED = 1,
@@ -357,6 +405,7 @@ typedef struct kiln_platform_fn_authenticated { void (*call)(void* user, kiln_pl
 typedef struct kiln_platform_fn_color_to_bool { bool (*call)(void* user, kiln_color a0); void* user; void (*drop)(void* user); } kiln_platform_fn_color_to_bool;
 typedef struct kiln_platform_fn_credential_answer { void (*call)(void* user, kiln_platform_credential_answer* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_credential_answer;
 typedef struct kiln_platform_fn_grants { void (*call)(void* user, kiln_platform_grants* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_grants;
+typedef struct kiln_platform_fn_heard { void (*call)(void* user, kiln_platform_heard* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_heard;
 typedef struct kiln_platform_fn_ime_action { void (*call)(void* user, kiln_ime_action a0); void* user; void (*drop)(void* user); } kiln_platform_fn_ime_action;
 typedef struct kiln_platform_fn_int_string { void (*call)(void* user, int32_t a0, const char* a1); void* user; void (*drop)(void* user); } kiln_platform_fn_int_string;
 typedef struct kiln_platform_fn_int_string_bool { void (*call)(void* user, int32_t a0, const char* a1, bool a2); void* user; void (*drop)(void* user); } kiln_platform_fn_int_string_bool;
@@ -365,6 +414,7 @@ typedef struct kiln_platform_fn_notification_answer { void (*call)(void* user, k
 typedef struct kiln_platform_fn_picked { void (*call)(void* user, kiln_platform_picked* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_picked;
 typedef struct kiln_platform_fn_picture_colors { void (*call)(void* user, kiln_platform_picture_colors* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_picture_colors;
 typedef struct kiln_platform_fn_position { void (*call)(void* user, kiln_platform_position* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_position;
+typedef struct kiln_platform_fn_recognition_error { void (*call)(void* user, kiln_recognition_error a0); void* user; void (*drop)(void* user); } kiln_platform_fn_recognition_error;
 typedef struct kiln_platform_fn_settings_changes { void (*call)(void* user, kiln_platform_settings_changes* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_settings_changes;
 typedef struct kiln_platform_fn_signed_in { void (*call)(void* user, int32_t a0, const char* a1); void* user; void (*drop)(void* user); } kiln_platform_fn_signed_in;
 typedef struct kiln_platform_fn_string_int { void (*call)(void* user, const char* a0, int32_t a1); void* user; void (*drop)(void* user); } kiln_platform_fn_string_int;
@@ -967,6 +1017,35 @@ struct kiln_picture_in_picture_params {
     int32_t expanded_aspect_height;
 };
 KILN_API void kiln_picture_in_picture_params_init(kiln_picture_in_picture_params* s);
+struct kiln_platform_speech_options {
+    size_t size;
+    bool flush;
+    const char* id;
+    float volume;
+    float pan;
+};
+KILN_API void kiln_platform_speech_options_init(kiln_platform_speech_options* s);
+struct kiln_platform_listen_options {
+    size_t size;
+    const char* language;
+    bool partial_results;
+    int32_t max_results;
+    bool prefer_offline;
+    bool web_search;
+    int64_t complete_silence_ms;
+};
+KILN_API void kiln_platform_listen_options_init(kiln_platform_listen_options* s);
+struct kiln_platform_listen_events {
+    size_t size;
+    kiln_fn on_ready;
+    kiln_fn on_speech_start;
+    kiln_fn on_speech_end;
+    kiln_fn_float on_level;
+    kiln_platform_fn_heard on_partial;
+    kiln_platform_fn_heard on_heard;
+    kiln_platform_fn_recognition_error on_error;
+};
+KILN_API void kiln_platform_listen_events_init(kiln_platform_listen_events* s);
 struct kiln_key_gen_spec {
     size_t size;
     kiln_key_gen_spec_algorithm algorithm;
@@ -1312,6 +1391,18 @@ KILN_API kiln_platform_document* kiln_platform_document_at(const char* uri_or_pa
 KILN_API bool kiln_platform_enter_picture_in_picture(const kiln_picture_in_picture_params* params);
 KILN_API bool kiln_platform_set_picture_in_picture(const kiln_picture_in_picture_params* params);
 KILN_API bool kiln_platform_is_in_picture_in_picture(void);
+/* Speech.h */
+KILN_API bool kiln_platform_say(kiln_tts* speaker, const char* text, const kiln_platform_speech_options* options);
+KILN_API bool kiln_platform_say_nothing(kiln_tts* speaker, int64_t duration_ms, const kiln_platform_speech_options* options);
+KILN_API kiln_platform_speech_voices* kiln_platform_speech_voices_of(kiln_tts* speaker);
+KILN_API bool kiln_platform_set_speech_voice(kiln_tts* speaker, const char* name);
+KILN_API kiln_language_availability kiln_platform_speech_language_availability(kiln_tts* speaker, const char* language);
+KILN_API size_t kiln_platform_speech_languages(kiln_tts* speaker, const char** items, size_t capacity);
+KILN_API const char* kiln_platform_default_speech_language(kiln_tts* speaker);
+KILN_API const char* kiln_platform_speech_engine(kiln_tts* speaker);
+KILN_API void kiln_platform_set_speech_use(kiln_tts* speaker, kiln_platform_speech_use use);
+KILN_API void kiln_platform_listen(kiln_speech_recognizer* recognizer, const kiln_platform_listen_options* options, const kiln_platform_listen_events* events);
+KILN_API kiln_recognizer_state kiln_platform_listening_state(kiln_speech_recognizer* recognizer);
 /* Storage.h */
 KILN_API kiln_platform_settings* kiln_platform_open_settings(const char* name);
 KILN_API kiln_platform_stored_text* kiln_platform_open_stored_text(const char* file_name, const char* initial);
@@ -1376,6 +1467,10 @@ KILN_API kiln_opt_float kiln_platform_position_speed(const kiln_platform_positio
 KILN_API kiln_opt_float kiln_platform_position_bearing(const kiln_platform_position* self);
 KILN_API int64_t kiln_platform_position_time_millis(const kiln_platform_position* self);
 KILN_API const char* kiln_platform_position_provider(const kiln_platform_position* self);
+/* kiln_platform_heard */
+KILN_API const char* kiln_platform_heard_best(const kiln_platform_heard* self);
+KILN_API size_t kiln_platform_heard_candidates(const kiln_platform_heard* self, const char** items, size_t capacity);
+KILN_API size_t kiln_platform_heard_confidences(const kiln_platform_heard* self, float* items, size_t capacity);
 /* kiln_platform_work_run */
 KILN_API const char* kiln_platform_work_run_id(const kiln_platform_work_run* self);
 KILN_API const char* kiln_platform_work_run_name(const kiln_platform_work_run* self);
@@ -1556,6 +1651,9 @@ KILN_API kiln_platform_document* kiln_platform_document_create_file(const kiln_p
 KILN_API kiln_platform_document* kiln_platform_document_create_folder(const kiln_platform_document* self, const char* name);
 KILN_API bool kiln_platform_document_delete(const kiln_platform_document* self);
 KILN_API bool kiln_platform_document_rename(kiln_platform_document* self, const char* name);
+/* kiln_platform_speech_voices */
+KILN_API int32_t kiln_platform_speech_voices_count(const kiln_platform_speech_voices* self);
+KILN_API kiln_platform_speech_voice* kiln_platform_speech_voices_at(const kiln_platform_speech_voices* self, int32_t index);
 /* kiln_platform_settings */
 KILN_API bool kiln_platform_settings_is_loaded(const kiln_platform_settings* self);
 KILN_API size_t kiln_platform_settings_names(const kiln_platform_settings* self, const char** items, size_t capacity);
@@ -1606,6 +1704,13 @@ KILN_API const char* kiln_platform_clip_item_uri(const kiln_platform_clip* self,
 /* kiln_platform_document_list */
 KILN_API int32_t kiln_platform_document_list_count(const kiln_platform_document_list* self);
 KILN_API kiln_platform_document* kiln_platform_document_list_at(const kiln_platform_document_list* self, int32_t index);
+/* kiln_platform_speech_voice */
+KILN_API const char* kiln_platform_speech_voice_name(const kiln_platform_speech_voice* self);
+KILN_API const char* kiln_platform_speech_voice_language(const kiln_platform_speech_voice* self);
+KILN_API int32_t kiln_platform_speech_voice_quality(const kiln_platform_speech_voice* self);
+KILN_API int32_t kiln_platform_speech_voice_latency(const kiln_platform_speech_voice* self);
+KILN_API bool kiln_platform_speech_voice_requires_network(const kiln_platform_speech_voice* self);
+KILN_API bool kiln_platform_speech_voice_not_installed(const kiln_platform_speech_voice* self);
 /* kiln_platform_settings_changes */
 KILN_API bool kiln_platform_settings_changes_has(const kiln_platform_settings_changes* self, const char* name);
 KILN_API const char* kiln_platform_settings_changes_text(const kiln_platform_settings_changes* self, const char* name);

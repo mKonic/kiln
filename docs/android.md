@@ -860,7 +860,8 @@ void SearchByVoice(rt::State<std::string>& query) {
 
 From C, `kiln_remember_tts` and `kiln_remember_speech_recognizer` do the same. kiln++ has
 `kpp::TextToSpeech` and `kpp::SpeechRecognizer`; Rust has `kiln::remember_text_to_speech` and
-`kiln::remember_speech_recognizer`.
+`kiln::remember_speech_recognizer`. Voices, options and full results:
+[The camera, speaking and listening](c-api.md#the-camera-speaking-and-listening).
 
 ## Picture-in-picture and orientation
 
@@ -1371,6 +1372,8 @@ Session().SetMediaButtonPreferences({
 * **Extras.** `SetSessionExtras` sets the session's extras.
 
 ### Camera
+
+From C, kiln++ and Rust, see [The camera, speaking and listening](c-api.md#the-camera-speaking-and-listening).
 
 `CameraPreview` shows a camera's live picture, upright on the display. Ask for
 `android.permission.CAMERA` first (`contracts::RequestPermission`):

@@ -684,6 +684,11 @@ KILN_API void kiln_authenticate(const char* title, const char* subtitle, const c
  * screen, and while this is set (core-splashscreen's setKeepOnScreenCondition). */
 KILN_API void kiln_keep_splash_screen(bool keep);
 
+/* Runs fn once on the main thread, soon and in the order given; from any thread. It is how a camera
+ * frame, a sound or work of the app's own sets a state. A remembered state goes away with its
+ * content: use one of kiln_state_*_new where fn may run after that. */
+KILN_API void kiln_post(kiln_fn fn);
+
 /* Logging: logcat on Android (android.util.Log priorities: 2 verbose, 3 debug, 4 info, 5 warn,
  * 6 error; below info only for tags enabled with setprop log.tag.<tag>), stderr elsewhere. */
 typedef enum kiln_log_level { KILN_LOG_VERBOSE = 2, KILN_LOG_DEBUG, KILN_LOG_INFO, KILN_LOG_WARN, KILN_LOG_ERROR } kiln_log_level;

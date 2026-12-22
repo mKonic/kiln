@@ -611,6 +611,7 @@ namespace kpp {
         void setPitch(float pitch) { kiln_tts_set_pitch(m_T, pitch); }
         int32_t setLanguage(const char* languageTag) { return kiln_tts_set_language(m_T, languageTag); }
         kiln_tts* get() const { return m_T; }
+        operator kiln_tts*() const { return m_T; }
 
     private:
         kiln_tts* m_T;
@@ -625,6 +626,7 @@ namespace kpp {
         void cancel() { kiln_speech_recognizer_cancel(m_R); }
         static bool available(bool onDevice = false) { return kiln_speech_recognition_available(onDevice); }
         kiln_speech_recognizer* get() const { return m_R; }
+        operator kiln_speech_recognizer*() const { return m_R; }
 
     private:
         kiln_speech_recognizer* m_R;
@@ -923,6 +925,8 @@ namespace kpp {
         // A recording, stopped when this goes; see kiln_camera_start_recording.
         class Recording {
         public:
+            explicit Recording(kiln_recording* r = nullptr) : m_R(r) {}     // its own from here on
+            operator kiln_recording*() const { return m_R; }
             Recording(Recording&& o) noexcept : m_R(std::exchange(o.m_R, nullptr)) {}
             Recording& operator=(Recording&& o) noexcept {
                 if (this != &o) {
@@ -942,7 +946,6 @@ namespace kpp {
 
         private:
             friend class Camera;
-            explicit Recording(kiln_recording* r) : m_R(r) {}
             kiln_recording* m_R;
         };
         Recording startRecording(const std::string& file, bool withAudio, Callback<kiln_fn_record_event> listener, int32_t displayRotation = 0,
@@ -961,9 +964,10 @@ namespace kpp {
             return Camera(kiln_remember_video_camera(key, cameraId, imageCapture, true));
         }
         kiln_camera* get() const { return m_C; }
+        explicit Camera(kiln_camera* c) : m_C(c) {}
+        operator kiln_camera*() const { return m_C; }
 
     private:
-        explicit Camera(kiln_camera* c) : m_C(c) {}
         kiln_camera* m_C;
     };
 
@@ -1343,6 +1347,9 @@ namespace kpp {
 
     // See kiln_keep_splash_screen.
     inline void keep_splash_screen(bool keep) { kiln_keep_splash_screen(keep); }
+
+    // Runs f once on the main thread, from any thread; see kiln_post.
+    template<typename F> void post(F&& f) { kiln_post(fn<kiln_fn>(std::forward<F>(f))); }
 
     // Logging; see kiln_log. Messages below info are kept only for enabled tags.
     inline void log(kiln_log_level level, const char* tag, const std::string& message) {

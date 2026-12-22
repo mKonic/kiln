@@ -217,6 +217,12 @@ namespace kiln::rt {
         void AddTimer(Clock::time_point at, std::coroutine_handle<> h, const std::shared_ptr<JobState>& job);
 
         static Dispatcher& Main();   // the thread's dispatcher
+        // The UI thread's, from any thread (Main() is the calling thread's own).
+        static Dispatcher& Ui();
+        // This one is the UI thread's: the platform says so. Until then it is the first one made.
+        void BecomeUi();
+        Dispatcher();
+        ~Dispatcher();
 
     private:
         struct FrameWaiter { std::uint64_t id; std::coroutine_handle<> h; std::int64_t* out; std::weak_ptr<JobState> job; };

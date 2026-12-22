@@ -40,6 +40,21 @@ namespace kiln::rt {
     }
     void Dispatcher::RemoveTracer() { SetTracer(nullptr); }
 
+    namespace { std::atomic<Dispatcher*> uiDispatcher{ nullptr }; }
+    Dispatcher::Dispatcher() {
+        Dispatcher* none = nullptr;
+        uiDispatcher.compare_exchange_strong(none, this);
+    }
+    Dispatcher::~Dispatcher() {
+        Dispatcher* self = this;
+        uiDispatcher.compare_exchange_strong(self, nullptr);
+    }
+    Dispatcher& Dispatcher::Ui() {
+        Dispatcher* ui = uiDispatcher.load();
+        return ui ? *ui : Main();
+    }
+    void Dispatcher::BecomeUi() { uiDispatcher.store(this); }
+
     Dispatcher& Dispatcher::Main() {
         thread_local Dispatcher d;
         return d;

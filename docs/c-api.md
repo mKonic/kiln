@@ -75,7 +75,8 @@ void kiln_main(kiln_app* a) {
 * **Callback objects.** What a callback receives (a draw scope, measurables and
   placeables, layout coordinates, a text layout result) is valid until it returns. A text
   layout result can be kept with `kiln_text_layout_result_retain`.
-* **Threads.** Composable calls work only inside content, on the main thread.
+* **Threads.** Composable calls work only inside content, on the main thread. States are set there too:
+  `kiln_post` runs a callback on it from any other thread.
 * **Errors.** No C++ exception crosses the API. A call that fails logs and does nothing.
 
 ### Drawing and custom layouts
@@ -990,6 +991,102 @@ fn game() {
 ```
 
 `embedded_external_surface` is drawn with the elements around it, so they can clip, turn and fade it.
+
+## The camera, speaking and listening
+
+`kiln_capture.h`, `kpp::capture` and `kiln::capture` have the rest of the camera: which cameras there are,
+every option, pictures, frames to look at, recordings, effects, and two cameras at once. The app needs the
+`CAMERA` permission first, and `RECORD_AUDIO` for a recording with sound.
+
+```cpp
+#include <kiln/kiln_capture.hpp>
+
+#include <memory>
+
+namespace capture = kpp::capture;
+
+void camera_screen() {
+    const auto said = kpp::remember_state(std::string());
+    const auto recording = kpp::remember<std::shared_ptr<kpp::Camera::Recording>>([] { return std::make_shared<kpp::Camera::Recording>(); });
+    const auto camera = capture::remember_camera("0", capture::CameraOptions()
+        .pictures(capture::StillOptions().jpeg_quality(90))
+        .video(capture::VideoOptions().qualities({ KILN_QUALITY_FHD, KILN_QUALITY_HD })));
+    kpp::column().content([=] {
+        capture::viewfinder(camera).size(300, 400);
+        kpp::text("Take a picture").on_click([=] {
+            capture::take_picture(camera, capture::PictureOptions().place(capture::PicturePlace().gallery(capture::GalleryEntry())),
+                capture::PictureEvents().on_done([=](capture::PictureResult r) { said.set(r.ok() ? r.saved_uri() : r.message()); }));
+        });
+        kpp::text("Record").on_click([=] {
+            *recording = capture::start_recording(camera, capture::RecordingOptions().gallery(capture::GalleryEntry()).max_duration_ms(60000),
+                [=](capture::RecordingEvent e) { if (e.type() == KILN_VIDEO_RECORD_EVENT_TYPE_FINALIZE) said.set(e.output_uri()); });
+        });
+        kpp::text("Stop").on_click([=] { recording->stop(); });
+        kpp::text(said.get());
+    });
+}
+```
+
+- **Which camera.** `camera_ids`, `find_camera` and `camera_of` say what each can do: sizes, frame rates,
+  recording qualities, zoom, HDR and which others it opens with. `can_open` asks if outputs go together.
+- **Options.** `CameraOptions` count when the camera opens. Give `remember_camera` another `input` to open
+  it again with others. `required` and `preferred` name what a session should have, and
+  `selected_feature_at` says what it got.
+- **Now.** `status_of` has the state, zoom, exposure and torch, and content that asks runs again when they
+  change. Zoom, torch and flash are set with `kiln_camera_*`, as before.
+- **Pictures.** One goes to a file, the device's pictures or a function of the app's (`PicturePlace`).
+  Without a place, its bytes are in the result.
+- **The screen as a flash.** With `KILN_FLASH_MODE_SCREEN`, `on_screen_flash` gives a ticket. Light the
+  screen, then call `screen_flash_ready` with it.
+- **Recordings.** Keep what `start_recording` returns: it stops when that is freed. `sound_steps` change
+  the sound on its way to the file.
+- **Effects.** `remember_overlay` draws over the frames with a canvas. An `Effect` changes pictures with
+  `on_picture`, or takes the frames of the preview and the recording for OpenGL or Vulkan.
+- **Two cameras.** `remember_camera_pair` opens two with their own options. `remember_camera_mix` puts both
+  in one picture.
+
+`set_analyzer` gives each frame on a thread of the camera's. States are set on the main thread, which
+`post` goes to (`kiln_post` in C):
+
+```rust
+use kiln::capture::{self, *};
+use kiln::*;
+
+// `light` is made once with State::for_app(0), so that it is still there for a frame that comes late.
+fn brightness(light: State<u64>) {
+    let camera = capture::remember_camera("0", capture::CameraOptions::new().analysis(capture::AnalysisOptions::new().target_size((640, 480))));
+    let started = remember_state(false);
+    if !started.get() {
+        started.set(true);
+        set_analyzer(camera, move |frame| {
+            let y = frame.plane_bytes(0);
+            let average = y.iter().map(|b| *b as u64).sum::<u64>() / y.len().max(1) as u64;
+            post(move || light.set(average));
+        });
+    }
+    text(format!("Brightness {}", light.get()));
+}
+```
+
+The platform module has the rest of speaking and listening: voices, languages, pauses, volume and what the
+speech is for, and everything the recogniser heard with how sure it is:
+
+```rust
+use kiln::platform::*;
+use kiln::*;
+
+fn talk() {
+    let speaker = remember_text_to_speech();
+    let recognizer = remember_speech_recognizer(false);
+    let heard = remember_state(String::new());
+    text("Say it").on_click(move || {
+        set_speech_use(speaker, SpeechUse::Assistant);
+        say_with(speaker, "What would you like?", SpeechOptions::new().flush(true).volume(0.8));
+    });
+    text("Listen").on_click(move || listen(recognizer, ListenOptions::new().language("en-GB"), ListenEvents::new().on_heard(move |h| heard.set(h.candidates().join(" or ")))));
+    text(heard.get());
+}
+```
 
 ## Home screen widgets
 

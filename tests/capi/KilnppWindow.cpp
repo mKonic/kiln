@@ -2,6 +2,7 @@
 #include <kiln/kiln_platform.hpp>
 
 #include <string>
+#include <thread>
 
 namespace platform = kpp::platform;
 
@@ -143,7 +144,7 @@ void kpp_window_screen() {
         button("finish", [=] {
             const auto run = g_Waiting;
             say("attempt " + std::to_string(run.attempt()) + ", " + run.input().text("what").value_or("") + ", " + std::to_string(run.input().number("times")) + ", " + joined(run.tags()));
-            if (run.attempt() == 0) run.finish(KILN_RESULT_KIND_RETRY);
+            if (run.attempt() == 0) std::thread([=] { run.finish(KILN_RESULT_KIND_RETRY); }).join();      // from any thread
             else run.finish(KILN_RESULT_KIND_SUCCESS, { platform::Extra().name("file").text("cat.png") });
         });
         button("periodic", [=] {

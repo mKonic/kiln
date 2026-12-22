@@ -5,6 +5,7 @@
 #include <kiln/kiln_platform.h>
 #include <kiln/kiln_widget.h>
 #include <kiln/kiln_playback.h>
+#include <kiln/kiln_capture.h>
 #include <kiln/kiln_nav.h>
 #include <kiln/kiln_db.h>
 #include <kiln/kiln_paging.h>

@@ -18,9 +18,12 @@
 #include "kiln/foundation/Pager.h"
 #include "kiln/foundation/Scroll.h"
 #include "kiln/foundation/Shapes.h"
+#include "kiln/foundation/capture/Capture.h"
 #include "kiln/foundation/text/TextFieldState.h"
 #include "kiln/media/MediaSession.h"
 #include "kiln/media/Player.h"
+#include "kiln/speech/SpeechRecognizer.h"
+#include "kiln/speech/TextToSpeech.h"
 #include "kiln/graphics/Image.h"
 #include "kiln/graphics/vector/ImageVector.h"
 #include "kiln/runtime/Composition.h"
@@ -83,6 +86,10 @@ struct kiln_pager_state {
 struct kiln_text_field_state { kiln::foundation::TextFieldState* state; };
 struct kiln_player { kiln::media::Player* player; };
 struct kiln_media_session { kiln::media::MediaSession* session; };
+struct kiln_camera : kiln::foundation::capture::CameraSlot {};      // every one is made as this
+struct kiln_recording { kiln::media::Recording recording; };
+struct kiln_tts { kiln::speech::TextToSpeech* tts; };
+struct kiln_speech_recognizer { kiln::speech::SpeechRecognizer* recognizer; };
 struct kiln_nested_scroll_connection { std::shared_ptr<const void> p; };   // a ui::NestedScrollConnection
 
 namespace kiln::capi {

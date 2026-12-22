@@ -288,6 +288,7 @@ namespace kiln::jvm {
         void EnsureMainPump() {
             if (g_Main) return;
             g_Main = &rt::Dispatcher::Main();
+            g_Main->BecomeUi();
             g_Pump.eventFd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
             g_Pump.timerFd = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
             ALooper* looper = ALooper_forThread();

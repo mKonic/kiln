@@ -5,7 +5,7 @@
 #include "capi/MotionScreen.h"
 #include "capi/DrawingScreen.h"
 #include "capi/TextScreen.h"
-#include "capi/MediaScreen.h"
+#include "capi/CameraScreen.h"
 
 #include <kiln/kiln_db.h>
 #include <kiln/kiln_nav.h>
@@ -60,6 +60,7 @@ void kpp_window_screen();
 void kpp_words_screen();
 void kpp_adaptive_screens(int part);
 void kpp_media_screens(int part);
+void kpp_camera_screens(int part);
 void kpp_widgets();
 
 namespace {
@@ -216,6 +217,7 @@ TEST(KilnppDatabasePagingAndConstraints) {
         kpp_parts_insert("Milk", false);
         CHECK(s.Until([&] { return s.Find("ktitles Milk") != nullptr; }));
         kpp_parts_insert("Eggs", true);
+        CHECK(s.Until([&] { return kpp_db_log.ends_with("failed;"); }));     // writes started together have no order
         kpp_parts_insert("Bread", false);
         CHECK(s.Until([&] { return s.Find("ktitles Milk Bread") != nullptr && kpp_db_log.ends_with("row 2;"); }));
         CHECK_EQ(kpp_db_log, std::string("row 1;failed;row 2;"));
@@ -257,3 +259,4 @@ TEST(KilnppWidgets) { CheckWidgets(kpp_widgets); }
 TEST(KilnppAdaptive) { CheckAdaptiveScreens(kpp_adaptive_screens); }
 
 TEST(KilnppMedia) { CheckMediaScreens(kpp_media_screens); }
+TEST(KilnppCamera) { CheckCameraScreens(kpp_camera_screens); }

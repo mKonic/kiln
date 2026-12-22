@@ -44,6 +44,7 @@ namespace kiln {
     }
 
     App::App(HostServices services) : m_Services(services) {
+        m_Dispatcher.BecomeUi();
         m_Dispatcher.requestFrame = [this] { RequestFrame(); };
         m_LocalesListener = ui::AddApplicationLocalesListener([this] { SetConfiguration(m_SystemConfiguration); });
         m_NightModeListener = ui::AddNightModeListener([this] { SetConfiguration(m_SystemConfiguration); });

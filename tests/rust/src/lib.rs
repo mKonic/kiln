@@ -12,6 +12,7 @@ mod text;
 mod window;
 mod widgets;
 mod adaptive;
+mod camera;
 mod media;
 mod words;
 

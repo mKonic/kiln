@@ -12,6 +12,7 @@ crate::__kiln_callback!(sys::kiln_platform_fn_authenticated, (a0: *mut sys::kiln
 crate::__kiln_callback!(sys::kiln_platform_fn_color_to_bool, (a0: sys::kiln_color) -> bool);
 crate::__kiln_callback!(sys::kiln_platform_fn_credential_answer, (a0: *mut sys::kiln_platform_credential_answer) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_grants, (a0: *mut sys::kiln_platform_grants) -> ());
+crate::__kiln_callback!(sys::kiln_platform_fn_heard, (a0: *mut sys::kiln_platform_heard) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_ime_action, (a0: sys::kiln_ime_action) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_int_string, (a0: i32, a1: crate::TextArg<'_>) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_int_string_bool, (a0: i32, a1: crate::TextArg<'_>, a2: bool) -> ());
@@ -20,6 +21,7 @@ crate::__kiln_callback!(sys::kiln_platform_fn_notification_answer, (a0: *mut sys
 crate::__kiln_callback!(sys::kiln_platform_fn_picked, (a0: *mut sys::kiln_platform_picked) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_picture_colors, (a0: *mut sys::kiln_platform_picture_colors) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_position, (a0: *mut sys::kiln_platform_position) -> ());
+crate::__kiln_callback!(sys::kiln_platform_fn_recognition_error, (a0: sys::kiln_recognition_error) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_settings_changes, (a0: *mut sys::kiln_platform_settings_changes) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_signed_in, (a0: i32, a1: crate::TextArg<'_>) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_string_int, (a0: crate::TextArg<'_>, a1: i32) -> ());
@@ -44,6 +46,7 @@ pub type Device = sys::kiln_platform_device;
 pub type Document = sys::kiln_platform_document;
 pub type DocumentList = sys::kiln_platform_document_list;
 pub type Grants = sys::kiln_platform_grants;
+pub type Heard = sys::kiln_platform_heard;
 pub type Language = sys::kiln_platform_language;
 pub type NotificationAnswer = sys::kiln_platform_notification_answer;
 pub type PathArea = sys::kiln_platform_path_area;
@@ -60,6 +63,8 @@ pub type SharedWithApp = sys::kiln_platform_shared_with_app;
 pub type ShortcutList = sys::kiln_platform_shortcut_list;
 pub type ShownNotifications = sys::kiln_platform_shown_notifications;
 pub type SignInPage = sys::kiln_platform_sign_in_page;
+pub type SpeechVoice = sys::kiln_platform_speech_voice;
+pub type SpeechVoices = sys::kiln_platform_speech_voices;
 pub type StoredText = sys::kiln_platform_stored_text;
 pub type Surroundings = sys::kiln_platform_surroundings;
 pub type TransferAnswer = sys::kiln_platform_transfer_answer;
@@ -537,6 +542,23 @@ built! { Hsl kiln_platform_hsl kiln_platform_hsl_init
     pub fn saturation(mut self, v: impl Num) -> Self { self.0.saturation = v.num(); self }
     pub fn lightness(mut self, v: impl Num) -> Self { self.0.lightness = v.num(); self }
 }
+built! { ListenEvents kiln_platform_listen_events kiln_platform_listen_events_init
+    pub fn on_ready(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.0.on_ready, v.into_callback()); self }
+    pub fn on_speech_start(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.0.on_speech_start, v.into_callback()); self }
+    pub fn on_speech_end(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.0.on_speech_end, v.into_callback()); self }
+    pub fn on_level<R: crate::elements::Shown>(mut self, v: impl FnMut(f32) -> R + 'static) -> Self { put(&mut self.0.on_level, v.into_callback()); self }
+    pub fn on_partial<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_platform_heard) -> R + 'static) -> Self { put(&mut self.0.on_partial, v.into_callback()); self }
+    pub fn on_heard<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_platform_heard) -> R + 'static) -> Self { put(&mut self.0.on_heard, v.into_callback()); self }
+    pub fn on_error<R: crate::elements::Shown>(mut self, v: impl FnMut(sys::kiln_recognition_error) -> R + 'static) -> Self { put(&mut self.0.on_error, v.into_callback()); self }
+}
+built! { ListenOptions kiln_platform_listen_options kiln_platform_listen_options_init
+    pub fn language(mut self, v: impl std::fmt::Display) -> Self { self.0.language = self.1.str(v.to_string()); self }
+    pub fn partial_results(mut self, v: bool) -> Self { self.0.partial_results = v; self }
+    pub fn max_results(mut self, v: i32) -> Self { self.0.max_results = v; self }
+    pub fn prefer_offline(mut self, v: bool) -> Self { self.0.prefer_offline = v; self }
+    pub fn web_search(mut self, v: bool) -> Self { self.0.web_search = v; self }
+    pub fn complete_silence_ms(mut self, v: i64) -> Self { self.0.complete_silence_ms = v; self }
+}
 built! { OtherCredentialOption kiln_platform_other_credential_option kiln_platform_other_credential_option_init
     pub fn type_(mut self, v: impl std::fmt::Display) -> Self { self.0.type_ = self.1.str(v.to_string()); self }
     pub fn request_data(mut self, v: impl IntoIterator<Item = crate::platform_api::Extra>) -> Self { let v = self.1.all(v); self.0.request_data = v.0; self.0.request_data_count = v.1; self }
@@ -557,6 +579,12 @@ built! { PictureColorsOptions kiln_platform_picture_colors_options kiln_platform
 built! { Place kiln_platform_place kiln_platform_place_init
     pub fn title(mut self, v: impl std::fmt::Display) -> Self { self.0.title = self.1.str(v.to_string()); self }
     pub fn url(mut self, v: impl std::fmt::Display) -> Self { self.0.url = self.1.str(v.to_string()); self }
+}
+built! { SpeechOptions kiln_platform_speech_options kiln_platform_speech_options_init
+    pub fn flush(mut self, v: bool) -> Self { self.0.flush = v; self }
+    pub fn id(mut self, v: impl std::fmt::Display) -> Self { self.0.id = self.1.str(v.to_string()); self }
+    pub fn volume(mut self, v: impl Num) -> Self { self.0.volume = v.num(); self }
+    pub fn pan(mut self, v: impl Num) -> Self { self.0.pan = v.num(); self }
 }
 built! { TextToolbarEntries kiln_platform_text_toolbar_entries kiln_platform_text_toolbar_entries_init
     pub fn on_copy(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.0.on_copy, v.into_callback()); self }
@@ -764,6 +792,11 @@ impl From<KeyGenSpecAlgorithm> for sys::kiln_key_gen_spec_algorithm { fn from(v:
 impl PartialEq<KeyGenSpecAlgorithm> for sys::kiln_key_gen_spec_algorithm { fn eq(&self, other: &KeyGenSpecAlgorithm) -> bool { *self == sys::kiln_key_gen_spec_algorithm::from(*other) } }
 impl From<sys::kiln_key_gen_spec_algorithm> for KeyGenSpecAlgorithm { fn from(v: sys::kiln_key_gen_spec_algorithm) -> Self { match v { sys::kiln_key_gen_spec_algorithm::KILN_KEY_GEN_SPEC_ALGORITHM_EC => KeyGenSpecAlgorithm::EC, sys::kiln_key_gen_spec_algorithm::KILN_KEY_GEN_SPEC_ALGORITHM_RSA => KeyGenSpecAlgorithm::RSA, sys::kiln_key_gen_spec_algorithm::KILN_KEY_GEN_SPEC_ALGORITHM_HMAC_SHA256 => KeyGenSpecAlgorithm::HmacSHA256, _ => KeyGenSpecAlgorithm::AES } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LanguageAvailability { CountryVariant, Country, Language, MissingData, NotSupported }
+impl From<LanguageAvailability> for sys::kiln_language_availability { fn from(v: LanguageAvailability) -> Self { match v { LanguageAvailability::CountryVariant => Self::KILN_LANGUAGE_AVAILABILITY_COUNTRY_VARIANT, LanguageAvailability::Country => Self::KILN_LANGUAGE_AVAILABILITY_COUNTRY, LanguageAvailability::Language => Self::KILN_LANGUAGE_AVAILABILITY_LANGUAGE, LanguageAvailability::MissingData => Self::KILN_LANGUAGE_AVAILABILITY_MISSING_DATA, LanguageAvailability::NotSupported => Self::KILN_LANGUAGE_AVAILABILITY_NOT_SUPPORTED } } }
+impl PartialEq<LanguageAvailability> for sys::kiln_language_availability { fn eq(&self, other: &LanguageAvailability) -> bool { *self == sys::kiln_language_availability::from(*other) } }
+impl From<sys::kiln_language_availability> for LanguageAvailability { fn from(v: sys::kiln_language_availability) -> Self { match v { sys::kiln_language_availability::KILN_LANGUAGE_AVAILABILITY_COUNTRY => LanguageAvailability::Country, sys::kiln_language_availability::KILN_LANGUAGE_AVAILABILITY_LANGUAGE => LanguageAvailability::Language, sys::kiln_language_availability::KILN_LANGUAGE_AVAILABILITY_MISSING_DATA => LanguageAvailability::MissingData, sys::kiln_language_availability::KILN_LANGUAGE_AVAILABILITY_NOT_SUPPORTED => LanguageAvailability::NotSupported, _ => LanguageAvailability::CountryVariant } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NetworkStateTransport { Unknown, Wifi, Cellular, Ethernet, Bluetooth, Vpn }
 impl From<NetworkStateTransport> for sys::kiln_network_state_transport { fn from(v: NetworkStateTransport) -> Self { match v { NetworkStateTransport::Unknown => Self::KILN_NETWORK_STATE_TRANSPORT_UNKNOWN, NetworkStateTransport::Wifi => Self::KILN_NETWORK_STATE_TRANSPORT_WIFI, NetworkStateTransport::Cellular => Self::KILN_NETWORK_STATE_TRANSPORT_CELLULAR, NetworkStateTransport::Ethernet => Self::KILN_NETWORK_STATE_TRANSPORT_ETHERNET, NetworkStateTransport::Bluetooth => Self::KILN_NETWORK_STATE_TRANSPORT_BLUETOOTH, NetworkStateTransport::Vpn => Self::KILN_NETWORK_STATE_TRANSPORT_VPN } } }
 impl PartialEq<NetworkStateTransport> for sys::kiln_network_state_transport { fn eq(&self, other: &NetworkStateTransport) -> bool { *self == sys::kiln_network_state_transport::from(*other) } }
@@ -794,6 +827,11 @@ impl From<BarsBehavior> for sys::kiln_platform_bars_behavior { fn from(v: BarsBe
 impl PartialEq<BarsBehavior> for sys::kiln_platform_bars_behavior { fn eq(&self, other: &BarsBehavior) -> bool { *self == sys::kiln_platform_bars_behavior::from(*other) } }
 impl From<sys::kiln_platform_bars_behavior> for BarsBehavior { fn from(v: sys::kiln_platform_bars_behavior) -> Self { match v { sys::kiln_platform_bars_behavior::KILN_PLATFORM_BARS_BEHAVIOR_SHOWN_FOR_A_MOMENT_BY_SWIPE => BarsBehavior::ShownForAMomentBySwipe, _ => BarsBehavior::Default } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpeechUse { Media, Call, Alarm, Notification, Accessibility, Navigation, Game, Assistant }
+impl From<SpeechUse> for sys::kiln_platform_speech_use { fn from(v: SpeechUse) -> Self { match v { SpeechUse::Media => Self::KILN_PLATFORM_SPEECH_USE_MEDIA, SpeechUse::Call => Self::KILN_PLATFORM_SPEECH_USE_CALL, SpeechUse::Alarm => Self::KILN_PLATFORM_SPEECH_USE_ALARM, SpeechUse::Notification => Self::KILN_PLATFORM_SPEECH_USE_NOTIFICATION, SpeechUse::Accessibility => Self::KILN_PLATFORM_SPEECH_USE_ACCESSIBILITY, SpeechUse::Navigation => Self::KILN_PLATFORM_SPEECH_USE_NAVIGATION, SpeechUse::Game => Self::KILN_PLATFORM_SPEECH_USE_GAME, SpeechUse::Assistant => Self::KILN_PLATFORM_SPEECH_USE_ASSISTANT } } }
+impl PartialEq<SpeechUse> for sys::kiln_platform_speech_use { fn eq(&self, other: &SpeechUse) -> bool { *self == sys::kiln_platform_speech_use::from(*other) } }
+impl From<sys::kiln_platform_speech_use> for SpeechUse { fn from(v: sys::kiln_platform_speech_use) -> Self { match v { sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_CALL => SpeechUse::Call, sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_ALARM => SpeechUse::Alarm, sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_NOTIFICATION => SpeechUse::Notification, sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_ACCESSIBILITY => SpeechUse::Accessibility, sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_NAVIGATION => SpeechUse::Navigation, sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_GAME => SpeechUse::Game, sys::kiln_platform_speech_use::KILN_PLATFORM_SPEECH_USE_ASSISTANT => SpeechUse::Assistant, _ => SpeechUse::Media } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone { Vibrant, LightVibrant, DarkVibrant, Muted, LightMuted, DarkMuted }
 impl From<Tone> for sys::kiln_platform_tone { fn from(v: Tone) -> Self { match v { Tone::Vibrant => Self::KILN_PLATFORM_TONE_VIBRANT, Tone::LightVibrant => Self::KILN_PLATFORM_TONE_LIGHT_VIBRANT, Tone::DarkVibrant => Self::KILN_PLATFORM_TONE_DARK_VIBRANT, Tone::Muted => Self::KILN_PLATFORM_TONE_MUTED, Tone::LightMuted => Self::KILN_PLATFORM_TONE_LIGHT_MUTED, Tone::DarkMuted => Self::KILN_PLATFORM_TONE_DARK_MUTED } } }
 impl PartialEq<Tone> for sys::kiln_platform_tone { fn eq(&self, other: &Tone) -> bool { *self == sys::kiln_platform_tone::from(*other) } }
@@ -808,6 +846,16 @@ pub enum PromptContentViewKind { VerticalList, MoreOptionsButton }
 impl From<PromptContentViewKind> for sys::kiln_prompt_content_view_kind { fn from(v: PromptContentViewKind) -> Self { match v { PromptContentViewKind::VerticalList => Self::KILN_PROMPT_CONTENT_VIEW_KIND_VERTICAL_LIST, PromptContentViewKind::MoreOptionsButton => Self::KILN_PROMPT_CONTENT_VIEW_KIND_MORE_OPTIONS_BUTTON } } }
 impl PartialEq<PromptContentViewKind> for sys::kiln_prompt_content_view_kind { fn eq(&self, other: &PromptContentViewKind) -> bool { *self == sys::kiln_prompt_content_view_kind::from(*other) } }
 impl From<sys::kiln_prompt_content_view_kind> for PromptContentViewKind { fn from(v: sys::kiln_prompt_content_view_kind) -> Self { match v { sys::kiln_prompt_content_view_kind::KILN_PROMPT_CONTENT_VIEW_KIND_MORE_OPTIONS_BUTTON => PromptContentViewKind::MoreOptionsButton, _ => PromptContentViewKind::VerticalList } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecognitionError { NetworkTimeout, Network, Audio, Server, Client, SpeechTimeout, NoMatch, RecognizerBusy, InsufficientPermissions, TooManyRequests, ServerDisconnected, LanguageNotSupported, LanguageUnavailable, CannotCheckSupport, CannotListenToDownloadEvents, NotAvailable }
+impl From<RecognitionError> for sys::kiln_recognition_error { fn from(v: RecognitionError) -> Self { match v { RecognitionError::NetworkTimeout => Self::KILN_RECOGNITION_ERROR_NETWORK_TIMEOUT, RecognitionError::Network => Self::KILN_RECOGNITION_ERROR_NETWORK, RecognitionError::Audio => Self::KILN_RECOGNITION_ERROR_AUDIO, RecognitionError::Server => Self::KILN_RECOGNITION_ERROR_SERVER, RecognitionError::Client => Self::KILN_RECOGNITION_ERROR_CLIENT, RecognitionError::SpeechTimeout => Self::KILN_RECOGNITION_ERROR_SPEECH_TIMEOUT, RecognitionError::NoMatch => Self::KILN_RECOGNITION_ERROR_NO_MATCH, RecognitionError::RecognizerBusy => Self::KILN_RECOGNITION_ERROR_RECOGNIZER_BUSY, RecognitionError::InsufficientPermissions => Self::KILN_RECOGNITION_ERROR_INSUFFICIENT_PERMISSIONS, RecognitionError::TooManyRequests => Self::KILN_RECOGNITION_ERROR_TOO_MANY_REQUESTS, RecognitionError::ServerDisconnected => Self::KILN_RECOGNITION_ERROR_SERVER_DISCONNECTED, RecognitionError::LanguageNotSupported => Self::KILN_RECOGNITION_ERROR_LANGUAGE_NOT_SUPPORTED, RecognitionError::LanguageUnavailable => Self::KILN_RECOGNITION_ERROR_LANGUAGE_UNAVAILABLE, RecognitionError::CannotCheckSupport => Self::KILN_RECOGNITION_ERROR_CANNOT_CHECK_SUPPORT, RecognitionError::CannotListenToDownloadEvents => Self::KILN_RECOGNITION_ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS, RecognitionError::NotAvailable => Self::KILN_RECOGNITION_ERROR_NOT_AVAILABLE } } }
+impl PartialEq<RecognitionError> for sys::kiln_recognition_error { fn eq(&self, other: &RecognitionError) -> bool { *self == sys::kiln_recognition_error::from(*other) } }
+impl From<sys::kiln_recognition_error> for RecognitionError { fn from(v: sys::kiln_recognition_error) -> Self { match v { sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_NETWORK => RecognitionError::Network, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_AUDIO => RecognitionError::Audio, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_SERVER => RecognitionError::Server, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_CLIENT => RecognitionError::Client, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_SPEECH_TIMEOUT => RecognitionError::SpeechTimeout, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_NO_MATCH => RecognitionError::NoMatch, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_RECOGNIZER_BUSY => RecognitionError::RecognizerBusy, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_INSUFFICIENT_PERMISSIONS => RecognitionError::InsufficientPermissions, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_TOO_MANY_REQUESTS => RecognitionError::TooManyRequests, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_SERVER_DISCONNECTED => RecognitionError::ServerDisconnected, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_LANGUAGE_NOT_SUPPORTED => RecognitionError::LanguageNotSupported, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_LANGUAGE_UNAVAILABLE => RecognitionError::LanguageUnavailable, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_CANNOT_CHECK_SUPPORT => RecognitionError::CannotCheckSupport, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_CANNOT_LISTEN_TO_DOWNLOAD_EVENTS => RecognitionError::CannotListenToDownloadEvents, sys::kiln_recognition_error::KILN_RECOGNITION_ERROR_NOT_AVAILABLE => RecognitionError::NotAvailable, _ => RecognitionError::NetworkTimeout } } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecognizerState { Idle, Starting, Listening, Hearing, Processing }
+impl From<RecognizerState> for sys::kiln_recognizer_state { fn from(v: RecognizerState) -> Self { match v { RecognizerState::Idle => Self::KILN_RECOGNIZER_STATE_IDLE, RecognizerState::Starting => Self::KILN_RECOGNIZER_STATE_STARTING, RecognizerState::Listening => Self::KILN_RECOGNIZER_STATE_LISTENING, RecognizerState::Hearing => Self::KILN_RECOGNIZER_STATE_HEARING, RecognizerState::Processing => Self::KILN_RECOGNIZER_STATE_PROCESSING } } }
+impl PartialEq<RecognizerState> for sys::kiln_recognizer_state { fn eq(&self, other: &RecognizerState) -> bool { *self == sys::kiln_recognizer_state::from(*other) } }
+impl From<sys::kiln_recognizer_state> for RecognizerState { fn from(v: sys::kiln_recognizer_state) -> Self { match v { sys::kiln_recognizer_state::KILN_RECOGNIZER_STATE_STARTING => RecognizerState::Starting, sys::kiln_recognizer_state::KILN_RECOGNIZER_STATE_LISTENING => RecognizerState::Listening, sys::kiln_recognizer_state::KILN_RECOGNIZER_STATE_HEARING => RecognizerState::Hearing, sys::kiln_recognizer_state::KILN_RECOGNIZER_STATE_PROCESSING => RecognizerState::Processing, _ => RecognizerState::Idle } } }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RemoteInputEditChoices { Auto, Disabled, Enabled }
 impl From<RemoteInputEditChoices> for sys::kiln_remote_input_edit_choices { fn from(v: RemoteInputEditChoices) -> Self { match v { RemoteInputEditChoices::Auto => Self::KILN_REMOTE_INPUT_EDIT_CHOICES_AUTO, RemoteInputEditChoices::Disabled => Self::KILN_REMOTE_INPUT_EDIT_CHOICES_DISABLED, RemoteInputEditChoices::Enabled => Self::KILN_REMOTE_INPUT_EDIT_CHOICES_ENABLED } } }
@@ -973,6 +1021,17 @@ impl PositionMethods for *mut sys::kiln_platform_position {
     fn bearing(self) -> Option<f32> { crate::given!(unsafe { sys::kiln_platform_position_bearing(self) }) }
     fn time_millis(self) -> i64 { unsafe { sys::kiln_platform_position_time_millis(self) } }
     fn provider(self) -> String { crate::from_c(unsafe { sys::kiln_platform_position_provider(self) }) }
+}
+/// What a `*mut sys::kiln_platform_heard` can do.
+pub trait HeardMethods: Copy {
+    fn best(self) -> String;
+    fn candidates(self) -> Vec<String>;
+    fn confidences(self) -> Vec<f32>;
+}
+impl HeardMethods for *mut sys::kiln_platform_heard {
+    fn best(self) -> String { crate::from_c(unsafe { sys::kiln_platform_heard_best(self) }) }
+    fn candidates(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_heard_candidates(self, items, capacity) }) }
+    fn confidences(self) -> Vec<f32> { crate::listed(|items, capacity| unsafe { sys::kiln_platform_heard_confidences(self, items, capacity) }) }
 }
 /// What a `*mut sys::kiln_platform_work_run` can do.
 pub trait WorkRunMethods: Copy {
@@ -1445,6 +1504,15 @@ impl DocumentMethods for *mut sys::kiln_platform_document {
     fn delete(self) -> bool { unsafe { sys::kiln_platform_document_delete(self) } }
     fn rename(self, name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_document_rename(self, keep.str(name.to_string())) } }
 }
+/// What a `*mut sys::kiln_platform_speech_voices` can do.
+pub trait SpeechVoicesMethods: Copy {
+    fn count(self) -> i32;
+    fn at(self, index: i32) -> *mut sys::kiln_platform_speech_voice;
+}
+impl SpeechVoicesMethods for *mut sys::kiln_platform_speech_voices {
+    fn count(self) -> i32 { unsafe { sys::kiln_platform_speech_voices_count(self) } }
+    fn at(self, index: i32) -> *mut sys::kiln_platform_speech_voice { unsafe { sys::kiln_platform_speech_voices_at(self, index) } }
+}
 /// What a `*mut sys::kiln_platform_settings` can do.
 pub trait SettingsMethods: Copy {
     fn is_loaded(self) -> bool;
@@ -1578,6 +1646,23 @@ pub trait DocumentListMethods: Copy {
 impl DocumentListMethods for *mut sys::kiln_platform_document_list {
     fn count(self) -> i32 { unsafe { sys::kiln_platform_document_list_count(self) } }
     fn at(self, index: i32) -> *mut sys::kiln_platform_document { unsafe { sys::kiln_platform_document_list_at(self, index) } }
+}
+/// What a `*mut sys::kiln_platform_speech_voice` can do.
+pub trait SpeechVoiceMethods: Copy {
+    fn name(self) -> String;
+    fn language(self) -> String;
+    fn quality(self) -> i32;
+    fn latency(self) -> i32;
+    fn requires_network(self) -> bool;
+    fn not_installed(self) -> bool;
+}
+impl SpeechVoiceMethods for *mut sys::kiln_platform_speech_voice {
+    fn name(self) -> String { crate::from_c(unsafe { sys::kiln_platform_speech_voice_name(self) }) }
+    fn language(self) -> String { crate::from_c(unsafe { sys::kiln_platform_speech_voice_language(self) }) }
+    fn quality(self) -> i32 { unsafe { sys::kiln_platform_speech_voice_quality(self) } }
+    fn latency(self) -> i32 { unsafe { sys::kiln_platform_speech_voice_latency(self) } }
+    fn requires_network(self) -> bool { unsafe { sys::kiln_platform_speech_voice_requires_network(self) } }
+    fn not_installed(self) -> bool { unsafe { sys::kiln_platform_speech_voice_not_installed(self) } }
 }
 /// What a `*mut sys::kiln_platform_settings_changes` can do.
 pub trait SettingsChangesMethods: Copy {
@@ -1791,6 +1876,19 @@ pub fn enter_picture_in_picture_with(params: impl Into<crate::platform_api::Pict
 pub fn enter_picture_in_picture() -> bool { unsafe { sys::kiln_platform_enter_picture_in_picture(null()) } }
 pub fn set_picture_in_picture(params: impl Into<crate::platform_api::PictureInPictureParams>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_set_picture_in_picture(keep.built(params)) } }
 pub fn is_in_picture_in_picture() -> bool { unsafe { sys::kiln_platform_is_in_picture_in_picture() } }
+pub fn say_with(speaker: crate::TextToSpeech, text: impl std::fmt::Display, options: impl Into<crate::platform_api::SpeechOptions>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_say(speaker.0, keep.str(text.to_string()), keep.built(options)) } }
+pub fn say(speaker: crate::TextToSpeech, text: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_say(speaker.0, keep.str(text.to_string()), null()) } }
+pub fn say_nothing_with(speaker: crate::TextToSpeech, duration_ms: i64, options: impl Into<crate::platform_api::SpeechOptions>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_say_nothing(speaker.0, duration_ms, keep.built(options)) } }
+pub fn say_nothing(speaker: crate::TextToSpeech, duration_ms: i64) -> bool { unsafe { sys::kiln_platform_say_nothing(speaker.0, duration_ms, null()) } }
+pub fn speech_voices_of(speaker: crate::TextToSpeech) -> *mut sys::kiln_platform_speech_voices { unsafe { sys::kiln_platform_speech_voices_of(speaker.0) } }
+pub fn set_speech_voice(speaker: crate::TextToSpeech, name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_set_speech_voice(speaker.0, keep.str(name.to_string())) } }
+pub fn speech_language_availability(speaker: crate::TextToSpeech, language: impl std::fmt::Display) -> sys::kiln_language_availability { let mut keep = Keep::default(); unsafe { sys::kiln_platform_speech_language_availability(speaker.0, keep.str(language.to_string())) } }
+pub fn speech_languages(speaker: crate::TextToSpeech) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_speech_languages(speaker.0, items, capacity) }) }
+pub fn default_speech_language(speaker: crate::TextToSpeech) -> String { crate::from_c(unsafe { sys::kiln_platform_default_speech_language(speaker.0) }) }
+pub fn speech_engine(speaker: crate::TextToSpeech) -> String { crate::from_c(unsafe { sys::kiln_platform_speech_engine(speaker.0) }) }
+pub fn set_speech_use(speaker: crate::TextToSpeech, r#use: impl Into<sys::kiln_platform_speech_use>) { unsafe { sys::kiln_platform_set_speech_use(speaker.0, r#use.into()) } }
+pub fn listen(recognizer: crate::SpeechRecognizer, options: impl Into<crate::platform_api::ListenOptions>, events: impl Into<crate::platform_api::ListenEvents>) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_listen(recognizer.0, keep.built(options), keep.built(events)) } }
+pub fn listening_state(recognizer: crate::SpeechRecognizer) -> sys::kiln_recognizer_state { unsafe { sys::kiln_platform_listening_state(recognizer.0) } }
 pub fn open_settings(name: impl std::fmt::Display) -> *mut sys::kiln_platform_settings { let mut keep = Keep::default(); unsafe { sys::kiln_platform_open_settings(keep.str(name.to_string())) } }
 pub fn open_stored_text_with(file_name: impl std::fmt::Display, initial: impl std::fmt::Display) -> *mut sys::kiln_platform_stored_text { let mut keep = Keep::default(); unsafe { sys::kiln_platform_open_stored_text(keep.str(file_name.to_string()), keep.str(initial.to_string())) } }
 pub fn open_stored_text(file_name: impl std::fmt::Display) -> *mut sys::kiln_platform_stored_text { let mut keep = Keep::default(); unsafe { sys::kiln_platform_open_stored_text(keep.str(file_name.to_string()), null()) } }

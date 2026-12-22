@@ -174,7 +174,7 @@ namespace kiln::foundation::platform {
     }
     void WorkRun::SetProgress(const std::vector<Extra>& progress) const { m_Context.SetProgress(ToData(progress)); }
     void WorkRun::Finish(work::Result::Kind kind, const std::vector<Extra>& output) {
-        rt::Dispatcher::Main().PostFromAnyThread([this, r = work::Result{ kind, ToData(output) }] {
+        rt::Dispatcher::Ui().PostFromAnyThread([this, r = work::Result{ kind, ToData(output) }] {
             const auto it = Runs().find(this);
             if (it == Runs().end()) return;
             const std::shared_ptr<WorkRun> self = std::move(it->second);

@@ -50,6 +50,11 @@ pub mod glass_api;
 pub mod playback { pub use crate::playback_api::*; }
 #[doc(hidden)]
 pub mod playback_api;
+/// All of the camera: every option, what a camera can do, pictures and recordings with everything
+/// they say, effects, frames to look at, and two cameras at once. See [`Camera`].
+pub mod capture { pub use crate::capture_api::*; }
+#[doc(hidden)]
+pub mod capture_api;
 /// Layouts that follow the window: a navigation bar or rail, lists beside their details, and
 /// screens over a back stack.
 pub mod adaptive { pub use crate::adaptive_api::*; }
@@ -1684,6 +1689,15 @@ pub fn keep_splash_screen(keep: bool) { unsafe { sys::kiln_keep_splash_screen(ke
 /// Log levels (android.util.Log priorities).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogLevel { Verbose = 2, Debug = 3, Info = 4, Warn = 5, Error = 6 }
+/// Runs `f` once on the main thread, soon and in the order given; from any thread. It is how a camera
+/// frame, a sound or work of the app's own sets a state. A remembered state goes away with its
+/// content: use one of [`State::for_app`] where `f` may run after that. What `f` takes along goes to
+/// the main thread with it, so it must not be shared with this one (an `Arc`, not an `Rc`).
+pub fn post(f: impl FnOnce() + 'static) {
+    let mut f = Some(f);
+    let run = move || if let Some(f) = f.take() { f() };
+    unsafe { sys::kiln_post(run.into_callback()) }
+}
 /// Writes to logcat on Android, stderr elsewhere. Below Info only for tags enabled with
 /// `setprop log.tag.<tag> D`.
 pub fn log(level: LogLevel, tag: &str, message: &str) {

@@ -224,6 +224,8 @@ LIBRARIES = [
                                              'Is24HourFormat': 'is_24_hour_format', 'fn_int_intent': 'fn_activity_result', 'fn_int_opt_string': 'fn_signed_in'}),
     Library('All of the player', 'kiln_playback', 'kiln::foundation::playback', 'kiln/foundation/playback', 'foundation/src', 'foundation/src/kiln/capi/PlaybackCApi', 'playback_api', elements=True,
             pre='kiln_playback_', rename={'CaptionStyle': 'caption_style'}),
+    Library('All of the camera', 'kiln_capture', 'kiln::foundation::capture', 'kiln/foundation/capture', 'foundation/src', 'foundation/src/kiln/capi/CaptureCApi', 'capture_api', elements=True,
+            pre='kiln_capture_', rename={'kiln::media::CameraViewPort': 'view_port', 'kiln::media::CameraResolutionOutput': 'camera_output'}),
     Library('Home screen widgets', 'kiln_widget', 'kiln::foundation::widgets', 'kiln/foundation/widgets', 'foundation/src', 'foundation/src/kiln/capi/WidgetCApi', 'widget_api', elements=True,
             all_elements=True, pre='kiln_widget_'),
     Library('Layouts that follow the window', 'kiln_adaptive', 'kiln::material3::adaptive::plain', 'kiln/material3/adaptive/plain', 'material3/src', 'material3/src/kiln/capi/AdaptiveCApi', 'adaptive_api',
@@ -302,6 +304,8 @@ RUST_POINTER_METHODS = {'is_null', 'offset', 'add', 'sub', 'read', 'write', 'rep
 RUST_OWN = {'Alignment', 'Arrangement', 'Modifier', 'Shape', 'TextFieldState', 'ScrollState', 'FocusRequester', 'TransitionState', 'TextStyle'}
 # Taken as the Rust types of handles.rs and scrolling.rs, or as raw pointers.
 # The core's own Rust types for what C gives a callback, or takes from it.
+RUST_RETURNED = {'kiln_camera*': 'crate::Camera', 'kiln_recording*': 'crate::Recording'}
+CPP_RETURNED = {'kiln_camera*': 'kpp::Camera', 'kiln_recording*': 'kpp::Camera::Recording'}
 RUST_GIVEN = {'kiln_draw_scope*': 'crate::DrawScope', 'kiln_measure_scope*': 'crate::MeasureScope', 'kiln_measurable*': 'crate::Measurable', 'kiln_placeable*': 'crate::Placeable',
               'kiln_placement_scope*': 'crate::PlacementScope', 'kiln_measure_result*': 'crate::MeasureResult', 'const kiln_intent*': 'crate::Intent'}
 RUST_HANDLES = {'kiln_anim_spec', 'kiln_window_insets', 'kiln_image_bitmap', 'kiln_image_vector', 'kiln_rounded_polygon', 'kiln_annotated_string',
@@ -592,6 +596,7 @@ class Generator:
 
     def enum(self, t):
         d = t.get_canonical().get_declaration()
+        d = d.get_definition() or d     # not the `enum class X;` before it
         q = qualname(d)
         if q == 'kiln::text::TextOverflow':
             return Mapping('kiln_text_overflow', lambda e: f'kiln::text::TextOverflow({e})', lambda e, o: f'kiln_text_overflow({e})')
@@ -1006,6 +1011,14 @@ class Generator:
             return Mapping('kiln_player*', lambda e: f'*{e}->player', None)
         if k == 'kiln::media::MediaSession':
             return Mapping('kiln_media_session*', lambda e: f'*{e}->session', None)
+        if k == 'kiln::foundation::capture::CameraSlot':
+            return Mapping('kiln_camera*', lambda e: f'*{e}', lambda e, o: f'static_cast<kiln_camera*>(&({e}))')
+        if k == 'kiln::media::Recording':       # C's to free, and the callers' of the other languages
+            return Mapping('kiln_recording*', lambda e: f'{e}->recording', lambda e, o: f'new kiln_recording{{ std::move({e}) }}')
+        if k == 'kiln::speech::TextToSpeech':
+            return Mapping('kiln_tts*', lambda e: f'*{e}->tts', None)
+        if k == 'kiln::speech::SpeechRecognizer':
+            return Mapping('kiln_speech_recognizer*', lambda e: f'*{e}->recognizer', None)
         if k == 'kiln::foundation::TextFieldState':
             return Mapping('kiln_text_field_state*', lambda e: f'*{e}->state', None)
         if k == 'kiln::foundation::ScrollState':
@@ -1826,6 +1839,11 @@ class Generator:
                 else:
                     body.append(f'unsafe {{ sys::{name}({", ".join(call_args)}) }}')
                     if listed:
+                        for i, a in enumerate(call_args):       # called more than once
+                            if m := re.match(r'(\w+)\.into\(\)$', a):
+                                to = re.search(rf'\b{m.group(1)}: impl Into<([\w:]+)>', ', '.join(decls)).group(1)
+                                body.insert(-1, f'let {m.group(1)}: {to} = {a};')
+                                call_args[i] = m.group(1)
                         body[-1] = f'crate::listed{"_texts" * (listed == "const char*")}(|items, capacity| unsafe {{ sys::{name}({", ".join(call_args + ["items", "capacity"])}) }})'
                         rt = f' -> Vec<{"String" if listed == "const char*" else rty(listed)}>'
                     elif name in self.optional_handles:
@@ -1847,6 +1865,9 @@ class Generator:
                         of = RUST_GIVEN.get(ret, 'crate::AlignmentLine')
                         body[-1] = f'{of}({body[-1]})'
                         rt = f' -> {of}'
+                    elif ret in RUST_RETURNED:
+                        body[-1] = f'{RUST_RETURNED[ret]}({body[-1]})'
+                        rt = f' -> {RUST_RETURNED[ret]}'
                     elif ret == 'const kiln_image_bitmap*':
                         body[-1] = f'crate::ImageBitmap::keep({body[-1]})'
                         rt = ' -> Option<crate::ImageBitmap>'
@@ -1997,7 +2018,7 @@ class Generator:
         d = d.replace(' ', '')
         if t.endswith('*'):
             return ('null()' if t.startswith('const ') else 'null_mut()'), '{}'
-        if t in self.cbs() or t == 'kiln_color' or t.startswith('kiln_opt_'):
+        if t in self.cbs() or t == 'kiln_color' or t.startswith('kiln_opt_') or t == 'kiln_key' and d == '{}' and LIB.name == 'kiln_capture':
             return 'Default::default()', '{}'
         if t == 'bool':
             return (d, d) if d in ('true', 'false') else None
@@ -2086,7 +2107,8 @@ class Generator:
     def rust_value(self, rty, cbs):
         """(C type) -> how Rust gives such a value: its type, and the C value made of it ({x}), which {keep} may hold."""
         structs = self.struct_fields()
-        handles = {'kiln_player*': 'crate::Player', 'kiln_media_session*': 'crate::MediaSession', 'kiln_text_field_state*': 'crate::TextFieldState', 'kiln_scroll_state*': 'crate::ScrollState',
+        handles = {'kiln_player*': 'crate::Player', 'kiln_media_session*': 'crate::MediaSession', 'kiln_camera*': 'crate::Camera', 'kiln_recording*': '&crate::Recording',
+                   'kiln_tts*': 'crate::TextToSpeech', 'kiln_speech_recognizer*': 'crate::SpeechRecognizer', 'kiln_text_field_state*': 'crate::TextFieldState', 'kiln_scroll_state*': 'crate::ScrollState',
                    'kiln_focus_requester*': 'crate::FocusRequester', 'kiln_transition_state*': 'crate::TransitionState',
                    'const kiln_alignment_line*': 'crate::AlignmentLine', 'const kiln_modifier*': 'Modifier', **RUST_GIVEN,
                    'const kiln_path*': '&crate::Path', 'kiln_path*': '&mut crate::Path'}
@@ -2535,6 +2557,8 @@ class Generator:
                 return 'std::optional<std::string>', f'kpp::detail::Opt({expr})'
             if r == 'const char*':
                 return 'std::string', f'std::string({expr} ? {expr} : "")'.replace(f'{expr} ? {expr}', f'kpp::detail::Nz({expr})').replace(' : "")', ')')
+            if r in CPP_RETURNED:
+                return CPP_RETURNED[r], f'{CPP_RETURNED[r]}({expr})'
             if r == 'const kiln_image_bitmap*':
                 return 'kpp::ImageBitmap', f'kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>({expr}))'
             if r == 'const kiln_text_layout_result*':

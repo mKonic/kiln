@@ -230,7 +230,7 @@ namespace kiln::foundation::widgets {
         }
         // Lets it go, and wakes what waits for it.
         template<typename T> void Release(T* of, rt::Channel<bool> T::*done) {
-            rt::Dispatcher::Main().PostFromAnyThread([of, done] {
+            rt::Dispatcher::Ui().PostFromAnyThread([of, done] {
                 const auto it = Held<T>().find(of);
                 if (it == Held<T>().end()) return;
                 const std::shared_ptr<T> self = std::move(it->second);
