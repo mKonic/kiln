@@ -14,13 +14,17 @@ extern "C" {
 
 /* Handles */
 typedef struct kiln_platform_activity_launcher kiln_platform_activity_launcher;
+typedef struct kiln_platform_alarm_list kiln_platform_alarm_list;
 typedef struct kiln_platform_authenticated kiln_platform_authenticated;
 typedef struct kiln_platform_authenticator kiln_platform_authenticator;
+typedef struct kiln_platform_back_gesture kiln_platform_back_gesture;
 typedef struct kiln_platform_browser_session kiln_platform_browser_session;
 typedef struct kiln_platform_camera_app kiln_platform_camera_app;
 typedef struct kiln_platform_channel_info kiln_platform_channel_info;
+typedef struct kiln_platform_clip kiln_platform_clip;
 typedef struct kiln_platform_credential_answer kiln_platform_credential_answer;
 typedef struct kiln_platform_credential_manager kiln_platform_credential_manager;
+typedef struct kiln_platform_device kiln_platform_device;
 typedef struct kiln_platform_document kiln_platform_document;
 typedef struct kiln_platform_document_list kiln_platform_document_list;
 typedef struct kiln_platform_grants kiln_platform_grants;
@@ -29,10 +33,20 @@ typedef struct kiln_platform_permission_launcher kiln_platform_permission_launch
 typedef struct kiln_platform_picked kiln_platform_picked;
 typedef struct kiln_platform_picker kiln_platform_picker;
 typedef struct kiln_platform_position kiln_platform_position;
+typedef struct kiln_platform_screen kiln_platform_screen;
+typedef struct kiln_platform_settings kiln_platform_settings;
+typedef struct kiln_platform_settings_changes kiln_platform_settings_changes;
 typedef struct kiln_platform_shared_with_app kiln_platform_shared_with_app;
 typedef struct kiln_platform_shortcut_list kiln_platform_shortcut_list;
 typedef struct kiln_platform_shown_notifications kiln_platform_shown_notifications;
 typedef struct kiln_platform_sign_in_page kiln_platform_sign_in_page;
+typedef struct kiln_platform_stored_text kiln_platform_stored_text;
+typedef struct kiln_platform_surroundings kiln_platform_surroundings;
+typedef struct kiln_platform_typed_input kiln_platform_typed_input;
+typedef struct kiln_platform_work_chain kiln_platform_work_chain;
+typedef struct kiln_platform_work_list kiln_platform_work_list;
+typedef struct kiln_platform_work_run kiln_platform_work_run;
+typedef struct kiln_platform_work_values kiln_platform_work_values;
 /* Opaque objects: from one call, back into another; valid until the outermost callback returns. */
 /* One that is kept for longer: free it when done. */
 
@@ -48,6 +62,10 @@ typedef struct kiln_custom_content_action kiln_custom_content_action;
 typedef struct kiln_custom_tabs_options kiln_custom_tabs_options;
 typedef struct kiln_custom_tab_color_scheme_params kiln_custom_tab_color_scheme_params;
 typedef struct kiln_platform_browser_events kiln_platform_browser_events;
+typedef struct kiln_view_configuration kiln_view_configuration;
+typedef struct kiln_platform_typed_input_options kiln_platform_typed_input_options;
+typedef struct kiln_platform_place kiln_platform_place;
+typedef struct kiln_platform_back_gesture_options kiln_platform_back_gesture_options;
 typedef struct kiln_notification_audio_attributes kiln_notification_audio_attributes;
 typedef struct kiln_notification_channel kiln_notification_channel;
 typedef struct kiln_remote_input kiln_remote_input;
@@ -70,12 +88,18 @@ typedef struct kiln_app_shortcut kiln_app_shortcut;
 typedef struct kiln_platform_authentication_events kiln_platform_authentication_events;
 typedef struct kiln_picture_in_picture_action kiln_picture_in_picture_action;
 typedef struct kiln_picture_in_picture_params kiln_picture_in_picture_params;
+typedef struct kiln_key_gen_spec kiln_key_gen_spec;
+typedef struct kiln_platform_work kiln_platform_work;
+typedef struct kiln_platform_work_filter kiln_platform_work_filter;
+typedef struct kiln_accessibility_service_state kiln_accessibility_service_state;
 typedef struct kiln_platform_vibration_step kiln_platform_vibration_step;
 typedef struct kiln_pick_visual_media_request kiln_pick_visual_media_request;
 typedef struct kiln_prefetch_options kiln_prefetch_options;
 typedef struct kiln_auth_tab_options kiln_auth_tab_options;
 typedef struct kiln_platform_other_credential_option kiln_platform_other_credential_option;
 typedef struct kiln_platform_credentials_wanted kiln_platform_credentials_wanted;
+typedef struct kiln_platform_text_toolbar_entries kiln_platform_text_toolbar_entries;
+typedef struct kiln_system_bar_style kiln_system_bar_style;
 typedef struct kiln_prompt_content_item kiln_prompt_content_item;
 typedef struct kiln_prompt_content_view kiln_prompt_content_view;
 typedef struct kiln_fallback kiln_fallback;
@@ -120,15 +144,73 @@ typedef enum kiln_crypto_object_mode {
     KILN_CRYPTO_OBJECT_MODE_ENCRYPT = 0,
     KILN_CRYPTO_OBJECT_MODE_DECRYPT = 1,
 } kiln_crypto_object_mode;
+typedef enum kiln_existing_work_policy {
+    KILN_EXISTING_WORK_POLICY_REPLACE = 0,
+    KILN_EXISTING_WORK_POLICY_KEEP = 1,
+    KILN_EXISTING_WORK_POLICY_APPEND = 2,
+    KILN_EXISTING_WORK_POLICY_APPEND_OR_REPLACE = 3,
+    KILN_EXISTING_WORK_POLICY_UPDATE = 4,
+} kiln_existing_work_policy;
 typedef enum kiln_fallback_kind {
     KILN_FALLBACK_KIND_DEVICE_CREDENTIAL = 0,
     KILN_FALLBACK_KIND_CUSTOM_OPTION = 1,
 } kiln_fallback_kind;
+typedef enum kiln_focus_direction {
+    KILN_FOCUS_DIRECTION_NEXT = 1,
+    KILN_FOCUS_DIRECTION_PREVIOUS = 2,
+    KILN_FOCUS_DIRECTION_LEFT = 3,
+    KILN_FOCUS_DIRECTION_RIGHT = 4,
+    KILN_FOCUS_DIRECTION_UP = 5,
+    KILN_FOCUS_DIRECTION_DOWN = 6,
+    KILN_FOCUS_DIRECTION_ENTER = 7,
+    KILN_FOCUS_DIRECTION_EXIT = 8,
+} kiln_focus_direction;
 typedef enum kiln_group_alert_behavior {
     KILN_GROUP_ALERT_BEHAVIOR_ALL = 0,
     KILN_GROUP_ALERT_BEHAVIOR_SUMMARY = 1,
     KILN_GROUP_ALERT_BEHAVIOR_CHILDREN = 2,
 } kiln_group_alert_behavior;
+typedef enum kiln_haptic_feedback_type {
+    KILN_HAPTIC_FEEDBACK_TYPE_CONFIRM = 16,
+    KILN_HAPTIC_FEEDBACK_TYPE_CONTEXT_CLICK = 6,
+    KILN_HAPTIC_FEEDBACK_TYPE_GESTURE_END = 13,
+    KILN_HAPTIC_FEEDBACK_TYPE_GESTURE_THRESHOLD_ACTIVATE = 23,
+    KILN_HAPTIC_FEEDBACK_TYPE_KEYBOARD_TAP = 3,
+    KILN_HAPTIC_FEEDBACK_TYPE_LONG_PRESS = 0,
+    KILN_HAPTIC_FEEDBACK_TYPE_REJECT = 17,
+    KILN_HAPTIC_FEEDBACK_TYPE_SEGMENT_FREQUENT_TICK = 27,
+    KILN_HAPTIC_FEEDBACK_TYPE_SEGMENT_TICK = 26,
+    KILN_HAPTIC_FEEDBACK_TYPE_TEXT_HANDLE_MOVE = 9,
+    KILN_HAPTIC_FEEDBACK_TYPE_TOGGLE_OFF = 22,
+    KILN_HAPTIC_FEEDBACK_TYPE_TOGGLE_ON = 21,
+    KILN_HAPTIC_FEEDBACK_TYPE_VIRTUAL_KEY = 1,
+} kiln_haptic_feedback_type;
+typedef enum kiln_insets_type {
+    KILN_INSETS_TYPE_STATUS_BARS = 0,
+    KILN_INSETS_TYPE_NAVIGATION_BARS = 1,
+    KILN_INSETS_TYPE_CAPTION_BAR = 2,
+    KILN_INSETS_TYPE_IME = 3,
+    KILN_INSETS_TYPE_DISPLAY_CUTOUT = 4,
+    KILN_INSETS_TYPE_SYSTEM_GESTURES = 5,
+    KILN_INSETS_TYPE_MANDATORY_SYSTEM_GESTURES = 6,
+    KILN_INSETS_TYPE_TAPPABLE_ELEMENT = 7,
+    KILN_INSETS_TYPE_WATERFALL = 8,
+    KILN_INSETS_TYPE_COUNT = 9,
+} kiln_insets_type;
+typedef enum kiln_key_gen_spec_algorithm {
+    KILN_KEY_GEN_SPEC_ALGORITHM_AES = 0,
+    KILN_KEY_GEN_SPEC_ALGORITHM_EC = 1,
+    KILN_KEY_GEN_SPEC_ALGORITHM_RSA = 2,
+    KILN_KEY_GEN_SPEC_ALGORITHM_HMAC_SHA256 = 3,
+} kiln_key_gen_spec_algorithm;
+typedef enum kiln_network_type {
+    KILN_NETWORK_TYPE_NOT_REQUIRED = 0,
+    KILN_NETWORK_TYPE_CONNECTED = 1,
+    KILN_NETWORK_TYPE_UNMETERED = 2,
+    KILN_NETWORK_TYPE_NOT_ROAMING = 3,
+    KILN_NETWORK_TYPE_METERED = 4,
+    KILN_NETWORK_TYPE_TEMPORARILY_UNMETERED = 5,
+} kiln_network_type;
 typedef enum kiln_notification_metric_kind {
     KILN_NOTIFICATION_METRIC_KIND_INT = 0,
     KILN_NOTIFICATION_METRIC_KIND_FLOAT = 1,
@@ -143,6 +225,10 @@ typedef enum kiln_notification_visibility {
     KILN_NOTIFICATION_VISIBILITY_PRIVATE = 0,
     KILN_NOTIFICATION_VISIBILITY_PUBLIC = 1,
 } kiln_notification_visibility;
+typedef enum kiln_platform_bars_behavior {
+    KILN_PLATFORM_BARS_BEHAVIOR_DEFAULT = 1,
+    KILN_PLATFORM_BARS_BEHAVIOR_SHOWN_FOR_A_MOMENT_BY_SWIPE = 2,
+} kiln_platform_bars_behavior;
 typedef enum kiln_prompt_content_item_kind {
     KILN_PROMPT_CONTENT_ITEM_KIND_PLAIN_TEXT = 0,
     KILN_PROMPT_CONTENT_ITEM_KIND_BULLETED_TEXT = 1,
@@ -156,6 +242,11 @@ typedef enum kiln_remote_input_edit_choices {
     KILN_REMOTE_INPUT_EDIT_CHOICES_DISABLED = 1,
     KILN_REMOTE_INPUT_EDIT_CHOICES_ENABLED = 2,
 } kiln_remote_input_edit_choices;
+typedef enum kiln_result_kind {
+    KILN_RESULT_KIND_SUCCESS = 0,
+    KILN_RESULT_KIND_FAILURE = 1,
+    KILN_RESULT_KIND_RETRY = 2,
+} kiln_result_kind;
 typedef enum kiln_semantic_action {
     KILN_SEMANTIC_ACTION_NONE = 0,
     KILN_SEMANTIC_ACTION_REPLY = 1,
@@ -176,6 +267,32 @@ typedef enum kiln_semantic_style {
     KILN_SEMANTIC_STYLE_CAUTION = 3,
     KILN_SEMANTIC_STYLE_DANGER = 4,
 } kiln_semantic_style;
+typedef enum kiln_system_bar_style_mode {
+    KILN_SYSTEM_BAR_STYLE_MODE_AUTO = 0,
+    KILN_SYSTEM_BAR_STYLE_MODE_DARK = 1,
+    KILN_SYSTEM_BAR_STYLE_MODE_LIGHT = 2,
+} kiln_system_bar_style_mode;
+typedef enum kiln_ui_media_scope_keyboard_kind {
+    KILN_UI_MEDIA_SCOPE_KEYBOARD_KIND_PHYSICAL = 0,
+    KILN_UI_MEDIA_SCOPE_KEYBOARD_KIND_VIRTUAL = 1,
+    KILN_UI_MEDIA_SCOPE_KEYBOARD_KIND_NONE = 2,
+} kiln_ui_media_scope_keyboard_kind;
+typedef enum kiln_ui_media_scope_pointer_precision {
+    KILN_UI_MEDIA_SCOPE_POINTER_PRECISION_FINE = 0,
+    KILN_UI_MEDIA_SCOPE_POINTER_PRECISION_COARSE = 1,
+    KILN_UI_MEDIA_SCOPE_POINTER_PRECISION_BLUNT = 2,
+    KILN_UI_MEDIA_SCOPE_POINTER_PRECISION_NONE = 3,
+} kiln_ui_media_scope_pointer_precision;
+typedef enum kiln_ui_media_scope_viewing_distance {
+    KILN_UI_MEDIA_SCOPE_VIEWING_DISTANCE_NEAR = 0,
+    KILN_UI_MEDIA_SCOPE_VIEWING_DISTANCE_MEDIUM = 1,
+    KILN_UI_MEDIA_SCOPE_VIEWING_DISTANCE_FAR = 2,
+} kiln_ui_media_scope_viewing_distance;
+typedef enum kiln_update_result {
+    KILN_UPDATE_RESULT_NOT_APPLIED = 0,
+    KILN_UPDATE_RESULT_APPLIED_IMMEDIATELY = 1,
+    KILN_UPDATE_RESULT_APPLIED_FOR_NEXT_RUN = 2,
+} kiln_update_result;
 typedef enum kiln_vibration_effect_primitive {
     KILN_VIBRATION_EFFECT_PRIMITIVE_PRIMITIVE_CLICK = 1,
     KILN_VIBRATION_EFFECT_PRIMITIVE_PRIMITIVE_THUD = 2,
@@ -186,6 +303,14 @@ typedef enum kiln_vibration_effect_primitive {
     KILN_VIBRATION_EFFECT_PRIMITIVE_PRIMITIVE_TICK = 7,
     KILN_VIBRATION_EFFECT_PRIMITIVE_PRIMITIVE_LOW_TICK = 8,
 } kiln_vibration_effect_primitive;
+typedef enum kiln_work_info_state {
+    KILN_WORK_INFO_STATE_ENQUEUED = 0,
+    KILN_WORK_INFO_STATE_RUNNING = 1,
+    KILN_WORK_INFO_STATE_SUCCEEDED = 2,
+    KILN_WORK_INFO_STATE_FAILED = 3,
+    KILN_WORK_INFO_STATE_BLOCKED = 4,
+    KILN_WORK_INFO_STATE_CANCELLED = 5,
+} kiln_work_info_state;
 
 /* Lists handed to callbacks (valid during the call) */
 
@@ -194,13 +319,19 @@ typedef struct kiln_platform_fn_activity_result { void (*call)(void* user, int32
 typedef struct kiln_platform_fn_authenticated { void (*call)(void* user, kiln_platform_authenticated* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_authenticated;
 typedef struct kiln_platform_fn_credential_answer { void (*call)(void* user, kiln_platform_credential_answer* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_credential_answer;
 typedef struct kiln_platform_fn_grants { void (*call)(void* user, kiln_platform_grants* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_grants;
+typedef struct kiln_platform_fn_ime_action { void (*call)(void* user, kiln_ime_action a0); void* user; void (*drop)(void* user); } kiln_platform_fn_ime_action;
 typedef struct kiln_platform_fn_int_int { void (*call)(void* user, int32_t a0, int32_t a1); void* user; void (*drop)(void* user); } kiln_platform_fn_int_int;
 typedef struct kiln_platform_fn_int_string { void (*call)(void* user, int32_t a0, const char* a1); void* user; void (*drop)(void* user); } kiln_platform_fn_int_string;
 typedef struct kiln_platform_fn_int_string_bool { void (*call)(void* user, int32_t a0, const char* a1, bool a2); void* user; void (*drop)(void* user); } kiln_platform_fn_int_string_bool;
 typedef struct kiln_platform_fn_notification_answer { void (*call)(void* user, kiln_platform_notification_answer* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_notification_answer;
 typedef struct kiln_platform_fn_picked { void (*call)(void* user, kiln_platform_picked* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_picked;
 typedef struct kiln_platform_fn_position { void (*call)(void* user, kiln_platform_position* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_position;
+typedef struct kiln_platform_fn_settings_changes { void (*call)(void* user, kiln_platform_settings_changes* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_settings_changes;
 typedef struct kiln_platform_fn_signed_in { void (*call)(void* user, int32_t a0, const char* a1); void* user; void (*drop)(void* user); } kiln_platform_fn_signed_in;
+typedef struct kiln_platform_fn_string_int { void (*call)(void* user, const char* a0, int32_t a1); void* user; void (*drop)(void* user); } kiln_platform_fn_string_int;
+typedef struct kiln_platform_fn_string_to_string { const char* (*call)(void* user, const char* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_string_to_string;
+typedef struct kiln_platform_fn_work_list { void (*call)(void* user, kiln_platform_work_list* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_work_list;
+typedef struct kiln_platform_fn_work_run { void (*call)(void* user, kiln_platform_work_run* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_work_run;
 
 /* Nested optionals: set false keeps the default; set with value NULL is none. */
 
@@ -358,6 +489,55 @@ struct kiln_platform_browser_events {
     kiln_fn_bool on_session_ended;
 };
 KILN_API void kiln_platform_browser_events_init(kiln_platform_browser_events* s);
+struct kiln_view_configuration {
+    size_t size;
+    int64_t long_press_timeout_millis;
+    int64_t double_tap_timeout_millis;
+    int64_t double_tap_min_time_millis;
+    int64_t tap_timeout_millis;
+    float touch_slop;
+    float handwriting_slop;
+    float handwriting_gesture_line_margin;
+    float minimum_touch_target_size;
+    float maximum_fling_velocity;
+    float minimum_fling_velocity;
+    float scroll_friction;
+    float vertical_scroll_factor;
+    float horizontal_scroll_factor;
+};
+KILN_API void kiln_view_configuration_init(kiln_view_configuration* s);
+struct kiln_platform_typed_input_options {
+    size_t size;
+    kiln_keyboard_type keyboard;
+    kiln_ime_action action;
+    kiln_capitalization capitalization;
+    bool auto_correct;
+    bool single_line;
+    kiln_platform_fn_string_int on_text;
+    kiln_platform_fn_string_int on_composing;
+    kiln_platform_fn_int_int on_compose_again;
+    kiln_fn on_composed;
+    kiln_platform_fn_int_int on_delete;
+    kiln_platform_fn_int_int on_select;
+    kiln_platform_fn_ime_action on_action;
+};
+KILN_API void kiln_platform_typed_input_options_init(kiln_platform_typed_input_options* s);
+struct kiln_platform_place {
+    size_t size;
+    const char* title;
+    const char* url;
+};
+KILN_API void kiln_platform_place_init(kiln_platform_place* s);
+struct kiln_platform_back_gesture_options {
+    size_t size;
+    bool enabled;
+    kiln_fn on_back;
+    kiln_fn on_cancelled;
+    const kiln_platform_place* current;   /* NULL: the default */
+    const kiln_platform_place* before;   /* NULL: the default */
+    size_t before_count;
+};
+KILN_API void kiln_platform_back_gesture_options_init(kiln_platform_back_gesture_options* s);
 struct kiln_notification_audio_attributes {
     size_t size;
     int32_t usage;
@@ -692,6 +872,71 @@ struct kiln_picture_in_picture_params {
     int32_t expanded_aspect_height;
 };
 KILN_API void kiln_picture_in_picture_params_init(kiln_picture_in_picture_params* s);
+struct kiln_key_gen_spec {
+    size_t size;
+    kiln_key_gen_spec_algorithm algorithm;
+    int32_t key_size;
+    int32_t purposes;
+    const char* const* block_modes;   /* NULL: the default */
+    size_t block_modes_count;
+    const char* const* encryption_paddings;   /* NULL: the default */
+    size_t encryption_paddings_count;
+    const char* const* digests;   /* NULL: the default */
+    size_t digests_count;
+    const char* const* signature_paddings;   /* NULL: the default */
+    size_t signature_paddings_count;
+    bool user_authentication_required;
+    int32_t user_authentication_timeout_seconds;
+    int32_t user_authentication_types;
+    bool invalidated_by_biometric_enrollment;
+    bool unlocked_device_required;
+    bool is_strong_box_backed;
+};
+KILN_API void kiln_key_gen_spec_init(kiln_key_gen_spec* s);
+struct kiln_platform_work {
+    size_t size;
+    const char* worker;
+    const kiln_platform_extra* input;   /* NULL: the default */
+    size_t input_count;
+    const char* const* tags;   /* NULL: the default */
+    size_t tags_count;
+    kiln_network_type network;
+    bool requires_charging;
+    bool requires_device_idle;
+    bool requires_battery_not_low;
+    bool requires_storage_not_low;
+    const char* const* content_uris;   /* NULL: the default */
+    size_t content_uris_count;
+    int64_t initial_delay_millis;
+    bool linear_backoff;
+    int64_t backoff_delay_millis;
+    int64_t repeat_interval_millis;
+    int64_t flex_millis;
+    bool expedited;
+    bool drop_when_over_quota;
+    bool collect_inputs;
+    int64_t keep_results_for_at_least_millis;
+};
+KILN_API void kiln_platform_work_init(kiln_platform_work* s);
+struct kiln_platform_work_filter {
+    size_t size;
+    const char* const* ids;   /* NULL: the default */
+    size_t ids_count;
+    const char* const* names;   /* NULL: the default */
+    size_t names_count;
+    const char* const* tags;   /* NULL: the default */
+    size_t tags_count;
+    bool unfinished_only;
+};
+KILN_API void kiln_platform_work_filter_init(kiln_platform_work_filter* s);
+struct kiln_accessibility_service_state {
+    size_t size;
+    bool enabled;
+    bool touch_exploration;
+    bool switch_access;
+    bool voice_access;
+};
+KILN_API void kiln_accessibility_service_state_init(kiln_accessibility_service_state* s);
 struct kiln_platform_vibration_step {
     size_t size;
     kiln_vibration_effect_primitive primitive;
@@ -752,6 +997,22 @@ struct kiln_platform_credentials_wanted {
     bool prefer_immediately_available;
 };
 KILN_API void kiln_platform_credentials_wanted_init(kiln_platform_credentials_wanted* s);
+struct kiln_platform_text_toolbar_entries {
+    size_t size;
+    kiln_fn on_copy;
+    kiln_fn on_paste;
+    kiln_fn on_cut;
+    kiln_fn on_select_all;
+    kiln_fn on_autofill;
+};
+KILN_API void kiln_platform_text_toolbar_entries_init(kiln_platform_text_toolbar_entries* s);
+struct kiln_system_bar_style {
+    size_t size;
+    kiln_system_bar_style_mode mode;
+    kiln_color light_scrim;
+    kiln_color dark_scrim;
+};
+KILN_API void kiln_system_bar_style_init(kiln_system_bar_style* s);
 struct kiln_prompt_content_item {
     size_t size;
     kiln_prompt_content_item_kind kind;
@@ -830,6 +1091,33 @@ KILN_API const char* kiln_platform_browser_package(void);
 KILN_API kiln_platform_browser_session* kiln_platform_remember_browser_session(kiln_key key, const kiln_platform_browser_events* events, const char* package_name);
 KILN_API kiln_platform_sign_in_page* kiln_platform_remember_sign_in_page(kiln_key key, kiln_platform_fn_signed_in on_result);
 KILN_API kiln_platform_credential_manager* kiln_platform_remember_credential_manager(kiln_key key);
+/* Screen.h */
+KILN_API kiln_platform_device* kiln_platform_current_device(void);
+KILN_API kiln_platform_surroundings* kiln_platform_current_surroundings(void);
+KILN_API bool kiln_platform_is_window_focused(void);
+KILN_API kiln_int_size kiln_platform_window_size(void);
+KILN_API bool kiln_platform_is_in_multi_window_mode(void);
+KILN_API bool kiln_platform_is_24_hour_format(void);
+KILN_API bool kiln_platform_is_television(void);
+KILN_API size_t kiln_platform_current_locales(const char** items, size_t capacity);
+KILN_API void kiln_platform_with_locales(kiln_key key, const char* const* language_tags, size_t language_tags_count, kiln_fn content);
+KILN_API void kiln_platform_current_density(kiln_density* out);
+KILN_API void kiln_platform_with_density(kiln_key key, const kiln_density* density, kiln_fn content);
+KILN_API kiln_layout_direction kiln_platform_current_layout_direction(void);
+KILN_API void kiln_platform_with_layout_direction(kiln_key key, kiln_layout_direction direction, kiln_fn content);
+KILN_API void kiln_platform_current_touch_settings(kiln_view_configuration* out);
+KILN_API void kiln_platform_with_touch_settings(kiln_key key, const kiln_view_configuration* settings, kiln_fn content);
+KILN_API void kiln_platform_with_links_opened_by(kiln_key key, kiln_fn_str open, kiln_fn content);
+KILN_API void kiln_platform_current_accessibility_services(kiln_accessibility_service_state* out);
+KILN_API int64_t kiln_platform_recommended_timeout_millis(int64_t millis, bool has_icons, bool has_text, bool has_controls);
+KILN_API kiln_platform_screen* kiln_platform_remember_screen(kiln_key key);
+KILN_API void kiln_platform_secure_window(kiln_key key, bool secure);
+KILN_API void kiln_platform_keep_item(kiln_key key, bool kept);
+KILN_API void kiln_platform_on_trim_memory(kiln_key key, kiln_fn_int callback);
+KILN_API void kiln_platform_report_drawn_when(kiln_fn_to_bool ready);
+KILN_API void kiln_platform_report_drawn(void);
+KILN_API kiln_platform_typed_input* kiln_platform_remember_typed_input(kiln_key key, const kiln_platform_typed_input_options* options);
+KILN_API kiln_platform_back_gesture* kiln_platform_remember_back_gesture(kiln_key key, const kiln_platform_back_gesture_options* options);
 /* Services.h */
 KILN_API bool kiln_platform_create_channel(const kiln_notification_channel* channel);
 KILN_API void kiln_platform_delete_channel(const char* id);
@@ -867,6 +1155,25 @@ KILN_API kiln_platform_document* kiln_platform_document_at(const char* uri_or_pa
 KILN_API bool kiln_platform_enter_picture_in_picture(const kiln_picture_in_picture_params* params);
 KILN_API bool kiln_platform_set_picture_in_picture(const kiln_picture_in_picture_params* params);
 KILN_API bool kiln_platform_is_in_picture_in_picture(void);
+/* Storage.h */
+KILN_API kiln_platform_settings* kiln_platform_open_settings(const char* name);
+KILN_API kiln_platform_stored_text* kiln_platform_open_stored_text(const char* file_name, const char* initial);
+KILN_API size_t kiln_platform_secret_names(const char* store, const char** items, size_t capacity);
+KILN_API bool kiln_platform_secrets_are_kept(const char* store);
+KILN_API bool kiln_platform_make_key(const char* alias, const kiln_key_gen_spec* spec);
+KILN_API bool kiln_platform_delete_key(const char* alias);
+KILN_API bool kiln_platform_has_key(const char* alias);
+KILN_API size_t kiln_platform_public_key(const char* alias, uint8_t* items, size_t capacity);
+KILN_API void kiln_platform_register_work(const char* name, kiln_platform_fn_work_run run);
+KILN_API kiln_platform_work_chain* kiln_platform_begin_work(const kiln_platform_work* first, size_t first_count, const char* unique_name, kiln_existing_work_policy policy);
+KILN_API const char* kiln_platform_start_work(const kiln_platform_work* work, const char* unique_name, kiln_existing_work_policy policy);
+KILN_API kiln_update_result kiln_platform_update_work(const char* id, const kiln_platform_work* work);
+KILN_API void kiln_platform_cancel_work_by_id(const char* id);
+KILN_API void kiln_platform_cancel_work_by_tag(const char* tag);
+KILN_API void kiln_platform_prune_work(void);
+KILN_API kiln_platform_work_list* kiln_platform_find_work(const kiln_platform_work_filter* filter);
+KILN_API void kiln_platform_on_work(kiln_key key, const kiln_platform_work_filter* filter, kiln_platform_fn_work_list callback);
+KILN_API kiln_platform_alarm_list* kiln_platform_pending_alarms(void);
 /* kiln_platform_picked */
 KILN_API int32_t kiln_platform_picked_count(const kiln_platform_picked* self);
 KILN_API const char* kiln_platform_picked_uri(const kiln_platform_picked* self, int32_t index);
@@ -896,6 +1203,27 @@ KILN_API kiln_opt_float kiln_platform_position_speed(const kiln_platform_positio
 KILN_API kiln_opt_float kiln_platform_position_bearing(const kiln_platform_position* self);
 KILN_API int64_t kiln_platform_position_time_millis(const kiln_platform_position* self);
 KILN_API const char* kiln_platform_position_provider(const kiln_platform_position* self);
+/* kiln_platform_work_run */
+KILN_API const char* kiln_platform_work_run_id(const kiln_platform_work_run* self);
+KILN_API const char* kiln_platform_work_run_name(const kiln_platform_work_run* self);
+KILN_API size_t kiln_platform_work_run_tags(const kiln_platform_work_run* self, const char** items, size_t capacity);
+KILN_API kiln_platform_work_values* kiln_platform_work_run_input(const kiln_platform_work_run* self);
+KILN_API int32_t kiln_platform_work_run_attempt(const kiln_platform_work_run* self);
+KILN_API size_t kiln_platform_work_run_changed_uris(const kiln_platform_work_run* self, const char** items, size_t capacity);
+KILN_API void kiln_platform_work_run_set_progress(const kiln_platform_work_run* self, const kiln_platform_extra* progress, size_t progress_count);
+KILN_API bool kiln_platform_work_run_is_stopped(const kiln_platform_work_run* self);
+KILN_API void kiln_platform_work_run_finish(kiln_platform_work_run* self, kiln_result_kind result, const kiln_platform_extra* output, size_t output_count);
+/* kiln_platform_work_list */
+KILN_API int32_t kiln_platform_work_list_count(const kiln_platform_work_list* self);
+KILN_API const char* kiln_platform_work_list_id(const kiln_platform_work_list* self, int32_t index);
+KILN_API const char* kiln_platform_work_list_name(const kiln_platform_work_list* self, int32_t index);
+KILN_API kiln_work_info_state kiln_platform_work_list_state(const kiln_platform_work_list* self, int32_t index);
+KILN_API size_t kiln_platform_work_list_tags(const kiln_platform_work_list* self, int32_t index, const char** items, size_t capacity);
+KILN_API int32_t kiln_platform_work_list_attempts(const kiln_platform_work_list* self, int32_t index);
+KILN_API kiln_platform_work_values* kiln_platform_work_list_progress(const kiln_platform_work_list* self, int32_t index);
+KILN_API kiln_platform_work_values* kiln_platform_work_list_output(const kiln_platform_work_list* self, int32_t index);
+KILN_API int64_t kiln_platform_work_list_next_time_millis(const kiln_platform_work_list* self, int32_t index);
+KILN_API int32_t kiln_platform_work_list_stop_reason(const kiln_platform_work_list* self, int32_t index);
 /* kiln_platform_activity_launcher */
 KILN_API bool kiln_platform_activity_launcher_launch(kiln_platform_activity_launcher* self, const kiln_platform_activity_request* request);
 /* kiln_platform_picker */
@@ -935,6 +1263,70 @@ KILN_API void kiln_platform_credential_manager_get(kiln_platform_credential_mana
 KILN_API void kiln_platform_credential_manager_save_password(kiln_platform_credential_manager* self, const char* user_id, const char* password, kiln_platform_fn_credential_answer done);
 KILN_API void kiln_platform_credential_manager_create_passkey(kiln_platform_credential_manager* self, const char* json, bool prefer_immediately_available, kiln_platform_fn_credential_answer done);
 KILN_API void kiln_platform_credential_manager_clear(kiln_platform_credential_manager* self, kiln_fn done);
+/* kiln_platform_device */
+KILN_API float kiln_platform_device_font_scale(const kiln_platform_device* self);
+KILN_API int32_t kiln_platform_device_density_dpi(const kiln_platform_device* self);
+KILN_API int32_t kiln_platform_device_width_dp(const kiln_platform_device* self);
+KILN_API int32_t kiln_platform_device_height_dp(const kiln_platform_device* self);
+KILN_API int32_t kiln_platform_device_smallest_width_dp(const kiln_platform_device* self);
+KILN_API bool kiln_platform_device_is_landscape(const kiln_platform_device* self);
+KILN_API bool kiln_platform_device_is_dark(const kiln_platform_device* self);
+KILN_API bool kiln_platform_device_is_round(const kiln_platform_device* self);
+KILN_API bool kiln_platform_device_has_wide_colors(const kiln_platform_device* self);
+KILN_API bool kiln_platform_device_is_hdr(const kiln_platform_device* self);
+KILN_API int32_t kiln_platform_device_rotation(const kiln_platform_device* self);
+KILN_API int32_t kiln_platform_device_ui_mode(const kiln_platform_device* self);
+KILN_API int32_t kiln_platform_device_keyboard(const kiln_platform_device* self);
+KILN_API int32_t kiln_platform_device_touchscreen(const kiln_platform_device* self);
+KILN_API int32_t kiln_platform_device_navigation(const kiln_platform_device* self);
+/* kiln_platform_surroundings */
+KILN_API float kiln_platform_surroundings_window_width(const kiln_platform_surroundings* self);
+KILN_API float kiln_platform_surroundings_window_height(const kiln_platform_surroundings* self);
+KILN_API kiln_ui_media_scope_pointer_precision kiln_platform_surroundings_pointer(const kiln_platform_surroundings* self);
+KILN_API kiln_ui_media_scope_keyboard_kind kiln_platform_surroundings_keyboard(const kiln_platform_surroundings* self);
+KILN_API kiln_ui_media_scope_viewing_distance kiln_platform_surroundings_distance(const kiln_platform_surroundings* self);
+KILN_API bool kiln_platform_surroundings_has_microphone(const kiln_platform_surroundings* self);
+KILN_API bool kiln_platform_surroundings_has_camera(const kiln_platform_surroundings* self);
+KILN_API bool kiln_platform_surroundings_is_tabletop(const kiln_platform_surroundings* self);
+KILN_API int32_t kiln_platform_surroundings_fold_count(const kiln_platform_surroundings* self);
+KILN_API bool kiln_platform_surroundings_fold_is_half_opened(const kiln_platform_surroundings* self, int32_t index);
+KILN_API bool kiln_platform_surroundings_fold_is_horizontal(const kiln_platform_surroundings* self, int32_t index);
+/* kiln_platform_screen */
+KILN_API void kiln_platform_screen_copy(kiln_platform_screen* self, const char* text, const char* label);
+KILN_API void kiln_platform_screen_copy_html(kiln_platform_screen* self, const char* html, const char* text);
+KILN_API void kiln_platform_screen_copy_uri(kiln_platform_screen* self, const char* uri, const char* text);
+KILN_API void kiln_platform_screen_clear_clipboard(kiln_platform_screen* self);
+KILN_API bool kiln_platform_screen_can_paste(const kiln_platform_screen* self);
+KILN_API kiln_platform_clip* kiln_platform_screen_paste(const kiln_platform_screen* self);
+KILN_API void kiln_platform_screen_clear_focus(kiln_platform_screen* self, bool force);
+KILN_API bool kiln_platform_screen_move_focus(kiln_platform_screen* self, kiln_focus_direction direction);
+KILN_API void kiln_platform_screen_show_keyboard(kiln_platform_screen* self);
+KILN_API void kiln_platform_screen_hide_keyboard(kiln_platform_screen* self);
+KILN_API bool kiln_platform_screen_is_touched(const kiln_platform_screen* self);
+KILN_API bool kiln_platform_screen_stop_being_touched(kiln_platform_screen* self);
+KILN_API void kiln_platform_screen_feel(kiln_platform_screen* self, kiln_haptic_feedback_type type);
+KILN_API void kiln_platform_screen_play_click_sound(kiln_platform_screen* self);
+KILN_API void kiln_platform_screen_open_uri(kiln_platform_screen* self, const char* uri);
+KILN_API void kiln_platform_screen_save_autofill(kiln_platform_screen* self);
+KILN_API void kiln_platform_screen_drop_autofill(kiln_platform_screen* self);
+KILN_API void kiln_platform_screen_show_text_toolbar(kiln_platform_screen* self, kiln_rect rect, const kiln_platform_text_toolbar_entries* entries);
+KILN_API void kiln_platform_screen_hide_text_toolbar(kiln_platform_screen* self);
+KILN_API void kiln_platform_screen_style_system_bars(kiln_platform_screen* self, const kiln_system_bar_style* status, const kiln_system_bar_style* navigation);
+KILN_API void kiln_platform_screen_set_system_bar_icons(kiln_platform_screen* self, bool dark_status_icons, bool dark_navigation_icons);
+KILN_API void kiln_platform_screen_show_system_bars(kiln_platform_screen* self);
+KILN_API void kiln_platform_screen_hide_system_bars(kiln_platform_screen* self, kiln_platform_bars_behavior behavior);
+KILN_API void kiln_platform_screen_set_insets_visible(kiln_platform_screen* self, kiln_insets_type type, bool visible);
+/* kiln_platform_typed_input */
+KILN_API void kiln_platform_typed_input_start(kiln_platform_typed_input* self);
+KILN_API void kiln_platform_typed_input_stop(kiln_platform_typed_input* self);
+KILN_API bool kiln_platform_typed_input_is_active(const kiln_platform_typed_input* self);
+KILN_API void kiln_platform_typed_input_set_text(kiln_platform_typed_input* self, const char* text, int32_t selection_start, int32_t selection_end, int32_t composing_start, int32_t composing_end);
+KILN_API void kiln_platform_typed_input_restart(kiln_platform_typed_input* self);
+/* kiln_platform_back_gesture */
+KILN_API bool kiln_platform_back_gesture_in_progress(const kiln_platform_back_gesture* self);
+KILN_API float kiln_platform_back_gesture_progress(const kiln_platform_back_gesture* self);
+KILN_API kiln_swipe_edge kiln_platform_back_gesture_edge(const kiln_platform_back_gesture* self);
+KILN_API kiln_offset kiln_platform_back_gesture_touch(const kiln_platform_back_gesture* self);
 /* kiln_platform_channel_info */
 KILN_API const char* kiln_platform_channel_info_id(const kiln_platform_channel_info* self);
 KILN_API const char* kiln_platform_channel_info_name(const kiln_platform_channel_info* self);
@@ -977,6 +1369,35 @@ KILN_API kiln_platform_document* kiln_platform_document_create_file(const kiln_p
 KILN_API kiln_platform_document* kiln_platform_document_create_folder(const kiln_platform_document* self, const char* name);
 KILN_API bool kiln_platform_document_delete(const kiln_platform_document* self);
 KILN_API bool kiln_platform_document_rename(kiln_platform_document* self, const char* name);
+/* kiln_platform_settings */
+KILN_API bool kiln_platform_settings_is_loaded(const kiln_platform_settings* self);
+KILN_API size_t kiln_platform_settings_names(const kiln_platform_settings* self, const char** items, size_t capacity);
+KILN_API bool kiln_platform_settings_has(const kiln_platform_settings* self, const char* name);
+KILN_API size_t kiln_platform_settings_texts(const kiln_platform_settings* self, const char* name, const char** items, size_t capacity);
+KILN_API size_t kiln_platform_settings_bytes(const kiln_platform_settings* self, const char* name, uint8_t* items, size_t capacity);
+KILN_API void kiln_platform_settings_edit(kiln_platform_settings* self, kiln_platform_fn_settings_changes change, kiln_fn_bool saved);
+/* kiln_platform_stored_text */
+KILN_API bool kiln_platform_stored_text_is_loaded(const kiln_platform_stored_text* self);
+KILN_API const char* kiln_platform_stored_text_text(const kiln_platform_stored_text* self);
+KILN_API void kiln_platform_stored_text_update(kiln_platform_stored_text* self, kiln_platform_fn_string_to_string change, kiln_fn_bool saved);
+/* kiln_platform_work_chain */
+KILN_API kiln_platform_work_chain* kiln_platform_work_chain_then(const kiln_platform_work_chain* self, const kiln_platform_work* next, size_t next_count);
+KILN_API size_t kiln_platform_work_chain_ids(const kiln_platform_work_chain* self, const char** items, size_t capacity);
+KILN_API void kiln_platform_work_chain_enqueue(const kiln_platform_work_chain* self);
+/* kiln_platform_alarm_list */
+KILN_API int32_t kiln_platform_alarm_list_count(const kiln_platform_alarm_list* self);
+KILN_API const char* kiln_platform_alarm_list_name(const kiln_platform_alarm_list* self, int32_t index);
+KILN_API int64_t kiln_platform_alarm_list_time_millis(const kiln_platform_alarm_list* self, int32_t index);
+KILN_API const char* kiln_platform_alarm_list_payload(const kiln_platform_alarm_list* self, int32_t index);
+KILN_API bool kiln_platform_alarm_list_is_exact(const kiln_platform_alarm_list* self, int32_t index);
+/* kiln_platform_work_values */
+KILN_API size_t kiln_platform_work_values_names(const kiln_platform_work_values* self, const char** items, size_t capacity);
+KILN_API const char* kiln_platform_work_values_text(const kiln_platform_work_values* self, const char* name);
+KILN_API int64_t kiln_platform_work_values_number(const kiln_platform_work_values* self, const char* name, int64_t otherwise);
+KILN_API double kiln_platform_work_values_real(const kiln_platform_work_values* self, const char* name, double otherwise);
+KILN_API bool kiln_platform_work_values_flag(const kiln_platform_work_values* self, const char* name, bool otherwise);
+KILN_API size_t kiln_platform_work_values_texts(const kiln_platform_work_values* self, const char* name, const char** items, size_t capacity);
+KILN_API size_t kiln_platform_work_values_bytes(const kiln_platform_work_values* self, const char* name, uint8_t* items, size_t capacity);
 /* kiln_platform_credential_answer */
 KILN_API bool kiln_platform_credential_answer_is_ok(const kiln_platform_credential_answer* self);
 KILN_API const char* kiln_platform_credential_answer_kind(const kiln_platform_credential_answer* self);
@@ -986,9 +1407,32 @@ KILN_API const char* kiln_platform_credential_answer_passkey_json(const kiln_pla
 KILN_API const char* kiln_platform_credential_answer_text(const kiln_platform_credential_answer* self, const char* name);
 KILN_API const char* kiln_platform_credential_answer_error_type(const kiln_platform_credential_answer* self);
 KILN_API const char* kiln_platform_credential_answer_error_message(const kiln_platform_credential_answer* self);
+/* kiln_platform_clip */
+KILN_API const char* kiln_platform_clip_text(const kiln_platform_clip* self);
+KILN_API const char* kiln_platform_clip_html(const kiln_platform_clip* self);
+KILN_API const char* kiln_platform_clip_url(const kiln_platform_clip* self);
+KILN_API const char* kiln_platform_clip_label(const kiln_platform_clip* self);
+KILN_API bool kiln_platform_clip_has(const kiln_platform_clip* self, const char* mime_type);
+KILN_API int32_t kiln_platform_clip_count(const kiln_platform_clip* self);
+KILN_API const char* kiln_platform_clip_item_text(const kiln_platform_clip* self, int32_t index);
+KILN_API const char* kiln_platform_clip_item_uri(const kiln_platform_clip* self, int32_t index);
 /* kiln_platform_document_list */
 KILN_API int32_t kiln_platform_document_list_count(const kiln_platform_document_list* self);
 KILN_API kiln_platform_document* kiln_platform_document_list_at(const kiln_platform_document_list* self, int32_t index);
+/* kiln_platform_settings_changes */
+KILN_API bool kiln_platform_settings_changes_has(const kiln_platform_settings_changes* self, const char* name);
+KILN_API const char* kiln_platform_settings_changes_text(const kiln_platform_settings_changes* self, const char* name);
+KILN_API int64_t kiln_platform_settings_changes_number(const kiln_platform_settings_changes* self, const char* name, int64_t otherwise);
+KILN_API double kiln_platform_settings_changes_real(const kiln_platform_settings_changes* self, const char* name, double otherwise);
+KILN_API bool kiln_platform_settings_changes_flag(const kiln_platform_settings_changes* self, const char* name, bool otherwise);
+KILN_API void kiln_platform_settings_changes_set_text(kiln_platform_settings_changes* self, const char* name, const char* value);
+KILN_API void kiln_platform_settings_changes_set_number(kiln_platform_settings_changes* self, const char* name, int64_t value);
+KILN_API void kiln_platform_settings_changes_set_real(kiln_platform_settings_changes* self, const char* name, double value);
+KILN_API void kiln_platform_settings_changes_set_flag(kiln_platform_settings_changes* self, const char* name, bool value);
+KILN_API void kiln_platform_settings_changes_set_texts(kiln_platform_settings_changes* self, const char* name, const char* const* values, size_t values_count);
+KILN_API void kiln_platform_settings_changes_set_bytes(kiln_platform_settings_changes* self, const char* name, const uint8_t* value, size_t value_count);
+KILN_API void kiln_platform_settings_changes_remove(kiln_platform_settings_changes* self, const char* name);
+KILN_API void kiln_platform_settings_changes_clear(kiln_platform_settings_changes* self);
 
 #ifdef __cplusplus
 }

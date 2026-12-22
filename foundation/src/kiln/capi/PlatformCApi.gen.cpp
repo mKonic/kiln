@@ -5,19 +5,25 @@
 
 #include "kiln/foundation/platform/Browser.h"
 #include "kiln/foundation/platform/Launchers.h"
+#include "kiln/foundation/platform/Screen.h"
 #include "kiln/foundation/platform/Services.h"
+#include "kiln/foundation/platform/Storage.h"
 
 #include <optional>
 #include <type_traits>
 
 struct kiln_platform_activity_launcher : kiln::capi::Handle<kiln::foundation::platform::ActivityLauncher> {};
+struct kiln_platform_alarm_list : kiln::capi::Handle<kiln::foundation::platform::AlarmList> {};
 struct kiln_platform_authenticated : kiln::capi::Handle<kiln::foundation::platform::Authenticated> {};
 struct kiln_platform_authenticator : kiln::capi::Handle<kiln::foundation::platform::Authenticator> {};
+struct kiln_platform_back_gesture : kiln::capi::Handle<kiln::foundation::platform::BackGesture> {};
 struct kiln_platform_browser_session : kiln::capi::Handle<kiln::foundation::platform::BrowserSession> {};
 struct kiln_platform_camera_app : kiln::capi::Handle<kiln::foundation::platform::CameraApp> {};
 struct kiln_platform_channel_info : kiln::capi::Handle<kiln::foundation::platform::ChannelInfo> {};
+struct kiln_platform_clip : kiln::capi::Handle<kiln::foundation::platform::Clip> {};
 struct kiln_platform_credential_answer : kiln::capi::Handle<kiln::foundation::platform::CredentialAnswer> {};
 struct kiln_platform_credential_manager : kiln::capi::Handle<kiln::foundation::platform::CredentialManager> {};
+struct kiln_platform_device : kiln::capi::Handle<kiln::foundation::platform::Device> {};
 struct kiln_platform_document : kiln::capi::Handle<kiln::foundation::platform::Document> {};
 struct kiln_platform_document_list : kiln::capi::Handle<kiln::foundation::platform::DocumentList> {};
 struct kiln_platform_grants : kiln::capi::Handle<kiln::foundation::platform::Grants> {};
@@ -26,10 +32,20 @@ struct kiln_platform_permission_launcher : kiln::capi::Handle<kiln::foundation::
 struct kiln_platform_picked : kiln::capi::Handle<kiln::foundation::platform::Picked> {};
 struct kiln_platform_picker : kiln::capi::Handle<kiln::foundation::platform::Picker> {};
 struct kiln_platform_position : kiln::capi::Handle<kiln::foundation::platform::Position> {};
+struct kiln_platform_screen : kiln::capi::Handle<kiln::foundation::platform::Screen> {};
+struct kiln_platform_settings : kiln::capi::Handle<kiln::foundation::platform::Settings> {};
+struct kiln_platform_settings_changes : kiln::capi::Handle<kiln::foundation::platform::SettingsChanges> {};
 struct kiln_platform_shared_with_app : kiln::capi::Handle<kiln::foundation::platform::SharedWithApp> {};
 struct kiln_platform_shortcut_list : kiln::capi::Handle<kiln::foundation::platform::ShortcutList> {};
 struct kiln_platform_shown_notifications : kiln::capi::Handle<kiln::foundation::platform::ShownNotifications> {};
 struct kiln_platform_sign_in_page : kiln::capi::Handle<kiln::foundation::platform::SignInPage> {};
+struct kiln_platform_stored_text : kiln::capi::Handle<kiln::foundation::platform::StoredText> {};
+struct kiln_platform_surroundings : kiln::capi::Handle<kiln::foundation::platform::Surroundings> {};
+struct kiln_platform_typed_input : kiln::capi::Handle<kiln::foundation::platform::TypedInput> {};
+struct kiln_platform_work_chain : kiln::capi::Handle<kiln::foundation::platform::WorkChain> {};
+struct kiln_platform_work_list : kiln::capi::Handle<kiln::foundation::platform::WorkList> {};
+struct kiln_platform_work_run : kiln::capi::Handle<kiln::foundation::platform::WorkRun> {};
+struct kiln_platform_work_values : kiln::capi::Handle<kiln::foundation::platform::WorkValues> {};
 
 namespace {
 
@@ -66,6 +82,21 @@ namespace {
 [[maybe_unused]] kiln::foundation::platform::BrowserEvents ToCpp(const kiln_platform_browser_events* c);
 [[maybe_unused]] void FromCpp(const kiln::foundation::platform::BrowserEvents& v, kiln_platform_browser_events* out, bool defaults = false);
 [[maybe_unused]] const kiln_platform_browser_events* FromCppTransient(const kiln::foundation::platform::BrowserEvents& v);
+[[maybe_unused]] kiln::ui::Density ToCpp(const kiln_density* c);
+[[maybe_unused]] void FromCpp(const kiln::ui::Density& v, kiln_density* out, bool defaults = false);
+[[maybe_unused]] const kiln_density* FromCppTransient(const kiln::ui::Density& v);
+[[maybe_unused]] kiln::ui::ViewConfiguration ToCpp(const kiln_view_configuration* c);
+[[maybe_unused]] void FromCpp(const kiln::ui::ViewConfiguration& v, kiln_view_configuration* out, bool defaults = false);
+[[maybe_unused]] const kiln_view_configuration* FromCppTransient(const kiln::ui::ViewConfiguration& v);
+[[maybe_unused]] kiln::foundation::platform::TypedInputOptions ToCpp(const kiln_platform_typed_input_options* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::platform::TypedInputOptions& v, kiln_platform_typed_input_options* out, bool defaults = false);
+[[maybe_unused]] const kiln_platform_typed_input_options* FromCppTransient(const kiln::foundation::platform::TypedInputOptions& v);
+[[maybe_unused]] kiln::foundation::platform::Place ToCpp(const kiln_platform_place* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::platform::Place& v, kiln_platform_place* out, bool defaults = false);
+[[maybe_unused]] const kiln_platform_place* FromCppTransient(const kiln::foundation::platform::Place& v);
+[[maybe_unused]] kiln::foundation::platform::BackGestureOptions ToCpp(const kiln_platform_back_gesture_options* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::platform::BackGestureOptions& v, kiln_platform_back_gesture_options* out, bool defaults = false);
+[[maybe_unused]] const kiln_platform_back_gesture_options* FromCppTransient(const kiln::foundation::platform::BackGestureOptions& v);
 [[maybe_unused]] kiln::ui::NotificationAudioAttributes ToCpp(const kiln_notification_audio_attributes* c);
 [[maybe_unused]] void FromCpp(const kiln::ui::NotificationAudioAttributes& v, kiln_notification_audio_attributes* out, bool defaults = false);
 [[maybe_unused]] const kiln_notification_audio_attributes* FromCppTransient(const kiln::ui::NotificationAudioAttributes& v);
@@ -135,6 +166,18 @@ namespace {
 [[maybe_unused]] kiln::ui::PictureInPictureParams ToCpp(const kiln_picture_in_picture_params* c);
 [[maybe_unused]] void FromCpp(const kiln::ui::PictureInPictureParams& v, kiln_picture_in_picture_params* out, bool defaults = false);
 [[maybe_unused]] const kiln_picture_in_picture_params* FromCppTransient(const kiln::ui::PictureInPictureParams& v);
+[[maybe_unused]] kiln::security::KeyGenSpec ToCpp(const kiln_key_gen_spec* c);
+[[maybe_unused]] void FromCpp(const kiln::security::KeyGenSpec& v, kiln_key_gen_spec* out, bool defaults = false);
+[[maybe_unused]] const kiln_key_gen_spec* FromCppTransient(const kiln::security::KeyGenSpec& v);
+[[maybe_unused]] kiln::foundation::platform::Work ToCpp(const kiln_platform_work* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::platform::Work& v, kiln_platform_work* out, bool defaults = false);
+[[maybe_unused]] const kiln_platform_work* FromCppTransient(const kiln::foundation::platform::Work& v);
+[[maybe_unused]] kiln::foundation::platform::WorkFilter ToCpp(const kiln_platform_work_filter* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::platform::WorkFilter& v, kiln_platform_work_filter* out, bool defaults = false);
+[[maybe_unused]] const kiln_platform_work_filter* FromCppTransient(const kiln::foundation::platform::WorkFilter& v);
+[[maybe_unused]] kiln::ui::AccessibilityServiceState ToCpp(const kiln_accessibility_service_state* c);
+[[maybe_unused]] void FromCpp(const kiln::ui::AccessibilityServiceState& v, kiln_accessibility_service_state* out, bool defaults = false);
+[[maybe_unused]] const kiln_accessibility_service_state* FromCppTransient(const kiln::ui::AccessibilityServiceState& v);
 [[maybe_unused]] kiln::foundation::platform::VibrationStep ToCpp(const kiln_platform_vibration_step* c);
 [[maybe_unused]] void FromCpp(const kiln::foundation::platform::VibrationStep& v, kiln_platform_vibration_step* out, bool defaults = false);
 [[maybe_unused]] const kiln_platform_vibration_step* FromCppTransient(const kiln::foundation::platform::VibrationStep& v);
@@ -153,6 +196,12 @@ namespace {
 [[maybe_unused]] kiln::foundation::platform::CredentialsWanted ToCpp(const kiln_platform_credentials_wanted* c);
 [[maybe_unused]] void FromCpp(const kiln::foundation::platform::CredentialsWanted& v, kiln_platform_credentials_wanted* out, bool defaults = false);
 [[maybe_unused]] const kiln_platform_credentials_wanted* FromCppTransient(const kiln::foundation::platform::CredentialsWanted& v);
+[[maybe_unused]] kiln::foundation::platform::TextToolbarEntries ToCpp(const kiln_platform_text_toolbar_entries* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::platform::TextToolbarEntries& v, kiln_platform_text_toolbar_entries* out, bool defaults = false);
+[[maybe_unused]] const kiln_platform_text_toolbar_entries* FromCppTransient(const kiln::foundation::platform::TextToolbarEntries& v);
+[[maybe_unused]] kiln::ui::SystemBarStyle ToCpp(const kiln_system_bar_style* c);
+[[maybe_unused]] void FromCpp(const kiln::ui::SystemBarStyle& v, kiln_system_bar_style* out, bool defaults = false);
+[[maybe_unused]] const kiln_system_bar_style* FromCppTransient(const kiln::ui::SystemBarStyle& v);
 [[maybe_unused]] kiln::ui::PromptContentItem ToCpp(const kiln_prompt_content_item* c);
 [[maybe_unused]] void FromCpp(const kiln::ui::PromptContentItem& v, kiln_prompt_content_item* out, bool defaults = false);
 [[maybe_unused]] const kiln_prompt_content_item* FromCppTransient(const kiln::ui::PromptContentItem& v);
@@ -175,11 +224,20 @@ namespace {
 void CallCpp_kiln_platform_fn_int_int(void*, int32_t, int32_t);
 [[maybe_unused]] kiln::Function<void (int, const std::basic_string<char> &, bool)> ToCpp_kiln_platform_fn_int_string_bool(kiln_platform_fn_int_string_bool f);
 [[maybe_unused]] kiln::Function<void (int, const std::optional<std::basic_string<char>> &)> ToCpp_kiln_platform_fn_signed_in(kiln_platform_fn_signed_in f);
+[[maybe_unused]] kiln::Function<bool ()> ToCpp_kiln_fn_to_bool(kiln_fn_to_bool f);
+bool CallCpp_kiln_fn_to_bool(void*);
+[[maybe_unused]] kiln::Function<void (const std::basic_string<char> &, int)> ToCpp_kiln_platform_fn_string_int(kiln_platform_fn_string_int f);
+[[maybe_unused]] kiln::Function<void (kiln::ui::ImeAction)> ToCpp_kiln_platform_fn_ime_action(kiln_platform_fn_ime_action f);
+void CallCpp_kiln_platform_fn_ime_action(void*, kiln_ime_action);
 [[maybe_unused]] kiln::Function<void (const kiln::foundation::platform::NotificationAnswer &)> ToCpp_kiln_platform_fn_notification_answer(kiln_platform_fn_notification_answer f);
 [[maybe_unused]] kiln::Function<void (const kiln::foundation::platform::Authenticated &)> ToCpp_kiln_platform_fn_authenticated(kiln_platform_fn_authenticated f);
 [[maybe_unused]] kiln::Function<void (int, const std::basic_string<char> &)> ToCpp_kiln_platform_fn_int_string(kiln_platform_fn_int_string f);
 [[maybe_unused]] kiln::Function<void (const kiln::foundation::platform::Position &)> ToCpp_kiln_platform_fn_position(kiln_platform_fn_position f);
+[[maybe_unused]] kiln::Function<void (kiln::foundation::platform::WorkRun &)> ToCpp_kiln_platform_fn_work_run(kiln_platform_fn_work_run f);
+[[maybe_unused]] kiln::Function<void (const kiln::foundation::platform::WorkList &)> ToCpp_kiln_platform_fn_work_list(kiln_platform_fn_work_list f);
 [[maybe_unused]] kiln::Function<void (kiln::foundation::platform::CredentialAnswer)> ToCpp_kiln_platform_fn_credential_answer(kiln_platform_fn_credential_answer f);
+[[maybe_unused]] kiln::Function<void (kiln::foundation::platform::SettingsChanges &)> ToCpp_kiln_platform_fn_settings_changes(kiln_platform_fn_settings_changes f);
+[[maybe_unused]] kiln::Function<std::basic_string<char> (const std::basic_string<char> &)> ToCpp_kiln_platform_fn_string_to_string(kiln_platform_fn_string_to_string f);
 
 kiln::Function<void (int, const kiln::ui::Intent *)> ToCpp_kiln_platform_fn_activity_result(kiln_platform_fn_activity_result f) {
     auto o = kiln::capi::Own(f);
@@ -194,8 +252,8 @@ kiln::Function<void (const kiln::foundation::platform::Picked &)> ToCpp_kiln_pla
     if (!o) return {};
     return [o](const kiln::foundation::platform::Picked & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h12 = kiln::capi::HandleTo<kiln_platform_picked>(x0);
-        o->f.call(o->f.user, h12);
+        auto* h24 = kiln::capi::HandleTo<kiln_platform_picked>(x0);
+        o->f.call(o->f.user, h24);
     };
 }
 kiln::Function<void (const kiln::foundation::platform::Grants &)> ToCpp_kiln_platform_fn_grants(kiln_platform_fn_grants f) {
@@ -203,8 +261,8 @@ kiln::Function<void (const kiln::foundation::platform::Grants &)> ToCpp_kiln_pla
     if (!o) return {};
     return [o](const kiln::foundation::platform::Grants & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h13 = kiln::capi::HandleTo<kiln_platform_grants>(x0);
-        o->f.call(o->f.user, h13);
+        auto* h25 = kiln::capi::HandleTo<kiln_platform_grants>(x0);
+        o->f.call(o->f.user, h25);
     };
 }
 kiln::Function<void (int, int)> ToCpp_kiln_platform_fn_int_int(kiln_platform_fn_int_int f) {
@@ -232,13 +290,40 @@ kiln::Function<void (int, const std::optional<std::basic_string<char>> &)> ToCpp
         o->f.call(o->f.user, int32_t(x0), ((x1) ? kiln::capi::TransientString(*(x1)) : nullptr));
     };
 }
+kiln::Function<bool ()> ToCpp_kiln_fn_to_bool(kiln_fn_to_bool f) {
+    if (f.call == CallCpp_kiln_fn_to_bool && !f.drop) return *static_cast<kiln::Function<bool ()>*>(f.user);
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o]() -> bool {
+        kiln::capi::CallbackScope scope;
+        auto r = o->f.call(o->f.user);
+        return r;
+    };
+}
+kiln::Function<void (const std::basic_string<char> &, int)> ToCpp_kiln_platform_fn_string_int(kiln_platform_fn_string_int f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](const std::basic_string<char> & x0, int x1) -> void {
+        kiln::capi::CallbackScope scope;
+        o->f.call(o->f.user, kiln::capi::TransientString(std::string(x0)), int32_t(x1));
+    };
+}
+kiln::Function<void (kiln::ui::ImeAction)> ToCpp_kiln_platform_fn_ime_action(kiln_platform_fn_ime_action f) {
+    if (f.call == CallCpp_kiln_platform_fn_ime_action && !f.drop) return *static_cast<kiln::Function<void (kiln::ui::ImeAction)>*>(f.user);
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::ui::ImeAction x0) -> void {
+        kiln::capi::CallbackScope scope;
+        o->f.call(o->f.user, kiln_ime_action(x0));
+    };
+}
 kiln::Function<void (const kiln::foundation::platform::NotificationAnswer &)> ToCpp_kiln_platform_fn_notification_answer(kiln_platform_fn_notification_answer f) {
     auto o = kiln::capi::Own(f);
     if (!o) return {};
     return [o](const kiln::foundation::platform::NotificationAnswer & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h14 = kiln::capi::HandleTo<kiln_platform_notification_answer>(x0);
-        o->f.call(o->f.user, h14);
+        auto* h26 = kiln::capi::HandleTo<kiln_platform_notification_answer>(x0);
+        o->f.call(o->f.user, h26);
     };
 }
 kiln::Function<void (const kiln::foundation::platform::Authenticated &)> ToCpp_kiln_platform_fn_authenticated(kiln_platform_fn_authenticated f) {
@@ -246,8 +331,8 @@ kiln::Function<void (const kiln::foundation::platform::Authenticated &)> ToCpp_k
     if (!o) return {};
     return [o](const kiln::foundation::platform::Authenticated & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h15 = kiln::capi::HandleTo<kiln_platform_authenticated>(x0);
-        o->f.call(o->f.user, h15);
+        auto* h27 = kiln::capi::HandleTo<kiln_platform_authenticated>(x0);
+        o->f.call(o->f.user, h27);
     };
 }
 kiln::Function<void (int, const std::basic_string<char> &)> ToCpp_kiln_platform_fn_int_string(kiln_platform_fn_int_string f) {
@@ -263,8 +348,26 @@ kiln::Function<void (const kiln::foundation::platform::Position &)> ToCpp_kiln_p
     if (!o) return {};
     return [o](const kiln::foundation::platform::Position & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h16 = kiln::capi::HandleTo<kiln_platform_position>(x0);
-        o->f.call(o->f.user, h16);
+        auto* h28 = kiln::capi::HandleTo<kiln_platform_position>(x0);
+        o->f.call(o->f.user, h28);
+    };
+}
+kiln::Function<void (kiln::foundation::platform::WorkRun &)> ToCpp_kiln_platform_fn_work_run(kiln_platform_fn_work_run f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::foundation::platform::WorkRun & x0) -> void {
+        kiln::capi::CallbackScope scope;
+        auto* h29 = kiln::capi::HandleTo<kiln_platform_work_run>(x0);
+        o->f.call(o->f.user, h29);
+    };
+}
+kiln::Function<void (const kiln::foundation::platform::WorkList &)> ToCpp_kiln_platform_fn_work_list(kiln_platform_fn_work_list f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](const kiln::foundation::platform::WorkList & x0) -> void {
+        kiln::capi::CallbackScope scope;
+        auto* h30 = kiln::capi::HandleTo<kiln_platform_work_list>(x0);
+        o->f.call(o->f.user, h30);
     };
 }
 kiln::Function<void (kiln::foundation::platform::CredentialAnswer)> ToCpp_kiln_platform_fn_credential_answer(kiln_platform_fn_credential_answer f) {
@@ -272,8 +375,26 @@ kiln::Function<void (kiln::foundation::platform::CredentialAnswer)> ToCpp_kiln_p
     if (!o) return {};
     return [o](kiln::foundation::platform::CredentialAnswer x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h17 = kiln::capi::HandleTo<kiln_platform_credential_answer>(x0);
-        o->f.call(o->f.user, h17);
+        auto* h31 = kiln::capi::HandleTo<kiln_platform_credential_answer>(x0);
+        o->f.call(o->f.user, h31);
+    };
+}
+kiln::Function<void (kiln::foundation::platform::SettingsChanges &)> ToCpp_kiln_platform_fn_settings_changes(kiln_platform_fn_settings_changes f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::foundation::platform::SettingsChanges & x0) -> void {
+        kiln::capi::CallbackScope scope;
+        auto* h32 = kiln::capi::HandleTo<kiln_platform_settings_changes>(x0);
+        o->f.call(o->f.user, h32);
+    };
+}
+kiln::Function<std::basic_string<char> (const std::basic_string<char> &)> ToCpp_kiln_platform_fn_string_to_string(kiln_platform_fn_string_to_string f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](const std::basic_string<char> & x0) -> std::basic_string<char> {
+        kiln::capi::CallbackScope scope;
+        auto r = o->f.call(o->f.user, kiln::capi::TransientString(std::string(x0)));
+        return kiln::capi::ToString(r);
     };
 }
 void CallCpp_kiln_platform_fn_int_int(void* u, int32_t a0, int32_t a1) {
@@ -295,6 +416,51 @@ void CallCpp_kiln_platform_fn_int_int(void* u, int32_t a0, int32_t a1) {
     auto kept = std::make_shared<kiln::Function<void (int, int)>>(std::move(fn));
     c.user = kept.get();
     c.call = CallCpp_kiln_platform_fn_int_int;
+    kiln::capi::KeepTransient(std::move(kept));
+    return c;
+}
+bool CallCpp_kiln_fn_to_bool(void* u) {
+    using F = kiln::Function<bool ()>;
+    const auto r = (*static_cast<F*>(u))();
+    return bool(r);
+}
+[[maybe_unused]] kiln_fn_to_bool FromCpp_kiln_fn_to_bool(kiln::Function<bool ()> fn) {
+    using F = kiln::Function<bool ()>;
+    kiln_fn_to_bool c{};
+    if (!fn) return c;
+    c.user = new F(std::move(fn));
+    c.call = CallCpp_kiln_fn_to_bool;
+    c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_fn_to_bool Lend_kiln_fn_to_bool(kiln::Function<bool ()> fn) {
+    kiln_fn_to_bool c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<bool ()>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_fn_to_bool;
+    kiln::capi::KeepTransient(std::move(kept));
+    return c;
+}
+void CallCpp_kiln_platform_fn_ime_action(void* u, kiln_ime_action a0) {
+    using F = kiln::Function<void (kiln::ui::ImeAction)>;
+    (*static_cast<F*>(u))(kiln::ui::ImeAction(a0));
+}
+[[maybe_unused]] kiln_platform_fn_ime_action FromCpp_kiln_platform_fn_ime_action(kiln::Function<void (kiln::ui::ImeAction)> fn) {
+    using F = kiln::Function<void (kiln::ui::ImeAction)>;
+    kiln_platform_fn_ime_action c{};
+    if (!fn) return c;
+    c.user = new F(std::move(fn));
+    c.call = CallCpp_kiln_platform_fn_ime_action;
+    c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_platform_fn_ime_action Lend_kiln_platform_fn_ime_action(kiln::Function<void (kiln::ui::ImeAction)> fn) {
+    kiln_platform_fn_ime_action c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<void (kiln::ui::ImeAction)>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_platform_fn_ime_action;
     kiln::capi::KeepTransient(std::move(kept));
     return c;
 }
@@ -717,6 +883,185 @@ void FromCpp(const kiln::foundation::platform::BrowserEvents& v, kiln_platform_b
 }
 const kiln_platform_browser_events* FromCppTransient(const kiln::foundation::platform::BrowserEvents& v) {
     auto* c = kiln::capi::NewTransient<kiln_platform_browser_events>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::ui::Density ToCpp(const kiln_density* in) {
+    kiln::ui::Density v{};
+    if (!in) return v;
+    kiln_density c;
+    kiln_density_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.density = c.density;
+    v.fontScale = c.font_scale;
+    v.fontWeightAdjustment = c.font_weight_adjustment;
+    return v;
+}
+void FromCpp(const kiln::ui::Density& v, kiln_density* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_density c{};
+    c.size = sizeof(c);
+    c.density = float(v.density);
+    c.font_scale = float(v.fontScale);
+    c.font_weight_adjustment = int32_t(v.fontWeightAdjustment);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_density* FromCppTransient(const kiln::ui::Density& v) {
+    auto* c = kiln::capi::NewTransient<kiln_density>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::ui::ViewConfiguration ToCpp(const kiln_view_configuration* in) {
+    kiln::ui::ViewConfiguration v{};
+    if (!in) return v;
+    kiln_view_configuration c;
+    kiln_view_configuration_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.longPressTimeoutMillis = c.long_press_timeout_millis;
+    v.doubleTapTimeoutMillis = c.double_tap_timeout_millis;
+    v.doubleTapMinTimeMillis = c.double_tap_min_time_millis;
+    v.tapTimeoutMillis = c.tap_timeout_millis;
+    v.touchSlop = c.touch_slop;
+    v.handwritingSlop = c.handwriting_slop;
+    v.handwritingGestureLineMargin = c.handwriting_gesture_line_margin;
+    v.minimumTouchTargetSize = kiln::capi::ToDp(c.minimum_touch_target_size);
+    v.maximumFlingVelocity = c.maximum_fling_velocity;
+    v.minimumFlingVelocity = c.minimum_fling_velocity;
+    v.scrollFriction = c.scroll_friction;
+    v.verticalScrollFactor = c.vertical_scroll_factor;
+    v.horizontalScrollFactor = c.horizontal_scroll_factor;
+    return v;
+}
+void FromCpp(const kiln::ui::ViewConfiguration& v, kiln_view_configuration* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_view_configuration c{};
+    c.size = sizeof(c);
+    c.long_press_timeout_millis = int64_t(v.longPressTimeoutMillis);
+    c.double_tap_timeout_millis = int64_t(v.doubleTapTimeoutMillis);
+    c.double_tap_min_time_millis = int64_t(v.doubleTapMinTimeMillis);
+    c.tap_timeout_millis = int64_t(v.tapTimeoutMillis);
+    c.touch_slop = float(v.touchSlop);
+    c.handwriting_slop = float(v.handwritingSlop);
+    c.handwriting_gesture_line_margin = float(v.handwritingGestureLineMargin);
+    c.minimum_touch_target_size = (v.minimumTouchTargetSize).value;
+    c.maximum_fling_velocity = float(v.maximumFlingVelocity);
+    c.minimum_fling_velocity = float(v.minimumFlingVelocity);
+    c.scroll_friction = float(v.scrollFriction);
+    c.vertical_scroll_factor = float(v.verticalScrollFactor);
+    c.horizontal_scroll_factor = float(v.horizontalScrollFactor);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_view_configuration* FromCppTransient(const kiln::ui::ViewConfiguration& v) {
+    auto* c = kiln::capi::NewTransient<kiln_view_configuration>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::platform::TypedInputOptions ToCpp(const kiln_platform_typed_input_options* in) {
+    kiln::foundation::platform::TypedInputOptions v{};
+    if (!in) return v;
+    kiln_platform_typed_input_options c;
+    kiln_platform_typed_input_options_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.keyboard = kiln::ui::KeyboardType(c.keyboard);
+    v.action = kiln::ui::ImeAction(c.action);
+    v.capitalization = kiln::ui::Capitalization(c.capitalization);
+    v.autoCorrect = c.auto_correct;
+    v.singleLine = c.single_line;
+    if (c.on_text.call) v.onText = ToCpp_kiln_platform_fn_string_int(c.on_text);
+    if (c.on_composing.call) v.onComposing = ToCpp_kiln_platform_fn_string_int(c.on_composing);
+    if (c.on_compose_again.call) v.onComposeAgain = ToCpp_kiln_platform_fn_int_int(c.on_compose_again);
+    if (c.on_composed.call) v.onComposed = kiln::capi::Fn(c.on_composed);
+    if (c.on_delete.call) v.onDelete = ToCpp_kiln_platform_fn_int_int(c.on_delete);
+    if (c.on_select.call) v.onSelect = ToCpp_kiln_platform_fn_int_int(c.on_select);
+    if (c.on_action.call) v.onAction = ToCpp_kiln_platform_fn_ime_action(c.on_action);
+    return v;
+}
+void FromCpp(const kiln::foundation::platform::TypedInputOptions& v, kiln_platform_typed_input_options* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_platform_typed_input_options c{};
+    c.size = sizeof(c);
+    c.keyboard = kiln_keyboard_type(v.keyboard);
+    c.action = kiln_ime_action(v.action);
+    c.capitalization = kiln_capitalization(v.capitalization);
+    c.auto_correct = bool(v.autoCorrect);
+    c.single_line = bool(v.singleLine);
+    if (!defaults) c.on_compose_again = Lend_kiln_platform_fn_int_int(v.onComposeAgain);
+    if (!defaults) c.on_delete = Lend_kiln_platform_fn_int_int(v.onDelete);
+    if (!defaults) c.on_select = Lend_kiln_platform_fn_int_int(v.onSelect);
+    if (!defaults) c.on_action = Lend_kiln_platform_fn_ime_action(v.onAction);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_platform_typed_input_options* FromCppTransient(const kiln::foundation::platform::TypedInputOptions& v) {
+    auto* c = kiln::capi::NewTransient<kiln_platform_typed_input_options>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::platform::Place ToCpp(const kiln_platform_place* in) {
+    kiln::foundation::platform::Place v{};
+    if (!in) return v;
+    kiln_platform_place c;
+    kiln_platform_place_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    if (c.title) v.title = kiln::capi::ToString(c.title);
+    if (c.url) v.url = kiln::capi::ToString(c.url);
+    return v;
+}
+void FromCpp(const kiln::foundation::platform::Place& v, kiln_platform_place* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_platform_place c{};
+    c.size = sizeof(c);
+    c.title = kiln::capi::TransientString(std::string(v.title));
+    c.url = kiln::capi::TransientString(std::string(v.url));
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_platform_place* FromCppTransient(const kiln::foundation::platform::Place& v) {
+    auto* c = kiln::capi::NewTransient<kiln_platform_place>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::platform::BackGestureOptions ToCpp(const kiln_platform_back_gesture_options* in) {
+    kiln::foundation::platform::BackGestureOptions v{};
+    if (!in) return v;
+    kiln_platform_back_gesture_options c;
+    kiln_platform_back_gesture_options_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.enabled = c.enabled;
+    if (c.on_back.call) v.onBack = kiln::capi::Fn(c.on_back);
+    if (c.on_cancelled.call) v.onCancelled = kiln::capi::Fn(c.on_cancelled);
+    if (c.current) v.current = ToCpp(c.current);
+    if (c.before) { v.before.clear(); for (size_t i = 0; i < c.before_count; ++i) v.before.push_back(ToCpp(&c.before[i])); }
+    return v;
+}
+void FromCpp(const kiln::foundation::platform::BackGestureOptions& v, kiln_platform_back_gesture_options* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_platform_back_gesture_options c{};
+    c.size = sizeof(c);
+    c.enabled = bool(v.enabled);
+    c.current = FromCppTransient(v.current);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_platform_back_gesture_options* FromCppTransient(const kiln::foundation::platform::BackGestureOptions& v) {
+    auto* c = kiln::capi::NewTransient<kiln_platform_back_gesture_options>();
     c->size = sizeof(*c);
     FromCpp(v, c);
     return c;
@@ -1688,6 +2033,166 @@ const kiln_picture_in_picture_params* FromCppTransient(const kiln::ui::PictureIn
     FromCpp(v, c);
     return c;
 }
+kiln::security::KeyGenSpec ToCpp(const kiln_key_gen_spec* in) {
+    kiln::security::KeyGenSpec v{};
+    if (!in) return v;
+    kiln_key_gen_spec c;
+    kiln_key_gen_spec_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.algorithm = kiln::security::KeyGenSpec::Algorithm(c.algorithm);
+    v.keySize = c.key_size;
+    v.purposes = c.purposes;
+    if (c.block_modes) { v.blockModes.clear(); for (size_t i = 0; i < c.block_modes_count; ++i) v.blockModes.push_back(kiln::capi::ToString(c.block_modes[i])); }
+    if (c.encryption_paddings) { v.encryptionPaddings.clear(); for (size_t i = 0; i < c.encryption_paddings_count; ++i) v.encryptionPaddings.push_back(kiln::capi::ToString(c.encryption_paddings[i])); }
+    if (c.digests) { v.digests.clear(); for (size_t i = 0; i < c.digests_count; ++i) v.digests.push_back(kiln::capi::ToString(c.digests[i])); }
+    if (c.signature_paddings) { v.signaturePaddings.clear(); for (size_t i = 0; i < c.signature_paddings_count; ++i) v.signaturePaddings.push_back(kiln::capi::ToString(c.signature_paddings[i])); }
+    v.userAuthenticationRequired = c.user_authentication_required;
+    v.userAuthenticationTimeoutSeconds = c.user_authentication_timeout_seconds;
+    v.userAuthenticationTypes = c.user_authentication_types;
+    v.invalidatedByBiometricEnrollment = c.invalidated_by_biometric_enrollment;
+    v.unlockedDeviceRequired = c.unlocked_device_required;
+    v.isStrongBoxBacked = c.is_strong_box_backed;
+    return v;
+}
+void FromCpp(const kiln::security::KeyGenSpec& v, kiln_key_gen_spec* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_key_gen_spec c{};
+    c.size = sizeof(c);
+    c.algorithm = kiln_key_gen_spec_algorithm(v.algorithm);
+    c.key_size = int32_t(v.keySize);
+    c.purposes = int32_t(v.purposes);
+    c.user_authentication_required = bool(v.userAuthenticationRequired);
+    c.user_authentication_timeout_seconds = int32_t(v.userAuthenticationTimeoutSeconds);
+    c.user_authentication_types = int32_t(v.userAuthenticationTypes);
+    c.invalidated_by_biometric_enrollment = bool(v.invalidatedByBiometricEnrollment);
+    c.unlocked_device_required = bool(v.unlockedDeviceRequired);
+    c.is_strong_box_backed = bool(v.isStrongBoxBacked);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_key_gen_spec* FromCppTransient(const kiln::security::KeyGenSpec& v) {
+    auto* c = kiln::capi::NewTransient<kiln_key_gen_spec>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::platform::Work ToCpp(const kiln_platform_work* in) {
+    kiln::foundation::platform::Work v{};
+    if (!in) return v;
+    kiln_platform_work c;
+    kiln_platform_work_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    if (c.worker) v.worker = kiln::capi::ToString(c.worker);
+    if (c.input) { v.input.clear(); for (size_t i = 0; i < c.input_count; ++i) v.input.push_back(ToCpp(&c.input[i])); }
+    if (c.tags) { v.tags.clear(); for (size_t i = 0; i < c.tags_count; ++i) v.tags.push_back(kiln::capi::ToString(c.tags[i])); }
+    v.network = kiln::work::NetworkType(c.network);
+    v.requiresCharging = c.requires_charging;
+    v.requiresDeviceIdle = c.requires_device_idle;
+    v.requiresBatteryNotLow = c.requires_battery_not_low;
+    v.requiresStorageNotLow = c.requires_storage_not_low;
+    if (c.content_uris) { v.contentUris.clear(); for (size_t i = 0; i < c.content_uris_count; ++i) v.contentUris.push_back(kiln::capi::ToString(c.content_uris[i])); }
+    v.initialDelayMillis = c.initial_delay_millis;
+    v.linearBackoff = c.linear_backoff;
+    v.backoffDelayMillis = c.backoff_delay_millis;
+    v.repeatIntervalMillis = c.repeat_interval_millis;
+    v.flexMillis = c.flex_millis;
+    v.expedited = c.expedited;
+    v.dropWhenOverQuota = c.drop_when_over_quota;
+    v.collectInputs = c.collect_inputs;
+    v.keepResultsForAtLeastMillis = c.keep_results_for_at_least_millis;
+    return v;
+}
+void FromCpp(const kiln::foundation::platform::Work& v, kiln_platform_work* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_platform_work c{};
+    c.size = sizeof(c);
+    c.worker = kiln::capi::TransientString(std::string(v.worker));
+    c.network = kiln_network_type(v.network);
+    c.requires_charging = bool(v.requiresCharging);
+    c.requires_device_idle = bool(v.requiresDeviceIdle);
+    c.requires_battery_not_low = bool(v.requiresBatteryNotLow);
+    c.requires_storage_not_low = bool(v.requiresStorageNotLow);
+    c.initial_delay_millis = int64_t(v.initialDelayMillis);
+    c.linear_backoff = bool(v.linearBackoff);
+    c.backoff_delay_millis = int64_t(v.backoffDelayMillis);
+    c.repeat_interval_millis = int64_t(v.repeatIntervalMillis);
+    c.flex_millis = int64_t(v.flexMillis);
+    c.expedited = bool(v.expedited);
+    c.drop_when_over_quota = bool(v.dropWhenOverQuota);
+    c.collect_inputs = bool(v.collectInputs);
+    c.keep_results_for_at_least_millis = int64_t(v.keepResultsForAtLeastMillis);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_platform_work* FromCppTransient(const kiln::foundation::platform::Work& v) {
+    auto* c = kiln::capi::NewTransient<kiln_platform_work>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::platform::WorkFilter ToCpp(const kiln_platform_work_filter* in) {
+    kiln::foundation::platform::WorkFilter v{};
+    if (!in) return v;
+    kiln_platform_work_filter c;
+    kiln_platform_work_filter_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    if (c.ids) { v.ids.clear(); for (size_t i = 0; i < c.ids_count; ++i) v.ids.push_back(kiln::capi::ToString(c.ids[i])); }
+    if (c.names) { v.names.clear(); for (size_t i = 0; i < c.names_count; ++i) v.names.push_back(kiln::capi::ToString(c.names[i])); }
+    if (c.tags) { v.tags.clear(); for (size_t i = 0; i < c.tags_count; ++i) v.tags.push_back(kiln::capi::ToString(c.tags[i])); }
+    v.unfinishedOnly = c.unfinished_only;
+    return v;
+}
+void FromCpp(const kiln::foundation::platform::WorkFilter& v, kiln_platform_work_filter* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_platform_work_filter c{};
+    c.size = sizeof(c);
+    c.unfinished_only = bool(v.unfinishedOnly);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_platform_work_filter* FromCppTransient(const kiln::foundation::platform::WorkFilter& v) {
+    auto* c = kiln::capi::NewTransient<kiln_platform_work_filter>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::ui::AccessibilityServiceState ToCpp(const kiln_accessibility_service_state* in) {
+    kiln::ui::AccessibilityServiceState v{};
+    if (!in) return v;
+    kiln_accessibility_service_state c;
+    kiln_accessibility_service_state_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.enabled = c.enabled;
+    v.touchExploration = c.touch_exploration;
+    v.switchAccess = c.switch_access;
+    v.voiceAccess = c.voice_access;
+    return v;
+}
+void FromCpp(const kiln::ui::AccessibilityServiceState& v, kiln_accessibility_service_state* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_accessibility_service_state c{};
+    c.size = sizeof(c);
+    c.enabled = bool(v.enabled);
+    c.touch_exploration = bool(v.touchExploration);
+    c.switch_access = bool(v.switchAccess);
+    c.voice_access = bool(v.voiceAccess);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_accessibility_service_state* FromCppTransient(const kiln::ui::AccessibilityServiceState& v) {
+    auto* c = kiln::capi::NewTransient<kiln_accessibility_service_state>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
 kiln::foundation::platform::VibrationStep ToCpp(const kiln_platform_vibration_step* in) {
     kiln::foundation::platform::VibrationStep v{};
     if (!in) return v;
@@ -1876,6 +2381,63 @@ void FromCpp(const kiln::foundation::platform::CredentialsWanted& v, kiln_platfo
 }
 const kiln_platform_credentials_wanted* FromCppTransient(const kiln::foundation::platform::CredentialsWanted& v) {
     auto* c = kiln::capi::NewTransient<kiln_platform_credentials_wanted>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::platform::TextToolbarEntries ToCpp(const kiln_platform_text_toolbar_entries* in) {
+    kiln::foundation::platform::TextToolbarEntries v{};
+    if (!in) return v;
+    kiln_platform_text_toolbar_entries c;
+    kiln_platform_text_toolbar_entries_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    if (c.on_copy.call) v.onCopy = kiln::capi::Fn(c.on_copy);
+    if (c.on_paste.call) v.onPaste = kiln::capi::Fn(c.on_paste);
+    if (c.on_cut.call) v.onCut = kiln::capi::Fn(c.on_cut);
+    if (c.on_select_all.call) v.onSelectAll = kiln::capi::Fn(c.on_select_all);
+    if (c.on_autofill.call) v.onAutofill = kiln::capi::Fn(c.on_autofill);
+    return v;
+}
+void FromCpp(const kiln::foundation::platform::TextToolbarEntries& v, kiln_platform_text_toolbar_entries* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_platform_text_toolbar_entries c{};
+    c.size = sizeof(c);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_platform_text_toolbar_entries* FromCppTransient(const kiln::foundation::platform::TextToolbarEntries& v) {
+    auto* c = kiln::capi::NewTransient<kiln_platform_text_toolbar_entries>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::ui::SystemBarStyle ToCpp(const kiln_system_bar_style* in) {
+    kiln::ui::SystemBarStyle v{};
+    if (!in) return v;
+    kiln_system_bar_style c;
+    kiln_system_bar_style_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.mode = kiln::ui::SystemBarStyle::Mode(c.mode);
+    v.lightScrim = kiln::capi::ToColor(c.light_scrim);
+    v.darkScrim = kiln::capi::ToColor(c.dark_scrim);
+    return v;
+}
+void FromCpp(const kiln::ui::SystemBarStyle& v, kiln_system_bar_style* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_system_bar_style c{};
+    c.size = sizeof(c);
+    c.mode = kiln_system_bar_style_mode(v.mode);
+    c.light_scrim = kiln::capi::FromColor(v.lightScrim);
+    c.dark_scrim = kiln::capi::FromColor(v.darkScrim);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_system_bar_style* FromCppTransient(const kiln::ui::SystemBarStyle& v) {
+    auto* c = kiln::capi::NewTransient<kiln_system_bar_style>();
     c->size = sizeof(*c);
     FromCpp(v, c);
     return c;
@@ -2095,6 +2657,22 @@ KILN_API void kiln_platform_browser_events_init(kiln_platform_browser_events* s)
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::platform::BrowserEvents{}, s, true); } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_view_configuration_init(kiln_view_configuration* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::ViewConfiguration{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_typed_input_options_init(kiln_platform_typed_input_options* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::platform::TypedInputOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_place_init(kiln_platform_place* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::platform::Place{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_back_gesture_options_init(kiln_platform_back_gesture_options* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::platform::BackGestureOptions{}, s, true); } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_notification_audio_attributes_init(kiln_notification_audio_attributes* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::NotificationAudioAttributes{}, s, true); } KILN_CAPI_CATCH()
@@ -2183,6 +2761,22 @@ KILN_API void kiln_picture_in_picture_params_init(kiln_picture_in_picture_params
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::PictureInPictureParams{}, s, true); } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_key_gen_spec_init(kiln_key_gen_spec* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::security::KeyGenSpec{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_work_init(kiln_platform_work* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::platform::Work{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_work_filter_init(kiln_platform_work_filter* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::platform::WorkFilter{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_accessibility_service_state_init(kiln_accessibility_service_state* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::AccessibilityServiceState{}, s, true); } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_platform_vibration_step_init(kiln_platform_vibration_step* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::platform::VibrationStep{}, s, true); } KILN_CAPI_CATCH()
@@ -2206,6 +2800,14 @@ KILN_API void kiln_platform_other_credential_option_init(kiln_platform_other_cre
 KILN_API void kiln_platform_credentials_wanted_init(kiln_platform_credentials_wanted* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::platform::CredentialsWanted{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_text_toolbar_entries_init(kiln_platform_text_toolbar_entries* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::platform::TextToolbarEntries{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_system_bar_style_init(kiln_system_bar_style* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::SystemBarStyle{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_prompt_content_item_init(kiln_prompt_content_item* s) {
     if (!s) return;
@@ -2421,6 +3023,225 @@ KILN_API kiln_platform_credential_manager* kiln_platform_remember_credential_man
         return out_handle;
     } KILN_CAPI_CATCH({})
 }
+KILN_API kiln_platform_device* kiln_platform_current_device() {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::CurrentDevice())>> r;
+        r.emplace(kiln::foundation::platform::CurrentDevice());
+        auto* h1 = kiln::capi::HandleTo<kiln_platform_device>(std::move(*r));
+        return h1;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_platform_surroundings* kiln_platform_current_surroundings() {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::CurrentSurroundings())>> r;
+        r.emplace(kiln::foundation::platform::CurrentSurroundings());
+        auto* h2 = kiln::capi::HandleTo<kiln_platform_surroundings>(std::move(*r));
+        return h2;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_is_window_focused() {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::IsWindowFocused())>> r;
+        r.emplace(kiln::foundation::platform::IsWindowFocused());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_int_size kiln_platform_window_size() {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::WindowSize())>> r;
+        r.emplace(kiln::foundation::platform::WindowSize());
+        return kiln_int_size{ (std::move(*r)).width, (std::move(*r)).height };
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_is_in_multi_window_mode() {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::IsInMultiWindowMode())>> r;
+        r.emplace(kiln::foundation::platform::IsInMultiWindowMode());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_is_24_hour_format() {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::Is24HourFormat())>> r;
+        r.emplace(kiln::foundation::platform::Is24HourFormat());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_is_television() {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::IsTelevision())>> r;
+        r.emplace(kiln::foundation::platform::IsTelevision());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_current_locales(const char** items, size_t capacity) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::CurrentLocales())>> r;
+        r.emplace(kiln::foundation::platform::CurrentLocales());
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = kiln::capi::TransientString(std::string((*r)[i])); }
+        return r->size();
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_with_locales(kiln_key key, const char* const* language_tags, size_t language_tags_count, kiln_fn content) {
+    KILN_CAPI_TRY {
+        std::remove_cvref_t<std::vector<std::basic_string<char>>> a0;
+        for (size_t i = 0; language_tags && i < language_tags_count; ++i) a0.push_back(kiln::capi::ToString(language_tags[i]));
+        auto&& a1 = kiln::capi::Fn(content);
+        kiln::foundation::platform::WithLocales(std::move(a0), a1, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_current_density(kiln_density* out) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::CurrentDensity())>> r;
+        r.emplace(kiln::foundation::platform::CurrentDensity());
+        FromCpp(std::move(*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_with_density(kiln_key key, const kiln_density* density, kiln_fn content) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp(density);
+        auto&& a1 = kiln::capi::Fn(content);
+        kiln::foundation::platform::WithDensity(a0, a1, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_layout_direction kiln_platform_current_layout_direction() {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::CurrentLayoutDirection())>> r;
+        r.emplace(kiln::foundation::platform::CurrentLayoutDirection());
+        return kiln_layout_direction(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_with_layout_direction(kiln_key key, kiln_layout_direction direction, kiln_fn content) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::ui::LayoutDirection(direction);
+        auto&& a1 = kiln::capi::Fn(content);
+        kiln::foundation::platform::WithLayoutDirection(a0, a1, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_current_touch_settings(kiln_view_configuration* out) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::CurrentTouchSettings())>> r;
+        r.emplace(kiln::foundation::platform::CurrentTouchSettings());
+        FromCpp(std::move(*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_with_touch_settings(kiln_key key, const kiln_view_configuration* settings, kiln_fn content) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp(settings);
+        auto&& a1 = kiln::capi::Fn(content);
+        kiln::foundation::platform::WithTouchSettings(a0, a1, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_with_links_opened_by(kiln_key key, kiln_fn_str open, kiln_fn content) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::Fn(open);
+        auto&& a1 = kiln::capi::Fn(content);
+        kiln::foundation::platform::WithLinksOpenedBy(a0, a1, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_current_accessibility_services(kiln_accessibility_service_state* out) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::CurrentAccessibilityServices())>> r;
+        r.emplace(kiln::foundation::platform::CurrentAccessibilityServices());
+        FromCpp(std::move(*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API int64_t kiln_platform_recommended_timeout_millis(int64_t millis, bool has_icons, bool has_text, bool has_controls) {
+    KILN_CAPI_TRY {
+        auto&& a0 = millis;
+        auto&& a1 = has_icons;
+        auto&& a2 = has_text;
+        auto&& a3 = has_controls;
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::RecommendedTimeoutMillis(a0, a1, a2, a3))>> r;
+        r.emplace(kiln::foundation::platform::RecommendedTimeoutMillis(a0, a1, a2, a3));
+        return int64_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_platform_screen* kiln_platform_remember_screen(kiln_key key) {
+    KILN_CAPI_TRY {
+        std::remove_reference_t<decltype(kiln::foundation::platform::RememberScreen(kiln::capi::ToKey(key)))>* r = nullptr;
+        kiln_platform_screen* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r = &kiln::foundation::platform::RememberScreen(kiln::capi::ToKey(key));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_platform_screen>([] { return kiln_platform_screen{}; });
+            h.ptr = const_cast<kiln::foundation::platform::Screen*>(r);
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_secure_window(kiln_key key, bool secure) {
+    KILN_CAPI_TRY {
+        auto&& a0 = secure;
+        kiln::foundation::platform::SecureWindow(a0, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_keep_item(kiln_key key, bool kept) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kept;
+        kiln::foundation::platform::KeepItem(a0, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_on_trim_memory(kiln_key key, kiln_fn_int callback) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::Fn(callback);
+        kiln::foundation::platform::OnTrimMemory(a0, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_report_drawn_when(kiln_fn_to_bool ready) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp_kiln_fn_to_bool(ready);
+        kiln::foundation::platform::ReportDrawnWhen(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_report_drawn() {
+    KILN_CAPI_TRY {
+        kiln::foundation::platform::ReportDrawn();
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_platform_typed_input* kiln_platform_remember_typed_input(kiln_key key, const kiln_platform_typed_input_options* options) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp(options);
+        std::remove_reference_t<decltype(kiln::foundation::platform::RememberTypedInput(a0, kiln::capi::ToKey(key)))>* r = nullptr;
+        kiln_platform_typed_input* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r = &kiln::foundation::platform::RememberTypedInput(a0, kiln::capi::ToKey(key));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_platform_typed_input>([] { return kiln_platform_typed_input{}; });
+            h.ptr = const_cast<kiln::foundation::platform::TypedInput*>(r);
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_platform_back_gesture* kiln_platform_remember_back_gesture(kiln_key key, const kiln_platform_back_gesture_options* options) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp(options);
+        std::remove_reference_t<decltype(kiln::foundation::platform::RememberBackGesture(a0, kiln::capi::ToKey(key)))>* r = nullptr;
+        kiln_platform_back_gesture* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r = &kiln::foundation::platform::RememberBackGesture(a0, kiln::capi::ToKey(key));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_platform_back_gesture>([] { return kiln_platform_back_gesture{}; });
+            h.ptr = const_cast<kiln::foundation::platform::BackGesture*>(r);
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
 KILN_API bool kiln_platform_create_channel(const kiln_notification_channel* channel) {
     KILN_CAPI_TRY {
         auto&& a0 = ToCpp(channel);
@@ -2464,7 +3285,7 @@ KILN_API kiln_platform_channel_info* kiln_platform_channel(const char* id, const
         auto&& a1 = kiln::capi::ToString(conversation_id);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::ChannelOf(a0, a1))>> r;
         r.emplace(kiln::foundation::platform::ChannelOf(a0, a1));
-        return ([&]() -> kiln_platform_channel_info* { if (!(std::move(*r))) return nullptr; auto* h1 = kiln::capi::HandleTo<kiln_platform_channel_info>((*(std::move(*r)))); return h1; }());
+        return ([&]() -> kiln_platform_channel_info* { if (!(std::move(*r))) return nullptr; auto* h3 = kiln::capi::HandleTo<kiln_platform_channel_info>((*(std::move(*r)))); return h3; }());
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_platform_notify(const kiln_notification* notification) {
@@ -2498,8 +3319,8 @@ KILN_API kiln_platform_shown_notifications* kiln_platform_notifications_shown() 
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::NotificationsShown())>> r;
         r.emplace(kiln::foundation::platform::NotificationsShown());
-        auto* h2 = kiln::capi::HandleTo<kiln_platform_shown_notifications>(std::move(*r));
-        return h2;
+        auto* h4 = kiln::capi::HandleTo<kiln_platform_shown_notifications>(std::move(*r));
+        return h4;
     } KILN_CAPI_CATCH({})
 }
 KILN_API int32_t kiln_platform_interruption_filter() {
@@ -2589,8 +3410,8 @@ KILN_API kiln_platform_shortcut_list* kiln_platform_shortcuts(int32_t match) {
         auto&& a0 = match;
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::Shortcuts(a0))>> r;
         r.emplace(kiln::foundation::platform::Shortcuts(a0));
-        auto* h3 = kiln::capi::HandleTo<kiln_platform_shortcut_list>(std::move(*r));
-        return h3;
+        auto* h5 = kiln::capi::HandleTo<kiln_platform_shortcut_list>(std::move(*r));
+        return h5;
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_platform_authenticator* kiln_platform_remember_authenticator(kiln_key key, const kiln_platform_authentication_events* events) {
@@ -2623,7 +3444,7 @@ KILN_API kiln_platform_position* kiln_platform_last_position() {
     KILN_CAPI_TRY {
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::LastPosition())>> r;
         r.emplace(kiln::foundation::platform::LastPosition());
-        return ([&]() -> kiln_platform_position* { if (!(std::move(*r))) return nullptr; auto* h4 = kiln::capi::HandleTo<kiln_platform_position>((*(std::move(*r)))); return h4; }());
+        return ([&]() -> kiln_platform_position* { if (!(std::move(*r))) return nullptr; auto* h6 = kiln::capi::HandleTo<kiln_platform_position>((*(std::move(*r)))); return h6; }());
     } KILN_CAPI_CATCH({})
 }
 KILN_API void kiln_platform_on_position(kiln_key key, kiln_platform_fn_position callback, const char* provider, int64_t interval_millis, float min_distance_meters) {
@@ -2672,7 +3493,7 @@ KILN_API kiln_platform_document* kiln_platform_folder_at(const char* uri) {
         auto&& a0 = kiln::capi::ToString(uri);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::FolderAt(a0))>> r;
         r.emplace(kiln::foundation::platform::FolderAt(a0));
-        return ([&]() -> kiln_platform_document* { if (!(std::move(*r))) return nullptr; auto* h5 = kiln::capi::HandleTo<kiln_platform_document>((*(std::move(*r)))); return h5; }());
+        return ([&]() -> kiln_platform_document* { if (!(std::move(*r))) return nullptr; auto* h7 = kiln::capi::HandleTo<kiln_platform_document>((*(std::move(*r)))); return h7; }());
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_platform_document* kiln_platform_document_at(const char* uri_or_path) {
@@ -2680,8 +3501,8 @@ KILN_API kiln_platform_document* kiln_platform_document_at(const char* uri_or_pa
         auto&& a0 = kiln::capi::ToString(uri_or_path);
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::DocumentAt(a0))>> r;
         r.emplace(kiln::foundation::platform::DocumentAt(a0));
-        auto* h6 = kiln::capi::HandleTo<kiln_platform_document>(std::move(*r));
-        return h6;
+        auto* h8 = kiln::capi::HandleTo<kiln_platform_document>(std::move(*r));
+        return h8;
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_platform_enter_picture_in_picture(const kiln_picture_in_picture_params* params) {
@@ -2705,6 +3526,155 @@ KILN_API bool kiln_platform_is_in_picture_in_picture() {
         std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::IsInPictureInPicture())>> r;
         r.emplace(kiln::foundation::platform::IsInPictureInPicture());
         return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_platform_settings* kiln_platform_open_settings(const char* name) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(name);
+        std::remove_reference_t<decltype(kiln::foundation::platform::OpenSettings(a0))>* r = nullptr;
+        r = &kiln::foundation::platform::OpenSettings(a0);
+        auto* h9 = kiln::capi::HandleTo<kiln_platform_settings>((*r));
+        return h9;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_platform_stored_text* kiln_platform_open_stored_text(const char* file_name, const char* initial) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(file_name);
+        auto&& a1 = kiln::capi::ToString(initial);
+        std::remove_reference_t<decltype(kiln::foundation::platform::OpenStoredText(a0, a1))>* r = nullptr;
+        r = &kiln::foundation::platform::OpenStoredText(a0, a1);
+        auto* h10 = kiln::capi::HandleTo<kiln_platform_stored_text>((*r));
+        return h10;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_secret_names(const char* store, const char** items, size_t capacity) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(store);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::SecretNames(a0))>> r;
+        r.emplace(kiln::foundation::platform::SecretNames(a0));
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = kiln::capi::TransientString(std::string((*r)[i])); }
+        return r->size();
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_secrets_are_kept(const char* store) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(store);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::SecretsAreKept(a0))>> r;
+        r.emplace(kiln::foundation::platform::SecretsAreKept(a0));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_make_key(const char* alias, const kiln_key_gen_spec* spec) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(alias);
+        auto&& a1 = ToCpp(spec);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::MakeKey(a0, a1))>> r;
+        r.emplace(kiln::foundation::platform::MakeKey(a0, a1));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_delete_key(const char* alias) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(alias);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::DeleteKey(a0))>> r;
+        r.emplace(kiln::foundation::platform::DeleteKey(a0));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_has_key(const char* alias) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(alias);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::HasKey(a0))>> r;
+        r.emplace(kiln::foundation::platform::HasKey(a0));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_public_key(const char* alias, uint8_t* items, size_t capacity) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(alias);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::PublicKey(a0))>> r;
+        r.emplace(kiln::foundation::platform::PublicKey(a0));
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = uint8_t((*r)[i]); }
+        return r->size();
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_register_work(const char* name, kiln_platform_fn_work_run run) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = ToCpp_kiln_platform_fn_work_run(run);
+        kiln::foundation::platform::RegisterWork(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_platform_work_chain* kiln_platform_begin_work(const kiln_platform_work* first, size_t first_count, const char* unique_name, kiln_existing_work_policy policy) {
+    KILN_CAPI_TRY {
+        std::remove_cvref_t<std::vector<kiln::foundation::platform::Work>> a0;
+        for (size_t i = 0; first && i < first_count; ++i) a0.push_back(ToCpp(&first[i]));
+        auto&& a1 = kiln::capi::ToString(unique_name);
+        auto&& a2 = kiln::work::ExistingWorkPolicy(policy);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::BeginWork(std::move(a0), a1, a2))>> r;
+        r.emplace(kiln::foundation::platform::BeginWork(std::move(a0), a1, a2));
+        auto* h11 = kiln::capi::HandleTo<kiln_platform_work_chain>(std::move(*r));
+        return h11;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_start_work(const kiln_platform_work* work, const char* unique_name, kiln_existing_work_policy policy) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp(work);
+        auto&& a1 = kiln::capi::ToString(unique_name);
+        auto&& a2 = kiln::work::ExistingWorkPolicy(policy);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::StartWork(a0, a1, a2))>> r;
+        r.emplace(kiln::foundation::platform::StartWork(a0, a1, a2));
+        return kiln::capi::TransientString(std::string(std::move(*r)));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_update_result kiln_platform_update_work(const char* id, const kiln_platform_work* work) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(id);
+        auto&& a1 = ToCpp(work);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::UpdateWork(a0, a1))>> r;
+        r.emplace(kiln::foundation::platform::UpdateWork(a0, a1));
+        return kiln_update_result(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_cancel_work_by_id(const char* id) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(id);
+        kiln::foundation::platform::CancelWorkById(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_cancel_work_by_tag(const char* tag) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToString(tag);
+        kiln::foundation::platform::CancelWorkByTag(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_prune_work() {
+    KILN_CAPI_TRY {
+        kiln::foundation::platform::PruneWork();
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_platform_work_list* kiln_platform_find_work(const kiln_platform_work_filter* filter) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp(filter);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::FindWork(a0))>> r;
+        r.emplace(kiln::foundation::platform::FindWork(a0));
+        auto* h12 = kiln::capi::HandleTo<kiln_platform_work_list>(std::move(*r));
+        return h12;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_on_work(kiln_key key, const kiln_platform_work_filter* filter, kiln_platform_fn_work_list callback) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp(filter);
+        auto&& a1 = ToCpp_kiln_platform_fn_work_list(callback);
+        kiln::foundation::platform::OnWork(a0, a1, kiln::capi::ToKey(key));
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_platform_alarm_list* kiln_platform_pending_alarms() {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::platform::PendingAlarms())>> r;
+        r.emplace(kiln::foundation::platform::PendingAlarms());
+        auto* h13 = kiln::capi::HandleTo<kiln_platform_alarm_list>(std::move(*r));
+        return h13;
     } KILN_CAPI_CATCH({})
 }
 KILN_API int32_t kiln_platform_picked_count(const kiln_platform_picked* self) {
@@ -2903,6 +3873,174 @@ KILN_API const char* kiln_platform_position_provider(const kiln_platform_positio
         std::optional<std::remove_cvref_t<decltype(self->ptr->Provider())>> r;
         r.emplace(self->ptr->Provider());
         return kiln::capi::TransientString(std::string(std::move(*r)));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_work_run_id(const kiln_platform_work_run* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Id())>> r;
+        r.emplace(self->ptr->Id());
+        return kiln::capi::TransientString(std::string(std::move(*r)));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_work_run_name(const kiln_platform_work_run* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Name())>> r;
+        r.emplace(self->ptr->Name());
+        return kiln::capi::TransientString(std::string(std::move(*r)));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_work_run_tags(const kiln_platform_work_run* self, const char** items, size_t capacity) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Tags())>> r;
+        r.emplace(self->ptr->Tags());
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = kiln::capi::TransientString(std::string((*r)[i])); }
+        return r->size();
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_platform_work_values* kiln_platform_work_run_input(const kiln_platform_work_run* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Input())>> r;
+        r.emplace(self->ptr->Input());
+        auto* h14 = kiln::capi::HandleTo<kiln_platform_work_values>(std::move(*r));
+        return h14;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_work_run_attempt(const kiln_platform_work_run* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Attempt())>> r;
+        r.emplace(self->ptr->Attempt());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_work_run_changed_uris(const kiln_platform_work_run* self, const char** items, size_t capacity) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->ChangedUris())>> r;
+        r.emplace(self->ptr->ChangedUris());
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = kiln::capi::TransientString(std::string((*r)[i])); }
+        return r->size();
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_work_run_set_progress(const kiln_platform_work_run* self, const kiln_platform_extra* progress, size_t progress_count) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        std::remove_cvref_t<std::vector<kiln::foundation::platform::Extra>> a0;
+        for (size_t i = 0; progress && i < progress_count; ++i) a0.push_back(ToCpp(&progress[i]));
+        self->ptr->SetProgress(std::move(a0));
+    } KILN_CAPI_CATCH()
+}
+KILN_API bool kiln_platform_work_run_is_stopped(const kiln_platform_work_run* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsStopped())>> r;
+        r.emplace(self->ptr->IsStopped());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_work_run_finish(kiln_platform_work_run* self, kiln_result_kind result, const kiln_platform_extra* output, size_t output_count) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::work::Result::Kind(result);
+        std::remove_cvref_t<std::vector<kiln::foundation::platform::Extra>> a1;
+        for (size_t i = 0; output && i < output_count; ++i) a1.push_back(ToCpp(&output[i]));
+        self->ptr->Finish(a0, std::move(a1));
+    } KILN_CAPI_CATCH()
+}
+KILN_API int32_t kiln_platform_work_list_count(const kiln_platform_work_list* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Count())>> r;
+        r.emplace(self->ptr->Count());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_work_list_id(const kiln_platform_work_list* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Id(a0))>> r;
+        r.emplace(self->ptr->Id(a0));
+        return kiln::capi::TransientString(std::string(std::move(*r)));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_work_list_name(const kiln_platform_work_list* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Name(a0))>> r;
+        r.emplace(self->ptr->Name(a0));
+        return kiln::capi::TransientString(std::string(std::move(*r)));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_work_info_state kiln_platform_work_list_state(const kiln_platform_work_list* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->State(a0))>> r;
+        r.emplace(self->ptr->State(a0));
+        return kiln_work_info_state(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_work_list_tags(const kiln_platform_work_list* self, int32_t index, const char** items, size_t capacity) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Tags(a0))>> r;
+        r.emplace(self->ptr->Tags(a0));
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = kiln::capi::TransientString(std::string((*r)[i])); }
+        return r->size();
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_work_list_attempts(const kiln_platform_work_list* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Attempts(a0))>> r;
+        r.emplace(self->ptr->Attempts(a0));
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_platform_work_values* kiln_platform_work_list_progress(const kiln_platform_work_list* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Progress(a0))>> r;
+        r.emplace(self->ptr->Progress(a0));
+        auto* h15 = kiln::capi::HandleTo<kiln_platform_work_values>(std::move(*r));
+        return h15;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_platform_work_values* kiln_platform_work_list_output(const kiln_platform_work_list* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Output(a0))>> r;
+        r.emplace(self->ptr->Output(a0));
+        auto* h16 = kiln::capi::HandleTo<kiln_platform_work_values>(std::move(*r));
+        return h16;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int64_t kiln_platform_work_list_next_time_millis(const kiln_platform_work_list* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->NextTimeMillis(a0))>> r;
+        r.emplace(self->ptr->NextTimeMillis(a0));
+        return int64_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_work_list_stop_reason(const kiln_platform_work_list* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->StopReason(a0))>> r;
+        r.emplace(self->ptr->StopReason(a0));
+        return int32_t(std::move(*r));
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_platform_activity_launcher_launch(kiln_platform_activity_launcher* self, const kiln_platform_activity_request* request) {
@@ -3190,6 +4328,458 @@ KILN_API void kiln_platform_credential_manager_clear(kiln_platform_credential_ma
         kiln::capi::LaunchIn(self->scope, [obj]() mutable { return obj->Clear(); }, done);
     } KILN_CAPI_CATCH()
 }
+KILN_API float kiln_platform_device_font_scale(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->FontScale())>> r;
+        r.emplace(self->ptr->FontScale());
+        return float(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_device_density_dpi(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->DensityDpi())>> r;
+        r.emplace(self->ptr->DensityDpi());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_device_width_dp(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->WidthDp())>> r;
+        r.emplace(self->ptr->WidthDp());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_device_height_dp(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->HeightDp())>> r;
+        r.emplace(self->ptr->HeightDp());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_device_smallest_width_dp(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->SmallestWidthDp())>> r;
+        r.emplace(self->ptr->SmallestWidthDp());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_device_is_landscape(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsLandscape())>> r;
+        r.emplace(self->ptr->IsLandscape());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_device_is_dark(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsDark())>> r;
+        r.emplace(self->ptr->IsDark());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_device_is_round(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsRound())>> r;
+        r.emplace(self->ptr->IsRound());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_device_has_wide_colors(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->HasWideColors())>> r;
+        r.emplace(self->ptr->HasWideColors());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_device_is_hdr(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsHdr())>> r;
+        r.emplace(self->ptr->IsHdr());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_device_rotation(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Rotation())>> r;
+        r.emplace(self->ptr->Rotation());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_device_ui_mode(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->UiMode())>> r;
+        r.emplace(self->ptr->UiMode());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_device_keyboard(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Keyboard())>> r;
+        r.emplace(self->ptr->Keyboard());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_device_touchscreen(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Touchscreen())>> r;
+        r.emplace(self->ptr->Touchscreen());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_device_navigation(const kiln_platform_device* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Navigation())>> r;
+        r.emplace(self->ptr->Navigation());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API float kiln_platform_surroundings_window_width(const kiln_platform_surroundings* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->WindowWidth())>> r;
+        r.emplace(self->ptr->WindowWidth());
+        return (std::move(*r)).value;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API float kiln_platform_surroundings_window_height(const kiln_platform_surroundings* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->WindowHeight())>> r;
+        r.emplace(self->ptr->WindowHeight());
+        return (std::move(*r)).value;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_ui_media_scope_pointer_precision kiln_platform_surroundings_pointer(const kiln_platform_surroundings* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Pointer())>> r;
+        r.emplace(self->ptr->Pointer());
+        return kiln_ui_media_scope_pointer_precision(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_ui_media_scope_keyboard_kind kiln_platform_surroundings_keyboard(const kiln_platform_surroundings* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Keyboard())>> r;
+        r.emplace(self->ptr->Keyboard());
+        return kiln_ui_media_scope_keyboard_kind(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_ui_media_scope_viewing_distance kiln_platform_surroundings_distance(const kiln_platform_surroundings* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Distance())>> r;
+        r.emplace(self->ptr->Distance());
+        return kiln_ui_media_scope_viewing_distance(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_surroundings_has_microphone(const kiln_platform_surroundings* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->HasMicrophone())>> r;
+        r.emplace(self->ptr->HasMicrophone());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_surroundings_has_camera(const kiln_platform_surroundings* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->HasCamera())>> r;
+        r.emplace(self->ptr->HasCamera());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_surroundings_is_tabletop(const kiln_platform_surroundings* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsTabletop())>> r;
+        r.emplace(self->ptr->IsTabletop());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_surroundings_fold_count(const kiln_platform_surroundings* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->FoldCount())>> r;
+        r.emplace(self->ptr->FoldCount());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_surroundings_fold_is_half_opened(const kiln_platform_surroundings* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->FoldIsHalfOpened(a0))>> r;
+        r.emplace(self->ptr->FoldIsHalfOpened(a0));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_surroundings_fold_is_horizontal(const kiln_platform_surroundings* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->FoldIsHorizontal(a0))>> r;
+        r.emplace(self->ptr->FoldIsHorizontal(a0));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_screen_copy(kiln_platform_screen* self, const char* text, const char* label) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(text);
+        auto&& a1 = kiln::capi::ToString(label);
+        self->ptr->Copy(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_copy_html(kiln_platform_screen* self, const char* html, const char* text) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(html);
+        auto&& a1 = kiln::capi::ToString(text);
+        self->ptr->CopyHtml(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_copy_uri(kiln_platform_screen* self, const char* uri, const char* text) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(uri);
+        auto&& a1 = kiln::capi::ToString(text);
+        self->ptr->CopyUri(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_clear_clipboard(kiln_platform_screen* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->ClearClipboard();
+    } KILN_CAPI_CATCH()
+}
+KILN_API bool kiln_platform_screen_can_paste(const kiln_platform_screen* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->CanPaste())>> r;
+        r.emplace(self->ptr->CanPaste());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_platform_clip* kiln_platform_screen_paste(const kiln_platform_screen* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Paste())>> r;
+        r.emplace(self->ptr->Paste());
+        return ([&]() -> kiln_platform_clip* { if (!(std::move(*r))) return nullptr; auto* h17 = kiln::capi::HandleTo<kiln_platform_clip>((*(std::move(*r)))); return h17; }());
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_screen_clear_focus(kiln_platform_screen* self, bool force) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = force;
+        self->ptr->ClearFocus(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API bool kiln_platform_screen_move_focus(kiln_platform_screen* self, kiln_focus_direction direction) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::ui::FocusDirection(direction);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->MoveFocus(a0))>> r;
+        r.emplace(self->ptr->MoveFocus(a0));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_screen_show_keyboard(kiln_platform_screen* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->ShowKeyboard();
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_hide_keyboard(kiln_platform_screen* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->HideKeyboard();
+    } KILN_CAPI_CATCH()
+}
+KILN_API bool kiln_platform_screen_is_touched(const kiln_platform_screen* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsTouched())>> r;
+        r.emplace(self->ptr->IsTouched());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_screen_stop_being_touched(kiln_platform_screen* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->StopBeingTouched())>> r;
+        r.emplace(self->ptr->StopBeingTouched());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_screen_feel(kiln_platform_screen* self, kiln_haptic_feedback_type type) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::ui::HapticFeedbackType(type);
+        self->ptr->Feel(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_play_click_sound(kiln_platform_screen* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->PlayClickSound();
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_open_uri(kiln_platform_screen* self, const char* uri) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(uri);
+        self->ptr->OpenUri(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_save_autofill(kiln_platform_screen* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->SaveAutofill();
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_drop_autofill(kiln_platform_screen* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->DropAutofill();
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_show_text_toolbar(kiln_platform_screen* self, kiln_rect rect, const kiln_platform_text_toolbar_entries* entries) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::ui::Rect{ rect.left, rect.top, rect.right, rect.bottom };
+        auto&& a1 = ToCpp(entries);
+        self->ptr->ShowTextToolbar(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_hide_text_toolbar(kiln_platform_screen* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->HideTextToolbar();
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_style_system_bars(kiln_platform_screen* self, const kiln_system_bar_style* status, const kiln_system_bar_style* navigation) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = ToCpp(status);
+        auto&& a1 = ToCpp(navigation);
+        self->ptr->StyleSystemBars(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_set_system_bar_icons(kiln_platform_screen* self, bool dark_status_icons, bool dark_navigation_icons) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = dark_status_icons;
+        auto&& a1 = dark_navigation_icons;
+        self->ptr->SetSystemBarIcons(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_show_system_bars(kiln_platform_screen* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->ShowSystemBars();
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_hide_system_bars(kiln_platform_screen* self, kiln_platform_bars_behavior behavior) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::foundation::platform::BarsBehavior(behavior);
+        self->ptr->HideSystemBars(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_screen_set_insets_visible(kiln_platform_screen* self, kiln_insets_type type, bool visible) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::ui::InsetsType(type);
+        auto&& a1 = visible;
+        self->ptr->SetInsetsVisible(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_typed_input_start(kiln_platform_typed_input* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->Start();
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_typed_input_stop(kiln_platform_typed_input* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->Stop();
+    } KILN_CAPI_CATCH()
+}
+KILN_API bool kiln_platform_typed_input_is_active(const kiln_platform_typed_input* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsActive())>> r;
+        r.emplace(self->ptr->IsActive());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_typed_input_set_text(kiln_platform_typed_input* self, const char* text, int32_t selection_start, int32_t selection_end, int32_t composing_start, int32_t composing_end) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(text);
+        auto&& a1 = selection_start;
+        auto&& a2 = selection_end;
+        auto&& a3 = composing_start;
+        auto&& a4 = composing_end;
+        self->ptr->SetText(a0, a1, a2, a3, a4);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_typed_input_restart(kiln_platform_typed_input* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->Restart();
+    } KILN_CAPI_CATCH()
+}
+KILN_API bool kiln_platform_back_gesture_in_progress(const kiln_platform_back_gesture* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->InProgress())>> r;
+        r.emplace(self->ptr->InProgress());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API float kiln_platform_back_gesture_progress(const kiln_platform_back_gesture* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Progress())>> r;
+        r.emplace(self->ptr->Progress());
+        return float(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_swipe_edge kiln_platform_back_gesture_edge(const kiln_platform_back_gesture* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Edge())>> r;
+        r.emplace(self->ptr->Edge());
+        return kiln_swipe_edge(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_offset kiln_platform_back_gesture_touch(const kiln_platform_back_gesture* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Touch())>> r;
+        r.emplace(self->ptr->Touch());
+        return kiln_offset{ (std::move(*r)).x, (std::move(*r)).y };
+    } KILN_CAPI_CATCH({})
+}
 KILN_API const char* kiln_platform_channel_info_id(const kiln_platform_channel_info* self) {
     KILN_CAPI_TRY {
         if (!self) return {};
@@ -3450,8 +5040,8 @@ KILN_API kiln_platform_document_list* kiln_platform_document_files(const kiln_pl
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->List())>> r;
         r.emplace(self->ptr->List());
-        auto* h7 = kiln::capi::HandleTo<kiln_platform_document_list>(std::move(*r));
-        return h7;
+        auto* h18 = kiln::capi::HandleTo<kiln_platform_document_list>(std::move(*r));
+        return h18;
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_platform_document* kiln_platform_document_find(const kiln_platform_document* self, const char* name) {
@@ -3460,7 +5050,7 @@ KILN_API kiln_platform_document* kiln_platform_document_find(const kiln_platform
         auto&& a0 = kiln::capi::ToString(name);
         std::optional<std::remove_cvref_t<decltype(self->ptr->Find(a0))>> r;
         r.emplace(self->ptr->Find(a0));
-        return ([&]() -> kiln_platform_document* { if (!(std::move(*r))) return nullptr; auto* h8 = kiln::capi::HandleTo<kiln_platform_document>((*(std::move(*r)))); return h8; }());
+        return ([&]() -> kiln_platform_document* { if (!(std::move(*r))) return nullptr; auto* h19 = kiln::capi::HandleTo<kiln_platform_document>((*(std::move(*r)))); return h19; }());
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_platform_document* kiln_platform_document_create_file(const kiln_platform_document* self, const char* mime_type, const char* name) {
@@ -3470,7 +5060,7 @@ KILN_API kiln_platform_document* kiln_platform_document_create_file(const kiln_p
         auto&& a1 = kiln::capi::ToString(name);
         std::optional<std::remove_cvref_t<decltype(self->ptr->CreateFile(a0, a1))>> r;
         r.emplace(self->ptr->CreateFile(a0, a1));
-        return ([&]() -> kiln_platform_document* { if (!(std::move(*r))) return nullptr; auto* h9 = kiln::capi::HandleTo<kiln_platform_document>((*(std::move(*r)))); return h9; }());
+        return ([&]() -> kiln_platform_document* { if (!(std::move(*r))) return nullptr; auto* h20 = kiln::capi::HandleTo<kiln_platform_document>((*(std::move(*r)))); return h20; }());
     } KILN_CAPI_CATCH({})
 }
 KILN_API kiln_platform_document* kiln_platform_document_create_folder(const kiln_platform_document* self, const char* name) {
@@ -3479,7 +5069,7 @@ KILN_API kiln_platform_document* kiln_platform_document_create_folder(const kiln
         auto&& a0 = kiln::capi::ToString(name);
         std::optional<std::remove_cvref_t<decltype(self->ptr->CreateFolder(a0))>> r;
         r.emplace(self->ptr->CreateFolder(a0));
-        return ([&]() -> kiln_platform_document* { if (!(std::move(*r))) return nullptr; auto* h10 = kiln::capi::HandleTo<kiln_platform_document>((*(std::move(*r)))); return h10; }());
+        return ([&]() -> kiln_platform_document* { if (!(std::move(*r))) return nullptr; auto* h21 = kiln::capi::HandleTo<kiln_platform_document>((*(std::move(*r)))); return h21; }());
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_platform_document_delete(const kiln_platform_document* self) {
@@ -3497,6 +5087,222 @@ KILN_API bool kiln_platform_document_rename(kiln_platform_document* self, const 
         std::optional<std::remove_cvref_t<decltype(self->ptr->Rename(a0))>> r;
         r.emplace(self->ptr->Rename(a0));
         return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_settings_is_loaded(const kiln_platform_settings* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsLoaded())>> r;
+        r.emplace(self->ptr->IsLoaded());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_settings_names(const kiln_platform_settings* self, const char** items, size_t capacity) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Names())>> r;
+        r.emplace(self->ptr->Names());
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = kiln::capi::TransientString(std::string((*r)[i])); }
+        return r->size();
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_settings_has(const kiln_platform_settings* self, const char* name) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Has(a0))>> r;
+        r.emplace(self->ptr->Has(a0));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_settings_texts(const kiln_platform_settings* self, const char* name, const char** items, size_t capacity) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Texts(a0))>> r;
+        r.emplace(self->ptr->Texts(a0));
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = kiln::capi::TransientString(std::string((*r)[i])); }
+        return r->size();
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_settings_bytes(const kiln_platform_settings* self, const char* name, uint8_t* items, size_t capacity) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Bytes(a0))>> r;
+        r.emplace(self->ptr->Bytes(a0));
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = uint8_t((*r)[i]); }
+        return r->size();
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_settings_edit(kiln_platform_settings* self, kiln_platform_fn_settings_changes change, kiln_fn_bool saved) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = ToCpp_kiln_platform_fn_settings_changes(change);
+        auto&& a1 = kiln::capi::Fn(saved);
+        self->ptr->Edit(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API bool kiln_platform_stored_text_is_loaded(const kiln_platform_stored_text* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsLoaded())>> r;
+        r.emplace(self->ptr->IsLoaded());
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_stored_text_text(const kiln_platform_stored_text* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Text())>> r;
+        r.emplace(self->ptr->Text());
+        return kiln::capi::TransientString(std::string(std::move(*r)));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_stored_text_update(kiln_platform_stored_text* self, kiln_platform_fn_string_to_string change, kiln_fn_bool saved) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = ToCpp_kiln_platform_fn_string_to_string(change);
+        auto&& a1 = kiln::capi::Fn(saved);
+        self->ptr->Update(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_platform_work_chain* kiln_platform_work_chain_then(const kiln_platform_work_chain* self, const kiln_platform_work* next, size_t next_count) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::remove_cvref_t<std::vector<kiln::foundation::platform::Work>> a0;
+        for (size_t i = 0; next && i < next_count; ++i) a0.push_back(ToCpp(&next[i]));
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Then(std::move(a0)))>> r;
+        r.emplace(self->ptr->Then(std::move(a0)));
+        auto* h22 = kiln::capi::HandleTo<kiln_platform_work_chain>(std::move(*r));
+        return h22;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_work_chain_ids(const kiln_platform_work_chain* self, const char** items, size_t capacity) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Ids())>> r;
+        r.emplace(self->ptr->Ids());
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = kiln::capi::TransientString(std::string((*r)[i])); }
+        return r->size();
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_work_chain_enqueue(const kiln_platform_work_chain* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->Enqueue();
+    } KILN_CAPI_CATCH()
+}
+KILN_API int32_t kiln_platform_alarm_list_count(const kiln_platform_alarm_list* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Count())>> r;
+        r.emplace(self->ptr->Count());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_alarm_list_name(const kiln_platform_alarm_list* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Name(a0))>> r;
+        r.emplace(self->ptr->Name(a0));
+        return kiln::capi::TransientString(std::string(std::move(*r)));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int64_t kiln_platform_alarm_list_time_millis(const kiln_platform_alarm_list* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->TimeMillis(a0))>> r;
+        r.emplace(self->ptr->TimeMillis(a0));
+        return int64_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_alarm_list_payload(const kiln_platform_alarm_list* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Payload(a0))>> r;
+        r.emplace(self->ptr->Payload(a0));
+        return kiln::capi::TransientString(std::string(std::move(*r)));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_alarm_list_is_exact(const kiln_platform_alarm_list* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsExact(a0))>> r;
+        r.emplace(self->ptr->IsExact(a0));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_work_values_names(const kiln_platform_work_values* self, const char** items, size_t capacity) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Names())>> r;
+        r.emplace(self->ptr->Names());
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = kiln::capi::TransientString(std::string((*r)[i])); }
+        return r->size();
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_work_values_text(const kiln_platform_work_values* self, const char* name) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Text(a0))>> r;
+        r.emplace(self->ptr->Text(a0));
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int64_t kiln_platform_work_values_number(const kiln_platform_work_values* self, const char* name, int64_t otherwise) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = otherwise;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Number(a0, a1))>> r;
+        r.emplace(self->ptr->Number(a0, a1));
+        return int64_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API double kiln_platform_work_values_real(const kiln_platform_work_values* self, const char* name, double otherwise) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = otherwise;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Real(a0, a1))>> r;
+        r.emplace(self->ptr->Real(a0, a1));
+        return double(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_work_values_flag(const kiln_platform_work_values* self, const char* name, bool otherwise) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = otherwise;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Flag(a0, a1))>> r;
+        r.emplace(self->ptr->Flag(a0, a1));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_work_values_texts(const kiln_platform_work_values* self, const char* name, const char** items, size_t capacity) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Texts(a0))>> r;
+        r.emplace(self->ptr->Texts(a0));
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = kiln::capi::TransientString(std::string((*r)[i])); }
+        return r->size();
+    } KILN_CAPI_CATCH({})
+}
+KILN_API size_t kiln_platform_work_values_bytes(const kiln_platform_work_values* self, const char* name, uint8_t* items, size_t capacity) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Bytes(a0))>> r;
+        r.emplace(self->ptr->Bytes(a0));
+        for (size_t i = 0; items && i < r->size() && i < capacity; ++i) {  items[i] = uint8_t((*r)[i]); }
+        return r->size();
     } KILN_CAPI_CATCH({})
 }
 KILN_API bool kiln_platform_credential_answer_is_ok(const kiln_platform_credential_answer* self) {
@@ -3564,6 +5370,73 @@ KILN_API const char* kiln_platform_credential_answer_error_message(const kiln_pl
         return kiln::capi::TransientString(std::string(std::move(*r)));
     } KILN_CAPI_CATCH({})
 }
+KILN_API const char* kiln_platform_clip_text(const kiln_platform_clip* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Text())>> r;
+        r.emplace(self->ptr->Text());
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_clip_html(const kiln_platform_clip* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Html())>> r;
+        r.emplace(self->ptr->Html());
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_clip_url(const kiln_platform_clip* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Url())>> r;
+        r.emplace(self->ptr->Url());
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_clip_label(const kiln_platform_clip* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Label())>> r;
+        r.emplace(self->ptr->Label());
+        return kiln::capi::TransientString(std::string(std::move(*r)));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_clip_has(const kiln_platform_clip* self, const char* mime_type) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(mime_type);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Has(a0))>> r;
+        r.emplace(self->ptr->Has(a0));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_platform_clip_count(const kiln_platform_clip* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Count())>> r;
+        r.emplace(self->ptr->Count());
+        return int32_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_clip_item_text(const kiln_platform_clip* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->ItemText(a0))>> r;
+        r.emplace(self->ptr->ItemText(a0));
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_clip_item_uri(const kiln_platform_clip* self, int32_t index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->ItemUri(a0))>> r;
+        r.emplace(self->ptr->ItemUri(a0));
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
+    } KILN_CAPI_CATCH({})
+}
 KILN_API int32_t kiln_platform_document_list_count(const kiln_platform_document_list* self) {
     KILN_CAPI_TRY {
         if (!self) return {};
@@ -3578,7 +5451,118 @@ KILN_API kiln_platform_document* kiln_platform_document_list_at(const kiln_platf
         auto&& a0 = index;
         std::optional<std::remove_cvref_t<decltype(self->ptr->At(a0))>> r;
         r.emplace(self->ptr->At(a0));
-        auto* h11 = kiln::capi::HandleTo<kiln_platform_document>(std::move(*r));
-        return h11;
+        auto* h23 = kiln::capi::HandleTo<kiln_platform_document>(std::move(*r));
+        return h23;
     } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_settings_changes_has(const kiln_platform_settings_changes* self, const char* name) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Has(a0))>> r;
+        r.emplace(self->ptr->Has(a0));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const char* kiln_platform_settings_changes_text(const kiln_platform_settings_changes* self, const char* name) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Text(a0))>> r;
+        r.emplace(self->ptr->Text(a0));
+        return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int64_t kiln_platform_settings_changes_number(const kiln_platform_settings_changes* self, const char* name, int64_t otherwise) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = otherwise;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Number(a0, a1))>> r;
+        r.emplace(self->ptr->Number(a0, a1));
+        return int64_t(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API double kiln_platform_settings_changes_real(const kiln_platform_settings_changes* self, const char* name, double otherwise) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = otherwise;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Real(a0, a1))>> r;
+        r.emplace(self->ptr->Real(a0, a1));
+        return double(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_platform_settings_changes_flag(const kiln_platform_settings_changes* self, const char* name, bool otherwise) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = otherwise;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Flag(a0, a1))>> r;
+        r.emplace(self->ptr->Flag(a0, a1));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_platform_settings_changes_set_text(kiln_platform_settings_changes* self, const char* name, const char* value) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = kiln::capi::ToString(value);
+        self->ptr->SetText(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_settings_changes_set_number(kiln_platform_settings_changes* self, const char* name, int64_t value) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = value;
+        self->ptr->SetNumber(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_settings_changes_set_real(kiln_platform_settings_changes* self, const char* name, double value) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = value;
+        self->ptr->SetReal(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_settings_changes_set_flag(kiln_platform_settings_changes* self, const char* name, bool value) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(name);
+        auto&& a1 = value;
+        self->ptr->SetFlag(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_settings_changes_set_texts(kiln_platform_settings_changes* self, const char* name, const char* const* values, size_t values_count) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(name);
+        std::remove_cvref_t<std::vector<std::basic_string<char>>> a1;
+        for (size_t i = 0; values && i < values_count; ++i) a1.push_back(kiln::capi::ToString(values[i]));
+        self->ptr->SetTexts(a0, std::move(a1));
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_settings_changes_set_bytes(kiln_platform_settings_changes* self, const char* name, const uint8_t* value, size_t value_count) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(name);
+        std::remove_cvref_t<std::vector<unsigned char>> a1;
+        for (size_t i = 0; value && i < value_count; ++i) a1.push_back(value[i]);
+        self->ptr->SetBytes(a0, std::move(a1));
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_settings_changes_remove(kiln_platform_settings_changes* self, const char* name) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToString(name);
+        self->ptr->Remove(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_platform_settings_changes_clear(kiln_platform_settings_changes* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->Clear();
+    } KILN_CAPI_CATCH()
 }

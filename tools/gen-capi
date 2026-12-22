@@ -220,7 +220,7 @@ LIBRARIES = [
     Library('Glass', 'kiln_glass', 'kiln::glass', 'kiln/glass', 'glass/src', 'glass/src/kiln/capi/GlassCApi', 'glass_api', cpp='kiln_glass_api', word='glass'),
     Library('The platform', 'kiln_platform', 'kiln::foundation::platform', 'kiln/foundation/platform', 'foundation/src', 'foundation/src/kiln/capi/PlatformCApi', 'platform_api', elements=True,
             pre='kiln_platform_', rename={'kiln::ui::Shortcut': 'app_shortcut', 'ShareContent': 'share', 'ChannelOf': 'channel', 'Shortcuts': 'shortcuts', 'Document::List': 'files',
-                                             'fn_int_intent': 'fn_activity_result', 'fn_int_opt_string': 'fn_signed_in'}),
+                                             'Is24HourFormat': 'is_24_hour_format', 'fn_int_intent': 'fn_activity_result', 'fn_int_opt_string': 'fn_signed_in'}),
     Library('Navigation', 'kiln_nav', 'kiln::navigation::plain', 'kiln/navigation/plain', 'navigation/src', 'navigation/src/kiln/capi/NavCApi', 'nav_api', elements=True, pre='kiln_nav_', skip=('Controller::Get',)),
     Library('The database', 'kiln_db', 'kiln::sqlite::plain', 'kiln/sqlite/plain', 'sqlite/src', 'sqlite/src/kiln/capi/DbCApi', 'db_api', elements=True, pre='kiln_db_', skip=('Database::Get', 'Connection::Check')),
     Library('Paging', 'kiln_paging', 'kiln::paging::plain', 'kiln/paging/plain', 'paging/src', 'paging/src/kiln/capi/PagingCApi', 'paging_api', elements=True, pre='kiln_paging_'),
@@ -1318,7 +1318,7 @@ class Generator:
         body += prelude
         if vec_item is not None:
             body.append(f'std::optional<std::remove_cvref_t<decltype({call})>> r;')
-            if owner is None and key_param is None:
+            if in_group:
                 body.append(f'kiln::capi::InGroup(key, [&] {{ r.emplace({call}); }});')
             else:
                 body.append(f'r.emplace({call});')
@@ -1981,6 +1981,8 @@ class Generator:
         if t == 'float' and re.match(r'-?[\d.]+f?$', d):
             v = repr(float(d.rstrip('f')))
             return v, v + 'f'
+        if t == 'double' and re.match(r'-?[\d.]+$', d):
+            return repr(float(d)), repr(float(d))
         if t in ('int32_t', 'int64_t', 'uint64_t') and re.match(r'-?\d+$', d):
             return d, d
         if t == 'float' and d in ('NAN', 'Dp::Unspecified()', 'ui::Dp::Unspecified()'):
@@ -2150,8 +2152,9 @@ class Generator:
                     continue
                 if n in lists:
                     item = rty(item_type(t))
-                    args.append(f'{rn}: &[{item}]')
-                    fields += [f'{rn}_count: usize = {rn}.len()', f'{rn}: *const {item} = keep.list({rn})']
+                    texts = item_type(t) == 'const char*'
+                    args.append(f'{rn}: &[&str]' if texts else f'{rn}: &[{item}]')
+                    fields += [f'{rn}_count: usize = {rn}.len()', f'{rn}: *const {item} = keep.{"strs" if texts else "list"}({rn})']
                     call.append(f's.{rn}')
                     continue
                 if n.removesuffix('_count') in lists:
@@ -2253,9 +2256,10 @@ class Generator:
                     call.append('this->m_M')
                 elif n in lists:
                     item = item_type(t)
-                    arg(f'std::vector<{item}>', n)
+                    texts = item == 'const char*'
+                    arg('std::vector<std::string>' if texts else f'std::vector<{item}>', n)
                     fields += [f'{t} {slot};', f'size_t {slot}_count;']
-                    setup += [f'{slot}_count = {ident(n)}.size();', f'{slot} = this->m_Keep.list(std::move({ident(n)}));']
+                    setup += [f'{slot}_count = {ident(n)}.size();', f'{slot} = this->m_Keep.{"strs" if texts else "list"}(std::move({ident(n)}));']
                     call.append(slot)
                 elif n.removesuffix('_count') in lists:
                     call.append(slot)

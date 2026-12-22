@@ -436,14 +436,14 @@ impl Clone for Shape { fn clone(&self) -> Self { Shape(unsafe { sys::kiln_shape_
 impl Drop for Shape { fn drop(&mut self) { unsafe { sys::kiln_shape_release(self.0) } } }
 
 /// What a function writes to an array of its caller's.
-pub(crate) fn listed<T: Copy>(write: impl Fn(*mut T, usize) -> usize) -> Vec<T> {
+pub(crate) fn listed<T: Copy>(mut write: impl FnMut(*mut T, usize) -> usize) -> Vec<T> {
     let mut all = Vec::with_capacity(write(std::ptr::null_mut(), 0));
     let n = write(all.as_mut_ptr(), all.capacity());
     unsafe { all.set_len(n.min(all.capacity())) };
     all
 }
 #[allow(dead_code)]
-pub(crate) fn listed_texts(write: impl Fn(*mut *const std::ffi::c_char, usize) -> usize) -> Vec<String> {
+pub(crate) fn listed_texts(write: impl FnMut(*mut *const std::ffi::c_char, usize) -> usize) -> Vec<String> {
     listed(write).into_iter().map(from_c).collect()
 }
 

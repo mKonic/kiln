@@ -9,6 +9,7 @@ mod platform;
 mod state;
 mod style;
 mod text;
+mod window;
 
 use kiln::glass::{self, Look};
 use kiln::*;

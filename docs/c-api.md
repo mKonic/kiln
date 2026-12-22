@@ -803,6 +803,70 @@ Also here:
 
 The permissions and manifest entries each needs are the same as from C++ ([Android](android.md)).
 
+## The screen, stored data and background work
+
+Also in `platform`. `current_device`, `current_surroundings` and the like say what the screen is like, and
+content that asks runs again when it is otherwise. `remember_screen` gives what a click can use: the
+clipboard, the keyboard, focus, vibration, links, autofill and the system bars.
+
+```cpp
+#include <kiln/kiln_platform.hpp>
+
+namespace platform = kpp::platform;
+
+void player(kpp::State<bool> full) {
+    const auto screen = platform::remember_screen();
+    kpp::text(platform::current_device().is_landscape() ? "Wide" : "Tall");
+    kpp::text("Full screen").on_click([=] {
+        full.toggle();
+        full.get() ? screen.hide_system_bars() : screen.show_system_bars();
+    });
+    kpp::text("Copy the link").on_click([=] { screen.copy("https://example.com/film"); });
+    platform::secure_window();      // not in screenshots while this shows
+}
+```
+
+Work runs also when the app is closed. Register it as the app starts; each run ends with `finish`, once:
+
+```rust
+use kiln::*;
+use kiln::platform::*;
+use sys::kiln_result_kind::*;
+
+fn app_starts() {
+    register_work("upload", |run| {
+        let file = run.input().text("file").unwrap_or_default();
+        run.set_progress([Extra::new().name("percent").number(10)]);
+        println!("sending {file}, attempt {}", run.attempt());
+        run.finish(KILN_RESULT_KIND_SUCCESS);
+    });
+}
+
+fn uploads(file: String) {
+    let running = remember_state(0);
+    on_work(WorkFilter::new().tags(&["upload"]).unfinished_only(true), move |works| running.set(works.count()));
+    text(format!("{} left", running.get())).on_click(move || {
+        start_work(Work::new().worker("upload").tags(&["upload"])
+            .network(sys::kiln_network_type::KILN_NETWORK_TYPE_CONNECTED)
+            .input([Extra::new().name("file").text(&file)]));
+    });
+}
+```
+
+Also here:
+
+- **The content's own settings.** `with_density`, `with_layout_direction`, `with_locales`,
+  `with_touch_settings` and `with_links_opened_by` change them for what is inside.
+- **While it shows.** `keep_item`, `on_trim_memory`, `report_drawn_when`, and `remember_back_gesture` for
+  content that follows the finger.
+- **Typing.** `remember_typed_input` is for what draws its own text, such as a terminal: it says what the
+  keyboard wants, and `set_text` tells it what is there now.
+- **Stored data.** `open_settings` adds lists, bytes and several changes at once to `Preferences`;
+  `open_stored_text` is a file of your own format that is written whole or not at all.
+- **Secrets.** Names in a secure store, and `make_key` for keys that stay in the device's hardware.
+- **Work and alarms.** Chains (`begin_work(...).then(...)`), `find_work`, `update_work`, cancelling, and
+  `pending_alarms`.
+
 ## Screens, data, pages and constraints
 
 What an app adds with a library of its own is there from C, kiln++ and Rust as well:
