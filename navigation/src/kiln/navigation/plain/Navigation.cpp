@@ -42,12 +42,36 @@ namespace kiln::navigation::plain {
         NavExit Exit(const std::optional<ExitTransition>& t) {
             return t ? NavExit([t = *t](NavTransitionScope&) { return std::optional(t); }) : NavExit();
         }
+        std::string RouteText(const EntryPtr& e) { return e && e->Destination() ? e->Destination()->Route().value_or("") : ""; }
+        Change ChangeOf(const NavTransitionScope& s, ui::SwipeEdge edge = ui::SwipeEdge::None) { return { RouteText(s.initialState), RouteText(s.targetState), edge }; }
+        // Out: NavEnter or NavExit, and the gesture's ones.
+        template<typename Out, typename Choose> Out Chosen(const Choose& f) {
+            return f ? Out([f](NavTransitionScope& s) { return f(ChangeOf(s)); }) : Out();
+        }
+        template<typename Out, typename Choose> Out ByGesture(const Choose& f) {
+            return f ? Out([f](NavTransitionScope& s, ui::SwipeEdge edge) { return f(ChangeOf(s, edge)); }) : Out();
+        }
+        NavSizeTransform Size(const std::optional<foundation::SizeTransform>& t) {
+            return t ? NavSizeTransform([t = *t](NavTransitionScope&) { return std::optional(t); }) : NavSizeTransform();
+        }
+        std::vector<NavDeepLink> Links(const DestinationOptions& o) {
+            auto out = DeepLinks(o.deepLinks);
+            for (const DeepLink& l : o.links) out.push_back(NavDeepLink(l.uri, l.action, l.mimeType));
+            return out;
+        }
         ComposableOptions Options(const DestinationOptions& o) {
-            ComposableOptions out{ .arguments = Arguments(o.arguments), .deepLinks = DeepLinks(o.deepLinks), .transitions = {} };
+            ComposableOptions out{ .arguments = Arguments(o.arguments), .deepLinks = Links(o), .transitions = {} };
             out.transitions.enterTransition = Enter(o.enter);
             out.transitions.exitTransition = Exit(o.exit);
             out.transitions.popEnterTransition = Enter(o.popEnter ? o.popEnter : o.enter);
             out.transitions.popExitTransition = Exit(o.popExit ? o.popExit : o.exit);
+            if (o.chooseEnter) out.transitions.enterTransition = Chosen<NavEnter>(o.chooseEnter);
+            if (o.chooseExit) out.transitions.exitTransition = Chosen<NavExit>(o.chooseExit);
+            if (o.choosePopEnter || (o.chooseEnter && !o.popEnter)) out.transitions.popEnterTransition = Chosen<NavEnter>(o.choosePopEnter ? o.choosePopEnter : o.chooseEnter);
+            if (o.choosePopExit || (o.chooseExit && !o.popExit)) out.transitions.popExitTransition = Chosen<NavExit>(o.choosePopExit ? o.choosePopExit : o.chooseExit);
+            out.transitions.predictivePopEnterTransition = ByGesture<NavPredictiveEnter>(o.gestureEnter);
+            out.transitions.predictivePopExitTransition = ByGesture<NavPredictiveExit>(o.gestureExit);
+            out.transitions.sizeTransform = Size(o.sizeTransform);
             return out;
         }
         // The screen's content with its Entry, which lives as long as the screen: content inside
@@ -88,7 +112,7 @@ namespace kiln::navigation::plain {
     void Graph::Dialog(const std::string& route, kiln::Function<void(const Entry&)> content, const DestinationOptions& options,
                        foundation::DialogProperties properties) {
         m_Builder.Dialog(route, Content(std::move(content)),
-                         { .arguments = Arguments(options.arguments), .deepLinks = DeepLinks(options.deepLinks), .dialogProperties = properties });
+                         { .arguments = Arguments(options.arguments), .deepLinks = Links(options), .dialogProperties = properties });
     }
     void Graph::Navigation(const std::string& route, const std::string& startDestination, kiln::Function<void(Graph&)> destinations,
                            const DestinationOptions& options) {
@@ -109,6 +133,13 @@ namespace kiln::navigation::plain {
     bool Controller::NavigateUp() { return m_C.NavigateUp(); }
     bool Controller::ClearBackStack(const std::string& route) { return m_C.ClearBackStack(route); }
     bool Controller::HandleDeepLink(const std::string& uri) { return m_C.HandleDeepLink(NavDeepLinkRequest::FromUri(NavUri(uri))); }
+    bool Controller::HandleLink(const DeepLink& link) {
+        NavDeepLinkRequest r;
+        if (link.uri) r.uri = NavUri(*link.uri);
+        r.action = link.action;
+        r.mimeType = link.mimeType;
+        return m_C.HandleDeepLink(r);
+    }
     std::optional<std::string> Controller::CurrentRoute() const { return RouteOf(m_C.CurrentBackStackEntryObserved()); }
     std::optional<std::string> Controller::PreviousRoute() const {
         m_C.CurrentBackStackEntryObserved();
@@ -143,6 +174,13 @@ namespace kiln::navigation::plain {
         if (options.exit) o.exitTransition = Exit(options.exit);
         o.popEnterTransition = Enter(options.popEnter);
         o.popExitTransition = Exit(options.popExit);
+        if (options.chooseEnter) o.enterTransition = Chosen<NavEnter>(options.chooseEnter);
+        if (options.chooseExit) o.exitTransition = Chosen<NavExit>(options.chooseExit);
+        if (options.choosePopEnter) o.popEnterTransition = Chosen<NavEnter>(options.choosePopEnter);
+        if (options.choosePopExit) o.popExitTransition = Chosen<NavExit>(options.choosePopExit);
+        if (options.gestureEnter) o.predictivePopEnterTransition = ByGesture<NavPredictiveEnter>(options.gestureEnter);
+        if (options.gestureExit) o.predictivePopExitTransition = ByGesture<NavPredictiveExit>(options.gestureExit);
+        o.sizeTransform = Size(options.sizeTransform);
         NavHost(controller.Get(), startDestination, [destinations = std::move(destinations)](NavGraphBuilder& b) { Graph g(b); destinations(g); },
                 modifier, o, options.route, key);
     }

@@ -2,6 +2,7 @@
 // and kiln++ (capi/KilnppParts.cpp).
 #include "Check.h"
 #include "capi/LanguageScreen.h"
+#include "capi/SystemScreen.h"
 #include "capi/MotionScreen.h"
 #include "capi/DrawingScreen.h"
 #include "capi/TextScreen.h"
@@ -55,6 +56,7 @@ void kpp_style_screen();
 void kpp_layout_screen();
 void kpp_scroll_screen();
 void kpp_detail_screen();
+void kpp_system_screen(const char* folder);
 void kpp_input_screen();
 void kpp_platform_screen(const char* folder);
 void kpp_state_screen();
@@ -246,6 +248,7 @@ TEST(KilnppStyles) { CheckStyleScreen(kpp_style_screen); }
 
 TEST(KilnppLayouts) { CheckLayoutScreen(kpp_layout_screen); }
 TEST(KilnppScrolling) { CheckScrollScreen(kpp_scroll_screen); }
+TEST(KilnppSystem) { CheckSystemScreen(kpp_system_screen); }
 TEST(KilnppDetails) { CheckDetailScreen(kpp_detail_screen); }
 
 TEST(KilnppInput) { CheckInputScreen(kpp_input_screen); }

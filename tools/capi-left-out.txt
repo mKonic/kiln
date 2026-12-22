@@ -104,8 +104,7 @@ Android's side, which kiln's own code (or a test) puts in place and calls. An ap
     core/ui/Volition.h: ToJson ElementsOf Element
     core/ui/Window.h: DialogHost PopupHost
     core/work/Alarm.h: SetAlarmHost AlarmHost AlarmRegistration Fire Encode
-    core/work/Data.h: RegisterInputMerger
-    core/work/Work.h: SetWorkHost WorkHost WorkerRegistration SetMaxSchedulerLimit SetContentUriTriggerWorkersLimit JobId Encode StartJob StopJob JobStart
+    core/work/Work.h: SetWorkHost WorkHost WorkerRegistration JobId Encode StartJob StopJob JobStart
     foundation/foundation/text/TextFieldState.h: SetUndoClock
     material3/material3/ripple/RippleHost.h: RippleHostView RippleHostKey
     navigation/navigation/NavHost.h: DialogHost
@@ -220,7 +219,7 @@ callbacks, and kiln_launched_effect and its like.
     core/runtime/ApplyObserver.h: ObserverHandle ApplyObserver
     core/runtime/Composition.h: LocalWithComputedDefault RememberUpdatedState ProduceState TreeNode RememberObserver MovableHandle RecomposeScope CompositionLocalContext LocalAccessorScope ProduceStateScope
     core/runtime/EffectContext.h: EffectContext
-    core/runtime/Flow.h: FlowOf EmptyFlow Map MapNotNull OnEach OnCompletion Catch DistinctUntilChanged Scan Combine Zip FlatMapLatest Debounce Conflate FirstOrNull CollectLatest StateIn ShareIn MutableStateFlow MutableSharedFlow SharingStarted SharedUpstream SharedStateFlow
+    core/runtime/Flow.h: FlowOf EmptyFlow Map MapNotNull OnEach OnCompletion Catch DistinctUntilChanged Scan Zip FlatMapLatest Debounce Conflate FirstOrNull CollectLatest StateIn ShareIn MutableStateFlow MutableSharedFlow SharingStarted SharedUpstream SharedStateFlow
     core/runtime/Saveable.h: ListSaver MapSaver SavedNumber SavedInteger SaveableStateRegistry
     core/runtime/State.h: Subscriber StateObject StructuralEquality DerivedBase StateList StateMap StateSet
     core/runtime/Task.h: CancelJob NextFrameMillis UiDispatcherTracer FrameGateScope ThisJob GateOpen Yield
@@ -264,22 +263,20 @@ Settings in C: fields of the options struct, or a function per kind, instead of 
     core/speech/SpeechRecognizer.h: RecognitionOptions RecognitionListener
     core/speech/TextToSpeech.h: UtteranceListener
     core/ui/ActivityIntent.h: AddOnNewIntentListener RemoveOnNewIntentListener
-    core/ui/AppDirectories.h: PackageName
     core/ui/AppLocales.h: AddApplicationLocalesListener RemoveApplicationLocalesListener
     core/ui/Biometric.h: PromptContentItemPlainText PromptContentItemBulletedText PromptContentViewWithMoreOptionsButton RegisterForAuthenticationResult PromptVerticalListContentView AuthenticationRequest AuthenticationResult AuthenticationResultCallback AuthenticationResultLauncher
     core/ui/Configuration.h: PlatformLocaleList PlatformLocale
-    core/ui/CredentialManager.h: MakeCreateCredentialRequest CreateCredentialDisplayInfo CreateCredentialResponse
+    core/ui/CredentialManager.h: CreateCredentialDisplayInfo CreateCredentialResponse
     core/ui/Credentials.h: AddCredentialOptionExtras BundleNullBinder BundleIntent BundleNested BundleBitmap BundlePendingIntent BundleAnimationOptions BundleCustomTabsSession BundleCustomTabsSessionId BundleList BundleSparse CredentialOption CredentialRequestData
     core/ui/CustomTabs.h: CustomTabsIntent SetAlwaysUseBrowserUI ShouldAlwaysUseBrowserUI CustomTabsActivityOptions
-    core/ui/CustomTabsClient.h: CreatePendingAuthTabSession NewPendingSession ConnectAndInitialize IsEphemeralBrowsingSupported IsSetNetworkSupported IsAuthTabSupported EngagementSignalsCallback AuthTabCallback AuthTabSession AuthTabPendingSession CustomTabsPendingSession CustomTabsServiceConnection
+    core/ui/CustomTabsClient.h: CreatePendingAuthTabSession NewPendingSession ConnectAndInitialize EngagementSignalsCallback AuthTabCallback AuthTabSession AuthTabPendingSession CustomTabsPendingSession CustomTabsServiceConnection
     core/ui/FullyDrawn.h: ReportWhenComplete ReportDrawnAfter FullyDrawnReporter
     core/ui/NightMode.h: AddNightModeListener RemoveNightModeListener IsNightByHour
     core/ui/Notifications.h: CreateNotificationChannels CreateNotificationChannelGroups GetNotificationChannelGroup
     core/ui/Share.h: CreateChooser ShareIntent EscapeHtml
     core/ui/Shortcuts.h: AddDynamicShortcuts UpdateShortcuts GetDynamicShortcuts FinishWithShortcutResult DynamicShortcutIds
     core/work/Data.h: OverwritingInputMerger ArrayCreatingInputMerger
-    core/work/Work.h: GetLastCancelAllTimeMillis GetWorkInfoById GetWorkInfosByTag GetWorkInfoByIdFlow GetWorkInfosByTagFlow GetWorkInfosForUniqueWorkFlow NextRunTime Clamped WorkSpec
-    foundation/foundation/activity/AuthTab.h: AuthTabColorSchemeParams
+    core/work/Work.h: GetWorkInfoById GetWorkInfosByTag GetWorkInfoByIdFlow GetWorkInfosByTagFlow GetWorkInfosForUniqueWorkFlow NextRunTime Clamped WorkSpec
     constraintlayout/constraintlayout/ConstraintLayout.h: RememberConstraintSet HorizontalAnchorable BaselineAnchorable ConstraintLayoutBaseScope ConstraintLayoutScope
     constraintlayout/constraintlayout/MotionLayout.h: RememberMotionScene ItemsWithProperties ItemHolder SpringBoundary SwipeMode SwipeTouchUp SwipeDirection SwipeSide CurveFit RelativePosition OnSwipe BaseKeyFrameScope KeyAttributeScope KeyPositionScope KeyCycleScope BaseKeyFramesScope KeyAttributesScope KeyPositionsScope KeyCyclesScope TransitionScope ConstraintSetRef MotionSceneScope DebugFlags InvalidationStrategySpecification InvalidationStrategy MotionLayoutOptions
 

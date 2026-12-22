@@ -96,6 +96,9 @@ namespace kiln::foundation::platform {
                 else if (v.longNumber) b.PutLong(v.name, *v.longNumber);
                 else if (v.uri) b.PutString(v.name, v.uri);
                 else if (!v.uris.empty()) b.PutStringArray(v.name, work::Data::StringArray(v.uris.begin(), v.uris.end()));
+                else if (v.real) b.PutDouble(v.name, *v.real);
+                else if (!v.numbers.empty()) b.PutLongArray(v.name, v.numbers);
+                else if (!v.reals.empty()) b.PutDoubleArray(v.name, v.reals);
                 else b.PutByteArray(v.name, std::vector<std::int8_t>(v.bytes.begin(), v.bytes.end()));
             }
             return b.Build();
@@ -107,7 +110,7 @@ namespace kiln::foundation::platform {
         }
         work::WorkQuery ToQuery(const WorkFilter& f) {
             using State = work::WorkInfo::State;
-            return { f.ids, f.names, f.tags, f.unfinishedOnly ? std::vector<State>{ State::Enqueued, State::Running, State::Blocked } : std::vector<State>{} };
+            return { f.ids, f.names, f.tags, f.unfinishedOnly ? std::vector<State>{ State::Enqueued, State::Running, State::Blocked } : f.states };
         }
     }
     work::WorkRequest ToRequest(const Work& w) {
@@ -121,14 +124,21 @@ namespace kiln::foundation::platform {
         r.constraints.requiresBatteryNotLow = w.requiresBatteryNotLow;
         r.constraints.requiresStorageNotLow = w.requiresStorageNotLow;
         for (const auto& uri : w.contentUris) r.constraints.contentUriTriggers.push_back({ uri, true });
+        for (const auto& uri : w.onlyContentUris) r.constraints.contentUriTriggers.push_back({ uri, false });
+        r.constraints.contentTriggerUpdateDelayMillis = w.contentUpdateDelayMillis;
+        r.constraints.contentTriggerMaxDelayMillis = w.contentMaxDelayMillis;
         r.initialDelayMillis = w.initialDelayMillis;
         r.backoffPolicy = w.linearBackoff ? work::BackoffPolicy::Linear : work::BackoffPolicy::Exponential;
         r.backoffDelayMillis = w.backoffDelayMillis;
+        r.backoffForSystemInterruptions = w.backoffWhenStopped;
+        r.nextScheduleTimeOverride = w.nextTimeMillis;
+        r.clearNextScheduleTimeOverride = w.forgetNextTime;
         r.repeatIntervalMillis = w.repeatIntervalMillis;
         r.flexMillis = w.flexMillis;
         r.expedited = w.expedited;
         if (w.dropWhenOverQuota) r.outOfQuotaPolicy = work::OutOfQuotaPolicy::DropWorkRequest;
         if (w.collectInputs) r.inputMerger = work::kArrayCreatingInputMerger;
+        if (!w.merger.empty()) r.inputMerger = w.merger;
         r.keepResultsForAtLeastMillis = w.keepResultsForAtLeastMillis;
         return r;
     }
@@ -153,13 +163,32 @@ namespace kiln::foundation::platform {
         if (const auto* v = std::get_if<float>(&it->second)) return *v;
         return otherwise;
     }
+    namespace {
+        // The value of `name` as a list of T: from a list of any of From, or one of them.
+        template<typename T, typename... From>
+        std::vector<T> ListOf(const work::Data& d, const std::string& name) {
+            std::vector<T> all;
+            const auto it = d.KeyValueMap().find(name);
+            if (it == d.KeyValueMap().end()) return all;
+            const auto from = [&]<typename F>(std::type_identity<F>) {
+                if (const auto* v = std::get_if<F>(&it->second)) all.push_back(T(*v));
+                if (const auto* v = std::get_if<std::vector<F>>(&it->second)) for (const auto& one : *v) all.push_back(T(one));
+            };
+            (from(std::type_identity<From>{}), ...);
+            return all;
+        }
+    }
     std::vector<std::string> WorkValues::Texts(const std::string& name) const {
         std::vector<std::string> all;
         const auto it = m_D.KeyValueMap().find(name);
         if (it == m_D.KeyValueMap().end()) return all;
+        if (const auto* v = std::get_if<std::string>(&it->second)) all.push_back(*v);
         if (const auto* v = std::get_if<work::Data::StringArray>(&it->second)) for (const auto& t : *v) all.push_back(t.value_or(""));
         return all;
     }
+    // Flags too, as 0 and 1.
+    std::vector<std::int64_t> WorkValues::Numbers(const std::string& name) const { return ListOf<std::int64_t, bool, std::int8_t, std::int32_t, std::int64_t>(m_D, name); }
+    std::vector<double> WorkValues::Reals(const std::string& name) const { return ListOf<double, float, double>(m_D, name); }
     std::vector<std::uint8_t> WorkValues::Bytes(const std::string& name) const {
         const auto b = m_D.GetByteArray(name);
         return b ? std::vector<std::uint8_t>(b->begin(), b->end()) : std::vector<std::uint8_t>{};
@@ -195,6 +224,17 @@ namespace kiln::foundation::platform {
         });
     }
 
+    void WorkInputs::Give(const std::vector<Extra>& values) { m_Given = ToData(values); }
+    void RegisterWorkMerger(const std::string& name, kiln::Function<void(WorkInputs&)> merge) {
+        work::RegisterInputMerger(name, [merge = std::move(merge)](const std::vector<work::Data>& all) {
+            WorkInputs inputs(all);
+            merge(inputs);
+            return std::move(inputs.m_Given);
+        });
+    }
+
+    WorkChain WorkChain::With(const WorkChain& other) const { return WorkChain(work::WorkContinuation::Combine({ m_C, other.m_C })); }
+    WorkList WorkChain::Works() const { return WorkList(m_C.GetWorkInfos()); }
     WorkChain WorkChain::Then(const std::vector<Work>& next) const { return WorkChain(m_C.Then(ToRequests(next))); }
     WorkChain BeginWork(const std::vector<Work>& first, const std::string& uniqueName, work::ExistingWorkPolicy policy) {
         return WorkChain(uniqueName.empty() ? work::BeginWith(ToRequests(first)) : work::BeginUniqueWork(uniqueName, policy, ToRequests(first)));
@@ -219,6 +259,20 @@ namespace kiln::foundation::platform {
     void CancelWorkById(const std::string& id) { work::CancelWorkById(id); }
     void CancelWorkByTag(const std::string& tag) { work::CancelAllWorkByTag(tag); }
     void PruneWork() { work::PruneWork(); }
+    std::int64_t LastWorkCancelMillis() { return work::GetLastCancelAllTimeMillis(); }
+    void SetMaxScheduledWorks(int count) { work::SetMaxSchedulerLimit(std::max(count, work::kMinSchedulerLimit)); }
+    void SetMaxContentWorks(int count) { work::SetContentUriTriggerWorkersLimit(count); }
+
+    Work WorkList::Requirements(int index) const {
+        const auto& c = At(index).constraints;
+        Work w;
+        w.network = c.requiredNetwork;
+        w.requiresCharging = c.requiresCharging;
+        w.requiresDeviceIdle = c.requiresDeviceIdle;
+        w.requiresBatteryNotLow = c.requiresBatteryNotLow;
+        w.requiresStorageNotLow = c.requiresStorageNotLow;
+        return w;
+    }
 
     WorkList FindWork(const WorkFilter& f) { return WorkList(work::GetWorkInfos(ToQuery(f))); }
     void OnWork(const WorkFilter& f, kiln::Function<void(const WorkList&)> callback, rt::Key key) {
@@ -228,6 +282,7 @@ namespace kiln::foundation::platform {
         *latest = std::move(callback);
         std::string what;
         for (const auto* list : { &f.ids, &f.names, &f.tags }) { for (const auto& s : *list) what += s + '\n'; what += '\r'; }
+        for (const auto s : f.states) what += char('0' + int(s));
         c.LaunchedEffect(rt::Keys(what, f.unfinishedOnly), [latest, query = ToQuery(f)] {
             return [](std::shared_ptr<Callback> latest, work::WorkQuery query) -> rt::Task<> {
                 co_await work::GetWorkInfosFlow(std::move(query)).Collect([latest](const std::vector<work::WorkInfo>& all) { if (*latest) (*latest)(WorkList(all)); });

@@ -38,12 +38,21 @@ namespace {
 [[maybe_unused]] kiln::foundation::ExitTransition ToCpp(const kiln_exit_transition* c);
 [[maybe_unused]] void FromCpp(const kiln::foundation::ExitTransition& v, kiln_exit_transition* out, bool defaults = false);
 [[maybe_unused]] const kiln_exit_transition* FromCppTransient(const kiln::foundation::ExitTransition& v);
+[[maybe_unused]] kiln::navigation::plain::Change ToCpp(const kiln_nav_change* c);
+[[maybe_unused]] void FromCpp(const kiln::navigation::plain::Change& v, kiln_nav_change* out, bool defaults = false);
+[[maybe_unused]] const kiln_nav_change* FromCppTransient(const kiln::navigation::plain::Change& v);
+[[maybe_unused]] kiln::foundation::SizeTransform ToCpp(const kiln_size_transform* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::SizeTransform& v, kiln_size_transform* out, bool defaults = false);
+[[maybe_unused]] const kiln_size_transform* FromCppTransient(const kiln::foundation::SizeTransform& v);
 [[maybe_unused]] kiln::navigation::plain::HostOptions ToCpp(const kiln_nav_host_options* c);
 [[maybe_unused]] void FromCpp(const kiln::navigation::plain::HostOptions& v, kiln_nav_host_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_nav_host_options* FromCppTransient(const kiln::navigation::plain::HostOptions& v);
 [[maybe_unused]] kiln::navigation::plain::NavigateOptions ToCpp(const kiln_nav_navigate_options* c);
 [[maybe_unused]] void FromCpp(const kiln::navigation::plain::NavigateOptions& v, kiln_nav_navigate_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_nav_navigate_options* FromCppTransient(const kiln::navigation::plain::NavigateOptions& v);
+[[maybe_unused]] kiln::navigation::plain::DeepLink ToCpp(const kiln_nav_deep_link* c);
+[[maybe_unused]] void FromCpp(const kiln::navigation::plain::DeepLink& v, kiln_nav_deep_link* out, bool defaults = false);
+[[maybe_unused]] const kiln_nav_deep_link* FromCppTransient(const kiln::navigation::plain::DeepLink& v);
 [[maybe_unused]] kiln::navigation::plain::Argument ToCpp(const kiln_nav_argument* c);
 [[maybe_unused]] void FromCpp(const kiln::navigation::plain::Argument& v, kiln_nav_argument* out, bool defaults = false);
 [[maybe_unused]] const kiln_nav_argument* FromCppTransient(const kiln::navigation::plain::Argument& v);
@@ -58,6 +67,10 @@ namespace {
 kiln_int_offset CallCpp_kiln_fn_int_size_to_int_offset(void*, kiln_int_size);
 [[maybe_unused]] kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_to_int_size(kiln_fn_int_size_to_int_size f);
 kiln_int_size CallCpp_kiln_fn_int_size_to_int_size(void*, kiln_int_size);
+[[maybe_unused]] kiln::Function<std::optional<kiln::foundation::EnterTransition> (const kiln::navigation::plain::Change &)> ToCpp_kiln_nav_fn_change_to_enter_transition(kiln_nav_fn_change_to_enter_transition f);
+[[maybe_unused]] kiln::Function<std::optional<kiln::foundation::ExitTransition> (const kiln::navigation::plain::Change &)> ToCpp_kiln_nav_fn_change_to_exit_transition(kiln_nav_fn_change_to_exit_transition f);
+[[maybe_unused]] kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_int_size_to_animation_spec(kiln_fn_int_size_int_size_to_animation_spec f);
+const kiln_anim_spec* CallCpp_kiln_fn_int_size_int_size_to_animation_spec(void*, kiln_int_size, kiln_int_size);
 [[maybe_unused]] kiln::Function<void (const kiln::navigation::plain::Entry &)> ToCpp_kiln_nav_fn_entry(kiln_nav_fn_entry f);
 
 kiln::Function<void (kiln::navigation::plain::Graph &)> ToCpp_kiln_nav_fn_graph(kiln_nav_fn_graph f) {
@@ -89,13 +102,43 @@ kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_to_
         return kiln::ui::IntSize{ r.width, r.height };
     };
 }
+kiln::Function<std::optional<kiln::foundation::EnterTransition> (const kiln::navigation::plain::Change &)> ToCpp_kiln_nav_fn_change_to_enter_transition(kiln_nav_fn_change_to_enter_transition f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](const kiln::navigation::plain::Change & x0) -> std::optional<kiln::foundation::EnterTransition> {
+        kiln::capi::CallbackScope scope;
+        kiln_nav_change t1; t1.size = sizeof(t1); FromCpp(x0, &t1);
+        auto r = o->f.call(o->f.user, &t1);
+        return (r ? std::optional<kiln::foundation::EnterTransition>(ToCpp(r)) : std::nullopt);
+    };
+}
+kiln::Function<std::optional<kiln::foundation::ExitTransition> (const kiln::navigation::plain::Change &)> ToCpp_kiln_nav_fn_change_to_exit_transition(kiln_nav_fn_change_to_exit_transition f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](const kiln::navigation::plain::Change & x0) -> std::optional<kiln::foundation::ExitTransition> {
+        kiln::capi::CallbackScope scope;
+        kiln_nav_change t2; t2.size = sizeof(t2); FromCpp(x0, &t2);
+        auto r = o->f.call(o->f.user, &t2);
+        return (r ? std::optional<kiln::foundation::ExitTransition>(ToCpp(r)) : std::nullopt);
+    };
+}
+kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)> ToCpp_kiln_fn_int_size_int_size_to_animation_spec(kiln_fn_int_size_int_size_to_animation_spec f) {
+    if (f.call == CallCpp_kiln_fn_int_size_int_size_to_animation_spec && !f.drop) return *static_cast<kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)>*>(f.user);
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::ui::IntSize x0, kiln::ui::IntSize x1) -> std::shared_ptr<const kiln::anim::AnimationSpec> {
+        kiln::capi::CallbackScope scope;
+        auto r = o->f.call(o->f.user, kiln_int_size{ (x0).width, (x0).height }, kiln_int_size{ (x1).width, (x1).height });
+        return (r ? r->spec : nullptr);
+    };
+}
 kiln::Function<void (const kiln::navigation::plain::Entry &)> ToCpp_kiln_nav_fn_entry(kiln_nav_fn_entry f) {
     auto o = kiln::capi::Own(f);
     if (!o) return {};
     return [o](const kiln::navigation::plain::Entry & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h1 = kiln::capi::HandleTo<kiln_nav_entry>(x0);
-        o->f.call(o->f.user, h1);
+        auto* h3 = kiln::capi::HandleTo<kiln_nav_entry>(x0);
+        o->f.call(o->f.user, h3);
     };
 }
 kiln_int_offset CallCpp_kiln_fn_int_size_to_int_offset(void* u, kiln_int_size a0) {
@@ -141,6 +184,29 @@ kiln_int_size CallCpp_kiln_fn_int_size_to_int_size(void* u, kiln_int_size a0) {
     auto kept = std::make_shared<kiln::Function<kiln::ui::IntSize (kiln::ui::IntSize)>>(std::move(fn));
     c.user = kept.get();
     c.call = CallCpp_kiln_fn_int_size_to_int_size;
+    kiln::capi::KeepTransient(std::move(kept));
+    return c;
+}
+const kiln_anim_spec* CallCpp_kiln_fn_int_size_int_size_to_animation_spec(void* u, kiln_int_size a0, kiln_int_size a1) {
+    using F = kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)>;
+    const auto r = (*static_cast<F*>(u))(kiln::ui::IntSize{ a0.width, a0.height }, kiln::ui::IntSize{ a1.width, a1.height });
+    return kiln::capi::TransientSpec(r);
+}
+[[maybe_unused]] kiln_fn_int_size_int_size_to_animation_spec FromCpp_kiln_fn_int_size_int_size_to_animation_spec(kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)> fn) {
+    using F = kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)>;
+    kiln_fn_int_size_int_size_to_animation_spec c{};
+    if (!fn) return c;
+    c.user = new F(std::move(fn));
+    c.call = CallCpp_kiln_fn_int_size_int_size_to_animation_spec;
+    c.drop = [](void* u) { delete static_cast<F*>(u); };
+    return c;
+}
+[[maybe_unused]] kiln_fn_int_size_int_size_to_animation_spec Lend_kiln_fn_int_size_int_size_to_animation_spec(kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)> fn) {
+    kiln_fn_int_size_int_size_to_animation_spec c{};
+    if (!fn) return c;
+    auto kept = std::make_shared<kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::IntSize, kiln::ui::IntSize)>>(std::move(fn));
+    c.user = kept.get();
+    c.call = CallCpp_kiln_fn_int_size_int_size_to_animation_spec;
     kiln::capi::KeepTransient(std::move(kept));
     return c;
 }
@@ -376,6 +442,62 @@ const kiln_exit_transition* FromCppTransient(const kiln::foundation::ExitTransit
     FromCpp(v, c);
     return c;
 }
+kiln::navigation::plain::Change ToCpp(const kiln_nav_change* in) {
+    kiln::navigation::plain::Change v{};
+    if (!in) return v;
+    kiln_nav_change c;
+    kiln_nav_change_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    if (c.from) v.from = kiln::capi::ToString(c.from);
+    if (c.to) v.to = kiln::capi::ToString(c.to);
+    v.edge = kiln::ui::SwipeEdge(c.edge);
+    return v;
+}
+void FromCpp(const kiln::navigation::plain::Change& v, kiln_nav_change* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_nav_change c{};
+    c.size = sizeof(c);
+    c.from = kiln::capi::TransientString(std::string(v.from));
+    c.to = kiln::capi::TransientString(std::string(v.to));
+    c.edge = kiln_swipe_edge(v.edge);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_nav_change* FromCppTransient(const kiln::navigation::plain::Change& v) {
+    auto* c = kiln::capi::NewTransient<kiln_nav_change>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::SizeTransform ToCpp(const kiln_size_transform* in) {
+    kiln::foundation::SizeTransform v{};
+    if (!in) return v;
+    kiln_size_transform c;
+    kiln_size_transform_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.clip = c.clip;
+    if (c.spec.call) v.spec = ToCpp_kiln_fn_int_size_int_size_to_animation_spec(c.spec);
+    return v;
+}
+void FromCpp(const kiln::foundation::SizeTransform& v, kiln_size_transform* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_size_transform c{};
+    c.size = sizeof(c);
+    c.clip = bool(v.clip);
+    if (!defaults) c.spec = Lend_kiln_fn_int_size_int_size_to_animation_spec(v.spec);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_size_transform* FromCppTransient(const kiln::foundation::SizeTransform& v) {
+    auto* c = kiln::capi::NewTransient<kiln_size_transform>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
 kiln::navigation::plain::HostOptions ToCpp(const kiln_nav_host_options* in) {
     kiln::navigation::plain::HostOptions v{};
     if (!in) return v;
@@ -388,6 +510,13 @@ kiln::navigation::plain::HostOptions ToCpp(const kiln_nav_host_options* in) {
     if (c.pop_enter) v.popEnter = (c.pop_enter ? std::optional<kiln::foundation::EnterTransition>(ToCpp(c.pop_enter)) : std::nullopt);
     if (c.exit) v.exit = (c.exit ? std::optional<kiln::foundation::ExitTransition>(ToCpp(c.exit)) : std::nullopt);
     if (c.pop_exit) v.popExit = (c.pop_exit ? std::optional<kiln::foundation::ExitTransition>(ToCpp(c.pop_exit)) : std::nullopt);
+    if (c.choose_enter.call) v.chooseEnter = ToCpp_kiln_nav_fn_change_to_enter_transition(c.choose_enter);
+    if (c.choose_pop_enter.call) v.choosePopEnter = ToCpp_kiln_nav_fn_change_to_enter_transition(c.choose_pop_enter);
+    if (c.gesture_enter.call) v.gestureEnter = ToCpp_kiln_nav_fn_change_to_enter_transition(c.gesture_enter);
+    if (c.choose_exit.call) v.chooseExit = ToCpp_kiln_nav_fn_change_to_exit_transition(c.choose_exit);
+    if (c.choose_pop_exit.call) v.choosePopExit = ToCpp_kiln_nav_fn_change_to_exit_transition(c.choose_pop_exit);
+    if (c.gesture_exit.call) v.gestureExit = ToCpp_kiln_nav_fn_change_to_exit_transition(c.gesture_exit);
+    if (c.size_transform) v.sizeTransform = (c.size_transform ? std::optional<kiln::foundation::SizeTransform>(ToCpp(c.size_transform)) : std::nullopt);
     return v;
 }
 void FromCpp(const kiln::navigation::plain::HostOptions& v, kiln_nav_host_options* out, bool defaults) {
@@ -401,6 +530,7 @@ void FromCpp(const kiln::navigation::plain::HostOptions& v, kiln_nav_host_option
     c.pop_enter = ([&]() -> const kiln_enter_transition* { if (!(v.popEnter)) return nullptr;  return FromCppTransient((*(v.popEnter))); }());
     c.exit = ([&]() -> const kiln_exit_transition* { if (!(v.exit)) return nullptr;  return FromCppTransient((*(v.exit))); }());
     c.pop_exit = ([&]() -> const kiln_exit_transition* { if (!(v.popExit)) return nullptr;  return FromCppTransient((*(v.popExit))); }());
+    c.size_transform = ([&]() -> const kiln_size_transform* { if (!(v.sizeTransform)) return nullptr;  return FromCppTransient((*(v.sizeTransform))); }());
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -444,6 +574,35 @@ const kiln_nav_navigate_options* FromCppTransient(const kiln::navigation::plain:
     FromCpp(v, c);
     return c;
 }
+kiln::navigation::plain::DeepLink ToCpp(const kiln_nav_deep_link* in) {
+    kiln::navigation::plain::DeepLink v{};
+    if (!in) return v;
+    kiln_nav_deep_link c;
+    kiln_nav_deep_link_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    if (c.uri) v.uri = kiln::capi::ToOptString(c.uri);
+    if (c.action) v.action = kiln::capi::ToOptString(c.action);
+    if (c.mime_type) v.mimeType = kiln::capi::ToOptString(c.mime_type);
+    return v;
+}
+void FromCpp(const kiln::navigation::plain::DeepLink& v, kiln_nav_deep_link* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_nav_deep_link c{};
+    c.size = sizeof(c);
+    c.uri = ((v.uri) ? kiln::capi::TransientString(*(v.uri)) : nullptr);
+    c.action = ((v.action) ? kiln::capi::TransientString(*(v.action)) : nullptr);
+    c.mime_type = ((v.mimeType) ? kiln::capi::TransientString(*(v.mimeType)) : nullptr);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_nav_deep_link* FromCppTransient(const kiln::navigation::plain::DeepLink& v) {
+    auto* c = kiln::capi::NewTransient<kiln_nav_deep_link>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
 kiln::navigation::plain::Argument ToCpp(const kiln_nav_argument* in) {
     kiln::navigation::plain::Argument v{};
     if (!in) return v;
@@ -483,10 +642,18 @@ kiln::navigation::plain::DestinationOptions ToCpp(const kiln_nav_destination_opt
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
     if (c.arguments) { v.arguments.clear(); for (size_t i = 0; i < c.arguments_count; ++i) v.arguments.insert(v.arguments.end(), ToCpp(&c.arguments[i])); }
     if (c.deep_links) { v.deepLinks.clear(); for (size_t i = 0; i < c.deep_links_count; ++i) v.deepLinks.insert(v.deepLinks.end(), kiln::capi::ToString(c.deep_links[i])); }
+    if (c.links) { v.links.clear(); for (size_t i = 0; i < c.links_count; ++i) v.links.insert(v.links.end(), ToCpp(&c.links[i])); }
     if (c.enter) v.enter = (c.enter ? std::optional<kiln::foundation::EnterTransition>(ToCpp(c.enter)) : std::nullopt);
     if (c.pop_enter) v.popEnter = (c.pop_enter ? std::optional<kiln::foundation::EnterTransition>(ToCpp(c.pop_enter)) : std::nullopt);
     if (c.exit) v.exit = (c.exit ? std::optional<kiln::foundation::ExitTransition>(ToCpp(c.exit)) : std::nullopt);
     if (c.pop_exit) v.popExit = (c.pop_exit ? std::optional<kiln::foundation::ExitTransition>(ToCpp(c.pop_exit)) : std::nullopt);
+    if (c.choose_enter.call) v.chooseEnter = ToCpp_kiln_nav_fn_change_to_enter_transition(c.choose_enter);
+    if (c.choose_pop_enter.call) v.choosePopEnter = ToCpp_kiln_nav_fn_change_to_enter_transition(c.choose_pop_enter);
+    if (c.gesture_enter.call) v.gestureEnter = ToCpp_kiln_nav_fn_change_to_enter_transition(c.gesture_enter);
+    if (c.choose_exit.call) v.chooseExit = ToCpp_kiln_nav_fn_change_to_exit_transition(c.choose_exit);
+    if (c.choose_pop_exit.call) v.choosePopExit = ToCpp_kiln_nav_fn_change_to_exit_transition(c.choose_pop_exit);
+    if (c.gesture_exit.call) v.gestureExit = ToCpp_kiln_nav_fn_change_to_exit_transition(c.gesture_exit);
+    if (c.size_transform) v.sizeTransform = (c.size_transform ? std::optional<kiln::foundation::SizeTransform>(ToCpp(c.size_transform)) : std::nullopt);
     return v;
 }
 void FromCpp(const kiln::navigation::plain::DestinationOptions& v, kiln_nav_destination_options* out, bool defaults) {
@@ -494,12 +661,14 @@ void FromCpp(const kiln::navigation::plain::DestinationOptions& v, kiln_nav_dest
     if (!out) return;
     kiln_nav_destination_options c{};
     c.size = sizeof(c);
-    if (!defaults && !v.arguments.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_nav_argument>>(); for (const auto& x : v.arguments) { kiln_nav_argument t2{}; t2.size = sizeof(t2); FromCpp(x, &t2); l->push_back(t2); } c.arguments = l->data(); c.arguments_count = l->size(); }
+    if (!defaults && !v.arguments.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_nav_argument>>(); for (const auto& x : v.arguments) { kiln_nav_argument t4{}; t4.size = sizeof(t4); FromCpp(x, &t4); l->push_back(t4); } c.arguments = l->data(); c.arguments_count = l->size(); }
     if (!defaults && !v.deepLinks.empty()) { auto* l = kiln::capi::NewTransient<std::vector<const char*>>(); for (const auto& x : v.deepLinks) {  l->push_back(kiln::capi::TransientString(std::string(x))); } c.deep_links = l->data(); c.deep_links_count = l->size(); }
+    if (!defaults && !v.links.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_nav_deep_link>>(); for (const auto& x : v.links) { kiln_nav_deep_link t5{}; t5.size = sizeof(t5); FromCpp(x, &t5); l->push_back(t5); } c.links = l->data(); c.links_count = l->size(); }
     c.enter = ([&]() -> const kiln_enter_transition* { if (!(v.enter)) return nullptr;  return FromCppTransient((*(v.enter))); }());
     c.pop_enter = ([&]() -> const kiln_enter_transition* { if (!(v.popEnter)) return nullptr;  return FromCppTransient((*(v.popEnter))); }());
     c.exit = ([&]() -> const kiln_exit_transition* { if (!(v.exit)) return nullptr;  return FromCppTransient((*(v.exit))); }());
     c.pop_exit = ([&]() -> const kiln_exit_transition* { if (!(v.popExit)) return nullptr;  return FromCppTransient((*(v.popExit))); }());
+    c.size_transform = ([&]() -> const kiln_size_transform* { if (!(v.sizeTransform)) return nullptr;  return FromCppTransient((*(v.sizeTransform))); }());
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -556,6 +725,10 @@ const kiln_dialog_properties* FromCppTransient(const kiln::foundation::DialogPro
 
 }
 
+KILN_API void kiln_nav_change_init(kiln_nav_change* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::Change{}, s, true); } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_nav_host_options_init(kiln_nav_host_options* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::HostOptions{}, s, true); } KILN_CAPI_CATCH()
@@ -563,6 +736,10 @@ KILN_API void kiln_nav_host_options_init(kiln_nav_host_options* s) {
 KILN_API void kiln_nav_navigate_options_init(kiln_nav_navigate_options* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::NavigateOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_nav_deep_link_init(kiln_nav_deep_link* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::navigation::plain::DeepLink{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_nav_argument_init(kiln_nav_argument* s) {
     if (!s) return;
@@ -651,6 +828,15 @@ KILN_API bool kiln_nav_controller_handle_deep_link(kiln_nav_controller* self, co
         auto&& a0 = kiln::capi::ToString(uri);
         std::optional<std::remove_cvref_t<decltype(self->ptr->HandleDeepLink(a0))>> r;
         r.emplace(self->ptr->HandleDeepLink(a0));
+        return bool(std::move(*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_nav_controller_handle_link(kiln_nav_controller* self, const kiln_nav_deep_link* link) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = ToCpp(link);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->HandleLink(a0))>> r;
+        r.emplace(self->ptr->HandleLink(a0));
         return bool(std::move(*r));
     } KILN_CAPI_CATCH({})
 }

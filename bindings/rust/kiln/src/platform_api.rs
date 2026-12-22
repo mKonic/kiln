@@ -9,6 +9,7 @@ use std::ptr::{null, null_mut};
 
 crate::__kiln_callback!(sys::kiln_platform_fn_activity_result, (a0: i32, a1: crate::Intent) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_authenticated, (a0: *mut sys::kiln_platform_authenticated) -> ());
+crate::__kiln_callback!(sys::kiln_platform_fn_browser_tab_place, (a0: &sys::kiln_platform_browser_tab_place) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_color_to_bool, (a0: sys::kiln_color) -> bool);
 crate::__kiln_callback!(sys::kiln_platform_fn_credential_answer, (a0: *mut sys::kiln_platform_credential_answer) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_grants, (a0: *mut sys::kiln_platform_grants) -> ());
@@ -24,9 +25,11 @@ crate::__kiln_callback!(sys::kiln_platform_fn_position, (a0: *mut sys::kiln_plat
 crate::__kiln_callback!(sys::kiln_platform_fn_recognition_error, (a0: sys::kiln_recognition_error) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_settings_changes, (a0: *mut sys::kiln_platform_settings_changes) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_signed_in, (a0: i32, a1: crate::TextArg<'_>) -> ());
+crate::__kiln_callback!(sys::kiln_platform_fn_string_extra_values, (a0: crate::TextArg<'_>, a1: *mut sys::kiln_platform_extra_values) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_string_int, (a0: crate::TextArg<'_>, a1: i32) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_string_to_string, (a0: crate::TextArg<'_>) -> kept *const std::ffi::c_char);
 crate::__kiln_callback!(sys::kiln_platform_fn_transfer_answer, (a0: *mut sys::kiln_platform_transfer_answer) -> ());
+crate::__kiln_callback!(sys::kiln_platform_fn_work_inputs, (a0: *mut sys::kiln_platform_work_inputs) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_work_list, (a0: *mut sys::kiln_platform_work_list) -> ());
 crate::__kiln_callback!(sys::kiln_platform_fn_work_run, (a0: *mut sys::kiln_platform_work_run) -> ());
 
@@ -47,6 +50,7 @@ pub type CredentialManager = sys::kiln_platform_credential_manager;
 pub type Device = sys::kiln_platform_device;
 pub type Document = sys::kiln_platform_document;
 pub type DocumentList = sys::kiln_platform_document_list;
+pub type ExtraValues = sys::kiln_platform_extra_values;
 pub type Grants = sys::kiln_platform_grants;
 pub type Heard = sys::kiln_platform_heard;
 pub type HeldKeys = sys::kiln_platform_held_keys;
@@ -73,6 +77,7 @@ pub type Surroundings = sys::kiln_platform_surroundings;
 pub type TransferAnswer = sys::kiln_platform_transfer_answer;
 pub type TypedInput = sys::kiln_platform_typed_input;
 pub type WorkChain = sys::kiln_platform_work_chain;
+pub type WorkInputs = sys::kiln_platform_work_inputs;
 pub type WorkList = sys::kiln_platform_work_list;
 pub type WorkRun = sys::kiln_platform_work_run;
 pub type WorkValues = sys::kiln_platform_work_values;
@@ -114,6 +119,11 @@ built! { AppShortcut kiln_app_shortcut kiln_app_shortcut_init
     pub fn declared_in_manifest(mut self, v: bool) -> Self { self.0.declared_in_manifest = v; self }
     pub fn immutable(mut self, v: bool) -> Self { self.0.immutable = v; self }
     pub fn last_changed_timestamp_millis(mut self, v: i64) -> Self { self.0.last_changed_timestamp_millis = v; self }
+}
+built! { AuthTabColorSchemeParams kiln_auth_tab_color_scheme_params kiln_auth_tab_color_scheme_params_init
+    pub fn toolbar_color(mut self, v: sys::kiln_color) -> Self { self.0.toolbar_color = v; self }
+    pub fn navigation_bar_color(mut self, v: sys::kiln_color) -> Self { self.0.navigation_bar_color = v; self }
+    pub fn navigation_bar_divider_color(mut self, v: sys::kiln_color) -> Self { self.0.navigation_bar_divider_color = v; self }
 }
 built! { AuthTabOptions kiln_auth_tab_options kiln_auth_tab_options_init
     pub fn toolbar_color(mut self, v: sys::kiln_color) -> Self { self.0.toolbar_color = v; self }
@@ -515,6 +525,24 @@ built! { BrowserEvents kiln_platform_browser_events kiln_platform_browser_events
     pub fn on_scroll<R: crate::elements::Shown>(mut self, v: impl FnMut(bool) -> R + 'static) -> Self { put(&mut self.0.on_scroll, v.into_callback()); self }
     pub fn on_scrolled_to<R: crate::elements::Shown>(mut self, v: impl FnMut(i32) -> R + 'static) -> Self { put(&mut self.0.on_scrolled_to, v.into_callback()); self }
     pub fn on_session_ended<R: crate::elements::Shown>(mut self, v: impl FnMut(bool) -> R + 'static) -> Self { put(&mut self.0.on_session_ended, v.into_callback()); self }
+    pub fn on_warmed_up(mut self, v: impl IntoCallback<sys::kiln_fn>) -> Self { put(&mut self.0.on_warmed_up, v.into_callback()); self }
+    pub fn on_placed<R: crate::elements::Shown>(mut self, v: impl FnMut(&sys::kiln_platform_browser_tab_place) -> R + 'static) -> Self { put(&mut self.0.on_placed, v.into_callback()); self }
+    pub fn on_other<R: crate::elements::Shown>(mut self, v: impl FnMut(crate::TextArg<'_>, *mut sys::kiln_platform_extra_values) -> R + 'static) -> Self { put(&mut self.0.on_other, v.into_callback()); self }
+}
+built! { BrowserTabPlace kiln_platform_browser_tab_place kiln_platform_browser_tab_place_init
+    pub fn left(mut self, v: i32) -> Self { self.0.left = v; self }
+    pub fn top(mut self, v: i32) -> Self { self.0.top = v; self }
+    pub fn right(mut self, v: i32) -> Self { self.0.right = v; self }
+    pub fn bottom(mut self, v: i32) -> Self { self.0.bottom = v; self }
+    pub fn state(mut self, v: i32) -> Self { self.0.state = v; self }
+}
+built! { CredentialSaving kiln_platform_credential_saving kiln_platform_credential_saving_init
+    pub fn origin(mut self, v: impl std::fmt::Display) -> Self { self.0.origin = self.1.str(v.to_string()); self }
+    pub fn prefer_immediately_available(mut self, v: bool) -> Self { self.0.prefer_immediately_available = v; self }
+    pub fn automatic(mut self, v: bool) -> Self { self.0.automatic = v; self }
+    pub fn after_password(mut self, v: bool) -> Self { self.0.after_password = v; self }
+    pub fn preferred_provider(mut self, v: impl std::fmt::Display) -> Self { self.0.preferred_provider = self.1.str(v.to_string()); self }
+    pub fn client_data_hash(mut self, v: &[u8]) -> Self { self.0.client_data_hash = self.1.list(v); self.0.client_data_hash_count = v.len(); self }
 }
 built! { CredentialsWanted kiln_platform_credentials_wanted kiln_platform_credentials_wanted_init
     pub fn password(mut self, v: bool) -> Self { self.0.password = v; self }
@@ -524,6 +552,7 @@ built! { CredentialsWanted kiln_platform_credentials_wanted kiln_platform_creden
     pub fn others(mut self, v: impl IntoIterator<Item = crate::platform_api::OtherCredentialOption>) -> Self { let v = self.1.all(v); self.0.others = v.0; self.0.others_count = v.1; self }
     pub fn origin(mut self, v: impl std::fmt::Display) -> Self { self.0.origin = self.1.str(v.to_string()); self }
     pub fn prefer_immediately_available(mut self, v: bool) -> Self { self.0.prefer_immediately_available = v; self }
+    pub fn prefer_identity_documents(mut self, v: bool) -> Self { self.0.prefer_identity_documents = v; self }
 }
 built! { Extra kiln_platform_extra kiln_platform_extra_init
     pub fn name(mut self, v: impl std::fmt::Display) -> Self { self.0.name = self.1.str(v.to_string()); self }
@@ -535,6 +564,9 @@ built! { Extra kiln_platform_extra kiln_platform_extra_init
     pub fn uri(mut self, v: impl std::fmt::Display) -> Self { self.0.uri = self.1.str(v.to_string()); self }
     pub fn uris(mut self, v: &[&str]) -> Self { self.0.uris = self.1.strs(v); self.0.uris_count = v.len(); self }
     pub fn bytes(mut self, v: &[u8]) -> Self { self.0.bytes = self.1.list(v); self.0.bytes_count = v.len(); self }
+    pub fn numbers(mut self, v: &[i64]) -> Self { self.0.numbers = self.1.list(v); self.0.numbers_count = v.len(); self }
+    pub fn real(mut self, v: f64) -> Self { self.0.real = sys::kiln_opt_double { set: true, value: v }; self }
+    pub fn reals(mut self, v: &[f64]) -> Self { self.0.reals = self.1.list(v); self.0.reals_count = v.len(); self }
 }
 built! { Field kiln_platform_field kiln_platform_field_init
     pub fn name(mut self, v: impl std::fmt::Display) -> Self { self.0.name = self.1.str(v.to_string()); self }
@@ -561,6 +593,14 @@ built! { ListenOptions kiln_platform_listen_options kiln_platform_listen_options
     pub fn prefer_offline(mut self, v: bool) -> Self { self.0.prefer_offline = v; self }
     pub fn web_search(mut self, v: bool) -> Self { self.0.web_search = v; self }
     pub fn complete_silence_ms(mut self, v: i64) -> Self { self.0.complete_silence_ms = v; self }
+}
+built! { OtherCredential kiln_platform_other_credential kiln_platform_other_credential_init
+    pub fn type_(mut self, v: impl std::fmt::Display) -> Self { self.0.type_ = self.1.str(v.to_string()); self }
+    pub fn data(mut self, v: impl IntoIterator<Item = crate::platform_api::Extra>) -> Self { let v = self.1.all(v); self.0.data = v.0; self.0.data_count = v.1; self }
+    pub fn candidate_query_data(mut self, v: impl IntoIterator<Item = crate::platform_api::Extra>) -> Self { let v = self.1.all(v); self.0.candidate_query_data = v.0; self.0.candidate_query_data_count = v.1; self }
+    pub fn user_id(mut self, v: impl std::fmt::Display) -> Self { self.0.user_id = self.1.str(v.to_string()); self }
+    pub fn user_display_name(mut self, v: impl std::fmt::Display) -> Self { self.0.user_display_name = self.1.str(v.to_string()); self }
+    pub fn is_system_provider_required(mut self, v: bool) -> Self { self.0.is_system_provider_required = v; self }
 }
 built! { OtherCredentialOption kiln_platform_other_credential_option kiln_platform_other_credential_option_init
     pub fn type_(mut self, v: impl std::fmt::Display) -> Self { self.0.type_ = self.1.str(v.to_string()); self }
@@ -636,20 +676,28 @@ built! { Work kiln_platform_work kiln_platform_work_init
     pub fn requires_battery_not_low(mut self, v: bool) -> Self { self.0.requires_battery_not_low = v; self }
     pub fn requires_storage_not_low(mut self, v: bool) -> Self { self.0.requires_storage_not_low = v; self }
     pub fn content_uris(mut self, v: &[&str]) -> Self { self.0.content_uris = self.1.strs(v); self.0.content_uris_count = v.len(); self }
+    pub fn only_content_uris(mut self, v: &[&str]) -> Self { self.0.only_content_uris = self.1.strs(v); self.0.only_content_uris_count = v.len(); self }
+    pub fn content_update_delay_millis(mut self, v: i64) -> Self { self.0.content_update_delay_millis = v; self }
+    pub fn content_max_delay_millis(mut self, v: i64) -> Self { self.0.content_max_delay_millis = v; self }
     pub fn initial_delay_millis(mut self, v: i64) -> Self { self.0.initial_delay_millis = v; self }
     pub fn linear_backoff(mut self, v: bool) -> Self { self.0.linear_backoff = v; self }
     pub fn backoff_delay_millis(mut self, v: i64) -> Self { self.0.backoff_delay_millis = v; self }
+    pub fn backoff_when_stopped(mut self, v: bool) -> Self { self.0.backoff_when_stopped = v; self }
     pub fn repeat_interval_millis(mut self, v: i64) -> Self { self.0.repeat_interval_millis = v; self }
     pub fn flex_millis(mut self, v: i64) -> Self { self.0.flex_millis = v; self }
     pub fn expedited(mut self, v: bool) -> Self { self.0.expedited = v; self }
     pub fn drop_when_over_quota(mut self, v: bool) -> Self { self.0.drop_when_over_quota = v; self }
+    pub fn next_time_millis(mut self, v: i64) -> Self { self.0.next_time_millis = sys::kiln_opt_i64 { set: true, value: v }; self }
+    pub fn forget_next_time(mut self, v: bool) -> Self { self.0.forget_next_time = v; self }
     pub fn collect_inputs(mut self, v: bool) -> Self { self.0.collect_inputs = v; self }
+    pub fn merger(mut self, v: impl std::fmt::Display) -> Self { self.0.merger = self.1.str(v.to_string()); self }
     pub fn keep_results_for_at_least_millis(mut self, v: i64) -> Self { self.0.keep_results_for_at_least_millis = v; self }
 }
 built! { WorkFilter kiln_platform_work_filter kiln_platform_work_filter_init
     pub fn ids(mut self, v: &[&str]) -> Self { self.0.ids = self.1.strs(v); self.0.ids_count = v.len(); self }
     pub fn names(mut self, v: &[&str]) -> Self { self.0.names = self.1.strs(v); self.0.names_count = v.len(); self }
     pub fn tags(mut self, v: &[&str]) -> Self { self.0.tags = self.1.strs(v); self.0.tags_count = v.len(); self }
+    pub fn states(mut self, v: &[sys::kiln_work_info_state]) -> Self { self.0.states = self.1.list(v); self.0.states_count = v.len(); self }
     pub fn unfinished_only(mut self, v: bool) -> Self { self.0.unfinished_only = v; self }
 }
 built! { PrefetchOptions kiln_prefetch_options kiln_prefetch_options_init
@@ -927,6 +975,31 @@ impl GrantsMethods for *mut sys::kiln_platform_grants {
     fn has(self, permission: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_grants_has(self, keep.str(permission.to_string())) } }
     fn has_all(self) -> bool { unsafe { sys::kiln_platform_grants_has_all(self) } }
 }
+/// What a `*mut sys::kiln_platform_extra_values` can do.
+pub trait ExtraValuesMethods: Copy {
+    fn names(self) -> Vec<String>;
+    fn text(self, name: impl std::fmt::Display) -> Option<String>;
+    fn number_with(self, name: impl std::fmt::Display, otherwise: i64) -> i64;
+    fn number(self, name: impl std::fmt::Display) -> i64;
+    fn numbers(self, name: impl std::fmt::Display) -> Vec<i64>;
+    fn flag_with(self, name: impl std::fmt::Display, otherwise: bool) -> bool;
+    fn flag(self, name: impl std::fmt::Display) -> bool;
+    fn texts(self, name: impl std::fmt::Display) -> Vec<String>;
+    fn bytes(self, name: impl std::fmt::Display) -> Vec<u8>;
+    fn inside(self, name: impl std::fmt::Display) -> Option<*mut sys::kiln_platform_extra_values>;
+}
+impl ExtraValuesMethods for *mut sys::kiln_platform_extra_values {
+    fn names(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_extra_values_names(self, items, capacity) }) }
+    fn text(self, name: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_platform_extra_values_text(self, keep.str(name.to_string())) }) }
+    fn number_with(self, name: impl std::fmt::Display, otherwise: i64) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_platform_extra_values_number(self, keep.str(name.to_string()), otherwise) } }
+    fn number(self, name: impl std::fmt::Display) -> i64 { let mut keep = Keep::default(); unsafe { sys::kiln_platform_extra_values_number(self, keep.str(name.to_string()), 0) } }
+    fn numbers(self, name: impl std::fmt::Display) -> Vec<i64> { let mut keep = Keep::default(); crate::listed(|items, capacity| unsafe { sys::kiln_platform_extra_values_numbers(self, keep.str(name.to_string()), items, capacity) }) }
+    fn flag_with(self, name: impl std::fmt::Display, otherwise: bool) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_extra_values_flag(self, keep.str(name.to_string()), otherwise) } }
+    fn flag(self, name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_extra_values_flag(self, keep.str(name.to_string()), false) } }
+    fn texts(self, name: impl std::fmt::Display) -> Vec<String> { let mut keep = Keep::default(); crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_extra_values_texts(self, keep.str(name.to_string()), items, capacity) }) }
+    fn bytes(self, name: impl std::fmt::Display) -> Vec<u8> { let mut keep = Keep::default(); crate::listed(|items, capacity| unsafe { sys::kiln_platform_extra_values_bytes(self, keep.str(name.to_string()), items, capacity) }) }
+    fn inside(self, name: impl std::fmt::Display) -> Option<*mut sys::kiln_platform_extra_values> { let mut keep = Keep::default(); Some(unsafe { sys::kiln_platform_extra_values_inside(self, keep.str(name.to_string())) }).filter(|p| !p.is_null()) }
+}
 /// What a `*mut sys::kiln_platform_transfer_answer` can do.
 pub trait TransferAnswerMethods: Copy {
     fn ok(self) -> bool;
@@ -1039,6 +1112,11 @@ pub trait WorkRunMethods: Copy {
     fn input(self) -> *mut sys::kiln_platform_work_values;
     fn attempt(self) -> i32;
     fn changed_uris(self) -> Vec<String>;
+    fn changed_authorities(self) -> Vec<String>;
+    fn worker(self) -> String;
+    fn generation(self) -> i32;
+    fn is_repeated(self) -> bool;
+    fn period_count(self) -> i32;
     fn set_progress(self, progress: impl IntoIterator<Item = crate::platform_api::Extra>);
     fn is_stopped(self) -> bool;
     fn finish_with(self, result: impl Into<sys::kiln_result_kind>, output: impl IntoIterator<Item = crate::platform_api::Extra>);
@@ -1051,10 +1129,26 @@ impl WorkRunMethods for *mut sys::kiln_platform_work_run {
     fn input(self) -> *mut sys::kiln_platform_work_values { unsafe { sys::kiln_platform_work_run_input(self) } }
     fn attempt(self) -> i32 { unsafe { sys::kiln_platform_work_run_attempt(self) } }
     fn changed_uris(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_work_run_changed_uris(self, items, capacity) }) }
+    fn changed_authorities(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_work_run_changed_authorities(self, items, capacity) }) }
+    fn worker(self) -> String { crate::from_c(unsafe { sys::kiln_platform_work_run_worker(self) }) }
+    fn generation(self) -> i32 { unsafe { sys::kiln_platform_work_run_generation(self) } }
+    fn is_repeated(self) -> bool { unsafe { sys::kiln_platform_work_run_is_repeated(self) } }
+    fn period_count(self) -> i32 { unsafe { sys::kiln_platform_work_run_period_count(self) } }
     fn set_progress(self, progress: impl IntoIterator<Item = crate::platform_api::Extra>) { let mut keep = Keep::default(); let progress = keep.all(progress); unsafe { sys::kiln_platform_work_run_set_progress(self, progress.0, progress.1) } }
     fn is_stopped(self) -> bool { unsafe { sys::kiln_platform_work_run_is_stopped(self) } }
     fn finish_with(self, result: impl Into<sys::kiln_result_kind>, output: impl IntoIterator<Item = crate::platform_api::Extra>) { let mut keep = Keep::default(); let output = keep.all(output); unsafe { sys::kiln_platform_work_run_finish(self, result.into(), output.0, output.1) } }
     fn finish(self, result: impl Into<sys::kiln_result_kind>) { unsafe { sys::kiln_platform_work_run_finish(self, result.into(), null(), 0) } }
+}
+/// What a `*mut sys::kiln_platform_work_inputs` can do.
+pub trait WorkInputsMethods: Copy {
+    fn count(self) -> i32;
+    fn at(self, index: i32) -> *mut sys::kiln_platform_work_values;
+    fn give(self, values: impl IntoIterator<Item = crate::platform_api::Extra>);
+}
+impl WorkInputsMethods for *mut sys::kiln_platform_work_inputs {
+    fn count(self) -> i32 { unsafe { sys::kiln_platform_work_inputs_count(self) } }
+    fn at(self, index: i32) -> *mut sys::kiln_platform_work_values { unsafe { sys::kiln_platform_work_inputs_at(self, index) } }
+    fn give(self, values: impl IntoIterator<Item = crate::platform_api::Extra>) { let mut keep = Keep::default(); let values = keep.all(values); unsafe { sys::kiln_platform_work_inputs_give(self, values.0, values.1) } }
 }
 /// What a `*mut sys::kiln_platform_work_list` can do.
 pub trait WorkListMethods: Copy {
@@ -1068,6 +1162,13 @@ pub trait WorkListMethods: Copy {
     fn output(self, index: i32) -> *mut sys::kiln_platform_work_values;
     fn next_time_millis(self, index: i32) -> i64;
     fn stop_reason(self, index: i32) -> i32;
+    fn worker(self, index: i32) -> String;
+    fn generation(self, index: i32) -> i32;
+    fn period_count(self, index: i32) -> i32;
+    fn initial_delay_millis(self, index: i32) -> i64;
+    fn repeat_interval_millis(self, index: i32) -> i64;
+    fn flex_millis(self, index: i32) -> i64;
+    fn requirements(self, index: i32) -> sys::kiln_platform_work;
 }
 impl WorkListMethods for *mut sys::kiln_platform_work_list {
     fn count(self) -> i32 { unsafe { sys::kiln_platform_work_list_count(self) } }
@@ -1080,6 +1181,13 @@ impl WorkListMethods for *mut sys::kiln_platform_work_list {
     fn output(self, index: i32) -> *mut sys::kiln_platform_work_values { unsafe { sys::kiln_platform_work_list_output(self, index) } }
     fn next_time_millis(self, index: i32) -> i64 { unsafe { sys::kiln_platform_work_list_next_time_millis(self, index) } }
     fn stop_reason(self, index: i32) -> i32 { unsafe { sys::kiln_platform_work_list_stop_reason(self, index) } }
+    fn worker(self, index: i32) -> String { crate::from_c(unsafe { sys::kiln_platform_work_list_worker(self, index) }) }
+    fn generation(self, index: i32) -> i32 { unsafe { sys::kiln_platform_work_list_generation(self, index) } }
+    fn period_count(self, index: i32) -> i32 { unsafe { sys::kiln_platform_work_list_period_count(self, index) } }
+    fn initial_delay_millis(self, index: i32) -> i64 { unsafe { sys::kiln_platform_work_list_initial_delay_millis(self, index) } }
+    fn repeat_interval_millis(self, index: i32) -> i64 { unsafe { sys::kiln_platform_work_list_repeat_interval_millis(self, index) } }
+    fn flex_millis(self, index: i32) -> i64 { unsafe { sys::kiln_platform_work_list_flex_millis(self, index) } }
+    fn requirements(self, index: i32) -> sys::kiln_platform_work { let mut out: sys::kiln_platform_work = init(sys::kiln_platform_work_init); unsafe { sys::kiln_platform_work_list_requirements(self, index, &mut out) }; out }
 }
 /// What a `*mut sys::kiln_platform_activity_launcher` can do.
 pub trait ActivityLauncherMethods: Copy {
@@ -1152,6 +1260,7 @@ impl SharedWithAppMethods for *mut sys::kiln_platform_shared_with_app {
 pub trait BrowserSessionMethods: Copy {
     fn is_connected(self) -> bool;
     fn may_open(self, url: impl std::fmt::Display) -> bool;
+    fn may_open_one_of(self, urls: &[&str]) -> bool;
     fn open_with(self, url: impl std::fmt::Display, options: impl Into<crate::platform_api::CustomTabsOptions>, light: impl Into<crate::platform_api::CustomTabColorSchemeParams>, dark: impl Into<crate::platform_api::CustomTabColorSchemeParams>) -> bool;
     fn open(self, url: impl std::fmt::Display) -> bool;
     fn prefetch_with(self, urls: &[&str], options: impl Into<crate::platform_api::PrefetchOptions>);
@@ -1161,10 +1270,18 @@ pub trait BrowserSessionMethods: Copy {
     fn post_message(self, message: impl std::fmt::Display) -> bool;
     fn check_relation(self, relation: i32, origin: impl std::fmt::Display) -> bool;
     fn set_action_button(self, icon: impl Into<crate::platform_api::CustomTabIcon>, description: impl std::fmt::Display) -> bool;
+    fn set_toolbar_item(self, id: i32, icon: impl Into<crate::platform_api::CustomTabIcon>, description: impl std::fmt::Display) -> bool;
+    fn set_swipe_up_link(self, deep_link: Option<&str>) -> bool;
+    fn give_file_with(self, uri: impl std::fmt::Display, purpose: i32) -> bool;
+    fn give_file(self, uri: impl std::fmt::Display) -> bool;
+    fn command_with(self, name: impl std::fmt::Display, values: impl IntoIterator<Item = crate::platform_api::Extra>) -> Option<*mut sys::kiln_platform_extra_values>;
+    fn command(self, name: impl std::fmt::Display) -> Option<*mut sys::kiln_platform_extra_values>;
+    fn package(self) -> Option<String>;
 }
 impl BrowserSessionMethods for *mut sys::kiln_platform_browser_session {
     fn is_connected(self) -> bool { unsafe { sys::kiln_platform_browser_session_is_connected(self) } }
     fn may_open(self, url: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_session_may_open(self, keep.str(url.to_string())) } }
+    fn may_open_one_of(self, urls: &[&str]) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_session_may_open_one_of(self, keep.strs(urls), urls.len()) } }
     fn open_with(self, url: impl std::fmt::Display, options: impl Into<crate::platform_api::CustomTabsOptions>, light: impl Into<crate::platform_api::CustomTabColorSchemeParams>, dark: impl Into<crate::platform_api::CustomTabColorSchemeParams>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_session_open(self, keep.str(url.to_string()), keep.built(options), keep.built(light), keep.built(dark)) } }
     fn open(self, url: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_session_open(self, keep.str(url.to_string()), null(), null(), null()) } }
     fn prefetch_with(self, urls: &[&str], options: impl Into<crate::platform_api::PrefetchOptions>) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_session_prefetch(self, keep.strs(urls), urls.len(), keep.built(options)) } }
@@ -1174,6 +1291,13 @@ impl BrowserSessionMethods for *mut sys::kiln_platform_browser_session {
     fn post_message(self, message: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_session_post_message(self, keep.str(message.to_string())) } }
     fn check_relation(self, relation: i32, origin: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_session_check_relation(self, relation, keep.str(origin.to_string())) } }
     fn set_action_button(self, icon: impl Into<crate::platform_api::CustomTabIcon>, description: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_session_set_action_button(self, keep.built(icon), keep.str(description.to_string())) } }
+    fn set_toolbar_item(self, id: i32, icon: impl Into<crate::platform_api::CustomTabIcon>, description: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_session_set_toolbar_item(self, id, keep.built(icon), keep.str(description.to_string())) } }
+    fn set_swipe_up_link(self, deep_link: Option<&str>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_session_set_swipe_up_link(self, deep_link.map_or(null(), |s| keep.str(s))) } }
+    fn give_file_with(self, uri: impl std::fmt::Display, purpose: i32) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_session_give_file(self, keep.str(uri.to_string()), purpose) } }
+    fn give_file(self, uri: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_session_give_file(self, keep.str(uri.to_string()), 1) } }
+    fn command_with(self, name: impl std::fmt::Display, values: impl IntoIterator<Item = crate::platform_api::Extra>) -> Option<*mut sys::kiln_platform_extra_values> { let mut keep = Keep::default(); let values = keep.all(values); Some(unsafe { sys::kiln_platform_browser_session_command(self, keep.str(name.to_string()), values.0, values.1) }).filter(|p| !p.is_null()) }
+    fn command(self, name: impl std::fmt::Display) -> Option<*mut sys::kiln_platform_extra_values> { let mut keep = Keep::default(); Some(unsafe { sys::kiln_platform_browser_session_command(self, keep.str(name.to_string()), null(), 0) }).filter(|p| !p.is_null()) }
+    fn package(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_platform_browser_session_package(self) }) }
 }
 /// What a `*mut sys::kiln_platform_sign_in_page` can do.
 pub trait SignInPageMethods: Copy {
@@ -1181,31 +1305,37 @@ pub trait SignInPageMethods: Copy {
     fn open_for_scheme(self, url: impl std::fmt::Display, scheme: impl std::fmt::Display) -> bool;
     fn open_for_address_with(self, url: impl std::fmt::Display, host: impl std::fmt::Display, path: impl std::fmt::Display, options: impl Into<crate::platform_api::AuthTabOptions>) -> bool;
     fn open_for_address(self, url: impl std::fmt::Display, host: impl std::fmt::Display, path: impl std::fmt::Display) -> bool;
+    fn set_colors(self, light: impl Into<crate::platform_api::AuthTabColorSchemeParams>, dark: impl Into<crate::platform_api::AuthTabColorSchemeParams>);
 }
 impl SignInPageMethods for *mut sys::kiln_platform_sign_in_page {
     fn open_for_scheme_with(self, url: impl std::fmt::Display, scheme: impl std::fmt::Display, options: impl Into<crate::platform_api::AuthTabOptions>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_sign_in_page_open_for_scheme(self, keep.str(url.to_string()), keep.str(scheme.to_string()), keep.built(options)) } }
     fn open_for_scheme(self, url: impl std::fmt::Display, scheme: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_sign_in_page_open_for_scheme(self, keep.str(url.to_string()), keep.str(scheme.to_string()), null()) } }
     fn open_for_address_with(self, url: impl std::fmt::Display, host: impl std::fmt::Display, path: impl std::fmt::Display, options: impl Into<crate::platform_api::AuthTabOptions>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_sign_in_page_open_for_address(self, keep.str(url.to_string()), keep.str(host.to_string()), keep.str(path.to_string()), keep.built(options)) } }
     fn open_for_address(self, url: impl std::fmt::Display, host: impl std::fmt::Display, path: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_sign_in_page_open_for_address(self, keep.str(url.to_string()), keep.str(host.to_string()), keep.str(path.to_string()), null()) } }
+    fn set_colors(self, light: impl Into<crate::platform_api::AuthTabColorSchemeParams>, dark: impl Into<crate::platform_api::AuthTabColorSchemeParams>) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_sign_in_page_set_colors(self, keep.built(light), keep.built(dark)) } }
 }
 /// What a `*mut sys::kiln_platform_credential_manager` can do.
 pub trait CredentialManagerMethods: Copy {
     fn get_with(self, wanted: impl Into<crate::platform_api::CredentialsWanted>, done: impl IntoCallback<sys::kiln_platform_fn_credential_answer>);
     fn get(self, wanted: impl Into<crate::platform_api::CredentialsWanted>);
-    fn save_password_with(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display, done: impl IntoCallback<sys::kiln_platform_fn_credential_answer>);
+    fn save_password_with(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display, how: impl Into<crate::platform_api::CredentialSaving>, done: impl IntoCallback<sys::kiln_platform_fn_credential_answer>);
     fn save_password(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display);
-    fn create_passkey_with(self, json: impl std::fmt::Display, prefer_immediately_available: bool, done: impl IntoCallback<sys::kiln_platform_fn_credential_answer>);
+    fn create_passkey_with(self, json: impl std::fmt::Display, how: impl Into<crate::platform_api::CredentialSaving>, done: impl IntoCallback<sys::kiln_platform_fn_credential_answer>);
     fn create_passkey(self, json: impl std::fmt::Display);
+    fn save_other_with(self, credential: impl Into<crate::platform_api::OtherCredential>, how: impl Into<crate::platform_api::CredentialSaving>, done: impl IntoCallback<sys::kiln_platform_fn_credential_answer>);
+    fn save_other(self, credential: impl Into<crate::platform_api::OtherCredential>);
     fn clear_with(self, done: impl IntoCallback<sys::kiln_fn>);
     fn clear(self);
 }
 impl CredentialManagerMethods for *mut sys::kiln_platform_credential_manager {
     fn get_with(self, wanted: impl Into<crate::platform_api::CredentialsWanted>, done: impl IntoCallback<sys::kiln_platform_fn_credential_answer>) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_get(self, keep.built(wanted), done.into_callback()) } }
     fn get(self, wanted: impl Into<crate::platform_api::CredentialsWanted>) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_get(self, keep.built(wanted), Default::default()) } }
-    fn save_password_with(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display, done: impl IntoCallback<sys::kiln_platform_fn_credential_answer>) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_save_password(self, keep.str(user_id.to_string()), keep.str(password.to_string()), done.into_callback()) } }
-    fn save_password(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_save_password(self, keep.str(user_id.to_string()), keep.str(password.to_string()), Default::default()) } }
-    fn create_passkey_with(self, json: impl std::fmt::Display, prefer_immediately_available: bool, done: impl IntoCallback<sys::kiln_platform_fn_credential_answer>) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_create_passkey(self, keep.str(json.to_string()), prefer_immediately_available, done.into_callback()) } }
-    fn create_passkey(self, json: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_create_passkey(self, keep.str(json.to_string()), false, Default::default()) } }
+    fn save_password_with(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display, how: impl Into<crate::platform_api::CredentialSaving>, done: impl IntoCallback<sys::kiln_platform_fn_credential_answer>) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_save_password(self, keep.str(user_id.to_string()), keep.str(password.to_string()), keep.built(how), done.into_callback()) } }
+    fn save_password(self, user_id: impl std::fmt::Display, password: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_save_password(self, keep.str(user_id.to_string()), keep.str(password.to_string()), null(), Default::default()) } }
+    fn create_passkey_with(self, json: impl std::fmt::Display, how: impl Into<crate::platform_api::CredentialSaving>, done: impl IntoCallback<sys::kiln_platform_fn_credential_answer>) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_create_passkey(self, keep.str(json.to_string()), keep.built(how), done.into_callback()) } }
+    fn create_passkey(self, json: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_create_passkey(self, keep.str(json.to_string()), null(), Default::default()) } }
+    fn save_other_with(self, credential: impl Into<crate::platform_api::OtherCredential>, how: impl Into<crate::platform_api::CredentialSaving>, done: impl IntoCallback<sys::kiln_platform_fn_credential_answer>) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_save_other(self, keep.built(credential), keep.built(how), done.into_callback()) } }
+    fn save_other(self, credential: impl Into<crate::platform_api::OtherCredential>) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_credential_manager_save_other(self, keep.built(credential), null(), Default::default()) } }
     fn clear_with(self, done: impl IntoCallback<sys::kiln_fn>) { unsafe { sys::kiln_platform_credential_manager_clear(self, done.into_callback()) } }
     fn clear(self) { unsafe { sys::kiln_platform_credential_manager_clear(self, Default::default()) } }
 }
@@ -1522,6 +1652,9 @@ pub trait DocumentMethods: Copy {
     fn name(self) -> Option<String>;
     fn mime_type(self) -> Option<String>;
     fn is_folder(self) -> bool;
+    fn is_file(self) -> bool;
+    fn is_virtual(self) -> bool;
+    fn parent(self) -> Option<*mut sys::kiln_platform_document>;
     fn exists(self) -> bool;
     fn can_read(self) -> bool;
     fn can_write(self) -> bool;
@@ -1539,6 +1672,9 @@ impl DocumentMethods for *mut sys::kiln_platform_document {
     fn name(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_platform_document_name(self) }) }
     fn mime_type(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_platform_document_mime_type(self) }) }
     fn is_folder(self) -> bool { unsafe { sys::kiln_platform_document_is_folder(self) } }
+    fn is_file(self) -> bool { unsafe { sys::kiln_platform_document_is_file(self) } }
+    fn is_virtual(self) -> bool { unsafe { sys::kiln_platform_document_is_virtual(self) } }
+    fn parent(self) -> Option<*mut sys::kiln_platform_document> { Some(unsafe { sys::kiln_platform_document_parent(self) }).filter(|p| !p.is_null()) }
     fn exists(self) -> bool { unsafe { sys::kiln_platform_document_exists(self) } }
     fn can_read(self) -> bool { unsafe { sys::kiln_platform_document_can_read(self) } }
     fn can_write(self) -> bool { unsafe { sys::kiln_platform_document_can_write(self) } }
@@ -1595,11 +1731,15 @@ impl StoredTextMethods for *mut sys::kiln_platform_stored_text {
 /// What a `*mut sys::kiln_platform_work_chain` can do.
 pub trait WorkChainMethods: Copy {
     fn then(self, next: impl IntoIterator<Item = crate::platform_api::Work>) -> *mut sys::kiln_platform_work_chain;
+    fn with(self, other: *mut sys::kiln_platform_work_chain) -> *mut sys::kiln_platform_work_chain;
+    fn works(self) -> *mut sys::kiln_platform_work_list;
     fn ids(self) -> Vec<String>;
     fn enqueue(self);
 }
 impl WorkChainMethods for *mut sys::kiln_platform_work_chain {
     fn then(self, next: impl IntoIterator<Item = crate::platform_api::Work>) -> *mut sys::kiln_platform_work_chain { let mut keep = Keep::default(); let next = keep.all(next); unsafe { sys::kiln_platform_work_chain_then(self, next.0, next.1) } }
+    fn with(self, other: *mut sys::kiln_platform_work_chain) -> *mut sys::kiln_platform_work_chain { unsafe { sys::kiln_platform_work_chain_with(self, other) } }
+    fn works(self) -> *mut sys::kiln_platform_work_list { unsafe { sys::kiln_platform_work_chain_works(self) } }
     fn ids(self) -> Vec<String> { crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_work_chain_ids(self, items, capacity) }) }
     fn enqueue(self) { unsafe { sys::kiln_platform_work_chain_enqueue(self) } }
 }
@@ -1629,6 +1769,8 @@ pub trait WorkValuesMethods: Copy {
     fn flag_with(self, name: impl std::fmt::Display, otherwise: bool) -> bool;
     fn flag(self, name: impl std::fmt::Display) -> bool;
     fn texts(self, name: impl std::fmt::Display) -> Vec<String>;
+    fn numbers(self, name: impl std::fmt::Display) -> Vec<i64>;
+    fn reals(self, name: impl std::fmt::Display) -> Vec<f64>;
     fn bytes(self, name: impl std::fmt::Display) -> Vec<u8>;
 }
 impl WorkValuesMethods for *mut sys::kiln_platform_work_values {
@@ -1641,6 +1783,8 @@ impl WorkValuesMethods for *mut sys::kiln_platform_work_values {
     fn flag_with(self, name: impl std::fmt::Display, otherwise: bool) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_work_values_flag(self, keep.str(name.to_string()), otherwise) } }
     fn flag(self, name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_work_values_flag(self, keep.str(name.to_string()), false) } }
     fn texts(self, name: impl std::fmt::Display) -> Vec<String> { let mut keep = Keep::default(); crate::listed_texts(|items, capacity| unsafe { sys::kiln_platform_work_values_texts(self, keep.str(name.to_string()), items, capacity) }) }
+    fn numbers(self, name: impl std::fmt::Display) -> Vec<i64> { let mut keep = Keep::default(); crate::listed(|items, capacity| unsafe { sys::kiln_platform_work_values_numbers(self, keep.str(name.to_string()), items, capacity) }) }
+    fn reals(self, name: impl std::fmt::Display) -> Vec<f64> { let mut keep = Keep::default(); crate::listed(|items, capacity| unsafe { sys::kiln_platform_work_values_reals(self, keep.str(name.to_string()), items, capacity) }) }
     fn bytes(self, name: impl std::fmt::Display) -> Vec<u8> { let mut keep = Keep::default(); crate::listed(|items, capacity| unsafe { sys::kiln_platform_work_values_bytes(self, keep.str(name.to_string()), items, capacity) }) }
 }
 /// What a `*mut sys::kiln_platform_credential_answer` can do.
@@ -1763,7 +1907,11 @@ pub fn application_icon(package_name: impl std::fmt::Display) -> Option<crate::I
 pub fn activity_icon(component: impl std::fmt::Display) -> Option<crate::ImageBitmap> { let mut keep = Keep::default(); crate::ImageBitmap::keep(unsafe { sys::kiln_platform_activity_icon(keep.str(component.to_string())) }) }
 pub fn open_browser_tab_with(url: impl std::fmt::Display, options: impl Into<crate::platform_api::CustomTabsOptions>, light: impl Into<crate::platform_api::CustomTabColorSchemeParams>, dark: impl Into<crate::platform_api::CustomTabColorSchemeParams>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_open_browser_tab(keep.str(url.to_string()), keep.built(options), keep.built(light), keep.built(dark)) } }
 pub fn open_browser_tab(url: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_open_browser_tab(keep.str(url.to_string()), null(), null(), null()) } }
-pub fn browser_package() -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_platform_browser_package() }) }
+pub fn browser_package_with(packages: &[&str], ignore_default: bool) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_platform_browser_package(keep.strs(packages), packages.len(), ignore_default) }) }
+pub fn browser_package() -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_platform_browser_package(null(), 0, false) }) }
+pub fn browser_has_private_tabs(package_name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_has_private_tabs(keep.str(package_name.to_string())) } }
+pub fn browser_has_network_choice(package_name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_has_network_choice(keep.str(package_name.to_string())) } }
+pub fn browser_has_sign_in_tabs(package_name: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_browser_has_sign_in_tabs(keep.str(package_name.to_string())) } }
 #[track_caller] pub fn remember_browser_session_with(events: impl Into<crate::platform_api::BrowserEvents>, package_name: impl std::fmt::Display) -> *mut sys::kiln_platform_browser_session { let mut keep = Keep::default(); unsafe { sys::kiln_platform_remember_browser_session(crate::here(), keep.built(events), keep.str(package_name.to_string())) } }
 #[track_caller] pub fn remember_browser_session() -> *mut sys::kiln_platform_browser_session { unsafe { sys::kiln_platform_remember_browser_session(crate::here(), null(), null()) } }
 #[track_caller] pub fn remember_sign_in_page<R: crate::elements::Shown>(on_result: impl FnMut(i32, crate::TextArg<'_>) -> R + 'static) -> *mut sys::kiln_platform_sign_in_page { unsafe { sys::kiln_platform_remember_sign_in_page(crate::here(), on_result.into_callback()) } }
@@ -1960,6 +2108,7 @@ pub fn delete_key(alias: impl std::fmt::Display) -> bool { let mut keep = Keep::
 pub fn has_key(alias: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_platform_has_key(keep.str(alias.to_string())) } }
 pub fn public_key(alias: impl std::fmt::Display) -> Vec<u8> { let mut keep = Keep::default(); crate::listed(|items, capacity| unsafe { sys::kiln_platform_public_key(keep.str(alias.to_string()), items, capacity) }) }
 pub fn register_work<R: crate::elements::Shown>(name: impl std::fmt::Display, run: impl FnMut(*mut sys::kiln_platform_work_run) -> R + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_register_work(keep.str(name.to_string()), run.into_callback()) } }
+pub fn register_work_merger<R: crate::elements::Shown>(name: impl std::fmt::Display, merge: impl FnMut(*mut sys::kiln_platform_work_inputs) -> R + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_register_work_merger(keep.str(name.to_string()), merge.into_callback()) } }
 pub fn begin_work_with(first: impl IntoIterator<Item = crate::platform_api::Work>, unique_name: impl std::fmt::Display, policy: impl Into<sys::kiln_existing_work_policy>) -> *mut sys::kiln_platform_work_chain { let mut keep = Keep::default(); let first = keep.all(first); unsafe { sys::kiln_platform_begin_work(first.0, first.1, keep.str(unique_name.to_string()), policy.into()) } }
 pub fn begin_work(first: impl IntoIterator<Item = crate::platform_api::Work>) -> *mut sys::kiln_platform_work_chain { let mut keep = Keep::default(); let first = keep.all(first); unsafe { sys::kiln_platform_begin_work(first.0, first.1, null(), sys::kiln_existing_work_policy::KILN_EXISTING_WORK_POLICY_KEEP) } }
 pub fn start_work_with(work: impl Into<crate::platform_api::Work>, unique_name: impl std::fmt::Display, policy: impl Into<sys::kiln_existing_work_policy>) -> String { let mut keep = Keep::default(); crate::from_c(unsafe { sys::kiln_platform_start_work(keep.built(work), keep.str(unique_name.to_string()), policy.into()) }) }
@@ -1968,6 +2117,9 @@ pub fn update_work(id: impl std::fmt::Display, work: impl Into<crate::platform_a
 pub fn cancel_work_by_id(id: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_cancel_work_by_id(keep.str(id.to_string())) } }
 pub fn cancel_work_by_tag(tag: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_cancel_work_by_tag(keep.str(tag.to_string())) } }
 pub fn prune_work() { unsafe { sys::kiln_platform_prune_work() } }
+pub fn last_work_cancel_millis() -> i64 { unsafe { sys::kiln_platform_last_work_cancel_millis() } }
+pub fn set_max_scheduled_works(count: i32) { unsafe { sys::kiln_platform_set_max_scheduled_works(count) } }
+pub fn set_max_content_works(count: i32) { unsafe { sys::kiln_platform_set_max_content_works(count) } }
 pub fn find_work_with(filter: impl Into<crate::platform_api::WorkFilter>) -> *mut sys::kiln_platform_work_list { let mut keep = Keep::default(); unsafe { sys::kiln_platform_find_work(keep.built(filter)) } }
 pub fn find_work() -> *mut sys::kiln_platform_work_list { unsafe { sys::kiln_platform_find_work(null()) } }
 #[track_caller] pub fn on_work<R: crate::elements::Shown>(filter: impl Into<crate::platform_api::WorkFilter>, callback: impl FnMut(*mut sys::kiln_platform_work_list) -> R + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_platform_on_work(crate::here(), keep.built(filter), callback.into_callback()) } }

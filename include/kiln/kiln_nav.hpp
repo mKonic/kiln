@@ -10,6 +10,12 @@
 namespace kpp::nav {
 
     // The C structs, made with chained settings: MarqueeOptions().iterations(3).
+    class Change : public Builder<kiln_nav_change, kiln_nav_change_init> {
+    public:
+        Change& from(kpp::Words v) { m_C.from = this->keep().str(std::move(v)); return *this; }
+        Change& to(kpp::Words v) { m_C.to = this->keep().str(std::move(v)); return *this; }
+        Change& edge(kiln_swipe_edge v) { m_C.edge = v; return *this; }
+    };
     class HostOptions : public Builder<kiln_nav_host_options, kiln_nav_host_options_init> {
     public:
         HostOptions& route(kpp::Words v) { m_C.route = this->keep().str(std::move(v)); return *this; }
@@ -18,6 +24,13 @@ namespace kpp::nav {
         HostOptions& pop_enter(kpp::Built<kiln_enter_transition> v) { m_C.pop_enter = this->keep().put(std::move(v))->get(); return *this; }
         HostOptions& exit(kpp::Built<kiln_exit_transition> v) { m_C.exit = this->keep().put(std::move(v))->get(); return *this; }
         HostOptions& pop_exit(kpp::Built<kiln_exit_transition> v) { m_C.pop_exit = this->keep().put(std::move(v))->get(); return *this; }
+        HostOptions& choose_enter(kpp::Callback<kiln_nav_fn_change_to_enter_transition> v) { detail::put(m_C.choose_enter, std::move(v)); return *this; }
+        HostOptions& choose_pop_enter(kpp::Callback<kiln_nav_fn_change_to_enter_transition> v) { detail::put(m_C.choose_pop_enter, std::move(v)); return *this; }
+        HostOptions& gesture_enter(kpp::Callback<kiln_nav_fn_change_to_enter_transition> v) { detail::put(m_C.gesture_enter, std::move(v)); return *this; }
+        HostOptions& choose_exit(kpp::Callback<kiln_nav_fn_change_to_exit_transition> v) { detail::put(m_C.choose_exit, std::move(v)); return *this; }
+        HostOptions& choose_pop_exit(kpp::Callback<kiln_nav_fn_change_to_exit_transition> v) { detail::put(m_C.choose_pop_exit, std::move(v)); return *this; }
+        HostOptions& gesture_exit(kpp::Callback<kiln_nav_fn_change_to_exit_transition> v) { detail::put(m_C.gesture_exit, std::move(v)); return *this; }
+        HostOptions& size_transform(kpp::Built<kiln_size_transform> v) { m_C.size_transform = this->keep().put(std::move(v))->get(); return *this; }
     };
     class NavigateOptions : public Builder<kiln_nav_navigate_options, kiln_nav_navigate_options_init> {
     public:
@@ -26,6 +39,12 @@ namespace kpp::nav {
         NavigateOptions& pop_up_to(kpp::Words v) { m_C.pop_up_to = this->keep().str(std::move(v)); return *this; }
         NavigateOptions& pop_up_to_inclusive(bool v) { m_C.pop_up_to_inclusive = v; return *this; }
         NavigateOptions& pop_up_to_save_state(bool v) { m_C.pop_up_to_save_state = v; return *this; }
+    };
+    class DeepLink : public Builder<kiln_nav_deep_link, kiln_nav_deep_link_init> {
+    public:
+        DeepLink& uri(kpp::Words v) { m_C.uri = this->keep().str(std::move(v)); return *this; }
+        DeepLink& action(kpp::Words v) { m_C.action = this->keep().str(std::move(v)); return *this; }
+        DeepLink& mime_type(kpp::Words v) { m_C.mime_type = this->keep().str(std::move(v)); return *this; }
     };
     class Argument : public Builder<kiln_nav_argument, kiln_nav_argument_init> {
     public:
@@ -38,10 +57,18 @@ namespace kpp::nav {
     public:
         DestinationOptions& arguments(std::vector<Built<kiln_nav_argument>> v) { m_C.arguments_count = v.size(); m_C.arguments = this->keep().all(std::move(v)); return *this; }
         DestinationOptions& deep_links(std::vector<std::string> v) { m_C.deep_links_count = v.size(); m_C.deep_links = this->keep().strs(std::move(v)); return *this; }
+        DestinationOptions& links(std::vector<Built<kiln_nav_deep_link>> v) { m_C.links_count = v.size(); m_C.links = this->keep().all(std::move(v)); return *this; }
         DestinationOptions& enter(kpp::Built<kiln_enter_transition> v) { m_C.enter = this->keep().put(std::move(v))->get(); return *this; }
         DestinationOptions& pop_enter(kpp::Built<kiln_enter_transition> v) { m_C.pop_enter = this->keep().put(std::move(v))->get(); return *this; }
         DestinationOptions& exit(kpp::Built<kiln_exit_transition> v) { m_C.exit = this->keep().put(std::move(v))->get(); return *this; }
         DestinationOptions& pop_exit(kpp::Built<kiln_exit_transition> v) { m_C.pop_exit = this->keep().put(std::move(v))->get(); return *this; }
+        DestinationOptions& choose_enter(kpp::Callback<kiln_nav_fn_change_to_enter_transition> v) { detail::put(m_C.choose_enter, std::move(v)); return *this; }
+        DestinationOptions& choose_pop_enter(kpp::Callback<kiln_nav_fn_change_to_enter_transition> v) { detail::put(m_C.choose_pop_enter, std::move(v)); return *this; }
+        DestinationOptions& gesture_enter(kpp::Callback<kiln_nav_fn_change_to_enter_transition> v) { detail::put(m_C.gesture_enter, std::move(v)); return *this; }
+        DestinationOptions& choose_exit(kpp::Callback<kiln_nav_fn_change_to_exit_transition> v) { detail::put(m_C.choose_exit, std::move(v)); return *this; }
+        DestinationOptions& choose_pop_exit(kpp::Callback<kiln_nav_fn_change_to_exit_transition> v) { detail::put(m_C.choose_pop_exit, std::move(v)); return *this; }
+        DestinationOptions& gesture_exit(kpp::Callback<kiln_nav_fn_change_to_exit_transition> v) { detail::put(m_C.gesture_exit, std::move(v)); return *this; }
+        DestinationOptions& size_transform(kpp::Built<kiln_size_transform> v) { m_C.size_transform = this->keep().put(std::move(v))->get(); return *this; }
     };
 
     class Controller;
@@ -60,6 +87,7 @@ namespace kpp::nav {
         bool navigate_up() const;
         bool clear_back_stack(Words route) const;
         bool handle_deep_link(Words uri) const;
+        bool handle_link(Built<kiln_nav_deep_link> link) const;
         std::optional<std::string> current_route() const;
         std::optional<std::string> previous_route() const;
         bool is_in(Words route) const;
@@ -104,6 +132,7 @@ namespace kpp::nav {
     inline bool Controller::navigate_up() const { return kiln_nav_controller_navigate_up(m_H); }
     inline bool Controller::clear_back_stack(Words route) const { return kiln_nav_controller_clear_back_stack(m_H, route.c_str()); }
     inline bool Controller::handle_deep_link(Words uri) const { return kiln_nav_controller_handle_deep_link(m_H, uri.c_str()); }
+    inline bool Controller::handle_link(Built<kiln_nav_deep_link> link) const { return kiln_nav_controller_handle_link(m_H, link.get()); }
     inline std::optional<std::string> Controller::current_route() const { return kpp::detail::Opt(kiln_nav_controller_current_route(m_H)); }
     inline std::optional<std::string> Controller::previous_route() const { return kpp::detail::Opt(kiln_nav_controller_previous_route(m_H)); }
     inline bool Controller::is_in(Words route) const { return kiln_nav_controller_is_in(m_H, route.c_str()); }
@@ -134,6 +163,13 @@ namespace kpp::nav {
         Host& pop_enter(kpp::Built<kiln_enter_transition> v) { m_options.pop_enter = this->m_Keep.put(std::move(v))->get(); return *this; }
         Host& exit(kpp::Built<kiln_exit_transition> v) { m_options.exit = this->m_Keep.put(std::move(v))->get(); return *this; }
         Host& pop_exit(kpp::Built<kiln_exit_transition> v) { m_options.pop_exit = this->m_Keep.put(std::move(v))->get(); return *this; }
+        Host& choose_enter(kpp::Callback<kiln_nav_fn_change_to_enter_transition> v) { kpp::detail::put(m_options.choose_enter, std::move(v)); return *this; }
+        Host& choose_pop_enter(kpp::Callback<kiln_nav_fn_change_to_enter_transition> v) { kpp::detail::put(m_options.choose_pop_enter, std::move(v)); return *this; }
+        Host& gesture_enter(kpp::Callback<kiln_nav_fn_change_to_enter_transition> v) { kpp::detail::put(m_options.gesture_enter, std::move(v)); return *this; }
+        Host& choose_exit(kpp::Callback<kiln_nav_fn_change_to_exit_transition> v) { kpp::detail::put(m_options.choose_exit, std::move(v)); return *this; }
+        Host& choose_pop_exit(kpp::Callback<kiln_nav_fn_change_to_exit_transition> v) { kpp::detail::put(m_options.choose_pop_exit, std::move(v)); return *this; }
+        Host& gesture_exit(kpp::Callback<kiln_nav_fn_change_to_exit_transition> v) { kpp::detail::put(m_options.gesture_exit, std::move(v)); return *this; }
+        Host& size_transform(kpp::Built<kiln_size_transform> v) { m_options.size_transform = this->m_Keep.put(std::move(v))->get(); return *this; }
     private:
         kiln_nav_controller* m_controller;
         const char* m_start_destination;

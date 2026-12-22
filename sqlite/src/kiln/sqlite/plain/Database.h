@@ -84,6 +84,18 @@ namespace kiln::sqlite::plain {
 
     using Work = kiln::Function<void(Connection&)>;
 
+    // The bytes of a file, given in one piece or several.
+    class FileBytes {
+    public:
+        FileBytes() = default;
+        FileBytes(const FileBytes&) = delete;
+        void Append(const std::vector<std::uint8_t>& bytes) { m_All.insert(m_All.end(), bytes.begin(), bytes.end()); }
+        // internal
+        std::vector<std::uint8_t>& All() { return m_All; }
+    private:
+        std::vector<std::uint8_t> m_All;
+    };
+
     struct Migration {
         int from = 0, to = 0;
         Work migrate;
@@ -97,14 +109,20 @@ namespace kiln::sqlite::plain {
         Work onOpen;
         bool destructiveMigration = false;            // no migration: start empty instead of failing
         bool destructiveMigrationOnDowngrade = false;
+        std::vector<int> destructiveMigrationFrom;    // only from these versions
+        Work onDestructiveMigration;                  // after its tables were dropped
         std::string createFromAsset; // a database to start from, in the app's assets
         std::string createFromFile;
+        kiln::Function<void(FileBytes& file)> createFromBytes;    // or its bytes, asked for when there is no file yet
+        Work onOpenPrepackaged;                       // that copy, before it is put in place
         JournalMode journalMode = JournalMode::WriteAheadLogging;
         int maxReaders = 4;
         bool singleConnection = false;
         int connectionPoolTimeoutMs = 30'000;
         bool allowDataLossOnRecovery = false;         // a file that is broken: start empty
         int autoCloseTimeoutMs = 0;                   // closes when unused this long; 0: never
+        // It could not be opened: put things right and give true to try once more. On a background thread.
+        kiln::Function<bool(const std::string& error)> onOpenFailed;
     };
 
     class Database : public LongLived {

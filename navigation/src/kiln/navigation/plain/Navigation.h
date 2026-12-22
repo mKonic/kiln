@@ -40,6 +40,22 @@ namespace kiln::navigation::plain {
         NavBackStackEntry& m_Entry;
     };
 
+    // Which way the screens go.
+    struct Change {
+        std::string from, to;       // the destinations' routes
+        ui::SwipeEdge edge = ui::SwipeEdge::None;   // the back gesture's
+    };
+    // A transition chosen for each change; none: the host's.
+    using ChooseEnter = kiln::Function<std::optional<EnterTransition>(const Change&)>;
+    using ChooseExit = kiln::Function<std::optional<ExitTransition>(const Change&)>;
+
+    // Where links from outside lead to a destination: all that is given has to match.
+    struct DeepLink {
+        std::optional<std::string> uri;            // a pattern: "https://example.com/note/{id}"
+        std::optional<std::string> action;         // Intent.ACTION_*
+        std::optional<std::string> mimeType;       // "image/*"
+    };
+
     struct NavigateOptions {
         bool launchSingleTop = false;            // not again when it is already on top
         bool restoreState = false;               // what popUpToSaveState saved for it
@@ -59,9 +75,14 @@ namespace kiln::navigation::plain {
     struct DestinationOptions {
         std::vector<Argument> arguments;
         std::vector<std::string> deepLinks;        // URI patterns: "https://example.com/note/{id}"
+        std::vector<DeepLink> links;               // the same by more than a URI
         // How it comes and goes, instead of the host's; the pop ones default to the others.
         std::optional<EnterTransition> enter, popEnter;
         std::optional<ExitTransition> exit, popExit;
+        // The same by where from and where to, and while the back gesture is on its way.
+        ChooseEnter chooseEnter, choosePopEnter, gestureEnter;
+        ChooseExit chooseExit, choosePopExit, gestureExit;
+        std::optional<foundation::SizeTransform> sizeTransform;    // how the space goes from one size to the other
     };
 
     // The destinations of a host, or of a graph inside it.
@@ -95,6 +116,8 @@ namespace kiln::navigation::plain {
         bool ClearBackStack(const std::string& route);
         // Goes where a URI's deep link leads; false when none matches.
         bool HandleDeepLink(const std::string& uri);
+        // The same for a link by action and MIME type too: what an app was opened with.
+        bool HandleLink(const DeepLink& link);
         // The routes shown and before it; content that reads them runs again when they change.
         std::optional<std::string> CurrentRoute() const;
         std::optional<std::string> PreviousRoute() const;
@@ -117,6 +140,9 @@ namespace kiln::navigation::plain {
         ui::Alignment contentAlignment = ui::Alignment::TopStart();
         std::optional<EnterTransition> enter, popEnter;   // unset: a cross fade; pop: the others
         std::optional<ExitTransition> exit, popExit;
+        ChooseEnter chooseEnter, choosePopEnter, gestureEnter;
+        ChooseExit chooseExit, choosePopExit, gestureExit;
+        std::optional<foundation::SizeTransform> sizeTransform;
     };
     // Shows the current screen; the back gesture goes to the one before.
     void Host(Controller& controller, const std::string& startDestination, kiln::Function<void(Graph&)> destinations, const Modifier& modifier = {},

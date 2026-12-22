@@ -21,6 +21,9 @@ namespace kpp::platform {
         Extra& uri(kpp::Words v) { m_C.uri = this->keep().str(std::move(v)); return *this; }
         Extra& uris(std::vector<std::string> v) { m_C.uris_count = v.size(); m_C.uris = this->keep().strs(std::move(v)); return *this; }
         Extra& bytes(std::vector<uint8_t> v) { m_C.bytes_count = v.size(); m_C.bytes = this->keep().list(std::move(v)); return *this; }
+        Extra& numbers(std::vector<int64_t> v) { m_C.numbers_count = v.size(); m_C.numbers = this->keep().list(std::move(v)); return *this; }
+        Extra& real(double v) { m_C.real = kiln_opt_double{ true, v }; return *this; }
+        Extra& reals(std::vector<double> v) { m_C.reals_count = v.size(); m_C.reals = this->keep().list(std::move(v)); return *this; }
     };
     class ActivityRequest : public Builder<kiln_platform_activity_request, kiln_platform_activity_request_init> {
     public:
@@ -126,6 +129,14 @@ namespace kpp::platform {
         CustomTabColorSchemeParams& navigation_bar_color(kiln_color v) { m_C.navigation_bar_color = v; return *this; }
         CustomTabColorSchemeParams& navigation_bar_divider_color(kiln_color v) { m_C.navigation_bar_divider_color = v; return *this; }
     };
+    class BrowserTabPlace : public Builder<kiln_platform_browser_tab_place, kiln_platform_browser_tab_place_init> {
+    public:
+        BrowserTabPlace& left(int32_t v) { m_C.left = v; return *this; }
+        BrowserTabPlace& top(int32_t v) { m_C.top = v; return *this; }
+        BrowserTabPlace& right(int32_t v) { m_C.right = v; return *this; }
+        BrowserTabPlace& bottom(int32_t v) { m_C.bottom = v; return *this; }
+        BrowserTabPlace& state(int32_t v) { m_C.state = v; return *this; }
+    };
     class BrowserEvents : public Builder<kiln_platform_browser_events, kiln_platform_browser_events_init> {
     public:
         BrowserEvents& on_navigation(kpp::Callback<kiln_fn_int> v) { detail::put(m_C.on_navigation, std::move(v)); return *this; }
@@ -138,6 +149,9 @@ namespace kpp::platform {
         BrowserEvents& on_scroll(kpp::Callback<kiln_fn_bool> v) { detail::put(m_C.on_scroll, std::move(v)); return *this; }
         BrowserEvents& on_scrolled_to(kpp::Callback<kiln_fn_int> v) { detail::put(m_C.on_scrolled_to, std::move(v)); return *this; }
         BrowserEvents& on_session_ended(kpp::Callback<kiln_fn_bool> v) { detail::put(m_C.on_session_ended, std::move(v)); return *this; }
+        BrowserEvents& on_warmed_up(kpp::Callback<kiln_fn> v) { detail::put(m_C.on_warmed_up, std::move(v)); return *this; }
+        BrowserEvents& on_placed(kpp::Callback<kiln_platform_fn_browser_tab_place> v) { detail::put(m_C.on_placed, std::move(v)); return *this; }
+        BrowserEvents& on_other(kpp::Callback<kiln_platform_fn_string_extra_values> v) { detail::put(m_C.on_other, std::move(v)); return *this; }
     };
     class Field : public Builder<kiln_platform_field, kiln_platform_field_init> {
     public:
@@ -577,14 +591,21 @@ namespace kpp::platform {
         Work& requires_battery_not_low(bool v) { m_C.requires_battery_not_low = v; return *this; }
         Work& requires_storage_not_low(bool v) { m_C.requires_storage_not_low = v; return *this; }
         Work& content_uris(std::vector<std::string> v) { m_C.content_uris_count = v.size(); m_C.content_uris = this->keep().strs(std::move(v)); return *this; }
+        Work& only_content_uris(std::vector<std::string> v) { m_C.only_content_uris_count = v.size(); m_C.only_content_uris = this->keep().strs(std::move(v)); return *this; }
+        Work& content_update_delay_millis(int64_t v) { m_C.content_update_delay_millis = v; return *this; }
+        Work& content_max_delay_millis(int64_t v) { m_C.content_max_delay_millis = v; return *this; }
         Work& initial_delay_millis(int64_t v) { m_C.initial_delay_millis = v; return *this; }
         Work& linear_backoff(bool v) { m_C.linear_backoff = v; return *this; }
         Work& backoff_delay_millis(int64_t v) { m_C.backoff_delay_millis = v; return *this; }
+        Work& backoff_when_stopped(bool v) { m_C.backoff_when_stopped = v; return *this; }
         Work& repeat_interval_millis(int64_t v) { m_C.repeat_interval_millis = v; return *this; }
         Work& flex_millis(int64_t v) { m_C.flex_millis = v; return *this; }
         Work& expedited(bool v) { m_C.expedited = v; return *this; }
         Work& drop_when_over_quota(bool v) { m_C.drop_when_over_quota = v; return *this; }
+        Work& next_time_millis(int64_t v) { m_C.next_time_millis = kiln_opt_i64{ true, v }; return *this; }
+        Work& forget_next_time(bool v) { m_C.forget_next_time = v; return *this; }
         Work& collect_inputs(bool v) { m_C.collect_inputs = v; return *this; }
+        Work& merger(kpp::Words v) { m_C.merger = this->keep().str(std::move(v)); return *this; }
         Work& keep_results_for_at_least_millis(int64_t v) { m_C.keep_results_for_at_least_millis = v; return *this; }
     };
     class WorkFilter : public Builder<kiln_platform_work_filter, kiln_platform_work_filter_init> {
@@ -592,6 +613,7 @@ namespace kpp::platform {
         WorkFilter& ids(std::vector<std::string> v) { m_C.ids_count = v.size(); m_C.ids = this->keep().strs(std::move(v)); return *this; }
         WorkFilter& names(std::vector<std::string> v) { m_C.names_count = v.size(); m_C.names = this->keep().strs(std::move(v)); return *this; }
         WorkFilter& tags(std::vector<std::string> v) { m_C.tags_count = v.size(); m_C.tags = this->keep().strs(std::move(v)); return *this; }
+        WorkFilter& states(std::vector<kiln_work_info_state> v) { m_C.states_count = v.size(); m_C.states = this->keep().list(std::move(v)); return *this; }
         WorkFilter& unfinished_only(bool v) { m_C.unfinished_only = v; return *this; }
     };
     class CivilDate : public Builder<kiln_civil_date, kiln_civil_date_init> {
@@ -645,6 +667,12 @@ namespace kpp::platform {
         AuthTabOptions& ephemeral_browsing(bool v) { m_C.ephemeral_browsing = kiln_opt_bool{ true, v }; return *this; }
         AuthTabOptions& pending_session_id(int32_t v) { m_C.pending_session_id = kiln_opt_int{ true, v }; return *this; }
     };
+    class AuthTabColorSchemeParams : public Builder<kiln_auth_tab_color_scheme_params, kiln_auth_tab_color_scheme_params_init> {
+    public:
+        AuthTabColorSchemeParams& toolbar_color(kiln_color v) { m_C.toolbar_color = v; return *this; }
+        AuthTabColorSchemeParams& navigation_bar_color(kiln_color v) { m_C.navigation_bar_color = v; return *this; }
+        AuthTabColorSchemeParams& navigation_bar_divider_color(kiln_color v) { m_C.navigation_bar_divider_color = v; return *this; }
+    };
     class OtherCredentialOption : public Builder<kiln_platform_other_credential_option, kiln_platform_other_credential_option_init> {
     public:
         OtherCredentialOption& type(kpp::Words v) { m_C.type = this->keep().str(std::move(v)); return *this; }
@@ -661,6 +689,25 @@ namespace kpp::platform {
         CredentialsWanted& others(std::vector<Built<kiln_platform_other_credential_option>> v) { m_C.others_count = v.size(); m_C.others = this->keep().all(std::move(v)); return *this; }
         CredentialsWanted& origin(kpp::Words v) { m_C.origin = this->keep().str(std::move(v)); return *this; }
         CredentialsWanted& prefer_immediately_available(bool v) { m_C.prefer_immediately_available = v; return *this; }
+        CredentialsWanted& prefer_identity_documents(bool v) { m_C.prefer_identity_documents = v; return *this; }
+    };
+    class CredentialSaving : public Builder<kiln_platform_credential_saving, kiln_platform_credential_saving_init> {
+    public:
+        CredentialSaving& origin(kpp::Words v) { m_C.origin = this->keep().str(std::move(v)); return *this; }
+        CredentialSaving& prefer_immediately_available(bool v) { m_C.prefer_immediately_available = v; return *this; }
+        CredentialSaving& automatic(bool v) { m_C.automatic = v; return *this; }
+        CredentialSaving& after_password(bool v) { m_C.after_password = v; return *this; }
+        CredentialSaving& preferred_provider(kpp::Words v) { m_C.preferred_provider = this->keep().str(std::move(v)); return *this; }
+        CredentialSaving& client_data_hash(std::vector<uint8_t> v) { m_C.client_data_hash_count = v.size(); m_C.client_data_hash = this->keep().list(std::move(v)); return *this; }
+    };
+    class OtherCredential : public Builder<kiln_platform_other_credential, kiln_platform_other_credential_init> {
+    public:
+        OtherCredential& type(kpp::Words v) { m_C.type = this->keep().str(std::move(v)); return *this; }
+        OtherCredential& data(std::vector<Built<kiln_platform_extra>> v) { m_C.data_count = v.size(); m_C.data = this->keep().all(std::move(v)); return *this; }
+        OtherCredential& candidate_query_data(std::vector<Built<kiln_platform_extra>> v) { m_C.candidate_query_data_count = v.size(); m_C.candidate_query_data = this->keep().all(std::move(v)); return *this; }
+        OtherCredential& user_id(kpp::Words v) { m_C.user_id = this->keep().str(std::move(v)); return *this; }
+        OtherCredential& user_display_name(kpp::Words v) { m_C.user_display_name = this->keep().str(std::move(v)); return *this; }
+        OtherCredential& is_system_provider_required(bool v) { m_C.is_system_provider_required = v; return *this; }
     };
     class TextToolbarEntries : public Builder<kiln_platform_text_toolbar_entries, kiln_platform_text_toolbar_entries_init> {
     public:
@@ -739,6 +786,7 @@ namespace kpp::platform {
     class Device;
     class Document;
     class DocumentList;
+    class ExtraValues;
     class Grants;
     class Heard;
     class HeldKeys;
@@ -765,6 +813,7 @@ namespace kpp::platform {
     class TransferAnswer;
     class TypedInput;
     class WorkChain;
+    class WorkInputs;
     class WorkList;
     class WorkRun;
     class WorkValues;
@@ -837,12 +886,18 @@ namespace kpp::platform {
         explicit operator bool() const { return m_H != nullptr; }
         bool is_connected() const;
         bool may_open(Words url) const;
+        bool may_open_one_of(StringList urls) const;
         bool open(Words url, Built<kiln_custom_tabs_options> options = {}, Built<kiln_custom_tab_color_scheme_params> light = {}, Built<kiln_custom_tab_color_scheme_params> dark = {}) const;
         void prefetch(StringList urls, Built<kiln_prefetch_options> options = {}) const;
         bool request_messages(Words origin, Words target_origin = nullptr) const;
         bool post_message(Words message) const;
         bool check_relation(int32_t relation, Words origin) const;
         bool set_action_button(Built<kiln_custom_tab_icon> icon, Words description) const;
+        bool set_toolbar_item(int32_t id, Built<kiln_custom_tab_icon> icon, Words description) const;
+        bool set_swipe_up_link(Words deep_link) const;
+        bool give_file(Words uri, int32_t purpose = 1) const;
+        ExtraValues command(Words name, BuiltList<kiln_platform_extra> values = {}) const;
+        std::optional<std::string> package() const;
     private:
         kiln_platform_browser_session* m_H;
     };
@@ -940,8 +995,9 @@ namespace kpp::platform {
         operator kiln_platform_credential_manager*() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
         void get(Built<kiln_platform_credentials_wanted> wanted, Callback<kiln_platform_fn_credential_answer> done = {}) const;
-        void save_password(Words user_id, Words password, Callback<kiln_platform_fn_credential_answer> done = {}) const;
-        void create_passkey(Words json, bool prefer_immediately_available = false, Callback<kiln_platform_fn_credential_answer> done = {}) const;
+        void save_password(Words user_id, Words password, Built<kiln_platform_credential_saving> how = {}, Callback<kiln_platform_fn_credential_answer> done = {}) const;
+        void create_passkey(Words json, Built<kiln_platform_credential_saving> how = {}, Callback<kiln_platform_fn_credential_answer> done = {}) const;
+        void save_other(Built<kiln_platform_other_credential> credential, Built<kiln_platform_credential_saving> how = {}, Callback<kiln_platform_fn_credential_answer> done = {}) const;
         void clear(Callback<kiln_fn> done = {}) const;
     private:
         kiln_platform_credential_manager* m_H;
@@ -980,6 +1036,9 @@ namespace kpp::platform {
         std::optional<std::string> name() const;
         std::optional<std::string> mime_type() const;
         bool is_folder() const;
+        bool is_file() const;
+        bool is_virtual() const;
+        Document parent() const;
         bool exists() const;
         bool can_read() const;
         bool can_write() const;
@@ -1004,6 +1063,23 @@ namespace kpp::platform {
         Document at(int32_t index) const;
     private:
         kiln_platform_document_list* m_H;
+    };
+    class ExtraValues {
+    public:
+        ExtraValues(kiln_platform_extra_values* h = nullptr) : m_H(h) {}
+        operator kiln_platform_extra_values*() const { return m_H; }
+        kiln_platform_extra_values* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        std::vector<std::string> names() const;
+        std::optional<std::string> text(Words name) const;
+        int64_t number(Words name, int64_t otherwise = 0) const;
+        std::vector<int64_t> numbers(Words name) const;
+        bool flag(Words name, bool otherwise = false) const;
+        std::vector<std::string> texts(Words name) const;
+        std::vector<uint8_t> bytes(Words name) const;
+        ExtraValues inside(Words name) const;
+    private:
+        kiln_platform_extra_values* m_H;
     };
     class Grants {
     public:
@@ -1296,6 +1372,7 @@ namespace kpp::platform {
         explicit operator bool() const { return m_H != nullptr; }
         bool open_for_scheme(Words url, Words scheme, Built<kiln_auth_tab_options> options = {}) const;
         bool open_for_address(Words url, Words host, Words path, Built<kiln_auth_tab_options> options = {}) const;
+        void set_colors(Built<kiln_auth_tab_color_scheme_params> light, Built<kiln_auth_tab_color_scheme_params> dark) const;
     private:
         kiln_platform_sign_in_page* m_H;
     };
@@ -1393,10 +1470,24 @@ namespace kpp::platform {
         kiln_platform_work_chain* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
         WorkChain then(BuiltList<kiln_platform_work> next) const;
+        WorkChain with(kiln_platform_work_chain* other) const;
+        WorkList works() const;
         std::vector<std::string> ids() const;
         void enqueue() const;
     private:
         kiln_platform_work_chain* m_H;
+    };
+    class WorkInputs {
+    public:
+        WorkInputs(kiln_platform_work_inputs* h = nullptr) : m_H(h) {}
+        operator kiln_platform_work_inputs*() const { return m_H; }
+        kiln_platform_work_inputs* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        int32_t count() const;
+        WorkValues at(int32_t index) const;
+        void give(BuiltList<kiln_platform_extra> values) const;
+    private:
+        kiln_platform_work_inputs* m_H;
     };
     class WorkList {
     public:
@@ -1414,6 +1505,13 @@ namespace kpp::platform {
         WorkValues output(int32_t index) const;
         int64_t next_time_millis(int32_t index) const;
         int32_t stop_reason(int32_t index) const;
+        std::string worker(int32_t index) const;
+        int32_t generation(int32_t index) const;
+        int32_t period_count(int32_t index) const;
+        int64_t initial_delay_millis(int32_t index) const;
+        int64_t repeat_interval_millis(int32_t index) const;
+        int64_t flex_millis(int32_t index) const;
+        kiln_platform_work requirements(int32_t index) const;
     private:
         kiln_platform_work_list* m_H;
     };
@@ -1429,6 +1527,11 @@ namespace kpp::platform {
         WorkValues input() const;
         int32_t attempt() const;
         std::vector<std::string> changed_uris() const;
+        std::vector<std::string> changed_authorities() const;
+        std::string worker() const;
+        int32_t generation() const;
+        bool is_repeated() const;
+        int32_t period_count() const;
         void set_progress(BuiltList<kiln_platform_extra> progress) const;
         bool is_stopped() const;
         void finish(kiln_result_kind result, BuiltList<kiln_platform_extra> output = {}) const;
@@ -1447,6 +1550,8 @@ namespace kpp::platform {
         double real(Words name, double otherwise = 0.0) const;
         bool flag(Words name, bool otherwise = false) const;
         std::vector<std::string> texts(Words name) const;
+        std::vector<int64_t> numbers(Words name) const;
+        std::vector<double> reals(Words name) const;
         std::vector<uint8_t> bytes(Words name) const;
     private:
         kiln_platform_work_values* m_H;
@@ -1469,12 +1574,18 @@ namespace kpp::platform {
     inline kiln_offset BackGesture::touch() const { return kiln_platform_back_gesture_touch(m_H); }
     inline bool BrowserSession::is_connected() const { return kiln_platform_browser_session_is_connected(m_H); }
     inline bool BrowserSession::may_open(Words url) const { return kiln_platform_browser_session_may_open(m_H, url.c_str()); }
+    inline bool BrowserSession::may_open_one_of(StringList urls) const { return kiln_platform_browser_session_may_open_one_of(m_H, urls.data(), urls.size()); }
     inline bool BrowserSession::open(Words url, Built<kiln_custom_tabs_options> options, Built<kiln_custom_tab_color_scheme_params> light, Built<kiln_custom_tab_color_scheme_params> dark) const { return kiln_platform_browser_session_open(m_H, url.c_str(), options.get(), light.get(), dark.get()); }
     inline void BrowserSession::prefetch(StringList urls, Built<kiln_prefetch_options> options) const { kiln_platform_browser_session_prefetch(m_H, urls.data(), urls.size(), options.get()); }
     inline bool BrowserSession::request_messages(Words origin, Words target_origin) const { return kiln_platform_browser_session_request_messages(m_H, origin.c_str(), target_origin.c_str()); }
     inline bool BrowserSession::post_message(Words message) const { return kiln_platform_browser_session_post_message(m_H, message.c_str()); }
     inline bool BrowserSession::check_relation(int32_t relation, Words origin) const { return kiln_platform_browser_session_check_relation(m_H, relation, origin.c_str()); }
     inline bool BrowserSession::set_action_button(Built<kiln_custom_tab_icon> icon, Words description) const { return kiln_platform_browser_session_set_action_button(m_H, icon.get(), description.c_str()); }
+    inline bool BrowserSession::set_toolbar_item(int32_t id, Built<kiln_custom_tab_icon> icon, Words description) const { return kiln_platform_browser_session_set_toolbar_item(m_H, id, icon.get(), description.c_str()); }
+    inline bool BrowserSession::set_swipe_up_link(Words deep_link) const { return kiln_platform_browser_session_set_swipe_up_link(m_H, deep_link.c_str()); }
+    inline bool BrowserSession::give_file(Words uri, int32_t purpose) const { return kiln_platform_browser_session_give_file(m_H, uri.c_str(), purpose); }
+    inline ExtraValues BrowserSession::command(Words name, BuiltList<kiln_platform_extra> values) const { return ExtraValues(kiln_platform_browser_session_command(m_H, name.c_str(), values.data(), values.size())); }
+    inline std::optional<std::string> BrowserSession::package() const { return kpp::detail::Opt(kiln_platform_browser_session_package(m_H)); }
     inline bool CameraApp::take_picture(Words uri) const { return kiln_platform_camera_app_take_picture(m_H, uri.c_str()); }
     inline bool CameraApp::capture_video(Words uri) const { return kiln_platform_camera_app_capture_video(m_H, uri.c_str()); }
     inline int32_t ChannelGroupList::count() const { return kiln_platform_channel_group_list_count(m_H); }
@@ -1510,8 +1621,9 @@ namespace kpp::platform {
     inline std::string CredentialAnswer::error_type() const { return std::string(kpp::detail::Nz(kiln_platform_credential_answer_error_type(m_H))); }
     inline std::string CredentialAnswer::error_message() const { return std::string(kpp::detail::Nz(kiln_platform_credential_answer_error_message(m_H))); }
     inline void CredentialManager::get(Built<kiln_platform_credentials_wanted> wanted, Callback<kiln_platform_fn_credential_answer> done) const { kiln_platform_credential_manager_get(m_H, wanted.get(), done.release()); }
-    inline void CredentialManager::save_password(Words user_id, Words password, Callback<kiln_platform_fn_credential_answer> done) const { kiln_platform_credential_manager_save_password(m_H, user_id.c_str(), password.c_str(), done.release()); }
-    inline void CredentialManager::create_passkey(Words json, bool prefer_immediately_available, Callback<kiln_platform_fn_credential_answer> done) const { kiln_platform_credential_manager_create_passkey(m_H, json.c_str(), prefer_immediately_available, done.release()); }
+    inline void CredentialManager::save_password(Words user_id, Words password, Built<kiln_platform_credential_saving> how, Callback<kiln_platform_fn_credential_answer> done) const { kiln_platform_credential_manager_save_password(m_H, user_id.c_str(), password.c_str(), how.get(), done.release()); }
+    inline void CredentialManager::create_passkey(Words json, Built<kiln_platform_credential_saving> how, Callback<kiln_platform_fn_credential_answer> done) const { kiln_platform_credential_manager_create_passkey(m_H, json.c_str(), how.get(), done.release()); }
+    inline void CredentialManager::save_other(Built<kiln_platform_other_credential> credential, Built<kiln_platform_credential_saving> how, Callback<kiln_platform_fn_credential_answer> done) const { kiln_platform_credential_manager_save_other(m_H, credential.get(), how.get(), done.release()); }
     inline void CredentialManager::clear(Callback<kiln_fn> done) const { kiln_platform_credential_manager_clear(m_H, done.release()); }
     inline float Device::font_scale() const { return kiln_platform_device_font_scale(m_H); }
     inline int32_t Device::density_dpi() const { return kiln_platform_device_density_dpi(m_H); }
@@ -1532,6 +1644,9 @@ namespace kpp::platform {
     inline std::optional<std::string> Document::name() const { return kpp::detail::Opt(kiln_platform_document_name(m_H)); }
     inline std::optional<std::string> Document::mime_type() const { return kpp::detail::Opt(kiln_platform_document_mime_type(m_H)); }
     inline bool Document::is_folder() const { return kiln_platform_document_is_folder(m_H); }
+    inline bool Document::is_file() const { return kiln_platform_document_is_file(m_H); }
+    inline bool Document::is_virtual() const { return kiln_platform_document_is_virtual(m_H); }
+    inline Document Document::parent() const { return Document(kiln_platform_document_parent(m_H)); }
     inline bool Document::exists() const { return kiln_platform_document_exists(m_H); }
     inline bool Document::can_read() const { return kiln_platform_document_can_read(m_H); }
     inline bool Document::can_write() const { return kiln_platform_document_can_write(m_H); }
@@ -1545,6 +1660,14 @@ namespace kpp::platform {
     inline bool Document::rename(Words name) const { return kiln_platform_document_rename(m_H, name.c_str()); }
     inline int32_t DocumentList::count() const { return kiln_platform_document_list_count(m_H); }
     inline Document DocumentList::at(int32_t index) const { return Document(kiln_platform_document_list_at(m_H, index)); }
+    inline std::vector<std::string> ExtraValues::names() const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_platform_extra_values_names(m_H, items, capacity); }); }
+    inline std::optional<std::string> ExtraValues::text(Words name) const { return kpp::detail::Opt(kiln_platform_extra_values_text(m_H, name.c_str())); }
+    inline int64_t ExtraValues::number(Words name, int64_t otherwise) const { return kiln_platform_extra_values_number(m_H, name.c_str(), otherwise); }
+    inline std::vector<int64_t> ExtraValues::numbers(Words name) const { return kpp::detail::Listed<int64_t, int64_t>([&](int64_t* items, size_t capacity) { return kiln_platform_extra_values_numbers(m_H, name.c_str(), items, capacity); }); }
+    inline bool ExtraValues::flag(Words name, bool otherwise) const { return kiln_platform_extra_values_flag(m_H, name.c_str(), otherwise); }
+    inline std::vector<std::string> ExtraValues::texts(Words name) const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_platform_extra_values_texts(m_H, name.c_str(), items, capacity); }); }
+    inline std::vector<uint8_t> ExtraValues::bytes(Words name) const { return kpp::detail::Listed<uint8_t, uint8_t>([&](uint8_t* items, size_t capacity) { return kiln_platform_extra_values_bytes(m_H, name.c_str(), items, capacity); }); }
+    inline ExtraValues ExtraValues::inside(Words name) const { return ExtraValues(kiln_platform_extra_values_inside(m_H, name.c_str())); }
     inline bool Grants::has(Words permission) const { return kiln_platform_grants_has(m_H, permission.c_str()); }
     inline bool Grants::has_all() const { return kiln_platform_grants_has_all(m_H); }
     inline std::string Heard::best() const { return std::string(kpp::detail::Nz(kiln_platform_heard_best(m_H))); }
@@ -1668,6 +1791,7 @@ namespace kpp::platform {
     inline int64_t ShownNotifications::post_time_millis(int32_t index) const { return kiln_platform_shown_notifications_post_time_millis(m_H, index); }
     inline bool SignInPage::open_for_scheme(Words url, Words scheme, Built<kiln_auth_tab_options> options) const { return kiln_platform_sign_in_page_open_for_scheme(m_H, url.c_str(), scheme.c_str(), options.get()); }
     inline bool SignInPage::open_for_address(Words url, Words host, Words path, Built<kiln_auth_tab_options> options) const { return kiln_platform_sign_in_page_open_for_address(m_H, url.c_str(), host.c_str(), path.c_str(), options.get()); }
+    inline void SignInPage::set_colors(Built<kiln_auth_tab_color_scheme_params> light, Built<kiln_auth_tab_color_scheme_params> dark) const { kiln_platform_sign_in_page_set_colors(m_H, light.get(), dark.get()); }
     inline std::string SpeechVoice::name() const { return std::string(kpp::detail::Nz(kiln_platform_speech_voice_name(m_H))); }
     inline std::string SpeechVoice::language() const { return std::string(kpp::detail::Nz(kiln_platform_speech_voice_language(m_H))); }
     inline int32_t SpeechVoice::quality() const { return kiln_platform_speech_voice_quality(m_H); }
@@ -1702,8 +1826,13 @@ namespace kpp::platform {
     inline void TypedInput::set_text(Words text, int32_t selection_start, int32_t selection_end, int32_t composing_start, int32_t composing_end) const { kiln_platform_typed_input_set_text(m_H, text.c_str(), selection_start, selection_end, composing_start, composing_end); }
     inline void TypedInput::restart() const { kiln_platform_typed_input_restart(m_H); }
     inline WorkChain WorkChain::then(BuiltList<kiln_platform_work> next) const { return WorkChain(kiln_platform_work_chain_then(m_H, next.data(), next.size())); }
+    inline WorkChain WorkChain::with(kiln_platform_work_chain* other) const { return WorkChain(kiln_platform_work_chain_with(m_H, other)); }
+    inline WorkList WorkChain::works() const { return WorkList(kiln_platform_work_chain_works(m_H)); }
     inline std::vector<std::string> WorkChain::ids() const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_platform_work_chain_ids(m_H, items, capacity); }); }
     inline void WorkChain::enqueue() const { kiln_platform_work_chain_enqueue(m_H); }
+    inline int32_t WorkInputs::count() const { return kiln_platform_work_inputs_count(m_H); }
+    inline WorkValues WorkInputs::at(int32_t index) const { return WorkValues(kiln_platform_work_inputs_at(m_H, index)); }
+    inline void WorkInputs::give(BuiltList<kiln_platform_extra> values) const { kiln_platform_work_inputs_give(m_H, values.data(), values.size()); }
     inline int32_t WorkList::count() const { return kiln_platform_work_list_count(m_H); }
     inline std::string WorkList::id(int32_t index) const { return std::string(kpp::detail::Nz(kiln_platform_work_list_id(m_H, index))); }
     inline std::string WorkList::name(int32_t index) const { return std::string(kpp::detail::Nz(kiln_platform_work_list_name(m_H, index))); }
@@ -1714,12 +1843,24 @@ namespace kpp::platform {
     inline WorkValues WorkList::output(int32_t index) const { return WorkValues(kiln_platform_work_list_output(m_H, index)); }
     inline int64_t WorkList::next_time_millis(int32_t index) const { return kiln_platform_work_list_next_time_millis(m_H, index); }
     inline int32_t WorkList::stop_reason(int32_t index) const { return kiln_platform_work_list_stop_reason(m_H, index); }
+    inline std::string WorkList::worker(int32_t index) const { return std::string(kpp::detail::Nz(kiln_platform_work_list_worker(m_H, index))); }
+    inline int32_t WorkList::generation(int32_t index) const { return kiln_platform_work_list_generation(m_H, index); }
+    inline int32_t WorkList::period_count(int32_t index) const { return kiln_platform_work_list_period_count(m_H, index); }
+    inline int64_t WorkList::initial_delay_millis(int32_t index) const { return kiln_platform_work_list_initial_delay_millis(m_H, index); }
+    inline int64_t WorkList::repeat_interval_millis(int32_t index) const { return kiln_platform_work_list_repeat_interval_millis(m_H, index); }
+    inline int64_t WorkList::flex_millis(int32_t index) const { return kiln_platform_work_list_flex_millis(m_H, index); }
+    inline kiln_platform_work WorkList::requirements(int32_t index) const { kiln_platform_work o; kiln_platform_work_init(&o); kiln_platform_work_list_requirements(m_H, index, &o); return o; }
     inline std::string WorkRun::id() const { return std::string(kpp::detail::Nz(kiln_platform_work_run_id(m_H))); }
     inline std::string WorkRun::name() const { return std::string(kpp::detail::Nz(kiln_platform_work_run_name(m_H))); }
     inline std::vector<std::string> WorkRun::tags() const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_platform_work_run_tags(m_H, items, capacity); }); }
     inline WorkValues WorkRun::input() const { return WorkValues(kiln_platform_work_run_input(m_H)); }
     inline int32_t WorkRun::attempt() const { return kiln_platform_work_run_attempt(m_H); }
     inline std::vector<std::string> WorkRun::changed_uris() const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_platform_work_run_changed_uris(m_H, items, capacity); }); }
+    inline std::vector<std::string> WorkRun::changed_authorities() const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_platform_work_run_changed_authorities(m_H, items, capacity); }); }
+    inline std::string WorkRun::worker() const { return std::string(kpp::detail::Nz(kiln_platform_work_run_worker(m_H))); }
+    inline int32_t WorkRun::generation() const { return kiln_platform_work_run_generation(m_H); }
+    inline bool WorkRun::is_repeated() const { return kiln_platform_work_run_is_repeated(m_H); }
+    inline int32_t WorkRun::period_count() const { return kiln_platform_work_run_period_count(m_H); }
     inline void WorkRun::set_progress(BuiltList<kiln_platform_extra> progress) const { kiln_platform_work_run_set_progress(m_H, progress.data(), progress.size()); }
     inline bool WorkRun::is_stopped() const { return kiln_platform_work_run_is_stopped(m_H); }
     inline void WorkRun::finish(kiln_result_kind result, BuiltList<kiln_platform_extra> output) const { kiln_platform_work_run_finish(m_H, result, output.data(), output.size()); }
@@ -1729,6 +1870,8 @@ namespace kpp::platform {
     inline double WorkValues::real(Words name, double otherwise) const { return kiln_platform_work_values_real(m_H, name.c_str(), otherwise); }
     inline bool WorkValues::flag(Words name, bool otherwise) const { return kiln_platform_work_values_flag(m_H, name.c_str(), otherwise); }
     inline std::vector<std::string> WorkValues::texts(Words name) const { return kpp::detail::Listed<const char*, std::string>([&](const char** items, size_t capacity) { return kiln_platform_work_values_texts(m_H, name.c_str(), items, capacity); }); }
+    inline std::vector<int64_t> WorkValues::numbers(Words name) const { return kpp::detail::Listed<int64_t, int64_t>([&](int64_t* items, size_t capacity) { return kiln_platform_work_values_numbers(m_H, name.c_str(), items, capacity); }); }
+    inline std::vector<double> WorkValues::reals(Words name) const { return kpp::detail::Listed<double, double>([&](double* items, size_t capacity) { return kiln_platform_work_values_reals(m_H, name.c_str(), items, capacity); }); }
     inline std::vector<uint8_t> WorkValues::bytes(Words name) const { return kpp::detail::Listed<uint8_t, uint8_t>([&](uint8_t* items, size_t capacity) { return kiln_platform_work_values_bytes(m_H, name.c_str(), items, capacity); }); }
 
     // The elements' types: write the functions after them instead.
@@ -1803,7 +1946,10 @@ namespace kpp::platform {
     inline kpp::ImageBitmap application_icon(Words package_name) { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_platform_application_icon(package_name.c_str()))); }
     inline kpp::ImageBitmap activity_icon(Words component) { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_platform_activity_icon(component.c_str()))); }
     inline bool open_browser_tab(Words url, Built<kiln_custom_tabs_options> options = {}, Built<kiln_custom_tab_color_scheme_params> light = {}, Built<kiln_custom_tab_color_scheme_params> dark = {}) { return kiln_platform_open_browser_tab(url.c_str(), options.get(), light.get(), dark.get()); }
-    inline std::optional<std::string> browser_package() { return kpp::detail::Opt(kiln_platform_browser_package()); }
+    inline std::optional<std::string> browser_package(StringList packages = {}, bool ignore_default = false) { return kpp::detail::Opt(kiln_platform_browser_package(packages.data(), packages.size(), ignore_default)); }
+    inline bool browser_has_private_tabs(Words package_name) { return kiln_platform_browser_has_private_tabs(package_name.c_str()); }
+    inline bool browser_has_network_choice(Words package_name) { return kiln_platform_browser_has_network_choice(package_name.c_str()); }
+    inline bool browser_has_sign_in_tabs(Words package_name) { return kiln_platform_browser_has_sign_in_tabs(package_name.c_str()); }
     inline BrowserSession remember_browser_session(Built<kiln_platform_browser_events> events = {}, Words package_name = nullptr, kpp::Key key = {}) { return BrowserSession(kiln_platform_remember_browser_session(key, events.get(), package_name.c_str())); }
     inline SignInPage remember_sign_in_page(Callback<kiln_platform_fn_signed_in> on_result, kpp::Key key = {}) { return SignInPage(kiln_platform_remember_sign_in_page(key, on_result.release())); }
     inline CredentialManager remember_credential_manager(kpp::Key key = {}) { return CredentialManager(kiln_platform_remember_credential_manager(key)); }
@@ -1940,12 +2086,16 @@ namespace kpp::platform {
     inline bool has_key(Words alias) { return kiln_platform_has_key(alias.c_str()); }
     inline std::vector<uint8_t> public_key(Words alias) { return kpp::detail::Listed<uint8_t, uint8_t>([&](uint8_t* items, size_t capacity) { return kiln_platform_public_key(alias.c_str(), items, capacity); }); }
     inline void register_work(Words name, Callback<kiln_platform_fn_work_run> run) { kiln_platform_register_work(name.c_str(), run.release()); }
+    inline void register_work_merger(Words name, Callback<kiln_platform_fn_work_inputs> merge) { kiln_platform_register_work_merger(name.c_str(), merge.release()); }
     inline WorkChain begin_work(BuiltList<kiln_platform_work> first, Words unique_name = nullptr, kiln_existing_work_policy policy = KILN_EXISTING_WORK_POLICY_KEEP) { return WorkChain(kiln_platform_begin_work(first.data(), first.size(), unique_name.c_str(), policy)); }
     inline std::string start_work(Built<kiln_platform_work> work, Words unique_name = nullptr, kiln_existing_work_policy policy = KILN_EXISTING_WORK_POLICY_KEEP) { return std::string(kpp::detail::Nz(kiln_platform_start_work(work.get(), unique_name.c_str(), policy))); }
     inline kiln_update_result update_work(Words id, Built<kiln_platform_work> work) { return kiln_platform_update_work(id.c_str(), work.get()); }
     inline void cancel_work_by_id(Words id) { kiln_platform_cancel_work_by_id(id.c_str()); }
     inline void cancel_work_by_tag(Words tag) { kiln_platform_cancel_work_by_tag(tag.c_str()); }
     inline void prune_work() { kiln_platform_prune_work(); }
+    inline int64_t last_work_cancel_millis() { return kiln_platform_last_work_cancel_millis(); }
+    inline void set_max_scheduled_works(int32_t count) { kiln_platform_set_max_scheduled_works(count); }
+    inline void set_max_content_works(int32_t count) { kiln_platform_set_max_content_works(count); }
     inline WorkList find_work(Built<kiln_platform_work_filter> filter = {}) { return WorkList(kiln_platform_find_work(filter.get())); }
     inline void on_work(Built<kiln_platform_work_filter> filter, Callback<kiln_platform_fn_work_list> callback, kpp::Key key = {}) { kiln_platform_on_work(key, filter.get(), callback.release()); }
     inline AlarmList pending_alarms() { return AlarmList(kiln_platform_pending_alarms()); }

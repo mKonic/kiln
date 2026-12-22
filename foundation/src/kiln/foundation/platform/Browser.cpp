@@ -16,7 +16,10 @@ namespace kiln::foundation::platform {
                         std::optional<ui::CustomTabColorSchemeParams> dark) {
         return ui::LaunchCustomTab(url, WithColors(options, std::move(light), std::move(dark)));
     }
-    std::optional<std::string> BrowserPackage() { return ui::GetCustomTabsPackageName(); }
+    std::optional<std::string> BrowserPackage(const std::vector<std::string>& packages, bool ignoreDefault) { return ui::GetCustomTabsPackageName(packages, ignoreDefault); }
+    bool BrowserHasPrivateTabs(const std::string& packageName) { return ui::IsEphemeralBrowsingSupported(packageName); }
+    bool BrowserHasNetworkChoice(const std::string& packageName) { return ui::IsSetNetworkSupported(packageName); }
+    bool BrowserHasSignInTabs(const std::string& packageName) { return ui::IsAuthTabSupported(packageName); }
 
     BrowserSession::~BrowserSession() { Disconnect(); }
     void BrowserSession::Connect(const std::string& packageName) {
@@ -26,8 +29,12 @@ namespace kiln::foundation::platform {
         binding = ui::BindCustomTabsService(*name, {
             .onConnected = [this](std::shared_ptr<ui::CustomTabsClient> c) {
                 client = std::move(c);
-                client->Warmup(0);
                 ui::CustomTabsCallback cb;
+                cb.onWarmupCompleted = [e = events](const ui::Bundle&) { if (e->onWarmedUp) e->onWarmedUp(); };
+                cb.onActivityLayout = [e = events](int left, int top, int right, int bottom, int state, const ui::Bundle&) {
+                    if (e->onPlaced) e->onPlaced({ left, top, right, bottom, state });
+                };
+                cb.extraCallback = [e = events](const std::string& name, const ui::Bundle& values) { if (e->onOther) e->onOther(name, ExtraValues(values)); };
                 cb.onNavigationEvent = [e = events](int event, const ui::Bundle&) { if (e->onNavigation) e->onNavigation(event); };
                 cb.onMinimized = [e = events](const ui::Bundle&) { if (e->onMinimized) e->onMinimized(); };
                 cb.onUnminimized = [e = events](const ui::Bundle&) { if (e->onRestored) e->onRestored(); };
@@ -38,6 +45,7 @@ namespace kiln::foundation::platform {
                     if (e->onRelationChecked) e->onRelationChecked(relation, origin, valid);
                 };
                 session = client->NewSession(std::move(cb));
+                client->Warmup(0);      // after the session, which hears when it is done
                 if (session && (events->onScroll || events->onScrolledTo || events->onSessionEnded) && session->IsEngagementSignalsApiAvailable())
                     session->SetEngagementSignalsCallback({
                         .onVerticalScrollEvent = [e = events](bool up, const ui::Bundle&) { if (e->onScroll) e->onScroll(up); },
@@ -59,6 +67,22 @@ namespace kiln::foundation::platform {
         if (binding) ui::UnbindCustomTabsService(std::exchange(binding, 0));
     }
     bool BrowserSession::MayOpen(const std::string& url) { return session && session->MayLaunchUrl(url); }
+    bool BrowserSession::MayOpenOneOf(const std::vector<std::string>& urls) {
+        if (!session || urls.empty()) return false;
+        std::vector<ui::Bundle> others;
+        for (std::size_t i = 1; i < urls.size(); ++i) {
+            others.emplace_back();
+            others.back().Put(ui::customtabs::kKeyUrl, ui::BundleUri{ urls[i] });
+        }
+        return session->MayLaunchUrl(urls.front(), {}, others);
+    }
+    bool BrowserSession::SetToolbarItem(int id, const ui::CustomTabIcon& icon, const std::string& description) { return session && session->SetToolbarItem(id, icon, description); }
+    bool BrowserSession::SetSwipeUpLink(std::optional<std::string> deepLink) { return session && session->SetSecondaryToolbarSwipeUpGesture(std::move(deepLink)); }
+    bool BrowserSession::GiveFile(const std::string& uri, int purpose) { return session && session->ReceiveFile(uri, purpose); }
+    std::optional<ExtraValues> BrowserSession::Command(const std::string& name, const std::vector<Extra>& values) {
+        auto answer = client ? client->ExtraCommand(name, ToBundle(values)) : std::nullopt;
+        return answer ? std::optional(ExtraValues(std::move(*answer))) : std::nullopt;
+    }
     bool BrowserSession::Open(const std::string& url, const ui::CustomTabsOptions& options, std::optional<ui::CustomTabColorSchemeParams> light,
                               std::optional<ui::CustomTabColorSchemeParams> dark) {
         auto o = WithColors(options, std::move(light), std::move(dark));
@@ -84,6 +108,11 @@ namespace kiln::foundation::platform {
     }
 
     namespace {
+        AuthTabOptions Colored(const SignInPage& page, AuthTabOptions o) {
+            if (page.light) o.colorSchemeParams[ui::customtabs::kColorSchemeLight] = *page.light;
+            if (page.dark) o.colorSchemeParams[ui::customtabs::kColorSchemeDark] = *page.dark;
+            return o;
+        }
         bool Start(SignInPage& page, AuthTabRequest request) {
             try {
                 page.launcher.value().Launch(request);
@@ -94,10 +123,14 @@ namespace kiln::foundation::platform {
         }
     }
     bool SignInPage::OpenForScheme(const std::string& url, const std::string& scheme, const AuthTabOptions& options) {
-        return Start(*this, AuthTabRequest::ForScheme(AuthTabIntent(options), url, scheme));
+        return Start(*this, AuthTabRequest::ForScheme(AuthTabIntent(Colored(*this, options)), url, scheme));
+    }
+    void SignInPage::SetColors(std::optional<AuthTabColorSchemeParams> forLight, std::optional<AuthTabColorSchemeParams> forDark) {
+        light = std::move(forLight);
+        dark = std::move(forDark);
     }
     bool SignInPage::OpenForAddress(const std::string& url, const std::string& host, const std::string& path, const AuthTabOptions& options) {
-        return Start(*this, AuthTabRequest::ForHttps(AuthTabIntent(options), url, host, path));
+        return Start(*this, AuthTabRequest::ForHttps(AuthTabIntent(Colored(*this, options)), url, host, path));
     }
     SignInPage& RememberSignInPage(kiln::Function<void(int, const std::optional<std::string>&)> onResult, rt::Key key) {
         auto& p = rt::Composition::Current()->RememberNew<SignInPage>({}, key);
@@ -142,6 +175,7 @@ namespace kiln::foundation::platform {
         for (const auto& o : w.others) r.credentialOptions.push_back({ o.type, ToBundle(o.requestData), ToBundle(o.candidateQueryData), o.isSystemProviderRequired });
         r.origin = std::move(w.origin);
         r.preferImmediatelyAvailableCredentials = w.preferImmediatelyAvailable;
+        r.preferIdentityDocUi = w.preferIdentityDocuments;
         CredentialAnswer a;
         try {
             a.credential = co_await ui::GetCredential(std::move(r));
@@ -150,11 +184,16 @@ namespace kiln::foundation::platform {
         }
         co_return a;
     }
-    rt::Task<CredentialAnswer> CredentialManager::SavePassword(std::string userId, std::string password) {
-        return Create(ui::CreatePasswordRequest(userId, password));
+    rt::Task<CredentialAnswer> CredentialManager::SavePassword(std::string userId, std::string password, CredentialSaving how) {
+        return Create(ui::CreatePasswordRequest(userId, password, how.origin, how.preferImmediatelyAvailable, how.automatic, how.preferredProvider));
     }
-    rt::Task<CredentialAnswer> CredentialManager::CreatePasskey(std::string json, bool preferImmediatelyAvailable) {
-        return Create(ui::CreatePublicKeyCredentialRequest(json, std::nullopt, preferImmediatelyAvailable));
+    rt::Task<CredentialAnswer> CredentialManager::CreatePasskey(std::string json, CredentialSaving how) {
+        return Create(ui::CreatePublicKeyCredentialRequest(json, how.clientDataHash.empty() ? std::nullopt : std::optional(how.clientDataHash), how.preferImmediatelyAvailable,
+                                                           how.origin, how.automatic, how.afterPassword, how.preferredProvider));
+    }
+    rt::Task<CredentialAnswer> CredentialManager::SaveOther(OtherCredential c, CredentialSaving how) {
+        return Create(ui::MakeCreateCredentialRequest(c.type, ToBundle(c.data), ToBundle(c.candidateQueryData), c.isSystemProviderRequired, how.automatic,
+                                                      { c.userId, c.userDisplayName, how.preferredProvider }, how.origin, how.preferImmediatelyAvailable));
     }
     rt::Task<> CredentialManager::Clear() {
         try {

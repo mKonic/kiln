@@ -96,6 +96,7 @@ namespace kiln::foundation::platform {
         for (auto& f : m_File.ListFiles()) all.emplace_back(std::move(f));
         return DocumentList(std::move(all));
     }
+    std::optional<Document> Document::Parent() const { return Of(m_File.ParentFile()); }
     std::optional<Document> Document::Find(const std::string& name) const { return Of(m_File.FindFile(name)); }
     std::optional<Document> Document::CreateFile(const std::string& mimeType, const std::string& name) const { return Of(m_File.CreateFile(mimeType, name)); }
     std::optional<Document> Document::CreateFolder(const std::string& name) const { return Of(m_File.CreateDirectory(name)); }

@@ -8,10 +8,12 @@ use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 
 crate::__kiln_callback!(sys::kiln_db_fn_connection, (a0: *mut sys::kiln_db_connection) -> ());
+crate::__kiln_callback!(sys::kiln_db_fn_file_bytes, (a0: *mut sys::kiln_db_file_bytes) -> ());
 
 /// The C structs and enums under shorter names.
 pub type Connection = sys::kiln_db_connection;
 pub type Database = sys::kiln_db_database;
+pub type FileBytes = sys::kiln_db_file_bytes;
 pub type Statement = sys::kiln_db_statement;
 built! { Migration kiln_db_migration kiln_db_migration_init
     pub fn from(mut self, v: i32) -> Self { self.0.from = v; self }
@@ -27,14 +29,19 @@ built! { Options kiln_db_options kiln_db_options_init
     pub fn on_open<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) -> Self { put(&mut self.0.on_open, v.into_callback()); self }
     pub fn destructive_migration(mut self, v: bool) -> Self { self.0.destructive_migration = v; self }
     pub fn destructive_migration_on_downgrade(mut self, v: bool) -> Self { self.0.destructive_migration_on_downgrade = v; self }
+    pub fn destructive_migration_from(mut self, v: &[i32]) -> Self { self.0.destructive_migration_from = self.1.list(v); self.0.destructive_migration_from_count = v.len(); self }
+    pub fn on_destructive_migration<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) -> Self { put(&mut self.0.on_destructive_migration, v.into_callback()); self }
     pub fn create_from_asset(mut self, v: impl std::fmt::Display) -> Self { self.0.create_from_asset = self.1.str(v.to_string()); self }
     pub fn create_from_file(mut self, v: impl std::fmt::Display) -> Self { self.0.create_from_file = self.1.str(v.to_string()); self }
+    pub fn create_from_bytes<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_db_file_bytes) -> R + 'static) -> Self { put(&mut self.0.create_from_bytes, v.into_callback()); self }
+    pub fn on_open_prepackaged<R: crate::elements::Shown>(mut self, v: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static) -> Self { put(&mut self.0.on_open_prepackaged, v.into_callback()); self }
     pub fn journal_mode(mut self, v: impl Into<sys::kiln_journal_mode>) -> Self { self.0.journal_mode = v.into(); self }
     pub fn max_readers(mut self, v: i32) -> Self { self.0.max_readers = v; self }
     pub fn single_connection(mut self, v: bool) -> Self { self.0.single_connection = v; self }
     pub fn connection_pool_timeout_ms(mut self, v: i32) -> Self { self.0.connection_pool_timeout_ms = v; self }
     pub fn allow_data_loss_on_recovery(mut self, v: bool) -> Self { self.0.allow_data_loss_on_recovery = v; self }
     pub fn auto_close_timeout_ms(mut self, v: i32) -> Self { self.0.auto_close_timeout_ms = v; self }
+    pub fn on_open_failed(mut self, v: impl FnMut(crate::TextArg<'_>) -> bool + 'static) -> Self { put(&mut self.0.on_open_failed, v.into_callback()); self }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DataType { Integer, Float, Text, Blob, Null }
@@ -64,6 +71,13 @@ impl ConnectionMethods for *mut sys::kiln_db_connection {
     fn changes(self) -> i32 { unsafe { sys::kiln_db_connection_changes(self) } }
     fn fail(self, message: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_db_connection_fail(self, keep.str(message.to_string())) } }
     fn error(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_db_connection_error(self) }) }
+}
+/// What a `*mut sys::kiln_db_file_bytes` can do.
+pub trait FileBytesMethods: Copy {
+    fn append(self, bytes: &[u8]);
+}
+impl FileBytesMethods for *mut sys::kiln_db_file_bytes {
+    fn append(self, bytes: &[u8]) { unsafe { sys::kiln_db_file_bytes_append(self, bytes.as_ptr(), bytes.len()) } }
 }
 /// What a `*mut sys::kiln_db_database` can do.
 pub trait DatabaseMethods: Copy {

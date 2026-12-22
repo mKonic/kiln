@@ -10,7 +10,7 @@
 //! ```
 
 pub use crate::db_api::{DataType, JournalMode};
-use crate::db_api::{self as api, ConnectionMethods, DatabaseMethods, StatementMethods};
+use crate::db_api::{self as api, ConnectionMethods, FileBytesMethods, DatabaseMethods, StatementMethods};
 use crate::sys;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -126,6 +126,22 @@ impl Options {
     /// Starts empty when there is no migration, instead of failing.
     pub fn destructive_migration(self, on: bool) -> Self { Options(self.0.destructive_migration(on), self.1) }
     pub fn destructive_migration_on_downgrade(self, on: bool) -> Self { Options(self.0.destructive_migration_on_downgrade(on), self.1) }
+    /// Starts empty from these versions only.
+    pub fn destructive_migration_from(self, versions: &[i32]) -> Self { Options(self.0.destructive_migration_from(versions), self.1) }
+    /// After the tables were dropped.
+    pub fn on_destructive_migration(self, work: impl Fn(&Connection) -> Result<()> + Send + 'static) -> Self {
+        Options(self.0.on_destructive_migration(move |c: *mut sys::kiln_db_connection| { note(c, work(&Connection(c))); }), self.1)
+    }
+    /// The bytes of a database to start from, asked for when there is no file yet.
+    pub fn create_from_bytes(self, bytes: impl Fn() -> Vec<u8> + Send + 'static) -> Self {
+        Options(self.0.create_from_bytes(move |f: *mut sys::kiln_db_file_bytes| f.append(&bytes())), self.1)
+    }
+    /// The copy of the database to start from, before it is put in place.
+    pub fn on_open_prepackaged(self, work: impl Fn(&Connection) -> Result<()> + Send + 'static) -> Self {
+        Options(self.0.on_open_prepackaged(move |c: *mut sys::kiln_db_connection| { note(c, work(&Connection(c))); }), self.1)
+    }
+    /// It could not be opened: put things right and give true to try once more. On a background thread.
+    pub fn on_open_failed(self, again: impl Fn(&str) -> bool + Send + 'static) -> Self { Options(self.0.on_open_failed(move |e: crate::TextArg| again(&e)), self.1) }
     /// A database to start from, in the app's assets, or a file.
     pub fn create_from_asset(self, asset: &str) -> Self { Options(self.0.create_from_asset(asset), self.1) }
     pub fn create_from_file(self, path: &str) -> Self { Options(self.0.create_from_file(path), self.1) }
@@ -151,17 +167,20 @@ impl Database {
     pub fn open(options: Options) -> Self { Database(Rc::new(Inner(api::open(options.0.migrations(options.1))))) }
     /// `work` on another thread, then `done` on this one with what it gave.
     pub fn read<T: Send + 'static>(&self, work: impl FnOnce(&Connection) -> Result<T> + Send + 'static, done: impl FnOnce(Result<T>) + 'static) {
-        let (work, done) = once(work, done);
+        let kept = self.clone();        // open until it is done
+        let (work, done) = once(work, move |r| { done(r); drop(kept); });
         self.0 .0.get_read_with(work, done)
     }
     /// The same in a transaction: an error undoes all of it.
     pub fn write<T: Send + 'static>(&self, work: impl FnOnce(&Connection) -> Result<T> + Send + 'static, done: impl FnOnce(Result<T>) + 'static) {
-        let (work, done) = once(work, done);
+        let kept = self.clone();        // open until it is done
+        let (work, done) = once(work, move |r| { done(r); drop(kept); });
         self.0 .0.get_write_with(work, done)
     }
     /// Empties every table.
     pub fn clear_all_tables(&self, done: impl FnOnce(Result<()>) + 'static) {
-        let mut done = Some(done);
+        let kept = self.clone();
+        let mut done = Some(move |r| { done(r); drop(kept); });
         self.0 .0.clear_all_tables_with(move |e: &str| if let Some(d) = done.take() { d(result(e, Some(()))) })
     }
 }

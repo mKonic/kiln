@@ -10,6 +10,7 @@
 
 struct kiln_db_connection : kiln::capi::Handle<kiln::sqlite::plain::Connection> {};
 struct kiln_db_database : kiln::capi::Handle<kiln::sqlite::plain::Database> {};
+struct kiln_db_file_bytes : kiln::capi::Handle<kiln::sqlite::plain::FileBytes> {};
 struct kiln_db_statement : kiln::capi::Handle<kiln::sqlite::plain::Statement> {};
 
 namespace {
@@ -21,6 +22,8 @@ namespace {
 [[maybe_unused]] void FromCpp(const kiln::sqlite::plain::Options& v, kiln_db_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_db_options* FromCppTransient(const kiln::sqlite::plain::Options& v);
 [[maybe_unused]] kiln::Function<void (kiln::sqlite::plain::Connection &)> ToCpp_kiln_db_fn_connection(kiln_db_fn_connection f);
+[[maybe_unused]] kiln::Function<void (kiln::sqlite::plain::FileBytes &)> ToCpp_kiln_db_fn_file_bytes(kiln_db_fn_file_bytes f);
+[[maybe_unused]] kiln::Function<bool (const std::basic_string<char> &)> ToCpp_kiln_fn_string_to_bool(kiln_fn_string_to_bool f);
 
 kiln::Function<void (kiln::sqlite::plain::Connection &)> ToCpp_kiln_db_fn_connection(kiln_db_fn_connection f) {
     auto o = kiln::capi::Own(f);
@@ -29,6 +32,24 @@ kiln::Function<void (kiln::sqlite::plain::Connection &)> ToCpp_kiln_db_fn_connec
         kiln::capi::CallbackScope scope;
         auto* h2 = kiln::capi::HandleTo<kiln_db_connection>(x0);
         o->f.call(o->f.user, h2);
+    };
+}
+kiln::Function<void (kiln::sqlite::plain::FileBytes &)> ToCpp_kiln_db_fn_file_bytes(kiln_db_fn_file_bytes f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::sqlite::plain::FileBytes & x0) -> void {
+        kiln::capi::CallbackScope scope;
+        auto* h3 = kiln::capi::HandleTo<kiln_db_file_bytes>(x0);
+        o->f.call(o->f.user, h3);
+    };
+}
+kiln::Function<bool (const std::basic_string<char> &)> ToCpp_kiln_fn_string_to_bool(kiln_fn_string_to_bool f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](const std::basic_string<char> & x0) -> bool {
+        kiln::capi::CallbackScope scope;
+        auto r = o->f.call(o->f.user, kiln::capi::TransientString(std::string(x0)));
+        return r;
     };
 }
 kiln::sqlite::plain::Migration ToCpp(const kiln_db_migration* in) {
@@ -73,14 +94,19 @@ kiln::sqlite::plain::Options ToCpp(const kiln_db_options* in) {
     if (c.on_open.call) v.onOpen = ToCpp_kiln_db_fn_connection(c.on_open);
     v.destructiveMigration = c.destructive_migration;
     v.destructiveMigrationOnDowngrade = c.destructive_migration_on_downgrade;
+    if (c.destructive_migration_from) { v.destructiveMigrationFrom.clear(); for (size_t i = 0; i < c.destructive_migration_from_count; ++i) v.destructiveMigrationFrom.insert(v.destructiveMigrationFrom.end(), c.destructive_migration_from[i]); }
+    if (c.on_destructive_migration.call) v.onDestructiveMigration = ToCpp_kiln_db_fn_connection(c.on_destructive_migration);
     if (c.create_from_asset) v.createFromAsset = kiln::capi::ToString(c.create_from_asset);
     if (c.create_from_file) v.createFromFile = kiln::capi::ToString(c.create_from_file);
+    if (c.create_from_bytes.call) v.createFromBytes = ToCpp_kiln_db_fn_file_bytes(c.create_from_bytes);
+    if (c.on_open_prepackaged.call) v.onOpenPrepackaged = ToCpp_kiln_db_fn_connection(c.on_open_prepackaged);
     v.journalMode = kiln::sqlite::JournalMode(c.journal_mode);
     v.maxReaders = c.max_readers;
     v.singleConnection = c.single_connection;
     v.connectionPoolTimeoutMs = c.connection_pool_timeout_ms;
     v.allowDataLossOnRecovery = c.allow_data_loss_on_recovery;
     v.autoCloseTimeoutMs = c.auto_close_timeout_ms;
+    if (c.on_open_failed.call) v.onOpenFailed = ToCpp_kiln_fn_string_to_bool(c.on_open_failed);
     return v;
 }
 void FromCpp(const kiln::sqlite::plain::Options& v, kiln_db_options* out, bool defaults) {
@@ -91,9 +117,10 @@ void FromCpp(const kiln::sqlite::plain::Options& v, kiln_db_options* out, bool d
     c.name = kiln::capi::TransientString(std::string(v.name));
     c.path = kiln::capi::TransientString(std::string(v.path));
     c.version = int32_t(v.version);
-    if (!defaults && !v.migrations.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_db_migration>>(); for (const auto& x : v.migrations) { kiln_db_migration t3{}; t3.size = sizeof(t3); FromCpp(x, &t3); l->push_back(t3); } c.migrations = l->data(); c.migrations_count = l->size(); }
+    if (!defaults && !v.migrations.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_db_migration>>(); for (const auto& x : v.migrations) { kiln_db_migration t4{}; t4.size = sizeof(t4); FromCpp(x, &t4); l->push_back(t4); } c.migrations = l->data(); c.migrations_count = l->size(); }
     c.destructive_migration = bool(v.destructiveMigration);
     c.destructive_migration_on_downgrade = bool(v.destructiveMigrationOnDowngrade);
+    if (!defaults && !v.destructiveMigrationFrom.empty()) { auto* l = kiln::capi::NewTransient<std::vector<int32_t>>(); for (const auto& x : v.destructiveMigrationFrom) {  l->push_back(int32_t(x)); } c.destructive_migration_from = l->data(); c.destructive_migration_from_count = l->size(); }
     c.create_from_asset = kiln::capi::TransientString(std::string(v.createFromAsset));
     c.create_from_file = kiln::capi::TransientString(std::string(v.createFromFile));
     c.journal_mode = kiln_journal_mode(v.journalMode);
@@ -202,6 +229,14 @@ KILN_API const char* kiln_db_connection_error(const kiln_db_connection* self) {
         r.emplace(self->ptr->Error());
         return ((std::move(*r)) ? kiln::capi::TransientString(*(std::move(*r))) : nullptr);
     } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_db_file_bytes_append(kiln_db_file_bytes* self, const uint8_t* bytes, size_t bytes_count) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        std::remove_cvref_t<std::vector<unsigned char>> a0;
+        for (size_t i = 0; bytes && i < bytes_count; ++i) a0.push_back(bytes[i]);
+        self->ptr->Append(std::move(a0));
+    } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_db_database_read(kiln_db_database* self, kiln_db_fn_connection work, kiln_fn_str done_) {
     KILN_CAPI_TRY {

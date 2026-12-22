@@ -29,6 +29,7 @@ typedef struct kiln_platform_credential_manager kiln_platform_credential_manager
 typedef struct kiln_platform_device kiln_platform_device;
 typedef struct kiln_platform_document kiln_platform_document;
 typedef struct kiln_platform_document_list kiln_platform_document_list;
+typedef struct kiln_platform_extra_values kiln_platform_extra_values;
 typedef struct kiln_platform_grants kiln_platform_grants;
 typedef struct kiln_platform_heard kiln_platform_heard;
 typedef struct kiln_platform_held_keys kiln_platform_held_keys;
@@ -55,6 +56,7 @@ typedef struct kiln_platform_surroundings kiln_platform_surroundings;
 typedef struct kiln_platform_transfer_answer kiln_platform_transfer_answer;
 typedef struct kiln_platform_typed_input kiln_platform_typed_input;
 typedef struct kiln_platform_work_chain kiln_platform_work_chain;
+typedef struct kiln_platform_work_inputs kiln_platform_work_inputs;
 typedef struct kiln_platform_work_list kiln_platform_work_list;
 typedef struct kiln_platform_work_run kiln_platform_work_run;
 typedef struct kiln_platform_work_values kiln_platform_work_values;
@@ -72,6 +74,7 @@ typedef struct kiln_custom_tab_action_button kiln_custom_tab_action_button;
 typedef struct kiln_custom_content_action kiln_custom_content_action;
 typedef struct kiln_custom_tabs_options kiln_custom_tabs_options;
 typedef struct kiln_custom_tab_color_scheme_params kiln_custom_tab_color_scheme_params;
+typedef struct kiln_platform_browser_tab_place kiln_platform_browser_tab_place;
 typedef struct kiln_platform_browser_events kiln_platform_browser_events;
 typedef struct kiln_platform_field kiln_platform_field;
 typedef struct kiln_platform_transfer kiln_platform_transfer;
@@ -117,8 +120,11 @@ typedef struct kiln_platform_vibration_step kiln_platform_vibration_step;
 typedef struct kiln_pick_visual_media_request kiln_pick_visual_media_request;
 typedef struct kiln_prefetch_options kiln_prefetch_options;
 typedef struct kiln_auth_tab_options kiln_auth_tab_options;
+typedef struct kiln_auth_tab_color_scheme_params kiln_auth_tab_color_scheme_params;
 typedef struct kiln_platform_other_credential_option kiln_platform_other_credential_option;
 typedef struct kiln_platform_credentials_wanted kiln_platform_credentials_wanted;
+typedef struct kiln_platform_credential_saving kiln_platform_credential_saving;
+typedef struct kiln_platform_other_credential kiln_platform_other_credential;
 typedef struct kiln_platform_text_toolbar_entries kiln_platform_text_toolbar_entries;
 typedef struct kiln_system_bar_style kiln_system_bar_style;
 typedef struct kiln_prompt_content_item kiln_prompt_content_item;
@@ -395,6 +401,7 @@ typedef enum kiln_work_info_state {
 /* Callbacks */
 typedef struct kiln_platform_fn_activity_result { void (*call)(void* user, int32_t a0, const kiln_intent* a1); void* user; void (*drop)(void* user); } kiln_platform_fn_activity_result;
 typedef struct kiln_platform_fn_authenticated { void (*call)(void* user, kiln_platform_authenticated* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_authenticated;
+typedef struct kiln_platform_fn_browser_tab_place { void (*call)(void* user, const kiln_platform_browser_tab_place* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_browser_tab_place;
 typedef struct kiln_platform_fn_color_to_bool { bool (*call)(void* user, kiln_color a0); void* user; void (*drop)(void* user); } kiln_platform_fn_color_to_bool;
 typedef struct kiln_platform_fn_credential_answer { void (*call)(void* user, kiln_platform_credential_answer* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_credential_answer;
 typedef struct kiln_platform_fn_grants { void (*call)(void* user, kiln_platform_grants* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_grants;
@@ -410,9 +417,11 @@ typedef struct kiln_platform_fn_position { void (*call)(void* user, kiln_platfor
 typedef struct kiln_platform_fn_recognition_error { void (*call)(void* user, kiln_recognition_error a0); void* user; void (*drop)(void* user); } kiln_platform_fn_recognition_error;
 typedef struct kiln_platform_fn_settings_changes { void (*call)(void* user, kiln_platform_settings_changes* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_settings_changes;
 typedef struct kiln_platform_fn_signed_in { void (*call)(void* user, int32_t a0, const char* a1); void* user; void (*drop)(void* user); } kiln_platform_fn_signed_in;
+typedef struct kiln_platform_fn_string_extra_values { void (*call)(void* user, const char* a0, kiln_platform_extra_values* a1); void* user; void (*drop)(void* user); } kiln_platform_fn_string_extra_values;
 typedef struct kiln_platform_fn_string_int { void (*call)(void* user, const char* a0, int32_t a1); void* user; void (*drop)(void* user); } kiln_platform_fn_string_int;
 typedef struct kiln_platform_fn_string_to_string { const char* (*call)(void* user, const char* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_string_to_string;
 typedef struct kiln_platform_fn_transfer_answer { void (*call)(void* user, kiln_platform_transfer_answer* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_transfer_answer;
+typedef struct kiln_platform_fn_work_inputs { void (*call)(void* user, kiln_platform_work_inputs* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_work_inputs;
 typedef struct kiln_platform_fn_work_list { void (*call)(void* user, kiln_platform_work_list* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_work_list;
 typedef struct kiln_platform_fn_work_run { void (*call)(void* user, kiln_platform_work_run* a0); void* user; void (*drop)(void* user); } kiln_platform_fn_work_run;
 
@@ -433,6 +442,11 @@ struct kiln_platform_extra {
     size_t uris_count;
     const uint8_t* bytes;   /* NULL: the default */
     size_t bytes_count;
+    const int64_t* numbers;   /* NULL: the default */
+    size_t numbers_count;
+    kiln_opt_double real;
+    const double* reals;   /* NULL: the default */
+    size_t reals_count;
 };
 KILN_API void kiln_platform_extra_init(kiln_platform_extra* s);
 struct kiln_platform_activity_request {
@@ -558,6 +572,15 @@ struct kiln_custom_tab_color_scheme_params {
     kiln_color navigation_bar_divider_color;
 };
 KILN_API void kiln_custom_tab_color_scheme_params_init(kiln_custom_tab_color_scheme_params* s);
+struct kiln_platform_browser_tab_place {
+    size_t size;
+    int32_t left;
+    int32_t top;
+    int32_t right;
+    int32_t bottom;
+    int32_t state;
+};
+KILN_API void kiln_platform_browser_tab_place_init(kiln_platform_browser_tab_place* s);
 struct kiln_platform_browser_events {
     size_t size;
     kiln_fn_int on_navigation;
@@ -570,6 +593,9 @@ struct kiln_platform_browser_events {
     kiln_fn_bool on_scroll;
     kiln_fn_int on_scrolled_to;
     kiln_fn_bool on_session_ended;
+    kiln_fn on_warmed_up;
+    kiln_platform_fn_browser_tab_place on_placed;
+    kiln_platform_fn_string_extra_values on_other;
 };
 KILN_API void kiln_platform_browser_events_init(kiln_platform_browser_events* s);
 struct kiln_platform_field {
@@ -1074,14 +1100,22 @@ struct kiln_platform_work {
     bool requires_storage_not_low;
     const char* const* content_uris;   /* NULL: the default */
     size_t content_uris_count;
+    const char* const* only_content_uris;   /* NULL: the default */
+    size_t only_content_uris_count;
+    int64_t content_update_delay_millis;
+    int64_t content_max_delay_millis;
     int64_t initial_delay_millis;
     bool linear_backoff;
     int64_t backoff_delay_millis;
+    bool backoff_when_stopped;
     int64_t repeat_interval_millis;
     int64_t flex_millis;
     bool expedited;
     bool drop_when_over_quota;
+    kiln_opt_i64 next_time_millis;
+    bool forget_next_time;
     bool collect_inputs;
+    const char* merger;
     int64_t keep_results_for_at_least_millis;
 };
 KILN_API void kiln_platform_work_init(kiln_platform_work* s);
@@ -1093,6 +1127,8 @@ struct kiln_platform_work_filter {
     size_t names_count;
     const char* const* tags;   /* NULL: the default */
     size_t tags_count;
+    const kiln_work_info_state* states;   /* NULL: the default */
+    size_t states_count;
     bool unfinished_only;
 };
 KILN_API void kiln_platform_work_filter_init(kiln_platform_work_filter* s);
@@ -1155,6 +1191,13 @@ struct kiln_auth_tab_options {
     kiln_opt_int pending_session_id;
 };
 KILN_API void kiln_auth_tab_options_init(kiln_auth_tab_options* s);
+struct kiln_auth_tab_color_scheme_params {
+    size_t size;
+    kiln_color toolbar_color;
+    kiln_color navigation_bar_color;
+    kiln_color navigation_bar_divider_color;
+};
+KILN_API void kiln_auth_tab_color_scheme_params_init(kiln_auth_tab_color_scheme_params* s);
 struct kiln_platform_other_credential_option {
     size_t size;
     const char* type;
@@ -1177,8 +1220,32 @@ struct kiln_platform_credentials_wanted {
     size_t others_count;
     const char* origin;
     bool prefer_immediately_available;
+    bool prefer_identity_documents;
 };
 KILN_API void kiln_platform_credentials_wanted_init(kiln_platform_credentials_wanted* s);
+struct kiln_platform_credential_saving {
+    size_t size;
+    const char* origin;
+    bool prefer_immediately_available;
+    bool automatic;
+    bool after_password;
+    const char* preferred_provider;
+    const uint8_t* client_data_hash;   /* NULL: the default */
+    size_t client_data_hash_count;
+};
+KILN_API void kiln_platform_credential_saving_init(kiln_platform_credential_saving* s);
+struct kiln_platform_other_credential {
+    size_t size;
+    const char* type;
+    const kiln_platform_extra* data;   /* NULL: the default */
+    size_t data_count;
+    const kiln_platform_extra* candidate_query_data;   /* NULL: the default */
+    size_t candidate_query_data_count;
+    const char* user_id;
+    const char* user_display_name;
+    bool is_system_provider_required;
+};
+KILN_API void kiln_platform_other_credential_init(kiln_platform_other_credential* s);
 struct kiln_platform_text_toolbar_entries {
     size_t size;
     kiln_fn on_copy;
@@ -1271,7 +1338,10 @@ KILN_API const kiln_image_bitmap* kiln_platform_application_icon(const char* pac
 KILN_API const kiln_image_bitmap* kiln_platform_activity_icon(const char* component);
 /* Browser.h */
 KILN_API bool kiln_platform_open_browser_tab(const char* url, const kiln_custom_tabs_options* options, const kiln_custom_tab_color_scheme_params* light, const kiln_custom_tab_color_scheme_params* dark);
-KILN_API const char* kiln_platform_browser_package(void);
+KILN_API const char* kiln_platform_browser_package(const char* const* packages, size_t packages_count, bool ignore_default);
+KILN_API bool kiln_platform_browser_has_private_tabs(const char* package_name);
+KILN_API bool kiln_platform_browser_has_network_choice(const char* package_name);
+KILN_API bool kiln_platform_browser_has_sign_in_tabs(const char* package_name);
 KILN_API kiln_platform_browser_session* kiln_platform_remember_browser_session(kiln_key key, const kiln_platform_browser_events* events, const char* package_name);
 KILN_API kiln_platform_sign_in_page* kiln_platform_remember_sign_in_page(kiln_key key, kiln_platform_fn_signed_in on_result);
 KILN_API kiln_platform_credential_manager* kiln_platform_remember_credential_manager(kiln_key key);
@@ -1420,12 +1490,16 @@ KILN_API bool kiln_platform_delete_key(const char* alias);
 KILN_API bool kiln_platform_has_key(const char* alias);
 KILN_API size_t kiln_platform_public_key(const char* alias, uint8_t* items, size_t capacity);
 KILN_API void kiln_platform_register_work(const char* name, kiln_platform_fn_work_run run);
+KILN_API void kiln_platform_register_work_merger(const char* name, kiln_platform_fn_work_inputs merge);
 KILN_API kiln_platform_work_chain* kiln_platform_begin_work(const kiln_platform_work* first, size_t first_count, const char* unique_name, kiln_existing_work_policy policy);
 KILN_API const char* kiln_platform_start_work(const kiln_platform_work* work, const char* unique_name, kiln_existing_work_policy policy);
 KILN_API kiln_update_result kiln_platform_update_work(const char* id, const kiln_platform_work* work);
 KILN_API void kiln_platform_cancel_work_by_id(const char* id);
 KILN_API void kiln_platform_cancel_work_by_tag(const char* tag);
 KILN_API void kiln_platform_prune_work(void);
+KILN_API int64_t kiln_platform_last_work_cancel_millis(void);
+KILN_API void kiln_platform_set_max_scheduled_works(int32_t count);
+KILN_API void kiln_platform_set_max_content_works(int32_t count);
 KILN_API kiln_platform_work_list* kiln_platform_find_work(const kiln_platform_work_filter* filter);
 KILN_API void kiln_platform_on_work(kiln_key key, const kiln_platform_work_filter* filter, kiln_platform_fn_work_list callback);
 KILN_API kiln_platform_alarm_list* kiln_platform_pending_alarms(void);
@@ -1435,6 +1509,15 @@ KILN_API const char* kiln_platform_picked_uri(const kiln_platform_picked* self, 
 /* kiln_platform_grants */
 KILN_API bool kiln_platform_grants_has(const kiln_platform_grants* self, const char* permission);
 KILN_API bool kiln_platform_grants_has_all(const kiln_platform_grants* self);
+/* kiln_platform_extra_values */
+KILN_API size_t kiln_platform_extra_values_names(const kiln_platform_extra_values* self, const char** items, size_t capacity);
+KILN_API const char* kiln_platform_extra_values_text(const kiln_platform_extra_values* self, const char* name);
+KILN_API int64_t kiln_platform_extra_values_number(const kiln_platform_extra_values* self, const char* name, int64_t otherwise);
+KILN_API size_t kiln_platform_extra_values_numbers(const kiln_platform_extra_values* self, const char* name, int64_t* items, size_t capacity);
+KILN_API bool kiln_platform_extra_values_flag(const kiln_platform_extra_values* self, const char* name, bool otherwise);
+KILN_API size_t kiln_platform_extra_values_texts(const kiln_platform_extra_values* self, const char* name, const char** items, size_t capacity);
+KILN_API size_t kiln_platform_extra_values_bytes(const kiln_platform_extra_values* self, const char* name, uint8_t* items, size_t capacity);
+KILN_API kiln_platform_extra_values* kiln_platform_extra_values_inside(const kiln_platform_extra_values* self, const char* name);
 /* kiln_platform_transfer_answer */
 KILN_API bool kiln_platform_transfer_answer_ok(const kiln_platform_transfer_answer* self);
 KILN_API int32_t kiln_platform_transfer_answer_status(const kiln_platform_transfer_answer* self);
@@ -1485,9 +1568,18 @@ KILN_API size_t kiln_platform_work_run_tags(const kiln_platform_work_run* self, 
 KILN_API kiln_platform_work_values* kiln_platform_work_run_input(const kiln_platform_work_run* self);
 KILN_API int32_t kiln_platform_work_run_attempt(const kiln_platform_work_run* self);
 KILN_API size_t kiln_platform_work_run_changed_uris(const kiln_platform_work_run* self, const char** items, size_t capacity);
+KILN_API size_t kiln_platform_work_run_changed_authorities(const kiln_platform_work_run* self, const char** items, size_t capacity);
+KILN_API const char* kiln_platform_work_run_worker(const kiln_platform_work_run* self);
+KILN_API int32_t kiln_platform_work_run_generation(const kiln_platform_work_run* self);
+KILN_API bool kiln_platform_work_run_is_repeated(const kiln_platform_work_run* self);
+KILN_API int32_t kiln_platform_work_run_period_count(const kiln_platform_work_run* self);
 KILN_API void kiln_platform_work_run_set_progress(const kiln_platform_work_run* self, const kiln_platform_extra* progress, size_t progress_count);
 KILN_API bool kiln_platform_work_run_is_stopped(const kiln_platform_work_run* self);
 KILN_API void kiln_platform_work_run_finish(kiln_platform_work_run* self, kiln_result_kind result, const kiln_platform_extra* output, size_t output_count);
+/* kiln_platform_work_inputs */
+KILN_API int32_t kiln_platform_work_inputs_count(const kiln_platform_work_inputs* self);
+KILN_API kiln_platform_work_values* kiln_platform_work_inputs_at(const kiln_platform_work_inputs* self, int32_t index);
+KILN_API void kiln_platform_work_inputs_give(kiln_platform_work_inputs* self, const kiln_platform_extra* values, size_t values_count);
 /* kiln_platform_work_list */
 KILN_API int32_t kiln_platform_work_list_count(const kiln_platform_work_list* self);
 KILN_API const char* kiln_platform_work_list_id(const kiln_platform_work_list* self, int32_t index);
@@ -1499,6 +1591,13 @@ KILN_API kiln_platform_work_values* kiln_platform_work_list_progress(const kiln_
 KILN_API kiln_platform_work_values* kiln_platform_work_list_output(const kiln_platform_work_list* self, int32_t index);
 KILN_API int64_t kiln_platform_work_list_next_time_millis(const kiln_platform_work_list* self, int32_t index);
 KILN_API int32_t kiln_platform_work_list_stop_reason(const kiln_platform_work_list* self, int32_t index);
+KILN_API const char* kiln_platform_work_list_worker(const kiln_platform_work_list* self, int32_t index);
+KILN_API int32_t kiln_platform_work_list_generation(const kiln_platform_work_list* self, int32_t index);
+KILN_API int32_t kiln_platform_work_list_period_count(const kiln_platform_work_list* self, int32_t index);
+KILN_API int64_t kiln_platform_work_list_initial_delay_millis(const kiln_platform_work_list* self, int32_t index);
+KILN_API int64_t kiln_platform_work_list_repeat_interval_millis(const kiln_platform_work_list* self, int32_t index);
+KILN_API int64_t kiln_platform_work_list_flex_millis(const kiln_platform_work_list* self, int32_t index);
+KILN_API void kiln_platform_work_list_requirements(const kiln_platform_work_list* self, int32_t index, kiln_platform_work* out);
 /* kiln_platform_activity_launcher */
 KILN_API bool kiln_platform_activity_launcher_launch(kiln_platform_activity_launcher* self, const kiln_platform_activity_request* request);
 /* kiln_platform_picker */
@@ -1524,19 +1623,27 @@ KILN_API const char* kiln_platform_shared_with_app_from_package(const kiln_platf
 /* kiln_platform_browser_session */
 KILN_API bool kiln_platform_browser_session_is_connected(const kiln_platform_browser_session* self);
 KILN_API bool kiln_platform_browser_session_may_open(kiln_platform_browser_session* self, const char* url);
+KILN_API bool kiln_platform_browser_session_may_open_one_of(kiln_platform_browser_session* self, const char* const* urls, size_t urls_count);
 KILN_API bool kiln_platform_browser_session_open(kiln_platform_browser_session* self, const char* url, const kiln_custom_tabs_options* options, const kiln_custom_tab_color_scheme_params* light, const kiln_custom_tab_color_scheme_params* dark);
 KILN_API void kiln_platform_browser_session_prefetch(kiln_platform_browser_session* self, const char* const* urls, size_t urls_count, const kiln_prefetch_options* options);
 KILN_API bool kiln_platform_browser_session_request_messages(kiln_platform_browser_session* self, const char* origin, const char* target_origin);
 KILN_API bool kiln_platform_browser_session_post_message(kiln_platform_browser_session* self, const char* message);
 KILN_API bool kiln_platform_browser_session_check_relation(kiln_platform_browser_session* self, int32_t relation, const char* origin);
 KILN_API bool kiln_platform_browser_session_set_action_button(kiln_platform_browser_session* self, const kiln_custom_tab_icon* icon, const char* description);
+KILN_API bool kiln_platform_browser_session_set_toolbar_item(kiln_platform_browser_session* self, int32_t id, const kiln_custom_tab_icon* icon, const char* description);
+KILN_API bool kiln_platform_browser_session_set_swipe_up_link(kiln_platform_browser_session* self, const char* deep_link);
+KILN_API bool kiln_platform_browser_session_give_file(kiln_platform_browser_session* self, const char* uri, int32_t purpose);
+KILN_API kiln_platform_extra_values* kiln_platform_browser_session_command(kiln_platform_browser_session* self, const char* name, const kiln_platform_extra* values, size_t values_count);
+KILN_API const char* kiln_platform_browser_session_package(const kiln_platform_browser_session* self);
 /* kiln_platform_sign_in_page */
 KILN_API bool kiln_platform_sign_in_page_open_for_scheme(kiln_platform_sign_in_page* self, const char* url, const char* scheme, const kiln_auth_tab_options* options);
 KILN_API bool kiln_platform_sign_in_page_open_for_address(kiln_platform_sign_in_page* self, const char* url, const char* host, const char* path, const kiln_auth_tab_options* options);
+KILN_API void kiln_platform_sign_in_page_set_colors(kiln_platform_sign_in_page* self, const kiln_auth_tab_color_scheme_params* light, const kiln_auth_tab_color_scheme_params* dark);
 /* kiln_platform_credential_manager */
 KILN_API void kiln_platform_credential_manager_get(kiln_platform_credential_manager* self, const kiln_platform_credentials_wanted* wanted, kiln_platform_fn_credential_answer done);
-KILN_API void kiln_platform_credential_manager_save_password(kiln_platform_credential_manager* self, const char* user_id, const char* password, kiln_platform_fn_credential_answer done);
-KILN_API void kiln_platform_credential_manager_create_passkey(kiln_platform_credential_manager* self, const char* json, bool prefer_immediately_available, kiln_platform_fn_credential_answer done);
+KILN_API void kiln_platform_credential_manager_save_password(kiln_platform_credential_manager* self, const char* user_id, const char* password, const kiln_platform_credential_saving* how, kiln_platform_fn_credential_answer done);
+KILN_API void kiln_platform_credential_manager_create_passkey(kiln_platform_credential_manager* self, const char* json, const kiln_platform_credential_saving* how, kiln_platform_fn_credential_answer done);
+KILN_API void kiln_platform_credential_manager_save_other(kiln_platform_credential_manager* self, const kiln_platform_other_credential* credential, const kiln_platform_credential_saving* how, kiln_platform_fn_credential_answer done);
 KILN_API void kiln_platform_credential_manager_clear(kiln_platform_credential_manager* self, kiln_fn done);
 /* kiln_platform_language */
 KILN_API const char* kiln_platform_language_tag(const kiln_platform_language* self);
@@ -1667,6 +1774,9 @@ KILN_API const char* kiln_platform_document_uri(const kiln_platform_document* se
 KILN_API const char* kiln_platform_document_name(const kiln_platform_document* self);
 KILN_API const char* kiln_platform_document_mime_type(const kiln_platform_document* self);
 KILN_API bool kiln_platform_document_is_folder(const kiln_platform_document* self);
+KILN_API bool kiln_platform_document_is_file(const kiln_platform_document* self);
+KILN_API bool kiln_platform_document_is_virtual(const kiln_platform_document* self);
+KILN_API kiln_platform_document* kiln_platform_document_parent(const kiln_platform_document* self);
 KILN_API bool kiln_platform_document_exists(const kiln_platform_document* self);
 KILN_API bool kiln_platform_document_can_read(const kiln_platform_document* self);
 KILN_API bool kiln_platform_document_can_write(const kiln_platform_document* self);
@@ -1694,6 +1804,8 @@ KILN_API const char* kiln_platform_stored_text_text(const kiln_platform_stored_t
 KILN_API void kiln_platform_stored_text_update(kiln_platform_stored_text* self, kiln_platform_fn_string_to_string change, kiln_fn_bool saved);
 /* kiln_platform_work_chain */
 KILN_API kiln_platform_work_chain* kiln_platform_work_chain_then(const kiln_platform_work_chain* self, const kiln_platform_work* next, size_t next_count);
+KILN_API kiln_platform_work_chain* kiln_platform_work_chain_with(const kiln_platform_work_chain* self, kiln_platform_work_chain* other);
+KILN_API kiln_platform_work_list* kiln_platform_work_chain_works(const kiln_platform_work_chain* self);
 KILN_API size_t kiln_platform_work_chain_ids(const kiln_platform_work_chain* self, const char** items, size_t capacity);
 KILN_API void kiln_platform_work_chain_enqueue(const kiln_platform_work_chain* self);
 /* kiln_platform_alarm_list */
@@ -1709,6 +1821,8 @@ KILN_API int64_t kiln_platform_work_values_number(const kiln_platform_work_value
 KILN_API double kiln_platform_work_values_real(const kiln_platform_work_values* self, const char* name, double otherwise);
 KILN_API bool kiln_platform_work_values_flag(const kiln_platform_work_values* self, const char* name, bool otherwise);
 KILN_API size_t kiln_platform_work_values_texts(const kiln_platform_work_values* self, const char* name, const char** items, size_t capacity);
+KILN_API size_t kiln_platform_work_values_numbers(const kiln_platform_work_values* self, const char* name, int64_t* items, size_t capacity);
+KILN_API size_t kiln_platform_work_values_reals(const kiln_platform_work_values* self, const char* name, double* items, size_t capacity);
 KILN_API size_t kiln_platform_work_values_bytes(const kiln_platform_work_values* self, const char* name, uint8_t* items, size_t capacity);
 /* kiln_platform_credential_answer */
 KILN_API bool kiln_platform_credential_answer_is_ok(const kiln_platform_credential_answer* self);

@@ -116,14 +116,21 @@ namespace kiln::foundation::platform {
         work::NetworkType network = work::NetworkType::NotRequired;
         bool requiresCharging = false, requiresDeviceIdle = false, requiresBatteryNotLow = false, requiresStorageNotLow = false;
         std::vector<std::string> contentUris;    // runs when one of these, or something in them, changes
+        std::vector<std::string> onlyContentUris;    // the same, for these themselves and not what is in them
+        std::int64_t contentUpdateDelayMillis = -1;  // how long after the last change; -1: the system's choice
+        std::int64_t contentMaxDelayMillis = -1;     // and at most how long after the first
         std::int64_t initialDelayMillis = 0;
         bool linearBackoff = false;              // each retry waits longer by the delay, not twice as long
         std::int64_t backoffDelayMillis = work::kDefaultBackoffDelayMillis;
+        bool backoffWhenStopped = false;         // also waits longer after the system stopped it
         std::int64_t repeatIntervalMillis = 0;   // again and again when it is not 0: 15 minutes or more
         std::int64_t flexMillis = 0;             // runs only in the last part of the interval
         bool expedited = false;                  // starts as soon as it can, also when the app is not in front
         bool dropWhenOverQuota = false;          // an expedited one is dropped when it may not start at once
+        std::optional<std::int64_t> nextTimeMillis;  // a repeated one: its next run at this time (ms since 1970) instead, once
+        bool forgetNextTime = false;             // UpdateWork: without the nextTimeMillis given before
         bool collectInputs = false;              // in a chain: the same value of several becomes a list
+        std::string merger;                      // or as RegisterWorkMerger's function of this name makes it
         std::int64_t keepResultsForAtLeastMillis = 0;
     };
     KILN_INTERNAL work::WorkRequest ToRequest(const Work& w);
@@ -137,7 +144,10 @@ namespace kiln::foundation::platform {
         std::int64_t Number(const std::string& name, std::int64_t otherwise = 0) const;
         double Real(const std::string& name, double otherwise = 0.0) const;
         bool Flag(const std::string& name, bool otherwise = false) const { return m_D.GetBoolean(name, otherwise); }
+        // Lists; a single value is a list of one.
         std::vector<std::string> Texts(const std::string& name) const;
+        std::vector<std::int64_t> Numbers(const std::string& name) const;
+        std::vector<double> Reals(const std::string& name) const;
         std::vector<std::uint8_t> Bytes(const std::string& name) const;
     private:
         work::Data m_D;
@@ -153,6 +163,13 @@ namespace kiln::foundation::platform {
         int Attempt() const { return m_Context.runAttemptCount; }
         // What changed, for one that waited for contentUris.
         std::vector<std::string> ChangedUris() const { return m_Context.triggeredContentUris; }
+        std::vector<std::string> ChangedAuthorities() const { return m_Context.triggeredContentAuthorities; }
+        std::string Worker() const { return m_Context.worker; }
+        // How often UpdateWork changed it.
+        int Generation() const { return m_Context.generation; }
+        // One that repeats, and how often it did.
+        bool IsRepeated() const { return m_Context.periodic; }
+        int PeriodCount() const { return m_Context.periodCount; }
         // On the main thread.
         void SetProgress(const std::vector<Extra>& progress) const;
         // The system took it back, or it was cancelled: stop, and Finish.
@@ -166,12 +183,32 @@ namespace kiln::foundation::platform {
     // As the app starts, also when it starts in the background. `run` starts on the main thread.
     void RegisterWork(const std::string& name, kiln::Function<void(WorkRun& run)> run);
 
+    // What the works before one in a chain gave, its own input first.
+    class WorkInputs {
+    public:
+        KILN_INTERNAL explicit WorkInputs(const std::vector<work::Data>& all) : m_All(all) {}
+        int Count() const { return int(m_All.size()); }
+        WorkValues At(int index) const { return WorkValues(m_All.at(std::size_t(index))); }
+        // The one input that is made of them.
+        void Give(const std::vector<Extra>& values);
+        KILN_INTERNAL work::Data m_Given;
+    private:
+        const std::vector<work::Data>& m_All;
+    };
+    // As the app starts, like RegisterWork: `merge` calls Give, for the works whose merger is `name`.
+    void RegisterWorkMerger(const std::string& name, kiln::Function<void(WorkInputs& inputs)> merge);
+
+    class WorkList;
     // Works one after another, those of one step together.
     class WorkChain {
     public:
         explicit WorkChain(work::WorkContinuation c) : m_C(std::move(c)) {}
         // Gives the longer chain.
         WorkChain Then(const std::vector<Work>& next) const;
+        // What comes after waits for both chains, and is given the outputs of both.
+        WorkChain With(const WorkChain& other) const;
+        // All of them, once enqueued.
+        WorkList Works() const;
         // Their ids, step by step.
         std::vector<std::string> Ids() const { return m_C.Ids(); }
         void Enqueue() const { m_C.Enqueue(); }
@@ -188,11 +225,18 @@ namespace kiln::foundation::platform {
     void CancelWorkByTag(const std::string& tag);
     // Forgets those that are finished.
     void PruneWork();
+    // When all works were last cancelled (ms since 1970); 0: never.
+    std::int64_t LastWorkCancelMillis();
+    // How many works the system knows of at once, 20 to 50; the others wait.
+    void SetMaxScheduledWorks(int count);
+    // How many unfinished works with contentUris there may be (8).
+    void SetMaxContentWorks(int count);
 
     // Which works: those in every list that is given.
     struct WorkFilter {
         std::vector<std::string> ids, names, tags;
-        bool unfinishedOnly = false;
+        std::vector<work::WorkInfo::State> states;
+        bool unfinishedOnly = false;             // instead of states
     };
     class WorkList {
     public:
@@ -208,6 +252,15 @@ namespace kiln::foundation::platform {
         // ms since 1970; the largest number when it is not waiting.
         std::int64_t NextTimeMillis(int index) const { return At(index).nextScheduleTimeMillis; }
         int StopReason(int index) const { return At(index).stopReason; }      // WorkInfo.STOP_REASON_*
+        std::string Worker(int index) const { return At(index).worker; }
+        int Generation(int index) const { return At(index).generation; }
+        int PeriodCount(int index) const { return At(index).periodCount; }
+        std::int64_t InitialDelayMillis(int index) const { return At(index).initialDelayMillis; }
+        // 0: once.
+        std::int64_t RepeatIntervalMillis(int index) const { return At(index).periodicityInfo ? At(index).periodicityInfo->repeatIntervalMillis : 0; }
+        std::int64_t FlexMillis(int index) const { return At(index).periodicityInfo ? At(index).periodicityInfo->flexIntervalMillis : 0; }
+        // What it waits for: only the network and the requires* fields are set.
+        Work Requirements(int index) const;
     private:
         const work::WorkInfo& At(int index) const { return m_All.at(std::size_t(index)); }
         std::vector<work::WorkInfo> m_All;

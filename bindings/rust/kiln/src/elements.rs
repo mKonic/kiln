@@ -124,6 +124,15 @@ impl Answer<*const std::ffi::c_char> for &str {
     fn answer(self) -> (*const std::ffi::c_char, std::ffi::CString) { let s = crate::CStrBuf::new(self); (s.ptr(), s.0) }
 }
 
+/// A C struct with settings: a closure may give one, or None, where kiln takes a pointer.
+#[doc(hidden)]
+pub trait CStruct: 'static {}
+impl<T: CStruct> Answer<*const T> for T { type Kept = Box<T>; fn answer(self) -> (*const T, Box<T>) { let b = Box::new(self); (&*b, b) } }
+impl<T: CStruct, A: Answer<*const T>> Answer<*const T> for Option<A> {
+    type Kept = Option<A::Kept>;
+    fn answer(self) -> (*const T, Self::Kept) { self.map_or((std::ptr::null(), None), |a| { let (p, kept) = a.answer(); (p, Some(kept)) }) }
+}
+
 /// A C struct made with chained settings.
 #[doc(hidden)]
 pub trait Built { type C: 'static; fn parts(self) -> (Self::C, Keep); }
@@ -138,6 +147,11 @@ macro_rules! __kiln_built {
         impl $crate::elements::Built for $name {
             type C = $crate::sys::$c;
             fn parts(self) -> (Self::C, $crate::elements::Keep) { (self.0, self.1) }
+        }
+        impl $crate::elements::CStruct for $crate::sys::$c {}
+        impl $crate::elements::Answer<*const $crate::sys::$c> for $name {
+            type Kept = (Box<$crate::sys::$c>, $crate::elements::Keep);
+            fn answer(self) -> (*const $crate::sys::$c, Self::Kept) { let c = Box::new(self.0); (&*c, (c, self.1)) }
         }
         impl $name {
             pub fn new() -> Self { $name($crate::elements::init($crate::sys::$init), Default::default()) }

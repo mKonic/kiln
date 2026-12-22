@@ -234,6 +234,11 @@ namespace kiln::foundation::platform {
         std::optional<std::string> Name() const { return m_File.Name(); }
         std::optional<std::string> MimeType() const { return m_File.Type(); }
         bool IsFolder() const { return m_File.IsDirectory(); }
+        bool IsFile() const { return m_File.IsFile(); }
+        // One without bytes of its own, such as an online document: open it with a MIME type it offers.
+        bool IsVirtual() const { return m_File.IsVirtual(); }
+        // The folder it was found in.
+        std::optional<Document> Parent() const;
         bool Exists() const { return m_File.Exists(); }
         bool CanRead() const { return m_File.CanRead(); }
         bool CanWrite() const { return m_File.CanWrite(); }

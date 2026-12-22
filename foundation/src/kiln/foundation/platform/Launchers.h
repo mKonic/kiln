@@ -34,8 +34,28 @@ namespace kiln::foundation::platform {
         std::optional<std::string> uri;          // a URI, which is not the same as a text to Android
         std::vector<std::string> uris;
         std::vector<std::uint8_t> bytes;
+        std::vector<std::int64_t> numbers;
+        std::optional<double> real;              // of a work; an intent has none
+        std::vector<double> reals;
     };
     KILN_INTERNAL ui::Bundle ToBundle(const std::vector<Extra>& extras);
+    // Named values another app gave.
+    class ExtraValues {
+    public:
+        explicit ExtraValues(ui::Bundle b) : m_B(std::move(b)) {}
+        std::vector<std::string> Names() const;
+        // A text, or a URI.
+        std::optional<std::string> Text(const std::string& name) const;
+        std::int64_t Number(const std::string& name, std::int64_t otherwise = 0) const;
+        std::vector<std::int64_t> Numbers(const std::string& name) const;
+        bool Flag(const std::string& name, bool otherwise = false) const;
+        std::vector<std::string> Texts(const std::string& name) const;
+        std::vector<std::uint8_t> Bytes(const std::string& name) const;
+        // Values inside one of them.
+        std::optional<ExtraValues> Inside(const std::string& name) const;
+    private:
+        ui::Bundle m_B;
+    };
 
     // What to start: an action ("android.intent.action.VIEW"), or an app's own activity.
     struct ActivityRequest {

@@ -14,9 +14,55 @@ namespace kiln::foundation::platform {
             else if (e.longNumber) b.Put(e.name, *e.longNumber);
             else if (e.uri) b.Put(e.name, ui::BundleUri{ *e.uri });
             else if (!e.uris.empty()) b.Put(e.name, ui::BundleUriList{ e.uris });
+            else if (!e.numbers.empty()) b.Put(e.name, std::vector<std::int32_t>(e.numbers.begin(), e.numbers.end()));
             else b.Put(e.name, std::optional(e.bytes));
         }
         return b;
+    }
+    std::vector<std::string> ExtraValues::Names() const {
+        std::vector<std::string> all;
+        for (const auto& [name, value] : m_B.entries) all.push_back(name);
+        return all;
+    }
+    std::optional<std::string> ExtraValues::Text(const std::string& name) const {
+        const auto* v = m_B.Get(name);
+        if (!v) return std::nullopt;
+        if (const auto* uri = std::get_if<ui::BundleUri>(v)) return uri->uri;
+        const auto* s = std::get_if<std::string>(v);
+        return s ? std::optional(*s) : std::nullopt;
+    }
+    std::int64_t ExtraValues::Number(const std::string& name, std::int64_t otherwise) const {
+        const auto* v = m_B.Get(name);
+        if (!v) return otherwise;
+        if (const auto* n = std::get_if<std::int64_t>(v)) return *n;
+        if (const auto* n = std::get_if<std::int32_t>(v)) return *n;
+        return otherwise;
+    }
+    std::vector<std::int64_t> ExtraValues::Numbers(const std::string& name) const {
+        const auto* v = m_B.Get(name);
+        const auto* all = v ? std::get_if<std::vector<std::int32_t>>(v) : nullptr;
+        return all ? std::vector<std::int64_t>(all->begin(), all->end()) : std::vector<std::int64_t>{};
+    }
+    bool ExtraValues::Flag(const std::string& name, bool otherwise) const {
+        const auto* v = m_B.Get(name);
+        const auto* b = v ? std::get_if<bool>(v) : nullptr;
+        return b ? *b : otherwise;
+    }
+    std::vector<std::string> ExtraValues::Texts(const std::string& name) const {
+        const auto* v = m_B.Get(name);
+        if (!v) return {};
+        if (const auto* uris = std::get_if<ui::BundleUriList>(v)) return uris->uris;
+        const auto* all = std::get_if<std::vector<std::string>>(v);
+        return all ? *all : std::vector<std::string>{};
+    }
+    std::vector<std::uint8_t> ExtraValues::Bytes(const std::string& name) const {
+        const auto* v = m_B.Get(name);
+        const auto* b = v ? std::get_if<std::optional<std::vector<std::uint8_t>>>(v) : nullptr;
+        return b && *b ? **b : std::vector<std::uint8_t>{};
+    }
+    std::optional<ExtraValues> ExtraValues::Inside(const std::string& name) const {
+        const auto* b = m_B.GetBundle(name);
+        return b ? std::optional(ExtraValues(*b)) : std::nullopt;
     }
     ui::Intent ToIntent(const ActivityRequest& r) {
         return { r.action, r.data, r.type, r.categories, r.packageName, r.className, r.flags, ToBundle(r.extras), r.clipUris };

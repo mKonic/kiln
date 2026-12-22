@@ -20,8 +20,10 @@ typedef struct kiln_nav_graph kiln_nav_graph;
 /* One that is kept for longer: free it when done. */
 
 /* Structs */
+typedef struct kiln_nav_change kiln_nav_change;
 typedef struct kiln_nav_host_options kiln_nav_host_options;
 typedef struct kiln_nav_navigate_options kiln_nav_navigate_options;
+typedef struct kiln_nav_deep_link kiln_nav_deep_link;
 typedef struct kiln_nav_argument kiln_nav_argument;
 typedef struct kiln_nav_destination_options kiln_nav_destination_options;
 
@@ -37,12 +39,21 @@ typedef enum kiln_nav_type {
 /* Lists handed to callbacks (valid during the call) */
 
 /* Callbacks */
+typedef struct kiln_nav_fn_change_to_enter_transition { const kiln_enter_transition* (*call)(void* user, const kiln_nav_change* a0); void* user; void (*drop)(void* user); } kiln_nav_fn_change_to_enter_transition;
+typedef struct kiln_nav_fn_change_to_exit_transition { const kiln_exit_transition* (*call)(void* user, const kiln_nav_change* a0); void* user; void (*drop)(void* user); } kiln_nav_fn_change_to_exit_transition;
 typedef struct kiln_nav_fn_entry { void (*call)(void* user, kiln_nav_entry* a0); void* user; void (*drop)(void* user); } kiln_nav_fn_entry;
 typedef struct kiln_nav_fn_graph { void (*call)(void* user, kiln_nav_graph* a0); void* user; void (*drop)(void* user); } kiln_nav_fn_graph;
 
 /* Nested optionals: set false keeps the default; set with value NULL is none. */
 
 /* Struct definitions */
+struct kiln_nav_change {
+    size_t size;
+    const char* from;
+    const char* to;
+    kiln_swipe_edge edge;
+};
+KILN_API void kiln_nav_change_init(kiln_nav_change* s);
 struct kiln_nav_host_options {
     size_t size;
     const char* route;
@@ -51,6 +62,13 @@ struct kiln_nav_host_options {
     const kiln_enter_transition* pop_enter;
     const kiln_exit_transition* exit;
     const kiln_exit_transition* pop_exit;
+    kiln_nav_fn_change_to_enter_transition choose_enter;
+    kiln_nav_fn_change_to_enter_transition choose_pop_enter;
+    kiln_nav_fn_change_to_enter_transition gesture_enter;
+    kiln_nav_fn_change_to_exit_transition choose_exit;
+    kiln_nav_fn_change_to_exit_transition choose_pop_exit;
+    kiln_nav_fn_change_to_exit_transition gesture_exit;
+    const kiln_size_transform* size_transform;
 };
 KILN_API void kiln_nav_host_options_init(kiln_nav_host_options* s);
 struct kiln_nav_navigate_options {
@@ -62,6 +80,13 @@ struct kiln_nav_navigate_options {
     bool pop_up_to_save_state;
 };
 KILN_API void kiln_nav_navigate_options_init(kiln_nav_navigate_options* s);
+struct kiln_nav_deep_link {
+    size_t size;
+    const char* uri;
+    const char* action;
+    const char* mime_type;
+};
+KILN_API void kiln_nav_deep_link_init(kiln_nav_deep_link* s);
 struct kiln_nav_argument {
     size_t size;
     const char* name;
@@ -76,10 +101,19 @@ struct kiln_nav_destination_options {
     size_t arguments_count;
     const char* const* deep_links;   /* NULL: the default */
     size_t deep_links_count;
+    const kiln_nav_deep_link* links;   /* NULL: the default */
+    size_t links_count;
     const kiln_enter_transition* enter;
     const kiln_enter_transition* pop_enter;
     const kiln_exit_transition* exit;
     const kiln_exit_transition* pop_exit;
+    kiln_nav_fn_change_to_enter_transition choose_enter;
+    kiln_nav_fn_change_to_enter_transition choose_pop_enter;
+    kiln_nav_fn_change_to_enter_transition gesture_enter;
+    kiln_nav_fn_change_to_exit_transition choose_exit;
+    kiln_nav_fn_change_to_exit_transition choose_pop_exit;
+    kiln_nav_fn_change_to_exit_transition gesture_exit;
+    const kiln_size_transform* size_transform;
 };
 KILN_API void kiln_nav_destination_options_init(kiln_nav_destination_options* s);
 
@@ -94,6 +128,7 @@ KILN_API bool kiln_nav_controller_pop_back_stack_to(kiln_nav_controller* self, c
 KILN_API bool kiln_nav_controller_navigate_up(kiln_nav_controller* self);
 KILN_API bool kiln_nav_controller_clear_back_stack(kiln_nav_controller* self, const char* route);
 KILN_API bool kiln_nav_controller_handle_deep_link(kiln_nav_controller* self, const char* uri);
+KILN_API bool kiln_nav_controller_handle_link(kiln_nav_controller* self, const kiln_nav_deep_link* link);
 KILN_API const char* kiln_nav_controller_current_route(const kiln_nav_controller* self);
 KILN_API const char* kiln_nav_controller_previous_route(const kiln_nav_controller* self);
 KILN_API bool kiln_nav_controller_is_in(const kiln_nav_controller* self, const char* route);

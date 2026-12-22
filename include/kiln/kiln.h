@@ -107,6 +107,7 @@ typedef struct kiln_opt_bool { bool set; bool value; } kiln_opt_bool;
 typedef struct kiln_opt_int { bool set; int32_t value; } kiln_opt_int;
 typedef struct kiln_opt_float { bool set; float value; } kiln_opt_float;
 typedef struct kiln_opt_i64 { bool set; int64_t value; } kiln_opt_i64;
+typedef struct kiln_opt_double { bool set; double value; } kiln_opt_double;
 
 /* Alignment in a box: biases from -1 (start / top) to 1 (end / bottom). absolute: from the left to the
  * right, whichever way the text runs. */

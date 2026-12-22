@@ -331,6 +331,12 @@ pub fn none<C: Default>() -> C { C::default() }
 pub const fn argb(v: u32) -> sys::kiln_color { 0x1_0000_0000 | v as u64 }
 pub const UNSPECIFIED: sys::kiln_color = 0;
 
+/// A text in a struct that a callback is given: `change.from.to_str()`; empty when there is none.
+pub trait CText { fn to_str(&self) -> &str; }
+impl CText for *const std::ffi::c_char {
+    fn to_str(&self) -> &str { if self.is_null() { "" } else { unsafe { std::ffi::CStr::from_ptr(*self) }.to_str().unwrap_or("") } }
+}
+
 pub(crate) struct CStrBuf(CString);
 impl CStrBuf {
     pub(crate) fn new(s: &str) -> Self { CStrBuf(CString::new(s.replace('\0', "")).unwrap()) }

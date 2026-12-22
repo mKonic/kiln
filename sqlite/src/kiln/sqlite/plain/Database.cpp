@@ -110,6 +110,17 @@ namespace kiln::sqlite::plain {
         d.onOpen = Over(o.onOpen);
         d.fallbackToDestructiveMigration = o.destructiveMigration;
         d.fallbackToDestructiveMigrationOnDowngrade = o.destructiveMigrationOnDowngrade;
+        d.fallbackToDestructiveMigrationFrom = o.destructiveMigrationFrom;
+        d.onDestructiveMigration = Over(o.onDestructiveMigration);
+        if (o.createFromBytes)
+            d.createFromInputStream = [give = o.createFromBytes] {
+                FileBytes file;
+                give(file);
+                return std::move(file.All());
+            };
+        d.onOpenPrepackagedDatabase = Over(o.onOpenPrepackaged);
+        if (o.onOpenFailed)
+            d.openFailureHandler = [again = o.onOpenFailed](const std::exception& e) { if (!again(e.what())) throw std::runtime_error(e.what()); };
         d.createFromAsset = o.createFromAsset;
         d.createFromFile = o.createFromFile;
         d.journalMode = o.journalMode;

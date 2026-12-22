@@ -60,7 +60,9 @@ namespace kpp {
                 if constexpr (Owns) {
                     h.last.emplace(h.f(a...));
                     if constexpr (requires { h.last->c_str(); }) return h.last->c_str();
-                    else return static_cast<R>(*h.last);
+                    else if constexpr (requires { static_cast<R>(*h.last); }) return static_cast<R>(*h.last);
+                    else if constexpr (requires { R(&*h.last); }) return &*h.last;           // the C struct itself
+                    else return *h.last ? R(&**h.last) : nullptr;                            // or nothing
                 } else if constexpr (std::is_void_v<R> && !std::is_invocable_v<H&, A...>) {
                     Give(h, std::tuple<A...>(a...), std::make_index_sequence<sizeof...(A) - 1>{});
                 } else {

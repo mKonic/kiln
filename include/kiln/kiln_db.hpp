@@ -26,18 +26,24 @@ namespace kpp::db {
         Options& on_open(kpp::Callback<kiln_db_fn_connection> v) { detail::put(m_C.on_open, std::move(v)); return *this; }
         Options& destructive_migration(bool v) { m_C.destructive_migration = v; return *this; }
         Options& destructive_migration_on_downgrade(bool v) { m_C.destructive_migration_on_downgrade = v; return *this; }
+        Options& destructive_migration_from(std::vector<int32_t> v) { m_C.destructive_migration_from_count = v.size(); m_C.destructive_migration_from = this->keep().list(std::move(v)); return *this; }
+        Options& on_destructive_migration(kpp::Callback<kiln_db_fn_connection> v) { detail::put(m_C.on_destructive_migration, std::move(v)); return *this; }
         Options& create_from_asset(kpp::Words v) { m_C.create_from_asset = this->keep().str(std::move(v)); return *this; }
         Options& create_from_file(kpp::Words v) { m_C.create_from_file = this->keep().str(std::move(v)); return *this; }
+        Options& create_from_bytes(kpp::Callback<kiln_db_fn_file_bytes> v) { detail::put(m_C.create_from_bytes, std::move(v)); return *this; }
+        Options& on_open_prepackaged(kpp::Callback<kiln_db_fn_connection> v) { detail::put(m_C.on_open_prepackaged, std::move(v)); return *this; }
         Options& journal_mode(kiln_journal_mode v) { m_C.journal_mode = v; return *this; }
         Options& max_readers(int32_t v) { m_C.max_readers = v; return *this; }
         Options& single_connection(bool v) { m_C.single_connection = v; return *this; }
         Options& connection_pool_timeout_ms(int32_t v) { m_C.connection_pool_timeout_ms = v; return *this; }
         Options& allow_data_loss_on_recovery(bool v) { m_C.allow_data_loss_on_recovery = v; return *this; }
         Options& auto_close_timeout_ms(int32_t v) { m_C.auto_close_timeout_ms = v; return *this; }
+        Options& on_open_failed(kpp::Callback<kiln_fn_string_to_bool> v) { detail::put(m_C.on_open_failed, std::move(v)); return *this; }
     };
 
     class Connection;
     class Database;
+    class FileBytes;
     class Statement;
 
     class Connection {
@@ -70,6 +76,16 @@ namespace kpp::db {
         void close() const;
     private:
         kiln_db_database* m_H;
+    };
+    class FileBytes {
+    public:
+        FileBytes(kiln_db_file_bytes* h = nullptr) : m_H(h) {}
+        operator kiln_db_file_bytes*() const { return m_H; }
+        kiln_db_file_bytes* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        void append(std::vector<uint8_t> bytes) const;
+    private:
+        kiln_db_file_bytes* m_H;
     };
     class Statement {
     public:
@@ -110,6 +126,7 @@ namespace kpp::db {
     inline std::optional<std::string> Database::write_blocking(Callback<kiln_db_fn_connection> work) const { return kpp::detail::Opt(kiln_db_database_write_blocking(m_H, work.release())); }
     inline void Database::clear_all_tables(Callback<kiln_fn_str> done_) const { kiln_db_database_clear_all_tables(m_H, done_.release()); }
     inline void Database::close() const { kiln_db_database_close(m_H); }
+    inline void FileBytes::append(std::vector<uint8_t> bytes) const { kiln_db_file_bytes_append(m_H, bytes.data(), bytes.size()); }
     inline void Statement::bind_text(int32_t index, Words value) const { kiln_db_statement_bind_text(m_H, index, value.c_str()); }
     inline void Statement::bind_long(int32_t index, int64_t value) const { kiln_db_statement_bind_long(m_H, index, value); }
     inline void Statement::bind_double(int32_t index, double value) const { kiln_db_statement_bind_double(m_H, index, value); }

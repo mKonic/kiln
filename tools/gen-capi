@@ -233,7 +233,7 @@ LIBRARIES = [
     Library('Layouts that follow the window', 'kiln_adaptive', 'kiln::material3::adaptive::plain', 'kiln/material3/adaptive/plain', 'material3/src', 'material3/src/kiln/capi/AdaptiveCApi', 'adaptive_api',
             elements=True, pre='kiln_adaptive_'),
     Library('Navigation', 'kiln_nav', 'kiln::navigation::plain', 'kiln/navigation/plain', 'navigation/src', 'navigation/src/kiln/capi/NavCApi', 'nav_api', elements=True, pre='kiln_nav_', skip=('Controller::Get',)),
-    Library('The database', 'kiln_db', 'kiln::sqlite::plain', 'kiln/sqlite/plain', 'sqlite/src', 'sqlite/src/kiln/capi/DbCApi', 'db_api', elements=True, pre='kiln_db_', skip=('Database::Get', 'Connection::Check')),
+    Library('The database', 'kiln_db', 'kiln::sqlite::plain', 'kiln/sqlite/plain', 'sqlite/src', 'sqlite/src/kiln/capi/DbCApi', 'db_api', elements=True, pre='kiln_db_', skip=('Database::Get', 'Connection::Check', 'FileBytes::All')),
     Library('Paging', 'kiln_paging', 'kiln::paging::plain', 'kiln/paging/plain', 'paging/src', 'paging/src/kiln/capi/PagingCApi', 'paging_api', elements=True, pre='kiln_paging_'),
     Library('Constraint layouts', 'kiln_constraint', 'kiln::constraintlayout::plain', 'kiln/constraintlayout/plain', 'constraintlayout/src',
             'constraintlayout/src/kiln/capi/ConstraintCApi', 'constraint_api', elements=True, pre='kiln_constraint_', skip=('Set::Get', 'Scene::Get', 'Constraints::Ref', 'Constraints::Vertical', 'Constraints::Horizontal'),
@@ -254,6 +254,10 @@ class Shared:
     optionals = {}          # the same, for nested optionals -> (C name, pointer type)
 
 
+# Handles are raw pointers in Rust, whose own methods win over a trait's.
+POINTER_METHODS = {'add', 'addr', 'align_offset', 'as_mut', 'as_ref', 'byte_add', 'byte_offset', 'byte_sub', 'cast', 'cast_const', 'copy_from', 'copy_to', 'drop_in_place',
+                   'is_aligned', 'is_null', 'map_addr', 'offset', 'offset_from', 'read', 'replace', 'sub', 'swap', 'with_addr', 'wrapping_add', 'wrapping_offset',
+                   'wrapping_sub', 'write', 'write_bytes'}
 # Elements written by hand in elements.rs and kilnpp_elements.hpp, for their text style's settings.
 BY_HAND = {'kiln_basic_text_field'}
 SKIP_NAMESPACES = {'internal', 'detail', 'tokens', 'impl'}
@@ -336,7 +340,8 @@ VAR_IDS = itertools.count()
 
 
 # What may be a number or a bool: its C type, and what it is in Rust and in C++.
-OPTS = {'kiln_opt_bool': ('bool', 'bool'), 'kiln_opt_int': ('i32', 'int32_t'), 'kiln_opt_float': ('f32', 'float'), 'kiln_opt_i64': ('i64', 'int64_t')}
+OPTS = {'kiln_opt_bool': ('bool', 'bool'), 'kiln_opt_int': ('i32', 'int32_t'), 'kiln_opt_float': ('f32', 'float'), 'kiln_opt_i64': ('i64', 'int64_t'),
+        'kiln_opt_double': ('f64', 'double')}
 
 
 def field_name(n):
@@ -1080,7 +1085,8 @@ class Generator:
             inner = template_args(base)[0]
             ik = canon(inner)
             opt_scalar = {'bool': ('kiln_opt_bool', 'bool'), 'int': ('kiln_opt_int', 'int32_t'), 'float': ('kiln_opt_float', 'float'),
-                          'long': ('kiln_opt_i64', 'int64_t'), 'long long': ('kiln_opt_i64', 'int64_t')}
+                          'long': ('kiln_opt_i64', 'int64_t'), 'long long': ('kiln_opt_i64', 'int64_t'),
+                          'double': ('kiln_opt_double', 'double')}
             if ik in opt_scalar:
                 c, _ = opt_scalar[ik]
                 cpp = inner.get_canonical().spelling
@@ -1925,6 +1931,9 @@ class Generator:
             out += ['/// Drawing with a [`crate::DrawPaint`] (any colour, blending and line), and text, meshes, painters and particles.', 'impl crate::DrawScope {', *('    ' + m for m in drawing), '}', '']
         out += [f'crate::__kiln_kept! {{ sys::{c}, {c}_keep, {c}_free }}' for c in self.kept()]
         for h, ms in methods.items():
+            hidden = {m.group(1) for m in (re.match(r'(?:#\[[^\n]*\]\s*)?fn (\w+)', x) for x in ms) if m} & POINTER_METHODS
+            if hidden:
+                sys.exit(f'{h}: a raw pointer in Rust has its own {", ".join(sorted(hidden))}; give the method another name')
             out += [f'/// What a `*mut sys::{h}` can do.', f'pub trait {self.rust_name(h)}Methods: Copy {{', *('    ' + re.sub(r' \{ .*', ';', m) for m in ms), '}',
                     f'impl {self.rust_name(h)}Methods for *mut sys::{h} {{', *('    ' + m for m in ms), '}']
         for group, decl, cur in rest:

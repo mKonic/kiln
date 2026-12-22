@@ -15,6 +15,7 @@ extern "C" {
 /* Handles */
 typedef struct kiln_db_connection kiln_db_connection;
 typedef struct kiln_db_database kiln_db_database;
+typedef struct kiln_db_file_bytes kiln_db_file_bytes;
 typedef struct kiln_db_statement kiln_db_statement;
 /* Opaque objects: from one call, back into another; valid until the outermost callback returns. */
 /* One that is kept for longer: free it when done. */
@@ -40,6 +41,7 @@ typedef enum kiln_journal_mode {
 
 /* Callbacks */
 typedef struct kiln_db_fn_connection { void (*call)(void* user, kiln_db_connection* a0); void* user; void (*drop)(void* user); } kiln_db_fn_connection;
+typedef struct kiln_db_fn_file_bytes { void (*call)(void* user, kiln_db_file_bytes* a0); void* user; void (*drop)(void* user); } kiln_db_fn_file_bytes;
 
 /* Nested optionals: set false keeps the default; set with value NULL is none. */
 
@@ -62,14 +64,20 @@ struct kiln_db_options {
     kiln_db_fn_connection on_open;
     bool destructive_migration;
     bool destructive_migration_on_downgrade;
+    const int32_t* destructive_migration_from;   /* NULL: the default */
+    size_t destructive_migration_from_count;
+    kiln_db_fn_connection on_destructive_migration;
     const char* create_from_asset;
     const char* create_from_file;
+    kiln_db_fn_file_bytes create_from_bytes;
+    kiln_db_fn_connection on_open_prepackaged;
     kiln_journal_mode journal_mode;
     int32_t max_readers;
     bool single_connection;
     int32_t connection_pool_timeout_ms;
     bool allow_data_loss_on_recovery;
     int32_t auto_close_timeout_ms;
+    kiln_fn_string_to_bool on_open_failed;
 };
 KILN_API void kiln_db_options_init(kiln_db_options* s);
 
@@ -85,6 +93,8 @@ KILN_API int64_t kiln_db_connection_last_insert_row_id(const kiln_db_connection*
 KILN_API int32_t kiln_db_connection_changes(const kiln_db_connection* self);
 KILN_API void kiln_db_connection_fail(kiln_db_connection* self, const char* message);
 KILN_API const char* kiln_db_connection_error(const kiln_db_connection* self);
+/* kiln_db_file_bytes */
+KILN_API void kiln_db_file_bytes_append(kiln_db_file_bytes* self, const uint8_t* bytes, size_t bytes_count);
 /* kiln_db_database */
 KILN_API void kiln_db_database_read(kiln_db_database* self, kiln_db_fn_connection work, kiln_fn_str done_);
 KILN_API void kiln_db_database_write(kiln_db_database* self, kiln_db_fn_connection work, kiln_fn_str done_);

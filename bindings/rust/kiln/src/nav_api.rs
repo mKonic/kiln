@@ -7,6 +7,8 @@ use crate::elements::{init, put, Keep, Num, TextStyle}; use crate::__kiln_built 
 use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 
+crate::__kiln_callback!(sys::kiln_nav_fn_change_to_enter_transition, (a0: &sys::kiln_nav_change) -> kept *const sys::kiln_enter_transition);
+crate::__kiln_callback!(sys::kiln_nav_fn_change_to_exit_transition, (a0: &sys::kiln_nav_change) -> kept *const sys::kiln_exit_transition);
 crate::__kiln_callback!(sys::kiln_nav_fn_entry, (a0: *mut sys::kiln_nav_entry) -> ());
 crate::__kiln_callback!(sys::kiln_nav_fn_graph, (a0: *mut sys::kiln_nav_graph) -> ());
 
@@ -20,13 +22,31 @@ built! { Argument kiln_nav_argument kiln_nav_argument_init
     pub fn nullable(mut self, v: bool) -> Self { self.0.nullable = v; self }
     pub fn default_value(mut self, v: impl std::fmt::Display) -> Self { self.0.default_value = self.1.str(v.to_string()); self }
 }
+built! { Change kiln_nav_change kiln_nav_change_init
+    pub fn from(mut self, v: impl std::fmt::Display) -> Self { self.0.from = self.1.str(v.to_string()); self }
+    pub fn to(mut self, v: impl std::fmt::Display) -> Self { self.0.to = self.1.str(v.to_string()); self }
+    pub fn edge(mut self, v: impl Into<sys::kiln_swipe_edge>) -> Self { self.0.edge = v.into(); self }
+}
+built! { DeepLink kiln_nav_deep_link kiln_nav_deep_link_init
+    pub fn uri(mut self, v: impl std::fmt::Display) -> Self { self.0.uri = self.1.str(v.to_string()); self }
+    pub fn action(mut self, v: impl std::fmt::Display) -> Self { self.0.action = self.1.str(v.to_string()); self }
+    pub fn mime_type(mut self, v: impl std::fmt::Display) -> Self { self.0.mime_type = self.1.str(v.to_string()); self }
+}
 built! { DestinationOptions kiln_nav_destination_options kiln_nav_destination_options_init
     pub fn arguments(mut self, v: impl IntoIterator<Item = crate::nav_api::Argument>) -> Self { let v = self.1.all(v); self.0.arguments = v.0; self.0.arguments_count = v.1; self }
     pub fn deep_links(mut self, v: &[&str]) -> Self { self.0.deep_links = self.1.strs(v); self.0.deep_links_count = v.len(); self }
+    pub fn links(mut self, v: impl IntoIterator<Item = crate::nav_api::DeepLink>) -> Self { let v = self.1.all(v); self.0.links = v.0; self.0.links_count = v.1; self }
     pub fn enter(mut self, v: impl Into<crate::EnterTransition>) -> Self { self.0.enter = self.1.built(v); self }
     pub fn pop_enter(mut self, v: impl Into<crate::EnterTransition>) -> Self { self.0.pop_enter = self.1.built(v); self }
     pub fn exit(mut self, v: impl Into<crate::ExitTransition>) -> Self { self.0.exit = self.1.built(v); self }
     pub fn pop_exit(mut self, v: impl Into<crate::ExitTransition>) -> Self { self.0.pop_exit = self.1.built(v); self }
+    pub fn choose_enter<R: crate::elements::Answer<*const sys::kiln_enter_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.0.choose_enter, v.into_callback()); self }
+    pub fn choose_pop_enter<R: crate::elements::Answer<*const sys::kiln_enter_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.0.choose_pop_enter, v.into_callback()); self }
+    pub fn gesture_enter<R: crate::elements::Answer<*const sys::kiln_enter_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.0.gesture_enter, v.into_callback()); self }
+    pub fn choose_exit<R: crate::elements::Answer<*const sys::kiln_exit_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.0.choose_exit, v.into_callback()); self }
+    pub fn choose_pop_exit<R: crate::elements::Answer<*const sys::kiln_exit_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.0.choose_pop_exit, v.into_callback()); self }
+    pub fn gesture_exit<R: crate::elements::Answer<*const sys::kiln_exit_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.0.gesture_exit, v.into_callback()); self }
+    pub fn size_transform(mut self, v: impl Into<crate::SizeTransform>) -> Self { self.0.size_transform = self.1.built(v); self }
 }
 built! { HostOptions kiln_nav_host_options kiln_nav_host_options_init
     pub fn route(mut self, v: impl std::fmt::Display) -> Self { self.0.route = self.1.str(v.to_string()); self }
@@ -35,6 +55,13 @@ built! { HostOptions kiln_nav_host_options kiln_nav_host_options_init
     pub fn pop_enter(mut self, v: impl Into<crate::EnterTransition>) -> Self { self.0.pop_enter = self.1.built(v); self }
     pub fn exit(mut self, v: impl Into<crate::ExitTransition>) -> Self { self.0.exit = self.1.built(v); self }
     pub fn pop_exit(mut self, v: impl Into<crate::ExitTransition>) -> Self { self.0.pop_exit = self.1.built(v); self }
+    pub fn choose_enter<R: crate::elements::Answer<*const sys::kiln_enter_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.0.choose_enter, v.into_callback()); self }
+    pub fn choose_pop_enter<R: crate::elements::Answer<*const sys::kiln_enter_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.0.choose_pop_enter, v.into_callback()); self }
+    pub fn gesture_enter<R: crate::elements::Answer<*const sys::kiln_enter_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.0.gesture_enter, v.into_callback()); self }
+    pub fn choose_exit<R: crate::elements::Answer<*const sys::kiln_exit_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.0.choose_exit, v.into_callback()); self }
+    pub fn choose_pop_exit<R: crate::elements::Answer<*const sys::kiln_exit_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.0.choose_pop_exit, v.into_callback()); self }
+    pub fn gesture_exit<R: crate::elements::Answer<*const sys::kiln_exit_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.0.gesture_exit, v.into_callback()); self }
+    pub fn size_transform(mut self, v: impl Into<crate::SizeTransform>) -> Self { self.0.size_transform = self.1.built(v); self }
 }
 built! { NavigateOptions kiln_nav_navigate_options kiln_nav_navigate_options_init
     pub fn launch_single_top(mut self, v: bool) -> Self { self.0.launch_single_top = v; self }
@@ -58,6 +85,7 @@ pub trait ControllerMethods: Copy {
     fn navigate_up(self) -> bool;
     fn clear_back_stack(self, route: impl std::fmt::Display) -> bool;
     fn handle_deep_link(self, uri: impl std::fmt::Display) -> bool;
+    fn handle_link(self, link: impl Into<crate::nav_api::DeepLink>) -> bool;
     fn current_route(self) -> Option<String>;
     fn previous_route(self) -> Option<String>;
     fn is_in(self, route: impl std::fmt::Display) -> bool;
@@ -73,6 +101,7 @@ impl ControllerMethods for *mut sys::kiln_nav_controller {
     fn navigate_up(self) -> bool { unsafe { sys::kiln_nav_controller_navigate_up(self) } }
     fn clear_back_stack(self, route: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_controller_clear_back_stack(self, keep.str(route.to_string())) } }
     fn handle_deep_link(self, uri: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_controller_handle_deep_link(self, keep.str(uri.to_string())) } }
+    fn handle_link(self, link: impl Into<crate::nav_api::DeepLink>) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_controller_handle_link(self, keep.built(link)) } }
     fn current_route(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_nav_controller_current_route(self) }) }
     fn previous_route(self) -> Option<String> { crate::from_c_opt(unsafe { sys::kiln_nav_controller_previous_route(self) }) }
     fn is_in(self, route: impl std::fmt::Display) -> bool { let mut keep = Keep::default(); unsafe { sys::kiln_nav_controller_is_in(self, keep.str(route.to_string())) } }
@@ -135,4 +164,11 @@ impl Host {
     pub fn pop_enter(mut self, v: impl Into<crate::EnterTransition>) -> Self { self.options.pop_enter = self.keep.built(v); self }
     pub fn exit(mut self, v: impl Into<crate::ExitTransition>) -> Self { self.options.exit = self.keep.built(v); self }
     pub fn pop_exit(mut self, v: impl Into<crate::ExitTransition>) -> Self { self.options.pop_exit = self.keep.built(v); self }
+    pub fn choose_enter<R: crate::elements::Answer<*const sys::kiln_enter_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.options.choose_enter, v.into_callback()); self }
+    pub fn choose_pop_enter<R: crate::elements::Answer<*const sys::kiln_enter_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.options.choose_pop_enter, v.into_callback()); self }
+    pub fn gesture_enter<R: crate::elements::Answer<*const sys::kiln_enter_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.options.gesture_enter, v.into_callback()); self }
+    pub fn choose_exit<R: crate::elements::Answer<*const sys::kiln_exit_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.options.choose_exit, v.into_callback()); self }
+    pub fn choose_pop_exit<R: crate::elements::Answer<*const sys::kiln_exit_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.options.choose_pop_exit, v.into_callback()); self }
+    pub fn gesture_exit<R: crate::elements::Answer<*const sys::kiln_exit_transition>>(mut self, v: impl FnMut(&sys::kiln_nav_change) -> R + 'static) -> Self { put(&mut self.options.gesture_exit, v.into_callback()); self }
+    pub fn size_transform(mut self, v: impl Into<crate::SizeTransform>) -> Self { self.options.size_transform = self.keep.built(v); self }
 }
