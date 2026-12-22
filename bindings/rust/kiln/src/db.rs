@@ -21,7 +21,8 @@ use std::sync::{Arc, Mutex};
 pub struct Error(pub String);
 impl std::fmt::Display for Error { fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result { f.write_str(&self.0) } }
 impl std::error::Error for Error {}
-pub type Result<T> = std::result::Result<T, Error>;
+/// The standard `Result` too, when both types are given: `use kiln::db::*` hides nothing.
+pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 /// A value for a statement's `?`.
 pub trait ToSql { fn bind(&self, s: *mut sys::kiln_db_statement, index: i32); }
