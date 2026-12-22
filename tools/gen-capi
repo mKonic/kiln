@@ -36,7 +36,7 @@ import clang.cindex as ci
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORE_HEADER = re.sub(r'/\*.*?\*/', '', Path(ROOT, 'include/kiln/kiln.h').read_text(), flags=re.S)
-CORE_NAMES = set(re.findall(r'\bkiln_\w+', Path(ROOT, 'include/kiln/kiln.h').read_text()))
+CORE_NAMES = set(re.findall(r'\bkiln_\w+', CORE_HEADER))
 
 
 def core_callbacks():
@@ -110,11 +110,11 @@ BASE = Library(
     headers={
         'AnimateBounds.h': None, 'AnimatedVisibility.h': None, 'Border.h': {'Border'}, 'BringIntoView.h': None, 'Dialog.h': {'DialogProperties', 'Dialog'},
         'Animate.h': {'AnimateFloatAsState', 'AnimateDpAsState', 'AnimateColorAsState', 'AnimateOffsetAsState', 'AnimateSizeAsState', 'AnimateRectAsState', 'AnimateIntAsState', 'AnimateIntOffsetAsState', 'AnimateIntSizeAsState'},
-        'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackLifecycle.h': None, 'CallbackStyle.h': None, 'CallbackText.h': None, 'CallbackTransition.h': None,
+        'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackInput.h': None, 'CallbackLayout.h': None, 'CallbackLifecycle.h': None, 'CallbackStyle.h': None, 'CallbackText.h': None, 'CallbackTransition.h': None,
         'MeshGradient.h': {'MeshGradientScope'}, 'PolygonShape.h': {'PolygonCornerRounding', 'PolygonShapeTransformScope'},
         'TextureAtlas.h': {'TextureAtlas', 'TextureAtlasScope'}, 'text/TextMeasurer.h': {'TextMeasurer', 'RememberTextMeasurer', 'DrawText'},
         'Gestures.h': {'Clickable', 'Toggleable', 'TriStateToggleable', 'Selectable', 'SelectableGroup', 'SoundEffectOnInteraction'},
-        'Insets.h': None, 'Scroll.h': {'Scrollable', 'ScrollableArea'}, 'Scrollable2D.h': {'RememberScrollable2DState', 'Scrollable2D'},
+        'Insets.h': None, 'Scroll.h': {'Scrollable', 'ScrollableArea', 'ClipScrollableContainer'}, 'Scrollable2D.h': {'RememberScrollable2DState', 'Scrollable2D'},
         'Image.h': {'Paint'}, 'text/BasicText.h': {'BasicText'}, 'Lighting.h': None,
         'Draggable.h': {'RememberDraggableState', 'Draggable', 'RememberDraggable2DState', 'Draggable2D'},
         'FlexBox.h': None, 'Flow.h': {'FlowRow', 'FlowColumn'}, 'Focus.h': None, 'FrameRate.h': None, 'Grid.h': None, 'Hover.h': None,
@@ -124,6 +124,7 @@ BASE = Library(
         'Lazy.h': {'AnimateItem', 'FillParentMaxSize', 'FillParentMaxWidth', 'FillParentMaxHeight'},
         'Magnifier.h': {'MagnifierMod'}, 'Marquee.h': None, 'Overscroll.h': None, 'Popup.h': None, 'ScreenModifiers.h': None,
         'Semantics.h': {'ProgressSemantics'}, 'Shadow.h': None, 'Snapping.h': None, 'Transformable.h': None,
+        'Draw.h': {'DrawToImageBitmap'}, 'text/handwriting/StylusHandwriting.h': {'HandwritingDetector', 'HandwritingHandler'},
         'text/BasicSecureTextField.h': None, 'text/TextAutoSize.h': {'TextAutoSize'},
         'text/BasicTextField.h': {'BasicTextField', 'BasicTextFieldOptions', 'LocalAutofillHighlightColor', 'BlockPlatformTextInput'},
         'text/Selection.h': {'SelectionState', 'RememberSelectionState', 'SelectionContainer', 'DisableSelection', 'TextSelectionColors', 'LocalTextSelectionColors'},
@@ -144,6 +145,13 @@ BASE = Library(
     rename={
         # Types.
         'FlexBoxConfigScope': 'flex_box_scope', 'FlexConfigScope': 'flex_scope', 'GridConfigurationScope': 'grid_scope', 'Draggable2DState': 'draggable_2d_state', 'Draggable2DOptions': 'draggable_2d_options',
+        'LazyItems': 'lazy_layout_items', 'fn_measure_scope_slot_scope_constraints_to_measure_result': 'fn_measure_slots',
+        'fn_measure_scope_lazy_measure_constraints_to_measure_result': 'fn_measure_items', 'fn_measure_scope_measurables_constraints_to_measure_result': 'fn_measure_children',
+        'fn_measure_scope_measurable_constraints_constraints_int_size_to_measure_result': 'fn_measure_approach', 'fn_kind_phase_offset': 'fn_interaction',
+        'fn_indirect_pointer_event_type_pointer_sample_list_to_bool': 'fn_indirect_pointer_event', 'fn_content_draw_scope_indication_state': 'fn_draw_indication',
+        'LayoutBy': 'layout_with', 'LayoutRules': 'layout_rules', 'PlaceWithLayer': 'placement_scope_place_with_layer', 'SubcomposeBy': ['subcompose_layout', 'subcompose_layout_with_state'],
+        'LazyLayoutBy': ['lazy_layout', 'lazy_layout_with_extras'], 'LazyExtras::Prefetch': ['prefetch', 'prefetch_measured'],
+        'NestedScrollBy': ['nested_scroll_by', 'nested_scroll_with'], 'ReceivesContent': 'receive_content', 'Indicates': 'indication', 'IndicationOf': 'indication_of', 'ApproachBy': 'approach_layout',
         'ContentScale': 'content_scaling', 'Scrollable2DState': 'scrollable_2d_state', 'Scrollable2DOptions': 'scrollable_2d_options', 'AnchoredDrag': 'anchored_drag_state',
         'DrawnLayer': 'graphics_layer', 'RememberDrawnLayer': 'remember_graphics_layer', 'ParticleData': 'particle', 'ParticleSystem': 'particles',
         'RememberParticleSystem': 'remember_particles', 'RememberAtlas': 'remember_texture_atlas', 'DrawCached': 'draw_with_cache',
@@ -151,7 +159,7 @@ BASE = Library(
         'TextureAtlasScope::AddSprite': ['add_sprite', None], 'ShowParticles': 'particles',
         'StateTransition': 'transition', 'RepeatingTransition': 'infinite_transition',
         'RememberStateTransition': 'remember_transition', 'RememberRepeatingTransition': 'remember_infinite_transition',
-        'RememberDeferredStateTransition': 'remember_deferred_transition', 'AnimateBoundsIn': 'animate_bounds',
+        'RememberDeferredStateTransition': 'remember_deferred_transition', 'AnimateBoundsIn': ['animate_bounds', 'animate_bounds_in_lookahead'],
         'StyleSlot': 'style_property', 'ElementStyleState': 'style_state', 'RememberElementStyleState': 'remember_style_state', 'CommonStyle': 'style',
         'StyleValuesScope': 'style_scope', 'LookScope': 'appearance_scope', 'RememberResolvedStyle': ['remember_resolved_style', 'remember_resolved_style_with_state'],
         # Settings: kiln_mod_<name>.
@@ -183,8 +191,8 @@ BASE = Library(
         'MakeSnapLayoutInfoProvider': ['snap_layout_info_provider_of', 'snap_layout_info_provider_of_grid'],
         'RememberSnapFlingBehavior': ['remember_snap_fling_behavior', 'remember_snap_fling_behavior_of_grid'],
         # Methods.
-        'FlexBoxConfigScope::AlignItems': ['align_items', 'align_items_to'], 'FlexBoxConfigScope::Gap': ['gap', 'gaps'],
-        'FlexConfigScope::AlignSelf': ['align_self', 'align_self_to'], 'FlexConfigScope::Basis': ['basis', 'basis_dp', 'basis_part'],
+        'FlexBoxConfigScope::AlignItems': ['align_items', 'align_items_to', 'align_items_by'], 'FlexBoxConfigScope::Gap': ['gap', 'gaps'],
+        'FlexConfigScope::AlignSelf': ['align_self', 'align_self_to', 'align_self_by'], 'FlexConfigScope::Basis': ['basis', 'basis_dp', 'basis_part'],
         'GridConfigurationScope::Column': ['column', 'column_fr', 'column_part', 'column_of'], 'GridConfigurationScope::Gap': ['gap', 'gaps'],
         'GridConfigurationScope::Row': ['row', 'row_fr', 'row_part', 'row_of'],
         # Callbacks.
@@ -279,6 +287,9 @@ RUST_POINTER_METHODS = {'is_null', 'offset', 'add', 'sub', 'read', 'write', 'rep
 # Names the crate has for these itself.
 RUST_OWN = {'Alignment', 'Arrangement', 'Modifier', 'Shape', 'TextFieldState', 'ScrollState', 'FocusRequester', 'TransitionState', 'TextStyle'}
 # Taken as the Rust types of handles.rs and scrolling.rs, or as raw pointers.
+# The core's own Rust types for what C gives a callback, or takes from it.
+RUST_GIVEN = {'kiln_draw_scope*': 'crate::DrawScope', 'kiln_measure_scope*': 'crate::MeasureScope', 'kiln_measurable*': 'crate::Measurable', 'kiln_placeable*': 'crate::Placeable',
+              'kiln_placement_scope*': 'crate::PlacementScope', 'kiln_measure_result*': 'crate::MeasureResult'}
 RUST_HANDLES = {'kiln_anim_spec', 'kiln_window_insets', 'kiln_image_bitmap', 'kiln_image_vector', 'kiln_rounded_polygon', 'kiln_annotated_string',
                 'kiln_interaction_source', 'kiln_lazy_list_state', 'kiln_lazy_grid_state', 'kiln_lazy_staggered_grid_state', 'kiln_pager_state',
                 'kiln_scrollable_state', 'kiln_scroll_indicator_state', 'kiln_nested_scroll_connection'}
@@ -911,6 +922,12 @@ class Generator:
         if k == 'kiln::ui::Measurable':
             return Mapping('kiln_measurable*', lambda e: f'*reinterpret_cast<kiln::ui::Measurable*>({e})',
                            lambda e, o: f'reinterpret_cast<kiln_measurable*>(&({e}))')
+        if k == 'kiln::ui::Placeable':
+            return Mapping('kiln_placeable*', lambda e: f'*reinterpret_cast<kiln::ui::Placeable*>({e})',
+                           lambda e, o: f'reinterpret_cast<kiln_placeable*>(&({e}))')
+        if k == 'kiln::ui::PlacementScope':
+            return Mapping('kiln_placement_scope*', lambda e: f'*reinterpret_cast<kiln::ui::PlacementScope*>({e})',
+                           lambda e, o: f'reinterpret_cast<kiln_placement_scope*>(&({e}))')
         if k == 'kiln::ui::Constraints':
             return Mapping('kiln_int_constraints', lambda e: f'kiln::capi::ToConstraints({e})', lambda e, o: f'kiln::capi::FromConstraints({e})')
         if k == 'kiln::ui::MeasureResult':
@@ -1292,6 +1309,7 @@ class Generator:
             cap = ', '.join(['obj'] * (not runs_in) + [f'a{i}' for i in range(len(params)) if f'a{i}' in ' '.join(cpp_args)])
             # By value, for they are used after this returns; what a handle points to stays where it is.
             body = [re.sub(r'^auto&& (a\d+) = \*(\w+)->ptr;$', r'auto* \1_ = \2->ptr;', b).replace('auto&& a', 'auto a') for b in body]
+            body = [re.sub(r'^auto (a\d+) = \*(reinterpret_cast<[^;]*);$', r'auto* \1_ = \2;', b) for b in body]
             for b in body:
                 m = re.match(r'auto\* (a\d+)_ = ', b)
                 if m:
@@ -1644,14 +1662,18 @@ class Generator:
         out.append('')
         for cb in sorted(self.callback_types.values(), key=lambda c: c.c):
             # A struct that is always there is given as a reference.
-            given = ['crate::DrawScope' if m.c == 'kiln_draw_scope*' else "crate::TextArg<'_>" if m.c == 'const char*' else f'&mut sys::{m.struct.c}' if m.struct and m.c == f'{m.struct.c}*' and not m.c.startswith('const')
+            given = [RUST_GIVEN[m.c] if m.c in RUST_GIVEN else "crate::TextArg<'_>" if m.c == 'const char*' else f'&mut sys::{m.struct.c}' if m.struct and m.c == f'{m.struct.c}*' and not m.c.startswith('const')
                      else f'&sys::{m.struct.c}' if m.struct and m.c == f'const {m.struct.c}*' and not re.match('std::(optional|shared_ptr)', canon(strip_ref(t)[0]) if not isinstance(t, str) else t)
                      else rty(m.c) for m, t in cb.args]
             args = ', '.join(f'a{i}: {t}' for i, t in enumerate(given))
             r = rty(cb.ret.c) if cb.ret else '()'
             if getattr(cb, 'ret_struct', None):
                 r = f'built sys::{cb.ret_struct.c}, {self.rust_path(cb.ret_struct.c)}'
-            elif r.startswith('*') and r.removeprefix('*const ').removeprefix('*mut ') != 'sys::kiln_measure_result':
+            elif cb.ret and cb.ret.c in RUST_GIVEN:
+                r = RUST_GIVEN[cb.ret.c]
+            elif cb.ret and cb.ret.c == 'kiln_key':
+                r = 'keyed'
+            elif r.startswith('*'):
                 r = 'kept ' + r
             out.append(f'crate::__kiln_callback!(sys::{cb.c}, ({args}) -> {r});')
         core = (Path(ROOT) / 'bindings/rust/kiln/src/lib.rs').read_text()
@@ -1759,12 +1781,13 @@ class Generator:
                     elif ret == 'const char*':
                         body[-1] = f'crate::from_c({body[-1]})'
                         rt = ' -> String'
-                    elif ret == 'const kiln_text_range*':
+                    elif ret in ('const kiln_text_range*', 'const kiln_offset*'):
                         body[-1] = f'{body[-1][:-2]}.as_ref() }}.copied()'
-                        rt = ' -> Option<sys::kiln_text_range>'
-                    elif ret == 'const kiln_alignment_line*':
-                        body[-1] = f'crate::AlignmentLine({body[-1]})'
-                        rt = ' -> crate::AlignmentLine'
+                        rt = f' -> Option<sys::{ret[6:-1]}>'
+                    elif ret == 'const kiln_alignment_line*' or ret in RUST_GIVEN:
+                        of = RUST_GIVEN.get(ret, 'crate::AlignmentLine')
+                        body[-1] = f'{of}({body[-1]})'
+                        rt = f' -> {of}'
                     elif ret == 'const kiln_image_bitmap*':
                         body[-1] = f'crate::ImageBitmap::keep({body[-1]})'
                         rt = ' -> Option<crate::ImageBitmap>'
@@ -1780,7 +1803,7 @@ class Generator:
                 text.append(f'{attr}{pub}fn {fname}{shown(gs)}({", ".join(decls)}){rt} {{ {" ".join(body)} }}')
             return text
 
-        settings, methods, rest, drawing, fields = [], {}, [], [], []
+        settings, methods, rest, drawing, fields, placing = [], {}, [], [], [], []
         for f in self.header_funcs:
             ret, name, params = parse(f[1])
             if params and params[0][1] == 'self' and f[0] in {h.c for h in self.handles.values()}:
@@ -1789,6 +1812,8 @@ class Generator:
                 methods.setdefault(f[0], []).extend(write(name, n, ret, params[1:], 'method'))
             elif params and params[0][0] == 'kiln_draw_scope*' and LIB.pre and not params[0][1] == 'self':
                 drawing += ['pub ' + m.replace('(self, ', '(self, ').replace(f'sys::{name}(self', f'sys::{name}(self.0') for m in write(name, ident(name[len(LIB.prefix):]), ret, params[1:], 'method')]
+            elif name.startswith('kiln_placement_scope_'):     # methods of lib.rs's PlacementScope
+                placing += ['pub ' + m.replace(f'sys::{name}(self', f'sys::{name}(self.0') for m in write(name, ident(name.removeprefix('kiln_placement_scope_')), ret, params[1:], 'method')]
             elif name.startswith('kiln_text_field_state_'):     # methods of lib.rs's TextFieldState
                 fields += ['pub ' + m.replace(f'sys::{name}(self', f'sys::{name}(self.0') for m in write(name, ident(name.removeprefix('kiln_text_field_state_')), ret, params[1:], 'method')]
             elif name.startswith('kiln_mod_') and LIB.pre:
@@ -1801,6 +1826,8 @@ class Generator:
                     'pub trait MoreSettings: Chain {', *('    ' + m for m in settings), '}', 'impl<T: Chain> MoreSettings for T {}', '']
         if fields:
             out += ['impl crate::TextFieldState {', *('    ' + m for m in fields), '}', '']
+        if placing:
+            out += ['impl crate::PlacementScope {', *('    ' + m for m in placing), '}', '']
         if drawing:
             out += ['/// Drawing with a [`crate::DrawPaint`] (any colour, blending and line), and text, meshes, painters and particles.', 'impl crate::DrawScope {', *('    ' + m for m in drawing), '}', '']
         out += [f'crate::__kiln_kept! {{ sys::{c}, {c}_keep, {c}_free }}' for c in self.kept()]
@@ -1987,7 +2014,7 @@ class Generator:
             if not args or not LIB.pre and '&' not in args and '<' not in args:
                 return m.group(0)
             bound = 'crate::elements::Shown' if ret == '()' else f'crate::elements::Answer<{ret[5:]}>' if ret.startswith('kept ') \
-                else f"Into<{ret.split(', ')[1]}>" if ret.startswith('built ') else None
+                else f"Into<{ret.split(', ')[1]}>" if ret.startswith('built ') else 'crate::ToKey' if ret == 'keyed' else None
             if bound:
                 ret = f'R{len(generics)}' if generics else 'R'
                 generics.append(f'{ret}: {bound}')
@@ -2000,7 +2027,7 @@ class Generator:
         structs = self.struct_fields()
         handles = {'kiln_text_field_state*': 'crate::TextFieldState', 'kiln_scroll_state*': 'crate::ScrollState',
                    'kiln_focus_requester*': 'crate::FocusRequester', 'kiln_transition_state*': 'crate::TransitionState',
-                   'const kiln_alignment_line*': 'crate::AlignmentLine', 'const kiln_modifier*': 'Modifier', 'kiln_draw_scope*': 'crate::DrawScope',
+                   'const kiln_alignment_line*': 'crate::AlignmentLine', 'const kiln_modifier*': 'Modifier', **RUST_GIVEN,
                    'const kiln_path*': '&crate::Path', 'kiln_path*': '&mut crate::Path'}
         constants = {e.c for e in self.enums.values()}
 
@@ -2403,7 +2430,7 @@ class Generator:
             ret, name, params = parse(decl)
             if group in handles and params and params[0][1] == 'self':
                 methods.setdefault(group, []).append((ret, name, params))
-            elif name not in BY_HAND and not name.startswith('kiln_text_field_state_'):    # methods of kilnpp.hpp's TextFieldState
+            elif name not in BY_HAND and not name.startswith(('kiln_text_field_state_', 'kiln_placement_scope_')):    # methods of kilnpp's TextFieldState and PlacementScope
                 free.append((ret, name, params))
         self.cpp_settings = []
         for f in [f for f in free if LIB.pre and f[1].startswith('kiln_mod_')]:
@@ -2427,6 +2454,10 @@ class Generator:
                 return 'kpp::ImageBitmap', f'kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>({expr}))'
             if r == 'const kiln_text_layout_result*':
                 return 'kpp::TextLayout', f'kpp::TextLayout({expr})'
+            if r == 'kiln_measurable*':
+                return 'kpp::Measurable', f'kpp::Measurable({expr})'
+            if r == 'const kiln_offset*':
+                return 'std::optional<kiln_offset>', f'kpp::detail::Opt({expr})'
             if r == 'const kiln_modifier*':
                 return 'kpp::Modifier', f'kpp::Modifier(const_cast<kiln_modifier*>({expr}))'
             return r, expr

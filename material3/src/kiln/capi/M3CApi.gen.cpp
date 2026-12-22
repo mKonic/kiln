@@ -731,8 +731,8 @@ int32_t CallCpp_kiln_m3_fn_to_int(void*);
 void CallCpp_kiln_fn_fn(void*, kiln_fn);
 [[maybe_unused]] kiln::Function<bool (long)> ToCpp_kiln_fn_long_to_bool(kiln_fn_long_to_bool f);
 bool CallCpp_kiln_fn_long_to_bool(void*, int64_t);
-[[maybe_unused]] kiln::Function<bool (int)> ToCpp_kiln_m3_fn_int_to_bool(kiln_m3_fn_int_to_bool f);
-bool CallCpp_kiln_m3_fn_int_to_bool(void*, int32_t);
+[[maybe_unused]] kiln::Function<bool (int)> ToCpp_kiln_fn_int_to_bool(kiln_fn_int_to_bool f);
+bool CallCpp_kiln_fn_int_to_bool(void*, int32_t);
 [[maybe_unused]] kiln::Function<void (const kiln::material3::ExposedDropdownMenuBoxScope &)> ToCpp_kiln_m3_fn_exposed_dropdown_menu_box_scope(kiln_m3_fn_exposed_dropdown_menu_box_scope f);
 [[maybe_unused]] kiln::Function<void (const kiln::material3::FloatingActionButtonMenuScope &)> ToCpp_kiln_m3_fn_floating_action_button_menu_scope(kiln_m3_fn_floating_action_button_menu_scope f);
 [[maybe_unused]] kiln::Function<kiln::ui::Color (float)> ToCpp_kiln_m3_fn_float_to_color(kiln_m3_fn_float_to_color f);
@@ -936,8 +936,8 @@ kiln::Function<bool (long)> ToCpp_kiln_fn_long_to_bool(kiln_fn_long_to_bool f) {
         return r;
     };
 }
-kiln::Function<bool (int)> ToCpp_kiln_m3_fn_int_to_bool(kiln_m3_fn_int_to_bool f) {
-    if (f.call == CallCpp_kiln_m3_fn_int_to_bool && !f.drop) return *static_cast<kiln::Function<bool (int)>*>(f.user);
+kiln::Function<bool (int)> ToCpp_kiln_fn_int_to_bool(kiln_fn_int_to_bool f) {
+    if (f.call == CallCpp_kiln_fn_int_to_bool && !f.drop) return *static_cast<kiln::Function<bool (int)>*>(f.user);
     auto o = kiln::capi::Own(f);
     if (!o) return {};
     return [o](int x0) -> bool {
@@ -1383,26 +1383,26 @@ bool CallCpp_kiln_fn_long_to_bool(void* u, int64_t a0) {
     kiln::capi::KeepTransient(std::move(kept));
     return c;
 }
-bool CallCpp_kiln_m3_fn_int_to_bool(void* u, int32_t a0) {
+bool CallCpp_kiln_fn_int_to_bool(void* u, int32_t a0) {
     using F = kiln::Function<bool (int)>;
     const auto r = (*static_cast<F*>(u))(a0);
     return bool(r);
 }
-[[maybe_unused]] kiln_m3_fn_int_to_bool FromCpp_kiln_m3_fn_int_to_bool(kiln::Function<bool (int)> fn) {
+[[maybe_unused]] kiln_fn_int_to_bool FromCpp_kiln_fn_int_to_bool(kiln::Function<bool (int)> fn) {
     using F = kiln::Function<bool (int)>;
-    kiln_m3_fn_int_to_bool c{};
+    kiln_fn_int_to_bool c{};
     if (!fn) return c;
     c.user = new F(std::move(fn));
-    c.call = CallCpp_kiln_m3_fn_int_to_bool;
+    c.call = CallCpp_kiln_fn_int_to_bool;
     c.drop = [](void* u) { delete static_cast<F*>(u); };
     return c;
 }
-[[maybe_unused]] kiln_m3_fn_int_to_bool Lend_kiln_m3_fn_int_to_bool(kiln::Function<bool (int)> fn) {
-    kiln_m3_fn_int_to_bool c{};
+[[maybe_unused]] kiln_fn_int_to_bool Lend_kiln_fn_int_to_bool(kiln::Function<bool (int)> fn) {
+    kiln_fn_int_to_bool c{};
     if (!fn) return c;
     auto kept = std::make_shared<kiln::Function<bool (int)>>(std::move(fn));
     c.user = kept.get();
-    c.call = CallCpp_kiln_m3_fn_int_to_bool;
+    c.call = CallCpp_kiln_fn_int_to_bool;
     kiln::capi::KeepTransient(std::move(kept));
     return c;
 }
@@ -12512,10 +12512,10 @@ KILN_API void kiln_m3_outlined_secure_text_field(kiln_key key, kiln_text_field_s
         kiln::capi::InGroup(key, [&] { kiln::material3::OutlinedSecureTextField(a0, a1, a2); });
     } KILN_CAPI_CATCH()
 }
-KILN_API kiln_m3_selectable_dates* kiln_m3_make_selectable_dates(kiln_key key, kiln_fn_long_to_bool is_selectable_date, kiln_m3_fn_int_to_bool is_selectable_year) {
+KILN_API kiln_m3_selectable_dates* kiln_m3_make_selectable_dates(kiln_key key, kiln_fn_long_to_bool is_selectable_date, kiln_fn_int_to_bool is_selectable_year) {
     KILN_CAPI_TRY {
         auto&& a0 = ToCpp_kiln_fn_long_to_bool(is_selectable_date);
-        auto&& a1 = ToCpp_kiln_m3_fn_int_to_bool(is_selectable_year);
+        auto&& a1 = ToCpp_kiln_fn_int_to_bool(is_selectable_year);
         std::optional<std::remove_cvref_t<decltype(kiln::material3::MakeSelectableDates(a0, a1))>> r;
         kiln::capi::InGroup(key, [&] { r.emplace(kiln::material3::MakeSelectableDates(a0, a1)); });
         auto* h8 = kiln::capi::NewTransient<kiln_m3_selectable_dates>();

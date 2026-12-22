@@ -366,6 +366,11 @@ pub trait Chain: Sized {
         let t = CStrBuf::new(id);
         self.__c(|m| unsafe { sys::kiln_mod_layout_id(m, t.ptr()) })
     }
+    /// In the room between the left, top, right and bottom ruler; `fit_inside(Ruler::insets(..))`: in the room the
+    /// system's insets leave, wherever the element is.
+    fn fit_inside(self, [l, t, r, b]: [crate::Ruler; 4]) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fit_inside(m, l.raw(), t.raw(), r.raw(), b.raw()) }) }
+    /// In the room between its bounds and the first of the rulers that leaves some.
+    fn fit_outside(self, [l, t, r, b]: [crate::Ruler; 4]) -> Self { self.__c(|m| unsafe { sys::kiln_mod_fit_outside(m, l.raw(), t.raw(), r.raw(), b.raw()) }) }
     fn test_tag(self, tag: &str) -> Self {
         let t = CStrBuf::new(tag);
         self.__c(|m| unsafe { sys::kiln_mod_test_tag(m, t.ptr()) })

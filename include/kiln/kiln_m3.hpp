@@ -169,7 +169,7 @@ namespace kpp::m3 {
         kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
         kiln_size viewport_size() const;
-        const kiln_offset* get_item_offset(int32_t index) const;
+        std::optional<kiln_offset> get_item_offset(int32_t index) const;
     private:
         kiln_m3_carousel_parallax_scroll_effect_layout_info_provider* m_H;
     };
@@ -691,7 +691,7 @@ namespace kpp::m3 {
     inline kpp::Modifier CarouselItemScope::mask_border(kpp::Modifier m, kiln_border_stroke border, const kiln_shape* shape) const { return kpp::Modifier(const_cast<kiln_modifier*>(kiln_m3_carousel_item_scope_mask_border(m_H, m, border, shape))); }
     inline const kiln_shape* CarouselItemScope::mask_shape(const kiln_shape* shape) const { return kiln_m3_carousel_item_scope_mask_shape(m_H, shape); }
     inline kiln_size CarouselParallaxScrollEffectLayoutInfoProvider::viewport_size() const { return kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_viewport_size(m_H); }
-    inline const kiln_offset* CarouselParallaxScrollEffectLayoutInfoProvider::get_item_offset(int32_t index) const { return kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_get_item_offset(m_H, index); }
+    inline std::optional<kiln_offset> CarouselParallaxScrollEffectLayoutInfoProvider::get_item_offset(int32_t index) const { return kpp::detail::Opt(kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_get_item_offset(m_H, index)); }
     inline int32_t CarouselState::current_item() const { return kiln_m3_carousel_state_current_item(m_H); }
     inline bool CarouselState::is_scroll_in_progress() const { return kiln_m3_carousel_state_is_scroll_in_progress(m_H); }
     inline void CarouselState::scroll_to_item(int32_t item) const { kiln_m3_carousel_state_scroll_to_item(m_H, item); }
@@ -5244,7 +5244,7 @@ namespace kpp::m3 {
     inline kiln_m3_text_field_colors outlined_text_field_defaults_tonal_colors(kpp::Key key = {}) { kiln_m3_text_field_colors o; kiln_m3_text_field_colors_init(&o); kiln_m3_outlined_text_field_defaults_tonal_colors(key, &o); return o; }
     inline kiln_fn_fn text_field_defaults_decorator(kiln_text_field_state* state = {}, kiln_interaction_source* interaction_source = {}, const kiln_m3_text_field_options* options = {}, kpp::Callback<kiln_fn> container = {}, kpp::Key key = {}) { return kiln_m3_text_field_defaults_decorator(key, state, interaction_source, options, container.release()); }
     inline kiln_fn_fn outlined_text_field_defaults_decorator(kiln_text_field_state* state = {}, kiln_interaction_source* interaction_source = {}, const kiln_m3_text_field_options* options = {}, kpp::Callback<kiln_fn> container = {}, kpp::Key key = {}) { return kiln_m3_outlined_text_field_defaults_decorator(key, state, interaction_source, options, container.release()); }
-    inline SelectableDates make_selectable_dates(kpp::Callback<kiln_fn_long_to_bool> is_selectable_date = {}, kpp::Callback<kiln_m3_fn_int_to_bool> is_selectable_year = {}, kpp::Key key = {}) { return SelectableDates(kiln_m3_make_selectable_dates(key, is_selectable_date.release(), is_selectable_year.release())); }
+    inline SelectableDates make_selectable_dates(kpp::Callback<kiln_fn_long_to_bool> is_selectable_date = {}, kpp::Callback<kiln_fn_int_to_bool> is_selectable_year = {}, kpp::Key key = {}) { return SelectableDates(kiln_m3_make_selectable_dates(key, is_selectable_date.release(), is_selectable_year.release())); }
     inline DatePickerState remember_date_picker_state(kiln_opt_i64 initial_selected_date_millis, kiln_opt_i64 initial_displayed_month_millis, const kiln_m3_int_range* year_range, kiln_m3_display_mode initial_display_mode, SelectableDates selectable_dates, kpp::Key key = {}) { return DatePickerState(kiln_m3_remember_date_picker_state(key, initial_selected_date_millis, initial_displayed_month_millis, year_range, initial_display_mode, selectable_dates)); }
     inline kiln_m3_date_picker_colors date_picker_defaults_colors(kpp::Key key = {}) { kiln_m3_date_picker_colors o; kiln_m3_date_picker_colors_init(&o); kiln_m3_date_picker_defaults_colors(key, &o); return o; }
     inline const kiln_shape* date_picker_defaults_shape(kpp::Key key = {}) { return kiln_m3_date_picker_defaults_shape(key); }

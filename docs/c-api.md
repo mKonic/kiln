@@ -614,6 +614,84 @@ void chip(std::string label, bool on) {
 A property is known by its name: the same name gives the same property. The values are there once the
 element is, not while it is first composed.
 
+## Layouts and input of your own
+
+`layout_with` takes the rules of a layout: how it measures, and how wide or high it wants to be when a
+parent asks. A child tells it numbers with `layout_number`:
+
+```rust
+use kiln::*;
+
+/// Its elements side by side, as wide as their share.
+fn shares() {
+    layout_with()
+        .rules(LayoutRules::new().measure(|s, children, c| {
+            let children: Vec<_> = (0..children.count()).map(|i| children.at(i)).collect();
+            let all: f32 = children.iter().map(|m| m.layout_number("share", 1)).sum();
+            let placed: Vec<_> = children.iter().map(|m| {
+                let width = (c.max_width as f32 * m.layout_number("share", 1) / all) as i32;
+                m.measure(sys::kiln_int_constraints { min_width: width, max_width: width, ..c })
+            }).collect();
+            let height = placed.iter().map(|p| p.height()).max().unwrap_or(0);
+            s.layout(c.max_width, height, move |p| {
+                let mut x = 0;
+                for child in &placed { p.place(*child, x, 0); x += child.width(); }
+            })
+        }))
+        .content(|| {
+            text("One").layout_number("share", 1);
+            text("Two").layout_number("share", 2);
+        });
+}
+
+/// The first 100 px of a scroll in it close it.
+fn closing(content: impl FnMut() + 'static) {
+    let closed = remember_state(0.0f32);
+    stack().nested_scroll_by(NestedScrolling::new().on_pre_scroll(move |available, _| {
+        let y = available.y.max(-100.0 - closed.get()).min(0.0);
+        closed.set(closed.get() + y);
+        sys::kiln_offset { x: 0.0, y }
+    })).content(content);
+}
+```
+
+```cpp
+#include <kiln/kilnpp.hpp>
+
+// A line as wide as the title turned out.
+void underlined() {
+    kpp::subcompose_layout([](kpp::MeasureScope s, kpp::SlotScope slots, kiln_int_constraints c) {
+        const auto title = slots.compose("title", [] { kpp::text("A title"); }).at(0).measure({ 0, c.max_width, 0, c.max_height });
+        const auto line = slots.compose("line", [] { kpp::spacer().background(0xff6750a4); }).at(0)
+                              .measure({ title.width(), title.width(), 4, 4 });
+        return s.layout(title.width(), title.height() + 4, [=](kpp::PlacementScope p) {
+            p.place(title, 0, 0);
+            p.place(line, 0, title.height());
+        });
+    });
+}
+
+// Takes the pictures that are dropped on it, or pasted into a field in it.
+void pictures(kpp::State<std::string> shown) {
+    kpp::stack().receive_content(kpp::ContentReceiving().on_receive([=](kpp::ReceivedContent content) {
+        for (int32_t i = 0; i < content.count(); ++i)
+            if (const auto uri = content.uri(i)) { shown.set(*uri); content.take(i); }
+    })).content([] { kpp::text("Drop a picture here"); });
+}
+```
+
+Also here:
+
+- **Layouts.** A measured layout can carry lines and rulers of its own (`.line`, `.ruler`), which others
+  align to; `fit_inside` keeps an element between rulers. `lazy_layout` composes only the items its
+  measuring asks for. In `lookahead_layout`, `approach_layout` and `animate_bounds_in_lookahead` move an
+  element to where it is going, and `on_rect_changed` tells where it is.
+- **Input.** `on_interactions` and `interaction_start` follow and make presses, hovers and drags;
+  `indication_of` draws what they look like. `remember_turn` lets one thing at a time change something.
+  `detect_indirect_drags` takes drags from a touch pad beside the screen.
+- **Scrolling.** `remember_scroll_animator` scrolls anything by an amount, and `remember_nested_scroller`
+  lets a component of your own scroll with its parents.
+
 ## Screens, data, pages and constraints
 
 What an app adds with a library of its own is there from C, kiln++ and Rust as well:

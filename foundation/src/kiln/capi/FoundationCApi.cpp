@@ -25,6 +25,7 @@
 #include "kiln/ui/Biometric.h"
 #include "kiln/ui/Location.h"
 #include "kiln/ui/Notifications.h"
+#include "kiln/ui/InsetsRulers.h"
 #include "kiln/work/Work.h"
 #include "kiln/glance/Glance.h"
 #include "kiln/ui/Sensors.h"
@@ -48,6 +49,7 @@
 #include "kiln/foundation/AndroidView.h"
 #include "kiln/foundation/AnimatedVisibility.h"
 #include "kiln/foundation/Border.h"
+#include "kiln/foundation/CallbackLayout.h"
 #include "kiln/foundation/Compose.h"
 #include "kiln/foundation/Draggable.h"
 #include "kiln/foundation/Gestures.h"
@@ -605,6 +607,14 @@ KILN_API kiln_shape* kiln_shape_cut_corners(float ts, float te, float be, float 
     using fd::CornerSize;
     return NewShape(fd::CutCorner(CornerSize::Of(ui::Dp(ts)), CornerSize::Of(ui::Dp(te)), CornerSize::Of(ui::Dp(be)), CornerSize::Of(ui::Dp(bs))));
 }
+KILN_API kiln_shape* kiln_shape_rounded_absolute(float tl, float tr, float br, float bl) {
+    using fd::CornerSize;
+    return NewShape(fd::AbsoluteRoundedCorner(CornerSize::Of(ui::Dp(tl)), CornerSize::Of(ui::Dp(tr)), CornerSize::Of(ui::Dp(br)), CornerSize::Of(ui::Dp(bl))));
+}
+KILN_API kiln_shape* kiln_shape_cut_absolute(float tl, float tr, float br, float bl) {
+    using fd::CornerSize;
+    return NewShape(fd::AbsoluteCutCorner(CornerSize::Of(ui::Dp(tl)), CornerSize::Of(ui::Dp(tr)), CornerSize::Of(ui::Dp(br)), CornerSize::Of(ui::Dp(bl))));
+}
 KILN_API kiln_shape* kiln_shape_retain(kiln_shape* s) { return Retain(s); }
 KILN_API void kiln_shape_release(kiln_shape* s) { Release(s); }
 
@@ -1091,6 +1101,15 @@ KILN_API kiln_modifier* kiln_mod_align_in_column(kiln_modifier* m, float bias) {
 KILN_API kiln_modifier* kiln_mod_match_parent_size(kiln_modifier* m) { MOD(fd::MatchParentSize(base)) }
 KILN_API const kiln_alignment_line* kiln_first_baseline(void) { return reinterpret_cast<const kiln_alignment_line*>(&ui::FirstBaseline); }
 KILN_API const kiln_alignment_line* kiln_last_baseline(void) { return reinterpret_cast<const kiln_alignment_line*>(&ui::LastBaseline); }
+KILN_API const kiln_alignment_line* kiln_alignment_line_named(const char* name, bool horizontal, bool last) {
+    TRY {
+        // Kept for good: a line is its address.
+        static auto& lines = *new std::map<std::tuple<std::string, bool, bool>, ui::AlignmentLine>();
+        const auto merge = last ? ui::AlignmentLine::Merge::Max : ui::AlignmentLine::Merge::Min;
+        const auto it = lines.try_emplace({ ToString(name), horizontal, last }, ui::AlignmentLine{ merge, horizontal }).first;
+        return reinterpret_cast<const kiln_alignment_line*>(&it->second);
+    } CATCH(nullptr)
+}
 KILN_API kiln_modifier* kiln_mod_align_by(kiln_modifier* m, const kiln_alignment_line* line) {
     if (!line) return kiln_mod_then(m, nullptr);
     MOD(fd::AlignBy(base, *reinterpret_cast<const ui::AlignmentLine*>(line)))
@@ -1509,6 +1528,16 @@ namespace {
     ui::Placeable* ToPl(kiln_placeable* p) { return reinterpret_cast<ui::Placeable*>(p); }
     const ui::Placeable* ToPl(const kiln_placeable* p) { return reinterpret_cast<const ui::Placeable*>(p); }
     ui::PlacementScope* ToPS(kiln_placement_scope* s) { return reinterpret_cast<ui::PlacementScope*>(s); }
+    const ui::Ruler& AnyRuler(const kiln_ruler* r) { return r->vertical ? static_cast<const ui::Ruler&>(*r->vertical) : *r->horizontal; }
+    // One of the other direction, or none, is one nobody provides.
+    ui::RectRulers Rulers(const kiln_ruler* l, const kiln_ruler* t, const kiln_ruler* r, const kiln_ruler* b) {
+        ui::RectRulers out;
+        if (l && l->vertical) out.left = *l->vertical;
+        if (t && t->horizontal) out.top = *t->horizontal;
+        if (r && r->vertical) out.right = *r->vertical;
+        if (b && b->horizontal) out.bottom = *b->horizontal;
+        return out;
+    }
 }
 KILN_API float kiln_measure_scope_density(const kiln_measure_scope* s) { return s ? ToMS(s)->density : 1; }
 KILN_API bool kiln_measure_scope_is_rtl(const kiln_measure_scope* s) { return s && ToMS(s)->Direction() == ui::LayoutDirection::Rtl; }
@@ -1525,6 +1554,19 @@ KILN_API kiln_measure_result* kiln_measure_scope_layout(kiln_measure_scope* s, i
         return r;
     } CATCH(nullptr)
 }
+KILN_API bool kiln_measure_scope_is_looking_ahead(const kiln_measure_scope* s) { return s && ToMS(s)->IsLookingAhead(); }
+KILN_API kiln_measure_result* kiln_measure_result_set_line(kiln_measure_result* r, const kiln_alignment_line* line, int32_t position) {
+    TRY { if (r && line) r->r.alignmentLines.emplace_back(reinterpret_cast<const ui::AlignmentLine*>(line), position); return r; } CATCH(r)
+}
+KILN_API kiln_measure_result* kiln_measure_result_set_ruler(kiln_measure_result* r, const kiln_ruler* ruler, float position) {
+    TRY {
+        if (r && ruler) r->r.rulers = [before = std::move(r->r.rulers), ruler = AnyRuler(ruler), position](ui::RulerScope& s) {
+            if (before) before(s);
+            s.Provides(ruler, position);
+        };
+        return r;
+    } CATCH(r)
+}
 KILN_API kiln_placeable* kiln_measurable_measure(kiln_measurable* m, kiln_int_constraints c) {
     TRY { return m ? reinterpret_cast<kiln_placeable*>(&ToMeas(m)->Measure(ToConstraints(c))) : nullptr; } CATCH(nullptr)
 }
@@ -1537,6 +1579,9 @@ KILN_API const char* kiln_measurable_layout_id(const kiln_measurable* m) {
     const std::string* id = fd::LayoutIdOf(*reinterpret_cast<const ui::Measurable*>(m));
     return id ? id->c_str() : nullptr;
 }
+KILN_API float kiln_measurable_layout_number(const kiln_measurable* m, const char* name, float fallback) {
+    TRY { return m ? fd::LayoutNumberOf(*reinterpret_cast<const ui::Measurable*>(m), ToString(name)).value_or(fallback) : fallback; } CATCH(fallback)
+}
 KILN_API int32_t kiln_placeable_width(const kiln_placeable* p) { return p ? ToPl(p)->Width() : 0; }
 KILN_API int32_t kiln_placeable_height(const kiln_placeable* p) { return p ? ToPl(p)->Height() : 0; }
 KILN_API int32_t kiln_placeable_get(kiln_placeable* p, const kiln_alignment_line* line) {
@@ -1546,6 +1591,71 @@ KILN_API int32_t kiln_placeable_get(kiln_placeable* p, const kiln_alignment_line
 KILN_API void kiln_place(kiln_placement_scope* s, kiln_placeable* p, int32_t x, int32_t y) { TRY { if (s && p) ToPS(s)->Place(*ToPl(p), x, y); } CATCH_VOID }
 KILN_API void kiln_place_relative(kiln_placement_scope* s, kiln_placeable* p, int32_t x, int32_t y) {
     TRY { if (s && p) ToPS(s)->PlaceRelative(*ToPl(p), x, y); } CATCH_VOID
+}
+KILN_API void kiln_place_at(kiln_placement_scope* s, kiln_placeable* p, int32_t x, int32_t y, float z) {
+    TRY { if (s && p) ToPS(s)->Place(*ToPl(p), x, y, z); } CATCH_VOID
+}
+KILN_API void kiln_placement_scope_scrolled(kiln_placement_scope* s, kiln_fn place) {
+    TRY { if (auto fn = Fn(place); fn && s) ToPS(s)->WithMotionFrameOfReferencePlacement(fn); } CATCH_VOID
+}
+KILN_API const kiln_layout_coordinates* kiln_placement_scope_coordinates(kiln_placement_scope* s) {
+    TRY {
+        const auto* c = s ? ToPS(s)->Coordinates() : nullptr;
+        return c ? TransientCoordinates(*c) : nullptr;
+    } CATCH(nullptr)
+}
+KILN_API const kiln_ruler* kiln_ruler_named(const char* name, bool vertical) {
+    TRY {
+        static auto& rulers = *new std::map<std::pair<std::string, bool>, kiln_ruler>();
+        const auto [it, made] = rulers.try_emplace({ ToString(name), vertical });
+        if (made) {
+            if (vertical) it->second.vertical.emplace();
+            else it->second.horizontal.emplace();
+        }
+        return &it->second;
+    } CATCH(nullptr)
+}
+KILN_API const kiln_ruler* kiln_window_insets_ruler(kiln_window_insets_type type, uint32_t side) {
+    TRY {
+        using R = ui::WindowInsetsRulers;
+        const R* of = nullptr;
+        switch (type) {
+        case KILN_INSETS_NONE: return nullptr;
+        case KILN_INSETS_SYSTEM_BARS: of = &R::SystemBars(); break;
+        case KILN_INSETS_STATUS_BARS: of = &R::StatusBars(); break;
+        case KILN_INSETS_NAVIGATION_BARS: of = &R::NavigationBars(); break;
+        case KILN_INSETS_CAPTION_BAR: of = &R::CaptionBar(); break;
+        case KILN_INSETS_IME: of = &R::Ime(); break;
+        case KILN_INSETS_DISPLAY_CUTOUT: of = &R::DisplayCutout(); break;
+        case KILN_INSETS_SAFE_DRAWING: of = &R::SafeDrawing(); break;
+        case KILN_INSETS_SAFE_GESTURES: of = &R::SafeGestures(); break;
+        case KILN_INSETS_SAFE_CONTENT: of = &R::SafeContent(); break;
+        case KILN_INSETS_SYSTEM_GESTURES: of = &R::SystemGestures(); break;
+        case KILN_INSETS_MANDATORY_SYSTEM_GESTURES: of = &R::MandatorySystemGestures(); break;
+        case KILN_INSETS_TAPPABLE_ELEMENT: of = &R::TappableElement(); break;
+        case KILN_INSETS_WATERFALL: of = &R::Waterfall(); break;
+        }
+        if (!of) return nullptr;
+        static auto& rulers = *new std::map<std::pair<int, uint32_t>, kiln_ruler>();
+        const auto [it, made] = rulers.try_emplace({ int(type), side });
+        if (made) {
+            const ui::RectRulers& r = of->Current();
+            if (side == KILN_SIDES_TOP) it->second.horizontal = r.top;
+            else if (side == KILN_SIDES_BOTTOM) it->second.horizontal = r.bottom;
+            else if (side == KILN_SIDES_RIGHT) it->second.vertical = r.right;
+            else it->second.vertical = r.left;
+        }
+        return &it->second;
+    } CATCH(nullptr)
+}
+KILN_API float kiln_placement_scope_ruler(kiln_placement_scope* s, const kiln_ruler* ruler, float fallback) {
+    TRY { return s && ruler ? ToPS(s)->Current(AnyRuler(ruler), fallback) : fallback; } CATCH(fallback)
+}
+KILN_API kiln_modifier* kiln_mod_fit_inside(kiln_modifier* m, const kiln_ruler* l, const kiln_ruler* t, const kiln_ruler* r, const kiln_ruler* b) {
+    MOD(fd::FitInside(base, Rulers(l, t, r, b)))
+}
+KILN_API kiln_modifier* kiln_mod_fit_outside(kiln_modifier* m, const kiln_ruler* l, const kiln_ruler* t, const kiln_ruler* r, const kiln_ruler* b) {
+    MOD(fd::FitOutside(base, Rulers(l, t, r, b)))
 }
 KILN_API void kiln_layout(kiln_key key, const kiln_modifier* m, kiln_fn content, kiln_fn_measure measure) {
     TRY {
@@ -3831,6 +3941,8 @@ KILN_API void kiln_pager_options_init(kiln_pager_options* o) {
     *o = {};
     o->size = sizeof(*o);
     o->user_scroll_enabled = true;
+    o->snap_pages = 1;
+    o->snap_threshold = 0.5f;
 }
 namespace {
     void Pager(bool horizontal, kiln_key key, const kiln_modifier* m, kiln_pager_state* state, const kiln_pager_options* in, kiln_fn_int page) {
@@ -3842,6 +3954,17 @@ namespace {
         po.beyondViewportPageCount = o.beyond_viewport_page_count;
         po.userScrollEnabled = o.user_scroll_enabled;
         po.reverseLayout = o.reverse_layout;
+        if (o.page_size > 0) po.pageSize = fd::PageSize::Fixed(ui::Dp(o.page_size));
+        if (auto own = Own(o.page_size_by))
+            po.pageSize = fd::PageSize::Custom([own](const ui::Density&, int available, int spacing) { CallbackScope cs; return own->f.call(own->f.user, available, spacing); });
+        po.snapPosition = o.snap_position == 1 ? fd::SnapPosition::Center() : o.snap_position == 2 ? fd::SnapPosition::End() : fd::SnapPosition::Start();
+        po.verticalAlignment = ui::AlignmentV{ o.cross_alignment };
+        po.horizontalAlignment = ui::AlignmentH{ o.cross_alignment };
+        if (auto own = Own(o.page_key)) po.key = [own](int i) { CallbackScope cs; return ToKey(own->f.call(own->f.user, i)); };
+        if (o.fling) po.flingBehavior = o.fling->fling;
+        else if (o.snap_pages != 1 || o.snap_threshold != 0.5f)
+            po.flingBehavior = fd::PagerFlingBehavior(*state->state, fd::PagerSnapDistance::AtMost(o.snap_pages > 0 ? o.snap_pages : INT32_MAX), o.snap_threshold);
+        if (o.nested_scroll) po.pageNestedScrollConnection = std::const_pointer_cast<ui::NestedScrollConnection>(std::static_pointer_cast<const ui::NestedScrollConnection>(o.nested_scroll->p));
         auto fn = Fn(page);
         if (!fn) fn = [](int) {};
         if (horizontal) fd::HorizontalPager(ToModifier(m), *state->state, fn, std::move(po), ToKey(key));

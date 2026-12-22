@@ -362,7 +362,6 @@ typedef struct kiln_m3_fn_float_to_dp { float (*call)(void* user, float a0); voi
 typedef struct kiln_m3_fn_floating_action_button_menu_scope { void (*call)(void* user, const kiln_m3_floating_action_button_menu_scope* a0); void* user; void (*drop)(void* user); } kiln_m3_fn_floating_action_button_menu_scope;
 typedef struct kiln_m3_fn_int_bool_bool { void (*call)(void* user, int32_t a0, bool a1, bool a2); void* user; void (*drop)(void* user); } kiln_m3_fn_int_bool_bool;
 typedef struct kiln_m3_fn_int_int_to_int { int32_t (*call)(void* user, int32_t a0, int32_t a1); void* user; void (*drop)(void* user); } kiln_m3_fn_int_int_to_int;
-typedef struct kiln_m3_fn_int_to_bool { bool (*call)(void* user, int32_t a0); void* user; void (*drop)(void* user); } kiln_m3_fn_int_to_bool;
 typedef struct kiln_m3_fn_int_to_string { const char* (*call)(void* user, int32_t a0); void* user; void (*drop)(void* user); } kiln_m3_fn_int_to_string;
 typedef struct kiln_m3_fn_measure_scope_measurable_constraints_tab_position_list_to_measure_result { kiln_measure_result* (*call)(void* user, kiln_measure_scope* a0, kiln_measurable* a1, kiln_int_constraints a2, const kiln_m3_tab_position_list* a3); void* user; void (*drop)(void* user); } kiln_m3_fn_measure_scope_measurable_constraints_tab_position_list_to_measure_result;
 typedef struct kiln_m3_fn_padding_values { void (*call)(void* user, kiln_padding a0); void* user; void (*drop)(void* user); } kiln_m3_fn_padding_values;
@@ -2698,7 +2697,7 @@ KILN_API void kiln_m3_outlined_text_field(kiln_key key, kiln_text_field_state* s
 KILN_API void kiln_m3_secure_text_field(kiln_key key, kiln_text_field_state* state, const kiln_modifier* modifier, const kiln_m3_secure_text_field_options* options);
 KILN_API void kiln_m3_outlined_secure_text_field(kiln_key key, kiln_text_field_state* state, const kiln_modifier* modifier, const kiln_m3_secure_text_field_options* options);
 /* DatePicker.h */
-KILN_API kiln_m3_selectable_dates* kiln_m3_make_selectable_dates(kiln_key key, kiln_fn_long_to_bool is_selectable_date, kiln_m3_fn_int_to_bool is_selectable_year);
+KILN_API kiln_m3_selectable_dates* kiln_m3_make_selectable_dates(kiln_key key, kiln_fn_long_to_bool is_selectable_date, kiln_fn_int_to_bool is_selectable_year);
 KILN_API kiln_m3_date_picker_state* kiln_m3_remember_date_picker_state(kiln_key key, kiln_opt_i64 initial_selected_date_millis, kiln_opt_i64 initial_displayed_month_millis, const kiln_m3_int_range* year_range, kiln_m3_display_mode initial_display_mode, kiln_m3_selectable_dates* selectable_dates);
 KILN_API void kiln_m3_date_picker_defaults_colors(kiln_key key, kiln_m3_date_picker_colors* out);
 KILN_API const kiln_shape* kiln_m3_date_picker_defaults_shape(kiln_key key);

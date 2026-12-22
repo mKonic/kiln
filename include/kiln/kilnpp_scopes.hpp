@@ -78,6 +78,16 @@ namespace kpp {
     };
     inline const kiln_alignment_line* first_baseline() { return kiln_first_baseline(); }
     inline const kiln_alignment_line* last_baseline() { return kiln_last_baseline(); }
+    // A line of your own, the same one for the same name; a layout around several that have it takes the last, or the first.
+    inline const kiln_alignment_line* horizontal_line(const char* name, bool last = false) { return kiln_alignment_line_named(name, true, last); }
+    inline const kiln_alignment_line* vertical_line(const char* name, bool last = false) { return kiln_alignment_line_named(name, false, last); }
+
+    // A line that a layout gives everything inside it, however deep (MeasureResult::ruler), read while placing.
+    // The same one for the same name; vertical: a distance from the left.
+    inline const kiln_ruler* vertical_ruler(const char* name) { return kiln_ruler_named(name, true); }
+    inline const kiln_ruler* horizontal_ruler(const char* name) { return kiln_ruler_named(name, false); }
+    // An edge of the system's insets: side KILN_SIDES_LEFT, _TOP, _RIGHT or _BOTTOM.
+    inline const kiln_ruler* insets_ruler(kiln_window_insets_type type, uint32_t side) { return kiln_window_insets_ruler(type, side); }
 
     class Measurable {
     public:
@@ -85,6 +95,8 @@ namespace kpp {
         operator kiln_measurable*() const { return m_M; }
         Placeable measure(kiln_int_constraints c) const { return kiln_measurable_measure(m_M, c); }
         std::optional<std::string> layout_id() const { return detail::Opt(kiln_measurable_layout_id(m_M)); }
+        // What the element says with layout_number.
+        float layout_number(const char* name, float fallback = 0) const { return kiln_measurable_layout_number(m_M, name, fallback); }
         // The size it wants when the other side is so long.
         int32_t min_intrinsic_width(int32_t height) const { return kiln_measurable_min_intrinsic_width(m_M, height); }
         int32_t max_intrinsic_width(int32_t height) const { return kiln_measurable_max_intrinsic_width(m_M, height); }
@@ -101,8 +113,33 @@ namespace kpp {
         void place(Placeable p, int32_t x, int32_t y) const { kiln_place(m_S, p, x, y); }
         // From the right in languages written from right to left.
         void place_relative(Placeable p, int32_t x, int32_t y) const { kiln_place_relative(m_S, p, x, y); }
+        // Over those with a lower z, whatever their order.
+        void place_at(Placeable p, int32_t x, int32_t y, float z) const { kiln_place_at(m_S, p, x, y, z); }
+        // In a layer of its own: block(GraphicsLayerParams&) turns, fades or scales it.
+        template<typename B> void place_with_layer(Placeable p, int32_t x, int32_t y, B&& block, float z = 0) const {
+            kiln_placement_scope_place_with_layer(m_S, p, x, y, fn<kiln_fn_graphics_layer_params>(std::forward<B>(block)), z);
+        }
+        // What `place` places is scrolled there: elements that animate their place do not follow it.
+        template<typename P> void scrolled(P&& place) const { kiln_placement_scope_scrolled(m_S, fn<kiln_fn>(std::forward<P>(place))); }
+        // The layout that is placing; NULL when it is not known yet. Reading it places again when it moves.
+        const kiln_layout_coordinates* coordinates() const { return kiln_placement_scope_coordinates(m_S); }
+        // Where the ruler is in this layout, px, or `fallback` when no layout around it has it.
+        float ruler(const kiln_ruler* ruler, float fallback) const { return kiln_placement_scope_ruler(m_S, ruler, fallback); }
     private:
         kiln_placement_scope* m_S;
+    };
+
+    // What a measure callback returns.
+    class MeasureResult {
+    public:
+        MeasureResult(kiln_measure_result* r) : m_R(r) {}
+        operator kiln_measure_result*() const { return m_R; }
+        // The layout has the line there, px.
+        MeasureResult line(const kiln_alignment_line* line, int32_t position) const { return kiln_measure_result_set_line(m_R, line, position); }
+        // Everything inside it finds the ruler there, px.
+        MeasureResult ruler(const kiln_ruler* ruler, float position) const { return kiln_measure_result_set_ruler(m_R, ruler, position); }
+    private:
+        kiln_measure_result* m_R;
     };
 
     class MeasureScope {
@@ -111,8 +148,10 @@ namespace kpp {
         operator kiln_measure_scope*() const { return m_S; }
         float density() const { return kiln_measure_scope_density(m_S); }
         bool is_rtl() const { return kiln_measure_scope_is_rtl(m_S); }
+        // This measure finds out where all will be; the one after it moves there (lookahead_layout).
+        bool is_looking_ahead() const { return kiln_measure_scope_is_looking_ahead(m_S); }
         // The callback's result: a size, and place(PlacementScope) to put what was measured.
-        template<typename P> kiln_measure_result* layout(int32_t width, int32_t height, P&& place) const {
+        template<typename P> MeasureResult layout(int32_t width, int32_t height, P&& place) const {
             return kiln_measure_scope_layout(m_S, width, height, fn<kiln_fn_place>(std::forward<P>(place)));
         }
     private:

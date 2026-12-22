@@ -22,9 +22,8 @@ crate::__kiln_callback!(sys::kiln_m3_fn_float_to_dp, (a0: f32) -> f32);
 crate::__kiln_callback!(sys::kiln_m3_fn_floating_action_button_menu_scope, (a0: &sys::kiln_m3_floating_action_button_menu_scope) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_int_bool_bool, (a0: i32, a1: bool, a2: bool) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_int_int_to_int, (a0: i32, a1: i32) -> i32);
-crate::__kiln_callback!(sys::kiln_m3_fn_int_to_bool, (a0: i32) -> bool);
 crate::__kiln_callback!(sys::kiln_m3_fn_int_to_string, (a0: i32) -> kept *const std::ffi::c_char);
-crate::__kiln_callback!(sys::kiln_m3_fn_measure_scope_measurable_constraints_tab_position_list_to_measure_result, (a0: *mut sys::kiln_measure_scope, a1: *mut sys::kiln_measurable, a2: sys::kiln_int_constraints, a3: *const sys::kiln_m3_tab_position_list) -> *mut sys::kiln_measure_result);
+crate::__kiln_callback!(sys::kiln_m3_fn_measure_scope_measurable_constraints_tab_position_list_to_measure_result, (a0: crate::MeasureScope, a1: crate::Measurable, a2: sys::kiln_int_constraints, a3: *const sys::kiln_m3_tab_position_list) -> crate::MeasureResult);
 crate::__kiln_callback!(sys::kiln_m3_fn_padding_values, (a0: sys::kiln_padding) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_range_slider_state, (a0: *mut sys::kiln_m3_range_slider_state) -> ());
 crate::__kiln_callback!(sys::kiln_m3_fn_sheet_value_to_bool, (a0: sys::kiln_m3_sheet_value) -> bool);
@@ -393,11 +392,11 @@ impl CarouselItemScopeMethods for *mut sys::kiln_m3_carousel_item_scope {
 /// What a `*mut sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider` can do.
 pub trait CarouselParallaxScrollEffectLayoutInfoProviderMethods: Copy {
     fn viewport_size(self) -> sys::kiln_size;
-    fn get_item_offset(self, index: i32) -> *const sys::kiln_offset;
+    fn get_item_offset(self, index: i32) -> Option<sys::kiln_offset>;
 }
 impl CarouselParallaxScrollEffectLayoutInfoProviderMethods for *mut sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider {
     fn viewport_size(self) -> sys::kiln_size { unsafe { sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_viewport_size(self) } }
-    fn get_item_offset(self, index: i32) -> *const sys::kiln_offset { unsafe { sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_get_item_offset(self, index) } }
+    fn get_item_offset(self, index: i32) -> Option<sys::kiln_offset> { unsafe { sys::kiln_m3_carousel_parallax_scroll_effect_layout_info_provider_get_item_offset(self, index).as_ref() }.copied() }
 }
 /// What a `*mut sys::kiln_m3_selectable_dates` can do.
 pub trait SelectableDatesMethods: Copy {
@@ -3123,7 +3122,7 @@ impl OutlinedSecureTextField {
     pub fn interaction_source(mut self, v: impl crate::Handle<sys::kiln_interaction_source>) -> Self { self.options.interaction_source = v.hold(&mut self.keep); self }
 }
 #[track_caller]
-pub fn make_selectable_dates(is_selectable_date: impl IntoCallback<sys::kiln_fn_long_to_bool>, is_selectable_year: impl IntoCallback<sys::kiln_m3_fn_int_to_bool>) -> *mut sys::kiln_m3_selectable_dates {
+pub fn make_selectable_dates(is_selectable_date: impl IntoCallback<sys::kiln_fn_long_to_bool>, is_selectable_year: impl IntoCallback<sys::kiln_fn_int_to_bool>) -> *mut sys::kiln_m3_selectable_dates {
     unsafe { sys::kiln_m3_make_selectable_dates(here(), is_selectable_date.into_callback(), is_selectable_year.into_callback()) }
 }
 #[track_caller]

@@ -298,6 +298,9 @@ KILN_API kiln_shape* kiln_shape_rounded_percent(float percent);
 KILN_API kiln_shape* kiln_shape_rounded_corners(float top_start, float top_end, float bottom_end, float bottom_start);
 KILN_API kiln_shape* kiln_shape_cut(float size_dp);
 KILN_API kiln_shape* kiln_shape_cut_corners(float top_start, float top_end, float bottom_end, float bottom_start);
+/* The same with corners that stay where they are when the text runs right to left. */
+KILN_API kiln_shape* kiln_shape_rounded_absolute(float top_left, float top_right, float bottom_right, float bottom_left);
+KILN_API kiln_shape* kiln_shape_cut_absolute(float top_left, float top_right, float bottom_right, float bottom_left);
 KILN_API kiln_shape* kiln_shape_retain(kiln_shape* shape);
 KILN_API void kiln_shape_release(kiln_shape* shape);
 
@@ -773,6 +776,9 @@ KILN_API kiln_modifier* kiln_mod_match_parent_size(kiln_modifier* m);
 typedef struct kiln_alignment_line kiln_alignment_line;
 KILN_API const kiln_alignment_line* kiln_first_baseline(void);
 KILN_API const kiln_alignment_line* kiln_last_baseline(void);
+/* A line of your own, the same one for the same name: a height in the element (horizontal), or a distance
+ * from its left. A layout around several that have it takes the last (or, without `last`, the first). */
+KILN_API const kiln_alignment_line* kiln_alignment_line_named(const char* name, bool horizontal, bool last);
 /* alignBy: a Row / Column child aligns on the line with its siblings that use the same line. */
 KILN_API kiln_modifier* kiln_mod_align_by(kiln_modifier* m, const kiln_alignment_line* line);
 /* paddingFrom: space so the line sits `before` from the top (start) and `after` from the bottom
@@ -977,6 +983,12 @@ KILN_API float kiln_measure_scope_density(const kiln_measure_scope* scope);   /*
 KILN_API bool kiln_measure_scope_is_rtl(const kiln_measure_scope* scope);
 /* layout(width, height) { place }: the result to return from the measure callback. */
 KILN_API kiln_measure_result* kiln_measure_scope_layout(kiln_measure_scope* scope, int32_t width, int32_t height, kiln_fn_place place);
+/* The layout says where a line is in it, or where a ruler is for all inside it, px. Give back the result. */
+KILN_API kiln_measure_result* kiln_measure_result_set_line(kiln_measure_result* result, const kiln_alignment_line* line, int32_t position);
+typedef struct kiln_ruler kiln_ruler;
+KILN_API kiln_measure_result* kiln_measure_result_set_ruler(kiln_measure_result* result, const kiln_ruler* ruler, float position);
+/* This measure finds out where all will be; the one after it moves there (kiln_lookahead_layout). */
+KILN_API bool kiln_measure_scope_is_looking_ahead(const kiln_measure_scope* scope);
 /* Each measurable is measured at most once per measure. */
 KILN_API kiln_placeable* kiln_measurable_measure(kiln_measurable* measurable, kiln_int_constraints constraints);
 KILN_API int32_t kiln_measurable_min_intrinsic_width(kiln_measurable* measurable, int32_t height);
@@ -984,6 +996,7 @@ KILN_API int32_t kiln_measurable_max_intrinsic_width(kiln_measurable* measurable
 KILN_API int32_t kiln_measurable_min_intrinsic_height(kiln_measurable* measurable, int32_t width);
 KILN_API int32_t kiln_measurable_max_intrinsic_height(kiln_measurable* measurable, int32_t width);
 KILN_API const char* kiln_measurable_layout_id(const kiln_measurable* measurable);   /* kiln_mod_layout_id's, or NULL */
+KILN_API float kiln_measurable_layout_number(const kiln_measurable* measurable, const char* name, float fallback);   /* kiln_mod_layout_number's */
 KILN_API int32_t kiln_placeable_width(const kiln_placeable* placeable);
 KILN_API int32_t kiln_placeable_height(const kiln_placeable* placeable);
 /* The line's position from the top-left, or INT32_MIN when the placeable has none. */
@@ -991,6 +1004,22 @@ KILN_API int32_t kiln_placeable_get(kiln_placeable* placeable, const kiln_alignm
 KILN_API void kiln_place(kiln_placement_scope* scope, kiln_placeable* placeable, int32_t x, int32_t y);
 /* placeRelative: x mirrored in RTL. */
 KILN_API void kiln_place_relative(kiln_placement_scope* scope, kiln_placeable* placeable, int32_t x, int32_t y);
+/* z: over those with a lower one, whatever their order (0). */
+KILN_API void kiln_place_at(kiln_placement_scope* scope, kiln_placeable* placeable, int32_t x, int32_t y, float z);
+/* What `place` places is scrolled there: elements that animate their place do not follow it. */
+KILN_API void kiln_placement_scope_scrolled(kiln_placement_scope* scope, kiln_fn place);
+/* The layout that is placing, or NULL when it is not known yet. Reading it places again when it moves. */
+KILN_API const kiln_layout_coordinates* kiln_placement_scope_coordinates(kiln_placement_scope* scope);
+/* Rulers: lines a layout gives to everything inside it, however deep, read while placing. A ruler of your
+ * own is the same one for the same name; a vertical one is a distance from the left. Never freed. */
+KILN_API const kiln_ruler* kiln_ruler_named(const char* name, bool vertical);
+/* One edge of the system's insets: side KILN_SIDES_LEFT, _TOP, _RIGHT or _BOTTOM. NULL for KILN_INSETS_NONE. */
+KILN_API const kiln_ruler* kiln_window_insets_ruler(kiln_window_insets_type type, uint32_t side);
+KILN_API float kiln_placement_scope_ruler(kiln_placement_scope* scope, const kiln_ruler* ruler, float fallback);
+/* fitInside: the element takes the room between four rulers (where it has bounded room, else it is centred on
+ * it). fitOutside: the room between its bounds and the first of them that leaves some. */
+KILN_API kiln_modifier* kiln_mod_fit_inside(kiln_modifier* m, const kiln_ruler* left, const kiln_ruler* top, const kiln_ruler* right, const kiln_ruler* bottom);
+KILN_API kiln_modifier* kiln_mod_fit_outside(kiln_modifier* m, const kiln_ruler* left, const kiln_ruler* top, const kiln_ruler* right, const kiln_ruler* bottom);
 /* Layout: content's children measured and placed by `measure`. */
 KILN_API void kiln_layout(kiln_key key, const kiln_modifier* modifier, kiln_fn content, kiln_fn_measure measure);
 KILN_API kiln_modifier* kiln_mod_layout(kiln_modifier* m, kiln_fn_layout_modifier measure);
@@ -2187,6 +2216,8 @@ KILN_API int32_t kiln_pager_state_settled_page(const kiln_pager_state* state);
 KILN_API float kiln_pager_state_current_page_offset_fraction(const kiln_pager_state* state);
 KILN_API void kiln_pager_state_animate_scroll_to_page(kiln_pager_state* state, int32_t page, kiln_fn done);
 KILN_API void kiln_pager_state_scroll_to_page(kiln_pager_state* state, int32_t page, kiln_fn done);
+/* Px, from the room there is and the spacing between pages. */
+typedef struct kiln_fn_page_size { int32_t (*call)(void* user, int32_t available, int32_t spacing); void* user; void (*drop)(void* user); } kiln_fn_page_size;
 typedef struct kiln_pager_options {
     size_t size;
     kiln_padding content_padding;
@@ -2194,6 +2225,15 @@ typedef struct kiln_pager_options {
     int32_t beyond_viewport_page_count;   /* 0 */
     bool user_scroll_enabled;      /* true */
     bool reverse_layout;           /* false */
+    float page_size;               /* dp; 0: the pager's own size */
+    kiln_fn_page_size page_size_by;   /* instead */
+    int32_t snap_position;         /* where the current page rests: 0 start, 1 centre, 2 end */
+    int32_t snap_pages;            /* how many pages one fling may go: 1; 0: any number */
+    float snap_threshold;          /* the part of a page a slow drag must pass to go on: 0.5 */
+    float cross_alignment;         /* pages smaller than the pager: -1 top or start, 0 centre, 1 */
+    kiln_fn_item_key page_key;     /* what keeps a page's state when it moves */
+    const kiln_fling_behavior* fling;   /* instead of snapping to a page */
+    const kiln_nested_scroll_connection* nested_scroll;   /* instead of the one that settles the pager before pages scroll */
 } kiln_pager_options;
 KILN_API void kiln_pager_options_init(kiln_pager_options* options);
 KILN_API void kiln_horizontal_pager(kiln_key key, const kiln_modifier* modifier, kiln_pager_state* state,

@@ -84,6 +84,7 @@ namespace kpp {
         };
         inline const char* Nz(const char* s) { return s ? s : ""; }
         inline std::optional<std::string> Opt(const char* s) { return s ? std::optional<std::string>(s) : std::nullopt; }
+        inline std::optional<kiln_offset> Opt(const kiln_offset* o) { return o ? std::optional<kiln_offset>(*o) : std::nullopt; }
     }
 
     // fn<kiln_fn_bool>([](bool v) { ... }): kiln owns the copy and destroys it when done with it.
@@ -202,6 +203,13 @@ namespace kpp {
         inline Shape cut(float dp) { return Shape::adopt(kiln_shape_cut(dp)); }
         inline Shape cut(float topStart, float topEnd, float bottomEnd, float bottomStart) {
             return Shape::adopt(kiln_shape_cut_corners(topStart, topEnd, bottomEnd, bottomStart));
+        }
+        // The same corners whichever way the text runs.
+        inline Shape rounded_absolute(float topLeft, float topRight, float bottomRight, float bottomLeft) {
+            return Shape::adopt(kiln_shape_rounded_absolute(topLeft, topRight, bottomRight, bottomLeft));
+        }
+        inline Shape cut_absolute(float topLeft, float topRight, float bottomRight, float bottomLeft) {
+            return Shape::adopt(kiln_shape_cut_absolute(topLeft, topRight, bottomRight, bottomLeft));
         }
         inline Shape from_polygon(const kiln_rounded_polygon* p, int32_t startAngle = 0) { return Shape::adopt(kiln_shape_from_polygon(p, startAngle)); }
     }

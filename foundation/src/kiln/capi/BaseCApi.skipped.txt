@@ -9,8 +9,6 @@ kiln::foundation::BringIntoViewRequester::Remove: parameter n: pointer ui::Modif
 kiln::foundation::Crossfade: parameter transition: type kiln::foundation::Transition<unsigned long>
 kiln::foundation::Dialog: parameter onBack: type kiln::rt::Task<void>
 kiln::foundation::Draggable2DState::Drag: parameter block: type kiln::rt::Task<void>
-kiln::foundation::FlexBoxConfigScope::AlignItems: parameter block: type kiln::ui::Placeable
-kiln::foundation::FlexConfigScope::AlignSelf: parameter block: type kiln::ui::Placeable
 kiln::foundation::GridConfigurationScope::Columns: parameter specs: type std::initializer_list<kiln::foundation::GridTrackSize>
 kiln::foundation::GridConfigurationScope::Rows: parameter specs: type std::initializer_list<kiln::foundation::GridTrackSize>
 kiln::foundation::GridItem: parameter rows: type std::pair<int, int>

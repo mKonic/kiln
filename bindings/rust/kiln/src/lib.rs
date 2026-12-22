@@ -177,6 +177,18 @@ macro_rules! __kiln_callback {
         }
         $crate::__kiln_callback!(@release $c);
     };
+    // Returning a key: anything that makes one.
+    ($c:ty, ($($a:ident: $t:ty),*) -> keyed) => {
+        impl<F: FnMut($($t),*) -> R + 'static, R: $crate::ToKey> $crate::IntoCallback<$c> for F {
+            fn into_callback(self) -> $c {
+                unsafe extern "C" fn call<F: FnMut($($t),*) -> R, R: $crate::ToKey>(u: *mut ::std::ffi::c_void, $($a: $t),*) -> $crate::sys::kiln_key {
+                    $crate::__guard(|| unsafe { (*(u as *mut (F, Option<()>))).0($($a),*).to_key() })
+                }
+                $crate::__kiln_callback!(@make $c, self, call::<F, R> as unsafe extern "C" fn(*mut ::std::ffi::c_void, $($t),*) -> $crate::sys::kiln_key, (F, Option<()>))
+            }
+        }
+        $crate::__kiln_callback!(@release $c);
+    };
     (@make $c:ty, $f:expr, $call:expr, $state:ty) => { {
         unsafe extern "C" fn drop_it<S>(u: *mut ::std::ffi::c_void) {
             drop(unsafe { Box::from_raw(u as *mut S) })
@@ -223,6 +235,7 @@ __kiln_callback!(sys::kiln_fn_alarm, (name: *const std::ffi::c_char, payload: *c
 __kiln_callback!(sys::kiln_fn_worker, (name: *const std::ffi::c_char, input: *const std::ffi::c_char, attempt: i32, done: *mut sys::kiln_work_done) -> ());
 __kiln_callback!(sys::kiln_fn_biometric, (ok: bool, code: i32, msg: *const std::ffi::c_char) -> ());
 __kiln_callback!(sys::kiln_fn_int, (v: i32) -> ());
+__kiln_callback!(sys::kiln_fn_page_size, (available: i32, spacing: i32) -> i32);
 // Texts come as `&str`.
 impl<F: FnMut(&str) -> R + 'static, R: elements::Shown> IntoCallback<sys::kiln_fn_str> for F {
     fn into_callback(self) -> sys::kiln_fn_str {
@@ -381,6 +394,11 @@ pub struct AlignmentLine(pub *const sys::kiln_alignment_line);
 impl AlignmentLine {
     pub fn first_baseline() -> Self { AlignmentLine(unsafe { sys::kiln_first_baseline() }) }
     pub fn last_baseline() -> Self { AlignmentLine(unsafe { sys::kiln_last_baseline() }) }
+    /// A line of your own at a height in the element, the same one for the same name. A layout around several
+    /// that have it takes the last, or the first.
+    pub fn horizontal(name: &str, last: bool) -> Self { let n = CStrBuf::new(name); AlignmentLine(unsafe { sys::kiln_alignment_line_named(n.ptr(), true, last) }) }
+    /// One at a distance from its left.
+    pub fn vertical(name: &str, last: bool) -> Self { let n = CStrBuf::new(name); AlignmentLine(unsafe { sys::kiln_alignment_line_named(n.ptr(), false, last) }) }
 }
 
 // --- Refcounted handles ---------------------------------------------------------------------
@@ -393,6 +411,20 @@ impl Shape {
     pub fn rounded(dp: f32) -> Self { Shape(unsafe { sys::kiln_shape_rounded(dp) }) }
     pub fn rounded_percent(p: f32) -> Self { Shape(unsafe { sys::kiln_shape_rounded_percent(p) }) }
     pub fn cut(dp: f32) -> Self { Shape(unsafe { sys::kiln_shape_cut(dp) }) }
+    /// The corners from the top start clockwise, dp.
+    pub fn rounded_corners(top_start: impl Num, top_end: impl Num, bottom_end: impl Num, bottom_start: impl Num) -> Self {
+        Shape(unsafe { sys::kiln_shape_rounded_corners(top_start.num(), top_end.num(), bottom_end.num(), bottom_start.num()) })
+    }
+    pub fn cut_corners(top_start: impl Num, top_end: impl Num, bottom_end: impl Num, bottom_start: impl Num) -> Self {
+        Shape(unsafe { sys::kiln_shape_cut_corners(top_start.num(), top_end.num(), bottom_end.num(), bottom_start.num()) })
+    }
+    /// The corners from the top left clockwise, dp: the same whichever way the text runs.
+    pub fn rounded_absolute(top_left: impl Num, top_right: impl Num, bottom_right: impl Num, bottom_left: impl Num) -> Self {
+        Shape(unsafe { sys::kiln_shape_rounded_absolute(top_left.num(), top_right.num(), bottom_right.num(), bottom_left.num()) })
+    }
+    pub fn cut_absolute(top_left: impl Num, top_right: impl Num, bottom_right: impl Num, bottom_left: impl Num) -> Self {
+        Shape(unsafe { sys::kiln_shape_cut_absolute(top_left.num(), top_right.num(), bottom_right.num(), bottom_left.num()) })
+    }
     pub fn raw(&self) -> *const sys::kiln_shape { self.0 }
 }
 impl Clone for Shape { fn clone(&self) -> Self { Shape(unsafe { sys::kiln_shape_retain(self.0) }) } }
@@ -429,12 +461,13 @@ impl StateValue for f64 {
     fn get(h: *mut Self::Handle) -> f64 { unsafe { sys::kiln_state_f64_get(h) } }
     fn set(h: *mut Self::Handle, v: f64) { unsafe { sys::kiln_state_f64_set(h, v) } }
 }
-impl StateValue for i32 {
+macro_rules! whole_number_states { ($($t:ty),*) => { $(impl StateValue for $t {
     type Handle = sys::kiln_state_i64;
-    fn remember(k: sys::kiln_key, v: i32, s: bool) -> *mut Self::Handle { i64::remember(k, v as i64, s) }
-    fn get(h: *mut Self::Handle) -> i32 { i64::get(h) as i32 }
-    fn set(h: *mut Self::Handle, v: i32) { i64::set(h, v as i64) }
-}
+    fn remember(k: sys::kiln_key, v: $t, s: bool) -> *mut Self::Handle { i64::remember(k, v as i64, s) }
+    fn get(h: *mut Self::Handle) -> $t { i64::get(h) as $t }
+    fn set(h: *mut Self::Handle, v: $t) { i64::set(h, v as i64) }
+})* } }
+whole_number_states!(i32, u32, u64, usize);
 impl StateValue for f32 {
     type Handle = sys::kiln_state_f64;
     fn remember(k: sys::kiln_key, v: f32, s: bool) -> *mut Self::Handle { f64::remember(k, v as f64, s) }
@@ -596,17 +629,48 @@ pub fn animate_color_with(target: sys::kiln_color, spec: impl Handle<sys::kiln_a
     unsafe { sys::kiln_animate_color(here(), target, spec.hold(&mut keep)) }
 }
 /// A measure pass (px); only valid inside the measure callback.
+#[derive(Clone, Copy)]
+#[repr(transparent)]
 pub struct MeasureScope(*mut sys::kiln_measure_scope);
 /// What a measure callback returns.
+#[repr(transparent)]
 pub struct MeasureResult(*mut sys::kiln_measure_result);
+impl MeasureResult {
+    /// The layout has `line` at `position`, px.
+    pub fn line(self, line: AlignmentLine, position: i32) -> Self { MeasureResult(unsafe { sys::kiln_measure_result_set_line(self.0, line.0, position) }) }
+    /// Everything inside it finds `ruler` at `position`, px.
+    pub fn ruler(self, ruler: Ruler, position: impl elements::Num) -> Self { MeasureResult(unsafe { sys::kiln_measure_result_set_ruler(self.0, ruler.0, position.num()) }) }
+}
+/// A line that a layout gives everything inside it, however deep ([`MeasureResult::ruler`]), read while placing.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Ruler(*const sys::kiln_ruler);
+impl Ruler {
+    pub fn raw(self) -> *const sys::kiln_ruler { self.0 }
+    /// A distance from the left. The same ruler for the same name.
+    pub fn vertical(name: &str) -> Ruler { let n = CStrBuf::new(name); Ruler(unsafe { sys::kiln_ruler_named(n.ptr(), true) }) }
+    /// A distance from the top.
+    pub fn horizontal(name: &str) -> Ruler { let n = CStrBuf::new(name); Ruler(unsafe { sys::kiln_ruler_named(n.ptr(), false) }) }
+    /// For a side that `fit_inside` leaves alone.
+    pub fn none() -> Ruler { Ruler(std::ptr::null()) }
+    /// The left, top, right and bottom edge of the system's insets, for `fit_inside`.
+    pub fn insets(of: sys::kiln_window_insets_type) -> [Ruler; 4] {
+        [sys::KILN_SIDES_LEFT, sys::KILN_SIDES_TOP, sys::KILN_SIDES_RIGHT, sys::KILN_SIDES_BOTTOM].map(|side| Ruler(unsafe { sys::kiln_window_insets_ruler(of, side) }))
+    }
+}
 #[derive(Clone, Copy)]
+#[repr(transparent)]
 pub struct Measurable(*mut sys::kiln_measurable);
 #[derive(Clone, Copy)]
+#[repr(transparent)]
 pub struct Placeable(*mut sys::kiln_placeable);
+#[derive(Clone, Copy)]
+#[repr(transparent)]
 pub struct PlacementScope(*mut sys::kiln_placement_scope);
 impl MeasureScope {
     pub fn density(&self) -> f32 { unsafe { sys::kiln_measure_scope_density(self.0) } }
     pub fn is_rtl(&self) -> bool { unsafe { sys::kiln_measure_scope_is_rtl(self.0) } }
+    /// This measure finds out where all will be; the one after it moves there ([`lookahead_layout`]).
+    pub fn is_looking_ahead(&self) -> bool { unsafe { sys::kiln_measure_scope_is_looking_ahead(self.0) } }
     /// layout(width, height) { place }.
     pub fn layout(&self, width: i32, height: i32, mut place: impl FnMut(&PlacementScope) + 'static) -> MeasureResult {
         let c = move |s: *mut sys::kiln_placement_scope| place(&PlacementScope(s));
@@ -618,6 +682,11 @@ impl Measurable {
     pub fn layout_id(&self) -> Option<String> {
         let p = unsafe { sys::kiln_measurable_layout_id(self.0) };
         if p.is_null() { None } else { Some(crate::from_c(p)) }
+    }
+    /// What the element says with `layout_number`.
+    pub fn layout_number(&self, name: &str, fallback: impl elements::Num) -> f32 {
+        let n = CStrBuf::new(name);
+        unsafe { sys::kiln_measurable_layout_number(self.0, n.ptr(), fallback.num()) }
     }
 }
 /// The size it wants when the other side is so long, px.
@@ -636,6 +705,17 @@ impl Placeable {
 impl PlacementScope {
     pub fn place(&self, p: Placeable, x: i32, y: i32) { unsafe { sys::kiln_place(self.0, p.0, x, y) } }
     pub fn place_relative(&self, p: Placeable, x: i32, y: i32) { unsafe { sys::kiln_place_relative(self.0, p.0, x, y) } }
+    /// Over those with a lower `z`, whatever their order.
+    pub fn place_at(&self, p: Placeable, x: i32, y: i32, z: impl elements::Num) { unsafe { sys::kiln_place_at(self.0, p.0, x, y, z.num()) } }
+    /// What `place` places is scrolled there: elements that animate their place do not follow it.
+    pub fn scrolled(&self, place: impl FnMut() + 'static) { unsafe { sys::kiln_placement_scope_scrolled(self.0, place.into_callback()) } }
+    /// The layout that is placing; `None` when it is not known yet. Reading it places again when it moves.
+    pub fn coordinates(&self) -> Option<LayoutCoordinates> {
+        let c = unsafe { sys::kiln_placement_scope_coordinates(self.0) };
+        (!c.is_null()).then_some(LayoutCoordinates(c))
+    }
+    /// Where `ruler` is in this layout, px, or `fallback` when no layout around it has it.
+    pub fn ruler(&self, ruler: Ruler, fallback: impl elements::Num) -> f32 { unsafe { sys::kiln_placement_scope_ruler(self.0, ruler.0, fallback.num()) } }
 }
 /// Opens it and gives a file descriptor that is yours to close, or `None`. `mode`: "r", "w", "rw".
 pub fn open_content(uri: &str, mode: &str) -> Option<i32> {

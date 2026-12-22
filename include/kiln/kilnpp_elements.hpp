@@ -319,6 +319,13 @@ namespace kpp {
         // f(MeasureScope, Measurable, kiln_int_constraints) -> MeasureScope::layout(..) measures and places what it wraps.
         R measured_by(Callback<kiln_fn_layout_modifier> f) const { return on(kiln_mod_layout(m(), f.release())); }
         R layout_id(Str id) const { return on(kiln_mod_layout_id(m(), id.c_str())); }
+        // In the room between four rulers, and beside them.
+        R fit_inside(const kiln_ruler* left, const kiln_ruler* top, const kiln_ruler* right, const kiln_ruler* bottom) const { return on(kiln_mod_fit_inside(m(), left, top, right, bottom)); }
+        R fit_outside(const kiln_ruler* left, const kiln_ruler* top, const kiln_ruler* right, const kiln_ruler* bottom) const { return on(kiln_mod_fit_outside(m(), left, top, right, bottom)); }
+        // In the room the system's insets leave, wherever the element is.
+        R fit_inside(kiln_window_insets_type insets) const {
+            return fit_inside(insets_ruler(insets, KILN_SIDES_LEFT), insets_ruler(insets, KILN_SIDES_TOP), insets_ruler(insets, KILN_SIDES_RIGHT), insets_ruler(insets, KILN_SIDES_BOTTOM));
+        }
         R test_tag(Str tag) const { return on(kiln_mod_test_tag(m(), tag.c_str())); }
         // What a screen reader says for it.
         R describe(Str description) const { return on(kiln_mod_content_description(m(), description.c_str())); }
@@ -885,6 +892,27 @@ namespace kpp {
             Pager& keep_ready(int32_t pages) { m_O.beyond_viewport_page_count = pages; return *this; }
             Pager& scrollable(bool by_touch) { m_O.user_scroll_enabled = by_touch; return *this; }
             Pager& reversed(bool on = true) { m_O.reverse_layout = on; return *this; }
+            // Pages so long, dp, instead of as long as the pager; or as size(available, spacing) says, px.
+            Pager& page_size(float dp) { m_O.page_size = dp; return *this; }
+            template<typename F> requires std::is_invocable_r_v<int32_t, F, int32_t, int32_t> Pager& page_size(F&& size) {
+                detail::put(m_O.page_size_by, Callback<kiln_fn_page_size>(std::forward<F>(size)));
+                return *this;
+            }
+            // Where the current page rests: 0 the start, 1 the centre, 2 the end.
+            Pager& snap_position(int32_t position) { m_O.snap_position = position; return *this; }
+            // How many pages one fling may go (0: any number), and the part of a page a slow drag must pass to go on.
+            Pager& snap(int32_t pages, float threshold = 0.5f) { m_O.snap_pages = pages; m_O.snap_threshold = threshold; return *this; }
+            // Pages smaller than the pager across: -1 at the top or start, 0 in the middle, 1.
+            Pager& align_pages(float bias) { m_O.cross_alignment = bias; return *this; }
+            // key(page): what keeps a page's state when it moves.
+            template<typename K> Pager& page_key(K&& key) {
+                detail::put(m_O.page_key, Callback<kiln_fn_item_key>([f = std::forward<K>(key)](int32_t i) mutable -> kiln_key { return Key(f(i)); }));
+                return *this;
+            }
+            // How a fling goes on, instead of onto a page.
+            Pager& fling(const kiln_fling_behavior* fling) { m_O.fling = fling; return *this; }
+            // What scrolls inside a page tells this, instead of what settles the pager first.
+            Pager& page_nested_scroll(const kiln_nested_scroll_connection* connection) { m_O.nested_scroll = connection; return *this; }
         private:
             kiln_pager_state* m_State;
             kiln_fn_int m_Page;

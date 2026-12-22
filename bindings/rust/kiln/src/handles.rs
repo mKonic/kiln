@@ -179,14 +179,6 @@ impl WindowInsets {
 }
 
 impl Shape {
-    /// Round corners of their own, dp.
-    pub fn rounded_corners(top_start: f32, top_end: f32, bottom_end: f32, bottom_start: f32) -> Self {
-        Shape(unsafe { sys::kiln_shape_rounded_corners(top_start, top_end, bottom_end, bottom_start) })
-    }
-    /// Cut corners of their own, dp.
-    pub fn cut_corners(top_start: f32, top_end: f32, bottom_end: f32, bottom_start: f32) -> Self {
-        Shape(unsafe { sys::kiln_shape_cut_corners(top_start, top_end, bottom_end, bottom_start) })
-    }
     /// A polygon (`material3::shapes`), turned by so many degrees.
     pub fn polygon(polygon: impl Handle<sys::kiln_rounded_polygon>, turned: i32) -> Self {
         let mut keep = Keep::default();

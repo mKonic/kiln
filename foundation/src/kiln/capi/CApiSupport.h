@@ -64,6 +64,10 @@ struct kiln_lazy_staggered_grid_state { kiln::foundation::LazyStaggeredGridState
 struct kiln_layout_coordinates { kiln::ui::LayoutCoordinates c; };
 struct kiln_intent { kiln::ui::Intent i; };
 struct kiln_measure_result { kiln::ui::MeasureResult r; };
+struct kiln_ruler {      // one of them
+    std::optional<kiln::ui::VerticalRuler> vertical;
+    std::optional<kiln::ui::HorizontalRuler> horizontal;
+};
 struct kiln_text_layout_result { std::atomic<int> refs{ 1 }; kiln::text::TextLayoutResult r; };
 struct kiln_fling_behavior {
     kiln::foundation::FlingBehavior fling;

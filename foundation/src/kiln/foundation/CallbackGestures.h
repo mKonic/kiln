@@ -11,6 +11,7 @@
 #include "kiln/foundation/AnchoredDraggable.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Scroll.h"
+#include "kiln/foundation/text/input/TextFieldBuffer.h"
 #include "kiln/ui/Back.h"
 #include "kiln/ui/Semantics.h"
 
@@ -100,6 +101,18 @@ namespace kiln::foundation {
         std::string label;
         kiln::Function<bool()> action;       // whether it did it
     };
+    struct ProgressRange {
+        float current = 0, start = 0, end = 1;
+        int steps = 0;                       // places between the ends; 0: anywhere
+        bool indeterminate = false;          // going on, nobody knows for how long
+    };
+    struct ListSize { int rows = -1, columns = -1; };
+    struct ListPlace { int row = 0, rowSpan = 1, column = 0, columnSpan = 1; };
+    struct ScrollRange {
+        kiln::Function<float()> value, max;  // px
+        bool reversed = false;
+    };
+    struct NamedValue { std::string name, value; };
     // Modifier.semantics as values: what is set here is set on the element.
     struct SemanticsProperties {
         std::optional<std::string> contentDescription, stateDescription, paneTitle, error, hint, testTag;
@@ -117,8 +130,38 @@ namespace kiln::foundation {
         std::vector<SemanticsAction> customActions;
         bool mergeDescendants = false;       // one thing with all inside it
         bool clearDescendants = false;       // what is inside is not there (clearAndSetSemantics)
+
+        // What it shows, for elements that draw their own.
+        std::optional<std::string> text, editableText;
+        std::optional<bool> isEditable;
+        bool password = false;
+        std::optional<int> maxTextLength;
+        std::optional<TextRange> textSelection;
+        std::optional<bool> focused;         // set: it can have the focus
+        std::optional<ProgressRange> progress;
+        std::vector<std::string> contentTypes;   // for autofill: "username", "postalCode"
+        std::optional<bool> isSensitiveData;     // only for services that say they help people
+        bool isDialog = false, isPopup = false;
+        bool selectableGroup = false;        // one of the elements in it is selected
+        // Lists: how many rows and columns (-1: not known), and which of them this one is.
+        std::optional<ListSize> collection;
+        std::optional<ListPlace> collectionItem;
+        std::optional<ScrollRange> horizontalScroll, verticalScroll;
+        // What can be done with it; each returns whether it did it.
+        kiln::Function<bool()> onRequestFocus, onCopyText, onCutText, onPasteText, onImeAction;
+        kiln::Function<bool()> onPageUp, onPageDown, onPageLeft, onPageRight;
+        kiln::Function<bool(const std::string& text)> onSetText, onInsertText;
+        kiln::Function<bool(int start, int end)> onSetSelection;
+        kiln::Function<bool(float value)> onSetProgress;
+        kiln::Function<bool(float x, float y)> onScrollBy;     // px, further into the content
+        kiln::Function<bool(int index)> onScrollToIndex;
+        std::optional<std::string> onDismissLabel, onExpandLabel, onCollapseLabel, onImeActionLabel;
+        // Values of an app's own, for its tests.
+        std::vector<NamedValue> values;
     };
     Modifier SemanticsOf(Modifier m, SemanticsProperties properties);
+    // The key of a NamedValue; its values are strings.
+    KILN_INTERNAL const ui::SemanticsPropertyKey<std::string>& NamedSemanticsKey(const std::string& name);
 
     // --- Back --------------------------------------------------------------------------------------
 

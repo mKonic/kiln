@@ -1,6 +1,6 @@
 //! The states of what scrolls, pagers, and what a pointer does to an element.
 use crate::elements::*;
-use crate::{here, none, sys, Handle, IntoCallback, ScrollState};
+use crate::{here, none, sys, Handle, IntoCallback, ScrollState, ToKey};
 
 /// What a scrollbar draws of something that scrolls: px along it, `i32::MAX` while unknown.
 #[derive(Clone, Copy)]
@@ -122,6 +122,25 @@ macro_rules! pager { ($($(#[$doc:meta])* $name:ident $func:ident $c:ident;)*) =>
         pub fn keep_ready(mut self, pages: i32) -> Self { self.options.beyond_viewport_page_count = pages; self }
         pub fn scrollable(mut self, by_touch: bool) -> Self { self.options.user_scroll_enabled = by_touch; self }
         pub fn reversed(mut self) -> Self { self.options.reverse_layout = true; self }
+        /// Pages so long, dp, instead of as long as the pager.
+        pub fn page_size(mut self, dp: impl Num) -> Self { self.options.page_size = dp.num(); self }
+        /// Pages as long as `size(available, spacing)` says, px.
+        pub fn page_size_by(mut self, size: impl FnMut(i32, i32) -> i32 + 'static) -> Self { put(&mut self.options.page_size_by, size.into_callback()); self }
+        /// Where the current page rests: 0 the start, 1 the centre, 2 the end.
+        pub fn snap_position(mut self, position: i32) -> Self { self.options.snap_position = position; self }
+        /// How many pages one fling may go (0: any number), and the part of a page a slow drag must pass to go on.
+        pub fn snap(mut self, pages: i32, threshold: impl Num) -> Self { self.options.snap_pages = pages; self.options.snap_threshold = threshold.num(); self }
+        /// Pages smaller than the pager across: -1 at the top or start, 0 in the middle, 1.
+        pub fn align_pages(mut self, bias: impl Num) -> Self { self.options.cross_alignment = bias.num(); self }
+        /// What keeps a page's state when it moves.
+        pub fn page_key<K: ToKey>(mut self, mut key: impl FnMut(i32) -> K + 'static) -> Self {
+            put(&mut self.options.page_key, (move |i: i32| key(i).to_key()).into_callback());
+            self
+        }
+        /// How a fling goes on, instead of onto a page.
+        pub fn fling(mut self, fling: impl Handle<sys::kiln_fling_behavior>) -> Self { self.options.fling = fling.hold(&mut self.keep); self }
+        /// What scrolls inside a page tells this, instead of what settles the pager first.
+        pub fn page_nested_scroll(mut self, connection: impl Handle<sys::kiln_nested_scroll_connection>) -> Self { self.options.nested_scroll = connection.hold(&mut self.keep); self }
     }
 )* } }
 pager! {

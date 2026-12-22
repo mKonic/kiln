@@ -1,34 +1,19 @@
 #include "kiln/foundation/CallbackGestures.h"
 
 #include "kiln/foundation/Back.h"
+#include "kiln/foundation/CallbackLatest.h"
 #include "kiln/foundation/Scrollable2D.h"
 #include "kiln/foundation/Semantics.h"
 #include "kiln/foundation/draganddrop/DragAndDrop.h"
 
+#include <map>
 #include <memory>
 #include <utility>
 
 namespace kiln::foundation {
 
-    namespace {
-        // The newest callbacks of this call, in a box the running gesture reads.
-        template<typename T>
-        std::shared_ptr<T> Latest(T value) {
-            auto box = std::make_shared<T>();
-            if (auto* c = rt::Composition::Current()) box = c->Remember<std::shared_ptr<T>>([&] { return box; });
-            *box = std::move(value);
-            return box;
-        }
-        // Calls the callback `f` finds in the newest ones, if it is there. A copy: the callback may
-        // replace the box's.
-        template<typename T, typename F, typename... A>
-        auto Call(const std::shared_ptr<T>& box, F T::* f, A&&... args) {
-            const auto fn = (*box).*f;
-            using R = decltype(fn(std::forward<A>(args)...));
-            if constexpr (std::is_void_v<R>) { if (fn) fn(std::forward<A>(args)...); }
-            else return fn ? fn(std::forward<A>(args)...) : R{};
-        }
-    }
+    using detail::Call;
+    using detail::Latest;
 
     Modifier DetectTaps(Modifier m, TapGestures gestures) {
         // Whether there is a double tap or a long press decides how long a tap waits: another gesture.
@@ -154,6 +139,11 @@ namespace kiln::foundation {
 
     // --- For screen readers and tests ----------------------------------------------------------------
 
+    const ui::SemanticsPropertyKey<std::string>& NamedSemanticsKey(const std::string& name) {
+        // Kept for good: a key is its address.
+        static auto& keys = *new std::map<std::string, ui::SemanticsPropertyKey<std::string>>();
+        return keys.try_emplace(name, ui::SemanticsPropertyKey<std::string>{ name, {} }).first->second;
+    }
     Modifier SemanticsOf(Modifier m, SemanticsProperties p) {
         const bool clear = p.clearDescendants, merge = p.mergeDescendants;
         auto set = [p = std::move(p)](SemanticsConfiguration& c) {
@@ -180,6 +170,45 @@ namespace kiln::foundation {
             if (p.onExpand) c.expand = p.onExpand;
             if (p.onCollapse) c.collapse = p.onCollapse;
             for (const auto& a : p.customActions) c.customActions.push_back({ a.label, a.action });
+            if (p.text) c.text = { *p.text };
+            if (p.editableText) c.editableText = p.editableText;
+            if (p.isEditable) c.isEditable = p.isEditable;
+            if (p.password) c.password = true;
+            if (p.maxTextLength) c.maxTextLength = p.maxTextLength;
+            if (p.textSelection) c.textSelection = std::pair(p.textSelection->start, p.textSelection->end);
+            if (p.focused) c.focused = p.focused;
+            if (p.progress) c.progressBarRangeInfo = ui::ProgressBarRangeInfo{ p.progress->current, p.progress->start, p.progress->end, p.progress->steps, p.progress->indeterminate };
+            if (!p.contentTypes.empty()) c.contentType = p.contentTypes;
+            if (p.isSensitiveData) c.isSensitiveData = p.isSensitiveData;
+            if (p.isDialog) c.isDialog = true;
+            if (p.isPopup) c.isPopup = true;
+            if (p.selectableGroup) c.selectableGroup = true;
+            if (p.collection) c.collectionInfo = std::pair(p.collection->rows, p.collection->columns);
+            if (p.collectionItem) c.collectionItemInfo = ui::CollectionItemInfo{ p.collectionItem->row, p.collectionItem->rowSpan, p.collectionItem->column, p.collectionItem->columnSpan };
+            const auto range = [](const ScrollRange& r) { return ui::ScrollAxisRange{ r.value, r.max, r.reversed }; };
+            if (p.horizontalScroll) c.horizontalScrollAxisRange = range(*p.horizontalScroll);
+            if (p.verticalScroll) c.verticalScrollAxisRange = range(*p.verticalScroll);
+            const auto set = [](auto& to, const auto& from) { if (from) to = from; };
+            set(c.requestFocus, p.onRequestFocus);
+            set(c.copyText, p.onCopyText);
+            set(c.cutText, p.onCutText);
+            set(c.pasteText, p.onPasteText);
+            set(c.onImeAction, p.onImeAction);
+            set(c.pageUp, p.onPageUp);
+            set(c.pageDown, p.onPageDown);
+            set(c.pageLeft, p.onPageLeft);
+            set(c.pageRight, p.onPageRight);
+            set(c.setText, p.onSetText);
+            set(c.insertTextAtCursor, p.onInsertText);
+            if (p.onSetSelection) c.setSelection = [f = p.onSetSelection](int start, int end, bool) { return f(start, end); };
+            set(c.setProgress, p.onSetProgress);
+            set(c.scrollBy, p.onScrollBy);
+            set(c.scrollToIndex, p.onScrollToIndex);
+            set(c.dismissLabel, p.onDismissLabel);
+            set(c.expandLabel, p.onExpandLabel);
+            set(c.collapseLabel, p.onCollapseLabel);
+            set(c.onImeActionLabel, p.onImeActionLabel);
+            for (const auto& v : p.values) c.Set(NamedSemanticsKey(v.name), v.value);
         };
         return clear ? ClearAndSetSemantics(std::move(m), std::move(set)) : Semantics(std::move(m), std::move(set), merge);
     }

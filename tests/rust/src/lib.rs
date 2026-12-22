@@ -3,6 +3,8 @@ mod drawing;
 mod motion;
 mod parts;
 mod screen;
+mod input;
+mod layout;
 mod style;
 mod text;
 
