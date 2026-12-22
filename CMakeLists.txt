@@ -9,6 +9,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/Hearth.cmake)
 include(cmake/Shaders.cmake)
+include(cmake/Small.cmake)
 
 # Clipper2 (polygon booleans behind Path.op).
 add_library(clipper2 STATIC vendor/Clipper2/CPP/Clipper2Lib/src/clipper.engine.cpp)
@@ -123,7 +124,8 @@ target_compile_definitions(kiln_sqlite3 PRIVATE
     SQLITE_ENABLE_RTREE SQLITE_ENABLE_STAT4 SQLITE_HAVE_ISNAN SQLITE_OMIT_BUILTIN_TEST SQLITE_OMIT_DEPRECATED
     SQLITE_OMIT_PROGRESS_CALLBACK SQLITE_OMIT_SHARED_CACHE SQLITE_SECURE_DELETE SQLITE_TEMP_STORE=3
     SQLITE_THREADSAFE=2)
-target_compile_options(kiln_sqlite3 PRIVATE -w)
+# For size: half a megabyte less, and only reading through whole tables takes longer (8%).
+target_compile_options(kiln_sqlite3 PRIVATE -w $<$<NOT:$<CONFIG:Debug>>:-Os>)
 file(GLOB_RECURSE KILN_SQLITE_SOURCES CONFIGURE_DEPENDS sqlite/src/*.cpp)
 add_library(kiln_sqlite STATIC ${KILN_SQLITE_SOURCES})
 target_include_directories(kiln_sqlite PUBLIC sqlite/src)
