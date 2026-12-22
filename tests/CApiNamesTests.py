@@ -64,6 +64,21 @@ class Names(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, 'no leading size'):
             self.run_tool('--accept')
 
+    def test_items_of_a_list_cannot_grow_until_the_library_steps_by_their_size(self):
+        for use in ['typedef struct kiln_all { const kiln_options* items; size_t count; } kiln_all;',
+                    'typedef struct kiln_page { size_t size; const kiln_options* parts; size_t parts_count; } kiln_page;',
+                    'void kiln_draw_all(const kiln_options* items, size_t count);']:
+            with self.subTest(use=use):
+                self.header.write_text(HEADER + use)
+                self.run_tool('--accept', '--break')
+                self.header.write_text(HEADER.replace('x, y', 'x, y, z') + use)
+                with self.assertRaisesRegex(SystemExit, 'passed in lists'):
+                    self.run_tool('--accept')
+                with patch.dict(self.main.__globals__, STEPPED=('kiln_options',)):
+                    self.run_tool('--accept')
+                self.header.write_text(HEADER)
+                self.run_tool('--accept', '--break')
+
     def test_parameter_names_are_free_but_additions_need_review(self):
         self.header.write_text(HEADER.replace('kiln_fn done', 'kiln_fn callback'))
         self.run_tool('--check')

@@ -42,6 +42,20 @@ ALLOWED = {
     'kiln_fn_arrange': 'one row of a layout: fixed for good', 'kiln_fn_measure': 'a layout: fixed for good', 'kiln_fn_measure_approach': 'a layout: fixed for good',
     'kiln_m3_fn_measure_tab_indicator': 'a layout: fixed for good', 'kiln_fn_offset_float_offset_float': 'a gesture: where, how much larger, moved, turned',
 }
+# Structs in lists that the library steps through by their own size, not by its sizeof. They can grow.
+STEPPED = ()
+
+
+def elements(api):
+    """The structs with a size that are given in lists: `items` with a count next to it."""
+    out = set()
+    for name, what in api.items():
+        owner, dot, field = name.partition('.')
+        if dot and (f'{name}_count' in api or f'{owner}.count' in api):
+            out.update(re.findall(r'\b(kiln_\w+) \*$', what))
+        elif not dot and '(' in what:
+            out.update(re.findall(r'\b(kiln_\w+) \*, size_t', what))
+    return {n for n in out if api.get(n + '.size') == '0 size_t'} - set(STEPPED)
 
 
 def read():
@@ -160,11 +174,15 @@ def main():
     new = sorted(set(now) - set(before))
     # A callback or value passed by value cannot grow in place. Only options and
     # output structs whose first field tells us their size support a longer tail.
+    listed = elements(before)
     for field in new:
         name, dot, _ = field.partition('.')
         if dot and before.get(name) == 'struct' and before.get(name + '.size') != '0 size_t':
             if not args.breaking:
                 sys.exit(f'{field}: {name} has no leading size field; adding a field breaks existing callers')
+        if dot and name in listed and not args.breaking:
+            sys.exit(f'{field}: {name} is passed in lists, and a list from an older program has shorter items. '
+                     'Make the library step through them by their size first, then name it in STEPPED')
     if args.accept:
         if (gone or changed) and not args.breaking:
             print('\n'.join([f'gone: {n}' for n in gone] + [f'changed: {n}: {before[n]} -> {now[n]}' for n in changed]))
