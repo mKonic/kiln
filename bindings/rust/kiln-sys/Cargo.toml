@@ -12,6 +12,8 @@ navigation = []   # kiln_navigation
 database = []     # kiln_sqlite
 paging = []       # kiln_paging
 constraint = []   # kiln_constraintlayout
+streaming = []    # kiln_streaming
+test = []         # kiln_ui_test
 
 [build-dependencies]
 bindgen = "0.73"

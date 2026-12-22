@@ -317,12 +317,12 @@ namespace kpp {
     };
     class CommandButton : public Builder<kiln_command_button, kiln_command_button_init> {
     public:
-        CommandButton& icon(int32_t v) { m_C.icon = v; return *this; }
+        CommandButton& icon(kiln_command_button_icon v) { m_C.icon = v; return *this; }
         CommandButton& icon_resource(kpp::Words v) { m_C.icon_resource = this->keep().str(std::move(v)); return *this; }
         CommandButton& display_name(kpp::Words v) { m_C.display_name = this->keep().str(std::move(v)); return *this; }
         CommandButton& custom_action(kpp::Words v) { m_C.custom_action = this->keep().str(std::move(v)); return *this; }
         CommandButton& player_command(kiln_player_command v) { m_C.player_command = this->keep().put(v); return *this; }
-        CommandButton& slots(std::vector<int32_t> v) { m_C.slots_count = v.size(); m_C.slots = this->keep().list(std::move(v)); return *this; }
+        CommandButton& slots(std::vector<kiln_command_button_slot> v) { m_C.slots_count = v.size(); m_C.slots = this->keep().list(std::move(v)); return *this; }
         CommandButton& enabled(bool v) { m_C.enabled = v; return *this; }
         CommandButton& compact_view_index(int32_t v) { m_C.compact_view_index = v; return *this; }
     };

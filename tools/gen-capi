@@ -76,6 +76,7 @@ class Library:
     defaults: dict = field(default_factory=dict)    # C function -> {parameter: a default, as C++ would write it}
     remembers: tuple = ()   # the settings that remember something, and so take a key
     given: tuple = ()       # C names whose defaults do not count
+    asked: dict = field(default_factory=dict)       # C function -> how many of its first values Rust asks for all the same
     all_elements: bool = False      # every keyed function shows something, and none takes a modifier
     word: str = ''  # what its C++ names repeat (GlassButton) and the C prefix already says
 
@@ -226,7 +227,8 @@ BASE = Library(
 )
 LIBRARIES = [
     BASE,
-    Library('Material 3', 'kiln_m3', 'kiln::material3', 'kiln/material3', 'material3/src', 'material3/src/kiln/capi/M3CApi', 'material3', elements=True),
+    Library('Material 3', 'kiln_m3', 'kiln::material3', 'kiln/material3', 'material3/src', 'material3/src/kiln/capi/M3CApi', 'material3', elements=True,
+            asked={'kiln_m3_remember_slider_state': 1, 'kiln_m3_remember_range_slider_state': 2}),
     Library('Glass', 'kiln_glass', 'kiln::glass', 'kiln/glass', 'glass/src', 'glass/src/kiln/capi/GlassCApi', 'glass_api', cpp='kiln_glass_api', word='glass'),
     Library('The platform', 'kiln_platform', 'kiln::foundation::platform', 'kiln/foundation/platform', 'foundation/src', 'foundation/src/kiln/capi/PlatformCApi', 'platform_api', elements=True,
             pre='kiln_', rename={
@@ -1830,8 +1832,7 @@ class Generator:
                f'//! back by value; handles are the raw `sys` pointers (see {LIB.name}.h for each one\'s life).',
                '#![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]',
                'use crate::{here, sys, CStrBuf, IntoCallback, Modifier};']
-        if LIB.elements:
-            out += ['use crate::elements::{init, put, Keep, Num, TextSize, TextStyle};' + (' use crate::__kiln_built as built; use crate::__kiln_kept as kept;' if LIB.pre else ''), 'use crate::{Chain, Shape, __kiln_element as element};', 'use std::ptr::{null, null_mut};']
+        out += ['use crate::elements::{init, put, Keep, Num, TextSize, TextStyle};' + (' use crate::__kiln_built as built; use crate::__kiln_kept as kept;' if LIB.pre else ''), 'use crate::{Chain, Shape, __kiln_element as element};', 'use std::ptr::{null, null_mut};']
         out.append('')
         for cb in sorted(self.callback_types.values(), key=lambda c: c.c):
             # A struct that is always there is given as a reference.
@@ -1928,10 +1929,12 @@ class Generator:
                     given.append((f'{rn}: Option<&str>', [f'{rn}.map_or(null(), |s| keep.str(s))'], self.default_value(name, n, t)))
                 else:
                     rt, e = value(t)
+                    if t in OPTS:
+                        rt, e = f'Option<{OPTS[t][0]}>', f'{{x}}.map_or(Default::default(), |value| sys::{t} {{ set: true, value }})'
                     given.append((f'{rn}: {rt}', [e.replace('{x}', rn).replace('{keep}', 'keep')],
                                   ('Default::default()', '{}') if LIB.pre and n == 'done' and kind == 'method' else self.default_value(name, n, t)))
             first = len(given)
-            while first and given[first - 1][2] is not None:
+            while first > LIB.asked.get(name, 0) and given[first - 1][2] is not None:
                 first -= 1
             if first == 0 and rname.startswith('set_') and len(given) == 1:
                 first = 1       # a setter
@@ -2043,6 +2046,9 @@ class Generator:
                 sys.exit(f'{h}: a raw pointer in Rust has its own {", ".join(sorted(hidden))}; give the method another name')
             out += [f'/// What a `*mut sys::{h}` can do.', f'pub trait {self.rust_name(h)}Methods: Copy {{', *('    ' + re.sub(r' \{ .*', ';', m) for m in ms), '}',
                     f'impl {self.rust_name(h)}Methods for *mut sys::{h} {{', *('    ' + m for m in ms), '}']
+        if methods and not LIB.at_root:
+            out += ['/// The methods of the objects here, which `use kiln::*` brings along.',
+                    f'pub mod methods {{ pub use super::{{{", ".join(f"{self.rust_name(h)}Methods as _" for h in methods)}}}; }}']
         for group, decl, cur in rest:
             ret, name, params = parse(decl)
             if not name.startswith(LIB.prefix) or name in BY_HAND:
@@ -2051,71 +2057,7 @@ class Generator:
             if element and self.is_element(ret, params, cbs):
                 out += element(name, rname, params[1:])
                 continue
-            if LIB.pre:
-                out += write(name, rname, ret, params, '')
-                continue
-            decls, pre, args, generics = [], [], [], []
-            out_struct = None
-            has_key = False
-            lists = list_params(params)
-            for t, n in params:
-                bare = t.replace('const ', '').replace('*', '').strip()
-                rn = ident(n)
-                if n in lists:
-                    decls.append(f'{rn}: &[{rty(t.removeprefix("const ").removesuffix("*").removesuffix(" const"))}]')
-                    args += [f'{rn}.as_ptr()', f'{rn}.len()']
-                    continue
-                if n.removesuffix('_count') in lists:
-                    continue
-                if n == 'key' and t == 'kiln_key':
-                    has_key = True
-                    args.append('here()')
-                elif n == 'out' and bare in structs:
-                    out_struct = bare
-                    args.append('&mut out')
-                elif t in cbs:
-                    decls.append(f'{rn}: impl IntoCallback<sys::{t}>')
-                    args.append(f'{rn}.into_callback()')
-                elif t in ('const kiln_alignment_line*', 'kiln_draw*'):
-                    decls.append(f'{rn}: crate::{"Draw" if t == "kiln_draw*" else "AlignmentLine"}')
-                    args.append(f'{rn}.0')
-                elif t == 'const kiln_modifier*':
-                    decls.append(f'{rn}: Modifier')
-                    args.append(f'{rn}.raw()')
-                elif t == 'const char*' and n in self.optional_strings.get(name, set()):
-                    decls.append(f'{rn}: Option<&str>')
-                    pre.append(f'let {n}_c = {rn}.map(CStrBuf::new);')
-                    args.append(f'{n}_c.as_ref().map_or(std::ptr::null(), |c| c.ptr())')
-                elif t == 'const char*':
-                    decls.append(f'{rn}: &str')
-                    pre.append(f'let {n}_c = CStrBuf::new({rn});')
-                    args.append(f'{n}_c.ptr()')
-                else:
-                    decls.append(f'{rn}: {rty(t)}')
-                    args.append(rn)
-            call = f'sys::{name}({", ".join(args)})'
-            attr = '#[track_caller]' if has_key else ''
-            if out_struct:
-                body = pre + [f'let mut out: sys::{out_struct} = Default::default();', f'unsafe {{ sys::{out_struct}_init(&mut out); {call}; }}', 'out']
-                rt = f' -> sys::{out_struct}'
-            elif ret == 'void':
-                body = pre + [f'unsafe {{ {call} }}']
-                rt = ''
-            elif ret == 'const char*':
-                body = pre + [f'crate::from_c(unsafe {{ {call} }})']
-                rt = ' -> String'
-            elif ret == 'const kiln_alignment_line*':
-                body = pre + [f'crate::AlignmentLine(unsafe {{ {call} }})']
-                rt = ' -> crate::AlignmentLine'
-            else:
-                body = pre + [f'unsafe {{ {call} }}']
-                rt = f' -> {rty(ret)}'
-            if attr:
-                out.append(attr)
-            out.append(f'pub fn {rname}({", ".join(decls)}){rt} {{')
-            for b in body:
-                out.append(f'    {b}')
-            out.append('}')
+            out += write(name, rname, ret, params, '')
         out.append('')
         return '\n'.join(out)
 
@@ -2252,6 +2194,8 @@ class Generator:
                 return 'impl Num', '{x}.num()'
             if t in ('kiln_offset', 'kiln_size', 'kiln_dp_offset', 'kiln_dp_size', 'kiln_rect', 'kiln_int_offset', 'kiln_int_size', 'kiln_text_range'):
                 return f'impl crate::Coords<sys::{t}>', '{x}.coords()'
+            if t == 'const kiln_m3_slider_range*':
+                return f'impl crate::Coords<sys::{base}>', '{keep}.put({x}.coords())'
             if t == 'const char*':
                 return 'impl std::fmt::Display', '{keep}.str({x}.to_string())'
             if t == 'const kiln_shape*':
@@ -3051,7 +2995,10 @@ def generate(library, db):
 
 
 # Functions a binding has no use for: another call it has does the same and more.
-COVERED_BY = {'Rust': {}, 'kiln++': {}}
+# (cargo has its own #[test] and assert!.)
+COVERED_BY = {'Rust': {'kiln_test_add': 'kiln_test_open', 'kiln_test_check': 'kiln_test_open'}, 'kiln++': {}}
+# Headers of a language's own way of the same: C++ and kiln++ tests are written with kiln/test/ComposeUiTest.h.
+OWN_WAY = {'Rust': (), 'kiln++': ('kiln_test.h',)}
 
 
 def missing_languages():
@@ -3059,11 +3006,14 @@ def missing_languages():
     def names(pattern, regex=r'\bkiln_\w+'):
         return {n for f in glob.glob(os.path.join(ROOT, pattern))
                 for n in re.findall(regex, re.sub(r'/\*.*?\*/|//[^\n]*', '', open(f, encoding='utf-8').read(), flags=re.S))}
-    functions = {n for n in names('include/kiln/*.h', r'KILN_API[^;(]*?\b(kiln_\w+)\s*\(') if not n.endswith('_init_sized')}
+    def exported(pattern):
+        return {n for n in names(pattern, r'KILN_API[^;(]*?\b(kiln_\w+)\s*\(') if not n.endswith('_init_sized')}
+    functions = exported('include/kiln/*.h')
     out = []
     for language, pattern in (('Rust', 'bindings/rust/kiln/src/*.rs'), ('kiln++', 'include/kiln/*.hpp')):
         used, covered = names(pattern), COVERED_BY[language]
-        out += [f'{n} has no {language} form' for n in sorted(functions - used) if covered.get(n) not in used]
+        own = {n for h in OWN_WAY[language] for n in exported('include/kiln/' + h)}
+        out += [f'{n} has no {language} form' for n in sorted(functions - used - own) if covered.get(n) not in used]
         out += [f'{n} is listed in COVERED_BY for {language}, which has it' for n in sorted(covered.keys() & used)]
     return out
 

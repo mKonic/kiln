@@ -45,7 +45,7 @@ pub extern "C" fn rust_motion_screen() {
         let how = remember_state(String::new());
         text(format!("{:.0}{}", run.value(), how.get())).test_tag("ran");
         text("Run").test_tag("run").on_click(move || {
-            run.set_bounds(f32::NEG_INFINITY, 30);
+            run.set_bounds(None, Some(30.0));
             run.fling_with(100, 400, straight(100), move |e| how.set(if e == sys::kiln_animation_end::KILN_ANIMATION_END_BOUND_REACHED { ", reached its bound" } else { ", ended" }.into()));
         });
 

@@ -210,10 +210,10 @@ void capi_media(void* user) {
     kiln_media_session_set_details(session, &details);
     kiln_command_button heart;
     kiln_command_button_init(&heart);
-    heart.icon = 0xe87d;   /* ICON_HEART_UNFILLED */
+    heart.icon = KILN_COMMAND_BUTTON_ICON_HEART_UNFILLED;
     heart.display_name = "Like";
     heart.custom_action = "like";
-    int32_t overflow = 6;
+    const kiln_command_button_slot overflow = KILN_COMMAND_BUTTON_SLOT_OVERFLOW;
     heart.slots = &overflow;
     heart.slots_count = 1;
     kiln_media_session_set_buttons(session, &heart, 1);

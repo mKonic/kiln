@@ -220,6 +220,9 @@ fn check(parts: &[Part], abis: &[Abi]) -> Result<()> {
         ui::status("Building for the desktop");
         let host = Tree::open(Target::Desktop, None)?;
         host.build(&[])?;
+        ui::status("Testing screens from Rust");
+        ui::output(Command::new("cargo").args(["test", "--quiet", "--locked", "-p", "kiln", "--features", "test,database", "--test", "screens", "--manifest-path"])
+            .arg(root.join("bindings/rust/Cargo.toml")).arg("--target-dir").arg(root.join("build/rust")).env("KILN_BUILD_DIR", &host.dir).env_remove("KILN_LINKED"))?;
         programs.push(("desktop", host.dir.clone()));
     }
     if wanted(Part::Sanitizer) {
@@ -331,7 +334,7 @@ fn values(text: &str, prefix: &str) -> Vec<String> {
 /// shows the Gradle and CMake side.
 fn aar(abis: &[Abi], out: &Path) -> Result<()> {
     // What a C app links, besides the platform libraries (the C ABI glue is in kiln_material3).
-    const ARCHIVES: [&str; 13] = ["kiln_glass", "kiln_navigation", "kiln_paging", "kiln_constraintlayout", "kiln_android", "kiln_material3", "kiln_foundation", "kiln_core", "mcu", "hearth", "hearth_vulkan_deps", "clipper2", "skia_shadow"];
+    const ARCHIVES: [&str; 14] = ["kiln_streaming", "kiln_glass", "kiln_navigation", "kiln_paging", "kiln_constraintlayout", "kiln_android", "kiln_material3", "kiln_foundation", "kiln_core", "mcu", "hearth", "hearth_vulkan_deps", "clipper2", "skia_shadow"];
     let android = Android::find()?;
     let root = env::root();
     let staging = root.join("build/aar");

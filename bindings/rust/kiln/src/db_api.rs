@@ -139,5 +139,7 @@ impl StatementMethods for *mut sys::kiln_db_statement {
     fn reset(self) { unsafe { sys::kiln_db_statement_reset(self) } }
     fn clear_bindings(self) { unsafe { sys::kiln_db_statement_clear_bindings(self) } }
 }
+/// The methods of the objects here, which `use kiln::*` brings along.
+pub mod methods { pub use super::{ConnectionMethods as _, FileBytesMethods as _, DatabaseMethods as _, StatementMethods as _}; }
 pub fn open(options: impl Into<crate::db_api::Options>) -> *mut sys::kiln_db_database { let mut keep = Keep::default(); unsafe { sys::kiln_db_open(keep.built(options)) } }
 #[track_caller] pub fn observe<R: crate::elements::Shown, R1: crate::elements::Shown>(database: *mut sys::kiln_db_database, tables: &[&str], input: impl crate::ToKey, work: impl FnMut(*mut sys::kiln_db_connection) -> R + 'static, on_done: impl FnMut(&str) -> R1 + 'static) { let mut keep = Keep::default(); unsafe { sys::kiln_db_observe(crate::here(), database, keep.strs(tables), tables.len(), input.to_key(), work.into_callback(), on_done.into_callback()) } }

@@ -105,7 +105,7 @@ fn screens_as_panes() {
     display(stack, move |screen| {
         if screen.key() == "notes" {
             screen.list_pane_with("", || label("pick one", "placeholder"));
-            screen.pane_size(280);
+            screen.pane_size(Some(280.0));
             screen.content(move || text("notes").fill_width().test_tag("list").on_click(move || stack.push("note/3")));
         } else {
             screen.detail_pane();

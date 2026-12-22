@@ -88,9 +88,16 @@ pub use platform_api::*;
 pub mod widget;
 #[doc(hidden)]
 pub mod widget_api;
+#[cfg(feature = "test")]
+pub mod test;
 mod view_model;
 pub use view_model::view_model;
-// `use kiln::*` brings the settings glass adds.
+// `use kiln::*` brings the methods of what each part makes, and the settings glass adds.
+pub use {adaptive_api::methods::*, material3::methods::*};
+#[cfg(feature = "navigation")]
+pub use nav_api::methods::*;
+#[cfg(feature = "constraint")]
+pub use constraint_api::methods::*;
 #[cfg(feature = "glass")]
 pub use glass::{Glass as _, Glassy as _};
 

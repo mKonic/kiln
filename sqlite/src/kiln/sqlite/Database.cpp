@@ -106,7 +106,8 @@ namespace kiln::sqlite {
 
     Database::Database(DatabaseOptions options) : m_Options(std::move(options)), m_Home(&rt::Dispatcher::Main()) {
         if (m_Options.version < 1) throw std::invalid_argument("kiln: a database version must be above 0");
-        m_InMemory = m_Options.name.empty() && m_Options.path.empty();
+        constexpr std::string_view kMemory = ":memory:";   // SQLite's name for it; each connection would have its own
+        m_InMemory = m_Options.path == kMemory || (m_Options.path.empty() && (m_Options.name.empty() || m_Options.name == kMemory));
         m_Path = m_InMemory ? ":memory:" : !m_Options.path.empty() ? m_Options.path : ui::DatabasePath(m_Options.name);
         // Builder.build's checks.
         for (const Migration& m : m_Options.migrations)

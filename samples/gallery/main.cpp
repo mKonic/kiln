@@ -498,9 +498,9 @@ namespace {
                 using B = kiln::media::CommandButton;
                 session->SetMediaButtonPreferences({
                     { .icon = liked ? B::HeartFilled : B::HeartUnfilled, .displayName = liked ? "Unlike" : "Like", .customAction = "like",
-                      .slots = { B::kSlotOverflow } },
+                      .slots = { B::Slot::Overflow } },
                     { .icon = shuffle ? B::ShuffleOn : B::ShuffleOff, .displayName = shuffle ? "Shuffle off" : "Shuffle on",
-                      .playerCommand = kiln::media::PlayerCommand::SetShuffleMode, .slots = { B::kSlotOverflow } },
+                      .playerCommand = kiln::media::PlayerCommand::SetShuffleMode, .slots = { B::Slot::Overflow } },
                 });
             }
         };

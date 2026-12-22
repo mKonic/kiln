@@ -154,6 +154,8 @@ impl EntryMethods for *mut sys::kiln_nav_entry {
     fn result(self, name: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_nav_entry_result(self, keep.str(name.to_string())) }) }
     fn clear_result(self, name: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_nav_entry_clear_result(self, keep.str(name.to_string())) } }
 }
+/// The methods of the objects here, which `use kiln::*` brings along.
+pub mod methods { pub use super::{ControllerMethods as _, GraphMethods as _, EntryMethods as _}; }
 #[track_caller] pub fn remember_controller() -> *mut sys::kiln_nav_controller { unsafe { sys::kiln_nav_remember_controller(crate::here()) } }
 element! { Host host<R: crate::elements::Shown>(controller: *mut sys::kiln_nav_controller, start_destination: impl std::fmt::Display, destinations: impl FnMut(*mut sys::kiln_nav_graph) -> R + 'static) |keep| { controller: *mut sys::kiln_nav_controller = controller, start_destination: *const std::ffi::c_char = keep.str(start_destination.to_string()), destinations: sys::kiln_nav_fn_graph = destinations.into_callback(), options: sys::kiln_nav_host_options = init(sys::kiln_nav_host_options_init) }
     |s| sys::kiln_nav_host(s.key, s.controller, s.start_destination, s.destinations, s.modifier.raw(), &s.options) }

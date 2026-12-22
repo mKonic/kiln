@@ -1244,12 +1244,12 @@ kiln::media::CommandButton ToCpp(const kiln_command_button* in) {
     kiln_command_button c;
     kiln_command_button_init(&c);
     if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
-    v.icon = c.icon;
+    v.icon = kiln::media::CommandButton::Icon(c.icon);
     if (c.icon_resource) v.iconResource = kiln::capi::ToString(c.icon_resource);
     if (c.display_name) v.displayName = kiln::capi::ToString(c.display_name);
     if (c.custom_action) v.customAction = kiln::capi::ToString(c.custom_action);
     if (c.player_command) v.playerCommand = (c.player_command ? std::optional<kiln::media::PlayerCommand>(kiln::media::PlayerCommand((*c.player_command))) : std::nullopt);
-    if (c.slots) { v.slots.clear(); for (size_t i = 0; i < c.slots_count; ++i) v.slots.insert(v.slots.end(), c.slots[i]); }
+    if (c.slots) { v.slots.clear(); for (size_t i = 0; i < c.slots_count; ++i) v.slots.insert(v.slots.end(), kiln::media::CommandButton::Slot(c.slots[i])); }
     v.enabled = c.enabled;
     v.compactViewIndex = c.compact_view_index;
     return v;
@@ -1259,12 +1259,12 @@ void FromCpp(const kiln::media::CommandButton& v, kiln_command_button* out, bool
     if (!out) return;
     kiln_command_button c{};
     c.size = sizeof(c);
-    c.icon = int32_t(v.icon);
+    c.icon = kiln_command_button_icon(v.icon);
     if (!defaults) { c.icon_resource = kiln::capi::TransientString(std::string(v.iconResource)); }
     if (!defaults) { c.display_name = kiln::capi::TransientString(std::string(v.displayName)); }
     if (!defaults) { c.custom_action = kiln::capi::TransientString(std::string(v.customAction)); }
     if (!defaults) { c.player_command = ([&]() -> const kiln_player_command* { if (!(v.playerCommand)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_player_command>(); *p = kiln_player_command((*(v.playerCommand))); return p; }()); }
-    if (!defaults && !v.slots.empty()) { auto* l = kiln::capi::NewTransient<std::vector<int32_t>>(); for (const auto& x : v.slots) {  l->push_back(int32_t(x)); } c.slots = l->data(); c.slots_count = l->size(); }
+    if (!defaults && !v.slots.empty()) { auto* l = kiln::capi::NewTransient<std::vector<kiln_command_button_slot>>(); for (const auto& x : v.slots) {  l->push_back(kiln_command_button_slot(x)); } c.slots = l->data(); c.slots_count = l->size(); }
     c.enabled = bool(v.enabled);
     c.compact_view_index = int32_t(v.compactViewIndex);
     if (out->size < sizeof(size_t)) throw std::invalid_argument("a kiln_command_button to write into needs kiln_command_button_init first");

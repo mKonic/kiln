@@ -24,6 +24,11 @@ add_library(skia_shadow STATIC ${SKIA_SHADOW_SOURCES})
 target_include_directories(skia_shadow PUBLIC vendor/skia-shadow/src)
 # Select Skia's curve subdivision, not its non-Ganesh control-polygon fallback.
 target_compile_definitions(skia_shadow PRIVATE SK_GANESH)
+# streaming: HLS, DASH, SmoothStreaming and RTSP for the player (LIBS kiln_streaming), its own library
+# as an app that plays files has no way to tell that it needs none of them (media/stream/Streaming.h).
+set(KILN_STREAMING_SOURCES ${KILN_CORE_SOURCES})
+list(FILTER KILN_STREAMING_SOURCES INCLUDE REGEX "/media/(hls/|dash/|rtsp/|smoothstreaming/SsManifest|stream/AdaptiveFormats)")
+list(REMOVE_ITEM KILN_CORE_SOURCES ${KILN_STREAMING_SOURCES})
 add_library(kiln_core STATIC ${KILN_CORE_SOURCES})
 target_include_directories(kiln_core PUBLIC include core/src render)
 target_link_libraries(kiln_core PUBLIC hearth PRIVATE clipper2 skia_shadow)
@@ -39,6 +44,11 @@ else()
     find_package(ZLIB REQUIRED)
     target_link_libraries(kiln_core PRIVATE CURL::libcurl ZLIB::ZLIB)
 endif()
+
+add_library(kiln_streaming STATIC ${KILN_STREAMING_SOURCES})
+target_link_libraries(kiln_streaming PUBLIC kiln_core)
+target_link_options(kiln_streaming INTERFACE -Wl,--undefined=kiln_streaming)   # nothing else names it
+target_compile_options(kiln_streaming PRIVATE -Wall -Wextra -Wno-missing-field-initializers -ffp-contract=off)
 
 # Volition's commands (the debug endpoint): linked whole into debug apps and the tests only.
 file(GLOB_RECURSE KILN_VOLITION_SOURCES CONFIGURE_DEPENDS volition/src/*.cpp)
@@ -206,7 +216,7 @@ add_executable(kiln_tests ${KILN_TEST_SOURCES} ${KILN_CAPI_TEST_SOURCES})
 # App resources as an app has them: R:: names and, everywhere (no Android Resources in the test
 # process), the generated tables.
 kiln_app_resources(kiln_tests ${CMAKE_SOURCE_DIR}/tests/res TABLE ICONS ${CMAKE_SOURCE_DIR}/tests/icons)
-target_link_libraries(kiln_tests PRIVATE kiln_material3 kiln_glass kiln_navigation kiln_constraintlayout kiln_sqlite kiln_paging kiln_test_main "$<LINK_LIBRARY:WHOLE_ARCHIVE,kiln_volition>")
+target_link_libraries(kiln_tests PRIVATE kiln_material3 kiln_glass kiln_navigation kiln_constraintlayout kiln_sqlite kiln_paging kiln_streaming kiln_test_main "$<LINK_LIBRARY:WHOLE_ARCHIVE,kiln_volition>")
 # Content in Rust, for RustTests.cpp.
 kiln_rust_library(kiln_tests ${CMAKE_CURRENT_SOURCE_DIR}/tests/rust debug)
 if(ANDROID)

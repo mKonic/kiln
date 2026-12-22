@@ -10,3 +10,4 @@
 #include <kiln/kiln_db.h>
 #include <kiln/kiln_paging.h>
 #include <kiln/kiln_constraint.h>
+#include <kiln/kiln_test.h>

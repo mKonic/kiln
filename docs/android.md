@@ -1185,6 +1185,15 @@ void RichCaptions(const kiln::ui::Modifier& modifier, kiln::media::Player& playe
 
 ### Streaming
 
+An app that streams turns it on, as media3 has it in artifacts of its own: name `kiln_streaming` in
+the app's `LIBS`, or in Rust the `streaming` feature of `kiln`. It adds 0.8 MB. Without it the player
+fails with `ParsingManifestUnsupported` and a message that says so. An app Gradle builds from kiln's
+AAR has it already.
+
+```cmake
+kiln_add_app(radio SOURCES main.cpp LIBS kiln_streaming)
+```
+
 The player streams the way media3's ExoPlayer does. It recognises the format from the URI:
 `.m3u8` for HLS, `.mpd` for DASH, `.ism` or `/Manifest` for SmoothStreaming, and `rtsp://`
 for RTSP. When the URI has no extension, give the item a `mimeType`, such as
@@ -1329,9 +1338,9 @@ void StartPlaying() {
 using B = kiln::media::CommandButton;
 Session().SetMediaButtonPreferences({
     { .icon = liked ? B::HeartFilled : B::HeartUnfilled, .displayName = "Like", .customAction = "like",
-      .slots = { B::kSlotOverflow } },
+      .slots = { B::Slot::Overflow } },
     { .icon = B::ShuffleOff, .displayName = "Shuffle", .playerCommand = kiln::media::PlayerCommand::SetShuffleMode,
-      .slots = { B::kSlotOverflow } },
+      .slots = { B::Slot::Overflow } },
 });
 ```
 

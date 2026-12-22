@@ -72,27 +72,28 @@ namespace kiln::media::rtsp {
         explicit RtspSession(std::string uri) : RtspSession(std::move(uri), Options()) {}
         ~RtspSession() override;
 
+        // Virtual: the player holds one without linking it (stream/Streaming.h).
         // RtspMediaPeriod.prepare: connects and describes; IsPrepared or Error tell how it went.
-        void Prepare();
-        bool IsPrepared() const;
+        virtual void Prepare();
+        virtual bool IsPrepared() const;
         // The preparation's or playback's failure, if any.
-        std::optional<std::string> Error() const;
-        Timeline GetTimeline() const;
+        virtual std::optional<std::string> Error() const;
+        virtual Timeline GetTimeline() const;
         // The tracks (a group each) once prepared.
-        std::vector<Format> TrackFormats() const;
+        virtual std::vector<Format> TrackFormats() const;
         // selectTracks: SETUP for these tracks, then PLAY from the position.
-        void SelectTracks(const std::vector<int>& tracks, std::int64_t positionUs);
+        virtual void SelectTracks(const std::vector<int>& tracks, std::int64_t positionUs);
         // The track's next format or sample; nullopt while there is none.
-        std::optional<SampleQueue::Item> Read(int track);
+        virtual std::optional<SampleQueue::Item> Read(int track);
         // Its loading ended and everything was read.
-        bool IsEnded(int track) const;
+        virtual bool IsEnded(int track) const;
         // Something is queued for it.
-        bool HasSamples(int track) const;
-        bool IsLoading() const;
-        std::int64_t BufferedPositionUs() const;
-        void SeekToUs(std::int64_t positionUs);
+        virtual bool HasSamples(int track) const;
+        virtual bool IsLoading() const;
+        virtual std::int64_t BufferedPositionUs() const;
+        virtual void SeekToUs(std::int64_t positionUs);
         // readDiscontinuity: a seek the server could not honour (it said no RTP-Info).
-        bool ReadDiscontinuity();
+        virtual bool ReadDiscontinuity();
 
     private:
         class DataChannel;

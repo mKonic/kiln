@@ -107,20 +107,19 @@ namespace kiln::media {
             Signal = 0xf048,
             Feed = 0xe0e5,
         };
-        static constexpr int kSlotCentral = 1, kSlotBack = 2, kSlotForward = 3, kSlotBackSecondary = 4, kSlotForwardSecondary = 5,
-                             kSlotOverflow = 6;
-        int icon = Undefined;
+        enum class Slot : int { Central = 1, Back = 2, Forward = 3, BackSecondary = 4, ForwardSecondary = 5, Overflow = 6 };
+        Icon icon = Undefined;
         std::string iconResource;     // an app drawable (res/drawable) instead of the icon's
         std::string displayName;
         std::string customAction;     // a custom command, or
         std::optional<PlayerCommand> playerCommand;
-        std::vector<int> slots;       // in order of preference; empty: getDefaultSlot
+        std::vector<Slot> slots;      // in order of preference; empty: getDefaultSlot
         bool enabled = true;
         // DefaultMediaNotificationProvider.COMMAND_KEY_COMPACT_VIEW_INDEX: its place (0-2) in
         // the collapsed notification; -1: by its slot (back, central, forward).
         int compactViewIndex = -1;
         bool operator==(const CommandButton&) const = default;
-        int FirstSlot() const;        // slots[0], else the default
+        Slot FirstSlot() const;       // slots[0], else the default
     };
     // The drawable media3 ships for an icon (kiln's res), "" for none.
     const char* CommandButtonIconDrawable(int icon);

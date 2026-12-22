@@ -11,7 +11,7 @@
 #   src/main/kotlin/  an app Gradle builds: the C++ half of the JVM bridge (tools/gen-jvm)
 # RUST adds the Rust package beside it (Cargo.toml, a staticlib that uses bindings/rust/kiln);
 # SOURCES are then C and C++ to go with it, if any. The kiln crate's features link what they need
-# (glass, navigation, database, paging, constraint).
+# (glass, navigation, database, paging, constraint, streaming).
 # WHOLE links a library's every object: the C ABI's (kiln_material3), reached only through kiln.h.
 #
 # <build>/app/<name>/ holds what is built, and app.txt, which tells the kiln program where.
@@ -111,7 +111,7 @@ function(kiln_add_app name)
     if(APP_RUST)
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${dir}/Cargo.toml)
         file(READ ${dir}/Cargo.toml manifest)
-        foreach(part glass=kiln_glass navigation=kiln_navigation database=kiln_sqlite paging=kiln_paging constraint=kiln_constraintlayout)
+        foreach(part glass=kiln_glass navigation=kiln_navigation database=kiln_sqlite paging=kiln_paging constraint=kiln_constraintlayout streaming=kiln_streaming)
             string(REPLACE "=" ";" part ${part})
             list(GET part 0 feature)
             list(GET part 1 library)
@@ -206,8 +206,8 @@ function(kiln_add_app name)
         add_dependencies(${name} ${name}_assets)
         add_dependencies(${name}_debug ${name}_assets)
     endif()
-    # The app's own tests (tests/*.cpp, kiln_ui_test): <name>_tests, which kiln test runs.
-    file(GLOB tests CONFIGURE_DEPENDS ${dir}/tests/*.cpp)
+    # The app's own tests (tests/*.c and *.cpp, kiln_ui_test): <name>_tests, which kiln test runs.
+    file(GLOB tests CONFIGURE_DEPENDS ${dir}/tests/*.c ${dir}/tests/*.cpp)
     set(test_line "")
     if(tests)
         set(sources ${APP_SOURCES})

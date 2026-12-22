@@ -1,0 +1,247 @@
+// kiln_test.h: ComposeUiTest from C and Rust.
+#include "kiln/capi/CApiSupport.h"
+#include "kiln/net/Http.h"
+#include "kiln/test/Check.h"
+#include "kiln/test/ComposeUiTest.h"
+#include "kiln/test/InputInjection.h"
+
+#include <kiln/kiln_test.h>
+
+#include <algorithm>
+#include <deque>
+#include <mutex>
+
+namespace {
+    using namespace kiln;
+    using test::SemanticsMatcher;
+
+    // Answers for the addresses it knows; the rest as without a connection.
+    class Answers final : public net::HttpEngine {
+    public:
+        void Add(std::string address, int status, std::string body) {
+            std::lock_guard lock(m_Mutex);
+            m_Answers.insert(m_Answers.begin(), { std::move(address), status, std::move(body) });
+        }
+        net::HttpResponse Execute(const net::HttpRequest& request, net::HttpCall& call) override {
+            std::lock_guard lock(m_Mutex);
+            for (const Answer& a : m_Answers) {
+                const bool all = a.address.ends_with('*');
+                if (all ? !request.url.starts_with(a.address.substr(0, a.address.size() - 1)) : request.url != a.address) continue;
+                if (a.status == 0) break;
+                net::HttpResponse r;
+                r.status = a.status;
+                r.url = request.url;
+                r.headers.Set("Content-Length", std::to_string(a.body.size()));
+                if (call.bodySink && r.Ok()) call.bodySink(a.status, std::int64_t(a.body.size()), std::span(reinterpret_cast<const std::uint8_t*>(a.body.data()), a.body.size()));
+                else r.body = a.body;
+                return r;
+            }
+            throw net::HttpError(net::HttpError::Kind::UnknownHost, "the test has no answer for " + request.url);
+        }
+
+    private:
+        struct Answer { std::string address; int status; std::string body; };
+        std::mutex m_Mutex;
+        std::vector<Answer> m_Answers;
+    };
+}
+
+struct kiln_test_node {
+    kiln_test* t;
+    SemanticsMatcher what;
+    bool unmerged;
+    int index = -1;   // -1: the only one
+};
+
+struct kiln_test {
+    std::unique_ptr<test::ComposeUiTest> ui;
+    std::deque<kiln_test_node> nodes;
+    kiln::Function<void(const std::string&)> onFailure;
+    std::shared_ptr<net::HttpEngine> realWeb;
+    std::shared_ptr<Answers> answers;
+    std::string lent;
+
+    kiln_test_node* Node(SemanticsMatcher what, bool unmerged, int index = -1) { return &nodes.emplace_back(kiln_test_node{ this, std::move(what), unmerged, index }); }
+
+    void Fail(const std::string& message) {
+        if (onFailure) return onFailure(message);
+        ++test::Failures();
+        std::printf("  FAIL %s\n", message.c_str());
+    }
+    // Runs it; what it throws is the failure.
+    template<typename F> bool Try(F&& f) {
+        try {
+            f();
+            return true;
+        } catch (const std::exception& e) {
+            Fail(e.what());
+        }
+        return false;
+    }
+};
+
+namespace {
+    test::SemanticsNodeInteraction Only(kiln_test_node* n) {
+        test::ComposeUiTest& ui = *n->t->ui;
+        return n->index < 0 ? ui.OnNode(n->what, n->unmerged) : ui.OnAllNodes(n->what, n->unmerged)[n->index];
+    }
+    template<typename F> bool Act(kiln_test_node* n, F&& f) {
+        return n->t->Try([&] { f(Only(n)); });
+    }
+    std::vector<ui::SemanticsNode> Found(kiln_test_node* n) {
+        std::vector<ui::SemanticsNode> all;
+        n->t->Try([&] { all = n->t->ui->OnAllNodes(n->what, n->unmerged).FetchSemanticsNodes(); });
+        if (n->index < 0) return all;
+        if (std::size_t(n->index) >= all.size()) return {};
+        return { all[std::size_t(n->index)] };
+    }
+    template<typename F> bool Is(kiln_test_node* n, F&& f) {
+        const auto found = Found(n);
+        return found.size() == 1 && f(found.front().config);
+    }
+    constexpr int kImeActionNone = 1;   // EditorInfo.IME_ACTION_NONE; UNSPECIFIED is 0
+
+    std::string Text(const char* s) { return s ? s : ""; }
+}
+
+KILN_API void kiln_test_options_init_sized(kiln_test_options* out, size_t size) {
+    kiln_test_options o{};
+    o.window = { 412, 915 };
+    o.density = 1;
+    o.font_scale = 1;
+    capi::FillOptions(out, size, o);
+}
+
+KILN_API kiln_test* kiln_test_open(const kiln_test_options* options) {
+    const auto o = capi::ReadOptions(options, kiln_test_options_init);
+    test::ComposeUiTestOptions to;
+    to.windowSize = { int(std::lround(o.window.width * o.density)), int(std::lround(o.window.height * o.density)) };
+    to.density = o.density;
+    to.fontScale = o.font_scale;
+    auto* t = new kiln_test;
+    t->ui = std::make_unique<test::ComposeUiTest>(std::move(to));
+    return t;
+}
+KILN_API void kiln_test_close(kiln_test* t) {
+    if (!t) return;
+    t->Try([&] { t->ui.reset(); });
+    if (t->answers) net::SetHttpEngine(t->realWeb);
+    delete t;
+}
+KILN_API void kiln_test_set_content(kiln_test* t, kiln_fn content) {
+    t->Try([&] { t->ui->SetContent(capi::Fn(content)); });
+}
+KILN_API void kiln_test_set_on_failure(kiln_test* t, kiln_fn_text f) {
+    auto owned = capi::Own(f);
+    t->onFailure = {};
+    if (owned) t->onFailure = [owned](const std::string& message) { owned->f.call(owned->f.user, message.c_str()); };
+}
+KILN_API const char* kiln_test_tree(kiln_test* t) {
+    t->Try([&] { t->lent = t->ui->PrintTree(); });
+    return t->lent.c_str();
+}
+
+KILN_API void kiln_test_answer(kiln_test* t, const char* address, int32_t status, const void* body, size_t size) {
+    if (!t->answers) {
+        t->realWeb = net::GetHttpEngine();
+        t->answers = std::make_shared<Answers>();
+        net::SetHttpEngine(t->answers);
+    }
+    t->answers->Add(Text(address), status, std::string(static_cast<const char*>(body), body ? size : 0));
+}
+
+KILN_API void kiln_test_set_clock_stopped(kiln_test* t, bool stopped) { t->ui->MainClock().autoAdvance = !stopped; }
+KILN_API bool kiln_test_advance(kiln_test* t, int64_t ms) {
+    return t->Try([&] { t->ui->MainClock().AdvanceTimeBy(ms); });
+}
+KILN_API bool kiln_test_wait_until(kiln_test* t, kiln_fn_to_bool condition, int64_t timeoutMs) {
+    auto owned = capi::Own(condition);
+    return owned && t->Try([&] { t->ui->WaitUntil([&] { return owned->f.call(owned->f.user); }, timeoutMs); });
+}
+
+KILN_API kiln_test_node* kiln_test_text(kiln_test* t, const char* text) { return t->Node(test::HasText(Text(text)), false); }
+KILN_API kiln_test_node* kiln_test_text_part(kiln_test* t, const char* part) { return t->Node(test::HasText(Text(part), true), false); }
+KILN_API kiln_test_node* kiln_test_content_description(kiln_test* t, const char* description) {
+    return t->Node(test::HasContentDescription(Text(description)), false);
+}
+KILN_API kiln_test_node* kiln_test_tag(kiln_test* t, const char* tag) { return t->Node(test::HasTestTag(Text(tag)), true); }
+KILN_API kiln_test_node* kiln_test_node_at(kiln_test_node* n, int32_t index) { return n->t->Node(n->what, n->unmerged, std::max(index, 0)); }
+KILN_API kiln_test_node* kiln_test_node_inside(kiln_test_node* n, kiln_test_node* outer) {
+    return n->t->Node(n->what && test::HasAnyAncestor(outer->what), n->unmerged || outer->unmerged);
+}
+
+KILN_API int32_t kiln_test_node_count(kiln_test_node* n) { return int32_t(Found(n).size()); }
+KILN_API bool kiln_test_node_exists(kiln_test_node* n) { return !Found(n).empty(); }
+KILN_API bool kiln_test_node_is_shown(kiln_test_node* n) {
+    if (Found(n).size() != 1) return false;
+    bool shown = false;
+    return Act(n, [&](auto node) { shown = node.IsDisplayed(); }) && shown;
+}
+KILN_API bool kiln_test_node_is_enabled(kiln_test_node* n) { return Is(n, [](const auto& c) { return !c.disabled; }); }
+KILN_API bool kiln_test_node_is_on(kiln_test_node* n) { return Is(n, [](const auto& c) { return c.toggleableState == 1; }); }
+KILN_API bool kiln_test_node_is_selected(kiln_test_node* n) { return Is(n, [](const auto& c) { return c.selected == true; }); }
+KILN_API bool kiln_test_node_is_focused(kiln_test_node* n) { return Is(n, [](const auto& c) { return c.focused == true; }); }
+KILN_API const char* kiln_test_node_content(kiln_test_node* n) {
+    const auto found = Found(n);
+    if (found.size() != 1) return nullptr;
+    const auto& c = found.front().config;
+    std::string& out = n->t->lent;
+    out.clear();
+    if (c.editableText) return (out = *c.editableText).c_str();
+    for (const auto& text : c.text) out += (out.empty() ? "" : ", ") + text;
+    return out.c_str();
+}
+KILN_API kiln_rect kiln_test_node_bounds(kiln_test_node* n) {
+    const auto found = Found(n);
+    if (found.size() != 1) return {};
+    const auto& b = found.front().unclippedBoundsInRoot;
+    const float d = n->t->ui->Density();
+    return { b.left / d, b.top / d, b.right / d, b.bottom / d };
+}
+
+KILN_API bool kiln_test_node_click(kiln_test_node* n) { return Act(n, [](auto node) { node.PerformClick(); }); }
+KILN_API bool kiln_test_node_long_click(kiln_test_node* n) {
+    return Act(n, [](auto node) { node.PerformTouchInput([](test::TouchInjectionScope& s) { s.LongClick(); }); });
+}
+KILN_API bool kiln_test_node_swipe(kiln_test_node* n, float dx, float dy) {
+    const float d = n->t->ui->Density();
+    return Act(n, [&](auto node) {
+        node.PerformTouchInput([&](test::TouchInjectionScope& s) {
+            // Room on the side it goes to.
+            const ui::Offset by{ dx * d, dy * d }, middle = s.Center();
+            s.Swipe({ middle.x - by.x / 2, middle.y - by.y / 2 }, { middle.x + by.x / 2, middle.y + by.y / 2 });
+        });
+    });
+}
+KILN_API bool kiln_test_node_scroll_to(kiln_test_node* n) { return Act(n, [](auto node) { node.PerformScrollTo(); }); }
+KILN_API bool kiln_test_node_scroll_to_index(kiln_test_node* n, int32_t index) { return Act(n, [&](auto node) { node.PerformScrollToIndex(index); }); }
+KILN_API bool kiln_test_node_type(kiln_test_node* n, const char* text) { return Act(n, [&](auto node) { node.PerformTextInput(Text(text)); }); }
+KILN_API bool kiln_test_node_set_text(kiln_test_node* n, const char* text) { return Act(n, [&](auto node) { node.PerformTextReplacement(Text(text)); }); }
+KILN_API bool kiln_test_node_submit(kiln_test_node* n) {
+    return Act(n, [&](auto node) {
+        // As Compose does, a field that names no action never tells its on_keyboard_action.
+        const auto& action = node.FetchSemanticsNode().config.imeAction;
+        if (action && *action <= kImeActionNone) throw test::AssertionError("submit: the text field names no action for the keyboard's key (ime_action)");
+        node.PerformImeAction();
+    });
+}
+KILN_API bool kiln_test_node_wait(kiln_test_node* n, int64_t timeoutMs) {
+    return n->t->Try([&] {
+        n->t->ui->WaitUntil([&] { return !Found(n).empty(); }, timeoutMs, n->what.Description() + " is there");
+    });
+}
+KILN_API bool kiln_test_node_wait_gone(kiln_test_node* n, int64_t timeoutMs) {
+    return n->t->Try([&] {
+        n->t->ui->WaitUntil([&] { return Found(n).empty(); }, timeoutMs, n->what.Description() + " is gone");
+    });
+}
+
+KILN_API void kiln_test_add(const char* name, void (*run)(void)) { test::Cases().push_back({ name, run }); }
+KILN_API bool kiln_test_check(bool good, const char* what, const char* file, int32_t line) {
+    ++test::Checks();
+    if (!good) {
+        ++test::Failures();
+        std::printf("  FAIL %s:%d: %s\n", file, line, what);
+    }
+    return good;
+}

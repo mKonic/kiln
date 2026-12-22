@@ -16,6 +16,10 @@ navigation = ["kiln-sys/navigation"]
 database = ["kiln-sys/database"]
 paging = ["kiln-sys/paging"]
 constraint = ["kiln-sys/constraint"]
+# HLS, DASH, SmoothStreaming and RTSP for the player.
+streaming = ["kiln-sys/streaming"]
+# kiln::test, for the app's own tests: in [dev-dependencies].
+test = ["kiln-sys/test"]
 
 [[example]]
 name = "notes"
@@ -24,3 +28,7 @@ name = "notes"
 [[example]]
 name = "notes-lib"
 crate-type = ["cdylib"]
+
+[[test]]
+name = "screens"
+required-features = ["test", "database"]

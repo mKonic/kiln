@@ -298,10 +298,10 @@ pub trait ScreenMethods: Copy {
     fn supporting_pane(self);
     fn extra_pane_with(self, group: impl std::fmt::Display);
     fn extra_pane(self);
-    fn pane_size_with(self, width: impl Num, height: impl Num);
-    fn pane_size(self, width: impl Num);
-    fn pane_part_with(self, width: impl Num, height: impl Num);
-    fn pane_part(self, width: impl Num);
+    fn pane_size_with(self, width: Option<f32>, height: Option<f32>);
+    fn pane_size(self, width: Option<f32>);
+    fn pane_part_with(self, width: Option<f32>, height: Option<f32>);
+    fn pane_part(self, width: Option<f32>);
     fn pane_transition(self, enter: impl Into<crate::EnterTransition>, exit: impl Into<crate::ExitTransition>);
     fn transition(self, enter: impl Into<crate::EnterTransition>, exit: impl Into<crate::ExitTransition>);
     fn pop_transition(self, enter: impl Into<crate::EnterTransition>, exit: impl Into<crate::ExitTransition>);
@@ -323,10 +323,10 @@ impl ScreenMethods for *mut sys::kiln_adaptive_screen {
     fn supporting_pane(self) { unsafe { sys::kiln_adaptive_screen_supporting_pane(self, null()) } }
     fn extra_pane_with(self, group: impl std::fmt::Display) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_screen_extra_pane(self, keep.str(group.to_string())) } }
     fn extra_pane(self) { unsafe { sys::kiln_adaptive_screen_extra_pane(self, null()) } }
-    fn pane_size_with(self, width: impl Num, height: impl Num) { unsafe { sys::kiln_adaptive_screen_pane_size(self, sys::kiln_opt_float { set: true, value: width.num() }, sys::kiln_opt_float { set: true, value: height.num() }) } }
-    fn pane_size(self, width: impl Num) { unsafe { sys::kiln_adaptive_screen_pane_size(self, sys::kiln_opt_float { set: true, value: width.num() }, Default::default()) } }
-    fn pane_part_with(self, width: impl Num, height: impl Num) { unsafe { sys::kiln_adaptive_screen_pane_part(self, sys::kiln_opt_float { set: true, value: width.num() }, sys::kiln_opt_float { set: true, value: height.num() }) } }
-    fn pane_part(self, width: impl Num) { unsafe { sys::kiln_adaptive_screen_pane_part(self, sys::kiln_opt_float { set: true, value: width.num() }, Default::default()) } }
+    fn pane_size_with(self, width: Option<f32>, height: Option<f32>) { unsafe { sys::kiln_adaptive_screen_pane_size(self, width.map_or(Default::default(), |value| sys::kiln_opt_float { set: true, value }), height.map_or(Default::default(), |value| sys::kiln_opt_float { set: true, value })) } }
+    fn pane_size(self, width: Option<f32>) { unsafe { sys::kiln_adaptive_screen_pane_size(self, width.map_or(Default::default(), |value| sys::kiln_opt_float { set: true, value }), Default::default()) } }
+    fn pane_part_with(self, width: Option<f32>, height: Option<f32>) { unsafe { sys::kiln_adaptive_screen_pane_part(self, width.map_or(Default::default(), |value| sys::kiln_opt_float { set: true, value }), height.map_or(Default::default(), |value| sys::kiln_opt_float { set: true, value })) } }
+    fn pane_part(self, width: Option<f32>) { unsafe { sys::kiln_adaptive_screen_pane_part(self, width.map_or(Default::default(), |value| sys::kiln_opt_float { set: true, value }), Default::default()) } }
     fn pane_transition(self, enter: impl Into<crate::EnterTransition>, exit: impl Into<crate::ExitTransition>) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_screen_pane_transition(self, keep.built(enter), keep.built(exit)) } }
     fn transition(self, enter: impl Into<crate::EnterTransition>, exit: impl Into<crate::ExitTransition>) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_screen_transition(self, keep.built(enter), keep.built(exit)) } }
     fn pop_transition(self, enter: impl Into<crate::EnterTransition>, exit: impl Into<crate::ExitTransition>) { let mut keep = Keep::default(); unsafe { sys::kiln_adaptive_screen_pop_transition(self, keep.built(enter), keep.built(exit)) } }
@@ -363,6 +363,8 @@ impl LinkMethods for *mut sys::kiln_adaptive_link {
     fn argument(self, name: impl std::fmt::Display) -> Option<String> { let mut keep = Keep::default(); crate::from_c_opt(unsafe { sys::kiln_adaptive_link_argument(self, keep.str(name.to_string())) }) }
     fn arguments(self, name: impl std::fmt::Display) -> Vec<String> { let mut keep = Keep::default(); crate::listed_texts(|items, capacity| unsafe { sys::kiln_adaptive_link_arguments(self, keep.str(name.to_string()), items, capacity) }) }
 }
+/// The methods of the objects here, which `use kiln::*` brings along.
+pub mod methods { pub use super::{SuiteStateMethods as _, PanesMethods as _, BackStackMethods as _, ScreenMethods as _, TogetherMethods as _, InnerMethods as _, LinkMethods as _}; }
 pub fn current_window() -> sys::kiln_adaptive_window { let mut out: sys::kiln_adaptive_window = init(sys::kiln_adaptive_window_init); unsafe { sys::kiln_adaptive_current_window(&mut out) }; out }
 pub fn each_hinge<R: crate::elements::Shown>(hinge: impl FnMut(&sys::kiln_adaptive_hinge) -> R + 'static) { unsafe { sys::kiln_adaptive_each_hinge(hinge.into_callback()) } }
 element! { WithHinge with_hinge() |keep| { hinge: *const sys::kiln_adaptive_hinge = null(), content: sys::kiln_fn = Default::default() }

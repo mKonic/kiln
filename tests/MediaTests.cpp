@@ -722,10 +722,10 @@ TEST(MediaSessionButtonsQueueRatingsAndRequestsAsMedia3) {
         using CB = CommandButton;
         // withBackSlot: the first back button that can go there, then the overflow ones.
         session.SetMediaButtonPreferences({
-            { .icon = CB::Album, .customAction = "action1", .slots = { CB::kSlotOverflow, CB::kSlotBack } },
-            { .icon = CB::Previous, .customAction = "action2", .slots = { CB::kSlotBack, CB::kSlotOverflow } },
-            { .icon = CB::Next, .customAction = "action3", .slots = { CB::kSlotForwardSecondary } },
-            { .icon = CB::Rewind, .customAction = "action4", .slots = { CB::kSlotBackSecondary, CB::kSlotOverflow } },
+            { .icon = CB::Album, .customAction = "action1", .slots = { CB::Slot::Overflow, CB::Slot::Back } },
+            { .icon = CB::Previous, .customAction = "action2", .slots = { CB::Slot::Back, CB::Slot::Overflow } },
+            { .icon = CB::Next, .customAction = "action3", .slots = { CB::Slot::ForwardSecondary } },
+            { .icon = CB::Rewind, .customAction = "action4", .slots = { CB::Slot::BackSecondary, CB::Slot::Overflow } },
             { .icon = CB::Block, .customAction = "off", .enabled = false },
         });
         MediaItem a = MediaItem::FromUri("asset:///a.mp3");
@@ -770,9 +770,9 @@ TEST(MediaSessionButtonsQueueRatingsAndRequestsAsMedia3) {
 
         // Player-command buttons in the layout become the predefined custom actions that run them.
         session.SetMediaButtonPreferences({
-            { .icon = CB::ShuffleOff, .playerCommand = PlayerCommand::SetShuffleMode, .slots = { CB::kSlotOverflow } },
+            { .icon = CB::ShuffleOff, .playerCommand = PlayerCommand::SetShuffleMode, .slots = { CB::Slot::Overflow } },
             { .icon = CB::Next, .playerCommand = PlayerCommand::SeekToNext, .compactViewIndex = 0 },
-            { .icon = CB::Artist, .playerCommand = PlayerCommand::GetAudioAttributes, .slots = { CB::kSlotOverflow } },   // needs no button
+            { .icon = CB::Artist, .playerCommand = PlayerCommand::GetAudioAttributes, .slots = { CB::Slot::Overflow } },   // needs no button
         });
         s = now();
         CHECK((actionsOf(s.customActions) == std::vector<std::string>{ "androidx.media3.session.PLAYER_COMMAND_9", "androidx.media3.session.PLAYER_COMMAND_14" }));

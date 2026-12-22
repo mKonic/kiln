@@ -89,5 +89,7 @@ impl ItemsMethods for *mut sys::kiln_paging_items {
     fn refresh(self) { unsafe { sys::kiln_paging_items_refresh(self) } }
     fn reload(self) { unsafe { sys::kiln_paging_items_reload(self) } }
 }
+/// The methods of the objects here, which `use kiln::*` brings along.
+pub mod methods { pub use super::{LoadMethods as _, RemoteLoadMethods as _, ItemsMethods as _}; }
 #[track_caller] pub fn remember_items<R: crate::elements::Shown>(config: impl Into<crate::paging_api::Config>, load: impl FnMut(*mut sys::kiln_paging_load) -> R + 'static, initial_key: Option<&str>, input: impl crate::ToKey) -> *mut sys::kiln_paging_items { let mut keep = Keep::default(); unsafe { sys::kiln_paging_remember_items(crate::here(), keep.built(config), load.into_callback(), initial_key.map_or(null(), |s| keep.str(s)), input.to_key()) } }
 #[track_caller] pub fn remember_remote_items<R: crate::elements::Shown, R1: crate::elements::Shown>(config: impl Into<crate::paging_api::Config>, load: impl FnMut(*mut sys::kiln_paging_load) -> R + 'static, remote: impl FnMut(*mut sys::kiln_paging_remote_load) -> R1 + 'static, refresh_first: bool, initial_key: Option<&str>, input: impl crate::ToKey) -> *mut sys::kiln_paging_items { let mut keep = Keep::default(); unsafe { sys::kiln_paging_remember_remote_items(crate::here(), keep.built(config), load.into_callback(), remote.into_callback(), refresh_first, initial_key.map_or(null(), |s| keep.str(s)), input.to_key()) } }

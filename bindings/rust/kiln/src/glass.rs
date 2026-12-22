@@ -34,7 +34,7 @@ impl Look {
     pub fn soft() -> Self { Look(api::look_soft()) }
     /// Blurred and evened out: black (dark: white) text on it is readable over anything.
     #[track_caller]
-    pub fn frosted(dark: bool) -> Self { Look(api::look_frosted(dark)) }
+    pub fn frosted(dark: bool) -> Self { Look(api::look_frosted_with(dark)) }
 }
 impl Default for Look { fn default() -> Self { Look::clear() } }
 impl Deref for Look { type Target = sys::kiln_glass_look; fn deref(&self) -> &Self::Target { &self.0 } }
@@ -107,7 +107,7 @@ impl Ink {
     pub fn get(&self) -> sys::kiln_color { api::InkMethods::color(self.0) }
 }
 #[track_caller]
-pub fn remember_ink(style: Style) -> Ink { Ink(api::remember_ink(&style.c())) }
+pub fn remember_ink(style: Style) -> Ink { Ink(api::remember_ink_with(style.c())) }
 
 /// Glass drawn behind an element's content: after the settings that size it.
 pub trait Glass: Chain {

@@ -242,7 +242,7 @@ layouts](#screens-data-pages-and-constraints) are features of the crate, which a
 libraries:
 
 ```toml
-kiln = { path = "...", features = ["glass", "navigation", "database", "paging", "constraint"] }
+kiln = { path = "...", features = ["glass", "navigation", "database", "paging", "constraint", "streaming"] }
 ```
 
 While `kiln run` is running, a saved change builds the app and starts it again with its
@@ -1238,6 +1238,8 @@ What an app adds with a library of its own is there from C, kiln++ and Rust as w
 | [A database](data.md#sqlite) | `kiln_sqlite` | `kiln/kiln_db.h` | `kiln/kilnpp_db.hpp`, `kpp::db` | `database`, `kiln::db` |
 | [Paging](data.md#paging) | `kiln_paging` | `kiln/kiln_paging.h` | `kiln/kilnpp_paging.hpp`, `kpp::paging` | `paging`, `kiln::paging` |
 | [Constraint layouts](layout.md#constraintlayout) | `kiln_constraintlayout` | `kiln/kiln_constraint.h` | `kiln/kiln_constraint.hpp`, `kpp::constraint` | `constraint`, `kiln::constraint` |
+| [Streaming](android.md#streaming) | `kiln_streaming` | the player | the player | `streaming` |
+| [Tests of screens](tools.md#testing-your-ui) | `kiln_ui_test` | `kiln/kiln_test.h` | `kiln/test/ComposeUiTest.h` | `test`, `kiln::test` |
 
 In the AAR they are in `kiln`, except the database, which is in `kiln_sqlite3`: add
 `kiln::kiln_sqlite3` to the app's libraries.

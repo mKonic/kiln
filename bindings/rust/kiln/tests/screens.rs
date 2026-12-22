@@ -1,0 +1,94 @@
+//! kiln::test, as an app's own tests use it.
+use kiln::db::{self, Database};
+use kiln::test::{run, run_in, Window};
+use kiln::*;
+
+fn counter() {
+    column().content(|| {
+        let count = remember_state(0);
+        text(format!("Pressed {}", count.get())).test_tag("count");
+        m3::button().label("Add").on_click(move || count.set(count.get() + 1));
+    });
+}
+
+#[test]
+fn clicks_and_reads() {
+    run(|t| {
+        t.show(counter);
+        t.tag("count").assert_content("Pressed 0");
+        t.text("Add").click().click();
+        t.text("Pressed 2").assert_exists();
+        t.text("Pressed 0").assert_gone();
+        assert!(t.text("Add").is_enabled() && t.text_part("Press").is_shown());
+    });
+}
+
+#[test]
+#[should_panic(expected = "Nowhere")]
+fn a_click_on_nothing_fails_the_test() {
+    run(|t| {
+        t.show(counter);
+        t.text("Nowhere").click();
+    });
+}
+
+fn names() {
+    let db = remember(|| Database::open(db::Options::new().path(":memory:").version(1)
+        .on_create(|c| c.execute_script("create table name (name text); insert into name values ('Ada')"))));
+    let names = db::remember_query(&db, &["name"], |c| c.query("select name from name order by name", &[], |r| r.get::<String>(0)));
+    let typed = remember_text_field_state("");
+    column().content(move || {
+        m3::text_field(typed).test_tag("new");
+        let db = db.clone();
+        m3::button().label("Save").on_click(move || {
+            let name = typed.text();
+            db.write(move |c| c.execute("insert into name values (?)", &[&name]), |done| done.unwrap());
+        });
+        for name in names.get().iter().flat_map(|n| n.iter()) { text(name.clone()); }
+    });
+}
+
+#[test]
+fn waits_for_a_database() {
+    run_in(Window { size: (900.0, 600.0), ..Window::default() }, |t| {
+        t.show(names);
+        t.text("Ada").wait();
+        t.tag("new").type_text("Grace");
+        t.text("Save").click();
+        t.text("Grace").at(1).wait();
+    });
+}
+
+#[test]
+fn answers_for_the_web() {
+    run(|t| {
+        t.answer("https://example.com/*", 200, "Hello from the web");
+        t.show(|| {
+            let page = remember_state(String::new());
+            launched_effect(&[], move |_| { http_start(HttpRequest::new().url("https://example.com/hello"), move |r| page.set(r.body())); });
+            text(page.get());
+        });
+        t.text("Hello from the web").wait();
+    });
+}
+
+#[test]
+fn a_slider_and_a_date_picker() {
+    run(|t| {
+        t.show(|| {
+            let minutes = m3::remember_slider_state_with(15, 0, 0..=60);
+            let day = m3::remember_date_picker_state();
+            column().content(move || {
+                m3::slider(minutes).test_tag("minutes");
+                text(format!("{} {:?}", minutes.value(), day.date_ms())).test_tag("values");
+                m3::button().label("Set").on_click(move || { minutes.set_value(45); day.set_date_ms(Some(86_400_000)); });
+                m3::button().label("Clear").on_click(move || day.set_date_ms(None));
+            });
+        });
+        t.tag("values").assert_content("15 None");
+        t.text("Set").click();
+        t.tag("values").assert_content("45 Some(86400000)");
+        t.text("Clear").click();
+        t.tag("values").assert_content("45 None");
+    });
+}

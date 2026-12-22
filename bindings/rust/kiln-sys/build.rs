@@ -15,12 +15,14 @@ fn android_abi(target: &str) -> Option<&'static str> {
 
 /// The parts of kiln behind a feature: its name, the archives it links (before what they use) and
 /// the folder of its sources.
-const PARTS: [(&str, &[&str], &str); 5] = [
+const PARTS: [(&str, &[&str], &str); 7] = [
     ("GLASS", &["kiln_glass"], "glass/src"),
     ("NAVIGATION", &["kiln_navigation"], "navigation/src"),
     ("DATABASE", &["kiln_sqlite", "kiln_sqlite3"], "sqlite/src"),
     ("PAGING", &["kiln_paging"], "paging/src"),
     ("CONSTRAINT", &["kiln_constraintlayout"], "constraintlayout/src"),
+    ("STREAMING", &["kiln_streaming"], "core/src"),
+    ("TEST", &["kiln_ui_test"], "testing/src"),
 ];
 
 fn main() {
@@ -77,6 +79,9 @@ fn main() {
             link_parts(&build, &archives);
         }
         link(&build);
+        if archives.contains(&"kiln_ui_test") {
+            println!("cargo:rustc-link-lib=static:-bundle=stdc++exp");   // <stacktrace>
+        }
     }
 
     let bindings = bindgen::Builder::default()
@@ -114,7 +119,9 @@ fn run(cmd: &mut Command) {
 fn link_parts(build: &Path, archives: &[&str]) {
     for name in archives {
         println!("cargo:rerun-if-changed={}", build.join(format!("lib{name}.a")).display());
-        println!("cargo:rustc-link-lib=static:-bundle={name}");
+        // The player finds streaming only if it is there: nothing asks the linker for it.
+        let kind = if *name == "kiln_streaming" { "static:+whole-archive,-bundle" } else { "static:-bundle" };
+        println!("cargo:rustc-link-lib={kind}={name}");
     }
 }
 

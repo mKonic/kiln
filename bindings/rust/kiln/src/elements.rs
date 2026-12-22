@@ -57,6 +57,15 @@ coords! {
     kiln_int_size { width: A, height: B } Int int;
     kiln_text_range { start: A, end: B } Int int;
 }
+impl Coords<sys::kiln_m3_slider_range> for sys::kiln_m3_slider_range { fn coords(self) -> Self { self } }
+impl<T: Num> Coords<sys::kiln_m3_slider_range> for std::ops::RangeInclusive<T> {
+    fn coords(self) -> sys::kiln_m3_slider_range {
+        let (start, end) = self.into_inner();
+        let mut r = init(sys::kiln_m3_slider_range_init);
+        (r.start, r.end_inclusive) = (start.num(), end.num());
+        r
+    }
+}
 impl Coords<sys::kiln_text_range> for std::ops::Range<i32> { fn coords(self) -> sys::kiln_text_range { sys::kiln_text_range { start: self.start, end: self.end } } }
 
 /// What a content closure may end with: nothing, or its last element.

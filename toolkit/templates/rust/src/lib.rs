@@ -5,7 +5,7 @@ pub fn next(count: i64, by_ten: bool) -> i64 {
     count + if by_ten { 10 } else { 1 }
 }
 
-fn counter() {
+pub fn counter() {
     let count = remember_saveable(0i64);
     let by_ten = remember_state(false);
     m3::scaffold().top_bar(|| m3::top_app_bar(|| m3::text("{{label}}"))).content(move |space| {

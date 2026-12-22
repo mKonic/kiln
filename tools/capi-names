@@ -30,7 +30,7 @@ WORDS = {'get': 'a read is only the name', 'string': 'text', 'str': 'text', 'lon
          'pictures': 'images', 'millis': 'ms', 'micros': 'us', 'nanos': 'ns', 'minimum': 'min', 'maximum': 'max', 'defaults': 'the thing itself',
          'scope': 'the thing itself', 'info': 'the thing itself', 'number': 'i64 or f64', 'flag': 'bool', 'impl': 'the thing itself', 'helper': 'the thing itself', 'retain': 'keep', 'release': 'free', 'dispose': 'free'}
 # Where such a word is the thing's own name.
-WHOLE = ('keyboard_type_number', 'secure_flag_policy', 'disc_number', 'track_number', 'annotated_string', 'string_resource', 'string_array_resource', 'plural_string', 'picture_in_picture', 'long_click', 'long_press', 'long_lived', 'long_edge', 'long_break', 'long_text',
+WHOLE = ('keyboard_type_number', 'button_icon_flag', 'secure_flag_policy', 'disc_number', 'track_number', 'annotated_string', 'string_resource', 'string_array_resource', 'plural_string', 'picture_in_picture', 'long_click', 'long_press', 'long_lived', 'long_edge', 'long_break', 'long_text',
          'double_click', 'double_tap', 'double_quote', 'release_persistable', 'release_day', 'release_month', 'release_year', 'long_label', 'on_release', 'press_interaction_release', 'interaction_release')
 # Faults that are meant, with why.
 ALLOWED = {

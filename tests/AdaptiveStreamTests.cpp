@@ -7,6 +7,7 @@
 #include "kiln/media/smoothstreaming/SsInitSegment.h"
 #include "kiln/media/Ttml.h"
 #include "kiln/media/stream/AdaptiveSource.h"
+#include "kiln/media/stream/Streaming.h"
 #include "kiln/media/stream/Mp4SegmentFeed.h"
 #include "kiln/media/stream/Mp4Text.h"
 #include "kiln/media/stream/SegmentProbe.h"
@@ -1071,4 +1072,9 @@ TEST(AdaptiveStream_ss_fragmentTrackIds) {
     const std::uint32_t v = 0u << 22 | 8u << 17 | 7u << 11 | 1u << 10 | 14u << 5;
     const Bytes dac3Body = { std::uint8_t(v >> 16), std::uint8_t(v >> 8), std::uint8_t(v) };
     CHECK(std::search(dac3->begin(), dac3->end(), dac3Body.begin(), dac3Body.end()) != dac3->end());
+}
+
+// The tests name kiln_streaming, which nothing else refers to.
+TEST(StreamingIsInAnAppThatNamesIt) {
+    CHECK(kiln::media::stream::Streaming() != nullptr);
 }

@@ -58,7 +58,7 @@ namespace kiln::sqlite {
 
     struct DatabaseOptions {
         // The file: Context.getDatabasePath(name) (ui::DatabasePath). Empty for a database in
-        // memory, which lives as long as the Database.
+        // memory (":memory:" too), which lives as long as the Database.
         std::string name;
         // A file elsewhere, instead of name.
         std::string path;

@@ -20,6 +20,7 @@
 #include "kiln/media/Webvtt.h"
 #include "kiln/media/stream/SegmentProbe.h"
 #include "kiln/media/stream/AdaptiveSource.h"
+#include "kiln/media/stream/Streaming.h"
 #include "kiln/media/stream/CeaTrackBuffer.h"
 #include "kiln/media/stream/HttpCachedSource.h"
 #include "kiln/media/stream/CeaTransport.h"
@@ -2016,7 +2017,9 @@ namespace kiln::android {
             // RtspMediaSource: the session describes the presentation; its tracks play from
             // their sample queues.
             void OpenRtsp(const std::string& uri, std::int64_t startUs) {
-                auto session = std::make_shared<media::rtsp::RtspSession>(uri);
+                const auto* streaming = media::stream::Streaming();
+                if (!streaming) return Fail(media::stream::kNoStreaming, media::PlaybackException::ParsingManifestUnsupported);
+                auto session = streaming->openRtsp(uri);
                 session->Prepare();
                 const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
                 while (!session->IsPrepared()) {
@@ -2076,12 +2079,14 @@ namespace kiln::android {
             void OpenAdaptive(const std::string& uri, std::int64_t startUs, std::shared_ptr<media::stream::AdaptiveSource> source = nullptr,
                               std::optional<std::int64_t> periodPositionUs = std::nullopt) {
                 using namespace media::stream;
+                const StreamingPart* streaming = Streaming();
+                if (!streaming) return Fail(kNoStreaming, media::PlaybackException::ParsingManifestUnsupported);
                 try {
                     if (source) {
                         m_Adaptive = std::move(source);
                     } else {
                         auto fetcher = std::make_shared<SegmentFetcher>(net::GetHttpEngine(), &BandwidthMeter());
-                        m_Adaptive = AdaptiveSource::Open(uri, m_MimeType, std::move(fetcher));
+                        m_Adaptive = streaming->open(uri, m_MimeType, std::move(fetcher), nullptr);
                         m_Adaptive->SetLiveConfiguration(m_LiveItemConfiguration);
                     }
                 } catch (const HttpStatusError& e) {

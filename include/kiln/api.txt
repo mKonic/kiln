@@ -230,11 +230,92 @@ KILN_CASE_CAPITALIZE	kiln_case_change 2 = 2
 KILN_CASE_DECAPITALIZE	kiln_case_change 3 = 3
 KILN_CASE_LOWER	kiln_case_change 1 = 1
 KILN_CASE_UPPER	kiln_case_change 0 = 0
+KILN_CHECK	define (condition) kiln_test_check((condition), #condition, __FILE__, __LINE__)
 KILN_CLIP_OP_DIFFERENCE	kiln_clip_op 0 = 0
 KILN_CLIP_OP_INTERSECT	kiln_clip_op 1 = 1
 KILN_COLOR_FILTER_KIND_MATRIX	kiln_color_filter_kind 1 = 1
 KILN_COLOR_FILTER_KIND_TINT	kiln_color_filter_kind 0 = 0
 KILN_COLOR_UNSPECIFIED	define ((kiln_color)0)
+KILN_COMMAND_BUTTON_ICON_ALBUM	kiln_command_button_icon 70 = 57369
+KILN_COMMAND_BUTTON_ICON_ARTIST	kiln_command_button_icon 69 = 57370
+KILN_COMMAND_BUTTON_ICON_BLOCK	kiln_command_button_icon 43 = 57675
+KILN_COMMAND_BUTTON_ICON_BOOKMARK_FILLED	kiln_command_button_icon 28 = 1042534
+KILN_COMMAND_BUTTON_ICON_BOOKMARK_UNFILLED	kiln_command_button_icon 29 = 59494
+KILN_COMMAND_BUTTON_ICON_CHECK_CIRCLE_FILLED	kiln_command_button_icon 48 = 1042540
+KILN_COMMAND_BUTTON_ICON_CHECK_CIRCLE_UNFILLED	kiln_command_button_icon 49 = 59500
+KILN_COMMAND_BUTTON_ICON_CLOSED_CAPTIONS	kiln_command_button_icon 62 = 57372
+KILN_COMMAND_BUTTON_ICON_CLOSED_CAPTIONS_OFF	kiln_command_button_icon 63 = 61916
+KILN_COMMAND_BUTTON_ICON_FAST_FORWARD	kiln_command_button_icon 16 = 57375
+KILN_COMMAND_BUTTON_ICON_FEED	kiln_command_button_icon 73 = 57573
+KILN_COMMAND_BUTTON_ICON_FLAG_FILLED	kiln_command_button_icon 34 = 1040723
+KILN_COMMAND_BUTTON_ICON_FLAG_UNFILLED	kiln_command_button_icon 35 = 57683
+KILN_COMMAND_BUTTON_ICON_HEART_FILLED	kiln_command_button_icon 24 = 1042557
+KILN_COMMAND_BUTTON_ICON_HEART_UNFILLED	kiln_command_button_icon 25 = 59517
+KILN_COMMAND_BUTTON_ICON_MINUS	kiln_command_button_icon 37 = 57691
+KILN_COMMAND_BUTTON_ICON_MINUS_CIRCLE_FILLED	kiln_command_button_icon 46 = 1040712
+KILN_COMMAND_BUTTON_ICON_MINUS_CIRCLE_UNFILLED	kiln_command_button_icon 47 = 1040713
+KILN_COMMAND_BUTTON_ICON_NEXT	kiln_command_button_icon 4 = 57412
+KILN_COMMAND_BUTTON_ICON_PAUSE	kiln_command_button_icon 2 = 57396
+KILN_COMMAND_BUTTON_ICON_PLAY	kiln_command_button_icon 1 = 57399
+KILN_COMMAND_BUTTON_ICON_PLAYBACK_SPEED	kiln_command_button_icon 50 = 57448
+KILN_COMMAND_BUTTON_ICON_PLAYBACK_SPEED05	kiln_command_button_icon 51 = 62690
+KILN_COMMAND_BUTTON_ICON_PLAYBACK_SPEED08	kiln_command_button_icon 52 = 1045730
+KILN_COMMAND_BUTTON_ICON_PLAYBACK_SPEED10	kiln_command_button_icon 53 = 61389
+KILN_COMMAND_BUTTON_ICON_PLAYBACK_SPEED12	kiln_command_button_icon 54 = 62689
+KILN_COMMAND_BUTTON_ICON_PLAYBACK_SPEED15	kiln_command_button_icon 55 = 62688
+KILN_COMMAND_BUTTON_ICON_PLAYBACK_SPEED18	kiln_command_button_icon 56 = 1045728
+KILN_COMMAND_BUTTON_ICON_PLAYBACK_SPEED20	kiln_command_button_icon 57 = 62699
+KILN_COMMAND_BUTTON_ICON_PLAYLIST_ADD	kiln_command_button_icon 38 = 57403
+KILN_COMMAND_BUTTON_ICON_PLAYLIST_REMOVE	kiln_command_button_icon 39 = 60288
+KILN_COMMAND_BUTTON_ICON_PLUS	kiln_command_button_icon 36 = 57669
+KILN_COMMAND_BUTTON_ICON_PLUS_CIRCLE_FILLED	kiln_command_button_icon 44 = 1040711
+KILN_COMMAND_BUTTON_ICON_PLUS_CIRCLE_UNFILLED	kiln_command_button_icon 45 = 57671
+KILN_COMMAND_BUTTON_ICON_PREVIOUS	kiln_command_button_icon 5 = 57413
+KILN_COMMAND_BUTTON_ICON_QUALITY	kiln_command_button_icon 59 = 58409
+KILN_COMMAND_BUTTON_ICON_QUEUE_ADD	kiln_command_button_icon 40 = 57436
+KILN_COMMAND_BUTTON_ICON_QUEUE_NEXT	kiln_command_button_icon 41 = 57446
+KILN_COMMAND_BUTTON_ICON_QUEUE_REMOVE	kiln_command_button_icon 42 = 57447
+KILN_COMMAND_BUTTON_ICON_RADIO	kiln_command_button_icon 71 = 58654
+KILN_COMMAND_BUTTON_ICON_REPEAT_ALL	kiln_command_button_icon 18 = 57408
+KILN_COMMAND_BUTTON_ICON_REPEAT_OFF	kiln_command_button_icon 20 = 1040448
+KILN_COMMAND_BUTTON_ICON_REPEAT_ONE	kiln_command_button_icon 19 = 57409
+KILN_COMMAND_BUTTON_ICON_REWIND	kiln_command_button_icon 17 = 57376
+KILN_COMMAND_BUTTON_ICON_SETTINGS	kiln_command_button_icon 58 = 59576
+KILN_COMMAND_BUTTON_ICON_SHARE	kiln_command_button_icon 65 = 59405
+KILN_COMMAND_BUTTON_ICON_SHUFFLE_OFF	kiln_command_button_icon 22 = 1040452
+KILN_COMMAND_BUTTON_ICON_SHUFFLE_ON	kiln_command_button_icon 21 = 57411
+KILN_COMMAND_BUTTON_ICON_SHUFFLE_STAR	kiln_command_button_icon 23 = 1040451
+KILN_COMMAND_BUTTON_ICON_SIGNAL	kiln_command_button_icon 72 = 61512
+KILN_COMMAND_BUTTON_ICON_SKIP_BACK	kiln_command_button_icon 11 = 57410
+KILN_COMMAND_BUTTON_ICON_SKIP_BACK10	kiln_command_button_icon 13 = 57433
+KILN_COMMAND_BUTTON_ICON_SKIP_BACK15	kiln_command_button_icon 14 = 1040473
+KILN_COMMAND_BUTTON_ICON_SKIP_BACK30	kiln_command_button_icon 15 = 57434
+KILN_COMMAND_BUTTON_ICON_SKIP_BACK5	kiln_command_button_icon 12 = 57435
+KILN_COMMAND_BUTTON_ICON_SKIP_FORWARD	kiln_command_button_icon 6 = 63220
+KILN_COMMAND_BUTTON_ICON_SKIP_FORWARD10	kiln_command_button_icon 8 = 57430
+KILN_COMMAND_BUTTON_ICON_SKIP_FORWARD15	kiln_command_button_icon 9 = 1040470
+KILN_COMMAND_BUTTON_ICON_SKIP_FORWARD30	kiln_command_button_icon 10 = 57431
+KILN_COMMAND_BUTTON_ICON_SKIP_FORWARD5	kiln_command_button_icon 7 = 57432
+KILN_COMMAND_BUTTON_ICON_STAR_FILLED	kiln_command_button_icon 26 = 1042488
+KILN_COMMAND_BUTTON_ICON_STAR_UNFILLED	kiln_command_button_icon 27 = 59448
+KILN_COMMAND_BUTTON_ICON_STOP	kiln_command_button_icon 3 = 57415
+KILN_COMMAND_BUTTON_ICON_SUBTITLES	kiln_command_button_icon 60 = 57416
+KILN_COMMAND_BUTTON_ICON_SUBTITLES_OFF	kiln_command_button_icon 61 = 61298
+KILN_COMMAND_BUTTON_ICON_SYNC	kiln_command_button_icon 64 = 58919
+KILN_COMMAND_BUTTON_ICON_THUMB_DOWN_FILLED	kiln_command_button_icon 32 = 1042651
+KILN_COMMAND_BUTTON_ICON_THUMB_DOWN_UNFILLED	kiln_command_button_icon 33 = 59611
+KILN_COMMAND_BUTTON_ICON_THUMB_UP_FILLED	kiln_command_button_icon 30 = 1042652
+KILN_COMMAND_BUTTON_ICON_THUMB_UP_UNFILLED	kiln_command_button_icon 31 = 59612
+KILN_COMMAND_BUTTON_ICON_UNDEFINED	kiln_command_button_icon 0 = 0
+KILN_COMMAND_BUTTON_ICON_VOLUME_DOWN	kiln_command_button_icon 67 = 57421
+KILN_COMMAND_BUTTON_ICON_VOLUME_OFF	kiln_command_button_icon 68 = 57423
+KILN_COMMAND_BUTTON_ICON_VOLUME_UP	kiln_command_button_icon 66 = 57424
+KILN_COMMAND_BUTTON_SLOT_BACK	kiln_command_button_slot 1 = 2
+KILN_COMMAND_BUTTON_SLOT_BACK_SECONDARY	kiln_command_button_slot 3 = 4
+KILN_COMMAND_BUTTON_SLOT_CENTRAL	kiln_command_button_slot 0 = 1
+KILN_COMMAND_BUTTON_SLOT_FORWARD	kiln_command_button_slot 2 = 3
+KILN_COMMAND_BUTTON_SLOT_FORWARD_SECONDARY	kiln_command_button_slot 4 = 5
+KILN_COMMAND_BUTTON_SLOT_OVERFLOW	kiln_command_button_slot 5 = 6
 KILN_COMPOSITING_STRATEGY_AUTO	kiln_compositing_strategy 0 = 0
 KILN_COMPOSITING_STRATEGY_MODULATE_ALPHA	kiln_compositing_strategy 2 = 2
 KILN_COMPOSITING_STRATEGY_OFFSCREEN	kiln_compositing_strategy 1 = 1
@@ -9418,6 +9499,7 @@ KILN_SWIPE_EDGE_RIGHT	kiln_swipe_edge 1 = 1
 KILN_SYSTEM_BAR_STYLE_MODE_AUTO	kiln_system_bar_style_mode 0 = 0
 KILN_SYSTEM_BAR_STYLE_MODE_DARK	kiln_system_bar_style_mode 1 = 1
 KILN_SYSTEM_BAR_STYLE_MODE_LIGHT	kiln_system_bar_style_mode 2 = 2
+KILN_TEST	define (name) static void name(void); __attribute__((constructor)) static void name##_add(void) { kiln_test_add(#name, name); } static void name(void)
 KILN_TEXT_ALIGN_CENTER	kiln_text_align 3 = 3
 KILN_TEXT_ALIGN_END	kiln_text_align 6 = 6
 KILN_TEXT_ALIGN_JUSTIFY	kiln_text_align 4 = 4
@@ -10913,14 +10995,16 @@ kiln_command_button.compact_view_index	9 int32_t
 kiln_command_button.custom_action	4 const char *
 kiln_command_button.display_name	3 const char *
 kiln_command_button.enabled	8 _Bool
-kiln_command_button.icon	1 int32_t
+kiln_command_button.icon	1 kiln_command_button_icon
 kiln_command_button.icon_resource	2 const char *
 kiln_command_button.player_command	5 const kiln_player_command *
 kiln_command_button.size	0 size_t
-kiln_command_button.slots	6 const int32_t *
+kiln_command_button.slots	6 const kiln_command_button_slot *
 kiln_command_button.slots_count	7 size_t
+kiln_command_button_icon	enum
 kiln_command_button_init	void (kiln_command_button *)
 kiln_command_button_init_sized	void (kiln_command_button *, size_t)
+kiln_command_button_slot	enum
 kiln_compositing_strategy	enum
 kiln_configuration	struct
 kiln_configuration.color_mode	18 int32_t
@@ -19898,6 +19982,51 @@ kiln_task_next_frame	void (kiln_task *, kiln_fn_task_frame)
 kiln_task_scroll_by	float (kiln_task *, float)
 kiln_task_start	int64_t (kiln_fn_task)
 kiln_task_stop	void (int64_t)
+kiln_test	opaque
+kiln_test_add	void (const char *, void (*)(void))
+kiln_test_advance	_Bool (kiln_test *, int64_t)
+kiln_test_answer	void (kiln_test *, const char *, int32_t, const void *, size_t)
+kiln_test_check	_Bool (_Bool, const char *, const char *, int32_t)
+kiln_test_close	void (kiln_test *)
+kiln_test_content_description	kiln_test_node *(kiln_test *, const char *)
+kiln_test_node	opaque
+kiln_test_node_at	kiln_test_node *(kiln_test_node *, int32_t)
+kiln_test_node_bounds	kiln_rect (kiln_test_node *)
+kiln_test_node_click	_Bool (kiln_test_node *)
+kiln_test_node_content	const char *(kiln_test_node *)
+kiln_test_node_count	int32_t (kiln_test_node *)
+kiln_test_node_exists	_Bool (kiln_test_node *)
+kiln_test_node_inside	kiln_test_node *(kiln_test_node *, kiln_test_node *)
+kiln_test_node_is_enabled	_Bool (kiln_test_node *)
+kiln_test_node_is_focused	_Bool (kiln_test_node *)
+kiln_test_node_is_on	_Bool (kiln_test_node *)
+kiln_test_node_is_selected	_Bool (kiln_test_node *)
+kiln_test_node_is_shown	_Bool (kiln_test_node *)
+kiln_test_node_long_click	_Bool (kiln_test_node *)
+kiln_test_node_scroll_to	_Bool (kiln_test_node *)
+kiln_test_node_scroll_to_index	_Bool (kiln_test_node *, int32_t)
+kiln_test_node_set_text	_Bool (kiln_test_node *, const char *)
+kiln_test_node_submit	_Bool (kiln_test_node *)
+kiln_test_node_swipe	_Bool (kiln_test_node *, float, float)
+kiln_test_node_type	_Bool (kiln_test_node *, const char *)
+kiln_test_node_wait	_Bool (kiln_test_node *, int64_t)
+kiln_test_node_wait_gone	_Bool (kiln_test_node *, int64_t)
+kiln_test_open	kiln_test *(const kiln_test_options *)
+kiln_test_options	struct
+kiln_test_options.density	2 float
+kiln_test_options.font_scale	3 float
+kiln_test_options.size	0 size_t
+kiln_test_options.window	1 kiln_dp_size
+kiln_test_options_init	void (kiln_test_options *)
+kiln_test_options_init_sized	void (kiln_test_options *, size_t)
+kiln_test_set_clock_stopped	void (kiln_test *, _Bool)
+kiln_test_set_content	void (kiln_test *, kiln_fn)
+kiln_test_set_on_failure	void (kiln_test *, kiln_fn_text)
+kiln_test_tag	kiln_test_node *(kiln_test *, const char *)
+kiln_test_text	kiln_test_node *(kiln_test *, const char *)
+kiln_test_text_part	kiln_test_node *(kiln_test *, const char *)
+kiln_test_tree	const char *(kiln_test *)
+kiln_test_wait_until	_Bool (kiln_test *, kiln_fn_to_bool, int64_t)
 kiln_text_align	enum
 kiln_text_auto_size	opaque
 kiln_text_auto_size_by	kiln_text_auto_size *(kiln_fn_choose_text_size)

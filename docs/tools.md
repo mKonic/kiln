@@ -228,6 +228,38 @@ t.OnNodeWithTag("name").PerformTextInput("Ada");
 t.OnNodeWithText("Row 40").PerformScrollTo().AssertIsDisplayed();
 ```
 
+In Rust it is `kiln::test`, with the `test` feature in `[dev-dependencies]`, and `kiln test` runs
+`cargo test`. In C it is `kiln/kiln_test.h`, with the app's tests in `tests/*.c`:
+
+<!-- prelude: fn counter() {} -->
+```rust
+#[test]
+fn counts_presses() {
+    kiln::test::run(|t| {
+        t.answer("https://example.com/*", 200, "Hello");   // no request leaves the computer
+        t.show(counter);
+        t.text("Add").click();
+        t.tag("count").assert_content("1");
+        t.text("Hello").wait();                            // what another thread brings
+    });
+}
+```
+
+<!-- prelude: #include <kiln/kiln_test.h> -->
+<!-- prelude: void counter(void* user); -->
+```c
+KILN_TEST(counts_presses) {
+    kiln_test* t = kiln_test_open(NULL);
+    kiln_test_set_content(t, (kiln_fn){ .call = counter });
+    kiln_test_node_click(kiln_test_text(t, "Add"));
+    KILN_CHECK(kiln_test_node_exists(kiln_test_text(t, "1")));
+    kiln_test_close(t);
+}
+```
+
+What follows is the C++ one, which kiln++ apps use too. The other two have the parts of it that an
+app's tests need most.
+
 - **Finding nodes.** `OnNodeWithText`, `OnNodeWithTag`, `OnNodeWithContentDescription` and
   `OnNode(matcher)` work as in Compose. Matchers combine with `&&`, `||` and `!`:
   `HasText`, `HasClickAction`, `IsOn`, `HasAnyAncestor` and the rest.

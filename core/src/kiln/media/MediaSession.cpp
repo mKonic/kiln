@@ -106,18 +106,18 @@ namespace kiln::media {
     }
 
     // CommandButton.getDefaultSlot.
-    int CommandButton::FirstSlot() const {
+    CommandButton::Slot CommandButton::FirstSlot() const {
         if (!slots.empty()) return slots.front();
         using C = PlayerCommand;
         const auto c = playerCommand;
-        if (c == C::PlayPause || icon == Play || icon == Pause) return kSlotCentral;
+        if (c == C::PlayPause || icon == Play || icon == Pause) return Slot::Central;
         if (c == C::SeekBack || c == C::SeekToPrevious || c == C::SeekToPreviousMediaItem || icon == Previous || icon == Rewind || icon == SkipBack
             || icon == SkipBack5 || icon == SkipBack10 || icon == SkipBack15 || icon == SkipBack30)
-            return kSlotBack;
+            return Slot::Back;
         if (c == C::SeekForward || c == C::SeekToNext || c == C::SeekToNextMediaItem || icon == Next || icon == FastForward || icon == SkipForward
             || icon == SkipForward5 || icon == SkipForward10 || icon == SkipForward15 || icon == SkipForward30)
-            return kSlotForward;
-        return kSlotOverflow;
+            return Slot::Forward;
+        return Slot::Overflow;
     }
 
     namespace {
@@ -138,7 +138,7 @@ namespace kiln::media {
                 default: return false;
             }
         }
-        std::vector<int> SlotsOf(const CommandButton& b) { return b.slots.empty() ? std::vector<int>{ b.FirstSlot() } : b.slots; }
+        std::vector<CommandButton::Slot> SlotsOf(const CommandButton& b) { return b.slots.empty() ? std::vector<CommandButton::Slot>{ b.FirstSlot() } : b.slots; }
 
         // CommandButton.getCustomLayoutFromMediaButtonPreferences: a back and a forward button
         // (their first such slot before an overflow one), then the overflow ones; each with the
@@ -147,16 +147,16 @@ namespace kiln::media {
             int back = -1, forward = -1;
             for (std::size_t i = 0; i < prefs.size(); ++i) {
                 if (!CanShow(prefs[i], p)) continue;
-                for (int slot : SlotsOf(prefs[i])) {
-                    if (slot == CommandButton::kSlotOverflow) break;
-                    if (back < 0 && slot == CommandButton::kSlotBack) { back = int(i); break; }
-                    if (forward < 0 && slot == CommandButton::kSlotForward) { forward = int(i); break; }
+                for (CommandButton::Slot slot : SlotsOf(prefs[i])) {
+                    if (slot == CommandButton::Slot::Overflow) break;
+                    if (back < 0 && slot == CommandButton::Slot::Back) { back = int(i); break; }
+                    if (forward < 0 && slot == CommandButton::Slot::Forward) { forward = int(i); break; }
                 }
             }
             std::vector<CommandButton> out;
             // convertToPredefinedCustomCommandButton: the slot, and a player command as the
             // predefined custom action that runs it.
-            auto with = [](CommandButton b, int slot) {
+            auto with = [](CommandButton b, CommandButton::Slot slot) {
                 b.slots = { slot };
                 if (b.customAction.empty() && b.playerCommand) {
                     b.customAction = std::string(kPlayerCommandPrefix) + std::to_string(int(*b.playerCommand));
@@ -164,13 +164,13 @@ namespace kiln::media {
                 }
                 return b;
             };
-            if (back >= 0) out.push_back(with(prefs[std::size_t(back)], CommandButton::kSlotBack));
-            if (forward >= 0) out.push_back(with(prefs[std::size_t(forward)], CommandButton::kSlotForward));
+            if (back >= 0) out.push_back(with(prefs[std::size_t(back)], CommandButton::Slot::Back));
+            if (forward >= 0) out.push_back(with(prefs[std::size_t(forward)], CommandButton::Slot::Forward));
             for (std::size_t i = 0; i < prefs.size(); ++i) {
                 if (!CanShow(prefs[i], p) || int(i) == back || int(i) == forward) continue;
                 const auto slots = SlotsOf(prefs[i]);
-                if (std::find(slots.begin(), slots.end(), CommandButton::kSlotOverflow) != slots.end())
-                    out.push_back(with(prefs[i], CommandButton::kSlotOverflow));
+                if (std::find(slots.begin(), slots.end(), CommandButton::Slot::Overflow) != slots.end())
+                    out.push_back(with(prefs[i], CommandButton::Slot::Overflow));
             }
             return out;
         }
@@ -370,8 +370,8 @@ namespace kiln::media {
         // (DefaultMediaNotificationProvider.getMediaButtons, addNotificationActions).
         const std::vector<CommandButton> layout = CustomLayout(m_Buttons, p);
         for (const auto& b : layout) {
-            if (b.slots.front() == CommandButton::kSlotBack) s.customBack = true;
-            if (b.slots.front() == CommandButton::kSlotForward) s.customForward = true;
+            if (b.slots.front() == CommandButton::Slot::Back) s.customBack = true;
+            if (b.slots.front() == CommandButton::Slot::Forward) s.customForward = true;
             if (!b.customAction.empty()) s.customActions.push_back(ToSession(b));
         }
         std::vector<CommandButton> buttons;
@@ -390,14 +390,14 @@ namespace kiln::media {
         bool customCompact = false;
         for (std::size_t i = 0; i < buttons.size(); ++i) {
             s.notificationButtons.push_back(ToSession(buttons[i]));
-            const int slot = buttons[i].FirstSlot();
+            const CommandButton::Slot slot = buttons[i].FirstSlot();
             const int index = buttons[i].compactViewIndex;
             if (index >= 0 && index < 3) {
                 customCompact = true;
                 byIndex[index] = int(i);
-            } else if (slot == CommandButton::kSlotBack) compact[0] = int(i);
-            else if (slot == CommandButton::kSlotCentral) compact[1] = int(i);
-            else if (slot == CommandButton::kSlotForward) compact[2] = int(i);
+            } else if (slot == CommandButton::Slot::Back) compact[0] = int(i);
+            else if (slot == CommandButton::Slot::Central) compact[1] = int(i);
+            else if (slot == CommandButton::Slot::Forward) compact[2] = int(i);
         }
         if (customCompact) {
             for (int c : byIndex) {   // up to the first index not given

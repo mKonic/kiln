@@ -297,6 +297,8 @@ impl ActionRunMethods for *mut sys::kiln_widget_action_run {
     fn finish_later(self) { unsafe { sys::kiln_widget_action_run_finish_later(self) } }
     fn finish(self) { unsafe { sys::kiln_widget_action_run_finish(self) } }
 }
+/// The methods of the objects here, which `use kiln::*` brings along.
+pub mod methods { pub use super::{ListMethods as _, StoredMethods as _, LoadingMethods as _, ActionRunMethods as _}; }
 element! { bare Stack stack() |keep| { look: sys::kiln_widget_look_options = init(sys::kiln_widget_look_options_init), align: sys::kiln_alignment = crate::Alignment::TopStart.c(), content: sys::kiln_fn = Default::default() }
     |s| sys::kiln_widget_stack(s.key, &s.look, s.align, s.content) }
 impl Stack {

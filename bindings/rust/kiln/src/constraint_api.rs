@@ -217,6 +217,8 @@ impl ItemMethods for *mut sys::kiln_constraint_item {
     fn reset_dimensions(self) { unsafe { sys::kiln_constraint_item_reset_dimensions(self) } }
     fn reset_transforms(self) { unsafe { sys::kiln_constraint_item_reset_transforms(self) } }
 }
+/// The methods of the objects here, which `use kiln::*` brings along.
+pub mod methods { pub use super::{ConstraintMethods as _, MotionMethods as _, ItemMethods as _}; }
 #[track_caller] pub fn remember_set<R: crate::elements::Shown>(describe: impl FnMut(*mut sys::kiln_constraint) -> R + 'static, input: impl crate::ToKey) -> *mut sys::kiln_constraint_set { unsafe { sys::kiln_constraint_remember_set(crate::here(), describe.into_callback(), input.to_key()) } }
 #[track_caller] pub fn remember_json_set(json: impl std::fmt::Display) -> *mut sys::kiln_constraint_set { let mut keep = Keep::default(); unsafe { sys::kiln_constraint_remember_json_set(crate::here(), keep.str(json.to_string())) } }
 element! { Layout layout(constraints: *mut sys::kiln_constraint_set) |keep| { constraints: *mut sys::kiln_constraint_set = constraints, options: sys::kiln_constraint_layout_options = init(sys::kiln_constraint_layout_options_init), content: sys::kiln_fn = Default::default() }
