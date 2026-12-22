@@ -163,6 +163,7 @@ namespace kpp {
     };
     // A struct setting: from a Builder, a function that returned the struct, or a pointer that
     // outlives the call. {}: the defaults.
+    namespace detail { template<typename T> struct Stands {}; }
     template<typename T>
     class Built {
     public:
@@ -174,6 +175,9 @@ namespace kpp {
         // A colour is a fill, a number of dp a breadth.
         Built(kiln_color c) requires std::same_as<T, kiln_style_fill> : m_Own(true) { kiln_style_fill_init(&m_C); m_C.color = c; }
         Built(float dp) requires std::same_as<T, kiln_style_breadth> : m_Own(true) { kiln_style_breadth_init(&m_C); m_C.distance = dp; }
+        // What a library says stands for its struct: a name for a picture, a role for a colour.
+        template<typename V> requires requires(T& c, const V& v, detail::Keep& k) { detail::Stands<T>::set(c, v, k); }
+        Built(const V& v) : m_Keep(std::make_shared<detail::Keep>()), m_Own(true) { detail::Stands<T>::set(m_C, v, *m_Keep); }
         const T* get() const { return m_Own ? &m_C : m_P; }
     private:
         T m_C;
@@ -440,6 +444,18 @@ namespace kpp {
         detail::Keep m_Keep;
     private:
         template<typename> friend class Chain;
+    };
+    // One that has only the settings of its own, such as those of home screen widgets.
+    template<typename D>
+    class BareElement {
+    public:
+        BareElement(const BareElement&) = delete;
+        BareElement& operator=(const BareElement&) = delete;
+    protected:
+        explicit BareElement(const Key& key) : m_Key(key.k) {}
+        ~BareElement() = default;
+        kiln_key m_Key;
+        detail::Keep m_Keep;
     };
 
     // The items of a lazy list.

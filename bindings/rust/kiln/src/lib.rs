@@ -72,6 +72,10 @@ pub mod constraint_api;
 pub mod platform { pub use crate::platform_api::*; }
 #[doc(hidden)]
 pub mod platform_api;
+/// Home screen widgets: their elements, colours, stored state and taps.
+pub mod widget;
+#[doc(hidden)]
+pub mod widget_api;
 mod view_model;
 pub use view_model::view_model;
 // `use kiln::*` brings the settings glass adds.
@@ -232,8 +236,6 @@ __kiln_callback!(sys::kiln_fn_bool, (v: bool) -> ());
 __kiln_callback!(sys::kiln_fn_http, (r: *const sys::kiln_http_response) -> ());
 __kiln_callback!(sys::kiln_fn_sensor, (v: *const f32, n: i32, t: i64) -> ());
 __kiln_callback!(sys::kiln_fn_location, (has: bool, lat: f64, lon: f64, acc: f32) -> ());
-__kiln_callback!(sys::kiln_fn_glance_content, (w: *const std::ffi::c_char, id: i32, width: f32, height: f32) -> ());
-__kiln_callback!(sys::kiln_fn_glance_action, (w: *const std::ffi::c_char, id: i32, params: *const std::ffi::c_char, checked: i32) -> ());
 __kiln_callback!(sys::kiln_fn_tts_event, (event: sys::kiln_tts_event, utterance_id: *const std::ffi::c_char, a: i32, b: i32) -> ());
 __kiln_callback!(sys::kiln_fn_recognition, (event: sys::kiln_recognition_event, text: *const std::ffi::c_char, value: f32) -> ());
 __kiln_callback!(sys::kiln_fn_alarm, (name: *const std::ffi::c_char, payload: *const std::ffi::c_char, trigger_at_ms: i64) -> ());
@@ -1620,63 +1622,6 @@ pub fn authenticate(title: &str, mut f: impl FnMut(Result<(), (i32, String)>) + 
     unsafe { sys::kiln_authenticate(t.ptr(), std::ptr::null(), std::ptr::null(), 0, IntoCallback::<sys::kiln_fn_biometric>::into_callback(cb)) }
 }
 
-/// Home-screen widgets (see `kiln_glance_register_widget`): register in the cdylib's
-/// `JNI_OnLoad`. `content(widget, app_widget_id, width_dp, height_dp)` calls the `glance_*`
-/// functions.
-pub fn glance_register_widget(name: &str, size_mode: i32, mut content: impl FnMut(&str, i32, f32, f32) + 'static) {
-    let n = CStrBuf::new(name);
-    let cb = move |w: *const std::ffi::c_char, id: i32, width: f32, height: f32| content(&from_c(w), id, width, height);
-    unsafe { sys::kiln_glance_register_widget(n.ptr(), size_mode, IntoCallback::<sys::kiln_fn_glance_content>::into_callback(cb)) }
-}
-/// Register a home-screen widget with an explicit update strategy.
-pub fn glance_register_widget_with_update_strategy(name: &str, size_mode: i32, strategy: sys::kiln_glance_update_strategy,
-    mut content: impl FnMut(&str, i32, f32, f32) + 'static) {
-    let n = CStrBuf::new(name);
-    let cb = move |w: *const std::ffi::c_char, id: i32, width: f32, height: f32| content(&from_c(w), id, width, height);
-    unsafe { sys::kiln_glance_register_widget_with_update_strategy(n.ptr(), size_mode, strategy, IntoCallback::<sys::kiln_fn_glance_content>::into_callback(cb)) }
-}
-/// `action(widget, app_widget_id, params, checked)`; checked is -1 unless a check box changed.
-pub fn glance_register_action(key: &str, mut action: impl FnMut(&str, i32, &str, i32) + 'static) {
-    let k = CStrBuf::new(key);
-    let cb = move |w: *const std::ffi::c_char, id: i32, p: *const std::ffi::c_char, checked: i32| action(&from_c(w), id, &from_c(p), checked);
-    unsafe { sys::kiln_glance_register_action(k.ptr(), IntoCallback::<sys::kiln_fn_glance_action>::into_callback(cb)) }
-}
-pub fn glance_column(modifier: &sys::kiln_glance_modifier, alignment: sys::kiln_alignment, content: impl FnMut() + 'static) {
-    unsafe { sys::kiln_glance_column(modifier, alignment, IntoCallback::<sys::kiln_fn>::into_callback(content)) }
-}
-pub fn glance_row(modifier: &sys::kiln_glance_modifier, alignment: sys::kiln_alignment, content: impl FnMut() + 'static) {
-    unsafe { sys::kiln_glance_row(modifier, alignment, IntoCallback::<sys::kiln_fn>::into_callback(content)) }
-}
-pub fn glance_text(text: &str, modifier: &sys::kiln_glance_modifier, font_size: f32, color: u32, weight: i32, max_lines: i32) {
-    let t = CStrBuf::new(text);
-    unsafe { sys::kiln_glance_text(t.ptr(), modifier, font_size, color, weight, max_lines) }
-}
-/// A button running the callback `key` with `params`.
-pub fn glance_button(text: &str, key: &str, params: &str, modifier: &sys::kiln_glance_modifier) {
-    let (t, k, p) = (CStrBuf::new(text), CStrBuf::new(key), CStrBuf::new(params));
-    let action = glance_action(&k, &p);
-    unsafe { sys::kiln_glance_button(t.ptr(), action, modifier) }
-}
-fn glance_action(key: &CStrBuf, params: &CStrBuf) -> sys::kiln_glance_action {
-    sys::kiln_glance_action { kind: 2, uri: std::ptr::null(), key: key.ptr(), params: params.ptr() }
-}
-pub fn glance_box(modifier: &sys::kiln_glance_modifier, alignment: sys::kiln_alignment, content: impl FnMut() + 'static) {
-    unsafe { sys::kiln_glance_box(modifier, alignment, IntoCallback::<sys::kiln_fn>::into_callback(content)) }
-}
-/// One of the app's drawables; `description` is what a screen reader says.
-pub fn glance_image(drawable: &str, description: Option<&str>, modifier: &sys::kiln_glance_modifier) {
-    let (d, t) = (CStrBuf::new(drawable), description.map(CStrBuf::new));
-    unsafe { sys::kiln_glance_image(d.ptr(), t.as_ref().map_or(std::ptr::null(), |t| t.ptr()), modifier) }
-}
-pub fn glance_spacer(modifier: &sys::kiln_glance_modifier) { unsafe { sys::kiln_glance_spacer(modifier) } }
-/// Runs the action `key` with `params` when it is changed.
-pub fn glance_check_box(checked: bool, text: &str, key: &str, params: &str, modifier: &sys::kiln_glance_modifier) {
-    let (t, k, p) = (CStrBuf::new(text), CStrBuf::new(key), CStrBuf::new(params));
-    unsafe { sys::kiln_glance_check_box(checked, glance_action(&k, &p), t.ptr(), modifier) }
-}
-/// Asks the launcher to offer the widget to the user; false when it cannot.
-pub fn glance_request_pin(name: &str) -> bool { let n = CStrBuf::new(name); unsafe { sys::kiln_glance_request_pin(n.ptr()) } }
-pub fn glance_update_all(name: &str) { let n = CStrBuf::new(name); unsafe { sys::kiln_glance_update_all(n.ptr()) } }
 
 /// A background worker's answer: call [`WorkDone::complete`] once, from any thread.
 pub struct WorkDone(*mut sys::kiln_work_done);

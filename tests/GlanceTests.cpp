@@ -9,7 +9,6 @@
 #include "kiln/runtime/Composition.h"
 #include "kiln/jvm/Codec.h"
 #include "kiln/ui/AppDirectories.h"
-#include <kiln/kiln.h>
 
 #include <chrono>
 #include <thread>
@@ -357,45 +356,6 @@ TEST(GlanceActionCallbacksRunByKey) {
     CHECK(!Await(RunActionCallback("test-missing", c)));
     // Without a platform host: nothing placed, nothing to pin.
     CHECK(AppWidgetIds("w").empty() && !RequestPin("w"));
-}
-
-TEST(GlanceFromTheCApi) {
-    kiln_fn_glance_content content{};
-    content.call = [](void*, const char* widget, int32_t id, float w, float) {
-        kiln_glance_modifier m{};
-        m.width_kind = 1;
-        m.padding_start = m.padding_end = 8;
-        m.background = 0xFFFFFFFF;
-        kiln_fn inner{};
-        inner.call = [](void*) {
-            kiln_glance_text("from C", nullptr, 14, 0, 700, 1);
-            kiln_glance_action add{ 2, nullptr, "c-add", "x" };
-            kiln_glance_button("Add", add, nullptr);
-        };
-        kiln_glance_column(&m, KILN_ALIGN_CENTER, inner);
-        (void)widget; (void)id; (void)w;
-    };
-    kiln_glance_register_widget("test-c", 1, content);
-    const GlanceAppWidget* w = FindWidget("test-c");
-    CHECK(w && w->sizeMode == SizeMode::Exact);
-    const Node tree = ReadTree(Render("test-c", { "test-c", 1, { 200, 100 } }));
-    using K = GlanceModifier::Item::Kind;
-    CHECK(tree.kind == 3 && tree.children.size() == 2 && tree.children[1].kind == 6);
-    CHECK(tree.modifiers == (std::vector<int>{ int(K::BackgroundColor), int(K::Width), int(K::Padding) }));
-    static std::string paramsSeen;
-    kiln_fn_glance_action add{};
-    add.call = [](void*, const char*, int32_t, const char* params, int32_t) { paramsSeen = params; };
-    kiln_glance_register_action("c-add", add);
-    CHECK(Await(RunActionCallback("c-add", { "test-c", 1, ParametersFromBytes(tree.children[1].Find(K::Clickable)->params) })) && paramsSeen == "x");
-    static int checkedSeen = -2;
-    kiln_fn_glance_action action{};
-    action.call = [](void*, const char*, int32_t, const char*, int32_t checked) { checkedSeen = checked; };
-    kiln_glance_register_action("c-toggle", action);
-    ActionContext c;
-    MutableActionParameters off;
-    off.Set(ToggleableStateKey, std::optional<bool>(false));
-    c.parameters = off;
-    CHECK(Await(RunActionCallback("c-toggle", c)) && checkedSeen == 0);
 }
 
 TEST(GlanceStateIsPerInstanceAndLoadedBeforeDrawing) {
@@ -802,14 +762,4 @@ TEST(GlanceImmediateWidgetPublishesOnlyTheRequestedDrawAndDisposesTheComposition
     auto freshTap = Await(WidgetComposition::ComposeOnce(widget, context, {{200, 100}}, frames, action->actionKey));
     CHECK(text(freshTap) == "201" && observed->loads == 4 && observed->disposed == 4 && observed->actions == 2);
     CHECK(!Await(WidgetComposition::ComposeOnce("nonexistent-widget", context, {{100, 100}}, frames)));
-}
-
-TEST(GlanceCWidgetRegistrationKeepsTheDefaultAndCanOptIntoImmediateUpdates) {
-    kiln_fn_glance_content noop{ .call = [](void*, const char*, std::int32_t, float, float) {} };
-    kiln_glance_register_widget("retained-c-default", 0, noop);
-    kiln_glance_register_widget_with_update_strategy("immediate-c-explicit", 1, KILN_GLANCE_UPDATE_IMMEDIATE, noop);
-    const auto* retained = FindWidget("retained-c-default");
-    const auto* immediate = FindWidget("immediate-c-explicit");
-    CHECK(retained && retained->updateStrategy == WidgetUpdateStrategy::BackgroundSession);
-    CHECK(immediate && immediate->updateStrategy == WidgetUpdateStrategy::Immediate && immediate->sizeMode == SizeMode::Exact);
 }

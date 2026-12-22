@@ -168,6 +168,18 @@ pub trait CCallback: Copy { fn release(&mut self); }
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __kiln_element {
+    // One that has only the settings of its own, such as those of home screen widgets.
+    (bare $name:ident $func:ident $(<$($g:ident: $b:path),*>)? ($($a:ident: $at:ty),*) |$keep:ident| { $($f:ident: $ft:ty = $fe:expr),* $(,)? } |$s:ident| $show:expr) => {
+        pub struct $name { key: $crate::sys::kiln_key, #[allow(dead_code)] keep: $crate::elements::Keep, $(pub(crate) $f: $ft),* }
+        #[track_caller]
+        pub fn $func $(<$($g: $b),*>)? ($($a: $at),*) -> $name {
+            #[allow(unused_mut)]
+            let mut $keep = $crate::elements::Keep::default();
+            $(let $f: $ft = $fe;)*
+            $name { key: $crate::here(), keep: $keep, $($f),* }
+        }
+        $crate::__kiln_element! { @shows $name |$s| $show }
+    };
     ($(#[$doc:meta])* $name:ident $func:ident $(<$($g:ident: $b:path),*>)? ($($a:ident: $at:ty),*) |$keep:ident| { $($f:ident: $ft:ty = $fe:expr),* $(,)? } |$s:ident| $show:expr) => {
         $(#[$doc])*
         pub struct $name { key: $crate::sys::kiln_key, modifier: $crate::Modifier, #[allow(dead_code)] keep: $crate::elements::Keep, $(pub(crate) $f: $ft),* }
@@ -180,6 +192,9 @@ macro_rules! __kiln_element {
             $name { key: $crate::here(), modifier: $crate::Modifier::new(), keep: $keep, $($f),* }
         }
         impl $crate::Chain for $name { fn __modifier(&mut self) -> &mut $crate::Modifier { &mut self.modifier } }
+        $crate::__kiln_element! { @shows $name |$s| $show }
+    };
+    (@shows $name:ident |$s:ident| $show:expr) => {
         impl $crate::elements::Shown for $name {}
         impl Drop for $name {
             fn drop(&mut self) {

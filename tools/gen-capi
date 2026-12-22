@@ -73,6 +73,7 @@ class Library:
     defaults: dict = field(default_factory=dict)    # C function -> {parameter: a default, as C++ would write it}
     remembers: tuple = ()   # the settings that remember something, and so take a key
     given: tuple = ()       # C names whose defaults do not count
+    all_elements: bool = False      # every keyed function shows something, and none takes a modifier
     word: str = ''  # what its C++ names repeat (GlassButton) and the C prefix already says
 
     @property
@@ -221,6 +222,8 @@ LIBRARIES = [
     Library('The platform', 'kiln_platform', 'kiln::foundation::platform', 'kiln/foundation/platform', 'foundation/src', 'foundation/src/kiln/capi/PlatformCApi', 'platform_api', elements=True,
             pre='kiln_platform_', rename={'kiln::ui::Shortcut': 'app_shortcut', 'ShareContent': 'share', 'ChannelOf': 'channel', 'Shortcuts': 'shortcuts', 'Document::List': 'files',
                                              'Is24HourFormat': 'is_24_hour_format', 'fn_int_intent': 'fn_activity_result', 'fn_int_opt_string': 'fn_signed_in'}),
+    Library('Home screen widgets', 'kiln_widget', 'kiln::foundation::widgets', 'kiln/foundation/widgets', 'foundation/src', 'foundation/src/kiln/capi/WidgetCApi', 'widget_api', elements=True,
+            all_elements=True, pre='kiln_widget_'),
     Library('Navigation', 'kiln_nav', 'kiln::navigation::plain', 'kiln/navigation/plain', 'navigation/src', 'navigation/src/kiln/capi/NavCApi', 'nav_api', elements=True, pre='kiln_nav_', skip=('Controller::Get',)),
     Library('The database', 'kiln_db', 'kiln::sqlite::plain', 'kiln/sqlite/plain', 'sqlite/src', 'sqlite/src/kiln/capi/DbCApi', 'db_api', elements=True, pre='kiln_db_', skip=('Database::Get', 'Connection::Check')),
     Library('Paging', 'kiln_paging', 'kiln::paging::plain', 'kiln/paging/plain', 'paging/src', 'paging/src/kiln/capi/PagingCApi', 'paging_api', elements=True, pre='kiln_paging_'),
@@ -2029,8 +2032,8 @@ class Generator:
     @staticmethod
     def is_element(ret, params, cbs):
         """Whether a function shows something: void, keyed, with a modifier or content."""
-        return ret == 'void' and params and params[0] == ('kiln_key', 'key') and any(
-            t == 'const kiln_modifier*' or (t in cbs and n == 'content') for t, n in params)
+        return ret == 'void' and params and params[0] == ('kiln_key', 'key') and (LIB.all_elements or any(
+            t == 'const kiln_modifier*' or (t in cbs and n == 'content') for t, n in params))
 
     def is_setting(self, name, t, n, cbs, structs):
         """Whether an element can do without this parameter, which is then a method."""
@@ -2038,7 +2041,7 @@ class Generator:
         return (t in cbs and (n == 'content' or n.startswith('on_'))) or t.startswith('kiln_opt_') or t.startswith(LIB.prefix + 'opt_') \
             or t in ('const kiln_shape*', 'const kiln_text_style*', 'kiln_interaction_source*', 'kiln_color') \
             or n in self.optional_strings.get(name, set()) \
-            or (t.startswith('const ') and t.endswith('*') and t != 'const char*' and bare in structs) \
+            or (t.startswith('const ') and t.endswith('*') and t != 'const char*' and bare in structs and not LIB.all_elements) \
             or t == 'kiln_int_offset'
 
     @staticmethod
@@ -2188,7 +2191,7 @@ class Generator:
                     taken.add(n)
                 call.append(f's.{rn}')
             gs, args = self.as_closures(args)
-            text = [f'element! {{ {type_name} {rname}{shown(gs)}({", ".join(args)}) |keep| {{ {", ".join(fields)} }}',
+            text = [f'element! {{ {"bare " if LIB.all_elements else ""}{type_name} {rname}{shown(gs)}({", ".join(args)}) |keep| {{ {", ".join(fields)} }}',
                     f'    |s| sys::{name}(s.key, {", ".join(call)}) }}']
             if methods:
                 text += [f'impl {type_name} {{', *methods, '}']
@@ -2296,8 +2299,9 @@ class Generator:
                 methods += [f'        {cls}& {m}({t});' for m, t, of in CPP_M3_EXTRAS if cls in of]
             decl = ', '.join(args + ['const kpp::Key& key'])
             makes = ', '.join(args + ['kpp::Key key = {}'])
-            text = [f'    template<int = 0> class {cls} : public kpp::Element<{cls}<>> {{', '    public:',
-                    f'        {"" if args else "explicit "}{cls}({decl}) : kpp::Element<{cls}<>>(key) {{{" " + " ".join(setup) if setup else ""} }}',
+            base = 'BareElement' if LIB.all_elements else 'Element'
+            text = [f'    template<int = 0> class {cls} : public kpp::{base}<{cls}<>> {{', '    public:',
+                    f'        {"" if args else "explicit "}{cls}({decl}) : kpp::{base}<{cls}<>>(key) {{{" " + " ".join(setup) if setup else ""} }}',
                     f'        ~{cls}() {{ {name}({", ".join(["this->m_Key"] + call)}); }}', *methods]
             if fields:
                 text += ['    private:', *(f'        {f}' for f in fields)]
@@ -2432,7 +2436,7 @@ class Generator:
                *(['// What shows something is an element, its settings chained (kilnpp_elements.hpp).'] if LIB.elements else []),
                '// Callbacks take callables, the key comes last (the call site by default), structs come back',
                '// by value, handles are small classes with their methods.',
-               '#pragma once', '', f'#include <kiln/{LIB.name}.h>', '#include <kiln/kilnpp.hpp>', '', 'namespace kpp {' if LIB is BASE else f'namespace kpp::{LIB.hpp[5:]} {{', '']
+               '#pragma once', '', f'#include <kiln/{LIB.name}.h>', '#include <kiln/kilnpp.hpp>', *(['#include <kiln/kilnpp_widget.hpp>'] if LIB.name == 'kiln_widget' else []), '', 'namespace kpp {' if LIB is BASE else f'namespace kpp::{LIB.hpp[5:]} {{', '']
         shared = [h for h in handles.values() if h.c in Shared.types]
         if LIB.pre:
             value, fields = self.cpp_value(cbs), self.struct_fields()

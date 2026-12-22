@@ -596,6 +596,8 @@ and `kiln::schedule_alarm`.
 
 ## Home-screen widgets
 
+C, kiln++ and Rust have the same widgets: see [Home screen widgets](c-api.md#home-screen-widgets).
+
 `kiln::glance` (`kiln/glance/Glance.h`) builds home-screen widgets in Glance's model. A widget's
 content is a tree of `Box`, `Row`, `Column`, `Text`, `Image`, `Button`, `CheckBox`, `Switch`,
 progress indicators and `LazyColumn`. kiln draws it as RemoteViews for each size the launcher
@@ -665,8 +667,7 @@ g::ActionCallbackRegistration tap("tap", [](const g::ActionContext&) { ++taps; }
   for values that must survive expiry or process death. With `WidgetUpdateStrategy::Immediate`,
   Android draws and publishes once per update in the current process, without a background worker.
   A lambda action rebuilds its composition, runs the action, and publishes the updated view without
-  keeping the composition alive. Use `KILN_GLANCE_UPDATE_IMMEDIATE` with the C, kiln++, or Rust
-  registration that accepts a strategy. Application action callbacks may also be
+  keeping the composition alive. Application action callbacks may also be
   coroutines (`rt::Task<>(ActionContext)`); the widget refreshes when they finish. When the content
   throws, the widget shows Glance's "Can't show content" view, in the launcher's language,
   unless the widget sets `onCompositionError` or an `errorUiLayout` of its own.

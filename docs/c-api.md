@@ -916,6 +916,61 @@ Also here:
   touches on a shape.
 - **The network.** `current_network`, `url_encode` and `form_body`.
 
+## Home screen widgets
+
+A widget is content that the launcher draws, from elements of its own: `kiln::widget` in Rust,
+`kpp::widget` (`kiln_widget.hpp`) in kiln++ and `kiln_widget_*` (`kiln_widget.h`) in C. Register widgets
+and actions as the library loads: the system starts the app without an activity to draw one.
+
+```rust
+use kiln::widget::*;
+
+fn register() {
+    register_widget_with("notes", || {
+        scaffold().title_bar(|| title_bar("ic_note", "Notes")).content(|| {
+            text(state_text("last").unwrap_or("No notes yet".into())).color(Role::OnSurface).font_size(18);
+            lazy_column().content(|list| list.items(3, |i| text(format!("Note {i}")).color(Role::OnSurface)));
+            filled_button("Add").on_click(|| change_state(name(), id(), |stored| stored.set_text("last", "A new note")));
+        });
+    }, Definition::new().sizes(Sizes::Exact));
+    register_action("clear", |run| run.change_state(|stored| stored.clear()));
+}
+```
+
+```cpp
+#include <kiln/kiln_widget.hpp>
+
+namespace widget = kpp::widget;
+
+void register_widgets() {
+    widget::register_widget("counter", [] {
+        widget::column().fill_width(true).padding(12).background(KILN_WIDGET_ROLE_WIDGET_BACKGROUND).widget_background(true).align(KILN_ALIGN_CENTER).content([] {
+            widget::text(std::to_string(widget::state_number("taps").value_or(0)) + " taps").color(KILN_WIDGET_ROLE_ON_SURFACE);
+            widget::button("Tap").tap("tap");
+            if (widget::width() > 200) widget::button("Open").tap(widget::Tap().link("app://counter"));
+        });
+    });
+    widget::register_action("tap", [](widget::ActionRun run) {
+        run.change_state([](widget::Stored stored) { stored.set_number("taps", stored.number("taps") + 1); });
+    });
+}
+```
+
+- **The manifest.** Name the widgets in `kiln.toml` and describe them in `res/xml`, as
+  [android.md](android.md) shows.
+- **Settings.** These elements have settings of their own, not those of the app's elements: size,
+  `expand`, padding, background, corners, a tap, a description for screen readers.
+- **Colours.** A role follows the system's colours, by day and by night. A colour, a pair for day and
+  night, or a resource by name work too, and `theme` changes the roles for its content.
+- **Taps.** `on_click` runs a function of the content. `tap` runs a registered action, opens the app at
+  a link, sends a broadcast or starts a service, with values. The widget is drawn again after a
+  function or an action.
+- **What is stored.** Each widget on the home screen has texts, numbers and flags of its own.
+  `change_state` changes them and draws it again; the content reads them with `state_text` and the like.
+- **Loading.** `on_load` gets what the content needs first, then calls `ready`.
+- **From the app.** `update_all`, `update` and `update_if` draw widgets again, `request_pin` asks the
+  user to place one, and `show_previews` gives the launcher pictures for its list.
+
 ## Screens, data, pages and constraints
 
 What an app adds with a library of its own is there from C, kiln++ and Rust as well:
