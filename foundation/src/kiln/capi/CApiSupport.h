@@ -28,6 +28,8 @@
 #include "kiln/ui/Modifier.h"
 
 #include <algorithm>
+#include <array>
+#include <stdexcept>
 #include <atomic>
 #include <cstring>
 #include <cmath>
@@ -46,6 +48,7 @@ struct kiln_shape { std::atomic<int> refs{ 1 }; kiln::foundation::ShapePtr shape
 struct kiln_text_style { std::atomic<int> refs{ 1 }; kiln::text::TextStyle style; };
 struct kiln_anim_spec { std::atomic<int> refs{ 1 }; kiln::anim::SpecPtr spec; };
 struct kiln_image_bitmap { std::atomic<int> refs{ 1 }; kiln::gfx::ImageBitmap bitmap; };
+struct kiln_path { kiln::gfx::Path path; };
 struct kiln_image_vector { std::atomic<int> refs{ 1 }; kiln::gfx::vector::ImageVectorPtr vector; };
 struct kiln_annotated_string { std::atomic<int> refs{ 1 }; kiln::text::AnnotatedString text; };
 struct kiln_rounded_polygon { std::atomic<int> refs{ 1 }; kiln::gfx::shapes::RoundedPolygon polygon; };
@@ -230,6 +233,7 @@ namespace kiln::capi {
     kiln_fling_behavior* TransientFling(foundation::FlingBehavior fling);
     kiln_fling_behavior* TransientFling(foundation::TargetedFlingBehavior fling);
     const kiln_layout_coordinates* TransientCoordinates(const ui::LayoutCoordinates& c);
+    const kiln_image_bitmap* TransientBitmap(gfx::ImageBitmap bitmap);   // null for an empty one
     const kiln_text_layout_result* TransientTextLayout(const text::TextLayoutResult& r);   // null for an empty one
     template<typename T>
     T* NewTransient() {
@@ -254,6 +258,18 @@ namespace kiln::capi {
             c->ptr = const_cast<T*>(&object);
             return c;
         }
+    }
+
+    inline text::TextDecoration ToDecoration(kiln_text_decoration d) {
+        return d > KILN_TEXT_DECORATION_UNSET && d <= KILN_TEXT_DECORATION_BOTH ? text::TextDecoration(int(d) - 1) : text::TextDecoration::None;
+    }
+    inline const gfx::Path& ToPath(const kiln_path* p) {   // null: an empty one
+        static const gfx::Path none;
+        return p ? p->path : none;
+    }
+    inline gfx::Path& ToPath(kiln_path* p) {
+        if (!p) throw std::invalid_argument("no path to add to");
+        return p->path;
     }
 
     // The composition running content; throws outside content.

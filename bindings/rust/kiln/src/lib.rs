@@ -29,7 +29,7 @@ pub mod base_api;
 pub use base_api::*;
 pub mod icons;
 mod handles;
-pub use handles::{sides, spring, tween, tween_with, AnimSpec, AnnotatedString, Easing, Handle, ImageBitmap, ImageVector, Insets, RoundedPolygon, WindowInsets};
+pub use handles::{Kept, sides, spring, tween, tween_with, AnimSpec, AnnotatedString, Easing, Handle, ImageBitmap, ImageVector, Insets, RoundedPolygon, WindowInsets};
 mod text;
 pub use text::{annotated_text, bool_resource, integer_resource, string_array_resource, AnnotatedText, TextBuilder, TextLayout};
 mod scrolling;
@@ -265,7 +265,7 @@ __kiln_callback!(sys::kiln_fn_lazy, (s: *mut sys::kiln_lazy_scope) -> ());
 __kiln_callback!(sys::kiln_fn_item_key, (i: i32) -> sys::kiln_key);
 __kiln_callback!(sys::kiln_fn_layout_coordinates, (c: *const sys::kiln_layout_coordinates) -> ());
 __kiln_callback!(sys::kiln_fn_size, (s: sys::kiln_int_size) -> ());
-__kiln_callback!(sys::kiln_fn_draw, (d: *mut sys::kiln_draw_scope) -> ());
+__kiln_callback!(sys::kiln_fn_draw, (d: crate::DrawScope) -> ());
 __kiln_callback!(sys::kiln_fn_place, (s: *mut sys::kiln_placement_scope) -> ());
 __kiln_callback!(sys::kiln_fn_measure, (s: *mut sys::kiln_measure_scope, m: *const *mut sys::kiln_measurable, n: usize, c: sys::kiln_int_constraints) -> *mut sys::kiln_measure_result);
 __kiln_callback!(sys::kiln_fn_layout_modifier, (s: *mut sys::kiln_measure_scope, m: *mut sys::kiln_measurable, c: sys::kiln_int_constraints) -> *mut sys::kiln_measure_result);
@@ -416,6 +416,18 @@ impl StateValue for f64 {
     }
     fn get(h: *mut Self::Handle) -> f64 { unsafe { sys::kiln_state_f64_get(h) } }
     fn set(h: *mut Self::Handle, v: f64) { unsafe { sys::kiln_state_f64_set(h, v) } }
+}
+impl StateValue for i32 {
+    type Handle = sys::kiln_state_i64;
+    fn remember(k: sys::kiln_key, v: i32, s: bool) -> *mut Self::Handle { i64::remember(k, v as i64, s) }
+    fn get(h: *mut Self::Handle) -> i32 { i64::get(h) as i32 }
+    fn set(h: *mut Self::Handle, v: i32) { i64::set(h, v as i64) }
+}
+impl StateValue for f32 {
+    type Handle = sys::kiln_state_f64;
+    fn remember(k: sys::kiln_key, v: f32, s: bool) -> *mut Self::Handle { f64::remember(k, v as f64, s) }
+    fn get(h: *mut Self::Handle) -> f32 { f64::get(h) as f32 }
+    fn set(h: *mut Self::Handle, v: f32) { f64::set(h, v as f64) }
 }
 impl StateValue for String {
     type Handle = sys::kiln_state_str;
@@ -1602,6 +1614,8 @@ pub fn dimension_resource(name: &str) -> Option<f32> {
 }
 
 /// A draw scope (px, +y down); only valid inside the draw callback.
+#[derive(Clone, Copy)]
+#[repr(transparent)]
 pub struct DrawScope(*mut sys::kiln_draw_scope);
 fn style_ptr(style: Option<&sys::kiln_draw_style>) -> *const sys::kiln_draw_style { style.map_or(std::ptr::null(), |s| s as *const _) }
 /// A stroke of `width` px (butt caps, miter joins); `None` as a style fills.
@@ -1611,47 +1625,47 @@ pub fn stroke(width: f32) -> sys::kiln_draw_style {
 fn off(x: f32, y: f32) -> sys::kiln_offset { sys::kiln_offset { x, y } }
 fn sz(w: f32, h: f32) -> sys::kiln_size { sys::kiln_size { width: w, height: h } }
 impl DrawScope {
-    pub fn size(&self) -> (f32, f32) { let s = unsafe { sys::kiln_draw_scope_size(self.0) }; (s.width, s.height) }
-    pub fn density(&self) -> f32 { unsafe { sys::kiln_draw_scope_density(self.0) } }
-    pub fn is_rtl(&self) -> bool { unsafe { sys::kiln_draw_scope_is_rtl(self.0) } }
-    pub fn draw_rect(&mut self, color: sys::kiln_color, x: f32, y: f32, w: f32, h: f32, style: Option<&sys::kiln_draw_style>) {
+    pub fn size(self) -> (f32, f32) { let s = unsafe { sys::kiln_draw_scope_size(self.0) }; (s.width, s.height) }
+    pub fn density(self) -> f32 { unsafe { sys::kiln_draw_scope_density(self.0) } }
+    pub fn is_rtl(self) -> bool { unsafe { sys::kiln_draw_scope_is_rtl(self.0) } }
+    pub fn draw_rect(self, color: sys::kiln_color, x: f32, y: f32, w: f32, h: f32, style: Option<&sys::kiln_draw_style>) {
         unsafe { sys::kiln_draw_rect(self.0, color, off(x, y), sz(w, h), style_ptr(style)) }
     }
-    pub fn draw_round_rect(&mut self, color: sys::kiln_color, x: f32, y: f32, w: f32, h: f32, radius: f32, style: Option<&sys::kiln_draw_style>) {
+    pub fn draw_round_rect(self, color: sys::kiln_color, x: f32, y: f32, w: f32, h: f32, radius: f32, style: Option<&sys::kiln_draw_style>) {
         unsafe { sys::kiln_draw_round_rect(self.0, color, off(x, y), sz(w, h), radius, style_ptr(style)) }
     }
-    pub fn draw_circle(&mut self, color: sys::kiln_color, cx: f32, cy: f32, radius: f32, style: Option<&sys::kiln_draw_style>) {
+    pub fn draw_circle(self, color: sys::kiln_color, cx: f32, cy: f32, radius: f32, style: Option<&sys::kiln_draw_style>) {
         unsafe { sys::kiln_draw_circle(self.0, color, off(cx, cy), radius, style_ptr(style)) }
     }
-    pub fn draw_oval(&mut self, color: sys::kiln_color, x: f32, y: f32, w: f32, h: f32, style: Option<&sys::kiln_draw_style>) {
+    pub fn draw_oval(self, color: sys::kiln_color, x: f32, y: f32, w: f32, h: f32, style: Option<&sys::kiln_draw_style>) {
         unsafe { sys::kiln_draw_oval(self.0, color, off(x, y), sz(w, h), style_ptr(style)) }
     }
-    pub fn draw_arc(&mut self, color: sys::kiln_color, start: f32, sweep: f32, use_center: bool, x: f32, y: f32, w: f32, h: f32,
+    pub fn draw_arc(self, color: sys::kiln_color, start: f32, sweep: f32, use_center: bool, x: f32, y: f32, w: f32, h: f32,
                     style: Option<&sys::kiln_draw_style>) {
         unsafe { sys::kiln_draw_arc(self.0, color, start, sweep, use_center, off(x, y), sz(w, h), style_ptr(style)) }
     }
-    pub fn draw_line(&mut self, color: sys::kiln_color, x0: f32, y0: f32, x1: f32, y1: f32, width: f32) {
+    pub fn draw_line(self, color: sys::kiln_color, x0: f32, y0: f32, x1: f32, y1: f32, width: f32) {
         unsafe { sys::kiln_draw_line(self.0, color, off(x0, y0), off(x1, y1), width, sys::kiln_stroke_cap::KILN_STROKE_CAP_BUTT) }
     }
-    pub fn draw_path(&mut self, path: &Path, color: sys::kiln_color, style: Option<&sys::kiln_draw_style>) {
+    pub fn draw_path(self, path: &Path, color: sys::kiln_color, style: Option<&sys::kiln_draw_style>) {
         unsafe { sys::kiln_draw_path(self.0, path.0, color, style_ptr(style)) }
     }
     /// A picture with its top left corner there, in its own size.
-    pub fn draw_image(&mut self, image: &ImageBitmap, x: f32, y: f32, alpha: f32) {
+    pub fn draw_image(self, image: &ImageBitmap, x: f32, y: f32, alpha: f32) {
         unsafe { sys::kiln_draw_image(self.0, image.0, off(x, y), alpha) }
     }
-    pub fn save(&mut self) { unsafe { sys::kiln_draw_save(self.0) } }
-    pub fn restore(&mut self) { unsafe { sys::kiln_draw_restore(self.0) } }
-    pub fn translate(&mut self, dx: f32, dy: f32) { unsafe { sys::kiln_draw_translate(self.0, dx, dy) } }
-    pub fn rotate(&mut self, degrees: f32, px: f32, py: f32) { unsafe { sys::kiln_draw_rotate(self.0, degrees, off(px, py)) } }
-    pub fn scale(&mut self, sx: f32, sy: f32, px: f32, py: f32) { unsafe { sys::kiln_draw_scale(self.0, sx, sy, off(px, py)) } }
-    pub fn clip_rect(&mut self, left: f32, top: f32, right: f32, bottom: f32, radius: f32) {
+    pub fn save(self) { unsafe { sys::kiln_draw_save(self.0) } }
+    pub fn restore(self) { unsafe { sys::kiln_draw_restore(self.0) } }
+    pub fn translate(self, dx: f32, dy: f32) { unsafe { sys::kiln_draw_translate(self.0, dx, dy) } }
+    pub fn rotate(self, degrees: f32, px: f32, py: f32) { unsafe { sys::kiln_draw_rotate(self.0, degrees, off(px, py)) } }
+    pub fn scale(self, sx: f32, sy: f32, px: f32, py: f32) { unsafe { sys::kiln_draw_scale(self.0, sx, sy, off(px, py)) } }
+    pub fn clip_rect(self, left: f32, top: f32, right: f32, bottom: f32, radius: f32) {
         unsafe { sys::kiln_draw_clip_rect(self.0, sys::kiln_rect { left, top, right, bottom }, radius) }
     }
-    pub fn clip_path(&mut self, path: &Path) { unsafe { sys::kiln_draw_clip_path(self.0, path.0) } }
-    pub fn multiply_alpha(&mut self, alpha: f32) { unsafe { sys::kiln_draw_multiply_alpha(self.0, alpha) } }
+    pub fn clip_path(self, path: &Path) { unsafe { sys::kiln_draw_clip_path(self.0, path.0) } }
+    pub fn multiply_alpha(self, alpha: f32) { unsafe { sys::kiln_draw_multiply_alpha(self.0, alpha) } }
     /// In `draw_with_content`: draws what the modifier wraps.
-    pub fn draw_content(&mut self) { unsafe { sys::kiln_draw_content(self.0) } }
+    pub fn draw_content(self) { unsafe { sys::kiln_draw_content(self.0) } }
 }
 
 /// A path (freed on drop).
@@ -1681,7 +1695,71 @@ impl Path {
         unsafe { sys::kiln_path_add_oval(self.0, sys::kiln_rect { left, top, right, bottom }) }; self
     }
     pub fn close(&mut self) -> &mut Self { unsafe { sys::kiln_path_close(self.0) }; self }
+    /// The `d` of an SVG path: `"M10 10h80v80z"`.
+    pub fn from_svg(data: &str) -> Self { let d = CStrBuf::new(data); Path(unsafe { sys::kiln_path_from_svg(d.ptr()) }) }
+    /// A radius across and one down for each corner, from the top left one clockwise.
+    pub fn add_round_rect_corners(&mut self, rect: sys::kiln_rect, radii: [sys::kiln_offset; 4]) -> &mut Self {
+        unsafe { sys::kiln_path_add_round_rect_corners(self.0, rect, radii[0], radii[1], radii[2], radii[3]) }; self
+    }
+    /// A part of its own, joined to nothing.
+    pub fn add_arc(&mut self, oval: sys::kiln_rect, start: f32, sweep: f32) -> &mut Self { unsafe { sys::kiln_path_add_arc(self.0, oval, start, sweep) }; self }
+    pub fn add_path(&mut self, other: &Path, dx: f32, dy: f32) -> &mut Self { unsafe { sys::kiln_path_add_path(self.0, other.0, off(dx, dy)) }; self }
+    /// `weight` 1: a parabola, less: an ellipse, more: a hyperbola.
+    pub fn conic_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, weight: f32) -> &mut Self { unsafe { sys::kiln_path_conic_to(self.0, x1, y1, x2, y2, weight) }; self }
+    // From where the path is now.
+    pub fn relative_move_to(&mut self, dx: f32, dy: f32) -> &mut Self { unsafe { sys::kiln_path_relative_move_to(self.0, dx, dy) }; self }
+    pub fn relative_line_to(&mut self, dx: f32, dy: f32) -> &mut Self { unsafe { sys::kiln_path_relative_line_to(self.0, dx, dy) }; self }
+    pub fn relative_quadratic_to(&mut self, dx1: f32, dy1: f32, dx2: f32, dy2: f32) -> &mut Self {
+        unsafe { sys::kiln_path_relative_quadratic_to(self.0, dx1, dy1, dx2, dy2) }; self
+    }
+    pub fn relative_cubic_to(&mut self, dx1: f32, dy1: f32, dx2: f32, dy2: f32, dx3: f32, dy3: f32) -> &mut Self {
+        unsafe { sys::kiln_path_relative_cubic_to(self.0, dx1, dy1, dx2, dy2, dx3, dy3) }; self
+    }
+    /// What counts as inside where the path crosses itself: every other part instead of all.
+    pub fn even_odd(&mut self, on: bool) -> &mut Self {
+        unsafe { sys::kiln_path_set_fill(self.0, if on { sys::kiln_path_fill::KILN_PATH_FILL_EVEN_ODD } else { sys::kiln_path_fill::KILN_PATH_FILL_NON_ZERO }) }; self
+    }
+    pub fn translate(&mut self, dx: f32, dy: f32) -> &mut Self { unsafe { sys::kiln_path_translate(self.0, dx, dy) }; self }
+    /// x' = a x + c y + e, y' = b x + d y + f.
+    pub fn transform(&mut self, a: f32, b: f32, c: f32, d: f32, e: f32, f: f32) -> &mut Self { unsafe { sys::kiln_path_transform(self.0, a, b, c, d, e, f) }; self }
+    /// The path becomes what the two make together; `false`: it could not be done, and nothing changed.
+    pub fn combine(&mut self, other: &Path, operation: PathOperation) -> bool {
+        use sys::kiln_path_operation::*;
+        let op = match operation {
+            PathOperation::Difference => KILN_PATH_OPERATION_DIFFERENCE, PathOperation::Intersect => KILN_PATH_OPERATION_INTERSECT,
+            PathOperation::Union => KILN_PATH_OPERATION_UNION, PathOperation::Xor => KILN_PATH_OPERATION_XOR,
+            PathOperation::ReverseDifference => KILN_PATH_OPERATION_REVERSE_DIFFERENCE,
+        };
+        unsafe { sys::kiln_path_combine(self.0, other.0, op) }
+    }
+    pub fn is_empty(&self) -> bool { unsafe { sys::kiln_path_is_empty(self.0) } }
+    pub fn is_convex(&self) -> bool { unsafe { sys::kiln_path_is_convex(self.0) } }
+    /// Around all its points, those that only bend it included.
+    pub fn bounds(&self) -> sys::kiln_rect { unsafe { sys::kiln_path_bounds(self.0) } }
+    /// Places along the path as it is now.
+    pub fn measure(&self, force_closed: bool) -> PathMeasure { PathMeasure(unsafe { sys::kiln_path_measure_new(self.0, force_closed) }) }
 }
+impl Clone for Path { fn clone(&self) -> Self { Path(unsafe { sys::kiln_path_copy(self.0) }) } }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathOperation { Difference, Intersect, Union, Xor, ReverseDifference }
+
+/// Places along a path, by how far along (px). It measures one part (contour) of the path at a time,
+/// the first one at first.
+pub struct PathMeasure(*mut sys::kiln_path_measure);
+impl PathMeasure {
+    /// `false`: that was the last.
+    pub fn next_contour(&mut self) -> bool { unsafe { sys::kiln_path_measure_next_contour(self.0) } }
+    pub fn length(&self) -> f32 { unsafe { sys::kiln_path_measure_length(self.0) } }
+    pub fn is_closed(&self) -> bool { unsafe { sys::kiln_path_measure_is_closed(self.0) } }
+    pub fn position(&self, distance: f32) -> sys::kiln_offset { unsafe { sys::kiln_path_measure_position(self.0, distance) } }
+    /// The way it goes there, 1 long.
+    pub fn tangent(&self, distance: f32) -> sys::kiln_offset { unsafe { sys::kiln_path_measure_tangent(self.0, distance) } }
+    /// Adds the part between two distances to another path; `false`: there is none.
+    pub fn segment(&self, start: f32, stop: f32, into: &mut Path, start_with_move_to: bool) -> bool {
+        unsafe { sys::kiln_path_measure_segment(self.0, start, stop, into.0, start_with_move_to) }
+    }
+}
+impl Drop for PathMeasure { fn drop(&mut self) { unsafe { sys::kiln_path_measure_free(self.0) } } }
 impl Default for Path { fn default() -> Self { Path::new() } }
 impl Drop for Path { fn drop(&mut self) { unsafe { sys::kiln_path_free(self.0) } } }
 

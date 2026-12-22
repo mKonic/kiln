@@ -54,7 +54,13 @@ typedef struct kiln_m3_wide_navigation_rail_state kiln_m3_wide_navigation_rail_s
 typedef struct kiln_mutable_content_transform kiln_mutable_content_transform;
 typedef struct kiln_mutator_mutex kiln_mutator_mutex;
 typedef struct kiln_output_transformation kiln_output_transformation;
-typedef struct kiln_path_effect kiln_path_effect;
+/* One that is kept for longer: free it when done. */
+KILN_API kiln_mutable_content_transform* kiln_mutable_content_transform_keep(const kiln_mutable_content_transform* it);
+KILN_API void kiln_mutable_content_transform_free(kiln_mutable_content_transform* it);
+KILN_API kiln_mutator_mutex* kiln_mutator_mutex_keep(const kiln_mutator_mutex* it);
+KILN_API void kiln_mutator_mutex_free(kiln_mutator_mutex* it);
+KILN_API kiln_output_transformation* kiln_output_transformation_keep(const kiln_output_transformation* it);
+KILN_API void kiln_output_transformation_free(kiln_output_transformation* it);
 
 /* Structs */
 typedef struct kiln_m3_alert_dialog_options kiln_m3_alert_dialog_options;
@@ -92,7 +98,6 @@ typedef struct kiln_m3_card_colors kiln_m3_card_colors;
 typedef struct kiln_m3_card_options kiln_m3_card_options;
 typedef struct kiln_m3_carousel_options kiln_m3_carousel_options;
 typedef struct kiln_m3_checkbox_colors kiln_m3_checkbox_colors;
-typedef struct kiln_stroke kiln_stroke;
 typedef struct kiln_m3_checkbox_options kiln_m3_checkbox_options;
 typedef struct kiln_m3_chip_elevation kiln_m3_chip_elevation;
 typedef struct kiln_m3_chip_colors kiln_m3_chip_colors;
@@ -370,12 +375,6 @@ typedef enum kiln_m3_wide_navigation_rail_value {
     KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_COLLAPSED = 0,
     KILN_M3_WIDE_NAVIGATION_RAIL_VALUE_EXPANDED = 1,
 } kiln_m3_wide_navigation_rail_value;
-typedef enum kiln_text_text_decoration {
-    KILN_TEXT_TEXT_DECORATION_NONE = 0,
-    KILN_TEXT_TEXT_DECORATION_UNDERLINE = 1,
-    KILN_TEXT_TEXT_DECORATION_LINE_THROUGH = 2,
-    KILN_TEXT_TEXT_DECORATION_BOTH = 3,
-} kiln_text_text_decoration;
 typedef enum kiln_toggleable_state {
     KILN_TOGGLEABLE_STATE_OFF = 0,
     KILN_TOGGLEABLE_STATE_ON = 1,
@@ -775,15 +774,6 @@ struct kiln_m3_checkbox_colors {
     kiln_color disabled_checkmark_color;
 };
 KILN_API void kiln_m3_checkbox_colors_init(kiln_m3_checkbox_colors* s);
-struct kiln_stroke {
-    size_t size;
-    float width;
-    float miter;
-    kiln_stroke_cap cap;
-    kiln_stroke_join join;
-    kiln_path_effect* path_effect;
-};
-KILN_API void kiln_stroke_init(kiln_stroke* s);
 struct kiln_m3_checkbox_options {
     size_t size;
     bool enabled;
@@ -2211,7 +2201,7 @@ struct kiln_m3_text_options {
     const kiln_font_weight* font_weight;
     const kiln_font_family* font_family;
     kiln_text_unit letter_spacing;
-    const kiln_text_text_decoration* text_decoration;
+    const kiln_text_decoration* text_decoration;
     const kiln_text_align* text_align;
     kiln_text_unit line_height;
     kiln_text_overflow overflow;

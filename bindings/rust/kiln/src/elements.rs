@@ -26,6 +26,30 @@ pub trait Num { fn num(self) -> f32; }
 impl Num for f32 { fn num(self) -> f32 { self } }
 impl Num for i32 { fn num(self) -> f32 { self as f32 } }
 
+/// A place, size or rectangle: `(x, y)`, `(width, height)` or `(left, top, right, bottom)`, or the C struct.
+pub trait Coords<T> { fn coords(self) -> T; }
+macro_rules! coords {
+    ($($t:ident { $($f:ident: $n:ident),* } $num:ident $conv:ident;)*) => { $(
+        impl Coords<sys::$t> for sys::$t { fn coords(self) -> sys::$t { self } }
+        impl<$($n: $num),*> Coords<sys::$t> for ($($n,)*) {
+            #[allow(non_snake_case)]
+            fn coords(self) -> sys::$t { let ($($n,)*) = self; sys::$t { $($f: $n.$conv()),* } }
+        }
+    )* };
+}
+/// A whole number of pixels.
+pub trait Int { fn int(self) -> i32; }
+impl Int for i32 { fn int(self) -> i32 { self } }
+coords! {
+    kiln_offset { x: A, y: B } Num num;
+    kiln_size { width: A, height: B } Num num;
+    kiln_dp_offset { x: A, y: B } Num num;
+    kiln_dp_size { width: A, height: B } Num num;
+    kiln_rect { left: A, top: B, right: C, bottom: D } Num num;
+    kiln_int_offset { x: A, y: B } Int int;
+    kiln_int_size { width: A, height: B } Int int;
+}
+
 /// What a content closure may end with: nothing, or its last element.
 pub trait Shown {}
 impl Shown for () {}
@@ -282,13 +306,13 @@ pub trait Chain: Sized {
     fn scale_xy(self, x: impl Num, y: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_scale(m, x.num(), y.num()) }) }
     fn z_index(self, z: impl Num) -> Self { self.__c(|m| unsafe { sys::kiln_mod_z_index(m, z.num()) }) }
     /// Draws below the content.
-    fn draw_behind(self, mut on_draw: impl FnMut(&mut DrawScope) + 'static) -> Self {
-        let c = move |d: *mut sys::kiln_draw_scope| on_draw(&mut DrawScope(d));
+    fn draw_behind(self, mut on_draw: impl FnMut(DrawScope) + 'static) -> Self {
+        let c = move |d: DrawScope| on_draw(d);
         self.__c(|m| unsafe { sys::kiln_mod_draw_behind(m, c.into_callback()) })
     }
     /// `on_draw` draws the content itself with `DrawScope::draw_content`.
-    fn draw_with_content(self, mut on_draw: impl FnMut(&mut DrawScope) + 'static) -> Self {
-        let c = move |d: *mut sys::kiln_draw_scope| on_draw(&mut DrawScope(d));
+    fn draw_with_content(self, mut on_draw: impl FnMut(DrawScope) + 'static) -> Self {
+        let c = move |d: DrawScope| on_draw(d);
         self.__c(|m| unsafe { sys::kiln_mod_draw_with_content(m, c.into_callback()) })
     }
 
@@ -465,11 +489,11 @@ fn measure_callback(mut measure: impl FnMut(&MeasureScope, &[Measurable], sys::k
 }
 element! {
     /// A drawing.
-    Canvas canvas(on_draw: impl FnMut(&mut DrawScope) + 'static) |keep| { on_draw: sys::kiln_fn_draw = draw_callback(on_draw) }
+    Canvas canvas(on_draw: impl FnMut(DrawScope) + 'static) |keep| { on_draw: sys::kiln_fn_draw = draw_callback(on_draw) }
     |s| sys::kiln_canvas(s.key, s.modifier.0, s.on_draw)
 }
-fn draw_callback(mut on_draw: impl FnMut(&mut DrawScope) + 'static) -> sys::kiln_fn_draw {
-    (move |d: *mut sys::kiln_draw_scope| on_draw(&mut DrawScope(d))).into_callback()
+fn draw_callback(mut on_draw: impl FnMut(DrawScope) + 'static) -> sys::kiln_fn_draw {
+    (move |d: DrawScope| on_draw(d)).into_callback()
 }
 
 // --- Text -----------------------------------------------------------------------------------

@@ -9,9 +9,14 @@
 #include "kiln/foundation/BringIntoView.h"
 #include "kiln/foundation/Dialog.h"
 #include "kiln/foundation/Animate.h"
+#include "kiln/foundation/CallbackDrawing.h"
 #include "kiln/foundation/CallbackGestures.h"
 #include "kiln/foundation/CallbackLifecycle.h"
 #include "kiln/foundation/CallbackTransition.h"
+#include "kiln/foundation/MeshGradient.h"
+#include "kiln/foundation/PolygonShape.h"
+#include "kiln/foundation/TextureAtlas.h"
+#include "kiln/foundation/text/TextMeasurer.h"
 #include "kiln/foundation/Gestures.h"
 #include "kiln/foundation/Insets.h"
 #include "kiln/foundation/Scroll.h"
@@ -49,6 +54,7 @@ struct kiln_animated_number : kiln::capi::Handle<kiln::foundation::AnimatedNumbe
 struct kiln_animated_tint : kiln::capi::Handle<kiln::foundation::AnimatedTint> {};
 struct kiln_bring_into_view_requester : kiln::capi::Handle<kiln::foundation::BringIntoViewRequester> {};
 struct kiln_bring_into_view_spec : kiln::capi::Handle<kiln::foundation::BringIntoViewSpec> {};
+struct kiln_cached_drawing : kiln::capi::Handle<kiln::foundation::CachedDrawing> {};
 struct kiln_color_animatable : kiln::capi::Handle<kiln::foundation::ColorAnimatable> {};
 struct kiln_deferred_states : kiln::capi::Handle<kiln::foundation::DeferredStates> {};
 struct kiln_draggable_2d_state : kiln::capi::Handle<kiln::foundation::Draggable2DState> {};
@@ -57,15 +63,20 @@ struct kiln_flex_box_scope : kiln::capi::Handle<kiln::foundation::FlexBoxConfigS
 struct kiln_flex_scope : kiln::capi::Handle<kiln::foundation::FlexConfigScope> {};
 struct kiln_float_animatable : kiln::capi::Handle<kiln::foundation::FloatAnimatable> {};
 struct kiln_focus_properties : kiln::capi::Handle<kiln::ui::FocusProperties> {};
+struct kiln_graphics_layer : kiln::capi::Handle<kiln::foundation::DrawnLayer> {};
 struct kiln_grid_scope : kiln::capi::Handle<kiln::foundation::GridConfigurationScope> {};
 struct kiln_indication : kiln::capi::Handle<kiln::foundation::Indication> {};
 struct kiln_infinite_transition : kiln::capi::Handle<kiln::foundation::RepeatingTransition> {};
 struct kiln_input_transformation : kiln::capi::Handle<kiln::foundation::InputTransformation> {};
 struct kiln_light_anchor_state : kiln::capi::Handle<kiln::foundation::LightAnchorState> {};
+struct kiln_mesh_gradient_scope : kiln::capi::Handle<kiln::foundation::MeshGradientScope> {};
 struct kiln_offset_animatable : kiln::capi::Handle<kiln::foundation::OffsetAnimatable> {};
 struct kiln_overscroll_effect : kiln::capi::Handle<kiln::foundation::OverscrollEffect> {};
 struct kiln_overscroll_factory : kiln::capi::Handle<kiln::foundation::OverscrollFactory> {};
 struct kiln_painter : kiln::capi::Handle<kiln::foundation::Painter> {};
+struct kiln_particles : kiln::capi::Handle<kiln::foundation::ParticleSystem> {};
+struct kiln_polygon_morph : kiln::capi::Handle<kiln::foundation::PolygonMorph> {};
+struct kiln_polygon_shape_transform_scope : kiln::capi::Handle<kiln::foundation::PolygonShapeTransformScope> {};
 struct kiln_saved_texts : kiln::capi::Handle<kiln::foundation::SavedTexts> {};
 struct kiln_scrollable_2d_state : kiln::capi::Handle<kiln::foundation::Scrollable2DState> {};
 struct kiln_seekable_states : kiln::capi::Handle<kiln::foundation::SeekableStates> {};
@@ -73,12 +84,16 @@ struct kiln_shared_area : kiln::capi::Handle<kiln::foundation::SharedArea> {};
 struct kiln_snap_layout_info_provider : kiln::capi::Handle<kiln::foundation::SnapLayoutInfoProvider> {};
 struct kiln_text_auto_size : kiln::capi::Handle<kiln::foundation::TextAutoSize> {};
 struct kiln_text_auto_size_layout_scope : kiln::capi::Handle<kiln::foundation::TextAutoSizeLayoutScope> {};
+struct kiln_text_measurer : kiln::capi::Handle<kiln::foundation::TextMeasurer> {};
+struct kiln_texture_atlas : kiln::capi::Handle<kiln::foundation::TextureAtlas> {};
+struct kiln_texture_atlas_scope : kiln::capi::Handle<kiln::foundation::TextureAtlasScope> {};
 struct kiln_transform_scope : kiln::capi::Handle<kiln::foundation::TransformScope> {};
 struct kiln_transformable_state : kiln::capi::Handle<kiln::foundation::TransformableState> {};
 struct kiln_transition : kiln::capi::Handle<kiln::foundation::StateTransition> {};
 struct kiln_anim_easing { std::shared_ptr<const void> p; };
 struct kiln_brush { std::shared_ptr<const void> p; };
 struct kiln_decay_spec { std::shared_ptr<const void> p; };
+struct kiln_path_effect { std::shared_ptr<const void> p; };
 struct kiln_popup_position_provider { std::shared_ptr<const void> p; };
 
 namespace {
@@ -161,6 +176,36 @@ namespace {
 [[maybe_unused]] kiln::foundation::DialogProperties ToCpp(const kiln_dialog_properties* c);
 [[maybe_unused]] void FromCpp(const kiln::foundation::DialogProperties& v, kiln_dialog_properties* out, bool defaults = false);
 [[maybe_unused]] const kiln_dialog_properties* FromCppTransient(const kiln::foundation::DialogProperties& v);
+[[maybe_unused]] kiln::text::Shadow ToCpp(const kiln_text_shadow* c);
+[[maybe_unused]] void FromCpp(const kiln::text::Shadow& v, kiln_text_shadow* out, bool defaults = false);
+[[maybe_unused]] const kiln_text_shadow* FromCppTransient(const kiln::text::Shadow& v);
+[[maybe_unused]] kiln::text::DrawStyle ToCpp(const kiln_text_draw_style* c);
+[[maybe_unused]] void FromCpp(const kiln::text::DrawStyle& v, kiln_text_draw_style* out, bool defaults = false);
+[[maybe_unused]] const kiln_text_draw_style* FromCppTransient(const kiln::text::DrawStyle& v);
+[[maybe_unused]] kiln::gfx::Stroke ToCpp(const kiln_stroke* c);
+[[maybe_unused]] void FromCpp(const kiln::gfx::Stroke& v, kiln_stroke* out, bool defaults = false);
+[[maybe_unused]] const kiln_stroke* FromCppTransient(const kiln::gfx::Stroke& v);
+[[maybe_unused]] kiln::foundation::DrawPaint ToCpp(const kiln_draw_paint* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::DrawPaint& v, kiln_draw_paint* out, bool defaults = false);
+[[maybe_unused]] const kiln_draw_paint* FromCppTransient(const kiln::foundation::DrawPaint& v);
+[[maybe_unused]] kiln::foundation::PaintedMesh ToCpp(const kiln_painted_mesh* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::PaintedMesh& v, kiln_painted_mesh* out, bool defaults = false);
+[[maybe_unused]] const kiln_painted_mesh* FromCppTransient(const kiln::foundation::PaintedMesh& v);
+[[maybe_unused]] kiln::foundation::MeasureTextOptions ToCpp(const kiln_measure_text_options* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::MeasureTextOptions& v, kiln_measure_text_options* out, bool defaults = false);
+[[maybe_unused]] const kiln_measure_text_options* FromCppTransient(const kiln::foundation::MeasureTextOptions& v);
+[[maybe_unused]] kiln::foundation::ParticleMoment ToCpp(const kiln_particle_moment* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::ParticleMoment& v, kiln_particle_moment* out, bool defaults = false);
+[[maybe_unused]] const kiln_particle_moment* FromCppTransient(const kiln::foundation::ParticleMoment& v);
+[[maybe_unused]] kiln::foundation::ParticleData ToCpp(const kiln_particle* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::ParticleData& v, kiln_particle* out, bool defaults = false);
+[[maybe_unused]] const kiln_particle* FromCppTransient(const kiln::foundation::ParticleData& v);
+[[maybe_unused]] kiln::foundation::ParticleRules ToCpp(const kiln_particle_rules* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::ParticleRules& v, kiln_particle_rules* out, bool defaults = false);
+[[maybe_unused]] const kiln_particle_rules* FromCppTransient(const kiln::foundation::ParticleRules& v);
+[[maybe_unused]] kiln::foundation::PolygonCornerRounding ToCpp(const kiln_polygon_corner_rounding* c);
+[[maybe_unused]] void FromCpp(const kiln::foundation::PolygonCornerRounding& v, kiln_polygon_corner_rounding* out, bool defaults = false);
+[[maybe_unused]] const kiln_polygon_corner_rounding* FromCppTransient(const kiln::foundation::PolygonCornerRounding& v);
 [[maybe_unused]] kiln::foundation::ClickableOptions ToCpp(const kiln_clickable_options* c);
 [[maybe_unused]] void FromCpp(const kiln::foundation::ClickableOptions& v, kiln_clickable_options* out, bool defaults = false);
 [[maybe_unused]] const kiln_clickable_options* FromCppTransient(const kiln::foundation::ClickableOptions& v);
@@ -296,6 +341,9 @@ namespace {
 [[maybe_unused]] kiln::foundation::TransformOrigin ToCpp(const kiln_transform_origin* c);
 [[maybe_unused]] void FromCpp(const kiln::foundation::TransformOrigin& v, kiln_transform_origin* out, bool defaults = false);
 [[maybe_unused]] const kiln_transform_origin* FromCppTransient(const kiln::foundation::TransformOrigin& v);
+[[maybe_unused]] kiln::ui::IntRect ToCpp(const kiln_int_rect* c);
+[[maybe_unused]] void FromCpp(const kiln::ui::IntRect& v, kiln_int_rect* out, bool defaults = false);
+[[maybe_unused]] const kiln_int_rect* FromCppTransient(const kiln::ui::IntRect& v);
 [[maybe_unused]] kiln::foundation::DragAnchor ToCpp(const kiln_drag_anchor* c);
 [[maybe_unused]] void FromCpp(const kiln::foundation::DragAnchor& v, kiln_drag_anchor* out, bool defaults = false);
 [[maybe_unused]] const kiln_drag_anchor* FromCppTransient(const kiln::foundation::DragAnchor& v);
@@ -343,6 +391,12 @@ void CallCpp_kiln_fn_int_size_int_size(void*, kiln_int_size, kiln_int_size);
 const kiln_anim_spec* CallCpp_kiln_fn_rect_rect_to_animation_spec(void*, kiln_rect, kiln_rect);
 [[maybe_unused]] kiln::Function<kiln::ui::Color ()> ToCpp_kiln_fn_to_color(kiln_fn_to_color f);
 kiln_color CallCpp_kiln_fn_to_color(void*);
+[[maybe_unused]] kiln::Function<void (kiln::foundation::CachedDrawing &)> ToCpp_kiln_fn_cached_drawing(kiln_fn_cached_drawing f);
+[[maybe_unused]] kiln::Function<void (kiln::foundation::MeshGradientScope &)> ToCpp_kiln_fn_mesh_gradient_scope(kiln_fn_mesh_gradient_scope f);
+[[maybe_unused]] kiln::Function<void (kiln::foundation::TextureAtlasScope &)> ToCpp_kiln_fn_texture_atlas_scope(kiln_fn_texture_atlas_scope f);
+[[maybe_unused]] kiln::Function<bool (const kiln::foundation::ParticleMoment &, kiln::foundation::ParticleData &)> ToCpp_kiln_fn_update_particle(kiln_fn_update_particle f);
+[[maybe_unused]] kiln::Function<void (const kiln::foundation::ParticleMoment &, kiln::foundation::ParticleData &)> ToCpp_kiln_fn_spawn_particle(kiln_fn_spawn_particle f);
+[[maybe_unused]] kiln::Function<void (kiln::foundation::PolygonShapeTransformScope &)> ToCpp_kiln_fn_polygon_shape_transform_scope(kiln_fn_polygon_shape_transform_scope f);
 [[maybe_unused]] kiln::Function<void (kiln::ui::Offset, kiln::ui::Offset)> ToCpp_kiln_fn_offset_offset(kiln_fn_offset_offset f);
 void CallCpp_kiln_fn_offset_offset(void*, kiln_offset, kiln_offset);
 [[maybe_unused]] kiln::Function<void (kiln::ui::Offset, kiln::ui::Offset, float, float)> ToCpp_kiln_fn_transform_gesture(kiln_fn_transform_gesture f);
@@ -426,7 +480,8 @@ kiln::Function<kiln::ui::IntOffset (const kiln::ui::Density &)> ToCpp_kiln_fn_de
     if (!o) return {};
     return [o](const kiln::ui::Density & x0) -> kiln::ui::IntOffset {
         kiln::capi::CallbackScope scope;
-        auto r = o->f.call(o->f.user, FromCppTransient(x0));
+        kiln_density t12; t12.size = sizeof(t12); FromCpp(x0, &t12);
+        auto r = o->f.call(o->f.user, &t12);
         return kiln::ui::IntOffset{ r.x, r.y };
     };
 }
@@ -435,7 +490,8 @@ kiln::Function<kiln::gfx::Brush (const kiln::ui::Density &, kiln::ui::Size)> ToC
     if (!o) return {};
     return [o](const kiln::ui::Density & x0, kiln::ui::Size x1) -> kiln::gfx::Brush {
         kiln::capi::CallbackScope scope;
-        auto r = o->f.call(o->f.user, FromCppTransient(x0), kiln_size{ (x1).width, (x1).height });
+        kiln_density t13; t13.size = sizeof(t13); FromCpp(x0, &t13);
+        auto r = o->f.call(o->f.user, &t13, kiln_size{ (x1).width, (x1).height });
         return (r ? *std::static_pointer_cast<const kiln::gfx::Brush>(r->p) : kiln::gfx::Brush{});
     };
 }
@@ -444,9 +500,9 @@ kiln::Function<void (kiln::foundation::GraphicsLayerParams &)> ToCpp_kiln_fn_gra
     if (!o) return {};
     return [o](kiln::foundation::GraphicsLayerParams & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* t11 = kiln::capi::NewTransient<kiln_graphics_layer_params>(); t11->size = sizeof(*t11); FromCpp(x0, t11);
-        o->f.call(o->f.user, t11);
-        x0 = ToCpp(t11);
+        kiln_graphics_layer_params t14; t14.size = sizeof(t14); FromCpp(x0, &t14);
+        o->f.call(o->f.user, &t14);
+        x0 = ToCpp(&t14);
     };
 }
 kiln::Function<void (kiln::foundation::BlurScope &)> ToCpp_kiln_fn_blur_scope(kiln_fn_blur_scope f) {
@@ -454,9 +510,9 @@ kiln::Function<void (kiln::foundation::BlurScope &)> ToCpp_kiln_fn_blur_scope(ki
     if (!o) return {};
     return [o](kiln::foundation::BlurScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* t12 = kiln::capi::NewTransient<kiln_blur_scope>(); t12->size = sizeof(*t12); FromCpp(x0, t12);
-        o->f.call(o->f.user, t12);
-        x0 = ToCpp(t12);
+        kiln_blur_scope t15; t15.size = sizeof(t15); FromCpp(x0, &t15);
+        o->f.call(o->f.user, &t15);
+        x0 = ToCpp(&t15);
     };
 }
 kiln::Function<void (kiln::foundation::BackdropBlurScope &)> ToCpp_kiln_fn_backdrop_blur_scope(kiln_fn_backdrop_blur_scope f) {
@@ -464,9 +520,9 @@ kiln::Function<void (kiln::foundation::BackdropBlurScope &)> ToCpp_kiln_fn_backd
     if (!o) return {};
     return [o](kiln::foundation::BackdropBlurScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* t13 = kiln::capi::NewTransient<kiln_backdrop_blur_scope>(); t13->size = sizeof(*t13); FromCpp(x0, t13);
-        o->f.call(o->f.user, t13);
-        x0 = ToCpp(t13);
+        kiln_backdrop_blur_scope t16; t16.size = sizeof(t16); FromCpp(x0, &t16);
+        o->f.call(o->f.user, &t16);
+        x0 = ToCpp(&t16);
     };
 }
 kiln::Function<void (kiln::ui::Dp)> ToCpp_kiln_fn_dp(kiln_fn_dp f) {
@@ -577,8 +633,8 @@ kiln::Function<void (kiln::foundation::TransformScope &, kiln::ui::IntSize)> ToC
     if (!o) return {};
     return [o](kiln::foundation::TransformScope & x0, kiln::ui::IntSize x1) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h14 = kiln::capi::HandleTo<kiln_transform_scope>(x0);
-        o->f.call(o->f.user, h14, kiln_int_size{ (x1).width, (x1).height });
+        auto* h17 = kiln::capi::HandleTo<kiln_transform_scope>(x0);
+        o->f.call(o->f.user, h17, kiln_int_size{ (x1).width, (x1).height });
     };
 }
 kiln::Function<float ()> ToCpp_kiln_fn_to_float(kiln_fn_to_float f) {
@@ -615,10 +671,10 @@ kiln::Function<kiln::foundation::ContentTransform (kiln::foundation::AnimatedCon
     if (!o) return {};
     return [o](kiln::foundation::AnimatedContentTransitionScope & x0) -> kiln::foundation::ContentTransform {
         kiln::capi::CallbackScope scope;
-        auto* h15 = kiln::capi::HandleTo<kiln_animated_content_transition_scope>(x0);
+        auto* h18 = kiln::capi::HandleTo<kiln_animated_content_transition_scope>(x0);
         kiln_content_transform r;
         kiln_content_transform_init(&r);
-        o->f.call(o->f.user, h15, &r);
+        o->f.call(o->f.user, h18, &r);
         return ToCpp(&r);
     };
 }
@@ -672,6 +728,65 @@ kiln::Function<kiln::ui::Color ()> ToCpp_kiln_fn_to_color(kiln_fn_to_color f) {
         return kiln::capi::ToColor(r);
     };
 }
+kiln::Function<void (kiln::foundation::CachedDrawing &)> ToCpp_kiln_fn_cached_drawing(kiln_fn_cached_drawing f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::foundation::CachedDrawing & x0) -> void {
+        kiln::capi::CallbackScope scope;
+        auto* h19 = kiln::capi::HandleTo<kiln_cached_drawing>(x0);
+        o->f.call(o->f.user, h19);
+    };
+}
+kiln::Function<void (kiln::foundation::MeshGradientScope &)> ToCpp_kiln_fn_mesh_gradient_scope(kiln_fn_mesh_gradient_scope f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::foundation::MeshGradientScope & x0) -> void {
+        kiln::capi::CallbackScope scope;
+        auto* h20 = kiln::capi::HandleTo<kiln_mesh_gradient_scope>(x0);
+        o->f.call(o->f.user, h20);
+    };
+}
+kiln::Function<void (kiln::foundation::TextureAtlasScope &)> ToCpp_kiln_fn_texture_atlas_scope(kiln_fn_texture_atlas_scope f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::foundation::TextureAtlasScope & x0) -> void {
+        kiln::capi::CallbackScope scope;
+        auto* h21 = kiln::capi::HandleTo<kiln_texture_atlas_scope>(x0);
+        o->f.call(o->f.user, h21);
+    };
+}
+kiln::Function<bool (const kiln::foundation::ParticleMoment &, kiln::foundation::ParticleData &)> ToCpp_kiln_fn_update_particle(kiln_fn_update_particle f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](const kiln::foundation::ParticleMoment & x0, kiln::foundation::ParticleData & x1) -> bool {
+        kiln::capi::CallbackScope scope;
+        kiln_particle_moment t22; t22.size = sizeof(t22); FromCpp(x0, &t22);
+        kiln_particle t23; t23.size = sizeof(t23); FromCpp(x1, &t23);
+        auto r = o->f.call(o->f.user, &t22, &t23);
+        x1 = ToCpp(&t23);
+        return r;
+    };
+}
+kiln::Function<void (const kiln::foundation::ParticleMoment &, kiln::foundation::ParticleData &)> ToCpp_kiln_fn_spawn_particle(kiln_fn_spawn_particle f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](const kiln::foundation::ParticleMoment & x0, kiln::foundation::ParticleData & x1) -> void {
+        kiln::capi::CallbackScope scope;
+        kiln_particle_moment t24; t24.size = sizeof(t24); FromCpp(x0, &t24);
+        kiln_particle t25; t25.size = sizeof(t25); FromCpp(x1, &t25);
+        o->f.call(o->f.user, &t24, &t25);
+        x1 = ToCpp(&t25);
+    };
+}
+kiln::Function<void (kiln::foundation::PolygonShapeTransformScope &)> ToCpp_kiln_fn_polygon_shape_transform_scope(kiln_fn_polygon_shape_transform_scope f) {
+    auto o = kiln::capi::Own(f);
+    if (!o) return {};
+    return [o](kiln::foundation::PolygonShapeTransformScope & x0) -> void {
+        kiln::capi::CallbackScope scope;
+        auto* h26 = kiln::capi::HandleTo<kiln_polygon_shape_transform_scope>(x0);
+        o->f.call(o->f.user, h26);
+    };
+}
 kiln::Function<void (kiln::ui::Offset, kiln::ui::Offset)> ToCpp_kiln_fn_offset_offset(kiln_fn_offset_offset f) {
     if (f.call == CallCpp_kiln_fn_offset_offset && !f.drop) return *static_cast<kiln::Function<void (kiln::ui::Offset, kiln::ui::Offset)>*>(f.user);
     auto o = kiln::capi::Own(f);
@@ -695,9 +810,9 @@ kiln::Function<bool (kiln::ui::PointerEventType, const std::vector<kiln::foundat
     if (!o) return {};
     return [o](kiln::ui::PointerEventType x0, const std::vector<kiln::foundation::PointerSample> & x1) -> bool {
         kiln::capi::CallbackScope scope;
-        auto* t16 = kiln::capi::NewTransient<std::vector<kiln_pointer_sample>>(); for (const auto& x : x1) { kiln_pointer_sample c{}; c.size = sizeof(c); FromCpp(x, &c); t16->push_back(c); }
-        auto* t16l = kiln::capi::NewTransient<kiln_pointer_sample_list>(); t16l->items = t16->data(); t16l->count = t16->size();
-        auto r = o->f.call(o->f.user, kiln_pointer_event_type(x0), t16l);
+        auto* t27 = kiln::capi::NewTransient<std::vector<kiln_pointer_sample>>(); for (const auto& x : x1) { kiln_pointer_sample c{}; c.size = sizeof(c); FromCpp(x, &c); t27->push_back(c); }
+        auto* t27l = kiln::capi::NewTransient<kiln_pointer_sample_list>(); t27l->items = t27->data(); t27l->count = t27->size();
+        auto r = o->f.call(o->f.user, kiln_pointer_event_type(x0), t27l);
         return r;
     };
 }
@@ -716,7 +831,8 @@ kiln::Function<void (const kiln::foundation::DropEvent &)> ToCpp_kiln_fn_drop_ev
     if (!o) return {};
     return [o](const kiln::foundation::DropEvent & x0) -> void {
         kiln::capi::CallbackScope scope;
-        o->f.call(o->f.user, FromCppTransient(x0));
+        kiln_drop_event t28; t28.size = sizeof(t28); FromCpp(x0, &t28);
+        o->f.call(o->f.user, &t28);
     };
 }
 kiln::Function<bool (const kiln::foundation::DropEvent &)> ToCpp_kiln_fn_drop_event_to_bool(kiln_fn_drop_event_to_bool f) {
@@ -724,7 +840,8 @@ kiln::Function<bool (const kiln::foundation::DropEvent &)> ToCpp_kiln_fn_drop_ev
     if (!o) return {};
     return [o](const kiln::foundation::DropEvent & x0) -> bool {
         kiln::capi::CallbackScope scope;
-        auto r = o->f.call(o->f.user, FromCppTransient(x0));
+        kiln_drop_event t29; t29.size = sizeof(t29); FromCpp(x0, &t29);
+        auto r = o->f.call(o->f.user, &t29);
         return r;
     };
 }
@@ -754,7 +871,8 @@ kiln::Function<void (kiln::ui::BackEvent)> ToCpp_kiln_fn_back_event(kiln_fn_back
     if (!o) return {};
     return [o](kiln::ui::BackEvent x0) -> void {
         kiln::capi::CallbackScope scope;
-        o->f.call(o->f.user, FromCppTransient(x0));
+        kiln_back_event t30; t30.size = sizeof(t30); FromCpp(x0, &t30);
+        o->f.call(o->f.user, &t30);
     };
 }
 kiln::Function<long (kiln::foundation::SavedTexts &)> ToCpp_kiln_fn_saved_texts_to_long(kiln_fn_saved_texts_to_long f) {
@@ -762,8 +880,8 @@ kiln::Function<long (kiln::foundation::SavedTexts &)> ToCpp_kiln_fn_saved_texts_
     if (!o) return {};
     return [o](kiln::foundation::SavedTexts & x0) -> long {
         kiln::capi::CallbackScope scope;
-        auto* h17 = kiln::capi::HandleTo<kiln_saved_texts>(x0);
-        auto r = o->f.call(o->f.user, h17);
+        auto* h31 = kiln::capi::HandleTo<kiln_saved_texts>(x0);
+        auto r = o->f.call(o->f.user, h31);
         return r;
     };
 }
@@ -901,8 +1019,8 @@ kiln::Function<void (kiln::foundation::SharedArea &)> ToCpp_kiln_fn_shared_area(
     if (!o) return {};
     return [o](kiln::foundation::SharedArea & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h18 = kiln::capi::HandleTo<kiln_shared_area>(x0);
-        o->f.call(o->f.user, h18);
+        auto* h32 = kiln::capi::HandleTo<kiln_shared_area>(x0);
+        o->f.call(o->f.user, h32);
     };
 }
 kiln::Function<std::shared_ptr<const kiln::anim::AnimationSpec> (kiln::ui::Rect, kiln::ui::Rect)> ToCpp_kiln_fn_rect_rect_to_animation_spec_adapter_2(kiln_fn_rect_rect_to_animation_spec f) {
@@ -930,7 +1048,8 @@ kiln::Function<int (const kiln::foundation::InsetsContext &, int)> ToCpp_kiln_fn
     if (!o) return {};
     return [o](const kiln::foundation::InsetsContext & x0, int x1) -> int {
         kiln::capi::CallbackScope scope;
-        auto r = o->f.call(o->f.user, FromCppTransient(x0), int32_t(x1));
+        kiln_insets_context t33; t33.size = sizeof(t33); FromCpp(x0, &t33);
+        auto r = o->f.call(o->f.user, &t33, int32_t(x1));
         return r;
     };
 }
@@ -957,9 +1076,9 @@ kiln::Function<void (kiln::foundation::IlluminationScope &)> ToCpp_kiln_fn_illum
     if (!o) return {};
     return [o](kiln::foundation::IlluminationScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* t19 = kiln::capi::NewTransient<kiln_illumination_scope>(); t19->size = sizeof(*t19); FromCpp(x0, t19);
-        o->f.call(o->f.user, t19);
-        x0 = ToCpp(t19);
+        kiln_illumination_scope t34; t34.size = sizeof(t34); FromCpp(x0, &t34);
+        o->f.call(o->f.user, &t34);
+        x0 = ToCpp(&t34);
     };
 }
 kiln::Function<void (kiln::foundation::FlexBoxConfigScope &)> ToCpp_kiln_fn_flex_box_config_scope(kiln_fn_flex_box_config_scope f) {
@@ -967,8 +1086,8 @@ kiln::Function<void (kiln::foundation::FlexBoxConfigScope &)> ToCpp_kiln_fn_flex
     if (!o) return {};
     return [o](kiln::foundation::FlexBoxConfigScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h20 = kiln::capi::HandleTo<kiln_flex_box_scope>(x0);
-        o->f.call(o->f.user, h20);
+        auto* h35 = kiln::capi::HandleTo<kiln_flex_box_scope>(x0);
+        o->f.call(o->f.user, h35);
     };
 }
 kiln::Function<void (kiln::foundation::FlexConfigScope &)> ToCpp_kiln_fn_flex_config_scope(kiln_fn_flex_config_scope f) {
@@ -976,8 +1095,8 @@ kiln::Function<void (kiln::foundation::FlexConfigScope &)> ToCpp_kiln_fn_flex_co
     if (!o) return {};
     return [o](kiln::foundation::FlexConfigScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h21 = kiln::capi::HandleTo<kiln_flex_scope>(x0);
-        o->f.call(o->f.user, h21);
+        auto* h36 = kiln::capi::HandleTo<kiln_flex_scope>(x0);
+        o->f.call(o->f.user, h36);
     };
 }
 kiln::Function<void (kiln::ui::FocusState)> ToCpp_kiln_fn_focus_state(kiln_fn_focus_state f) {
@@ -994,8 +1113,8 @@ kiln::Function<void (kiln::ui::FocusProperties &)> ToCpp_kiln_fn_focus_propertie
     if (!o) return {};
     return [o](kiln::ui::FocusProperties & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h22 = kiln::capi::HandleTo<kiln_focus_properties>(x0);
-        o->f.call(o->f.user, h22);
+        auto* h37 = kiln::capi::HandleTo<kiln_focus_properties>(x0);
+        o->f.call(o->f.user, h37);
     };
 }
 kiln::Function<bool (const kiln::ui::KeyEvent &)> ToCpp_kiln_fn_key_event_to_bool(kiln_fn_key_event_to_bool f) {
@@ -1003,7 +1122,8 @@ kiln::Function<bool (const kiln::ui::KeyEvent &)> ToCpp_kiln_fn_key_event_to_boo
     if (!o) return {};
     return [o](const kiln::ui::KeyEvent & x0) -> bool {
         kiln::capi::CallbackScope scope;
-        auto r = o->f.call(o->f.user, FromCppTransient(x0));
+        kiln_key_event t38; t38.size = sizeof(t38); FromCpp(x0, &t38);
+        auto r = o->f.call(o->f.user, &t38);
         return r;
     };
 }
@@ -1012,7 +1132,8 @@ kiln::Function<bool (const kiln::ui::RotaryScrollEvent &)> ToCpp_kiln_fn_rotary_
     if (!o) return {};
     return [o](const kiln::ui::RotaryScrollEvent & x0) -> bool {
         kiln::capi::CallbackScope scope;
-        auto r = o->f.call(o->f.user, FromCppTransient(x0));
+        kiln_rotary_scroll_event t39; t39.size = sizeof(t39); FromCpp(x0, &t39);
+        auto r = o->f.call(o->f.user, &t39);
         return r;
     };
 }
@@ -1021,8 +1142,8 @@ kiln::Function<void (kiln::foundation::GridConfigurationScope &)> ToCpp_kiln_fn_
     if (!o) return {};
     return [o](kiln::foundation::GridConfigurationScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* h23 = kiln::capi::HandleTo<kiln_grid_scope>(x0);
-        o->f.call(o->f.user, h23);
+        auto* h40 = kiln::capi::HandleTo<kiln_grid_scope>(x0);
+        o->f.call(o->f.user, h40);
     };
 }
 kiln::Function<kiln::ui::Offset (const kiln::ui::Density &)> ToCpp_kiln_fn_density_to_offset(kiln_fn_density_to_offset f) {
@@ -1030,7 +1151,8 @@ kiln::Function<kiln::ui::Offset (const kiln::ui::Density &)> ToCpp_kiln_fn_densi
     if (!o) return {};
     return [o](const kiln::ui::Density & x0) -> kiln::ui::Offset {
         kiln::capi::CallbackScope scope;
-        auto r = o->f.call(o->f.user, FromCppTransient(x0));
+        kiln_density t41; t41.size = sizeof(t41); FromCpp(x0, &t41);
+        auto r = o->f.call(o->f.user, &t41);
         return kiln::ui::Offset{ r.x, r.y };
     };
 }
@@ -1049,9 +1171,9 @@ kiln::Function<void (kiln::foundation::ShadowScope &)> ToCpp_kiln_fn_shadow_scop
     if (!o) return {};
     return [o](kiln::foundation::ShadowScope & x0) -> void {
         kiln::capi::CallbackScope scope;
-        auto* t24 = kiln::capi::NewTransient<kiln_shadow_scope>(); t24->size = sizeof(*t24); FromCpp(x0, t24);
-        o->f.call(o->f.user, t24);
-        x0 = ToCpp(t24);
+        kiln_shadow_scope t42; t42.size = sizeof(t42); FromCpp(x0, &t42);
+        o->f.call(o->f.user, &t42);
+        x0 = ToCpp(&t42);
     };
 }
 kiln::Function<int (int, int, int, int, int, int)> ToCpp_kiln_fn_snap_position(kiln_fn_snap_position f) {
@@ -2365,6 +2487,7 @@ kiln::gfx::ColorFilter ToCpp(const kiln_color_filter* in) {
     v.kind = kiln::gfx::ColorFilter::Kind(c.kind);
     v.color = kiln::capi::ToColor(c.color);
     v.mode = kiln::gfx::BlendMode(c.mode);
+    for (size_t i = 0; c.matrix && i < std::min<size_t>(c.matrix_count, 20); ++i) v.matrix[i] = c.matrix[i];
     return v;
 }
 void FromCpp(const kiln::gfx::ColorFilter& v, kiln_color_filter* out, bool defaults) {
@@ -2375,6 +2498,8 @@ void FromCpp(const kiln::gfx::ColorFilter& v, kiln_color_filter* out, bool defau
     c.kind = kiln_color_filter_kind(v.kind);
     c.color = kiln::capi::FromColor(v.color);
     c.mode = kiln_blend_mode(v.mode);
+    c.matrix = [&] { auto* a = kiln::capi::NewTransient<std::array<float, 20>>(); *a = v.matrix; return a->data(); }();
+    c.matrix_count = 20;
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -2975,9 +3100,9 @@ void FromCpp(const kiln::foundation::BasicTextOptions& v, kiln_basic_text_option
     c.max_lines = int32_t(v.maxLines);
     c.min_lines = int32_t(v.minLines);
     if (!defaults) c.color = Lend_kiln_fn_to_color(v.color);
-    auto* h25 = kiln::capi::NewTransient<kiln_text_auto_size>();
-    h25->owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(v.autoSize); h25->ptr = h25->owner.get();
-    c.auto_size = h25;
+    auto* h43 = kiln::capi::NewTransient<kiln_text_auto_size>();
+    h43->owner = std::const_pointer_cast<kiln::foundation::TextAutoSize>(v.autoSize); h43->ptr = h43->owner.get();
+    c.auto_size = h43;
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -3031,6 +3156,342 @@ const kiln_dialog_properties* FromCppTransient(const kiln::foundation::DialogPro
     FromCpp(v, c);
     return c;
 }
+kiln::text::Shadow ToCpp(const kiln_text_shadow* in) {
+    kiln::text::Shadow v{};
+    if (!in) return v;
+    kiln_text_shadow c;
+    kiln_text_shadow_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.color = kiln::capi::ToColor(c.color);
+    v.offset = kiln::ui::Offset{ c.offset.x, c.offset.y };
+    v.blurRadius = c.blur_radius;
+    return v;
+}
+void FromCpp(const kiln::text::Shadow& v, kiln_text_shadow* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_text_shadow c{};
+    c.size = sizeof(c);
+    c.color = kiln::capi::FromColor(v.color);
+    c.offset = kiln_offset{ (v.offset).x, (v.offset).y };
+    c.blur_radius = float(v.blurRadius);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_text_shadow* FromCppTransient(const kiln::text::Shadow& v) {
+    auto* c = kiln::capi::NewTransient<kiln_text_shadow>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::text::DrawStyle ToCpp(const kiln_text_draw_style* in) {
+    kiln::text::DrawStyle v{};
+    if (!in) return v;
+    kiln_text_draw_style c;
+    kiln_text_draw_style_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.stroke = c.stroke;
+    v.width = c.width;
+    v.miter = c.miter;
+    return v;
+}
+void FromCpp(const kiln::text::DrawStyle& v, kiln_text_draw_style* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_text_draw_style c{};
+    c.size = sizeof(c);
+    c.stroke = bool(v.stroke);
+    c.width = float(v.width);
+    c.miter = float(v.miter);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_text_draw_style* FromCppTransient(const kiln::text::DrawStyle& v) {
+    auto* c = kiln::capi::NewTransient<kiln_text_draw_style>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::gfx::Stroke ToCpp(const kiln_stroke* in) {
+    kiln::gfx::Stroke v{};
+    if (!in) return v;
+    kiln_stroke c;
+    kiln_stroke_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.width = c.width;
+    v.miter = c.miter;
+    v.cap = kiln::gfx::StrokeCap(c.cap);
+    v.join = kiln::gfx::StrokeJoin(c.join);
+    if (c.path_effect) v.pathEffect = (c.path_effect ? std::const_pointer_cast<const kiln::gfx::PathEffect>(std::static_pointer_cast<const kiln::gfx::PathEffect>(c.path_effect->p)) : std::shared_ptr<const kiln::gfx::PathEffect>{});
+    return v;
+}
+void FromCpp(const kiln::gfx::Stroke& v, kiln_stroke* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_stroke c{};
+    c.size = sizeof(c);
+    c.width = float(v.width);
+    c.miter = float(v.miter);
+    c.cap = kiln_stroke_cap(v.cap);
+    c.join = kiln_stroke_join(v.join);
+    c.path_effect = kiln::capi::TransientOpaque<kiln_path_effect>(v.pathEffect);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_stroke* FromCppTransient(const kiln::gfx::Stroke& v) {
+    auto* c = kiln::capi::NewTransient<kiln_stroke>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::DrawPaint ToCpp(const kiln_draw_paint* in) {
+    kiln::foundation::DrawPaint v{};
+    if (!in) return v;
+    kiln_draw_paint c;
+    kiln_draw_paint_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.color = kiln::capi::ToColor(c.color);
+    if (c.brush) v.brush = (c.brush ? std::optional<kiln::gfx::Brush>((c.brush ? *std::static_pointer_cast<const kiln::gfx::Brush>(c.brush->p) : kiln::gfx::Brush{})) : std::nullopt);
+    v.alpha = c.alpha;
+    if (c.stroke) v.stroke = (c.stroke ? std::optional<kiln::gfx::Stroke>(ToCpp(c.stroke)) : std::nullopt);
+    if (c.color_filter) v.colorFilter = (c.color_filter ? std::optional<kiln::gfx::ColorFilter>(ToCpp(c.color_filter)) : std::nullopt);
+    v.blendMode = kiln::gfx::BlendMode(c.blend_mode);
+    return v;
+}
+void FromCpp(const kiln::foundation::DrawPaint& v, kiln_draw_paint* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_draw_paint c{};
+    c.size = sizeof(c);
+    c.color = kiln::capi::FromColor(v.color);
+    c.brush = ([&]() -> const kiln_brush* { if (!(v.brush)) return nullptr;  return kiln::capi::TransientOpaque<kiln_brush>(std::make_shared<const kiln::gfx::Brush>((*(v.brush)))); }());
+    c.alpha = float(v.alpha);
+    c.stroke = ([&]() -> const kiln_stroke* { if (!(v.stroke)) return nullptr;  return FromCppTransient((*(v.stroke))); }());
+    c.color_filter = ([&]() -> const kiln_color_filter* { if (!(v.colorFilter)) return nullptr;  return FromCppTransient((*(v.colorFilter))); }());
+    c.blend_mode = kiln_blend_mode(v.blendMode);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_draw_paint* FromCppTransient(const kiln::foundation::DrawPaint& v) {
+    auto* c = kiln::capi::NewTransient<kiln_draw_paint>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::PaintedMesh ToCpp(const kiln_painted_mesh* in) {
+    kiln::foundation::PaintedMesh v{};
+    if (!in) return v;
+    kiln_painted_mesh c;
+    kiln_painted_mesh_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.mode = kiln::gfx::VertexMode(c.mode);
+    if (c.positions) { v.positions.clear(); for (size_t i = 0; i < c.positions_count; ++i) v.positions.push_back(kiln::ui::Offset{ c.positions[i].x, c.positions[i].y }); }
+    if (c.texture_positions) { v.texturePositions.clear(); for (size_t i = 0; i < c.texture_positions_count; ++i) v.texturePositions.push_back(kiln::ui::Offset{ c.texture_positions[i].x, c.texture_positions[i].y }); }
+    if (c.colors) { v.colors.clear(); for (size_t i = 0; i < c.colors_count; ++i) v.colors.push_back(kiln::capi::ToColor(c.colors[i])); }
+    if (c.indices) { v.indices.clear(); for (size_t i = 0; i < c.indices_count; ++i) v.indices.push_back(c.indices[i]); }
+    return v;
+}
+void FromCpp(const kiln::foundation::PaintedMesh& v, kiln_painted_mesh* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_painted_mesh c{};
+    c.size = sizeof(c);
+    c.mode = kiln_vertex_mode(v.mode);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_painted_mesh* FromCppTransient(const kiln::foundation::PaintedMesh& v) {
+    auto* c = kiln::capi::NewTransient<kiln_painted_mesh>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::MeasureTextOptions ToCpp(const kiln_measure_text_options* in) {
+    kiln::foundation::MeasureTextOptions v{};
+    if (!in) return v;
+    kiln_measure_text_options c;
+    kiln_measure_text_options_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.overflow = kiln::text::TextOverflow(c.overflow);
+    v.softWrap = c.soft_wrap;
+    v.maxLines = c.max_lines;
+    v.constraints = kiln::capi::ToConstraints(c.constraints);
+    if (c.rtl.set) v.rtl = (c.rtl.set ? std::optional<bool>(c.rtl.value) : std::nullopt);
+    v.skipCache = c.skip_cache;
+    return v;
+}
+void FromCpp(const kiln::foundation::MeasureTextOptions& v, kiln_measure_text_options* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_measure_text_options c{};
+    c.size = sizeof(c);
+    c.overflow = kiln_text_overflow(v.overflow);
+    c.soft_wrap = bool(v.softWrap);
+    c.max_lines = int32_t(v.maxLines);
+    c.constraints = kiln::capi::FromConstraints(v.constraints);
+    c.rtl = kiln_opt_bool{ (v.rtl).has_value(), (v.rtl).value_or(bool{}) };
+    c.skip_cache = bool(v.skipCache);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_measure_text_options* FromCppTransient(const kiln::foundation::MeasureTextOptions& v) {
+    auto* c = kiln::capi::NewTransient<kiln_measure_text_options>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::ParticleMoment ToCpp(const kiln_particle_moment* in) {
+    kiln::foundation::ParticleMoment v{};
+    if (!in) return v;
+    kiln_particle_moment c;
+    kiln_particle_moment_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.containerSize = kiln::ui::Size{ c.container_size.width, c.container_size.height };
+    v.density = c.density;
+    v.spawnIndex = c.spawn_index;
+    v.spawnCount = c.spawn_count;
+    v.deltaSeconds = c.delta_seconds;
+    return v;
+}
+void FromCpp(const kiln::foundation::ParticleMoment& v, kiln_particle_moment* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_particle_moment c{};
+    c.size = sizeof(c);
+    c.container_size = kiln_size{ (v.containerSize).width, (v.containerSize).height };
+    c.density = float(v.density);
+    c.spawn_index = int32_t(v.spawnIndex);
+    c.spawn_count = int32_t(v.spawnCount);
+    c.delta_seconds = float(v.deltaSeconds);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_particle_moment* FromCppTransient(const kiln::foundation::ParticleMoment& v) {
+    auto* c = kiln::capi::NewTransient<kiln_particle_moment>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::ParticleData ToCpp(const kiln_particle* in) {
+    kiln::foundation::ParticleData v{};
+    if (!in) return v;
+    kiln_particle c;
+    kiln_particle_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.centerX = c.center_x;
+    v.centerY = c.center_y;
+    v.width = c.width;
+    v.height = c.height;
+    v.rotationDegrees = c.rotation_degrees;
+    v.alpha = c.alpha;
+    v.color = kiln::capi::ToColor(c.color);
+    v.spriteIndex = c.sprite_index;
+    v.velocityX = c.velocity_x;
+    v.velocityY = c.velocity_y;
+    v.spin = c.spin;
+    v.age = c.age;
+    v.custom1 = c.custom1;
+    v.custom2 = c.custom2;
+    v.custom3 = c.custom3;
+    v.custom4 = c.custom4;
+    return v;
+}
+void FromCpp(const kiln::foundation::ParticleData& v, kiln_particle* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_particle c{};
+    c.size = sizeof(c);
+    c.center_x = float(v.centerX);
+    c.center_y = float(v.centerY);
+    c.width = float(v.width);
+    c.height = float(v.height);
+    c.rotation_degrees = float(v.rotationDegrees);
+    c.alpha = float(v.alpha);
+    c.color = kiln::capi::FromColor(v.color);
+    c.sprite_index = int32_t(v.spriteIndex);
+    c.velocity_x = float(v.velocityX);
+    c.velocity_y = float(v.velocityY);
+    c.spin = float(v.spin);
+    c.age = float(v.age);
+    c.custom1 = float(v.custom1);
+    c.custom2 = float(v.custom2);
+    c.custom3 = float(v.custom3);
+    c.custom4 = float(v.custom4);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_particle* FromCppTransient(const kiln::foundation::ParticleData& v) {
+    auto* c = kiln::capi::NewTransient<kiln_particle>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::ParticleRules ToCpp(const kiln_particle_rules* in) {
+    kiln::foundation::ParticleRules v{};
+    if (!in) return v;
+    kiln_particle_rules c;
+    kiln_particle_rules_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    if (c.on_update.call) v.onUpdate = ToCpp_kiln_fn_update_particle(c.on_update);
+    v.particlesPerSecond = c.particles_per_second;
+    if (c.on_spawn.call) v.onSpawn = ToCpp_kiln_fn_spawn_particle(c.on_spawn);
+    v.blendMode = kiln::gfx::BlendMode(c.blend_mode);
+    return v;
+}
+void FromCpp(const kiln::foundation::ParticleRules& v, kiln_particle_rules* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_particle_rules c{};
+    c.size = sizeof(c);
+    c.particles_per_second = float(v.particlesPerSecond);
+    c.blend_mode = kiln_blend_mode(v.blendMode);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_particle_rules* FromCppTransient(const kiln::foundation::ParticleRules& v) {
+    auto* c = kiln::capi::NewTransient<kiln_particle_rules>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
+kiln::foundation::PolygonCornerRounding ToCpp(const kiln_polygon_corner_rounding* in) {
+    kiln::foundation::PolygonCornerRounding v{};
+    if (!in) return v;
+    kiln_polygon_corner_rounding c;
+    kiln_polygon_corner_rounding_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.value = c.value;
+    v.unit = kiln::foundation::PolygonCornerRounding::Unit(c.unit);
+    v.smoothing = c.smoothing;
+    return v;
+}
+void FromCpp(const kiln::foundation::PolygonCornerRounding& v, kiln_polygon_corner_rounding* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_polygon_corner_rounding c{};
+    c.size = sizeof(c);
+    c.value = float(v.value);
+    c.unit = kiln_polygon_corner_rounding_unit(v.unit);
+    c.smoothing = float(v.smoothing);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_polygon_corner_rounding* FromCppTransient(const kiln::foundation::PolygonCornerRounding& v) {
+    auto* c = kiln::capi::NewTransient<kiln_polygon_corner_rounding>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
 kiln::foundation::ClickableOptions ToCpp(const kiln_clickable_options* in) {
     kiln::foundation::ClickableOptions v{};
     if (!in) return v;
@@ -3058,9 +3519,9 @@ void FromCpp(const kiln::foundation::ClickableOptions& v, kiln_clickable_options
     c.role = ([&]() -> const kiln_role* { if (!(v.role)) return nullptr;  auto* p = kiln::capi::NewTransient<kiln_role>(); *p = kiln_role((*(v.role))); return p; }());
     c.on_click_label = ((v.onClickLabel) ? kiln::capi::TransientString(*(v.onClickLabel)) : nullptr);
     c.interaction_source = kiln::capi::TransientSource(v.interactionSource);
-    auto* h26 = kiln::capi::NewTransient<kiln_indication>();
-    h26->owner = std::const_pointer_cast<kiln::foundation::Indication>(v.indication); h26->ptr = h26->owner.get();
-    c.indication = h26;
+    auto* h44 = kiln::capi::NewTransient<kiln_indication>();
+    h44->owner = std::const_pointer_cast<kiln::foundation::Indication>(v.indication); h44->ptr = h44->owner.get();
+    c.indication = h44;
     c.use_local_indication = bool(v.useLocalIndication);
     c.on_long_click_label = ((v.onLongClickLabel) ? kiln::capi::TransientString(*(v.onLongClickLabel)) : nullptr);
     c.haptic_feedback_enabled = bool(v.hapticFeedbackEnabled);
@@ -3164,13 +3625,13 @@ void FromCpp(const kiln::foundation::ScrollableOptions& v, kiln_scrollable_optio
     c.size = sizeof(c);
     c.enabled = bool(v.enabled);
     c.reverse_direction = bool(v.reverseDirection);
-    auto* h27 = kiln::capi::NewTransient<kiln_overscroll_effect>();
-    h27->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); h27->ptr = h27->owner.get();
-    c.overscroll = h27;
+    auto* h45 = kiln::capi::NewTransient<kiln_overscroll_effect>();
+    h45->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); h45->ptr = h45->owner.get();
+    c.overscroll = h45;
     c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior);
-    auto* h28 = kiln::capi::NewTransient<kiln_bring_into_view_spec>();
-    h28->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); h28->ptr = h28->owner.get();
-    c.bring_into_view_spec = h28;
+    auto* h46 = kiln::capi::NewTransient<kiln_bring_into_view_spec>();
+    h46->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); h46->ptr = h46->owner.get();
+    c.bring_into_view_spec = h46;
     c.interaction_source = kiln::capi::TransientSource(v.interactionSource);
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
@@ -3203,12 +3664,12 @@ void FromCpp(const kiln::foundation::ScrollableAreaOptions& v, kiln_scrollable_a
     c.size = sizeof(c);
     c.enabled = bool(v.enabled);
     c.reverse_scrolling = bool(v.reverseScrolling);
-    c.overscroll = ([&]() -> kiln_overscroll_effect* { if (!(v.overscroll)) return nullptr; auto* h29 = kiln::capi::NewTransient<kiln_overscroll_effect>(); h29->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>((*(v.overscroll))); h29->ptr = h29->owner.get(); return h29; }());
+    c.overscroll = ([&]() -> kiln_overscroll_effect* { if (!(v.overscroll)) return nullptr; auto* h47 = kiln::capi::NewTransient<kiln_overscroll_effect>(); h47->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>((*(v.overscroll))); h47->ptr = h47->owner.get(); return h47; }());
     c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior);
     c.interaction_source = kiln::capi::TransientSource(v.interactionSource);
-    auto* h30 = kiln::capi::NewTransient<kiln_bring_into_view_spec>();
-    h30->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); h30->ptr = h30->owner.get();
-    c.bring_into_view_spec = h30;
+    auto* h48 = kiln::capi::NewTransient<kiln_bring_into_view_spec>();
+    h48->owner = std::const_pointer_cast<kiln::foundation::BringIntoViewSpec>(v.bringIntoViewSpec); h48->ptr = h48->owner.get();
+    c.bring_into_view_spec = h48;
     const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
     std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
     out->size = n;
@@ -3698,9 +4159,9 @@ void FromCpp(const kiln::foundation::Scrollable2DOptions& v, kiln_scrollable_2d_
     kiln_scrollable_2d_options c{};
     c.size = sizeof(c);
     c.enabled = bool(v.enabled);
-    auto* h31 = kiln::capi::NewTransient<kiln_overscroll_effect>();
-    h31->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); h31->ptr = h31->owner.get();
-    c.overscroll = h31;
+    auto* h49 = kiln::capi::NewTransient<kiln_overscroll_effect>();
+    h49->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>(v.overscroll); h49->ptr = h49->owner.get();
+    c.overscroll = h49;
     c.reverse_direction = bool(v.reverseDirection);
     c.fling_behavior = kiln::capi::TransientFling(v.flingBehavior);
     c.interaction_source = kiln::capi::TransientSource(v.interactionSource);
@@ -4394,9 +4855,9 @@ void FromCpp(const kiln::foundation::BasicSecureTextFieldOptions& v, kiln_basic_
     c.size = sizeof(c);
     c.enabled = bool(v.enabled);
     c.read_only = bool(v.readOnly);
-    auto* h32 = kiln::capi::NewTransient<kiln_input_transformation>();
-    h32->owner = std::const_pointer_cast<kiln::foundation::InputTransformation>(v.inputTransformation); h32->ptr = h32->owner.get();
-    c.input_transformation = h32;
+    auto* h50 = kiln::capi::NewTransient<kiln_input_transformation>();
+    h50->owner = std::const_pointer_cast<kiln::foundation::InputTransformation>(v.inputTransformation); h50->ptr = h50->owner.get();
+    c.input_transformation = h50;
     c.text_style = kiln::capi::TransientTextStyle(v.textStyle);
     c.keyboard_options = FromCppTransient(v.keyboardOptions);
     if (!defaults) c.on_keyboard_action = Lend_kiln_fn_fn(v.onKeyboardAction);
@@ -4560,6 +5021,37 @@ const kiln_transform_origin* FromCppTransient(const kiln::foundation::TransformO
     FromCpp(v, c);
     return c;
 }
+kiln::ui::IntRect ToCpp(const kiln_int_rect* in) {
+    kiln::ui::IntRect v{};
+    if (!in) return v;
+    kiln_int_rect c;
+    kiln_int_rect_init(&c);
+    if (in->size > sizeof(size_t)) std::memcpy(reinterpret_cast<char*>(&c) + sizeof(size_t), reinterpret_cast<const char*>(in) + sizeof(size_t), std::min(in->size, sizeof(c)) - sizeof(size_t));
+    v.left = c.left;
+    v.top = c.top;
+    v.right = c.right;
+    v.bottom = c.bottom;
+    return v;
+}
+void FromCpp(const kiln::ui::IntRect& v, kiln_int_rect* out, bool defaults) {
+    (void)v; (void)defaults;
+    if (!out) return;
+    kiln_int_rect c{};
+    c.size = sizeof(c);
+    c.left = int32_t(v.left);
+    c.top = int32_t(v.top);
+    c.right = int32_t(v.right);
+    c.bottom = int32_t(v.bottom);
+    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));
+    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));
+    out->size = n;
+}
+const kiln_int_rect* FromCppTransient(const kiln::ui::IntRect& v) {
+    auto* c = kiln::capi::NewTransient<kiln_int_rect>();
+    c->size = sizeof(*c);
+    FromCpp(v, c);
+    return c;
+}
 kiln::foundation::DragAnchor ToCpp(const kiln_drag_anchor* in) {
     kiln::foundation::DragAnchor v{};
     if (!in) return v;
@@ -4693,6 +5185,46 @@ KILN_API void kiln_basic_text_options_init(kiln_basic_text_options* s) {
 KILN_API void kiln_dialog_properties_init(kiln_dialog_properties* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::DialogProperties{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_text_shadow_init(kiln_text_shadow* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::Shadow{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_text_draw_style_init(kiln_text_draw_style* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::text::DrawStyle{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_stroke_init(kiln_stroke* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::gfx::Stroke{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_draw_paint_init(kiln_draw_paint* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::DrawPaint{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_painted_mesh_init(kiln_painted_mesh* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::PaintedMesh{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_measure_text_options_init(kiln_measure_text_options* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::MeasureTextOptions{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_particle_moment_init(kiln_particle_moment* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ParticleMoment{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_particle_init(kiln_particle* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ParticleData{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_particle_rules_init(kiln_particle_rules* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::ParticleRules{}, s, true); } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_polygon_corner_rounding_init(kiln_polygon_corner_rounding* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::PolygonCornerRounding{}, s, true); } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_clickable_options_init(kiln_clickable_options* s) {
     if (!s) return;
@@ -4874,11 +5406,25 @@ KILN_API void kiln_transform_origin_init(kiln_transform_origin* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::TransformOrigin{}, s, true); } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_int_rect_init(kiln_int_rect* s) {
+    if (!s) return;
+    KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::ui::IntRect{}, s, true); } KILN_CAPI_CATCH()
+}
 KILN_API void kiln_drag_anchor_init(kiln_drag_anchor* s) {
     if (!s) return;
     KILN_CAPI_TRY { s->size = sizeof(*s); FromCpp(kiln::foundation::DragAnchor{}, s, true); } KILN_CAPI_CATCH()
 }
 
+KILN_API kiln_anim_easing* kiln_anim_easing_keep(const kiln_anim_easing* it) { return it ? new kiln_anim_easing(*it) : nullptr; }
+KILN_API void kiln_anim_easing_free(kiln_anim_easing* it) { delete it; }
+KILN_API kiln_brush* kiln_brush_keep(const kiln_brush* it) { return it ? new kiln_brush(*it) : nullptr; }
+KILN_API void kiln_brush_free(kiln_brush* it) { delete it; }
+KILN_API kiln_decay_spec* kiln_decay_spec_keep(const kiln_decay_spec* it) { return it ? new kiln_decay_spec(*it) : nullptr; }
+KILN_API void kiln_decay_spec_free(kiln_decay_spec* it) { delete it; }
+KILN_API kiln_path_effect* kiln_path_effect_keep(const kiln_path_effect* it) { return it ? new kiln_path_effect(*it) : nullptr; }
+KILN_API void kiln_path_effect_free(kiln_path_effect* it) { delete it; }
+KILN_API kiln_popup_position_provider* kiln_popup_position_provider_keep(const kiln_popup_position_provider* it) { return it ? new kiln_popup_position_provider(*it) : nullptr; }
+KILN_API void kiln_popup_position_provider_free(kiln_popup_position_provider* it) { delete it; }
 KILN_API kiln_modifier* kiln_mod_wrap_content_along(const kiln_modifier* m, kiln_axis axis, kiln_alignment align, bool unbounded) {
     KILN_CAPI_TRY {
         auto&& a0 = kiln::capi::ToModifier(m);
@@ -5834,6 +6380,682 @@ KILN_API void kiln_dialog(kiln_key key, kiln_fn on_dismiss_request, const kiln_d
         kiln::foundation::Dialog(a0, a1, a2, kiln::capi::ToKey(key));
     } KILN_CAPI_CATCH()
 }
+KILN_API kiln_text_measurer* kiln_remember_text_measurer(kiln_key key, int32_t cache_size) {
+    KILN_CAPI_TRY {
+        auto&& a0 = cache_size;
+        std::remove_reference_t<decltype(kiln::foundation::RememberTextMeasurer(a0, kiln::capi::ToKey(key)))>* r = nullptr;
+        kiln_text_measurer* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r = &kiln::foundation::RememberTextMeasurer(a0, kiln::capi::ToKey(key));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_text_measurer>([] { return kiln_text_measurer{}; });
+            h.ptr = const_cast<kiln::foundation::TextMeasurer*>(r);
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_draw_text(kiln_draw_scope* scope_, const kiln_text_layout_result* layout, kiln_color color, kiln_offset top_left, float alpha, const kiln_text_shadow* shadow, const kiln_text_decoration* text_decoration, const kiln_text_draw_style* draw_style, kiln_blend_mode blend_mode) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = layout->r;
+        auto&& a2 = color != KILN_COLOR_UNSPECIFIED ? std::remove_cvref_t<kiln::ui::Color>(kiln::capi::ToColor(color)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<kiln::ui::Color>(ui :: Color :: Unspecified ( )); }();
+        auto&& a3 = kiln::ui::Offset{ top_left.x, top_left.y };
+        auto&& a4 = alpha;
+        auto&& a5 = (shadow ? std::optional<kiln::text::Shadow>(ToCpp(shadow)) : std::nullopt);
+        auto&& a6 = (text_decoration ? std::optional<kiln::text::TextDecoration>(kiln::capi::ToDecoration((*text_decoration))) : std::nullopt);
+        auto&& a7 = (draw_style ? std::optional<kiln::text::DrawStyle>(ToCpp(draw_style)) : std::nullopt);
+        auto&& a8 = kiln::gfx::BlendMode(blend_mode);
+        kiln::foundation::DrawText(a0, a1, a2, a3, a4, a5, a6, a7, a8);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_polygon_corner_rounding_unrounded(kiln_polygon_corner_rounding* out) {
+    KILN_CAPI_TRY {
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::PolygonCornerRounding::Unrounded())>> r;
+        r.emplace(kiln::foundation::PolygonCornerRounding::Unrounded());
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_polygon_corner_rounding_of(float radius, float smoothing, kiln_polygon_corner_rounding* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToDp(radius);
+        auto&& a1 = smoothing;
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::PolygonCornerRounding::Of(a0, a1))>> r;
+        r.emplace(kiln::foundation::PolygonCornerRounding::Of(a0, a1));
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_polygon_corner_rounding_fraction(float fraction, float smoothing, kiln_polygon_corner_rounding* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = fraction;
+        auto&& a1 = smoothing;
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::PolygonCornerRounding::Fraction(a0, a1))>> r;
+        r.emplace(kiln::foundation::PolygonCornerRounding::Fraction(a0, a1));
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_path_effect* kiln_path_effect_dash(const float* intervals, size_t intervals_count, float phase) {
+    KILN_CAPI_TRY {
+        std::remove_cvref_t<std::vector<float>> a0;
+        for (size_t i = 0; intervals && i < intervals_count; ++i) a0.push_back(intervals[i]);
+        auto&& a1 = phase;
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::PathEffectDash(std::move(a0), a1))>> r;
+        r.emplace(kiln::foundation::PathEffectDash(std::move(a0), a1));
+        return kiln::capi::TransientOpaque<kiln_path_effect>((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_path_effect* kiln_path_effect_corner(float radius) {
+    KILN_CAPI_TRY {
+        auto&& a0 = radius;
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::PathEffectCorner(a0))>> r;
+        r.emplace(kiln::foundation::PathEffectCorner(a0));
+        return kiln::capi::TransientOpaque<kiln_path_effect>((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_path_effect* kiln_path_effect_stamped(const kiln_path* shape, float advance, float phase, kiln_path_effect_stamp_style style) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToPath(shape);
+        auto&& a1 = advance;
+        auto&& a2 = phase;
+        auto&& a3 = kiln::gfx::PathEffect::StampStyle(style);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::PathEffectStamped(a0, a1, a2, a3))>> r;
+        r.emplace(kiln::foundation::PathEffectStamped(a0, a1, a2, a3));
+        return kiln::capi::TransientOpaque<kiln_path_effect>((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_path_effect* kiln_path_effect_chain(kiln_path_effect* outer, kiln_path_effect* inner) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (outer ? std::const_pointer_cast<const kiln::gfx::PathEffect>(std::static_pointer_cast<const kiln::gfx::PathEffect>(outer->p)) : std::shared_ptr<const kiln::gfx::PathEffect>{});
+        auto&& a1 = (inner ? std::const_pointer_cast<const kiln::gfx::PathEffect>(std::static_pointer_cast<const kiln::gfx::PathEffect>(inner->p)) : std::shared_ptr<const kiln::gfx::PathEffect>{});
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::PathEffectChain(a0, a1))>> r;
+        r.emplace(kiln::foundation::PathEffectChain(a0, a1));
+        return kiln::capi::TransientOpaque<kiln_path_effect>((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_color_filter_lighting(kiln_color multiply, kiln_color add, kiln_color_filter* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToColor(multiply);
+        auto&& a1 = kiln::capi::ToColor(add);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::ColorFilterLighting(a0, a1))>> r;
+        r.emplace(kiln::foundation::ColorFilterLighting(a0, a1));
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_color_filter_saturation(float saturation, kiln_color_filter* out) {
+    KILN_CAPI_TRY {
+        auto&& a0 = saturation;
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::ColorFilterSaturation(a0))>> r;
+        r.emplace(kiln::foundation::ColorFilterSaturation(a0));
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_rect(kiln_draw_scope* scope_, kiln_offset top_left, kiln_size size, const kiln_draw_paint* paint) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = kiln::ui::Offset{ top_left.x, top_left.y };
+        auto&& a2 = kiln::ui::Size{ size.width, size.height };
+        auto&& a3 = ToCpp(paint);
+        kiln::foundation::PaintRect(a0, a1, a2, a3);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_round_rect(kiln_draw_scope* scope_, kiln_offset top_left, kiln_size size, kiln_offset radius, const kiln_draw_paint* paint) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = kiln::ui::Offset{ top_left.x, top_left.y };
+        auto&& a2 = kiln::ui::Size{ size.width, size.height };
+        auto&& a3 = kiln::ui::Offset{ radius.x, radius.y };
+        auto&& a4 = ToCpp(paint);
+        kiln::foundation::PaintRoundRect(a0, a1, a2, a3, a4);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_all(kiln_draw_scope* scope_, const kiln_draw_paint* paint) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = ToCpp(paint);
+        kiln::foundation::PaintAll(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_circle(kiln_draw_scope* scope_, kiln_offset center, float radius, const kiln_draw_paint* paint) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = kiln::ui::Offset{ center.x, center.y };
+        auto&& a2 = radius;
+        auto&& a3 = ToCpp(paint);
+        kiln::foundation::PaintCircle(a0, a1, a2, a3);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_oval(kiln_draw_scope* scope_, kiln_offset top_left, kiln_size size, const kiln_draw_paint* paint) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = kiln::ui::Offset{ top_left.x, top_left.y };
+        auto&& a2 = kiln::ui::Size{ size.width, size.height };
+        auto&& a3 = ToCpp(paint);
+        kiln::foundation::PaintOval(a0, a1, a2, a3);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_arc(kiln_draw_scope* scope_, float start_angle, float sweep_angle, bool use_center, kiln_offset top_left, kiln_size size, const kiln_draw_paint* paint) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = start_angle;
+        auto&& a2 = sweep_angle;
+        auto&& a3 = use_center;
+        auto&& a4 = kiln::ui::Offset{ top_left.x, top_left.y };
+        auto&& a5 = kiln::ui::Size{ size.width, size.height };
+        auto&& a6 = ToCpp(paint);
+        kiln::foundation::PaintArc(a0, a1, a2, a3, a4, a5, a6);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_line(kiln_draw_scope* scope_, kiln_offset start, kiln_offset end, const kiln_draw_paint* paint) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = kiln::ui::Offset{ start.x, start.y };
+        auto&& a2 = kiln::ui::Offset{ end.x, end.y };
+        auto&& a3 = ToCpp(paint);
+        kiln::foundation::PaintLine(a0, a1, a2, a3);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_points(kiln_draw_scope* scope_, const kiln_offset* points, size_t points_count, kiln_point_mode mode, const kiln_draw_paint* paint) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        std::remove_cvref_t<std::vector<kiln::ui::Offset>> a1;
+        for (size_t i = 0; points && i < points_count; ++i) a1.push_back(kiln::ui::Offset{ points[i].x, points[i].y });
+        auto&& a2 = kiln::ui::PointMode(mode);
+        auto&& a3 = ToCpp(paint);
+        kiln::foundation::PaintPoints(a0, std::move(a1), a2, a3);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_path(kiln_draw_scope* scope_, const kiln_path* path, const kiln_draw_paint* paint) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = kiln::capi::ToPath(path);
+        auto&& a2 = ToCpp(paint);
+        kiln::foundation::PaintPath(a0, a1, a2);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_image(kiln_draw_scope* scope_, const kiln_image_bitmap* image, kiln_offset top_left, kiln_size size, const kiln_draw_paint* paint, const kiln_rect* source, kiln_filter_quality quality) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = (image ? image->bitmap : kiln::gfx::ImageBitmap{});
+        auto&& a2 = kiln::ui::Offset{ top_left.x, top_left.y };
+        auto&& a3 = kiln::ui::Size{ size.width, size.height };
+        auto&& a4 = ToCpp(paint);
+        auto&& a5 = (source ? std::optional<kiln::ui::Rect>(kiln::ui::Rect{ (*source).left, (*source).top, (*source).right, (*source).bottom }) : std::nullopt);
+        auto&& a6 = kiln::gfx::FilterQuality(quality);
+        kiln::foundation::PaintImage(a0, a1, a2, a3, a4, a5, a6);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_mesh(kiln_draw_scope* scope_, const kiln_painted_mesh* mesh, const kiln_draw_paint* paint) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = ToCpp(mesh);
+        auto&& a2 = ToCpp(paint);
+        kiln::foundation::PaintMesh(a0, a1, a2);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_shadow(kiln_draw_scope* scope_, const kiln_shape* shape, kiln_offset top_left, kiln_size size, float elevation, kiln_color ambient_color, kiln_color spot_color) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = shape ? std::remove_cvref_t<std::shared_ptr<const kiln::gfx::Shape>>(kiln::capi::ToShape(shape)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<std::shared_ptr<const kiln::gfx::Shape>>(RectangleShape()); }();
+        auto&& a2 = kiln::ui::Offset{ top_left.x, top_left.y };
+        auto&& a3 = kiln::ui::Size{ size.width, size.height };
+        auto&& a4 = elevation;
+        auto&& a5 = ambient_color != KILN_COLOR_UNSPECIFIED ? std::remove_cvref_t<kiln::ui::Color>(kiln::capi::ToColor(ambient_color)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<kiln::ui::Color>(ui :: Color :: Black ( )); }();
+        auto&& a6 = spot_color != KILN_COLOR_UNSPECIFIED ? std::remove_cvref_t<kiln::ui::Color>(kiln::capi::ToColor(spot_color)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<kiln::ui::Color>(ui :: Color :: Black ( )); }();
+        kiln::foundation::PaintShadow(a0, a1, a2, a3, a4, a5, a6);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_painter(kiln_draw_scope* scope_, kiln_painter* painter, kiln_size size, float alpha, const kiln_color_filter* color_filter) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = (painter ? painter->Shared() : nullptr);
+        auto&& a2 = kiln::ui::Size{ size.width, size.height };
+        auto&& a3 = alpha;
+        auto&& a4 = (color_filter ? std::optional<kiln::gfx::ColorFilter>(ToCpp(color_filter)) : std::nullopt);
+        kiln::foundation::PaintPainter(a0, a1, a2, a3, a4);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_skew(kiln_draw_scope* scope_, float x, float y) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = x;
+        auto&& a2 = y;
+        kiln::foundation::PaintSkew(a0, a1, a2);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_transform(kiln_draw_scope* scope_, float a, float b, float c_, float d, float e, float f) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = a;
+        auto&& a2 = b;
+        auto&& a3 = c_;
+        auto&& a4 = d;
+        auto&& a5 = e;
+        auto&& a6 = f;
+        kiln::foundation::PaintTransform(a0, a1, a2, a3, a4, a5, a6);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_clip_rect(kiln_draw_scope* scope_, kiln_rect rect, kiln_clip_op op) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = kiln::ui::Rect{ rect.left, rect.top, rect.right, rect.bottom };
+        auto&& a2 = kiln::ui::ClipOp(op);
+        kiln::foundation::PaintClipRect(a0, a1, a2);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_clip_path(kiln_draw_scope* scope_, const kiln_path* path, kiln_clip_op op) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = kiln::capi::ToPath(path);
+        auto&& a2 = kiln::ui::ClipOp(op);
+        kiln::foundation::PaintClipPath(a0, a1, a2);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_inset(kiln_draw_scope* scope_, float left, float top, float right, float bottom, kiln_fn_draw draw) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = left;
+        auto&& a2 = top;
+        auto&& a3 = right;
+        auto&& a4 = bottom;
+        auto&& a5 = kiln::capi::Fn(draw);
+        kiln::foundation::PaintInset(a0, a1, a2, a3, a4, a5);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_paint_together(kiln_draw_scope* scope_, const kiln_draw_paint* paint, kiln_fn_draw draw) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = ToCpp(paint);
+        auto&& a2 = kiln::capi::Fn(draw);
+        kiln::foundation::PaintTogether(a0, a1, a2);
+    } KILN_CAPI_CATCH()
+}
+KILN_API const kiln_text_layout_result* kiln_measure_text(kiln_text_measurer* measurer, const char* text, const kiln_text_style* style, const kiln_measure_text_options* options) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *measurer->ptr;
+        auto&& a1 = kiln::capi::ToString(text);
+        auto&& a2 = (style ? style->style : kiln::text::TextStyle{});
+        auto&& a3 = ToCpp(options);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::MeasureText(a0, a1, a2, a3))>> r;
+        r.emplace(kiln::foundation::MeasureText(a0, a1, a2, a3));
+        return kiln::capi::TransientTextLayout((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_text_layout_result* kiln_measure_annotated_text(kiln_text_measurer* measurer, const kiln_annotated_string* text, const kiln_text_style* style, const kiln_measure_text_options* options) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *measurer->ptr;
+        auto&& a1 = (text ? text->text : kiln::text::AnnotatedString{});
+        auto&& a2 = (style ? style->style : kiln::text::TextStyle{});
+        auto&& a3 = ToCpp(options);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::MeasureAnnotatedText(a0, a1, a2, a3))>> r;
+        r.emplace(kiln::foundation::MeasureAnnotatedText(a0, a1, a2, a3));
+        return kiln::capi::TransientTextLayout((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_graphics_layer* kiln_remember_graphics_layer(kiln_key key) {
+    KILN_CAPI_TRY {
+        std::remove_reference_t<decltype(kiln::foundation::RememberDrawnLayer(kiln::capi::ToKey(key)))>* r = nullptr;
+        kiln_graphics_layer* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r = &kiln::foundation::RememberDrawnLayer(kiln::capi::ToKey(key));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_graphics_layer>([] { return kiln_graphics_layer{}; });
+            h.ptr = const_cast<kiln::foundation::DrawnLayer*>(r);
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_modifier* kiln_mod_draw_with_cache(const kiln_modifier* m, kiln_fn_cached_drawing build) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToModifier(m);
+        auto&& a1 = ToCpp_kiln_fn_cached_drawing(build);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::DrawCached(a0, a1))>> r;
+        r.emplace(kiln::foundation::DrawCached(a0, a1));
+        return kiln::capi::NewModifier((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_painter* kiln_remember_image_painter(kiln_key key, const kiln_image_bitmap* image, kiln_filter_quality quality) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (image ? image->bitmap : kiln::gfx::ImageBitmap{});
+        auto&& a1 = kiln::gfx::FilterQuality(quality);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::RememberImagePainter(a0, a1, kiln::capi::ToKey(key)))>> r;
+        kiln_painter* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r.emplace(kiln::foundation::RememberImagePainter(a0, a1, kiln::capi::ToKey(key)));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
+            h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_painter* kiln_remember_image_vector_painter(kiln_key key, const kiln_image_vector* image) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (image ? image->vector : nullptr);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::RememberImageVectorPainter(a0, kiln::capi::ToKey(key)))>> r;
+        kiln_painter* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r.emplace(kiln::foundation::RememberImageVectorPainter(a0, kiln::capi::ToKey(key)));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
+            h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_painter* kiln_remember_color_painter(kiln_key key, kiln_color color) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToColor(color);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::RememberColorPainter(a0, kiln::capi::ToKey(key)))>> r;
+        kiln_painter* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r.emplace(kiln::foundation::RememberColorPainter(a0, kiln::capi::ToKey(key)));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
+            h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_painter* kiln_remember_brush_painter(kiln_key key, const kiln_brush* brush) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (brush ? *std::static_pointer_cast<const kiln::gfx::Brush>(brush->p) : kiln::gfx::Brush{});
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::RememberBrushPainter(a0, kiln::capi::ToKey(key)))>> r;
+        kiln_painter* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r.emplace(kiln::foundation::RememberBrushPainter(a0, kiln::capi::ToKey(key)));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
+            h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_painter* kiln_remember_painter_by(kiln_key key, kiln_fn_draw draw, const kiln_size* intrinsic_size) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::Fn(draw);
+        auto&& a1 = (intrinsic_size ? std::optional<kiln::ui::Size>(kiln::ui::Size{ (*intrinsic_size).width, (*intrinsic_size).height }) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::RememberPainterBy(a0, a1, kiln::capi::ToKey(key)))>> r;
+        kiln_painter* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r.emplace(kiln::foundation::RememberPainterBy(a0, a1, kiln::capi::ToKey(key)));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
+            h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_painter* kiln_remember_mesh_gradient(kiln_key key, int32_t rows, int32_t columns, kiln_fn_mesh_gradient_scope block, bool bicubic_color) {
+    KILN_CAPI_TRY {
+        auto&& a0 = rows;
+        auto&& a1 = columns;
+        auto&& a2 = ToCpp_kiln_fn_mesh_gradient_scope(block);
+        auto&& a3 = bicubic_color;
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::RememberMeshGradient(a0, a1, a2, a3, kiln::capi::ToKey(key)))>> r;
+        kiln_painter* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r.emplace(kiln::foundation::RememberMeshGradient(a0, a1, a2, a3, kiln::capi::ToKey(key)));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_painter>([] { return kiln_painter{}; });
+            h.owner = std::const_pointer_cast<kiln::foundation::Painter>(*r); h.ptr = h.owner.get();
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_texture_atlas* kiln_remember_texture_atlas(kiln_key key, kiln_fn_texture_atlas_scope block, int64_t version) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp_kiln_fn_texture_atlas_scope(block);
+        auto&& a1 = version;
+        std::remove_reference_t<decltype(kiln::foundation::RememberAtlas(a0, a1, kiln::capi::ToKey(key)))>* r = nullptr;
+        kiln_texture_atlas* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r = &kiln::foundation::RememberAtlas(a0, a1, kiln::capi::ToKey(key));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_texture_atlas>([] { return kiln_texture_atlas{}; });
+            h.ptr = const_cast<kiln::foundation::TextureAtlas*>(r);
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_particles* kiln_remember_particles(kiln_key key, int32_t max_particles) {
+    KILN_CAPI_TRY {
+        auto&& a0 = max_particles;
+        std::remove_reference_t<decltype(kiln::foundation::RememberParticleSystem(a0, kiln::capi::ToKey(key)))>* r = nullptr;
+        kiln_particles* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r = &kiln::foundation::RememberParticleSystem(a0, kiln::capi::ToKey(key));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_particles>([] { return kiln_particles{}; });
+            h.ptr = const_cast<kiln::foundation::ParticleSystem*>(r);
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_modifier* kiln_mod_particles(const kiln_modifier* m, kiln_particles* particles, kiln_texture_atlas* atlas, const kiln_particle_rules* rules) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToModifier(m);
+        auto&& a1 = *particles->ptr;
+        auto&& a2 = *atlas->ptr;
+        auto&& a3 = ToCpp(rules);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::ShowParticles(a0, a1, a2, a3))>> r;
+        r.emplace(kiln::foundation::ShowParticles(a0, a1, a2, a3));
+        return kiln::capi::NewModifier((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_modifier* kiln_mod_simulate_particles(const kiln_modifier* m, kiln_particles* particles, const kiln_particle_rules* rules) {
+    KILN_CAPI_TRY {
+        auto&& a0 = kiln::capi::ToModifier(m);
+        auto&& a1 = *particles->ptr;
+        auto&& a2 = ToCpp(rules);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::SimulateParticlesBy(a0, a1, a2))>> r;
+        r.emplace(kiln::foundation::SimulateParticlesBy(a0, a1, a2));
+        return kiln::capi::NewModifier((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_paint_particles(kiln_draw_scope* scope_, kiln_particles* particles, kiln_texture_atlas* atlas, kiln_blend_mode blend_mode) {
+    KILN_CAPI_TRY {
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = *particles->ptr;
+        auto&& a2 = *atlas->ptr;
+        auto&& a3 = kiln::gfx::BlendMode(blend_mode);
+        kiln::foundation::PaintParticles(a0, a1, a2, a3);
+    } KILN_CAPI_CATCH()
+}
+KILN_API const kiln_shape* kiln_shape_regular_polygon(int32_t corners, const kiln_polygon_corner_rounding* rounding) {
+    KILN_CAPI_TRY {
+        auto&& a0 = corners;
+        auto&& a1 = ToCpp(rounding);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::ShapeRegularPolygon(a0, a1))>> r;
+        r.emplace(kiln::foundation::ShapeRegularPolygon(a0, a1));
+        return kiln::capi::TransientShape((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_shape* kiln_shape_star(int32_t points, float inner_radius_ratio, const kiln_polygon_corner_rounding* rounding, const kiln_polygon_corner_rounding* inner_rounding) {
+    KILN_CAPI_TRY {
+        auto&& a0 = points;
+        auto&& a1 = inner_radius_ratio;
+        auto&& a2 = ToCpp(rounding);
+        auto&& a3 = (inner_rounding ? std::optional<kiln::foundation::PolygonCornerRounding>(ToCpp(inner_rounding)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::ShapeStar(a0, a1, a2, a3))>> r;
+        r.emplace(kiln::foundation::ShapeStar(a0, a1, a2, a3));
+        return kiln::capi::TransientShape((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_shape* kiln_shape_pill(float smoothing) {
+    KILN_CAPI_TRY {
+        auto&& a0 = smoothing;
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::ShapePill(a0))>> r;
+        r.emplace(kiln::foundation::ShapePill(a0));
+        return kiln::capi::TransientShape((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_shape* kiln_shape_pill_star(int32_t points, float inner_radius_ratio, float vertex_spacing, float start_location, const kiln_polygon_corner_rounding* rounding, const kiln_polygon_corner_rounding* inner_rounding) {
+    KILN_CAPI_TRY {
+        auto&& a0 = points;
+        auto&& a1 = inner_radius_ratio;
+        auto&& a2 = vertex_spacing;
+        auto&& a3 = start_location;
+        auto&& a4 = ToCpp(rounding);
+        auto&& a5 = (inner_rounding ? std::optional<kiln::foundation::PolygonCornerRounding>(ToCpp(inner_rounding)) : std::nullopt);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::ShapePillStar(a0, a1, a2, a3, a4, a5))>> r;
+        r.emplace(kiln::foundation::ShapePillStar(a0, a1, a2, a3, a4, a5));
+        return kiln::capi::TransientShape((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_shape* kiln_shape_polygon_rectangle(const kiln_polygon_corner_rounding* top_start, const kiln_polygon_corner_rounding* top_end, const kiln_polygon_corner_rounding* bottom_end, const kiln_polygon_corner_rounding* bottom_start) {
+    KILN_CAPI_TRY {
+        auto&& a0 = ToCpp(top_start);
+        auto&& a1 = ToCpp(top_end);
+        auto&& a2 = ToCpp(bottom_end);
+        auto&& a3 = ToCpp(bottom_start);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::ShapePolygonRectangle(a0, a1, a2, a3))>> r;
+        r.emplace(kiln::foundation::ShapePolygonRectangle(a0, a1, a2, a3));
+        return kiln::capi::TransientShape((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_shape* kiln_shape_from_points(const kiln_offset* points, size_t points_count, const kiln_polygon_corner_rounding* roundings, size_t roundings_count) {
+    KILN_CAPI_TRY {
+        std::remove_cvref_t<std::vector<kiln::ui::Offset>> a0;
+        for (size_t i = 0; points && i < points_count; ++i) a0.push_back(kiln::ui::Offset{ points[i].x, points[i].y });
+        std::remove_cvref_t<std::vector<kiln::foundation::PolygonCornerRounding>> a1;
+        for (size_t i = 0; roundings && i < roundings_count; ++i) a1.push_back(ToCpp(&roundings[i]));
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::ShapeFromPoints(std::move(a0), std::move(a1)))>> r;
+        r.emplace(kiln::foundation::ShapeFromPoints(std::move(a0), std::move(a1)));
+        return kiln::capi::TransientShape((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_shape* kiln_shape_transformed(const kiln_shape* shape, kiln_fn_polygon_shape_transform_scope transform) {
+    KILN_CAPI_TRY {
+        auto&& a0 = shape ? std::remove_cvref_t<std::shared_ptr<const kiln::gfx::Shape>>(kiln::capi::ToShape(shape)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<std::shared_ptr<const kiln::gfx::Shape>>(RectangleShape()); }();
+        auto&& a1 = ToCpp_kiln_fn_polygon_shape_transform_scope(transform);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::ShapeTransformed(a0, a1))>> r;
+        r.emplace(kiln::foundation::ShapeTransformed(a0, a1));
+        return kiln::capi::TransientShape((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_shape* kiln_shape_morph(const kiln_shape* start, const kiln_shape* end, kiln_fn_to_float progress) {
+    KILN_CAPI_TRY {
+        auto&& a0 = start ? std::remove_cvref_t<std::shared_ptr<const kiln::gfx::Shape>>(kiln::capi::ToShape(start)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<std::shared_ptr<const kiln::gfx::Shape>>(RectangleShape()); }();
+        auto&& a1 = end ? std::remove_cvref_t<std::shared_ptr<const kiln::gfx::Shape>>(kiln::capi::ToShape(end)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<std::shared_ptr<const kiln::gfx::Shape>>(RectangleShape()); }();
+        auto&& a2 = ToCpp_kiln_fn_to_float(progress);
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::ShapeMorph(a0, a1, a2))>> r;
+        r.emplace(kiln::foundation::ShapeMorph(a0, a1, a2));
+        return kiln::capi::TransientShape((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_rounded_polygon* kiln_polygon_regular(int32_t corners, float radius, kiln_offset center, float rounding, float smoothing) {
+    KILN_CAPI_TRY {
+        auto&& a0 = corners;
+        auto&& a1 = radius;
+        auto&& a2 = kiln::ui::Offset{ center.x, center.y };
+        auto&& a3 = rounding;
+        auto&& a4 = smoothing;
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::PolygonRegular(a0, a1, a2, a3, a4))>> r;
+        r.emplace(kiln::foundation::PolygonRegular(a0, a1, a2, a3, a4));
+        return kiln::capi::TransientPolygon((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_rounded_polygon* kiln_polygon_star(int32_t points, float radius, float inner_radius, float rounding, float inner_rounding, kiln_offset center) {
+    KILN_CAPI_TRY {
+        auto&& a0 = points;
+        auto&& a1 = radius;
+        auto&& a2 = inner_radius;
+        auto&& a3 = rounding;
+        auto&& a4 = inner_rounding;
+        auto&& a5 = kiln::ui::Offset{ center.x, center.y };
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::PolygonStar(a0, a1, a2, a3, a4, a5))>> r;
+        r.emplace(kiln::foundation::PolygonStar(a0, a1, a2, a3, a4, a5));
+        return kiln::capi::TransientPolygon((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API const kiln_rounded_polygon* kiln_polygon_from_points(const kiln_offset* points, size_t points_count, float rounding, float smoothing) {
+    KILN_CAPI_TRY {
+        std::remove_cvref_t<std::vector<kiln::ui::Offset>> a0;
+        for (size_t i = 0; points && i < points_count; ++i) a0.push_back(kiln::ui::Offset{ points[i].x, points[i].y });
+        auto&& a1 = rounding;
+        auto&& a2 = smoothing;
+        std::optional<std::remove_cvref_t<decltype(kiln::foundation::PolygonFromPoints(std::move(a0), a1, a2))>> r;
+        r.emplace(kiln::foundation::PolygonFromPoints(std::move(a0), a1, a2));
+        return kiln::capi::TransientPolygon((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_polygon_to_path(const kiln_rounded_polygon* polygon, kiln_path* path) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (polygon ? polygon->polygon : kiln::gfx::shapes::RoundedPolygon::Regular(3));
+        auto&& a1 = kiln::capi::ToPath(path);
+        kiln::foundation::PolygonToPath(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_polygon_morph* kiln_remember_polygon_morph(kiln_key key, const kiln_rounded_polygon* start, const kiln_rounded_polygon* end, int64_t version) {
+    KILN_CAPI_TRY {
+        auto&& a0 = (start ? start->polygon : kiln::gfx::shapes::RoundedPolygon::Regular(3));
+        auto&& a1 = (end ? end->polygon : kiln::gfx::shapes::RoundedPolygon::Regular(3));
+        auto&& a2 = version;
+        std::remove_reference_t<decltype(kiln::foundation::RememberPolygonMorph(a0, a1, a2, kiln::capi::ToKey(key)))>* r = nullptr;
+        kiln_polygon_morph* out_handle = nullptr;
+        kiln::capi::InGroup(key, [&] {
+            r = &kiln::foundation::RememberPolygonMorph(a0, a1, a2, kiln::capi::ToKey(key));
+            auto* cp = kiln::rt::Composition::Current();
+            if (!cp) throw std::logic_error("a remember call outside content");
+            auto& c = *cp;
+            auto scope = kiln::rt::RememberCoroutineScope();
+            auto& h = c.Remember<kiln_polygon_morph>([] { return kiln_polygon_morph{}; });
+            h.ptr = const_cast<kiln::foundation::PolygonMorph*>(r);
+            h.scope = scope;
+            out_handle = &h;
+        });
+        return out_handle;
+    } KILN_CAPI_CATCH({})
+}
 KILN_API void kiln_sound_effect_on_interaction(kiln_key key, bool enabled, kiln_fn content) {
     KILN_CAPI_TRY {
         auto&& a0 = enabled;
@@ -5904,7 +7126,7 @@ KILN_API kiln_draggable_state* kiln_remember_draggable_state(kiln_key key, kiln_
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_draggable_state>([] { return kiln_draggable_state{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::DraggableState*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -5934,7 +7156,7 @@ KILN_API kiln_draggable_2d_state* kiln_remember_draggable_2d_state(kiln_key key,
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_draggable_2d_state>([] { return kiln_draggable_2d_state{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::Draggable2DState*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6066,7 +7288,7 @@ KILN_API kiln_anchored_drag_state* kiln_remember_anchored_drag_state(kiln_key ke
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_anchored_drag_state>([] { return kiln_anchored_drag_state{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::AnchoredDrag*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6334,7 +7556,7 @@ KILN_API kiln_float_animatable* kiln_remember_float_animatable(kiln_key key, flo
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_float_animatable>([] { return kiln_float_animatable{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::FloatAnimatable*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6353,7 +7575,7 @@ KILN_API kiln_offset_animatable* kiln_remember_offset_animatable(kiln_key key, k
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_offset_animatable>([] { return kiln_offset_animatable{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::OffsetAnimatable*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6372,7 +7594,7 @@ KILN_API kiln_color_animatable* kiln_remember_color_animatable(kiln_key key, kil
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_color_animatable>([] { return kiln_color_animatable{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::ColorAnimatable*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6392,7 +7614,7 @@ KILN_API kiln_animated_number* kiln_remember_animated_number(kiln_key key, float
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_animated_number>([] { return kiln_animated_number{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::AnimatedNumber*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6412,7 +7634,7 @@ KILN_API kiln_animated_tint* kiln_remember_animated_tint(kiln_key key, kiln_colo
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_animated_tint>([] { return kiln_animated_tint{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::AnimatedTint*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6430,7 +7652,7 @@ KILN_API kiln_infinite_transition* kiln_remember_infinite_transition(kiln_key ke
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_infinite_transition>([] { return kiln_infinite_transition{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::RepeatingTransition*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6449,7 +7671,7 @@ KILN_API kiln_transition* kiln_remember_transition(kiln_key key, int64_t target)
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_transition>([] { return kiln_transition{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::StateTransition*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6468,7 +7690,7 @@ KILN_API kiln_seekable_states* kiln_remember_seekable_states(kiln_key key, int64
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_seekable_states>([] { return kiln_seekable_states{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::SeekableStates*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6487,7 +7709,7 @@ KILN_API kiln_transition* kiln_remember_seekable_transition(kiln_key key, kiln_s
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_transition>([] { return kiln_transition{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::StateTransition*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6506,7 +7728,7 @@ KILN_API kiln_deferred_states* kiln_remember_deferred_states(kiln_key key, int64
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_deferred_states>([] { return kiln_deferred_states{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::DeferredStates*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6525,7 +7747,7 @@ KILN_API kiln_transition* kiln_remember_deferred_transition(kiln_key key, kiln_d
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_transition>([] { return kiln_transition{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::StateTransition*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6545,7 +7767,7 @@ KILN_API kiln_transition* kiln_remember_child_transition(kiln_key key, kiln_tran
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_transition>([] { return kiln_transition{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::StateTransition*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6656,7 +7878,7 @@ KILN_API kiln_animated_number* kiln_remember_transition_number(kiln_key key, kil
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_animated_number>([] { return kiln_animated_number{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::AnimatedNumber*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -6677,7 +7899,7 @@ KILN_API kiln_animated_tint* kiln_remember_transition_tint(kiln_key key, kiln_tr
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_animated_tint>([] { return kiln_animated_tint{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::AnimatedTint*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -7302,7 +8524,7 @@ KILN_API kiln_scrollable_2d_state* kiln_remember_scrollable_2d_state(kiln_key ke
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_scrollable_2d_state>([] { return kiln_scrollable_2d_state{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::Scrollable2DState*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -8058,7 +9280,7 @@ KILN_API kiln_transformable_state* kiln_remember_transformable_state(kiln_key ke
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_transformable_state>([] { return kiln_transformable_state{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::foundation::TransformableState*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -8436,6 +9658,302 @@ KILN_API kiln_text_unit kiln_text_auto_size_get_font_size(const kiln_text_auto_s
         r.emplace(self->ptr->GetFontSize(a0, a1, a2));
         return kiln::capi::FromTextUnit((*r));
     } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_size kiln_cached_drawing_size(const kiln_cached_drawing* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->GetSize())>> r;
+        r.emplace(self->ptr->GetSize());
+        return kiln_size{ ((*r)).width, ((*r)).height };
+    } KILN_CAPI_CATCH({})
+}
+KILN_API float kiln_cached_drawing_density(const kiln_cached_drawing* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->GetDensity())>> r;
+        r.emplace(self->ptr->GetDensity());
+        return float((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_cached_drawing_is_rtl(const kiln_cached_drawing* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsRtl())>> r;
+        r.emplace(self->ptr->IsRtl());
+        return bool((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_graphics_layer* kiln_cached_drawing_obtain_layer(kiln_cached_drawing* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::remove_reference_t<decltype(self->ptr->ObtainLayer())>* r = nullptr;
+        r = &self->ptr->ObtainLayer();
+        auto* h10 = kiln::capi::HandleTo<kiln_graphics_layer>((*r));
+        return h10;
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_cached_drawing_record(kiln_cached_drawing* self, kiln_graphics_layer* layer, kiln_fn_draw draw, const kiln_int_size* size) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = *layer->ptr;
+        auto&& a1 = kiln::capi::Fn(draw);
+        auto&& a2 = (size ? std::optional<kiln::ui::IntSize>(kiln::ui::IntSize{ (*size).width, (*size).height }) : std::nullopt);
+        self->ptr->Record(a0, a1, a2);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_cached_drawing_on_draw_behind(kiln_cached_drawing* self, kiln_fn_draw draw) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::Fn(draw);
+        self->ptr->OnDrawBehind(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_cached_drawing_on_draw_with_content(kiln_cached_drawing* self, kiln_fn_draw draw) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::Fn(draw);
+        self->ptr->OnDrawWithContent(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API int32_t kiln_mesh_gradient_scope_rows(const kiln_mesh_gradient_scope* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Rows())>> r;
+        r.emplace(self->ptr->Rows());
+        return int32_t((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_mesh_gradient_scope_columns(const kiln_mesh_gradient_scope* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Columns())>> r;
+        r.emplace(self->ptr->Columns());
+        return int32_t((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_mesh_gradient_scope_set_vertex(kiln_mesh_gradient_scope* self, int32_t row, int32_t column, kiln_offset position, kiln_color color, const kiln_offset* left_control_point, const kiln_offset* top_control_point, const kiln_offset* right_control_point, const kiln_offset* bottom_control_point) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = row;
+        auto&& a1 = column;
+        auto&& a2 = kiln::ui::Offset{ position.x, position.y };
+        auto&& a3 = kiln::capi::ToColor(color);
+        auto&& a4 = (left_control_point ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*left_control_point).x, (*left_control_point).y }) : std::nullopt);
+        auto&& a5 = (top_control_point ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*top_control_point).x, (*top_control_point).y }) : std::nullopt);
+        auto&& a6 = (right_control_point ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*right_control_point).x, (*right_control_point).y }) : std::nullopt);
+        auto&& a7 = (bottom_control_point ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*bottom_control_point).x, (*bottom_control_point).y }) : std::nullopt);
+        self->ptr->SetVertex(a0, a1, a2, a3, a4, a5, a6, a7);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_texture_atlas_scope_get_density(const kiln_texture_atlas_scope* self, kiln_density* out) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        std::remove_reference_t<decltype(self->ptr->GetDensity())>* r = nullptr;
+        r = &self->ptr->GetDensity();
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_layout_direction kiln_texture_atlas_scope_get_layout_direction(const kiln_texture_atlas_scope* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->GetLayoutDirection())>> r;
+        r.emplace(self->ptr->GetLayoutDirection());
+        return kiln_layout_direction((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_texture_atlas_scope_add_sprite(kiln_texture_atlas_scope* self, kiln_dp_size size, kiln_fn_draw on_draw) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::ui::DpSize{ kiln::ui::Dp(size.width), kiln::ui::Dp(size.height) };
+        auto&& a1 = kiln::capi::Fn(on_draw);
+        self->ptr->AddSprite(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_texture_atlas_scope_add_image(kiln_texture_atlas_scope* self, const kiln_image_bitmap* image, kiln_dp_size size) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = (image ? image->bitmap : kiln::gfx::ImageBitmap{});
+        auto&& a1 = kiln::ui::DpSize{ kiln::ui::Dp(size.width), kiln::ui::Dp(size.height) };
+        self->ptr->AddImage(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_texture_atlas_scope_add_text(kiln_texture_atlas_scope* self, kiln_text_measurer* measurer, const char* text, const kiln_text_style* style, kiln_dp_size size) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = *measurer->ptr;
+        auto&& a1 = kiln::capi::ToString(text);
+        auto&& a2 = (style ? style->style : kiln::text::TextStyle{});
+        auto&& a3 = kiln::ui::DpSize{ kiln::ui::Dp(size.width), kiln::ui::Dp(size.height) };
+        self->ptr->AddText(a0, a1, a2, a3);
+    } KILN_CAPI_CATCH()
+}
+KILN_API int32_t kiln_particles_max_particles(const kiln_particles* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->MaxParticles())>> r;
+        r.emplace(self->ptr->MaxParticles());
+        return int32_t((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_particles_active_count(const kiln_particles* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->ActiveCount())>> r;
+        r.emplace(self->ptr->ActiveCount());
+        return int32_t((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_size kiln_particles_container_size(const kiln_particles* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->ContainerSize())>> r;
+        r.emplace(self->ptr->ContainerSize());
+        return kiln_size{ ((*r)).width, ((*r)).height };
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_particles_clear(kiln_particles* self) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        self->ptr->Clear();
+    } KILN_CAPI_CATCH()
+}
+KILN_API int32_t kiln_particles_spawn(kiln_particles* self, int32_t count, kiln_fn_spawn_particle on_spawn) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = count;
+        auto&& a1 = ToCpp_kiln_fn_spawn_particle(on_spawn);
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Spawn(a0, a1))>> r;
+        r.emplace(self->ptr->Spawn(a0, a1));
+        return int32_t((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_particles_update(kiln_particles* self, int64_t delta_time_nanos, kiln_fn_update_particle on_update) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = delta_time_nanos;
+        auto&& a1 = ToCpp_kiln_fn_update_particle(on_update);
+        self->ptr->Update(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API const kiln_image_bitmap* kiln_texture_atlas_image(const kiln_texture_atlas* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::remove_reference_t<decltype(self->ptr->Image())>* r = nullptr;
+        r = &self->ptr->Image();
+        return kiln::capi::TransientBitmap((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_texture_atlas_sprite_count(const kiln_texture_atlas* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->SpriteCount())>> r;
+        r.emplace(self->ptr->SpriteCount());
+        return int32_t((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_texture_atlas_get_sprite_bounds(const kiln_texture_atlas* self, int32_t sprite_index, kiln_int_rect* out) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = sprite_index;
+        std::remove_reference_t<decltype(self->ptr->GetSpriteBounds(a0))>* r = nullptr;
+        r = &self->ptr->GetSpriteBounds(a0);
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API int32_t kiln_texture_atlas_get_sprite_left(const kiln_texture_atlas* self, int32_t sprite_index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = sprite_index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->GetSpriteLeft(a0))>> r;
+        r.emplace(self->ptr->GetSpriteLeft(a0));
+        return int32_t((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_texture_atlas_get_sprite_top(const kiln_texture_atlas* self, int32_t sprite_index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = sprite_index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->GetSpriteTop(a0))>> r;
+        r.emplace(self->ptr->GetSpriteTop(a0));
+        return int32_t((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_texture_atlas_get_sprite_right(const kiln_texture_atlas* self, int32_t sprite_index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = sprite_index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->GetSpriteRight(a0))>> r;
+        r.emplace(self->ptr->GetSpriteRight(a0));
+        return int32_t((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API int32_t kiln_texture_atlas_get_sprite_bottom(const kiln_texture_atlas* self, int32_t sprite_index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = sprite_index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->GetSpriteBottom(a0))>> r;
+        r.emplace(self->ptr->GetSpriteBottom(a0));
+        return int32_t((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_int_offset kiln_texture_atlas_get_sprite_offset(const kiln_texture_atlas* self, int32_t sprite_index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = sprite_index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->GetSpriteOffset(a0))>> r;
+        r.emplace(self->ptr->GetSpriteOffset(a0));
+        return kiln_int_offset{ ((*r)).x, ((*r)).y };
+    } KILN_CAPI_CATCH({})
+}
+KILN_API kiln_int_size kiln_texture_atlas_get_sprite_size(const kiln_texture_atlas* self, int32_t sprite_index) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        auto&& a0 = sprite_index;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->GetSpriteSize(a0))>> r;
+        r.emplace(self->ptr->GetSpriteSize(a0));
+        return kiln_int_size{ ((*r)).width, ((*r)).height };
+    } KILN_CAPI_CATCH({})
+}
+KILN_API bool kiln_texture_atlas_is_rendered(const kiln_texture_atlas* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->IsRendered())>> r;
+        r.emplace(self->ptr->IsRendered());
+        return bool((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_polygon_shape_transform_scope_rotate(kiln_polygon_shape_transform_scope* self, float degrees, kiln_offset pivot) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = degrees;
+        auto&& a1 = kiln::ui::Offset{ pivot.x, pivot.y };
+        self->ptr->Rotate(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_polygon_shape_transform_scope_translate(kiln_polygon_shape_transform_scope* self, float x, float y) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = x;
+        auto&& a1 = y;
+        self->ptr->Translate(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_polygon_shape_transform_scope_scale(kiln_polygon_shape_transform_scope* self, float scale_x, float scale_y, kiln_offset pivot) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = scale_x;
+        auto&& a1 = scale_y;
+        auto&& a2 = kiln::ui::Offset{ pivot.x, pivot.y };
+        self->ptr->Scale(a0, a1, a2);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_polygon_shape_transform_scope_scale_to_fit(kiln_polygon_shape_transform_scope* self, const kiln_content_scaling* content_scale, kiln_alignment alignment) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = content_scale ? std::remove_cvref_t<kiln::foundation::ContentScale>(ToCpp(content_scale)) : [] { using namespace kiln; using namespace kiln::foundation; return std::remove_cvref_t<kiln::foundation::ContentScale>(ContentScale :: Fit ( )); }();
+        auto&& a1 = kiln::capi::ToAlignment(alignment);
+        self->ptr->ScaleToFit(a0, a1);
+    } KILN_CAPI_CATCH()
 }
 KILN_API void kiln_draggable_state_dispatch_raw_delta(kiln_draggable_state* self, float delta) {
     KILN_CAPI_TRY {
@@ -9084,6 +10602,107 @@ KILN_API void kiln_transformable_state_set_on_transformation(kiln_transformable_
         self->ptr->SetOnTransformation(a0);
     } KILN_CAPI_CATCH()
 }
+KILN_API void kiln_graphics_layer_record(kiln_graphics_layer* self, kiln_draw_scope* scope_, kiln_fn_draw draw, const kiln_int_size* size) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        auto&& a1 = kiln::capi::Fn(draw);
+        auto&& a2 = (size ? std::optional<kiln::ui::IntSize>(kiln::ui::IntSize{ (*size).width, (*size).height }) : std::nullopt);
+        self->ptr->Record(a0, a1, a2);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_graphics_layer_draw(const kiln_graphics_layer* self, kiln_draw_scope* scope_) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = *reinterpret_cast<kiln::ui::DrawScope*>(scope_);
+        self->ptr->Draw(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_int_size kiln_graphics_layer_size(const kiln_graphics_layer* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Size())>> r;
+        r.emplace(self->ptr->Size());
+        return kiln_int_size{ ((*r)).width, ((*r)).height };
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_graphics_layer_look(const kiln_graphics_layer* self, kiln_graphics_layer_params* out) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Look())>> r;
+        r.emplace(self->ptr->Look());
+        FromCpp((*r), out);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_graphics_layer_set_look(kiln_graphics_layer* self, const kiln_graphics_layer_params* look) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = ToCpp(look);
+        self->ptr->SetLook(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_graphics_layer_set_top_left(kiln_graphics_layer* self, kiln_int_offset top_left) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::ui::IntOffset{ top_left.x, top_left.y };
+        self->ptr->SetTopLeft(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_graphics_layer_set_pivot(kiln_graphics_layer* self, const kiln_offset* pivot) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = (pivot ? std::optional<kiln::ui::Offset>(kiln::ui::Offset{ (*pivot).x, (*pivot).y }) : std::nullopt);
+        self->ptr->SetPivot(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_graphics_layer_set_rect_outline(kiln_graphics_layer* self, kiln_offset top_left, const kiln_size* size) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::ui::Offset{ top_left.x, top_left.y };
+        auto&& a1 = (size ? std::optional<kiln::ui::Size>(kiln::ui::Size{ (*size).width, (*size).height }) : std::nullopt);
+        self->ptr->SetRectOutline(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_graphics_layer_set_round_rect_outline(kiln_graphics_layer* self, float corner_radius, kiln_offset top_left, const kiln_size* size) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = corner_radius;
+        auto&& a1 = kiln::ui::Offset{ top_left.x, top_left.y };
+        auto&& a2 = (size ? std::optional<kiln::ui::Size>(kiln::ui::Size{ (*size).width, (*size).height }) : std::nullopt);
+        self->ptr->SetRoundRectOutline(a0, a1, a2);
+    } KILN_CAPI_CATCH()
+}
+KILN_API void kiln_graphics_layer_set_path_outline(kiln_graphics_layer* self, const kiln_path* path) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = kiln::capi::ToPath(path);
+        self->ptr->SetPathOutline(a0);
+    } KILN_CAPI_CATCH()
+}
+KILN_API const kiln_image_bitmap* kiln_graphics_layer_to_image_bitmap(const kiln_graphics_layer* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->ToImageBitmap())>> r;
+        r.emplace(self->ptr->ToImageBitmap());
+        return kiln::capi::TransientBitmap((*r));
+    } KILN_CAPI_CATCH({})
+}
+KILN_API void kiln_polygon_morph_to_path(const kiln_polygon_morph* self, float progress, kiln_path* path) {
+    KILN_CAPI_TRY {
+        if (!self) return;
+        auto&& a0 = progress;
+        auto&& a1 = kiln::capi::ToPath(path);
+        self->ptr->ToPath(a0, a1);
+    } KILN_CAPI_CATCH()
+}
+KILN_API kiln_rect kiln_polygon_morph_bounds(const kiln_polygon_morph* self) {
+    KILN_CAPI_TRY {
+        if (!self) return {};
+        std::optional<std::remove_cvref_t<decltype(self->ptr->Bounds())>> r;
+        r.emplace(self->ptr->Bounds());
+        return kiln_rect{ ((*r)).left, ((*r)).top, ((*r)).right, ((*r)).bottom };
+    } KILN_CAPI_CATCH({})
+}
 KILN_API float kiln_float_animatable_value(const kiln_float_animatable* self) {
     KILN_CAPI_TRY {
         if (!self) return {};
@@ -9332,9 +10951,9 @@ KILN_API kiln_overscroll_effect* kiln_overscroll_factory_create_overscroll_effec
         if (!self) return {};
         std::optional<std::remove_cvref_t<decltype(self->ptr->CreateOverscrollEffect())>> r;
         r.emplace(self->ptr->CreateOverscrollEffect());
-        auto* h10 = kiln::capi::NewTransient<kiln_overscroll_effect>();
-        h10->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>((*r)); h10->ptr = h10->owner.get();
-        return h10;
+        auto* h11 = kiln::capi::NewTransient<kiln_overscroll_effect>();
+        h11->owner = std::const_pointer_cast<kiln::foundation::OverscrollEffect>((*r)); h11->ptr = h11->owner.get();
+        return h11;
     } KILN_CAPI_CATCH({})
 }
 KILN_API const kiln_text_layout_result* kiln_text_auto_size_layout_scope_perform_layout(kiln_text_auto_size_layout_scope* self, kiln_int_constraints constraints, const kiln_annotated_string* text, kiln_text_unit font_size) {

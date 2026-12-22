@@ -54,6 +54,7 @@ namespace kpp {
         ColorFilter& kind(kiln_color_filter_kind v) { m_C.kind = v; return *this; }
         ColorFilter& color(kiln_color v) { m_C.color = v; return *this; }
         ColorFilter& mode(kiln_blend_mode v) { m_C.mode = v; return *this; }
+        ColorFilter& matrix(std::vector<float> v) { m_C.matrix_count = v.size(); m_C.matrix = this->keep().list(std::move(v)); return *this; }
     };
     class LayerOutsets : public Builder<kiln_layer_outsets, kiln_layer_outsets_init> {
     public:
@@ -208,6 +209,92 @@ namespace kpp {
         DialogProperties& background_blur_radius(float v) { m_C.background_blur_radius = v; return *this; }
         DialogProperties& scrim_alpha(float v) { m_C.scrim_alpha = v; return *this; }
         DialogProperties& window_animations(bool v) { m_C.window_animations = v; return *this; }
+    };
+    class TextShadow : public Builder<kiln_text_shadow, kiln_text_shadow_init> {
+    public:
+        TextShadow& color(kiln_color v) { m_C.color = v; return *this; }
+        TextShadow& offset(kiln_offset v) { m_C.offset = v; return *this; }
+        TextShadow& blur_radius(float v) { m_C.blur_radius = v; return *this; }
+    };
+    class TextDrawStyle : public Builder<kiln_text_draw_style, kiln_text_draw_style_init> {
+    public:
+        TextDrawStyle& stroke(bool v) { m_C.stroke = v; return *this; }
+        TextDrawStyle& width(float v) { m_C.width = v; return *this; }
+        TextDrawStyle& miter(float v) { m_C.miter = v; return *this; }
+    };
+    class Stroke : public Builder<kiln_stroke, kiln_stroke_init> {
+    public:
+        Stroke& width(float v) { m_C.width = v; return *this; }
+        Stroke& miter(float v) { m_C.miter = v; return *this; }
+        Stroke& cap(kiln_stroke_cap v) { m_C.cap = v; return *this; }
+        Stroke& join(kiln_stroke_join v) { m_C.join = v; return *this; }
+        Stroke& path_effect(kiln_path_effect* v) { m_C.path_effect = v; return *this; }
+    };
+    class DrawPaint : public Builder<kiln_draw_paint, kiln_draw_paint_init> {
+    public:
+        DrawPaint& color(kiln_color v) { m_C.color = v; return *this; }
+        DrawPaint& brush(const kiln_brush* v) { m_C.brush = v; return *this; }
+        DrawPaint& alpha(float v) { m_C.alpha = v; return *this; }
+        DrawPaint& stroke(kpp::Built<kiln_stroke> v) { m_C.stroke = this->keep().put(std::move(v))->get(); return *this; }
+        DrawPaint& color_filter(kpp::Built<kiln_color_filter> v) { m_C.color_filter = this->keep().put(std::move(v))->get(); return *this; }
+        DrawPaint& blend_mode(kiln_blend_mode v) { m_C.blend_mode = v; return *this; }
+    };
+    class PaintedMesh : public Builder<kiln_painted_mesh, kiln_painted_mesh_init> {
+    public:
+        PaintedMesh& mode(kiln_vertex_mode v) { m_C.mode = v; return *this; }
+        PaintedMesh& positions(std::vector<kiln_offset> v) { m_C.positions_count = v.size(); m_C.positions = this->keep().list(std::move(v)); return *this; }
+        PaintedMesh& texture_positions(std::vector<kiln_offset> v) { m_C.texture_positions_count = v.size(); m_C.texture_positions = this->keep().list(std::move(v)); return *this; }
+        PaintedMesh& colors(std::vector<kiln_color> v) { m_C.colors_count = v.size(); m_C.colors = this->keep().list(std::move(v)); return *this; }
+        PaintedMesh& indices(std::vector<int32_t> v) { m_C.indices_count = v.size(); m_C.indices = this->keep().list(std::move(v)); return *this; }
+    };
+    class MeasureTextOptions : public Builder<kiln_measure_text_options, kiln_measure_text_options_init> {
+    public:
+        MeasureTextOptions& overflow(kiln_text_overflow v) { m_C.overflow = v; return *this; }
+        MeasureTextOptions& soft_wrap(bool v) { m_C.soft_wrap = v; return *this; }
+        MeasureTextOptions& max_lines(int32_t v) { m_C.max_lines = v; return *this; }
+        MeasureTextOptions& constraints(kiln_int_constraints v) { m_C.constraints = v; return *this; }
+        MeasureTextOptions& rtl(bool v) { m_C.rtl = kiln_opt_bool{ true, v }; return *this; }
+        MeasureTextOptions& skip_cache(bool v) { m_C.skip_cache = v; return *this; }
+    };
+    class ParticleMoment : public Builder<kiln_particle_moment, kiln_particle_moment_init> {
+    public:
+        ParticleMoment& container_size(kiln_size v) { m_C.container_size = v; return *this; }
+        ParticleMoment& density(float v) { m_C.density = v; return *this; }
+        ParticleMoment& spawn_index(int32_t v) { m_C.spawn_index = v; return *this; }
+        ParticleMoment& spawn_count(int32_t v) { m_C.spawn_count = v; return *this; }
+        ParticleMoment& delta_seconds(float v) { m_C.delta_seconds = v; return *this; }
+    };
+    class Particle : public Builder<kiln_particle, kiln_particle_init> {
+    public:
+        Particle& center_x(float v) { m_C.center_x = v; return *this; }
+        Particle& center_y(float v) { m_C.center_y = v; return *this; }
+        Particle& width(float v) { m_C.width = v; return *this; }
+        Particle& height(float v) { m_C.height = v; return *this; }
+        Particle& rotation_degrees(float v) { m_C.rotation_degrees = v; return *this; }
+        Particle& alpha(float v) { m_C.alpha = v; return *this; }
+        Particle& color(kiln_color v) { m_C.color = v; return *this; }
+        Particle& sprite_index(int32_t v) { m_C.sprite_index = v; return *this; }
+        Particle& velocity_x(float v) { m_C.velocity_x = v; return *this; }
+        Particle& velocity_y(float v) { m_C.velocity_y = v; return *this; }
+        Particle& spin(float v) { m_C.spin = v; return *this; }
+        Particle& age(float v) { m_C.age = v; return *this; }
+        Particle& custom1(float v) { m_C.custom1 = v; return *this; }
+        Particle& custom2(float v) { m_C.custom2 = v; return *this; }
+        Particle& custom3(float v) { m_C.custom3 = v; return *this; }
+        Particle& custom4(float v) { m_C.custom4 = v; return *this; }
+    };
+    class ParticleRules : public Builder<kiln_particle_rules, kiln_particle_rules_init> {
+    public:
+        ParticleRules& on_update(kpp::Callback<kiln_fn_update_particle> v) { detail::put(m_C.on_update, std::move(v)); return *this; }
+        ParticleRules& particles_per_second(float v) { m_C.particles_per_second = v; return *this; }
+        ParticleRules& on_spawn(kpp::Callback<kiln_fn_spawn_particle> v) { detail::put(m_C.on_spawn, std::move(v)); return *this; }
+        ParticleRules& blend_mode(kiln_blend_mode v) { m_C.blend_mode = v; return *this; }
+    };
+    class PolygonCornerRounding : public Builder<kiln_polygon_corner_rounding, kiln_polygon_corner_rounding_init> {
+    public:
+        PolygonCornerRounding& value(float v) { m_C.value = v; return *this; }
+        PolygonCornerRounding& unit(kiln_polygon_corner_rounding_unit v) { m_C.unit = v; return *this; }
+        PolygonCornerRounding& smoothing(float v) { m_C.smoothing = v; return *this; }
     };
     class ClickableOptions : public Builder<kiln_clickable_options, kiln_clickable_options_init> {
     public:
@@ -597,18 +684,32 @@ namespace kpp {
         TransformOrigin& pivot_fraction_x(float v) { m_C.pivot_fraction_x = v; return *this; }
         TransformOrigin& pivot_fraction_y(float v) { m_C.pivot_fraction_y = v; return *this; }
     };
+    class IntRect : public Builder<kiln_int_rect, kiln_int_rect_init> {
+    public:
+        IntRect& left(int32_t v) { m_C.left = v; return *this; }
+        IntRect& top(int32_t v) { m_C.top = v; return *this; }
+        IntRect& right(int32_t v) { m_C.right = v; return *this; }
+        IntRect& bottom(int32_t v) { m_C.bottom = v; return *this; }
+    };
     class DragAnchor : public Builder<kiln_drag_anchor, kiln_drag_anchor_init> {
     public:
         DragAnchor& value(int32_t v) { m_C.value = v; return *this; }
         DragAnchor& position(float v) { m_C.position = v; return *this; }
     };
 
+    // Kept for longer than the callback that is running: Kept<kiln_brush> b(brush).
+    template<> struct KeptBy<kiln_anim_easing> { static constexpr auto keep = kiln_anim_easing_keep; static constexpr auto free = kiln_anim_easing_free; };
+    template<> struct KeptBy<kiln_brush> { static constexpr auto keep = kiln_brush_keep; static constexpr auto free = kiln_brush_free; };
+    template<> struct KeptBy<kiln_decay_spec> { static constexpr auto keep = kiln_decay_spec_keep; static constexpr auto free = kiln_decay_spec_free; };
+    template<> struct KeptBy<kiln_path_effect> { static constexpr auto keep = kiln_path_effect_keep; static constexpr auto free = kiln_path_effect_free; };
+    template<> struct KeptBy<kiln_popup_position_provider> { static constexpr auto keep = kiln_popup_position_provider_keep; static constexpr auto free = kiln_popup_position_provider_free; };
     class AnchoredDragState;
     class AnimatedContentTransitionScope;
     class AnimatedNumber;
     class AnimatedTint;
     class BringIntoViewRequester;
     class BringIntoViewSpec;
+    class CachedDrawing;
     class ColorAnimatable;
     class DeferredStates;
     class Draggable2dState;
@@ -617,15 +718,20 @@ namespace kpp {
     class FlexScope;
     class FloatAnimatable;
     class FocusProperties;
+    class GraphicsLayer;
     class GridScope;
     class Indication;
     class InfiniteTransition;
     class InputTransformation;
     class LightAnchorState;
+    class MeshGradientScope;
     class OffsetAnimatable;
     class OverscrollEffect;
     class OverscrollFactory;
     class Painter;
+    class Particles;
+    class PolygonMorph;
+    class PolygonShapeTransformScope;
     class SavedTexts;
     class Scrollable2dState;
     class SeekableStates;
@@ -633,6 +739,9 @@ namespace kpp {
     class SnapLayoutInfoProvider;
     class TextAutoSize;
     class TextAutoSizeLayoutScope;
+    class TextMeasurer;
+    class TextureAtlas;
+    class TextureAtlasScope;
     class TransformScope;
     class TransformableState;
     class Transition;
@@ -706,6 +815,22 @@ namespace kpp {
         float calculate_scroll_distance(float offset, float size, float container_size) const;
     private:
         kiln_bring_into_view_spec* m_H;
+    };
+    class CachedDrawing {
+    public:
+        CachedDrawing(kiln_cached_drawing* h = nullptr) : m_H(h) {}
+        operator kiln_cached_drawing*() const { return m_H; }
+        kiln_cached_drawing* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        kiln_size size() const;
+        float density() const;
+        bool is_rtl() const;
+        GraphicsLayer obtain_layer() const;
+        void record(kiln_graphics_layer* layer, Callback<kiln_fn_draw> draw, const kiln_int_size* size = {}) const;
+        void on_draw_behind(Callback<kiln_fn_draw> draw) const;
+        void on_draw_with_content(Callback<kiln_fn_draw> draw) const;
+    private:
+        kiln_cached_drawing* m_H;
     };
     class ColorAnimatable {
     public:
@@ -826,6 +951,26 @@ namespace kpp {
     private:
         kiln_focus_properties* m_H;
     };
+    class GraphicsLayer {
+    public:
+        GraphicsLayer(kiln_graphics_layer* h = nullptr) : m_H(h) {}
+        operator kiln_graphics_layer*() const { return m_H; }
+        kiln_graphics_layer* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        void record(kiln_draw_scope* scope_, Callback<kiln_fn_draw> draw, const kiln_int_size* size = {}) const;
+        void draw(kiln_draw_scope* scope_) const;
+        kiln_int_size size() const;
+        kiln_graphics_layer_params look() const;
+        void set_look(Built<kiln_graphics_layer_params> look) const;
+        void set_top_left(kiln_int_offset top_left) const;
+        void set_pivot(const kiln_offset* pivot) const;
+        void set_rect_outline(kiln_offset top_left = {}, const kiln_size* size = {}) const;
+        void set_round_rect_outline(float corner_radius, kiln_offset top_left = {}, const kiln_size* size = {}) const;
+        void set_path_outline(const kiln_path* path) const;
+        kpp::ImageBitmap to_image_bitmap() const;
+    private:
+        kiln_graphics_layer* m_H;
+    };
     class GridScope {
     public:
         GridScope(kiln_grid_scope* h = nullptr) : m_H(h) {}
@@ -886,6 +1031,18 @@ namespace kpp {
     private:
         kiln_light_anchor_state* m_H;
     };
+    class MeshGradientScope {
+    public:
+        MeshGradientScope(kiln_mesh_gradient_scope* h = nullptr) : m_H(h) {}
+        operator kiln_mesh_gradient_scope*() const { return m_H; }
+        kiln_mesh_gradient_scope* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        int32_t rows() const;
+        int32_t columns() const;
+        void set_vertex(int32_t row, int32_t column, kiln_offset position, kiln_color color, const kiln_offset* left_control_point = {}, const kiln_offset* top_control_point = {}, const kiln_offset* right_control_point = {}, const kiln_offset* bottom_control_point = {}) const;
+    private:
+        kiln_mesh_gradient_scope* m_H;
+    };
     class OffsetAnimatable {
     public:
         OffsetAnimatable(kiln_offset_animatable* h = nullptr) : m_H(h) {}
@@ -936,6 +1093,45 @@ namespace kpp {
         const kiln_size* intrinsic_size() const;
     private:
         kiln_painter* m_H;
+    };
+    class Particles {
+    public:
+        Particles(kiln_particles* h = nullptr) : m_H(h) {}
+        operator kiln_particles*() const { return m_H; }
+        kiln_particles* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        int32_t max_particles() const;
+        int32_t active_count() const;
+        kiln_size container_size() const;
+        void clear() const;
+        int32_t spawn(int32_t count, Callback<kiln_fn_spawn_particle> on_spawn) const;
+        void update(int64_t delta_time_nanos, Callback<kiln_fn_update_particle> on_update) const;
+    private:
+        kiln_particles* m_H;
+    };
+    class PolygonMorph {
+    public:
+        PolygonMorph(kiln_polygon_morph* h = nullptr) : m_H(h) {}
+        operator kiln_polygon_morph*() const { return m_H; }
+        kiln_polygon_morph* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        void to_path(float progress, kiln_path* path) const;
+        kiln_rect bounds() const;
+    private:
+        kiln_polygon_morph* m_H;
+    };
+    class PolygonShapeTransformScope {
+    public:
+        PolygonShapeTransformScope(kiln_polygon_shape_transform_scope* h = nullptr) : m_H(h) {}
+        operator kiln_polygon_shape_transform_scope*() const { return m_H; }
+        kiln_polygon_shape_transform_scope* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        void rotate(float degrees, kiln_offset pivot = kiln_offset{ NAN, NAN }) const;
+        void translate(float x = 0.0f, float y = 0.0f) const;
+        void scale(float scale_x, float scale_y = NAN, kiln_offset pivot = kiln_offset{ NAN, NAN }) const;
+        void scale_to_fit(Built<kiln_content_scaling> content_scale = {}, Alignment alignment = kpp::Alignment::Center) const;
+    private:
+        kiln_polygon_shape_transform_scope* m_H;
     };
     class SavedTexts {
     public:
@@ -1014,11 +1210,53 @@ namespace kpp {
         operator kiln_text_auto_size_layout_scope*() const { return m_H; }
         kiln_text_auto_size_layout_scope* get() const { return m_H; }
         explicit operator bool() const { return m_H != nullptr; }
-        const kiln_text_layout_result* perform_layout(kiln_int_constraints constraints, const kiln_annotated_string* text, kiln_text_unit font_size) const;
+        kpp::TextLayout perform_layout(kiln_int_constraints constraints, const kiln_annotated_string* text, kiln_text_unit font_size) const;
         float to_px(kiln_text_unit unit) const;
         kiln_text_unit to_sp(float px) const;
     private:
         kiln_text_auto_size_layout_scope* m_H;
+    };
+    class TextMeasurer {
+    public:
+        TextMeasurer(kiln_text_measurer* h = nullptr) : m_H(h) {}
+        operator kiln_text_measurer*() const { return m_H; }
+        kiln_text_measurer* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+    private:
+        kiln_text_measurer* m_H;
+    };
+    class TextureAtlas {
+    public:
+        TextureAtlas(kiln_texture_atlas* h = nullptr) : m_H(h) {}
+        operator kiln_texture_atlas*() const { return m_H; }
+        kiln_texture_atlas* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        kpp::ImageBitmap image() const;
+        int32_t sprite_count() const;
+        kiln_int_rect get_sprite_bounds(int32_t sprite_index) const;
+        int32_t get_sprite_left(int32_t sprite_index) const;
+        int32_t get_sprite_top(int32_t sprite_index) const;
+        int32_t get_sprite_right(int32_t sprite_index) const;
+        int32_t get_sprite_bottom(int32_t sprite_index) const;
+        kiln_int_offset get_sprite_offset(int32_t sprite_index) const;
+        kiln_int_size get_sprite_size(int32_t sprite_index) const;
+        bool is_rendered() const;
+    private:
+        kiln_texture_atlas* m_H;
+    };
+    class TextureAtlasScope {
+    public:
+        TextureAtlasScope(kiln_texture_atlas_scope* h = nullptr) : m_H(h) {}
+        operator kiln_texture_atlas_scope*() const { return m_H; }
+        kiln_texture_atlas_scope* get() const { return m_H; }
+        explicit operator bool() const { return m_H != nullptr; }
+        kiln_density get_density() const;
+        kiln_layout_direction get_layout_direction() const;
+        void add_sprite(kiln_dp_size size, Callback<kiln_fn_draw> on_draw) const;
+        void add_image(const kiln_image_bitmap* image, kiln_dp_size size) const;
+        void add_text(kiln_text_measurer* measurer, Words text, StyleArg style, kiln_dp_size size) const;
+    private:
+        kiln_texture_atlas_scope* m_H;
     };
     class TransformScope {
     public:
@@ -1083,6 +1321,13 @@ namespace kpp {
     inline kiln_color AnimatedTint::value() const { return kiln_animated_tint_value(m_H); }
     inline void BringIntoViewRequester::bring_into_view(const kiln_rect* rect) const { kiln_bring_into_view_requester_bring_into_view(m_H, rect); }
     inline float BringIntoViewSpec::calculate_scroll_distance(float offset, float size, float container_size) const { return kiln_bring_into_view_spec_calculate_scroll_distance(m_H, offset, size, container_size); }
+    inline kiln_size CachedDrawing::size() const { return kiln_cached_drawing_size(m_H); }
+    inline float CachedDrawing::density() const { return kiln_cached_drawing_density(m_H); }
+    inline bool CachedDrawing::is_rtl() const { return kiln_cached_drawing_is_rtl(m_H); }
+    inline GraphicsLayer CachedDrawing::obtain_layer() const { return GraphicsLayer(kiln_cached_drawing_obtain_layer(m_H)); }
+    inline void CachedDrawing::record(kiln_graphics_layer* layer, Callback<kiln_fn_draw> draw, const kiln_int_size* size) const { kiln_cached_drawing_record(m_H, layer, draw.release(), size); }
+    inline void CachedDrawing::on_draw_behind(Callback<kiln_fn_draw> draw) const { kiln_cached_drawing_on_draw_behind(m_H, draw.release()); }
+    inline void CachedDrawing::on_draw_with_content(Callback<kiln_fn_draw> draw) const { kiln_cached_drawing_on_draw_with_content(m_H, draw.release()); }
     inline kiln_color ColorAnimatable::value() const { return kiln_color_animatable_value(m_H); }
     inline kiln_color ColorAnimatable::target_value() const { return kiln_color_animatable_target_value(m_H); }
     inline bool ColorAnimatable::is_running() const { return kiln_color_animatable_is_running(m_H); }
@@ -1130,6 +1375,17 @@ namespace kpp {
     inline void FloatAnimatable::animate_to(float target, const kiln_anim_spec* spec, Callback<kiln_fn_animation_end> done) const { kiln_float_animatable_animate_to(m_H, target, spec, done.release()); }
     inline void FloatAnimatable::fling(float target, float initial_velocity, const kiln_anim_spec* spec, Callback<kiln_fn_animation_end> done) const { kiln_float_animatable_fling(m_H, target, initial_velocity, spec, done.release()); }
     inline void FloatAnimatable::animate_decay(float initial_velocity, kiln_decay_spec* decay, Callback<kiln_fn_animation_end> done) const { kiln_float_animatable_animate_decay(m_H, initial_velocity, decay, done.release()); }
+    inline void GraphicsLayer::record(kiln_draw_scope* scope_, Callback<kiln_fn_draw> draw, const kiln_int_size* size) const { kiln_graphics_layer_record(m_H, scope_, draw.release(), size); }
+    inline void GraphicsLayer::draw(kiln_draw_scope* scope_) const { kiln_graphics_layer_draw(m_H, scope_); }
+    inline kiln_int_size GraphicsLayer::size() const { return kiln_graphics_layer_size(m_H); }
+    inline kiln_graphics_layer_params GraphicsLayer::look() const { kiln_graphics_layer_params o; kiln_graphics_layer_params_init(&o); kiln_graphics_layer_look(m_H, &o); return o; }
+    inline void GraphicsLayer::set_look(Built<kiln_graphics_layer_params> look) const { kiln_graphics_layer_set_look(m_H, look.get()); }
+    inline void GraphicsLayer::set_top_left(kiln_int_offset top_left) const { kiln_graphics_layer_set_top_left(m_H, top_left); }
+    inline void GraphicsLayer::set_pivot(const kiln_offset* pivot) const { kiln_graphics_layer_set_pivot(m_H, pivot); }
+    inline void GraphicsLayer::set_rect_outline(kiln_offset top_left, const kiln_size* size) const { kiln_graphics_layer_set_rect_outline(m_H, top_left, size); }
+    inline void GraphicsLayer::set_round_rect_outline(float corner_radius, kiln_offset top_left, const kiln_size* size) const { kiln_graphics_layer_set_round_rect_outline(m_H, corner_radius, top_left, size); }
+    inline void GraphicsLayer::set_path_outline(const kiln_path* path) const { kiln_graphics_layer_set_path_outline(m_H, path); }
+    inline kpp::ImageBitmap GraphicsLayer::to_image_bitmap() const { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_graphics_layer_to_image_bitmap(m_H))); }
     inline void GridScope::column(float size) const { kiln_grid_scope_column(m_H, size); }
     inline void GridScope::column_fr(float weight) const { kiln_grid_scope_column_fr(m_H, weight); }
     inline void GridScope::column_part(float percentage) const { kiln_grid_scope_column_part(m_H, percentage); }
@@ -1145,6 +1401,9 @@ namespace kpp {
     inline void GridScope::row_gap(float gap) const { kiln_grid_scope_row_gap(m_H, gap); }
     inline float InfiniteTransition::number(float initial, float target, const kiln_anim_spec* spec) const { return kiln_infinite_transition_number(m_H, initial, target, spec); }
     inline kiln_color InfiniteTransition::tint(kiln_color initial, kiln_color target, const kiln_anim_spec* spec) const { return kiln_infinite_transition_tint(m_H, initial, target, spec); }
+    inline int32_t MeshGradientScope::rows() const { return kiln_mesh_gradient_scope_rows(m_H); }
+    inline int32_t MeshGradientScope::columns() const { return kiln_mesh_gradient_scope_columns(m_H); }
+    inline void MeshGradientScope::set_vertex(int32_t row, int32_t column, kiln_offset position, kiln_color color, const kiln_offset* left_control_point, const kiln_offset* top_control_point, const kiln_offset* right_control_point, const kiln_offset* bottom_control_point) const { kiln_mesh_gradient_scope_set_vertex(m_H, row, column, position, color, left_control_point, top_control_point, right_control_point, bottom_control_point); }
     inline kiln_offset OffsetAnimatable::value() const { return kiln_offset_animatable_value(m_H); }
     inline kiln_offset OffsetAnimatable::velocity() const { return kiln_offset_animatable_velocity(m_H); }
     inline kiln_offset OffsetAnimatable::target_value() const { return kiln_offset_animatable_target_value(m_H); }
@@ -1160,6 +1419,18 @@ namespace kpp {
     inline bool OverscrollEffect::is_in_progress() const { return kiln_overscroll_effect_is_in_progress(m_H); }
     inline OverscrollEffect OverscrollFactory::create_overscroll_effect() const { return OverscrollEffect(kiln_overscroll_factory_create_overscroll_effect(m_H)); }
     inline const kiln_size* Painter::intrinsic_size() const { return kiln_painter_intrinsic_size(m_H); }
+    inline int32_t Particles::max_particles() const { return kiln_particles_max_particles(m_H); }
+    inline int32_t Particles::active_count() const { return kiln_particles_active_count(m_H); }
+    inline kiln_size Particles::container_size() const { return kiln_particles_container_size(m_H); }
+    inline void Particles::clear() const { kiln_particles_clear(m_H); }
+    inline int32_t Particles::spawn(int32_t count, Callback<kiln_fn_spawn_particle> on_spawn) const { return kiln_particles_spawn(m_H, count, on_spawn.release()); }
+    inline void Particles::update(int64_t delta_time_nanos, Callback<kiln_fn_update_particle> on_update) const { kiln_particles_update(m_H, delta_time_nanos, on_update.release()); }
+    inline void PolygonMorph::to_path(float progress, kiln_path* path) const { kiln_polygon_morph_to_path(m_H, progress, path); }
+    inline kiln_rect PolygonMorph::bounds() const { return kiln_polygon_morph_bounds(m_H); }
+    inline void PolygonShapeTransformScope::rotate(float degrees, kiln_offset pivot) const { kiln_polygon_shape_transform_scope_rotate(m_H, degrees, pivot); }
+    inline void PolygonShapeTransformScope::translate(float x, float y) const { kiln_polygon_shape_transform_scope_translate(m_H, x, y); }
+    inline void PolygonShapeTransformScope::scale(float scale_x, float scale_y, kiln_offset pivot) const { kiln_polygon_shape_transform_scope_scale(m_H, scale_x, scale_y, pivot); }
+    inline void PolygonShapeTransformScope::scale_to_fit(Built<kiln_content_scaling> content_scale, Alignment alignment) const { kiln_polygon_shape_transform_scope_scale_to_fit(m_H, content_scale.get(), alignment); }
     inline std::optional<std::string> SavedTexts::get(Words name) const { return kpp::detail::Opt(kiln_saved_texts_get(m_H, name.c_str())); }
     inline void SavedTexts::set(Words name, Words value) const { kiln_saved_texts_set(m_H, name.c_str(), value.c_str()); }
     inline void SavedTexts::remove(Words name) const { kiln_saved_texts_remove(m_H, name.c_str()); }
@@ -1178,9 +1449,24 @@ namespace kpp {
     inline float SnapLayoutInfoProvider::calculate_approach_offset(float velocity, float decay_offset) const { return kiln_snap_layout_info_provider_calculate_approach_offset(m_H, velocity, decay_offset); }
     inline float SnapLayoutInfoProvider::calculate_snap_offset(float velocity) const { return kiln_snap_layout_info_provider_calculate_snap_offset(m_H, velocity); }
     inline kiln_text_unit TextAutoSize::get_font_size(kiln_text_auto_size_layout_scope* scope_, kiln_int_constraints constraints, const kiln_annotated_string* text) const { return kiln_text_auto_size_get_font_size(m_H, scope_, constraints, text); }
-    inline const kiln_text_layout_result* TextAutoSizeLayoutScope::perform_layout(kiln_int_constraints constraints, const kiln_annotated_string* text, kiln_text_unit font_size) const { return kiln_text_auto_size_layout_scope_perform_layout(m_H, constraints, text, font_size); }
+    inline kpp::TextLayout TextAutoSizeLayoutScope::perform_layout(kiln_int_constraints constraints, const kiln_annotated_string* text, kiln_text_unit font_size) const { return kpp::TextLayout(kiln_text_auto_size_layout_scope_perform_layout(m_H, constraints, text, font_size)); }
     inline float TextAutoSizeLayoutScope::to_px(kiln_text_unit unit) const { return kiln_text_auto_size_layout_scope_to_px(m_H, unit); }
     inline kiln_text_unit TextAutoSizeLayoutScope::to_sp(float px) const { return kiln_text_auto_size_layout_scope_to_sp(m_H, px); }
+    inline kpp::ImageBitmap TextureAtlas::image() const { return kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>(kiln_texture_atlas_image(m_H))); }
+    inline int32_t TextureAtlas::sprite_count() const { return kiln_texture_atlas_sprite_count(m_H); }
+    inline kiln_int_rect TextureAtlas::get_sprite_bounds(int32_t sprite_index) const { kiln_int_rect o; kiln_int_rect_init(&o); kiln_texture_atlas_get_sprite_bounds(m_H, sprite_index, &o); return o; }
+    inline int32_t TextureAtlas::get_sprite_left(int32_t sprite_index) const { return kiln_texture_atlas_get_sprite_left(m_H, sprite_index); }
+    inline int32_t TextureAtlas::get_sprite_top(int32_t sprite_index) const { return kiln_texture_atlas_get_sprite_top(m_H, sprite_index); }
+    inline int32_t TextureAtlas::get_sprite_right(int32_t sprite_index) const { return kiln_texture_atlas_get_sprite_right(m_H, sprite_index); }
+    inline int32_t TextureAtlas::get_sprite_bottom(int32_t sprite_index) const { return kiln_texture_atlas_get_sprite_bottom(m_H, sprite_index); }
+    inline kiln_int_offset TextureAtlas::get_sprite_offset(int32_t sprite_index) const { return kiln_texture_atlas_get_sprite_offset(m_H, sprite_index); }
+    inline kiln_int_size TextureAtlas::get_sprite_size(int32_t sprite_index) const { return kiln_texture_atlas_get_sprite_size(m_H, sprite_index); }
+    inline bool TextureAtlas::is_rendered() const { return kiln_texture_atlas_is_rendered(m_H); }
+    inline kiln_density TextureAtlasScope::get_density() const { kiln_density o; kiln_density_init(&o); kiln_texture_atlas_scope_get_density(m_H, &o); return o; }
+    inline kiln_layout_direction TextureAtlasScope::get_layout_direction() const { return kiln_texture_atlas_scope_get_layout_direction(m_H); }
+    inline void TextureAtlasScope::add_sprite(kiln_dp_size size, Callback<kiln_fn_draw> on_draw) const { kiln_texture_atlas_scope_add_sprite(m_H, size, on_draw.release()); }
+    inline void TextureAtlasScope::add_image(const kiln_image_bitmap* image, kiln_dp_size size) const { kiln_texture_atlas_scope_add_image(m_H, image, size); }
+    inline void TextureAtlasScope::add_text(kiln_text_measurer* measurer, Words text, StyleArg style, kiln_dp_size size) const { kiln_texture_atlas_scope_add_text(m_H, measurer, text.c_str(), style.get(), size); }
     inline float TransformScope::alpha() const { return kiln_transform_scope_alpha(m_H); }
     inline void TransformScope::set_alpha(float v) const { kiln_transform_scope_set_alpha(m_H, v); }
     inline float TransformScope::scale() const { return kiln_transform_scope_scale(m_H); }
@@ -1746,6 +2032,61 @@ namespace kpp {
     inline BringIntoViewSpec pivot_bring_into_view_spec() { return BringIntoViewSpec(kiln_pivot_bring_into_view_spec()); }
     inline BringIntoViewSpec current_bring_into_view_spec() { return BringIntoViewSpec(kiln_current_bring_into_view_spec()); }
     inline TextAutoSize text_auto_size_step_based(kiln_text_unit min_font_size, kiln_text_unit max_font_size, kiln_text_unit step_size) { return TextAutoSize(kiln_text_auto_size_step_based(min_font_size, max_font_size, step_size)); }
+    inline TextMeasurer remember_text_measurer(int32_t cache_size = 8, kpp::Key key = {}) { return TextMeasurer(kiln_remember_text_measurer(key, cache_size)); }
+    inline void draw_text(kiln_draw_scope* scope_, const kiln_text_layout_result* layout, kiln_color color, kiln_offset top_left, float alpha, Built<kiln_text_shadow> shadow = {}, const kiln_text_decoration* text_decoration = {}, Built<kiln_text_draw_style> draw_style = {}, kiln_blend_mode blend_mode = KILN_BLEND_MODE_SRC_OVER) { kiln_draw_text(scope_, layout, color, top_left, alpha, shadow.get(), text_decoration, draw_style.get(), blend_mode); }
+    inline kiln_polygon_corner_rounding polygon_corner_rounding_unrounded() { kiln_polygon_corner_rounding o; kiln_polygon_corner_rounding_init(&o); kiln_polygon_corner_rounding_unrounded(&o); return o; }
+    inline kiln_polygon_corner_rounding polygon_corner_rounding_of(float radius, float smoothing = 0.0f) { kiln_polygon_corner_rounding o; kiln_polygon_corner_rounding_init(&o); kiln_polygon_corner_rounding_of(radius, smoothing, &o); return o; }
+    inline kiln_polygon_corner_rounding polygon_corner_rounding_fraction(float fraction, float smoothing = 0.0f) { kiln_polygon_corner_rounding o; kiln_polygon_corner_rounding_init(&o); kiln_polygon_corner_rounding_fraction(fraction, smoothing, &o); return o; }
+    inline kiln_path_effect* path_effect_dash(std::vector<float> intervals, float phase = 0.0f) { return kiln_path_effect_dash(intervals.data(), intervals.size(), phase); }
+    inline kiln_path_effect* path_effect_corner(float radius) { return kiln_path_effect_corner(radius); }
+    inline kiln_path_effect* path_effect_stamped(const kiln_path* shape, float advance, float phase = 0.0f, kiln_path_effect_stamp_style style = KILN_PATH_EFFECT_STAMP_STYLE_TRANSLATE) { return kiln_path_effect_stamped(shape, advance, phase, style); }
+    inline kiln_path_effect* path_effect_chain(kiln_path_effect* outer, kiln_path_effect* inner) { return kiln_path_effect_chain(outer, inner); }
+    inline kiln_color_filter color_filter_lighting(kiln_color multiply, kiln_color add) { kiln_color_filter o; kiln_color_filter_init(&o); kiln_color_filter_lighting(multiply, add, &o); return o; }
+    inline kiln_color_filter color_filter_saturation(float saturation) { kiln_color_filter o; kiln_color_filter_init(&o); kiln_color_filter_saturation(saturation, &o); return o; }
+    inline void paint_rect(kiln_draw_scope* scope_, kiln_offset top_left, kiln_size size, Built<kiln_draw_paint> paint) { kiln_paint_rect(scope_, top_left, size, paint.get()); }
+    inline void paint_round_rect(kiln_draw_scope* scope_, kiln_offset top_left, kiln_size size, kiln_offset radius, Built<kiln_draw_paint> paint) { kiln_paint_round_rect(scope_, top_left, size, radius, paint.get()); }
+    inline void paint_all(kiln_draw_scope* scope_, Built<kiln_draw_paint> paint) { kiln_paint_all(scope_, paint.get()); }
+    inline void paint_circle(kiln_draw_scope* scope_, kiln_offset center, float radius, Built<kiln_draw_paint> paint) { kiln_paint_circle(scope_, center, radius, paint.get()); }
+    inline void paint_oval(kiln_draw_scope* scope_, kiln_offset top_left, kiln_size size, Built<kiln_draw_paint> paint) { kiln_paint_oval(scope_, top_left, size, paint.get()); }
+    inline void paint_arc(kiln_draw_scope* scope_, float start_angle, float sweep_angle, bool use_center, kiln_offset top_left, kiln_size size, Built<kiln_draw_paint> paint) { kiln_paint_arc(scope_, start_angle, sweep_angle, use_center, top_left, size, paint.get()); }
+    inline void paint_line(kiln_draw_scope* scope_, kiln_offset start, kiln_offset end, Built<kiln_draw_paint> paint) { kiln_paint_line(scope_, start, end, paint.get()); }
+    inline void paint_points(kiln_draw_scope* scope_, std::vector<kiln_offset> points, kiln_point_mode mode, Built<kiln_draw_paint> paint) { kiln_paint_points(scope_, points.data(), points.size(), mode, paint.get()); }
+    inline void paint_path(kiln_draw_scope* scope_, const kiln_path* path, Built<kiln_draw_paint> paint) { kiln_paint_path(scope_, path, paint.get()); }
+    inline void paint_image(kiln_draw_scope* scope_, const kiln_image_bitmap* image, kiln_offset top_left, kiln_size size, Built<kiln_draw_paint> paint, const kiln_rect* source = {}, kiln_filter_quality quality = KILN_FILTER_QUALITY_LOW) { kiln_paint_image(scope_, image, top_left, size, paint.get(), source, quality); }
+    inline void paint_mesh(kiln_draw_scope* scope_, Built<kiln_painted_mesh> mesh, Built<kiln_draw_paint> paint) { kiln_paint_mesh(scope_, mesh.get(), paint.get()); }
+    inline void paint_shadow(kiln_draw_scope* scope_, ShapeArg shape, kiln_offset top_left, kiln_size size, float elevation, kiln_color ambient_color = {}, kiln_color spot_color = {}) { kiln_paint_shadow(scope_, shape.get(), top_left, size, elevation, ambient_color, spot_color); }
+    inline void paint_painter(kiln_draw_scope* scope_, kiln_painter* painter, kiln_size size, float alpha = 1.0f, Built<kiln_color_filter> color_filter = {}) { kiln_paint_painter(scope_, painter, size, alpha, color_filter.get()); }
+    inline void paint_skew(kiln_draw_scope* scope_, float x, float y) { kiln_paint_skew(scope_, x, y); }
+    inline void paint_transform(kiln_draw_scope* scope_, float a, float b, float c_, float d, float e, float f) { kiln_paint_transform(scope_, a, b, c_, d, e, f); }
+    inline void paint_clip_rect(kiln_draw_scope* scope_, kiln_rect rect, kiln_clip_op op) { kiln_paint_clip_rect(scope_, rect, op); }
+    inline void paint_clip_path(kiln_draw_scope* scope_, const kiln_path* path, kiln_clip_op op) { kiln_paint_clip_path(scope_, path, op); }
+    inline void paint_inset(kiln_draw_scope* scope_, float left, float top, float right, float bottom, Callback<kiln_fn_draw> draw) { kiln_paint_inset(scope_, left, top, right, bottom, draw.release()); }
+    inline void paint_together(kiln_draw_scope* scope_, Built<kiln_draw_paint> paint, Callback<kiln_fn_draw> draw) { kiln_paint_together(scope_, paint.get(), draw.release()); }
+    inline kpp::TextLayout measure_text(kiln_text_measurer* measurer, Words text, StyleArg style = nullptr, Built<kiln_measure_text_options> options = {}) { return kpp::TextLayout(kiln_measure_text(measurer, text.c_str(), style.get(), options.get())); }
+    inline kpp::TextLayout measure_annotated_text(kiln_text_measurer* measurer, const kiln_annotated_string* text, StyleArg style = nullptr, Built<kiln_measure_text_options> options = {}) { return kpp::TextLayout(kiln_measure_annotated_text(measurer, text, style.get(), options.get())); }
+    inline GraphicsLayer remember_graphics_layer(kpp::Key key = {}) { return GraphicsLayer(kiln_remember_graphics_layer(key)); }
+    inline Painter remember_image_painter(const kiln_image_bitmap* image, kiln_filter_quality quality = KILN_FILTER_QUALITY_LOW, kpp::Key key = {}) { return Painter(kiln_remember_image_painter(key, image, quality)); }
+    inline Painter remember_image_vector_painter(const kiln_image_vector* image, kpp::Key key = {}) { return Painter(kiln_remember_image_vector_painter(key, image)); }
+    inline Painter remember_color_painter(kiln_color color, kpp::Key key = {}) { return Painter(kiln_remember_color_painter(key, color)); }
+    inline Painter remember_brush_painter(const kiln_brush* brush, kpp::Key key = {}) { return Painter(kiln_remember_brush_painter(key, brush)); }
+    inline Painter remember_painter_by(Callback<kiln_fn_draw> draw, const kiln_size* intrinsic_size = {}, kpp::Key key = {}) { return Painter(kiln_remember_painter_by(key, draw.release(), intrinsic_size)); }
+    inline Painter remember_mesh_gradient(int32_t rows, int32_t columns, Callback<kiln_fn_mesh_gradient_scope> block, bool bicubic_color = true, kpp::Key key = {}) { return Painter(kiln_remember_mesh_gradient(key, rows, columns, block.release(), bicubic_color)); }
+    inline TextureAtlas remember_texture_atlas(Callback<kiln_fn_texture_atlas_scope> block, int64_t version = 0, kpp::Key key = {}) { return TextureAtlas(kiln_remember_texture_atlas(key, block.release(), version)); }
+    inline Particles remember_particles(int32_t max_particles, kpp::Key key = {}) { return Particles(kiln_remember_particles(key, max_particles)); }
+    inline void paint_particles(kiln_draw_scope* scope_, kiln_particles* particles, kiln_texture_atlas* atlas, kiln_blend_mode blend_mode = KILN_BLEND_MODE_SRC_OVER) { kiln_paint_particles(scope_, particles, atlas, blend_mode); }
+    inline const kiln_shape* shape_regular_polygon(int32_t corners, Built<kiln_polygon_corner_rounding> rounding = {}) { return kiln_shape_regular_polygon(corners, rounding.get()); }
+    inline const kiln_shape* shape_star(int32_t points, float inner_radius_ratio = 0.5f, Built<kiln_polygon_corner_rounding> rounding = {}, Built<kiln_polygon_corner_rounding> inner_rounding = {}) { return kiln_shape_star(points, inner_radius_ratio, rounding.get(), inner_rounding.get()); }
+    inline const kiln_shape* shape_pill(float smoothing = 0.0f) { return kiln_shape_pill(smoothing); }
+    inline const kiln_shape* shape_pill_star(int32_t points, float inner_radius_ratio = 0.5f, float vertex_spacing = 0.5f, float start_location = 0.0f, Built<kiln_polygon_corner_rounding> rounding = {}, Built<kiln_polygon_corner_rounding> inner_rounding = {}) { return kiln_shape_pill_star(points, inner_radius_ratio, vertex_spacing, start_location, rounding.get(), inner_rounding.get()); }
+    inline const kiln_shape* shape_polygon_rectangle(Built<kiln_polygon_corner_rounding> top_start, Built<kiln_polygon_corner_rounding> top_end, Built<kiln_polygon_corner_rounding> bottom_end, Built<kiln_polygon_corner_rounding> bottom_start) { return kiln_shape_polygon_rectangle(top_start.get(), top_end.get(), bottom_end.get(), bottom_start.get()); }
+    inline const kiln_shape* shape_from_points(std::vector<kiln_offset> points, BuiltList<kiln_polygon_corner_rounding> roundings = {}) { return kiln_shape_from_points(points.data(), points.size(), roundings.data(), roundings.size()); }
+    inline const kiln_shape* shape_transformed(ShapeArg shape, Callback<kiln_fn_polygon_shape_transform_scope> transform) { return kiln_shape_transformed(shape.get(), transform.release()); }
+    inline const kiln_shape* shape_morph(ShapeArg start, ShapeArg end, Callback<kiln_fn_to_float> progress) { return kiln_shape_morph(start.get(), end.get(), progress.release()); }
+    inline const kiln_rounded_polygon* polygon_regular(int32_t corners, float radius = 1.0f, kiln_offset center = {}, float rounding = 0.0f, float smoothing = 0.0f) { return kiln_polygon_regular(corners, radius, center, rounding, smoothing); }
+    inline const kiln_rounded_polygon* polygon_star(int32_t points, float radius = 1.0f, float inner_radius = 0.5f, float rounding = 0.0f, float inner_rounding = 0.0f, kiln_offset center = {}) { return kiln_polygon_star(points, radius, inner_radius, rounding, inner_rounding, center); }
+    inline const kiln_rounded_polygon* polygon_from_points(std::vector<kiln_offset> points, float rounding = 0.0f, float smoothing = 0.0f) { return kiln_polygon_from_points(points.data(), points.size(), rounding, smoothing); }
+    inline void polygon_to_path(const kiln_rounded_polygon* polygon, kiln_path* path) { kiln_polygon_to_path(polygon, path); }
+    inline PolygonMorph remember_polygon_morph(const kiln_rounded_polygon* start, const kiln_rounded_polygon* end, int64_t version = 0, kpp::Key key = {}) { return PolygonMorph(kiln_remember_polygon_morph(key, start, end, version)); }
     inline DraggableState remember_draggable_state(Callback<kiln_fn_float> on_delta, kpp::Key key = {}) { return DraggableState(kiln_remember_draggable_state(key, on_delta.release())); }
     inline Draggable2dState remember_draggable_2d_state(Callback<kiln_fn_offset> on_delta, kpp::Key key = {}) { return Draggable2dState(kiln_remember_draggable_2d_state(key, on_delta.release())); }
     inline kiln_scrollable_state* remember_scrollable(Callback<kiln_fn_float_to_float> consume, kpp::Key key = {}) { return kiln_remember_scrollable(key, consume.release()); }

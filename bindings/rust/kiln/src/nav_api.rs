@@ -3,7 +3,7 @@
 //! back by value; handles are the raw `sys` pointers (see kiln_nav.h for each one's life).
 #![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]
 use crate::{here, sys, CStrBuf, IntoCallback, Modifier};
-use crate::elements::{init, put, Keep, Num, TextStyle}; use crate::__kiln_built as built;
+use crate::elements::{init, put, Keep, Num, TextStyle}; use crate::__kiln_built as built; use crate::__kiln_kept as kept;
 use crate::{Chain, Shape, __kiln_element as element};
 use std::ptr::{null, null_mut};
 

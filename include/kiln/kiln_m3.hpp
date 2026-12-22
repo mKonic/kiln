@@ -7,6 +7,12 @@
 #include <kiln/kiln_m3.h>
 #include <kiln/kilnpp.hpp>
 
+namespace kpp {
+    // Kept for longer than the callback that is running: Kept<kiln_brush> b(brush).
+    template<> struct KeptBy<kiln_mutable_content_transform> { static constexpr auto keep = kiln_mutable_content_transform_keep; static constexpr auto free = kiln_mutable_content_transform_free; };
+    template<> struct KeptBy<kiln_mutator_mutex> { static constexpr auto keep = kiln_mutator_mutex_keep; static constexpr auto free = kiln_mutator_mutex_free; };
+    template<> struct KeptBy<kiln_output_transformation> { static constexpr auto keep = kiln_output_transformation_keep; static constexpr auto free = kiln_output_transformation_free; };
+}
 namespace kpp::m3 {
 
     class AppBarMenuState;
@@ -1796,8 +1802,8 @@ namespace kpp::m3 {
         Checkbox& on_checked_change(kpp::Callback<kiln_fn_bool> v) { kpp::detail::put(m_on_checked_change, std::move(v)); return *this; }
         Checkbox& enabled(bool v) { m_options.enabled = v; return *this; }
         Checkbox& colors(kiln_m3_checkbox_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
-        Checkbox& checkmark_stroke(kiln_stroke v) { m_options.checkmark_stroke = this->m_Keep.put(v); return *this; }
-        Checkbox& outline_stroke(kiln_stroke v) { m_options.outline_stroke = this->m_Keep.put(v); return *this; }
+        Checkbox& checkmark_stroke(kpp::Built<kiln_stroke> v) { m_options.checkmark_stroke = this->m_Keep.put(std::move(v))->get(); return *this; }
+        Checkbox& outline_stroke(kpp::Built<kiln_stroke> v) { m_options.outline_stroke = this->m_Keep.put(std::move(v))->get(); return *this; }
         Checkbox& interaction_source(kiln_interaction_source* v) { m_options.interaction_source = v; return *this; }
     private:
         bool m_checked;
@@ -1811,8 +1817,8 @@ namespace kpp::m3 {
         TriStateCheckbox& on_click(kpp::Callback<kiln_fn> v) { kpp::detail::put(m_on_click, std::move(v)); return *this; }
         TriStateCheckbox& enabled(bool v) { m_options.enabled = v; return *this; }
         TriStateCheckbox& colors(kiln_m3_checkbox_colors v) { m_options.colors = this->m_Keep.put(v); return *this; }
-        TriStateCheckbox& checkmark_stroke(kiln_stroke v) { m_options.checkmark_stroke = this->m_Keep.put(v); return *this; }
-        TriStateCheckbox& outline_stroke(kiln_stroke v) { m_options.outline_stroke = this->m_Keep.put(v); return *this; }
+        TriStateCheckbox& checkmark_stroke(kpp::Built<kiln_stroke> v) { m_options.checkmark_stroke = this->m_Keep.put(std::move(v))->get(); return *this; }
+        TriStateCheckbox& outline_stroke(kpp::Built<kiln_stroke> v) { m_options.outline_stroke = this->m_Keep.put(std::move(v))->get(); return *this; }
         TriStateCheckbox& interaction_source(kiln_interaction_source* v) { m_options.interaction_source = v; return *this; }
     private:
         kiln_toggleable_state m_state;
@@ -4314,7 +4320,7 @@ namespace kpp::m3 {
         Text& font_weight(kiln_font_weight v) { m_options.font_weight = this->m_Keep.put(v); return *this; }
         Text& font_family(kiln_font_family v) { m_options.font_family = this->m_Keep.put(v); return *this; }
         Text& letter_spacing(float v) { m_options.letter_spacing = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
-        Text& text_decoration(kiln_text_text_decoration v) { m_options.text_decoration = this->m_Keep.put(v); return *this; }
+        Text& text_decoration(kiln_text_decoration v) { m_options.text_decoration = this->m_Keep.put(v); return *this; }
         Text& text_align(kiln_text_align v) { m_options.text_align = this->m_Keep.put(v); return *this; }
         Text& line_height(float v) { m_options.line_height = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
         Text& overflow(kiln_text_overflow v) { m_options.overflow = v; return *this; }
@@ -4341,7 +4347,7 @@ namespace kpp::m3 {
         TextAnnotatedString& font_weight(kiln_font_weight v) { m_options.font_weight = this->m_Keep.put(v); return *this; }
         TextAnnotatedString& font_family(kiln_font_family v) { m_options.font_family = this->m_Keep.put(v); return *this; }
         TextAnnotatedString& letter_spacing(float v) { m_options.letter_spacing = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
-        TextAnnotatedString& text_decoration(kiln_text_text_decoration v) { m_options.text_decoration = this->m_Keep.put(v); return *this; }
+        TextAnnotatedString& text_decoration(kiln_text_decoration v) { m_options.text_decoration = this->m_Keep.put(v); return *this; }
         TextAnnotatedString& text_align(kiln_text_align v) { m_options.text_align = this->m_Keep.put(v); return *this; }
         TextAnnotatedString& line_height(float v) { m_options.line_height = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
         TextAnnotatedString& overflow(kiln_text_overflow v) { m_options.overflow = v; return *this; }
@@ -4367,7 +4373,7 @@ namespace kpp::m3 {
         TextText& font_weight(kiln_font_weight v) { m_options.font_weight = this->m_Keep.put(v); return *this; }
         TextText& font_family(kiln_font_family v) { m_options.font_family = this->m_Keep.put(v); return *this; }
         TextText& letter_spacing(float v) { m_options.letter_spacing = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
-        TextText& text_decoration(kiln_text_text_decoration v) { m_options.text_decoration = this->m_Keep.put(v); return *this; }
+        TextText& text_decoration(kiln_text_decoration v) { m_options.text_decoration = this->m_Keep.put(v); return *this; }
         TextText& text_align(kiln_text_align v) { m_options.text_align = this->m_Keep.put(v); return *this; }
         TextText& line_height(float v) { m_options.line_height = kiln_text_unit{ v, KILN_TEXT_UNIT_SP }; return *this; }
         TextText& overflow(kiln_text_overflow v) { m_options.overflow = v; return *this; }
@@ -4524,8 +4530,8 @@ namespace kpp::m3 {
         ~LinearWavyProgressIndicator() { kiln_m3_linear_wavy_progress_indicator(this->m_Key, m_progress, this->m_M, &m_options); }
         LinearWavyProgressIndicator& color(kiln_color v) { m_options.color = v; return *this; }
         LinearWavyProgressIndicator& track_color(kiln_color v) { m_options.track_color = v; return *this; }
-        LinearWavyProgressIndicator& stroke(kiln_stroke v) { m_options.stroke = this->m_Keep.put(v); return *this; }
-        LinearWavyProgressIndicator& track_stroke(kiln_stroke v) { m_options.track_stroke = this->m_Keep.put(v); return *this; }
+        LinearWavyProgressIndicator& stroke(kpp::Built<kiln_stroke> v) { m_options.stroke = this->m_Keep.put(std::move(v))->get(); return *this; }
+        LinearWavyProgressIndicator& track_stroke(kpp::Built<kiln_stroke> v) { m_options.track_stroke = this->m_Keep.put(std::move(v))->get(); return *this; }
         LinearWavyProgressIndicator& gap_size(float v) { m_options.gap_size = v; return *this; }
         LinearWavyProgressIndicator& stop_size(float v) { m_options.stop_size = v; return *this; }
         LinearWavyProgressIndicator& amplitude(kpp::Callback<kiln_fn_float_to_float> v) { kpp::detail::put(m_options.amplitude, std::move(v)); return *this; }
@@ -4541,8 +4547,8 @@ namespace kpp::m3 {
         ~LinearWavyProgressIndicatorModifier() { kiln_m3_linear_wavy_progress_indicator_modifier(this->m_Key, this->m_M, &m_options); }
         LinearWavyProgressIndicatorModifier& color(kiln_color v) { m_options.color = v; return *this; }
         LinearWavyProgressIndicatorModifier& track_color(kiln_color v) { m_options.track_color = v; return *this; }
-        LinearWavyProgressIndicatorModifier& stroke(kiln_stroke v) { m_options.stroke = this->m_Keep.put(v); return *this; }
-        LinearWavyProgressIndicatorModifier& track_stroke(kiln_stroke v) { m_options.track_stroke = this->m_Keep.put(v); return *this; }
+        LinearWavyProgressIndicatorModifier& stroke(kpp::Built<kiln_stroke> v) { m_options.stroke = this->m_Keep.put(std::move(v))->get(); return *this; }
+        LinearWavyProgressIndicatorModifier& track_stroke(kpp::Built<kiln_stroke> v) { m_options.track_stroke = this->m_Keep.put(std::move(v))->get(); return *this; }
         LinearWavyProgressIndicatorModifier& gap_size(float v) { m_options.gap_size = v; return *this; }
         LinearWavyProgressIndicatorModifier& stop_size(float v) { m_options.stop_size = v; return *this; }
         LinearWavyProgressIndicatorModifier& amplitude(kpp::Callback<kiln_fn_float_to_float> v) { kpp::detail::put(m_options.amplitude, std::move(v)); return *this; }
@@ -4557,8 +4563,8 @@ namespace kpp::m3 {
         ~CircularWavyProgressIndicator() { kiln_m3_circular_wavy_progress_indicator(this->m_Key, m_progress, this->m_M, &m_options); }
         CircularWavyProgressIndicator& color(kiln_color v) { m_options.color = v; return *this; }
         CircularWavyProgressIndicator& track_color(kiln_color v) { m_options.track_color = v; return *this; }
-        CircularWavyProgressIndicator& stroke(kiln_stroke v) { m_options.stroke = this->m_Keep.put(v); return *this; }
-        CircularWavyProgressIndicator& track_stroke(kiln_stroke v) { m_options.track_stroke = this->m_Keep.put(v); return *this; }
+        CircularWavyProgressIndicator& stroke(kpp::Built<kiln_stroke> v) { m_options.stroke = this->m_Keep.put(std::move(v))->get(); return *this; }
+        CircularWavyProgressIndicator& track_stroke(kpp::Built<kiln_stroke> v) { m_options.track_stroke = this->m_Keep.put(std::move(v))->get(); return *this; }
         CircularWavyProgressIndicator& gap_size(float v) { m_options.gap_size = v; return *this; }
         CircularWavyProgressIndicator& amplitude(kpp::Callback<kiln_fn_float_to_float> v) { kpp::detail::put(m_options.amplitude, std::move(v)); return *this; }
         CircularWavyProgressIndicator& wavelength(float v) { m_options.wavelength = v; return *this; }
@@ -4573,8 +4579,8 @@ namespace kpp::m3 {
         ~CircularWavyProgressIndicatorModifier() { kiln_m3_circular_wavy_progress_indicator_modifier(this->m_Key, this->m_M, &m_options); }
         CircularWavyProgressIndicatorModifier& color(kiln_color v) { m_options.color = v; return *this; }
         CircularWavyProgressIndicatorModifier& track_color(kiln_color v) { m_options.track_color = v; return *this; }
-        CircularWavyProgressIndicatorModifier& stroke(kiln_stroke v) { m_options.stroke = this->m_Keep.put(v); return *this; }
-        CircularWavyProgressIndicatorModifier& track_stroke(kiln_stroke v) { m_options.track_stroke = this->m_Keep.put(v); return *this; }
+        CircularWavyProgressIndicatorModifier& stroke(kpp::Built<kiln_stroke> v) { m_options.stroke = this->m_Keep.put(std::move(v))->get(); return *this; }
+        CircularWavyProgressIndicatorModifier& track_stroke(kpp::Built<kiln_stroke> v) { m_options.track_stroke = this->m_Keep.put(std::move(v))->get(); return *this; }
         CircularWavyProgressIndicatorModifier& gap_size(float v) { m_options.gap_size = v; return *this; }
         CircularWavyProgressIndicatorModifier& amplitude(kpp::Callback<kiln_fn_float_to_float> v) { kpp::detail::put(m_options.amplitude, std::move(v)); return *this; }
         CircularWavyProgressIndicatorModifier& wavelength(float v) { m_options.wavelength = v; return *this; }

@@ -1236,8 +1236,11 @@ namespace kpp {
     public:
         Path() : m_P(kiln_path_new()) {}
         ~Path() { kiln_path_free(m_P); }
-        Path(const Path&) = delete;
-        Path& operator=(const Path&) = delete;
+        Path(const Path& o) : m_P(kiln_path_copy(o.m_P)) {}
+        Path(Path&& o) noexcept : m_P(std::exchange(o.m_P, nullptr)) {}
+        Path& operator=(Path o) noexcept { std::swap(m_P, o.m_P); return *this; }
+        // The `d` of an SVG path: "M10 10h80v80z".
+        static Path from_svg(const char* data) { Path p(nullptr); p.m_P = kiln_path_from_svg(data); return p; }
         Path& move_to(float x, float y) { kiln_path_move_to(m_P, x, y); return *this; }
         Path& line_to(float x, float y) { kiln_path_line_to(m_P, x, y); return *this; }
         Path& quadratic_to(float x1, float y1, float x2, float y2) { kiln_path_quadratic_to(m_P, x1, y1, x2, y2); return *this; }
@@ -1251,9 +1254,76 @@ namespace kpp {
         // Empty again.
         Path& reset() { kiln_path_reset(m_P); return *this; }
         Path& close() { kiln_path_close(m_P); return *this; }
+        // A radius across and one down for each corner.
+        Path& add_round_rect_corners(kiln_rect r, kiln_offset top_left, kiln_offset top_right, kiln_offset bottom_right, kiln_offset bottom_left) {
+            kiln_path_add_round_rect_corners(m_P, r, top_left, top_right, bottom_right, bottom_left); return *this;
+        }
+        // A part of its own, joined to nothing.
+        Path& add_arc(kiln_rect oval, float start, float sweep) { kiln_path_add_arc(m_P, oval, start, sweep); return *this; }
+        Path& add_path(const Path& other, float dx = 0, float dy = 0) { kiln_path_add_path(m_P, other.m_P, { dx, dy }); return *this; }
+        // weight 1: a parabola, less: an ellipse, more: a hyperbola.
+        Path& conic_to(float x1, float y1, float x2, float y2, float weight) { kiln_path_conic_to(m_P, x1, y1, x2, y2, weight); return *this; }
+        // From where the path is now.
+        Path& relative_move_to(float dx, float dy) { kiln_path_relative_move_to(m_P, dx, dy); return *this; }
+        Path& relative_line_to(float dx, float dy) { kiln_path_relative_line_to(m_P, dx, dy); return *this; }
+        Path& relative_quadratic_to(float dx1, float dy1, float dx2, float dy2) { kiln_path_relative_quadratic_to(m_P, dx1, dy1, dx2, dy2); return *this; }
+        Path& relative_cubic_to(float dx1, float dy1, float dx2, float dy2, float dx3, float dy3) {
+            kiln_path_relative_cubic_to(m_P, dx1, dy1, dx2, dy2, dx3, dy3); return *this;
+        }
+        // What counts as inside where the path crosses itself: every other part instead of all.
+        Path& even_odd(bool on = true) { kiln_path_set_fill(m_P, on ? KILN_PATH_FILL_EVEN_ODD : KILN_PATH_FILL_NON_ZERO); return *this; }
+        Path& translate(float dx, float dy) { kiln_path_translate(m_P, dx, dy); return *this; }
+        // x' = a x + c y + e, y' = b x + d y + f.
+        Path& transform(float a, float b, float c, float d, float e, float f) { kiln_path_transform(m_P, a, b, c, d, e, f); return *this; }
+        // The path becomes what the two make together; false: it could not be done, and nothing changed.
+        bool combine(const Path& other, kiln_path_operation op) { return kiln_path_combine(m_P, other.m_P, op); }
+        bool is_empty() const { return kiln_path_is_empty(m_P); }
+        bool is_convex() const { return kiln_path_is_convex(m_P); }
+        // Around all its points, those that only bend it included.
+        kiln_rect bounds() const { return kiln_path_bounds(m_P); }
         operator const kiln_path*() const { return m_P; }
+        operator kiln_path*() { return m_P; }
     private:
+        explicit Path(std::nullptr_t) : m_P(nullptr) {}
         kiln_path* m_P;
+    };
+
+    // Places along a path, by how far along (px). It measures one part (contour) of the path at a
+    // time, the first one at first. Of the path as it was.
+    class PathMeasure {
+    public:
+        explicit PathMeasure(const Path& path, bool force_closed = false) : m_M(kiln_path_measure_new(path, force_closed)) {}
+        ~PathMeasure() { kiln_path_measure_free(m_M); }
+        PathMeasure(const PathMeasure&) = delete;
+        PathMeasure& operator=(const PathMeasure&) = delete;
+        bool next_contour() { return kiln_path_measure_next_contour(m_M); }   // false: that was the last
+        float length() const { return kiln_path_measure_length(m_M); }
+        bool is_closed() const { return kiln_path_measure_is_closed(m_M); }
+        kiln_offset position(float distance) const { return kiln_path_measure_position(m_M, distance); }
+        kiln_offset tangent(float distance) const { return kiln_path_measure_tangent(m_M, distance); }   // the way it goes there, 1 long
+        // Adds the part between two distances to another path; false: there is none.
+        bool segment(float start, float stop, Path& into, bool start_with_move_to = true) const {
+            return kiln_path_measure_segment(m_M, start, stop, into, start_with_move_to);
+        }
+    private:
+        kiln_path_measure* m_M;
+    };
+
+    // One of kiln's objects (a brush, a path effect, a curve) kept for longer than the callback that
+    // made it: what a drawing prepares once, or an app has for good.
+    template<typename T> struct KeptBy;
+    template<typename T>
+    class Kept {
+    public:
+        Kept() = default;
+        explicit Kept(const T* p) : m_P(KeptBy<T>::keep(p)) {}
+        Kept(const Kept& o) : Kept(static_cast<const T*>(o.m_P)) {}
+        Kept(Kept&& o) noexcept : m_P(std::exchange(o.m_P, nullptr)) {}
+        Kept& operator=(Kept o) noexcept { std::swap(m_P, o.m_P); return *this; }
+        ~Kept() { KeptBy<T>::free(m_P); }
+        operator T*() const { return m_P; }
+    private:
+        T* m_P = nullptr;
     };
 
     // FocusRequester: request_focus moves focus to the focusable after .focus_requester(r).

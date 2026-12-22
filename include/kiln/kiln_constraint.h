@@ -19,6 +19,7 @@ typedef struct kiln_constraint_scene kiln_constraint_scene;
 typedef struct kiln_constraint_scope kiln_constraint_scope;
 typedef struct kiln_constraint_set kiln_constraint_set;
 /* Opaque objects: from one call, back into another; valid until the outermost callback returns. */
+/* One that is kept for longer: free it when done. */
 
 /* Structs */
 typedef struct kiln_constraint_layout_options kiln_constraint_layout_options;

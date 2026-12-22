@@ -37,6 +37,9 @@ namespace kpp {
         R border_stroke(kiln_border_stroke border, ShapeArg shape = nullptr) const { return on(kiln_mod_border_stroke(m(), border, shape.get())); }
         R border_brush(float width, const kiln_brush* brush, ShapeArg shape) const { return on(kiln_mod_border_brush(m(), width, brush, shape.get())); }
         R bring_into_view_requester(kiln_bring_into_view_requester* requester) const { return on(kiln_mod_bring_into_view_requester(m(), requester)); }
+        R draw_with_cache(Callback<kiln_fn_cached_drawing> build) const { return on(kiln_mod_draw_with_cache(m(), build.release())); }
+        R particles(kiln_particles* particles, kiln_texture_atlas* atlas, Built<kiln_particle_rules> rules) const { return on(kiln_mod_particles(m(), particles, atlas, rules.get())); }
+        R simulate_particles(kiln_particles* particles, Built<kiln_particle_rules> rules) const { return on(kiln_mod_simulate_particles(m(), particles, rules.get())); }
         R combined_clickable(Callback<kiln_fn> on_click, Built<kiln_clickable_options> options, Key key = {}) const { return on(kiln_mod_combined_clickable(key, m(), on_click.release(), options.get())); }
         R toggleable_with(bool value, Callback<kiln_fn_bool> on_value_change, Built<kiln_clickable_options> options, Key key = {}) const { return on(kiln_mod_toggleable_with(key, m(), value, on_value_change.release(), options.get())); }
         R tri_state_toggleable(int32_t state, Callback<kiln_fn> on_click, Built<kiln_clickable_options> options = {}, Key key = {}) const { return on(kiln_mod_tri_state_toggleable(key, m(), state, on_click.release(), options.get())); }

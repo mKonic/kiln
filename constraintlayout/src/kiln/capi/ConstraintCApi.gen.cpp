@@ -357,7 +357,7 @@ KILN_API kiln_constraint_set* kiln_constraint_remember_set(kiln_key key, kiln_co
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_constraint_set>([] { return kiln_constraint_set{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::constraintlayout::plain::Set*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -376,7 +376,7 @@ KILN_API kiln_constraint_set* kiln_constraint_remember_json_set(kiln_key key, co
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_constraint_set>([] { return kiln_constraint_set{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::constraintlayout::plain::Set*>(r);
             h.scope = scope;
             out_handle = &h;
         });
@@ -415,7 +415,7 @@ KILN_API kiln_constraint_scene* kiln_constraint_remember_scene(kiln_key key, con
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_constraint_scene>([] { return kiln_constraint_scene{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::constraintlayout::plain::Scene*>(r);
             h.scope = scope;
             out_handle = &h;
         });

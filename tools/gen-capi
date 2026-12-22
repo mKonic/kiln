@@ -109,7 +109,9 @@ BASE = Library(
     headers={
         'AnimateBounds.h': None, 'AnimatedVisibility.h': None, 'Border.h': {'Border'}, 'BringIntoView.h': None, 'Dialog.h': {'DialogProperties', 'Dialog'},
         'Animate.h': {'AnimateFloatAsState', 'AnimateDpAsState', 'AnimateColorAsState', 'AnimateOffsetAsState', 'AnimateSizeAsState', 'AnimateRectAsState', 'AnimateIntAsState', 'AnimateIntOffsetAsState', 'AnimateIntSizeAsState'},
-        'CallbackGestures.h': None, 'CallbackLifecycle.h': None, 'CallbackTransition.h': None,
+        'CallbackDrawing.h': None, 'CallbackGestures.h': None, 'CallbackLifecycle.h': None, 'CallbackTransition.h': None,
+        'MeshGradient.h': {'MeshGradientScope'}, 'PolygonShape.h': {'PolygonCornerRounding', 'PolygonShapeTransformScope'},
+        'TextureAtlas.h': {'TextureAtlas', 'TextureAtlasScope'}, 'text/TextMeasurer.h': {'TextMeasurer', 'RememberTextMeasurer', 'DrawText'},
         'Gestures.h': {'Clickable', 'Toggleable', 'TriStateToggleable', 'Selectable', 'SelectableGroup', 'SoundEffectOnInteraction'},
         'Insets.h': None, 'Scroll.h': {'Scrollable', 'ScrollableArea'}, 'Scrollable2D.h': {'RememberScrollable2DState', 'Scrollable2D'},
         'Image.h': {'Paint'}, 'text/BasicText.h': {'BasicText'}, 'Lighting.h': None,
@@ -125,7 +127,8 @@ BASE = Library(
     },
     statics=('kiln::gfx::Brush',),
     handles=('AnimatedContentTransitionScope',),   # its methods need the sizes it shares with the layout
-    skip=('Painter::Equals', 'Painter::Draw', 'LightAnchorState::Coordinates', 'LightAnchorState::SetCoordinates', 'LightAnchorState::PeekCoordinates',
+    skip=('Painter::Equals', 'Painter::Draw', 'TextMeasurer::Measure', 'TextMeasurer::Backend', 'PolygonShapeTransformScope::Reset',
+          'PolygonShapeTransformScope::Transform', 'LightAnchorState::Coordinates', 'LightAnchorState::SetCoordinates', 'LightAnchorState::PeekCoordinates',
           'Scrollable2DState::SetConsume', 'Scrollable2DState::BeginScroll', 'Scrollable2DState::EndScroll', 'Scrollable2DState::IsCurrentScroll',
           'Scrollable2DState::CanStartScroll', 'IlluminationScope::MaxLightsAllowed', 'WindowInsetsPadding', 'SafeDrawingPadding', 'SystemBarsPadding', 'ImePadding',
           'DeferredAnimatedContent', 'MakeMutableContentTransform', 'FocusRequesterModifier', 'OnFocusChanged', 'GridConfigurationScope::MinMax',
@@ -138,6 +141,10 @@ BASE = Library(
         # Types.
         'FlexBoxConfigScope': 'flex_box_scope', 'FlexConfigScope': 'flex_scope', 'GridConfigurationScope': 'grid_scope', 'Draggable2DState': 'draggable_2d_state', 'Draggable2DOptions': 'draggable_2d_options',
         'ContentScale': 'content_scaling', 'Scrollable2DState': 'scrollable_2d_state', 'Scrollable2DOptions': 'scrollable_2d_options', 'AnchoredDrag': 'anchored_drag_state',
+        'DrawnLayer': 'graphics_layer', 'RememberDrawnLayer': 'remember_graphics_layer', 'ParticleData': 'particle', 'ParticleSystem': 'particles',
+        'RememberParticleSystem': 'remember_particles', 'RememberAtlas': 'remember_texture_atlas', 'DrawCached': 'draw_with_cache',
+        'SimulateParticlesBy': 'simulate_particles', 'DrawText': ['draw_text', None], 'CachedDrawing::GetSize': 'size', 'CachedDrawing::GetDensity': 'density',
+        'TextureAtlasScope::AddSprite': ['add_sprite', None], 'ShowParticles': 'particles',
         'StateTransition': 'transition', 'RepeatingTransition': 'infinite_transition',
         'RememberStateTransition': 'remember_transition', 'RememberRepeatingTransition': 'remember_infinite_transition',
         'RememberDeferredStateTransition': 'remember_deferred_transition', 'AnimateBoundsIn': 'animate_bounds',
@@ -173,6 +180,7 @@ BASE = Library(
         'GridConfigurationScope::Column': ['column', 'column_fr', 'column_part', 'column_of'], 'GridConfigurationScope::Gap': ['gap', 'gaps'],
         'GridConfigurationScope::Row': ['row', 'row_fr', 'row_part', 'row_of'],
         # Callbacks.
+        'fn_particle_moment_particle_data': 'fn_spawn_particle', 'fn_particle_moment_particle_data_to_bool': 'fn_update_particle',
         'fn_long_long_to_animation_spec': 'fn_state_spec', 'fn_int_size': 'fn_size', 'fn_size': 'fn_float_size', 'fn_unsigned_long_to_unsigned_long': 'fn_content_key',
         'fn_animated_content_transition_scope_to_content_transform': 'fn_content_transition',
         'fn_pointer_event_type_pointer_sample_list_to_bool': 'fn_pointer_events', 'fn_offset_offset_float_float': 'fn_transform_gesture',
@@ -207,6 +215,7 @@ class Shared:
     types = set()           # C types
     structs = set()         # C structs
     header = ''             # its text
+    opaques = set()         # C types that can be kept
     closures = {}           # C callback -> (its Rust arguments, result)
     callbacks = {}          # the name without its prefix -> (C name, C signature)
     optionals = {}          # the same, for nested optionals -> (C name, pointer type)
@@ -349,6 +358,7 @@ class Mapping:
     struct: object = None       # the Struct for by_out
     list_item: object = None    # a struct field holding a list: items pointer + count
     list_optional: bool = False # the list is a std::optional: NULL items leave it unset
+    list_fixed: int = 0         # the list is a std::array of so many
     list_map: str = None        # the list fills a std::map: the C item field holding the key
 
 
@@ -516,6 +526,8 @@ class Generator:
             return LIB.prefix + (named if isinstance(named, str) else LIB.join(parts[LIB.depth:]))
         # Other modules' types: kiln_<name>, or with the namespace where kiln.h has that name. A
         # type nested in a class keeps the class's name (FontFamily::Kind: kiln_font_family_kind).
+        if qual == 'kiln::text::Shadow':
+            return 'kiln_text_shadow'       # kiln_shadow is the graphics one
         types = [p for p in parts[1:] if p[:1].isupper()]
         plain = 'kiln_' + '_'.join(snake(p) for p in types) if len(types) > 1 else 'kiln_' + snake(parts[-1])
         if plain not in CORE_NAMES:
@@ -532,6 +544,8 @@ class Generator:
         if q in ('kiln::gfx::StrokeCap', 'kiln::gfx::StrokeJoin'):
             c = 'kiln_stroke_cap' if q.endswith('Cap') else 'kiln_stroke_join'   # kiln.h's, same order
             return Mapping(c, lambda e, q=q: f'{q}({e})', lambda e, o, c=c: f'{c}({e})')
+        if q == 'kiln::text::TextDecoration':
+            return Mapping('kiln_text_decoration', lambda e: f'kiln::capi::ToDecoration({e})', lambda e, o: f'kiln_text_decoration(int({e}) + 1)')
         if q == 'kiln::text::TextAlign':
             return Mapping('kiln_text_align', lambda e: f'kiln::text::TextAlign({e})', lambda e, o: f'kiln_text_align({e})')
         if any(p in SKIP_NAMESPACES for p in q.split('::')):
@@ -646,10 +660,17 @@ class Generator:
                     st = m.struct
                     def from_mut(e, o, st=st):
                         var = f't{next(VAR_IDS)}'
-                        o.append(f'auto* {var} = kiln::capi::NewTransient<{st.c}>(); {var}->size = sizeof(*{var}); FromCpp({e}, {var});')
-                        o.append(f'@post {e} = ToCpp({var});')
-                        return var
+                        o.append(f'{st.c} {var}; {var}.size = sizeof({var}); FromCpp({e}, &{var});')
+                        o.append(f'@post {e} = ToCpp(&{var});')
+                        return f'&{var}'
                     m = Mapping(f'{st.c}*', m.to_cpp, from_mut, by_out=False, struct=st)
+                elif m.by_out:
+                    # One it only reads: valid during the call.
+                    def from_read(e, o, st=m.struct):
+                        var = f't{next(VAR_IDS)}'
+                        o.append(f'{st.c} {var}; {var}.size = sizeof({var}); FromCpp({e}, &{var});')
+                        return f'&{var}'
+                    m = Mapping(m.c, m.to_cpp, from_read, by_out=True, struct=m.struct)
                 args.append((m, a.spelling))
                 names.append('fn' if m.c == 'kiln_fn' else self.type_word(base))
             retm = None
@@ -750,6 +771,15 @@ class Generator:
             # Inline content by id: an array of kiln_inline_content (kiln.h).
             return Mapping('const kiln_inline_content*', None, None,
                            list_item=Mapping('kiln_inline_content', lambda e: f'kiln::capi::ToInlineContent({e})'), list_map='id')
+        fixed = re.match(r'std::array<float, (\d+)>$', k)
+        if field_ and fixed:
+            # So many numbers: a pointer and how many there are.
+            n = int(fixed.group(1))
+            return Mapping('const float*', None, lambda e, o: f'[&] {{ auto* a = kiln::capi::NewTransient<std::array<float, {n}>>(); *a = {e}; return a->data(); }}()',
+                           list_item=Mapping('float', lambda e: e), list_fixed=n)
+        if k == 'kiln::gfx::Path':
+            const = base.is_const_qualified()
+            return Mapping('const kiln_path*' if const else 'kiln_path*', lambda e: f'kiln::capi::ToPath({e})', None)
         if field_ and k.startswith('std::vector<'):
             if not template_args(base):
                 raise Unmappable(f'type {k}')
@@ -837,7 +867,7 @@ class Generator:
             return Mapping('kiln_dp_offset', lambda e: f'kiln::ui::DpOffset{{ kiln::ui::Dp({e}.x), kiln::ui::Dp({e}.y) }}',
                            lambda e, o: f'kiln_dp_offset{{ ({e}).x.value, ({e}).y.value }}')
         if k == 'kiln::gfx::ImageBitmap':
-            return Mapping('const kiln_image_bitmap*', lambda e: f'({e} ? {e}->bitmap : kiln::gfx::ImageBitmap{{}})', None)
+            return Mapping('const kiln_image_bitmap*', lambda e: f'({e} ? {e}->bitmap : kiln::gfx::ImageBitmap{{}})', lambda e, o: f'kiln::capi::TransientBitmap({e})')
         if k == 'std::shared_ptr<const kiln::gfx::vector::ImageVector>':
             return Mapping('const kiln_image_vector*', lambda e: f'({e} ? {e}->vector : nullptr)', None)
         if k.startswith('kiln::Function<kiln::rt::Task<float> (kiln::Function<float (float)>, float, kiln::Function<void (float)>)>'):
@@ -1303,7 +1333,7 @@ class Generator:
         if shared:
             lines.append(f'    h.owner = std::const_pointer_cast<{h.qual}>(*r); h.ptr = h.owner.get();')
         elif ret.kind == ci.TypeKind.LVALUEREFERENCE:
-            lines.append('    h.ptr = r;')
+            lines.append(f'    h.ptr = const_cast<{h.qual}*>(r);')
         else:   # a copyable handle returned by value
             lines.append(f'    h.owner = std::make_shared<{h.qual}>(std::move(*r)); h.ptr = h.owner.get();')
         lines.append('    h.scope = scope;')
@@ -1481,6 +1511,10 @@ class Generator:
         out.append('/* Opaque objects: from one call, back into another; valid until the outermost callback returns. */')
         for c in sorted(self.opaques.keys() - Shared.types):
             out.append(f'typedef struct {c} {c};')
+        out.append('/* One that is kept for longer: free it when done. */')
+        for c in self.kept():
+            out.append(f'KILN_API {c}* {c}_keep(const {c}* it);')
+            out.append(f'KILN_API void {c}_free({c}* it);')
         out.append('')
         own = [q for q in self.struct_order if self.structs[q].c not in Shared.types]
         out.append('/* Structs */')
@@ -1587,11 +1621,12 @@ class Generator:
                '#![allow(clippy::too_many_arguments, unused_imports, non_snake_case)]',
                'use crate::{here, sys, CStrBuf, IntoCallback, Modifier};']
         if LIB.elements:
-            out += ['use crate::elements::{init, put, Keep, Num, TextStyle};' + (' use crate::__kiln_built as built;' if LIB.pre else ''), 'use crate::{Chain, Shape, __kiln_element as element};', 'use std::ptr::{null, null_mut};']
+            out += ['use crate::elements::{init, put, Keep, Num, TextStyle};' + (' use crate::__kiln_built as built; use crate::__kiln_kept as kept;' if LIB.pre else ''), 'use crate::{Chain, Shape, __kiln_element as element};', 'use std::ptr::{null, null_mut};']
         out.append('')
         for cb in sorted(self.callback_types.values(), key=lambda c: c.c):
             # A struct that is always there is given as a reference.
-            given = [f'&sys::{m.struct.c}' if m.struct and m.c == f'const {m.struct.c}*' and not re.match('std::(optional|shared_ptr)', canon(strip_ref(t)[0]) if not isinstance(t, str) else t)
+            given = ['crate::DrawScope' if m.c == 'kiln_draw_scope*' else f'&mut sys::{m.struct.c}' if m.struct and m.c == f'{m.struct.c}*' and not m.c.startswith('const')
+                     else f'&sys::{m.struct.c}' if m.struct and m.c == f'const {m.struct.c}*' and not re.match('std::(optional|shared_ptr)', canon(strip_ref(t)[0]) if not isinstance(t, str) else t)
                      else rty(m.c) for m, t in cb.args]
             args = ', '.join(f'a{i}: {t}' for i, t in enumerate(given))
             r = rty(cb.ret.c) if cb.ret else '()'
@@ -1707,6 +1742,12 @@ class Generator:
                     elif ret == 'const kiln_alignment_line*':
                         body[-1] = f'crate::AlignmentLine({body[-1]})'
                         rt = ' -> crate::AlignmentLine'
+                    elif ret == 'const kiln_image_bitmap*':
+                        body[-1] = f'crate::ImageBitmap::keep({body[-1]})'
+                        rt = ' -> Option<crate::ImageBitmap>'
+                    elif ret == 'const kiln_text_layout_result*':
+                        body[-1] = f'crate::TextLayout::of({body[-1]})'
+                        rt = ' -> crate::TextLayout'
                     elif ret != 'void':
                         rt = f' -> {rty(ret)}'
                 attr = '#[track_caller] ' if has_key else ''
@@ -1716,13 +1757,15 @@ class Generator:
                 text.append(f'{attr}{pub}fn {fname}{shown(gs)}({", ".join(decls)}){rt} {{ {" ".join(body)} }}')
             return text
 
-        settings, methods, rest = [], {}, []
+        settings, methods, rest, drawing = [], {}, [], []
         for f in self.header_funcs:
             ret, name, params = parse(f[1])
             if params and params[0][1] == 'self' and f[0] in {h.c for h in self.handles.values()}:
                 n = name[len(f[0]) + 1:]
                 n = 'get_' + n if n in RUST_POINTER_METHODS else ident(n)
                 methods.setdefault(f[0], []).extend(write(name, n, ret, params[1:], 'method'))
+            elif params and params[0][0] == 'kiln_draw_scope*' and LIB.pre and not params[0][1] == 'self':
+                drawing += ['pub ' + m.replace('(self, ', '(self, ').replace(f'sys::{name}(self', f'sys::{name}(self.0') for m in write(name, ident(name[len(LIB.prefix):]), ret, params[1:], 'method')]
             elif name.startswith('kiln_mod_') and LIB.pre:
                 key = params[0] == ('kiln_key', 'key')
                 settings += write(name, ident(name[9:]), ret, params[:1] + params[2:] if key else params[1:], 'setting')
@@ -1731,6 +1774,9 @@ class Generator:
         if settings:
             out += ['/// The settings of [`Chain`] that are written by the generator: every element and [`Modifier`] has them.',
                     'pub trait MoreSettings: Chain {', *('    ' + m for m in settings), '}', 'impl<T: Chain> MoreSettings for T {}', '']
+        if drawing:
+            out += ['/// Drawing with a [`crate::DrawPaint`] (any colour, blending and line), and text, meshes, painters and particles.', 'impl crate::DrawScope {', *('    ' + m for m in drawing), '}', '']
+        out += [f'crate::__kiln_kept! {{ sys::{c}, {c}_keep, {c}_free }}' for c in self.kept()]
         for h, ms in methods.items():
             out += [f'/// What a `*mut sys::{h}` can do.', f'pub trait {self.rust_name(h)}Methods: Copy {{', *('    ' + re.sub(r' \{ .*', ';', m) for m in ms), '}',
                     f'impl {self.rust_name(h)}Methods for *mut sys::{h} {{', *('    ' + m for m in ms), '}']
@@ -1767,8 +1813,8 @@ class Generator:
                 elif t in cbs:
                     decls.append(f'{rn}: impl IntoCallback<sys::{t}>')
                     args.append(f'{rn}.into_callback()')
-                elif t == 'const kiln_alignment_line*':
-                    decls.append(f'{rn}: crate::AlignmentLine')
+                elif t in ('const kiln_alignment_line*', 'kiln_draw_scope*'):
+                    decls.append(f'{rn}: crate::{"DrawScope" if t == "kiln_draw_scope*" else "AlignmentLine"}')
                     args.append(f'{rn}.0')
                 elif t == 'const kiln_modifier*':
                     decls.append(f'{rn}: Modifier')
@@ -1810,6 +1856,10 @@ class Generator:
         out.append('')
         return '\n'.join(out)
 
+    def kept(self):
+        """The opaque objects that apps can keep."""
+        return sorted(self.opaques.keys() - Shared.types)
+
     def own_structs(self):
         return [self.structs[q].c for q in self.struct_order if self.structs[q].c not in Shared.types]
 
@@ -1848,7 +1898,7 @@ class Generator:
             return 'f32::NAN', 'NAN'
         if d == '{}' and t in ('kiln_offset', 'kiln_int_offset', 'kiln_size', 'float', 'int32_t'):
             return 'Default::default()', '{}'
-        if d == 'kUnspecifiedCentroid':
+        if d in ('kUnspecifiedCentroid', 'kUnspecifiedOffset'):
             return 'sys::kiln_offset { x: f32::NAN, y: f32::NAN }', 'kiln_offset{ NAN, NAN }'
         m = re.match(r'(?:ui::)?Alignment::(\w+)\(\)$', d)
         if m and t == 'kiln_alignment':
@@ -1923,7 +1973,8 @@ class Generator:
         structs = self.struct_fields()
         handles = {'kiln_text_field_state*': 'crate::TextFieldState', 'kiln_scroll_state*': 'crate::ScrollState',
                    'kiln_focus_requester*': 'crate::FocusRequester', 'kiln_transition_state*': 'crate::TransitionState',
-                   'const kiln_alignment_line*': 'crate::AlignmentLine', 'const kiln_modifier*': 'Modifier'}
+                   'const kiln_alignment_line*': 'crate::AlignmentLine', 'const kiln_modifier*': 'Modifier', 'kiln_draw_scope*': 'crate::DrawScope',
+                   'const kiln_path*': '&crate::Path', 'kiln_path*': '&mut crate::Path'}
         constants = {e.c for e in self.enums.values()}
 
         def value(t):
@@ -1934,6 +1985,8 @@ class Generator:
                 return f'impl IntoCallback<sys::{t}>', '{x}.into_callback()'
             if t == 'float':
                 return 'impl Num', '{x}.num()'
+            if t in ('kiln_offset', 'kiln_size', 'kiln_dp_offset', 'kiln_dp_size', 'kiln_rect', 'kiln_int_offset', 'kiln_int_size'):
+                return f'impl crate::Coords<sys::{t}>', '{x}.coords()'
             if t == 'const char*':
                 return 'impl std::fmt::Display', '{keep}.str({x}.to_string())'
             if t == 'const kiln_shape*':
@@ -1950,7 +2003,9 @@ class Generator:
                 return 'impl crate::ToKey', '{x}.to_key()'
             if t in handles:
                 return handles[t], '{x}.0'
-            if base in RUST_HANDLES and t.endswith('*'):
+            if t == 'const kiln_text_layout_result*':
+                return '&crate::TextLayout', '{x}.raw()'
+            if (base in RUST_HANDLES or base in self.opaques or base in Shared.opaques) and t.endswith('*'):
                 return f'impl crate::Handle<sys::{base}>', '{x}.hold(&mut {keep})'
             if t in constants:
                 return f'impl Into<sys::{t}>', '{x}.into()'
@@ -1959,7 +2014,7 @@ class Generator:
                 rt, e = value(opt[1][0])
                 return rt, f'sys::{t} {{ set: true, value: {e} }}'
             m = re.match(r'^const (\w+)\*$', t)
-            if m and (m.group(1) in structs or m.group(1) in constants | {'kiln_text_align'} or LIB.pre and m.group(1) == 'kiln_offset'):
+            if m and (m.group(1) in structs or m.group(1) in constants | {'kiln_text_align', 'kiln_text_decoration'} or LIB.pre and m.group(1) == 'kiln_offset'):
                 return f'sys::{m.group(1)}', '{keep}.put({x})'
             return rty(t), '{x}'
         return value
@@ -2067,7 +2122,7 @@ class Generator:
                 vt, e = value(opt[1][0])
                 return vt, f'{t}{{ true, {e} }}'
             m = re.match(r'^const (\w+)\*$', t)
-            if m and (m.group(1) in structs or m.group(1) in {e.c for e in self.enums.values()} | {'kiln_text_align'}):
+            if m and (m.group(1) in structs or m.group(1) in {e.c for e in self.enums.values()} | {'kiln_text_align', 'kiln_text_decoration'}):
                 return m.group(1), 'this->m_Keep.put({x})'
             return t, '{x}'
         return value
@@ -2298,6 +2353,15 @@ class Generator:
                         out.append(f'        {n}& {ident(f)}({vt} v) {{ ' + (f'detail::put(m_C.{ident(f)}, std::move(v));' if t in cbs else f'm_C.{ident(f)} = {e};') + ' return *this; }')
                 out.append('    };')
             out.append('')
+        if self.kept():
+            at = next(i for i, l in enumerate(out) if l.startswith('namespace kpp'))
+            # A specialization belongs to the namespace of the template.
+            kept = ['    // Kept for longer than the callback that is running: Kept<kiln_brush> b(brush).']
+            kept += [f'    template<> struct KeptBy<{c}> {{ static constexpr auto keep = {c}_keep; static constexpr auto free = {c}_free; }};' for c in self.kept()]
+            if LIB.pre:
+                out += kept
+            else:
+                out[at:at] = ['namespace kpp {', *kept, '}']
         # Handle classes first (declared, then defined after the functions they use).
         for h in sorted(handles.values(), key=lambda h: h.c):
             out.append(f'    using kpp::{cls(h)};' if h in shared else f'    class {cls(h)};')
@@ -2328,6 +2392,10 @@ class Generator:
                 return 'std::optional<std::string>', f'kpp::detail::Opt({expr})'
             if r == 'const char*':
                 return 'std::string', f'std::string({expr} ? {expr} : "")'.replace(f'{expr} ? {expr}', f'kpp::detail::Nz({expr})').replace(' : "")', ')')
+            if r == 'const kiln_image_bitmap*':
+                return 'kpp::ImageBitmap', f'kpp::ImageBitmap::retain(const_cast<kiln_image_bitmap*>({expr}))'
+            if r == 'const kiln_text_layout_result*':
+                return 'kpp::TextLayout', f'kpp::TextLayout({expr})'
             if r == 'const kiln_modifier*':
                 return 'kpp::Modifier', f'kpp::Modifier(const_cast<kiln_modifier*>({expr}))'
             return r, expr
@@ -2506,7 +2574,9 @@ class Generator:
             for n, m, _ in s.fields:
                 f = field_name(n)
                 if m.list_item is not None:
-                    if m.list_optional:
+                    if m.list_fixed:
+                        out.append(f'    for (size_t i = 0; c.{f} && i < std::min<size_t>(c.{f}_count, {m.list_fixed}); ++i) v.{n}[i] = c.{f}[i];')
+                    elif m.list_optional:
                         out.append(f'    if (c.{f}) {{ v.{n}.emplace(); for (size_t i = 0; i < c.{f}_count; ++i) v.{n}->push_back({m.list_item.to_cpp(f"c.{f}[i]")}); }}')
                     elif m.list_map:
                         key = m.list_map
@@ -2542,6 +2612,8 @@ class Generator:
                 for l in lines:
                     out.append('    ' + l)
                 out.append(f'    c.{f} = {expr};')
+                if m.list_fixed:
+                    out.append(f'    c.{f}_count = {m.list_fixed};')
             out.append('    const size_t n = out->size < sizeof(size_t) ? sizeof(c) : std::min(out->size, sizeof(c));')
             out.append('    std::memcpy(reinterpret_cast<char*>(out) + sizeof(size_t), reinterpret_cast<const char*>(&c) + sizeof(size_t), n - sizeof(size_t));')
             out.append('    out->size = n;')
@@ -2562,6 +2634,9 @@ class Generator:
             out.append(f'    KILN_CAPI_TRY {{ s->size = sizeof(*s); FromCpp({q}{{}}, s, true); }} KILN_CAPI_CATCH()')
             out.append('}')
         out.append('')
+        for c in self.kept():
+            out.append(f'KILN_API {c}* {c}_keep(const {c}* it) {{ return it ? new {c}(*it) : nullptr; }}')
+            out.append(f'KILN_API void {c}_free({c}* it) {{ delete it; }}')
         for cname, c_ret, sig, body in self.glue_funcs:
             out.append(f'KILN_API {c_ret} {cname}({", ".join(sig)}) {{')
             out.append('    KILN_CAPI_TRY {')
@@ -2624,6 +2699,7 @@ def generate(library, db):
         outputs[f'include/kiln/{LIB.hpp}_settings.hpp'] = g.cpp_settings_header()
         Shared.types = {s.c for s in g.structs.values()} | {e.c for e in g.enums.values()} | {h.c for h in g.handles.values()} \
             | g.opaques.keys() | g.list_structs.keys() | g.opt_structs.keys()
+        Shared.opaques = set(g.opaques)
         Shared.structs = {s.c for s in g.structs.values()}
         Shared.header = outputs[f'include/kiln/{LIB.name}.h']
         Shared.callbacks = {cb.c[len(LIB.prefix):]: (cb.c, cb.c_signature()) for cb in [*g.callback_types.values(), *g.other_callbacks.values()]}

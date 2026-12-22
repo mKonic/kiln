@@ -582,7 +582,7 @@ KILN_API kiln_nav_controller* kiln_nav_remember_controller(kiln_key key) {
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_nav_controller>([] { return kiln_nav_controller{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::navigation::plain::Controller*>(r);
             h.scope = scope;
             out_handle = &h;
         });

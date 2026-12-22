@@ -15,6 +15,7 @@ extern "C" {
 /* Handles */
 typedef struct kiln_glass_ink kiln_glass_ink;
 /* Opaque objects: from one call, back into another; valid until the outermost callback returns. */
+/* One that is kept for longer: free it when done. */
 
 /* Structs */
 typedef struct kiln_glass_look kiln_glass_look;

@@ -16,6 +16,7 @@ extern "C" {
 typedef struct kiln_paging_items kiln_paging_items;
 typedef struct kiln_paging_load kiln_paging_load;
 /* Opaque objects: from one call, back into another; valid until the outermost callback returns. */
+/* One that is kept for longer: free it when done. */
 
 /* Structs */
 typedef struct kiln_paging_config kiln_paging_config;

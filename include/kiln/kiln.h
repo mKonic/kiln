@@ -309,7 +309,7 @@ typedef enum kiln_text_overflow {
 } kiln_text_overflow;
 typedef enum kiln_text_decoration {
     KILN_TEXT_DECORATION_UNSET, KILN_TEXT_DECORATION_NONE, KILN_TEXT_DECORATION_UNDERLINE,
-    KILN_TEXT_DECORATION_LINE_THROUGH
+    KILN_TEXT_DECORATION_LINE_THROUGH, KILN_TEXT_DECORATION_BOTH
 } kiln_text_decoration;
 
 typedef struct kiln_text_style kiln_text_style;
@@ -864,8 +864,53 @@ KILN_API void kiln_path_arc_to(kiln_path* path, kiln_rect oval, float start_angl
 KILN_API void kiln_path_add_rect(kiln_path* path, kiln_rect rect);
 KILN_API void kiln_path_add_oval(kiln_path* path, kiln_rect oval);
 KILN_API void kiln_path_add_round_rect(kiln_path* path, kiln_rect rect, float radius);
+/* A radius across and one down for each corner. */
+KILN_API void kiln_path_add_round_rect_corners(kiln_path* path, kiln_rect rect, kiln_offset top_left, kiln_offset top_right,
+                                               kiln_offset bottom_right, kiln_offset bottom_left);
+/* A part of its own, joined to nothing. */
+KILN_API void kiln_path_add_arc(kiln_path* path, kiln_rect oval, float start_angle, float sweep_angle);
+KILN_API void kiln_path_add_path(kiln_path* path, const kiln_path* other, kiln_offset offset);
+/* weight 1: a parabola, less: an ellipse, more: a hyperbola. */
+KILN_API void kiln_path_conic_to(kiln_path* path, float x1, float y1, float x2, float y2, float weight);
+/* From where the path is now. */
+KILN_API void kiln_path_relative_move_to(kiln_path* path, float dx, float dy);
+KILN_API void kiln_path_relative_line_to(kiln_path* path, float dx, float dy);
+KILN_API void kiln_path_relative_quadratic_to(kiln_path* path, float dx1, float dy1, float dx2, float dy2);
+KILN_API void kiln_path_relative_cubic_to(kiln_path* path, float dx1, float dy1, float dx2, float dy2, float dx3, float dy3);
 KILN_API void kiln_path_close(kiln_path* path);
 KILN_API void kiln_path_reset(kiln_path* path);
+KILN_API kiln_path* kiln_path_copy(const kiln_path* path);
+/* The `d` of an SVG path: "M10 10h80v80z". */
+KILN_API kiln_path* kiln_path_from_svg(const char* data);
+/* What counts as inside where the path crosses itself. */
+typedef enum kiln_path_fill { KILN_PATH_FILL_NON_ZERO = 0, KILN_PATH_FILL_EVEN_ODD = 1 } kiln_path_fill;
+KILN_API void kiln_path_set_fill(kiln_path* path, kiln_path_fill fill);
+KILN_API void kiln_path_translate(kiln_path* path, float dx, float dy);
+/* x' = a x + c y + e, y' = b x + d y + f. */
+KILN_API void kiln_path_transform(kiln_path* path, float a, float b, float c, float d, float e, float f);
+/* The path becomes what the two make together; false: it could not be done, and nothing changed. */
+typedef enum kiln_path_operation {
+    KILN_PATH_OPERATION_DIFFERENCE = 0, KILN_PATH_OPERATION_INTERSECT = 1, KILN_PATH_OPERATION_UNION = 2,
+    KILN_PATH_OPERATION_XOR = 3, KILN_PATH_OPERATION_REVERSE_DIFFERENCE = 4,
+} kiln_path_operation;
+KILN_API bool kiln_path_combine(kiln_path* path, const kiln_path* other, kiln_path_operation operation);
+KILN_API bool kiln_path_is_empty(const kiln_path* path);
+KILN_API bool kiln_path_is_convex(const kiln_path* path);
+/* Around all its points, those that only bend it included. */
+KILN_API kiln_rect kiln_path_bounds(const kiln_path* path);
+
+/* Places along a path, by how far along (px). It measures one part (contour) of the path at a time,
+ * the first one at first. Of the path as it was. */
+typedef struct kiln_path_measure kiln_path_measure;
+KILN_API kiln_path_measure* kiln_path_measure_new(const kiln_path* path, bool force_closed);
+KILN_API void kiln_path_measure_free(kiln_path_measure* measure);
+KILN_API bool kiln_path_measure_next_contour(kiln_path_measure* measure);   /* false: that was the last */
+KILN_API float kiln_path_measure_length(const kiln_path_measure* measure);
+KILN_API bool kiln_path_measure_is_closed(const kiln_path_measure* measure);
+KILN_API kiln_offset kiln_path_measure_position(const kiln_path_measure* measure, float distance);
+KILN_API kiln_offset kiln_path_measure_tangent(const kiln_path_measure* measure, float distance);   /* the way it goes there, 1 long */
+/* Adds the part between two distances to another path; false: there is none. */
+KILN_API bool kiln_path_measure_segment(const kiln_path_measure* measure, float start, float stop, kiln_path* into, bool start_with_move_to);
 
 KILN_API kiln_size kiln_draw_scope_size(const kiln_draw_scope* scope);
 KILN_API float kiln_draw_scope_density(const kiln_draw_scope* scope);   /* px per dp */

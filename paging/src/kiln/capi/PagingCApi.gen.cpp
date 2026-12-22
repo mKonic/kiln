@@ -85,7 +85,7 @@ KILN_API kiln_paging_items* kiln_paging_remember_items(kiln_key key, const kiln_
             auto& c = *cp;
             auto scope = kiln::rt::RememberCoroutineScope();
             auto& h = c.Remember<kiln_paging_items>([] { return kiln_paging_items{}; });
-            h.ptr = r;
+            h.ptr = const_cast<kiln::paging::plain::Items*>(r);
             h.scope = scope;
             out_handle = &h;
         });

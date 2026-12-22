@@ -17,6 +17,7 @@ typedef struct kiln_db_connection kiln_db_connection;
 typedef struct kiln_db_database kiln_db_database;
 typedef struct kiln_db_statement kiln_db_statement;
 /* Opaque objects: from one call, back into another; valid until the outermost callback returns. */
+/* One that is kept for longer: free it when done. */
 
 /* Structs */
 typedef struct kiln_db_migration kiln_db_migration;

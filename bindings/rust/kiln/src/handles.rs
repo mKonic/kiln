@@ -32,6 +32,30 @@ macro_rules! refcounted { ($($(#[$doc:meta])* $name:ident $c:ident $retain:ident
     impl Handle<sys::$c> for $name { fn hold(self, keep: &mut Keep) -> *mut sys::$c { let p = self.0; keep.put(self); p } }
     impl Handle<sys::$c> for &$name { fn hold(self, keep: &mut Keep) -> *mut sys::$c { self.clone().hold(keep) } }
 )* } }
+/// One of kiln's objects (a brush, a path effect, a curve) kept for longer than the callback that made
+/// it: what a drawing prepares once, or an app has for good.
+pub struct Kept<T: Keepable>(*mut T);
+#[doc(hidden)]
+pub trait Keepable: Sized {
+    fn keep(p: *const Self) -> *mut Self;
+    fn free(p: *mut Self);
+}
+impl<T: Keepable> Kept<T> {
+    pub fn new(p: *const T) -> Self { Kept(T::keep(p)) }
+    pub fn raw(&self) -> *mut T { self.0 }
+}
+impl<T: Keepable> Clone for Kept<T> { fn clone(&self) -> Self { Kept::new(self.0) } }
+impl<T: Keepable> Drop for Kept<T> { fn drop(&mut self) { T::free(self.0) } }
+impl<T: Keepable> Handle<T> for &Kept<T> { fn hold(self, _: &mut Keep) -> *mut T { self.0 } }
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __kiln_kept { (sys::$c:ident, $keep:ident, $free:ident) => {
+    impl $crate::handles::Keepable for sys::$c {
+        fn keep(p: *const Self) -> *mut Self { unsafe { sys::$keep(p) } }
+        fn free(p: *mut Self) { unsafe { sys::$free(p) } }
+    }
+} }
+
 refcounted! {
     /// How a value moves to its target.
     AnimSpec kiln_anim_spec kiln_anim_spec_retain kiln_anim_spec_release;

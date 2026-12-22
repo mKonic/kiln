@@ -416,6 +416,69 @@ What the `anim_` functions return is lent for the callback that is running. To k
 `AnimSpec::keep` in Rust and `kpp::AnimSpec::retain` in kiln++. `spring` and `tween` return one that
 is yours. In C all of these have the prefix `kiln_`.
 
+## Drawing
+
+The `draw_` functions fill or outline shapes in one colour. The `paint_` ones take a `DrawPaint`: a
+colour or a gradient, alpha, a stroke with a path effect, a colour filter and a blend mode. Here a
+dashed circle, and a tick that follows a path:
+
+```rust
+use kiln::*;
+
+fn badge(done: f32) {
+    canvas(move |d| {
+        let (w, h) = d.size();
+        let dashes = path_effect_dash(&[8, 6].map(|v| v as f32 * d.density()));
+        d.paint_circle((w / 2.0, h / 2.0), w * 0.4, DrawPaint::new().color(argb(0xFF6750A4))
+            .stroke(Stroke::new().width(3.0 * d.density()).path_effect(dashes)));
+
+        let mut tick = Path::new();
+        tick.move_to(w * 0.3, h * 0.5).line_to(w * 0.45, h * 0.65).line_to(w * 0.7, h * 0.35);
+        let whole = tick.measure(false);
+        let mut part = Path::new();
+        whole.segment(0.0, whole.length() * done, &mut part, true);
+        d.paint_path(&part, DrawPaint::new().color(argb(0xFF6750A4)).stroke(Stroke::new().width(4.0 * d.density())));
+    }).size(96, 96);
+}
+```
+
+```cpp
+#include <kiln/kilnpp.hpp>
+
+void badge(float done) {
+    kpp::canvas([=](kpp::DrawScope d) {
+        const auto [w, h] = d.size();
+        const float dp = d.density();
+        kpp::paint_circle(d, { w / 2, h / 2 }, w * 0.4f, kpp::DrawPaint().color(0x1FF6750A4)
+            .stroke(kpp::Stroke().width(3 * dp).path_effect(kpp::path_effect_dash({ 8 * dp, 6 * dp }))));
+
+        kpp::Path tick, part;
+        tick.move_to(w * 0.3f, h * 0.5f).line_to(w * 0.45f, h * 0.65f).line_to(w * 0.7f, h * 0.35f);
+        const kpp::PathMeasure whole(tick);
+        whole.segment(0, whole.length() * done, part);
+        kpp::paint_path(d, part, kpp::DrawPaint().color(0x1FF6750A4).stroke(kpp::Stroke().width(4 * dp)));
+    }).size(96, 96);
+}
+```
+
+In Rust a place, size or rectangle is written `(x, y)`, `(width, height)` or
+`(left, top, right, bottom)`.
+
+| For | Function |
+|---|---|
+| Several drawings faded, filtered or blended as one | `paint_together` |
+| Text in a drawing | `remember_text_measurer`, `measure_text`, `draw_text` |
+| Preparing once what is drawn often | the `draw_with_cache` setting |
+| Recording a drawing to draw it again | `remember_graphics_layer`, `record`, `draw` |
+| Joining, cutting and moving paths | `combine`, `add_path`, `translate`, `transform`, `from_svg` |
+| Triangles, and a gradient over a grid of points | `paint_mesh`, `remember_mesh_gradient` |
+| Polygons, stars, and one shape turning into another | `shape_regular_polygon`, `shape_star`, `shape_morph` |
+| A picture, colour, gradient or drawing as a painter | `remember_image_painter`, `remember_color_painter`, `remember_brush_painter`, `remember_painter_by` |
+| Many small moving pictures | `remember_particles`, `remember_texture_atlas`, the `particles` setting |
+
+A brush or path effect is lent for the callback that is running. `Kept` holds one for longer, in
+kiln++ and in Rust; in C use its `_keep` and `_free` functions.
+
 ## Screens, data, pages and constraints
 
 What an app adds with a library of its own is there from C, kiln++ and Rust as well:

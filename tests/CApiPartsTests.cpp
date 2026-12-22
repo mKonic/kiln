@@ -3,6 +3,7 @@
 #include "Check.h"
 #include "capi/LanguageScreen.h"
 #include "capi/MotionScreen.h"
+#include "capi/DrawingScreen.h"
 
 #include <kiln/kiln_db.h>
 #include <kiln/kiln_nav.h>
@@ -46,6 +47,7 @@ void kpp_parts_paging();
 void kpp_parts_constraint();
 void kpp_language_screen();
 void kpp_motion_screen();
+void kpp_drawing_screen();
 
 namespace {
     struct Screen {
@@ -219,3 +221,4 @@ TEST(KilnppDatabasePagingAndConstraints) {
 
 TEST(KilnppTextPicturesStatesAndDrawing) { CheckLanguageScreen(kpp_language_screen); }
 TEST(KilnppAnimation) { CheckMotionScreen(kpp_motion_screen); }
+TEST(KilnppDrawing) { CheckDrawingScreen(kpp_drawing_screen); }

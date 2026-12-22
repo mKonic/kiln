@@ -6,7 +6,9 @@
 
 #include "kiln/App.h"
 #include "kiln/Assets.h"
+#include "kiln/foundation/CallbackDrawing.h"
 #include "kiln/foundation/Draw.h"
+#include "kiln/graphics/PathMeasure.h"
 #include "kiln/foundation/Back.h"
 #include "kiln/foundation/Focus.h"
 #include "kiln/foundation/PainterResource.h"
@@ -195,6 +197,12 @@ namespace kiln::capi {
         };
         static const Unknown unknown;
         return s ? *reinterpret_cast<const foundation::ScrollIndicatorState*>(s) : unknown;
+    }
+    const kiln_image_bitmap* TransientBitmap(gfx::ImageBitmap bitmap) {
+        if (!bitmap) return nullptr;
+        auto* h = new kiln_image_bitmap{ { 1 }, std::move(bitmap) };
+        KeepTransient(std::shared_ptr<void>(h, [](void* p) { kiln_image_bitmap_release(static_cast<kiln_image_bitmap*>(p)); }));
+        return h;
     }
     const kiln_text_layout_result* TransientTextLayout(const text::TextLayoutResult& r) {
         auto* h = new kiln_text_layout_result{ { 1 }, r };   // the arena's reference
@@ -622,6 +630,7 @@ KILN_API kiln_text_style* kiln_text_style_new(const kiln_text_style_options* in)
         case KILN_TEXT_DECORATION_NONE: s.span.textDecoration = text::TextDecoration::None; break;
         case KILN_TEXT_DECORATION_UNDERLINE: s.span.textDecoration = text::TextDecoration::Underline; break;
         case KILN_TEXT_DECORATION_LINE_THROUGH: s.span.textDecoration = text::TextDecoration::LineThrough; break;
+        case KILN_TEXT_DECORATION_BOTH: s.span.textDecoration = text::TextDecoration::Both; break;
         default: break;
         }
         s.span.background = ToColor(o.background);
@@ -1228,7 +1237,11 @@ KILN_API kiln_modifier* kiln_mod_content_description(kiln_modifier* m, const cha
 
 // --- Drawing ------------------------------------------------------------------------------------
 
-struct kiln_path { kiln::gfx::Path path; };
+struct kiln_path_measure {
+    std::vector<kiln::gfx::ContourMeasure> contours;
+    size_t at = 0;
+    const kiln::gfx::ContourMeasure* Now() const { return at < contours.size() ? &contours[at] : nullptr; }
+};
 
 namespace {
     ui::DrawScope* ToDraw(kiln_draw_scope* s) { return reinterpret_cast<ui::DrawScope*>(s); }
@@ -1263,6 +1276,68 @@ KILN_API void kiln_path_add_oval(kiln_path* p, kiln_rect r) { if (p) p->path.Add
 KILN_API void kiln_path_add_round_rect(kiln_path* p, kiln_rect r, float radius) { if (p) p->path.AddRoundRect(gfx::RoundRect::Uniform(ToRect(r), radius)); }
 KILN_API void kiln_path_close(kiln_path* p) { if (p) p->path.Close(); }
 KILN_API void kiln_path_reset(kiln_path* p) { if (p) p->path.Reset(); }
+
+KILN_API kiln_path* kiln_path_copy(const kiln_path* p) { return p ? new kiln_path{ p->path } : nullptr; }
+KILN_API kiln_path* kiln_path_from_svg(const char* data) {
+    TRY {
+        auto p = std::make_unique<kiln_path>();
+        gfx::vector::ToPath(gfx::vector::ParsePathString(data ? data : ""), p->path);
+        return p.release();
+    } CATCH(nullptr)
+}
+KILN_API void kiln_path_set_fill(kiln_path* p, kiln_path_fill fill) { if (p) p->path.fillType = fill == KILN_PATH_FILL_EVEN_ODD ? gfx::FillType::EvenOdd : gfx::FillType::NonZero; }
+KILN_API void kiln_path_relative_move_to(kiln_path* p, float dx, float dy) { if (p) p->path.RelativeMoveTo(dx, dy); }
+KILN_API void kiln_path_relative_line_to(kiln_path* p, float dx, float dy) { if (p) p->path.RelativeLineTo(dx, dy); }
+KILN_API void kiln_path_relative_quadratic_to(kiln_path* p, float dx1, float dy1, float dx2, float dy2) { if (p) p->path.RelativeQuadraticTo(dx1, dy1, dx2, dy2); }
+KILN_API void kiln_path_relative_cubic_to(kiln_path* p, float dx1, float dy1, float dx2, float dy2, float dx3, float dy3) {
+    if (p) p->path.RelativeCubicTo(dx1, dy1, dx2, dy2, dx3, dy3);
+}
+KILN_API void kiln_path_conic_to(kiln_path* p, float x1, float y1, float x2, float y2, float weight) { if (p) p->path.ConicTo(x1, y1, x2, y2, weight); }
+KILN_API void kiln_path_add_arc(kiln_path* p, kiln_rect oval, float start, float sweep) { if (p) p->path.AddArc(ToRect(oval), start, sweep); }
+KILN_API void kiln_path_add_round_rect_corners(kiln_path* p, kiln_rect r, kiln_offset tl, kiln_offset tr, kiln_offset br, kiln_offset bl) {
+    if (p) p->path.AddRoundRect({ ToRect(r), ToOffset(tl), ToOffset(tr), ToOffset(br), ToOffset(bl) });
+}
+KILN_API void kiln_path_add_path(kiln_path* p, const kiln_path* other, kiln_offset offset) {
+    if (p && other) p->path.AddPath(p == other ? gfx::Path(other->path) : other->path, ToOffset(offset));
+}
+KILN_API void kiln_path_translate(kiln_path* p, float dx, float dy) { if (p) p->path.Translate({ dx, dy }); }
+KILN_API void kiln_path_transform(kiln_path* p, float a, float b, float c, float d, float e, float f) { if (p) p->path.Transform(gfx::Matrix{ a, b, c, d, e, f }); }
+KILN_API bool kiln_path_combine(kiln_path* p, const kiln_path* other, kiln_path_operation op) {
+    TRY {
+        if (!p || !other) return false;
+        gfx::Path out;
+        if (!out.Op(p->path, other->path, gfx::PathOperation(op))) return false;
+        p->path = std::move(out);
+        return true;
+    } CATCH(false)
+}
+KILN_API bool kiln_path_is_empty(const kiln_path* p) { return !p || p->path.IsEmpty(); }
+KILN_API bool kiln_path_is_convex(const kiln_path* p) { return p && p->path.IsConvex(); }
+KILN_API kiln_rect kiln_path_bounds(const kiln_path* p) {
+    if (!p) return {};
+    const ui::Rect r = p->path.Bounds();
+    return { r.left, r.top, r.right, r.bottom };
+}
+KILN_API kiln_path_measure* kiln_path_measure_new(const kiln_path* p, bool forceClosed) {
+    TRY { return new kiln_path_measure{ p ? gfx::MeasureContours(p->path, forceClosed) : std::vector<gfx::ContourMeasure>{}, 0 }; } CATCH(nullptr)
+}
+KILN_API void kiln_path_measure_free(kiln_path_measure* m) { delete m; }
+KILN_API bool kiln_path_measure_next_contour(kiln_path_measure* m) { return m && m->at < m->contours.size() && ++m->at < m->contours.size(); }
+KILN_API float kiln_path_measure_length(const kiln_path_measure* m) { return m && m->Now() ? m->Now()->Length() : 0; }
+KILN_API bool kiln_path_measure_is_closed(const kiln_path_measure* m) { return m && m->Now() && m->Now()->IsClosed(); }
+KILN_API kiln_offset kiln_path_measure_position(const kiln_path_measure* m, float distance) {
+    if (!m || !m->Now()) return {};
+    const ui::Offset o = m->Now()->Position(distance);
+    return { o.x, o.y };
+}
+KILN_API kiln_offset kiln_path_measure_tangent(const kiln_path_measure* m, float distance) {
+    if (!m || !m->Now()) return {};
+    const ui::Offset o = m->Now()->Tangent(distance);
+    return { o.x, o.y };
+}
+KILN_API bool kiln_path_measure_segment(const kiln_path_measure* m, float start, float stop, kiln_path* into, bool startWithMoveTo) {
+    TRY { return m && into && m->Now() && m->Now()->GetSegment(start, stop, into->path, startWithMoveTo); } CATCH(false)
+}
 
 KILN_API kiln_size kiln_draw_scope_size(const kiln_draw_scope* s) {
     if (!s) return {};
@@ -1304,14 +1379,9 @@ KILN_API void kiln_draw_scale(kiln_draw_scope* s, float sx, float sy, kiln_offse
 KILN_API void kiln_draw_clip_rect(kiln_draw_scope* s, kiln_rect r, float radius) { TRY { if (s) ToDraw(s)->ClipRect(ToRect(r), radius); } CATCH_VOID }
 KILN_API void kiln_draw_clip_path(kiln_draw_scope* s, const kiln_path* p) { TRY { if (s && p) ToDraw(s)->ClipPath(p->path); } CATCH_VOID }
 KILN_API void kiln_draw_multiply_alpha(kiln_draw_scope* s, float a) { TRY { if (s) ToDraw(s)->MultiplyAlpha(a); } CATCH_VOID }
-namespace {
-    // The drawWithContent scopes being drawn (innermost last): kiln_draw_content draws only theirs.
-    thread_local std::vector<ui::ContentDrawScope*> t_ContentScopes;
-}
 KILN_API void kiln_draw_content(kiln_draw_scope* s) {
     TRY {
-        for (auto* c : t_ContentScopes)
-            if (static_cast<ui::DrawScope*>(c) == ToDraw(s)) { c->DrawContent(); return; }
+        if (auto* c = s ? foundation::detail::ContentOf(*ToDraw(s)) : nullptr) c->DrawContent();
     } CATCH_VOID
 }
 KILN_API kiln_modifier* kiln_mod_draw_behind(kiln_modifier* m, kiln_fn_draw f) { MOD(fd::DrawBehind(base, Fn(f))) }
@@ -1319,8 +1389,7 @@ KILN_API kiln_modifier* kiln_mod_draw_with_content(kiln_modifier* m, kiln_fn_dra
     auto fn = Fn(f);
     MOD(fd::DrawWithContent(base, [fn](ui::ContentDrawScope& d) {
         if (!fn) { d.DrawContent(); return; }
-        t_ContentScopes.push_back(&d);
-        struct Pop { ~Pop() { t_ContentScopes.pop_back(); } } pop;
+        foundation::detail::DrawsContent content(d);
         fn(d);
     }))
 }

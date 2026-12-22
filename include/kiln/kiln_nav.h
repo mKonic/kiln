@@ -17,6 +17,7 @@ typedef struct kiln_nav_controller kiln_nav_controller;
 typedef struct kiln_nav_entry kiln_nav_entry;
 typedef struct kiln_nav_graph kiln_nav_graph;
 /* Opaque objects: from one call, back into another; valid until the outermost callback returns. */
+/* One that is kept for longer: free it when done. */
 
 /* Structs */
 typedef struct kiln_nav_host_options kiln_nav_host_options;
