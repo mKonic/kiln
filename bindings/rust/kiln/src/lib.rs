@@ -733,13 +733,15 @@ pub fn disposable_effect<D: FnMut() + 'static>(keys: &[u64], mut effect: impl Fn
 pub struct Task(*mut sys::kiln_task);
 impl Task {
     /// `next` runs after `ms`, unless the effect is cancelled before.
-    pub fn delay(&self, ms: i64, mut next: impl FnMut(&Task) + 'static) {
-        let c = move |t: *mut sys::kiln_task| next(&Task(t));
+    pub fn delay(&self, ms: i64, next: impl FnOnce(&Task) + 'static) {
+        let mut next = Some(next);
+        let c = move |t: *mut sys::kiln_task| if let Some(next) = next.take() { next(&Task(t)) };
         unsafe { sys::kiln_task_delay(self.0, ms, c.into_callback()) }
     }
     /// `next(task, time)` runs before the next frame, with its time in nanoseconds.
-    pub fn next_frame(&self, mut next: impl FnMut(&Task, i64) + 'static) {
-        let c = move |t: *mut sys::kiln_task, time: i64| next(&Task(t), time);
+    pub fn next_frame(&self, next: impl FnOnce(&Task, i64) + 'static) {
+        let mut next = Some(next);
+        let c = move |t: *mut sys::kiln_task, time: i64| if let Some(next) = next.take() { next(&Task(t), time) };
         unsafe { sys::kiln_task_next_frame(self.0, c.into_callback()) }
     }
     /// In a scroll of your own: moves so many px and gives how many it could.
@@ -1064,8 +1066,9 @@ pub fn untracked<R>(read: impl FnOnce() -> R) -> R {
 }
 /// A task of the app's own, from outside content or to outlive it. Like [`launched_effect`]'s, it goes on
 /// for as long as each step asks for a next one, also with no screen up. Gives a number for [`task_stop`].
-pub fn task_start(mut start: impl FnMut(&Task) + 'static) -> i64 {
-    let c = move |t: *mut sys::kiln_task| start(&Task(t));
+pub fn task_start(start: impl FnOnce(&Task) + 'static) -> i64 {
+    let mut start = Some(start);
+    let c = move |t: *mut sys::kiln_task| if let Some(start) = start.take() { start(&Task(t)) };
     unsafe { sys::kiln_task_start(c.into_callback()) }
 }
 /// Ends it, also from one of its steps.

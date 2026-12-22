@@ -200,6 +200,9 @@ fn app_player() {
             .on_state(|s| own(|o| o.heard += match PlaybackState::from(s) { PlaybackState::Ready => "ready, ", PlaybackState::Buffering => "loads, ", _ => "other, " }))
             .on_playing(|playing| own(|o| o.heard += if playing { "plays, " } else { "stands still, " })));
         player.set_items([MediaItem::new().uri("https://a.test/own").id("own").metadata(MediaMetadata::new().title("Mine"))]);
+        // A step runs once, and hands what it has to the next one.
+        let words = String::from("moved");
+        task_start(move |t| t.delay(0, move |t| t.next_frame(move |_, _| drop(words))));
         let task = task_start(own_tick);
         own(|o| o.task = task);
     }
